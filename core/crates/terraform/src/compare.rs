@@ -1,6 +1,6 @@
 //! Two plans of one root and workspace side by side: what the newer one does that the
 //! older one didn't, by address. A value that is sensitive in both is never said to be the
-//! same or another.
+//! same or another, and one that is in one of them alone isn't shown from the other.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -36,6 +36,8 @@ pub struct Changed {
     pub has_more: bool,
     /// Sensitive in both.
     pub not_compared: Vec<Path>,
+    /// Sensitive in one of them, and written out in the other.
+    pub in_one_alone: Vec<Path>,
 }
 
 impl Changed {
@@ -135,6 +137,7 @@ fn resource(
         values: Vec::new(),
         has_more: false,
         not_compared: Vec::new(),
+        in_one_alone: Vec::new(),
     };
     let (Some(before), Some(now)) = (before, now) else {
         changed.what = if now.is_some() { Difference::New } else { Difference::Gone };
@@ -144,6 +147,7 @@ fn resource(
     if before.action != now.action {
         changed.what = Difference::Action;
     } else if changed.values.is_empty()
+        && changed.in_one_alone.is_empty()
         && before.changed == now.changed
         && before.more_changed == now.more_changed
     {
@@ -155,6 +159,29 @@ fn resource(
 impl Changed {
     fn compare(&mut self, before: Option<&Value>, now: Option<&Value>) {
         let (before, now) = (leaves(before), leaves(now));
+        // What one of them hides whole may be an object in the other, told or hidden itself.
+        let mut covered = Vec::new();
+        for (its, others) in [(&before, &now), (&now, &before)] {
+            for (path, _) in its.iter().filter(|(_, value)| ***value == Value::Sensitive) {
+                let inside = others.range::<Path, _>(path..);
+                let inside = inside.take_while(|(it, _)| it.0.starts_with(&path.0));
+                let inside: Vec<_> = inside.map(|(it, value)| (it, *value)).collect();
+                let is_told = |value: &Value| {
+                    !matches!(value, Value::Sensitive | Value::Unknown | Value::Null)
+                };
+                if inside.iter().any(|(_, value)| is_told(value)) {
+                    self.in_one_alone.push(path.clone());
+                } else if inside
+                    .iter()
+                    .any(|(it, value)| *it != path && **value == Value::Sensitive)
+                {
+                    self.not_compared.push(path.clone());
+                } else {
+                    continue;
+                }
+                covered.push(path.clone());
+            }
+        }
         for path in before.keys().chain(now.keys()).collect::<BTreeSet<_>>() {
             let (was, is) = (before.get(path).copied(), now.get(path).copied());
             match (was, is) {
@@ -162,9 +189,10 @@ impl Changed {
                     self.not_compared.push(path.clone());
                 }
                 _ if was == is => {}
+                _ if covered.iter().any(|it| path.0.starts_with(&it.0)) => {}
                 _ if self.values.len() == MOST_VALUES => {
                     self.has_more = true;
-                    return;
+                    break;
                 }
                 _ => self.values.push((path.clone(), was.cloned(), is.cloned())),
             }
@@ -185,7 +213,14 @@ fn output(
         (Some(before), Some(now)) if before != now => Difference::Values,
         _ => return None,
     };
-    let own = |output: Option<&&OutputChange>| output.map(|output| (*output).clone());
+    let is_sensitive = [before, now].into_iter().flatten().any(|output| output.is_sensitive);
+    let own = |output: Option<&&OutputChange>| {
+        let output = (*output?).clone();
+        Some(match is_sensitive {
+            true => OutputChange { is_sensitive, before: None, after: None, ..output },
+            false => output,
+        })
+    };
     Some(OutputChanged { name: name.to_owned(), what, before: own(before), now: own(now) })
 }
 

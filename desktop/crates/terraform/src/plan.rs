@@ -3,8 +3,9 @@
 //! is on screen.
 
 use std::collections::{BTreeSet, HashMap};
+use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use gpui::{
     AnyView, App, Context, Entity, FocusHandle, SharedString, Task, UniformListScrollHandle,
@@ -19,13 +20,17 @@ use overterm_terraform::disk::Checkout;
 use overterm_terraform::drift::Drift;
 use overterm_terraform::marked::Judged;
 use overterm_terraform::rows::{Chip, Id, Query, Shown as Filter};
-use overterm_terraform_run::session::{InitRun, Place, PlanNow, PlanRun, Session, Shown, TestRun};
+use overterm_terraform::used_by;
+use overterm_terraform_run::session::{
+    Contents, InitRun, Place, PlanNow, PlanRun, Session, Shown, TestRun,
+};
 use overterm_terraform_run::{
     ApplyRun, Ask, Elsewhere, NotApplied, Now, Old, Patience, Ready, Scope, Stop, Yes,
 };
 use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
 
 use crate::asking::{self, confirmation};
+use crate::compared::Compared;
 use crate::jobs::IS_INITIALISING;
 use crate::jobs::Wanted;
 use crate::known::{Shared, Terraform};
@@ -104,6 +109,8 @@ pub(crate) enum Shows {
     /// Of this root, and why.
     Refused(String, String),
     Plan(PlanRun, Option<Arc<Page>>),
+    /// Two of them side by side.
+    Compared(Compared),
     Apply(ApplyRun),
     /// Each with what it was asked for by, to do it again.
     Init(InitRun, Wanted),
@@ -116,7 +123,22 @@ pub(crate) enum Shows {
 pub(crate) struct Page {
     pub shown: Arc<Shown>,
     pub chains: Chains,
+    pub used: Used,
+    /// The checkout and its repository's other worktrees, by their names.
+    pub trees: Vec<(String, PathBuf)>,
 }
+
+/// Who uses what it takes away, beside its own code.
+#[derive(Default)]
+pub(crate) struct Used {
+    /// What a person has read of the state a while ago, and when. It isn't read for this.
+    pub state: Option<(Arc<Contents>, SystemTime)>,
+    /// The checkout's roots that read this one's state.
+    pub roots: Vec<String>,
+}
+
+/// So old may that be. Whatever is made since isn't in it.
+const STATE_IS_NEW: Duration = Duration::from_secs(15 * 60);
 
 /// What a plan was begun with, for its apply to look at the root in the same way.
 struct Begun {
@@ -295,7 +317,7 @@ impl PlanView {
                 read.look_again(&self.app.read(cx).shared.session);
                 false
             }
-            Shows::Nothing | Shows::Refused(..) | Shows::Checked(..) => false,
+            Shows::Nothing | Shows::Refused(..) | Shows::Checked(..) | Shows::Compared(_) => false,
         }
     }
 
@@ -313,10 +335,13 @@ impl PlanView {
             return;
         }
         let (shared, files) = (self.app.read(cx).shared.clone(), self.files_of(&run));
-        let place = run.place().clone();
+        let root = self.root_of(&run);
         let read = cx.background_executor().spawn(async move {
-            let chains = chains(&shared, &shown.plan, &place, &files);
-            Page { shown, chains }
+            let chains = chains(&shared, &shown.plan, &root.place, &files);
+            let overview = root.overview(&shared);
+            let used = root.used(&shared, overview.as_deref());
+            let trees = overview.map(|it| it.trees()).unwrap_or_default();
+            Page { shown, chains, used, trees }
         });
         self.starting = Some(cx.spawn(async move |this, cx| {
             let page = read.await;
@@ -386,7 +411,7 @@ impl PlanView {
         let Shows::Plan(_, Some(page)) = &self.shows else { return };
         let query = Query::read(self.filter.read(cx).text());
         let filter = Filter { query, chips: self.chips.clone() };
-        self.lines = lines(&page.shown.plan, &filter, &page.chains, &self.open);
+        self.lines = lines(&page.shown.plan, &filter, &page.chains, &page.used, &self.open);
         cx.notify();
     }
 
@@ -799,6 +824,18 @@ impl Of {
         // Of a plan that an agent began, or another window.
         let read = || Overview::read(shared, &self.place.checkout).map(Arc::new);
         self.overview.clone().or_else(read)
+    }
+
+    fn used(&self, shared: &Shared, overview: Option<&Overview>) -> Used {
+        let state = shared.session.state(&self.place, STATE_IS_NEW);
+        let state = state.and_then(|(read, age)| Some((read, SystemTime::now().checked_sub(age)?)));
+        let path = &*self.place.root;
+        let roots = overview.and_then(|it| {
+            let root = it.checkout.root(path)?;
+            let others = it.list.roots().map(|row| &*row.path);
+            Some(used_by::in_roots(&it.checkout, (path, &root), others))
+        });
+        Used { state, roots: roots.unwrap_or_default() }
     }
 
     /// Asked last, with the marks as they are by then.

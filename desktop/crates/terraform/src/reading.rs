@@ -275,6 +275,13 @@ impl Overview {
         twins.into_iter().find(|it| it.has_state).map(|it| it.worktree)
     }
 
+    /// This checkout and the repository's others, by their names.
+    pub fn trees(&self) -> Vec<(String, PathBuf)> {
+        let own = [("here".to_owned(), self.checkout.top().to_owned())];
+        let others = self.others.iter().map(|(name, it)| (name.clone(), it.top().to_owned()));
+        own.into_iter().chain(others).collect()
+    }
+
     pub fn folder(&self, path: &str) -> PathBuf {
         self.checkout.top().join(path)
     }

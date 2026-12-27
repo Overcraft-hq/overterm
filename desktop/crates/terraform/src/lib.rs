@@ -27,6 +27,7 @@
 
 mod asking;
 mod card;
+mod compared;
 mod jobs;
 mod known;
 mod lines;

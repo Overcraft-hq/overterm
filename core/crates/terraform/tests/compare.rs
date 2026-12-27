@@ -107,6 +107,54 @@ fn what_the_newer_plan_does_otherwise() {
     assert_kept_back(&format!("{said}{comparison:?}"), &["acme-hunter2", "acme-hunter3"]);
 }
 
+/// That one plan writes it out is no leave to show it beside the one that doesn't: it may be
+/// the same secret.
+#[test]
+fn what_one_of_them_hides_is_shown_of_neither() {
+    let of = |values: Value, hidden: Value, output: Value| {
+        let mut change = object("acme_net.a", &["update"], values);
+        change["change"]["after_sensitive"] = hidden;
+        plan(json!([change]), json!({ "note": output }))
+    };
+    let output = |value: &str, hidden: bool| {
+        json!({ "actions": ["update"], "before": "x", "after": value,
+            "before_sensitive": hidden, "after_sensitive": hidden })
+    };
+    let told =
+        || of(json!({"net": {"size": "acme-hunter7"}}), json!({}), output("acme-hunter7", false));
+    let hides = || {
+        of(
+            json!({"net": {"size": "acme-hunter7"}}),
+            json!({"net": true}),
+            output("acme-hunter7", true),
+        )
+    };
+    for (older, newer) in [(told(), hides()), (hides(), told())] {
+        let comparison = Comparison::of(&older, &newer);
+        let one = &comparison.resources[0];
+        let paths: Vec<_> = one.in_one_alone.iter().map(ToString::to_string).collect();
+        assert_eq!((one.what, &*paths), (Difference::Values, &["net".to_owned()][..]));
+        assert!(one.values.is_empty() && one.not_compared.is_empty());
+        assert_eq!(comparison.outputs.len(), 1);
+        let both = [("a", &older.for_agent()), ("b", &newer.for_agent())];
+        let said = agent::comparison(both[0], both[1], MOST_LINES);
+        assert_kept_back(&format!("{said}{comparison:?}"), &["acme-hunter7"]);
+    }
+    // Hidden whole in one, and by its parts in the other.
+    let parts = of(
+        json!({"net": {"size": "acme-hunter7"}}),
+        json!({"net": {"size": true}}),
+        output("x", true),
+    );
+    let both = Comparison::of(&parts, &hides());
+    assert!(both.resources.iter().all(|one| one.values.is_empty() && one.in_one_alone.is_empty()));
+    // Where there was nothing, what is there now is news and no secret is told.
+    let nothing = of(json!({"net": null}), json!({}), output("x", true));
+    let now = Comparison::of(&nothing, &hides());
+    assert_eq!(now.resources[0].values.len(), 1);
+    assert!(now.outputs.is_empty(), "sensitive in both");
+}
+
 #[test]
 fn one_resource_and_who_reads_it() {
     let plan = plan(

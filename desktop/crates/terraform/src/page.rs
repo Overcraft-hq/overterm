@@ -204,7 +204,9 @@ impl PlanView {
             .on_click(cx.listener(|this, _, window, cx| this.apply(window, cx)));
         let counts = plan.counts();
         let mut all: Vec<AnyElement> = Vec::new();
-        let title = self.title(run.place().name(), says, vec![apply.into_any_element()]);
+        let buttons = self.compare_button(run, page, cx).into_iter();
+        let buttons = buttons.chain([apply.into_any_element()]).collect();
+        let title = self.title(run.place().name(), says, buttons);
         all.push(title.into_any_element());
         let drift = Some(run.scope()).filter(|it| **it == Scope::Drift).and(Drift::of(plan));
         let words = match drift {
@@ -289,7 +291,7 @@ impl PlanView {
             .child(div().flex().flex_wrap().gap(px(4.0)).children(chips))
     }
 
-    fn rows(
+    pub(crate) fn rows(
         &mut self,
         range: std::ops::Range<usize>,
         _: &mut Window,
@@ -301,6 +303,16 @@ impl PlanView {
                 let words = small(&theme).font_weight(FontWeight::SEMIBOLD).child(*words);
                 div().h(px(HIGH)).px(px(12.0)).flex().items_end().child(words).into_any_element()
             }
+            Line::Said { sign, text, tone: is } => div()
+                .h(px(HIGH))
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .px(px(12.0))
+                .text_color(tone(*is, &theme))
+                .child(div().flex_none().w(px(20.0)).child(sign.to_string()))
+                .child(div().flex_1().min_w_0().truncate().child(text.clone()))
+                .into_any_element(),
             Line::Under { text, tone: is } => div()
                 .h(px(HIGH))
                 .pl(px(38.0))
@@ -536,6 +548,7 @@ impl Render for PlanView {
                 let (run, page) = (run.clone(), page.clone());
                 self.plan_drawn(&run, page.as_deref(), cx)
             }
+            Shows::Compared(it) => self.compared_drawn(it, cx),
             Shows::Apply(run) => self.apply_drawn(&run.clone(), cx),
             Shows::Init(run, _) => self.init_drawn(run, cx),
             Shows::Checked(validation, _) => self.checked_drawn(validation, cx),

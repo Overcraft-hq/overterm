@@ -3106,6 +3106,14 @@ thread that draws, and shown.
   Unlock…, and only in the window that began that plan. Who may hold it is looked at before
   the question and again after it. What came of it stands under the plan as long as the window
   is there, and nowhere else.
+- **Two plans side by side**: another of the same root and workspace, of this checkout or of
+  another worktree, and asked for the same. What the newer one does otherwise is said, the
+  riskier first. What is sensitive in both is named and not compared, and what one of them
+  alone writes out isn't shown.
+- **Who uses what goes** stands under its row: what names it in its module's code
+  (`terraform::used_by`), the checkout's other roots that read this state, and what depends on
+  it in the state, where a person has read that in the last 15 minutes. It isn't read for
+  this, and that it isn't known is said.
 - **An init is asked about each time**, with all that it gets from elsewhere
   (`Checkout::fetches`): the providers with the versions that are locked, and each module of
   no folder here, those first that may be another the next time (a branch, no version, plain

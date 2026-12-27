@@ -1,11 +1,10 @@
 //! One resource of a plan, and two plans side by side, as an agent reads them.
 
-use std::collections::BTreeSet;
-
 use super::{ForAgent, LONG, MASKED, risk};
 use crate::compare::{Comparison, Difference};
 use crate::plan::{Action, Import, OutputChange, Plan, ResourceChange};
 use crate::said::{SHORT, cut, escaped};
+use crate::used_by;
 use crate::value::{Path, Value};
 
 /// What becomes of the resource at `address`, by its attributes, and who reads it. `None`
@@ -78,30 +77,12 @@ fn said(value: Option<&Value>) -> String {
     value.map_or_else(|| "(none)".into(), |value| value.said(SHORT))
 }
 
-/// Who names it in the code of its own module: what goes through a module's output isn't
-/// followed.
 fn read_by(change: &ResourceChange, plan: &Plan) -> String {
-    let data = if change.is_data { "data." } else { "" };
-    let own = format!("{data}{}.{}", change.kind, change.name);
-    let module = change.block.strip_suffix(&own).unwrap_or_default();
-    let is_it = |read: &String| {
-        read.strip_prefix(&own).is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', '[']))
-    };
-    let blocks = plan.references.iter().filter(|(block, reads)| {
-        let is_beside = block.strip_prefix(module).is_some_and(|rest| !rest.starts_with("module."));
-        is_beside && **block != change.block && reads.values().flatten().any(is_it)
-    });
-    let outputs = plan
-        .output_references
-        .iter()
-        .filter(|(_, reads)| module.is_empty() && reads.iter().any(is_it));
-    let blocks = blocks.map(|(block, _)| escaped(block).into_owned());
-    let readers: BTreeSet<String> =
-        blocks.chain(outputs.map(|(name, _)| format!("output {}", escaped(name)))).collect();
+    let readers = used_by::in_code(plan, change);
     match readers.len() {
         0 => "Read by nothing in its module's code.".into(),
         _ => {
-            let readers = readers.into_iter().collect::<Vec<_>>().join(", ");
+            let readers = readers.join(", ");
             format!("Read in its module's code by: {}", cut(&readers, LONG))
         }
     }
@@ -142,6 +123,10 @@ pub fn comparison(
         if !one.not_compared.is_empty() {
             let paths: Vec<_> = one.not_compared.iter().take(8).map(Path::to_string).collect();
             lines.push(format!("    sensitive in both, not compared: {}", paths.join(", ")));
+        }
+        if !one.in_one_alone.is_empty() {
+            let paths: Vec<_> = one.in_one_alone.iter().take(8).map(Path::to_string).collect();
+            lines.push(format!("    sensitive in one of them alone: {}", paths.join(", ")));
         }
         lines
     });
