@@ -41,7 +41,10 @@ package enum APIRunReport {
     }
 
     package static func markdown(_ run: Run, secrets: [String]) -> String {
-        func cell(_ text: String) -> String { text.replacingOccurrences(of: "|", with: "\\|", options: .literal).replacingOccurrences(of: "\n", with: " ") }
+        // Masked before it is escaped: a secret with a `|` in it isn't found after.
+        func cell(_ text: String) -> String {
+            APIMCP.redact(text, secrets).replacingOccurrences(of: "|", with: "\\|", options: .literal).replacingOccurrences(of: "\n", with: " ")
+        }
         let tests = run.entries.compactMap(\.result).reduce((0, 0)) { ($0.0 + $1.passed, $0.1 + $1.tests.count) }
         var line = [
             "Environment: \(run.environment ?? "none")",
@@ -73,7 +76,7 @@ package enum APIRunReport {
 
     package static func junit(_ run: Run, secrets: [String]) -> String {
         func escape(_ text: String) -> String {
-            text.replacingOccurrences(of: "&", with: "&amp;", options: .literal).replacingOccurrences(of: "<", with: "&lt;", options: .literal).replacingOccurrences(
+            APIMCP.redact(text, secrets).replacingOccurrences(of: "&", with: "&amp;", options: .literal).replacingOccurrences(of: "<", with: "&lt;", options: .literal).replacingOccurrences(
                 of: ">", with: "&gt;", options: .literal
             )
             .replacingOccurrences(of: "\"", with: "&quot;", options: .literal).replacingOccurrences(of: "'", with: "&apos;", options: .literal)

@@ -306,11 +306,18 @@ package enum APIMCP {
     /// Each secret value (four characters or more: shorter ones would
     /// mask ordinary text) replaced by a marker.
     package static func redact(_ text: String, _ secrets: [String]) -> String {
-        // As written, and as it reads once a URL has percent-encoded it.
+        // As written, as it reads once a URL has percent-encoded it, and in a
+        // JSON string, where a server that echoes it puts it.
         let forms = secrets.filter { $0.count >= 4 }.flatMap { secret in
-            [secret, secret.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed), APIRequestPlan.formEncode(secret)].compactMap { $0 }
+            let quoted = [JSONSerialization.WritingOptions.fragmentsAllowed, [.fragmentsAllowed, .withoutEscapingSlashes]].map { options in
+                (try? JSONSerialization.data(withJSONObject: secret, options: options)).map { String(String(decoding: $0, as: UTF8.self).dropFirst().dropLast()) }
+            }
+            return ([secret, secret.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed), APIRequestPlan.formEncode(secret)] + quoted).compactMap { $0 }
         }
-        return Set(forms).sorted { $0.count > $1.count }.reduce(text) { $0.replacingOccurrences(of: $1, with: "‹secret›") }
+        // By scalar first: a combining mark after it hides its last letter from the other.
+        return Set(forms).sorted { $0.count > $1.count }.reduce(text) {
+            $0.replacingOccurrences(of: $1, with: "‹secret›", options: .literal).replacingOccurrences(of: $1, with: "‹secret›")
+        }
     }
 
     /// A request by its path in the collection or its name — never a file
