@@ -128,6 +128,20 @@ pub fn initialize_params(answers: Answers, version: &str) -> Value {
     })
 }
 
+/// What of a Windows path stands behind `file://`: `/C:/work`, `server/share`.
+fn behind_file(path: &str) -> String {
+    let path = match path.strip_prefix(r"\\?\UNC\") {
+        Some(share) => format!(r"\\{share}"),
+        None => path.strip_prefix(r"\\?\").unwrap_or(path).to_owned(),
+    };
+    let slashed = path.replace('\\', "/");
+    match slashed.strip_prefix("//") {
+        Some(share) => share.to_owned(),
+        None if slashed.starts_with('/') => slashed,
+        None => format!("/{slashed}"),
+    }
+}
+
 /// A folder the server may work in (`roots/list`).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Root {
@@ -154,6 +168,7 @@ impl Root {
         }
         let path = standardized.as_path();
         let text = path.to_string_lossy();
+        let text = if cfg!(windows) { behind_file(&text) } else { text.into_owned() };
         let mut uri = String::from("file://");
         for byte in text.bytes() {
             let allowed = byte.is_ascii_alphanumeric() || b"!$&'()*+,-./:;=@_~".contains(&byte);
@@ -1479,6 +1494,20 @@ mod tests {
         assert_eq!(root.uri, "file:///tmp/a%20b/%C3%A7/");
         assert_eq!(root.json(), json!({"uri": "file:///tmp/a%20b/%C3%A7/", "name": "ç"}));
         assert_eq!(Root { uri: "x".into(), name: Some(String::new()) }.json(), json!({"uri": "x"}));
+    }
+
+    #[test]
+    fn a_windows_folder_is_written_as_a_file_url_has_it() {
+        for (path, behind) in [
+            (r"C:\work\a b", "/C:/work/a b"),
+            (r"C:\", "/C:/"),
+            (r"\\server\share\x", "server/share/x"),
+            (r"\\?\C:\work", "/C:/work"),
+            (r"\\?\UNC\server\share", "server/share"),
+            (r"\tmp\b", "/tmp/b"),
+        ] {
+            assert_eq!(behind_file(path), behind, "{path}");
+        }
     }
 
     #[test]
