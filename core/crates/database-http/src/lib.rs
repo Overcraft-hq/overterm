@@ -7,10 +7,12 @@
 
 pub mod clickhouse;
 pub mod connect;
+pub mod dynamo;
 pub mod http;
 pub mod influx;
 pub mod ksql;
 pub mod neo4j;
+pub mod observability;
 pub mod rabbit;
 pub mod rest;
 pub mod search;
