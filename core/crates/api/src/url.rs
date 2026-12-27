@@ -43,6 +43,23 @@ fn encode(text: &str, allowed: impl Fn(char) -> bool, keep_escapes: bool) -> Str
     out
 }
 
+/// A part as `URL(string:)` takes it: as written when every character is
+/// one it may hold or a `%XX` escape; else the whole part encoded, its `%`s
+/// too — Foundation encodes a part with an invalid character from scratch.
+fn foundation_part(text: &str, allowed: impl Fn(char) -> bool) -> String {
+    let bytes = text.as_bytes();
+    let valid = text.char_indices().all(|(at, c)| {
+        if c == '%' {
+            bytes.len() > at + 2
+                && bytes[at + 1].is_ascii_hexdigit()
+                && bytes[at + 2].is_ascii_hexdigit()
+        } else {
+            allowed(c)
+        }
+    });
+    if valid { text.to_owned() } else { encode(text, allowed, false) }
+}
+
 /// A URL's parts, as RFC 3986 reads them.
 struct Parts<'a> {
     scheme: Option<&'a str>,
@@ -98,7 +115,7 @@ fn parse(text: &str) -> Option<(String, bool, bool)> {
             None => (None, authority),
         };
         if let Some(userinfo) = userinfo {
-            out.push_str(&encode(userinfo, |c| unreserved(c) || sub_delim(c) || c == ':', true));
+            out.push_str(&foundation_part(userinfo, |c| unreserved(c) || sub_delim(c) || c == ':'));
             out.push('@');
         }
         let (host, port) = if host_port.starts_with('[') {
@@ -133,14 +150,14 @@ fn parse(text: &str) -> Option<(String, bool, bool)> {
             out.push_str(port);
         }
     }
-    out.push_str(&encode(parts.path, |c| pchar(c) || c == '/', true));
+    out.push_str(&foundation_part(parts.path, |c| pchar(c) || c == '/'));
     if let Some(query) = parts.query {
         out.push('?');
-        out.push_str(&encode(query, |c| pchar(c) || matches!(c, '/' | '?'), true));
+        out.push_str(&foundation_part(query, |c| pchar(c) || matches!(c, '/' | '?')));
     }
     if let Some(fragment) = parts.fragment {
         out.push('#');
-        out.push_str(&encode(fragment, |c| pchar(c) || matches!(c, '/' | '?'), true));
+        out.push_str(&foundation_part(fragment, |c| pchar(c) || matches!(c, '/' | '?')));
     }
     Some((out, parts.scheme.is_some(), has_host))
 }

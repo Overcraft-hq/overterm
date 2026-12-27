@@ -43,8 +43,6 @@ pub enum Problem {
     MissingFile(String),
     BadGraphQlVariables(String),
     AwsProfile(String),
-    /// AWS Sig v4 with a key: signed by a later part of the port.
-    AwsNotSigned,
 }
 
 impl std::fmt::Display for Problem {
@@ -61,9 +59,6 @@ impl std::fmt::Display for Problem {
             Problem::MissingFile(path) => write!(f, "The file {path} isn't there."),
             Problem::BadGraphQlVariables(detail) => {
                 write!(f, "The GraphQL variables aren't JSON: {detail}")
-            }
-            Problem::AwsNotSigned => {
-                write!(f, "AWS Sig v4 isn't signed here yet — run this request with bru.")
             }
         }
     }
@@ -89,6 +84,8 @@ pub struct Context {
     pub read_file: Option<ReadFile>,
     /// Where a relative path is resolved.
     pub collection_root: Option<String>,
+    /// When AWS Sig v4 signs it; `None`, now. A test's fixed moment.
+    pub signed_at: Option<jiff::Timestamp>,
 }
 
 impl Plan {
@@ -301,8 +298,10 @@ pub fn make(file: &BruFile, context: &Context, boundary: &str) -> Result<Plan, P
         headers.push(("Content-Type".into(), kind.into()));
     }
 
-    if auth_mode == AuthMode::Awsv4 && !auth("accessKeyId", "auth:awsv4").trim().is_empty() {
-        return Err(Problem::AwsNotSigned);
+    if auth_mode == AuthMode::Awsv4 {
+        let value = |key: &str| crate::import::trim_spaces(&auth(key, "auth:awsv4")).to_owned();
+        let date = context.signed_at.unwrap_or_else(jiff::Timestamp::now);
+        headers = sign_aws(headers, &file.method(), &placed, body.as_deref(), &value, date);
     }
 
     Ok(Plan {
@@ -313,6 +312,62 @@ pub fn make(file: &BruFile, context: &Context, boundary: &str) -> Result<Plan, P
         multipart: parts,
         unresolved: unresolved_with(file, &vars),
     })
+}
+
+/// AWS Signature Version 4 over the request as it will go: Bruno's
+/// `auth:awsv4` — access key, secret, session token, service, region —
+/// through the storage's signer, the path encoded twice as AWS signs for
+/// every service but S3. With no access key, left unsigned: the server says
+/// so.
+pub fn sign_aws(
+    headers: Vec<(String, String)>,
+    method: &str,
+    url: &str,
+    body: Option<&[u8]>,
+    value: &dyn Fn(&str) -> String,
+    date: jiff::Timestamp,
+) -> Vec<(String, String)> {
+    use overterm_database::s3;
+    let key_id = value("accessKeyId");
+    if key_id.is_empty() {
+        return headers;
+    }
+    let Some(address) = s3::Url::parse(url) else { return headers };
+    let or =
+        |text: String, fallback: &str| if text.is_empty() { fallback.to_owned() } else { text };
+    let token = value("sessionToken");
+    let service = or(value("service"), "execute-api");
+    let signer = s3::Signer {
+        access_key: key_id,
+        secret_key: value("secretAccessKey"),
+        session_token: (!token.is_empty()).then_some(token),
+        region: or(value("region"), "us-east-1"),
+        path_encoded_twice: service != "s3",
+        service,
+    };
+    // What the signature covers: these headers, as they are sent; those it
+    // adds replace any of the same name.
+    let added =
+        ["authorization", "x-amz-date", "x-amz-content-sha256", "x-amz-security-token", "host"];
+    let unsigned: Vec<(String, String)> = headers
+        .into_iter()
+        .filter(|(name, _)| !added.contains(&name.to_lowercase().as_str()))
+        .collect();
+    let given: std::collections::BTreeMap<String, String> = unsigned.iter().cloned().collect();
+    let signed = signer.sign(
+        &method.to_uppercase(),
+        &address,
+        &given,
+        &s3::sha256(body.unwrap_or_default()),
+        date,
+    );
+    let mut out = unsigned.clone();
+    for (name, value) in signed {
+        if !unsigned.iter().any(|(it, _)| *it == name) {
+            out.push((name, value));
+        }
+    }
+    out
 }
 
 /// Foundation's words for JSON it can't read.
