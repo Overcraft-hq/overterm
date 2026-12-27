@@ -1,0 +1,5 @@
+{"answer":true,"input":{"login":"deniz"}}
+{"answer":true,"input":{"login":"DENIZ"}}
+{"answer":false,"input":{"login":"core"}}
+{"answer":false,"input":{"login":"ayla"}}
+{"answer":false,"input":{"login":null}}
