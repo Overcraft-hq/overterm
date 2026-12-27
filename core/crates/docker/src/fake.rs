@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -96,7 +96,7 @@ fn lock(state: &Mutex<State>) -> std::sync::MutexGuard<'_, State> {
 impl FakeEngine {
     /// On a unix socket at `path` (its folder the test's own).
     #[cfg(unix)]
-    pub fn unix(path: &Path, containers: Vec<FakeContainer>) -> std::io::Result<FakeEngine> {
+    pub fn unix(path: &std::path::Path, containers: Vec<FakeContainer>) -> std::io::Result<FakeEngine> {
         let listener = std::os::unix::net::UnixListener::bind(path)?;
         let engine = FakeEngine::made(containers, Listening::Unix(path.to_owned()));
         let (state, stopped) = (engine.state.clone(), engine.stopped.clone());
