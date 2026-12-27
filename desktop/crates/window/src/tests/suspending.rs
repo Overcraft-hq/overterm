@@ -44,6 +44,8 @@ fn nobody_hears_what_is_typed_over_it(cx: &mut TestAppContext) {
     // The window's own keys go on, and a press on it is nobody's.
     let area = stage.read(|it, _| it.area.get());
     stage.click(area.origin + point(px(60.0), px(120.0)));
+    let has = stage.cx.update(|window, cx| window.focused(cx));
+    assert_eq!(has, stage.read(|it, _| Some(it.panes[&pane].focus.clone())));
     assert_eq!((written(&mut stage), suspended(&mut stage)), (vec![], vec![ids[1]]));
     // The button by the keyboard: the terminal has that then.
     stage.cx.simulate_keystrokes("tab enter");

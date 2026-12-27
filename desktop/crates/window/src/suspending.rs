@@ -230,8 +230,10 @@ impl Workspace {
             return;
         }
         match key.key.as_str() {
-            "tab" if held.shift => window.focus_prev(cx),
-            "tab" => window.focus_next(cx),
+            "tab" => {
+                let to = if it.focus.is_focused(window) { &it.resumes } else { &it.focus };
+                window.focus(&to.clone(), cx);
+            }
             // The button's, when that has the keyboard.
             "enter" | "space" if !it.focus.is_focused(window) => return,
             _ => it.suspension = Suspension::There { typed: true },
@@ -241,7 +243,8 @@ impl Workspace {
     }
 
     /// Over what the pane shows.
-    pub(crate) fn cover(&self, tab: TabId, pane: &Pane, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(crate) fn cover(&self, tab: TabId, id: PaneId, cx: &Context<Self>) -> Option<AnyElement> {
+        let pane = self.panes.get(&id)?;
         let Suspension::There { typed } = pane.suspension else { return None };
         let theme = self.theme;
         let title = div().text_size(px(15.0)).font_weight(FontWeight::SEMIBOLD).child("Suspended");
@@ -250,10 +253,11 @@ impl Workspace {
         let unheard = div().h(px(18.0)).text_color(theme.orange_text);
         let unheard =
             unheard.when(typed, |it| it.child("Nothing hears what you type until it goes on."));
-        let resume =
-            push("Resume", true, &theme).on_click(cx.listener(move |this, _, window, cx| {
+        let resume = push("Resume", true, &theme).track_focus(&pane.resumes).on_click(cx.listener(
+            move |this, _, window, cx| {
                 this.resume(tab, window, cx);
-            }));
+            },
+        ));
         let cover = div()
             .id("suspended")
             .absolute()
@@ -261,6 +265,12 @@ impl Workspace {
             .left_0()
             .size_full()
             .occlude()
+            // A press on it is one on the pane, and no more.
+            .on_any_mouse_down(cx.listener(move |this, _, window, cx| {
+                window.prevent_default();
+                cx.stop_propagation();
+                this.go_to_pane(id, window, cx);
+            }))
             .flex()
             .flex_col()
             .items_center()

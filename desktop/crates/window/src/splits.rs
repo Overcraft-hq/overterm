@@ -452,7 +452,7 @@ impl Workspace {
                         }))
                     })
                     .child(content)
-                    .children(self.cover(tab.id, pane, cx)),
+                    .children(self.cover(tab.id, id, cx)),
             )
             .children(dim);
         Some(drawn.into_any_element())

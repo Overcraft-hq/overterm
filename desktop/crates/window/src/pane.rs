@@ -181,6 +181,9 @@ pub(crate) struct Pane {
     pub directory: Option<PathBuf>,
     pub running: Option<Running>,
     pub suspension: Suspension,
+    /// The button that ends that. Its own, not the next one in the window: that
+    /// may be another pane's.
+    pub resumes: FocusHandle,
     /// Terraform showed what it keeps secret here. A bare value can't be told
     /// for one, so nothing of this pane is kept.
     has_secrets: bool,
@@ -197,6 +200,7 @@ impl Pane {
             directory,
             running: None,
             suspension: Suspension::None,
+            resumes: cx.focus_handle().tab_stop(true),
             has_secrets: false,
             _listening: Vec::new(),
         }
