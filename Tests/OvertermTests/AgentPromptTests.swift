@@ -61,6 +61,23 @@ final class AgentPromptTests: XCTestCase {
         XCTAssertEqual(prompt.always?.key, "2")
     }
 
+    /// "No" is a word: a label that begins with its letters isn't one, and
+    /// a no that is for good is still a no.
+    func testNoIsAWordAndNeverTheAlwaysButton() throws {
+        func prompt(_ labels: String...) throws -> AgentPrompt {
+            let choices = labels.enumerated().map { "\($0.offset == 0 ? "❯" : " ") \($0.offset + 1). \($0.element)" }
+            return try XCTUnwrap(AgentPrompt.question(in: (["Do you want to proceed?"] + choices).joined(separator: "\n")))
+        }
+        XCTAssertEqual(try prompt("Yes", "No", "Notify me later").deny?.key, "2")
+        XCTAssertNil(try prompt("Yes", "Nothing more").deny)
+        XCTAssertFalse(try prompt("Yes", "Notify me later").isApproval)
+        XCTAssertEqual(try prompt("Yes", "NO (esc)").deny?.key, "2")
+        let forGood = try prompt("Yes", "No, and don't ask again", "No, and tell Claude what to do differently")
+        XCTAssertNil(forGood.always, "a button that says Always must allow")
+        XCTAssertEqual(forGood.deny?.key, "3")
+        XCTAssertEqual(try prompt("Yes", "No, and don't ask again", "Yes, and don't ask again").always?.key, "3")
+    }
+
     /// The lines above the question are what you need to judge it.
     func testThePreviewIsTheBlockAboveTheQuestion() {
         guard let prompt = AgentPrompt.parse(edit) else { return XCTFail("no prompt") }

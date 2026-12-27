@@ -31,6 +31,10 @@ package struct AgentPrompt: Equatable {
             self.isDefault = isDefault
             self.confirmsOnKey = confirmsOnKey
         }
+
+        /// It refuses: its first word is "no" — not its first two letters,
+        /// which "Notify me later" has too.
+        package var refuses: Bool { label.prefix(while: \.isLetter).lowercased() == "no" }
     }
 
     /// "Do you want to make this edit?"
@@ -45,14 +49,14 @@ package struct AgentPrompt: Equatable {
     /// The one that means no. Both agents put it last, and both word it
     /// with "no" — matching the word rather than the position, because
     /// "don't ask again" is also not a yes.
-    package var deny: Choice? {
-        choices.last { $0.label.lowercased().hasPrefix("no") }
-    }
+    package var deny: Choice? { choices.last(where: \.refuses) }
 
     /// "…and don't ask again": worth its own button, and never one we
-    /// press by guessing at a position.
+    /// press by guessing at a position. A no isn't one, whatever it says
+    /// after it ("No, and don't ask again").
     package var always: Choice? {
         choices.first {
+            guard !$0.refuses else { return false }
             let label = $0.label.lowercased()
             return label.contains("don't ask again") || label.contains("dont ask again") || label.contains("for all future sessions")
         }
