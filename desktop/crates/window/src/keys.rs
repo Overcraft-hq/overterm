@@ -3,43 +3,10 @@
 //! that nothing of theirs is on.
 
 use ghostty_config::{Action, BoundKey, Keybinds, Modifiers, Trigger};
-use gpui::{App, KeyBinding, KeyBindingContextPredicate, Keystroke, actions};
+use gpui::{App, KeyBinding, KeyBindingContextPredicate, Keystroke};
 
+use crate::commands::{self, Nevermind};
 use crate::panel::About;
-
-actions!(
-    window,
-    [
-        /// The tab closed last, or what is left of it, back.
-        ReopenTab,
-        /// To where you were before, over tabs.
-        GoBack,
-        GoForward,
-        /// To the tab that has waited longest for you.
-        NextAttention,
-        ToggleSidebar,
-        /// The keyboard to the sidebar, or back to what is in front.
-        FocusSidebar,
-        FocusFront,
-        NextColumn,
-        PreviousColumn,
-        /// The tabs that are marked, or the one in front, as an island.
-        GroupTabs,
-        SwitchGroup,
-        /// Only the island you are in, or all of them again.
-        FocusGroup,
-        StashGroup,
-        /// One line for every tab of the island you are in.
-        Broadcast,
-        /// After the first of two keys, that it was not meant.
-        Nevermind,
-    ]
-);
-
-/// To the island at this place in the strip, from 1.
-#[derive(Clone, PartialEq, gpui::Action)]
-#[action(namespace = window, no_json)]
-pub struct GoToGroup(pub usize);
 
 /// A panel or a page, by its id: shown, or put away when it has the keyboard.
 #[derive(Clone, PartialEq, gpui::Action)]
@@ -48,54 +15,12 @@ pub struct ShowPanel(pub &'static str);
 
 /// The name the window has for the keyboard.
 pub(crate) const CONTEXT: &str = "OvertermWindow";
+/// One that nothing has: see [`only_shown`].
+const NOWHERE: &str = "OvertermNowhere";
 
-type Does = fn() -> Box<dyn gpui::Action>;
-
-fn does<A: gpui::Action + Default>() -> Box<dyn gpui::Action> {
-    Box::new(A::default())
-}
-
-fn to_group<const N: usize>() -> Box<dyn gpui::Action> {
-    Box::new(GoToGroup(N))
-}
-
-/// On a Mac, and elsewhere. There every one is with Ctrl and Shift, which a
-/// program in a terminal is never sent; what would need another has none. The
-/// islands' are two, one after the other: the letters are used up. None is one
-/// that the editor has.
-const OWN: [(&str, Option<&str>, Does, &str); 23] = [
-    ("cmd-shift-t", Some("ctrl-shift-r"), does::<ReopenTab>, "Reopen Closed Tab"),
-    ("ctrl-cmd-[", Some("ctrl-shift-["), does::<GoBack>, "Go Back"),
-    ("ctrl-cmd-]", Some("ctrl-shift-]"), does::<GoForward>, "Go Forward"),
-    ("alt-cmd-down", Some("ctrl-shift-y"), does::<NextAttention>, "Next Tab That Wants You"),
-    ("cmd-b", Some("ctrl-shift-b"), does::<ToggleSidebar>, "Toggle Sidebar"),
-    ("ctrl-alt-cmd-1", Some("ctrl-shift-s"), does::<FocusSidebar>, "Go to Sidebar"),
-    ("ctrl-alt-cmd-2", None, does::<FocusFront>, "Go to Tab"),
-    ("f6", None, does::<NextColumn>, "Next Column"),
-    ("shift-f6", None, does::<PreviousColumn>, "Previous Column"),
-    ("ctrl-cmd-n", Some("ctrl-shift-g n"), does::<GroupTabs>, "Group Selected Tabs"),
-    ("ctrl-cmd-g", Some("ctrl-shift-g g"), does::<SwitchGroup>, "Group Switcher"),
-    ("ctrl-cmd-f", Some("ctrl-shift-g f"), does::<FocusGroup>, "Focus on This Group"),
-    ("ctrl-cmd-s", Some("ctrl-shift-g s"), does::<StashGroup>, "Stash Group"),
-    ("ctrl-cmd-b", Some("ctrl-shift-g b"), does::<Broadcast>, "Broadcast Input to Group"),
-    ("ctrl-cmd-1", Some("ctrl-shift-g 1"), to_group::<1>, "Go to Group 1"),
-    ("ctrl-cmd-2", Some("ctrl-shift-g 2"), to_group::<2>, "Go to Group 2"),
-    ("ctrl-cmd-3", Some("ctrl-shift-g 3"), to_group::<3>, "Go to Group 3"),
-    ("ctrl-cmd-4", Some("ctrl-shift-g 4"), to_group::<4>, "Go to Group 4"),
-    ("ctrl-cmd-5", Some("ctrl-shift-g 5"), to_group::<5>, "Go to Group 5"),
-    ("ctrl-cmd-6", Some("ctrl-shift-g 6"), to_group::<6>, "Go to Group 6"),
-    ("ctrl-cmd-7", Some("ctrl-shift-g 7"), to_group::<7>, "Go to Group 7"),
-    ("ctrl-cmd-8", Some("ctrl-shift-g 8"), to_group::<8>, "Go to Group 8"),
-    ("ctrl-cmd-9", Some("ctrl-shift-g 9"), to_group::<9>, "Go to Group 9"),
-];
-
-fn key(mac: &'static str, other: Option<&'static str>) -> Option<&'static str> {
+/// Of a Mac's key and the others', the one this system has.
+pub(crate) fn here(mac: &'static str, other: Option<&'static str>) -> Option<&'static str> {
     if cfg!(target_os = "macos") { Some(mac) } else { other }
-}
-
-/// Those that this system has.
-fn own() -> impl Iterator<Item = (&'static str, Does)> {
-    OWN.into_iter().filter_map(|(mac, other, does, _)| Some((key(mac, other)?, does)))
 }
 
 /// What may follow a key that is the first of two: the second, and what it
@@ -105,15 +30,15 @@ pub(crate) fn after(first: &Keystroke) -> Vec<(String, &'static str)> {
         let key = Keystroke::parse(key).expect("a key of ours");
         key.key == first.key && key.modifiers == first.modifiers
     };
-    let two = OWN.into_iter().filter_map(|(mac, other, _, name)| {
-        let (one, second) = key(mac, other)?.split_once(' ')?;
-        is_it(one).then(|| (words(&trigger(second)), name))
+    let two = commands::all().iter().filter_map(|it| {
+        let (one, second) = it.own_key()?.split_once(' ')?;
+        is_it(one).then(|| (words(&trigger(second)), it.title))
     });
     two.collect()
 }
 
 fn panel_key(about: &About) -> Option<&'static str> {
-    about.key.and_then(|(mac, other)| key(mac, Some(other)))
+    about.key.and_then(|(mac, other)| here(mac, Some(other)))
 }
 
 /// The key as GPUI hears of it: with Shift, a sign's key is the other sign on
@@ -137,34 +62,88 @@ fn trigger(key: &str) -> Trigger {
 }
 
 /// The window's own keys and its panels', but those the person has something
-/// else on.
+/// else on. One of them is never sent to what runs in a terminal: with nothing
+/// to do it for, it does nothing.
 pub fn bind_keys(theirs: &Keybinds, panels: &[&'static About], cx: &mut App) {
-    let free = |key: &str| theirs.iter().all(|it| it.trigger != trigger(key));
+    if cfg!(target_os = "macos") {
+        let all = commands::all().iter();
+        let shown = all.filter_map(|it| Some((written(it.ghostty()?, theirs)?, it.action())));
+        let shown = shown.map(|(key, action)| only_shown(&key, action, cx)).collect::<Vec<_>>();
+        cx.bind_keys(shown);
+    }
+    let own = commands::all().iter().filter_map(|it| Some((it.own_key()?, it.action())));
     let panels = panels.iter().filter_map(|it| Some((panel_key(it)?, it.id)));
     let panels = panels.map(|(key, id)| (key, Box::new(ShowPanel(id)) as Box<dyn gpui::Action>));
-    let mut all: Vec<_> = own().map(|(key, does)| (key, does())).chain(panels).collect();
+    let mut all: Vec<_> = own.chain(panels).collect();
     if !cfg!(target_os = "macos") {
         all.push(("ctrl-shift-g escape", Box::new(Nevermind)));
     }
-    let all = all.into_iter().filter(|(key, _)| free(key));
-    let all: Vec<_> = all.map(|(key, action)| binding(key, action, cx)).collect();
-    cx.bind_keys(all);
+    let all = all.into_iter().filter(|(key, _)| is_free(key, theirs));
+    // Of two on one key the later is asked first.
+    let both = all.flat_map(|(key, action)| [(key, Box::new(Nevermind) as _), (key, action)]);
+    let both: Vec<_> = both.map(|(key, action)| binding(key, action, cx)).collect();
+    cx.bind_keys(both);
 }
 
-/// The key an action of Ghostty's is on, as a person reads it: the one bound
-/// last, as Ghostty shows it.
+/// Whether the person has nothing on it.
+pub fn is_free(key: &str, theirs: &Keybinds) -> bool {
+    theirs.iter().all(|it| it.trigger != trigger(key))
+}
+
+/// A key that the system's bar of menus shows beside an action. By itself it
+/// does nothing: whoever has the keyboard does it, or the bar, asked last.
+pub fn only_shown(key: &str, action: Box<dyn gpui::Action>, cx: &App) -> KeyBinding {
+    let place = KeyBindingContextPredicate::parse(NOWHERE).expect("a name").into();
+    KeyBinding::load(key, action, Some(place), false, None, cx).expect("a key as GPUI writes it")
+}
+
+/// The one bound last, as Ghostty shows it.
+fn trigger_of<'a>(action: &Action, keys: &'a Keybinds) -> Option<&'a Trigger> {
+    let bound = keys.iter().filter(|it| it.actions.first() == Some(action));
+    bound.last().map(|it| &it.trigger)
+}
+
+/// The key an action of Ghostty's is on, as a person reads it.
 pub(crate) fn words_of(action: &Action, keys: &Keybinds) -> Option<String> {
-    let is_it = |actions: &[Action]| actions.first() == Some(action);
-    let bound = keys.iter().filter(|it| is_it(&it.actions));
-    bound.last().map(|it| words(&it.trigger))
+    trigger_of(action, keys).map(words)
+}
+
+/// The same as GPUI writes it, where it knows that key.
+pub fn written(action: &Action, keys: &Keybinds) -> Option<String> {
+    let Trigger { key, modifiers } = trigger_of(action, keys)?;
+    let key = match key {
+        BoundKey::Char(char) => char.to_string(),
+        BoundKey::Physical(key) => heard(key.name())?,
+        BoundKey::Any => return None,
+    };
+    let Modifiers { shift, control, alt, command } = *modifiers;
+    let held = [(control, "ctrl-"), (alt, "alt-"), (shift, "shift-"), (command, "cmd-")];
+    Some(held.iter().filter(|it| it.0).map(|it| it.1).collect::<String>() + &key)
+}
+
+/// What GPUI calls a key that is bound by its place. Two that it has no
+/// letter for in a menu go by the sign a menu has for them.
+fn heard(name: &str) -> Option<String> {
+    let known = match name {
+        "enter" => "↩",
+        "tab" => "⇥",
+        "escape" | "backspace" | "delete" | "space" | "home" | "end" | "insert" => name,
+        "page_up" => "pageup",
+        "page_down" => "pagedown",
+        _ if name.strip_prefix('f').is_some_and(|it| it.parse::<u8>().is_ok()) => name,
+        _ => name
+            .strip_prefix("arrow_")
+            .or_else(|| name.strip_prefix("digit_"))
+            .or_else(|| name.strip_prefix("key_"))
+            .or_else(|| sign(name))?,
+    };
+    Some(known.to_owned())
 }
 
 /// The key one of the window's own is on, unless the person's took it.
-pub(crate) fn words_of_own<A: gpui::Action + Default>(cx: &App) -> Option<String> {
-    let action = A::default();
-    is_bound(&action, cx)?;
-    let mut own = own().filter(|(_, does)| does().partial_eq(&action));
-    own.next().map(|(key, _)| words_of_both(key))
+pub(crate) fn words_of_own(key: &str, action: &dyn gpui::Action, cx: &App) -> Option<String> {
+    is_bound(action, cx)?;
+    Some(words_of_both(key))
 }
 
 /// One key, or two one after the other.
@@ -200,6 +179,25 @@ fn words(trigger: &Trigger) -> String {
     held + &named
 }
 
+/// What is on a key that has a sign on it.
+fn sign(name: &str) -> Option<&'static str> {
+    let sign = match name {
+        "equal" => "=",
+        "minus" => "-",
+        "comma" => ",",
+        "period" => ".",
+        "slash" => "/",
+        "backslash" => "\\",
+        "bracket_left" => "[",
+        "bracket_right" => "]",
+        "semicolon" => ";",
+        "quote" => "'",
+        "backquote" => "`",
+        _ => return None,
+    };
+    Some(sign)
+}
+
 /// `digit_1`, `arrow_up`, `key_a`, `page_up`.
 fn physical(name: &str) -> String {
     let mac = cfg!(target_os = "macos");
@@ -213,14 +211,7 @@ fn physical(name: &str) -> String {
         "escape" if mac => "⎋",
         "backspace" if mac => "⌫",
         "delete" if mac => "⌦",
-        "equal" => "=",
-        "minus" => "-",
-        "comma" => ",",
-        "period" => ".",
-        "slash" => "/",
-        "backslash" => "\\",
-        "bracket_left" => "[",
-        "bracket_right" => "]",
+        _ if sign(name).is_some() => sign(name).unwrap_or_default(),
         _ => {
             let bare = name.strip_prefix("digit_").or_else(|| name.strip_prefix("key_"));
             let word = |word: &str| {
@@ -237,6 +228,7 @@ fn physical(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::{FocusGroup, GoBack, GroupTabs, NextAttention, ReopenTab, command};
 
     #[test]
     fn keys_are_read_as_the_system_writes_them() {
@@ -253,51 +245,115 @@ mod tests {
         assert_eq!(physical("arrow_up"), "↑");
     }
 
+    fn key_of<A: gpui::Action>(theirs: &Keybinds, cx: &App) -> Option<String> {
+        command::<A>().key(theirs, cx)
+    }
+
     /// A key of the person's is never taken from them, and none of ours is on
     /// one that Ghostty has.
     #[gpui::test]
     fn the_windows_own_give_way(cx: &mut gpui::TestAppContext) {
         let ghostty = overterm_terminal::TerminalSettings::keys();
-        for (key, _) in own() {
+        for key in commands::all().iter().filter_map(|it| it.own_key()) {
             assert!(ghostty.iter().all(|it| it.trigger != trigger(key)), "{key}");
         }
-        let (reopen, _) = own().next().unwrap();
+        let reopen = command::<ReopenTab>().own_key().unwrap();
         cx.update(|cx| {
             bind_keys(&ghostty, &[], cx);
-            assert!(words_of_own::<ReopenTab>(cx).is_some());
-            assert!(words_of_own::<NextAttention>(cx).is_some());
+            assert!(key_of::<ReopenTab>(&ghostty, cx).is_some());
+            assert!(key_of::<NextAttention>(&ghostty, cx).is_some());
             // No system tells of Shift and a sign: it tells of the other sign.
             for bound in cx.key_bindings().borrow().bindings() {
-                for key in bound.keystrokes() {
+                for key in bound.keystrokes().iter().filter(|_| !is_only_shown(bound)) {
                     let (key, held) = (&key.inner().key, key.inner().modifiers);
                     let is_sign = key.chars().count() == 1 && !key.contains(char::is_alphabetic);
                     assert!(!is_sign || !held.shift, "{key}");
                 }
             }
             cx.clear_key_bindings();
-            let line = format!("{}=ignore", reopen.replace('-', "+"));
-            bind_keys(&Keybinds::of(&[&line]), &[], cx);
-            assert_eq!(words_of_own::<ReopenTab>(cx), None);
-            assert!(words_of_own::<GoBack>(cx).is_some());
+            let theirs = Keybinds::of(&[&format!("{}=ignore", reopen.replace('-', "+"))]);
+            bind_keys(&theirs, &[], cx);
+            assert_eq!(key_of::<ReopenTab>(&theirs, cx), None);
+            assert!(key_of::<GoBack>(&theirs, cx).is_some());
             cx.clear_key_bindings();
-            bind_keys(&Keybinds::of(&["ctrl+super+f=new_window"]), &[], cx);
-            assert_eq!(words_of_own::<FocusGroup>(cx).is_none(), cfg!(target_os = "macos"));
+            let theirs = Keybinds::of(&["ctrl+super+f=new_window"]);
+            bind_keys(&theirs, &[], cx);
+            assert_eq!(key_of::<FocusGroup>(&theirs, cx).is_none(), cfg!(target_os = "macos"));
         });
+    }
+
+    fn is_only_shown(bound: &KeyBinding) -> bool {
+        bound.predicate().is_some_and(|it| it.to_string() == NOWHERE)
     }
 
     #[gpui::test]
     fn two_keys_one_after_the_other(cx: &mut gpui::TestAppContext) {
-        cx.update(|cx| bind_keys(&Keybinds::new(), &[], cx));
-        let new = cx.update(|cx| words_of_own::<GroupTabs>(cx));
+        let theirs = Keybinds::new();
+        cx.update(|cx| bind_keys(&theirs, &[], cx));
+        let new = cx.update(|cx| key_of::<GroupTabs>(&theirs, cx));
         let leads = after(&Keystroke::parse("ctrl-shift-g").unwrap());
         if cfg!(target_os = "macos") {
             assert_eq!(new, Some("⌃⌘N".into()));
             assert!(leads.is_empty());
         } else {
             assert_eq!(new, Some("Ctrl+Shift+G N".into()));
-            assert_eq!(leads[0], ("N".into(), "Group Selected Tabs"));
+            assert!(leads.contains(&("N".into(), "Group Selected Tabs")));
             assert_eq!(leads.len(), 14);
         }
         assert!(after(&Keystroke::parse("ctrl-shift-r").unwrap()).is_empty());
+    }
+
+    /// What the system's bar of menus shows is what the key is by now.
+    #[gpui::test]
+    fn a_menu_shows_the_key_the_person_chose(cx: &mut gpui::TestAppContext) {
+        let line = |key: &str, action| written(action, &Keybinds::of(&[key]));
+        let (tab, zoom) = (Action::NewTab, Action::ToggleSplitZoom);
+        for (key, action, is) in [
+            ("super+t=new_tab", &tab, Some("cmd-t")),
+            ("ctrl+alt+shift+super+arrow_up=new_tab", &tab, Some("ctrl-alt-shift-cmd-up")),
+            ("super+shift+bracket_left=new_tab", &tab, Some("shift-cmd-[")),
+            ("shift+super+enter=toggle_split_zoom", &zoom, Some("shift-cmd-↩")),
+            ("ctrl+tab=new_tab", &tab, Some("ctrl-⇥")),
+            ("super+-=new_tab", &tab, Some("cmd--")),
+            ("super+digit_7=new_tab", &tab, Some("cmd-7")),
+            ("f5=new_tab", &tab, Some("f5")),
+            // No menu has a sign for it.
+            ("super+numpad_7=new_tab", &tab, None),
+            ("super+t=new_window", &tab, None),
+        ] {
+            assert_eq!(line(key, action).as_deref(), is, "{key}");
+        }
+        if !cfg!(target_os = "macos") {
+            return;
+        }
+        let shown = |theirs: &Keybinds, cx: &mut App| {
+            cx.clear_key_bindings();
+            bind_keys(theirs, &[], cx);
+            let all = commands::all().iter().filter(|it| it.ghostty().is_some());
+            let all = all.filter_map(|it| {
+                let bound = cx.key_bindings();
+                let bound = bound.borrow();
+                let action = it.action();
+                let key = bound.bindings_for_action(&*action).next()?.keystrokes();
+                Some((
+                    it.id,
+                    key.iter()
+                        .map(|it| it.inner().unparse(gpui::OperatingSystem::Mac))
+                        .collect::<String>(),
+                ))
+            });
+            all.collect::<std::collections::HashMap<_, _>>()
+        };
+        cx.update(|cx| {
+            let ghostty = overterm_terminal::TerminalSettings::keys();
+            let before = shown(&ghostty, cx);
+            assert_eq!(before["tabs.new"], "cmd-t");
+            assert_eq!(before["splits.right"], "cmd-d");
+            assert_eq!(before["splits.next"], "cmd-]");
+            assert_eq!(before.get("splits.bestFit"), None);
+            let after = shown(&ghostty.with(&["cmd+t=unbind", "cmd+j=new_tab"]), cx);
+            assert_eq!(after["tabs.new"], "cmd-j");
+            assert_eq!(after["window.new"], before["window.new"]);
+        });
     }
 }

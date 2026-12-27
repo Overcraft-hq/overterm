@@ -8,7 +8,7 @@ use std::time::Duration;
 use gpui::{AnyWindowHandle, App, AsyncWindowContext, Context, PromptLevel, Window, WindowHandle};
 use overterm_layout::{GRACE, PaneId, Placement, Tab, TabId, close_words, ending_words};
 
-use crate::keys::{self, ReopenTab};
+use crate::commands::{PinTab, ReopenTab, command};
 use crate::menu::{Entry, MenuItem};
 use crate::pane::{Item, Runs};
 use crate::workspace::Workspace;
@@ -120,13 +120,14 @@ impl Workspace {
         }
         let this = cx.weak_entity();
         let unpin = move |window: &mut Window, cx: &mut App| {
-            let _ = this.update(cx, |this, cx| {
-                this.tabs.set_pinned(id, false);
-                this.settle(window, cx);
-            });
+            let _ = this.update(cx, |this, cx| this.set_pinned(id, false, window, cx));
         };
         let why = MenuItem::new("Pinned: unpin to close", |_, _| {}).enabled(false);
-        let entries = vec![why.into(), Entry::Line, MenuItem::new("Unpin Tab", unpin).into()];
+        let entries = vec![
+            why.into(),
+            Entry::Line,
+            MenuItem::new(command::<PinTab>().when(true), unpin).into(),
+        ];
         let at = self.below(id);
         self.open_menu(entries, at, window, cx);
     }
@@ -175,11 +176,11 @@ impl Workspace {
                 .read_with(cx, |this, cx| {
                     let is_last = this.tabs.iter().all(|it| ids.contains(&it.id));
                     let ending = if is_last { this.ending() } else { String::new() };
-                    (is_last, ending, keys::words_of_own::<ReopenTab>(cx))
+                    (is_last, ending, this.key_of::<ReopenTab>(cx))
                 })
                 .ok()?;
             let graced = !busy.is_empty() && !is_last;
-            let back = back.unwrap_or_else(|| "Reopen Closed Tab".into());
+            let back = back.unwrap_or_else(|| command::<ReopenTab>().title.into());
             let warning = warning(count, &named(&asked, &busy), graced, &back);
             let detail = [warning, ending].into_iter().filter(|it| !it.is_empty());
             let detail = detail.collect::<Vec<_>>().join("\n\n");

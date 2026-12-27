@@ -347,13 +347,21 @@ impl Render for Switcher {
 }
 
 impl Workspace {
+    fn switches_from(&self) -> Option<GroupId> {
+        self.here().or_else(|| self.tabs.found_groups("").first().copied())
+    }
+
+    pub(crate) fn can_switch(&self) -> bool {
+        self.switcher.is_some() || self.switches_from().is_some()
+    }
+
     /// The key for it shows it, and puts it away again. Without an island
     /// there is nowhere to go.
     pub(crate) fn toggle_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.switcher.is_some() {
             return self.end_switcher(window, cx);
         }
-        let here = self.here().or_else(|| self.tabs.found_groups("").first().copied());
+        let here = self.switches_from();
         if here.is_none() {
             return;
         }

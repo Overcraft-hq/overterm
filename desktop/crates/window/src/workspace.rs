@@ -25,10 +25,7 @@ use crate::bars::Broadcast;
 use crate::card::{GAP, card};
 use crate::checkout::{Checkout, Followed};
 use crate::groups::Under;
-use crate::keys::{
-    self, CONTEXT, FocusFront, FocusSidebar, GoBack, GoForward, NextAttention, NextColumn,
-    PreviousColumn, ReopenTab, ShowPanel, ToggleSidebar,
-};
+use crate::keys::{self, CONTEXT, ShowPanel};
 use crate::menu::{Entry, Menu};
 use crate::pane::{Content, Host, Item, Pane, Running, SETTLED};
 use crate::panel::{Front, Panel};
@@ -128,6 +125,13 @@ impl Focusable for Workspace {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
     }
+}
+
+/// A place you were at, or what is left of it.
+fn still_there(tabs: &Tabs, place: Place) -> Option<Place> {
+    let tab = tabs.get(place.tab)?;
+    let pane = if tab.panes.contains(place.pane) { place.pane } else { tab.focused };
+    Some(Place { pane, ..place })
 }
 
 /// Whether the window does what a key of Ghostty's asks, itself or through its
@@ -531,19 +535,17 @@ impl Workspace {
     }
 
     pub(crate) fn step(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
-        let open = |place: Place| {
-            let tab = self.tabs.get(place.tab)?;
-            Some(Place {
-                pane: if tab.panes.contains(place.pane) { place.pane } else { tab.focused },
-                ..place
-            })
-        };
-        let Some(place) = self.history.step(by, open) else { return };
+        let tabs = &self.tabs;
+        let Some(place) = self.history.step(by, |it| still_there(tabs, it)) else { return };
         self.go_to_pane(place.pane, window, cx);
     }
 
+    pub(crate) fn can_step(&self, by: isize) -> bool {
+        self.history.can_step(by, |it| still_there(&self.tabs, it))
+    }
+
     /// The tab that has waited for you longest, then one that has other news.
-    fn next_attention(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn next_attention(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(&id) = self.wanting().first() {
             self.tabs.reveal(id);
             self.settle(window, cx);
@@ -1100,29 +1102,10 @@ impl Render for Workspace {
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(Self::key_first))
             .on_key_down(cx.listener(Self::key))
-            .on_action(cx.listener(|this, _: &ReopenTab, window, cx| this.reopen(window, cx)))
-            .on_action(cx.listener(|this, _: &GoBack, window, cx| this.step(-1, window, cx)))
-            .on_action(cx.listener(|this, _: &GoForward, window, cx| this.step(1, window, cx)))
-            .on_action(cx.listener(|this, _: &NextAttention, window, cx| {
-                this.next_attention(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &ToggleSidebar, window, cx| {
-                this.toggle_sidebar(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &FocusSidebar, window, cx| {
-                this.focus_sidebar(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &FocusFront, window, cx| {
-                this.focus_front(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &NextColumn, window, cx| this.step_column(window, cx)))
-            .on_action(cx.listener(|this, _: &PreviousColumn, window, cx| {
-                this.step_column(window, cx);
-            }))
             .on_action(cx.listener(|this, show: &ShowPanel, window, cx| {
                 this.show_panel(show.0, window, cx);
             }))
-            .map(|it| Self::group_keys(it, cx))
+            .map(|it| self.answers(it, window, cx))
             .size_full()
             .flex()
             .flex_col()

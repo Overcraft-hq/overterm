@@ -21,7 +21,7 @@ use crate::tile;
 use crate::workspace::Workspace;
 
 pub static TAB_LIST: About =
-    About { id: "tabs", name: "Tabs", icon: Icon::LIST, key: None, stands: Stands::Beside };
+    About { id: "tabs", name: "Tab List", icon: Icon::LIST, key: None, stands: Stands::Beside };
 
 /// The panel as a window has it.
 pub struct TabList(Entity<List>);

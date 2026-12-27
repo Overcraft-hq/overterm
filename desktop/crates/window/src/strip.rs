@@ -6,7 +6,6 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use ghostty_config::Action;
 use gpui::accesskit::Role;
 use gpui::{
     AnyElement, App, Bounds, BoxShadow, Context, Div, ElementId, Entity, FontWeight, Hsla,
@@ -17,9 +16,9 @@ use gpui::{
 use overterm_layout::{Frames, GroupId, Mark, Piece, Span, Tab, TabId, Tabs, grace_words};
 
 use crate::card::{TEXT, button, tip, with_key};
+use crate::commands::{NewTab, NextAttention, ReopenTab};
 use crate::icons::{Icon, icon};
 use crate::island;
-use crate::keys::{self, NextAttention, ReopenTab};
 use crate::theme::{ChromeTheme, color, status};
 use crate::tile;
 use crate::title_bar::{self, End, Space};
@@ -383,8 +382,8 @@ impl Strip {
     }
 
     fn new_tab(&self, it: &Workspace, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let key = keys::words_of(&Action::NewTab, &it.settings.keybinds);
-        let new = button("new tab", Icon::PLUS, px(28.0), with_key("New Tab", key), &it.theme);
+        let says = it.says::<NewTab>(false, cx);
+        let new = button("new tab", Icon::PLUS, px(28.0), says, &it.theme);
         let more = button("more tabs", Icon::DOWN, px(18.0), "Other ways to open one", &it.theme);
         div()
             .flex()
@@ -417,7 +416,7 @@ impl Strip {
         }
         let theme = it.theme;
         let ground = color(status::WAITING).opacity(if theme.is_dark { 0.16 } else { 0.18 });
-        let key = keys::words_of_own::<NextAttention>(cx);
+        let key = it.key_of::<NextAttention>(cx);
         let chip =
             chip("attention", Icon::WAITS, said.join(" · ").into(), theme.orange_text, ground)
                 .tooltip(tip(with_key("Tabs that want you", key), &theme))
@@ -433,7 +432,7 @@ impl Strip {
         let left = closing.last()?.until.saturating_duration_since(cx.background_executor().now());
         let words = format!("{} closed · {}", closing.len(), grace_words(left));
         let theme = it.theme;
-        let key = keys::words_of_own::<ReopenTab>(cx);
+        let key = it.key_of::<ReopenTab>(cx);
         let says = with_key("Closed, still running. Reopen the last one", key);
         let chip = chip("closing", Icon::BACK_IN_TIME, words.into(), theme.text, theme.tab)
             .tooltip(tip(says, &theme))

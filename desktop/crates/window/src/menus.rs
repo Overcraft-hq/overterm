@@ -5,7 +5,11 @@ use ghostty_config::Action;
 use gpui::{App, Context, Pixels, Point, Window, point, px};
 use overterm_layout::{Mark, Tab, TabId, grace_words};
 
-use crate::keys::{self, NextAttention, ReopenTab, ToggleSidebar};
+use crate::commands::{
+    Close, MarkUnread, MuteTab, NewTab, NewWindow, NextAttention, PinTab, ReopenTab, ToggleSidebar,
+    command,
+};
+use crate::keys;
 use crate::menu::{Entry, MenuItem};
 use crate::pane::{Pane, REVEAL};
 use crate::theme::{color, status};
@@ -46,13 +50,13 @@ impl Workspace {
 
     fn tab_entries(&self, id: TabId, cx: &Context<Self>) -> Vec<Entry> {
         let Some(tab) = self.tabs.get(id) else { return Vec::new() };
-        let key = |action: &Action| keys::words_of(action, &self.settings.keybinds);
         let (pinned, muted) = (tab.is_pinned(), tab.muted);
         let mut entries: Vec<Entry> = Vec::new();
         let rename = Self::line("Rename Tab…", cx, move |it, window, cx| {
             it.begin_rename(id, window, cx);
         });
-        entries.push(rename.key(key(&Action::PromptTabTitle)).into());
+        let key = keys::words_of(&Action::PromptTabTitle, &self.settings.keybinds);
+        entries.push(rename.key(key).into());
         if tab.custom_title.is_some() {
             let reset = Self::line("Reset Name", cx, move |it, window, cx| {
                 it.change(id, |tab| tab.custom_title = None, window, cx);
@@ -61,16 +65,13 @@ impl Workspace {
         }
         entries.push(Entry::Line);
         entries.extend(self.place_entries(tab, cx));
-        let pin = if pinned { "Unpin Tab" } else { "Pin Tab" };
-        let pin = Self::line(pin, cx, move |it, window, cx| {
-            it.tabs.set_pinned(id, !pinned);
-            it.settle(window, cx);
+        let pin = self.line_for::<PinTab>(pinned, cx, move |it, window, cx| {
+            it.set_pinned(id, !pinned, window, cx);
         });
-        let mute = if muted { "Unmute Tab" } else { "Mute Tab" };
-        let mute = Self::line(mute, cx, move |it, window, cx| {
+        let mute = self.line_for::<MuteTab>(muted, cx, move |it, window, cx| {
             it.change(id, |tab| tab.muted = !muted, window, cx);
         });
-        let unread = Self::line("Mark as Unread", cx, move |it, window, cx| {
+        let unread = self.line_for::<MarkUnread>(false, cx, move |it, window, cx| {
             it.change(id, |tab| tab.activity.mark_unread(), window, cx);
         });
         let unread = unread.enabled(!tab.activity.needs_attention());
@@ -90,11 +91,11 @@ impl Workspace {
         entries.extend([beside.into(), Entry::Line]);
         entries.extend(self.grouping(tab, cx));
         entries.push(Entry::Line);
-        let close = Self::line("Close Tab", cx, move |it, window, cx| {
+        let close = Self::line(command::<Close>().when(false), cx, move |it, window, cx| {
             it.close_tabs(vec![id], window, cx);
         });
         let selected = self.tabs.selected_id() == Some(id);
-        let close = close.enabled(!pinned).key(key(&Action::CloseSurface).filter(|_| selected));
+        let close = close.enabled(!pinned).key(self.key_of::<Close>(cx).filter(|_| selected));
         entries.push(close.into());
         for (name, right) in [("Close Other Tabs", false), ("Close Tabs to the Right", true)] {
             let others = self.closable(id, right);
@@ -121,8 +122,19 @@ impl Workspace {
         vec![MenuItem::path(self.tilde(&place)).into(), copy.into(), reveal.into(), Entry::Line]
     }
 
+    pub(crate) fn set_pinned(
+        &mut self,
+        id: TabId,
+        pinned: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.tabs.set_pinned(id, pinned);
+        self.settle(window, cx);
+    }
+
     /// Something about one tab that has no rule of its own.
-    fn change(
+    pub(crate) fn change(
         &mut self,
         id: TabId,
         change: impl FnOnce(&mut overterm_layout::Tab),
@@ -142,21 +154,15 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let key = |action: &Action| keys::words_of(action, &self.settings.keybinds);
-        let new = Self::line("New Tab", cx, |it, window, cx| {
+        let new = self.line_for::<NewTab>(false, cx, |it, window, cx| {
             it.new_tab(window, cx);
         });
-        let again = Self::line("Reopen Closed Tab", cx, Self::reopen);
-        let again = again.key(keys::words_of_own::<ReopenTab>(cx)).enabled(self.can_reopen());
-        let other = Self::line("New Window", cx, |it, window, cx| {
+        let again = self.line_for::<ReopenTab>(false, cx, Self::reopen);
+        let again = again.enabled(self.can_reopen());
+        let other = self.line_for::<NewWindow>(false, cx, |it, window, cx| {
             it.perform(&Action::NewWindow, window, cx);
         });
-        let mut entries = vec![
-            new.key(key(&Action::NewTab)).into(),
-            again.into(),
-            Entry::Line,
-            other.key(key(&Action::NewWindow)).into(),
-        ];
+        let mut entries = vec![new.into(), again.into(), Entry::Line, other.into()];
         let shelf = self.shelf(cx);
         if !shelf.is_empty() {
             entries.push(Entry::Line);
@@ -164,9 +170,7 @@ impl Workspace {
         }
         // The rail's own button for it goes with the rail.
         if let (true, is_open) = self.has_sidebar() {
-            let name = if is_open { "Hide Sidebar" } else { "Show Sidebar" };
-            let line = Self::line(name, cx, Self::toggle_sidebar);
-            let line = line.key(keys::words_of_own::<ToggleSidebar>(cx));
+            let line = self.line_for::<ToggleSidebar>(is_open, cx, Self::toggle_sidebar);
             entries.extend([Entry::Line, line.into()]);
         }
         self.open_menu(entries, at, window, cx);
@@ -180,7 +184,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let mut wanting = self.wanting();
-        let key = keys::words_of_own::<NextAttention>(cx);
+        let key = self.key_of::<NextAttention>(cx);
         let mut entries = Vec::new();
         for (index, id) in wanting.drain(..).enumerate() {
             let Some(tab) = self.tabs.get(id) else { continue };
@@ -211,7 +215,7 @@ impl Workspace {
     ) {
         let now = cx.background_executor().now();
         let mut entries = Vec::new();
-        let key = keys::words_of_own::<ReopenTab>(cx);
+        let key = self.key_of::<ReopenTab>(cx);
         for (index, closing) in self.tabs.closing().iter().rev().enumerate() {
             let id = closing.tab.id;
             let left = grace_words(closing.until.saturating_duration_since(now));

@@ -11,8 +11,8 @@ use overterm_field::{Field, FieldEvent};
 use overterm_layout::{Group, GroupId, Mark, Tab};
 
 use crate::card::tip;
+use crate::commands::FocusGroup;
 use crate::icons::{Icon, icon};
-use crate::keys::{self, FocusGroup};
 use crate::pane::Pane;
 use crate::theme::{color, status};
 use crate::workspace::Workspace;
@@ -169,7 +169,7 @@ impl Workspace {
         } else {
             "Held until you leave focus. What waits for you always comes through."
         };
-        let key = keys::words_of_own::<FocusGroup>(cx).unwrap_or_default();
+        let key = self.key_of::<FocusGroup>(cx).unwrap_or_default();
         let leave = self.way_out("leave focus", "Leave", key, cx, move |it, window, cx| {
             it.toggle_focus(id, window, cx);
         });

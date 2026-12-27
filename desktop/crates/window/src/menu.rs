@@ -66,6 +66,13 @@ impl MenuItem {
         self
     }
 
+    /// Only where the key would do it to the same.
+    #[must_use]
+    pub fn key_if(mut self, is_it: bool) -> Self {
+        self.key = self.key.filter(|_| is_it);
+        self
+    }
+
     #[must_use]
     pub fn dot(mut self, color: Hsla) -> Self {
         self.dot = Some(color);
