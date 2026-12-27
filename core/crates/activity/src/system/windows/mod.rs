@@ -6,7 +6,9 @@
 //! program outside of the terminal's job and through a process that is gone
 //! by then. There is no call for an environment, so it is read where it lies
 //! in the process's memory: of this user's processes alone, once each, and
-//! nothing is kept of it but the marks.
+//! nothing is kept of it but the marks. Git's own programs (`sleep`, `ssh`,
+//! a script's `sh`) don't have them there when another of Git's started them:
+//! who did isn't known then, and is said not to be.
 
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "Windows' calls")]
@@ -53,7 +55,7 @@ mod here {
 
         /// It, if it is this process.
         pub(super) fn of(id: Id, rights: Rights) -> Option<Handle> {
-            calls::open(id.pid, rights).filter(|handle| started(handle) == Some(id.start))
+            calls::open(id.pid, rights).ok().filter(|handle| started(handle) == Some(id.start))
         }
 
         /// One that can't be asked is somebody else's: another user's, or one
@@ -71,7 +73,7 @@ mod here {
         }
 
         fn list() -> Option<Vec<Entry>> {
-            let found = calls::system(calls::PROCESSES)?;
+            let found = calls::system(calls::PROCESSES).ok()?;
             Some(record::processes(found.block())).filter(|all| !all.is_empty())
         }
     }
@@ -126,7 +128,7 @@ mod here {
         }
 
         fn process(&self, pid: u32) -> Option<Process> {
-            let asked = calls::open(pid, Rights::Ask).and_then(|handle| {
+            let asked = calls::open(pid, Rights::Ask).ok().and_then(|handle| {
                 let id = Id::new(pid, started(&handle)?);
                 let parent = calls::parent(&handle)?;
                 let user = self.user_of(id, Some(&handle));
@@ -172,8 +174,8 @@ mod here {
                 Some(RawArguments::new(record::words(&line)))
             };
             let markers = || {
-                let environment = calls::environment(&Self::of(id, Rights::Read)?)?;
-                Some(Markers::read_wide(&environment))
+                let environment = calls::environment(&Self::of(id, Rights::Read)?).ok()?;
+                Markers::read_wide(&environment)
             };
             Arguments {
                 command: wants.command.then(command).flatten(),
@@ -203,20 +205,20 @@ mod here {
         }
 
         fn counters(&self) -> Option<Counters> {
-            let memory = calls::memory()?;
-            let files = calls::system(calls::PAGE_FILES);
-            let (used, all) = files.map_or((0, 0), |found| record::page_files(found.block().bytes));
-            let cores = calls::system(calls::CORES)?;
+            let memory = calls::memory().ok()?;
+            let files = calls::system(calls::PAGE_FILES).ok();
+            let files = files.map(|found| record::page_files(found.block().bytes));
+            let cores = calls::cores().unwrap_or_default();
             Some(Counters {
-                cores: record::cores(cores.block().bytes),
+                cores: cores.iter().flat_map(|group| record::cores(group.block().bytes)).collect(),
                 memory: memory.all,
                 app: memory.all.saturating_sub(memory.free),
                 cached: memory.cached,
-                swap: Some(all * memory.page),
-                swap_used: Some(used * memory.page),
+                swap: files.map(|(_, all)| all * memory.page),
+                swap_used: files.map(|(used, _)| used * memory.page),
                 up: Some(Duration::from_nanos(calls::since_start())),
                 low_power: calls::saves_power(),
-                network: calls::network().map(|(into, out)| Transfer { into, out }),
+                network: calls::network().ok().map(|(into, out)| Transfer { into, out }),
                 ..Counters::default()
             })
         }
@@ -231,7 +233,7 @@ mod here {
     }
 
     fn sockets(table: Table) -> Option<Vec<(u32, Socket)>> {
-        Some(table.read(calls::sockets(table)?.block().bytes))
+        Some(table.read(calls::sockets(table).ok()?.block().bytes))
     }
 
     /// The system's tables say everybody's, each with its process's number.

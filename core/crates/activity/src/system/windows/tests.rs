@@ -1,15 +1,17 @@
 //! What only Windows says, on Windows itself.
 
+use std::fmt::Write;
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::Path;
 use std::process::Command as Program;
 use std::sync::Arc;
 
 use super::Windows;
+use super::calls::{self, Rights};
 use crate::command::Command;
 use crate::made::Bullets;
-use crate::process::{Process, User};
-use crate::signal::{Answer, Priority, Refusal, Signal};
+use crate::process::{Id, Process, User};
+use crate::signal::{Aim, Answer, Priority, Refusal, Signal};
 use crate::signals::{Signals, Started};
 use crate::sockets::Protocol;
 use crate::system::child::{Own, eventually};
@@ -58,46 +60,129 @@ fn a_childs_words_and_marks_are_read_and_no_other_entry() {
     assert!(path.ends_with(r"\cmd.exe"), "{path}");
 }
 
+const GIT: &str = r"C:\Program Files\Git\";
+
+/// What Git's shell does with `words`, in a pane of the name `tab`. `None` if
+/// there is no Git here.
+fn in_gits_shell(tab: &str, words: &str) -> Option<()> {
+    let bash = Path::new(GIT).join(r"bin\bash.exe");
+    if !bash.exists() {
+        eprintln!("not checked: there is no Git here");
+        return None;
+    }
+    let mut shell = Program::new(bash);
+    let ended = shell.args(["-c", words]).env("OVERTERM_TAB_ID", tab).status().unwrap();
+    assert!(ended.success(), "{ended}");
+    Some(())
+}
+
+fn begun(windows: &Windows, since: u64) -> Vec<Process> {
+    let all = windows.processes().unwrap().into_iter().map(|listed| listed.process);
+    all.filter(|process| process.id.start >= since && !process.is_zombie()).collect()
+}
+
+/// For a failure's message: of each program begun since that is Git's, is
+/// called `name`, or won't say where its file is, whose child it is and what
+/// can be known of its environment. The names in that, and never a value.
+fn told(windows: &Windows, since: u64, name: &str) -> String {
+    let mut told = String::from("begun since:");
+    let all = windows.processes().unwrap();
+    for process in begun(windows, since) {
+        let path = windows.identity(process.id).path;
+        let is_gits = path.as_ref().is_none_or(|path| path.starts_with(GIT));
+        if !is_gits && !process.short_name.eq_ignore_ascii_case(name) {
+            continue;
+        }
+        let parent = all.iter().find(|listed| listed.process.pid() == process.parent);
+        let parent = parent.map_or("gone", |listed| &listed.process.short_name);
+        let environment = calls::open(process.pid(), Rights::Read)
+            .and_then(|process| calls::environment(&process))
+            .map(|environment| {
+                let entries =
+                    environment.split(|unit| *unit == 0).filter(|entry| !entry.is_empty());
+                // Windows has names of its own that begin with the sign.
+                let end = |entry: &[u16]| entry.iter().skip(1).position(|unit| *unit == 61);
+                let names = entries.map(|entry| match end(entry) {
+                    Some(end) => String::from_utf16_lossy(&entry[..=end]),
+                    None => "(no name)".to_owned(),
+                });
+                (environment.len(), names.collect::<Vec<_>>())
+            });
+        let (pid, name) = (process.pid(), &process.short_name);
+        let file = path.as_deref().unwrap_or("a file not known");
+        write!(told, "\n{pid} {name}, {file}, child of {} ({parent}): ", process.parent).unwrap();
+        write!(told, "{environment:?}").unwrap();
+    }
+    told
+}
+
+/// Ends one of the test's own.
+fn end(windows: &Windows, id: Id) {
+    let signals = signals();
+    signals.own(id);
+    let aim = Aim::new(id, windows.identity(id).path);
+    let answer = signals.send(Signal::Kill, &aim);
+    assert!(matches!(answer, Answer::Sent { .. } | Answer::Ended { .. }), "{answer:?}");
+}
+
 /// Git's shell starts it outside of the terminal's job, and through a process
 /// that is gone by then.
 #[test]
-fn what_gits_shell_left_is_known_by_its_mark_alone() {
-    let bash = r"C:\Program Files\Git\bin\bash.exe";
-    if !Path::new(bash).exists() {
-        eprintln!("not checked: there is no Git here");
+fn a_windows_program_that_gits_shell_left_has_its_mark() {
+    let windows = Windows::new();
+    let since = windows.now().clock;
+    let tag = format!("test-{}", std::process::id());
+    let words = "ping -n 60 127.0.0.1 >/dev/null 2>&1 & exit 0";
+    if in_gits_shell(&tag, words).is_none() {
         return;
     }
-    let windows = Windows::new();
-    let tag = format!("test-{}", std::process::id());
-    let ended = Program::new(bash)
-        .args(["-c", "sleep 30 >/dev/null 2>&1 & exit 0"])
-        .env("OVERTERM_TAB_ID", &tag)
-        .status()
-        .unwrap();
-    assert!(ended.success());
-    let marked = || -> Vec<Process> {
-        let all = windows.processes().unwrap().into_iter().map(|listed| listed.process);
-        all.filter(|process| process.is_own(User::ME) && !process.is_zombie())
-            .filter(|process| {
-                let wants = Wants { markers: true, ..Wants::default() };
-                let markers = windows.arguments(process.id, wants).markers;
-                markers.is_some_and(|markers| markers.tab.as_deref() == Some(&*tag))
-            })
-            .collect()
-    };
-    assert!(eventually(|| marked().iter().any(|one| one.short_name == "sleep.exe")));
     // It is the test's own, by a mark that nobody else has.
-    let signals = signals();
-    let left = marked();
-    for process in &left {
-        signals.own(process.id);
+    let left = || {
+        let mut all = begun(&windows, since).into_iter();
+        all.find(|process| {
+            let wants = Wants { markers: true, ..Wants::default() };
+            process.short_name.eq_ignore_ascii_case("ping.exe")
+                && process.is_own(User::ME)
+                && windows
+                    .arguments(process.id, wants)
+                    .markers
+                    .is_some_and(|markers| markers.tab.as_deref() == Some(&*tag))
+        })
+    };
+    assert!(eventually(|| left().is_some()), "{}", told(&windows, since, "ping.exe"));
+    end(&windows, left().unwrap().id);
+    assert!(eventually(|| left().is_none()));
+}
+
+/// One of its own it tells the environment in another way than Windows': where
+/// it was started can't be known, and that is what is said.
+#[test]
+fn what_gits_shell_left_of_its_own_kind_doesnt_say_whose_it_is() {
+    let windows = Windows::new();
+    let since = windows.now().clock;
+    // A time that nobody else waits: by it the test knows its own.
+    let time = format!("60.{}", std::process::id());
+    let words = format!("sleep {time} >/dev/null 2>&1 & exit 0");
+    if in_gits_shell("test", &words).is_none() {
+        return;
     }
-    for process in left {
-        let aim = crate::signal::Aim::new(process.id, windows.identity(process.id).path);
-        let answer = signals.send(Signal::Kill, &aim);
-        assert!(matches!(answer, Answer::Sent { .. } | Answer::Ended { .. }), "{answer:?}");
-    }
-    assert!(eventually(|| marked().is_empty()));
+    let left = || {
+        let mut all = begun(&windows, since).into_iter();
+        all.find(|process| {
+            let wants = Wants { command: true, ..Wants::default() };
+            let command = windows.arguments(process.id, wants).command;
+            let command = command.map(|command| Command::masked(command, None, &Bullets));
+            process.short_name.eq_ignore_ascii_case("sleep.exe")
+                && command.is_some_and(|command| command.text().ends_with(&time))
+        })
+    };
+    let told = || told(&windows, since, "sleep.exe");
+    assert!(eventually(|| left().is_some()), "{}", told());
+    let process = left().unwrap();
+    assert!(process.is_own(User::ME));
+    assert_eq!(windows.arguments(process.id, BOTH).markers, None, "{}", told());
+    end(&windows, process.id);
+    assert!(eventually(|| left().is_none()));
 }
 
 fn signals() -> Signals {
@@ -145,10 +230,19 @@ fn its_sockets_are_told_and_everybody_elses() {
 
 #[test]
 fn the_computer_says_how_it_is() {
+    // Each call by itself first: it says which failed, and how.
+    calls::cores().unwrap();
+    calls::memory().unwrap();
+    calls::system(calls::PAGE_FILES).unwrap();
+    calls::network().unwrap();
     let windows: Arc<dyn System> = Arc::new(Windows::new());
     let counters = windows.counters().unwrap();
-    assert!(!counters.cores.is_empty() && counters.cores.iter().all(|core| core.all > 0));
+    // Those of this group at least.
+    let cores = std::thread::available_parallelism().unwrap().get();
+    assert!(counters.cores.len() >= cores, "{:?}", counters.cores);
+    assert!(counters.cores.iter().all(|core| core.all > 0), "{:?}", counters.cores);
     assert!(counters.memory > 1 << 30 && counters.app > 0 && counters.app < counters.memory);
+    assert!(counters.swap_used <= counters.swap, "{counters:?}");
     assert!(counters.up.unwrap().as_secs() > 0 && counters.network.is_some());
     assert!(windows.user_name(User::ME).is_some_and(|name| !name.is_empty()));
 }
