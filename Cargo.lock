@@ -5006,6 +5006,7 @@ version = "0.0.0"
 dependencies = [
  "futures",
  "overterm-database",
+ "overterm-database-duckdb",
  "overterm-database-http",
  "overterm-database-kafka",
  "overterm-database-mongo",
@@ -5018,6 +5019,15 @@ dependencies = [
  "tempfile",
  "tokio",
  "zeroize",
+]
+
+[[package]]
+name = "overterm-database-duckdb"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "overterm-database",
+ "tempfile",
 ]
 
 [[package]]
