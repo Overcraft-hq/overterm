@@ -87,6 +87,11 @@ pub enum Problem {
     NotStarted(Option<Why>),
     /// The way was closed while somebody waited for it to open.
     Closed,
+    /// As many clusters are reached at once as may be, and none of those ways can
+    /// be closed for this one.
+    AllInUse {
+        most: usize,
+    },
 }
 
 /// What a program was found to have said, in words of ours.
@@ -310,7 +315,8 @@ impl Problem {
             | Self::NoKubectl
             | Self::NoKubeconfig
             | Self::NotStarted(_)
-            | Self::Closed => false,
+            | Self::Closed
+            | Self::AllInUse { .. } => false,
         }
     }
 
@@ -395,6 +401,12 @@ impl Problem {
             Self::NotStarted(why) => all("kubectl proxy didn't start", *why),
             Self::Closed => {
                 "The connection to the cluster was closed while it opened. Try again.".into()
+            }
+            Self::AllInUse { most: 1 } => "Another cluster is in use, and only one may be at a \
+                                           time (Settings ▸ Kubernetes)."
+                .into(),
+            Self::AllInUse { most } => {
+                format!("{most} clusters are in use, as many as may be (Settings ▸ Kubernetes).")
             }
         }
     }
