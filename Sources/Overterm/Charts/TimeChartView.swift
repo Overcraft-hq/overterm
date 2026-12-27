@@ -343,7 +343,7 @@ package struct TimeChartView: View {
         return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(verbatim: data.title).font(ChromeText.body.font()).foregroundStyle(theme.text2)
-                if let value = headline ?? TimeChartSummary.totals(data).last.map({ data.unit.format($0.value) }) {
+                if let value = headline ?? TimeChartSummary.totals(data)?.last.map({ data.unit.format($0.value) }) {
                     Text(verbatim: value).font(ChromeText.emphasis.font(.semibold, design: .monospaced)).foregroundStyle(theme.text)
                 }
                 ForEach(chips, id: \.text) { chip in

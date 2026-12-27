@@ -744,7 +744,10 @@ package struct TimePlot: Sendable {
 }
 
 /// The tooltip at a time: the time with its zone, each series by value,
-/// then the reference lines with the usage's share of each (metrics.md, 3.1).
+/// then the reference lines with the usage's share of each (metrics.md, 3.1)
+/// — but beside lines that stand each for itself (a workload's pods against
+/// one pod's limit, an autoscaler's current and desired): three pods at 90 %
+/// are not at 270 %.
 package struct TimeChartTooltip: Equatable, Sendable {
     package struct Row: Equatable, Sendable {
         package var name: String
@@ -762,14 +765,14 @@ package struct TimeChartTooltip: Equatable, Sendable {
         let values = plot.values(at: time, step: step)
         let usage = values.filter { $0.track.role == .usage }.sorted { $0.value > $1.value }
         // Stacked, a band's own value is what it adds, not the sum under it.
-        let total = usage.reduce(0) { $0 + $1.value }
+        let total = plot.stacked || usage.count < 2 ? usage.reduce(0) { $0 + $1.value } : nil
         var rows = usage.map { Row(name: $0.track.name, value: plot.unit.format($0.value), colour: $0.track.colour, role: .usage) }
         // A peak band's highest, beside the usage, never in its total.
         for (track, value) in values where track.role == .peak {
             rows.append(Row(name: track.name, value: plot.unit.format(value), colour: track.colour, role: .peak))
         }
         for (track, value) in values where track.role.isReference {
-            let share = KubeMetricsFormat.percent(total, of: value).map { " · \($0)%" } ?? ""
+            let share = total.flatMap { KubeMetricsFormat.percent($0, of: value) }.map { " · \($0)%" } ?? ""
             rows.append(Row(name: track.name, value: plot.unit.format(value) + share, colour: nil, role: track.role))
         }
         return TimeChartTooltip(time: TimeChartTime.full(time, timeZone: timeZone), rows: rows)
@@ -820,26 +823,35 @@ package enum TimeChartTime {
 }
 
 /// A chart said in a sentence, for VoiceOver and the dump:
-/// "CPU, last 1h: 120m now, peak 480m at 14:10, request 250m, limit 1000m".
+/// "CPU, last 1h: 120m now, peak 480m at 14:10, request 250m, limit 1000m";
+/// lines that stand each for itself, each by its name:
+/// "Replicas, last 1h: current 3 now, desired 5 now, max 10".
 package enum TimeChartSummary {
     package static func of(_ data: TimeChartData, span: String, timeZone: TimeZone = .current) -> String {
-        let total = totals(data)
         var parts: [String] = []
-        if let last = total.last { parts.append("\(data.unit.format(last.value)) now") }
-        if let peak = total.max(by: { $0.value < $1.value }) {
-            parts.append("peak \(data.unit.format(peak.value)) at \(TimeChartTime.clock(peak.time, timeZone: timeZone))")
+        if let total = totals(data) {
+            if let last = total.last { parts.append("\(data.unit.format(last.value)) now") }
+            if let peak = total.max(by: { $0.value < $1.value }) {
+                parts.append("peak \(data.unit.format(peak.value)) at \(TimeChartTime.clock(peak.time, timeZone: timeZone))")
+            }
+        } else {
+            for series in data.usage where !series.offByDefault {
+                if let last = series.points.last { parts.append("\(series.name) \(data.unit.format(last.value)) now") }
+            }
         }
-        if total.isEmpty { parts.append("no samples") }
+        if parts.isEmpty { parts.append("no samples") }
         for reference in data.references {
             if let value = reference.points.last?.value { parts.append("\(reference.name) \(data.unit.format(value))") }
         }
         return "\(data.title), \(span): " + parts.joined(separator: ", ")
     }
 
-    /// The usage series summed at each time they share (one series: itself).
-    package static func totals(_ data: TimeChartData) -> [TimeChartPoint] {
+    /// The usage series summed at each time they share (one series: itself);
+    /// nil where they aren't stacked, and so add up to nothing.
+    package static func totals(_ data: TimeChartData) -> [TimeChartPoint]? {
         let usage = data.usage.filter { !$0.offByDefault }
         guard usage.count > 1 else { return usage.first?.points ?? [] }
+        guard data.stacked else { return nil }
         var sums: [Double: Double] = [:]
         for series in usage { for point in series.points { sums[point.time.timeIntervalSince1970, default: 0] += point.value } }
         return sums.keys.sorted().map { TimeChartPoint(time: Date(timeIntervalSince1970: $0), value: sums[$0] ?? 0) }

@@ -202,11 +202,12 @@ final class KubePlotTests: XCTestCase {
     func testTheTooltipSortsTheSeriesAndGivesEachReferenceItsShare() {
         let zone = TimeZone(secondsFromGMT: 3 * 3600)!
         let plot = KubePlot(
-            data([
-                KubeChartSeries(id: "app", name: "app", points: points([0.05, 0.1])),
-                KubeChartSeries(id: "sidecar", name: "sidecar", points: points([0.3, 0.15])),
-                KubeChartSeries(id: "request", name: "request", role: .request, points: [KubeSeriesPoint(time: t0, value: 0.5)]),
-            ]), size: size)
+            data(
+                [
+                    KubeChartSeries(id: "app", name: "app", points: points([0.05, 0.1])),
+                    KubeChartSeries(id: "sidecar", name: "sidecar", points: points([0.3, 0.15])),
+                    KubeChartSeries(id: "request", name: "request", role: .request, points: [KubeSeriesPoint(time: t0, value: 0.5)]),
+                ], stacked: true), size: size)
         let tip = KubeChartTooltip.at(t0.addingTimeInterval(30), plot: plot, step: 30, timeZone: zone)
         XCTAssertEqual(tip.time, KubeChartTime.full(t0.addingTimeInterval(30), timeZone: zone))
         XCTAssertTrue(tip.time.hasSuffix("GMT+3"), tip.time)
@@ -215,6 +216,32 @@ final class KubePlotTests: XCTestCase {
         // In a gap a series says nothing rather than a guess.
         let gap = KubeChartTooltip.at(t0.addingTimeInterval(900), plot: plot, step: 30, timeZone: zone)
         XCTAssertEqual(gap.rows.map(\.name), ["request"])
+    }
+
+    func testLinesBesideEachOtherAreNeverAddedUp() {
+        // Three pods at 90% of a limit that each has for itself.
+        let limit = KubeChartSeries(id: "limit", name: "limit a pod", role: .limit, points: [KubeSeriesPoint(time: t0, value: 0.5)])
+        let pods = ["web-1", "web-2", "web-3"].map { KubeChartSeries(id: $0, name: $0, points: points([0.4, 0.45])) }
+        let perPod = data(pods + [limit])
+        let at = t0.addingTimeInterval(30)
+        func rows(_ chart: KubeChartData, hidden: Set<String> = []) -> [String] {
+            KubeChartTooltip.at(at, plot: KubePlot(chart, size: size, hidden: hidden), step: 30).rows.map { "\($0.name) \($0.value)" }
+        }
+        XCTAssertEqual(rows(perPod), ["web-1 450m", "web-2 450m", "web-3 450m", "limit a pod 500m"])
+        XCTAssertEqual(rows(perPod, hidden: ["web-2", "web-3"]), ["web-1 450m", "limit a pod 500m · 90%"], "one line: its own share")
+        XCTAssertNil(KubeChartSummary.totals(perPod), "no 1350m over the chart either")
+        XCTAssertEqual(
+            KubeChartSummary.of(perPod, span: "last 1h"), "CPU, last 1h: web-1 450m now, web-2 450m now, web-3 450m now, limit a pod 500m")
+        XCTAssertEqual(rows(data(pods + [limit], stacked: true)).last, "limit a pod 500m · 270%", "stacked, they are one sum")
+
+        // An autoscaler that goes from three to five: not eight of ten.
+        let replicas = data(
+            [
+                KubeChartSeries(id: "current", name: "current", points: points([3, 3])), KubeChartSeries(id: "desired", name: "desired", points: points([3, 5])),
+                KubeChartSeries(id: "max", name: "max", role: .limit, points: [KubeSeriesPoint(time: t0, value: 10)]),
+            ], unit: .count)
+        XCTAssertEqual(rows(replicas), ["desired 5", "current 3", "max 10"])
+        XCTAssertEqual(KubeChartSummary.of(replicas, span: "last 1h"), "CPU, last 1h: current 3 now, desired 5 now, max 10")
     }
 
     func testTimesAreLocalWithTheZone() {
