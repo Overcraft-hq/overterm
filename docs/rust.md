@@ -3008,6 +3008,11 @@ made says what it does to the world:
 | `Tool::changes`, `destroys`, `acts_outside` | what does | is asked: such a tool gives a `Plan`, and what it does runs after the yes |
 | `Tool::shows` | what only the app shows: the tab in front | isn't asked. Six tools may be made so (`UNASKED`), any other is refused at the start |
 
+**What is guarded by a mark of the person's**, as production is, names the setting that
+holds the marks (`Feature::guarded_by`), and is off as long as the app doesn't know
+them: unread, nothing would be marked, and everything allowed. A feature with a `tf_`
+or a `k8s_` tool that names none is refused at the start.
+
 A plan asks its own question (`Plan::ask`), the one of its tool, where a yes may
 stand for the session or for always (`Plan::act`), or says that this call changes
 nothing (`Plan::only_reads`: a SELECT). `Yes` is made by the bridge alone, so the

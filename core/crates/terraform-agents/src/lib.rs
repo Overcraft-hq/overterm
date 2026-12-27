@@ -48,6 +48,11 @@ pub trait Host: Send + Sync + 'static {
     /// What the person has said of a root.
     fn mark(&self, root: &About<'_>) -> Mark;
 
+    /// Whether the app knows what he said: it has read the setting `terraform.roots`.
+    /// Until then [`mark`](Self::mark) would call every root harmless, and agents are
+    /// given none of the tools.
+    fn knows_marks(&self) -> bool;
+
     /// The terraform that the person has set.
     fn program(&self) -> Option<PathBuf> {
         None
@@ -134,7 +139,9 @@ impl Agents {
             })
         };
         let tests = agents.clone();
+        let host = agents.host.clone();
         Feature::new("Terraform", on, OFF)
+            .guarded_by("terraform.roots", move || host.knows_marks())
             .instructions(INSTRUCTIONS)
             .tool(reads("tf_roots", ROOTS, with(&[], &[]), Agents::roots))
             .tool(reads("tf_fmt_check", FORMAT, with(&[ROOT_LIKE], &[]), Agents::format))

@@ -21,12 +21,19 @@ type Withheld = Box<dyn Fn(&str) -> bool + Send + Sync>;
 type Says = Box<dyn Fn() -> String + Send + Sync>;
 type Explains = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
+/// A mark of the person's that a feature goes by.
+struct Mark {
+    setting: &'static str,
+    is_read: On,
+}
+
 /// One feature's tools, with its switch.
 pub struct Feature {
     title: &'static str,
     on: On,
     off: String,
     withheld: Withheld,
+    marks: Vec<Mark>,
     in_containers: bool,
     instructions: Says,
     also: &'static str,
@@ -48,6 +55,7 @@ impl Feature {
             on: Box::new(on),
             off: off.into(),
             withheld: Box::new(|_| false),
+            marks: Vec::new(),
             in_containers: false,
             instructions: Box::new(String::new),
             also: "",
@@ -89,6 +97,21 @@ impl Feature {
         Self { withheld: Box::new(pane), ..self }
     }
 
+    /// What keeps its tools from doing harm is a mark that the person makes, in
+    /// `setting`: which of his things are production. While `is_read` says that the
+    /// app doesn't know the marks, since it doesn't read them yet or couldn't,
+    /// nothing would be marked and everything allowed. So the feature is off then,
+    /// whatever its switch says, and an agent reads why.
+    #[must_use]
+    pub fn guarded_by(
+        mut self,
+        setting: &'static str,
+        is_read: impl Fn() -> bool + Send + Sync + 'static,
+    ) -> Self {
+        self.marks.push(Mark { setting, is_read: Box::new(is_read) });
+        self
+    }
+
     /// What is said of a name that nobody has, where an agent may guess one.
     #[must_use]
     pub fn explains(self, name: impl Fn(&str) -> Option<String> + Send + Sync + 'static) -> Self {
@@ -105,8 +128,28 @@ impl Feature {
         &self.tools
     }
 
+    /// The setting whose marks the app doesn't know.
+    fn unread(&self) -> Option<&'static str> {
+        self.marks.iter().find(|mark| !(mark.is_read)()).map(|mark| mark.setting)
+    }
+
+    fn is_on(&self) -> bool {
+        (self.on)() && self.unread().is_none()
+    }
+
     fn is_for(&self, whom: Whom<'_>) -> bool {
-        (self.on)() && !(self.withheld)(whom.pane) && (self.in_containers || !whom.in_container)
+        self.is_on() && !(self.withheld)(whom.pane) && (self.in_containers || !whom.in_container)
+    }
+
+    /// What an agent reads that calls it in vain.
+    fn why_off(&self) -> String {
+        match self.unread() {
+            Some(setting) if (self.on)() => format!(
+                "{} is off for agents: Overterm doesn't know what the person marked as production ({setting}), so no agent gets near it.",
+                self.title
+            ),
+            _ => self.off.clone(),
+        }
     }
 }
 
@@ -147,6 +190,11 @@ pub(crate) enum Found<'a> {
     Nothing,
 }
 
+/// Whose tools reach what the person may have marked as production, by how their
+/// names begin, and the setting that holds the marks. Such a feature says that it goes
+/// by them ([`Feature::guarded_by`]), or it is no feature.
+const GUARDED: [(&str, &str); 2] = [("tf_", "terraform.roots"), ("k8s_", "kubernetes.contexts")];
+
 /// Every feature's tools, in the order they were given.
 #[derive(Debug)]
 pub(crate) struct Registry(Vec<Feature>);
@@ -160,11 +208,23 @@ impl Registry {
                 return Err(RegistryError { tool: tool.name.to_owned(), why });
             }
         }
+        for feature in &features {
+            let is_bare = |tool: &&Tool| {
+                GUARDED.iter().any(|(start, setting)| {
+                    let has_it = || feature.marks.iter().any(|mark| mark.setting == *setting);
+                    tool.name.starts_with(start) && !has_it()
+                })
+            };
+            if let Some(tool) = feature.tools.iter().find(is_bare) {
+                let why = "it doesn't say that it goes by the person's marks";
+                return Err(RegistryError { tool: tool.name.to_owned(), why });
+            }
+        }
         Ok(Self(features))
     }
 
     pub(crate) fn is_any_on(&self) -> bool {
-        self.0.iter().any(|feature| (feature.on)())
+        self.0.iter().any(Feature::is_on)
     }
 
     fn given<'a>(&'a self, whom: Whom<'a>) -> impl Iterator<Item = &'a Feature> {
@@ -185,7 +245,7 @@ impl Registry {
                 return Found::Says(not_in_containers(name));
             }
             if !feature.is_for(whom) {
-                return Found::Says(feature.off.clone());
+                return Found::Says(feature.why_off());
             }
             return match &tool.when {
                 Some((when, otherwise)) if !when() => Found::Says(otherwise.clone()),

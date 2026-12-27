@@ -34,6 +34,10 @@ impl Host for App {
     fn mark(&self, root: &About<'_>) -> Mark {
         self.marks.lock().unwrap().get(root.root).copied().unwrap_or_default()
     }
+
+    fn knows_marks(&self) -> bool {
+        true
+    }
 }
 
 type Answers = Box<dyn FnMut(&Question) -> Reply + Send>;
