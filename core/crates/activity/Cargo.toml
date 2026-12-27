@@ -1,0 +1,46 @@
+[package]
+name = "overterm-activity"
+description = "What runs on the computer: whose it is, what it uses, which ports it holds, how it is stopped"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# What a row says of time is said in the person's.
+jiff.workspace = true
+overterm-platform = { path = "../platform" }
+serde_json.workspace = true
+tempfile.workspace = true
+# Command lines hold passwords until they are masked.
+zeroize.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["fs", "net", "process"] }
+libc.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { workspace = true, features = ["param", "thread", "time"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { workspace = true, features = ["NSRunningApplication", "libc"] }
+objc2-core-foundation = { workspace = true, features = ["CFArray", "CFData", "CFDictionary", "CFError", "CFNumber", "CFPropertyList", "CFString"] }
+objc2-foundation = { workspace = true, features = ["NSProcessInfo", "NSString", "NSURL"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Wdk_System_SystemInformation",
+    "Wdk_System_Threading",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_Networking_WinSock",
+    "Win32_Security",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Power",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+    "Win32_System_WindowsProgramming",
+] }

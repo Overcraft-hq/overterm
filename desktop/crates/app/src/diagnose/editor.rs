@@ -211,7 +211,7 @@ impl Shown {
         }
     }
 
-    fn scroll(&self, lines: f32, cx: &mut AsyncApp) {
+    pub fn scroll(&self, lines: f32, cx: &mut AsyncApp) {
         let event = ScrollEvent {
             position: point(px(300.), px(300.)),
             delta: ScrollDelta::Lines(point(0., -lines)),

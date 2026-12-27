@@ -19,12 +19,19 @@ futures = { version = "0.3", default-features = false, features = ["std"] }
 # Exact: before 1.0, any release may change what we use. gpui_platform, the
 # app's, goes with it.
 gpui = "=0.3.0"
+# The editor's view, and the scroll bars. Exact, like GPUI: what it draws and
+# how it takes the keyboard is built on.
+gpui-base = "=1.1.0"
 # Their text systems, for tests: GPUI's own test one draws nothing.
 gpui_platform_apple = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
 gpui_platform_windows = "=0.3.0"
 gpui_renderer_wgpu = "=0.3.0"
 # GPUI's own, for the type it takes a picture's pixels in.
 image = { version = "0.25", default-features = false }
+# The time zone is the computer's: no table of our own but on Windows, which has
+# none.
+jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
+libc = "0.2"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std"] }
@@ -32,12 +39,14 @@ objc2-core-graphics = { version = "0.3", default-features = false, features = ["
 objc2-foundation = { version = "0.3", default-features = false, features = ["std"] }
 proptest = "1"
 regex = "1"
+rustix = "1"
 serde = "1"
 serde_json = "1"
 sha2 = "0.11"
 tempfile = "3"
 toml = "1"
 unicode-segmentation = "1.12"
+zeroize = "1"
 # GPUI's own version of it.
 windows = "0.62"
 
