@@ -36,6 +36,7 @@ pub mod reader;
 pub mod ring;
 pub mod role;
 pub mod row;
+pub mod sampler;
 pub mod saved;
 pub mod several;
 pub mod signal;

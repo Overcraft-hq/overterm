@@ -80,6 +80,17 @@ impl Demand {
         }
     }
 
+    /// Both.
+    pub fn join(&mut self, other: &Self) {
+        self.everything |= other.everything;
+        self.meters |= other.meters;
+        self.focus.extend(&other.focus);
+        match (&mut self.tabs, &other.tabs) {
+            (Some(mine), Some(theirs)) => mine.extend(theirs),
+            (mine, _) => *mine = None,
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         !self.everything && !self.meters && self.focus.is_empty() && !self.reads_panes()
     }

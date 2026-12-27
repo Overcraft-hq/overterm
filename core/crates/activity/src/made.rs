@@ -277,6 +277,8 @@ struct State {
     before: HashMap<&'static str, Change>,
     /// No handle is given on a process.
     refuses_handles: bool,
+    /// Its processes aren't listed.
+    refuses_list: bool,
     /// Whoever is asked to end does.
     ends_when_asked: bool,
     /// Apps by their pid, with the file that they are known by.
@@ -321,6 +323,7 @@ impl Computer {
             holds_folders: false,
             before: HashMap::new(),
             refuses_handles: false,
+            refuses_list: false,
             ends_when_asked: false,
             apps: HashMap::new(),
             done: Vec::new(),
@@ -416,6 +419,10 @@ impl Computer {
         self.state().refuses_handles = refuses;
     }
 
+    pub fn refuse_list(&self, refuses: bool) {
+        self.state().refuses_list = refuses;
+    }
+
     pub fn end_when_asked(&self, ends: bool) {
         self.state().ends_when_asked = ends;
     }
@@ -457,7 +464,7 @@ impl System for Computer {
     fn processes(&self) -> Option<Vec<Listed>> {
         let state = self.ask("processes");
         let listed = |program: &Program| Listed { process: program.process.clone(), usage: None };
-        Some(state.programs.values().map(listed).collect())
+        (!state.refuses_list).then(|| state.programs.values().map(listed).collect())
     }
 
     fn process(&self, pid: u32) -> Option<Process> {
