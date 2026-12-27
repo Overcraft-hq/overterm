@@ -134,3 +134,74 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 14
+
+  windows:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    name: Windows (installer)
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install Rust
+        run: rustup toolchain install
+
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5
+        with:
+          install_args: zig
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: packages-${{ hashFiles('core/crates/ghostty-vt-sys/**', 'core/crates/syntax/build.rs', 'core/crates/syntax/grammars/**', 'mise.toml') }}
+          cache-directories: ~/.cargo/overterm
+          save-if: ${{ github.event_name == 'push' }}
+
+      # RUNNER_TEMP is D:\a\_temp; bash gets it as /d/a/_temp.
+      - name: DuckDB's library (Scripts/fetch-duckdb.sh --rust)
+        run: OVERTERM_DUCKDB_DIR="$(cygpath -u "$RUNNER_TEMP")/duckdb" ./Scripts/fetch-duckdb.sh --rust
+
+      - name: Build the app (make rust)
+        run: cargo build --locked --release --package overterm-app --package overterm-model3d --package overterm-pages --package overterm-pictures --bins
+
+      - name: The licence texts it ships (make rust-licenses)
+        run: cargo run --quiet --locked --package overterm-licenses
+
+      # GitHub's Windows image has had it; installed if this one hasn't.
+      - name: Inno Setup 6
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --yes --no-progress
+          }
+          (Get-Item "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe").VersionInfo.ProductVersion
+
+      - name: Version
+        id: version
+        run: |
+          version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "overterm-app") | .version')"
+          echo "version=$version-git$(git log -1 --format=%cd --date=format:%Y%m%d).$(git rev-parse --short=9 HEAD)" >>"$GITHUB_OUTPUT"
+
+      # Signed only when the repository has the certificate (docs/rust.md,
+      # Packages); a pull request from a fork never has it.
+      - name: Package
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: desktop/packaging/windows/package.ps1 -Version "${{ steps.version.outputs.version }}" -DuckDB "$env:RUNNER_TEMP\duckdb" -Out dist
+
+      - name: Install, start and remove it
+        shell: pwsh
+        env:
+          SIGNED: ${{ secrets.WINDOWS_CERTIFICATE_PFX != '' }}
+        run: desktop/packaging/windows/verify.ps1 -Setup "dist\Overterm-${{ steps.version.outputs.version }}-x64-setup.exe" -Signed:($env:SIGNED -eq 'true')
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: overterm-windows-x64
+          path: dist/Overterm-*-setup.exe
+          if-no-files-found: error
+          retention-days: 14
