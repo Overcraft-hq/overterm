@@ -53,12 +53,14 @@ impl Reads {
 
 fn losing<const N: usize>(AtQuit { title, detail, buttons }: AtQuit, then: [Then; N]) -> Losing {
     let words = buttons.iter().map(|it| (*it).to_owned());
-    Losing { title, detail, answers: words.zip(then).collect() }
+    Losing { title, detail, answers: words.zip(then).collect(), is_destructive: false }
 }
 
 fn not_resumed(failed: &[(u32, String, String)]) -> Option<Losing> {
     let mut asked = losing(Held::not_resumed(failed)?, [Then::Stays, Then::Goes]);
-    // In a close's questions the last one is what Escape does.
+    // In a close's questions the no is the last. Return is a no here too: nobody would let
+    // these go on any more.
     asked.answers.reverse();
+    asked.is_destructive = true;
     Some(asked)
 }

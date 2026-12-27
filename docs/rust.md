@@ -4175,6 +4175,9 @@ whatever the person has set about closing: of a pane, a tab, a window and the ap
   something is done (`Then::GoesAfter`).
 - **An answer is for that close alone.** Who keeps one hears by `on_stay` that the app
   stays after all, at whichever question that was said.
+- **A yes that can't be undone is pressed, not given by Return** (`Losing::is_destructive`):
+  Return and Escape both stay, and the button is the colour of one that destroys. The
+  system's own box gives its first button Return, so such a question is the window's own.
 - **Terraform is in there** (`desktop/crates/app/src/terraform/losses.rs`; the words are
   `overterm_terraform::closing`'s): a write that somebody typed in a pane, read among the
   processes at that moment, and with the app its own applies, which go on without it, and

@@ -310,7 +310,12 @@ fn holds(cx: &mut TestAppContext) -> (Desk, Reads, Rc<Cell<bool>>) {
         let looks = move |going: &overterm_window::Going, _: &mut gpui::App| {
             assert!(going.closes == Closes::App);
             let answers = vec![("Lose It".into(), Then::Goes), ("Cancel".into(), Then::Stays)];
-            let losing = Losing { title: "Another?".into(), detail: String::new(), answers };
+            let losing = Losing {
+                title: "Another?".into(),
+                detail: String::new(),
+                answers,
+                is_destructive: false,
+            };
             let there = loses.get().then(|| ("another".to_owned(), 0)).into_iter().collect();
             let asks = move |_: &std::collections::BTreeSet<String>| Some(losing);
             gpui::Task::ready(Some(Losses { there, asks: Box::new(asks) }))
@@ -393,13 +398,20 @@ fn what_couldnt_be_resumed_is_said_before_the_app_goes(cx: &mut TestAppContext) 
         it.process.users =
             overterm_activity::process::Users::all(overterm_activity::process::User::ROOT)
     });
-    it.cx.simulate_prompt_answer("Resume and Quit");
-    let (title, detail) = it.told();
-    assert_eq!(title, "A process you suspended couldn’t be resumed");
-    assert!(detail.contains("pid 1300 worker"), "{detail}");
-    it.cx.simulate_prompt_answer("Don’t Quit");
-    it.cx.run_until_parked();
-    assert_eq!(it.sent(), [STOPS]);
+    // Return says no as Escape does: nobody would let it go on any more.
+    for key in ["enter", "escape"] {
+        it.cx.simulate_prompt_answer("Resume and Quit");
+        assert_eq!(it.question(), "A process you suspended couldn’t be resumed");
+        let asked = it.asked().unwrap();
+        assert!(asked.lines[0].contains("pid 1300 worker"), "{asked:?}");
+        assert_eq!((&*asked.button, asked.refusal.as_deref()), ("Quit Anyway", Some("Don’t Quit")));
+        it.cx.simulate_keystrokes(key);
+        it.cx.run_until_parked();
+        assert!(it.asked().is_none() && !it.cx.has_pending_prompt());
+        assert_eq!((it.tabs(), it.sent()), (2, vec![STOPS]));
+        // The app stays: it is all asked again from the start.
+        quits(&mut it);
+    }
     drop(reads);
 }
 

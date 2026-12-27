@@ -6,7 +6,10 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui::{AnyWindowHandle, App, AsyncWindowContext, Context, PromptLevel, Window, WindowHandle};
+use gpui::{
+    AnyWindowHandle, App, AsyncWindowContext, Context, PromptButton, PromptLevel, Window,
+    WindowHandle,
+};
 use overterm_field::here;
 use overterm_layout::{PaneId, Placement, Tab, TabId, close_words, ending_words, hidden_words};
 
@@ -628,7 +631,11 @@ pub(crate) async fn ask(
     answers: &[String],
     cx: &mut AsyncWindowContext,
 ) -> Option<usize> {
-    let buttons: Vec<&str> = answers.iter().map(String::as_str).collect();
+    let mut buttons: Vec<PromptButton> = answers.iter().map(|it| it.as_str().into()).collect();
+    // Escape's, whatever it is called.
+    if let [_, .., last] = &mut buttons[..] {
+        *last = PromptButton::cancel(last.label().clone());
+    }
     let answer = cx.update(|window, cx| {
         window.prompt(PromptLevel::Warning, question, Some(detail), &buttons, cx)
     });
