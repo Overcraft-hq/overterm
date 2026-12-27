@@ -1,7 +1,7 @@
 //! Another program's colours as a Ghostty theme file (Swift's `ThemeImport`):
 //! what Import… and a drop on the gallery write into the person's folder. A
-//! theme is a file, not code. Here a VS Code colour theme; iTerm2's
-//! `.itermcolors` is still to come.
+//! theme is a file, not code: an iTerm2 `.itermcolors` property list, or a
+//! VS Code colour theme.
 
 use std::collections::BTreeMap;
 
@@ -65,6 +65,114 @@ impl Colours {
         }
         Ok(lines.join("\n") + "\n")
     }
+}
+
+/// iTerm2's `.itermcolors`: a property list (XML, binary or OpenStep's text)
+/// of colour dictionaries, each in its own colour space — sRGB, Display P3,
+/// or the "calibrated" generic RGB of older files — converted to sRGB.
+pub fn iterm(data: &[u8]) -> Result<Colours, Failure> {
+    let not_one = Failure::Unreadable("not an .itermcolors property list");
+    let plist =
+        plist::Value::from_reader(std::io::Cursor::new(data)).map_err(|_| not_one.clone())?;
+    let plist::Value::Dictionary(plist) = plist else { return Err(not_one) };
+    let colour = |key: &str| {
+        let entry = plist.get(key)?.as_dictionary()?;
+        let component = |name: &str| number(entry.get(&format!("{name} Component"))?);
+        let source = [component("Red")?, component("Green")?, component("Blue")?];
+        let space = entry.get("Color Space").and_then(plist::Value::as_string);
+        let [red, green, blue] = to_srgb(source, &space.unwrap_or("calibrated").to_lowercase());
+        Some(ThemeColor::new(red, green, blue))
+    };
+    let mut colours = Colours {
+        background: colour("Background Color"),
+        foreground: colour("Foreground Color"),
+        cursor: colour("Cursor Color"),
+        cursor_text: colour("Cursor Text Color"),
+        selection_background: colour("Selection Color"),
+        selection_foreground: colour("Selected Text Color"),
+        palette: BTreeMap::new(),
+    };
+    for index in 0..16 {
+        if let Some(found) = colour(&format!("Ansi {index} Color")) {
+            colours.palette.insert(index, found);
+        }
+    }
+    if colours.background.is_none() && colours.foreground.is_none() {
+        return Err(Failure::NoColours);
+    }
+    Ok(colours)
+}
+
+/// A property list's number as `NSNumber.doubleValue` reads it: a real, an
+/// integer, or a boolean as 1 or 0. A string of digits is no number.
+fn number(value: &plist::Value) -> Option<f64> {
+    match value {
+        plist::Value::Real(real) => Some(*real),
+        plist::Value::Integer(integer) => integer
+            .as_signed()
+            .map(|it| it as f64)
+            .or_else(|| integer.as_unsigned().map(|it| it as f64)),
+        plist::Value::Boolean(flag) => Some(if *flag { 1.0 } else { 0.0 }),
+        _ => None,
+    }
+}
+
+/// One RGB's linear light in another's, row by row.
+type Matrix = [[f64; 3]; 3];
+
+/// Display P3's linear light in sRGB's: both D65, by their primaries.
+const P3_TO_SRGB: Matrix = [
+    [1.224_940_176_280_559_6, -0.224_940_176_280_559_8, 0.0],
+    [-0.042_056_954_709_688_07, 1.042_056_954_709_687_8, 0.0],
+    [-0.019_637_554_590_334_44, -0.078_636_045_550_631_79, 1.098_273_600_140_966_3],
+];
+
+/// macOS's Generic RGB (`NSColor(calibratedRed:…)`) in sRGB's linear light:
+/// the two system profiles' colorants, `Generic RGB Profile.icc` and
+/// `sRGB Profile.icc`, through their D50 connection space.
+const GENERIC_TO_SRGB: Matrix = [
+    [1.025_252_119_206_547_8, -0.026_561_770_636_452_986, 0.001_300_628_813_780_402_3],
+    [0.019_407_870_427_636_306, 0.948_042_884_640_737_6, 0.032_593_300_513_153_11],
+    [-0.001_762_918_104_596_122_2, -0.001_436_451_575_117_57, 1.003_214_924_435_504],
+];
+
+/// A colour's components in `space` (lowercased) as sRGB's, each clamped to
+/// 0…1 — what `NSColor.usingColorSpace(.sRGB)` answers, but in doubles
+/// where ColorSync works in floats: a part that lands within a hair of a
+/// byte's half may round the other way (`iterm-colour.differs.jsonl`).
+fn to_srgb(source: [f64; 3], space: &str) -> [f64; 3] {
+    let (matrix, decode): (&Matrix, fn(f64) -> f64) = match space {
+        "srgb" => return source.map(|it| it.clamp(0.0, 1.0)),
+        "p3" => (&P3_TO_SRGB, srgb_decode),
+        // "Calibrated" (and "Device", older still, or anything else): generic
+        // RGB, a plain gamma of 1.8.
+        _ => (&GENERIC_TO_SRGB, |it| it.signum() * it.abs().powf(1.8)),
+    };
+    let linear = source.map(decode);
+    // Through a float, as ColorSync answers: a grey's 0.5 stays 0.5, not a
+    // hair under it.
+    matrix.map(|row| {
+        f64::from(srgb_encode(row[0] * linear[0] + row[1] * linear[1] + row[2] * linear[2]) as f32)
+    })
+}
+
+/// sRGB's curve, from its encoding to linear light; extended past 0…1 as
+/// its mirror.
+fn srgb_decode(value: f64) -> f64 {
+    let magnitude = value.abs();
+    let linear = if magnitude <= 0.040_45 {
+        magnitude / 12.92
+    } else {
+        ((magnitude + 0.055) / 1.055).powf(2.4)
+    };
+    linear.copysign(value)
+}
+
+/// Linear light to sRGB's encoding, clamped to 0…1 first: what falls outside
+/// sRGB's gamut is clipped, as ColorSync clips it.
+fn srgb_encode(linear: f64) -> f64 {
+    let linear = linear.clamp(0.0, 1.0);
+    if linear <= 0.003_130_8 { linear * 12.92 } else { 1.055 * linear.powf(1.0 / 2.4) - 0.055 }
 }
 
 /// VS Code's terminal colours, in ANSI's order.

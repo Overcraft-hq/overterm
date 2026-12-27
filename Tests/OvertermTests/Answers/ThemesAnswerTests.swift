@@ -133,6 +133,79 @@ final class ThemesAnswerTests: XCTestCase {
             })
     }
 
+    /// An iTerm2 colour entry, as a property list's dictionary.
+    private func itermEntry(_ key: String, _ red: String, _ green: String, _ blue: String, space: String? = "sRGB") -> String {
+        let space = space.map { "<key>Color Space</key><string>\($0)</string>" } ?? ""
+        return "<key>\(key)</key><dict>\(space)<key>Red Component</key>\(red)<key>Green Component</key>\(green)<key>Blue Component</key>\(blue)<key>Alpha Component</key><real>1</real></dict>"
+    }
+
+    private func plist(_ body: String) -> String {
+        ##"<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict>"##
+            + body + "</dict></plist>"
+    }
+
+    func testAnITermThemeIsImported() {
+        func real(_ value: Double) -> String { "<real>\(value)</real>" }
+        var full = (0...15).map { itermEntry("Ansi \($0) Color", real(Double($0) / 15), real(0.5), real(1 - Double($0) / 15)) }.joined()
+        full += itermEntry("Background Color", real(0.08), real(0.09), real(0.1))
+        full += itermEntry("Foreground Color", real(0.9), real(0.91), real(0.92))
+        full += itermEntry("Cursor Color", real(0.5), real(0.6), real(0.7))
+        full += itermEntry("Cursor Text Color", real(0), real(0), real(0))
+        full += itermEntry("Selection Color", real(0.25), real(0.3), real(0.35))
+        full += itermEntry("Selected Text Color", real(1), real(1), real(1))
+        let texts = [
+            plist(full),
+            // Older files: no colour space, the calibrated generic RGB.
+            plist(itermEntry("Background Color", real(0.1), real(0.2), real(0.3), space: nil) + itermEntry("Foreground Color", real(0.8), real(0.8), real(0.8), space: nil)),
+            plist(itermEntry("Background Color", real(0.1), real(0.2), real(0.3), space: "Calibrated") + itermEntry("Foreground Color", real(1), real(0), real(0), space: "Device")),
+            plist(itermEntry("Background Color", real(0.1), real(0.2), real(0.3), space: "P3") + itermEntry("Foreground Color", real(0), real(1), real(0), space: "p3")),
+            plist(itermEntry("Background Color", real(0.1), real(0.2), real(0.3), space: "SRGB") + itermEntry("Foreground Color", real(1), real(1), real(1), space: "Lab")),
+            // Integers, a boolean, out of range, and what isn't a number.
+            plist(itermEntry("Background Color", "<integer>0</integer>", "<integer>1</integer>", "<true/>") + itermEntry("Foreground Color", real(1.5), real(-0.5), real(0.5))),
+            plist(itermEntry("Background Color", "<string>0.5</string>", real(0), real(0)) + itermEntry("Foreground Color", real(1), real(1), real(1))),
+            plist(itermEntry("Background Color", real(0.2), real(0.2), real(0.2))),
+            plist(itermEntry("Foreground Color", real(0.2), real(0.2), real(0.2)) + itermEntry("Ansi 3 Color", real(1), real(0.5), real(0))),
+            plist(itermEntry("Ansi 0 Color", real(0), real(0), real(0)) + itermEntry("Ansi 16 Color", real(1), real(1), real(1))),
+            plist(""),
+            plist("<key>Background Color</key><string>#000000</string>" + itermEntry("Foreground Color", real(1), real(1), real(1))),
+            // No blue.
+            plist(
+                "<key>Background Color</key><dict><key>Red Component</key><real>0</real><key>Green Component</key><real>0</real></dict>"
+                    + itermEntry("Foreground Color", real(1), real(1), real(1))),
+            ##"<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><array><real>1</real></array></plist>"##,
+            // OpenStep's old text form, which the property list reader also takes.
+            ##"{ "Background Color" = { "Color Space" = sRGB; "Red Component" = 0.5; "Green Component" = 0.25; "Blue Component" = 0; }; }"##,
+            "not a property list", "",
+        ]
+        SharedAnswers.check(
+            "themes", "iterm",
+            texts.map { (text: String) -> SharedAnswers.Case in
+                do throws(ThemeImport.Failure) {
+                    let colours = try ThemeImport.iterm(Data(text.utf8))
+                    let file: Any
+                    do throws(ThemeImport.Failure) { file = try colours.file(source: "theme.itermcolors") } catch { file = ["error": "\(error)"] }
+                    return .init(text, ["file": file])
+                } catch {
+                    return .init(text, ["error": "\(error)"])
+                }
+            })
+        // Each colour space, converted to sRGB's bytes.
+        var colours: [SharedAnswers.Case] = []
+        let steps = [0.0, 0.05, 0.2, 0.5, 0.75, 1.0]
+        for space in ["sRGB", "P3", "Calibrated"] {
+            for red in steps {
+                for green in steps {
+                    for blue in steps {
+                        let text = plist(itermEntry("Background Color", real(red), real(green), real(blue), space: space) + itermEntry("Foreground Color", real(0), real(0), real(0)))
+                        let hex = (try? ThemeImport.iterm(Data(text.utf8)))?.background.map(ThemeImport.hex)
+                        colours.append(.init(["space": space, "red": red, "green": green, "blue": blue], hex ?? NSNull()))
+                    }
+                }
+            }
+        }
+        SharedAnswers.check("themes", "iterm-colour", colours)
+    }
+
     func testANameIsChosenBesideTheFilesThere() throws {
         var cases: [SharedAnswers.Case] = []
         let names = ["Night Owl", "Night/Owl", "  spaced  ", "", "   ", "a/b/c", "Dracula"]
