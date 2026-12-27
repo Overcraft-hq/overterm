@@ -1,0 +1,12 @@
+{"answer":"plain","input":{"text":"plain"}}
+{"answer":"","input":{"text":""}}
+{"answer":"red","input":{"text":"\u001b[31mred\u001b[0m"}}
+{"answer":"","input":{"text":"\u001b[1;2;3m"}}
+{"answer":"","input":{"text":"\u001b[?1049h"}}
+{"answer":"","input":{"text":"\u001b[ q"}}
+{"answer":"\u001b","input":{"text":"\u001b"}}
+{"answer":"\u001b[","input":{"text":"\u001b["}}
+{"answer":"\u001b[31","input":{"text":"\u001b[31"}}
+{"answer":"abc","input":{"text":"a\u001b[0mb\u001b[Kc"}}
+{"answer":"\u001b]8;;http://x\u001b\\link","input":{"text":"\u001b]8;;http://x\u001b\\link"}}
+{"answer":"","input":{"text":"\u001b[!p"}}

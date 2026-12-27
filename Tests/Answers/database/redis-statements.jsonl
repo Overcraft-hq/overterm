@@ -1,0 +1,6 @@
+{"answer":{"at":[[0,5],[0,5],[0,5],[0,5],[0,5],[0,5],null,null,null,null,null,null,null,null,null,null,[16,9],[16,9],[16,9],[16,9],[16,9],[16,9],[16,9],[16,9],[16,9],[16,9],[16,9],null],"statements":[[0,5],[16,9]]},"input":{"text":"GET a\n\n# a note\nHGETALL b\n"}}
+{"answer":{"at":[null,null],"statements":[]},"input":{"text":""}}
+{"answer":{"at":[null,null,null,null],"statements":[]},"input":{"text":"\n\n"}}
+{"answer":{"at":[[0,9],[0,9],[0,9],[0,9],[0,9],[0,9],[0,9],[0,9],[0,9],[0,9],[0,9],[11,7],[11,7],[11,7],[11,7],[11,7],[11,7],[11,7],[11,7],[19,5],[19,5],[19,5],[19,5],[19,5],[19,5],[25,4],[25,4],[25,4],[25,4],[25,4],null],"statements":[[0,9],[11,7],[19,5],[25,4]]},"input":{"text":"  GET a  \r\nSET b 1\rDEL c PING"}}
+{"answer":{"at":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],"statements":[]},"input":{"text":"# only\n  #also"}}
+{"answer":{"at":[[0,5],[0,5],[0,5],[0,5],[0,5],[0,5],[6,6],[6,6],[6,6],[6,6],[6,6],[6,6],[6,6],null],"statements":[[0,5],[6,6]]},"input":{"text":"GET é\nGET 😀"}}

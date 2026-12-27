@@ -1,0 +1,8 @@
+{"answer":true,"input":{"folder":"/w/shop","paths":["/w/shop"]}}
+{"answer":true,"input":{"folder":"/w/shop","paths":["/w/shop/"]}}
+{"answer":true,"input":{"folder":"/w/shop","paths":["/w/shop///"]}}
+{"answer":false,"input":{"folder":"/w/shop","paths":["/w/shop/sub"]}}
+{"answer":true,"input":{"folder":"/private/tmp/x","paths":["/tmp/x"]}}
+{"answer":true,"input":{"folder":"/private/var/folders/x","paths":["/var/folders/x/"]}}
+{"answer":true,"input":{"folder":"/","paths":["/"]}}
+{"answer":false,"input":{"folder":"/w","paths":[]}}

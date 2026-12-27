@@ -1,0 +1,8 @@
+{"answer":"./web","input":{"folder":"/w/shop","path":"/w/shop/web"}}
+{"answer":"./","input":{"folder":"/w/shop/","path":"/w/shop"}}
+{"answer":"./","input":{"folder":"/w/shop","path":"/w/shop"}}
+{"answer":"/w/shopping","input":{"folder":"/w/shop","path":"/w/shopping"}}
+{"answer":"/w/other","input":{"folder":"/w/shop","path":"/w/other"}}
+{"answer":"/w/other","input":{"folder":null,"path":"/w/other"}}
+{"answer":"/w/other","input":{"folder":"","path":"/w/other"}}
+{"answer":"git@example.com:acme/web.git","input":{"folder":"/w/shop","path":"git@example.com:acme/web.git"}}

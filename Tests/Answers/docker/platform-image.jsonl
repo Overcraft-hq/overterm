@@ -1,0 +1,10 @@
+{"answer":{"architecture":"arm64","description":"linux/arm64","os":"linux","short":"arm64","variant":null},"input":{"architecture":"arm64","os":"linux","variant":"v8"}}
+{"answer":{"architecture":"arm","description":"linux/arm/v7","os":"linux","short":"arm/v7","variant":"v7"},"input":{"architecture":"arm","os":"linux","variant":"v7"}}
+{"answer":{"architecture":"amd64","description":"linux/amd64","os":"linux","short":"amd64","variant":null},"input":{"architecture":"amd64","os":"linux","variant":"v3"}}
+{"answer":{"architecture":"amd64","description":"linux/amd64","os":"linux","short":"amd64","variant":null},"input":{"architecture":"AMD64","os":"","variant":""}}
+{"answer":{"architecture":"arm","description":"linux/arm","os":"linux","short":"arm","variant":null},"input":{"architecture":"arm","os":null,"variant":null}}
+{"answer":{"architecture":"amd64","description":"windows/amd64","os":"windows","short":"amd64","variant":null},"input":{"architecture":"amd64","os":"Windows","variant":null}}
+{"answer":null,"input":{"architecture":"","os":"linux","variant":"v7"}}
+{"answer":null,"input":{"architecture":null,"os":"linux","variant":null}}
+{"answer":{"architecture":"386","description":"linux/386/x","os":"linux","short":"386/x","variant":"x"},"input":{"architecture":"386","os":"linux","variant":"x"}}
+{"answer":{"architecture":"arm","description":"linux/arm/v6","os":"linux","short":"arm/v6","variant":"v6"},"input":{"architecture":"ARM","os":"linux","variant":"V6"}}

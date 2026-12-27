@@ -1,0 +1,24 @@
+[package]
+name = "overterm-database-postgres"
+description = "PostgreSQL and Redshift as a database connection: their protocol over TCP, every value as the server writes it in text"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bytes.workspace = true
+fallible-iterator = "0.2"
+overterm-database = { path = "../database" }
+# The protocol's messages and its password exchanges (MD5, SCRAM-SHA-256),
+# without a client around them.
+postgres-protocol = "0.6"
+tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time"] }
+zeroize.workspace = true
+
+[dev-dependencies]
+futures = { workspace = true, features = ["executor"] }
+tokio = { workspace = true, features = ["rt-multi-thread"] }

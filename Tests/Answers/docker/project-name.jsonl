@@ -1,0 +1,7 @@
+{"answer":{"holder":"/w/other","name":"shop-wt-feat-2"},"input":{"fileName":"shop","folder":"/w/shop-wt-feat","reserved":{},"running":null}}
+{"answer":{"holder":null,"name":"running-name"},"input":{"fileName":"shop","folder":"/w/shop-wt-feat","reserved":{},"running":"running-name"}}
+{"answer":{"holder":null,"name":"free"},"input":{"fileName":"free","folder":"/w/a","reserved":{},"running":null}}
+{"answer":{"holder":null,"name":"mine"},"input":{"fileName":"mine","folder":"/w/shop-wt-feat","reserved":{},"running":null}}
+{"answer":{"holder":"/w/other","name":"shop-feat-x-2"},"input":{"fileName":"shop","folder":"/w/Feat X","reserved":{"shop-feat-x":"/w/q"},"running":null}}
+{"answer":{"holder":"a folder Compose didn't say","name":"nowhere-z"},"input":{"fileName":"nowhere","folder":"/w/z","reserved":{},"running":null}}
+{"answer":{"holder":"/w/elsewhere","name":"held-h"},"input":{"fileName":"held","folder":"/w/h","reserved":{"held":"/w/elsewhere"},"running":null}}

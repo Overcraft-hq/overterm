@@ -1,0 +1,3 @@
+{"answer":[],"input":{"dotEnv":{},"extra":[]}}
+{"answer":["a","b","c","d"],"input":{"dotEnv":{"COMPOSE_PROFILES":"a, b,,c "},"extra":["d"]}}
+{"answer":["a"],"input":{"dotEnv":{"COMPOSE_PROFILES":""},"extra":["a","a"]}}

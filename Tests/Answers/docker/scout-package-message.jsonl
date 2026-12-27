@@ -1,0 +1,8 @@
+{"answer":{"displayName":"net","name":"net","namespace":null,"purl":null,"reference":"net@0.3.1-0.2022","type":null,"version":"0.3.1-0.2022"},"input":{"message":"net 0.3.1-0.2022"}}
+{"answer":{"displayName":"busybox","name":"busybox","namespace":"alpine","purl":"pkg:apk/alpine/busybox@1.36.1-r2","reference":"pkg:apk/alpine/busybox@1.36.1-r2","type":"apk","version":"1.36.1-r2"},"input":{"message":"pkg:apk/alpine/busybox@1.36.1-r2"}}
+{"answer":{"displayName":"solo","name":"solo","namespace":null,"purl":null,"reference":"solo","type":null,"version":null},"input":{"message":"solo"}}
+{"answer":null,"input":{"message":"  "}}
+{"answer":null,"input":{"message":null}}
+{"answer":{"displayName":"a b","name":"a b","namespace":null,"purl":null,"reference":"a b@c","type":null,"version":"c"},"input":{"message":" a b  c "}}
+{"answer":{"displayName":"1.0","name":"1.0","namespace":null,"purl":null,"reference":"1.0","type":null,"version":null},"input":{"message":" 1.0"}}
+{"answer":{"displayName":"x","name":"x","namespace":null,"purl":null,"reference":"x","type":null,"version":null},"input":{"message":"x "}}

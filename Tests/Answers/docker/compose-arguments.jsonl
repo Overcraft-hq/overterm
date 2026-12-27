@@ -1,0 +1,3 @@
+{"answer":["compose","config","--format","json"],"input":{"profiles":[]}}
+{"answer":["compose","--profile","dev","config","--format","json"],"input":{"profiles":["dev"]}}
+{"answer":["compose","--profile","dev","--profile","debug","config","--format","json"],"input":{"profiles":["dev","debug"]}}

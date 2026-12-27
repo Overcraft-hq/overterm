@@ -1,0 +1,2 @@
+{"answer":["scout","cves","--format","sarif","local://redis:7"],"input":{"image":"redis:7","platform":null}}
+{"answer":["scout","cves","--format","sarif","--platform","linux/amd64","local://redis:7"],"input":{"image":"redis:7","platform":"linux/amd64"}}

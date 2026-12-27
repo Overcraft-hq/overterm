@@ -1,0 +1,8 @@
+{"answer":"10:42:20","input":{"stamp":"2026-12-01T10:42:20Z"}}
+{"answer":"10:42:20","input":{"stamp":"2026-12-01T10:42:20.123+02:00"}}
+{"answer":null,"input":{"stamp":"yesterday"}}
+{"answer":null,"input":{"stamp":"T"}}
+{"answer":null,"input":{"stamp":"2026-12-01T10:42"}}
+{"answer":null,"input":{"stamp":"2026-12-01T1a:42:20Z"}}
+{"answer":"٣٣:٣٣:٣٣","input":{"stamp":"xT٣٣:٣٣:٣٣"}}
+{"answer":null,"input":{"stamp":""}}

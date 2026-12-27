@@ -1,0 +1,10 @@
+{"answer":"user:1","input":{"key":"user:1"}}
+{"answer":"\"a b\"","input":{"key":"a b"}}
+{"answer":"\"\"","input":{"key":""}}
+{"answer":"\"it's\"","input":{"key":"it's"}}
+{"answer":"\"a\\\"b\"","input":{"key":"a\"b"}}
+{"answer":"\"back\\\\slash\"","input":{"key":"back\\slash"}}
+{"answer":"\"tab\tx\"","input":{"key":"tab\tx"}}
+{"answer":"\"nbsp x\"","input":{"key":"nbsp x"}}
+{"answer":"é😀","input":{"key":"é😀"}}
+{"answer":"\"line\nx\"","input":{"key":"line\nx"}}

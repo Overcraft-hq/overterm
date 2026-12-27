@@ -1,0 +1,8 @@
+{"answer":"{\n  \"a\" : {\n    \"x\" : \"a/b\",\n    \"z\" : [\n      1,\n      2,\n      {\n        \"y\" : null\n      }\n    ]\n  },\n  \"b\" : 1,\n  \"c\" : [\n\n  ],\n  \"d\" : {\n\n  },\n  \"e\" : true,\n  \"f\" : 1.5,\n  \"g\" : \"é\\n\\\"q\\\"\"\n}","input":{"json":"{\"b\":1,\"a\":{\"z\":[1,2,{\"y\":null}],\"x\":\"a/b\"},\"c\":[],\"d\":{},\"e\":true,\"f\":1.5,\"g\":\"é\\n\\\"q\\\"\"}"}}
+{"answer":"[\n\n]","input":{"json":"[]"}}
+{"answer":"{\n\n}","input":{"json":"{}"}}
+{"answer":"[\n  1,\n  [\n    2,\n    [\n\n    ]\n  ],\n  {\n\n  }\n]","input":{"json":"[1,[2,[]],{}]"}}
+{"answer":null,"input":{"json":"\"text\""}}
+{"answer":null,"input":{"json":"12"}}
+{"answer":null,"input":{"json":"not json"}}
+{"answer":"{\n  \"big\" : 12345678901234567890,\n  \"exp\" : 1.0000000000000001e+300,\n  \"n\" : -0,\n  \"small\" : 9.9999999999999995e-08\n}","input":{"json":"{\"n\":-0.0,\"big\":12345678901234567890,\"small\":1e-7,\"exp\":1e300}"}}
