@@ -30,7 +30,7 @@ use overterm_platform::sealed::SealedError;
 use overterm_platform::{this_boot, this_machine};
 use overterm_terraform::apply::{Beside, Place, Planned, Purpose, Question, Unfit, unfit};
 use overterm_terraform::disk::{Checkout, Root};
-use overterm_terraform::marked::Mark;
+use overterm_terraform::marked::{Answer, Judged};
 use overterm_terraform::risks::Risk;
 use overterm_terraform::said::escaped;
 use overterm_terraform::version::Version;
@@ -54,9 +54,11 @@ use crate::turns::{Does, Place as Turn, Shared, Who};
 #[derive(Clone, Copy)]
 pub struct Now<'n> {
     pub checkout: &'n Checkout,
-    /// What the person has said of it by now. It is asked last, right before terraform is let
-    /// go: what is looked at before that can take a minute.
-    pub mark: &'n (dyn Fn() -> Mark + Sync),
+    /// What the person has said of it by now ([`Marked::judge`]). It is asked last, right
+    /// before terraform is let go: what is looked at before that can take a minute.
+    ///
+    /// [`Marked::judge`]: overterm_terraform::marked::Marked::judge
+    pub judged: &'n (dyn Fn() -> Judged + Sync),
     /// Another worktree that has the state of this root, where this one has none.
     pub state_elsewhere: Option<&'n str>,
     /// How old a plan may be: terraform notices a state that was written since, and not
@@ -90,7 +92,7 @@ pub struct Ready {
 pub enum NotApplied {
     Unfit(Unfit),
     /// The person has marked the root as production since it was planned.
-    IsProductionNow,
+    IsProductionNow(Answer),
     /// They have marked it otherwise at this very moment.
     MarkChanged,
     /// Terraform couldn't save this state before, or may not have, so it doesn't say what is
@@ -194,7 +196,7 @@ struct Look {
     question: Question,
     environment: Environment,
     can_outlive: bool,
-    mark: Mark,
+    judged: Judged,
 }
 
 impl Session {
@@ -299,7 +301,12 @@ fn place(marker: &Marker) -> String {
 }
 
 /// What is written down of it. Before it is held there is no launcher.
-fn marker(terraform: &Terraform, plan: &PlanRun, mark: Mark, held: Option<&Held>) -> Marker {
+fn marker(
+    terraform: &Terraform,
+    plan: &PlanRun,
+    is_production: bool,
+    held: Option<&Held>,
+) -> Marker {
     let before = &plan.0.before;
     let identity = match &before.state {
         Shared::State(identity) => Some(identity.clone()),
@@ -320,7 +327,7 @@ fn marker(terraform: &Terraform, plan: &PlanRun, mark: Mark, held: Option<&Held>
         backend: identity.as_ref().map(|it| it.backend.clone()),
         location: identity.map(|it| it.location),
         tool: terraform.tool(),
-        is_production: mark.is_production,
+        is_production,
         began: since_1970.unwrap_or_default().as_secs(),
         outlives_the_app: held.is_none_or(Held::outlives_the_app),
     }
@@ -430,18 +437,19 @@ fn settle(
         return old(Old::State);
     }
     // Whoever's they are, and wherever.
-    let own = marker(terraform, plan, Mark::default(), None);
+    let own = marker(terraform, plan, false, None);
     let unsure = is_free(session, terraform, &own, None)?;
 
     let can_outlive = terraform.runs().processes.can_outlive_the_app();
     let risks = risks(now.checkout, terraform);
     // The last: a person may have marked it while all that was read.
-    let mark = (now.mark)();
+    let judged = (now.judged)();
+    let mark = judged.mark();
     if let Some(unfit) = unfit(&planned, mark) {
         return Err(NotApplied::Unfit(unfit));
     }
     if mark.is_production && !before.mark.is_production {
-        return Err(NotApplied::IsProductionNow);
+        return Err(NotApplied::IsProductionNow(judged.answer));
     }
     let place = plan.place();
     let checkout = now.checkout.top().file_name().map(|name| name.to_string_lossy());
@@ -451,7 +459,7 @@ fn settle(
         checkout: checkout.as_deref().unwrap_or("?"),
         workspace,
         state: state.as_deref(),
-        mark,
+        judged: &judged,
         state_elsewhere: now.state_elsewhere,
     };
     let beside = Beside {
@@ -461,7 +469,7 @@ fn settle(
         notes: unsure.into_iter().chain(notes(can_outlive)).collect(),
     };
     let question = Question::of(&planned, &place, beside);
-    Ok(Look { question, environment, can_outlive, mark })
+    Ok(Look { question, environment, can_outlive, judged })
 }
 
 /// That a provider runs is nothing new to who has planned with it.
@@ -576,11 +584,12 @@ impl Ready {
             // The person was told that it does.
             return Err(NotApplied::Start(ProcessError::Refused("it would end with Overterm")));
         }
-        let marker = marker(&self.terraform, &self.plan, look.mark, Some(&held));
+        let is_production = look.judged.mark().is_production;
+        let marker = marker(&self.terraform, &self.plan, is_production, Some(&held));
         kept.write(&marker).map_err(NotApplied::Kept)?;
         // Of two apps that come here at once each sees the other's by now.
         is_free(&self.session, &self.terraform, &marker, Some(kept))?;
-        if (now.mark)() != look.mark {
+        if (now.judged)() != look.judged {
             return Err(NotApplied::MarkChanged);
         }
         let run = ApplyRun::begin(&self.session, runs, kept, marker, &shown, held, turn)?;
@@ -599,11 +608,12 @@ impl fmt::Display for NotApplied {
     fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Self::Unfit(unfit) => write!(out, "{unfit}"),
-            Self::IsProductionNow => out.write_str(
-                "you have marked this root as production since it was planned: plan it again",
+            Self::IsProductionNow(answer) => write!(
+                out,
+                "since it was planned this root counts as production ({answer}): plan it again"
             ),
             Self::MarkChanged => {
-                out.write_str("you have marked this root otherwise since you were asked")
+                out.write_str("since you were asked what is known of this root's marks has changed")
             }
             Self::Unsaved(way) => out.write_str(way),
             Self::Elsewhere(elsewhere) => write!(out, "{elsewhere}"),

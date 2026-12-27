@@ -10,7 +10,7 @@ use overterm_platform::Folder;
 use overterm_platform::process::ProcessId;
 use overterm_terraform::apply::Unfit;
 use overterm_terraform::disk::Checkout;
-use overterm_terraform::marked::Mark;
+use overterm_terraform::marked::{Answer, Judged, Mark, Unknown, Why};
 use overterm_terraform_run::session::{Place, PlanNow, PlanRun, Session};
 use overterm_terraform_run::{
     ApplyHow, ApplyNow, ApplyRun, Ask, Does, Moved, NotApplied, Now, Old, Ready, Runs, Scope,
@@ -92,17 +92,17 @@ impl Office {
     }
 
     fn asks_as(&self, mark: Mark) -> Result<Ready, NotApplied> {
-        self.asks(&|| mark, |_| {})
+        self.asks(&|| judged(mark), |_| {})
     }
 
     /// `Session::ready`, with what only the caller knows.
     fn asks(
         &self,
-        mark: &(dyn Fn() -> Mark + Sync),
+        judged: &(dyn Fn() -> Judged + Sync),
         change: impl FnOnce(&mut Now<'_>),
     ) -> Result<Ready, NotApplied> {
         let terraform = self.desk.find(&self.runs, ROOT);
-        let mut now = now(&self.checkout, mark);
+        let mut now = now(&self.checkout, judged);
         change(&mut now);
         block_on(self.session.ready(&terraform, &self.plan, &now))
     }
@@ -234,12 +234,22 @@ fn dump(state: &str) -> String {
     format!("{{\"@message\":\"Emergency state dump\",\"type\":\"log\",\"state\":{state}}}\n")
 }
 
-fn unmarked() -> Mark {
-    NONE
+/// What `mark` is told by, for a person who has marked this root or none.
+fn judged(mark: Mark) -> Judged {
+    let answer = match mark {
+        Mark { is_not_known: true, .. } => Answer::NotKnown(Unknown::Workspace),
+        Mark { is_production: true, .. } => Answer::Marked(Why::Set),
+        _ => Answer::NotMarked { unseen: Vec::new() },
+    };
+    Judged { answer, is_writable: mark.is_writable, has_marks: mark != NONE }
 }
 
-fn now<'n>(checkout: &'n Checkout, mark: &'n (dyn Fn() -> Mark + Sync)) -> Now<'n> {
-    Now { checkout, mark, state_elsewhere: None, most_age: Now::MOST_AGE }
+fn unmarked() -> Judged {
+    judged(NONE)
+}
+
+fn now<'n>(checkout: &'n Checkout, judged: &'n (dyn Fn() -> Judged + Sync)) -> Now<'n> {
+    Now { checkout, judged, state_elsewhere: None, most_age: Now::MOST_AGE }
 }
 
 fn planned(desk: &Desk, runs: &Runs, session: &Session, ask: &Ask, mark: Mark) -> PlanRun {
@@ -317,7 +327,29 @@ fn production_wants_the_name_and_a_mark_that_has_risen_another_plan() {
     assert!(matches!(refused, NotApplied::Unfit(Unfit::PlanOnly)));
 
     let refused = Office::new().asks_as(PRODUCTION).unwrap_err();
-    assert!(matches!(refused, NotApplied::IsProductionNow));
+    let words = "since it was planned this root counts as production (production: set by hand in \
+                 terraform.roots): plan it again";
+    assert_eq!(refused.to_string(), words);
+    let not_known = Mark { is_not_known: true, ..PRODUCTION };
+    let refused = Office::new().asks_as(not_known).unwrap_err();
+    assert!(refused.to_string().contains("(may be production: which workspace"), "{refused}");
+}
+
+/// The yes was to other words.
+#[test]
+fn a_mark_that_is_said_otherwise_is_asked_about_again() {
+    let office = Office::with(&Ask::default(), PRODUCTION, &[]);
+    let ready = office.asks_as(PRODUCTION).unwrap();
+    let yes = Yes { typed: "envs/dev", ..Yes::default() };
+    let by_account = || Judged {
+        answer: Answer::Marked(Why::Account("123456789012".to_owned())),
+        ..judged(PRODUCTION)
+    };
+    let refused = block_on(ready.apply(&now(&office.checkout, &by_account), yes));
+    let Err(NotApplied::AskAgain(again)) = refused else { panic!("{refused:?}") };
+    let lines = &again.question().lines;
+    assert!(lines.contains(&"Production: account 123456789012".to_owned()), "{lines:?}");
+    assert_eq!(office.count(), 0);
 }
 
 /// What is looked at can take a minute, and a person marks a root meanwhile.
@@ -331,11 +363,11 @@ fn the_mark_that_counts_is_the_last_one() {
     // Marked before the first time that anybody asks, before the second, and so on.
     for before in 0.. {
         asked.store(0, Relaxed);
-        let mark = || if asked.fetch_add(1, Relaxed) >= before { PRODUCTION } else { NONE };
+        let mark = || judged(if asked.fetch_add(1, Relaxed) >= before { PRODUCTION } else { NONE });
         let applied = block_on(ready.apply(&now(&office.checkout, &mark), yes));
         let Err(refused) = applied else { break };
         whys.push(matches!(refused, NotApplied::MarkChanged));
-        assert!(matches!(refused, NotApplied::IsProductionNow | NotApplied::MarkChanged));
+        assert!(matches!(refused, NotApplied::IsProductionNow(_) | NotApplied::MarkChanged));
         assert_eq!((office.count(), office.names().len()), (0, 0));
     }
     assert_eq!(whys, [false, false, true], "the last is right before it is let go");
@@ -794,10 +826,10 @@ fn of_two_apps_that_come_at_the_same_moment_not_both_apply() {
     // The last thing that is asked before ours is written down.
     let mark = || {
         other.get_or_init(|| office.desk.app());
-        NONE
+        unmarked()
     };
     let asked = std::sync::atomic::AtomicUsize::new(0);
-    let last = || if asked.fetch_add(1, Relaxed) == 1 { mark() } else { NONE };
+    let last = || if asked.fetch_add(1, Relaxed) == 1 { mark() } else { unmarked() };
     let applied = block_on(ready.apply(&now(&office.checkout, &last), Yes::default()));
     assert!(other.get().is_some());
     assert!(matches!(applied, Err(NotApplied::Elsewhere(_))), "{applied:?}");

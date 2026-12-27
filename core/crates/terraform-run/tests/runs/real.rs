@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures::executor::block_on;
-use overterm_terraform::marked::Mark;
+use overterm_terraform::marked::{About, Files, Mark, Marked};
 use overterm_terraform_run::session::{Place, PlanNow, PlanRun, Session};
 use overterm_terraform_run::{
     ApplyEnd, ApplyHow, ApplyRun, Ask, Asked, Now, Outcome, Runs, Scope, Terraform, Unsaved, Yes,
@@ -249,10 +249,21 @@ impl Office {
         let (terraform, plan) = self.planned(scope);
         assert!(matches!(plan.wait(LONG), PlanNow::Planned(_)), "{:?}", plan.now());
         let checkout = self.desk.open();
-        let mark = Mark::default;
+        let root = self.desk.read(ROOT);
+        let about = About {
+            checkout: checkout.top(),
+            root: ROOT,
+            workspace: Some("default"),
+            files: Files::Of(&root),
+            var_files: &[],
+            profile: None,
+            is_terragrunts: false,
+            states: &[],
+        };
+        let judged = || Marked::default().judge(&about);
         let now = Now {
             checkout: &checkout,
-            mark: &mark,
+            judged: &judged,
             state_elsewhere: None,
             most_age: Now::MOST_AGE,
         };
