@@ -11,8 +11,8 @@ import Foundation
 ///
 /// An init takes a provider from the root's own `terraform.d/plugins` too, or
 /// from wherever the person's settings say, and leaves a link to it or a
-/// copy. So a link is what it leads to, and that folder of the root's counts
-/// once there was an init.
+/// copy. So a link is what it leads to, and those places count once there was
+/// an init.
 package struct TerraformCarried: Equatable, Sendable {
     /// Each file, with what tells it from another in its place. What a
     /// person says yes to is these.
@@ -24,6 +24,8 @@ package struct TerraformCarried: Equatable, Sendable {
     /// A file of the repository that terraform has its own settings from,
     /// `shop/dev.tfrc`, and how many of `files` it is (a link, and what it leads to).
     package var settings: String?
+    /// The same file where nobody can tell what it names: a person's own, too.
+    package var untold: String?
     package var settingsFiles = 0
     /// Where the files are: what to look at for a change.
     package var paths: Set<String> = []
@@ -36,7 +38,8 @@ package struct TerraformCarried: Equatable, Sendable {
         case checkout
         /// A run with the person's variables, which can name a file that
         /// terraform has its own settings from (`TerraformEnvironment.settingsFile`):
-        /// that can name a program for a provider, and no init is needed.
+        /// that can name a program for a provider, and no init is needed
+        /// (`TerraformChosen`).
         case run(settings: String?)
         /// An init with those: what is there for it to take counts already.
         case initialize(settings: String?)
@@ -83,6 +86,9 @@ package struct TerraformCarried: Equatable, Sendable {
             sentences.append(
                 "Terraform has its own settings from a file of the repository, \(VisibleText.displayed(settings)): they can name any program as a provider.")
         }
+        if let untold {
+            sentences.append("What Terraform's settings in \(VisibleText.displayed(untold)) name can't be told: it may be a program of the repository.")
+        }
         return sentences.joined(separator: " ")
     }
 
@@ -101,7 +107,7 @@ package struct TerraformCarried: Equatable, Sendable {
         var looks = TerraformCarriedLooks(top: ground.top)
         do {
             if ground.hasInit { try await looks.all(in: ground.folder, scope) }
-            if let settings = scope.settings { try await looks.settings(settings.hasPrefix("/") ? settings : ground.folder + "/" + settings) }
+            if let settings = scope.settings { try await looks.settings(settings, from: ground.folder, hasInit: ground.hasInit || scope.isInit) }
         } catch {
             return TerraformCarried(files: ["\(ground.folder) can't be told"], isUnsure: true)
         }
@@ -120,6 +126,18 @@ package struct TerraformCarried: Equatable, Sendable {
         }
         return nil
     }
+
+    /// Whether a file is of a provider, by where it is in a mirror: packed in
+    /// `host/namespace/type/terraform-provider-….zip`, or
+    /// `host/namespace/type/1.0.0/platform/…`.
+    static func isInMirror(_ path: String) -> Bool {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+        if parts.count == 4 { return parts[3].hasPrefix(program) }
+        return parts.count >= 6 && parts[3].first.map { ("0"..."9").contains($0) } == true && parts[4].contains("_")
+    }
+
+    /// How the name of a provider's program begins, and of one that is packed.
+    static let program = "terraform-provider-"
 
     /// Whether a repository is at `folder` or above it.
     package static func isInRepository(_ folder: URL) -> Bool { top(of: folder.standardizedFileURL.path) != nil }
@@ -191,6 +209,13 @@ private struct TerraformCarriedLooks {
         var folders: [(path: String, depth: Int)] = []
         if hasInit { folders += [(root + "/.terraform", 0), (root + "/.terraform/providers", 1)] }
         if hasInit || isInit { folders += [(root + "/terraform.d", 0), (root + "/terraform.d/plugins", 1)] }
+        return follow(folders)
+    }
+
+    /// The links there are, as deep as a provider is from the folder at 1;
+    /// nil where not all of it could be read. Blocking.
+    private static func follow(_ start: [(path: String, depth: Int)]) -> [String]? {
+        var folders = start
         var (links, led, looked) = ([String](), Set<String>(), 0)
         while let (path, depth) = folders.popLast() {
             var info = stat()
@@ -232,13 +257,85 @@ private struct TerraformCarriedLooks {
         return found
     }
 
-    /// The name of the settings, where they are the repository's.
-    mutating func settings(_ path: String) async throws {
+    /// What terraform's settings in a file name, and the file itself, where
+    /// they are the repository's. Paths are from `folder`, as terraform takes them.
+    mutating func settings(_ named: String, from folder: String, hasInit: Bool) async throws {
+        func full(_ path: String) -> String { path.hasPrefix("/") ? path : folder + "/" + path }
+        let path = full(named)
         // They have a sentence of their own.
         let (places, count) = (found.places, found.files.count)
         found.settings = try await leads(path)
         found.places = places
+        let chosen: TerraformChosen
+        switch await TerraformPanelModel.blocking({ Self.settings(at: path) }) {
+        case .none: chosen = TerraformChosen()
+        case .chosen(let read): chosen = read
+        case .untold(let file):
+            found.files.insert(file)
+            found.untold = found.settings ?? path
+            chosen = TerraformChosen()
+        case .unsure: throw Unsure()
+        }
         found.settingsFiles = found.files.count - count
+        for programs in chosen.overrides { try await self.programs(full(programs)) }
+        if hasInit { for mirror in chosen.mirrors { try await self.mirror(full(mirror)) } }
+    }
+
+    private enum Settings: Sendable {
+        case none, unsure
+        case chosen(TerraformChosen)
+        /// The file, with what tells it from another in its place.
+        case untold(String)
+    }
+
+    /// Blocking.
+    private static func settings(at path: String) -> Settings {
+        var info = stat()
+        guard stat(path, &info) == 0 else { return isNothing(errno) ? .none : .unsure }
+        // Not a pipe: it would wait for somebody to write.
+        if info.st_mode & S_IFMT == S_IFREG, info.st_size <= TerraformChosen.longest, let data = FileManager.default.contents(atPath: path),
+            let text = String(data: data, encoding: .utf8), let chosen = TerraformChosen.read(text)
+        {
+            return .chosen(chosen)
+        }
+        return .untold("\(path) can't be told \(now(info))")
+    }
+
+    private static func isNothing(_ error: Int32) -> Bool { error == ENOENT || error == ENOTDIR }
+
+    /// As a file is now: somebody may have written over it.
+    private static func now(_ info: stat) -> String { "\(info.st_size) \(info.st_mtimespec.tv_sec).\(info.st_mtimespec.tv_nsec)" }
+
+    /// A folder that a provider's program is started in, whatever else is there.
+    private mutating func programs(_ folder: String) async throws {
+        let programs = await TerraformPanelModel.blocking { () -> [String]? in
+            var info = stat()
+            guard stat(folder, &info) == 0 else { return Self.isNothing(errno) ? [] : nil }
+            guard info.st_mode & S_IFMT == S_IFDIR else { return [] }
+            return try? FileManager.default.contentsOfDirectory(atPath: folder).filter { $0.hasPrefix(TerraformCarried.program) }.sorted()
+        }
+        guard let programs else { throw Unsure() }
+        for program in programs { try await leads(folder + "/" + program) }
+    }
+
+    /// What an init can take from a folder of the repository's. One elsewhere
+    /// is the person's.
+    private mutating func mirror(_ folder: String) async throws {
+        let place = await TerraformPanelModel.blocking { () -> (at: String?, isSure: Bool) in
+            var info = stat()
+            guard stat(folder, &info) == 0 else { return (nil, Self.isNothing(errno)) }
+            guard info.st_mode & S_IFMT == S_IFDIR else { return (nil, true) }
+            let at = TerraformMCPPath.real(folder)
+            return (at, at != nil)
+        }
+        guard place.isSure else { throw Unsure() }
+        guard let at = place.at, at == top || at.hasPrefix(top + "/") else { return }
+        let name = (top as NSString).lastPathComponent + at.dropFirst(top.count)
+        for entry in try await listed(in: at, ["."]) where TerraformCarried.isInMirror(entry.path) {
+            has(at + "/" + entry.path, entry.stage, place: name)
+        }
+        guard let links = await TerraformPanelModel.blocking({ Self.follow([(at, 1)]) }) else { throw Unsure() }
+        for link in links { try await leads(link) }
     }
 
     @discardableResult
@@ -246,8 +343,8 @@ private struct TerraformCarriedLooks {
         var info = stat()
         // One that isn't on the disk starts nothing.
         guard lstat(file, &info) == 0 else { return false }
-        // As git has it, and as it is now: somebody may have written over it.
-        if found.files.insert("\(file) \(stage) \(info.st_size) \(info.st_mtimespec.tv_sec).\(info.st_mtimespec.tv_nsec)").inserted,
+        // As git has it, and as it is now.
+        if found.files.insert("\(file) \(stage) \(Self.now(info))").inserted,
             !found.places.contains(place)
         {
             found.places = (found.places + [place]).sorted()

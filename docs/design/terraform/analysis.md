@@ -632,7 +632,7 @@ Clear values are in [verified]: the plan file (state, `-var` values, backend cre
 
 ### 5.7 Credentials: never read, only passed through
 
-- **Overterm never opens** `~/.aws/*`, `~/.terraform.d/credentials.tfrc.json`, `~/.terraformrc` or `TF_CLI_CONFIG_FILE` (existence is checked for the cache, 4.13), `~/.config/gcloud/*`, `~/.azure/`, `~/.kube/config` for Terraform's sake.
+- **Overterm never opens** `~/.aws/*`, `~/.terraform.d/credentials.tfrc.json`, `~/.terraformrc` (existence is checked for the cache, 4.13), `~/.config/gcloud/*`, `~/.azure/`, `~/.kube/config` for Terraform's sake. The file `TF_CLI_CONFIG_FILE` names is read for two things only, the folders of its `dev_overrides` and `filesystem_mirror`, and nothing else of it is kept (`TerraformChosen`).
 - Their contents reach terraform through the user's environment and the providers' own chains (4.5).
 - **Credential expiry** (`ExpiredToken`, `SSO session`, `No valid credential sources`, `oauth2: … token expired`) stops that root's runs at the first failure, no retry storm, and says what to run: "`aws sso login --profile acme-prod-admin` in a terminal", offered in a **new** tab only, never typed into an agent's pane (CLAUDE.md has the incident).
 - A default AWS profile with no `AWS_PROFILE` may be a production admin; Overterm can't tell without reading `~/.aws/config`, so such a root is remote, never local. Said in the residuals.
