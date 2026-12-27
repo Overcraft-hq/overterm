@@ -3,7 +3,7 @@
 
 use overterm_answers::{load, text};
 use overterm_api::import::ApiImport;
-use overterm_api::{curl, http_file, url};
+use overterm_api::{curl, http_file, postman, url};
 use serde_json::{Value, json};
 
 fn imported(value: &ApiImport) -> Value {
@@ -50,5 +50,45 @@ fn the_small_pieces_importers_share() {
         } else {
             json!(url::path_param_names(text(input, "pathParams")))
         }
+    });
+}
+
+fn folder(folder: &overterm_api::import::Folder) -> Value {
+    json!({
+        "name": folder.name, "settings": folder.settings.as_ref().map(|it| it.text()),
+        "requests": folder.requests.iter().map(|it| it.file.text()).collect::<Vec<_>>(),
+        "folders": folder.folders.iter().map(self::folder).collect::<Vec<_>>(),
+    })
+}
+
+#[test]
+fn postman_collections_made_into_requests() {
+    load("api", "postman").check(|input| {
+        let Some(document) = overterm_api::import::parse_document(text(input, "text")) else {
+            return json!("unreadable");
+        };
+        let imported = postman::make(&document);
+        json!({
+            "isPostman": postman::is_postman(&document), "name": imported.name, "root": folder(&imported.root),
+            "collection": imported.collection_file.as_ref().map(|it| it.text()),
+            "environments": imported.environments.len(), "notes": imported.notes,
+        })
+    });
+    load("api", "postman-scripts").check(|input| json!(postman::translate(text(input, "script"))));
+}
+
+#[test]
+fn openapi_documents_made_into_requests() {
+    load("api", "openapi").check(|input| {
+        let Some(document) = overterm_api::import::parse_document(text(input, "text")) else {
+            return json!("unreadable");
+        };
+        let imported = overterm_api::openapi::make(&document, input["baseURL"].as_str());
+        json!({
+            "isOpenAPI": overterm_api::openapi::is_openapi(&document), "name": imported.name, "root": folder(&imported.root),
+            "collection": imported.collection_file.as_ref().map(|it| it.text()),
+            "environments": imported.environments.iter().map(|it| json!([it.name, it.file.text()])).collect::<Vec<_>>(),
+            "notes": imported.notes,
+        })
     });
 }

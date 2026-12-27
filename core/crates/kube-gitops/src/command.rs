@@ -1,9 +1,9 @@
 //! The line that asks Argo CD's or Flux's own program for what a row shows. A
 //! person copies it and runs it, or doesn't: nothing here does.
 
-use overterm_kube_rows::shell::quoted;
+use overterm_command_line::quote::quoted;
 
-use crate::app::AppKey;
+use crate::app::{AppKey, MemberKey};
 use crate::object::{Key, Role};
 use crate::section::Of;
 
@@ -48,6 +48,18 @@ fn of_app(key: &AppKey) -> Option<String> {
         }
         None => format!("argocd app get {name}"),
     })
+}
+
+/// Asks `kubectl` for all there is to say of an object.
+pub(crate) fn describe(object: &MemberKey, context: &str) -> Option<String> {
+    let kind = object.kind.name().to_lowercase();
+    let kind = match object.kind.group() {
+        "" => kind,
+        group => format!("{kind}.{group}"),
+    };
+    let (namespace, name) = (word(object.namespace.as_ref()?)?, word(&object.name)?);
+    let (context, kind) = (quoted(context), word(&kind)?);
+    Some(format!("kubectl --context {context} -n {namespace} describe {kind} {name}"))
 }
 
 fn word(name: &str) -> Option<String> {

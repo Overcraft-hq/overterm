@@ -1,0 +1,64 @@
+{"answer":{"current":null,"line":"Theme: Ghostty's default","note":null},"input":{"dark":"","follows":false,"ghosttyConfig":false,"light":""}}
+{"answer":{"current":null,"line":"Theme: your Ghostty config's","note":"Your Ghostty config sets the theme now; one picked here is used instead."},"input":{"dark":"","follows":false,"ghosttyConfig":true,"light":""}}
+{"answer":{"current":null,"line":"Theme: Ghostty's default","note":null},"input":{"dark":"","follows":true,"ghosttyConfig":false,"light":""}}
+{"answer":{"current":null,"line":"Theme: your Ghostty config's","note":"Your Ghostty config sets the theme now; one picked here is used instead."},"input":{"dark":"","follows":true,"ghosttyConfig":true,"light":""}}
+{"answer":{"current":null,"line":"Theme: Ghostty's default","note":null},"input":{"dark":"","follows":false,"ghosttyConfig":false,"light":"Catppuccin Mocha"}}
+{"answer":{"current":null,"line":"Theme: your Ghostty config's","note":"Your Ghostty config sets the theme now; one picked here is used instead."},"input":{"dark":"","follows":false,"ghosttyConfig":true,"light":"Catppuccin Mocha"}}
+{"answer":{"current":null,"line":"Theme: Ghostty's default","note":null},"input":{"dark":"","follows":true,"ghosttyConfig":false,"light":"Catppuccin Mocha"}}
+{"answer":{"current":null,"line":"Theme: your Ghostty config's","note":"Your Ghostty config sets the theme now; one picked here is used instead."},"input":{"dark":"","follows":true,"ghosttyConfig":true,"light":"Catppuccin Mocha"}}
+{"answer":{"current":null,"line":"Theme: Ghostty's default","note":null},"input":{"dark":"","follows":false,"ghosttyConfig":false,"light":"Catppuccin Latte"}}
+{"answer":{"current":null,"line":"Theme: your Ghostty config's","note":"Your Ghostty config sets the theme now; one picked here is used instead."},"input":{"dark":"","follows":false,"ghosttyConfig":true,"light":"Catppuccin Latte"}}
+{"answer":{"current":null,"line":"Theme: Ghostty's default","note":null},"input":{"dark":"","follows":true,"ghosttyConfig":false,"light":"Catppuccin Latte"}}
+{"answer":{"current":null,"line":"Theme: your Ghostty config's","note":"Your Ghostty config sets the theme now; one picked here is used instead."},"input":{"dark":"","follows":true,"ghosttyConfig":true,"light":"Catppuccin Latte"}}
+{"answer":{"current":null,"line":"Theme: Ghostty's default","note":null},"input":{"dark":"","follows":false,"ghosttyConfig":false,"light":"Dracula"}}
+{"answer":{"current":null,"line":"Theme: your Ghostty config's","note":"Your Ghostty config sets the theme now; one picked here is used instead."},"input":{"dark":"","follows":false,"ghosttyConfig":true,"light":"Dracula"}}
+{"answer":{"current":null,"line":"Theme: Ghostty's default","note":null},"input":{"dark":"","follows":true,"ghosttyConfig":false,"light":"Dracula"}}
+{"answer":{"current":null,"line":"Theme: your Ghostty config's","note":"Your Ghostty config sets the theme now; one picked here is used instead."},"input":{"dark":"","follows":true,"ghosttyConfig":true,"light":"Dracula"}}
+{"answer":{"current":"dark","line":"Theme: Catppuccin Mocha","note":null},"input":{"dark":"Catppuccin Mocha","follows":false,"ghosttyConfig":false,"light":""}}
+{"answer":{"current":"dark","line":"Theme: Catppuccin Mocha","note":null},"input":{"dark":"Catppuccin Mocha","follows":false,"ghosttyConfig":true,"light":""}}
+{"answer":{"current":null,"line":"Theme: Catppuccin Mocha","note":"Now: Catppuccin Mocha."},"input":{"dark":"Catppuccin Mocha","follows":true,"ghosttyConfig":false,"light":""}}
+{"answer":{"current":null,"line":"Theme: Catppuccin Mocha","note":"Now: Catppuccin Mocha."},"input":{"dark":"Catppuccin Mocha","follows":true,"ghosttyConfig":true,"light":""}}
+{"answer":{"current":"dark","line":"Theme: Catppuccin Mocha","note":null},"input":{"dark":"Catppuccin Mocha","follows":false,"ghosttyConfig":false,"light":"Catppuccin Mocha"}}
+{"answer":{"current":"dark","line":"Theme: Catppuccin Mocha","note":null},"input":{"dark":"Catppuccin Mocha","follows":false,"ghosttyConfig":true,"light":"Catppuccin Mocha"}}
+{"answer":{"current":null,"line":"Theme: Catppuccin Mocha / Catppuccin Mocha, following macOS","note":"Now: Catppuccin Mocha / Catppuccin Mocha."},"input":{"dark":"Catppuccin Mocha","follows":true,"ghosttyConfig":false,"light":"Catppuccin Mocha"}}
+{"answer":{"current":null,"line":"Theme: Catppuccin Mocha / Catppuccin Mocha, following macOS","note":"Now: Catppuccin Mocha / Catppuccin Mocha."},"input":{"dark":"Catppuccin Mocha","follows":true,"ghosttyConfig":true,"light":"Catppuccin Mocha"}}
+{"answer":{"current":"dark","line":"Theme: Catppuccin Mocha","note":null},"input":{"dark":"Catppuccin Mocha","follows":false,"ghosttyConfig":false,"light":"Catppuccin Latte"}}
+{"answer":{"current":"dark","line":"Theme: Catppuccin Mocha","note":null},"input":{"dark":"Catppuccin Mocha","follows":false,"ghosttyConfig":true,"light":"Catppuccin Latte"}}
+{"answer":{"current":"system","line":"Theme: Catppuccin Mocha / Catppuccin Latte, following macOS","note":null},"input":{"dark":"Catppuccin Mocha","follows":true,"ghosttyConfig":false,"light":"Catppuccin Latte"}}
+{"answer":{"current":"system","line":"Theme: Catppuccin Mocha / Catppuccin Latte, following macOS","note":null},"input":{"dark":"Catppuccin Mocha","follows":true,"ghosttyConfig":true,"light":"Catppuccin Latte"}}
+{"answer":{"current":"dark","line":"Theme: Catppuccin Mocha","note":null},"input":{"dark":"Catppuccin Mocha","follows":false,"ghosttyConfig":false,"light":"Dracula"}}
+{"answer":{"current":"dark","line":"Theme: Catppuccin Mocha","note":null},"input":{"dark":"Catppuccin Mocha","follows":false,"ghosttyConfig":true,"light":"Dracula"}}
+{"answer":{"current":null,"line":"Theme: Catppuccin Mocha / Dracula, following macOS","note":"Now: Catppuccin Mocha / Dracula."},"input":{"dark":"Catppuccin Mocha","follows":true,"ghosttyConfig":false,"light":"Dracula"}}
+{"answer":{"current":null,"line":"Theme: Catppuccin Mocha / Dracula, following macOS","note":"Now: Catppuccin Mocha / Dracula."},"input":{"dark":"Catppuccin Mocha","follows":true,"ghosttyConfig":true,"light":"Dracula"}}
+{"answer":{"current":"light","line":"Theme: Catppuccin Latte","note":null},"input":{"dark":"Catppuccin Latte","follows":false,"ghosttyConfig":false,"light":""}}
+{"answer":{"current":"light","line":"Theme: Catppuccin Latte","note":null},"input":{"dark":"Catppuccin Latte","follows":false,"ghosttyConfig":true,"light":""}}
+{"answer":{"current":null,"line":"Theme: Catppuccin Latte","note":"Now: Catppuccin Latte."},"input":{"dark":"Catppuccin Latte","follows":true,"ghosttyConfig":false,"light":""}}
+{"answer":{"current":null,"line":"Theme: Catppuccin Latte","note":"Now: Catppuccin Latte."},"input":{"dark":"Catppuccin Latte","follows":true,"ghosttyConfig":true,"light":""}}
+{"answer":{"current":"light","line":"Theme: Catppuccin Latte","note":null},"input":{"dark":"Catppuccin Latte","follows":false,"ghosttyConfig":false,"light":"Catppuccin Mocha"}}
+{"answer":{"current":"light","line":"Theme: Catppuccin Latte","note":null},"input":{"dark":"Catppuccin Latte","follows":false,"ghosttyConfig":true,"light":"Catppuccin Mocha"}}
+{"answer":{"current":null,"line":"Theme: Catppuccin Latte / Catppuccin Mocha, following macOS","note":"Now: Catppuccin Latte / Catppuccin Mocha."},"input":{"dark":"Catppuccin Latte","follows":true,"ghosttyConfig":false,"light":"Catppuccin Mocha"}}
+{"answer":{"current":null,"line":"Theme: Catppuccin Latte / Catppuccin Mocha, following macOS","note":"Now: Catppuccin Latte / Catppuccin Mocha."},"input":{"dark":"Catppuccin Latte","follows":true,"ghosttyConfig":true,"light":"Catppuccin Mocha"}}
+{"answer":{"current":"light","line":"Theme: Catppuccin Latte","note":null},"input":{"dark":"Catppuccin Latte","follows":false,"ghosttyConfig":false,"light":"Catppuccin Latte"}}
+{"answer":{"current":"light","line":"Theme: Catppuccin Latte","note":null},"input":{"dark":"Catppuccin Latte","follows":false,"ghosttyConfig":true,"light":"Catppuccin Latte"}}
+{"answer":{"current":null,"line":"Theme: Catppuccin Latte / Catppuccin Latte, following macOS","note":"Now: Catppuccin Latte / Catppuccin Latte."},"input":{"dark":"Catppuccin Latte","follows":true,"ghosttyConfig":false,"light":"Catppuccin Latte"}}
+{"answer":{"current":null,"line":"Theme: Catppuccin Latte / Catppuccin Latte, following macOS","note":"Now: Catppuccin Latte / Catppuccin Latte."},"input":{"dark":"Catppuccin Latte","follows":true,"ghosttyConfig":true,"light":"Catppuccin Latte"}}
+{"answer":{"current":"light","line":"Theme: Catppuccin Latte","note":null},"input":{"dark":"Catppuccin Latte","follows":false,"ghosttyConfig":false,"light":"Dracula"}}
+{"answer":{"current":"light","line":"Theme: Catppuccin Latte","note":null},"input":{"dark":"Catppuccin Latte","follows":false,"ghosttyConfig":true,"light":"Dracula"}}
+{"answer":{"current":null,"line":"Theme: Catppuccin Latte / Dracula, following macOS","note":"Now: Catppuccin Latte / Dracula."},"input":{"dark":"Catppuccin Latte","follows":true,"ghosttyConfig":false,"light":"Dracula"}}
+{"answer":{"current":null,"line":"Theme: Catppuccin Latte / Dracula, following macOS","note":"Now: Catppuccin Latte / Dracula."},"input":{"dark":"Catppuccin Latte","follows":true,"ghosttyConfig":true,"light":"Dracula"}}
+{"answer":{"current":null,"line":"Theme: Dracula","note":"Now: Dracula."},"input":{"dark":"Dracula","follows":false,"ghosttyConfig":false,"light":""}}
+{"answer":{"current":null,"line":"Theme: Dracula","note":"Now: Dracula."},"input":{"dark":"Dracula","follows":false,"ghosttyConfig":true,"light":""}}
+{"answer":{"current":null,"line":"Theme: Dracula","note":"Now: Dracula."},"input":{"dark":"Dracula","follows":true,"ghosttyConfig":false,"light":""}}
+{"answer":{"current":null,"line":"Theme: Dracula","note":"Now: Dracula."},"input":{"dark":"Dracula","follows":true,"ghosttyConfig":true,"light":""}}
+{"answer":{"current":null,"line":"Theme: Dracula","note":"Now: Dracula."},"input":{"dark":"Dracula","follows":false,"ghosttyConfig":false,"light":"Catppuccin Mocha"}}
+{"answer":{"current":null,"line":"Theme: Dracula","note":"Now: Dracula."},"input":{"dark":"Dracula","follows":false,"ghosttyConfig":true,"light":"Catppuccin Mocha"}}
+{"answer":{"current":null,"line":"Theme: Dracula / Catppuccin Mocha, following macOS","note":"Now: Dracula / Catppuccin Mocha."},"input":{"dark":"Dracula","follows":true,"ghosttyConfig":false,"light":"Catppuccin Mocha"}}
+{"answer":{"current":null,"line":"Theme: Dracula / Catppuccin Mocha, following macOS","note":"Now: Dracula / Catppuccin Mocha."},"input":{"dark":"Dracula","follows":true,"ghosttyConfig":true,"light":"Catppuccin Mocha"}}
+{"answer":{"current":null,"line":"Theme: Dracula","note":"Now: Dracula."},"input":{"dark":"Dracula","follows":false,"ghosttyConfig":false,"light":"Catppuccin Latte"}}
+{"answer":{"current":null,"line":"Theme: Dracula","note":"Now: Dracula."},"input":{"dark":"Dracula","follows":false,"ghosttyConfig":true,"light":"Catppuccin Latte"}}
+{"answer":{"current":null,"line":"Theme: Dracula / Catppuccin Latte, following macOS","note":"Now: Dracula / Catppuccin Latte."},"input":{"dark":"Dracula","follows":true,"ghosttyConfig":false,"light":"Catppuccin Latte"}}
+{"answer":{"current":null,"line":"Theme: Dracula / Catppuccin Latte, following macOS","note":"Now: Dracula / Catppuccin Latte."},"input":{"dark":"Dracula","follows":true,"ghosttyConfig":true,"light":"Catppuccin Latte"}}
+{"answer":{"current":null,"line":"Theme: Dracula","note":"Now: Dracula."},"input":{"dark":"Dracula","follows":false,"ghosttyConfig":false,"light":"Dracula"}}
+{"answer":{"current":null,"line":"Theme: Dracula","note":"Now: Dracula."},"input":{"dark":"Dracula","follows":false,"ghosttyConfig":true,"light":"Dracula"}}
+{"answer":{"current":null,"line":"Theme: Dracula / Dracula, following macOS","note":"Now: Dracula / Dracula."},"input":{"dark":"Dracula","follows":true,"ghosttyConfig":false,"light":"Dracula"}}
+{"answer":{"current":null,"line":"Theme: Dracula / Dracula, following macOS","note":"Now: Dracula / Dracula."},"input":{"dark":"Dracula","follows":true,"ghosttyConfig":true,"light":"Dracula"}}

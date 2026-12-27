@@ -1,0 +1,10 @@
+{"answer":"under a minute","input":-5}
+{"answer":"under a minute","input":0}
+{"answer":"under a minute","input":59.899999999999999}
+{"answer":"1 min","input":60}
+{"answer":"59 min","input":3599}
+{"answer":"1 h","input":3600}
+{"answer":"2 h","input":7200}
+{"answer":"47 h","input":172799}
+{"answer":"2 days","input":172800}
+{"answer":"11 days","input":1000000}

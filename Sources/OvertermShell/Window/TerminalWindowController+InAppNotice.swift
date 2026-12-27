@@ -40,7 +40,7 @@ extension TerminalWindowController {
         }
         inAppNotice.show(
             InAppNotice.make(
-                tab: tab.id, title: tab.title, agent: tab.askableAgent?.agent, question: askedChoices(tab)?.question,
+                tab: tab.id, title: tab.title, agent: tab.askableAgent?.agent, question: askedChoices(tab)?.shownQuestion,
                 note: note ?? tab.activity.note))
     }
 

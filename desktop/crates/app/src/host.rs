@@ -16,18 +16,21 @@ use gpui::{
 use overterm_editor::{EditorEvent, Target};
 use overterm_field::here;
 use overterm_files::{FILES, Files};
+use overterm_inbox::{INBOX, Inbox};
 use overterm_info::{Seen, TabInfo};
-use overterm_layout::{FilePlace, Opening, Session, Sidebar, TabId};
+use overterm_layout::{Aside, FilePlace, Opening, Session, Sidebar, TabId};
 use overterm_platform::Folder;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{
-    About, Host, Item, Panel, TAB_LIST, TabList, Takes, TellCheckout, Where, Wishes, Workspace,
+    About, Host, Item, Panel, Says, TAB_LIST, TabList, Takes, TellCheckout, Where, Wishes,
+    Workspace,
 };
 
 use crate::NAME;
 use crate::config::Configuration;
 use crate::document::Document;
 use crate::editing::Editing;
+use crate::notices::Told;
 use crate::panes::Panes;
 use crate::settings::{Changed, Settings};
 use crate::terraform::Pressed;
@@ -36,8 +39,8 @@ use crate::terraform::Pressed;
 const PATIENCE: usize = 100;
 const MOMENT: Duration = Duration::from_millis(50);
 
-/// What a window's sidebar has, before there is a window: their keys.
-pub const PANELS: [&About; 2] = [&FILES, &TAB_LIST];
+/// What a window has beside its tabs, before there is a window: their keys.
+pub static PANELS: [&About; 3] = [&FILES, &TAB_LIST, &INBOX];
 
 impl Host for Editing {
     fn terminal(
@@ -49,11 +52,22 @@ impl Host for Editing {
         let settings = self.configuration.read(cx).settings().clone();
         let tag = self.panes.update(cx, |it, _| it.name());
         let variables = tag.as_deref().map(|tag| self.panes.read(cx).variables(tag));
-        let variables = variables.unwrap_or_default();
+        let mut variables = variables.unwrap_or_default();
+        if let Some(tag) = &tag {
+            variables.extend(self.agents.update(cx, |it, _| it.enter(tag)));
+        }
         let launch = overterm_terminal::Launch { directory, variables, ..self.launch.clone() };
-        let pane = TerminalPane::open(launch, settings, window, cx)
-            .map_err(|error| format!("The terminal could not be opened: {error}."))?;
+        let pane = match TerminalPane::open(launch, settings, window, cx) {
+            Ok(pane) => pane,
+            Err(error) => {
+                if let Some(tag) = &tag {
+                    self.agents.update(cx, |it, _| it.leave(tag));
+                }
+                return Err(format!("The terminal could not be opened: {error}."));
+            }
+        };
         if let Some(tag) = tag {
+            self.agents.update(cx, |it, cx| it.runs(&pane, tag.clone(), cx));
             self.panes.update(cx, |it, cx| it.enter(&pane, tag, cx));
         }
         Ok(pane)
@@ -100,7 +114,11 @@ impl Host for Editing {
 
     fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         let files = Files::new(self.launch.platform.clone(), cx);
-        vec![Rc::new(files), Rc::new(TabList::new(cx))]
+        vec![Rc::new(files), Rc::new(TabList::new(cx)), Rc::new(Inbox::new(cx))]
+    }
+
+    fn says_of(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Says {
+        self.agents.read(cx).says_of(terminal)
     }
 
     fn can_suspend(&self) -> bool {
@@ -144,7 +162,8 @@ impl Host for Editing {
         cx.defer(move |cx| panes.update(cx, Panes::tell));
         let id = overterm_activity::context::TabId(tab.number());
         let readings = self.panes.read(cx).readings().clone();
-        Some(cx.new(|cx| TabInfo::new(id, &readings, seen, cx)).into())
+        let logs = self.logs.clone();
+        Some(cx.new(|cx| TabInfo::new(id, &readings, logs, seen, cx)).into())
     }
 
     fn menus(&self) -> Vec<gpui::Menu> {
@@ -158,8 +177,17 @@ impl Host for Editing {
 
     fn keep_sidebar(&self, sidebar: &Sidebar, cx: &mut App) {
         if self.kept.keep_sidebar(sidebar) {
-            let kept = self.kept.clone();
-            cx.background_executor().spawn(async move { kept.write() }).detach();
+            self.write_kept(cx);
+        }
+    }
+
+    fn aside(&self, _: &App) -> Aside {
+        self.kept.aside()
+    }
+
+    fn keep_aside(&self, aside: &Aside, cx: &mut App) {
+        if self.kept.keep_aside(aside) {
+            self.write_kept(cx);
         }
     }
 
@@ -391,6 +419,10 @@ pub fn workspace(
     // app's last.
     let this = cx.entity();
     editing.session.update(cx, |session, cx| session.follow(&this, cx));
+    Told::follow(&editing.told, &this, window, cx);
+    editing.agents.update(cx, |agents, cx| agents.follow(&this, cx));
+    #[cfg(target_os = "macos")]
+    editing.glance.update(cx, |glance, cx| glance.follow(&this, cx));
     match first {
         First::Terminal(directory) => {
             workspace.open_terminal(directory, Opening::Here, None, window, cx);
@@ -508,4 +540,4 @@ pub fn is_open_elsewhere(file: &Path, asks: EntityId, cx: &App) -> bool {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

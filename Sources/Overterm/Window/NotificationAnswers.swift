@@ -66,7 +66,7 @@ package struct NotificationAnswers: Equatable {
 
     /// "1. Yes", cut to `titleLimit`.
     package static func title(_ choice: AgentPrompt.Choice) -> String {
-        let label = choice.label.trimmingCharacters(in: .whitespaces)
+        let label = choice.shown.trimmingCharacters(in: .whitespaces)
         let whole = "\(choice.key). \(label)"
         return whole.count <= titleLimit ? whole : String(whole.prefix(titleLimit - 1)) + "…"
     }
@@ -81,14 +81,21 @@ package struct NotificationAnswers: Equatable {
         return "overterm.answers." + Self.digest(parts.joined(separator: "\u{1F}"))
     }
 
-    /// What the notification says under its title: the question and the
-    /// lines above it (the command, the edit) — already scrubbed by the
-    /// caller — at most `limit` characters; else `note`.
-    package static func body(question: String?, preview: [String], note: String, limit: Int = 300) -> String {
+    /// What the notification says under its title: the first lines of what
+    /// is asked about (the command, the edit) — already scrubbed by the
+    /// caller —, how many more there are, and the question, at most `limit`
+    /// characters; else `note`.
+    package static func body(question: String?, preview: [String], beginsAbove: Bool = false, note: String, limit: Int = 300) -> String {
         guard let question, !question.isEmpty else { return note }
-        let lines = preview.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.suffix(3)
-        let text = (Array(lines) + [question]).joined(separator: "\n")
-        return text.count <= limit ? text : "…" + String(text.suffix(limit - 1))
+        let lines = preview.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let shown = lines.count > 4 ? 3 : lines.count
+        let rest = AgentPrompt.rest(more: lines.count - shown, beginsAbove: beginsAbove)
+        let end = ([rest].compactMap { $0 } + [question]).joined(separator: "\n")
+        guard end.count < limit else { return end.count == limit ? end : String(end.prefix(limit - 1)) + "…" }
+        let start = lines.prefix(shown).joined(separator: "\n")
+        // What doesn't fit is cut at the lines' end, and says that it is.
+        let room = limit - end.count - 1
+        return start.isEmpty || room < 2 ? end : (start.count <= room ? start : String(start.prefix(room - 1)) + "…") + "\n" + end
     }
 
     /// What a press on the notification asks for.

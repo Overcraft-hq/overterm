@@ -1,0 +1,24 @@
+[package]
+name = "overterm-tasks"
+description = "What New Task began: each task's text, worktree, agent and pull request, kept beyond its tab, and how it is put away and taken up again"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+jiff.workspace = true
+# Which agents there are.
+overterm-activity = { path = "../activity" }
+# What a tab has to say.
+overterm-layout = { path = "../layout" }
+# Its file is this user's alone, and whole.
+overterm-platform = { path = "../platform" }
+serde_json.workspace = true
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }
+tempfile.workspace = true

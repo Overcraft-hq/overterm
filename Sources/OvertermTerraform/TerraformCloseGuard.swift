@@ -54,16 +54,10 @@ package enum TerraformCloseGuard {
     /// and `-auto-approve` or a state migration whatever the verb.
     package static func isGuarded(_ line: TerraformCommandLine) -> Bool {
         if line.autoApprove || line.migratesState { return true }
-        guard let operation = line.operation else { return false }
-        let first = operation.split(separator: " ").first.map(String.init) ?? operation
-        if ["apply", "destroy", "import", "state", "force-unlock", "apply-all", "destroy-all", "taint", "untaint", "refresh"].contains(first) { return true }
-        if operation == "workspace delete" { return true }
-        if operation.hasPrefix("run --all apply") || operation.hasPrefix("run --all destroy") || operation.hasPrefix("run-all apply")
-            || operation.hasPrefix("run-all destroy") || operation == "run apply" || operation == "run destroy"
-        {
-            return true
-        }
-        return false
+        guard let verb = line.verb else { return false }
+        let first = verb.split(separator: " ").first.map(String.init) ?? verb
+        return verb == "workspace delete"
+            || ["apply", "destroy", "import", "state", "force-unlock", "taint", "untaint", "refresh", "backend"].contains(first)
     }
 
     /// What closing asks for `running` along `path`, or nil when nothing

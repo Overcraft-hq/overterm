@@ -50,11 +50,8 @@ impl TrackingId {
         let (app, what, place) = (parts.next()?, parts.next()?, parts.next()?);
         let (group, kind) = what.split_once('/')?;
         let (namespace, name) = place.split_once('/')?;
-        let is_kind = !kind.is_empty()
-            && kind.len() <= LONGEST_LABEL
-            && kind.bytes().all(|byte| byte.is_ascii_alphanumeric());
         let is_one = parts.next().is_none()
-            && is_kind
+            && is_kind(kind)
             && (group.is_empty() || is_name(group))
             && (namespace.is_empty() || is_label(namespace))
             && is_name(name);
@@ -100,6 +97,12 @@ fn is_part(text: &str) -> bool {
     ends.0.is_some_and(is_inside)
         && ends.1.is_some_and(is_inside)
         && text.bytes().all(|byte| is_inside(byte) || byte == b'-')
+}
+
+pub(crate) fn is_kind(text: &str) -> bool {
+    !text.is_empty()
+        && text.len() <= LONGEST_LABEL
+        && text.bytes().all(|byte| byte.is_ascii_alphanumeric())
 }
 
 /// A namespace's name.

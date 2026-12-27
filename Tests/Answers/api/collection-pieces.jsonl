@@ -1,0 +1,21 @@
+{"answer":["_x","9","10","a","A","aB","Ab","b","e","é","item 9","Item 9","Item 10","x 1","x-1","Zeta"],"input":{"sorted":["b","A","a","Item 10","Item 9","item 9","_x","Zeta","é","e","10","9","x-1","x 1","Ab","aB"]}}
+{"answer":["f","b","c","d","a","e"],"input":{"sortedBySeq":[["c",2],["a",null],["b",1],["d",2],["e",null],["f",-1]]}}
+{"answer":true,"input":{"domain":null,"host":"api.shop.test","port":443}}
+{"answer":false,"input":{"domain":null,"host":"shop.test","port":443}}
+{"answer":true,"input":{"domain":null,"host":"API.SHOP.TEST","port":443}}
+{"answer":true,"input":{"domain":"pay.test:8443","host":"pay.test","port":8443}}
+{"answer":false,"input":{"domain":"pay.test:8443","host":"pay.test","port":443}}
+{"answer":true,"input":{"domain":"a.b","host":"a.b","port":1}}
+{"answer":false,"input":{"domain":"a.b","host":"axb","port":1}}
+{"answer":false,"input":{"domain":"   ","host":"x","port":1}}
+{"answer":true,"input":{"domain":"*","host":"h","port":80}}
+{"answer":false,"input":{"domain":"(h)","host":"h","port":80}}
+{"answer":{"A":"1","B":"2"},"input":{"dotEnv":"A=1\r\nB=2"}}
+{"answer":{"C":"3"},"input":{"dotEnv":"export  C=3"}}
+{"answer":{"D":"\"un"},"input":{"dotEnv":"D=\"un"}}
+{"answer":{"E":"q\\\"x"},"input":{"dotEnv":"E=\"q\\\"x\""}}
+{"answer":{"F":"a"},"input":{"dotEnv":"F= 'a' "}}
+{"answer":{"G":"a"},"input":{"dotEnv":"G=a #b #c"}}
+{"answer":{"H":"#x"},"input":{"dotEnv":"H=#x"}}
+{"answer":{"I":"a#b"},"input":{"dotEnv":"I=a#b"}}
+{"answer":{"J":"=k"},"input":{"dotEnv":"J==k"}}

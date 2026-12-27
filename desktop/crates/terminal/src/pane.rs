@@ -9,7 +9,7 @@ use crate::metrics::Metrics;
 use crate::pictures::{self, Name, Picture};
 use crate::questions::{self, Question};
 use crate::select::{self, Edge, Unit};
-use crate::session::{Asks, Ended, Session};
+use crate::session::{Asks, Ended, Session, lock};
 use crate::settings::{Padding, TerminalSettings, rgb};
 use crate::{addresses, drops, records, shell};
 use futures::StreamExt as _;
@@ -36,7 +36,7 @@ use std::ops::Range;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 mod binds;
@@ -125,8 +125,9 @@ pub struct TerminalPane {
     clipboards: Clipboards,
     /// Until the first frame says how large the pane is.
     launch: Option<Launch>,
-    /// What was printed here before, until the program starts under it.
-    recalled: Option<String>,
+    /// What was printed here before, until it is on the screen: it is put there on
+    /// the thread that starts the program, and is in one of the two at any time.
+    recalled: Arc<Mutex<Option<String>>>,
     /// The session's, until it has one.
     wake: Option<mpsc::Sender<()>>,
     session: Option<Session>,
@@ -258,7 +259,7 @@ impl TerminalPane {
             clipboards: Clipboards::new(private),
             _platform: launch.as_ref().map(|launch| launch.platform.clone()),
             launch,
-            recalled: None,
+            recalled: Arc::default(),
             wake,
             session: None,
             frame: Arc::clone(&frame),
@@ -382,7 +383,7 @@ impl TerminalPane {
         let text =
             format!("{}\x1b[0m\r\n\x1b[2m── {note} ──\x1b[0m\r\n", text.replace('\n', "\r\n"));
         if self.launch.is_some() {
-            self.recalled = Some(text);
+            *lock(&self.recalled) = Some(text);
         } else {
             self.feed(text.as_bytes(), window, cx);
         }
@@ -406,7 +407,26 @@ impl TerminalPane {
                 }
                 Some(terminal.text(&all, TextFormat::Styled))
             };
+            let recalled = lock(&recalled).clone();
             recalled.or_else(|| terminal.with(read))
+        }
+    }
+
+    /// What the program shows, wherever the person has scrolled to, and how many
+    /// columns it has: a line for rows that the terminal broke. To be read
+    /// elsewhere than on the interface's thread: the screen is held meanwhile.
+    pub fn shows(&self) -> impl FnOnce() -> (String, usize) + Send + use<> {
+        let (terminal, size) = (self.terminal.clone(), self.size);
+        move || {
+            let read = |terminal: &mut Terminal| {
+                let end = u32::try_from(terminal.scroll_position().total).unwrap_or(u32::MAX);
+                let first = ghostty_vt::Point::new(0, end.saturating_sub(size.rows.into()));
+                let last =
+                    ghostty_vt::Point::new(size.cols.saturating_sub(1), end.saturating_sub(1));
+                let screen = ghostty_vt::Selection::new(first, last);
+                terminal.text(&screen, TextFormat::Plain)
+            };
+            (terminal.with(read), size.cols.into())
         }
     }
 
@@ -441,6 +461,14 @@ impl TerminalPane {
 
     pub fn grid(&self) -> Size {
         self.size
+    }
+
+    /// How wide a pane of so many columns is, in this one's letters. None
+    /// before it was drawn.
+    pub fn width_of(&self, columns: u16) -> Option<Pixels> {
+        let metrics = self.inks.as_ref()?.metrics;
+        let Padding { left, right, .. } = self.settings.padding;
+        Some(px(f32::from(columns) * metrics.width / metrics.scale + left + right))
     }
 
     /// How many lines it holds, the screen's among them.
@@ -729,6 +757,22 @@ impl TerminalPane {
     pub fn type_text(&mut self, text: &str, cx: &mut Context<Self>) {
         let press = KeyPress { text, ..KeyPress::default() };
         let bytes = self.terminal.with(|terminal| terminal.encode_key(&press));
+        self.typed(bytes, cx);
+    }
+
+    /// A digit's key pressed from inside the app. Typed as text it would be a
+    /// paste to some programs.
+    pub fn press_digit(&mut self, digit: u8, cx: &mut Context<Self>) {
+        let Some(char) = char::from_digit(digit.into(), 10) else { return };
+        let text = char.to_string();
+        let stroke = Stroke {
+            key: keys::printed(char),
+            plain: text.clone(),
+            text,
+            unshifted: Some(char),
+            ..Stroke::default()
+        };
+        let bytes = self.encode(&stroke, KeyAction::Press);
         self.typed(bytes, cx);
     }
 
@@ -1023,6 +1067,11 @@ impl TerminalPane {
             Bounds { origin, size: gpui::size(whole, px(height)) }
         });
         row.into_iter().chain(self.bar_at(self.corner.x + whole, cx)).collect()
+    }
+
+    /// Whether it is typed into in its upper half, as in a new shell.
+    pub fn types_high(&self) -> bool {
+        self.frame.cursor.at.is_some_and(|(_, row)| row < self.size.rows / 2)
     }
 
     /// Whether the mouse is the program's now: Shift takes it back.
@@ -1425,14 +1474,13 @@ impl TerminalPane {
     }
 
     /// What starts the program, once what was printed before is on the screen.
-    fn over<R, S: FnOnce() -> R>(
-        &self,
-        recalled: Option<String>,
-        start: S,
-    ) -> impl FnOnce() -> R + use<R, S> {
+    fn over<R, S: FnOnce() -> R>(&self, start: S) -> impl FnOnce() -> R + use<R, S> {
         let (terminal, rows) = (self.terminal.clone(), usize::from(self.size.rows));
+        let recalled = Arc::clone(&self.recalled);
         move || {
-            if let Some(mut text) = recalled {
+            let mut recalled = lock(&recalled);
+            if let Some(text) = &*recalled {
+                let mut text = text.clone();
                 if cfg!(windows) {
                     // ConPTY takes the screen for an empty one, and draws its
                     // own over it: the text goes above it whole.
@@ -1442,6 +1490,8 @@ impl TerminalPane {
                 // Nobody is there yet to be told what it says.
                 terminal.feed(text.as_bytes());
             }
+            *recalled = None;
+            drop(recalled);
             start()
         }
     }
@@ -1484,8 +1534,7 @@ impl TerminalPane {
                     Ok(command)
                 };
                 let terminal = self.terminal.clone();
-                let recalled = self.recalled.take();
-                let command = self.over(recalled, command);
+                let command = self.over(command);
                 self.session = Some(Session::start(terminal, processes, self.size, command, wake));
             }
         }

@@ -17,13 +17,7 @@ extension E2ERunner {
         check("and the key that gives the Inbox the keyboard", legend.contains("\(KeyHints.key("columns.inbox") ?? "?") gives the Inbox the keyboard"), legend)
 
         // The question again, the tab waiting; the Inbox given the keyboard.
-        agent.terminal.insertText("clear; cat \(out("prompt.txt").path)")
-        agent.terminal.pressReturn()
-        // The screen holds ⌫'s answer until `clear` runs: wait for the question alone.
-        _ = await eventually(10) {
-            let text = agent.terminal.visibleText ?? ""
-            return text.contains("3. No, and tell") && !text.contains("command not found: 3") && !text.contains("dir stack")
-        }
+        await printAgain(out("prompt.txt"), in: agent.terminal)
         agent.activity.seen()
         agent.activity.handle(.notification(title: "Claude", body: "needs your permission"), visible: false)
         let read = await eventually(5) {
@@ -41,13 +35,7 @@ extension E2ERunner {
                 with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: app.window?.windowNumber ?? 0, context: nil,
                 characters: "a", charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0)
         else { return check("the Inbox's host takes keys", false) }
-        host.keyDown(with: a)
-        check(
-            "A types the don't-ask-again choice",
-            await eventually(8) {
-                let text = agent.terminal.visibleText ?? ""
-                return text.contains("command not found: 2") || text.contains("no such entry in dir stack")
-            }, String((agent.terminal.visibleText ?? "").suffix(80)).debugDescription)
+        await digitArrives("2", in: agent.terminal, "A presses the don't-ask-again choice") { host.keyDown(with: a) }
         check("nothing else waits: the keyboard is the terminal's again", app.focusedColumn == .terminal, "\(app.focusedColumn)")
 
         // Clear Finished: a failed and a finished entry go at once; the waiting one stays.

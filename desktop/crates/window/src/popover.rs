@@ -309,11 +309,7 @@ fn tick(
 }
 
 /// A button with words; `first` is what most would press.
-pub(crate) fn push(
-    words: impl Into<SharedString>,
-    first: bool,
-    theme: &ChromeTheme,
-) -> Stateful<Div> {
+pub fn push(words: impl Into<SharedString>, first: bool, theme: &ChromeTheme) -> Stateful<Div> {
     let (words, theme): (SharedString, _) = (words.into(), *theme);
     let ring = theme.accent;
     div()

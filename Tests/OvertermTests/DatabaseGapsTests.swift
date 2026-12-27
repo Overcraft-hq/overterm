@@ -289,8 +289,9 @@ final class DatabaseGapsTests: XCTestCase {
     }
 
     func testATestRunNeverAsksTheAWSCLI() async {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("ot-no-aws-\(UUID().uuidString)", isDirectory: true)
         do {
-            try await AWSProfile.prepare("ot-no-such-profile-\(UUID().uuidString)")
+            try await AWSProfile.prepare("ot-no-such-profile-\(UUID().uuidString)", home: home)
             XCTFail("a missing profile is said")
         } catch {
             XCTAssertTrue(error.localizedDescription.contains("test run"), error.localizedDescription)

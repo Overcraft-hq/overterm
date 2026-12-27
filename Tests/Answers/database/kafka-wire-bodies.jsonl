@@ -1,0 +1,6 @@
+{"answer":"0102","input":{"api":"Metadata","bytes":"0102","version":8}}
+{"answer":"0102","input":{"api":"Metadata","bytes":"000102","version":9}}
+{"answer":"07","input":{"api":"Metadata","bytes":"010502090907","version":9}}
+{"answer":"0001","input":{"api":"ApiVersions","bytes":"0001","version":3}}
+{"answer":{"code":null,"error":"Kafka's answer has a broken count of tagged fields."},"input":{"api":"Metadata","bytes":"01","version":12}}
+{"answer":{"code":null,"error":"Kafka's answer ended early."},"input":{"api":"Fetch","bytes":"","version":12}}

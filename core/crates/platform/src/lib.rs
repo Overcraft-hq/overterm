@@ -8,6 +8,7 @@
 //! | [`watch`] | changes in folders | `FSEvents` | inotify | `ReadDirectoryChangesW` |
 //! | [`secrets`] | passwords and keys | the login keychain | the Secret Service | the Credential Manager |
 //! | [`sealed`] | a file that is read as it was looked at | an open file without a name | the same | a file and copies nobody else can change |
+//! | [`kept`] | Overterm's own small files, whole and this user's alone | the same everywhere | | |
 //! | [`trash`] | deleting | `NSFileManager` | the freedesktop specification | `IFileOperation` |
 //! | [`secure_input`] | what is typed kept from other programs | Secure Event Input | nothing | nothing |
 //! | [`wsl`] | a Linux beside Windows | nothing | nothing | text only so far |
@@ -26,8 +27,10 @@
 //! - A test makes [`Platform::isolated`]; the person's is refused to it.
 
 mod checkout;
+mod deleted;
 mod environment;
 mod folders;
+pub mod kept;
 mod machine;
 pub mod openers;
 mod platform;
@@ -43,7 +46,9 @@ mod win32;
 pub mod wsl;
 
 pub use checkout::{checkout_of, watched_from};
+pub use deleted::is_deleted;
 pub use environment::is_a_way_in;
 pub use folders::{App, Folder, Folders};
 pub use machine::is_this_machine;
 pub use platform::{ISOLATED, Platform};
+pub use private::is_ours_alone;

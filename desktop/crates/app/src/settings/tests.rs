@@ -38,6 +38,7 @@ impl Bench {
         Self::of(self.platform, None, cx)
     }
 
+    #[cfg(unix)]
     fn text(&self, cx: &mut TestAppContext) -> String {
         fs::read_to_string(self.settings.read_with(cx, |it, _| it.file().to_owned())).unwrap()
     }

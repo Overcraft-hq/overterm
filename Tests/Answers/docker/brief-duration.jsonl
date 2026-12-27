@@ -1,0 +1,7 @@
+{"answer":"30s","input":{"nanoseconds":30000000000}}
+{"answer":"1.5s","input":{"nanoseconds":1500000000}}
+{"answer":"2m","input":{"nanoseconds":120000000000}}
+{"answer":"90s","input":{"nanoseconds":90000000000}}
+{"answer":"0s","input":{"nanoseconds":0}}
+{"answer":"0.2s","input":{"nanoseconds":250000000}}
+{"answer":"60m","input":{"nanoseconds":3600000000000}}

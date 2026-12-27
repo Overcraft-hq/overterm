@@ -312,6 +312,41 @@ final class KubeMCPTests: XCTestCase {
         XCTAssertFalse(namespace.contains("tok9z"), namespace)
     }
 
+    /// What Flux couldn't apply is quoted in its Ready message, its list's
+    /// Status column and its events, a Secret's values with it: none of the
+    /// three tools gives them, however the manifest is written.
+    func testAManifestAMessageQuotesNeverReachesAnAgent() async throws {
+        api.addCRD(
+            group: "kustomize.toolkit.fluxcd.io", version: "v1", plural: "kustomizations", kind: "Kustomization", shortNames: ["ks"],
+            columns: [FakeKubeAPI.Column(name: "Ready"), FakeKubeAPI.Column(name: "Status")])
+        let quoted = [
+            "yaml": "apiVersion: v1\nkind: Secret\nstringData:\n  pin: zq9v7",
+            "windows": "\r\nstringData:\r\n  pin: zq9v7",
+            "patch": "error when applying patch:\n{\"stringData\":{\"pin\":\"zq9v7\"}}\nto:",
+            "written": #"in "apiVersion: v1\nstringData:\n  pin: zq9v7""#,
+        ]
+        for (name, manifest) in quoted {
+            let failed = "apply failed:\n\(manifest)"
+            api.add(
+                "kustomizations.kustomize.toolkit.fluxcd.io", name, namespace: "shop", values: ["Ready": "False", "Status": .text(failed)],
+                fields: ["status": ["conditions": [["type": "Ready", "status": "False", "reason": "ReconciliationFailed", "message": failed]]]])
+            api.addEvent(
+                about: "kustomizations.kustomize.toolkit.fluxcd.io", name, namespace: "shop", type: "Warning", reason: "ReconciliationFailed", message: failed,
+                component: "kustomize-controller")
+            for tool in ["k8s_describe", "k8s_events"] {
+                let said = try await text(tool, ["kind": "kustomizations", "name": name])
+                XCTAssertTrue(said.contains("ReconciliationFailed") && said.contains("apply failed:"), "\(tool) \(name): \(said)")
+                XCTAssertTrue(said.contains("manifest omitted"), "\(tool) \(name): \(said)")
+                XCTAssertFalse(said.contains("zq9v7"), "\(tool) \(name): \(said)")
+            }
+        }
+        for tool in ["k8s_get", "k8s_events"] {
+            let said = try await text(tool, tool == "k8s_get" ? ["kind": "kustomizations"] : [:])
+            XCTAssertTrue(said.contains("apply failed:"), "\(tool): \(said)")
+            XCTAssertFalse(said.contains("zq9v7"), "\(tool): \(said)")
+        }
+    }
+
     func testAReadOnProductionWorks() async throws {
         let said = try await text("k8s_get", ["kind": "pods", "context": "fake-prod"])
         XCTAssertTrue(said.hasPrefix("PRODUCTION context fake-prod (read only: change nothing there), namespace payments."), said)

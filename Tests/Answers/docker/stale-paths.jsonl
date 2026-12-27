@@ -1,0 +1,7 @@
+{"answer":["api/main.go","api/new.go"],"input":{"output":" M api/main.go\n?? api/new.go\n"}}
+{"answer":["api/new name.go"],"input":{"output":"R  api/old.go -> api/new name.go\n"}}
+{"answer":["api/with space.go"],"input":{"output":"?? \"api/with space.go\"\n"}}
+{"answer":[],"input":{"output":"M\n"}}
+{"answer":[],"input":{"output":""}}
+{"answer":["api/gone.go"],"input":{"output":" D api/gone.go"}}
+{"answer":[""],"input":{"output":"?? \"\"\n"}}

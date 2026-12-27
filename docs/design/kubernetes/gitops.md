@@ -552,6 +552,7 @@ Each verb goes through the one guard path (`KubernetesPageModel+Writes`):
 Every message (conditions, `operationState.message`, `syncResult.resources[].message`, `health.message`) goes through these steps, in order:
 
 1. **Cut at the first line that starts a manifest.** A line whose trimmed text begins `apiVersion:`, `kind:`, `data:`, `stringData:` or `metadata:`, or a `---` document marker, ends the message with "… manifest omitted". BuildFailed, UpgradeFailed and kustomize errors quote whole YAML, and short base64 values or a value under a key like `DB_URL:` pass the scrubs below.
+   One of these fields as JSON, or as Go prints an object (`data:map[pin:…]`), ends it too. A list's cell may hold anything, so there it takes more (`KubeHealth.cellCutAtManifest`): a field with something under it, or two fields that each begin a line. `data: 3 keys` and a reference (`{"apiVersion":"apps/v1","kind":"Deployment",…}`) stay, and a name is never cut.
 2. `Secrets.maskURLs`.
 3. `GitRemoteURL.stripUserinfo(inText:)`, for every `scheme://…@` in the text.
 4. `Secrets.scrubCredentials`.

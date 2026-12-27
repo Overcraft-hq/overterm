@@ -1,0 +1,8 @@
+{"answer":{"candidates":[["rate_limit","rate_limit","table","metric"],["rabbit","rabbit","table","metric"],["rate","rate","keyword",""]],"typed":"ra"},"input":{"before":"ra","kind":"prometheus","names":["rate_limit","ra","rabbit"]}}
+{"answer":{"candidates":[["http_requests_total","http_requests_total","table","metric"]],"typed":"ht"},"input":{"before":"sum(ht","kind":"prometheus","names":["http_requests_total","http_requests_total","x"]}}
+{"answer":{"candidates":[["json","json","keyword",""]],"typed":"js"},"input":{"before":"{app=\"a\"} | js","kind":"loki","names":[]}}
+{"answer":{"candidates":[["span.http.target","span.http.target","table","tag"],["span.http.method","span.http.method","keyword",""],["span.http.route","span.http.route","keyword",""],["span.http.status_code","span.http.status_code","keyword",""]],"typed":"span.http"},"input":{"before":"span.http","kind":"tempo","names":["span.http.target"]}}
+{"answer":null,"input":{"before":"x ","kind":"prometheus","names":["x"]}}
+{"answer":null,"input":{"before":"","kind":"loki","names":[]}}
+{"answer":null,"input":{"before":"zz","kind":"prometheus","names":["a"]}}
+{"answer":{"candidates":[["node:cpu","node:cpu","table","metric"]],"typed":"node:c"},"input":{"before":"node:c","kind":"prometheus","names":["node:cpu","node:disk"]}}

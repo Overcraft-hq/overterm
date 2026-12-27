@@ -1,0 +1,110 @@
+use std::path::Path;
+
+use crate::{Standing, Taken, What};
+
+/// What it is called to a person, `count` of them.
+fn named(what: What, count: usize) -> String {
+    let many = |one: &str| match count {
+        1 => format!("1 {one}"),
+        _ => format!("{count} {one}s"),
+    };
+    match what {
+        What::Settings => "settings".to_owned(),
+        What::Keys => "keys".to_owned(),
+        What::Snippets => many("snippet"),
+        What::Layouts => many("layout"),
+        What::Connections => many("connection"),
+    }
+}
+
+fn plain(what: What) -> &'static str {
+    match what {
+        What::Settings => "settings",
+        What::Keys => "keys",
+        What::Snippets => "snippets",
+        What::Layouts => "layouts",
+        What::Connections => "connections",
+    }
+}
+
+pub fn unread(what: What, why: &str) -> String {
+    format!("Overterm's {} weren't taken: {why}.", plain(what))
+}
+
+pub fn unwritten(what: What, why: &str) -> String {
+    format!("Overterm's {} couldn't be written here: {why}.", plain(what))
+}
+
+pub fn untold(why: &str) -> String {
+    format!("Overterm's tabs couldn't be read: {why}.")
+}
+
+pub fn forgotten(why: &str) -> String {
+    format!("What was taken from Overterm couldn't be written down: {why}.")
+}
+
+impl Taken {
+    /// For the corner, once: "Took your settings, keys, 14 snippets and 6
+    /// connections from Overterm." None when there is nothing to say.
+    pub fn says(&self) -> Option<String> {
+        let files = self.files.iter().filter(|it| it.1 > 0);
+        let names: Vec<String> = files.map(|(what, count)| named(*what, *count)).collect();
+        let (last, before) = names.split_last()?;
+        let all = match before {
+            [] => last.clone(),
+            _ => format!("{} and {last}", before.join(", ")),
+        };
+        // What was taken before was changed there since.
+        let your = if self.is_first { "your" } else { "your changed" };
+        Some(format!("Took {your} {all} from Overterm."))
+    }
+
+    /// For who wants to see: what the settings say of agents and of production,
+    /// then what went wrong.
+    pub fn lines(&self) -> Vec<String> {
+        let guards = self.guards.iter().map(|it| format!("What agents may do: {it}"));
+        guards.chain(self.problems.iter().cloned()).collect()
+    }
+}
+
+fn listed(all: &[What]) -> Option<String> {
+    let (last, before) = all.split_last()?;
+    let before: Vec<_> = before.iter().map(|it| plain(*it)).collect();
+    Some(match &before[..] {
+        [] => plain(*last).to_owned(),
+        _ => format!("{} and {}", before.join(", "), plain(*last)),
+    })
+}
+
+fn sentence(words: &str) -> String {
+    let mut letters = words.chars();
+    letters.next().into_iter().flat_map(char::to_uppercase).chain(letters).collect()
+}
+
+impl What {
+    /// "Take Overterm's Keys Again"
+    pub fn asks_again(self) -> String {
+        format!("Take Overterm's {} Again", sentence(plain(self)))
+    }
+
+    /// Once it was done; `aside` is where the one that was here lies by now.
+    pub fn is_taken_again(self, aside: Option<&Path>) -> String {
+        let took = format!("Took Overterm's {}.", plain(self));
+        match aside.and_then(Path::file_name) {
+            Some(aside) => format!("{took} Yours are kept beside them: {}.", aside.display()),
+            None => took,
+        }
+    }
+}
+
+impl Standing {
+    pub fn lines(&self) -> Vec<String> {
+        let follow = listed(&self.follow).map(|it| {
+            format!("{} are Overterm's, and follow it until you change them here.", sentence(&it))
+        });
+        let own = listed(&self.own)
+            .map(|it| format!("{} are your own here, and stay as they are.", sentence(&it)));
+        let all: Vec<_> = follow.into_iter().chain(own).collect();
+        if all.is_empty() { vec!["Nothing of Overterm's was found.".to_owned()] } else { all }
+    }
+}

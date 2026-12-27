@@ -1,0 +1,4 @@
+{"answer":[[0,6],[7,22],[34,29],[64,27],[93,6]],"input":{"text":"TOPICS\nPUBLISH t {\n  \"a\": 1\n}\n# x\nALTER TOPIC t SET a=1\nRESET b\nRESET OFFSETS g TO EARLIEST\n\nGROUPS"}}
+{"answer":[],"input":{"text":""}}
+{"answer":[[2,16]],"input":{"text":"  PEEK t  \r\n  more"}}
+{"answer":[[0,5],[6,6]],"input":{"text":"loose\nTOPICS"}}

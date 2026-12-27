@@ -31,7 +31,8 @@ pub fn offer(editing: &Editing, file: &Path, window: &mut Window, cx: &mut Conte
                 let words = "There is no Makefile, package.json or justfile with something to run, \
                              from this file's folder up to its checkout's";
                 let corner = Corner { title: "Run".into(), words: words.into(), open: None };
-                return workspace.show_corner(corner, |_, _, _| (), window, cx);
+                workspace.show_corner(corner, |_, _, _| (), window, cx);
+                return;
             }
             let entries = entries(found, cx);
             workspace.open_menu(entries, at, window, cx);

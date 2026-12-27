@@ -15,12 +15,14 @@ package enum GitHub {
         }
     }
 
-    /// Set by the E2E runner: a stand-in gh that answers from fixtures.
+    /// Set by the E2E runner and the unit tests: a stand-in gh that answers from fixtures.
     @MainActor package static var executableOverride: URL?
 
-    /// A GUI app's PATH has no Homebrew: look where gh is installed.
+    /// A GUI app's PATH has no Homebrew: look where gh is installed. A unit
+    /// test has only the one it names: gh is the person's own login.
     @MainActor package static var executable: URL? {
         if let executableOverride { return executableOverride }
+        guard !AppEnvironment.guardsGit else { return nil }
         return ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"]
             .first { FileManager.default.isExecutableFile(atPath: $0) }
             .map(URL.init(fileURLWithPath:))

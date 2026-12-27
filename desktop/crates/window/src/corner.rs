@@ -2,6 +2,7 @@
 //! something that isn't on the screen, or can't be said where it belongs. It
 //! never has the keyboard, and lies over nothing that somebody types into.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use gpui::accesskit::Role;
@@ -11,7 +12,7 @@ use gpui::{
 };
 use overterm_layout::{Rect, corner};
 
-use crate::card::button;
+use crate::card::{GAP, button};
 use crate::icons::{Icon, icon};
 use crate::splits::rect;
 use crate::theme::{color, status};
@@ -37,8 +38,13 @@ pub struct Corner {
     pub open: Option<SharedString>,
 }
 
+/// Which one is meant: no other has it, in any window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CornerId(u64);
+
 /// The one that is there.
 pub(crate) struct Shown {
+    id: CornerId,
     corner: Corner,
     opened: Opened,
     until: Instant,
@@ -57,17 +63,22 @@ impl Workspace {
         opened: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
         _: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> CornerId {
+        static LAST: AtomicU64 = AtomicU64::new(0);
+        let id = CornerId(LAST.fetch_add(1, Ordering::Relaxed));
         let until = cx.background_executor().now() + STAYS;
         // Where the one before it lay: it is the pointer's, if that is there.
         let place = self.corner.take().and_then(|it| it.place);
-        self.corner = Some(Shown { corner, opened: Box::new(opened), until, place, going: None });
+        let opened = Box::new(opened);
+        self.corner = Some(Shown { id, corner, opened, until, place, going: None });
         self.corner_goes(cx);
         cx.notify();
+        id
     }
 
-    pub fn hide_corner(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        if self.corner.take().is_some() {
+    /// Not one that somebody else has said since.
+    pub fn hide_corner(&mut self, id: CornerId, _: &mut Window, cx: &mut Context<Self>) {
+        if self.corner.take_if(|it| it.id == id).is_some() {
             cx.notify();
         }
     }
@@ -104,12 +115,13 @@ impl Workspace {
         }
     }
 
-    /// Where somebody types, of all that is in front.
+    /// Where somebody types or is asked, of all that is in front.
     pub(crate) fn typing_places(&self, cx: &gpui::App) -> Vec<Rect> {
         let mut all = Vec::new();
         if self.page.is_none()
             && let Some(tab) = self.tabs.selected()
         {
+            all.extend(tab.shown().iter().filter_map(|it| self.over_place(*it)));
             for pane in tab.shown().iter().filter_map(|it| self.panes.get(it)) {
                 if let Some(terminal) = pane.terminal() {
                     all.extend(terminal.read(cx).typing_places(cx));
@@ -133,12 +145,23 @@ impl Workspace {
         Some(self.corner.as_ref()?.corner.words.clone())
     }
 
+    /// Where something may lie in the corner: not over a view at the right, which has
+    /// buttons there.
+    pub(crate) fn corner_area(&self, window: &Window, cx: &gpui::App) -> Rect {
+        let mut area = rect(self.body.get());
+        if let Some((_, lies)) = self.aside_lies(window, cx) {
+            area.width -= lies.width + f32::from(GAP);
+        }
+        area
+    }
+
     pub(crate) fn corner_shown(
         &mut self,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
-        let area = rect(self.body.get());
         self.corner.as_ref()?;
+        let area = self.corner_area(window, cx);
         let mut typed = self.typing_places(cx);
         typed.extend(self.asked.as_ref().and_then(|it| it.place()));
         let shown = self.corner.as_mut()?;
@@ -146,6 +169,7 @@ impl Workspace {
         shown.place = Some(place);
         let theme = self.theme;
         let Corner { title, words, open } = shown.corner.clone();
+        let id = shown.id;
         let signal = color(status::SIGNAL);
         let shadow = BoxShadow::new(px(0.), px(4.), black().opacity(0.3)).blur_radius(px(12.));
         let said = div()
@@ -182,7 +206,7 @@ impl Workspace {
                 .on_click(cx.listener(|this, _, window, cx| this.open_corner(window, cx)))
         });
         let close = button("dismiss the notice", Icon::CLOSE, px(18.0), "Dismiss", &theme)
-            .on_click(cx.listener(|this, _, window, cx| this.hide_corner(window, cx)));
+            .on_click(cx.listener(move |this, _, window, cx| this.hide_corner(id, window, cx)));
         let ground = if theme.is_dark { signal } else { theme.orange_text };
         let notice = div()
             .id("notice")

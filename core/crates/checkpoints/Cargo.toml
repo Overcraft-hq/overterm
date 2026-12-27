@@ -1,0 +1,22 @@
+[package]
+name = "overterm-checkpoints"
+description = "A checkout as it was at an agent's every turn, kept beside the repository: taken, let go of, compared with, and put back"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+jiff.workspace = true
+# What changed between two of them, read as git prints it.
+overterm-git = { path = "../git" }
+overterm-platform = { path = "../platform" }
+sha2.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }
+serde_json.workspace = true

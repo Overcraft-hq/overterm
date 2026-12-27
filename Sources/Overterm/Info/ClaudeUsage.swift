@@ -9,6 +9,9 @@ package struct ClaudeUsage: Equatable {
     package var output = 0
     package var cacheRead = 0
     package var cacheWrite = 0
+    /// Of `cacheWrite`, what is kept for an hour, which costs more than what
+    /// is kept for five minutes.
+    package var cacheWrite1h = 0
     /// Distinct model replies.
     package var replies = 0
     package var model: String?
@@ -28,7 +31,7 @@ package final class ClaudeUsageReader: @unchecked Sendable {
         /// Per reply id, its latest usage: Claude Code writes a reply once
         /// per content block, repeating the same usage (858 lines, 367
         /// replies in a real transcript) — summing lines would double-count.
-        var replies: [String: (input: Int, output: Int, cacheRead: Int, cacheWrite: Int)] = [:]
+        var replies: [String: (input: Int, output: Int, cacheRead: Int, cacheWrite: Int, cacheWrite1h: Int)] = [:]
         var model: String?
         /// Kept as text; turned into dates once per read, not once per line
         /// (date parsing was a third of a full read).
@@ -127,6 +130,7 @@ package final class ClaudeUsageReader: @unchecked Sendable {
             usage.output += reply.output
             usage.cacheRead += reply.cacheRead
             usage.cacheWrite += reply.cacheWrite
+            usage.cacheWrite1h += reply.cacheWrite1h
         }
         usage.replies = state.replies.count
         return usage
@@ -150,6 +154,7 @@ package final class ClaudeUsageReader: @unchecked Sendable {
     private static let outputKey = Array(#""output_tokens":"#.utf8)
     private static let cacheReadKey = Array(#""cache_read_input_tokens":"#.utf8)
     private static let cacheWriteKey = Array(#""cache_creation_input_tokens":"#.utf8)
+    private static let cache1hKey = Array(#""ephemeral_1h_input_tokens":"#.utf8)
 
     /// Most lines are huge tool results nobody needs here, so a line is only
     /// searched for a few keys, and no JSON is parsed at all.
@@ -186,7 +191,7 @@ package final class ClaudeUsageReader: @unchecked Sendable {
             let id = Self.string(after: Self.idKey, in: line),
             let usageStart = Self.find(Self.usageKey, in: line)
         else { return }
-        // The four counts, read straight from the usage object's bytes —
+        // The counts, read straight from the usage object's bytes —
         // parsing it as JSON 22k times dominated a full read. Each key starts
         // with a quote, so "input_tokens" can't match inside
         // "cache_read_input_tokens".
@@ -201,7 +206,8 @@ package final class ClaudeUsageReader: @unchecked Sendable {
             }
             return value
         }
-        state.replies[id] = (count(Self.inputKey), count(Self.outputKey), count(Self.cacheReadKey), count(Self.cacheWriteKey))
+        let written = count(Self.cacheWriteKey)
+        state.replies[id] = (count(Self.inputKey), count(Self.outputKey), count(Self.cacheReadKey), written, min(written, count(Self.cache1hKey)))
         if let model = Self.string(after: Self.modelKey, in: line), !model.hasPrefix("<") { state.model = model }
     }
 

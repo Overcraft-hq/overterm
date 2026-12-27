@@ -1,0 +1,4 @@
+{"answer":{"accessToken":"acc/ess","clientID":"client","expiresAt":800003600.25,"issuer":"https://auth.test","refreshToken":"ref","resource":"https://mcp.test/mcp","scope":"a b","tokenEndpoint":"https://auth.test/token"},"input":{"kept":"tokens"}}
+{"answer":{"accessToken":"a","clientID":"c","clientSecret":"s","issuer":"i","resource":"r","tokenEndpoint":"https://t"},"input":{"kept":"bare tokens"}}
+{"answer":{"clientID":"dyn-1","clientSecret":"sec","issuer":"https://auth.test","redirectURI":"http://127.0.0.1:5000/callback"},"input":{"kept":"client"}}
+{"answer":{"clientID":"typed","issuer":"i"},"input":{"kept":"typed client"}}

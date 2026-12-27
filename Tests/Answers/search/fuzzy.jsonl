@@ -1,0 +1,136 @@
+{"answer":0,"input":{"candidate":"New Claude Tab","query":""}}
+{"answer":0,"input":{"candidate":"main.swift","query":""}}
+{"answer":0,"input":{"candidate":"Sources/App/main.swift","query":""}}
+{"answer":0,"input":{"candidate":"MainView.swift","query":""}}
+{"answer":0,"input":{"candidate":"Résumé.swift","query":""}}
+{"answer":0,"input":{"candidate":"","query":""}}
+{"answer":0,"input":{"candidate":"a-b_c d","query":""}}
+{"answer":0,"input":{"candidate":"Straße","query":""}}
+{"answer":0,"input":{"candidate":"New Claude Tab","query":" "}}
+{"answer":0,"input":{"candidate":"main.swift","query":" "}}
+{"answer":0,"input":{"candidate":"Sources/App/main.swift","query":" "}}
+{"answer":0,"input":{"candidate":"MainView.swift","query":" "}}
+{"answer":0,"input":{"candidate":"Résumé.swift","query":" "}}
+{"answer":0,"input":{"candidate":"","query":" "}}
+{"answer":0,"input":{"candidate":"a-b_c d","query":" "}}
+{"answer":0,"input":{"candidate":"Straße","query":" "}}
+{"answer":null,"input":{"candidate":"New Claude Tab","query":"m"}}
+{"answer":890,"input":{"candidate":"main.swift","query":"m"}}
+{"answer":878,"input":{"candidate":"Sources/App/main.swift","query":"m"}}
+{"answer":886,"input":{"candidate":"MainView.swift","query":"m"}}
+{"answer":88,"input":{"candidate":"Résumé.swift","query":"m"}}
+{"answer":null,"input":{"candidate":"","query":"m"}}
+{"answer":null,"input":{"candidate":"a-b_c d","query":"m"}}
+{"answer":null,"input":{"candidate":"Straße","query":"m"}}
+{"answer":null,"input":{"candidate":"New Claude Tab","query":"main"}}
+{"answer":2690,"input":{"candidate":"main.swift","query":"main"}}
+{"answer":2678,"input":{"candidate":"Sources/App/main.swift","query":"main"}}
+{"answer":2686,"input":{"candidate":"MainView.swift","query":"main"}}
+{"answer":null,"input":{"candidate":"Résumé.swift","query":"main"}}
+{"answer":null,"input":{"candidate":"","query":"main"}}
+{"answer":null,"input":{"candidate":"a-b_c d","query":"main"}}
+{"answer":null,"input":{"candidate":"Straße","query":"main"}}
+{"answer":null,"input":{"candidate":"New Claude Tab","query":"MAIN"}}
+{"answer":2690,"input":{"candidate":"main.swift","query":"MAIN"}}
+{"answer":2678,"input":{"candidate":"Sources/App/main.swift","query":"MAIN"}}
+{"answer":2686,"input":{"candidate":"MainView.swift","query":"MAIN"}}
+{"answer":null,"input":{"candidate":"Résumé.swift","query":"MAIN"}}
+{"answer":null,"input":{"candidate":"","query":"MAIN"}}
+{"answer":null,"input":{"candidate":"a-b_c d","query":"MAIN"}}
+{"answer":null,"input":{"candidate":"Straße","query":"MAIN"}}
+{"answer":null,"input":{"candidate":"New Claude Tab","query":"ms"}}
+{"answer":1790,"input":{"candidate":"main.swift","query":"ms"}}
+{"answer":1778,"input":{"candidate":"Sources/App/main.swift","query":"ms"}}
+{"answer":1786,"input":{"candidate":"MainView.swift","query":"ms"}}
+{"answer":988,"input":{"candidate":"Résumé.swift","query":"ms"}}
+{"answer":null,"input":{"candidate":"","query":"ms"}}
+{"answer":null,"input":{"candidate":"a-b_c d","query":"ms"}}
+{"answer":null,"input":{"candidate":"Straße","query":"ms"}}
+{"answer":null,"input":{"candidate":"New Claude Tab","query":"msw"}}
+{"answer":2390,"input":{"candidate":"main.swift","query":"msw"}}
+{"answer":2378,"input":{"candidate":"Sources/App/main.swift","query":"msw"}}
+{"answer":2386,"input":{"candidate":"MainView.swift","query":"msw"}}
+{"answer":1588,"input":{"candidate":"Résumé.swift","query":"msw"}}
+{"answer":null,"input":{"candidate":"","query":"msw"}}
+{"answer":null,"input":{"candidate":"a-b_c d","query":"msw"}}
+{"answer":null,"input":{"candidate":"Straße","query":"msw"}}
+{"answer":null,"input":{"candidate":"New Claude Tab","query":"ledger"}}
+{"answer":null,"input":{"candidate":"main.swift","query":"ledger"}}
+{"answer":null,"input":{"candidate":"Sources/App/main.swift","query":"ledger"}}
+{"answer":null,"input":{"candidate":"MainView.swift","query":"ledger"}}
+{"answer":null,"input":{"candidate":"Résumé.swift","query":"ledger"}}
+{"answer":null,"input":{"candidate":"","query":"ledger"}}
+{"answer":null,"input":{"candidate":"a-b_c d","query":"ledger"}}
+{"answer":null,"input":{"candidate":"Straße","query":"ledger"}}
+{"answer":986,"input":{"candidate":"New Claude Tab","query":"lt"}}
+{"answer":null,"input":{"candidate":"main.swift","query":"lt"}}
+{"answer":null,"input":{"candidate":"Sources/App/main.swift","query":"lt"}}
+{"answer":null,"input":{"candidate":"MainView.swift","query":"lt"}}
+{"answer":null,"input":{"candidate":"Résumé.swift","query":"lt"}}
+{"answer":null,"input":{"candidate":"","query":"lt"}}
+{"answer":null,"input":{"candidate":"a-b_c d","query":"lt"}}
+{"answer":null,"input":{"candidate":"Straße","query":"lt"}}
+{"answer":2386,"input":{"candidate":"New Claude Tab","query":"ncl"}}
+{"answer":null,"input":{"candidate":"main.swift","query":"ncl"}}
+{"answer":null,"input":{"candidate":"Sources/App/main.swift","query":"ncl"}}
+{"answer":null,"input":{"candidate":"MainView.swift","query":"ncl"}}
+{"answer":null,"input":{"candidate":"Résumé.swift","query":"ncl"}}
+{"answer":null,"input":{"candidate":"","query":"ncl"}}
+{"answer":null,"input":{"candidate":"a-b_c d","query":"ncl"}}
+{"answer":null,"input":{"candidate":"Straße","query":"ncl"}}
+{"answer":null,"input":{"candidate":"New Claude Tab","query":"rsm"}}
+{"answer":null,"input":{"candidate":"main.swift","query":"rsm"}}
+{"answer":1078,"input":{"candidate":"Sources/App/main.swift","query":"rsm"}}
+{"answer":null,"input":{"candidate":"MainView.swift","query":"rsm"}}
+{"answer":1088,"input":{"candidate":"Résumé.swift","query":"rsm"}}
+{"answer":null,"input":{"candidate":"","query":"rsm"}}
+{"answer":null,"input":{"candidate":"a-b_c d","query":"rsm"}}
+{"answer":null,"input":{"candidate":"Straße","query":"rsm"}}
+{"answer":null,"input":{"candidate":"New Claude Tab","query":"résumé"}}
+{"answer":null,"input":{"candidate":"main.swift","query":"résumé"}}
+{"answer":null,"input":{"candidate":"Sources/App/main.swift","query":"résumé"}}
+{"answer":null,"input":{"candidate":"MainView.swift","query":"résumé"}}
+{"answer":3888,"input":{"candidate":"Résumé.swift","query":"résumé"}}
+{"answer":null,"input":{"candidate":"","query":"résumé"}}
+{"answer":null,"input":{"candidate":"a-b_c d","query":"résumé"}}
+{"answer":null,"input":{"candidate":"Straße","query":"résumé"}}
+{"answer":null,"input":{"candidate":"New Claude Tab","query":"re sume"}}
+{"answer":null,"input":{"candidate":"main.swift","query":"re sume"}}
+{"answer":null,"input":{"candidate":"Sources/App/main.swift","query":"re sume"}}
+{"answer":null,"input":{"candidate":"MainView.swift","query":"re sume"}}
+{"answer":null,"input":{"candidate":"Résumé.swift","query":"re sume"}}
+{"answer":null,"input":{"candidate":"","query":"re sume"}}
+{"answer":null,"input":{"candidate":"a-b_c d","query":"re sume"}}
+{"answer":null,"input":{"candidate":"Straße","query":"re sume"}}
+{"answer":null,"input":{"candidate":"New Claude Tab","query":"zzz"}}
+{"answer":null,"input":{"candidate":"main.swift","query":"zzz"}}
+{"answer":null,"input":{"candidate":"Sources/App/main.swift","query":"zzz"}}
+{"answer":null,"input":{"candidate":"MainView.swift","query":"zzz"}}
+{"answer":null,"input":{"candidate":"Résumé.swift","query":"zzz"}}
+{"answer":null,"input":{"candidate":"","query":"zzz"}}
+{"answer":null,"input":{"candidate":"a-b_c d","query":"zzz"}}
+{"answer":null,"input":{"candidate":"Straße","query":"zzz"}}
+{"answer":null,"input":{"candidate":"New Claude Tab","query":"swift"}}
+{"answer":3290,"input":{"candidate":"main.swift","query":"swift"}}
+{"answer":2778,"input":{"candidate":"Sources/App/main.swift","query":"swift"}}
+{"answer":3286,"input":{"candidate":"MainView.swift","query":"swift"}}
+{"answer":1988,"input":{"candidate":"Résumé.swift","query":"swift"}}
+{"answer":null,"input":{"candidate":"","query":"swift"}}
+{"answer":null,"input":{"candidate":"a-b_c d","query":"swift"}}
+{"answer":null,"input":{"candidate":"Straße","query":"swift"}}
+{"answer":186,"input":{"candidate":"New Claude Tab","query":"a b"}}
+{"answer":null,"input":{"candidate":"main.swift","query":"a b"}}
+{"answer":null,"input":{"candidate":"Sources/App/main.swift","query":"a b"}}
+{"answer":null,"input":{"candidate":"MainView.swift","query":"a b"}}
+{"answer":null,"input":{"candidate":"Résumé.swift","query":"a b"}}
+{"answer":null,"input":{"candidate":"","query":"a b"}}
+{"answer":1793,"input":{"candidate":"a-b_c d","query":"a b"}}
+{"answer":null,"input":{"candidate":"Straße","query":"a b"}}
+{"answer":null,"input":{"candidate":"New Claude Tab","query":"ß"}}
+{"answer":null,"input":{"candidate":"main.swift","query":"ß"}}
+{"answer":null,"input":{"candidate":"Sources/App/main.swift","query":"ß"}}
+{"answer":null,"input":{"candidate":"MainView.swift","query":"ß"}}
+{"answer":null,"input":{"candidate":"Résumé.swift","query":"ß"}}
+{"answer":null,"input":{"candidate":"","query":"ß"}}
+{"answer":null,"input":{"candidate":"a-b_c d","query":"ß"}}
+{"answer":94,"input":{"candidate":"Straße","query":"ß"}}

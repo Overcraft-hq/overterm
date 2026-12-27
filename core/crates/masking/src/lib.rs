@@ -217,6 +217,21 @@ static SHAPES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| {
     shapes.into_iter().map(made).collect()
 });
 
+/// Whether `text` holds a credential that [`scrub`] masks by its shape or
+/// its field's name, a bare `name=value` aside (Swift's `credentialPatterns`
+/// but its last): code is full of `let token = try …`, which that one reads
+/// as a credential. What a clipboard history asks of a copy.
+pub fn has_credential(text: &str) -> bool {
+    let shaped = &SHAPES[..SHAPES.len() - 1];
+    shaped.iter().any(|(shape, _)| shape.is_match(text)) || quoted_json(text).is_some()
+}
+
+/// Whether `run` looks like made-up bytes, as [`scrub`] judges a run of
+/// base64 (Swift's `Secrets.looksLikeBlob`).
+pub fn looks_like_blob(run: &str) -> bool {
+    is_blob(run.as_bytes())
+}
+
 /// `text` with every run of base64 masked that is no word of any kind, if there
 /// is one.
 fn without_blobs(text: &str) -> Option<String> {

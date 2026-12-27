@@ -101,6 +101,37 @@ fn measure_what_tabs_hold() {
     println!("{tabs} tabs");
 }
 
+/// The screens of agents that give no sign, read every three seconds.
+#[test]
+#[ignore = "run by hand, in release"]
+fn measure_quiet_agents() {
+    const PANES: usize = 40;
+    let Some(mut shot) = Shot::new((1600.0, 1000.0), true) else { return };
+    let ids: Vec<TabId> = (0..PANES).map(|_| shot.tab("$ ")).collect();
+    for id in &ids {
+        shot.update(|it, window, cx| it.go_to(*id, window, cx));
+        shot.draw();
+        shot.feed(*id, &screenful(0));
+    }
+    let panes: Vec<_> = shot.update(|it, _, _| {
+        it.panes.values().filter_map(|it| it.terminal().cloned()).collect::<Vec<_>>()
+    });
+    let mut size = 0;
+    let rounds = (0..ROUNDS).map(|_| {
+        let shows =
+            shot.cx.update(|cx| panes.iter().map(|it| it.read(cx).shows()).collect::<Vec<_>>());
+        let begun = Instant::now();
+        for show in shows {
+            let (text, columns) = show();
+            size = text.len();
+            std::hint::black_box(overterm_agents::screen::Screen::new(&text, columns).asks());
+        }
+        begun.elapsed()
+    });
+    say(&format!("the screens of {PANES} panes read"), rounds.collect());
+    println!("  {size} bytes each");
+}
+
 /// Every tab at once, each with a whole screen: drawn anew ten times a second
 /// at most, and when one of them printed something.
 #[test]
@@ -119,15 +150,27 @@ fn measure_every_tab_at_once() {
         let begun = Instant::now();
         shot.draw();
         println!("  the first time: {:.1} ms", begun.elapsed().as_secs_f64() * 1000.0);
-        let mut printed = Vec::new();
+        let peek = shot.update(|it, _, _| it.peek.as_ref().unwrap().view.clone());
+        // As the app does it: what is kept of the cards stays, and a test's
+        // window draws before `run_until_parked` is back.
+        let look = |shot: &mut Shot| {
+            let begun = Instant::now();
+            shot.cx.update(|cx| peek.update(cx, |it, cx| it.look(cx)));
+            shot.cx.run_until_parked();
+            begun.elapsed()
+        };
+        look(&mut shot);
+        let (mut one, mut all) = (Vec::new(), Vec::new());
         for round in 0..ROUNDS / 3 {
             shot.feed(ids[round % tabs], &screenful(round));
-            let begun = Instant::now();
-            shot.draw();
-            printed.push(begun.elapsed());
+            one.push(look(&mut shot));
         }
-        say("after a screenful in one of them", printed);
-        let peek = shot.update(|it, _, _| it.peek.as_ref().unwrap().view.clone());
+        for round in 0..ROUNDS / 3 {
+            ids.iter().for_each(|it| shot.feed(*it, &screenful(round)));
+            all.push(look(&mut shot));
+        }
+        say("after a screenful in one of them", one);
+        say("after one in each", all);
         let looks = (0..ROUNDS).map(|_| {
             let begun = Instant::now();
             shot.cx.update(|cx| peek.update(cx, |it, cx| it.look(cx)));

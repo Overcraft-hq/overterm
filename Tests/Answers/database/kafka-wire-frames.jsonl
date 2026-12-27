@@ -1,0 +1,8 @@
+{"answer":null,"input":{"bytes":""}}
+{"answer":null,"input":{"bytes":"000000"}}
+{"answer":{"code":null,"error":"Kafka's answer said it was 3 bytes long."},"input":{"bytes":"00000003010203"}}
+{"answer":null,"input":{"bytes":"00000008000000050102"}}
+{"answer":{"body":"0001020304","correlation":77,"length":13},"input":{"bytes":"000000090000004d0001020304"}}
+{"answer":{"body":"0001020304","correlation":77,"length":13},"input":{"bytes":"000000090000004d00010203040909"}}
+{"answer":{"code":null,"error":"Kafka's answer said it was 2147483647 bytes long."},"input":{"bytes":"7fffffff"}}
+{"answer":{"code":null,"error":"Kafka's answer said it was -1 bytes long."},"input":{"bytes":"ffffffff"}}

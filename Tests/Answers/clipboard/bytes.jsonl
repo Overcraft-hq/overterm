@@ -1,0 +1,17 @@
+{"answer":"Zero KB","input":0}
+{"answer":"1 byte","input":1}
+{"answer":"2 bytes","input":2}
+{"answer":"999 bytes","input":999}
+{"answer":"1 KB","input":1000}
+{"answer":"1 KB","input":1499}
+{"answer":"2 KB","input":1500}
+{"answer":"999 KB","input":999499}
+{"answer":"1 MB","input":999500}
+{"answer":"1 MB","input":1000000}
+{"answer":"1 MB","input":1049999}
+{"answer":"1.1 MB","input":1050000}
+{"answer":"2 MB","input":2000000}
+{"answer":"123.5 MB","input":123456789}
+{"answer":"1 GB","input":999999999}
+{"answer":"1 GB","input":1000000000}
+{"answer":"1.23 TB","input":1234567890123}

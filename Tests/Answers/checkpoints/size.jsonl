@@ -1,0 +1,14 @@
+{"answer":"0 MB","input":{"bytes":0}}
+{"answer":"0 MB","input":{"bytes":1}}
+{"answer":"0 MB","input":{"bytes":524287}}
+{"answer":"1 MB","input":{"bytes":524288}}
+{"answer":"1 MB","input":{"bytes":1048576}}
+{"answer":"300 MB","input":{"bytes":314572800}}
+{"answer":"1023 MB","input":{"bytes":1072693248}}
+{"answer":"1024 MB","input":{"bytes":1073741823}}
+{"answer":"1 GB","input":{"bytes":1073741824}}
+{"answer":"1.0 GB","input":{"bytes":1074790400}}
+{"answer":"1.4 GB","input":{"bytes":1503657984}}
+{"answer":"2 GB","input":{"bytes":2147483648}}
+{"answer":"2.0 GB","input":{"bytes":2146435072}}
+{"answer":"39.1 GB","input":{"bytes":41943040000}}

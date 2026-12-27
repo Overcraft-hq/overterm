@@ -1,0 +1,17 @@
+{"answer":[],"input":""}
+{"answer":[],"input":"  \n"}
+{"answer":[],"input":"{}"}
+{"answer":[],"input":"{\"snippets\": []}"}
+{"answer":[],"input":"{\"other\": 1}"}
+{"answer":[{"group":"Tests","names":["Test one file"]}],"input":"{\"snippets\": [{\"name\": \"Test one file\", \"command\": \"swift test --filter {{test}}\", \"description\": \"Runs a single test case\", \"group\": \"Tests\"}]}"}
+{"answer":[{"group":null,"names":["ok"]}],"input":"{\"snippets\": [1, {\"command\": \"ls\"}, {\"name\": \"  \", \"command\": \"ls\"}, {\"name\": \"x\"}, {\"name\": \"y\", \"command\": \" \"}, {\"name\": 5, \"command\": \"ls\"}, {\"name\": \"ok\", \"command\": \"ls\", \"description\": \"  \", \"group\": 3}]}"}
+{"answer":[{"group":null,"names":["b"]},{"group":"G","names":["a"]}],"input":"{\n  \"snippets\": [\n    {\n      \"name\": \"a\",\n      \"command\": \"echo a\",\n      \"group\": \"G\"\n    },\n    {\n      \"name\": \"b\",\n      \"command\": \"echo b\"\n    }\n  ]\n}\n"}
+{"answer":[{"group":null,"names":["tabbed"]}],"input":"{\n\t\"version\": 1,\n\t\"snippets\": [\n\t\t{ \"name\": \"tabbed\", \"command\": \"ls\" }\n\t]\n}\n"}
+{"answer":[],"input":"{\r\n  \"snippets\": []\r\n}\r\n"}
+{"answer":[],"input":"{\"version\": 1}"}
+{"answer":[],"input":"{\n    \"version\": 1\n}"}
+{"answer":[],"input":"{ }"}
+{"answer":[{"group":null,"names":["one line"]}],"input":"{\"snippets\": [{\"name\": \"one line\", \"command\": \"ls\"}]}"}
+{"answer":[{"group":null,"names":["b"]},{"group":"Tests","names":["a","d"]},{"group":"Build","names":["c"]}],"input":"{\n  \"snippets\": [\n    {\"name\": \"a\", \"command\": \"x\", \"group\": \"Tests\"},\n    {\"name\": \"b\", \"command\": \"y\"},\n    {\"name\": \"c\", \"command\": \"z\", \"group\": \"Build\"},\n    {\"name\": \"d\", \"command\": \"w\", \"group\": \"Tests\"}\n  ]\n}"}
+{"answer":[{"group":null,"names":["esc \"q\" \\ / é"]}],"input":"{\"snippets\": [{\"name\": \"esc \\\"q\\\" \\\\ / \\u00e9\", \"command\": \"a\\nb\"}], \"z\": [\"]\", \"{\"]}"}
+{"answer":[],"input":"{\"a\": {\"snippets\": []}, \"snippets\": []}"}

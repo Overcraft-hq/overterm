@@ -1,0 +1,30 @@
+[package]
+name = "overterm-terraform-agents"
+description = "What an agent may ask of Terraform: roots, checks, plans, states and tests, by the bridge's tools"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+overterm-bridge = { path = "../bridge" }
+overterm-git = { path = "../git" }
+overterm-platform = { path = "../platform" }
+overterm-terraform = { path = "../terraform" }
+overterm-terraform-run = { path = "../terraform-run" }
+serde_json.workspace = true
+
+[dev-dependencies]
+futures = { workspace = true, features = ["executor"] }
+overterm-answers = { path = "../answers" }
+tempfile.workspace = true
+
+# The tests' terraform, the same as that of `overterm-terraform-run`'s.
+[[bin]]
+name = "overterm-terraform-agents-stand-in"
+path = "../terraform-run/src/bin/overterm-terraform-stand-in.rs"
+test = false
+doc = false

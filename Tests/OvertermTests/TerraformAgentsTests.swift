@@ -207,6 +207,7 @@ final class TerraformPromptTests: XCTestCase {
         for (command, operation) in [
             ("terraform state rm terraform_data.acme", "state rm"), ("tofu workspace delete acme-old", "workspace delete"),
             ("terragrunt run --all apply", "run --all apply"), ("terraform force-unlock 1234", "force-unlock"),
+            ("terragrunt state rm terraform_data.acme", "state rm"), ("terraform $ACTION", "$ACTION"), ("terragrunt stack run apply", "stack run apply"),
         ] {
             let screen = "Bash command\n\n  \(command)\n\nDo you want to proceed?\n❯ 1. Yes\n  2. No\n"
             XCTAssertEqual(try XCTUnwrap(TerraformPrompt.parse(screen), command).line.operation, operation)
@@ -215,7 +216,10 @@ final class TerraformPromptTests: XCTestCase {
     }
 
     func testWhatPrintsSecrets() {
-        for line in ["terraform output", "terraform output -json db_password", "terraform show", "tofu console", "terraform state show a.b", "terraform state pull"] {
+        for line in [
+            "terraform output", "terraform output -json db_password", "terraform show", "tofu console", "terraform state show a.b", "terraform state pull",
+            "terragrunt state pull", "terragrunt run-all output", "terragrunt run --all show", "terragrunt stack output", "terragrunt --working-dir envs/prod output",
+        ] {
             XCTAssertTrue(TerraformCommandLine.all(in: line).contains(where: \.printsSecrets), line)
         }
         for line in ["terraform plan", "terraform state list", "terraform validate"] {
@@ -338,7 +342,8 @@ final class TerraformAgentGuardTests: XCTestCase {
             "tofu apply", "terragrunt run --all apply", "terragrunt apply-all", "terraform workspace delete acme", "terraform force-unlock 1",
             "TF_WORKSPACE=prod terraform apply", "env TF_WORKSPACE=prod terraform -chdir=envs/prod destroy", "terraform refresh",
             "terraform -chdir=envs/prod refresh", "terraform test", "terraform init -migrate-state", "terraform init -force-copy",
-            "terraform plan -auto-approve", "terraform untaint a.b",
+            "terraform plan -auto-approve", "terraform untaint a.b", "terraform env delete acme", "terraform init -migrate-state=true",
+            "terragrunt --working-dir envs/prod apply", "terragrunt run state rm a.b", "terragrunt exec -- terraform apply",
         ] {
             XCTAssertTrue(TerraformAgentGuard.denies(command), command)
             XCTAssertTrue(TerraformCommandLine.all(in: command).contains(where: \.isWrite), "marked too: \(command)")
@@ -744,6 +749,30 @@ final class TerraformPromptBlockTests: XCTestCase {
         // A continuation's backslash.
         let continued = "Bash command\n\n  terraform -chdir=envs/prod \\\n    destroy\n\nDo you want to proceed?\n❯ 1. Yes\n  2. No\n"
         XCTAssertEqual(TerraformPrompt.parse(continued)?.line.operation, "destroy")
+    }
+
+    /// A command of several lines: each is one, and a comment is none.
+    func testACommandOfSeveralLines() throws {
+        func parse(_ lines: [String]) -> TerraformPrompt? {
+            let box = lines.map { "│   " + $0 + " │\n" }.joined()
+            return TerraformPrompt.parse("│ Bash command │\n│ │\n" + box + "│ │\n│ Do you want to proceed? │\n│ ❯ 1. Yes │\n│   2. No │\n")
+        }
+        let base = URL(fileURLWithPath: "/w/acme-live")
+        let prompt = try XCTUnwrap(parse(["cd envs/prod", "terraform apply -auto-approve", "Apply the change"]))
+        XCTAssertEqual(prompt.line.operation, "apply")
+        XCTAssertEqual(prompt.command, "cd envs/prod\nterraform apply -auto-approve")
+        XCTAssertEqual(TerraformPrompt.folder(of: prompt.command!, line: prompt.line, base: base).path, "/w/acme-live/envs/prod")
+        XCTAssertEqual(TerraformAsk(prompt: prompt, warning: nil).preview.prefix(2), ["$ cd envs/prod", "  terraform apply -auto-approve"])
+        XCTAssertEqual(parse(["terraform init", "terraform apply"])?.line.operation, "apply")
+        let commented = try XCTUnwrap(parse(["# It's time; see cd x", "cd envs/prod", "terraform \\", "  destroy"]))
+        XCTAssertEqual(commented.line.operation, "destroy")
+        XCTAssertEqual(TerraformPrompt.folder(of: commented.command!, line: commented.line, base: base).path, "/w/acme-live/envs/prod")
+        XCTAssertNil(parse(["terraform plan # ; terraform apply", "Plan it"]))
+        // A text, not a command.
+        XCTAssertNil(parse(["cat > notes.md <<'EOF'", "terraform apply", "EOF"]))
+        XCTAssertNil(parse(["git commit -m \"docs: when to run", "terraform apply\""]))
+        // Prose above a question that names no command.
+        XCTAssertNil(TerraformPrompt.parse("The next step is\nterraform apply -auto-approve\n\nDo you want to proceed?\n❯ 1. Yes\n  2. No\n"))
     }
 
     /// A `terraform apply` said earlier in the chat is no ask for an `ls`.

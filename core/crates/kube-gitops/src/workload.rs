@@ -14,7 +14,7 @@ use serde_json::value::RawValue;
 
 use crate::health::{Finding, Health, Kind, PODS_MAY_FAIL, Told, word};
 use crate::message;
-use crate::object::read;
+use crate::object::{self, read};
 use crate::plain::plain;
 use crate::read::{Field, Message, Moment, There, entries, records};
 use crate::tracking::is_name;
@@ -34,7 +34,17 @@ pub struct Workload {
     pub stands_for: Option<String>,
     /// Its pods; `None` where its selector can't be asked for.
     pub pods: Option<Selectors>,
+    /// What it has and is to have, as it counts that itself: `3 wanted`, `1 updated`.
+    pub counts: Vec<(&'static str, i64)>,
+    /// What its controller says of it; no message is longer than a line.
+    pub conditions: Vec<object::Condition>,
+    /// A CronJob's last run, and its last that was well.
+    pub last_run: Option<i64>,
+    pub last_success: Option<i64>,
 }
+
+/// So many conditions are kept: no controller has as many.
+const CONDITIONS: usize = 20;
 
 records! {
     Object {
@@ -211,6 +221,10 @@ impl Workload {
             }
             .finding(&kind),
         };
+        let mut status = object.status.unwrap_or_default();
+        let counts = status.counts(&kind, spec.replicas);
+        let conditions = std::mem::take(&mut status.conditions).unwrap_or_default().into_iter();
+        let at = |moment: Option<Moment>| moment.map(|Moment(at)| at);
         let template = spec.template.take().or_else(|| spec.job.take()?.spec?.template);
         let images = template.and_then(|template| template.spec?.images);
         let stands_for = spec.stands_for.filter(|_| kind == Kind::Rollout);
@@ -227,6 +241,10 @@ impl Workload {
                 .and_then(|of| of.name)
                 .filter(|name| is_name(name)),
             pods: spec.pods.map(|pods| pods.0),
+            counts,
+            conditions: conditions.filter_map(Condition::kept).take(CONDITIONS).collect(),
+            last_run: at(status.last_run),
+            last_success: at(status.last_success),
             name,
         })
     }
@@ -448,6 +466,29 @@ fn autoscaler(status: &Status) -> Finding {
 }
 
 impl Status {
+    /// What there is of what a kind counts.
+    fn counts(&self, kind: &Kind, wanted: Option<i64>) -> Vec<(&'static str, i64)> {
+        let wanted = Some(wanted.unwrap_or(1));
+        let none = |count: Option<i64>| Some(count.unwrap_or(0));
+        let counts = match kind {
+            Kind::Deployment | Kind::StatefulSet | Kind::Rollout => vec![
+                ("wanted", wanted),
+                ("current", none(self.replicas)),
+                ("updated", none(self.updated)),
+                ("ready", none(self.ready)),
+                ("available", self.available),
+            ],
+            Kind::DaemonSet => vec![
+                ("wanted", none(self.wanted_on)),
+                ("updated", none(self.updated_on)),
+                ("available", none(self.available_on)),
+            ],
+            Kind::CronJob => vec![("running", none(self.running.as_ref().map(|it| it.0)))],
+            _ => Vec::new(),
+        };
+        counts.into_iter().filter_map(|(what, count)| Some((what, count?))).collect()
+    }
+
     fn condition(&self, kind: &str) -> Option<&Condition> {
         self.conditions.iter().flatten().find(|condition| condition.kind.as_deref() == Some(kind))
     }
@@ -459,6 +500,16 @@ impl Status {
 }
 
 impl Condition {
+    fn kept(self) -> Option<object::Condition> {
+        Some(object::Condition {
+            kind: self.kind?,
+            status: self.status.unwrap_or_else(|| "Unknown".into()),
+            reason: self.reason,
+            message: self.message.map(|message| message::line(&message.0)),
+            since: self.since.map(|Moment(at)| at),
+        })
+    }
+
     fn has_reason(&self, reason: &str) -> bool {
         self.reason.as_deref() == Some(reason)
     }
@@ -476,6 +527,8 @@ impl Condition {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     #[test]
@@ -506,5 +559,43 @@ mod tests {
             ("Condition", "type status reason lastTransitionTime message"),
         ];
         assert_eq!(read, reviewed.map(|(record, keys)| (record, keys.to_owned())));
+    }
+
+    #[test]
+    fn what_it_counts_and_what_its_controller_says_is_kept() {
+        let of = |group: &str, kind: &str, spec: serde_json::Value, status: serde_json::Value| {
+            let whole = json!({
+                "apiVersion": group, "kind": kind, "metadata": { "name": "acme" },
+                "spec": spec, "status": status,
+            });
+            Workload::read(whole.to_string().as_bytes()).unwrap().unwrap()
+        };
+        let said = "x".repeat(1_000);
+        let condition = json!({ "type": "Ready", "message": said, "extra": "s3cr3t-sentinel" });
+        let set = of(
+            "apps/v1",
+            "StatefulSet",
+            json!({}),
+            json!({ "readyReplicas": 1, "conditions": vec![condition; 100] }),
+        );
+        let counts = [("wanted", 1), ("current", 0), ("updated", 0), ("ready", 1)];
+        assert_eq!(set.counts, counts);
+        assert_eq!(set.conditions.len(), CONDITIONS);
+        let first = &set.conditions[0];
+        assert_eq!((&*first.kind, &*first.status), ("Ready", "Unknown"));
+        assert_eq!(first.message.as_ref().unwrap().chars().count(), message::LINE);
+
+        let on = json!({ "desiredNumberScheduled": 5, "numberAvailable": 4 });
+        let set = of("apps/v1", "DaemonSet", json!({}), on);
+        assert_eq!(set.counts, [("wanted", 5), ("updated", 0), ("available", 4)]);
+        let runs = json!({
+            "active": [{}, {}], "lastScheduleTime": "2027-01-15T08:00:00Z",
+            "lastSuccessfulTime": "2027-01-15T07:00:00Z",
+        });
+        let job = of("batch/v1", "CronJob", json!({}), runs);
+        assert_eq!(job.counts, [("running", 2)]);
+        assert_eq!(job.last_run, Some(1_800_000_000_000));
+        assert_eq!(job.last_success, Some(1_799_996_400_000));
+        assert_eq!(of("v1", "Service", json!({}), json!({})).counts, []);
     }
 }

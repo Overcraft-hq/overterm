@@ -127,6 +127,19 @@ final class APIPlanAnswerTests: XCTestCase {
             ),
             ("graphql bad variables", [], request("post", "http://x/graphql", body: "graphql", "body:graphql {\n  query { a }\n}\n\nbody:graphql:vars {\n  {nope\n}\n"), []),
             ("aws profile", [], request("get", "http://x", auth: "awsv4", "auth:awsv4 {\n  profileName: dev\n}\n"), []),
+            (
+                "aws signed", [],
+                request(
+                    "post", "https://api.example.com/prod/items/a b/c%2Fd?b=2&a=1&z", body: "json",
+                    "headers {\n  X-Amz-Date: old\n  Content-Type: application/json\n}\n\nauth:awsv4 {\n  accessKeyId: AKID\n  secretAccessKey: {{token}}\n  sessionToken: tok\n  service: execute-api\n  region: eu-west-1\n}\n\nbody:json {\n  {\"a\": 1}\n}\n"
+                ), []
+            ),
+            (
+                "aws s3, defaults", [],
+                request("get", "https://bucket.s3.amazonaws.com:8443/a b/k%2Fey", auth: "awsv4", "auth:awsv4 {\n  accessKeyId: AKID\n  secretAccessKey: s\n  service: s3\n}\n"), []
+            ),
+            ("aws no service or region", [], request("get", "http://localhost:80/x", auth: "awsv4", "auth:awsv4 {\n  accessKeyId: AKID\n  secretAccessKey: s\n}\n"), []),
+            ("aws without a key", [], request("get", "http://x", auth: "awsv4", "auth:awsv4 {\n  secretAccessKey: s\n}\n"), []),
             ("not encoded", [], request("get", "http://x/a b", "settings {\n  encodeUrl: false\n}\n"), []),
             ("basic with nothing", [], request("get", "http://x", auth: "basic"), []),
             ("websocket", [], "ws {\n  url: ws://{{host}}/chat\n  auth: bearer\n}\n\nauth:bearer {\n  token: t\n}\n", []),
@@ -140,6 +153,7 @@ final class APIPlanAnswerTests: XCTestCase {
         context.folderFiles = files.dropFirst().map { BruFile(parsing: $0) }
         context.variables = variables(layers)
         context.removedHeaders = Set(removed)
+        context.signedAt = Date(timeIntervalSince1970: 1_700_000_000)
         return context
     }
 

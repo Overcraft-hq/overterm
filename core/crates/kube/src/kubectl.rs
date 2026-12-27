@@ -34,6 +34,10 @@ impl Kubectl {
     /// The one a person `set`, and no other then; else the first in `PATH`, which
     /// is the one they have in a terminal. `environment` is what it is started
     /// with: the login shell's, which names the programs that sign in too.
+    ///
+    /// Its version is of no matter to a GET, which a proxy hands on as it is. What
+    /// writes by a command of `kubectl`'s own (`apply`, `rollout`) will need the one
+    /// nearest to the server's: one minor apart at the most.
     pub fn find(
         platform: &Platform,
         environment: &Environment,

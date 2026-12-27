@@ -6,11 +6,17 @@ use std::sync::Arc;
 
 use gpui::{App, Entity};
 use overterm_editor::{Files, Opener, Options, Others, Servers, Serving, VimMemory};
+use overterm_info::Logs;
+use overterm_platform::{Folder, Platform};
 use overterm_terminal::Launch;
 
+use crate::agents::Agents;
 use crate::checkouts::Checkouts;
 use crate::config::Configuration;
+#[cfg(target_os = "macos")]
+use crate::glance::Glance;
 use crate::kept::Kept;
+use crate::notices::Told;
 use crate::panes::Panes;
 use crate::session::Keeper;
 use crate::settings::Settings;
@@ -47,6 +53,12 @@ pub struct Editing {
     pub kept: Kept,
     pub session: Entity<Keeper>,
     pub panes: Entity<Panes>,
+    pub told: Entity<Told>,
+    pub agents: Entity<Agents>,
+    /// Of the agents, for whoever tells what they used.
+    pub logs: Logs,
+    #[cfg(target_os = "macos")]
+    pub glance: Entity<Glance>,
 }
 
 impl Editing {
@@ -67,6 +79,14 @@ impl Editing {
         let options = Options { files: Some(files), shares_selection, ..options };
         let session = Keeper::open(&launch.platform, &settings, cx);
         let panes = Panes::new(&launch.platform, cx);
+        let logs = logs(&launch.platform);
+        #[cfg(target_os = "macos")]
+        let glance = {
+            let readings = panes.read(cx).readings().clone();
+            Glance::new(&launch.platform, &settings, &readings, cx)
+        };
+        let told = Told::new(&launch.platform, &settings, cx);
+        let agents = Agents::new(&launch.platform, &settings, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
         Self {
             launch,
@@ -79,13 +99,35 @@ impl Editing {
             kept,
             session,
             panes,
+            told,
+            agents,
+            logs,
+            #[cfg(target_os = "macos")]
+            glance,
         }
+    }
+
+    /// How the windows look by now goes into its file.
+    pub fn write_kept(&self, cx: &App) {
+        let kept = self.kept.clone();
+        cx.background_executor().spawn(async move { kept.write() }).detach();
     }
 
     /// Nothing of the person's, and no server but one a test sets.
     #[cfg(test)]
     pub fn isolated(cx: &mut App) -> Self {
-        Self::isolated_in(crate::isolated(), cx)
+        Self::isolated_with(None, cx)
+    }
+
+    /// The same, with settings from the start.
+    #[cfg(test)]
+    pub fn isolated_with(settings: Option<&str>, cx: &mut App) -> Self {
+        let launch = crate::isolated();
+        if let Some(settings) = settings {
+            let folder = launch.platform.folders().make(overterm_platform::Folder::Settings);
+            std::fs::write(folder.unwrap().join("settings.json"), settings).unwrap();
+        }
+        Self::isolated_in(launch, cx)
     }
 
     /// The same where a test has put something beforehand.
@@ -100,8 +142,15 @@ impl Editing {
         let panes = Panes::new(&launch.platform, cx);
         let servers = Arc::new(servers);
         let terraforms = Terraforms::new(&launch, &settings, &servers, cx);
-        let options = options(&servers, &terraforms, &kept);
-        let memory = VimMemory::default();
+        let (options, memory) = (options(&servers, &terraforms, &kept), VimMemory::default());
+        let logs = logs(&launch.platform);
+        #[cfg(target_os = "macos")]
+        let glance = {
+            let readings = panes.read(cx).readings().clone();
+            Glance::new(&launch.platform, &settings, &readings, cx)
+        };
+        let told = Told::new(&launch.platform, &settings, cx);
+        let agents = Agents::new(&launch.platform, &settings, cx);
         let checkouts = None;
         Self {
             launch,
@@ -114,8 +163,20 @@ impl Editing {
             kept,
             session,
             panes,
+            told,
+            agents,
+            logs,
+            #[cfg(target_os = "macos")]
+            glance,
         }
     }
+}
+
+fn logs(platform: &Platform) -> Logs {
+    let home = platform.folders().path(Folder::Home).to_owned();
+    // Another folder of theirs, where the person names one.
+    let environment = platform.environment();
+    Logs::new(home, move |name| environment.get(name).map(ToOwned::to_owned))
 }
 
 /// What is the app's of them. The rest is as the person has it, by the settings.

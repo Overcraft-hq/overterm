@@ -13,13 +13,19 @@
 //! | `pane` | what a pane shows, and what the app provides |
 //! | `files` | tabs of files that are renamed or deleted |
 //! | `panel`, `sidebar` | what a panel or a page says of itself; the rail and the column |
+//! | `aside` | the place at the right of the window, one view at a time |
 //! | `splits` | a tab's panes side by side, their bars and the lines between them |
 //! | `strip`, `tile` | the strip drawn, pressed and dragged; a tab's icon and its marks |
 //! | `groups`, `island` | what is done with an island of tabs; one drawn in the strip |
 //! | `popover`, `bars` | what is asked under an island's chip or a pinned tab; the bars of focus and broadcast |
 //! | `info`, `hover` | what the app tells of a tab, in a panel under it; the card under the pointer |
 //! | `checkout` | the branch the tab in front is on |
+//! | `over` | what somebody lays over a pane to ask something |
 //! | `suspending` | a tab whose programs are stopped, and what lies over it |
+//! | `answering` | the one way by which an agent is answered from outside its pane |
+//! | `asked` | a question of an agent's drawn outside its pane, and how much of it was in sight |
+//! | `attending` | what a tab has to tell the person, by all who say something of it |
+//! | `wanted` | the tabs of all windows that want the person, and going to one |
 //! | `peek` | every tab at once, each as it is now, to go to one |
 //! | `switcher`, `tab_list` | the islands and their tabs to go to; the tabs down a list |
 //! | `title_bar` | the window's buttons, its moving and its edges, by system |
@@ -29,7 +35,11 @@
 //! | `theme` | the colours of all of it, made of the terminal's two |
 //! | `card`, `icons` | a card, a button, words over one; the pictures |
 
+mod answering;
+mod aside;
+mod asked;
 mod asking;
+mod attending;
 mod bars;
 mod card;
 mod checkout;
@@ -47,6 +57,7 @@ mod keys;
 mod menu;
 mod menus;
 mod moving;
+mod over;
 mod pane;
 mod panel;
 mod peek;
@@ -62,26 +73,31 @@ mod tab_list;
 mod theme;
 mod tile;
 mod title_bar;
+mod wanted;
 mod workspace;
 
 #[cfg(test)]
 mod tests;
 
+pub use answering::Answered;
+pub use asked::{Sight, about, choice, plain};
 pub use asking::Question;
 pub use card::{button, tip};
 pub use checkout::{Checkout, TellCheckout};
-pub use closing::{quit, windows};
-pub use corner::Corner;
+pub use closing::{quit, window_of, windows};
+pub use corner::{Corner, CornerId};
 pub use files::{OpenFile, save_all};
 pub use icons::{Icon, icon};
 pub use keys::{ShowPanel, bind_keys, has, is_free, only_shown, words_of_both, written};
 pub use menu::{Entry, MenuItem};
 pub use moving::Takes;
-pub use pane::{Host, Item, REVEAL, Runs, Wishes};
+pub use pane::{Host, Item, REVEAL, Runs, Says, Wishes};
 pub use panel::{About, Front, Panel, Stands};
 pub use place::{Where, options};
+pub use popover::push;
 pub use session::{LINES, Recalled};
 pub use sidebar::panel_header;
 pub use tab_list::{TAB_LIST, TabList};
-pub use theme::{ChromeTheme, Tone};
+pub use theme::{ChromeTheme, Tone, color, status};
+pub use wanted::{Agents, Waits, go_to_tab, waits, wanted};
 pub use workspace::{Workspace, performs};

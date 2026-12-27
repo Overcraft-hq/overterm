@@ -1,0 +1,11 @@
+{"answer":{"host":"h","port":null},"input":{"text":"h"}}
+{"answer":{"host":"h","port":1},"input":{"text":"h:1"}}
+{"answer":{"host":"h:","port":null},"input":{"text":"h:"}}
+{"answer":{"host":"","port":1},"input":{"text":":1"}}
+{"answer":{"host":"::1","port":null},"input":{"text":"[::1]"}}
+{"answer":{"host":"::1","port":27017},"input":{"text":"[::1]:27017"}}
+{"answer":{"host":"::1","port":null},"input":{"text":"[::1]x"}}
+{"answer":{"host":"[::1:5","port":null},"input":{"text":"[::1:5"}}
+{"answer":{"host":"a:b:c","port":null},"input":{"text":"a:b:c"}}
+{"answer":{"host":"h","port":-1},"input":{"text":"h:-1"}}
+{"answer":{"host":"h:99999999999999999999","port":null},"input":{"text":"h:99999999999999999999"}}

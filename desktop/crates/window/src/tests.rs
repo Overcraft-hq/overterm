@@ -1,7 +1,10 @@
 //! The window through GPUI's test window: no program runs in it, and nothing
 //! of the person's is read.
 
+mod answering;
+mod aside;
 mod asking;
+mod attending;
 mod checkout;
 mod closing;
 mod commands;
@@ -13,6 +16,7 @@ mod list;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod measure;
 mod moving;
+mod over;
 mod peek;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;

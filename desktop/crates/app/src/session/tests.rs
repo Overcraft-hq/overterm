@@ -462,7 +462,8 @@ fn what_was_printed_comes_back(cx: &mut TestAppContext) {
     let editing = app(&root, cx);
     let again = reopened(&editing, cx)[0];
     let text = shown(again, cx);
-    assert!(text.contains("the second") && text.contains("restored from the last session"));
+    let is_whole = text.contains("the second") && text.contains("restored from the last session");
+    assert!(is_whole, "{text:?}");
 }
 
 /// `terraform output` says a password as it is, and no rule tells one from any
@@ -549,6 +550,7 @@ fn measure_twenty_shells(cx: &mut TestAppContext) {
     took("opening them", begun);
 }
 
+#[cfg(unix)]
 fn set(editing: &Editing, text: &str, cx: &mut TestAppContext) {
     fs::write(editing.settings.read_with(cx, |it, _| it.file().to_owned()), text).unwrap();
     editing.settings.update(cx, Settings::reload);

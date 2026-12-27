@@ -15,7 +15,6 @@ use overterm_layout::{Rect, corner};
 use crate::card::button;
 use crate::corner::deaf;
 use crate::icons::{Icon, icon};
-use crate::splits::rect;
 use crate::theme::{color, status};
 use crate::workspace::Workspace;
 
@@ -87,10 +86,11 @@ impl Workspace {
 
     pub(crate) fn asked_shown(
         &mut self,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
-        let area = rect(self.body.get());
         self.asked.as_ref()?;
+        let area = self.corner_area(window, cx);
         let typed = self.typing_places(cx);
         let asked = self.asked.as_mut()?;
         let size = [WIDE, asked.high.get()];

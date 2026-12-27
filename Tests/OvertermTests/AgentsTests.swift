@@ -268,7 +268,7 @@ final class AgentsTests: XCTestCase {
         XCTAssertEqual(prompt.default?.key, "1")
         XCTAssertEqual(prompt.deny?.key, "3")
         XCTAssertEqual(prompt.always?.key, "2")
-        XCTAssertFalse(prompt.choices.contains(where: \.confirmsOnKey), "Codex takes Return after the number")
+        XCTAssertFalse(prompt.choices.contains(where: \.confirmsOnKey))
         XCTAssertTrue(prompt.isApproval)
         XCTAssertEqual(prompt.summary, "wants to run the following command")
     }

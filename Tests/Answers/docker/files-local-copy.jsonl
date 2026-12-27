@@ -1,0 +1,5 @@
+{"answer":"/support/Containers/web/etc/nginx/nginx.conf","input":{"container":"web","folder":"Containers","path":"/etc/nginx/nginx.conf"}}
+{"answer":"/support/Containers/web/x","input":{"container":"web","folder":"Containers","path":"/../../x"}}
+{"answer":"/support/Containers/a_b/untitled","input":{"container":"a/b","folder":"Containers","path":"/"}}
+{"answer":"/support/Volumes/_/x","input":{"container":"..","folder":"Volumes","path":"/x"}}
+{"answer":"/support/Volumes/pgdata/a/b","input":{"container":"pgdata","folder":"Volumes","path":"./a/../b"}}

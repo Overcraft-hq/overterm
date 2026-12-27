@@ -119,4 +119,48 @@ final class APIImportAnswerTests: XCTestCase {
         }
         SharedAnswers.check("api", "import-pieces", cases)
     }
+
+    static let postman: [String] = [
+        #"{"info": {"name": "Shop", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json", "description": "The shop's API"}, "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{token}}"}]}, "variable": [{"key": "baseUrl", "value": "http://localhost:3000"}, {"key": "n", "value": 3}, {"key": "f", "value": 0.5}, {"key": "b", "value": true}, {"key": "off", "value": "x", "disabled": true}, {"value": "no key"}], "item": [{"name": "Users", "description": {"content": "People"}, "item": [{"name": "Get user", "request": {"method": "GET", "header": [{"key": "Accept", "value": "application/json"}, {"key": "X-Off", "value": "1", "disabled": true}], "url": {"raw": "{{baseUrl}}/users/:id?full=1", "query": [{"key": "full", "value": "1"}, {"key": "off", "value": null, "disabled": true}], "variable": [{"key": "id", "value": "42"}]}}, "event": [{"listen": "test", "script": {"exec": ["pm.test(\"ok\", function () {", "  pm.response.to.have.status(200);", "  pm.environment.set(\"name\", pm.response.json().name);", "});"]}}]}]}, {"name": "Login", "request": {"method": "POST", "url": "{{baseUrl}}/login", "body": {"mode": "urlencoded", "urlencoded": [{"key": "user", "value": "ada"}]}, "auth": {"type": "noauth"}}}]}"#,
+        #"{"info": {"name": "X", "schema": "getpostman"}, "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "t"}]}, "item": [{"name": "Public", "auth": {"type": "noauth"}, "item": [{"name": "Open", "request": {"method": "GET", "url": "http://x"}}]}]}"#,
+        #"{"info": {"name": "Scripted", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"}, "event": [{"listen": "prerequest", "script": {"exec": ["pm.variables.set(\"a\", 1);"]}}, {"listen": "test", "script": {"exec": "pm.test(\"shared\", function () {});"}}, {"listen": "other", "script": {"exec": ["x"]}}, {"listen": "test", "script": {"exec": ["  "]}}], "item": [{"name": "One", "request": {"method": "GET", "url": "http://x/1"}}]}"#,
+        #"{"info": {"name": "", "_postman_id": "1"}, "item": [{"name": "Bodies", "item": [{"name": "Raw JSON", "request": {"method": "PUT", "url": "http://x/a", "body": {"mode": "raw", "raw": "{\"a\": 1}", "options": {"raw": {"language": "json"}}}}}, {"name": "Raw XML", "request": {"method": "POST", "url": "http://x/a", "body": {"mode": "raw", "raw": "<a/>", "options": {"raw": {"language": "xml"}}}}}, {"name": "Raw guessed", "request": {"method": "POST", "url": "http://x/a", "body": {"mode": "raw", "raw": "  [1]"}}}, {"name": "Raw text", "request": {"method": "POST", "url": "http://x/a", "body": {"mode": "raw", "raw": "hello", "options": {"raw": {"language": "javascript"}}}}}, {"name": "Form", "request": {"method": "POST", "url": "http://x/a", "body": {"mode": "formdata", "formdata": [{"key": "file", "type": "file", "src": "./a.png"}, {"key": "many", "type": "file", "src": ["./b.png", "./c.png"]}, {"key": "t", "value": "v", "disabled": true}, {"value": "no key"}]}}}, {"name": "GraphQL", "request": {"method": "POST", "url": "http://x/graphql", "body": {"mode": "graphql", "graphql": {"query": "{ me { id } }", "variables": "{\"a\": 1}"}}}}, {"name": "GraphQL bare", "request": {"method": "POST", "url": "http://x/graphql", "body": {"mode": "graphql", "graphql": {"query": "{ a }", "variables": ""}}}}, {"name": "File", "request": {"method": "POST", "url": "http://x/up", "body": {"mode": "file", "file": {"src": "/tmp/x.bin"}}}}, {"name": "File none", "request": {"method": "POST", "url": "http://x/up", "body": {"mode": "file", "file": {}}}}, {"name": "Unknown mode", "request": {"method": "POST", "url": "http://x/up", "body": {"mode": "binary"}}}]}]}"#,
+        #"{"info": {"name": "Auths"}, "item": [{"name": "Basic", "request": {"method": "get", "url": "http://x", "auth": {"type": "basic", "basic": [{"key": "username", "value": "ada"}, {"key": "password", "value": "pw"}]}}}, {"name": "Key in query", "request": {"method": "GET", "url": "http://x", "auth": {"type": "apikey", "apikey": [{"key": "key", "value": "k"}, {"key": "value", "value": "v"}, {"key": "in", "value": "query"}]}}}, {"name": "Key in header", "request": {"method": "GET", "url": "http://x", "auth": {"type": "apikey", "apikey": [{"key": "key", "value": "k"}]}}}, {"name": "OAuth", "request": {"method": "GET", "url": "http://x", "auth": {"type": "oauth2"}}}, {"name": "Odd", "request": {"method": "GET", "url": "http://x", "auth": {"type": 7}}}, {"name": "No type", "request": {"method": "GET", "url": "http://x", "auth": {}}}], "auth": {"type": "awsv4"}}"#,
+        #"{"info": {"name": "Shapes"}, "item": [{"name": "String request", "request": "http://x/plain?a=1&b"}, {"name": "Bogus method", "request": {"method": "FETCH", "url": "http://x/b"}}, {"request": {"url": {"raw": "http://x/:a/:b"}}}, {"name": "Empty url", "request": {"url": {}}}, {"name": "No request"}, {"name": "Folder of odd", "item": [1, {"name": "x"}]}, {"name": "Described", "request": {"url": "http://x", "description": {"content": ""}}}, {"name": "Described too", "request": {"url": "http://x", "description": "Read this"}}, {"name": "Scripts", "request": {"url": "http://x"}, "event": [{"listen": "prerequest", "script": {"exec": ["pm.request.headers.add({key: 'X-Test', value: 'yes'});", "pm.request.headers.upsert(h);", "postman.setNextRequest('n');", "pm.sendRequest('x');"]}}]}], "variable": [{"key": "arr", "value": [1, 2]}]}"#,
+        #"{"info": {"schema": "v1"}}"#,
+        #"{"item": []}"#,
+        #"{"info": {}, "item": []}"#,
+    ]
+
+    static let scripts: [String] = [
+        "pm.request.headers.add({key: 'X-Test', value: 'yes'});", "pm.request.headers.add(header);",
+        "pm.request.headers.upsert({ key : a , value : b.c });", "pm.response.to.have.status( 201 );", "pm.response.to.be.ok;",
+        "pm.response.to.be.okay;", "pm.collectionVariables.get('x'); pm.globals.set('y', 1); pm.response.text(); pm.response.code;",
+        "pm.response.responseTime > 200 && pm.response.headers.get('X')", "pm.expect(1).to.eql(1); postman.getEnvironmentVariable('a');",
+        "pm.request.headers.add($x)",
+    ]
+
+    static func folder(_ folder: APIImport.Folder) -> [String: Any] {
+        [
+            "name": folder.name, "settings": folder.settings?.text ?? NSNull(), "requests": folder.requests.map(\.file.text),
+            "folders": folder.folders.map { Self.folder($0) },
+        ]
+    }
+
+    func testPostmanCollectionsMadeIntoRequests() {
+        SharedAnswers.check(
+            "api", "postman",
+            Self.postman.map { text in
+                guard let document = APIImport.parseDocument(Data(text.utf8)) else { return SharedAnswers.Case(["text": text], "unreadable") }
+                guard let imported = try? PostmanImporter.make(document) else { return SharedAnswers.Case(["text": text], "refused") }
+                return SharedAnswers.Case(
+                    ["text": text],
+                    [
+                        "isPostman": PostmanImporter.isPostman(document), "name": imported.name, "root": Self.folder(imported.root),
+                        "collection": imported.collectionFile?.text ?? NSNull(), "environments": imported.environments.count,
+                        "notes": imported.notes,
+                    ])
+            })
+        SharedAnswers.check("api", "postman-scripts", Self.scripts.map { SharedAnswers.Case(["script": $0], PostmanImporter.translate($0)) })
+    }
 }

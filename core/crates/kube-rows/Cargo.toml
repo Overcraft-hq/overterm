@@ -10,6 +10,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# A context's name in a line for a terminal.
+overterm-command-line = { path = "../command-line" }
 # No address's password is kept, and no plugin's token said.
 overterm-masking = { path = "../masking" }
 # Where in a text a manifest begins.
@@ -20,4 +22,6 @@ serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
 
 [dev-dependencies]
+overterm-answers = { path = "../answers" }
+overterm-kube-fake = { path = "../kube-fake" }
 proptest.workspace = true

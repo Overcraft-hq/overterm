@@ -2,6 +2,7 @@
 //! what it draws.
 
 use std::any::Any;
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -12,11 +13,13 @@ use gpui::{
 };
 use gpui::{Subscription, Task, Window};
 use overterm_layout::{
-    Agent, FilePlace, GRACE, Kind, PanePlace, PaneTitle, Program, Sidebar, TabId, Tile,
+    Agent, Aside, FilePlace, GRACE, Kind, PanePlace, PaneTitle, Program, Sidebar, TabId, Tile,
 };
 use overterm_platform::is_this_machine;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
+use crate::attending::Looked;
+use crate::over::Over;
 use crate::session::LINES;
 use crate::suspending::Suspension;
 use crate::{Panel, Takes, TellCheckout, Workspace};
@@ -70,6 +73,16 @@ pub const REVEAL: &str = if cfg!(target_os = "macos") {
 } else {
     "Show in File Manager"
 };
+
+/// What the app says of a terminal, beside what the window knows of it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Says {
+    /// A word in the pane's bar, and all of it for who rests on that.
+    pub bar: Option<(SharedString, SharedString)>,
+    /// A line of the pane's in the card under its tab. Where an agent has said
+    /// it, whoever hands it on says that in it.
+    pub card: Option<SharedString>,
+}
 
 /// What a person sets about tabs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -140,6 +153,13 @@ pub trait Host: 'static {
     /// What was stopped goes on.
     fn resume(&self, _: Vec<Entity<TerminalPane>>, _: &mut App) {}
 
+    /// Asked as the window is drawn, so it says what the app has at hand and
+    /// reads nothing. When that is another, a `cx.notify()` of the
+    /// [`Workspace`] draws the bars, the strip and its cards anew.
+    fn says_of(&self, _: &Entity<TerminalPane>, _: &App) -> Says {
+        Says::default()
+    }
+
     /// What a panel under a tab tells of it: made as the panel opens, and gone
     /// with it. None where the app has nothing to tell.
     fn tab_info(&self, _: TabId, _: &mut Context<Workspace>) -> Option<AnyView> {
@@ -163,6 +183,13 @@ pub trait Host: 'static {
     }
 
     fn keep_sidebar(&self, _: &Sidebar, _: &mut App) {}
+
+    /// What stood at the right, the same way.
+    fn aside(&self, _: &App) -> Aside {
+        Aside::default()
+    }
+
+    fn keep_aside(&self, _: &Aside, _: &mut App) {}
 
     /// A window is about to go, with the tabs it still has.
     fn window_goes(&self, _: &Workspace, _: &mut Context<Workspace>) {}
@@ -226,7 +253,15 @@ pub(crate) struct Pane {
     pub title: String,
     pub directory: Option<PathBuf>,
     pub running: Option<Running>,
+    /// What runs in it has told of its work or asked for the person: it will
+    /// again, and its screen needn't be read for that.
+    pub gives_signs: bool,
+    pub looked: Option<Looked>,
+    /// An answer to what it asks is on its way.
+    pub answering: Rc<Cell<bool>>,
     pub suspension: Suspension,
+    /// What somebody asks about it.
+    pub over: Option<Over>,
     /// The button that ends that. Its own, not the next one in the window: that
     /// may be another pane's.
     pub resumes: FocusHandle,
@@ -245,7 +280,11 @@ impl Pane {
             title: String::new(),
             directory,
             running: None,
+            gives_signs: false,
+            looked: None,
+            answering: Rc::default(),
             suspension: Suspension::None,
+            over: None,
             resumes: cx.focus_handle().tab_stop(true),
             has_secrets: false,
             _listening: Vec::new(),
@@ -292,7 +331,8 @@ impl Pane {
         self.agent().is_none() && !self.has_secrets
     }
 
-    fn command(&self) -> Option<&str> {
+    /// The command line that runs in it, once that is no matter of a moment.
+    pub fn command(&self) -> Option<&str> {
         self.running.as_ref().filter(|it| it.settled).map(|it| it.line.as_str())
     }
 

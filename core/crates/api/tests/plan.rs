@@ -105,6 +105,7 @@ fn requests_made() {
             folder_files: files.iter().skip(1).map(|it| BruFile::parse(it)).collect(),
             variables: variables(&input["layers"]),
             removed_headers: texts(input, "removedHeaders").into_iter().collect(),
+            signed_at: jiff::Timestamp::from_second(1_700_000_000).ok(),
             ..Context::default()
         };
         let mut answer = json!({

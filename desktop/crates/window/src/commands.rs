@@ -265,9 +265,9 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
             "tabs.markUnread",
             "Mark Tab as Unread",
             |it, _, _| it.tabs.selected().is_some_and(|it| !it.activity.needs_attention()),
-            |it, window, cx| {
+            |it, _, cx| {
                 if let Some(id) = it.tabs.selected_id() {
-                    it.change(id, |tab| tab.activity.mark_unread(), window, cx);
+                    it.mark_unread(id, cx);
                 }
             },
         )
@@ -423,15 +423,15 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
         own::<NextColumn>(
             "columns.next",
             "Next Column",
-            |it, _, _| it.shown_panel().is_some(),
-            Workspace::step_column,
+            |it, _, _| it.has_columns(),
+            |it, window, cx| it.step_column(1, window, cx),
         )
         .on("f6", None),
         own::<PreviousColumn>(
             "columns.previous",
             "Previous Column",
-            |it, _, _| it.shown_panel().is_some(),
-            Workspace::step_column,
+            |it, _, _| it.has_columns(),
+            |it, window, cx| it.step_column(-1, window, cx),
         )
         .on("shift-f6", None),
         own::<Minimize>(

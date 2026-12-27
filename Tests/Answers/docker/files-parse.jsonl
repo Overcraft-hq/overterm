@@ -1,0 +1,8 @@
+{"answer":[{"kind":"d","name":".hidden","size":null},{"kind":"d","name":"etc","size":null},{"kind":"o","name":"fifo","size":null},{"kind":"f","name":"file2","size":3},{"kind":"f","name":"file10","size":3},{"kind":"l","name":"lib","size":null},{"kind":"f","name":"README","size":12},{"kind":"f","name":"unreadable","size":null}],"input":{"output":"d\t-\tetc\nf\t12\tREADME\nl\t-\tlib\nf\t-\tunreadable\no\t-\tfifo\nd\t-\t.hidden\nf\t3\tfile10\nf\t3\tfile2\n"}}
+{"answer":[],"input":{"output":""}}
+{"answer":[],"input":{"output":"x\t1\tbad kind\n"}}
+{"answer":[],"input":{"output":"f\t1\t\n"}}
+{"answer":[{"kind":"f","name":"name\twith\ttabs","size":1}],"input":{"output":"f\t1\tname\twith\ttabs\n"}}
+{"answer":[{"kind":"d","name":"a","size":null},{"kind":"d","name":"B","size":null},{"kind":"f","name":"b","size":1},{"kind":"f","name":"Z","size":1}],"input":{"output":"d\t-\tB\nd\t-\ta\nf\t1\tZ\nf\t1\tb\n"}}
+{"answer":[{"kind":"f","name":"neg","size":-5},{"kind":"f","name":"sized","size":null}],"input":{"output":"f\tnope\tsized\nf\t-5\tneg\n"}}
+{"answer":[],"input":{"output":"f\t1\n"}}

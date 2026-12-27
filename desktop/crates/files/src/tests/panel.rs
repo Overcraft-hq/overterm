@@ -323,7 +323,10 @@ fn what_doesnt_show_costs_nothing(cx: &mut TestAppContext) {
         fs::write(top.join(format!("target/{number}")), "").unwrap();
     }
     fs::write(top.join("one"), "something in it").unwrap();
-    assert_eq!(settle(&mut stage), (reads, draws));
+    // A busy system may say only that something below has changed. Then what
+    // shows is read again, once or twice, and not for each of the files.
+    let (again, drawn) = settle(&mut stage);
+    assert!(again <= reads + 4 && drawn == draws, "{again} after {reads}, {drawn} after {draws}");
     put(&top, "three");
     fs::remove_file(top.join("three")).unwrap();
     assert_eq!(settle(&mut stage).1, draws);
