@@ -202,6 +202,35 @@ impl Rig {
         std::fs::read_to_string(self.home.join(name)).unwrap()
     }
 
+    /// What the shell and the agent are at, for a failure that only a log tells of.
+    fn stands(&self, cx: &mut TestAppContext) -> String {
+        let Some(pane) = self.reads(cx, |it| it.front_terminal().cloned()) else {
+            return "no pane in front".to_owned();
+        };
+        let is_started = self.editing.agents.read_with(cx, |it, _| it.is_started(&pane));
+        let (waits, runs, said) = pane.read_with(cx, |it, _| {
+            let said = format!(
+                "takes a paste: {}; typed into: {}; prints: {}\nit shows:\n{}",
+                it.takes_a_paste(),
+                it.typed_into(),
+                it.prints(),
+                it.text()
+            );
+            (it.waits_for_a_line(), it.runs_something(), said)
+        });
+        let agent = ["claude.where", "claude.said"].map(|name| {
+            let words = std::fs::read_to_string(self.home.join(name));
+            format!("{name}: {:?}", words.ok())
+        });
+        format!(
+            "the shell waits for a line: {}; something runs in it: {}; an agent was started: \
+             {is_started}; {said}\n{}",
+            waits(),
+            runs(),
+            agent.join("\n")
+        )
+    }
+
     fn question(&self, cx: &mut TestAppContext) -> Question {
         until(cx, "a question", |cx| self.reads(cx, |it| it.question().is_some()));
         self.reads(cx, |it| it.question().unwrap().clone())
@@ -365,8 +394,10 @@ fn lines_arent_sent_one_by_one(cx: &mut TestAppContext) {
     let rig = Rig::new(cx);
     rig.asks_for("fix/lines", "", LINED, cx);
     let question = rig.question(cx);
-    assert_eq!(question.title, "The task wasn’t sent to Claude Code.");
-    assert!(question.words.starts_with("It takes only one line at a time"), "{question:?}");
+    let stands = rig.stands(cx);
+    assert_eq!(question.title, "The task wasn’t sent to Claude Code.", "{stands}");
+    let is_by_lines = question.words.starts_with("It takes only one line at a time");
+    assert!(is_by_lines, "{question:?}\n{stands}");
     let pane = rig.reads(cx, |it| it.front_terminal().unwrap().clone());
     assert!(!pane.read_with(cx, |it, _| it.text().contains("its sum")));
     rig.answers(0, cx);
