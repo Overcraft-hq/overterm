@@ -88,6 +88,34 @@ final class TabActivityTests: XCTestCase {
         XCTAssertEqual(activity.mark, .waiting, "nor does failed")
     }
 
+    /// An agent that called one of Overterm's tools works until the tool
+    /// has answered: its progress is no answer to the write that waits.
+    func testAWriteThatWaitsKeepsItsMarkWhileItsAgentWorks() {
+        var tool = TabActivity()
+        XCTAssertTrue(tool.mcpAsked("scale deployment/api to 0", visible: false))
+        tool.handle(.progress(active: true, failed: false), visible: false)
+        XCTAssertEqual(tool.mark, .waiting)
+        XCTAssertEqual(tool.note, "scale deployment/api to 0")
+        XCTAssertNotNil(tool.waitingSince)
+        XCTAssertTrue(tool.isWorking)
+        XCTAssertTrue(tool.mcpAnswered("scale deployment/api to 0"), "and goes once it is answered")
+        XCTAssertEqual(tool.mark, .none)
+        tool.handle(.bell, visible: false)
+        tool.handle(.progress(active: true, failed: false), visible: false)
+        XCTAssertEqual(tool.mark, .none, "another question after it is the agent's own again")
+
+        var terraform = TabActivity()
+        terraform.terraformAsked("asks to run terraform apply", visible: false)
+        terraform.handle(.progress(active: true, failed: false), visible: false)
+        XCTAssertEqual(terraform.mark, .waiting, "another pane's agent works: the ask is still on the screen")
+        XCTAssertTrue(terraform.terraformAnswered())
+
+        var hook = TabActivity()
+        hook.hookAsked("Claude asks to run make", visible: false)
+        hook.handle(.progress(active: true, failed: false), visible: false)
+        XCTAssertEqual(hook.mark, .none, "the agent's own question was answered")
+    }
+
     func testSeenClears() {
         var activity = TabActivity()
         activity.handle(.bell, visible: false)

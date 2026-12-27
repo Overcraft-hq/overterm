@@ -174,8 +174,11 @@ package struct TabActivity: Equatable {
             // popovers. They go past here on their way to the window.
             return false
         }
-        // A new signal means the agent moved on: a question answered, work resumed.
-        if case .progress(true, _, _) = event, mark == .waiting { mark = .none }
+        // A new signal means the agent moved on: a question answered, work
+        // resumed. Not where Overterm or Terraform waits for the word: an
+        // agent that called a tool works until the tool has answered, and
+        // the write it asked for waits all the while.
+        if case .progress(true, _, _) = event, mark == .waiting, !fromMCP, !fromTerraform { mark = .none }
         guard raised != .none, !visible, raised > mark else { return false }
         mark = raised
         note = text
