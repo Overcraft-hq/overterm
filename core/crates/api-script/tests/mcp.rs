@@ -325,7 +325,16 @@ fn a_request_nobody_answers_times_out_and_the_server_is_told() {
     let failure = client.request("slow", None).unwrap_err();
     assert_eq!(failure.message, "No answer to slow in 0 s.");
     wait_for("the cancel sent", || {
-        traffic.has(Direction::Sent, r#""method":"notifications/cancelled","params":{"reason":"Timed out in the inspector.","requestId":2}"#)
+        // Read as JSON: with gpui in the build, serde_json keeps keys in the
+        // order they were written, so the text's order isn't fixed.
+        traffic.all().iter().any(|(direction, text)| {
+            *direction == Direction::Sent
+                && serde_json::from_str::<Value>(text).is_ok_and(|it| {
+                    it["method"] == "notifications/cancelled"
+                        && it["params"]
+                            == json!({"reason": "Timed out in the inspector.", "requestId": 2})
+                })
+        })
     });
     // The server exiting fails what waits.
     let failure = client.request("quit", None).unwrap_err();
