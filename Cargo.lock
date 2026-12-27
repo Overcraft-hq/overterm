@@ -4129,6 +4129,9 @@ name = "overterm-activity"
 version = "0.0.0"
 dependencies = [
  "jiff 1.1.1",
+ "libc",
+ "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
  "rustix",
  "serde_json",
  "tempfile",

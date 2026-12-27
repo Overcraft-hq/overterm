@@ -137,7 +137,7 @@ fn how(system: &dyn System, id: Id, is_in: impl Fn(&str) -> bool) -> Option<How>
     if system.folder(id).is_some_and(|folder| is_in(&folder)) {
         return Some(How::Works);
     }
-    let files = system.open(id)?.into_iter().filter(|open| open.holds == Holds::File);
+    let files = system.open(id, false)?.into_iter().filter(|open| open.holds == Holds::File);
     let mut files = files.take(FILES);
     files
         .any(|file| system.open_path(id, file.number).is_some_and(|path| is_in(&path)))

@@ -416,7 +416,7 @@ impl System for Computer {
         self.with("folder", id, |program| program.folder.clone())?
     }
 
-    fn open(&self, id: Id) -> Option<Vec<Open>> {
+    fn open(&self, id: Id, _ends: bool) -> Option<Vec<Open>> {
         self.with("open", id, |program| {
             let files = program.files.keys().map(|number| (*number, Holds::File));
             let sockets = program.sockets.iter();
@@ -466,9 +466,10 @@ impl System for Computer {
 }
 
 impl Descriptors for Computer {
-    fn list(&self, pid: u32) -> Option<(usize, Vec<i32>)> {
+    fn list(&self, id: Id) -> Option<(usize, Vec<i32>)> {
         let state = self.ask("descriptors");
-        let program = state.programs.get(&pid).filter(|program| program.usage.is_some())?;
+        let program = state.programs.get(&id.pid).filter(|program| program.id() == id)?;
+        program.usage?;
         // Its three standard ones aren't sockets.
         Some((3 + program.sockets.len(), program.sockets.keys().copied().collect()))
     }

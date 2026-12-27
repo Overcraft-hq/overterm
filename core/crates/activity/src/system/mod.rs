@@ -1,7 +1,12 @@
 //! What is asked of the system, behind one trait: the computer itself, or one
 //! that was made up ([`made`](crate::made)).
 
+#[cfg(target_os = "macos")]
+mod mac;
+
 use std::collections::HashMap;
+#[cfg(target_os = "macos")]
+use std::sync::Arc;
 
 use crate::command::RawArguments;
 use crate::meters::{Counters, SleepHold};
@@ -11,9 +16,16 @@ use crate::snapshot::{Constants, Now};
 use crate::sockets::{Socket, SocketReader};
 use crate::usage::Usage;
 
+/// The computer this runs on.
+#[cfg(target_os = "macos")]
+pub fn here() -> Arc<dyn System> {
+    Arc::new(mac::Mac::new())
+}
+
 /// Every call answers at once, but for [`folder`](Self::folder) and
-/// [`open_path`](Self::open_path), and is made on the sampler's thread. A process may be gone between two of them: each
-/// is told which it is about, and says nothing of another with its number.
+/// [`open_path`](Self::open_path), and is made on the sampler's thread. A
+/// process may be gone between two of them: each is told which it is about,
+/// and says nothing of another with its number.
 pub trait System: Send + Sync {
     fn os(&self) -> Os;
 
@@ -47,8 +59,9 @@ pub trait System: Send + Sync {
     }
 
     /// Everything it has open, in the order of the numbers. `None` where that
-    /// can't be known, or it is gone.
-    fn open(&self, _id: Id) -> Option<Vec<Open>> {
+    /// can't be known, or it is gone. `ends`: what its sockets are connected
+    /// to is wanted too.
+    fn open(&self, _id: Id, _ends: bool) -> Option<Vec<Open>> {
         None
     }
 

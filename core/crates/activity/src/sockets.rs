@@ -279,7 +279,7 @@ pub struct Foreign {
 pub trait Descriptors: Send {
     /// How many there are, and which are sockets. `None` where it can't be
     /// known.
-    fn list(&self, pid: u32) -> Option<(usize, Vec<i32>)>;
+    fn list(&self, id: Id) -> Option<(usize, Vec<i32>)>;
 
     fn socket(&self, pid: u32, descriptor: i32) -> Option<Socket>;
 }
@@ -357,7 +357,7 @@ impl<D: Descriptors> SocketReader for Scan<D> {
 
     fn read(&mut self, id: Id) -> Option<Sockets> {
         let mut known = self.processes.remove(&id).unwrap_or_default();
-        let (count, mut sockets) = self.descriptors.list(id.pid)?;
+        let (count, mut sockets) = self.descriptors.list(id)?;
         sockets.sort_unstable();
         let is_there = |descriptor: &i32| sockets.binary_search(descriptor).is_ok();
         known.sockets.retain(|descriptor, _| is_there(descriptor));
@@ -429,9 +429,9 @@ mod tests {
     struct Made(Arc<Mutex<State>>);
 
     impl Descriptors for Made {
-        fn list(&self, pid: u32) -> Option<(usize, Vec<i32>)> {
+        fn list(&self, id: Id) -> Option<(usize, Vec<i32>)> {
             let made = self.0.lock().unwrap();
-            (pid == 7).then(|| (made.0.len() + made.1, made.0.keys().copied().collect()))
+            (id.pid == 7).then(|| (made.0.len() + made.1, made.0.keys().copied().collect()))
         }
 
         fn socket(&self, _: u32, descriptor: i32) -> Option<Socket> {

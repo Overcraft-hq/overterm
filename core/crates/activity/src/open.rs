@@ -78,7 +78,7 @@ impl OpenFiles {
         if !own.is_own(self.system.user()) {
             return None;
         }
-        let open = self.system.open(id)?;
+        let open = self.system.open(id, true)?;
         let total = open.len();
         let mut listing = Listing { total, ..Listing::default() };
         let is_stuck = self.stuck.load(Ordering::Acquire) > 0;
