@@ -68,3 +68,171 @@ fn a_garbled_file_is_still_read_and_edited() {
         edit::setting(text, "kubernetes.contexts", Some("{}"), Some(&members))
     });
 }
+
+mod schema {
+    use overterm_answers::text;
+    use overterm_settings::keys::{self, KeyCombo};
+    use overterm_settings::schema::{self, Choice, Field, Kind, SPECS, Source};
+    use overterm_settings::value::Value;
+    use serde_json::{Map, Value as Json, json};
+
+    fn choices(choices: &[Choice]) -> Json {
+        Json::Array(
+            choices
+                .iter()
+                .map(|choice| {
+                    let mut out = json!({"value": choice.value, "label": choice.label});
+                    if let Some(toggle) = choice.toggle {
+                        out["toggle"] = json!(toggle);
+                    }
+                    out
+                })
+                .collect(),
+        )
+    }
+
+    fn fields(fields: &[Field]) -> Json {
+        Json::Array(
+            fields
+                .iter()
+                .map(|field| {
+                    let mut out = json!({"name": field.name, "kind": kind(&field.kind), "required": field.required});
+                    if let Some(help) = field.help {
+                        out["help"] = json!(help);
+                    }
+                    out
+                })
+                .collect(),
+        )
+    }
+
+    fn kind(kind: &Kind) -> Json {
+        match kind {
+            Kind::Toggle => json!({"type": "toggle"}),
+            Kind::Choice(options) => json!({"type": "choice", "options": choices(options)}),
+            Kind::DynamicChoice(source) => json!({"type": "dynamicChoice", "source": match source {
+                Source::Themes => "themes",
+                Source::MonospacedFonts => "monospacedFonts",
+            }}),
+            Kind::Integer { min, max, step, unit } => {
+                json!({"type": "integer", "min": min, "max": max, "step": step, "unit": unit})
+            }
+            Kind::Number { min, max, step } => {
+                super::as_swift(json!({"type": "number", "min": min, "max": max, "step": step}))
+            }
+            Kind::Text { placeholder, monospaced } => {
+                json!({"type": "text", "placeholder": placeholder, "monospaced": monospaced})
+            }
+            Kind::Color => json!({"type": "color"}),
+            Kind::Shortcut => json!({"type": "shortcut"}),
+            Kind::File(types) => json!({"type": "file", "types": types}),
+            Kind::Lines { placeholder } => json!({"type": "lines", "placeholder": placeholder}),
+            Kind::Order(options) => json!({"type": "order", "options": choices(options)}),
+            Kind::List { placeholder } => json!({"type": "list", "placeholder": placeholder}),
+            Kind::Entries { noun, fields: entries } => {
+                json!({"type": "entries", "noun": noun, "fields": fields(entries)})
+            }
+            Kind::Records(records) => json!({"type": "records", "fields": fields(records)}),
+        }
+    }
+
+    #[test]
+    fn every_setting() {
+        let answers = overterm_answers::load("settings", "schema");
+        assert_eq!(answers.cases().len(), SPECS.len(), "as many settings as Swift has");
+        answers.check(|input| {
+            let Some(spec) = schema::spec(text(input, "key")) else { return Json::Null };
+            let mut out = Map::new();
+            out.insert("section".into(), json!(spec.section.id()));
+            out.insert("group".into(), json!(spec.group));
+            out.insert("title".into(), json!(spec.title));
+            out.insert("kind".into(), kind(&spec.kind));
+            out.insert("default".into(), json!(spec.default));
+            out.insert("held".into(), json!(spec.held));
+            if let Some(help) = spec.help {
+                out.insert("help".into(), json!(help));
+            }
+            if let Some(ghostty) = spec.ghostty {
+                out.insert("ghostty".into(), json!(ghostty));
+            }
+            if let Some(requires) = spec.requires {
+                out.insert("requires".into(), json!(requires));
+            }
+            if let Some((title, id)) = spec.help_command {
+                out.insert("helpCommand".into(), json!({"title": title, "id": id}));
+            }
+            if let Some(allowed) = spec.allowed_items {
+                out.insert("allowedItems".into(), json!(allowed));
+            }
+            Json::Object(out)
+        });
+    }
+
+    #[test]
+    fn what_each_setting_says_of_a_value() {
+        let probes: Vec<(&str, Value)> = [
+            "true",
+            "3",
+            "-1",
+            "0.5",
+            "\"current\"",
+            "\"\"",
+            "[\"files\"]",
+            "[]",
+            "{\"prod\":{\"class\":\"production\"}}",
+        ]
+        .iter()
+        .map(|text| {
+            (*text, Value::from_json(&serde_json::from_str(text).expect("json")).expect("a value"))
+        })
+        .collect();
+        overterm_answers::load("settings", "problems").check(|input| {
+            let Some(spec) = schema::spec(text(input, "key")) else { return Json::Null };
+            let mut out = Map::new();
+            for (name, value) in &probes {
+                out.insert((*name).into(), json!(spec.problem(value)));
+            }
+            if let Some(value) = spec.default_value() {
+                out.insert("default".into(), json!(spec.problem(&value)));
+            }
+            Json::Object(out)
+        });
+    }
+
+    #[test]
+    fn a_value_read_and_written() {
+        overterm_answers::load("settings", "values").check(|input| {
+            let parsed: Option<Json> = serde_json::from_str(text(input, "json")).ok();
+            let Some(value) = parsed.as_ref().and_then(Value::from_json) else { return Json::Null };
+            let shape = match value {
+                Value::Bool(_) => "bool",
+                Value::Int(_) => "int",
+                Value::Double(_) => "double",
+                Value::String(_) => "string",
+                Value::List(_) => "list",
+                Value::Entries(_) => "entries",
+                Value::Records(_) => "records",
+            };
+            let members = value.members().map(|members| {
+                members.into_iter().map(|(name, json)| vec![name, json]).collect::<Vec<_>>()
+            });
+            json!({"kind": shape, "written": value.json(), "members": members})
+        });
+    }
+
+    #[test]
+    fn a_key_read_and_written() {
+        let answers = overterm_answers::load("settings", "key-combo");
+        answers.check(|input| match KeyCombo::parse(text(input, "text")) {
+            None => Json::Null,
+            Some(combo) => json!({
+                "text": combo.text(),
+                "display": combo.display(),
+                "ghostty": combo.ghostty(),
+                "hasKeyCode": combo.has_key_code(),
+                "refusedAsHotKey": keys::refuses_hot_key(&combo),
+            }),
+        });
+        answers.survives("text", 128, KeyCombo::parse);
+    }
+}
