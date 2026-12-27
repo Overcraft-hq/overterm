@@ -7,6 +7,8 @@
 //!   [`answer`]: which key takes one, and when words may be typed.
 //! - [`attention::Attention`]: what a tab has to tell the person, whose word that
 //!   is, and when it is over.
+//! - [`inbox::Inbox`]: all that waits for the person, what can be done of each there,
+//!   and in which order.
 //! - [`card::Card`]: a tab as the list of all agents shows it, and which comes
 //!   first. [`logs`]: whose log is whose.
 //! - [`start::Start`]: how an agent is started, and which conversation it goes on
@@ -22,6 +24,7 @@ pub mod answer;
 pub mod attention;
 pub mod card;
 pub mod denials;
+pub mod inbox;
 pub mod logs;
 pub mod question;
 pub mod screen;
