@@ -27,6 +27,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/kube` | the way to a cluster: a person's contexts from `kubectl`'s own files, and what is asked of one |
 | `core/crates/kube-fake` | a cluster's API server that is made up, for tests: as values, and over HTTP on 127.0.0.1 |
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
+| `core/crates/kube-metrics` | what a cluster's pods and nodes use, from metrics-server while somebody looks, and what objects say of themselves in numbers |
 | `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
 | `core/crates/terraform-run` | what starts terraform: which program, with which variables, and the few command lines there are |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
@@ -1927,6 +1928,34 @@ is handed.
 Not here: who runs git, whose words are read in English (`LC_ALL=C`), and how any
 of it is drawn. The objects in the tests are made up, and git runs there in a folder
 of its own with nobody's configuration.
+
+## What a cluster uses
+
+`core/crates/kube-metrics` (`overterm-kube-metrics`) asks metrics-server while somebody
+looks and keeps what it said. Like the crates beside it it has no connection and no clock:
+`polls` says what to ask and when.
+
+- **metrics-server forgets, so what was seen is kept here** (`ring`): fifteen minutes of
+  samples, and of what a page showed six hours by the minute, with the least, the mean and
+  the most of each, so that a peak isn't lost in a mean. In memory only. A stretch in which
+  nobody looked is a gap, not a line through it and not a nought.
+- **A list's rows never push out the pod somebody looks at**: the two are kept apart, and
+  where all of it takes more than 6 MB the rows with the shortest story go first.
+- **A sample is known by the cluster's time**, so the same one asked for twice is one. How
+  often it is asked follows from what metrics-server says of itself: one that looks once a
+  minute is asked every thirty seconds. A time that is far ahead isn't believed, for
+  everything after it would be old.
+- **Nothing is asked for that nobody sees**, and what two windows see is asked for once. Each
+  namespace is asked for by itself, so one that refuses is left out and said; what is
+  refused is asked for again only when somebody presses.
+- **A number is never shown as current that isn't**: after 75 seconds without an answer a
+  row has a dash that says for how long and why (`cell`).
+- **A sum is of what was sampled.** Where one container of a pod says no limit the pod has
+  none, for a part of the sum would look like all of it; the same goes for a node with more
+  pods than are read.
+- **What an object says of itself is kept as it changes** (`history`): replicas, an
+  autoscaler's numbers, a node's requests, a namespace's pods by phase. Of the objects only
+  these are read (`objects`), and never a container's environment.
 
 ## Terraform
 

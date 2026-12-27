@@ -4787,6 +4787,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-kube-metrics"
+version = "0.0.0"
+dependencies = [
+ "overterm-kube-rows",
+ "proptest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "overterm-kube-rows"
 version = "0.0.0"
 dependencies = [
