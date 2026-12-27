@@ -2,14 +2,14 @@ use std::fs;
 
 use gpui::{TestAppContext, WindowHandle};
 use overterm_editor::Servers;
-use overterm_layout::SavedTab;
+use overterm_layout::{FilePlace, SavedTab};
 use overterm_terminal::Launch;
 use tempfile::TempDir;
 
 use super::*;
 use crate::APP;
 use crate::editing::Editing;
-use crate::host::{First, workspace};
+use crate::host::{First, document_of, workspace};
 
 fn platform(root: &TempDir) -> Platform {
     Platform::isolated_in(APP, root.path()).unwrap()
@@ -269,6 +269,68 @@ fn windows_and_their_files_come_back(cx: &mut TestAppContext) {
     close(first, cx);
     pass(SOON, cx);
     assert_eq!(read(&root).tabs.len(), 2);
+}
+
+/// The caret, what is selected and what is on the screen: in a tab that was looked
+/// at again and in one that wasn't.
+#[gpui::test]
+fn files_come_back_where_they_were(cx: &mut TestAppContext) {
+    let (root, files) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let paths = ["a.txt", "b.txt"].map(|name| {
+        let path = files.path().join(name);
+        let text: String = (1..=500).map(|at| format!("line {at}\n")).collect();
+        fs::write(&path, text).unwrap();
+        path
+    });
+    let place = |window: WindowHandle<Workspace>, at: usize, cx: &mut TestAppContext| {
+        let of = |it: &mut Workspace, cx: &mut Context<Workspace>| {
+            let id = it.tabs().iter().nth(at).unwrap().focused;
+            it.items().find(|it| it.0 == id).unwrap().1.place(cx)
+        };
+        window.update(cx, |it, _, cx| of(it, cx)).unwrap()
+    };
+    let editing = app(&root, cx);
+    let window = open(&editing, First::File(paths[0].clone()), cx);
+    window.update(cx, |it, window, cx| drop(it.open_file(&paths[1], window, cx))).unwrap();
+    let begun = Instant::now();
+    while place(window, 1, cx).is_none() {
+        assert!(begun.elapsed().as_secs() < 20);
+        cx.run_until_parked();
+    }
+    let was = |line| FilePlace { from: [line, 2], to: [line, 4], top: line - 3 };
+    for (at, line) in [(0, 200), (1, 300)] {
+        let goes = |it: &mut Workspace, window: &mut gpui::Window, cx: &mut Context<Workspace>| {
+            let id = it.tabs().iter().nth(at).unwrap().focused;
+            let item = it.items().find(|it| it.0 == id).unwrap().1.clone();
+            item.go_back_to(was(line), window, cx);
+        };
+        window.update(cx, goes).unwrap();
+    }
+    cx.run_until_parked();
+    // Nobody tells of it: twice a minute it is looked at.
+    pass(PASS, cx);
+    pass(SOON, cx);
+    let kept = read(&root);
+    assert_eq!([kept.tabs[0].place, kept.tabs[1].place], [Some(was(200)), Some(was(300))]);
+
+    let editing = app(&killed(&root), cx);
+    let window = reopened(&editing, cx)[0];
+    // Before it is read, too, and before anybody looks at the tab.
+    assert_eq!(place(window, 0, cx), Some(was(200)));
+    let is_read = |it: &mut Workspace, cx: &mut Context<Workspace>| {
+        it.items().all(|(_, it)| {
+            let document = document_of(it).unwrap();
+            let editor = document.read(cx).editor().cloned();
+            editor.is_some_and(|it| !it.read(cx).is_reading())
+        })
+    };
+    let begun = Instant::now();
+    while !window.update(cx, |it, _, cx| is_read(it, cx)).unwrap() {
+        assert!(begun.elapsed().as_secs() < 20);
+        cx.run_until_parked();
+    }
+    cx.run_until_parked();
+    assert_eq!([place(window, 0, cx), place(window, 1, cx)], [Some(was(200)), Some(was(300))]);
 }
 
 /// Each at its own place, the one in full screen there too.

@@ -56,7 +56,7 @@ impl EditorPane {
         let scrolled = self.view.read(cx).scroll_y_f64();
         self.see_in(window, cx);
         self.filling = None;
-        self.fill(Going { places, scrolled: Some(scrolled) }, window, cx);
+        self.fill(Going { scrolled: Some(scrolled), ..Going::to(places) }, window, cx);
         if !self.folds.is_empty() || self.text().len() <= AT_ONCE {
             // What is folded is lines that the view has.
             self.fill_whole(window, cx);

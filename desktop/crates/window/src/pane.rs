@@ -11,7 +11,9 @@ use gpui::{
     AnyView, App, Bounds, Context, Entity, FocusHandle, Focusable as _, Pixels, SharedString,
 };
 use gpui::{Subscription, Task, Window};
-use overterm_layout::{Agent, GRACE, Kind, PanePlace, PaneTitle, Program, Sidebar, TabId, Tile};
+use overterm_layout::{
+    Agent, FilePlace, GRACE, Kind, PanePlace, PaneTitle, Program, Sidebar, TabId, Tile,
+};
 use overterm_platform::is_this_machine;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
@@ -40,6 +42,12 @@ pub trait Item: 'static {
     fn typing_places(&self, _: &App) -> Vec<Bounds<Pixels>> {
         Vec::new()
     }
+    /// Where one is in it, for the next time it is opened.
+    fn place(&self, _: &App) -> Option<FilePlace> {
+        None
+    }
+    /// Back to there, without the keyboard.
+    fn go_back_to(&self, _: FilePlace, _: &mut Window, _: &mut App) {}
     /// Why it can't go to another window just now, said after its name.
     fn stays(&self, cx: &App) -> Option<&'static str>;
     /// It is about to be another window's.

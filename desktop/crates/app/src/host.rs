@@ -16,7 +16,7 @@ use overterm_editor::{EditorEvent, Target};
 use overterm_field::here;
 use overterm_files::{FILES, Files};
 use overterm_info::{Seen, TabInfo};
-use overterm_layout::{Opening, Session, Sidebar, TabId};
+use overterm_layout::{FilePlace, Opening, Session, Sidebar, TabId};
 use overterm_platform::Folder;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{
@@ -249,6 +249,14 @@ impl Item for OpenFile {
 
     fn typing_places(&self, cx: &App) -> Vec<Bounds<Pixels>> {
         self.document.read(cx).typing_places(cx)
+    }
+
+    fn place(&self, cx: &App) -> Option<FilePlace> {
+        self.document.read(cx).place(cx)
+    }
+
+    fn go_back_to(&self, place: FilePlace, window: &mut Window, cx: &mut App) {
+        self.document.update(cx, |document, cx| document.go_back_to(place, window, cx));
     }
 
     fn stays(&self, cx: &App) -> Option<&'static str> {

@@ -57,6 +57,7 @@ mod problems;
 mod prose;
 mod renaming;
 mod replacing;
+mod returning;
 mod room;
 mod search;
 mod servers;
@@ -82,6 +83,7 @@ pub use overterm_lsp::{Location, Servers};
 pub use overterm_vim::{Memory as VimMemory, Mode as VimMode};
 pub use pane::{EditorEvent, EditorPane, Options, Shape, Wraps};
 pub use places::Target;
+pub use returning::Whereabouts;
 pub use servers::{Permission, Serving};
 
 /// Once, before the first editor: what the view keeps for all of them, and

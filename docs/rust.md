@@ -1743,6 +1743,13 @@ has that isn't here yet is passed over, and a pane that is a file is ours.
   second. Known by the command the shell names, itself or as its title, so not
   in a shell that names none, nor when a script runs Terraform; the Swift app
   sees that among the processes.
+- **A file is where it was left**: the caret, what is selected and the first line on
+  the screen (`EditorPane::place`, `go_back_to`), by lines and characters, since
+  another program may have changed the text. Where a line is gone it is the last
+  one. That is written with whatever else changed, else twice a minute, and as the
+  app quits; a closed tab that is opened again has it too. A file that has a
+  preview as well comes back as its text where that was shown, else as any file
+  of its kind is opened.
 - **The shells start as they are looked at**, each at its pane's first drawing,
   so twenty tabs are one shell at first.
 - **One app has the file.** A second beside it opens a terminal and keeps
@@ -1763,7 +1770,7 @@ has that isn't here yet is passed over, and a pane that is a file is ours.
 - A tab closed a while ago opens again the same way, with its panes and texts,
   which are only in memory.
 
-Still to be built: a file's caret, the agents' conversations taken up again, and of a pane's secrets:
+Still to be built: the agents' conversations taken up again, and of a pane's secrets:
 
 - Terraform run by a script, noticed among the processes.
 - The other commands whose answer is a secret, by the same rule as Terraform's

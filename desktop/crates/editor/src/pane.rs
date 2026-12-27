@@ -45,6 +45,7 @@ use crate::places::Target;
 use crate::primary::Selecting;
 use crate::problems::ProblemsOf;
 use crate::renaming::Renaming;
+use crate::returning::Whereabouts;
 use crate::room::Room;
 use crate::search::Search;
 use crate::servers::{Service, Serving};
@@ -267,6 +268,8 @@ pub struct EditorPane {
     pub(crate) breadcrumb: Breadcrumb,
     /// What is to be selected when it is read.
     asked_for: Option<AskedFor>,
+    /// Where one was in it the last time, until it is read.
+    pub(crate) was: Option<Whereabouts>,
     was_unsaved: bool,
     _subscriptions: Vec<Subscription>,
 }
@@ -407,6 +410,7 @@ impl EditorPane {
             top: None,
             breadcrumb: Breadcrumb::default(),
             asked_for: None,
+            was: None,
             was_unsaved: false,
             _subscriptions: subscriptions,
         };
@@ -545,9 +549,12 @@ impl EditorPane {
         self.forget_folds();
         self.set_wraps(self.wants_wrap(read.language), window, cx);
         self.reset_vim(cx);
-        let asked_for = self.asked_for.take().map_or(Vec::new(), |of| of(self.text()));
-        let places = self.valid(&asked_for);
-        self.fill(Going { places, scrolled: None }, window, cx);
+        let going = match (self.asked_for.take(), self.was.take()) {
+            (Some(asked_for), _) => Going::to(self.valid(&asked_for(self.text()))),
+            (None, Some(was)) => was.going(self.text()),
+            (None, None) => Going::to(self.valid(&[])),
+        };
+        self.fill(going, window, cx);
         self.seen = self.places(cx);
         self.vim_looks(cx);
         self.dress(cx);
