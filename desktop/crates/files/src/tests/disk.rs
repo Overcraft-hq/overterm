@@ -138,3 +138,20 @@ fn another_name_is_nobody_elses() {
     assert_eq!(rename("folder", "shelf").unwrap(), desk.top.join("shelf"));
     assert!(rename("nowhere", "somewhere").is_err());
 }
+
+/// A link and what it leads to are two things, and so are two names of one file.
+#[cfg(unix)]
+#[test]
+fn a_link_doesnt_take_the_place_of_its_file() {
+    let desk = Desk::new(&["file"]);
+    let at = |name: &str| desk.top.join(name);
+    fs::write(at("file"), "what is in it").unwrap();
+    std::os::unix::fs::symlink("file", at("link")).unwrap();
+    fs::hard_link(at("file"), at("twin")).unwrap();
+    for name in ["link", "twin"] {
+        assert_eq!(rename(&at(name), "file").unwrap_err(), "“file” is already there.", "{name}");
+        assert!(at(name).symlink_metadata().is_ok());
+    }
+    assert_eq!(fs::read_to_string(at("file")).unwrap(), "what is in it");
+    assert_eq!(rename(&at("link"), "Link").unwrap(), at("Link"));
+}

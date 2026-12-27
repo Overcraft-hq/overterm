@@ -10,6 +10,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use icu_normalizer::DecomposingNormalizerBorrowed;
+use overterm_platform::transfer::{self, TransferError};
 
 /// One thing in a folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -177,14 +178,39 @@ pub fn rename(path: &Path, name: &str) -> Result<PathBuf, String> {
         return Ok(to);
     }
     // Only its case is another: the disk may say that it is there already.
-    let same = |one: &Path, two: &Path| {
-        one.canonicalize().ok().zip(two.canonicalize().ok()).is_some_and(|(one, two)| one == two)
-    };
-    if to.symlink_metadata().is_ok() && !same(path, &to) {
-        return Err(is_there(&to));
+    if Key::of(&name_of(path)) == Key::of(&name_of(&to)) && are_one(path, &to) {
+        fs::rename(path, &to).map_err(|error| reason(&error))?;
+    } else {
+        transfer::move_to(path, &to).map_err(|error| why(error, &to))?;
     }
-    fs::rename(path, &to).map_err(|error| reason(&error))?;
     Ok(to)
+}
+
+/// Whether two names are of one thing. A link isn't what it leads to.
+#[cfg(unix)]
+fn are_one(one: &Path, two: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    let place = |path: &Path| path.symlink_metadata().map(|it| (it.dev(), it.ino())).ok();
+    place(one).is_some_and(|it| place(two) == Some(it))
+}
+
+#[cfg(not(unix))]
+fn are_one(one: &Path, two: &Path) -> bool {
+    let real = |path: &Path| path.canonicalize().ok().filter(|_| !path.is_symlink());
+    real(one).is_some_and(|it| real(two) == Some(it))
+}
+
+/// Why something didn't come to `to`.
+fn why(error: TransferError, to: &Path) -> String {
+    match error {
+        TransferError::Taken => is_there(to),
+        TransferError::IntoItself => "A folder can't go into itself.".into(),
+        TransferError::Failed(error) => reason(&error),
+        TransferError::Partly(error) => {
+            format!("“{}” isn't whole: {}", name_of(to), reason(&error))
+        }
+        TransferError::Stopped => format!("“{}” isn't whole: it was stopped.", name_of(to)),
+    }
 }
 
 /// A name that stays in the folder it is given in.
