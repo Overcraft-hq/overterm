@@ -1564,15 +1564,17 @@ them in the place of the tab in front.
 - **What it costs** (`measure_every_tab_at_once`, release, 1600 by 1000, on a Mac
   with other work going on), drawn anew only when a tab printed something:
 
-  | Tabs | The first time | Each time after | 99 of 100 |
-  |---|---|---|---|
-  | 6 | 7 ms | 10 ms | 11 ms |
-  | 20 | 26 ms | 29 ms | 42 ms |
-  | 40 | 58 ms | 59 ms | 74 ms |
+  | Tabs | The first time | After a screenful in one tab | 99 of 100 | After one in each | 99 of 100 |
+  |---|---|---|---|---|---|
+  | 6 | 2 ms | 5 ms | 18 ms | 8 ms | 28 ms |
+  | 20 | 8 ms | 8 ms | 19 ms | 16 ms | 54 ms |
+  | 40 | 19 ms | 13 ms | 16 ms | 31 ms | 42 ms |
 
-  With 20 a key may wait for two frames, with 40 for four or five; at ten times a
-  second that is more than half of the interface's time while it is open. A look
-  that finds nothing new takes 0.03 ms with 40.
+  With 40 that all print a key may wait for two or three frames, and at ten times a
+  second that is a third of the interface's time while it is open. A look that finds
+  nothing new takes 0.03 ms. The letters of each picture are painted in one layer
+  (`paint_layer`): outside one GPUI looks for what lies under every letter, and 40
+  tabs took 53 ms after one of them and 71 ms after all.
 - **What an agent asks is answered on its card**, by a press: the lines are
   written out over the picture with the agent's choices (`peek/answers`). Where
   not all of them fit there is no yes, as in the Inbox, and a card too small for
