@@ -4,13 +4,13 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use gpui::{AnyWindowHandle, App, Context, Entity, Focusable as _, Hsla, Window, prelude::*, rgb};
-use overterm_editor::{EditorEvent, EditorPane, Look, Options};
-use overterm_platform::Platform;
-use overterm_terminal::TerminalSettings;
+use gpui::{AnyWindowHandle, App, Context, Entity, Focusable as _, Window, prelude::*};
+use overterm_editor::EditorPane;
+use overterm_terminal::Launch;
 
 use crate::Workspace;
 use crate::config::Configuration;
+use crate::document::Document;
 
 /// The file the program was started with.
 pub fn asked() -> Option<PathBuf> {
@@ -26,36 +26,20 @@ fn named(file: OsString) -> Option<PathBuf> {
     std::path::absolute(file).ok()
 }
 
-/// The terminal's colours, until the app has a look of its own.
-pub fn look(settings: &TerminalSettings) -> Look {
-    let colors = &settings.colors;
-    let color = |(r, g, b)| -> Hsla { rgb(u32::from_be_bytes([0, r, g, b])).into() };
-    let palette = std::array::from_fn(|index| {
-        let one = colors.palette[index];
-        color((one.r, one.g, one.b))
-    });
-    let (behind, text) = (colors.background, colors.foreground);
-    Look::of_terminal(
-        color((behind.r, behind.g, behind.b)),
-        color((text.r, text.g, text.b)),
-        palette,
-    )
-}
-
 impl Workspace {
     pub fn editing(
         file: PathBuf,
-        platform: &Platform,
+        launch: &Launch,
         configuration: &Entity<Configuration>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let settings = configuration.read(cx).settings().clone();
-        let look = look(&settings);
-        let editor =
-            cx.new(|cx| EditorPane::open(file, platform, Options::default(), look, window, cx));
-        window.focus(&editor.focus_handle(cx), cx);
-        window.set_window_title(&editor.read(cx).name());
+        let background = crate::background(&settings);
+        let (platform, processes) = (launch.platform.clone(), launch.processes.clone());
+        let document = cx.new(|cx| Document::open(file, platform, processes, settings, window, cx));
+        window.focus(&document.focus_handle(cx), cx);
+        window.set_window_title(&document.read(cx).name());
         window.on_window_should_close(cx, |window, cx| {
             let may = !is_unsaved(window, cx);
             if !may {
@@ -63,17 +47,11 @@ impl Workspace {
             }
             may
         });
-        cx.subscribe_in(&editor, window, |_, _, event, window, _| {
-            if let EditorEvent::Unsaved(is_unsaved) = event {
-                window.set_window_edited(*is_unsaved);
-            }
-        })
-        .detach();
         cx.observe_in(configuration, window, |workspace, configuration, _, cx| {
             let settings = configuration.read(cx).settings().clone();
             workspace.background = crate::background(&settings);
-            if let Some(editor) = &workspace.editor {
-                editor.update(cx, |editor, cx| editor.set_look(self::look(&settings), cx));
+            if let Some(document) = &workspace.document {
+                document.update(cx, |document, cx| document.set_settings(settings, cx));
             }
             cx.notify();
         })
@@ -84,13 +62,12 @@ impl Workspace {
             configuration.update(cx, |configuration, cx| configuration.look(appearance, cx));
         })
         .detach();
-        let background = crate::background(&settings);
-        Self { content: editor.clone().into(), background, editor: Some(editor) }
+        Self { content: document.clone().into(), background, document: Some(document) }
     }
 }
 
 fn editor(window: &Window, cx: &App) -> Option<Entity<EditorPane>> {
-    window.root::<Workspace>().flatten()?.read(cx).editor.clone()
+    window.root::<Workspace>().flatten()?.read(cx).document.as_ref()?.read(cx).editor().cloned()
 }
 
 fn is_unsaved(window: &Window, cx: &App) -> bool {
@@ -154,11 +131,11 @@ mod tests {
     fn open(file: PathBuf, cx: &mut TestAppContext) -> AnyWindowHandle {
         // Reading a file is a thread's, which a test's clock doesn't know.
         cx.executor().allow_parking();
-        let platform = Platform::isolated(crate::APP).unwrap();
         cx.update(overterm_editor::init);
         let window = cx.add_window(|window, cx| {
-            let configuration = Configuration::open(&platform, cx);
-            Workspace::editing(file, &platform, &configuration, window, cx)
+            let launch = crate::isolated();
+            let configuration = Configuration::open(&launch.platform, cx);
+            Workspace::editing(file, &launch, &configuration, window, cx)
         });
         cx.run_until_parked();
         window.into()
