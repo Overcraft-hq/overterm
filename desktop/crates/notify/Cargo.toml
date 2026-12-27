@@ -1,0 +1,16 @@
+[package]
+name = "overterm-notify"
+description = "The system's notices of a tab that needs the person: which one is shown, what it says and offers, and when it is taken back"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# What an agent asks, and how what it shows may be read elsewhere.
+overterm-agents = { path = "../../../core/crates/agents" }
+overterm-layout = { path = "../../../core/crates/layout" }
+overterm-settings = { path = "../../../core/crates/settings" }

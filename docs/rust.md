@@ -44,6 +44,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/layout` | what a window holds and by which rules: tabs, their order and islands, panes, the sidebar |
 | `desktop/crates/window` | the app's window: the strip in the title bar, the sidebar, panes, menus, keys |
 | `desktop/crates/files` | the sidebar's files: a checkout as a tree, kept as the disk has it |
+| `desktop/crates/notify` | what the system tells the person of a tab that needs him: which notice, its words and buttons, until when |
 | `desktop/crates/field` | one line to type in; Undo, Copy and their like, one set for all that has the keyboard |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
@@ -3052,6 +3053,37 @@ which a request must come, answers with any version it is asked for, and doesn't
 hear that a call is given up. Spoken are 2025-06-18 and 2025-11-25. A client that
 asks for an older one is told 2025-11-25; of 2026-07-28, which has no sessions, a
 client reads that it isn't spoken (400) and begins as before.
+
+## The notices
+
+`desktop/crates/notify` (`overterm-notify`) decides what the system tells the
+person while he looks elsewhere. So far that is all of it: nothing shows a notice
+yet. `Notices` is told what is news of a tab (`News`, from `overterm-agents`'
+`Attention`) and where the tab is (`Place`), and gives orders: show this one, take
+those back, say it in the window. A press comes back to it and leaves it as what is
+to be done.
+
+- **Who sees it is told nothing**, nor of a tab that is muted or was just closed.
+  With Overterm in front the system says nothing of a tab; the window does, of one
+  that waits. What is about every tab (a disk, what was spent) is said everywhere.
+- **While an island is focused** what failed or finished elsewhere is held, and
+  told in one notice when the focus ends, if it is still so. Who waits for the
+  person comes through.
+- **Once**: what stands there already isn't said again. The next notice of a tab
+  takes the place of its last. `Notices::over` belongs beside every
+  `Attention::over`, `quiet` beside a look at the tab, its muting and its closing.
+- **It can be read on a locked screen**, so every word goes through
+  `overterm_agents::shown`: a command's passwords are masked, what can't be seen is
+  said. `notifications.showWords` off leaves only "An agent waits for you", without
+  the tab's title and without buttons. The settings don't have that one yet, so it
+  counts as on.
+- **An agent's choices are buttons** only where the whole question is in the notice
+  and the choice whole on its button; its no always is. Never a write of
+  Terraform's, never one of more than four, never in a tab where no agent was seen.
+- **A press counts once**, on the notice that stands. On an older one, or one that
+  another run left, it opens the tab. Which choice it was is all that is handed on:
+  `Question::answer` decides on the screen of that moment what is pressed.
+- **A page's notice says its site**, whatever title the page gives it.
 
 ## 3D files (`overterm-model3d`)
 

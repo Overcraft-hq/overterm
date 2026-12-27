@@ -4973,6 +4973,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-notify"
+version = "0.0.0"
+dependencies = [
+ "overterm-agents",
+ "overterm-layout",
+ "overterm-settings",
+]
+
+[[package]]
 name = "overterm-pages"
 version = "0.0.0"
 dependencies = [
