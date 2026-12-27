@@ -4673,6 +4673,7 @@ dependencies = [
  "md-5",
  "overterm-answers",
  "overterm-masking",
+ "overterm-model3d",
  "overterm-platform",
  "pbkdf2",
  "regex",
