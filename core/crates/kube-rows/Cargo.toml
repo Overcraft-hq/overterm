@@ -1,0 +1,16 @@
+[package]
+name = "overterm-kube-rows"
+description = "A cluster's lists as rows: read, followed, sorted and filtered, with no request made"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Its visitors: a row is made as its JSON is read, with no tree of it between.
+serde.workspace = true
+# A cell's own text, before a number or a list in it is anything else.
+serde_json = { workspace = true, features = ["raw_value"] }

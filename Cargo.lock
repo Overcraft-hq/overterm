@@ -4182,6 +4182,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-kube-rows"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "overterm-licenses"
 version = "0.0.0"
 dependencies = [
