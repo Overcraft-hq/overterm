@@ -4,6 +4,8 @@
 //! WebView2, WebKitGTK — is the desktop's.
 
 pub mod links;
+pub mod start;
+pub mod status_line;
 pub mod tab_row;
 pub mod toolbar;
 pub mod url;
