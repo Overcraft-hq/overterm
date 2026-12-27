@@ -295,3 +295,60 @@ fn keys_and_save() {
     assert_eq!(untouched.rows, rows(&[&[Some("")]]), "the delete rolled back");
     block_on(driver.close());
 }
+
+/// The server page's overview: a file's size, blocks, WAL, memory, tables
+/// and threads (Swift's `DuckDBDriver.overview`); in memory, no file.
+#[test]
+fn the_pages_overview() {
+    if !here() {
+        return;
+    }
+    let titles = |overview: &overterm_database::monitoring::ServerOverview| {
+        overview.facts.iter().map(|it| it.title.clone()).collect::<Vec<_>>()
+    };
+    let fact = |overview: &overterm_database::monitoring::ServerOverview, title: &str| {
+        let found = overview.facts.iter().find(|it| it.title == title).expect(title);
+        (found.value.clone(), found.detail.clone())
+    };
+    let folder = tempfile::tempdir().unwrap();
+    let path = file(folder.path(), "page.duckdb");
+    let writer = connected(&path);
+    run(&writer, "CREATE TABLE a (n INT); CREATE TABLE b (n INT); CREATE VIEW v AS SELECT 1", 1);
+    let page = writer.monitoring().expect("DuckDB has a page");
+    assert_eq!(page.parts(), [overterm_database::monitoring::MonitorPart::Overview]);
+    let overview = block_on(page.overview()).unwrap();
+    assert_eq!(
+        titles(&overview),
+        ["DuckDB", "File", "Database", "WAL", "Memory", "Tables", "Threads"]
+    );
+    assert_eq!(
+        fact(&overview, "DuckDB"),
+        (
+            format!("v{}", overterm_database_duckdb::PINNED),
+            Some("its own release's library".into())
+        )
+    );
+    let (size, changed) = fact(&overview, "File");
+    assert!(size.ends_with("KB") || size.ends_with("MB") || size.ends_with("bytes"), "{size}");
+    assert!(changed.unwrap().starts_with("changed 20"));
+    assert!(fact(&overview, "Database").1.unwrap().ends_with("blocks used"));
+    assert_eq!(fact(&overview, "Tables"), ("2".into(), Some("1 view".into())));
+    assert!(fact(&overview, "Memory").1.unwrap().starts_with("of "));
+    assert!(overview.notes.is_empty());
+    block_on(writer.close());
+    drop(writer);
+
+    let reader = driver(&path, true);
+    block_on(reader.connect()).unwrap();
+    let overview = block_on(reader.monitoring().unwrap().overview()).unwrap();
+    assert_eq!(overview.notes, ["Opened read-only."]);
+    block_on(reader.close());
+
+    let memory = connected(ops::MEMORY);
+    let overview = block_on(memory.monitoring().unwrap().overview()).unwrap();
+    assert_eq!(
+        fact(&overview, "File"),
+        ("In memory".into(), Some("nothing is kept when it closes".into()))
+    );
+    assert_eq!(fact(&overview, "Tables"), ("0".into(), Some("0 views".into())));
+}

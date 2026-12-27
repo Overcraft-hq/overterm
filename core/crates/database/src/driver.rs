@@ -44,6 +44,11 @@ pub trait Driver: Send + Sync {
     fn in_transaction(&self) -> Option<bool> {
         None
     }
+
+    /// The server's page, where this engine has one; `None`: no page.
+    fn monitoring(&self) -> Option<&dyn crate::monitoring::Monitoring> {
+        None
+    }
 }
 
 /// A name inside SQL — `'it''s'` — for the catalog's queries.

@@ -24,6 +24,7 @@ mod engine;
 mod ffi;
 pub mod ops;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 #[cfg(duckdb_linked)]
 use std::sync::{Arc, Mutex, PoisonError};
@@ -33,6 +34,7 @@ use overterm_database::completion::{CatalogColumn, CatalogTable};
 use overterm_database::dialect::TableName;
 use overterm_database::driver::{Answer, Driver, literal};
 use overterm_database::editing::{EditStatement, TableKey};
+use overterm_database::monitoring::{MonitorPart, Monitoring, ServerFact, ServerOverview};
 use overterm_database::result::{DatabaseError, QueryResult};
 
 /// The release this crate is built against: `Scripts/fetch-duckdb.sh`'s pin.
@@ -335,5 +337,122 @@ impl Driver for DuckDbDriver {
         }
         #[cfg(not(duckdb_linked))]
         None
+    }
+
+    fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+}
+
+/// A result's first row, by column name; `None` without one.
+fn first_row(result: Result<QueryResult, DatabaseError>) -> Option<HashMap<String, String>> {
+    let result = result.ok()?;
+    let row = result.rows.into_iter().next()?;
+    Some(
+        result
+            .columns
+            .into_iter()
+            .zip(row)
+            .filter_map(|(column, value)| Some((column, value?)))
+            .collect(),
+    )
+}
+
+/// A file's page — no sessions or users: its size, blocks, WAL and memory
+/// (Swift's `DuckDBDriver.overview`).
+impl Monitoring for DuckDbDriver {
+    fn parts(&self) -> Vec<MonitorPart> {
+        vec![MonitorPart::Overview]
+    }
+
+    fn overview(&self) -> Answer<'_, ServerOverview> {
+        Box::pin(async move {
+            let memory = self.config.path.as_os_str() == ops::MEMORY;
+            let size = first_row(
+                self.execute(
+                    "SELECT * FROM pragma_database_size() WHERE database_name = current_database()",
+                    1,
+                )
+                .await,
+            );
+            let counts = first_row(
+                self.execute(
+                    "SELECT (SELECT count(*) FROM duckdb_tables() WHERE database_name = current_database()) AS tables, (SELECT count(*) FROM duckdb_views() WHERE database_name = current_database() AND NOT internal) AS views",
+                    1,
+                )
+                .await,
+            );
+            let settings = first_row(
+                self.execute(
+                    "SELECT current_setting('threads') AS threads, current_setting('access_mode') AS mode",
+                    1,
+                )
+                .await,
+            );
+            let dash = || "—".to_string();
+            let mut facts = vec![ServerFact::new(
+                "DuckDB",
+                version().unwrap_or_default(),
+                Some("its own release's library".into()),
+            )];
+            if memory {
+                facts.push(ServerFact::new(
+                    "File",
+                    "In memory",
+                    Some("nothing is kept when it closes".into()),
+                ));
+            } else {
+                let metadata = std::fs::metadata(&self.config.path).ok();
+                let bytes = metadata.as_ref().and_then(|it| i64::try_from(it.len()).ok());
+                let changed = metadata.and_then(|it| it.modified().ok()).and_then(|at| {
+                    let at = jiff::Timestamp::try_from(at).ok()?;
+                    let local = at.to_zoned_datetime(jiff::tz::TimeZone::system());
+                    Some(format!("changed {}", local.strftime("%Y-%m-%d %H:%M")))
+                });
+                facts.push(ServerFact::new(
+                    "File",
+                    bytes.map_or_else(dash, overterm_database::byte_count::binary),
+                    changed,
+                ));
+            }
+            if let Some(size) = &size {
+                let get = |name: &str| size.get(name).cloned();
+                facts.push(ServerFact::new(
+                    "Database",
+                    get("database_size").unwrap_or_else(dash),
+                    Some(format!(
+                        "{} of {} blocks used",
+                        get("used_blocks").unwrap_or_else(dash),
+                        get("total_blocks").unwrap_or_else(dash)
+                    )),
+                ));
+                facts.push(ServerFact::new(
+                    "WAL",
+                    get("wal_size").unwrap_or_else(dash),
+                    Some("written into the file at a checkpoint".into()),
+                ));
+                facts.push(ServerFact::new(
+                    "Memory",
+                    get("memory_usage").unwrap_or_else(dash),
+                    get("memory_limit").map(|it| format!("of {it} allowed")),
+                ));
+            }
+            let count = |name: &str| counts.as_ref().and_then(|it| it.get(name).cloned());
+            facts.push(ServerFact::new(
+                "Tables",
+                count("tables").unwrap_or_else(dash),
+                count("views").map(|it| format!("{it} view{}", if it == "1" { "" } else { "s" })),
+            ));
+            facts.push(ServerFact::new(
+                "Threads",
+                settings.and_then(|it| it.get("threads").cloned()).unwrap_or_else(dash),
+                None,
+            ));
+            let mut notes = Vec::new();
+            if self.config.read_only && !memory {
+                notes.push("Opened read-only.".to_string());
+            }
+            Ok(ServerOverview { facts, notes, measures: Vec::new() })
+        })
     }
 }

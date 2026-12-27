@@ -5276,6 +5276,7 @@ name = "overterm-database-duckdb"
 version = "0.0.0"
 dependencies = [
  "futures",
+ "jiff 1.1.1",
  "overterm-database",
  "tempfile",
 ]
@@ -5311,6 +5312,7 @@ dependencies = [
  "lz4_flex",
  "overterm-database",
  "overterm-database-tls",
+ "overterm-logs",
  "overterm-net",
  "rustls",
  "ruzstd",
@@ -6176,6 +6178,17 @@ dependencies = [
  "tempfile",
  "unicode-segmentation",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "overterm-themes"
+version = "0.0.0"
+dependencies = [
+ "ghostty-config",
+ "overterm-answers",
+ "overterm-settings",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

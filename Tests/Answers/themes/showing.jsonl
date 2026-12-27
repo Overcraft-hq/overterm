@@ -1,0 +1,4 @@
+{"answer":{"popular":["Catppuccin Mocha","TokyoNight Night","Dracula","Gruvbox Dark","Nord","Rose Pine","Everforest Dark Hard","Claude Dark","Catppuccin Latte","One Half Light"],"title":"Popular"},"input":"popular"}
+{"answer":{"popular":["Catppuccin Mocha","TokyoNight Night","Dracula","Gruvbox Dark","Nord","Rose Pine","Everforest Dark Hard","Claude Dark","Catppuccin Latte","One Half Light"],"title":"Dark"},"input":"dark"}
+{"answer":{"popular":["Catppuccin Mocha","TokyoNight Night","Dracula","Gruvbox Dark","Nord","Rose Pine","Everforest Dark Hard","Claude Dark","Catppuccin Latte","One Half Light"],"title":"Light"},"input":"light"}
+{"answer":{"popular":["Catppuccin Mocha","TokyoNight Night","Dracula","Gruvbox Dark","Nord","Rose Pine","Everforest Dark Hard","Claude Dark","Catppuccin Latte","One Half Light"],"title":"All"},"input":"all"}

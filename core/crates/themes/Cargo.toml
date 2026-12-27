@@ -1,0 +1,21 @@
+[package]
+name = "overterm-themes"
+description = "Settings ▸ Themes without a window: Ghostty theme files read as the gallery draws them, the catalogue (Ghostty's and the person's), a theme edited in place, a VS Code theme imported"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Ghostty's own themes, the table the program carries.
+ghostty-config = { path = "../ghostty-config" }
+# A VS Code theme is JSON with comments, read as settings.json is.
+overterm-settings = { path = "../settings" }
+serde_json.workspace = true
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }
+tempfile.workspace = true

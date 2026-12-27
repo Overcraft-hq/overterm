@@ -1,0 +1,11 @@
+{"answer":{"file":"# Imported by Overterm from theme.json\npalette = 1=#ef5350\npalette = 15=#ffffff\nbackground = #011627\nforeground = #d6deeb\ncursor-color = #80a4c2\nselection-background = #1b90dd\n","name":"Night Owl"},"input":"{\"name\": \"Night Owl\", \"colors\": {\"terminal.background\": \"#011627\", \"terminal.foreground\": \"#d6deeb\", \"terminal.ansiRed\": \"#ef5350\", \"terminal.ansiBrightWhite\": \"#ffffff\", \"terminalCursor.foreground\": \"#80a4c2\", \"terminal.selectionBackground\": \"#1b90dd4d\"}}"}
+{"answer":{"error":"unreadable(\"no \\\"colors\\\" in it\")"},"input":"// a comment\\n{ \"colors\": { \"editor.background\": \"#1e1e1e\", \"editor.foreground\": \"#d4d4d4\", \"editorCursor.foreground\": \"#aeafad\", \"editor.selectionBackground\": \"#264f78\", }, }"}
+{"answer":{"error":"noColours"},"input":"{\"colors\": {\"button.background\": \"#fff\"}}"}
+{"answer":{"error":"unreadable(\"no \\\"colors\\\" in it\")"},"input":"{\"name\": \"x\"}"}
+{"answer":{"error":"unreadable(\"not a VS Code colour theme (JSON)\")"},"input":"not json"}
+{"answer":{"error":"unreadable(\"no \\\"colors\\\" in it\")"},"input":"{\"colors\": []}"}
+{"answer":{"file":{"error":"noColours"},"name":null},"input":"{\"colors\": {\"terminal.background\": \"#000000\"}}"}
+{"answer":{"file":{"error":"noColours"},"name":null},"input":"{\"colors\": {\"terminal.foreground\": \"#FFF\", \"terminal.ansiBlack\": \"#000\", \"terminal.ansiBlue\": \"red\", \"terminalCursor.background\": \"#123456\"}}"}
+{"answer":{"file":"# Imported by Overterm from theme.json\nbackground = #000000\nforeground = #eeeeee\n","name":null},"input":"{\"name\": 5, \"colors\": {\"terminal.background\": \"#000000\", \"editor.background\": \"#ffffff\", \"terminal.foreground\": 7, \"editor.foreground\": \"#eeeeee\"}}"}
+{"answer":{"error":"unreadable(\"not a VS Code colour theme (JSON)\")"},"input":"[]"}
+{"answer":{"error":"unreadable(\"no \\\"colors\\\" in it\")"},"input":""}
