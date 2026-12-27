@@ -39,6 +39,13 @@ fn thing(name: &'static str, depth: usize) -> Thing {
     Thing { name, depth, ..Thing::default() }
 }
 
+impl Thing {
+    /// Of the headings, those that fold.
+    fn can_be_chosen(&self) -> bool {
+        !self.is_heading || self.is_open.is_some()
+    }
+}
+
 impl Things {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let mut listing = Listing::new(vec![
@@ -86,10 +93,10 @@ impl Lists for Things {
         self.rows.len()
     }
     fn name(&self, at: usize) -> Option<&'static str> {
-        self.rows.get(at).filter(|it| !it.is_heading).map(|it| it.name)
+        self.rows.get(at).filter(|it| it.can_be_chosen()).map(|it| it.name)
     }
     fn place(&self, name: &&'static str) -> Option<usize> {
-        self.rows.iter().position(|it| it.name == *name && !it.is_heading)
+        self.rows.iter().position(|it| it.name == *name && it.can_be_chosen())
     }
     fn look(&self, at: usize, _: &Context<Self>) -> Look {
         let row = &self.rows[at];
@@ -217,6 +224,26 @@ fn the_keys_open_and_fold(cx: &mut TestAppContext) {
     // The rest is the page's.
     cx.simulate_keystrokes("k shift-g escape ctrl-x");
     assert_eq!(said(&page, cx), ["left k", "left G", "left nothing", "left nothing"]);
+}
+
+/// A heading that folds is reached by the keys, and all of it is its switch.
+#[gpui::test]
+fn a_heading_that_folds(cx: &mut TestAppContext) {
+    let (page, cx) = open(cx);
+    page.update(cx, |it, cx| {
+        it.rows[0].is_open = Some(true);
+        cx.notify();
+    });
+    cx.simulate_keystrokes("down left");
+    assert_eq!(chosen(&page, cx), ["web"]);
+    said(&page, cx);
+    let press = |held, cx: &mut VisualTestContext| {
+        cx.simulate_click(on(0), held);
+        said(&page, cx).into_iter().filter(|it| it != "chose").collect::<Vec<_>>()
+    };
+    assert_eq!(press(Modifiers::none(), cx), ["fold web true"]);
+    assert_eq!(press(Modifiers::shift(), cx), Vec::<String>::new(), "only chosen");
+    assert_eq!(chosen(&page, cx), ["web"]);
 }
 
 /// What was chosen has ended: the keys go on from where it was.
