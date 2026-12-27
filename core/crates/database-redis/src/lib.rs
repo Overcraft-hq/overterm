@@ -1,4 +1,5 @@
-//! Redis as a database connection (Swift's `RedisDriver`): RESP over TCP, no
+//! Redis as a database connection (Swift's `RedisDriver`): RESP over TCP or
+//! TLS from the first byte (rediss), no
 //! client library — a command is an array of strings, a reply one value
 //! (`overterm_database::redis`). The catalog is Redis's own: the databases
 //! with keys in them (INFO keyspace) as schemas, a database's keys (SCAN,
@@ -17,7 +18,8 @@ use overterm_database::connection::SslMode;
 use overterm_database::driver::{Answer, Driver};
 use overterm_database::redis::{self, Value};
 use overterm_database::result::{DatabaseError, QueryResult};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use overterm_database_tls::Trust;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::runtime::Handle;
 use tokio::sync::Mutex;
@@ -37,7 +39,12 @@ pub struct RedisConfig {
     pub password: Option<Zeroizing<String>>,
     /// The database it starts on: "3", "db3" or nothing (0).
     pub database: String,
+    /// Redis doesn't negotiate TLS: Disable and Prefer are plain, Require
+    /// encrypts without checking the certificate, Verify Full checks it
+    /// against the system's certificates and the host's name.
     pub ssl_mode: SslMode,
+    /// The name Verify Full checks when `host` is a tunnel's local end.
+    pub server_name: Option<String>,
 }
 
 impl std::fmt::Debug for RedisConfig {
@@ -121,9 +128,12 @@ pub fn read_command(kind: &str, key: &str, limit: usize) -> Option<Vec<String>> 
     Some(words.into_iter().map(String::from).collect())
 }
 
+trait Socket: AsyncRead + AsyncWrite + Unpin + Send {}
+impl<T: AsyncRead + AsyncWrite + Unpin + Send> Socket for T {}
+
 /// The socket and what is read of it.
 struct Connection {
-    socket: TcpStream,
+    socket: Box<dyn Socket>,
     buffer: Vec<u8>,
 }
 
@@ -193,11 +203,15 @@ async fn open(config: &RedisConfig, state: &mut State) -> Result<(), DatabaseErr
     }
     let host = if config.host.is_empty() { "127.0.0.1" } else { config.host.as_str() };
     let port = config.port;
-    if matches!(config.ssl_mode, SslMode::Require | SslMode::VerifyFull) {
-        return Err(DatabaseError::failed(
-            "This build of Overterm can't speak TLS to Redis yet: set TLS to Prefer or Disable to connect in plain text.",
-        ));
-    }
+    let trust = match config.ssl_mode {
+        SslMode::Disable | SslMode::Prefer => None,
+        SslMode::Require => Some(Trust::Any { sni: false }),
+        SslMode::VerifyFull => Some(Trust::System),
+    };
+    let tls = trust
+        .map(|it| overterm_database_tls::client(&it))
+        .transpose()
+        .map_err(DatabaseError::failed)?;
     let socket = tokio::time::timeout(Duration::from_secs(5), TcpStream::connect((host, port)))
         .await
         .map_err(|_| {
@@ -209,6 +223,24 @@ async fn open(config: &RedisConfig, state: &mut State) -> Result<(), DatabaseErr
             DatabaseError::failed(format!("Couldn't reach Redis at {host}:{port} — {error}"))
         })?;
     let _ = socket.set_nodelay(true);
+    let socket: Box<dyn Socket> = match tls {
+        None => Box::new(socket),
+        Some(tls) => {
+            let name = config.server_name.clone().unwrap_or_else(|| host.to_string());
+            let secured = tokio::time::timeout(
+                Duration::from_secs(5),
+                overterm_database_tls::connect(socket, tls, &name),
+            )
+            .await
+            .map_err(|_| {
+                DatabaseError::failed(format!(
+                    "TLS failed: {host}:{port} didn't finish the handshake in time."
+                ))
+            })?
+            .map_err(DatabaseError::failed)?;
+            Box::new(secured)
+        }
+    };
     let mut connection = Connection { socket, buffer: Vec::new() };
     if let Some(password) = config.password.as_ref().filter(|it| !it.is_empty()) {
         let auth = if config.user.is_empty() {
@@ -223,7 +255,8 @@ async fn open(config: &RedisConfig, state: &mut State) -> Result<(), DatabaseErr
             return Err(DatabaseError::failed(message));
         }
     }
-    // A server that wants a password and got none says so here, not later.
+    // A server that wants a password and got none says so here, not later;
+    // a TLS port spoken to in plain text closes here.
     if let Value::Error(message) = connection.send_all(&[words(&["PING"])]).await?.remove(0) {
         return Err(DatabaseError::failed(message));
     }
