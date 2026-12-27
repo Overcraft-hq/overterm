@@ -1,4 +1,6 @@
-use crate::{Taken, What};
+use std::path::Path;
+
+use crate::{Standing, Taken, What};
 
 /// What it is called to a person, `count` of them.
 fn named(what: What, count: usize) -> String {
@@ -57,14 +59,52 @@ impl Taken {
         Some(format!("Took {your} {all} from Overterm."))
     }
 
-    /// For who wants to see: a line for each file, then what the settings say of
-    /// agents and of production, then what went wrong.
+    /// For who wants to see: what the settings say of agents and of production,
+    /// then what went wrong.
     pub fn lines(&self) -> Vec<String> {
-        let files = self.files.iter().map(|(what, count)| match what {
-            What::Settings | What::Keys => format!("{}: {count} set", what.name()),
-            _ => format!("{}: {}", what.name(), named(*what, *count)),
-        });
         let guards = self.guards.iter().map(|it| format!("What agents may do: {it}"));
-        files.chain(guards).chain(self.problems.iter().cloned()).collect()
+        guards.chain(self.problems.iter().cloned()).collect()
+    }
+}
+
+fn listed(all: &[What]) -> Option<String> {
+    let (last, before) = all.split_last()?;
+    let before: Vec<_> = before.iter().map(|it| plain(*it)).collect();
+    Some(match &before[..] {
+        [] => plain(*last).to_owned(),
+        _ => format!("{} and {}", before.join(", "), plain(*last)),
+    })
+}
+
+fn sentence(words: &str) -> String {
+    let mut letters = words.chars();
+    letters.next().into_iter().flat_map(char::to_uppercase).chain(letters).collect()
+}
+
+impl What {
+    /// "Take Overterm's Keys Again"
+    pub fn asks_again(self) -> String {
+        format!("Take Overterm's {} Again", sentence(plain(self)))
+    }
+
+    /// Once it was done; `aside` is where the one that was here lies by now.
+    pub fn is_taken_again(self, aside: Option<&Path>) -> String {
+        let took = format!("Took Overterm's {}.", plain(self));
+        match aside.and_then(Path::file_name) {
+            Some(aside) => format!("{took} Yours are kept beside them: {}.", aside.display()),
+            None => took,
+        }
+    }
+}
+
+impl Standing {
+    pub fn lines(&self) -> Vec<String> {
+        let follow = listed(&self.follow).map(|it| {
+            format!("{} are Overterm's, and follow it until you change them here.", sentence(&it))
+        });
+        let own = listed(&self.own)
+            .map(|it| format!("{} are your own here, and stay as they are.", sentence(&it)));
+        let all: Vec<_> = follow.into_iter().chain(own).collect();
+        if all.is_empty() { vec!["Nothing of Overterm's was found.".to_owned()] } else { all }
     }
 }

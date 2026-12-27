@@ -39,6 +39,7 @@ overterm-field = { path = "../field" }
 overterm-files = { path = "../files" }
 overterm-fonts = { path = "../fonts" }
 overterm-git = { path = "../../../core/crates/git" }
+overterm-import = { path = "../import" }
 overterm-inbox = { path = "../inbox" }
 overterm-info = { path = "../info" }
 overterm-layout = { path = "../../../core/crates/layout" }
@@ -60,7 +61,6 @@ tempfile.workspace = true
 # The item in the menu bar, what it says of the computer, and when it is there.
 overterm-disk = { path = "../../../core/crates/disk" }
 overterm-menu-bar = { path = "../menu-bar" }
-overterm-settings = { path = "../../../core/crates/settings" }
 # What a window's colours mean, and how thick letters are: GPUI has no say.
 objc2.workspace = true
 objc2-app-kit = { workspace = true, features = ["NSApplication", "NSButton", "NSControl", "NSResponder", "NSView", "NSWindow", "objc2-quartz-core"] }
@@ -76,7 +76,6 @@ windows = { workspace = true, features = ["Win32_System_ProcessStatus", "Win32_S
 [dev-dependencies]
 futures = { workspace = true, features = ["executor"] }
 gpui = { workspace = true, features = ["test-support"] }
-overterm-agents = { path = "../../../core/crates/agents" }
 overterm-bundle = { path = "../../packaging/macos" }
 overterm-lsp = { path = "../../../core/crates/lsp" }
 

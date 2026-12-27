@@ -4604,6 +4604,7 @@ dependencies = [
  "overterm-files",
  "overterm-fonts",
  "overterm-git",
+ "overterm-import",
  "overterm-inbox",
  "overterm-info",
  "overterm-layout",

@@ -65,6 +65,13 @@ pub enum Stands {
     Own,
 }
 
+/// How all of them stand, of those that the shipped app has.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Standing {
+    pub follow: Vec<What>,
+    pub own: Vec<What>,
+}
+
 pub struct Import {
     source: Source,
     own: Folders,
@@ -171,6 +178,18 @@ impl Import {
         let Ok(ours) = fs::read(self.own(what)) else { return Stands::Own };
         let follows = ours == theirs || self.ledger.get(what.name()) == Some(&hash(&ours));
         if follows { Stands::Follows } else { Stands::Own }
+    }
+
+    pub fn standing(&self) -> Standing {
+        let mut standing = Standing::default();
+        for what in What::ALL {
+            match self.stands(what) {
+                Stands::Alone => {}
+                Stands::Follows => standing.follow.push(what),
+                Stands::Own => standing.own.push(what),
+            }
+        }
+        standing
     }
 
     /// Overterm's in the place of the one here, which is kept beside it: where.

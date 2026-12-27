@@ -4144,8 +4144,15 @@ from one is tried by hand.
 
 A preview that knew nothing of a person's settings, snippets and connections
 would be no trial of their work. It copies them from the shipped app's folder as
-it starts, before it reads anything of its own.
+it starts, before it reads anything of its own (`taking` in the app).
 
+- **It says so once**, in the window's corner: "Took your settings, keys, 14
+  snippets and 6 connections from Overterm", at a later start only when it took
+  something again. It waits while something else is said there.
+- **Show, and "From Overterm…" in the app's menu**, say which files are still
+  Overterm's and which are the person's own here, what a first start brought that
+  loosens a guard, and what went wrong. From there Overterm's tabs are opened,
+  and one of its files is taken in the place of the one here.
 - **Nothing is written there, ever**: the crate has that folder as a `Source`,
   which can only read. The tests compare every byte and every date of a made-up
   one, and take from one that can't be written to. A run that is isolated has a
@@ -4158,10 +4165,10 @@ it starts, before it reads anything of its own.
   what runs; checkpoints and scrollback. No secret is read: they are in the
   keychain, and the app says so when it needs one.
 - **Overterm's tabs aren't taken**, they are asked for (`Import::tabs`), and each
-  begins with a new shell in its folder: an agent's too, as two apps that go on
-  with one conversation write over each other. A tab pinned to a cluster stays
-  there. A plain shell in its place would talk to whatever cluster is current,
-  under the other's name.
+  begins with a new shell in its folder, in a window for each there: an agent's
+  too, as two apps that go on with one conversation write over each other. A tab
+  pinned to a cluster stays there. A plain shell in its place would talk to
+  whatever cluster is current, under the other's name.
 - **A copy follows until it is changed here.** The hash of each, as it was taken,
   is in `taken.json`. One that was changed or removed here stays as it is, and
   `take_again` puts Overterm's in its place with the one from here beside it

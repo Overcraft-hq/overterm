@@ -154,7 +154,19 @@ fn a_file_follows_until_it_is_changed_here() {
     assert!(fs::read_to_string(stage.ours(What::Settings)).unwrap().contains("20"));
 
     // Asked for: theirs is here, and ours beside it.
-    let aside = Import::new(&stage.platform).unwrap().take_again(What::Settings).unwrap().unwrap();
+    let mut import = Import::new(&stage.platform).unwrap();
+    assert_eq!(
+        import.standing().lines(),
+        [
+            "Keys, snippets, layouts and connections are Overterm's, and follow it until you \
+             change them here.",
+            "Settings are your own here, and stay as they are.",
+        ]
+    );
+    let aside = import.take_again(What::Settings).unwrap().unwrap();
+    let says = What::Settings.is_taken_again(Some(&aside));
+    let begins = "Took Overterm's settings. Yours are kept beside them: settings.before-";
+    assert!(says.starts_with(begins), "{says}");
     assert!(fs::read_to_string(&aside).unwrap().contains("20"));
     assert!(fs::read_to_string(stage.ours(What::Settings)).unwrap().contains("17"));
     assert_eq!(stage.stands(What::Settings), Stands::Follows);
@@ -171,6 +183,8 @@ fn what_was_done_here_stays() {
         (stage.start(), stage.stands(What::Keys)),
         (Taken { is_first: true, ..Taken::default() }, Stands::Alone)
     );
+    let standing = Import::new(&stage.platform).unwrap().standing();
+    assert_eq!(standing.lines(), ["Nothing of Overterm's was found."]);
     fs::create_dir_all(stage.ours(What::Keys).parent().unwrap()).unwrap();
     fs::write(stage.ours(What::Keys), "[]").unwrap();
     stage.write(What::Keys, "[{ key: 'cmd+j', command: 'palette' }]");
