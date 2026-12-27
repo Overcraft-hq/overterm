@@ -1,0 +1,8 @@
+{"answer":"","input":{"text":""}}
+{"answer":"x","input":{"text":"x"}}
+{"answer":"feat/a on main","input":{"text":"{{branch}} on {{base}}"}}
+{"answer":"{feat/a}","input":{"text":"{{{branch}}}"}}
+{"answer":"{{ branch }} {{other}}","input":{"text":"{{ branch }} {{other}}"}}
+{"answer":"{{branch}","input":{"text":"{{branch}"}}
+{"answer":"feat/afeat/a","input":{"text":"{{branch}}{{branch}}"}}
+{"answer":"{{","input":{"text":"{{"}}

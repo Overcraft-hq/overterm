@@ -1,0 +1,5 @@
+{"answer":null,"input":{"bytes":0,"files":0}}
+{"answer":null,"input":{"bytes":1000,"files":100}}
+{"answer":"Not taken: 101 new or changed files, over the 100 a checkpoint reads","input":{"bytes":0,"files":101}}
+{"answer":"Not taken: 0 MB of new or changed files, over the 0 MB a checkpoint reads","input":{"bytes":1001,"files":1}}
+{"answer":"Not taken: 101 new or changed files, over the 100 a checkpoint reads","input":{"bytes":1001,"files":101}}

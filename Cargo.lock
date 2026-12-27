@@ -4632,6 +4632,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-checkpoints"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "overterm-answers",
+ "overterm-git",
+ "overterm-platform",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-cli"
 version = "0.0.0"
 dependencies = [
@@ -5154,6 +5167,19 @@ dependencies = [
  "overterm-text",
  "proptest",
  "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "overterm-tasks"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "overterm-activity",
+ "overterm-answers",
+ "overterm-layout",
+ "overterm-platform",
  "serde_json",
  "tempfile",
 ]

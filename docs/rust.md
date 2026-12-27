@@ -35,6 +35,8 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
 | `core/crates/docker` | the Docker engine as Overterm speaks to it: found as the CLI finds it, reached over `overterm-net` (a remote one through the system's ssh forwarding its socket, started by `overterm-platform`), the `docker` CLI run through `overterm-platform` for what the API doesn't say (Compose's resolved files, buildx's history, Scout, a runtime's status), a fake engine of the tests' own; its answers, its log and JSON streams, archives, builds, Scout's reports, image names, stats, platforms, the lists' filter, Testcontainers' runs, Compose's projects — its files read, never written — and what they say (`facts`), an image older than its code (`stale`), a commit's plan, a volume's and a container's files, a tag's news from its registry, Apple's `container`, an agent's brief's parts; what a resource page's state shares, `page-state.md` |
 | `core/crates/usage` | what the agents used and what is left, from the files that Claude Code and Codex write themselves |
+| `core/crates/tasks` | what New Task began: each task's text, worktree, agent and pull request, kept beyond its tab; what a new one begins with, and one put away and taken up again |
+| `core/crates/checkpoints` | a checkout as it was at an agent's every turn, kept beside the repository; compared with, and put back |
 | `core/crates/bridge` | the server by which agents reach the app's tools, and the one place where a person is asked for a yes |
 | `core/crates/logs` | a log read and kept, whoever writes it (Docker, Kubernetes): lines, the feed's bounded store, errors and pins, the paths a line names, a source followed again |
 | `core/crates/blocks` | what a pane has run: the command ledger from the shell's titles, its exits and the scrollbar; the list of its commands, each one's output out of the scrollback, what is said of one; its whole output as it goes out |
@@ -53,7 +55,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/files` | the sidebar's files: a checkout as a tree, kept as the disk has it |
 | `desktop/crates/field` | one line to type in |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
-| `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
+| `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders, Overterm's own small files |
 | `core/crates/reader` | a file from anywhere, read by a program that closes itself off first: both halves of that |
 | `core/crates/model3d` | 3D files as meshes, materials and facts, read by a process of its own, `overterm-model` |
 | `core/crates/pictures` | pictures as pixels, still and moving, read by a process of its own, `overterm-picture` |
@@ -2585,6 +2587,89 @@ with ext4, from the system's memory:
 It held 5 MB then and took 17 MB at most on the way; with the 5 GB, 34 MB.
 `cargo run --release -p overterm-usage --example measure_usage` says them again,
 `… long` the last row. Neither it nor a test opens anybody's own logs.
+
+## The tasks
+
+`core/crates/tasks` (`overterm-tasks`) keeps what New Task began, one task a
+worktree, in `tasks.json` in the support folder: never in a repository, and with no
+interface. It asks neither git nor an agent; what is learnt elsewhere is noted.
+
+- **The file is Swift's**, with the same names. It is this user's alone, written
+  whole, and on the disk before it takes the old one's place
+  (`overterm_platform::kept`, for every crate's file of that kind).
+- **What this version can't read stays.** A field, a part of one, an agent or a
+  state of a pull request that it doesn't know is written again as it was, and an
+  entry that says no worktree is kept at the end. Known now is only what is written
+  over it.
+- **A file that can't be read isn't an empty one.** It is laid aside, beside it
+  (`tasks.unreadable-2026-12-27-143005.json`); one that can't even be looked at is
+  not written over until Overterm is started again. `Tasks::note` says either.
+- **The board** (`board::rows`) has a row for each worktree, with a task or without: by
+  what its most urgent tab says, then by its pull request.
+- **Several agents on one task** (`compare`) are tasks of their own with the same
+  comparison; one is kept, and nothing is removed by that.
+- **Winding one down** (`finish`) is a list of steps, each with what is still to do and
+  why one can't be done yet. `leftovers` says what a worktree would leave behind and in
+  which order it goes: containers first, while the files that say what they are are
+  there, then the worktree, and Overterm's own notes last.
+- **An archived task keeps its place in the list**, also when another task takes its
+  folder: `archive::place` finds one beside it when it is taken up again.
+- **Deleted is a worktree that is gone from a disk that is there**
+  (`overterm_platform::is_deleted`). The task of one on a disk that nobody has
+  plugged in stays, however long.
+- **What a new one begins with** is the person's own, by repository, in three files
+  beside it: `setup` (files to copy, a command before the agent starts, the ones for Run
+  and before a worktree goes), `ports` and `presets`. A command that came with the
+  repository would be somebody else's. Files are copied (`copy`) only out of the
+  repository and only into the worktree, whatever links are there, and over nothing.
+- **A block of ports** (`ports`) lies where no system takes one for a connection by
+  itself: from 42000, and on Linux, which begins with that at 32768, from 20000.
+- **An agent's idea is never taken for the person's** (`is_an_agents`), also when the
+  file says it in a way that this version can't read; the same goes for an archived
+  one, which has no worktree on purpose.
+
+## The checkpoints
+
+`core/crates/checkpoints` (`overterm-checkpoints`) keeps a checkout as it was when an
+agent's turn ended, before Overterm typed to one, and before another was put back.
+`cargo doc -p overterm-checkpoints --open` has all of it.
+
+- **Where**: a bare repository of Overterm's for each checkout, in the folder that the
+  running app has of `overterm-platform`, so that no app writes into another's. It
+  borrows the person's objects and has its own index: his index, refs, objects and
+  stashes are as they were. The format is Swift's.
+- **What**: every file that git would commit, new ones too, as its bytes lie there. No
+  filter runs, no line ending is turned, an LFS file is what lies in the folder. Of the
+  person's configuration only his ignore files are read (`core.excludesFile`, or the
+  one that git has a place for).
+- **How much**: nothing over 100,000 changed files or 1 GB at a time; 50 a checkout,
+  none older than 7 days but the last, and 2 GB for a store, the oldest going first. One
+  that undoes a restore of the last day stays. A checkpoint has no parent: one that
+  names the one before keeps its files for good.
+- **Put back** (`restore`): the question lists each file, and is made from a picture of
+  the checkout. After the yes another is taken; if it isn't the same, nothing is
+  written and there is a new question. The person can untick files.
+  - **All or nothing before the first file**: an editor with changes that aren't on the
+    disk, a folder that is a link now, something that would stay in the way (an ignored
+    file in a folder where a file was), or git at work there refuse all of it.
+  - **Each file once more** just before another takes its place or it goes: one that
+    isn't as it was in the picture stays, and so does one that the system won't let go.
+    `Done::left` says which, and why.
+  - **Left alone**: what the ignore files of then leave out, since it came into view and
+    wasn't made since (a `.env` whose line an agent took out of `.gitignore`), and
+    whatever lies in a repository inside the checkout.
+  - **Undone** by putting back `Done::before`, the picture. Until the last file is
+    done, a note in the store names both (`interrupted`), for an Overterm that didn't
+    live to end it.
+- **What git doesn't keep doesn't come back**: a file's rights but for whether it can be
+  run (one that is there keeps its own), its times and its extra attributes, an empty
+  folder, and other capitals in a name where the disk takes them for the same.
+
+`cargo run --release -p overterm-checkpoints --example measure_checkpoints -- <checkout>
+<empty folder>` measures, and changes twelve files there and back. On an M1 Max, with
+40,000 files of 5 KB and 20,000 ignored ones: 6.8 s for the first, which reads every
+file, then 0.3 s with nothing changed, 0.5 s for a turn of twelve files, for the
+question and for the restore each; the store took 3 MB.
 
 ## The agents' bridge
 
