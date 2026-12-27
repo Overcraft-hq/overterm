@@ -46,6 +46,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/files` | the sidebar's files: a checkout as a tree, kept as the disk has it |
 | `desktop/crates/notify` | what the system tells the person of a tab that needs him: which notice, its words and buttons, until when, on each system |
 | `desktop/crates/field` | one line to type in; Undo, Copy and their like, one set for all that has the keyboard |
+| `desktop/crates/ask` | what an agent asks the person, as a card over its pane: what is an answer and what is none |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
 | `core/crates/reader` | a file from anywhere, read by a program that closes itself off first: both halves of that |

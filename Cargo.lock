@@ -4598,6 +4598,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-ask"
+version = "0.0.0"
+dependencies = [
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "overterm-bridge",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-window",
+]
+
+[[package]]
 name = "overterm-bridge"
 version = "0.0.0"
 dependencies = [
