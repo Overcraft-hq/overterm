@@ -8,11 +8,26 @@ use std::sync::Arc;
 
 use futures::StreamExt as _;
 use futures::channel::mpsc;
-use gpui::{App, Context, Task};
+use gpui::{App, Context, PromptLevel, Task, Window};
 use overterm_lsp::{Diagnostic, OpenText, Servers, Status};
 use overterm_text::{Rope, Splice};
 
 use crate::pane::EditorPane;
+use crate::problems::on_a_line;
+
+/// So many of the last things a server wrote are shown to who asks about it.
+const LAST_LINES: usize = 8;
+/// What a server says of itself is cut there.
+const LETTERS: usize = 300;
+
+/// What a server wrote, in a line of ours.
+fn quoted(words: &str) -> String {
+    let words = on_a_line(words);
+    match words.char_indices().nth(LETTERS) {
+        Some((end, _)) => format!("{}…", &words[..end]),
+        None => words,
+    }
+}
 
 /// Whether a file's language server may start: some of them run what is in
 /// the project (`overterm-lsp`, What a server may do).
@@ -135,6 +150,63 @@ impl EditorPane {
         self.service.problems = server.diagnostics();
         self.service.standing = Standing::Is(server.status());
         cx.notify();
+    }
+
+    /// Ends the file's server and starts another, for all the files it has:
+    /// also one that isn't started any more by itself, or wasn't installed.
+    /// The foot says why the last one ended.
+    pub fn restart_server(&mut self, cx: &mut Context<Self>) {
+        let Some(server) = &self.service.server else {
+            // One that waits to be allowed asks once more.
+            self.serve(cx);
+            if matches!(self.service.standing, Standing::None) {
+                self.say("No language server is there for this file", cx);
+            }
+            return;
+        };
+        let name = server.server_name().unwrap_or_else(|| "the language server".into());
+        let words = match server.last_end() {
+            Some(why) => format!("Restarting {name}. The last one ended: {}", quoted(&why)),
+            None => format!("Restarting {name}…"),
+        };
+        server.restart();
+        self.hear(cx);
+        self.say(words, cx);
+    }
+
+    /// Says how it stands with the server, how the last one ended and what it
+    /// wrote last, and offers another.
+    pub(crate) fn ask_about_server(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(server), Some((_, words))) = (&self.service.server, self.server_words()) else {
+            return;
+        };
+        let mut told = Vec::new();
+        if let Some(why) =
+            server.last_end().filter(|_| !matches!(server.status(), Status::Failed(_)))
+        {
+            told.push(format!("The last one ended: {}", quoted(&why)));
+        }
+        let log = server.log();
+        let last = &log[log.len().saturating_sub(LAST_LINES)..];
+        let last: Vec<_> =
+            last.iter().map(|line| quoted(line)).filter(|line| !line.is_empty()).collect();
+        if !last.is_empty() {
+            told.push(format!("It wrote last:\n{}", last.join("\n")));
+        }
+        let told = told.join("\n\n");
+        let again = match server.status() {
+            Status::Missing => "Look Again",
+            Status::Off | Status::Starting | Status::Running | Status::Failed(_) => "Restart",
+        };
+        let told = (!told.is_empty()).then_some(&*told);
+        let choices = &[again, "Cancel"];
+        let answer = window.prompt(PromptLevel::Info, &quoted(&words), told, choices, cx);
+        cx.spawn(async move |pane, cx| {
+            if matches!(answer.await, Ok(0)) {
+                let _ = pane.update(cx, |pane, cx| pane.restart_server(cx));
+            }
+        })
+        .detach();
     }
 
     /// The server hears of an edit; what it said goes with the text.

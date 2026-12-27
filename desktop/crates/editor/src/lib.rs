@@ -51,8 +51,8 @@ pub use keys::{
     Command, Complete, CopyLinesDown, CopyLinesUp, DeleteLines, Find, FindNext, FindPrevious,
     FindReferences, FormatDocument, GoToDefinition, GoToSymbol, InsertLineAbove, InsertLineBelow,
     JoinLines, ListProblems, MoveLinesDown, MoveLinesUp, NextProblem, Place, PreviousProblem,
-    RenameSymbol, Save, SelectAllMatches, SelectNextMatch, ShowHover, ShowSignature, ToggleComment,
-    ToggleWrap, bind_keys,
+    RenameSymbol, RestartServer, Save, SelectAllMatches, SelectNextMatch, ShowHover, ShowSignature,
+    ToggleComment, ToggleWrap, bind_keys,
 };
 pub use look::{Look, SyntaxColors};
 pub use overterm_lsp::{Location, Servers};

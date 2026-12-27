@@ -15,7 +15,7 @@ use overterm_platform::process::{Environment, Processes};
 use serde_json::Value;
 
 use super::{APP, select, shown, with};
-use crate::{EditorPane, Look, Options, Permission, Serving};
+use crate::{EditorPane, Look, Options, Permission, Serving, keys};
 
 /// Not a test: the server, in a process of its own. What libtest prints
 /// around it is no message, and passed over by who reads it.
@@ -296,6 +296,50 @@ fn one_that_ends_is_said_to_have_and_why(cx: &mut TestAppContext) {
     let (short, _) = foot(&pane, cx).unwrap();
     assert!(short.contains(" stopped: ") && short.len() > 20, "{short}");
     assert!(shown(&pane, cx).ends_with("x|bad"));
+}
+
+/// Asked about at the foot, it says why the last one ended, and starts again.
+#[gpui::test]
+fn one_that_ended_is_started_by_hand(cx: &mut TestAppContext) {
+    let bench = Bench::new(&["die=textDocument/hover", "once=FILEdied"]);
+    let (pane, cx) = bench.open("a.go", "a bad one", bench.options(), cx);
+    pane.update(cx, |pane, cx| pane.restart_server(cx));
+    let said = |cx: &mut VisualTestContext| pane.read_with(cx, |pane, _| pane.said.clone());
+    let words = said(cx).unwrap();
+    assert!(words.starts_with("Restarting ") && words.ends_with('…'), "{words}");
+    until("another", cx, |_| bench.told("textDocument/didOpen") == 2);
+
+    let is_failed =
+        |cx: &mut VisualTestContext| matches!(status(&pane, cx), Some(Status::Failed(_)));
+    until("it stopped twice", cx, |cx| {
+        let _ = fs::remove_file(bench.folder.path().join("died"));
+        pane.update_in(cx, |pane, window, cx| pane.show_hover(&keys::ShowHover, window, cx));
+        is_failed(cx)
+    });
+    pane.update_in(cx, |pane, window, cx| pane.ask_about_server(window, cx));
+    let (question, told) = cx.pending_prompt().unwrap();
+    assert!(question.contains(" stopped: exit code 3: fake: I can't go on"), "{question}");
+    assert!(told.contains("It wrote last:"), "{told}");
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    assert!(is_failed(cx));
+    let _ = fs::write(bench.folder.path().join("died"), "");
+    pane.update_in(cx, |pane, window, cx| pane.ask_about_server(window, cx));
+    cx.simulate_prompt_answer("Restart");
+    until("it runs", cx, |cx| {
+        status(&pane, cx) == Some(Status::Running) && problems(&pane, cx) == ["bad"]
+    });
+    let words = said(cx).unwrap();
+    assert!(words.ends_with("The last one ended: exit code 3: fake: I can't go on"), "{words}");
+    cx.simulate_keystrokes("right");
+    assert_eq!(said(cx), None);
+
+    // One that nobody serves says so.
+    pane.update(cx, |pane, cx| {
+        pane.set_servers(None, cx);
+        pane.restart_server(cx);
+    });
+    assert_eq!(said(cx).unwrap(), "No language server is there for this file");
 }
 
 #[gpui::test]

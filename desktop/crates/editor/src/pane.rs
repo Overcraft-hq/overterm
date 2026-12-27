@@ -744,6 +744,7 @@ impl Render for EditorPane {
             .on_action(cx.listener(|pane, _: &keys::ListProblems, window, cx| {
                 pane.list_problems(window, cx);
             }))
+            .on_action(cx.listener(|pane, _: &keys::RestartServer, _, cx| pane.restart_server(cx)))
             .on_action(cx.listener(Self::list_symbols));
         if self.is_line() {
             return pane.h(self.line_height()).child(self.text_area(cx)).into_any_element();

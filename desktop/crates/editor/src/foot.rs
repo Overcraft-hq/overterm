@@ -75,15 +75,12 @@ impl EditorPane {
                 .on_click(cx.listener(|pane, _, window, cx| pane.list_problems(window, cx)))
         });
         let server = server.map(|(short, whole)| {
-            div()
-                .id("server")
-                .role(Role::Status)
+            self.button("server", short, "Language Server")
                 .aria_label(SharedString::from(whole))
                 .flex_shrink_1()
                 .min_w_0()
                 .truncate()
-                .text_color(look.dim)
-                .child(SharedString::from(short))
+                .on_click(cx.listener(|pane, _, window, cx| pane.ask_about_server(window, cx)))
         });
         Some(
             div()

@@ -39,6 +39,7 @@ actions!(
         GoToSymbol,
         RenameSymbol,
         FormatDocument,
+        RestartServer,
     ]
 );
 
@@ -172,6 +173,7 @@ const ALL: &[Command] = commands![
     "editor.findReferences", "Find All References", Text, FindReferences, ["shift-f12"], ["shift-f12"], ["shift-f12"];
     "editor.renameSymbol", "Rename Symbol…", Text, RenameSymbol, ["f2"], ["f2"], ["f2"];
     "editor.formatDocument", "Format Document", Text, FormatDocument, ["shift-alt-f"], ["ctrl-shift-i"], ["shift-alt-f"];
+    "editor.restartServer", "Restart Language Server", Editor, RestartServer, [], [], [];
     "editor.goToSymbol", "Go to Symbol in File…", Editor, GoToSymbol, ["cmd-shift-o"], ["ctrl-shift-o"], ["ctrl-shift-o"];
 
     "editor.newLine", "New Line", Field, Enter { secondary: false, shift: false }, ["enter"], ["enter"], ["enter"];

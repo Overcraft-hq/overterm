@@ -915,7 +915,10 @@ the interface; it is one type, `EditorPane`.
     and never has the keyboard, but for the field a new name is typed in: a
     list's keys are taken before the text's while it is there.
   - The foot also says how it stands with the server: starting, running, which
-    program was looked for and isn't here, or why it stopped (`foot.rs`).
+    program was looked for and isn't here, or why it stopped (`foot.rs`). A
+    click there says why the last one ended and what it wrote last, and offers
+    Restart, a command too: another starts for all its files, also where two
+    had died and none was started any more.
   - The tests' server is the core's, `overterm-lsp-fake`: the test program plays
     it when it is started again (`tests/serving.rs`). `OVERTERM_LSP_TESTS=1 cargo
     test -p overterm-editor real` does all of it with clangd, where that is
