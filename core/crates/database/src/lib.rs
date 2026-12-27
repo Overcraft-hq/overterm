@@ -18,6 +18,7 @@ pub mod number;
 pub mod parameters;
 pub mod redis;
 pub mod result;
+pub mod row_count;
 pub mod s3;
 pub mod scanner;
 pub mod sql;

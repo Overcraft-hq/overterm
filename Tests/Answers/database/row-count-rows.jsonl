@@ -1,0 +1,7 @@
+{"answer":12,"input":{"cell":"12"}}
+{"answer":7,"input":{"cell":" 7 "}}
+{"answer":3,"input":{"cell":"3.0"}}
+{"answer":null,"input":{"cell":"x"}}
+{"answer":null,"input":{"cell":""}}
+{"answer":-2,"input":{"cell":"-2"}}
+{"answer":5,"input":{"cell":"+5"}}
