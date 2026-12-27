@@ -18,4 +18,9 @@ extension AppEnvironment {
         let variable = guarded || hasOwn ? nil : ShellEnvironment.environment()["KUBECONFIG"]
         return KubeconfigSources.paths(overterm: overterm, guarded: guarded, kubeconfig: variable, extra: extra, home: home)
     }
+
+    /// Those of them that a kubectl is given (`KubeContextList.forKubectl`).
+    package static func kubectlKubeconfigs(extra: [String]) -> [URL] {
+        KubeContextList.forKubectl(kubeconfigs(extra: extra), guarded: guardsKubeconfig)
+    }
 }

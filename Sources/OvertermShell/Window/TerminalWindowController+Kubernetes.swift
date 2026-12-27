@@ -327,7 +327,7 @@ extension TerminalWindowController {
         let directory = KubeTerminalDirectory.choose(setting: context.settings.terminalDirectory, checkout: checkout, home: home)
         Task { @MainActor [weak self] in
             // The files are the proxies' list; blocking the first time (the shell is asked).
-            let files = await KubeBlocking.run { AppEnvironment.kubeconfigs(extra: extra) }
+            let files = await KubeBlocking.run { AppEnvironment.kubectlKubeconfigs(extra: extra) }
             guard let self else { return }
             do {
                 let ready = try KubeTerminalLaunch.prepare(pin, kubeconfigs: files)
@@ -359,7 +359,8 @@ extension TerminalWindowController {
     /// `KUBECONFIG` is known.
     package static func kubernetesRestoreList() -> (files: [URL], list: KubeContextList) {
         let files = AppEnvironment.kubeconfigs(extra: Settings.shared.kubernetesKubeconfigs)
-        return (files, KubeContextList.load(files: files, settings: Settings.shared.kubernetesContexts, guarded: AppEnvironment.guardsKubeconfig))
+        let list = KubeContextList.load(files: files, settings: Settings.shared.kubernetesContexts, guarded: AppEnvironment.guardsKubeconfig)
+        return (KubeContextList.forKubectl(files, guarded: AppEnvironment.guardsKubeconfig), list)
     }
 
     /// The pin a pane is saved with: the one it has, else the one it lost
@@ -943,7 +944,8 @@ extension TerminalWindowController {
         let settings = Settings.shared.kubernetesContexts
         let (files, list) = await KubeBlocking.run {
             let files = AppEnvironment.kubeconfigs(extra: extra)
-            return (files, KubeContextList.load(files: files, settings: settings, guarded: AppEnvironment.guardsKubeconfig))
+            let list = KubeContextList.load(files: files, settings: settings, guarded: AppEnvironment.guardsKubeconfig)
+            return (KubeContextList.forKubectl(files, guarded: AppEnvironment.guardsKubeconfig), list)
         }
         if let refused = KubeTaskPin.refused(name, in: list) { throw KubeTerminalLaunch.Problem.file(refused) }
         guard let context = list.context(named: name) else { throw KubeTerminalLaunch.Problem.noKubeconfig }
