@@ -20,7 +20,7 @@ use overterm_window::{ChromeTheme, Entry, Icon, MenuItem, button, color, icon, p
 use crate::catalog::{Offered, Section};
 use crate::clusters::wall;
 use crate::keys::NO_WRITES;
-use crate::page::Page;
+use crate::page::{Page, Shows};
 use crate::picker::{Of, class_said, class_title};
 
 const SIDE: f32 = 230.0;
@@ -315,18 +315,23 @@ impl Page {
         let theme = &self.theme;
         let count = self.looks.as_ref().map_or(0, |it| it.catalog.of(section).count());
         let is_open = self.open.contains(&section);
-        let is_glance = section == Section::Overview;
+        let is_apart = !section.lists_kinds();
+        let shows = match section {
+            Section::Overview => self.shows == Shows::Overview,
+            Section::Helm => self.shows == Shows::Helm,
+            _ => false,
+        };
         let why = section.missing().map(ToOwned::to_owned).or_else(|| {
-            (count == 0 && !is_glance)
+            (count == 0 && !is_apart)
                 .then(|| format!("This cluster serves nothing under {}.", section.title()))
         });
         let small = || div().flex_none().text_size(px(10.5)).text_color(theme.text3);
         let fold = if is_open { Icon::DOWN } else { Icon::MORE };
         let line =
-            self.line(section.title(), is_glance && self.at_glance)
+            self.line(section.title(), shows)
                 .aria_label(section.title())
                 .font_weight(FontWeight::MEDIUM)
-                .child(div().flex_none().w(px(10.0)).when(why.is_none() && !is_glance, |it| {
+                .child(div().flex_none().w(px(10.0)).when(why.is_none() && !is_apart, |it| {
                     it.child(icon(fold, px(9.0), theme.text3))
                 }))
                 .child(div().flex_1().min_w_0().truncate().child(section.title()))
@@ -334,7 +339,7 @@ impl Page {
                 .child(small().child(section.key()));
         match why {
             Some(why) => line.opacity(0.45).tooltip(tip(why, theme)),
-            None if is_glance => line.on_click(cx.listener(move |this, _, window, cx| {
+            None if is_apart => line.on_click(cx.listener(move |this, _, window, cx| {
                 this.show_section(section, cx);
                 window.focus(&this.focus, cx);
             })),
@@ -360,7 +365,7 @@ impl Page {
         let group = it.kind().group.clone();
         let beside = if says_group { Some(group).filter(|it| !it.is_empty()) } else { short };
         let small = div().min_w_0().truncate().text_size(px(10.5)).text_color(theme.text3);
-        self.line(id.clone(), self.kind == name && !self.at_glance)
+        self.line(id.clone(), self.kind == name && self.shows == Shows::List)
             .debug_selector(move || id.to_string())
             .aria_label(it.title.clone())
             .pl(px(if says_group { 8.0 } else { 20.0 }))
@@ -414,7 +419,7 @@ impl Page {
         )
     }
 
-    fn scope_chip(&self, scope: &Scope, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub fn scope_chip(&self, scope: &Scope, cx: &mut Context<Self>) -> Stateful<Div> {
         let theme = &self.theme;
         chip("namespaces", scope.title(), theme)
             .child(icon(Icon::DOWN, px(9.0), theme.text3))
@@ -424,7 +429,7 @@ impl Page {
             }))
     }
 
-    fn help_chip(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub fn help_chip(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let theme = &self.theme;
         let help = chip("keys", "?", theme).tooltip(tip("The page's keys  ?", theme));
         help.on_click(cx.listener(|this, _, window, cx| {
@@ -648,7 +653,7 @@ impl Page {
     }
 
     /// Why there are no rows.
-    fn nothing(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub fn nothing(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = &self.theme;
         let presses = cx.weak_entity();
         let again = move || {
@@ -684,6 +689,9 @@ impl Page {
         }
         if let Some(why) = looks.problem.as_ref().filter(|_| looks.discovery.is_none()) {
             return note(couldnt, why.message.clone(), theme).child(again()).into_any_element();
+        }
+        if self.shows == Shows::Helm {
+            return note("Reading Helm's release records…", "", theme).into_any_element();
         }
         let Some(list) = &looks.list else {
             return note("Reading what the cluster serves…", "", theme).into_any_element();
@@ -833,15 +841,19 @@ impl Render for Page {
         let middle = match without {
             Some(without) => middle.child(without),
             None => {
-                let rows = if self.at_glance {
-                    self.glance_drawn(cx)
-                } else {
-                    let empty = (self.view.is_empty()).then(|| self.nothing(cx));
-                    list(self, "objects", empty, window, cx).into_any_element()
+                let (header, rows) = match self.shows {
+                    Shows::Overview => (self.glance_header(cx), self.glance_drawn(cx)),
+                    Shows::Helm => (self.helm_header(cx), self.helm_drawn(cx)),
+                    Shows::List => {
+                        let empty = (self.view.is_empty()).then(|| self.nothing(cx));
+                        let rows = list(self, "objects", empty, window, cx).into_any_element();
+                        (self.header(cx), rows)
+                    }
                 };
-                let at_glance = self.at_glance;
-                let header = if at_glance { self.glance_header(cx) } else { self.header(cx) };
-                let detail = self.detail_drawn(cx);
+                let detail = self.detail_drawn(cx).or_else(|| match self.shows {
+                    Shows::Helm => self.helm_detail(cx),
+                    _ => None,
+                });
                 let body = with_detail(self, |it| &mut it.pane, rows, detail, &theme, cx);
                 middle
                     .children(header)

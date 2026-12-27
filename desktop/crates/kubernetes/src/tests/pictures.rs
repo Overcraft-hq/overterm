@@ -332,3 +332,58 @@ fn the_overview() {
         drawn.keep(name);
     }
 }
+
+#[test]
+fn the_releases() {
+    let Some(mut drawn) = Drawn::over(true, "fake-dev", options(), super::helm::releases) else {
+        return;
+    };
+    drawn.update(|it, _, cx| it.show_section(crate::catalog::Section::Helm, cx));
+    drawn.until(|it, _| it.looks.as_ref().unwrap().helm.found.is_some());
+    drawn.update(|it, _, cx| {
+        it.helm_key("end", cx);
+        it.helm_key("enter", cx);
+    });
+    drawn.keep("helm-dark");
+}
+
+#[test]
+fn the_reach() {
+    let link = RefCell::new(None);
+    let serves = |fake: &Fake| {
+        link.replace(Some(super::reach::closed(fake)));
+    };
+    let Some(mut drawn) = Drawn::over(true, "fake-dev", options(), serves) else { return };
+    let link = link.take().unwrap();
+    drawn.update(|it, _, cx| {
+        it.tab = Tab::Network;
+        it.follow_link(&link, cx);
+    });
+    drawn.until(|it, _| it.opened_detail().unwrap().kept.read(|it| it.reach().is_some()));
+    drawn.keep("reach-dark");
+}
+
+#[test]
+fn the_card() {
+    let serves = |fake: &Fake| super::quick::falls(fake);
+    let Some(mut drawn) = Drawn::over(true, "fake-dev", options(), serves) else { return };
+    drawn.until(|it, _| it.view.len() == 2);
+    drawn.update(|it, _, cx| it.open_quick(1, std::time::Duration::ZERO, cx));
+    drawn.until(|it, _| super::quick::card(it).is_some_and(|it| it.1));
+    drawn.keep("quick-dark");
+}
+
+#[test]
+fn two_compared() {
+    let serves = |fake: &Fake| super::compare::carts(fake);
+    let Some(mut drawn) = Drawn::over(true, "fake-dev", options(), serves) else { return };
+    drawn.update(|it, _, cx| it.show_kind("deployments.apps", cx));
+    drawn.until(|it, _| it.view.len() == 1);
+    drawn.update(|it, _, cx| {
+        let cart = overterm_resource_list::Lists::name(it, 0).unwrap();
+        it.listing.chosen.one(cart);
+        it.compare(None, Some("payments".into()), cx);
+    });
+    drawn.until(|it, _| super::compare::compared(it).is_some());
+    drawn.keep("compared-dark");
+}

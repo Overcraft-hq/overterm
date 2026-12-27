@@ -28,6 +28,7 @@ use crate::health::{self, Finding};
 use crate::history::{self, History, Source};
 use crate::log::{self, Log, Merged, Wants};
 use crate::object::{Object, Place, asked};
+use crate::reach::{self, Reach};
 use crate::runs::Runs;
 use crate::schedule::{self, Next};
 use crate::tab::Tab;
@@ -86,6 +87,8 @@ enum Job {
     Changes(changes::List),
     /// A CronJob's Jobs.
     Runs(tree::Read),
+    /// Who may reach a pod.
+    Network(reach::List),
     Revisions,
     /// The events about itself, for its history.
     Told,
@@ -121,6 +124,14 @@ struct ChangesRead {
 }
 
 #[derive(Debug, Default)]
+struct NetworkRead {
+    reads: reach::Reads,
+    /// How many answers are still to come.
+    out: usize,
+    reach: Option<Result<Reach, String>>,
+}
+
+#[derive(Debug, Default)]
 struct RunsRead {
     /// It has changed since they were asked for.
     is_old: bool,
@@ -147,6 +158,7 @@ pub struct Detail {
     history: Option<HistoryRead>,
     runs: RunsRead,
     changes: Option<ChangesRead>,
+    network: Option<NetworkRead>,
     logs: Logs,
     /// Of a watch's answer, what isn't a whole line yet.
     rest: Vec<u8>,
@@ -195,6 +207,7 @@ impl Detail {
             history: None,
             runs: RunsRead { is_old: true, runs: None },
             changes: None,
+            network: None,
             logs,
             rest: Vec::new(),
             out: Vec::new(),
@@ -255,6 +268,11 @@ impl Detail {
         self.changes.as_ref()?.changes.as_ref()
     }
 
+    /// Who may reach it and where it may reach, or why that isn't known.
+    pub fn reach(&self) -> Option<Result<&Reach, &str>> {
+        Some(self.network.as_ref()?.reach.as_ref()?.as_ref().map_err(|it| &**it))
+    }
+
     /// `None` until they were read.
     pub fn runs(&self) -> Option<&Runs> {
         self.runs.runs.as_ref()
@@ -311,6 +329,7 @@ impl Detail {
         self.deploys.iter_mut().for_each(Deploys::refresh);
         self.history = None;
         self.changes = None;
+        self.network = None;
         self.runs = RunsRead { is_old: true, runs: None };
         self.news.runs += 1;
         self.news.tree += 1;
@@ -320,7 +339,10 @@ impl Detail {
     /// While the object itself shows, or what is read off it.
     fn is_followed(&self) -> bool {
         self.is_shown
-            && matches!(self.tab, Tab::Overview | Tab::Runs | Tab::Yaml | Tab::Metrics)
+            && matches!(
+                self.tab,
+                Tab::Overview | Tab::Runs | Tab::Yaml | Tab::Metrics | Tab::Network
+            )
             && matches!(self.state, State::There)
     }
 
@@ -413,6 +435,9 @@ impl Detail {
         if self.tab == Tab::History && self.place.is("", "namespaces") {
             self.want_changes(now);
         }
+        if self.tab == Tab::Network {
+            self.want_network();
+        }
         self.turn_logs(now);
     }
 
@@ -502,6 +527,25 @@ impl Detail {
             let reads = std::mem::take(&mut read.reads);
             read.changes = Some((reads.changes(&self.place.name), now.clock));
             self.news.history += 1;
+        }
+    }
+
+    fn want_network(&mut self) {
+        let Some(namespace) = self.place.namespace.as_deref() else { return };
+        if self.network.is_some() || self.object.is_none() {
+            return;
+        }
+        self.network = Some(NetworkRead { out: reach::List::ALL.len(), ..NetworkRead::default() });
+        for list in reach::List::ALL {
+            self.wants.push_back((Job::Network(list), list.ask(namespace), false));
+        }
+    }
+
+    fn reached(&mut self) {
+        let (Some(read), Some(object)) = (&mut self.network, &self.object) else { return };
+        if read.out == 0 {
+            let is_service = self.place.is("", "services");
+            read.reach = Some(read.reads.reach(object.json(), is_service));
         }
     }
 
@@ -602,6 +646,15 @@ impl Detail {
                 let answer = answer.as_ref().map(|it| *it).map_err(|it| &*it.message);
                 read.waits.extend(read.reads.came(list, answer, &self.place.name));
             }
+            Job::Network(list) => {
+                let Some(read) = &mut self.network else { return };
+                read.out = read.out.saturating_sub(1);
+                let answer = log::answered(heard);
+                let answer = answer.as_ref().map(|it| *it).map_err(|it| &*it.message);
+                read.reads.came(list, answer);
+                self.reached();
+                self.news.object += 1;
+            }
             Job::Runs(list) => {
                 let Some(object) = &self.object else { return };
                 let mut reads = tree::Reads::default();
@@ -664,6 +717,7 @@ impl Detail {
         let last = self.deploys.take();
         self.deploys = Deploys::of(object.json(), last, now.clock, now.since);
         self.object = Some(object);
+        self.reached();
         self.news.object += 1;
     }
 

@@ -23,6 +23,8 @@ pub mod history;
 pub mod log;
 pub mod object;
 pub mod overview;
+pub mod quick;
+pub mod reach;
 pub mod rollout;
 pub mod runs;
 pub mod schedule;
@@ -32,4 +34,4 @@ pub mod visits;
 pub mod yaml;
 
 /// What an object is asked for as.
-pub(crate) const JSON: &str = "application/json";
+pub const JSON: &str = "application/json";

@@ -2874,6 +2874,18 @@ cluster, kind and namespaces it looks at.
   pods by phase, the workloads, the nodes and the warnings, followed as a list is and only
   while it shows, all of them within the watches that one list may have. What it couldn't
   read it says, and calls nothing fine before all of it was read.
+- **A log is searched as it is read**: text or an expression, kept or marked, what to leave
+  out, a list of its errors, and all of a container from a line's time on.
+- **An object says what is wrong with it** (`kube-detail`'s `health`): the findings of its own
+  fields on its Overview, those that need other objects on the cluster's. Of the lists that
+  are read for that only the fields that a check reads are kept (`health::slim`).
+- **Helm's releases are read by their records' labels alone** (`helm`), as metadata. A
+  record's values, chart and notes are in a Secret, and none is asked for.
+- **Who may reach a pod** (`reach`) is told by the standard NetworkPolicies and says so above
+  each answer. A rule that can't be read allows nothing; what isn't known is undecided.
+- **Space is a glance** (`quick`): each part asked for once, and not for a row that somebody
+  only passes. `C` sets the same object of another place beside it (`compare`), without what
+  differs wherever one is.
 - **It only reads.** No write, no shell, no port forward. Each of their keys, and each line
   of a row's menu, is there, greyed, and says why (`keys`). So does what isn't built yet.
 - **Production is what the person marked** in `kubernetes.contexts`, and nothing else is

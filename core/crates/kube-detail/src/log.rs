@@ -135,6 +135,13 @@ impl Query<'_> {
     }
 }
 
+/// The last lines of a log, asked for once: no more of them than 64 KB.
+pub(crate) fn last(namespace: &str, key: &Key, is_previous: bool, lines: usize) -> Ask {
+    let query = Query { is_previous, tail: lines, ..Query::default() };
+    let Ask { path, accept } = query.ask(namespace, key);
+    Ask { path: format!("{path}&limitBytes={}", 64 << 10), accept }
+}
+
 /// `2026-01-01T00:00:00.123Z` without its fraction.
 fn second(stamp: &str) -> String {
     match stamp.split_once('.') {
@@ -147,7 +154,7 @@ fn second(stamp: &str) -> String {
 
 /// Lines of whole bytes, split where a line feed is and nowhere else: a bare carriage
 /// return belongs to its line, and what comes after it has no time of its own.
-fn lines(bytes: &[u8], source: Option<&str>) -> Vec<LogLine> {
+pub(crate) fn lines(bytes: &[u8], source: Option<&str>) -> Vec<LogLine> {
     let line = |line: &[u8]| {
         let line = line.strip_suffix(b"\r").unwrap_or(line);
         let text = String::from_utf8_lossy(line);

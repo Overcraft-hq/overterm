@@ -1,5 +1,6 @@
 use serde_json::json;
 
+use super::compare::elsewhere;
 use super::*;
 
 fn object(kind: &str) -> Object {
@@ -146,4 +147,27 @@ fn a_password_that_changed_says_so_and_not_what_it_is() {
     let all_added = compare(None, &all[0]);
     let text = format!("{lines:?}{all_added:?}");
     assert!(!text.contains("hunter") && !text.contains("ghp_fake"), "{text}");
+}
+
+#[test]
+fn the_same_object_elsewhere_differs_in_what_is_meant_only() {
+    let of = |namespace: &str, replicas: u32, password: &str| {
+        Object::of(json!({ "apiVersion": "apps/v1", "kind": "Deployment",
+            "metadata": { "name": "web", "namespace": namespace, "uid": namespace,
+                "resourceVersion": namespace, "generation": replicas,
+                "ownerReferences": [{ "name": "shop", "uid": namespace }] },
+            "spec": { "replicas": replicas, "template": { "spec": { "containers": [{ "name": "web",
+                "env": [{ "name": "DB_PASSWORD", "value": password }] }] } } },
+            "status": { "readyReplicas": replicas } }))
+        .unwrap()
+    };
+    let lines = elsewhere(&of("shop", 2, "hunter22"), &of("tools", 2, "hunter22"));
+    assert!(lines.is_empty(), "{lines:?}");
+    let lines = elsewhere(&of("shop", 2, "hunter22"), &of("tools", 3, "ghp_fake"));
+    let changed = lines.iter().filter(|it| matches!(it.change, Change::Added | Change::Removed));
+    let changed: Vec<_> = changed.map(|it| it.text.trim()).collect();
+    assert_eq!(changed.len(), 4, "{changed:?}");
+    assert!(changed.contains(&"replicas: 2") && changed.contains(&"replicas: 3"));
+    let all = format!("{lines:?}");
+    assert!(!all.contains("hunter22") && !all.contains("ghp_fake"), "{all}");
 }

@@ -30,12 +30,16 @@ use crate::picker::Of;
 use crate::{Clusters, KUBERNETES, Kubernetes, Options, clusters};
 
 mod changes;
+mod compare;
 mod detail;
 mod gitops;
 mod glance;
+mod helm;
 mod metrics;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
+mod quick;
+mod reach;
 mod runs;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod scale;

@@ -5,9 +5,11 @@
 mod catalog;
 mod clusters;
 mod command;
+mod compare;
 mod detail;
 mod glance;
 mod health;
+mod helm;
 mod keys;
 mod kubectl;
 mod list;
@@ -16,6 +18,7 @@ mod over;
 mod page;
 mod panel;
 mod picker;
+mod quick;
 mod remembered;
 mod view;
 

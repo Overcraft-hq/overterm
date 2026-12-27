@@ -74,7 +74,6 @@ impl Section {
     /// Why it can't be opened, where it isn't there yet.
     pub fn missing(self) -> Option<&'static str> {
         match self {
-            Self::Helm => Some("Helm's releases aren't in this version yet."),
             Self::GitOps => Some(
                 "What Argo CD and Flux deploy isn't summed up in this version yet. Their own \
                  kinds are under Custom Resources.",

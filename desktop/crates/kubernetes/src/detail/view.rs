@@ -14,7 +14,6 @@ const WITHHELD: &str = "A Secret's keys and values come only with the object its
      of it returns every value at once — so the detail doesn't ask for it. The list shows its \
      type and how many keys it has.";
 const NO_SHOWING: &str = "Showing a Secret's values isn't in this version yet.";
-const NO_NETWORK: &str = "The network policies that reach it aren't in this version yet.";
 const NO_FILES: &str = "A container's files aren't in this version yet: reading them runs a \
      command in it, and this version runs none.";
 
@@ -221,7 +220,7 @@ impl Page {
                 _ => self.history_drawn(cx),
             },
             Tab::Runs => self.runs_drawn(cx),
-            Tab::Network => missing(NO_NETWORK),
+            Tab::Network => self.reach_drawn(cx),
             Tab::Files => missing(NO_FILES),
             Tab::Metrics => self.metrics_drawn(cx),
         }

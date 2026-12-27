@@ -1,15 +1,16 @@
 //! What lies behind a row: one object beside the list, read while it shows.
 
 mod changes;
-mod events;
-mod history;
+pub mod events;
+pub mod history;
 pub mod logs;
 pub mod metrics;
 mod overview;
+mod reach;
 mod runs;
 mod text;
 pub mod usage;
-mod view;
+pub mod view;
 
 use std::sync::Arc;
 

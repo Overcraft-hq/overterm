@@ -240,3 +240,39 @@ fn a_cron_jobs_runs_are_read_anew_when_it_says_that_one_ended() {
     let runs = detail.runs().unwrap();
     assert_eq!((runs.notes.len(), &runs.finding), (1, &None));
 }
+
+#[test]
+fn who_may_reach_it_is_asked_once_and_told_anew_when_it_changes() {
+    let pod = |version: &str, app: &str| {
+        json!({ "kind": "Pod", "metadata": { "name": "web", "namespace": "shop",
+            "resourceVersion": version, "labels": { "app": app } } })
+    };
+    let mut detail = shown(place("", "pods", "Pod"), Tab::Network);
+    let first = asks(&mut detail, 0);
+    assert_eq!(first.len(), 1, "{first:?}");
+    answers(&mut detail, first[0].0, 200, &pod("1", "web"), 1);
+    let then = asks(&mut detail, 2);
+    assert_eq!(then.len(), 4, "its watch and the three: {then:?}");
+    for (request, path) in &then {
+        let policy = json!({ "metadata": { "name": "deny" },
+            "spec": { "podSelector": { "matchLabels": { "app": "web" } } } });
+        let (code, body) = match &**path {
+            it if it.contains("networkpolicies") => (200, json!({ "items": [policy] })),
+            it if it.contains("/pods?limit") => (403, json!({ "message": "no" })),
+            it if it.ends_with("/namespaces/shop") => {
+                (200, json!({ "metadata": { "name": "shop" } }))
+            }
+            _ => continue,
+        };
+        assert!(detail.reach().is_none());
+        answers(&mut detail, *request, code, &body, 3);
+    }
+    let said = detail.reach().unwrap().unwrap().said();
+    assert!(said.contains("Isolated for ingress by deny"), "{said}");
+    assert!(said.contains("pods couldn't be listed"), "{said}");
+    let watch = then.iter().find(|it| it.1.contains("watch=")).unwrap().0;
+    let line = format!("{}\n", json!({ "type": "MODIFIED", "object": pod("2", "till") }));
+    detail.heard(watch, Heard::Bytes(line.as_bytes()), now(4));
+    assert!(!detail.reach().unwrap().unwrap().said().contains("Isolated"));
+    assert!(asks(&mut detail, 90_000).is_empty());
+}

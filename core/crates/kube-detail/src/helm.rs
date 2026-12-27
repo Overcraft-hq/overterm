@@ -2,6 +2,8 @@
 //! ConfigMap. Its labels say all that is read here. What is in a record are a release's
 //! values, and nobody asks for those: a list of metadata has none.
 
+pub mod reads;
+
 use overterm_kube_rows::ask::Ask;
 use overterm_kube_rows::kind::escaped;
 use overterm_kube_rows::time;

@@ -1,5 +1,7 @@
 //! The kind that is shown, as rows: what each cell says, and what can be done to a row.
 
+use std::time::Duration;
+
 use gpui::{Context, FocusHandle, FontWeight, Pixels, Point, Window, div, prelude::*, px};
 use overterm_kube_detail::tab::Tab;
 use overterm_kube_rows::health::Tone;
@@ -181,8 +183,12 @@ impl Lists for Page {
         self.open_place(place, From::List, cx);
     }
 
-    fn peeked(&mut self, _: usize, _: &mut Window, cx: &mut Context<Self>) {
-        self.say_why("Space", cx);
+    fn chose(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.follow_quick(cx);
+    }
+
+    fn peeked(&mut self, at: usize, _: &mut Window, cx: &mut Context<Self>) {
+        self.open_quick(at, Duration::ZERO, cx);
     }
 
     fn arranged(&mut self, cx: &mut Context<Self>) {
@@ -217,6 +223,14 @@ impl Lists for Page {
             copies("Copy List as kubectl", self.list_as_kubectl(), "Copied as kubectl.").into(),
             Entry::Line,
         ];
+        if chosen.len() == 1 {
+            let compare = MenuItem::new("Compare with…", move |window, cx| {
+                let _ = this.update(cx, |it, cx| {
+                    it.press("C", window, cx);
+                });
+            });
+            entries.extend([compare.key(Some("C".into())).into(), Entry::Line]);
+        }
         // What isn't there yet is there to be read, and why.
         entries.extend(keys::verbs(&self.kind).map(|(label, sign)| {
             let why = keys::find(sign).and_then(|key| key.why).unwrap_or_default();
@@ -249,11 +263,5 @@ impl Page {
             let row = view.row(follow.list().rows()?, at)?;
             Some(read(row, wall()))
         })
-    }
-
-    pub fn say_why(&mut self, sign: &str, cx: &mut Context<Self>) {
-        if let Some(why) = keys::find(sign).and_then(|key| key.why) {
-            self.say(why, cx);
-        }
     }
 }

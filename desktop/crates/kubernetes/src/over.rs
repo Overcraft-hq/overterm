@@ -40,6 +40,8 @@ impl Page {
                 (480.0, div().flex().flex_col().child(asks).children(lines).child(hint))
             }
             Over::Keys => (560.0, self.keys()),
+            Over::Compared(it) => (900.0, self.compared_drawn(it, cx)),
+            Over::Quick(card) => (640.0, self.quick_drawn(card)),
         };
         let shadow = gpui::BoxShadow::new(px(0.), px(8.), gpui::black().opacity(0.3));
         let card = div()
@@ -132,6 +134,7 @@ impl Page {
         let words = match picker.of {
             Of::Namespaces => "↩ this one alone · ⌥↩ or its box ticks it · Esc done",
             Of::Contexts => "↩ look at it · Esc close",
+            Of::Elsewhere { .. } => "↩ compare with it · Esc close",
         };
         let note = picker.note.clone().map(|it| said(it.into()).into_any_element());
         let none = (is_empty).then(|| said("Nothing is called so.".into()).into_any_element());

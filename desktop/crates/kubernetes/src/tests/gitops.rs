@@ -62,7 +62,7 @@ fn it_leads_to_what_it_waits_for(cx: &mut TestAppContext) {
     stage.until("its source is read", |it| cause(it).is_some());
     let (sentence, source) = cause(&mut stage).unwrap();
     assert!(sentence.starts_with("Blocked: ") || sentence.starts_with("Failed: "), "{sentence}");
-    assert!(stage.cx.debug_bounds("deploys").is_some());
+    stage.until("it is drawn", |it| it.cx.debug_bounds("deploys").is_some());
     assert_eq!(stage.asked(FLEET), 1);
     stage.update(|it, _, cx| it.follow_link(&source, cx));
     let name =

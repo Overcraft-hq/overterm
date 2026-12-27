@@ -46,6 +46,7 @@ use crate::clusters::{Clusters, wall};
 use crate::command::{Command, Does, Named};
 use crate::detail::{ChartLook, LogLook, Opened, WantedLog};
 use crate::glance::Glance;
+use crate::helm::Helm;
 use crate::keys;
 use crate::kubectl;
 use crate::numbers::{Numbers, Wanted};
@@ -63,6 +64,8 @@ pub enum Over {
     Picker { picker: Picker, field: Entity<Field>, _hears: Subscription },
     Command { field: Entity<Field>, chosen: usize, _hears: Subscription },
     Keys,
+    Quick(crate::quick::Card),
+    Compared(crate::compare::Compared),
 }
 
 /// A list that is followed.
@@ -89,12 +92,23 @@ pub struct Looks {
     names: Option<Followed>,
     /// All of it at a glance, while that shows.
     pub glance: Option<Entity<Glance>>,
+    pub helm: Helm,
     /// What the cluster uses: the same for all windows that look at it.
     pub numbers: Entity<Numbers>,
     _numbers: Subscription,
     /// The object beside the list, and those before it.
     pub opened: Option<Opened>,
     pub visits: Visits<Place>,
+}
+
+/// What the middle of the page shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Shows {
+    /// A kind's objects.
+    #[default]
+    List,
+    Overview,
+    Helm,
 }
 
 pub struct Page {
@@ -109,8 +123,7 @@ pub struct Page {
     pub looks: Option<Looks>,
     /// By its full name, for not every cluster serves it in one version.
     pub kind: String,
-    /// The Overview shows, and no list.
-    pub at_glance: bool,
+    pub shows: Shows,
     /// The sections of the sidebar that are open.
     pub open: HashSet<Section>,
     pub shows_hidden: bool,
@@ -193,7 +206,7 @@ impl Page {
             wanted: None,
             looks: None,
             kind: FIRST.into(),
-            at_glance: false,
+            shows: Shows::List,
             open: HashSet::from([Section::Workloads]),
             shows_hidden: false,
             finds,
@@ -232,6 +245,7 @@ impl Page {
             (self.over, self.ages) = (None, None);
             if let Some(looks) = &mut self.looks {
                 looks.names = None;
+                looks.helm.rest();
                 looks.look(false);
                 if let Some(glance) = &looks.glance {
                     glance.update(cx, |it, cx| it.look(false, cx));
@@ -244,9 +258,7 @@ impl Page {
         if let Some(looks) = &self.looks {
             looks.look(true);
         }
-        if self.at_glance {
-            self.glance(cx);
-        }
+        self.shown_apart(cx);
         self.look_again(cx);
         self.heard(cx);
         self.ages = Some(cx.spawn(async move |this, cx| {
@@ -330,6 +342,7 @@ impl Page {
             list: None,
             names: None,
             glance: None,
+            helm: Helm::default(),
             numbers,
             _numbers,
             opened: None,
@@ -361,7 +374,7 @@ impl Page {
 
     /// The kind whose list shows.
     pub fn offered(&self) -> Option<&Offered> {
-        if self.at_glance {
+        if self.shows != Shows::List {
             return None;
         }
         self.looks.as_ref()?.catalog.by_full_name(&self.kind)
@@ -404,14 +417,15 @@ impl Page {
             let kind = looks.catalog.by_full_name(&self.kind).map(|it| it.kind().clone());
             let has = looks.list.as_ref().map(|it| &it.kind);
             // It is served in another version now, or was waited for.
-            if self.at_glance {
-                self.glance(cx);
+            if self.shows != Shows::List {
+                self.shown_apart(cx);
             } else if kind.is_some() && kind.as_ref() != has {
                 self.follows(cx);
             }
             cx.notify();
         }
-        self.learn_names();
+        self.heard_helm(cx);
+        self.learn_names(cx);
         let news = self.follow().map(|it| it.read(Follow::news)).unwrap_or_default();
         if news == News::Rows {
             self.refresh(cx);
@@ -438,20 +452,30 @@ impl Page {
         });
     }
 
-    fn show_glance(&mut self, cx: &mut Cx<Self>) {
-        if self.at_glance {
+    /// What shows in the lists' place, by what is known now.
+    fn shown_apart(&mut self, cx: &mut Cx<Self>) {
+        match self.shows {
+            Shows::List => {}
+            Shows::Overview => self.glance(cx),
+            Shows::Helm => self.read_helm(cx),
+        }
+    }
+
+    /// Shows something that is no list of a kind.
+    fn show_apart(&mut self, shows: Shows, cx: &mut Cx<Self>) {
+        if self.shows == shows {
             return;
         }
-        self.at_glance = true;
+        self.shows = shows;
         self.says = None;
         self.set_filter("", cx);
         if let Some(looks) = &mut self.looks {
-            (looks.list, looks.opened) = (None, None);
+            (looks.list, looks.opened, looks.glance) = (None, None, None);
             looks.visits.leave();
         }
         self.empty();
         self.chart_again(cx);
-        self.glance(cx);
+        self.shown_apart(cx);
         cx.notify();
     }
 
@@ -521,7 +545,7 @@ impl Page {
     // The namespaces' names.
 
     /// Follows them from when somebody wants to know.
-    fn want_names(&mut self, cx: &mut Cx<Self>) {
+    pub fn want_names(&mut self, cx: &mut Cx<Self>) {
         let tell = self.tell();
         let Some(looks) = &mut self.looks else { return };
         // Whoever may not list them has said which there are.
@@ -578,8 +602,11 @@ impl Page {
         })
     }
 
-    fn learn_names(&mut self) {
+    fn learn_names(&mut self, cx: &mut Cx<Self>) {
         let Some(Over::Picker { picker, .. }) = &self.over else { return };
+        if let Of::Elsewhere { .. } = picker.of {
+            return self.learn_elsewhere(cx);
+        }
         if picker.of != Of::Namespaces {
             return;
         }
@@ -607,8 +634,8 @@ impl Page {
     pub fn show_kind(&mut self, name: &str, cx: &mut Cx<Self>) {
         let section = self.looks.as_ref().and_then(|it| it.catalog.by_full_name(name));
         self.open.extend(section.map(|it| it.section));
-        let was_at_glance = std::mem::take(&mut self.at_glance);
-        if self.kind != name || was_at_glance {
+        let was_apart = std::mem::take(&mut self.shows) != Shows::List;
+        if self.kind != name || was_apart {
             self.kind = name.to_owned();
             if let Some(looks) = &mut self.looks {
                 looks.glance = None;
@@ -625,8 +652,10 @@ impl Page {
         if let Some(why) = section.missing() {
             return self.say(why, cx);
         }
-        if section == Section::Overview {
-            return self.show_glance(cx);
+        match section {
+            Section::Overview => return self.show_apart(Shows::Overview, cx),
+            Section::Helm => return self.show_apart(Shows::Helm, cx),
+            _ => {}
         }
         let looks = self.looks.as_ref();
         let Some(first) = looks.and_then(|it| it.catalog.of(section).next()) else {
@@ -644,15 +673,15 @@ impl Page {
     pub fn show_namespaces(&mut self, scope: Scope, cx: &mut Cx<Self>) {
         let Some(looks) = self.looks.as_mut().filter(|it| it.scope != scope) else { return };
         looks.scope = scope.clone();
-        looks.glance = None;
+        (looks.glance, looks.helm) = (None, Helm::default());
         let (context, is_namespaced) =
             (looks.context.name.clone(), looks.list.as_ref().is_none_or(|it| it.kind.namespaced));
         self.clusters.update(cx, |it, cx| {
             it.remember(|kept| kept.set_scope(&context, &scope), cx);
         });
         self.says = None;
-        if self.at_glance {
-            self.glance(cx);
+        if self.shows != Shows::List {
+            self.shown_apart(cx);
         } else if is_namespaced {
             self.follows(cx);
         }
@@ -709,6 +738,9 @@ impl Page {
         }
         if let Some(glance) = &looks.glance {
             glance.update(cx, |it, cx| it.try_again(cx));
+        }
+        if self.shows == Shows::Helm {
+            self.read_helm_again(cx);
         }
         self.read_again(cx);
     }
@@ -789,11 +821,13 @@ impl Page {
                 let shown = self.looks.as_ref().map(|it| &*it.context.name);
                 Some(Picker::contexts(&self.clusters.read(cx).contexts, shown))
             }
+            Of::Elsewhere { .. } => self.picks_elsewhere(cx),
         };
         let Some(picker) = picker else { return };
         let asks = match of {
             Of::Namespaces => "Namespaces — find one, type its name, or a,b",
             Of::Contexts => "Contexts",
+            Of::Elsewhere { .. } => "Compare with… a context, or another namespace",
         };
         let (field, _hears) = self.asks(asks, window, cx);
         self.over = Some(Over::Picker { picker, field, _hears });
@@ -949,6 +983,7 @@ impl Page {
         match choice {
             Choice::Scope(scope) => self.show_namespaces(scope, cx),
             Choice::Context(name) => self.pick_context(&name, cx),
+            Choice::Elsewhere { context, namespace } => self.compare(context, namespace, cx),
         }
     }
 
@@ -1089,8 +1124,17 @@ impl Page {
             "n" => self.open_picker(Of::Namespaces, window, cx),
             "c" => self.open_picker(Of::Contexts, window, cx),
             "0" => self.show_namespaces(Scope::all(), cx),
-            "/" | "w" if self.at_glance => {
+            "/" | "w" if self.shows == Shows::Overview => {
                 self.say("The Overview has no list. A card's press shows one.", cx);
+            }
+            "/" | "w" if self.shows == Shows::Helm => {
+                self.say("Helm's releases have no filter and no wide columns.", cx);
+            }
+            "k" if self.shows == Shows::Helm => {
+                if let Some(line) = self.as_helm() {
+                    self.copy(line, cx);
+                    self.say("Copied as helm.", cx);
+                }
             }
             "w" => self.set_layout(Layout { wide: !self.layout.wide, ..self.layout.clone() }, cx),
             "/" => window.focus(&self.filters.focus_handle(cx), cx),
@@ -1101,6 +1145,7 @@ impl Page {
                 }
             }
             "?" => self.over = Some(Over::Keys),
+            "C" => self.open_picker(Of::Elsewhere { is_namespaced: true }, window, cx),
             "l" => self.open_tab(Tab::Logs, cx),
             "i" => self.open_tab(Tab::Yaml, cx),
             "v" => self.open_tab(Tab::Events, cx),
@@ -1127,11 +1172,12 @@ impl Page {
         let key = &event.keystroke;
         let is_done = match &self.over {
             None => false,
-            Some(Over::Keys) => {
+            Some(Over::Keys | Over::Compared(_)) => {
                 self.over = None;
                 cx.notify();
                 true
             }
+            Some(Over::Quick(_)) => self.quick_key(&key.key, cx),
             Some(Over::Command { .. }) if key.key == "tab" => {
                 self.complete(cx);
                 true
@@ -1154,7 +1200,8 @@ impl Page {
             "backspace" | "delete" => Some("⌫"),
             _ => typed(event),
         };
-        if !key.modifiers.modified() && self.runs_key(&key.key, cx) {
+        if !key.modifiers.modified() && (self.runs_key(&key.key, cx) || self.helm_key(&key.key, cx))
+        {
             return stops(cx);
         }
         // First a closer look at the charts goes, then the detail, then what is chosen.

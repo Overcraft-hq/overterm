@@ -15,12 +15,21 @@ use overterm_search::fuzzy_score;
 pub enum Of {
     Namespaces,
     Contexts,
+    /// Where the same object is that one is compared with.
+    Elsewhere {
+        is_namespaced: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Choice {
     Scope(Scope),
     Context(String),
+    /// Of the context that is shown, where none is named; and the object's own namespace.
+    Elsewhere {
+        context: Option<String>,
+        namespace: Option<String>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -101,6 +110,13 @@ impl Item {
     }
 }
 
+impl Item {
+    fn beside(name: &str, detail: &str, is_typed: bool) -> Self {
+        let choice = Choice::Elsewhere { context: None, namespace: Some(name.to_owned()) };
+        Self { choice, ..Self::namespace(name, detail, is_typed) }
+    }
+}
+
 impl Picker {
     /// All of them first, then those the person has most to do with, then the server's.
     pub fn namespaces(known: Known, shown: &Scope) -> Self {
@@ -163,15 +179,45 @@ impl Picker {
         Self { of: Of::Contexts, items, note: None, checked, all, query: String::new(), index }
     }
 
+    /// The other contexts, then the other namespaces of the one that is shown.
+    pub fn elsewhere(
+        contexts: &Contexts,
+        shown: &str,
+        namespace: Option<&str>,
+        listed: &[String],
+    ) -> Self {
+        let others = Self::contexts(contexts, None).items.into_iter().filter_map(|it| {
+            let Choice::Context(name) = &it.choice else { return None };
+            let context = Some(name.clone()).filter(|it| it != shown)?;
+            let namespace = namespace.map(Into::into);
+            Some(Item { choice: Choice::Elsewhere { context: Some(context), namespace }, ..it })
+        });
+        let beside = listed.iter().filter(|it| namespace.is_some_and(|had| had != **it));
+        let beside = beside.map(|it| Item::beside(it, "another namespace here", false));
+        let (checked, all) = Default::default();
+        Self {
+            of: Of::Elsewhere { is_namespaced: namespace.is_some() },
+            items: others.chain(beside).collect(),
+            note: None,
+            checked,
+            all,
+            query: String::new(),
+            index: 0,
+        }
+    }
+
+    /// Another in its place: what was typed and is chosen stays.
+    pub fn take(&mut self, next: Self) {
+        let chosen = self.selected().map(|item| item.choice);
+        *self = Self { query: std::mem::take(&mut self.query), ..next };
+        let place = self.results().iter().position(|item| Some(&item.choice) == chosen.as_ref());
+        self.index = place.unwrap_or(0);
+    }
+
     /// Takes what became known since, and leaves what the person did.
     pub fn learn(&mut self, known: Known) {
         let shown = Scope::of(&self.checked);
-        let chosen = self.selected().map(|item| item.choice);
-        let next =
-            Self { query: std::mem::take(&mut self.query), ..Self::namespaces(known, &shown) };
-        *self = next;
-        let place = self.results().iter().position(|item| Some(&item.choice) == chosen.as_ref());
-        self.index = place.unwrap_or(0);
+        self.take(Self::namespaces(known, &shown));
     }
 
     pub fn set_query(&mut self, query: &str) {
@@ -190,8 +236,17 @@ impl Picker {
         let mut found: Vec<_> = self.items.iter().filter_map(score).collect();
         found.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
         let mut found: Vec<_> = found.into_iter().map(|(_, item)| item).collect();
-        if self.of == Of::Contexts {
-            return found;
+        match self.of {
+            Of::Namespaces => {}
+            Of::Elsewhere { is_namespaced: true } => {
+                let item =
+                    typed_namespace(query).map(|it| Item::beside(&it, "This namespace here", true));
+                found.extend(
+                    item.filter(|it| !self.items.iter().any(|had| had.choice == it.choice)),
+                );
+                return found;
+            }
+            Of::Contexts | Of::Elsewhere { .. } => return found,
         }
         if query.contains(',') {
             if let Some(names) = typed_namespaces(query) {
@@ -323,5 +378,19 @@ mod tests {
         picker.step(-1);
         picker.step(5);
         assert!(picker.selected().is_some());
+    }
+
+    #[test]
+    fn an_object_is_compared_with_one_that_isnt_itself() {
+        let listed = names(&["shop", "tools"]);
+        let contexts = Contexts::default();
+        let mut picker = Picker::elsewhere(&contexts, "fake-dev", Some("shop"), &listed);
+        assert_eq!(titles(&picker), ["tools"]);
+        picker.set_query("pay");
+        let pay = Choice::Elsewhere { context: None, namespace: Some("pay".into()) };
+        assert_eq!(picker.selected().unwrap().choice, pay);
+        let mut whole = Picker::elsewhere(&contexts, "fake-dev", None, &listed);
+        whole.set_query("pay");
+        assert!(whole.results().is_empty(), "a node is in no namespace");
     }
 }

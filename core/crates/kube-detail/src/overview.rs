@@ -3,7 +3,7 @@
 
 mod access;
 mod cluster;
-mod network;
+pub(crate) mod network;
 mod other;
 mod pod;
 mod storage;
