@@ -4,7 +4,8 @@
 //! — or, through an SSH tunnel, the one address given for everything. TLS
 //! from the first byte or none; SASL PLAIN, SCRAM-SHA-256/512 or
 //! OAUTHBEARER (the connection's `authSource`; [`oauth`]), the password or
-//! client secret from the keychain.
+//! client secret from the keychain; over TLS, a client certificate when the
+//! connection names one ([`identity`]).
 //!
 //! Never a consumer group of its own: PEEK fetches by offset, so nobody's
 //! committed offset moves. The tree: topics (partitions below, their
@@ -15,10 +16,11 @@
 //! offsets are reset — the plan first, EXECUTE commits it as an admin's
 //! OffsetCommit, never as a member.
 //!
-//! Not here yet, each said when asked: GSSAPI, a client
-//! certificate, the Schema Registry's decoding, and TAIL.
+//! Not here yet, each said when asked: GSSAPI, the Schema Registry's
+//! decoding, and TAIL.
 
 pub mod compression;
+pub mod identity;
 pub mod oauth;
 
 use std::collections::{BTreeMap, HashMap};
@@ -70,6 +72,9 @@ pub struct KafkaConfig {
     /// OAUTHBEARER's tokens, when that is the mechanism: the client ID is
     /// `user`, the secret `password`.
     pub oauth: Option<Arc<oauth::OAuth>>,
+    /// mTLS's certificate, presented over TLS when the broker asks; none
+    /// when the connection names none.
+    pub client_identity: Option<identity::ClientIdentity>,
 }
 
 impl std::fmt::Debug for KafkaConfig {
@@ -158,6 +163,14 @@ impl Link {
                 // every future that awaits this one.
                 self.buffer.reserve(64 * 1024);
                 match self.socket.read_buf(&mut self.buffer).await {
+                    // TLS 1.3 refuses a client's certificate after the
+                    // handshake: the broker's alert comes with the first read.
+                    Err(error) if error.to_string().contains("received fatal alert") => {
+                        return Err(DatabaseError::failed(format!(
+                            "TLS with {address} failed — {}",
+                            tls_words(&error.to_string())
+                        )));
+                    }
                     Ok(0) | Err(_) => return Err(closed()),
                     Ok(_) => {}
                 }
@@ -205,6 +218,17 @@ pub struct KafkaDriver {
 /// What TLS failing means for a person.
 fn tls_words(said: &str) -> String {
     let lower = said.to_lowercase();
+    // An alert from the broker is about the certificate this side presented.
+    if lower.contains("received fatal alert") {
+        if lower.contains("certificaterequired") {
+            return format!(
+                "the broker asks for a client certificate: choose one in Edit Connection…. ({said})"
+            );
+        }
+        if lower.contains("certificate") || lower.contains("unknownca") {
+            return format!("the broker didn't accept the client certificate. ({said})");
+        }
+    }
     if lower.contains("certificate") || lower.contains("unknownissuer") {
         return format!(
             "its certificate isn't trusted here. Choose its CA bundle, or don't check the certificate. ({said})"
@@ -332,9 +356,14 @@ impl Session {
         let socket: Box<dyn Socket> = match trust {
             None => Box::new(tcp),
             Some(trust) => {
-                let tls = overterm_database_tls::client(&trust).map_err(|error| {
-                    DatabaseError::failed(format!("TLS couldn't be set up: {error}"))
-                })?;
+                // Read at each socket, as Swift's: a chain file changed is seen.
+                let presented = match &self.config.client_identity {
+                    Some(it) => it.read()?,
+                    None => None,
+                };
+                let tls = overterm_database_tls::client_with(&trust, presented.as_ref()).map_err(
+                    |error| DatabaseError::failed(format!("TLS couldn't be set up: {error}")),
+                )?;
                 let name = self.config.server_name.clone().unwrap_or_else(|| host.to_string());
                 let secured =
                     overterm_database_tls::connect(tcp, tls, &name).await.map_err(|error| {
@@ -363,6 +392,8 @@ impl Session {
                     state.versions = theirs;
                 }
             }
+            // The broker's TLS alert, already said.
+            Err(error) if error.to_string().starts_with("TLS with ") => return Err(error),
             Err(error) => {
                 return Err(DatabaseError::failed(
                     if self.config.ssl_mode == SslMode::Disable
@@ -1784,6 +1815,7 @@ mod tests {
             read_only: false,
             one_address: false,
             oauth: None,
+            client_identity: None,
         };
         assert_eq!(config.seeds(), [("a".to_string(), 9093), ("b".into(), 9092)]);
         assert_eq!(
