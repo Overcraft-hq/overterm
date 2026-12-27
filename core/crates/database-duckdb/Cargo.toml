@@ -13,6 +13,8 @@ workspace = true
 
 [dependencies]
 futures = { workspace = true, features = ["executor"] }
+# The page's "changed" time, in this computer's zone.
+jiff.workspace = true
 overterm-database = { path = "../database" }
 
 [dev-dependencies]

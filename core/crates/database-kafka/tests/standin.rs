@@ -1282,3 +1282,32 @@ fn peek_reads_a_framed_value_through_the_registry() {
     assert_eq!(column(&peeked, "schema"), [Some("Avro #3".to_string()), None]);
     assert_eq!(peeked.message, None);
 }
+
+#[test]
+fn the_clusters_page_is_its_overview() {
+    let standin = Standin::start("PLAIN");
+    let driver = standin.driver("otpass");
+    let page = driver.monitoring().expect("Kafka has a page");
+    let overview = block_on(page.overview()).unwrap();
+    let facts: Vec<(String, String, Option<String>)> = overview
+        .facts
+        .iter()
+        .map(|it| (it.title.clone(), it.value.clone(), it.detail.clone()))
+        .collect();
+    let fact = |title: &str, value: &str, detail: Option<&str>| {
+        (title.to_string(), value.to_string(), detail.map(str::to_owned))
+    };
+    assert_eq!(
+        facts,
+        [
+            fact("Cluster", "—", Some("its id")),
+            fact("Brokers", "1", Some("controller 1")),
+            fact("Topics", "1", None),
+            fact("Partitions", "2", None),
+            fact("Under-replicated", "0", Some("every replica in sync")),
+            fact("Offline", "0", Some("every partition led")),
+            fact("Consumer groups", "2", None),
+        ]
+    );
+    assert_eq!(overview.notes, [format!("Broker 1: 127.0.0.1:{}", standin.broker.port)]);
+}
