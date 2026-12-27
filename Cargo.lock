@@ -5127,6 +5127,7 @@ version = "0.0.0"
 dependencies = [
  "icu_normalizer",
  "overterm-answers",
+ "overterm-command-line",
  "overterm-masking",
  "overterm-platform",
  "serde_json",
