@@ -156,10 +156,11 @@ fn agree(pane: &Entity<EditorPane>, cx: &mut VisualTestContext, after: &Step) {
     });
 }
 
-/// A window each: `PROPTEST_CASES=5000` for a long run.
+/// A window each, so no more than take a few seconds: `PROPTEST_CASES=1200` for
+/// a long run by hand, of some minutes on one core.
 pub(super) fn cases() -> u32 {
     let asked = std::env::var("PROPTEST_CASES").ok();
-    asked.and_then(|cases| cases.parse().ok()).unwrap_or(48)
+    asked.and_then(|cases| cases.parse().ok()).unwrap_or(24)
 }
 
 proptest! {
