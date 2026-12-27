@@ -30,7 +30,7 @@ package struct TerraformVersion: Comparable, Hashable, Sendable, CustomStringCon
         switch (a.prerelease, b.prerelease) {
         case (nil, nil), (nil, _?): return false
         case (_?, nil): return true
-        case (let p?, let q?): return p < q
+        case (let p?, let q?): return p.compare(q, options: .numeric) == .orderedAscending  // alpha.9 before alpha.10
         }
     }
 
@@ -41,9 +41,13 @@ package struct TerraformVersion: Comparable, Hashable, Sendable, CustomStringCon
     }
 
     /// Whether this version satisfies every comma-separated constraint of
-    /// `constraint`; nil when one can't be read (said as unknown, never a
+    /// `constraint`, by its numbers alone as Terraform decides it
+    /// (`1.10.0-rc1` is a 1.10.0); nil when one can't be read or names a
+    /// pre-release, which Terraform refuses (said as unknown, never a
     /// mismatch).
     package func satisfies(_ constraint: String) -> Bool? {
+        var release = self
+        release.prerelease = nil
         var all = true
         for piece in constraint.split(separator: ",") {
             let term = piece.trimmingCharacters(in: .whitespaces)
@@ -55,19 +59,19 @@ package struct TerraformVersion: Comparable, Hashable, Sendable, CustomStringCon
                 rest = rest.dropFirst(candidate.count)
                 break
             }
-            guard let wanted = TerraformVersion(String(rest)) else { return nil }
+            guard let wanted = TerraformVersion(String(rest)), wanted.prerelease == nil else { return nil }
             let ok: Bool
             switch op {
-            case "=": ok = self == wanted
-            case "!=": ok = self != wanted
-            case ">": ok = self > wanted
-            case ">=": ok = self >= wanted
-            case "<": ok = self < wanted
-            case "<=": ok = self <= wanted
+            case "=": ok = release == wanted
+            case "!=": ok = release != wanted
+            case ">": ok = release > wanted
+            case ">=": ok = release >= wanted
+            case "<": ok = release < wanted
+            case "<=": ok = release <= wanted
             case "~>":
                 // `~> 1.9` allows 1.x from 1.9; `~> 1.9.2`, 1.9.x from 1.9.2.
                 let fixed = Array(wanted.parts.dropLast())
-                ok = self >= wanted && Array(padded(3).prefix(fixed.count)) == fixed
+                ok = release >= wanted && Array(padded(3).prefix(fixed.count)) == fixed
             default: return nil
             }
             if !ok { all = false }

@@ -98,6 +98,33 @@ final class TerraformConfigFactsTests: XCTestCase {
         XCTAssertEqual(TerraformRootFacts.read(root: root, checkout: root).config.backend?.type, "s3", "past its byte order mark")
     }
 
+    /// Who signs in to a module's source, and what its query gives but its
+    /// version, are never kept: the source is shown before an init, in a
+    /// plan's risks and in a pull request's comment.
+    func testAModulesSourceKeepsNoCredential() {
+        func source(_ written: String) -> String? {
+            TerraformConfigFacts.read(["module \"a\" {\n  source = \"\(written)\"\n}\n"]).moduleSources.first
+        }
+        XCTAssertEqual(source("git::https://acme:HUNTER2@git.acme.test/net.git//vpc?ref=v1.2.0"), "git::https://git.acme.test/net.git//vpc?ref=v1.2.0")
+        XCTAssertEqual(source("https://HUNTER2@acme.test/net.zip"), "https://acme.test/net.zip")
+        XCTAssertEqual(
+            source("git::ssh://git.acme.test/net.git?sshkey=HUNTER2&ref=main&depth=1"), "git::ssh://git.acme.test/net.git?sshkey=••••••&ref=main&depth=1")
+        XCTAssertEqual(
+            source("s3::https://s3.acme.test/b/net.zip?aws_access_key_id=HUNTER2&aws_access_key_secret=HUNTER2"),
+            "s3::https://s3.acme.test/b/net.zip?aws_access_key_id=••••••&aws_access_key_secret=••••••")
+        for plain in ["../modules/net", "acme/net/aws", "git@github.com:acme/net.git?ref=v1", "git::https://git.acme.test/net.git"] {
+            XCTAssertEqual(source(plain), plain)
+        }
+
+        let text = "module \"a\" {\n  source = \"git::https://acme:HUNTER2@git.acme.test/net.git?ref=main\"\n  version = \"1\"\n}\n"
+        let facts = TerraformConfigFacts.read([text])
+        let items = TerraformInitPlan.items(config: facts, lockProviders: nil)
+        XCTAssertEqual(items.first?.version, "1")
+        XCTAssertEqual(items.first?.flag, "a branch ref (main): it changes under the same lock file")
+        let shown = [String(reflecting: items), String(reflecting: TerraformRunRisks.risks(config: facts, lockProviders: nil)), String(reflecting: facts)]
+        for text in shown { XCTAssertFalse(text.contains("HUNTER2"), text) }
+    }
+
     func testProvidersTypesCommandsAndStates() {
         let text = """
             terraform {
@@ -499,6 +526,19 @@ final class TerraformVersionTests: XCTestCase {
         XCTAssertNil(v.satisfies(">= banana"))
         XCTAssertTrue(TerraformVersion("1.10.0-rc1")! < TerraformVersion("1.10.0")!)
         XCTAssertTrue(TerraformVersion("1.9")! < TerraformVersion("1.10")!)
+    }
+
+    /// Terraform holds a constraint against the numbers alone, and takes no
+    /// constraint that names a pre-release.
+    func testAPrereleaseIsItsRelease() throws {
+        let candidate = try XCTUnwrap(TerraformVersion("1.10.0-rc1"))
+        XCTAssertEqual(candidate.satisfies(">= 1.10"), true)
+        XCTAssertEqual(candidate.satisfies("~> 1.10.0"), true)
+        XCTAssertEqual(candidate.satisfies("< 1.10"), false)
+        XCTAssertNil(TerraformVersionPins(required: ">= 1.10").mismatch(candidate))
+        XCTAssertNil(candidate.satisfies("= 1.10.0-rc1"))
+        XCTAssertTrue(TerraformVersion("1.10.0-alpha.9")! < TerraformVersion("1.10.0-alpha.10")!)
+        XCTAssertTrue(TerraformVersion("1.10.0-alpha20260101")! < TerraformVersion("1.10.0-rc1")!)
     }
 
     func testPinsAndThePill() {

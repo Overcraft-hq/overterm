@@ -92,7 +92,7 @@ package struct TerraformConfigFacts: Equatable, Sendable {
     package var types: Set<String> = []
     package var hasProvisioner = false
     package var remoteStates: [RemoteState] = []
-    /// Each `module` block's literal `source`.
+    /// Each `module` block's literal `source`, no credential in it (`withoutCredentials`).
     package var moduleSources: [String] = []
     /// A module source's literal `version`, when it has one (init's fetch list, 4.13).
     package var moduleVersions: [String: String] = [:]
@@ -137,6 +137,21 @@ package struct TerraformConfigFacts: Equatable, Sendable {
         }
         return facts
     }
+
+    /// A module's source as it may be shown: who signs in to it left out,
+    /// and of its query only what says a version — git's takes a key
+    /// there, S3's a secret.
+    package static func withoutCredentials(_ source: String) -> String {
+        let halves = GitRemoteURL.withoutUserinfo(source).split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+        guard halves.count == 2 else { return String(halves[0]) }
+        let query = halves[1].split(separator: "&", omittingEmptySubsequences: false).map { pair -> String in
+            guard let equals = pair.firstIndex(of: "="), !shownInQuery.contains(String(pair[..<equals])) else { return String(pair) }
+            return pair[...equals] + Secrets.mask(String(pair[pair.index(after: equals)...]))
+        }
+        return halves[0] + "?" + query.joined(separator: "&")
+    }
+
+    private static let shownInQuery: Set<String> = ["archive", "checksum", "depth", "ref", "rev", "version"]
 
     package static func isOverride(_ name: String) -> Bool {
         let stem = (name as NSString).deletingPathExtension
@@ -196,7 +211,7 @@ package struct TerraformConfigFacts: Equatable, Sendable {
                     remoteStates.append(state)
                 }
             case "module":
-                if let source = block.attributes.first(where: { $0.name == "source" })?.value {
+                if let source = (block.attributes.first { $0.name == "source" }?.value).map(Self.withoutCredentials) {
                     moduleSources.append(source)
                     if let version = block.attributes.first(where: { $0.name == "version" })?.value { moduleVersions[source] = version }
                 }
