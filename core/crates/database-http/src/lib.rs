@@ -18,6 +18,7 @@ pub mod influx;
 pub mod influx_monitor;
 pub mod ksql;
 pub mod neo4j;
+pub mod neo4j_monitor;
 pub mod observability;
 pub mod rabbit;
 pub mod rabbit_monitor;

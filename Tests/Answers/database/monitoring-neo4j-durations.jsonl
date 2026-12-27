@@ -1,0 +1,11 @@
+{"answer":"63.500000","input":"PT1M3.5S"}
+{"answer":"93600.000000","input":"P1DT2H"}
+{"answer":"38534400.000000","input":"P1Y2M3W"}
+{"answer":"-5.000000","input":"PT-5S"}
+{"answer":"0.000000","input":"P"}
+{"answer":null,"input":"PX"}
+{"answer":null,"input":"1h"}
+{"answer":"0.000000","input":"PT1.5.5S"}
+{"answer":"60.000000","input":"PT1M"}
+{"answer":"5184000.000000","input":"P2M"}
+{"answer":"3.250000","input":{"number":3.25}}
