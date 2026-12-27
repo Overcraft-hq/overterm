@@ -9,6 +9,9 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[dependencies]
+# A tool's arguments are described as JSON Schema.
+serde_json.workspace = true
+
 [dev-dependencies]
 overterm-answers = { path = "../answers" }
-serde_json.workspace = true
