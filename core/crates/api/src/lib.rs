@@ -4,6 +4,7 @@
 
 pub mod bru;
 pub mod curl;
+pub mod example;
 pub mod graphql;
 pub mod http_file;
 pub mod import;
