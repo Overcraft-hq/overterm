@@ -11,7 +11,7 @@ use gpui::{
     AnyElement, App, Context, Entity, FocusHandle, Focusable, SharedString, Task, Window, div,
     prelude::*,
 };
-use overterm_pages::{Document, Refused};
+use overterm_pages::{Document, Password, Refused};
 use overterm_platform::process::Processes;
 use overterm_platform::{Folder, Platform};
 use overterm_reader::{Cancel, size};
@@ -81,7 +81,7 @@ pub struct PreviewPane {
     text: Option<Rope>,
     /// What somebody typed to have it opened: here and in the document that is
     /// open, and nowhere else.
-    password: String,
+    password: Password,
     /// Somebody looks at something else in its place.
     is_hidden: bool,
     reading: Option<Reading>,
@@ -151,7 +151,7 @@ impl PreviewPane {
             stale: None,
             is_unsaved: false,
             text: None,
-            password: String::new(),
+            password: Password::default(),
             is_hidden: false,
             reading: None,
             stamp: None,
@@ -454,7 +454,7 @@ impl PreviewPane {
                 view.update(cx, |view, cx| view.is_still_locked(was_tried, cx));
             }
             (Answer::Locked, _) => {
-                self.password.clear();
+                self.password = Password::default();
                 let view = cx.new(|_| Lock::new(name, look, focus));
                 cx.subscribe(&view, |pane, _, Unlock(password), cx| {
                     pane.password.clone_from(password);
@@ -516,7 +516,7 @@ fn read(
     path: &Path,
     kind: Kind,
     text: Option<Rope>,
-    password: &str,
+    password: &Password,
     readers: &Readers,
     cancel: &Cancel,
 ) -> Result<(Answer, Option<Scan>), String> {

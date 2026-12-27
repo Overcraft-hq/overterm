@@ -13,9 +13,11 @@
 
 mod answer;
 mod document;
+mod password;
 
 pub use answer::run;
 pub use document::{BOUNDS, Document, Page, Reader, Refused, TIME, Undone};
+pub use password::Password;
 
 const MAGIC: [u8; 4] = *b"OTPG";
 const VERSION: u32 = 1;

@@ -10,7 +10,7 @@ use overterm_reader::{Bounds, Cancel, Ended, Lost, Program, Room, Started, plain
 use overterm_typefaces::Installed;
 
 use super::answer::{Question, Request};
-use super::{FILE, PAGES, said};
+use super::{FILE, PAGES, Password, said};
 use crate::draw::{Area, Picture};
 use crate::letters::{Letters, MOST};
 
@@ -80,14 +80,19 @@ impl Reader {
         self
     }
 
-    /// The document in `path`; `password` is nothing for one that has none. It
+    /// The document in `path`; `password` is empty for one that has none. It
     /// takes the calling thread, as all that the document is asked does, so
     /// never the interface's.
-    pub fn open(&self, path: &Path, password: &str, cancel: &Cancel) -> Result<Document, Refused> {
+    pub fn open(
+        &self,
+        path: &Path,
+        password: &Password,
+        cancel: &Cancel,
+    ) -> Result<Document, Refused> {
         let mut document = Document {
             reader: self.clone(),
             path: path.to_owned(),
-            password: password.to_owned(),
+            password: password.clone(),
             version: Version::of(path).map_err(Refused::Sentence)?,
             pages: Arc::new([]),
             talk: None,
@@ -104,7 +109,7 @@ impl Reader {
 pub struct Document {
     reader: Reader,
     path: PathBuf,
-    password: String,
+    password: Password,
     version: Version,
     pages: Arc<[Page]>,
     /// None while nothing is wanted of it.

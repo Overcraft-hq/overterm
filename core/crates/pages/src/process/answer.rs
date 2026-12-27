@@ -10,7 +10,7 @@ use overterm_reader::wire::{self, In, Out, Unsent, receive, sound};
 use overterm_reader::{Room, Way, close, held};
 use overterm_typefaces::Asked;
 
-use super::{FILE, MAGIC, PAGES, VERSION, asks, said};
+use super::{FILE, MAGIC, PAGES, Password, VERSION, asks, said};
 use crate::draw::{Area, draw};
 use crate::fonts;
 use crate::letters::letters;
@@ -43,7 +43,7 @@ fn serve(mut input: File, mut output: File) -> io::Result<()> {
         Err(Unsent::TooLong) => return say("This file grew while it was read.", &mut output),
         Err(Unsent::Damaged) => return Err(io::ErrorKind::InvalidData.into()),
     };
-    match Pdf::new_with_password(bytes, &password) {
+    match Pdf::new_with_password(bytes, password.text()) {
         Ok(pdf) if (1..=PAGES).contains(&pdf.pages().len()) => attend(&pdf, input, output)?,
         // `hayro` doesn't let anybody name the kinds of this one.
         Err(LoadPdfError::Decryption(why)) => match &*format!("{why:?}") {
@@ -118,7 +118,7 @@ fn say(sentence: &str, out: &mut dyn Write) -> io::Result<()> {
 pub(super) struct Request {
     pub room: Room,
     /// Nothing for a file that needs none.
-    pub password: String,
+    pub password: Password,
 }
 
 impl Request {
@@ -126,14 +126,14 @@ impl Request {
         let mut out = Out::new(out);
         out.head(MAGIC, VERSION)?;
         self.room.write(&mut out)?;
-        out.text(&self.password)?;
+        out.text(self.password.text())?;
         out.done()
     }
 
     fn read(input: &mut File) -> wire::Result<Self> {
         let mut input = In::new(input);
         input.head(MAGIC, VERSION)?;
-        Ok(Self { room: Room::read(&mut input)?, password: input.text()? })
+        Ok(Self { room: Room::read(&mut input)?, password: input.text()?.into() })
     }
 }
 

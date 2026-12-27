@@ -4,12 +4,14 @@ use gpui::{
     Context, Entity, EventEmitter, FocusHandle, Role, SharedString, Window, div, prelude::*, px,
 };
 use gpui_base::input::{Enter, Input, InputAccessibility, InputState};
+use overterm_pages::Password;
 
 use crate::look::{Look, control, empty, field_style};
 
 /// The password somebody typed: whoever hears it tries it, and keeps it only
 /// as long as the document is open.
-pub(crate) struct Unlock(pub String);
+#[derive(Debug)]
+pub(crate) struct Unlock(pub Password);
 
 pub(crate) struct Lock {
     name: SharedString,
@@ -72,7 +74,7 @@ impl Lock {
             self.is_trying = true;
             // What comes in the field's place has the keyboard then.
             window.focus(&self.focus, cx);
-            cx.emit(Unlock(password));
+            cx.emit(Unlock(password.into()));
             cx.notify();
         }
     }

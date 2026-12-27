@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use overterm_pages::process::BOUNDS;
 use overterm_pages::test_support::{file, pages, stream, words};
-use overterm_pages::{Area, Document, FILE, Letters, Picture, Reader, Refused, Undone};
+use overterm_pages::{Area, Document, FILE, Letters, Password, Picture, Reader, Refused, Undone};
 use overterm_reader::test_support::{can_be_closed_off, has_no_way_out, processes};
 use overterm_reader::{Bounds, Cancel};
 
@@ -33,7 +33,7 @@ fn try_open(reader: &Reader, bytes: &[u8], password: &str) -> Result<Paper, Refu
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("a.pdf");
     std::fs::write(&path, bytes).unwrap();
-    let document = reader.open(&path, password, &Cancel::new())?;
+    let document = reader.open(&path, &password.into(), &Cancel::new())?;
     Ok(Paper { document, _folder: folder })
 }
 
@@ -164,11 +164,26 @@ fn a_locked_file_wants_its_password() {
 }
 
 #[test]
+fn a_password_is_never_written_out() {
+    let password = Password::from("open sesame");
+    assert_eq!(format!("{password:?}"), "Password(..)");
+    // Nor is it to be seen whether there is one.
+    assert_eq!(format!("{:?}", Password::default()), "Password(..)");
+    let Some(_closing) = can_be_closed_off() else { return };
+    let mut paper = try_open(&reader(), LOCKED, "open sesame").unwrap();
+    for _ in ["while its program runs", "and at rest"] {
+        let written = format!("{:?} {:#?}", paper.document, paper.document);
+        assert!(written.contains("Password(..)") && !written.contains("sesame"), "{written}");
+        paper.document.rest();
+    }
+}
+
+#[test]
 fn what_cannot_be_shown_says_why() {
     let Some(_closing) = can_be_closed_off() else { return };
     let folder = tempfile::tempdir().unwrap();
     let open = |name: &str| {
-        let opened = reader().open(&folder.path().join(name), "", &Cancel::new());
+        let opened = reader().open(&folder.path().join(name), &Password::default(), &Cancel::new());
         opened.map(|_| ()).unwrap_err()
     };
     let sentence = |text: &str| Refused::Sentence(text.to_owned());
@@ -188,7 +203,7 @@ fn what_cannot_be_shown_says_why() {
     let cancel = Cancel::new();
     cancel.cancel();
     std::fs::write(folder.path().join("a.pdf"), paper).unwrap();
-    let stopped = reader().open(&folder.path().join("a.pdf"), "", &cancel);
+    let stopped = reader().open(&folder.path().join("a.pdf"), &Password::default(), &cancel);
     assert_eq!(stopped.err(), Some(sentence("Reading this file was stopped.")));
 }
 

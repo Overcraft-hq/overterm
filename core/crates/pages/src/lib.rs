@@ -20,4 +20,4 @@ pub mod test_support;
 
 pub use draw::{Area, MOST, Picture, SIDE};
 pub use letters::Letters;
-pub use process::{Document, FILE, Page, Reader, Refused, Undone};
+pub use process::{Document, FILE, Page, Password, Reader, Refused, Undone};

@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use overterm_pages::{Area, MOST, Reader, SIDE};
+use overterm_pages::{Area, MOST, Password, Reader, SIDE};
 use overterm_platform::process::{Processes, warden::Guard};
 use overterm_reader::Cancel;
 
@@ -18,7 +18,7 @@ fn main() {
     let cancel = Cancel::new();
     for file in files {
         let begun = Instant::now();
-        let mut document = match reader.open(Path::new(file), "", &cancel) {
+        let mut document = match reader.open(Path::new(file), &Password::default(), &cancel) {
             Ok(document) => document,
             Err(why) => {
                 println!("{file}: {why:?}");
