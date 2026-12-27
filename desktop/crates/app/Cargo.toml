@@ -56,6 +56,7 @@ overterm-runnables = { path = "../../../core/crates/runnables" }
 overterm-settings = { path = "../../../core/crates/settings" }
 overterm-terraform = { path = "../../../core/crates/terraform" }
 overterm-terraform-agents = { path = "../../../core/crates/terraform-agents" }
+overterm-terraform-view = { path = "../terraform" }
 overterm-terraform-run = { path = "../../../core/crates/terraform-run" }
 overterm-tasks = { path = "../../../core/crates/tasks" }
 overterm-tasks-view = { path = "../tasks" }

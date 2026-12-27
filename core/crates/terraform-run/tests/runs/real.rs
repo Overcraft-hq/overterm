@@ -169,7 +169,7 @@ impl Office {
         office.has(Room::Enough);
         office.desk.root(ROOT, config);
         let terraform = office.find();
-        let init = block_on(terraform.init(&office.desk.read(ROOT))).unwrap();
+        let init = block_on(terraform.init(&office.desk.read(ROOT), &[])).unwrap();
         let init = block_on(block_on(init).ended()).unwrap();
         assert!(matches!(init.outcome, Outcome::Done(())), "{init:?}");
         Some(office)

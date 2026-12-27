@@ -31,7 +31,10 @@ impl Workspace {
     ) {
         let stood = self.sheet.take();
         let before = stood.map_or_else(|| window.focused(cx), |it| it.before);
-        window.focus(&first, cx);
+        // A question that stands over it keeps the keyboard until it is answered.
+        if self.confirming.is_none() {
+            window.focus(&first, cx);
+        }
         self.sheet = Some(Sheet { view: view.into(), first, focus: cx.focus_handle(), before });
         cx.notify();
     }
@@ -57,7 +60,8 @@ impl Workspace {
     ) -> Option<impl IntoElement + use<>> {
         let Sheet { view, first, focus, .. } = self.sheet.as_ref()?;
         // Something behind it took the keyboard: a tab that opened, a program.
-        if window.focused(cx).is_some() && !focus.contains_focused(window, cx) {
+        let is_asked = self.confirming.is_some();
+        if !is_asked && window.focused(cx).is_some() && !focus.contains_focused(window, cx) {
             let (first, focus) = (first.clone(), focus.clone());
             window.defer(cx, move |window, cx| {
                 // As it is laid over the window it isn't drawn yet.

@@ -11,6 +11,7 @@ use overterm_info::Logs;
 use overterm_kubernetes::Clusters;
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::Launch;
+use overterm_terraform_view::Terraform;
 
 use crate::agents::Agents;
 use crate::checkouts::Checkouts;
@@ -23,7 +24,7 @@ use crate::panes::Panes;
 use crate::session::Keeper;
 use crate::settings::{Changed, Settings};
 use crate::tasks::Began;
-use crate::terraform::Terraforms;
+use crate::terraform::{Terraforms, known};
 
 /// What an earlier run left is asked about so long after the start, once the shells of
 /// the windows are there.
@@ -48,7 +49,10 @@ fn named(file: OsString) -> Option<PathBuf> {
 pub struct Editing {
     pub launch: Launch,
     pub settings: Entity<Settings>,
+    /// For the editor.
     pub terraforms: Entity<Terraforms>,
+    /// What was planned and applied, in every window.
+    pub terraform: Entity<Terraform>,
     pub configuration: Entity<Configuration>,
     /// The servers, the checkouts' files and where the person was, all in it,
     /// are the same for all of them. What the person sets isn't in it.
@@ -105,6 +109,7 @@ impl Editing {
         let files = Files::new(&launch.platform, &launch.processes, environment);
         let shares_selection = !launch.platform.is_isolated();
         let terraforms = Terraforms::new(&launch, &settings, servers, cx);
+        let terraform = known::terraform(&launch, &settings, &terraforms, cx);
         let kept = Kept::open(&launch.platform);
         kept.tells_pages(cx);
         let options = options(servers, &terraforms, &kept);
@@ -123,7 +128,8 @@ impl Editing {
             Glance::new(&launch.platform, &settings, &readings, cx)
         };
         let told = Told::new(&launch.platform, &settings, cx);
-        let agents = Agents::new(&launch, &settings, &terraforms, cx);
+        let judge = terraform.read(cx).judge().clone();
+        let agents = Agents::new(&launch, &settings, &terraforms, judge, cx);
         let began = Began::new(&launch.platform);
         let clusters = clusters(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
@@ -132,6 +138,7 @@ impl Editing {
             launch,
             settings,
             terraforms,
+            terraform,
             configuration,
             options,
             memory,
@@ -185,6 +192,7 @@ impl Editing {
         let panes = Panes::new(&launch.platform, cx);
         let servers = Arc::new(servers);
         let terraforms = Terraforms::new(&launch, &settings, &servers, cx);
+        let terraform = known::terraform(&launch, &settings, &terraforms, cx);
         let (options, memory) = (options(&servers, &terraforms, &kept), VimMemory::default());
         let logs = logs(&launch.platform);
         let readings = panes.read(cx).readings().clone();
@@ -199,7 +207,8 @@ impl Editing {
             Glance::new(&launch.platform, &settings, &readings, cx)
         };
         let told = Told::new(&launch.platform, &settings, cx);
-        let agents = Agents::new(&launch, &settings, &terraforms, cx);
+        let judge = terraform.read(cx).judge().clone();
+        let agents = Agents::new(&launch, &settings, &terraforms, judge, cx);
         let began = Began::new(&launch.platform);
         let clusters = clusters(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
@@ -208,6 +217,7 @@ impl Editing {
             launch,
             settings,
             terraforms,
+            terraform,
             configuration,
             options,
             memory,

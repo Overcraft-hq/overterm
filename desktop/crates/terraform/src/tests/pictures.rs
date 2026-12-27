@@ -1,0 +1,205 @@
+//! The panel, a plan and a question drawn by the system's own renderer, without a window on
+//! the screen. `OVERTERM_PICTURES=<folder>` keeps them for a person to look at.
+
+use std::path::Path;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
+
+use gpui::{Context, HeadlessAppContext, Window, px, size};
+use overterm_layout::Opening;
+use overterm_terminal::TerminalSettings;
+use overterm_window::Workspace;
+
+use super::jobs::{MOCKED, TESTED};
+use super::support::{Desk, Scripted, Views, production};
+use crate::ROOTS;
+use crate::jobs::Job;
+use crate::plan::Shows;
+
+#[cfg(target_os = "macos")]
+fn headless() -> Option<HeadlessAppContext> {
+    use gpui_platform_apple::{AppleTextSystem, metal_renderer::MetalHeadlessRenderer};
+    // A machine without a graphics card of any kind (some CI's) has none.
+    MetalHeadlessRenderer::new().ok()?;
+    let renderer = || Ok(Some(Box::new(MetalHeadlessRenderer::new()?) as Box<_>));
+    let text = Arc::new(AppleTextSystem::new());
+    Some(HeadlessAppContext::with_platform(text, Arc::new(()), renderer))
+}
+
+#[cfg(target_os = "linux")]
+fn headless() -> Option<HeadlessAppContext> {
+    use gpui_renderer_wgpu::{CosmicTextSystem, WgpuHeadlessRenderer};
+    WgpuHeadlessRenderer::new().ok()?;
+    let renderer = || Ok(Some(Box::new(WgpuHeadlessRenderer::new()?) as Box<_>));
+    let text = Arc::new(CosmicTextSystem::new("DejaVu Sans Mono"));
+    Some(HeadlessAppContext::with_platform(text, Arc::new(()), renderer))
+}
+
+fn picture(dark: bool) {
+    let Some(mut cx) = headless() else {
+        eprintln!("no pictures: nothing here can draw");
+        return;
+    };
+    let Some(desk) = Desk::with_terraform() else { return };
+    desk.has("envs/dev/more.auto.tfvars", "size = 20\n");
+    desk.has("examples/small/main.tf", "module \"net\" {\n  source = \"../../modules/net\"\n}\n");
+    desk.has("envs/dev/vpc.tf", "module \"vpc\" {\n  source = \"acme/vpc/acme\"\n}\n");
+    desk.has("envs/dev/tests/net.tftest.hcl", MOCKED);
+    desk.says(
+        "init.stdout",
+        "{\"@message\":\"- Installing acme/acme v1.0.0...\",\"type\":\"log\"}\n",
+    );
+    desk.says("test.stdout", TESTED);
+    desk.says("test.exit", "1");
+    cx.allow_parking();
+    cx.update(gpui_base::init);
+    cx.update(|cx| overterm_fonts::register(|it| cx.text_system().add_fonts(it)).unwrap());
+    let mut settings = TerminalSettings::default();
+    if !dark {
+        let colors = &mut settings.colors;
+        std::mem::swap(&mut colors.background, &mut colors.foreground);
+    }
+    let app = cx.update(|cx| desk.app(Some(production("envs/dev")), cx));
+    let views = Views::default();
+    let host = Rc::new(Scripted {
+        settings: settings.clone(),
+        platform: desk.platform.clone(),
+        app,
+        typed: Rc::default(),
+        views: views.clone(),
+    });
+    let opened = cx.open_window(size(px(1_400.0), px(820.0)), |window, cx| {
+        window.activate_window();
+        gpui::AppContext::new(cx, |cx| Workspace::new(host, settings, true, window, cx))
+    });
+    let window = opened.unwrap();
+    type Tell<'a> = &'a mut dyn FnMut(&mut Workspace, &mut Window, &mut Context<Workspace>);
+    let tell = |cx: &mut HeadlessAppContext, tell: Tell| {
+        cx.update_window(window.into(), |root, window, cx| {
+            let root = root.downcast::<Workspace>().unwrap();
+            root.update(cx, |it, cx| tell(it, window, cx));
+        })
+        .unwrap();
+        cx.run_until_parked();
+    };
+    let workspace = window.root(&mut cx).unwrap();
+    let top = desk.top.clone();
+    tell(&mut cx, &mut |it, window, cx| {
+        it.open_terminal(Some(top.clone()), Opening::Here, None, window, cx);
+        if it.shown_panel().is_none_or(|panel| panel.about().id != ROOTS.id) {
+            it.show_panel(ROOTS.id, window, cx);
+        }
+    });
+    let (roots, plans) = views.take().unwrap();
+    type Is<'a> = &'a dyn Fn(&gpui::App) -> bool;
+    let until = |cx: &mut HeadlessAppContext, what: &str, is_so: Is| {
+        for _ in 0..4_000 {
+            cx.run_until_parked();
+            if cx.update(|cx| is_so(cx)) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+            cx.advance_clock(Duration::from_millis(50));
+        }
+        panic!("never: {what}");
+    };
+    until(&mut cx, "listed", &|cx| matches!(roots.read(cx).seen, crate::panel::Seen::Is(_)));
+    cx.update(|cx| roots.update(cx, |it, cx| it.press("envs/dev", cx)));
+    until(&mut cx, "its card", &|cx| roots.read(cx).card.is_some());
+    let shoot = |cx: &mut HeadlessAppContext, name: &str| {
+        for _ in 0..3 {
+            cx.update_window(window.into(), |_, window, cx| {
+                window.refresh();
+                window.draw(cx).clear(cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+        }
+        let picture = cx.capture_screenshot(window.into()).unwrap();
+        if let Some(folder) = std::env::var_os("OVERTERM_PICTURES") {
+            std::fs::create_dir_all(&folder).unwrap();
+            let shade = if dark { "dark" } else { "light" };
+            picture.save(Path::new(&folder).join(format!("terraform-{name}-{shade}.png"))).unwrap();
+        }
+        let colors: std::collections::HashSet<_> = picture.pixels().map(|it| it.0).collect();
+        assert!(colors.len() > 50, "{name} is empty");
+    };
+    let asks = |cx: &mut HeadlessAppContext| {
+        until(cx, "a question", &|cx| workspace.read(cx).confirmation(cx).is_some());
+    };
+    let yes = |cx: &mut HeadlessAppContext| {
+        cx.update_window(window.into(), |_, window, cx| {
+            window.dispatch_keystroke(gpui::Keystroke::parse("enter").unwrap(), cx);
+        })
+        .unwrap();
+    };
+    cx.update_window(window.into(), |_, window, cx| {
+        roots.update(cx, |it, cx| it.plan(overterm_terraform_run::Scope::All, window, cx));
+    })
+    .unwrap();
+    asks(&mut cx);
+    shoot(&mut cx, "asks-to-plan");
+    yes(&mut cx);
+    until(&mut cx, "a plan", &|cx| matches!(&plans.read(cx).shows, Shows::Plan(_, Some(_))));
+    cx.update(|cx| {
+        plans.update(cx, |it, cx| {
+            let disk = it.lines.iter().find_map(|it| match it {
+                crate::lines::Line::Row { id, address, .. } if address == "acme_disk.a" => {
+                    Some(*id)
+                }
+                _ => None,
+            });
+            it.press_row(disk.unwrap(), cx);
+        });
+    });
+    shoot(&mut cx, "plan");
+    cx.update_window(window.into(), |_, window, cx| {
+        plans.update(cx, |it, cx| it.apply(window, cx));
+    })
+    .unwrap();
+    asks(&mut cx);
+    shoot(&mut cx, "asks-to-apply");
+    cx.update_window(window.into(), |_, window, cx| {
+        window.dispatch_keystroke(gpui::Keystroke::parse("escape").unwrap(), cx);
+    })
+    .unwrap();
+    let run = |cx: &mut HeadlessAppContext, job: Job| {
+        cx.update_window(window.into(), |_, window, cx| {
+            roots.update(cx, |it, cx| it.run(job, window, cx));
+        })
+        .unwrap();
+    };
+    run(&mut cx, Job::Init);
+    asks(&mut cx);
+    shoot(&mut cx, "asks-to-init");
+    yes(&mut cx);
+    let over = |cx: &gpui::App| match &plans.read(cx).shows {
+        Shows::Init(run, _) => run.is_over(),
+        _ => false,
+    };
+    until(&mut cx, "an init", &over);
+    shoot(&mut cx, "init");
+    super::jobs::has_state(&desk);
+    run(&mut cx, Job::State);
+    until(&mut cx, "a state", &|cx| matches!(plans.read(cx).shows, Shows::State(..)));
+    cx.update(|cx| plans.update(cx, |it, cx| it.press_object("acme_disk.a", cx)));
+    shoot(&mut cx, "state");
+    run(&mut cx, Job::Test(None));
+    let over = |cx: &gpui::App| match &plans.read(cx).shows {
+        Shows::Test(run, _) => run.is_over(),
+        _ => false,
+    };
+    until(&mut cx, "a test", &over);
+    shoot(&mut cx, "test");
+}
+
+#[test]
+fn it_looks_right_in_the_dark() {
+    picture(true);
+}
+
+#[test]
+fn and_in_the_light() {
+    picture(false);
+}

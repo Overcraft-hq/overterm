@@ -152,6 +152,15 @@ impl Icon {
         "preserveAspectRatio='none'><rect width='100' height='2' rx='1'/></svg>"
     ));
 
+    /// A checkout's roots: blocks on one another.
+    pub const TERRAFORM: Self = Self(line!(
+        "<path d='M9 3.5l6 3.4v6.6l-6-3.4zM3 4v6.4l5 2.9V6.9zM21 7.4l-5 2.9v6.3l5-2.9zM9 12.2v6.4l6 3.4v-6.4z'/>"
+    ));
+    /// What will be made, changed and taken away.
+    pub const PLAN: Self = Self(line!(
+        "<path d='M4 7h6M7 4v6M14 7h6M4 17h6M14 15c1-1.6 2-1.6 3 0s2 1.6 3 0M14 19h6'/>"
+    ));
+
     // A window's buttons, where the system leaves them to us.
     pub const MINIMIZE: Self = Self(line!("<path d='M6 12h12'/>"));
     pub const MAXIMIZE: Self = Self(line!("<path d='M6.5 6.5h11v11h-11z'/>"));

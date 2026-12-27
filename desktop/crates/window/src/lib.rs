@@ -106,7 +106,9 @@ pub use icons::{Icon, icon};
 pub use keys::{AskPanel, ShowPanel, bind_keys, has, is_free, only_shown, words_of_both, written};
 pub use laid::{over_card, over_field, over_ground, over_keys};
 pub use looks::{forget_look, keep_look, look, set_looks};
-pub use losses::{Asks, Closes, Ends, Going, Losing, Losses, Then, on_stay, would_lose};
+pub use losses::{
+    Asks, Closes, Ends, Going, Losing, Losses, Then, ends_with_the_app, on_stay, would_lose,
+};
 pub use menu::{Entry, MenuItem};
 pub use moving::Takes;
 pub use pane::{Host, Item, REVEAL, Runs, Says, Wishes, Word, WordIs};

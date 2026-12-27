@@ -27,6 +27,7 @@ use regex::{Regex, RegexBuilder};
 use same_file::Handle;
 
 use crate::backend::{Backend, Identity, Settings, Workspaces};
+use crate::disk::is_nothing;
 use crate::disk::{Root, WRITTEN_DOWN};
 use crate::said::escaped;
 
@@ -125,6 +126,26 @@ pub struct Judged {
     pub has_marks: bool,
 }
 
+/// What stands beside a root's name wherever it is shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Badge {
+    Production,
+    /// A mark may mean it, and nobody can say.
+    MayBeProduction,
+    /// Nor what his marks are.
+    MarksNotRead,
+}
+
+impl fmt::Display for Badge {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.write_str(match self {
+            Self::Production => "PRODUCTION",
+            Self::MayBeProduction => "MAY BE PRODUCTION",
+            Self::MarksNotRead => "MARKS NOT READ",
+        })
+    }
+}
+
 /// Whether a root is production.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Answer {
@@ -156,6 +177,8 @@ pub enum Why {
 /// What isn't known, and may be what is marked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unknown {
+    /// All that he has marked: it wasn't read, or one of it is nothing that can be read.
+    Marks,
     /// `terraform.productionPattern` is no pattern.
     Pattern,
     /// This one in `terraform.productionAccounts` is no account.
@@ -474,6 +497,11 @@ impl Marked {
 }
 
 impl Judged {
+    /// While nobody knows what he has marked.
+    pub fn not_read() -> Self {
+        Self { answer: Answer::NotKnown(Unknown::Marks), is_writable: None, has_marks: true }
+    }
+
     pub fn mark(&self) -> Mark {
         Mark {
             is_production: !matches!(self.answer, Answer::NotMarked { .. }),
@@ -482,12 +510,27 @@ impl Judged {
         }
     }
 
-    /// The answer in words, for a person to read. That a root isn't marked is no news to one
+    pub fn badge(&self) -> Option<Badge> {
+        match self.answer {
+            Answer::Marked(_) => Some(Badge::Production),
+            Answer::NotKnown(Unknown::Marks) => Some(Badge::MarksNotRead),
+            Answer::NotKnown(_) => Some(Badge::MayBeProduction),
+            Answer::NotMarked { .. } => None,
+        }
+    }
+
+    /// The answer in a sentence, for a person to read. That a root isn't marked is no news to one
     /// who marks none, and to one who does it is: he may have forgotten this one.
     pub fn words(&self) -> Option<String> {
         let is_news = self.has_marks || !matches!(self.answer, Answer::NotMarked { .. });
-        is_news.then(|| self.answer.to_string())
+        is_news.then(|| sentence(&self.answer.to_string()))
     }
+}
+
+/// "Production: account 123456789012".
+fn sentence(words: &str) -> String {
+    let (first, rest) = words.split_at(words.chars().next().map_or(0, char::len_utf8));
+    format!("{}{rest}", first.to_uppercase())
 }
 
 impl States {
@@ -567,10 +610,6 @@ fn plain(path: &str) -> String {
 /// Which folder a path leads to: two paths with the same one are one folder. `None` where
 /// there is none.
 fn folder(path: &Path) -> io::Result<Option<Handle>> {
-    let is_none = |error: &io::Error| {
-        use io::ErrorKind::{InvalidFilename, InvalidInput, NotADirectory, NotFound};
-        matches!(error.kind(), NotFound | NotADirectory | InvalidInput | InvalidFilename)
-    };
     // Looked at before it is opened: a pipe would wait for somebody to write.
     let found = match path.metadata() {
         Ok(about) if !about.is_dir() => return Ok(None),
@@ -579,7 +618,7 @@ fn folder(path: &Path) -> io::Result<Option<Handle>> {
     };
     match found {
         Ok(folder) => Ok(Some(folder)),
-        Err(error) if is_none(&error) => Ok(None),
+        Err(error) if is_nothing(&error) => Ok(None),
         Err(error) => Err(error),
     }
 }
@@ -635,6 +674,7 @@ impl fmt::Display for Why {
 impl fmt::Display for Unknown {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Marks => out.write_str("what you have marked as production isn't read"),
             Self::Pattern => {
                 out.write_str("terraform.productionPattern isn't a pattern that Overterm can read")
             }

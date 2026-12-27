@@ -28,6 +28,7 @@ use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Si
 use overterm_platform::Folder;
 use overterm_tasks_view::{BOARD, COMPARISON};
 use overterm_terminal::{TerminalPane, TerminalSettings};
+use overterm_terraform_view::{PLAN, Plans, ROOTS, Roots};
 use overterm_window::{
     About, Corner, Host, Item, Left, MenuItem, Panel, Recalled, Says, TAB_LIST, TabList, Takes,
     TellCheckout, Where, Wishes, Word, Workspace,
@@ -48,8 +49,17 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 7] =
-    [&FILES, &TAB_LIST, &INBOX, &BOARD, &COMPARISON, &ACTIVITY, &KUBERNETES];
+pub static PANELS: [&About; 9] = [
+    &FILES,
+    &TAB_LIST,
+    &INBOX,
+    &BOARD,
+    &COMPARISON,
+    &ACTIVITY,
+    &KUBERNETES,
+    &ROOTS,
+    &PLAN,
+];
 
 impl Host for Editing {
     fn terminal(
@@ -160,6 +170,17 @@ impl Host for Editing {
             type_in(workspace, home.clone(), line, false, window, cx);
         });
         let kubernetes = Kubernetes::new(self.clusters.clone(), types, window, cx);
+        let plans = Plans::new(&self.terraform, cx);
+        let types = Rc::new(
+            |it: &mut Workspace,
+             folder: PathBuf,
+             line: String,
+             window: &mut Window,
+             cx: &mut Context<Workspace>| {
+                type_in(it, folder, line, false, window, cx);
+            },
+        );
+        let roots = Roots::new(&self.terraform, &plans, &self.launch.platform, types, cx);
         vec![
             Rc::new(files),
             Rc::new(TabList::new(cx)),
@@ -168,6 +189,8 @@ impl Host for Editing {
             Rc::new(comparison),
             Rc::new(activity),
             Rc::new(kubernetes),
+            Rc::new(roots),
+            Rc::new(plans),
         ]
     }
 

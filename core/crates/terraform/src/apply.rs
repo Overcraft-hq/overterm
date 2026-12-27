@@ -176,7 +176,7 @@ impl Question {
         let is_typed = is_production || purpose == Purpose::Destroy || everything.is_some();
 
         let mut lines = vec![format!("In {}", escaped(place.checkout))];
-        lines.extend(place.judged.words().map(sentence));
+        lines.extend(place.judged.words());
         match purpose {
             Purpose::Drift => {
                 if let Some(drift) = Drift::of(plan) {
@@ -202,11 +202,7 @@ impl Question {
         lines.extend(beside.notes);
 
         let state = place.state.map(|state| format!(" · {}", escaped(state)));
-        let kind = match (is_production, is_not_known) {
-            (_, true) => "MAY BE PRODUCTION · ",
-            (true, _) => "PRODUCTION · ",
-            _ => "",
-        };
+        let kind = place.judged.badge().map(|badge| format!("{badge} · ")).unwrap_or_default();
         let workspace = escaped(place.workspace);
         Self {
             title: match purpose {
@@ -233,12 +229,6 @@ impl Question {
             is_destructive: purpose == Purpose::Destroy || !gone.is_empty(),
         }
     }
-}
-
-/// "Production: account 123456789012".
-fn sentence(words: String) -> String {
-    let (first, rest) = words.split_at(words.chars().next().map_or(0, char::len_utf8));
-    format!("{}{rest}", first.to_uppercase())
 }
 
 /// `envs/prod`, or `envs/prod@eu` for another workspace than the default one.

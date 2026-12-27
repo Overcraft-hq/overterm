@@ -4,6 +4,7 @@
 //! files are somebody's, half typed or worse.
 
 use std::borrow::Cow;
+use std::ops::Range;
 
 use crate::json::Json;
 
@@ -15,6 +16,9 @@ const DEEPEST: usize = 32;
 pub(crate) struct Body<'t> {
     pub(crate) attributes: Vec<(Cow<'t, str>, Expression<'t>)>,
     pub(crate) blocks: Vec<Block<'t>>,
+    /// At which byte of the file each of the attributes begins, in their order. None of them
+    /// where it was JSON.
+    pub(crate) places: Vec<usize>,
     /// Of a file: something in it wasn't understood, and may be a block to Terraform.
     pub(crate) is_cut: bool,
 }
@@ -23,6 +27,8 @@ pub(crate) struct Block<'t> {
     pub(crate) kind: Cow<'t, str>,
     pub(crate) labels: Vec<Cow<'t, str>>,
     pub(crate) body: Body<'t>,
+    /// From its first letter to past its last brace; empty where it was JSON.
+    pub(crate) place: Range<usize>,
 }
 
 pub(crate) enum Expression<'t> {
@@ -105,6 +111,7 @@ impl<'t> Body<'t> {
                 kind: kind.to_owned().into(),
                 labels: labels.to_vec(),
                 body: Self::from_json(json),
+                place: 0..0,
             }),
             _ => {}
         }
@@ -179,20 +186,22 @@ impl<'t> Reader<'t> {
                     self.is_cut = true;
                 }
                 Some(byte) if begins_word(byte) => {
+                    let from = self.at;
                     let name = self.word();
-                    self.statement(name, left.unwrap_or(DEEPEST), &mut body);
+                    self.statement((from, name), left.unwrap_or(DEEPEST), &mut body);
                 }
                 Some(_) => self.not_understood(),
             }
         }
     }
 
-    fn statement(&mut self, name: &'t str, left: usize, body: &mut Body<'t>) {
+    fn statement(&mut self, (from, name): (usize, &'t str), left: usize, body: &mut Body<'t>) {
         self.spaces();
         if self.is_assignment() {
             self.at += 1;
             let value = self.expression(left);
             body.attributes.push((name.into(), value));
+            body.places.push(from);
             return;
         }
         let mut labels = Vec::new();
@@ -217,7 +226,10 @@ impl<'t> Reader<'t> {
         }
         let inner = self.body(Some(left - 1));
         match is_plain {
-            true => body.blocks.push(Block { kind: name.into(), labels, body: inner }),
+            true => {
+                let place = from..self.at;
+                body.blocks.push(Block { kind: name.into(), labels, body: inner, place });
+            }
             false => self.is_cut = true,
         }
     }

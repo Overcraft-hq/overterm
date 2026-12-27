@@ -71,8 +71,13 @@ pub type Ends = Box<dyn FnOnce(&mut App) -> Task<Option<Losing>>>;
 /// Asked at each close, in the interface's thread: what takes its time belongs in the task.
 type Looks = Rc<dyn Fn(&Going, &mut App) -> Task<Option<Losses>>>;
 
+type Tells = Rc<dyn Fn(&App) -> Option<String>>;
+
 #[derive(Default)]
-struct Known(Vec<Looks>);
+struct Known {
+    looks: Vec<Looks>,
+    tells: Vec<Tells>,
+}
 
 type Forgets = Rc<dyn Fn(&mut App)>;
 
@@ -89,7 +94,20 @@ pub fn would_lose(
     looks: impl Fn(&Going, &mut App) -> Task<Option<Losses>> + 'static,
     cx: &mut App,
 ) {
-    cx.default_global::<Known>().0.push(Rc::new(looks));
+    cx.default_global::<Known>().looks.push(Rc::new(looks));
+}
+
+/// Has `tells` say from now on what else of its feature ends with the app, which nobody has to
+/// be asked for: it stands in what is asked anyway, and where nothing is it holds nothing up.
+pub fn ends_with_the_app(tells: impl Fn(&App) -> Option<String> + 'static, cx: &mut App) {
+    cx.default_global::<Known>().tells.push(Rc::new(tells));
+}
+
+/// What there is to say of that, where the app is what goes.
+pub(crate) fn beside(closes: Closes, cx: &App) -> Option<String> {
+    let known = cx.try_global::<Known>().filter(|_| closes == Closes::App)?;
+    let said: Vec<String> = known.tells.iter().filter_map(|it| it(cx)).collect();
+    (!said.is_empty()).then(|| said.join("\n\n"))
 }
 
 /// Has `forgets` called when the app was to end and doesn't: the person was asked something
@@ -133,15 +151,16 @@ pub(crate) fn all(cx: &App) -> Going {
 
 /// Asks about what would be lost, but for what the person has `answered` before. What was
 /// there, or None where nothing is to go. `again`: the close itself, for when the person
-/// lets something end first.
+/// lets something end first. `beside` is said in the first question there is.
 pub(crate) async fn may_lose(
     going: Going,
     answered: Option<&Answered>,
+    mut beside: Option<String>,
     again: impl Fn(&mut App) + 'static,
     cx: &mut AsyncWindowContext,
 ) -> Option<BTreeMap<String, u64>> {
     let looks = cx.update(|_, cx| {
-        let known = cx.try_global::<Known>().map(|it| it.0.clone()).unwrap_or_default();
+        let known = cx.try_global::<Known>().map(|it| it.looks.clone()).unwrap_or_default();
         known.iter().map(|looks| looks(&going, cx)).collect::<Vec<_>>()
     });
     // The terminals aren't held while the person thinks.
@@ -161,7 +180,9 @@ pub(crate) async fn may_lose(
         if new.is_empty() {
             continue;
         }
-        let Some(losing) = (losses.asks)(&new) else { continue };
+        let Some(mut losing) = (losses.asks)(&new) else { continue };
+        let detail = [std::mem::take(&mut losing.detail)].into_iter().chain(beside.take());
+        losing.detail = detail.filter(|it| !it.is_empty()).collect::<Vec<_>>().join("\n\n");
         match put(losing, cx).await {
             Some(Then::Goes) => {}
             Some(Then::GoesAfter(does)) => {

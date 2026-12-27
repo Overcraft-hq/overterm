@@ -61,6 +61,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/resource-list` | the list of any page that shows many of one kind: columns, sort, choice and keys, its rows the page's |
 | `desktop/crates/chart-view` | a chart over time, drawn: one for every page that has any |
 | `desktop/crates/kubernetes` | the Kubernetes page: contexts, every kind of a cluster as a list, one object beside it; it only reads |
+| `desktop/crates/terraform` | Terraform in the window: a checkout's roots in the sidebar, a plan and its apply at the right |
 | `desktop/crates/inbox` | all that waits for the person in one list, and answered there |
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
@@ -2983,6 +2984,34 @@ After an error, or where a part of the plan wasn't understood, nothing found isn
 "no drift". *The app's:* to say when it was looked at, and once the state was written or
 the files changed since, that it was so then.
 
+**A plan as its page shows it** is here too, without the page:
+
+- **The list** (`rows`): drift, then what can't be undone, then what grows, then what only
+  gets another address; the same change to many instances is one row. A row names its
+  changes by their places in the plan and says its words when it is asked, since of twenty
+  thousand forty are on the screen. `Row::id` finds it again after another filter.
+- **Why** (`cause`): from what can't be changed in place over what that reads to the line
+  where the value is written, and whether this branch has changed that line. A module's
+  variable is what its call gives it, whatever the root has under the same name, and a value
+  that is nothing but another name is followed. One that has to be worked out isn't: the
+  line where that is done is the last. Only names and places are kept, never a value.
+  `Checkout::sources` reads the files, in the order in which terraform takes them. *Not
+  seen* is a variable that the environment sets (`TF_VAR_…`).
+- **What becomes of one resource** (`difference`): its attributes before and after, those
+  that force the replacement, and of a long text or of JSON in a text the lines.
+
+`Tests/Answers/terraform` holds the three against Swift.
+
+**A root as the panel's list has it** (`card`): where its state is, on one line, and what
+to know before anything is run there, what may destroy something first: its state is in
+another worktree's folder; not all of its files can be read; the workspace that is selected
+is none; it is OpenTofu's; its backend has changed, or its lock file lacks a provider; its
+terraform is another version than it asks for; another worktree locks other providers, or
+has the same state. The other worktrees are read by `Checkout::twin`, and no more of them
+than the card says. A state is only looked for, never opened. *Beside it* stands whether
+the root is production, and by which mark. The words are Swift's, whose three parts that
+can be asked by themselves are held against it too.
+
 A root is read without terraform:
 
 - **Configuration is read for its shape** (`hcl`, private): blocks, labels and
@@ -3171,6 +3200,83 @@ An isolated run looks for terraform only in its own home, so no test finds the
 person's. The tests have a program of their own in its place, which writes down how it
 was started (`src/bin/overterm-terraform-stand-in.rs`).
 
+### In the window (`overterm-terraform-view`)
+
+`desktop/crates/terraform` has a panel in the sidebar, the place at the right that a plan, its
+apply, an init, a validate and tests share, and the question over the window. What is true of a root, a plan or an apply
+is said by the two crates above, in their words. Here it is read at the right time, off the
+thread that draws, and shown.
+
+- **The panel** (`Roots`) lists the roots of the checkout in front by their folders
+  (`terraform::list`), then Terragrunt's, the modules with who calls them, and the examples.
+  A press opens a root's card (`terraform::card`): its state, its workspace, its terraform,
+  its notes, and Plan. It reads only while it is on screen, again when something of
+  Terraform's changes, and rests between two readings. On Linux only the checkout's top is
+  followed: for the rest there is Read Again.
+- **A badge is a mark of the person's and nothing else**: PRODUCTION, or MAY BE PRODUCTION
+  where a mark exists that can't be ruled out. With no mark anywhere nothing is said about
+  it. MARKS NOT READ is said of every root while nobody knows the marks, and while one of them
+  is nothing that can be read: each counts as production, so the person is asked before a plan
+  and types the name for an apply, and an agent has none of the tools. The states that a mark has made production are written down
+  (`terraform-states.json` among what the app remembers), so that the same state under
+  another folder's name is still known after a restart.
+- **One place says what is production** (`Judge`): to the card, to the questions and to the
+  tools of agents, so that none of them knows of a mark, or of a state that one has made
+  production, before the others do. The runs and the session are the app's as well: a plan of
+  the person's and one of an agent's on the same state wait for each other, an apply makes the
+  plans of both old, and an agent reads what the person has planned.
+- **A plan** begins with a press and never by itself. Before the first of a production root
+  in this run of the app the person is asked, with all that its code runs or reaches; and on
+  any root where the repository brings its own providers (`terraform::carried`), for those
+  that nobody has agreed to. Its rows are lines of one height, risky ones first, equal ones
+  as one, each with its cause under it.
+- **One yes to a repository's providers is for the person's runs and the agents' tools**
+  (`Session::agreed`), as long as the files are the same. The question says who asks, and
+  whom else the yes is for. One that was said in the editor, to providers without a
+  credential, is for the editor alone.
+- **An apply** is asked about in the question that `overterm-terraform-run` makes, and the
+  window asks it (`Workspace::confirm`): with the name to type and the box to tick, where it
+  has them. Its yes is to that question alone. All that the plan goes by is read again after
+  it, and where something changed the new question stands there with a word that it is one.
+  Return is a no where something goes, but in the field once the name is typed.
+- **An apply is shown until its end was seen**, also one of an app that is gone: the panel
+  says that there is one, whichever checkout it is of.
+- **An init is asked about each time**, with all that it gets from elsewhere
+  (`Checkout::fetches`): the providers with the versions that are locked, and each module of
+  no folder here, those first that may be another the next time (a branch, no version, plain
+  HTTP). The modules of the checkout are followed, and what can't be read is said. It never
+  writes the lock file: where that is missing or lacks a provider, the question says that this
+  init won't go through and is one for a terminal. Files with the backend's settings are
+  chosen in the menu and given by name (`-backend-config=dev.tfbackend`); a setting itself
+  can't be, for it would stand in the list of processes. No root of HCP Terraform's has one
+  from here, nor one whose backend has changed since the last.
+- **A validate and mocked tests run at once**, without a credential, unless the repository
+  brings the providers. What is wrong is shown with its file and line. The editor's own
+  validate stays where the text is.
+- **A test that makes real things is asked about each time**, with what it reaches; on
+  production the root's name is typed, and where `terraform.roots` says that a root isn't
+  written to, none runs.
+- An init that is on its way when the app quits ends with it: the quit says so and waits for
+  nothing.
+- **Another workspace is chosen in the card.** Those that are here come at once; the backend
+  is asked for the others only when the person wants them. One that is or may be production
+  says so. `terraform workspace select` goes there, which never makes one; every terraform in
+  that root follows, one in a terminal too, and the menu says that.
+- **State shows what is in it**: the outputs, and the objects by module, each with its values
+  once it is opened, everything sensitive masked. The addresses are read first, which starts
+  no provider: where the repository brings those, the values are read after a yes. It says
+  when the state was written since. An agent is answered from it for 15 minutes, and not where
+  it was written while it was read.
+- **A new worktree's roots are got ready for validate** once New Task has made it, before its
+  setup's command and its agent, which wait 3 minutes at most: `init -backend=false
+  -lockfile=readonly`, with no credential, no key for git and no SSH. Nobody is asked, so it is
+  only for a root that is initialised in the main checkout and gets exactly what is locked and
+  called there: another version, a module that isn't the registry's or has no exact version,
+  and it says why and leaves it for Init…. Never a root of HCP Terraform's. A plan there needs
+  an Init first. `terraform.newWorktreeInit` turns it off.
+- **Check Drift** is a plan that only looks; what it found stands over its rows in words, and
+  Accept writes the state alone, through all that an apply is checked by.
+
 ### In the editor
 
 `terraform` in the app joins the two that only read, `fmt` and `validate`, to the
@@ -3189,10 +3295,22 @@ formats a text and has something against it.
   lines among a server's problems, until the text is another. How the folder stands is
   at the editor's foot; a press there goes to the first thing that is wrong, in
   whichever file, or validates again.
-- **Providers that came with the repository aren't started unasked** (`carried`).
+- **Providers that came with the repository aren't started unasked** (`carried` in
+  `overterm-terraform`).
   Validate starts the programs in `.terraform`; a save is a person's word for those
   that their own init fetched. Where git tracks anything of that folder, by whatever
-  name the disk takes for the same, or doesn't answer, a save only says so at the foot.
+  name the disk takes for the same, in a submodule too, or doesn't answer, a save only
+  says so at the foot. The same goes for what an init took from the repository's files:
+  a link in `.terraform` is what it leads to, and a root's own `terraform.d/plugins`
+  counts once there was an init, which leaves a copy of one that is packed. Where a run
+  gets the person's variables (a plan, a test with real things), what terraform's settings
+  name counts as well: `dev_overrides` starts any program without an init, and an init takes
+  what a `filesystem_mirror` has. Those are the file that a variable names, or the person's
+  usual ones (`~/.terraformrc`, `~/.terraform.d/*.tfrc` and `*.tfrc.json`, on Windows in
+  `%APPDATA%`), in the home that the run gets. They hold credentials, so nothing is kept of
+  them but these places. Settings that are a file of the repository are said by themselves. Not found over a whole checkout: a submodule with
+  `active = false` whose files are there all the same, and a link in a root that git
+  doesn't have.
   The command asks, once for what is there: another file, or one written over, is asked
   about again. Their yes is kept until the app quits. Without a repository nobody
   brought them.
@@ -3515,7 +3633,9 @@ the terraform they have set.
   base branch's, now or where this branch began, a person is asked once for that root and
   for what stands in it: which version is another, which provider is new, or that the
   hashes are others. A plan and a test with real providers have it in their own question.
-  With no other branch to compare with it is asked as well. *Not noticed* is an agent that
+  With no other branch to compare with it is asked as well. **Programs that the
+  repository itself brings**, a `.terraform` that git tracks, are named in the same
+  questions, whatever the lock file says of them. *Not noticed* is an agent that
   moves the base branch too, `origin/main` in this repository.
 - **A plan that an agent has saved** is copied and then read, so that it is the file that
   was looked at.
@@ -4431,6 +4551,8 @@ whatever the person has set about closing: of a pane, a tab, a window and the ap
 - A feature says once, by `would_lose`, how to find what it would lose, each thing by a
   name of its own; what is asked about them and what each button does is its own too. The
   window asks, and at the end of a wait only about what is new since.
+- What ends with the app and nobody has to be asked for (`ends_with_the_app`), a plan on its
+  way, is said in the question that is asked anyway. Where none is, the app just goes.
 - An answer may let something end first (`Then::Ends`). Nothing is closed meanwhile, the
   person goes on working, and is asked once more when it has ended. Or it goes once
   something is done (`Then::GoesAfter`).

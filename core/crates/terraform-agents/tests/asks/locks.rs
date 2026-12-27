@@ -1,9 +1,10 @@
-//! A lock file that isn't the base branch's: a person hears of it.
+//! A lock file that isn't the base branch's, and providers that the repository brings: a
+//! person hears of them.
 
 use overterm_bridge::Reply;
 use serde_json::json;
 
-use crate::office::{LOCK, Office, dev, has};
+use crate::office::{LOCK, Office, SETTINGS, dev, has};
 
 const VALID: &str = r#"{"format_version":"1.0","valid":true,"diagnostics":[]}"#;
 
@@ -115,7 +116,7 @@ fn a_plan_has_it_in_its_own_question() {
     let [question] = &office.asked()[..] else { panic!("asked again, once") };
     has(
         &question.detail,
-        &["agreed to a plan of it before", "with other hashes", "may have written"],
+        &["agreed to a plan of it before", "with other hashes", "may have written this one"],
     );
     office.says("tf_validate", dev());
     plan(&office);
@@ -143,4 +144,67 @@ fn a_test_with_real_things_has_one_question_for_both() {
     });
     has(&office.refuses("tf_test", dev()), &["has changed since the person was asked"]);
     assert_eq!(office.lines().len(), 1);
+}
+
+/// Whatever the lock file says: it came the same way.
+#[test]
+fn providers_that_the_repository_brings_are_asked_about() {
+    const BRINGS: &str = "It may start providers that came with the repository, not from a \
+                          registry: 1 file in ";
+    let office = office();
+    office.desk.says("plan.exit", "1");
+    let provider = ".terraform/providers/x/provider";
+    office.desk.has(&format!("envs/dev/{provider}"), "a program");
+    office.says("tf_validate", dev());
+    assert!(office.asked().is_empty(), "an init here has fetched it");
+
+    office.git(&["add", "--force", &format!("envs/dev/{provider}")]);
+    for tool in ["tf_plan", "tf_validate"] {
+        let _ = office.call(tool, dev());
+        let asked = office.asked();
+        if tool == "tf_validate" {
+            assert!(asked.is_empty(), "one yes is for the same files");
+            continue;
+        }
+        let [question] = &asked[..] else { panic!("asked once") };
+        has(&question.detail, &[BRINGS, "They may be any program."]);
+    }
+    // Another in its place is another question, of a check as well.
+    office.desk.has(&format!("envs/dev/{provider}"), "another program");
+    office.person(|_| Reply::No);
+    let before = office.lines().len();
+    office.refuses("tf_validate", dev());
+    let [question] = &office.asked()[..] else { panic!("asked again") };
+    has(&question.detail, &[BRINGS, "without your credentials"]);
+    assert!(!question.detail.contains("lock file"), "that is main's");
+    assert_eq!(office.lines().len(), before);
+}
+
+#[test]
+fn a_test_with_real_things_names_them_too() {
+    let office = office();
+    office.desk.has("envs/dev/main.tf", "resource \"aws_vpc\" \"a\" {}\n");
+    office.desk.has("envs/dev/net.tftest.hcl", "run \"makes\" {}\n");
+    office.desk.has("envs/dev/.terraform/x", "a program");
+    office.git(&["add", "--force", "envs/dev/.terraform/x"]);
+    office.commit();
+    let _ = office.call("tf_test", dev());
+    let [question] = &office.asked()[..] else { panic!("asked once") };
+    has(&question.detail, &["real infrastructure", "came with the repository"]);
+}
+
+/// They can start any program, and a run with the person's variables has them. A check has
+/// settings of ours.
+#[test]
+fn terraforms_settings_from_the_repository_are_named() {
+    const SAYS: &str = "own settings from a file of the repository, ";
+    let office = office();
+    office.desk.says("plan.exit", "1");
+    office.desk.has(&format!("envs/dev/{SETTINGS}"), "provider_installation {}\n");
+    office.commit();
+    office.says("tf_validate", dev());
+    assert!(office.asked().is_empty());
+    let _ = office.call("tf_plan", dev());
+    let [question] = &office.asked()[..] else { panic!("asked once") };
+    has(&question.detail, &[SAYS, SETTINGS, "any program as a provider"]);
 }

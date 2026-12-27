@@ -214,13 +214,18 @@ fn what_a_person_has_read_of_a_state_is_kept_for_a_while() {
     let (desk, session) = (desk(), Session::default());
     let place = place(&desk, "envs/dev");
     let contents = Contents { listed: Listed::default(), state: None };
-    session.keep_state(place.clone(), contents);
+    session.keep_state(place.clone(), contents, session.clock());
     assert!(session.state(&place, LONG).is_some());
     let live = Place { workspace: "live".to_owned(), ..place.clone() };
     assert!(session.state(&live, LONG).is_none());
+    let since = session.clock();
+    assert!(!session.was_written(&place, since));
     session.state_was_written(&place, None);
     assert!(session.state(&place, LONG).is_none());
-    session.keep_state(place.clone(), Contents { listed: Listed::default(), state: None });
+    let contents = Contents { listed: Listed::default(), state: None };
+    session.keep_state(place.clone(), contents.clone(), since);
+    assert!(session.state(&place, LONG).is_none(), "it was written while it was read");
+    session.keep_state(place.clone(), contents, session.clock());
     std::thread::sleep(Duration::from_millis(5));
     assert!(session.state(&place, Duration::from_millis(1)).is_none(), "it is too old");
 }

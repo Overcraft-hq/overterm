@@ -643,6 +643,11 @@ impl ApplyRun {
         let outcome = self.outcome();
         let said_beside = last_error(&kept.errors(), hidden);
         let counts = self.read(|now| now.progress.counts.clone());
+        let left = Outcome::left(&kept.outcome()).unwrap_or_default();
+        // It may have ended before anybody looked: while no app was there, say. Then its last
+        // words are there all the same, and the code is that of the script before it.
+        let was_behind =
+            was_behind || (!left.is_empty() && counts.is_some() && told.errors().next().is_none());
         let how = match outcome {
             Some(Outcome::Ended(code))
                 if told.is_only_locked() && (was_behind || code == Exit::Code(1)) =>
@@ -705,7 +710,6 @@ impl ApplyRun {
         };
         // On a full disk it can't, and to others this one goes on.
         let _ = kept.note_state(unsaved.as_ref());
-        let left = Outcome::left(&kept.outcome()).unwrap_or_default();
         let still_running: Vec<String> = left.iter().filter_map(name).collect();
         let lock = told.lock.clone();
         let mut end = ApplyEnd { how, counts, lock, unsaved, still_running, left_behind: None };

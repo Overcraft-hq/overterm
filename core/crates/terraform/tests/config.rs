@@ -592,6 +592,10 @@ fn a_bucket_is_another_on_another_server() {
         (r#""endpoint":"http://minio.acme.test:9000","endpoints":null"#, minio),
         (r#""endpoint":null,"endpoints":{"dynamodb":null,"s3":null}"#, Some("b/k")),
         (r#""endpoint":null,"endpoints":null"#, Some("b/k")),
+        // A list with one in it, from some versions.
+        (r#""endpoints":[{"dynamodb":null,"s3":"http://minio.acme.test:9000"}]"#, minio),
+        (r#""endpoints":[{"dynamodb":null,"s3":null}]"#, Some("b/k")),
+        (r#""endpoints":[]"#, Some("b/k")),
     ] {
         let found = written(more).identity(DEFAULT, root).map(|one| one.location);
         assert_eq!(found.as_deref(), location, "{more}");
