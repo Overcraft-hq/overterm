@@ -1,0 +1,13 @@
+[package]
+name = "overterm-fakes"
+description = "Servers that are made up, for tests: where one listens, its start and its end, an area's own in its folder, and the Swift scenarios' Docker engine and Kubernetes API server until the areas have theirs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+overterm-platform = { path = "../platform" }
