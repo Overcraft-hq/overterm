@@ -40,6 +40,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 mod binds;
+mod failures;
 mod moving;
 mod search;
 mod secure_input;
@@ -169,6 +170,7 @@ pub struct TerminalPane {
     link_on: Arc<Frame>,
     /// While the find bar is open.
     search: Option<search::Search>,
+    failures: failures::Failures,
     /// Pixels scrolled that are less than a line, and those a program or the
     /// wheel has not been given yet.
     shift: f32,
@@ -284,6 +286,7 @@ impl TerminalPane {
             link: None,
             link_on: Arc::clone(&frame),
             search: None,
+            failures: failures::Failures::default(),
             shift: 0.0,
             above: None,
             owed: 0.0,
@@ -593,6 +596,11 @@ impl TerminalPane {
             }
             // A window is the person's to size.
             Event::ResizeRequest { .. } => {}
+            Event::Command(mark) => {
+                let failures = &mut self.failures;
+                self.terminal.with(|terminal| failures.step(&mark, terminal));
+                cx.emit(PaneEvent::Said(Event::Command(mark)));
+            }
             event => cx.emit(PaneEvent::Said(event)),
         }
     }

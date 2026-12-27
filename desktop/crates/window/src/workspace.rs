@@ -572,12 +572,32 @@ impl Workspace {
         self.history.can_step(by, |it| still_there(&self.tabs, it))
     }
 
-    /// The tab that has waited for you longest, then one that has other news.
+    /// The next command below that failed, where one looks back in a pane; then
+    /// the tab that has waited for you longest, or has other news; with none,
+    /// the first that failed in the pane.
     pub(crate) fn next_attention(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let front = self.terminal_in_front().cloned();
+        let fails = |around, cx: &mut Context<Self>| {
+            front.as_ref().is_some_and(|it| it.update(cx, |it, cx| it.go_to_failure(around, cx)))
+        };
+        if fails(false, cx) {
+            return;
+        }
         if let Some(&id) = self.wanting().first() {
             self.tabs.reveal(id);
             self.settle(window, cx);
+        } else {
+            fails(true, cx);
         }
+    }
+
+    pub(crate) fn has_next(&self, cx: &App) -> bool {
+        let fails = || self.terminal_in_front().is_some_and(|it| it.read(cx).has_failures());
+        !self.wanting().is_empty() || fails()
+    }
+
+    fn terminal_in_front(&self) -> Option<&Entity<TerminalPane>> {
+        self.panes.get(&self.front()?)?.terminal()
     }
 
     /// The tabs that want you: what waits before what is only over, and of

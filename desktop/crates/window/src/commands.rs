@@ -272,7 +272,7 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
         own::<NextAttention>(
             "tabs.nextAttention",
             "Next Failure or Tab That Needs You",
-            |it, _, _| !it.wanting().is_empty(),
+            |it, _, cx| it.has_next(cx),
             Workspace::next_attention,
         )
         .on("alt-cmd-down", Some("ctrl-shift-y")),

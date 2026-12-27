@@ -284,7 +284,12 @@ crate; its `lib.rs` says which module does what. What holds it together:
   transparency, held at three bytes a pixel and drawn at four.
   `ghostty_vt::Pixels` are taken once, which saves another copy.
 - **A shell's marks** (OSC 133) are events with a command's text, exit code and
-  time (`CommandStep`), and `jump_to_prompt` goes by them.
+  time (`CommandStep`), and `jump_to_prompt` goes by them. A pane keeps where
+  commands failed (`failures.rs`), by marks that move with their lines, and
+  forgets one when the next prompt comes at its row or above it: the screen was
+  cleared. ⌥⌘↓ goes to the next one below, then to a tab that wants you, and
+  with none of them to the first above. The Swift app never comes to the tabs
+  while a command has failed in the pane.
 - **A click at the prompt moves the cursor there** (`cursor-click-to-move`,
   `Terminal::click_prompt`), as the shell's mark asks: `cl=line`, which ours
   say, is arrow keys, one for each character typed between the two places;
@@ -1620,7 +1625,7 @@ it.
 | Edit | Undo; Redo; Cut | ⌘Z; ⇧⌘Z; ⌘X | there is something to undo, to cut; never a terminal's | Ctrl+Z, Ctrl+Y, Ctrl+X |
 | | Copy | ⌘C G | something is selected | Ctrl+C; in a terminal Ctrl+Shift+C |
 | | Paste; Select All; Find… | ⌘V G; ⌘A G; ⌘F G | the text can be changed; always; there is something to search | Ctrl and the letter; in a terminal with Shift |
-| View | Next Failure or Tab That Needs You | ⌥⌘↓ | one does | Ctrl+Shift+Y |
+| View | Next Failure or Tab That Needs You | ⌥⌘↓ | a command failed in the pane, or a tab does | Ctrl+Shift+Y |
 | | Toggle Sidebar; Files; Tab List | ⌘B | always | Ctrl+Shift+B; the rail |
 | Groups | Go to Group 1 … 9 | ⌃⌘1 … ⌃⌘9 | there is one at that place | Ctrl+Shift+G, 1 … 9 |
 | | Group Selected Tabs; Group Switcher; Focus on This Group; Stash Group; Broadcast Input to Group… | ⌃⌘N; ⌃⌘G; ⌃⌘F; ⌃⌘S; ⌃⌘B | a tab is there; a group; the tab is in one | Ctrl+Shift+G, then N, G, F, S, B |

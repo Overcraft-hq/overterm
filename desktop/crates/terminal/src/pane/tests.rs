@@ -11,6 +11,7 @@ mod asked;
 #[cfg(windows)]
 mod cmd;
 mod elsewhere;
+mod failures;
 #[cfg(windows)]
 mod git_bash;
 #[cfg(windows)]

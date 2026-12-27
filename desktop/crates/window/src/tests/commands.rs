@@ -281,3 +281,32 @@ fn the_menus_as_one(cx: &mut TestAppContext) {
     assert_eq!(stage.read(|it, _| it.tabs.get(id).unwrap().panes.leaves().len()), 2);
     assert!(can(&mut stage).contains(&"splits.zoom"));
 }
+
+/// One key: the next failure below, then the tabs, then round in the pane.
+#[gpui::test]
+fn from_a_failure_to_a_tab(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let ids = stage.ids();
+    let fails = |name: &str| {
+        let printed = "says\r\n".repeat(90);
+        format!("\x1b]133;A\x07$ \x1b]133;B\x07{name}\r\n\x1b]133;C\x07{printed}\x1b]133;D;1\x07")
+    };
+    let prompt = "\x1b]133;A\x07$ \x1b]133;B\x07";
+    assert!(!can(&mut stage).contains(&"tabs.nextAttention"));
+    stage.feed(ids[1], &(fails("one") + &fails("two") + prompt));
+    assert!(can(&mut stage).contains(&"tabs.nextAttention"));
+    let seen = |stage: &mut Stage| {
+        let pane = stage.pane(ids[1]);
+        let text = stage.cx.update(|_, cx| pane.read(cx).text());
+        text.lines().next().unwrap().trim_end().to_owned()
+    };
+    let key = if cfg!(target_os = "macos") { "alt-cmd-down" } else { "ctrl-shift-y" };
+    stage.cx.simulate_keystrokes(key);
+    assert_eq!((stage.selected().as_str(), seen(&mut stage).as_str()), ("tab 2", "$ one"));
+    // On the way down a tab has to wait; at the end of it, it is next.
+    stage.feed(ids[0], "\x07");
+    stage.cx.simulate_keystrokes(key);
+    assert_eq!((stage.selected().as_str(), seen(&mut stage).as_str()), ("tab 2", "$ two"));
+    stage.cx.simulate_keystrokes(key);
+    assert_eq!(stage.selected(), "tab 1");
+}
