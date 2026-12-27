@@ -6,18 +6,13 @@ use super::*;
 
 /// A window with a file in it, of an app that knows nothing of the person's.
 fn open(file: PathBuf, cx: &mut TestAppContext) -> WindowHandle<Workspace> {
-    opened(First::File(file), cx).0
-}
-
-fn opened(first: First, cx: &mut TestAppContext) -> (WindowHandle<Workspace>, Editing) {
     // Reading a file is a thread's, which a test's clock doesn't know.
     cx.executor().allow_parking();
     cx.update(overterm_editor::init);
     let editing = cx.update(Editing::isolated);
-    let own = editing.clone();
-    let window = cx.add_window(|window, cx| workspace(&own, first, window, cx));
+    let window = cx.add_window(|window, cx| workspace(&editing, First::File(file), window, cx));
     cx.run_until_parked();
-    (window, editing)
+    window
 }
 
 fn front(window: WindowHandle<Workspace>, cx: &mut TestAppContext) -> Entity<Document> {
@@ -227,6 +222,7 @@ fn a_window_with_nothing_unsaved_closes(cx: &mut TestAppContext) {
 }
 
 /// Waits for something outside the test's clock.
+#[cfg(unix)]
 #[track_caller]
 fn until(cx: &mut TestAppContext, mut is_so: impl FnMut(&mut TestAppContext) -> bool) {
     let begun = std::time::Instant::now();
