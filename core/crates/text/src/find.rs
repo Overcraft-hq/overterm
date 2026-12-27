@@ -111,10 +111,24 @@ impl Finder {
 
     /// Every match in `range`, up to `limit`.
     pub fn find_all(&self, text: &Rope, range: Selection, limit: usize, cancel: &Cancel) -> Found {
+        self.find_in(text, &[range], limit, cancel)
+    }
+
+    /// Every match in each of `parts`, which are in the text's order and apart:
+    /// one from one part into the next isn't any.
+    pub fn find_in(
+        &self,
+        text: &Rope,
+        parts: &[Selection],
+        limit: usize,
+        cancel: &Cancel,
+    ) -> Found {
         let mut found = Found::default();
-        found.stopped = self.scan(text, range, cancel, |_, _, place| {
-            found.matches.push(place);
-            found.matches.len() < limit
+        found.stopped = parts.iter().any(|part| {
+            self.scan(text, part, cancel, |_, _, place| {
+                found.matches.push(place);
+                found.matches.len() < limit
+            })
         });
         found
     }
@@ -128,7 +142,7 @@ impl Finder {
         cancel: &Cancel,
         mut visit: impl FnMut(Selection) -> bool,
     ) {
-        self.scan(text, range, cancel, |_, _, place| visit(place));
+        self.scan(text, &range, cancel, |_, _, place| visit(place));
     }
 
     /// The next match from `at`, from the start again past the end.
@@ -150,21 +164,32 @@ impl Finder {
         with: &str,
         cancel: &Cancel,
     ) -> Option<Vec<Change>> {
-        self.replace_up_to(MOST_NEW, text, range, with, cancel)
+        self.replace_up_to(MOST_NEW, text, &[range], with, cancel)
+    }
+
+    /// The same in each of `parts`, as [`Self::find_in`] finds them.
+    pub fn replace_in(
+        &self,
+        text: &Rope,
+        parts: &[Selection],
+        with: &str,
+        cancel: &Cancel,
+    ) -> Option<Vec<Change>> {
+        self.replace_up_to(MOST_NEW, text, parts, with, cancel)
     }
 
     fn replace_up_to(
         &self,
         most: usize,
         text: &Rope,
-        range: Selection,
+        parts: &[Selection],
         with: &str,
         cancel: &Cancel,
     ) -> Option<Vec<Change>> {
         let template = self.template(with);
         let mut changes: Vec<Change> = Vec::new();
         let mut size = 0;
-        self.scan(text, range, cancel, |piece, start, place| {
+        let mut visit = |piece: &str, start, place| {
             let new = if self.is_pattern {
                 let groups = self.regex.captures_at(piece, start).expect("it matched there");
                 let mut new = String::new();
@@ -177,7 +202,8 @@ impl Finder {
             size += new.len() + size_of::<Change>();
             changes.push(Change::new(place, new));
             size <= most
-        });
+        };
+        parts.iter().any(|part| self.scan(text, part, cancel, &mut visit));
         (!cancel.is_cancelled() && size <= most).then_some(changes)
     }
 
@@ -229,7 +255,7 @@ impl Finder {
     fn scan(
         &self,
         text: &Rope,
-        range: Selection,
+        range: &Selection,
         cancel: &Cancel,
         mut visit: impl FnMut(&str, usize, Selection) -> bool,
     ) -> bool {
@@ -245,7 +271,8 @@ impl Finder {
             let piece_end = if self.needs_whole_text {
                 text.len()
             } else {
-                scan.line(piece_start.saturating_add(PIECE).min(text.len())).end
+                // No further than the last line that is looked in.
+                scan.line(piece_start.saturating_add(PIECE).min(range.end)).end
             };
             let piece = text.slice(piece_start..piece_end).to_string();
             let mut at = from.max(piece_start) - piece_start;
@@ -341,10 +368,11 @@ mod tests {
         let finder = Finder::new(&query).unwrap().unwrap();
         let text = Rope::from_str("0123456789");
         let replaced = |most, cancel: &Cancel| {
-            let changes = finder.replace_up_to(most, &text, 0..text.len(), "$0$0", cancel);
+            // In both parts together.
+            let changes = finder.replace_up_to(most, &text, &[0..4, 4..10], "$0$0", cancel);
             changes.map(|changes| changes.len())
         };
         assert_eq!(replaced(1_000, &Cancel::default()), Some(10));
-        assert_eq!(replaced(100, &Cancel::default()), None);
+        assert_eq!(replaced(400, &Cancel::default()), None);
     }
 }
