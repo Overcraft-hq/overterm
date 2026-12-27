@@ -36,6 +36,7 @@ mod hover;
 mod input;
 mod keys;
 mod look;
+mod marks;
 mod matching;
 mod menu;
 mod pane;

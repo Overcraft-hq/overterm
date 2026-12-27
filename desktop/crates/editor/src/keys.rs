@@ -21,6 +21,8 @@ actions!(
         FindPrevious,
         Replace,
         ReplaceAll,
+        NextChange,
+        PreviousChange,
         InsertLineBelow,
         InsertLineAbove,
         ToggleComment,
@@ -214,6 +216,8 @@ const ALL: &[Command] = commands![
     // On a Mac ⌥⌘F and ⇧⌘H are the app's.
     "editor.replace", "Replace…", Editor, Replace, ["cmd-shift-alt-f"], ["ctrl-h"], ["ctrl-h"];
     "editor.replaceAll", "Replace All", Editor, ReplaceAll, ["cmd-alt-enter"], ["ctrl-alt-enter"], ["ctrl-alt-enter"];
+    "editor.nextChange", "Next Change", Editor, NextChange, ["alt-f5"], ["alt-f5"], ["alt-f5"];
+    "editor.previousChange", "Previous Change", Editor, PreviousChange, ["shift-alt-f5"], ["shift-alt-f5"], ["shift-alt-f5"];
     "editor.toggleComment", "Toggle Line Comment", Text, ToggleComment, ["cmd-/"], ["ctrl-/"], ["ctrl-/"];
     "editor.moveLineUp", "Move Line Up", Text, MoveLinesUp, ["alt-up"], ["alt-up"], ["alt-up"];
     "editor.moveLineDown", "Move Line Down", Text, MoveLinesDown, ["alt-down"], ["alt-down"], ["alt-down"];

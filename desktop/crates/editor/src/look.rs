@@ -34,6 +34,11 @@ pub struct Look {
     pub error: Hsla,
     pub caution: Hsla,
     pub note: Hsla,
+    /// Beside lines that weren't in the last commit, that were others, and
+    /// where some were.
+    pub added: Hsla,
+    pub changed: Hsla,
+    pub removed: Hsla,
     pub syntax: SyntaxColors,
 }
 
@@ -126,6 +131,9 @@ impl Look {
             error: red,
             caution: yellow,
             note: blue,
+            added: green,
+            changed: yellow,
+            removed: red,
             syntax,
         }
     }

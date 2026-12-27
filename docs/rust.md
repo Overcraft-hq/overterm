@@ -983,6 +983,20 @@ the interface; it is one type, `EditorPane`.
   5,000 are given to the text as 5,000 larger changes. The bar has its last
   query and replacement again when it is opened with nothing selected, and goes
   nowhere until it is asked to.
+- **The marks beside the lines** (`marks.rs`, `Options::git_marks`) say which
+  were added or changed since the last commit, and where some were taken away.
+  Alt-F5 and Shift-Alt-F5 go from one to the next, and the foot says what it
+  is. Git is asked by the runner of Go to File (`Files::committed`): `rev-parse`
+  for the name of what the commit has, and `cat-file blob` only when that is
+  another than before, so no filter of the repository's runs (a file kept by
+  Git LFS has no marks). Of the commit's text the pane keeps a number a line.
+  It is asked when the file is on the screen, and again after a save or when
+  something was written in git's own folder: a commit in a terminal beside it
+  takes the marks away. Behind another tab nothing is asked nor compared. The
+  lines are compared (`Fingerprint`, in the core) beside the interface 300 ms
+  after the last key; until then the marks go along with the edits. What a line
+  ends with is no change. Clicking a mark does nothing yet: showing what was
+  there is the inline diff's.
 - **Back and forward** (`history.rs`: Ctrl-minus and Ctrl-Shift-minus on a Mac,
   Alt with ← and → elsewhere, a mouse's side buttons) go to where one was before
   a definition, a reference, a symbol, a problem or another file. The app's
@@ -1023,13 +1037,13 @@ in the editor or in a preview (below); until there are settings,
 `OVERTERM_EDITOR="vimMode completions=false"` has them, by their names in the
 Swift app's `settings.json`: `languageServers` and `formatOnSave` too.
 
-What it doesn't do: compare the two sides of a conflict, fold without
-Vim's keys, list the blocks of a Terraform file, a middle click's paste on
-Linux, a file that isn't there yet, or letting assistive programs change the
-text (they read it, and type as a keyboard does). A line over 10,000 bytes has
-no colours, and a text with one is never wrapped: at 5 MB in one line a key took
-160 ms wrapped. Several carets work as the view has them (Option- or Alt-click,
-one above or below, the next occurrence).
+What it doesn't do: show a change's old lines or take one back, compare the two
+sides of a conflict, fold without Vim's keys, list the blocks of a Terraform
+file, a middle click's paste on Linux, a file that isn't there yet, or letting
+assistive programs change the text (they read it, and type as a keyboard does).
+A line over 10,000 bytes has no colours, and a text with one is never wrapped:
+at 5 MB in one line a key took 160 ms wrapped. Several carets work as the view
+has them (Option- or Alt-click, one above or below, the next occurrence).
 
 On an M1 Max in release, milliseconds of the interface's thread, half of them
 below the first number and all below the second:
@@ -1105,6 +1119,7 @@ Wayland.
 | ⌘P (Ctrl-P) in a big repository, some letters at once and Return right after; again, and Return alone | The list is there at once and the files soon after; it goes to what was typed; it goes back to the file before |
 | VoiceOver (Mac), Orca (Linux) | It says the file's name and that it is a text; reads by letter, word and line as the caret moves, and what is selected; in the find bar the count |
 | ⌥⇧⌘F (Ctrl-H) with three lines selected, "Sel", a word, Tab, another; Return a few times, then All; Esc and undo | Only those lines are tinted and searched; Return goes from one to the next; All is one undo step; with VoiceOver each field and button has its name, and the count is said |
+| A file of a repository changed here and there, then `git commit` in a terminal; Alt-F5 a few times before it | Green, yellow and red beside the numbers, as `git diff` has it; the foot says each one; the commit takes them away without a click |
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |
 | Close the window, and quit, with something unsaved | It asks: save, don't save, cancel |

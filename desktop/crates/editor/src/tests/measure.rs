@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use gpui::Focusable as _;
 use overterm_lsp::{OpenText, Status};
-use overterm_text::{Cancel, Document, Query, position};
+use overterm_text::{Cancel, Document, Fingerprint, Query, Rope, position};
 use overterm_vim::Key;
 
 use super::pictures::Stage;
@@ -162,6 +162,7 @@ fn measure() {
         stage.frame_only();
     })
     .say("a key and its frame, the bar open");
+    marked(&mut stage);
     replace_all(&mut stage);
     once("an indented whole", || {
         stage.update(|pane, window, cx| {
@@ -182,6 +183,29 @@ fn measure() {
         stage.update(|pane, window, cx| pane.undo(&gpui_base::input::Undo, window, cx));
     });
     fill(&mut stage);
+}
+
+/// The marks beside the lines, with a change every hundred lines.
+fn marked(stage: &mut Stage) {
+    let text = stage.update(|pane, _, _| pane.text().clone());
+    let mut before = text.to_string();
+    for line in (0..position::lines(&text)).rev().step_by(100) {
+        before.insert(position::line_start(&text, line), '-');
+    }
+    let before = Fingerprint::of(&Rope::from_str(&before));
+    let changed = once("compared with the last commit, beside", || {
+        before.changed_in(&Fingerprint::of(&text), &Cancel::default()).unwrap()
+    });
+    println!("  {}", changed.len());
+    stage.update(|pane, _, cx| pane.compare_with(before, cx));
+    while !stage.update(|pane, _, _| pane.marks.is_settled()) {
+        stage.settle();
+    }
+    Times::of(50, || {
+        stage.update(|pane, window, cx| pane.type_text(None, "z", window, cx));
+        stage.frame_only();
+    })
+    .say("a key and its frame, the lines marked");
 }
 
 /// Every `e` by the find bar: what is done beside the interface, and what that

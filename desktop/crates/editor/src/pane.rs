@@ -11,8 +11,8 @@ use gpui::{
     px, relative,
 };
 use gpui_base::input::{
-    Editor, EditorState, InputAccessibility, InputEditorStyle, MoveToEnd, SelectAll, SelectToEnd,
-    TabSize,
+    Editor, EditorState, GutterColumn, InputAccessibility, InputEditorStyle, MoveToEnd, SelectAll,
+    SelectToEnd, TabSize,
 };
 use overterm_platform::watch::Watchers;
 use overterm_platform::{Folder, Platform};
@@ -33,6 +33,7 @@ use crate::hover::{Hover, Pointer};
 use crate::input::{Composing, Typing};
 use crate::keys;
 use crate::look::Look;
+use crate::marks::Marks;
 use crate::menu::Menu;
 use crate::picker::Picker;
 use crate::places::{Target, top};
@@ -90,6 +91,9 @@ pub struct Options {
     pub history: History,
     /// The checkouts' files, to go to one: the same for all the panes.
     pub files: Option<Files>,
+    /// The marks beside lines that are others than in the last commit, by the
+    /// git of `files`.
+    pub git_marks: bool,
     /// The app's language servers: a file's is started as it is opened.
     pub servers: Option<Serving>,
     /// Whether what a word may become is offered as one types; asked for, it
@@ -115,6 +119,7 @@ impl Default for Options {
             vim: None,
             history: History::default(),
             files: None,
+            git_marks: true,
             servers: None,
             completions: true,
             format_on_save: false,
@@ -178,6 +183,7 @@ pub struct EditorPane {
     pub(crate) indent: IndentStyle,
     pub(crate) search: Option<Search>,
     /// What the last find bar looked for, and what it put there.
+    pub(crate) marks: Marks,
     pub(crate) looked_for: Query,
     pub(crate) replaced_with: String,
     /// A list of places, to go to one.
@@ -332,6 +338,13 @@ impl EditorPane {
                 .auto_close(false)
                 .smart_indent(false)
                 .folding(false)
+                // From the text outward.
+                .gutter_order([
+                    GutterColumn::Decorations,
+                    GutterColumn::FoldIcons,
+                    GutterColumn::LineNumbers,
+                    GutterColumn::Icons,
+                ])
                 .indent_guides(!is_line)
                 .tab_size(TabSize { tab_size: options.tab_width, hard_tabs: false })
                 .scroll_beyond_last_line(is_line.then_some(0))
@@ -368,6 +381,7 @@ impl EditorPane {
             indent: IndentStyle::Spaces(options.tab_width),
             options,
             search: None,
+            marks: Marks::default(),
             looked_for: Query::default(),
             replaced_with: String::new(),
             picker: None,
@@ -416,6 +430,7 @@ impl EditorPane {
             Ok(read) => {
                 self.take(read, window, cx);
                 self.follow_file(window, cx);
+                self.has_marks(cx);
                 self.serve(cx);
                 self.is_used(cx);
                 cx.emit(EditorEvent::Opened);
@@ -648,12 +663,17 @@ impl EditorPane {
         }
         let this = pane.read(cx);
         let Some(seen) = this.seen(cx) else { return };
-        if this.lacks_colors(&seen) || this.lacks_marks(&seen) || this.lacks_highlight(&seen) {
+        if this.lacks_colors(&seen)
+            || this.lacks_marks(&seen)
+            || this.lacks_strip(&seen)
+            || this.lacks_highlight(&seen)
+        {
             let pane = pane.clone();
             window.defer(cx, move |_, cx| {
                 pane.update(cx, |pane, cx| {
                     pane.look_up_colors(seen.clone(), cx);
                     pane.mark(&seen, cx);
+                    pane.draw_strip(&seen, cx);
                     pane.mark_highlight(&seen, cx);
                 });
             });
@@ -816,6 +836,8 @@ impl Render for EditorPane {
                 pane.choose(false, window, cx);
             }))
             .on_action(cx.listener(Self::replace))
+            .on_action(cx.listener(Self::next_change))
+            .on_action(cx.listener(Self::previous_change))
             .on_action(cx.listener(Self::replace_all))
             .on_action(cx.listener(|pane, _: &keys::ListProblems, window, cx| {
                 pane.list_problems(ProblemsOf::OpenFiles, window, cx);

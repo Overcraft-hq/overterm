@@ -146,14 +146,14 @@ const FILE: &str = if cfg!(target_os = "macos") { "cmd-p" } else { "ctrl-p" };
 
 /// A checkout with some files, if there is a git here. Everything is of its own:
 /// git's settings, and what the panes remember.
-struct Checkout {
+pub(super) struct Checkout {
     folder: tempfile::TempDir,
-    platform: Platform,
+    pub platform: Platform,
     processes: Processes,
 }
 
 impl Checkout {
-    fn new() -> Option<Self> {
+    pub fn new() -> Option<Self> {
         let folder = tempfile::tempdir().unwrap();
         let platform = Platform::isolated(APP).unwrap();
         let processes = Processes::new(Guard::Nobody).unwrap();
@@ -169,30 +169,37 @@ impl Checkout {
             fs::create_dir_all(file.parent().unwrap()).unwrap();
             fs::write(file, text).unwrap();
         }
-        let environment = one.platform.environment();
-        let git = overterm_platform::process::find_program("git", &environment)?;
-        let made = std::process::Command::new(git)
-            .env_clear()
-            .envs(environment.iter())
-            .args(["init", "--quiet"])
-            .current_dir(one.folder.path())
-            .output()
-            .unwrap();
-        assert!(made.status.success(), "{made:?}");
+        one.git(&["init", "--quiet"])?;
         Some(one)
     }
 
-    fn file(&self, name: &str) -> PathBuf {
+    /// What git answers; None when there is none here.
+    pub fn git(&self, words: &[&str]) -> Option<String> {
+        let environment = self.platform.environment();
+        let git = overterm_platform::process::find_program("git", &environment)?;
+        let done = std::process::Command::new(git)
+            .env_clear()
+            .envs(environment.iter())
+            .args(["-c", "user.name=a", "-c", "user.email=a@b", "-c", "commit.gpgSign=false"])
+            .args(words)
+            .current_dir(self.folder.path())
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{done:?}");
+        Some(String::from_utf8(done.stdout).unwrap())
+    }
+
+    pub fn file(&self, name: &str) -> PathBuf {
         name.split('/').fold(self.folder.path().to_owned(), |path, part| path.join(part))
     }
 
-    fn options(&self) -> Options {
+    pub fn options(&self) -> Options {
         let environment = self.platform.environment();
         let files = Files::new(&self.platform, &self.processes, environment);
         Options { files: Some(files), ..Options::default() }
     }
 
-    fn open<'a>(
+    pub fn open<'a>(
         &self,
         name: &str,
         options: Options,

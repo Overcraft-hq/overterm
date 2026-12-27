@@ -4,6 +4,7 @@
 //! first, and are remembered between runs.
 
 use std::cmp::Reverse;
+use std::ffi::OsString;
 use std::io::{self, Read as _};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -15,6 +16,7 @@ use overterm_platform::process::{
     Command, Environment, Keep, Processes, Run, Runner, find_program,
 };
 use overterm_platform::{Folder, Platform};
+use overterm_text::{Encoding, Fingerprint, MAX_BYTES};
 use serde_json::{Value, json};
 
 use crate::keys;
@@ -86,6 +88,21 @@ pub(crate) struct Listing {
     recent: Vec<String>,
 }
 
+/// A file as the last commit has it.
+#[derive(Clone)]
+pub(crate) struct Committed {
+    /// Git's name for what is in it.
+    pub id: String,
+    pub lines: Arc<Fingerprint>,
+}
+
+#[derive(Default)]
+pub(crate) struct Answer {
+    /// Where git keeps what it knows of the checkout.
+    pub folder: Option<PathBuf>,
+    pub file: Option<Committed>,
+}
+
 /// What was typed: a name, and the line and the character after a colon.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Asked {
@@ -104,25 +121,76 @@ impl Files {
         // Nobody would see it ask, and it has no business writing.
         environment.set("GIT_TERMINAL_PROMPT", "0");
         environment.set("GIT_OPTIONAL_LOCKS", "0");
+        // What a partial clone hasn't got stays where it is.
+        environment.set("GIT_NO_LAZY_FETCH", "1");
         let git = Runner::new(processes, 2);
         let platform = platform.clone();
         Self(Arc::new(Inner { git, environment, platform, recent: Mutex::default() }))
     }
 
+    /// Not on the interface's thread: it looks for the program.
+    fn git(&self, folder: &Path) -> Option<Command> {
+        let git = find_program("git", &self.0.environment)?;
+        Some(Command::new(git, self.0.environment.clone()).directory(folder))
+    }
+
+    /// What the last commit has where `file` is, unless that is what is
+    /// `known`. None of it is an error: a file may be in no repository.
+    pub(crate) async fn committed(self, file: &Path, known: Option<Committed>) -> Answer {
+        // What a link leads to is what is seen.
+        let is_link = file.symlink_metadata().is_ok_and(|about| about.is_symlink());
+        let file = if is_link { file.canonicalize().ok() } else { Some(file.to_owned()) };
+        let place = file.as_deref().and_then(|file| file.parent().zip(file.file_name()));
+        let Some((folder, name)) = place else { return Answer::default() };
+        let mut named = OsString::from("HEAD:./");
+        named.push(name);
+        let run = async |command: Option<Command>, keep: usize| {
+            let run = Run::new(command?).keep_stdout(Keep::First(keep)).timeout(Some(TIMEOUT));
+            self.0.git.run(run).await.ok()
+        };
+        // The folder is said also when there is no such file.
+        let command =
+            self.git(folder).map(|git| git.args(["rev-parse", "--absolute-git-dir"]).args([named]));
+        let Some(said) = run(command, 1 << 16).await else { return Answer::default() };
+        let words = String::from_utf8_lossy(&said.stdout);
+        let mut words = words.lines();
+        let folder_of_git = words.next().filter(|one| !one.is_empty()).map(PathBuf::from);
+        let id = words.next().filter(|_| said.succeeded()).map(str::to_owned);
+        let file = match (id, known) {
+            (None, _) => None,
+            (Some(id), Some(known)) if known.id == id => Some(known),
+            (Some(id), _) => {
+                // As it is in the repository: no filter is run, which would be
+                // a program that the repository names.
+                let command =
+                    self.git(folder).map(|git| git.args(["cat-file", "blob"]).args([&id]));
+                let had = run(command, usize::try_from(MAX_BYTES).unwrap_or(usize::MAX)).await;
+                had.filter(|had| had.succeeded() && !had.stdout_cut)
+                    // The text is kept elsewhere, and this says where.
+                    .filter(|had| !had.stdout.starts_with(b"version https://git-lfs."))
+                    .and_then(|had| Encoding::decode(had.stdout))
+                    .map(|(text, _)| Committed { id, lines: Arc::new(Fingerprint::of(&text)) })
+            }
+        };
+        Answer { folder: folder_of_git, file }
+    }
+
     /// Not on the interface's thread: it looks at the disk.
     async fn list(self, root: PathBuf, own: Option<String>) -> Result<Listing, String> {
-        let inner = &*self.0;
-        let Some(git) = find_program("git", &inner.environment) else {
+        let Some(git) = self.git(&root) else {
             return Err("git was not found, which knows the checkout's files".to_owned());
         };
-        let command = Command::new(git, inner.environment.clone())
-            // A repository's own configuration may name a program here, and
-            // looking for a file is no reason to run it.
-            .args(["-c", "core.fsmonitor="])
-            .args(["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
-            .directory(&root);
+        // A repository's own configuration may name a program here, and
+        // looking for a file is no reason to run it.
+        let command = git.args(["-c", "core.fsmonitor="]).args([
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+        ]);
         let run = Run::new(command).keep_stdout(Keep::First(NAMES_AT_MOST)).timeout(Some(TIMEOUT));
-        let listed = inner.git.run(run).await.map_err(|error| error.to_string())?;
+        let listed = self.0.git.run(run).await.map_err(|error| error.to_string())?;
         if !listed.succeeded() {
             let said = String::from_utf8_lossy(&listed.stderr);
             let said: String = on_a_line(&said).chars().take(300).collect();
