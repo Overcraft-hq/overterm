@@ -79,6 +79,18 @@ pub struct Activity {
 }
 
 impl Activity {
+    /// As it is shown, where more than its terminal has a word in it.
+    pub fn shown(
+        mark: Mark,
+        note: Option<&str>,
+        waiting_since: Option<Instant>,
+        working: Option<(Instant, Option<u8>)>,
+    ) -> Self {
+        let told = Told { mark, note: note.map(str::to_owned), waiting_since };
+        let (working, percent) = working.unzip();
+        Self { working, percent: percent.flatten(), told, seen: None }
+    }
+
     pub fn is_working(&self) -> bool {
         self.working.is_some()
     }

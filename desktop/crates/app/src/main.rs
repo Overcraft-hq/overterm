@@ -21,6 +21,8 @@ mod notices;
 mod panes;
 mod session;
 mod settings;
+mod taking;
+mod terraform;
 
 use config::Configuration;
 use editing::Editing;
@@ -38,6 +40,7 @@ use settings::{KeysChanged, Settings};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
+use taking::{FromOverterm, Taking};
 
 actions!(overterm, [Quit]);
 
@@ -47,15 +50,11 @@ const GOODBYE: Duration = Duration::from_millis(150);
 
 const NAME: &str = "Overterm";
 
-/// Names of its own while it isn't finished: beside the app people have now, it
-/// writes nothing into that one's folders or keychain items.
-const APP: overterm_platform::App = overterm_platform::App {
-    id: "io.github.overcraft-hq.overterm.preview",
-    name: "Overterm Preview",
-    folder: "overterm-preview",
-};
+const APP: overterm_platform::App = overterm_platform::App::PREVIEW;
 
 fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut App) {
+    // The first: what it takes is read from here on.
+    let taking = Taking::at_start(&launch.platform);
     let settings = Settings::open(&launch.platform, cx);
     let configuration = Configuration::open(&launch.platform, &settings, cx);
     appearance::thicken(configuration.read(cx).thickens(), launch.platform.is_isolated());
@@ -86,6 +85,12 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
         let last = others.last().and_then(|it| it.read(cx).ok()?.place().cloned());
         let place = last.map(Where::Beside).unwrap_or_default();
         host::open_window(another.clone(), First::Terminal(None), &place, cx).detach();
+    });
+    let (own, of) = (taking.clone(), editing.clone());
+    // The window it is asked in can't be reached until that is done.
+    cx.on_action(move |_: &FromOverterm, cx| {
+        let (taking, editing) = (own.clone(), of.clone());
+        cx.defer(move |cx| taking.show(&editing, cx));
     });
     let (session, panes) = (editing.session.clone(), editing.panes.clone());
     let (told, agents) = (editing.told.clone(), editing.agents.clone());
@@ -122,6 +127,7 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
         cx.update(|cx| cx.activate(true));
         let _ = front.update(cx, |workspace, window, cx| {
             window.activate_window();
+            taking.tell(&editing, window, cx);
             if let Some(file) = file {
                 workspace.open_file(&file, window, cx);
             }
@@ -160,6 +166,11 @@ fn main() {
     // First: this program is started again as the one that ends its children
     // if it is killed.
     warden::run_if_asked();
+    // For who packs it, too: nothing is opened or read for that.
+    if std::env::args_os().nth(1).is_some_and(|it| it == "--version") {
+        println!("{}", menu_bar::version());
+        return;
+    }
     #[cfg(feature = "diagnose")]
     diagnose::started();
     let started =

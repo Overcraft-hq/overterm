@@ -259,6 +259,37 @@ fn what_holds_stays_while_the_file_is_wrong(cx: &mut TestAppContext) {
     assert_eq!(size(cx), 4.0);
 }
 
+/// The words of a notice can be left out, though no list of settings has that yet.
+#[gpui::test]
+fn the_apps_own_switch_holds_too(cx: &mut TestAppContext) {
+    const KEY: &str = overterm_notify::SAYS_WHAT;
+    let off = format!(r#"{{ "{KEY}": false }}"#);
+    let bench = Bench::new(&off, cx);
+    let says = |cx: &mut TestAppContext| {
+        bench.settings.read_with(cx, |it, _| {
+            let notices = overterm_notify::Settings::read(|key| it.value(key));
+            (notices.says_what, it.now.faults[0].as_ref().map(|it| it.words.clone()))
+        })
+    };
+    assert_eq!(says(cx), (false, None));
+    // Half written it stays off: a locked screen would show them meanwhile.
+    bench.writes(r#"{ "notifications.showWords": "#, cx);
+    let (says_what, fault) = says(cx);
+    assert!(!says_what && fault.is_some());
+    let heard = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let hears = heard.clone();
+    let hearing = cx.update(|cx| {
+        cx.subscribe(&bench.settings, move |_, it: &Changed, _| hears.borrow_mut().push(it.clone()))
+    });
+    bench.writes("{}", cx);
+    assert_eq!(says(cx), (true, None));
+    assert_eq!(*heard.borrow(), [Changed([KEY].into())]);
+    drop(hearing);
+    bench.writes(&off.replace("false", "\"no\""), cx);
+    let words = "\"notifications.showWords\" must be true or false; its default applies.";
+    assert_eq!(says(cx), (true, Some(words.into())));
+}
+
 /// The Swift app takes one by its path: their theme isn't gone unsaid.
 #[gpui::test]
 fn a_theme_that_is_a_file_is_said_once(cx: &mut TestAppContext) {

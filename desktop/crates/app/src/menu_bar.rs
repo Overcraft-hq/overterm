@@ -12,7 +12,7 @@ use overterm_window::commands::{self, *};
 use overterm_window::{ShowPanel, is_free, only_shown, written};
 
 use crate::host::PANELS;
-use crate::{NAME, Quit};
+use crate::{NAME, Quit, taking};
 
 actions!(overterm, [About, Hide, HideOthers, Website]);
 
@@ -22,6 +22,11 @@ const WEBSITE: &str = "https://github.com/Overcraft-hq/overterm";
 /// Of the app people have now: this one has no number of its own yet.
 const VERSION: &str = include_str!("../../../../VERSION");
 const COMMIT: &str = env!("OVERTERM_COMMIT");
+
+/// All of it, in a line.
+pub fn version() -> String {
+    format!("{} {} ({COMMIT})", crate::APP.name, VERSION.trim())
+}
 
 /// The app's own, wherever the keyboard is, and with every window minimized.
 pub fn answer(isolated: bool, cx: &mut App) {
@@ -122,6 +127,7 @@ pub fn menus() -> Vec<Menu> {
         or(),
     ];
     let app = [MenuItem::action(format!("About {NAME}"), About), or()].into_iter();
+    let app = app.chain([MenuItem::action(taking::NAME, taking::FromOverterm), or()]);
     let app = app.chain(hides.into_iter().filter(|_| MAC));
     let app = app.chain([MenuItem::action(format!("Quit {NAME}"), Quit)]);
     let app = Menu::new(NAME).items(app);

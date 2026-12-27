@@ -31,8 +31,9 @@ fn attention(from: Source, mark: Mark, words: &str) -> Attention {
     attention
 }
 
+/// Under the line that Claude Code draws across the pane: a question begins there.
 fn asks(screen: &str) -> Asks {
-    Screen::new(screen, 80).asks()
+    Screen::new(&format!("{}\n{screen}", "─".repeat(80)), 80).asks()
 }
 
 /// The one notice that is to be shown.

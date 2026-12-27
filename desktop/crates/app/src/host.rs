@@ -5,6 +5,7 @@ use std::any::Any;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
 use ghostty_config::Action;
 use gpui::{
@@ -15,8 +16,9 @@ use gpui::{
 use overterm_editor::{EditorEvent, Target};
 use overterm_field::here;
 use overterm_files::{FILES, Files};
+use overterm_inbox::{INBOX, Inbox};
 use overterm_info::{Seen, TabInfo};
-use overterm_layout::{Aside, Opening, Session, Sidebar, TabId};
+use overterm_layout::{Aside, FilePlace, Opening, Session, Sidebar, TabId};
 use overterm_platform::Folder;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{
@@ -31,9 +33,14 @@ use crate::editing::Editing;
 use crate::notices::Told;
 use crate::panes::Panes;
 use crate::settings::{Changed, Settings};
+use crate::terraform::Pressed;
 
-/// What a window's sidebar has, before there is a window: their keys.
-pub const PANELS: [&About; 2] = [&FILES, &TAB_LIST];
+/// A new shell is waited for so many of these: five seconds.
+const PATIENCE: usize = 100;
+const MOMENT: Duration = Duration::from_millis(50);
+
+/// What a window has beside its tabs, before there is a window: their keys.
+pub static PANELS: [&About; 3] = [&FILES, &TAB_LIST, &INBOX];
 
 impl Host for Editing {
     fn terminal(
@@ -89,7 +96,7 @@ impl Host for Editing {
 
     fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         let files = Files::new(self.launch.platform.clone(), cx);
-        vec![Rc::new(files), Rc::new(TabList::new(cx))]
+        vec![Rc::new(files), Rc::new(TabList::new(cx)), Rc::new(Inbox::new(cx))]
     }
 
     fn says_of(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Says {
@@ -137,7 +144,8 @@ impl Host for Editing {
         cx.defer(move |cx| panes.update(cx, Panes::tell));
         let id = overterm_activity::context::TabId(tab.number());
         let readings = self.panes.read(cx).readings().clone();
-        Some(cx.new(|cx| TabInfo::new(id, &readings, seen, cx)).into())
+        let logs = self.logs.clone();
+        Some(cx.new(|cx| TabInfo::new(id, &readings, logs, seen, cx)).into())
     }
 
     fn menus(&self) -> Vec<gpui::Menu> {
@@ -215,6 +223,20 @@ fn listen(
             let (target, here) = (target.clone(), window.window_handle().downcast());
             cx.defer(move |cx| go_to(&target, here, cx));
         }
+        EditorEvent::Link(address) => cx.open_url(address),
+        EditorEvent::HelperPressed => match document.read(cx).press(cx) {
+            Some(Pressed::Goes(target)) => {
+                let here = window.window_handle().downcast();
+                cx.defer(move |cx| go_to(&target, here, cx));
+            }
+            Some(Pressed::Type(folder, line)) => type_in(workspace, folder, line, window, cx),
+            Some(Pressed::Validates) => {
+                if let Some(editor) = document.read(cx).editor().cloned() {
+                    editor.update(cx, |editor, cx| editor.validate(window, cx));
+                }
+            }
+            None => {}
+        },
         // A tab shows nothing of these. Each is named, so that the next
         // one isn't left out unseen.
         EditorEvent::Opened
@@ -224,8 +246,35 @@ fn listen(
         | EditorEvent::Saved
         | EditorEvent::Conflicts(_)
         | EditorEvent::Resolved
+        | EditorEvent::Validate
+        | EditorEvent::AllowServer
         | EditorEvent::Entered { .. } => {}
     })
+}
+
+/// A line in a new terminal, for the person to run.
+fn type_in(
+    workspace: &mut Workspace,
+    folder: PathBuf,
+    line: &'static str,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let after = workspace.tabs().selected_id();
+    workspace.open_terminal(Some(folder), Opening::Here, after, window, cx);
+    let Some(terminal) = workspace.front_terminal().map(Entity::downgrade) else { return };
+    // Once its shell has said something: typed before, it is on the screen twice.
+    cx.spawn(async move |_, cx| {
+        for _ in 0..PATIENCE {
+            let is_there = terminal.read_with(cx, |it, _| it.prints() > 0);
+            if !matches!(is_there, Ok(false)) {
+                break;
+            }
+            cx.background_executor().timer(MOMENT).await;
+        }
+        let _ = terminal.update(cx, |it, cx| it.type_text(line, cx));
+    })
+    .detach();
 }
 
 /// A file in a tab.
@@ -275,6 +324,14 @@ impl Item for OpenFile {
 
     fn typing_places(&self, cx: &App) -> Vec<Bounds<Pixels>> {
         self.document.read(cx).typing_places(cx)
+    }
+
+    fn place(&self, cx: &App) -> Option<FilePlace> {
+        self.document.read(cx).place(cx)
+    }
+
+    fn go_back_to(&self, place: FilePlace, window: &mut Window, cx: &mut App) {
+        self.document.update(cx, |document, cx| document.go_back_to(place, window, cx));
     }
 
     fn stays(&self, cx: &App) -> Option<&'static str> {

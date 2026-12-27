@@ -29,12 +29,31 @@ pub(crate) struct Going {
     pub places: Vec<Place>,
     /// How far it was scrolled, when it is to stay there.
     pub scrolled: Option<f64>,
+    /// What is to be the first line on the screen, when that is known.
+    pub top: Option<usize>,
+}
+
+impl Going {
+    /// To these, wherever they are on the screen then.
+    pub fn to(places: Vec<Place>) -> Self {
+        Self { places, scrolled: None, top: None }
+    }
+
+    /// Whether a view with so much of the text has all of it.
+    fn is_there(&self, filled: usize) -> bool {
+        let places = self.places.iter().map(|(place, _)| place.end);
+        self.scrolled.is_none() && places.chain(self.top).all(|it| it <= filled)
+    }
 }
 
 impl Filling {
     /// What is to be selected when the view has it.
     pub fn going(&self) -> Option<&[Place]> {
         self.going.as_ref().map(|going| &going.places[..]).filter(|places| !places.is_empty())
+    }
+
+    pub fn top(&self) -> Option<usize> {
+        self.going.as_ref()?.top
     }
 }
 
@@ -47,8 +66,7 @@ impl EditorPane {
             self.filling = None;
             return;
         }
-        let is_there =
-            going.scrolled.is_none() && going.places.iter().all(|(place, _)| place.end <= filled);
+        let is_there = going.is_there(filled);
         let is_cut = going.scrolled.is_some();
         if let Some(filling) = &mut self.filling {
             // It goes on as before.
@@ -108,22 +126,18 @@ impl EditorPane {
     /// Goes where it was to go, once that is there.
     fn arrive(&mut self, filled: usize, is_whole: bool, cx: &mut Context<Self>) {
         let Some(filling) = &mut self.filling else { return };
-        let is_there = |going: &mut Going| {
-            is_whole
-                || going.scrolled.is_none()
-                    && going.places.iter().all(|(place, _)| place.end <= filled)
-        };
-        if let Some(Going { places, scrolled }) = filling.going.take_if(is_there) {
+        let is_there = |going: &mut Going| is_whole || going.is_there(filled);
+        if let Some(Going { places, scrolled, top }) = filling.going.take_if(is_there) {
             self.view.update(cx, |view, cx| {
                 view.set_selections(places, cx);
                 if let Some(scrolled) = scrolled {
                     view.set_scroll_y_f64(scrolled, cx);
                 }
             });
-            if scrolled.is_none() {
-                self.aim_at_caret(cx);
-            } else {
-                self.aim_ends();
+            match (scrolled, top) {
+                (Some(_), _) => self.aim_ends(),
+                (None, Some(top)) => self.aim_at_top(top, cx),
+                (None, None) => self.aim_at_caret(cx),
             }
         }
     }
@@ -138,16 +152,23 @@ impl EditorPane {
     /// Selects `places`, the first of them the active one, now or when the
     /// view has them.
     pub(crate) fn go(&mut self, places: Vec<Place>, cx: &mut Context<Self>) {
+        self.go_with(Going::to(places), cx);
+    }
+
+    /// The same, with what is on the screen then.
+    pub(crate) fn go_with(&mut self, going: Going, cx: &mut Context<Self>) {
         let filled = self.view.read(cx).text().len();
         match &mut self.filling {
-            Some(filling) if places.iter().any(|(place, _)| place.end > filled) => {
-                filling.going = Some(Going { places, scrolled: None });
-            }
+            Some(filling) if !going.is_there(filled) => filling.going = Some(going),
             _ => {
+                let Going { places, top, .. } = going;
                 self.stay();
                 self.reveal(&places, cx);
                 self.view.update(cx, |view, cx| view.set_selections(places, cx));
-                self.aim_at_caret(cx);
+                match top {
+                    Some(top) => self.aim_at_top(top, cx),
+                    None => self.aim_at_caret(cx),
+                }
             }
         }
     }

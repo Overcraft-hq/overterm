@@ -218,7 +218,7 @@ impl Default for ChromeTheme {
 }
 
 /// A colour that is the same in every theme.
-pub(crate) fn color(tone: impl Into<Tone>) -> Hsla {
+pub fn color(tone: impl Into<Tone>) -> Hsla {
     tone.into().alpha(1.0)
 }
 

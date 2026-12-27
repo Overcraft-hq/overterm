@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use overterm_platform::{Folder, Platform};
 use overterm_settings::read;
 use overterm_settings::store::Files;
+use overterm_settings::value::Value;
 
 use super::keys::Keys;
 use super::words::Fault;
@@ -18,6 +19,9 @@ use crate::kept::write;
 pub(super) const FILE: &str = "settings.json";
 pub(super) const KEYS: &str = "keybindings.json";
 const CONFIRMED: &str = "settings-confirmed.json";
+/// Switches that only this app has. The list of settings is made from the Swift app's,
+/// and has no place for them yet: the settings page can't show them.
+pub(super) const OWN: [&str; 1] = [overterm_notify::SAYS_WHAT];
 /// A larger one is no settings file.
 const LARGEST: u64 = 4 << 20;
 
@@ -32,14 +36,16 @@ pub(super) struct Disk {
     is_known: Cell<bool>,
     /// The keys as they last made sense.
     keys: RefCell<Keys>,
+    /// Those of [`OWN`] that the file sets, as it last made sense.
+    own: RefCell<Vec<(&'static str, Value)>>,
 }
 
 impl Disk {
     /// The app's own folder, which an isolated run has its own of.
     pub fn new(platform: &Platform) -> Self {
         let folder = platform.folders().path(Folder::Settings).to_owned();
-        let (last, fault, is_known, keys) = Default::default();
-        Self { platform: platform.clone(), folder, last, fault, is_known, keys }
+        let (last, fault, is_known, keys, own) = Default::default();
+        Self { platform: platform.clone(), folder, last, fault, is_known, keys, own }
     }
 
     pub fn file(&self) -> PathBuf {
@@ -63,6 +69,25 @@ impl Disk {
             Err(why) => Some(Fault::unread(&why)),
         };
         (self.keys.borrow().clone(), fault)
+    }
+
+    /// What the file sets of [`OWN`], and what is wrong with that.
+    pub fn own(&self) -> (Vec<(&'static str, Value)>, Vec<String>) {
+        let text = self.last.borrow();
+        let mut wrong = Vec::new();
+        if let Ok(object) = read::object(text.as_deref().unwrap_or("")) {
+            let set = OWN.iter().filter_map(|key| {
+                let value = Value::from_json(object.get(*key)?);
+                let value = value.filter(|it| it.as_bool().is_some());
+                if value.is_none() {
+                    wrong.push(format!("\"{key}\" must be true or false; its default applies."));
+                }
+                Some((*key, value?))
+            });
+            let set = set.collect();
+            self.own.replace(set);
+        }
+        (self.own.borrow().clone(), wrong)
     }
 
     pub fn is_known(&self) -> bool {

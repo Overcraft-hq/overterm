@@ -6,6 +6,8 @@ use std::sync::Arc;
 
 use gpui::{App, Entity};
 use overterm_editor::{Files, Options, Others, Servers, Serving, VimMemory};
+use overterm_info::Logs;
+use overterm_platform::{Folder, Platform};
 use overterm_terminal::Launch;
 
 use crate::agents::Agents;
@@ -18,6 +20,7 @@ use crate::notices::Told;
 use crate::panes::Panes;
 use crate::session::Keeper;
 use crate::settings::Settings;
+use crate::terraform::Terraforms;
 
 /// The file the program was started with.
 pub fn asked() -> Option<PathBuf> {
@@ -38,6 +41,7 @@ fn named(file: OsString) -> Option<PathBuf> {
 pub struct Editing {
     pub launch: Launch,
     pub settings: Entity<Settings>,
+    pub terraforms: Entity<Terraforms>,
     pub configuration: Entity<Configuration>,
     /// The servers, the checkouts' files and where the person was, all in it,
     /// are the same for all of them. What the person sets isn't in it.
@@ -51,6 +55,8 @@ pub struct Editing {
     pub panes: Entity<Panes>,
     pub told: Entity<Told>,
     pub agents: Entity<Agents>,
+    /// Of the agents, for whoever tells what they used.
+    pub logs: Logs,
     #[cfg(target_os = "macos")]
     pub glance: Entity<Glance>,
 }
@@ -67,18 +73,25 @@ impl Editing {
         let checkouts = Checkouts::new(&launch.platform, &launch.processes, environment.clone());
         let files = Files::new(&launch.platform, &launch.processes, environment);
         let shares_selection = !launch.platform.is_isolated();
-        let options = Options { files: Some(files), shares_selection, ..options(servers) };
+        let terraforms = Terraforms::new(&launch, &settings, servers, cx);
+        let options =
+            Options { files: Some(files), shares_selection, ..options(servers, &terraforms) };
         let kept = Kept::open(&launch.platform);
         let session = Keeper::open(&launch.platform, &settings, cx);
         let panes = Panes::new(&launch.platform, cx);
+        let logs = logs(&launch.platform);
         #[cfg(target_os = "macos")]
-        let glance = Glance::new(&launch.platform, &panes.read(cx).readings().clone(), cx);
+        let glance = {
+            let readings = panes.read(cx).readings().clone();
+            Glance::new(&launch.platform, &settings, &readings, cx)
+        };
         let told = Told::new(&launch.platform, &settings, cx);
         let agents = Agents::new(&launch.platform, &settings, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
         Self {
             launch,
             settings,
+            terraforms,
             configuration,
             options,
             memory,
@@ -88,6 +101,7 @@ impl Editing {
             panes,
             told,
             agents,
+            logs,
             #[cfg(target_os = "macos")]
             glance,
         }
@@ -113,6 +127,12 @@ impl Editing {
             let folder = launch.platform.folders().make(overterm_platform::Folder::Settings);
             std::fs::write(folder.unwrap().join("settings.json"), settings).unwrap();
         }
+        Self::isolated_in(launch, cx)
+    }
+
+    /// The same where a test has put something beforehand.
+    #[cfg(test)]
+    pub fn isolated_in(launch: Launch, cx: &mut App) -> Self {
         let settings = Settings::open(&launch.platform, cx);
         let configuration = Configuration::open(&launch.platform, &settings, cx);
         let nothing = overterm_platform::process::Environment::empty();
@@ -120,15 +140,22 @@ impl Editing {
         let kept = Kept::open(&launch.platform);
         let session = Keeper::open(&launch.platform, &settings, cx);
         let panes = Panes::new(&launch.platform, cx);
-        let (options, memory) = (options(&Arc::new(servers)), VimMemory::default());
+        let servers = Arc::new(servers);
+        let terraforms = Terraforms::new(&launch, &settings, &servers, cx);
+        let (options, memory) = (options(&servers, &terraforms), VimMemory::default());
+        let logs = logs(&launch.platform);
         #[cfg(target_os = "macos")]
-        let glance = Glance::new(&launch.platform, &panes.read(cx).readings().clone(), cx);
+        let glance = {
+            let readings = panes.read(cx).readings().clone();
+            Glance::new(&launch.platform, &settings, &readings, cx)
+        };
         let told = Told::new(&launch.platform, &settings, cx);
         let agents = Agents::new(&launch.platform, &settings, cx);
         let checkouts = None;
         Self {
             launch,
             settings,
+            terraforms,
             configuration,
             options,
             memory,
@@ -138,17 +165,27 @@ impl Editing {
             panes,
             told,
             agents,
+            logs,
             #[cfg(target_os = "macos")]
             glance,
         }
     }
 }
 
+fn logs(platform: &Platform) -> Logs {
+    let home = platform.folders().path(Folder::Home).to_owned();
+    // Another folder of theirs, where the person names one.
+    let environment = platform.environment();
+    Logs::new(home, move |name| environment.get(name).map(ToOwned::to_owned))
+}
+
 /// What is the app's of them. The rest is as the person has it, by the settings.
-fn options(servers: &Arc<Servers>) -> Options {
+fn options(servers: &Arc<Servers>, terraforms: &Entity<Terraforms>) -> Options {
+    let serving = Serving::new(servers.clone()).asking(Terraforms::may_start(terraforms));
     Options {
         breadcrumb: true,
-        servers: Some(Serving::new(servers.clone())),
+        servers: Some(serving),
+        helper: Some(Terraforms::helper(terraforms)),
         others: Others::new(|file, asks, cx| crate::host::is_open_elsewhere(file, asks, cx)),
         ..Options::default()
     }

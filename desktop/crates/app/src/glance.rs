@@ -17,6 +17,7 @@ use overterm_activity::sampler::Want;
 use overterm_activity::snapshot::{Demand, Level};
 use overterm_disk::space::{Level as Left, Line};
 use overterm_disk::system::{Computer, Files as _};
+use overterm_inbox::INBOX;
 use overterm_info::Readings;
 use overterm_layout::{
     Does, Figure, Known, Room, Row, Rows, Shows, TabId, dock_menu, figures, item_label, item_menu,
@@ -24,11 +25,11 @@ use overterm_layout::{
 };
 use overterm_menu_bar::{Heard, Item};
 use overterm_platform::{Folder, Platform};
-use overterm_settings::schema;
 use overterm_window::commands::NewWindow;
-use overterm_window::{Workspace, go_to_tab, wanted};
+use overterm_window::{ShowPanel, Workspace, go_to_tab, wanted, windows};
 
 use crate::NAME;
+use crate::settings::{Changed, Settings};
 
 /// How often a figure beside the item is read, and those of an open menu.
 const GLANCED: Duration = Duration::from_secs(5);
@@ -86,10 +87,27 @@ pub struct Glance {
     disk: Option<Task<()>>,
     _hearing: Task<()>,
     _reading: Subscription,
+    _setting: Subscription,
+}
+
+/// What the person has beside the item and when it is there, and under how much
+/// room there is little left.
+fn wished(settings: &Settings) -> (Shows, Line) {
+    let shows = Shows::read(
+        |key| settings.value(key)?.as_str().map(str::to_owned),
+        |key| settings.value(key).and_then(|it| it.as_bool()).unwrap_or(false),
+    );
+    let gigabytes = settings.value("disk.lowSpaceGB").and_then(|it| it.as_number());
+    (shows, Line { gigabytes: gigabytes.unwrap_or_default() })
 }
 
 impl Glance {
-    pub fn new(platform: &Platform, readings: &Entity<Readings>, cx: &mut App) -> Entity<Self> {
+    pub fn new(
+        platform: &Platform,
+        settings: &Entity<Settings>,
+        readings: &Entity<Readings>,
+        cx: &mut App,
+    ) -> Entity<Self> {
         let is_isolated = platform.is_isolated();
         let home = platform.folders().path(Folder::Home).to_owned();
         let make = move |tell: UnboundedSender<Heard>| -> Make {
@@ -98,18 +116,12 @@ impl Glance {
                 Some(Box::new(item) as Box<dyn Bar>)
             })
         };
-        // By their defaults, until the settings are read here.
-        let default = |key: &str| schema::spec(key)?.default_value();
-        let shows = Shows::read(
-            |key| default(key)?.as_str().map(str::to_owned),
-            |key| default(key).and_then(|it| it.as_bool()).unwrap_or(false),
-        );
-        Self::with(make, shows, home, readings.clone(), cx)
+        Self::with(make, settings, home, readings.clone(), cx)
     }
 
     fn with(
         make: impl FnOnce(UnboundedSender<Heard>) -> Make,
-        shows: Shows,
+        settings: &Entity<Settings>,
         home: PathBuf,
         readings: Entity<Readings>,
         cx: &mut App,
@@ -119,12 +131,12 @@ impl Glance {
             let tab = *tab;
             cx.defer(move |cx| go_to_tab(tab, cx));
         });
-        let line = schema::spec("disk.lowSpaceGB").and_then(|it| it.default?.parse().ok());
         let (tell, heard) = unbounded();
         let make = make(tell);
+        let (shows, line) = wished(settings.read(cx));
         cx.new(|cx| Self {
             shows,
-            line: Line { gigabytes: line.unwrap_or_default() },
+            line,
             home,
             make,
             item: None,
@@ -137,6 +149,13 @@ impl Glance {
             disk: None,
             _hearing: Self::hearing(heard, cx),
             _reading: cx.observe(&readings, |this, _, cx| this.was_read(cx)),
+            _setting: cx.subscribe(settings, |this, settings, _: &Changed, cx| {
+                let wished = wished(settings.read(cx));
+                if wished != (this.shows, this.line) {
+                    (this.shows, this.line) = wished;
+                    this.show(cx);
+                }
+            }),
             readings,
         })
     }
@@ -298,6 +317,7 @@ impl Glance {
             }
             Heard::Picked(does) => cx.defer(move |cx| match does {
                 Does::GoTo(tab) => go_to_tab(tab, cx),
+                Does::Inbox => open_inbox(cx),
                 Does::NewWindow => {
                     cx.activate(true);
                     cx.dispatch_action(&NewWindow);
@@ -307,9 +327,28 @@ impl Glance {
     }
 }
 
+/// In the window that was in front, with the keyboard.
+fn open_inbox(cx: &mut App) {
+    cx.activate(true);
+    let front = cx.active_window().and_then(|it| it.downcast::<Workspace>());
+    let Some(front) = front.or_else(|| windows(cx).pop()) else { return };
+    let _ = front.update(cx, |it, window, cx| {
+        window.activate_window();
+        let is_there = it.shown_aside().is_some_and(|it| it.about().id == INBOX.id);
+        // Its key would put it away where it has the keyboard already.
+        if is_there {
+            let focus = it.shown_aside().map(|it| it.focus_handle(cx));
+            focus.into_iter().for_each(|it| window.focus(&it, cx));
+        } else {
+            it.show_panel(INBOX.id, window, cx);
+        }
+    });
+}
+
 fn line(row: &Row) -> MenuItem {
     match row.does {
         Some(Does::GoTo(tab)) => MenuItem::action(row.title.clone(), GoToTab(tab)),
+        Some(Does::Inbox) => MenuItem::action(row.title.clone(), ShowPanel(INBOX.id)),
         Some(Does::NewWindow) => MenuItem::action(row.title.clone(), NewWindow),
         None => MenuItem::action(row.title.clone(), Says).disabled(true),
     }

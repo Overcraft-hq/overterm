@@ -51,27 +51,64 @@ fn the_agents_own_choices_are_the_buttons() {
     assert_eq!(notice.reply, None);
 }
 
-/// Who allows more than this once has to read what: a button can't hold it.
+/// Who allows more than this once looks at the pane for it, however short it is said.
 #[test]
-fn a_yes_that_is_not_said_whole_is_no_button() {
+fn only_a_yes_to_this_once_is_a_button() {
     let notice = notice_of(BASH);
     assert_eq!(presses(&notice), [Press::Choice(1), Press::Choice(3), Press::Open]);
     let no = &notice.buttons[1];
     assert!(no.is_no && no.title.ends_with('…') && no.title.chars().count() == 48, "{no:?}");
+    for (choices, offered) in [
+        ("❯ 1. Yes\n  2. Yes, and don't ask again\n  3. No\n", &[1, 3][..]),
+        ("❯ 1. Yes, for the session\n  2. No\n", &[2]),
+        ("❯ 1. Postgres\n  2. SQLite\n", &[]),
+        ("❯ 1. With tests\n  2. No tests\n", &[]),
+    ] {
+        let notice = notice_of(&format!("Bash command\n\n  make\n\nHow?\n{choices}"));
+        let offered = offered.iter().map(|it| Press::Choice(*it)).chain(OPEN);
+        assert_eq!(presses(&notice), offered.collect::<Vec<_>>(), "{choices}");
+    }
 }
 
 /// The end of a long command says nothing of its beginning.
 #[test]
 fn what_is_not_in_the_notice_is_not_allowed_from_it() {
     let choices = "Do you want to proceed?\n❯ 1. Yes\n  2. No\n";
+    let of = |command: &str| notice_of(&format!("Bash command\n\n{command}\n{choices}"));
     let many = "  step one\n".repeat(12);
     let long = format!("  {}\n", ["word"; 14].join(" ")).repeat(7);
     for command in [many, long] {
-        let notice = notice_of(&format!("Bash command\n\n{command}\n{choices}"));
+        let notice = of(&command);
         assert_eq!(presses(&notice), [Press::Choice(2), Press::Open], "{notice:?}");
         assert!(notice.body.starts_with('…') && notice.body.ends_with("proceed?"), "{notice:?}");
         assert!(notice.body.chars().count() <= 400);
     }
+    // All of it is there, and a system cuts it: three rows are left for a command.
+    for (command, is_seen) in [
+        ("  one\n  two\n  three\n", true),
+        ("  one\n  two\n  three\n  four\n", false),
+        (&format!("  make {}\n", "a".repeat(115)), true),
+        (&format!("  make {}\n", "a".repeat(116)), false),
+        (&format!("  make {}\n", "ü".repeat(60)), false),
+    ] {
+        let notice = of(command);
+        assert!(!notice.body.contains('…'), "{notice:?}");
+        assert_eq!(presses(&notice).contains(&Press::Choice(1)), is_seen, "{notice:?}");
+        assert!(presses(&notice).contains(&Press::Choice(2)), "{notice:?}");
+    }
+    // Nor is what was masked in it, or may stand above the screen.
+    let notice = of("  mysql -pmade-up-pw\n");
+    assert_eq!(notice.body, "mysql -p••••••\nDo you want to proceed?");
+    assert_eq!(presses(&notice), [Press::Choice(2), Press::Open]);
+}
+
+#[test]
+fn what_may_begin_above_the_screen_is_not_allowed() {
+    let screen = "rm -rf build\n\nDo you want to proceed?\n❯ 1. Yes\n  2. No\n";
+    let asks = Screen::new(screen, 80).asks();
+    assert!(matches!(&asks, Asks::Question(it) if it.begins_above), "{asks:?}");
+    let notice = asked(&asks, &settings(), Source::Hook);
+    assert_eq!(presses(&notice), [Press::Choice(2), Press::Open]);
 }
 
 #[test]
@@ -178,6 +215,8 @@ fn a_choice_counts_once_and_only_where_it_was_offered() {
     let press = |notices: &mut Notices, id: &crate::NoticeId, press| {
         let pressed = notices.pressed(id.clone(), press).unwrap();
         assert_eq!((&pressed.about, &pressed.notice), (&Some(About::Tab(tab)), id));
+        // Who answered nothing is told so.
+        assert_eq!(pressed.is_late, pressed.press == Press::Open);
         pressed.press
     };
     let id = told(&mut notices);
@@ -198,6 +237,22 @@ fn a_choice_counts_once_and_only_where_it_was_offered() {
     let id = told(&mut notices);
     assert_eq!(taken_back(notices.over(tab, Source::Screen)).len(), 1);
     assert_eq!(press(&mut notices, &id, Press::Choice(1)), Press::Open);
+    let id = told(&mut notices);
+    assert_eq!(taken_back(notices.answered(tab)).len(), 1);
+    assert_eq!(press(&mut notices, &id, Press::Choice(3)), Press::Open);
+}
+
+/// What failed beside the question fails on.
+#[test]
+fn an_answer_takes_back_its_own_notice_alone() {
+    let (mut notices, tab) = desk();
+    let mut attention = attention(Source::Screen, Mark::Waiting, "Do you want to proceed?");
+    let own = shown(notices.tell(&News::of(tab, "web", &attention), AWAY, &settings()));
+    let cluster = (Source::Cluster, Mark::Failed, "web is down");
+    assert!(attention.tell(cluster.0, cluster.1, cluster.2, false, Instant::now()));
+    shown(notices.tell(&News::told((tab, "web"), &attention, cluster), AWAY, &settings()));
+    assert_eq!(taken_back(notices.answered(tab)), [own.tag]);
+    assert_eq!(notices.answered(tab), []);
 }
 
 #[test]
@@ -208,7 +263,10 @@ fn a_reply_is_handed_on_if_it_says_something() {
     for (words, is_one) in [("run the tests", true), ("", false), (" \n", false)] {
         let id = shown(notices.tell(&news, AWAY, &settings())).id;
         let reply = Press::Reply(words.into());
-        let pressed = notices.pressed(id, reply.clone()).unwrap().press;
-        assert_eq!(pressed, if is_one { reply } else { Press::Open }, "{words:?}");
+        let pressed = notices.pressed(id.clone(), reply.clone()).unwrap();
+        assert_eq!(pressed.press, if is_one { reply.clone() } else { Press::Open }, "{words:?}");
+        assert!(!pressed.is_late, "{words:?}");
+        // Once: these came too late, if they are any.
+        assert_eq!(notices.pressed(id, reply).unwrap().is_late, is_one, "{words:?}");
     }
 }

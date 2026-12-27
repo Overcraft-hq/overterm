@@ -40,6 +40,10 @@ const QUIET: Duration = Duration::from_millis(80);
 /// nothing newer comes.
 const STALE: Duration = Duration::from_millis(800);
 
+/// Of models, of a PDF's pages and of pictures, by the names they are built as.
+/// What packs the app packs them too.
+pub const READERS: [&str; 3] = ["overterm-model", "overterm-page", "overterm-picture"];
+
 /// The programs that read files for a preview, and can do nothing else.
 #[derive(Debug, Clone)]
 pub struct Readers {
@@ -53,17 +57,12 @@ pub struct Readers {
 impl Readers {
     /// They lie in one folder: beside the app.
     pub fn in_folder(folder: &Path, processes: &Processes) -> Self {
+        let [model, page, picture] = READERS;
         let program = |name: &str| folder.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
         Self {
-            models: overterm_model3d::process::Reader::new(
-                processes.clone(),
-                program("overterm-model"),
-            ),
-            pictures: overterm_pictures::Reader::new(
-                processes.clone(),
-                program("overterm-picture"),
-            ),
-            pages: overterm_pages::Reader::new(processes.clone(), program("overterm-page")),
+            models: overterm_model3d::process::Reader::new(processes.clone(), program(model)),
+            pictures: overterm_pictures::Reader::new(processes.clone(), program(picture)),
+            pages: overterm_pages::Reader::new(processes.clone(), program(page)),
             office: office::FIRST_PAGE,
         }
     }

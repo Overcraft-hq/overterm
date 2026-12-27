@@ -176,7 +176,8 @@ fn the_menu_says_who_needs_you_and_how_the_computer_is() {
     let heads: Vec<_> = menu.iter().map(|it| it.title.as_deref().unwrap_or("-")).collect();
     assert_eq!(heads, ["Needs You — 1 waiting · 1 failed", "This Mac", "Agents", "-"]);
     let needs = &menu[0].rows;
-    assert_eq!(titles(&menu[0]), ["api", "web"]);
+    assert_eq!(titles(&menu[0]), ["api", "web", "Open Inbox"]);
+    assert_eq!(needs[2].does, Some(Does::Inbox));
     assert_eq!(needs[0].detail.as_deref(), Some("Claude · Window 2 · waiting 4 min"));
     assert_eq!(needs[0].does, Some(Does::GoTo(known.wanted[0].tab)));
     assert_eq!(needs[1].detail.as_deref(), Some("failed"));
@@ -196,7 +197,7 @@ fn the_menu_says_who_needs_you_and_how_the_computer_is() {
     assert_eq!((titles(&quiet[0]), quiet[0].rows[0].does), (vec!["Nothing needs you"], None));
     let many = (0..11).map(|_| wants("tab", Mark::Done)).collect();
     let many = item_menu(&Known { wanted: many, ..Known::default() }, now);
-    assert_eq!((many[0].rows.len(), &*many[0].rows[8].title), (9, "and 3 more"));
+    assert_eq!((many[0].rows.len(), &*many[0].rows[8].title), (10, "and 3 more"));
 }
 
 /// What a program said of itself is there once.

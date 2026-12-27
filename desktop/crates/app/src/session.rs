@@ -94,6 +94,8 @@ impl Keeper {
                 loop {
                     cx.background_executor().timer(PASS).await;
                     let looked = this.update(cx, |this, cx| {
+                        // Where one is in a file says nothing to the window, either.
+                        this.changed(cx);
                         let open = this.open_windows();
                         let open: Vec<&Workspace> = open.iter().map(|it| it.read(cx)).collect();
                         (this.due(&open, cx), this.disk.clone())

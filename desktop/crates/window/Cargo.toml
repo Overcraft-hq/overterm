@@ -11,6 +11,7 @@ futures.workspace = true
 ghostty-config = { path = "../../../core/crates/ghostty-config" }
 ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
 gpui.workspace = true
+overterm-agents = { path = "../../../core/crates/agents" }
 overterm-field = { path = "../field" }
 overterm-fonts = { path = "../fonts" }
 overterm-layout = { path = "../../../core/crates/layout" }

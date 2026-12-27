@@ -4,7 +4,11 @@
 //! GPUI draws nothing smaller than it is, so a terminal draws a small picture of
 //! itself (`TerminalSketch`), from the rows that it has shaped anyway. While they
 //! are looked at no tab is drawn for itself, and none hears that its room is
-//! another: ten times a second it is looked whether one shows something else.
+//! another: four times a second it is looked whether one shows something else,
+//! and only that one is drawn anew.
+
+mod answers;
+mod picture;
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -18,7 +22,9 @@ use gpui::{
 };
 use overterm_field::here;
 use overterm_layout::{Focus, Peek as Grid, PeekCard, Rect, SplitTree, Tab, TabId, found};
-use overterm_terminal::TerminalSketch;
+
+use answers::Questions;
+use picture::Pictures;
 
 use crate::card::{RADIUS, button, card};
 use crate::icons::{Icon, icon};
@@ -30,7 +36,7 @@ use crate::workspace::Workspace;
 
 /// How often it is looked for something new: enough to see that a program goes
 /// on, for as many as there are.
-const LOOKS: Duration = Duration::from_millis(100);
+pub(crate) const LOOKS: Duration = Duration::from_millis(250);
 
 /// What was asked of a card.
 pub(crate) enum Picked {
@@ -47,6 +53,8 @@ pub(crate) struct Peek {
     query: String,
     /// The room there is, once drawn.
     area: Area,
+    questions: Questions,
+    pub(crate) pictures: Pictures,
     _looking: Task<()>,
     _observing: Subscription,
 }
@@ -81,19 +89,26 @@ impl Peek {
             at,
             query: String::new(),
             area,
+            questions: Questions::default(),
+            pictures: Pictures::default(),
             _looking: looking,
             _observing: cx.observe(workspace, |_, _, cx| cx.notify()),
         }
     }
 
     pub(crate) fn look(&mut self, cx: &mut Context<Self>) {
-        let Some(workspace) = self.workspace.upgrade() else { return };
+        self.read_questions(cx);
+        self.pictures.look(cx);
+    }
+
+    /// A picture for each terminal that is shown.
+    fn follow_panes(&mut self, workspace: &Entity<Workspace>, cx: &mut Context<Self>) {
         let it = workspace.read(cx);
         let tabs = it.tabs.drawn().into_iter().filter_map(|id| it.tabs.get(id));
-        let mut panes = tabs.flat_map(Tab::shown).filter_map(|id| it.panes.get(&id)?.terminal());
-        if panes.any(|it| it.read(cx).is_other()) {
-            cx.notify();
-        }
+        let panes = tabs.flat_map(Tab::shown);
+        let panes = panes.filter_map(|id| Some((id, it.panes.get(&id)?.terminal()?.clone())));
+        let (panes, part) = (panes.collect(), self.grid(it).part);
+        self.pictures.follow(panes, part, cx);
     }
 
     fn grid(&self, it: &Workspace) -> Grid {
@@ -209,9 +224,7 @@ impl Peek {
                 ground.left(top.left()).top(top.top()).w(top.size.width).h(top.size.height);
             let place = bounds(small(under));
             let shown: AnyElement = match &pane.content {
-                Content::Terminal(pane) => {
-                    TerminalSketch { pane: pane.clone(), part }.into_any_element()
-                }
+                Content::Terminal(_) => self.pictures.of(id)?.into_any_element(),
                 _ => {
                     let name = div().truncate().child(pane.runs_words(cx));
                     let shown = div().size_full().flex().flex_col().items_center().justify_center();
@@ -298,6 +311,7 @@ impl Peek {
             .child(card(&theme, theme.term, shown).size_full())
             .when(!is_found, |it| it.child(over().bg(black().opacity(0.55))))
             .child(over().border_color(edge).border(if is_at { px(2.0) } else { px(1.0) }))
+            .children(self.answers(id, place.size, &theme, cx).filter(|_| is_found))
             .on_click(cx.listener(move |_, _, _, cx| {
                 cx.stop_propagation();
                 cx.emit(Picked::Go(id));
@@ -323,6 +337,7 @@ impl Peek {
 impl Render for Peek {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(workspace) = self.workspace.upgrade() else { return div().into_any_element() };
+        self.follow_panes(&workspace, cx);
         let it = workspace.read(cx);
         let theme = it.theme;
         let (grid, whole) = (self.grid(it), rect(self.area.get()));

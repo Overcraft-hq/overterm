@@ -4597,12 +4597,15 @@ dependencies = [
  "overterm-agents",
  "overterm-ask",
  "overterm-bridge",
+ "overterm-bundle",
  "overterm-disk",
  "overterm-editor",
  "overterm-field",
  "overterm-files",
  "overterm-fonts",
  "overterm-git",
+ "overterm-import",
+ "overterm-inbox",
  "overterm-info",
  "overterm-layout",
  "overterm-lsp",
@@ -4613,6 +4616,9 @@ dependencies = [
  "overterm-preview",
  "overterm-settings",
  "overterm-terminal",
+ "overterm-terraform",
+ "overterm-terraform-run",
+ "overterm-text",
  "overterm-window",
  "raw-window-handle",
  "serde",
@@ -4666,6 +4672,15 @@ dependencies = [
  "tempfile",
  "tokio",
  "zeroize",
+]
+
+[[package]]
+name = "overterm-bundle"
+version = "0.0.0"
+dependencies = [
+ "image",
+ "overterm-platform",
+ "tempfile",
 ]
 
 [[package]]
@@ -4914,6 +4929,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-import"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "overterm-foundation",
+ "overterm-layout",
+ "overterm-platform",
+ "overterm-saved-layouts",
+ "overterm-settings",
+ "overterm-snippets",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
+name = "overterm-inbox"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "ghostty-config",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "overterm-agents",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-layout",
+ "overterm-terminal",
+ "overterm-window",
+]
+
+[[package]]
 name = "overterm-info"
 version = "0.0.0"
 dependencies = [
@@ -4924,9 +4973,13 @@ dependencies = [
  "image",
  "jiff 1.1.1",
  "overterm-activity",
+ "overterm-agents",
  "overterm-fonts",
  "overterm-masking",
+ "overterm-usage",
  "overterm-window",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -5433,6 +5486,7 @@ dependencies = [
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
  "image",
+ "overterm-agents",
  "overterm-field",
  "overterm-fonts",
  "overterm-layout",

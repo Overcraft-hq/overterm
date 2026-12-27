@@ -1,8 +1,10 @@
 //! The window through GPUI's test window: no program runs in it, and nothing
 //! of the person's is read.
 
+mod answering;
 mod aside;
 mod asking;
+mod attending;
 mod checkout;
 mod closing;
 mod commands;

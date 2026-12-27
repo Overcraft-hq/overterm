@@ -8,8 +8,9 @@ use gpui::{
     AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding,
     KeyBindingContextPredicate, Pixels, SharedString, Task, Window, actions, div, prelude::*,
 };
-use overterm_editor::{EditorEvent, EditorPane, Options, Target, VimMemory};
+use overterm_editor::{EditorEvent, EditorPane, Options, Target, VimMemory, Whereabouts};
 use overterm_field::{chosen, here};
+use overterm_layout::FilePlace;
 use overterm_platform::process::Processes;
 use overterm_preview::{Preview, PreviewPane, Readers, switch};
 use overterm_terminal::{Launch, TerminalSettings};
@@ -17,6 +18,7 @@ use overterm_window::words_of_both;
 
 use crate::editing::Editing;
 use crate::settings::{Letters, Settings};
+use crate::terraform::{Pressed, Terraforms};
 
 actions!(overterm, [SwitchView]);
 
@@ -48,6 +50,7 @@ pub struct Document {
     options: Options,
     memory: VimMemory,
     preferred: Entity<Settings>,
+    terraforms: Entity<Terraforms>,
     settings: TerminalSettings,
     /// How it can be shown, when that isn't its text alone.
     kind: Option<Preview>,
@@ -57,6 +60,8 @@ pub struct Document {
     shows_text: bool,
     /// Where to go in its text, once it is known what it is.
     awaited: Option<Target>,
+    /// Where one was in it the last time, until its text is shown again.
+    was: Option<FilePlace>,
     /// How the file it was saved to can be shown.
     looking: Option<Task<()>>,
     focus: FocusHandle,
@@ -77,6 +82,9 @@ impl Document {
             here::update(&document, cx, |document, window, cx| {
                 document.kind = kind;
                 document.show(!kind.is_some_and(|kind| kind.is_first()), window, cx);
+                if let Some(was) = document.was.take() {
+                    document.go_back_to(was, window, cx);
+                }
                 if let Some(target) = document.awaited.take() {
                     document.go_to(&target, window, cx);
                 }
@@ -89,12 +97,14 @@ impl Document {
             options: editing.options.clone(),
             memory: editing.memory.clone(),
             preferred: editing.settings.clone(),
+            terraforms: editing.terraforms.clone(),
             settings: editing.configuration.read(cx).settings().clone(),
             kind: None,
             preview: None,
             editor: None,
             shows_text: false,
             awaited: None,
+            was: None,
             looking: None,
             focus: cx.focus_handle(),
         }
@@ -128,6 +138,37 @@ impl Document {
         if let Some(editor) = &self.editor {
             editor.update(cx, |editor, cx| editor.go_to(target, cx));
             window.focus(&editor.focus_handle(cx), cx);
+        }
+    }
+
+    /// Where one is in its text, while that is what is shown.
+    pub fn place(&self, cx: &App) -> Option<FilePlace> {
+        // Not read yet: it is still where it was.
+        self.was.or_else(|| {
+            self.editor
+                .as_ref()
+                .filter(|_| self.shows_text)?
+                .read(cx)
+                .place(cx)
+                .map(|it| FilePlace { from: it.from, to: it.to, top: it.top })
+        })
+    }
+
+    /// Its text as it was left, and the keyboard where it is.
+    pub fn go_back_to(&mut self, was: FilePlace, window: &mut Window, cx: &mut Context<Self>) {
+        if self.editor.is_none() && self.preview.is_none() {
+            self.was = Some(was);
+            return;
+        }
+        if self.kind.is_some_and(|kind| !kind.is_text) {
+            return;
+        }
+        if !self.shows_text {
+            self.show(true, window, cx);
+        }
+        if let Some(editor) = &self.editor {
+            let was = Whereabouts { from: was.from, to: was.to, top: was.top };
+            editor.update(cx, |editor, cx| editor.go_back_to(was, cx));
         }
     }
 
@@ -261,7 +302,13 @@ impl Document {
             cx.emit(event.clone());
         })
         .detach();
+        Terraforms::follow(&self.terraforms, &editor, cx);
         self.editor = Some(editor);
+    }
+
+    /// For a press on how it stands with the program beside the file's server.
+    pub fn press(&self, cx: &App) -> Option<Pressed> {
+        Some(self.terraforms.read(cx).press(self.editor.as_ref()?.read(cx)))
     }
 
     /// Its text was saved to another file, which is this one from now on, and

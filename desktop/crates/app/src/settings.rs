@@ -34,7 +34,7 @@ use overterm_settings::store::Store;
 use overterm_settings::value::Value;
 use overterm_window::{Corner, Question, Wishes, Workspace};
 
-use disk::Disk;
+use disk::{Disk, OWN};
 pub use keys::Keys;
 use words::{Fault, pages};
 
@@ -152,10 +152,16 @@ impl Now {
     fn of(store: &Store<Disk>) -> Self {
         let value = |key: &'static str| Some((key, store.value(key)?));
         let keys = || SPECS.iter().map(|spec| spec.key);
-        let fault = store.files().fault().or_else(|| Fault::of(store.problems()));
+        let (own, wrong) = store.files().own();
+        // The list doesn't know them, and says so.
+        let is_own = |it: &String| OWN.iter().any(|key| it.starts_with(&format!("\"{key}\" ")));
+        let problems = store.problems().iter().filter(|it| !is_own(it)).cloned();
+        let problems: Vec<String> = problems.chain(wrong).collect();
+        let fault = store.files().fault().or_else(|| Fault::of(&problems));
         let fault = fault.or_else(|| theme_by_path(store));
-        let (values, set) =
-            (keys().filter_map(value).collect(), keys().filter(|key| store.is_set(key)).collect());
+        let mut values: BTreeMap<_, _> = keys().filter_map(value).collect();
+        let set = keys().filter(|key| store.is_set(key)).collect();
+        values.extend(own);
         let (keys, keys_fault) = store.files().keys();
         Self {
             values,
@@ -237,7 +243,8 @@ impl Settings {
             return;
         }
         let differs = |key: &&'static str| before.values.get(key) != self.now.values.get(key);
-        let changed: BTreeSet<_> = SPECS.iter().map(|spec| spec.key).filter(differs).collect();
+        let keys = SPECS.iter().map(|spec| spec.key).chain(OWN);
+        let changed: BTreeSet<_> = keys.filter(differs).collect();
         if !changed.is_empty() {
             cx.emit(Changed(changed));
         }

@@ -5,6 +5,7 @@
 mod aiming;
 mod blamed;
 mod changes;
+mod commit_card;
 mod completing;
 mod disk;
 mod elsewhere;
@@ -17,6 +18,7 @@ mod finding;
 mod folding;
 mod following;
 mod going;
+mod helping;
 mod marks;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod measure;
@@ -33,6 +35,7 @@ mod random;
 mod real;
 mod renaming;
 mod replacing;
+mod returning;
 mod serving;
 mod typing;
 mod vim;

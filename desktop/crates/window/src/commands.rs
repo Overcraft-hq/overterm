@@ -265,9 +265,9 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
             "tabs.markUnread",
             "Mark Tab as Unread",
             |it, _, _| it.tabs.selected().is_some_and(|it| !it.activity.needs_attention()),
-            |it, window, cx| {
+            |it, _, cx| {
                 if let Some(id) = it.tabs.selected_id() {
-                    it.change(id, |tab| tab.activity.mark_unread(), window, cx);
+                    it.mark_unread(id, cx);
                 }
             },
         )
