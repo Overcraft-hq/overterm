@@ -344,7 +344,40 @@ impl Workspace {
         } else {
             self.end_tab(tab, cx);
         }
-        self.settle_or_close(window, cx);
+        // It asks nothing for itself, but the window would take with it what runs
+        // out its time.
+        let is_last = self.tabs.is_empty() && !self.asking;
+        match is_last && !self.tabs.closing().is_empty() {
+            true => self.ask_for_the_closed(window, cx),
+            false => self.settle_or_close(window, cx),
+        }
+    }
+
+    /// No tab is left but those that were closed a moment ago: the window goes,
+    /// or they are back in it.
+    fn ask_for_the_closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.asking = true;
+        let mut ending = self.ending(cx);
+        let asking = cx.spawn_in(window, async move |this, cx| {
+            let goes = match ends(&mut ending, cx).await {
+                Some(says) => {
+                    let back = if ending.len() == 1 { "Bring It Back" } else { "Bring Them Back" };
+                    let answers = ["Close Window".into(), back.into()];
+                    ask("Close the window?", &says, &answers, cx).await.is_some()
+                }
+                None => true,
+            };
+            here::update(&this, cx, |this, window, cx| {
+                this.asking = false;
+                let closed: Vec<TabId> =
+                    this.tabs.closing().iter().filter(|_| !goes).map(|it| it.tab.id).collect();
+                closed.into_iter().for_each(|it| this.bring_back(it, window, cx));
+                // Their time may be out by now, and then there is nothing left.
+                this.settle_or_close(window, cx);
+            });
+        });
+        asking.detach();
+        cx.notify();
     }
 
     /// Closes a pane, having asked where something still runs in it; a tab's
