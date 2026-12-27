@@ -22,7 +22,8 @@
 //!   other refusal (401, 404) or a sign-in that is needed stops them all. It is
 //!   said once, and nothing more is asked before [`Follow::retry`].
 //! - **What can't be watched is listed again** every half a minute: a list
-//!   without a version, and one that may be read and not watched.
+//!   without a version, and one that may be read and not watched. So is one
+//!   that isn't worth a watch, as often as is said ([`Follow::listed_every`]).
 //! - **Nobody looks, nothing is asked** ([`Follow::look`]). The rows and the
 //!   version stay, so that it goes on from there; the waits stay too.
 //!
@@ -123,6 +124,8 @@ pub struct Follow {
     is_looked_at: bool,
     stopped: Option<Status>,
     streams_refused: bool,
+    /// How often it is listed, if it isn't to be watched.
+    every: Option<Duration>,
     /// The kind's columns, from a list before this one.
     known: Arc<Columns>,
     news: News,
@@ -202,6 +205,7 @@ impl Follow {
             is_looked_at: true,
             stopped: None,
             streams_refused: false,
+            every: None,
             known: Arc::default(),
             news: News::Nothing,
         }
@@ -229,6 +233,15 @@ impl Follow {
             part.streams = streams.are_served();
         }
         self.known = streams.columns.get(self.list.kind()).cloned().unwrap_or_default();
+        self
+    }
+
+    /// Listed every so often and never watched: for a list that nobody waits
+    /// for, where there are more of them than watches ([`share`]).
+    ///
+    /// [`share`]: crate::slots::share
+    pub fn listed_every(mut self, every: Duration) -> Self {
+        self.every = Some(every);
         self
     }
 
@@ -327,11 +340,11 @@ impl Follow {
         let request = Request(self.last);
         let ends = self.chance.between(WATCHED.0, WATCHED.1);
         let part = &mut self.parts[at];
-        let is_watched = part.lists == 0 && part.pages.is_none();
+        let is_watched = self.every.is_none() && part.lists == 0 && part.pages.is_none();
         let version = self.list.version(at).filter(|_| is_watched);
         let (ask, watched, is_filling) = if let Some(version) = version {
             (part.listing.watch(version, ends.as_secs() as u32), true, false)
-        } else if part.streams && part.pages.is_none() {
+        } else if part.streams && self.every.is_none() && part.pages.is_none() {
             self.list.begin(at);
             (part.listing.stream(ends.as_secs() as u32), true, true)
         } else {
@@ -417,7 +430,7 @@ impl Follow {
                 self.news = News::Rows;
                 let part = &mut self.parts[at];
                 part.pages = None;
-                let is_watched = part.lists == 0;
+                let is_watched = self.every.is_none() && part.lists == 0;
                 if !is_watched || self.list.version(at).is_none() {
                     // No watch follows that would show how the server does.
                     (part.tries, part.lists) = (0, part.lists.saturating_sub(1));
@@ -628,9 +641,10 @@ impl Follow {
         }
     }
 
-    /// The part is listed again in half a minute.
+    /// The part is listed again in half a minute, or as was said.
     fn again(&mut self, at: usize, now: Now) {
-        let wait = self.chance.between(AGAIN, AGAIN + AGAIN / 5);
+        let every = self.every.unwrap_or(AGAIN);
+        let wait = self.chance.between(every, every + every / 5);
         let part = &mut self.parts[at];
         (part.doing, part.is_read_again) = (Doing::Due(now.since + wait), true);
         self.news = self.news.max(News::Standing);

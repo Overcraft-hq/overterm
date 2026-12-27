@@ -681,6 +681,34 @@ fn what_may_not_be_watched_is_listed_again() {
     }
 }
 
+/// One of more kinds than there are watches for.
+#[test]
+fn a_list_may_be_read_every_so_often() {
+    for known in [Known::default(), streaming()] {
+        let mut server = shop();
+        server.streams = Streams::Serves;
+        let every = follow(&["shop"], &known).listed_every(seconds(300));
+        let mut world = World::new(server, every);
+        world.settle();
+        world.asks();
+        world.server.put("shop", "web-3", "Running");
+        world.pass(seconds(299));
+        assert_eq!((world.asks().len(), world.rows().len()), (0, 2));
+        world.pass(seconds(62));
+        assert_eq!((world.asks(), world.rows().len()), (vec!["shop: list".into()], 3));
+        world.pass(HOUR);
+        let asks = world.asks();
+        assert!((10..=12).contains(&asks.len()), "{asks:?}");
+        assert!(asks.iter().all(|ask| ask == "shop: list"), "{asks:?}");
+        // A person asks for it, and nothing is watched for that.
+        world.follow.retry();
+        world.settle();
+        world.pass(seconds(299));
+        assert_eq!(world.asks(), ["shop: list"]);
+        assert!(world.follow.is_read_again() && world.busy().is_none());
+    }
+}
+
 #[test]
 fn a_list_without_a_version_is_never_watched() {
     let mut server = shop();

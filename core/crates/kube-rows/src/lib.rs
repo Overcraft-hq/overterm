@@ -44,6 +44,7 @@ pub mod rows;
 pub mod scope;
 pub mod selectors;
 pub mod shown;
+pub mod slots;
 pub mod status;
 pub mod table;
 pub mod time;
