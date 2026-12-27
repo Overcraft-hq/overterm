@@ -22,6 +22,7 @@ mod unsaved;
 
 use std::fmt;
 use std::io;
+use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
 use overterm_platform::process::{Command, Environment, Held, ProcessError, Stream};
@@ -38,6 +39,7 @@ use self::kept::{Kept, Marker, Other, PROVIDERS, Same};
 pub use self::progress::{Progress, Row, State};
 pub(crate) use self::run::OnFound;
 pub use self::run::{ApplyEnd, ApplyHow, ApplyNow, ApplyRun, Finding, Stop, Unsaid};
+use self::unsaved::Lying;
 pub use self::unsaved::Unsaved;
 use crate::ask::{APPLY, Scope};
 use crate::basis::Part;
@@ -94,7 +96,7 @@ pub enum NotApplied {
     /// there. With what to do about it.
     Unsaved(String),
     /// Another apply is at this state.
-    Elsewhere(Elsewhere),
+    Elsewhere(Box<Elsewhere>),
     /// Nobody can say whether there is one.
     Unseen(Unseen),
     /// The plan isn't there: it isn't done, has failed, or was applied.
@@ -127,6 +129,31 @@ pub struct Elsewhere {
     pub machine: Option<String>,
     /// Or only probably at the same state: its settings don't say where that is.
     pub is_sure: bool,
+    /// It has ended, on another computer, and its state isn't saved: what to do about that.
+    pub unsaved: Option<String>,
+    pub began: SystemTime,
+    /// The file in which it is, for who has to delete it by hand.
+    pub written_down: PathBuf,
+    name: String,
+}
+
+impl Elsewhere {
+    /// What the person is asked who says that the other computer [is
+    /// gone](Session::its_computer_is_gone): a Mac's backup, say, was restored to another
+    /// one. `None` where it is on this one. Nothing is concluded from its age: an apply may
+    /// take a day.
+    pub fn if_it_is_gone(&self) -> Option<String> {
+        let machine = escaped(self.machine.as_deref()?);
+        let zone = jiff::tz::TimeZone::system();
+        let began = jiff::Timestamp::try_from(self.began).ok()?.to_zoned_datetime(zone);
+        Some(format!(
+            "An apply of {} was begun on the computer {machine}, on {}. Is that computer gone, \
+             or is it this one, restored from a backup? If terraform still runs there, two \
+             applies would write one state.",
+            escaped(&self.place),
+            began.strftime("%Y-%m-%d at %H:%M")
+        ))
+    }
 }
 
 /// Why a plan may be of something else than is there.
@@ -206,7 +233,7 @@ fn is_free(
     own: &Marker,
     except: Option<&Kept>,
 ) -> Result<Vec<String>, NotApplied> {
-    session.applies().iter().for_each(ApplyRun::note_state);
+    session.applies().iter().for_each(ApplyRun::look_after);
     let except = except.map(Kept::name);
     let others = Kept::others(&terraform.runs().folders, except).map_err(NotApplied::Unseen)?;
     let mut unsure = Vec::new();
@@ -217,23 +244,42 @@ fn is_free(
                 .to_owned(),
         );
     }
-    for other in others {
+    for other in &others {
         let same = other.marker.state_against(own);
         if same == Same::No {
             continue;
         }
         let place = place(&other.marker);
-        if other.goes_on {
-            let Other { is_ours, machine, .. } = other;
-            let is_sure = same == Same::Yes;
-            return Err(NotApplied::Elsewhere(Elsewhere { place, is_ours, machine, is_sure }));
+        let is_sure = same == Same::Yes;
+        let way = other.unsaved.as_ref().map(|unsaved| unsaved.way(other.marker.belongs()));
+        // One that hasn't saved its state on another computer is nobody's here who could say
+        // that it is saved.
+        if other.goes_on || is_sure && way.is_some() && other.machine.is_some() {
+            return Err(NotApplied::Elsewhere(Box::new(Elsewhere {
+                place,
+                is_ours: other.is_ours,
+                machine: other.machine.clone(),
+                is_sure,
+                unsaved: way,
+                began: other.marker.began(),
+                written_down: other.path.clone(),
+                name: other.name.clone(),
+            })));
         }
-        let Some(unsaved) = other.unsaved else { continue };
-        let way = unsaved.way(other.marker.belongs());
-        if same == Same::Yes {
+        let Some(way) = way else { continue };
+        if is_sure {
             return Err(NotApplied::Unsaved(format!("{way} It was applied in {place}.")));
         }
         unsure.push(format!("In {place} a state isn't saved, and it may be this one."));
+    }
+    // Whichever workspace's: this one may fail too, and terraform would write over it.
+    if let Some(lying) = Lying::in_folder(terraform.folder()) {
+        let names_it = |other: &&Other| other.unsaved.as_ref().is_some_and(|it| it.names(&lying));
+        let said = match others.iter().find(names_it) {
+            Some(Other { unsaved: Some(unsaved), marker, .. }) => unsaved.way(marker.belongs()),
+            _ => lying.said(),
+        };
+        return Err(NotApplied::Unsaved(said));
     }
     Ok(unsure)
 }
@@ -381,9 +427,6 @@ fn settle(
     // Whoever's they are, and wherever.
     let own = marker(terraform, plan, Mark::default(), None);
     let unsure = is_free(session, terraform, &own, None)?;
-    if let Some(unsaved) = Unsaved::in_folder(terraform.folder()) {
-        return Err(NotApplied::Unsaved(unsaved.way(own.belongs())));
-    }
 
     let can_outlive = terraform.runs().processes.can_outlive_the_app();
     let risks = risks(now.checkout, terraform);
@@ -593,15 +636,20 @@ impl std::error::Error for NotApplied {}
 
 impl fmt::Display for Elsewhere {
     fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
-        let Self { place, is_ours, machine, is_sure } = self;
+        let Self { place, is_ours, machine, is_sure, written_down, .. } = self;
         let who = if *is_ours { "Overterm" } else { "another Overterm" };
         let state = if *is_sure { "this state" } else { "what is probably this state" };
-        write!(out, "{who} is applying at {state}, in {}", escaped(place))?;
+        match &self.unsaved {
+            Some(way) => write!(out, "{way} It was applied in {}", escaped(place))?,
+            None => write!(out, "{who} is applying at {state}, in {}", escaped(place))?,
+        }
         match machine {
             Some(machine) => write!(
                 out,
-                " on the computer {}, or was when that was last seen: look there",
-                escaped(machine)
+                " on the computer {}, by what was last seen of that: look there. If that \
+                 computer is gone, say so. It is written down in {}",
+                escaped(machine),
+                escaped(&written_down.display().to_string())
             ),
             None => out.write_str(": wait for its end"),
         }

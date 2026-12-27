@@ -12,7 +12,7 @@
 use std::fmt;
 use std::fs::File;
 use std::io::{self, BufRead as _, BufReader, Read as _, Seek as _, SeekFrom};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, PoisonError, mpsc};
 use std::thread;
@@ -23,7 +23,7 @@ use overterm_platform::process::{
     Began, Detached, Exit, Held, Outcome, ProcessError, ProcessId, Processes, Signal,
 };
 use overterm_platform::watch::{Detail, Watch, Watcher};
-use overterm_platform::{Folder, this_boot};
+use overterm_platform::{Folder, Folders, this_boot};
 use overterm_terraform::closing::Ours;
 use overterm_terraform::diagnostic::Own;
 use overterm_terraform::hidden::Hidden;
@@ -32,10 +32,11 @@ use overterm_terraform::said::escaped;
 use overterm_terraform::stream::{Counts, HELD_BACK, Lines};
 
 use super::NotApplied;
-use super::kept::{Kept, Life, Marker, State, applies, is_provider};
+use super::kept::{Kept, Life, Marker, Other, State, applies, is_provider};
 use super::progress::Progress;
-use super::unsaved::Unsaved;
+use super::unsaved::{Ended, Lying, Unsaved};
 use crate::heard::{Board, Ears, Told};
+use crate::long::real;
 use crate::run::{Runs, first_error};
 use crate::session::{Place, Session, Shown, Watched};
 use crate::turns::{Does, Place as Turn, Shared, Who};
@@ -64,6 +65,7 @@ struct Inner {
     id: String,
     session: Session,
     processes: Processes,
+    folders: Folders,
     place: Place,
     state: Shared,
     marker: Marker,
@@ -193,6 +195,7 @@ impl ApplyRun {
             id: session.new_id("ap"),
             session: session.clone(),
             processes: runs.processes.clone(),
+            folders: runs.folders.clone(),
             place,
             state: marker.identity().map_or_else(own, Shared::State),
             marker,
@@ -268,19 +271,47 @@ impl ApplyRun {
 
     /// The person says that its state is where it belongs by now, or that they have seen to
     /// it. From here on its state may be applied to again, and what was kept of it is
-    /// deleted.
-    pub fn state_was_saved(&self) {
-        if self.is_over() {
-            self.let_go();
+    /// deleted, but for a state that terraform has printed: that stays for a week.
+    ///
+    /// Not while an `errored.tfstate` still lies in the folder, which is said by its path: it
+    /// isn't pushed, or not deleted since, and the next apply may need the place.
+    pub fn state_was_saved(&self) -> Result<(), PathBuf> {
+        if !self.is_over() {
+            return Ok(());
         }
+        if let Some(lying) = Lying::in_folder(&self.0.marker.folder) {
+            return Err(lying.path);
+        }
+        let was_said = |end: &ApplyEnd| matches!(end.unsaved, Some(Unsaved::Said(_)));
+        if self.read(|now| now.end.as_ref().is_some_and(was_said)) {
+            self.0.kept.keep_for_a_while();
+        }
+        self.let_go();
+        Ok(())
     }
 
-    /// Writes down once more what has become of its state, where that couldn't be.
-    pub(super) fn note_state(&self) {
-        let unsaved = self.read(|now| now.end.as_ref().map(|end| end.unsaved.clone()));
-        if let Some(unsaved) = unsaved {
-            let _ = self.0.kept.note_state(unsaved.as_ref());
-        }
+    /// Writes down once more what has become of its state, where that couldn't be, and puts
+    /// what it has printed where nobody empties a folder.
+    pub(super) fn look_after(&self) {
+        let Some(unsaved) = self.read(|now| now.end.as_ref().map(|end| end.unsaved.clone())) else {
+            return;
+        };
+        let _ = self.0.kept.note_state(unsaved.as_ref());
+        let safe = unsaved.and_then(|unsaved| self.0.kept.save_what_was_said(&unsaved));
+        let Some(safe) = safe else { return };
+        self.0.now.change(|now| {
+            if let Some(end) = &mut now.end {
+                end.unsaved = Some(safe);
+                end.left_behind = self.left_behind(end);
+            }
+        });
+    }
+
+    /// Whether what it has printed, the only copy of its state, is where it may be deleted.
+    fn is_in_danger(&self) -> bool {
+        let is_so = |end: &ApplyEnd| matches!(&end.unsaved, Some(Unsaved::Said(path)) if *path == self.0.kept.out());
+        let is_followed = self.0.session.all().followed.contains(self.0.kept.name());
+        is_followed && self.read(|now| now.end.as_ref().is_some_and(is_so))
     }
 
     fn let_go(&self) {
@@ -461,6 +492,10 @@ impl ApplyRun {
         // it free.
         drop(turn);
         self.0.now.change(|now| now.end = Some(end));
+        while self.is_in_danger() {
+            thread::sleep(UNWATCHED);
+            self.look_after();
+        }
     }
 
     fn tell(&self, board: &Board) {
@@ -571,9 +606,13 @@ impl ApplyRun {
                 State::Unsaved(unsaved) => Some(unsaved),
                 State::Saved => None,
                 State::NotLooked => {
-                    let has_failed = matches!(how, ApplyHow::Failed(_) | ApplyHow::Stopped);
-                    let has_said = said_beside.is_some();
-                    Unsaved::find(kept, &self.0.marker.folder, told, has_failed, has_said)
+                    let ended = Ended {
+                        may_have_failed: true,
+                        is_end_unknown: matches!(how, ApplyHow::NotKnown(_)),
+                        has_said_other: said_beside.is_some(),
+                        was_alone: self.was_alone(),
+                    };
+                    Unsaved::find(kept, &self.0.marker.folder, told, ended)
                 }
             },
         };
@@ -581,20 +620,42 @@ impl ApplyRun {
         let _ = kept.note_state(unsaved.as_ref());
         let left = Outcome::left(&kept.outcome()).unwrap_or_default();
         let still_running: Vec<String> = left.iter().filter_map(name).collect();
+        let lock = told.lock.clone();
+        let mut end = ApplyEnd { how, counts, lock, unsaved, still_running, left_behind: None };
+        end.left_behind = self.left_behind(&end);
+        end
+    }
+
+    /// What the person has to know of what it left.
+    fn left_behind(&self, end: &ApplyEnd) -> Option<String> {
         let was_cut_off = self.0.was_cut_off.load(Ordering::Acquire);
-        let said = how.leaves(counts.is_some(), was_cut_off, unsaved.is_some());
+        let said = end.how.leaves(end.counts.is_some(), was_cut_off, end.unsaved.is_some());
         let mut said: Vec<String> = said.into_iter().collect();
-        if let Some(unsaved) = &unsaved {
+        if let Some(unsaved) = &end.unsaved {
             said.push(unsaved.way(self.0.marker.belongs()));
             said.push(
                 "Overterm applies nothing to this state until you say that it is saved.".into(),
             );
         }
-        if !still_running.is_empty() {
-            said.push(format!("It has left running: {}.", still_running.join(", ")));
+        if !end.still_running.is_empty() {
+            said.push(format!("It has left running: {}.", end.still_running.join(", ")));
         }
-        let left_behind = (!said.is_empty()).then(|| said.join(" "));
-        ApplyEnd { how, counts, lock: told.lock.clone(), unsaved, still_running, left_behind }
+        (!said.is_empty()).then(|| said.join(" "))
+    }
+
+    /// Whether no other apply was in its folder that may have written an `errored.tfstate`
+    /// too: one of another workspace.
+    fn was_alone(&self) -> bool {
+        let kept = &self.0.kept;
+        let Ok(others) = Kept::others(&self.0.folders, Some(kept.name())) else { return false };
+        let folder = real(self.0.marker.folder.clone());
+        let in_it = |other: &Other| real(other.marker.folder.clone()) == folder;
+        let mut may_have = others.iter().filter(|other| in_it(other));
+        !may_have.any(|other| {
+            let has_left =
+                matches!(other.unsaved, Some(Unsaved::File(..) | Unsaved::Unclaimed(..)));
+            other.goes_on || has_left
+        })
     }
 
     /// What a person is told before they see [all that it said](Self::all_it_said).
@@ -716,7 +777,8 @@ pub(crate) type OnFound = Arc<dyn Fn(ApplyRun) + Send + Sync>;
 #[derive(Debug)]
 pub struct Finding {
     tell: mpsc::Sender<Look>,
-    thread: Option<thread::JoinHandle<()>>,
+    session: Session,
+    is_over: Arc<AtomicBool>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -726,12 +788,12 @@ enum Look {
 }
 
 impl Drop for Finding {
-    /// Once this returns nothing more is taken over.
+    /// Once this returns nothing more is taken over. It waits for that alone, never for who
+    /// is told: one that was found just before may still be told of.
     fn drop(&mut self) {
+        self.is_over.store(true, Ordering::Release);
         let _ = self.tell.send(Look::Stop);
-        // It may be dropped by who is told.
-        let thread = self.thread.take().filter(|it| it.thread().id() != thread::current().id());
-        let _ = thread.map(thread::JoinHandle::join);
+        drop(self.session.finding().lock());
     }
 }
 
@@ -760,6 +822,8 @@ impl Session {
         let has_another = |runs: &Runs| Kept::has_another_app(&runs.folders).unwrap_or(true);
         let mut is_another = has_another(runs);
         self.find_again(runs)?;
+        let is_over = Arc::new(AtomicBool::new(false));
+        let finding = Finding { tell, session: self.clone(), is_over: is_over.clone() };
         let (session, runs) = (self.clone(), runs.clone());
         let look = move || {
             loop {
@@ -774,19 +838,26 @@ impl Session {
                     return;
                 }
                 is_another = has_another(&runs);
-                let _ = session.find_again(&runs);
+                let _ = session.find_unless(&runs, &is_over);
             }
         };
-        let thread = thread::Builder::new().name("terraform applies".to_owned()).spawn(look)?;
-        Ok(Finding { tell, thread: Some(thread) })
+        thread::Builder::new().name("terraform applies".to_owned()).spawn(look)?;
+        Ok(finding)
     }
 
     /// Takes over what an app has left that is gone.
     pub(crate) fn find_again(&self, runs: &Runs) -> io::Result<()> {
+        self.find_unless(runs, &AtomicBool::new(false))
+    }
+
+    fn find_unless(&self, runs: &Runs, is_over: &AtomicBool) -> io::Result<()> {
         let mut found = Vec::new();
         {
             // One after the other: two would both follow what they find.
             let _alone = self.finding().lock().unwrap_or_else(PoisonError::into_inner);
+            if is_over.load(Ordering::Acquire) {
+                return Ok(());
+            }
             let followed = self.all().followed.clone();
             for (kept, marker) in Kept::take_over(&runs.folders, &followed)? {
                 let Ok(launcher) = marker.launcher.parse() else { continue };
@@ -814,6 +885,15 @@ impl Session {
             found.into_iter().for_each(|run| on_found(run));
         }
         Ok(())
+    }
+
+    /// The person says that the computer is gone on which `apply` was begun, or that it is
+    /// this one, from a backup: they were asked [with its name and the
+    /// time](super::Elsewhere::if_it_is_gone). It is found then as one whose end nobody knows, and
+    /// blocks until they have seen to its state.
+    pub fn its_computer_is_gone(&self, runs: &Runs, apply: &super::Elsewhere) -> io::Result<()> {
+        Kept::adopt(&runs.folders, &apply.name)?;
+        self.find_again(runs)
     }
 }
 

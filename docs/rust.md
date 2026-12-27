@@ -2266,7 +2266,10 @@ what they answered, and looks at everything again. No agent has a tool for eithe
   Overterm with folders of its own, as the one that is worked on has. A marker that can't
   be read blocks, for nobody can say whose state it is about. A home may be shared by two
   computers: the marker names its own, by the system's id, no other one takes it over, and
-  it blocks with that computer's name until its outcome is there.
+  it blocks with that computer's name until its outcome is there. A computer may be gone,
+  or be another one by its id since a backup was restored. Then the person says so, asked
+  with its name and the time, never by age alone (`Session::its_computer_is_gone`), and
+  the apply is one whose end nobody knows.
 - **Where the settings don't say which state a root has** (`pg`, `consul`, `oss`), the same
   folder has the same one, and the same root in another worktree probably has. The question
   says so. It refuses only while an apply runs there.
@@ -2277,12 +2280,20 @@ what they answered, and looks at everything again. No agent has a tool for eithe
   either is believed only when it is a whole state: a disk that is full leaves a piece.
   What terraform has said may be cut short on such a disk too. Where it failed and gave no
   reason, or a line is broken, the state *may* be unsaved, and it is said like that, never
-  passed over. All of this blocks the state itself, from every folder and for every
-  Overterm, until the person says that it is saved (`ApplyRun::state_was_saved`). What has
+  passed over. So it is where nobody knows how terraform ended and its last words, which
+  come once the state is saved, are missing. All of this blocks the state itself, from
+  every folder and for every Overterm, until the person says that it is saved
+  (`ApplyRun::state_was_saved`), which isn't taken while an `errored.tfstate` still lies in
+  the folder. What was printed stays for a week after that, for they may be wrong. What has
   become of a state is written beside the marker as the apply ends, and until it is, the
   apply goes on for everybody else. The words are Terraform's own, by its source at 1.17.3,
   and are told before anything in them is masked. *Not seen* is an `errored.tfstate` that a
   terminal has left in another worktree.
+- **A file that no apply has claimed is given no command**, and no workspace is named for
+  it: an empty one takes any state that is pushed to it, and its next plan manages or
+  destroys what isn't its own. An apply claims it only where terraform said that this state
+  wasn't saved and no other apply was in the folder, for two workspaces write to the same
+  file. Of any other is said what it says itself: lineage, serial, how many resources.
 - **An apply never waits for its turn**: by then the plan would be old. What waits behind
   one, a plan, has heard that the state was written before it starts
   (`Progress::was_overtaken`).
@@ -2306,7 +2317,8 @@ the temporary folder may be empty after a restart. The streams are in the tempor
 **The marker's name has the app in it** (`<apply>@<app>.json`). To take an apply over from
 an app that is gone is to rename its marker, and of two that try one can. An Overterm that
 runs keeps its own; when it ends, whoever is there takes them over, and doesn't have to be
-started for it (`Session::find_applies`, for as long as the app keeps what that returns).
+started for it (`Session::find_applies`, for as long as the app keeps what that returns;
+to drop that waits for no one who is told).
 The folder of the markers is watched for that, and looked at every two seconds only while
 another app has some. All of it is deleted once the person has seen how it ended
 (`ApplyRun::seen`); until then every start tells them.

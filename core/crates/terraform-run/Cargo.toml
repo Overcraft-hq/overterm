@@ -14,6 +14,7 @@ workspace = true
 futures = { workspace = true, features = ["executor"] }
 # What a program says on its stderr may have a credential in it.
 overterm-masking = { path = "../masking" }
+jiff.workspace = true
 overterm-platform = { path = "../platform" }
 overterm-terraform = { path = "../terraform" }
 # What is written down of an apply for the next run of the app.

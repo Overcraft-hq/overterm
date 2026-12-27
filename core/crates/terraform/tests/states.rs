@@ -167,11 +167,14 @@ fn a_list_of_addresses() {
 
 #[test]
 fn a_state_is_whole_when_it_has_an_end() {
-    use overterm_terraform::state::{is_printed, is_whole};
+    use overterm_terraform::state::{Head, is_printed};
+    let is_whole = |json: &[u8]| Head::read(json).is_some();
     let state = r#"{"version": 4, "terraform_version": "1.17.3", "serial": 7,
         "lineage": "0b1c", "outputs": {}, "resources": [{"a": [1, {"b": "}"}]}]}"#;
     assert!(is_whole(state.as_bytes()));
     assert!(is_whole(format!("{state}\n").as_bytes()));
+    let head = Head::read(state.as_bytes()).unwrap();
+    assert_eq!(head.to_string(), "lineage 0b1c, serial 7, 1 resource");
     for end in [0, 1, 40, state.len() - 1] {
         assert!(!is_whole(&state.as_bytes()[..end]), "{end}");
     }

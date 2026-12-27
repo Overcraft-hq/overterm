@@ -38,6 +38,10 @@ const APPLIES: &str = "terraform-applies";
 /// How old a file is that no marker has, before it is deleted.
 const STRAY: Duration = Duration::from_secs(60 * 60);
 /// What lies beside a marker, by how the names end.
+/// How long what terraform has printed is kept once the person has said that they saved it.
+const KEPT: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// What it is called from then on.
+const WAS_SAID: &str = ".was-said";
 const BESIDE: [&str; 7] = [
     ".outcome",
     ".outcome.began",
@@ -283,7 +287,25 @@ impl Kept {
         if self.state() != State::NotLooked {
             return Ok(());
         }
+        self.write_state(unsaved)
+    }
+
+    fn write_state(&self, unsaved: Option<&Unsaved>) -> io::Result<()> {
         write_whole(&self.folder, &self.beside(".state"), &serde_json::to_vec(&unsaved)?)
+    }
+
+    /// Where what terraform has printed is by now, if it lay in the temporary folder, which
+    /// may be emptied at any time, and is safe from here on.
+    pub(crate) fn save_what_was_said(&self, unsaved: &Unsaved) -> Option<Unsaved> {
+        let aside = self.beside(".said");
+        let Unsaved::Said(path) = unsaved else { return None };
+        if *path == aside {
+            return None;
+        }
+        let now = Unsaved::Said(self.put_aside().ok()?);
+        // Whoever reads the older one looks here too.
+        let _ = self.write_state(Some(&now));
+        Some(now)
     }
 
     /// What has become of its state, once it is over.
@@ -313,12 +335,30 @@ impl Kept {
         if !aside.exists() {
             let mut from = File::open(self.streams.join("stdout"))?;
             let part = self.beside(".said-part");
-            let mut to = ours().create(true).truncate(true).open(&part)?;
-            io::copy(&mut from, &mut to)?;
-            to.sync_all()?;
-            fs::rename(part, &aside)?;
+            let mut write = || {
+                let mut to = ours().create(true).truncate(true).open(&part)?;
+                io::copy(&mut from, &mut to)?;
+                to.sync_all()?;
+                fs::rename(&part, &aside)
+            };
+            // What a full disk has room for is no copy, and has secrets in it.
+            write().inspect_err(|_| _ = fs::remove_file(&part))?;
         }
         Ok(aside)
+    }
+
+    /// The person says that they have saved what was printed. They may be wrong, so it stays
+    /// for some days.
+    pub(crate) fn keep_for_a_while(&self) {
+        let Ok(aside) = self.put_aside() else { return };
+        let kept = self.beside(WAS_SAID);
+        if fs::rename(aside, &kept).is_ok() {
+            // Its days begin now.
+            let _ = File::options()
+                .write(true)
+                .open(kept)
+                .and_then(|file| file.set_modified(SystemTime::now()));
+        }
     }
 
     /// All of it. The marker goes first: without its other files it would say of an apply
@@ -359,6 +399,25 @@ impl Kept {
         }
         sweep(&folder, all.as_deref());
         Ok(found)
+    }
+
+    /// The person says that the computer is gone on which the apply called `name` was begun,
+    /// or that it is this one, from a backup. From here on it is as one of an app that is gone.
+    pub(crate) fn adopt(folders: &Folders, name: &str) -> io::Result<()> {
+        let folder = applies(folders);
+        for file in names(&folder)? {
+            let Some((its, _)) = parts(&file) else { continue };
+            let path = folder.join(&file);
+            let Some(mut marker) = read(&path)?.filter(|_| its == name) else { continue };
+            if marker.elsewhere().is_none() {
+                continue;
+            }
+            (marker.machine, marker.machine_name) = (this_machine().map(|this| this.id), None);
+            // Which run of that computer it was says nothing here.
+            marker.boot = None;
+            write_whole(&folder, &path, &serde_json::to_vec(&marker)?)?;
+        }
+        Ok(())
     }
 
     fn at(folder: &Path, all: Option<&Path>, name: &str, app: &str) -> Self {
@@ -427,7 +486,15 @@ impl Kept {
             State::Saved => (false, None),
             State::Unsaved(unsaved) => (false, Some(unsaved)),
         };
-        Other { marker, is_ours, machine, goes_on, unsaved }
+        Other {
+            name: self.name.clone(),
+            path: self.marker(),
+            marker,
+            is_ours,
+            machine,
+            goes_on,
+            unsaved,
+        }
     }
 
     /// Whether an Overterm beside this one runs that has any.
@@ -456,6 +523,9 @@ pub(crate) enum State {
 /// An apply that is written down.
 #[derive(Debug)]
 pub(crate) struct Other {
+    pub(crate) name: String,
+    /// Where it is written down.
+    pub(crate) path: PathBuf,
     pub(crate) marker: Marker,
     /// Of this app.
     pub(crate) is_ours: bool,
@@ -539,9 +609,9 @@ fn sweep(folder: &Path, all: Option<&Path>) {
         let beginning = format!("{name}@");
         names(folder).is_ok_and(|names| names.iter().any(|it| it.starts_with(&beginning)))
     };
-    let is_old = |path: &Path| {
+    let is_older = |path: &Path, most: Duration| {
         let written = fs::metadata(path).and_then(|file| file.modified());
-        written.is_ok_and(|at| at.elapsed().is_ok_and(|age| age > STRAY))
+        written.is_ok_and(|at| at.elapsed().is_ok_and(|age| age > most))
     };
     for file in names(folder).unwrap_or_default() {
         let path = folder.join(&file);
@@ -550,7 +620,8 @@ fn sweep(folder: &Path, all: Option<&Path>) {
             Some(name) => !has_marker(name),
             None => file.starts_with(".marker-") || file.starts_with(".outcome-"),
         };
-        if is_stray && is_old(&path) {
+        let is_done_with = file.ends_with(WAS_SAID) && is_older(&path, KEPT);
+        if is_stray && is_older(&path, STRAY) || is_done_with {
             let _ = fs::remove_file(path);
         }
     }

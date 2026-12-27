@@ -15,11 +15,12 @@ use std::io::{self, BufRead as _, BufReader};
 use std::path::{Path, PathBuf};
 
 use overterm_terraform::said::escaped;
-use overterm_terraform::state;
+use overterm_terraform::state::{self, Head};
 use serde::{Deserialize, Serialize};
 
 use super::kept::Kept;
 use crate::heard::Told;
+use crate::long::real;
 
 const ERRORED: &str = "errored.tfstate";
 
@@ -27,14 +28,29 @@ const ERRORED: &str = "errored.tfstate";
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Unsaved {
     /// All of it in `errored.tfstate`, in the root's folder.
-    File(PathBuf),
+    File(PathBuf, Head),
     /// All of it in what terraform has said, which is kept here.
     Said(PathBuf),
     /// Nowhere: terraform says so itself.
     Lost,
+    /// A whole one lies in the folder, and nobody can say that it is this apply's.
+    Unclaimed(PathBuf, Head),
     /// Terraform may have saved it or not: what it said was cut short, or it said that it
     /// couldn't and the state isn't to be found. With an `errored.tfstate` that isn't whole.
     NotKnown(Option<PathBuf>),
+}
+
+/// How an apply has ended, for what it doesn't say of its state.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Ended {
+    /// It may have failed to save it: it has ended with an error, or nobody knows how.
+    pub(super) may_have_failed: bool,
+    /// Not even whether it had come to its end.
+    pub(super) is_end_unknown: bool,
+    /// It said why beside its stream, before it had one.
+    pub(super) has_said_other: bool,
+    /// No other apply was in the folder, whose state the file may be.
+    pub(super) was_alone: bool,
 }
 
 /// Where a state belongs.
@@ -47,42 +63,43 @@ pub(super) struct Belongs<'b> {
 }
 
 impl Unsaved {
-    /// What an apply that didn't end well has left of its state. `has_failed`: terraform has
-    /// ended by itself, and not well. `has_said_other`: it said why beside its stream, before
-    /// it had one.
-    pub(super) fn find(
-        kept: &Kept,
-        folder: &Path,
-        told: &Told,
-        has_failed: bool,
-        has_said_other: bool,
-    ) -> Option<Self> {
+    /// What an apply that didn't end well has left of its state.
+    pub(super) fn find(kept: &Kept, folder: &Path, told: &Told, ended: Ended) -> Option<Self> {
         // Before the file: terraform prints the state where it couldn't write that, and a
         // piece of it may lie there all the same.
         if is_printed(&kept.out()).unwrap_or(false) {
-            // Where it can't be put aside it stays where it is.
+            // Where it can't be put aside it stays where it is, and is tried again.
             return Some(Self::Said(kept.put_aside().unwrap_or_else(|_| kept.out())));
         }
         if told.is_lost {
             return Some(Self::Lost);
         }
-        let file = folder.join(ERRORED);
-        let lies_there = file.symlink_metadata().is_ok();
-        if lies_there && is_whole(&file) {
-            return Some(Self::File(file));
-        }
         // It never fails without a word. One that is missing may have been about the state.
-        let is_silent = !told.has_said_why && (told.has_begun || !has_said_other);
-        let is_unsure = has_failed && (told.is_cut || is_silent);
-        (told.is_unsaved || lies_there || is_unsure)
-            .then(|| Self::NotKnown(lies_there.then_some(file)))
+        // Its last words are what it did, once the state was saved: where nobody knows how it
+        // ended and those aren't there, that may be missing too.
+        let is_silent = !told.has_said_why && (told.has_begun || !ended.has_said_other);
+        let is_cut = told.is_cut || is_silent || ended.is_end_unknown;
+        let has_said_all = told.counts.is_some();
+        let is_unsure = ended.may_have_failed && !has_said_all && is_cut;
+        if !told.is_unsaved && !is_unsure {
+            // What lies there is somebody else's, and stops the next apply.
+            return None;
+        }
+        Some(match Lying::in_folder(folder) {
+            None => Self::NotKnown(None),
+            Some(Lying { path, head: None }) => Self::NotKnown(Some(path)),
+            Some(Lying { path, head: Some(head) }) if told.is_unsaved && ended.was_alone => {
+                Self::File(path, head)
+            }
+            Some(Lying { path, head: Some(head) }) => Self::Unclaimed(path, head),
+        })
     }
 
-    /// What lies in a root's folder, whoever has left it.
-    pub(super) fn in_folder(folder: &Path) -> Option<Self> {
-        let file = folder.join(ERRORED);
-        file.symlink_metadata().ok()?;
-        Some(if is_whole(&file) { Self::File(file) } else { Self::NotKnown(Some(file)) })
+    /// Whether it is what lies there.
+    pub(super) fn names(&self, lying: &Lying) -> bool {
+        let is_there = |path: &Path| real(path.to_owned()) == real(lying.path.clone());
+        matches!(self, Self::File(path, head)
+            if Some(head) == lying.head.as_ref() && is_there(path))
     }
 
     /// What to do about it. The ways are terraform's own.
@@ -95,7 +112,7 @@ impl Unsaved {
         let select = format!("“{tool} workspace select {workspace}”");
         let push = format!("{select} and then “{tool} state push {ERRORED}”");
         match self {
-            Self::File(_) => format!(
+            Self::File(..) => format!(
                 "Terraform couldn't save the state of the workspace {workspace}. It is in \
                  {ERRORED} in {folder}, and nowhere else. Run {push} in that folder, and delete \
                  the file once that went well. {FORKS} {SECRETS}"
@@ -108,6 +125,9 @@ impl Unsaved {
                  folder. {FORKS} {SECRETS}",
                 escaped(&path.display().to_string())
             ),
+            Self::Unclaimed(_, head) => {
+                format!("{} {}", nobodys(folder.as_ref(), Some(head)), SECRETS)
+            }
             Self::Lost => format!(
                 "Terraform couldn't save the state of the workspace {workspace} anywhere. What \
                  it has made is there and in no state. Run {select} in {folder}, and import it, \
@@ -132,9 +152,47 @@ impl Unsaved {
     }
 }
 
-fn is_whole(file: &Path) -> bool {
-    let is_file = file.metadata().is_ok_and(|about| about.is_file());
-    is_file && File::open(file).is_ok_and(state::is_whole)
+/// An `errored.tfstate`, whoever has left it.
+pub(super) struct Lying {
+    pub(super) path: PathBuf,
+    /// `None` where it isn't a whole state.
+    head: Option<Head>,
+}
+
+impl Lying {
+    pub(super) fn in_folder(folder: &Path) -> Option<Self> {
+        let path = folder.join(ERRORED);
+        path.symlink_metadata().ok()?;
+        let is_file = path.metadata().is_ok_and(|about| about.is_file());
+        let head = is_file.then(|| File::open(&path).ok().and_then(Head::read)).flatten();
+        Some(Self { path, head })
+    }
+
+    /// What is said of it where no apply has claimed it. **It names no workspace and gives no
+    /// command**: the one that is selected may be another than it belongs to.
+    pub(super) fn said(&self) -> String {
+        let folder = self.path.parent().unwrap_or(&self.path).display().to_string();
+        nobodys(&escaped(&folder), self.head.as_ref())
+    }
+}
+
+fn nobodys(folder: &str, head: Option<&Head>) -> String {
+    let rest = "Which workspace it belongs to Overterm doesn't know: not necessarily the one that \
+                is selected now.";
+    match head {
+        Some(head) => format!(
+            "A state that terraform couldn't save lies in {folder}: {ERRORED}, {head}. {rest} It \
+             belongs where the state has that lineage. An empty workspace would take it too, and \
+             its next plan would manage or destroy what isn't its own. Push it where it belongs \
+             and delete the file. A plan or an apply before that forks the state."
+        ),
+        None => format!(
+            "An {ERRORED} lies in {folder} that isn't a whole state: don't push it. Terraform \
+             couldn't save a state there, so what it has made may be in none. {rest} Compare \
+             that workspace's state with what is there, import what is missing, and delete the \
+             file."
+        ),
+    }
 }
 
 /// Whether all of a state stands on a line of what terraform has said.
