@@ -349,7 +349,10 @@ what is otherwise there.
   runs without a window stays as well if the tool leaves it, and a second
   console (`start cmd`) ends, window or not. **When the app is killed or
   crashes, windows end too**: only the system is left then, and it ends all
-  that is in the job.
+  that is in the job. **Git's bash is otherwise**: it has every program it
+  starts leave the job. They end because their console closes, but a helper
+  without one stays. A job that nobody may leave isn't the answer: a program
+  that asks to leave without looking whether it may would not start at all.
 - **Heavy output is as fast as the console**, not as the pane:
   `cargo run --release -p overterm-terminal --example through` writes 16 MB
   through a pipe and through a terminal, and says how much of the time was

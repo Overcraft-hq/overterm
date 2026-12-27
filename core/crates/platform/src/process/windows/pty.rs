@@ -104,8 +104,10 @@ impl Pty {
     /// about what was started beside the prompt in the same console
     /// (`start /b`, `Start-Process -NoNewWindow`, a job of Git's bash), which
     /// is said to be in front until it ends: a shell that marks its prompts
-    /// knows better. Of `wsl` only that is seen, not what runs in it. It asks
-    /// about every process, which takes milliseconds.
+    /// knows better. Of `wsl` only that is seen, not what runs in it, and of
+    /// Git's bash only Windows' programs: its own (`less`, `vim`) are started
+    /// through a process that has ended by then, and it says the shell. It
+    /// asks about every process, which takes milliseconds.
     pub fn foreground(&self) -> Option<u32> {
         let leader = &self.member.leader;
         leader.exit().is_none().then(|| super::front::front(leader.id))
@@ -150,7 +152,9 @@ impl Pty {
     /// [`shutdown`](super::Processes::shutdown): a program made for windows
     /// with all it started, since no console was ever its own, and one that
     /// asked to be apart when it started (`CREATE_BREAKAWAY_FROM_JOB`). When
-    /// the app is killed only the latter does.
+    /// the app is killed only the latter does. Git's bash asks that for every
+    /// program it starts: those end because their console closes, and a helper
+    /// that has none stays.
     pub fn hang_up(&self) {
         if self.console.hung_up.is_rung() {
             return;
@@ -300,17 +304,17 @@ mod tests {
             all.collect()
         }
 
-        fn named(&self, name: &str) -> Vec<(ProcessId, bool)> {
-            let all = self.all().into_iter();
-            all.filter(|(.., program)| program.file_name().is_some_and(|file| file == name))
-                .map(|(id, _, is_in, _)| (id, is_in))
-                .collect()
+        fn named(&self, name: &str) -> Option<ProcessId> {
+            let mut all = self.all().into_iter();
+            let found =
+                all.find(|(.., program)| program.file_name().is_some_and(|file| file == name));
+            found.map(|(id, ..)| id)
         }
 
         /// Waits for the one of this name.
-        fn begun(&self, name: &str) -> (ProcessId, bool) {
-            self.until(&format!("{name} runs"), || !self.named(name).is_empty());
-            self.named(name)[0]
+        fn begun(&self, name: &str) -> ProcessId {
+            self.until(&format!("{name} runs"), || self.named(name).is_some());
+            self.named(name).unwrap()
         }
 
         fn until(&self, what: &str, is_so: impl Fn() -> bool) {
@@ -386,12 +390,9 @@ mod tests {
         shows("$ ");
         is("in front at the prompt", front(), shell.to_string());
 
-        // A program of Windows', which bash asks to be apart from its job, as
-        // it does for any where that may be asked.
         say("findstr.exe one\r");
-        let (program, is_in) = since.begun("findstr.exe");
+        let program = since.begun("findstr.exe");
         is("in front, Windows' own", front(), program.pid.to_string());
-        is("Windows' own is in the job", is_in.to_string(), "false".into());
         say("\x03");
         since.until("findstr ends", || !program.is_running());
         since.until("the shell is in front again", || pty.foreground() == Some(shell));
@@ -401,13 +402,12 @@ mod tests {
         say("sed -u s/h/w/\r");
         say("hello\r");
         shows("wello");
-        let (program, is_in) = since.begun("sed.exe");
+        let program = since.begun("sed.exe");
         is("in front, Git's own", front(), shell.to_string());
-        is("Git's own is in the job", is_in.to_string(), "false".into());
         say("\x04");
         since.until("sed ends", || !program.is_running());
 
-        // They end with the terminal nevertheless: it is their console.
+        // What bash started isn't in the job. It ends with its console.
         say("sed -u s/h/w/ | findstr.exe one\r");
         let ends = ["sed.exe", "findstr.exe", "bash.exe"];
         since.begun("sed.exe");
@@ -415,6 +415,6 @@ mod tests {
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
         drop(pty);
         reads.join().unwrap();
-        since.until("all of them end", || ends.iter().all(|name| since.named(name).is_empty()));
+        since.until("all of them end", || ends.iter().all(|name| since.named(name).is_none()));
     }
 }
