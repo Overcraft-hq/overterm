@@ -130,7 +130,7 @@ package struct TerraformState: Equatable, Sendable {
     package var terraformVersion: String?
     package var resources: [Resource] = []
     package var outputs: [Output] = []
-    /// More resources than `maxResources`: the rest left out, said.
+    /// More resources than `maxResources`, or one that can't be read: left out, said.
     package var capped = false
 
     package static let maxResources = 20_000
@@ -198,7 +198,10 @@ package struct TerraformState: Equatable, Sendable {
     ) {
         guard depth <= maxModuleDepth else { return }
         let moduleAddress = (module["address"] as? String).map(scrub)
-        for resource in module["resources"] as? [[String: Any]] ?? [] {
+        let (resources, children) = (entries(module["resources"]), entries(module["child_modules"]))
+        // One that can't be read is left out alone, and that is said.
+        if !resources.isWhole || !children.isWhole { state.capped = true }
+        for resource in resources.read {
             guard state.resources.count < maxResources else {
                 state.capped = true
                 return
@@ -220,10 +223,18 @@ package struct TerraformState: Equatable, Sendable {
                     tainted: resource["tainted"] as? Bool ?? false, deposed: (resource["deposed_key"] as? String).map(scrub),
                     dependsOn: (resource["depends_on"] as? [Any] ?? []).prefix(64).compactMap { ($0 as? String).map(scrub) }))
         }
-        for child in module["child_modules"] as? [[String: Any]] ?? [] {
+        for child in children.read {
             collect(child, depth: depth + 1, into: &state, scrub: scrub, leaf: leaf, secrets: secrets, secretName: secretName)
-            if state.capped { return }
+            if state.resources.count >= maxResources { return }
         }
+    }
+
+    /// The objects of a list, and whether that is all of it.
+    private static func entries(_ list: Any?) -> (read: [[String: Any]], isWhole: Bool) {
+        guard let list, !(list is NSNull) else { return ([], true) }
+        guard let items = list as? [Any] else { return ([], false) }
+        let read = items.compactMap { $0 as? [String: Any] }
+        return (read, read.count == items.count)
     }
 
     /// The strings a state marks sensitive: a sensitive output's value,
@@ -233,7 +244,7 @@ package struct TerraformState: Equatable, Sendable {
         var found: Set<String> = []
         func collect(_ raw: Any?, _ mirror: Any?, marked: Bool, depth: Int) {
             guard found.count < TerraformPlan.maxSecrets, depth < TerraformPlan.maxDepth, let raw, !(raw is NSNull) else { return }
-            let here = marked || TerraformPlan.isMarked(mirror)
+            let here = marked || TerraformPlan.marksAll(mirror, of: raw)
             guard here || mirror is [Any] || mirror is [String: Any] else { return }
             switch raw {
             case let string as String:
@@ -265,13 +276,13 @@ package struct TerraformState: Equatable, Sendable {
         var modules: [([String: Any], Int)] = (values["root_module"] as? [String: Any]).map { [($0, 0)] } ?? []
         var resources = 0
         while let (module, depth) = modules.popLast() {
-            for resource in module["resources"] as? [[String: Any]] ?? [] {
+            for resource in entries(module["resources"]).read {
                 resources += 1
                 guard resources <= maxResources else { return found }
                 collect(resource["values"], resource["sensitive_values"], marked: false, depth: 0)
             }
             if depth < maxModuleDepth {
-                modules += (module["child_modules"] as? [[String: Any]] ?? []).map { ($0, depth + 1) }
+                modules += entries(module["child_modules"]).read.map { ($0, depth + 1) }
             }
         }
         return found

@@ -30,11 +30,12 @@ use serde_json::Value;
 use crate::json::{self, Number, or_default};
 use crate::lines::{self, Sizes};
 use crate::moment::{self, moment};
+use crate::place;
 use crate::quota::{Meter, Quota, Taken};
 use crate::scan::{
     By, Format, Heads, Kind, Known, Listed, Reader, Reply, Said, Spent, Stamp, Work, id,
 };
-use crate::spending::{Gathering, Log, Missing, Spending};
+use crate::spending::{Agent, Gathering, Log, Missing, Spending, Unread, Why};
 use crate::tokens::Tokens;
 
 /// Codex's folders, and what is known of them.
@@ -64,9 +65,9 @@ impl Codex {
         rollouts.sort_by(|one, other| (one.made, &one.path).cmp(&(other.made, &other.path)));
         self.heads.forget_all_but(rollouts.iter());
 
-        let mut found = Gathering::new(since, now);
+        let mut found = Gathering::new(Agent::Codex, since, now);
         let since = moment::seconds(since);
-        let missing = self.reader.read_all(rollouts.iter(), since, cancel, |file, known| {
+        let left = self.reader.read_all(rollouts.iter(), since, cancel, |file, known| {
             if known.replies().iter().all(|reply| reply.at < since) {
                 return;
             }
@@ -77,8 +78,13 @@ impl Codex {
                 path: file.path.clone(),
             });
         });
-        let compressed = compressed.iter().filter(|file| file.may_reach(since)).count();
-        found.done(self.reader.models(), Missing { compressed, ..missing })
+        // One of an agent that another started has a name of its own: which
+        // session it belongs to only its first line says.
+        let unread = |why, file: &Listed| Unread { file: file.clone(), why, session: None };
+        let unreadable = left.unreadable.into_iter().map(|file| unread(Why::Unreadable, file));
+        let compressed = compressed.iter().filter(|file| file.may_reach(since));
+        let logs = unreadable.chain(compressed.map(|file| unread(Why::Compressed, file))).collect();
+        found.done(self.reader.models(), Missing { is_cancelled: left.is_cancelled, logs })
     }
 
     /// What is left: Codex's own limits first, and then those that only some
@@ -203,7 +209,7 @@ fn read_head(path: &Path) -> Head {
     let parent = text(&meta.forked_from_id);
     Head {
         session: text(&meta.session_id).unwrap_or_else(|| own.clone()),
-        folder: text(&meta.cwd),
+        folder: text(&meta.cwd).filter(|folder| place::is_whole(folder)),
         forked: parent.as_ref().and_then(|_| moment(&timestamp)).map(moment::seconds),
         total: parent.unwrap_or(own),
     }
@@ -750,7 +756,7 @@ mod tests {
         let name = "sessions/2026/10/15/rollout-2026-10-15T09-00-00";
         home.put(&format!("{name}-b.jsonl.zst"), "(");
         home.put(&format!("{name}-a.jsonl.zst"), "(");
-        assert_eq!(today(&mut home.codex()).missing.compressed, 1);
+        assert_eq!(today(&mut home.codex()).missing.count(Why::Compressed), 1);
     }
 
     fn limited(seconds: i64, limits: Value) -> String {

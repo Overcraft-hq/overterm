@@ -102,7 +102,7 @@ package enum InfluxText: KindConsoleText {
     /// A `USE db` line leading a statement, and what follows it.
     package static func use(_ statement: String) -> (database: String, rest: String)? {
         let trimmed = statement.trimmingCharacters(in: .whitespacesAndNewlines)
-        let firstLine = trimmed.prefix { $0 != "\n" }
+        let firstLine = trimmed.prefix { !$0.isNewline }
         let words = firstLine.split(separator: " ", maxSplits: 1).map(String.init)
         guard words.count == 2, words[0].uppercased() == "USE" else { return nil }
         var name = words[1].trimmingCharacters(in: .whitespaces)
@@ -137,15 +137,31 @@ package enum InfluxText: KindConsoleText {
     package static func lineProtocol(_ statement: String) -> String? {
         let trimmed = statement.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count > 5, trimmed.prefix(5).uppercased() == "WRITE", trimmed.dropFirst(5).first?.isWhitespace == true else { return nil }
-        let lines = trimmed.dropFirst(5).split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        let lines = trimmed.dropFirst(5).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && !$0.hasPrefix("#") }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 
-    /// Flux functions that send data somewhere: `to()`, `wideTo()`, and
-    /// the packages that post, notify or write to SQL. `sql.from` reads.
+    /// The packages that post, notify or write.
+    private static let sending =
+        "http|requests|slack|pagerduty|opsgenie|telegram|discord|teams|sensu|victorops|pushbullet|zenoss|servicenow|bigpanda|mqtt|alerta|hipchat|alerts|monitor"
+
+    /// Flux functions that send data somewhere, called or only named
+    /// (`f = to`): `to` and `wideTo`, and those of the packages above.
+    /// `sql.from` and `http.basicAuth` read.
     private static let fluxWrites =
-        #"(^|[^\w.])(to|wideTo)\s*\(|\b(experimental|influxdb)\.(to|wideTo)\s*\(|\bsql\.to\s*\(|\b(http|requests)\.(post|do|put|patch|delete)\s*\(|\b(slack|pagerduty|opsgenie|telegram|discord|teams|sensu|victorops|pushbullet|zenoss|servicenow|bigpanda|mqtt|alerta|hipchat|alerts|monitor)\.\w+\s*\("#
+        #"(^|[^\w.])(to|wideTo)\b(?!\s*:)|\b(experimental|influxdb|sql)\s*(\[|\.\s*(to|wideTo)\b)|\b(http|requests)\s*(\[|\.\s*(post|do|put|patch|delete|endpoint)\b)|\b("#
+        + sending.split(separator: "|").dropFirst(2).joined(separator: "|") + #")\s*[.\[]"#
+
+    /// Such a package under another name: `import s "slack"`.
+    private static let renamedImport = #"\bimport\s+\w+\s*"([^"]*/)?(experimental|influxdb|sql|"# + sending + #")""#
+
+    /// What an agent's Flux may import: packages that only reckon, or ask InfluxDB.
+    private static let readingPackages =
+        "array|date|dict|generate|interpolate|join|json|math|regexp|sampledata|strings|system|timezone|types|influxdata/influxdb/schema|experimental/(aggregate|array|bitwise|geo|json|query|table)"
+    private static let readingImports = #"\bimport\b\s*(\w+\s*)?"("# + readingPackages + #")""#
+
+    private static func readingImport(_ name: String) -> Bool { name.range(of: "^(" + readingPackages + ")$", options: .regularExpression) != nil }
 
     package static func onlyReads(_ statement: String) -> Bool {
         let body = use(statement).map { $0.rest } ?? statement
@@ -153,16 +169,38 @@ package enum InfluxText: KindConsoleText {
         let verb = verb(of: body)
         switch verb {
         case "Flux":
-            return blanked(body).range(of: fluxWrites, options: .regularExpression) == nil
-        case "SELECT", "WITH":
+            // A regex (`/"/`) or a string with an expression in it (`"${…}"`)
+            // isn't followed: then what stands in strings counts too.
+            let code = blanked(body)
+            let isPlain = !code.contains("/") && !body.contains("${")
+            let judged = isPlain ? code : code + "\n" + body
+            return judged.range(of: fluxWrites, options: .regularExpression) == nil && body.range(of: renamedImport, options: .regularExpression) == nil
+        case "SELECT", "WITH", "SHOW", "EXPLAIN", "DESCRIBE":
             // InfluxQL's SELECT … INTO writes the points it selects.
-            return SQLText.stripped(body).uppercased().range(of: #"\bINTO\b"#, options: .regularExpression) == nil
-        case "SHOW", "EXPLAIN", "DESCRIBE": return true
+            return sqlText(body).range(of: #"\bINTO\b"#, options: .regularExpression) == nil
         default: return false
         }
     }
 
-    package static func agentReads(_ statement: String) -> Bool { onlyReads(statement) }
+    /// InfluxQL and SQL as they are judged: a regex (`/'/`) may hold a quote.
+    private static func sqlText(_ body: String) -> String {
+        SQLText.stripped(body).contains("/") ? body.uppercased() : SQLText.agentText(body)
+    }
+
+    /// Stricter: one statement, and of Flux's packages only those that reckon.
+    package static func agentReads(_ statement: String) -> Bool {
+        guard onlyReads(statement) else { return false }
+        let body = use(statement).map { $0.rest } ?? statement
+        guard isFlux(body) else { return SQLText.isOne(sqlText(body)) }
+        // `import` in a string is none, where the strings can be told.
+        let isPlain = !blanked(body).contains("/") && !body.contains("${")
+        let judged = isPlain ? blanked(body, keeping: readingImport) : body
+        func count(_ pattern: String) -> Int {
+            let regex = try? NSRegularExpression(pattern: pattern)
+            return regex?.numberOfMatches(in: judged, range: NSRange(location: 0, length: (judged as NSString).length)) ?? -1
+        }
+        return count(#"\bimport\b"#) == count(readingImports)
+    }
 
     package static func danger(of statement: String) -> String? {
         let body = use(statement)?.rest ?? statement
@@ -187,8 +225,23 @@ package enum InfluxText: KindConsoleText {
     package static func subject(of statement: String) -> String? {
         let body = use(statement)?.rest ?? statement
         if let lines = lineProtocol(body) {
-            let first = lines.prefix { $0 != "\n" }
-            return String(first.prefix { $0 != "," && $0 != " " }).replacingOccurrences(of: "\\", with: "")
+            // It ends at a comma or a space, but for one after a backslash.
+            var name = ""
+            var isEscaped = false
+            for c in lines.unicodeScalars {
+                if isEscaped {
+                    if c != "," && c != " " { name.unicodeScalars.append("\\") }
+                    name.unicodeScalars.append(c)
+                    isEscaped = false
+                } else if c == "\\" {
+                    isEscaped = true
+                } else if c == "," || c == " " || c == "\n" {
+                    break
+                } else {
+                    name.unicodeScalars.append(c)
+                }
+            }
+            return name
         }
         if isFlux(body) {
             for pattern in [#"_measurement\s*==\s*"([^"]+)""#, #"bucket\s*:\s*"([^"]+)""#] {
@@ -209,48 +262,35 @@ package enum InfluxText: KindConsoleText {
         return ns.substring(with: match.range(at: 1))
     }
 
-    /// Flux with its strings and comments blanked.
-    private static func blanked(_ flux: String) -> String {
-        var out = ""
-        var inString = false
-        var escaped = false
-        var comment = false
-        for c in flux {
-            if comment {
-                if c == "\n" {
-                    comment = false
-                    out.append(c)
-                }
-                continue
-            }
-            if inString {
-                if escaped {
-                    escaped = false
-                } else if c == "\\" {
-                    escaped = true
-                } else if c == "\"" {
-                    inString = false
-                    out.append("\"")
-                }
-                continue
-            }
+    /// Flux with its strings and comments blanked, but for the strings to keep.
+    private static func blanked(_ flux: String, keeping keeps: (String) -> Bool = { _ in false }) -> String {
+        let chars = Array(flux.unicodeScalars)
+        var out = String.UnicodeScalarView()
+        var i = 0
+        while i < chars.count {
+            let c = chars[i]
             if c == "\"" {
-                inString = true
-                out.append("\"")
-            } else if c == "/", out.last == "/" {
-                out.removeLast()
-                comment = true
+                i += 1
+                let start = i
+                while i < chars.count, chars[i] != "\"" { i += chars[i] == "\\" ? 2 : 1 }
+                var held = String.UnicodeScalarView()
+                held.append(contentsOf: chars[start..<min(i, chars.count)])
+                i += 1
+                out.append(contentsOf: (keeps(String(held)) ? "\"\(String(held))\"" : "\"\"").unicodeScalars)
+            } else if c == "/", i + 1 < chars.count, chars[i + 1] == "/" {
+                while i < chars.count, chars[i] != "\n", chars[i] != "\r" { i += 1 }
             } else {
                 out.append(c)
+                i += 1
             }
         }
-        return out
+        return String(out)
     }
 
     // MARK: The panel's
 
     /// `"cpu"` in InfluxQL and SQL; Flux's strings are JSON's.
-    package static func quote(_ name: String) -> String { "\"" + name.replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
+    package static func quote(_ name: String) -> String { "\"" + name.replacingOccurrences(of: "\"", with: "\\\"", options: .literal) + "\"" }
 
     /// A measurement's latest points: Flux on 2.x, else InfluxQL/SQL (the same words).
     package static func browse(_ table: CatalogTable, connection: DatabaseConnection, limit: Int) -> String {

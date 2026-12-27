@@ -272,6 +272,8 @@ extension E2ERunner {
         await app.diff.refresh()
         await model.refresh([.commits])
         guard let beta = await head("HEAD~1"), let alpha = await head("HEAD~2") else { return check("the branch's commits", false) }
+        // A refresh while another reads is read after it, and returns at once.
+        _ = await eventually(10) { OvergitHistoryEdit.branchLine(model.commits).contains { $0.sha == beta.sha } }
         let line = OvergitHistoryEdit.branchLine(model.commits)
         let menu = OvergitMenus.history(
             beta, current: "rewrite", line: line,

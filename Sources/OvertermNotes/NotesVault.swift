@@ -232,7 +232,7 @@ package enum MomentFormat {
         while !rest.isEmpty {
             if rest.first == "[", let close = rest.firstIndex(of: "]") {
                 let literal = rest[rest.index(after: rest.startIndex)..<close]
-                out += "'" + literal.replacingOccurrences(of: "'", with: "''") + "'"
+                out += "'" + literal.replacingOccurrences(of: "'", with: "''", options: .literal) + "'"
                 rest = rest[rest.index(after: close)...]
                 continue
             }

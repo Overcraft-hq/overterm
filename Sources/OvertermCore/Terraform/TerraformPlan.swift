@@ -44,14 +44,28 @@ package indirect enum TerraformValue: Equatable, Sendable {
 /// `auth_mode` — exactly what a reviewer must see change. Pure.
 package enum TerraformSecretNames {
     package static let names: Set<String> = [
-        "password", "secret", "private_key", "client_secret", "token", "connection_string", "sas_token", "secret_key", "access_key",
-        "secret_access_key", "auth_token", "api_key", "master_password", "admin_password",
+        "password", "passphrase", "secret", "token", "private_key", "secret_key", "access_key", "api_key", "connection_string",
     ]
-    package static let suffixes = ["_password", "_pem", "_secret", "_token"]
 
+    /// `name`'s words end with one of these: `ssh_private_key`,
+    /// `administratorLoginPassword`, `tls_pem` (a certificate alone in a
+    /// `pem` is none).
     package static func isSecret(_ name: String) -> Bool {
-        let name = name.lowercased()
-        return names.contains(name) || suffixes.contains { name.hasSuffix($0) }
+        let name = words(name)
+        return names.contains { name == $0 || name.hasSuffix("_" + $0) } || name.hasSuffix("_pem")
+    }
+
+    /// `administratorLoginPassword` and `api-key` as `administrator_login_password` and `api_key`.
+    private static func words(_ name: String) -> String {
+        var out = String.UnicodeScalarView()
+        var last: Unicode.Scalar?
+        for scalar in name.unicodeScalars {
+            let isCapital = scalar.properties.isUppercase
+            if isCapital, let last, last.properties.isLowercase || last.properties.numericType != nil { out.append("_") }
+            out.append(scalar == "-" || scalar == "." || scalar == " " ? "_" : scalar)
+            last = scalar
+        }
+        return String(out).lowercased()
     }
 
     /// What goes to an agent: also `Secrets.isSecret`'s broad match, where
@@ -71,6 +85,11 @@ package enum TerraformSecretNames {
 package struct TerraformPlan: Equatable, Sendable {
     package enum Action: String, Sendable, CaseIterable {
         case create, update, delete, replace, read, noop, forget
+        /// One a later Terraform has: what it does isn't known, so it is
+        /// among the risky ones, and the plan only partly understood.
+        case unknown
+
+        package var isRisky: Bool { [.replace, .delete, .forget, .unknown].contains(self) }
     }
 
     package struct ResourceChange: Equatable, Sendable {
@@ -93,6 +112,9 @@ package struct TerraformPlan: Equatable, Sendable {
         /// The attribute paths whose values differ — read from the raw
         /// values before they were masked, kept as paths only.
         package var changedPaths: [String]
+        /// The key of a deposed object, what a `create_before_destroy` left:
+        /// it shares its address with the resource itself.
+        package var deposed: String? = nil
 
         package var action: Action {
             switch Set(actions) {
@@ -103,23 +125,28 @@ package struct TerraformPlan: Equatable, Sendable {
             case ["read"]: .read
             case ["forget"]: .forget
             case ["create", "forget"]: .replace
-            default: actions.contains("delete") ? .delete : .noop
+            case ["no-op"]: .noop
+            default: .unknown
             }
         }
 
         /// Destroy first (`["delete", "create"]`) or create first.
         package var createsFirst: Bool { actions == ["create", "delete"] }
+        /// A replace that leaves the old one in the cloud, out of state.
+        package var forgetsOld: Bool { Set(actions) == ["create", "forget"] }
         package var isMove: Bool { previousAddress != nil && previousAddress != address }
         package var isImport: Bool { importingID != nil }
-        /// Replace, delete, forget: first, red (6.3).
-        package var isRisky: Bool { [.replace, .delete, .forget].contains(action) }
+        /// Replace, delete, forget, and what isn't known: first, red (6.3).
+        package var isRisky: Bool { action.isRisky }
 
         /// The rows folded into one ×N (2.2): same type, same actions, same
         /// paths changed and forcing, the index aside.
         package var foldKey: String {
-            let base = index.map { _ in address.replacingOccurrences(of: #"\[[^\]]*\]$"#, with: "", options: .regularExpression) } ?? address
-            return [base, actions.joined(separator: ","), changedPaths.joined(separator: ","), replacePaths.map { $0.joined(separator: ".") }.joined(separator: ",")]
-                .joined(separator: "\u{0}")
+            let forcing = replacePaths.map { $0.joined(separator: ".") }
+            return [
+                index == nil ? address : TerraformPlanText.withoutLastKey(address), actions.joined(separator: ","), changedPaths.joined(separator: ","),
+                forcing.joined(separator: ","),
+            ].joined(separator: "\u{0}")
         }
     }
 
@@ -159,9 +186,13 @@ package struct TerraformPlan: Equatable, Sendable {
     package enum DecodeError: Error, Equatable, CustomStringConvertible {
         case notJSON
         case unknownFormat(String)
+        /// A part of the plan that isn't what Terraform writes there: a
+        /// plan that destroys must never read as one without changes.
+        case unreadable(String)
 
         package var description: String {
             switch self {
+            case .unreadable(let part): "a plan whose \(part) Overterm can't read: look at it in a terminal"
             case .notJSON: "not a plan's JSON"
             case .unknownFormat(let version): "a plan format Overterm doesn't read (format_version \(version))"
             }
@@ -282,11 +313,21 @@ package struct TerraformPlan: Equatable, Sendable {
             complete: object["complete"] as? Bool ?? true, errored: object["errored"] as? Bool ?? false,
             timestamp: (object["timestamp"] as? String).map(scrub))
         plan.unknownKeys = object.keys.filter { !knownKeys.contains($0) }.sorted().map(scrub)
-        plan.resourceChanges = (object["resource_changes"] as? [[String: Any]] ?? []).prefix(maxResources).map { change($0, scrub: scrub, leaf: leaf, secrets: secrets, secretName: secretName) }
-        plan.drift = (object["resource_drift"] as? [[String: Any]] ?? []).prefix(maxResources).map { change($0, scrub: scrub, leaf: leaf, secrets: secrets, secretName: secretName) }
-        if let outputs = object["output_changes"] as? [String: Any] {
-            plan.outputs = outputs.keys.sorted().compactMap { name in
-                guard let change = outputs[name] as? [String: Any] else { return nil }
+        for (key, kept) in [("resource_changes", \TerraformPlan.resourceChanges), ("resource_drift", \TerraformPlan.drift)] {
+            let changes = try entries(key, in: object)
+            // Its actions are what a change is: without them nothing is known of it.
+            for entry in changes where !(((entry["change"] as? [String: Any])?["actions"] as? [Any])?.allSatisfy { $0 is String } ?? false) {
+                throw DecodeError.unreadable(key)
+            }
+            plan[keyPath: kept] = changes.prefix(maxResources).map { change($0, scrub: scrub, leaf: leaf, secrets: secrets, secretName: secretName) }
+            if changes.count > maxResources { plan.unknownKeys.append("\(key) past the first \(maxResources)") }
+            let unknown = plan[keyPath: kept].filter { $0.action == .unknown }.map { $0.actions.isEmpty ? "none" : $0.actions.joined(separator: ", ") }
+            plan.unknownKeys += Set(unknown).sorted().prefix(5).map { "the action “\(TerraformPlanText.cut(TerraformPlanText.escaped(scrub($0)), to: 60))” in \(key)" }
+        }
+        if let given = object["output_changes"], !(given is NSNull) {
+            guard let outputs = given as? [String: [String: Any]] else { throw DecodeError.unreadable("output_changes") }
+            plan.outputs = outputs.keys.sorted().map { name in
+                let change = outputs[name] ?? [:]
                 let sensitive = isMarked(change["before_sensitive"]) || isMarked(change["after_sensitive"])
                 return OutputChange(
                     name: scrub(name), actions: strings(change["actions"]), sensitive: sensitive,
@@ -317,7 +358,9 @@ package struct TerraformPlan: Equatable, Sendable {
                 plan.outputReferences[scrub(name)] = refs.prefix(20).map(scrub)
             }
         }
-        plan.actions = (object["action_invocations"] as? [[String: Any]] ?? []).prefix(maxItems).map { invocation in
+        let invocations = try entries("action_invocations", in: object)
+        if invocations.count > maxItems { plan.unknownKeys.append("action_invocations past the first \(maxItems)") }
+        plan.actions = invocations.prefix(maxItems).map { invocation in
             let trigger = (invocation["lifecycle_action_trigger"] as? [String: Any]).map { trigger in
                 [trigger["action_trigger_event"] as? String, (trigger["triggering_resource_address"] as? String).map { "of " + $0 }].compactMap { $0 }
                     .joined(separator: " ")
@@ -334,6 +377,14 @@ package struct TerraformPlan: Equatable, Sendable {
             return Check(address: scrub(address), status: scrub(status))
         }
         return plan
+    }
+
+    /// `key`'s entries; none where the plan has no such part. One that isn't
+    /// an object means the list isn't what it is read as.
+    private static func entries(_ key: String, in object: [String: Any]) throws -> [[String: Any]] {
+        guard let given = object[key], !(given is NSNull) else { return [] }
+        guard let entries = given as? [[String: Any]] else { throw DecodeError.unreadable(key) }
+        return entries
     }
 
     private static func change(
@@ -354,24 +405,53 @@ package struct TerraformPlan: Equatable, Sendable {
             }
         }
         var changed: [String] = []
-        differences(change["before"], change["after"], unknown: change["after_unknown"], path: "", into: &changed, depth: 0)
+        differences(
+            change["before"], change["after"], marks: (change["before_sensitive"], change["after_sensitive"]), unknown: change["after_unknown"], path: "",
+            into: &changed, depth: 0)
         return ResourceChange(
             address: scrub(object["address"] as? String ?? "?"), previousAddress: (object["previous_address"] as? String).map(scrub),
             module: (object["module_address"] as? String).map(scrub), mode: object["mode"] as? String ?? "managed", type: scrub(object["type"] as? String ?? "?"),
             name: scrub(object["name"] as? String ?? "?"), index: index, provider: scrub(object["provider_name"] as? String ?? "?"),
             actions: strings(change["actions"]), reason: (object["action_reason"] as? String).map(scrub), replacePaths: Array(replacePaths),
-            importingID: ((change["importing"] as? [String: Any])?["id"] as? String).map(scrub),
+            importingID: (change["importing"] as? [String: Any]).map { importing in
+                if let id = importing["id"] as? String, !id.isEmpty { return scrub(id) }
+                // By its identity, an object, where it has no text for one.
+                let identity = value(importing["identity"], sensitive: nil, scrub: scrub, leaf: leaf, secrets: secrets, secretName: secretName)
+                return identity?.said() ?? "(known after apply)"
+            },
             before: value(change["before"], sensitive: change["before_sensitive"], scrub: scrub, leaf: leaf, secrets: secrets, secretName: secretName),
             after: value(
                 change["after"], sensitive: change["after_sensitive"], unknown: change["after_unknown"], scrub: scrub, leaf: leaf, secrets: secrets,
                 secretName: secretName),
-            changedPaths: Array(changed.prefix(200)).map(scrub))
+            changedPaths: Array(changed.prefix(200)).map(scrub), deposed: (object["deposed"] as? String).map(scrub))
     }
 
     private static func strings(_ value: Any?) -> [String] { (value as? [Any] ?? []).compactMap { $0 as? String } }
 
     /// A mirror that marks the whole value (`true`).
     package static func isMarked(_ mirror: Any?) -> Bool { (mirror as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() && $0.boolValue } ?? false }
+
+    /// Whether `mirror` marks all of `raw`: as a whole, or a part of it that
+    /// can't be told, the mirror being of another shape than the value — a
+    /// map's for a list, a list longer than its value, one below a text.
+    package static func marksAll(_ mirror: Any?, of raw: Any?) -> Bool {
+        if isMarked(mirror) { return true }
+        switch (mirror, raw) {
+        case (let marks as [Any], let list as [Any]): return marks.dropFirst(list.count).contains { marksSomething($0) }
+        case (is [String: Any], is [String: Any]), (_, nil), (_, is NSNull): return false
+        case (is [Any], _), (is [String: Any], _): return marksSomething(mirror)
+        default: return false
+        }
+    }
+
+    private static func marksSomething(_ mirror: Any?, depth: Int = 0) -> Bool {
+        guard depth < maxDepth else { return true }
+        switch mirror {
+        case let marks as [Any]: return marks.contains { marksSomething($0, depth: depth + 1) }
+        case let marks as [String: Any]: return marks.values.contains { marksSomething($0, depth: depth + 1) }
+        default: return isMarked(mirror)
+        }
+    }
 
     /// `raw` masked by its `sensitive` mirror, its `unknown` one, and its
     /// attribute's `name`; nil for an absent value (a delete's `after`).
@@ -381,7 +461,7 @@ package struct TerraformPlan: Equatable, Sendable {
         _ raw: Any?, sensitive: Any?, unknown: Any? = nil, name: String? = nil, scrub: (String) -> String, leaf: (String) -> TerraformValue,
         secrets: TerraformSensitiveValues = .none, secretName: (String) -> Bool = TerraformSecretNames.isSecret
     ) -> TerraformValue? {
-        if isMarked(sensitive) { return .sensitive }
+        if marksAll(sensitive, of: raw) { return .sensitive }
         if isMarked(unknown) { return .unknown }
         guard let raw, !(raw is NSNull) else { return nil }
         return masked(raw, sensitive: sensitive, unknown: unknown, name: name, scrub: scrub, leaf: leaf, secrets: secrets, secretName: secretName, depth: 0)
@@ -391,7 +471,7 @@ package struct TerraformPlan: Equatable, Sendable {
         _ raw: Any, sensitive: Any?, unknown: Any?, name: String?, scrub: (String) -> String, leaf: (String) -> TerraformValue, secrets: TerraformSensitiveValues,
         secretName: (String) -> Bool, depth: Int
     ) -> TerraformValue {
-        if isMarked(sensitive) { return .sensitive }
+        if marksAll(sensitive, of: raw) { return .sensitive }
         if isMarked(unknown) { return .unknown }
         guard depth < maxDepth else { return .string("…") }
         switch raw {
@@ -420,7 +500,13 @@ package struct TerraformPlan: Equatable, Sendable {
             let marks = sensitive as? [String: Any]
             let unknowns = unknown as? [String: Any]
             var fields: [String: TerraformValue] = [:]
+            // A Kubernetes Secret in a manifest: no provider marks its data.
+            let isSecret = object["kind"] as? String == "Secret" && object["apiVersion"] is String
             for key in object.keys.sorted().prefix(maxItems) {
+                if isSecret, ["data", "stringData"].contains(key), !(object[key] is NSNull) {
+                    fields[key] = .sensitive
+                    continue
+                }
                 fields[scrub(key)] = masked(
                     object[key]!, sensitive: marks?[key], unknown: unknowns?[key], name: key, scrub: scrub, leaf: leaf, secrets: secrets, secretName: secretName,
                     depth: depth + 1)
@@ -435,23 +521,32 @@ package struct TerraformPlan: Equatable, Sendable {
 
     /// The paths where `before` and `after` differ, compared raw — only
     /// the paths are kept. An attribute known after apply counts as changed.
-    private static func differences(_ before: Any?, _ after: Any?, unknown: Any?, path: String, into found: inout [String], depth: Int) {
+    /// Of one marked sensitive as a whole only its own path: the names in a
+    /// sensitive map are as secret as its values.
+    private static func differences(_ before: Any?, _ after: Any?, marks: (Any?, Any?), unknown: Any?, path: String, into found: inout [String], depth: Int) {
         guard found.count < 200 else { return }
         if isMarked(unknown) {
             if !path.isEmpty { found.append(path) }
             return
         }
-        if depth < maxDepth, let a = before as? [String: Any], let b = after as? [String: Any] {
+        let isWhole = marksAll(marks.0, of: before) || marksAll(marks.1, of: after)
+        if !isWhole, depth < maxDepth, let a = before as? [String: Any], let b = after as? [String: Any] {
+            let (first, second) = (marks.0 as? [String: Any], marks.1 as? [String: Any])
             let unknowns = unknown as? [String: Any]
             for key in Set(a.keys).union(b.keys).union(unknowns.map { Array($0.keys) } ?? []).sorted() {
-                differences(a[key], b[key], unknown: unknowns?[key], path: path.isEmpty ? key : path + "." + key, into: &found, depth: depth + 1)
+                differences(
+                    a[key], b[key], marks: (first?[key], second?[key]), unknown: unknowns?[key], path: path.isEmpty ? key : path + "." + key, into: &found,
+                    depth: depth + 1)
             }
             return
         }
-        if depth < maxDepth, let a = before as? [Any], let b = after as? [Any], a.count == b.count {
+        if !isWhole, depth < maxDepth, let a = before as? [Any], let b = after as? [Any], a.count == b.count {
+            let (first, second) = (marks.0 as? [Any], marks.1 as? [Any])
             let unknowns = unknown as? [Any]
             for index in a.indices {
-                differences(a[index], b[index], unknown: unknowns.flatMap { index < $0.count ? $0[index] : nil }, path: "\(path)[\(index)]", into: &found, depth: depth + 1)
+                func at(_ list: [Any]?) -> Any? { list.flatMap { index < $0.count ? $0[index] : nil } }
+                differences(
+                    a[index], b[index], marks: (at(first), at(second)), unknown: at(unknowns), path: "\(path)[\(index)]", into: &found, depth: depth + 1)
             }
             return
         }
@@ -501,7 +596,7 @@ package struct TerraformPlan: Equatable, Sendable {
         var found: Set<String> = []
         func collect(_ raw: Any?, _ mirror: Any?, marked: Bool, depth: Int) {
             guard found.count < maxSecrets, depth < maxDepth, let raw, !(raw is NSNull) else { return }
-            let here = marked || isMarked(mirror)
+            let here = marked || marksAll(mirror, of: raw)
             // Nothing marked here and no mirror to go down: nothing below is.
             guard here || mirror is [Any] || mirror is [String: Any] else { return }
             switch raw {
@@ -547,6 +642,9 @@ package struct TerraformPlan: Equatable, Sendable {
         for invocation in (object["action_invocations"] as? [[String: Any]] ?? []).prefix(maxItems) {
             collect(invocation["config_values"], invocation["config_sensitive"], marked: false, depth: 0)
         }
+        // What the state before it marks: a data source read already is in
+        // no change, and what it read may be copied into one.
+        if let prior = object["prior_state"] as? [String: Any], found.count < maxSecrets { found.formUnion(TerraformState.sensitiveValues(in: prior)) }
         return found
     }
 
@@ -554,11 +652,14 @@ package struct TerraformPlan: Equatable, Sendable {
 
     package struct Counts: Equatable, Sendable {
         package var create = 0, update = 0, delete = 0, replace = 0, forget = 0, moved = 0, imported = 0, drift = 0, actions = 0, reads = 0
+        /// Changes whose action Overterm doesn't know.
+        package var unknown = 0
 
         /// `+5 ~1 -3 ±2 →4 ⇣1 ⚠1 ⚡1`: the summary bar (2.2).
         package var bar: String {
             var parts = ["+\(create)", "~\(update)", "-\(delete)", "±\(replace)"]
             if forget > 0 { parts.append("⊘\(forget)") }
+            if unknown > 0 { parts.append("?\(unknown)") }
             if moved > 0 { parts.append("→\(moved)") }
             if imported > 0 { parts.append("⇣\(imported)") }
             if drift > 0 { parts.append("⚠\(drift)") }
@@ -574,6 +675,7 @@ package struct TerraformPlan: Equatable, Sendable {
             parts += ["\(create + replace) to add", "\(update) to change", "\(delete + replace) to destroy"]
             var sentence = "Plan: " + parts.joined(separator: ", ") + "."
             if forget > 0 { sentence += " \(forget) to forget." }
+            if unknown > 0 { sentence += " \(unknown) with an action Overterm doesn't know." }
             if actions > 0 { sentence += " Actions: \(actions) to invoke." }
             return sentence
         }
@@ -588,9 +690,13 @@ package struct TerraformPlan: Equatable, Sendable {
             case .create: counts.create += 1
             case .update: counts.update += 1
             case .delete: counts.delete += 1
+            case .replace where change.forgetsOld:
+                counts.create += 1
+                counts.forget += 1
             case .replace: counts.replace += 1
             case .forget: counts.forget += 1
             case .read: counts.reads += 1
+            case .unknown: counts.unknown += 1
             case .noop: break
             }
         }
@@ -757,9 +863,10 @@ package enum TerraformPlanText {
 
     private static func rank(_ change: TerraformPlan.ResourceChange) -> Int {
         switch change.action {
-        case .replace: 0
-        case .delete: 1
-        default: 2
+        case .unknown: 0
+        case .replace: 1
+        case .delete: 2
+        default: 3
         }
     }
 
@@ -769,13 +876,16 @@ package enum TerraformPlanText {
         switch change.action {
         case .replace:
             symbol = "±"
-            what = change.createsFirst ? "replace (create, then delete)" : "replace (delete, then create)"
+            what = TerraformPlanRows.replaceWords(change)
         case .forget:
             symbol = "⊘"
             what = "forget: kept in the cloud, out of state"
+        case .unknown:
+            symbol = "?"
+            what = "an action Overterm doesn't know (\(escaped(cut(change.actions.joined(separator: ", "), to: 60))))"
         default:
             symbol = "-"
-            what = "delete"
+            what = change.deposed == nil ? "delete" : "delete its deposed object"
         }
         var line = "\(symbol) \(escaped(change.address))  \(what)"
         if let reason = change.reason { line += " — \(reason)" }
@@ -790,9 +900,54 @@ package enum TerraformPlanText {
         return cut(line, to: 600)
     }
 
-    /// A resource's address in `configuration`: without its instance key.
-    package static func configAddress(_ change: TerraformPlan.ResourceChange) -> String {
-        change.index == nil ? change.address : change.address.replacingOccurrences(of: #"\[[^\]]*\]$"#, with: "", options: .regularExpression)
+    /// A resource's address in `configuration`: without its instance key,
+    /// nor those of the modules it is in.
+    package static func configAddress(_ change: TerraformPlan.ResourceChange) -> String { configAddress(change.address) }
+
+    package static func configAddress(_ address: String) -> String {
+        var out = String.UnicodeScalarView()
+        var at = address.unicodeScalars.startIndex
+        for key in keys(of: address) {
+            out.append(contentsOf: address.unicodeScalars[at..<key.lowerBound])
+            at = key.upperBound
+        }
+        out.append(contentsOf: address.unicodeScalars[at...])
+        return String(out)
+    }
+
+    /// `address` without the instance key it ends with.
+    package static func withoutLastKey(_ address: String) -> String {
+        guard let last = keys(of: address).last, last.upperBound == address.unicodeScalars.endIndex else { return address }
+        return String(address.unicodeScalars[..<last.lowerBound])
+    }
+
+    /// Where the instance keys of `address` are, brackets and all: `[0]`,
+    /// `["a]b"]` — a quoted one may hold a bracket, and a quote behind a
+    /// backslash.
+    private static func keys(of address: String) -> [Range<String.Index>] {
+        let scalars = address.unicodeScalars
+        var found: [Range<String.Index>] = []
+        var opened: String.Index?
+        var isQuoted = false
+        var at = scalars.startIndex
+        while at < scalars.endIndex {
+            let scalar = scalars[at]
+            let next = scalars.index(after: at)
+            if isQuoted, scalar == "\\", next < scalars.endIndex {
+                at = scalars.index(after: next)
+                continue
+            }
+            if opened == nil {
+                if scalar == "[" { opened = at }
+            } else if scalar == "\"" {
+                isQuoted.toggle()
+            } else if scalar == "]", !isQuoted, let start = opened {
+                found.append(start..<next)
+                opened = nil
+            }
+            at = next
+        }
+        return found
     }
 
     /// Rows with the same change folded, in first-seen order.

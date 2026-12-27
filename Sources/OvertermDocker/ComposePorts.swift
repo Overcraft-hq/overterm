@@ -290,7 +290,7 @@ package enum ComposePorts {
         func quoted(_ text: String) -> String {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.withoutEscapingSlashes]
-            let data = (try? encoder.encode(text.replacingOccurrences(of: "$", with: "$$"))) ?? Data("\"\"".utf8)
+            let data = (try? encoder.encode(text.replacingOccurrences(of: "$", with: "$$", options: .literal))) ?? Data("\"\"".utf8)
             return String(decoding: data, as: UTF8.self)
         }
         let place = folder.components(separatedBy: .newlines).joined(separator: " ")

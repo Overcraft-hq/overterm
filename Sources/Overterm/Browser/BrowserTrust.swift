@@ -89,8 +89,10 @@ package enum BrowserTrust {
     /// more on a sheet, which only the person answers.
     package static func errorPage(target: Target, reason: String, offer: Offer, nonce: String) -> String {
         func escaped(_ text: String) -> String {
-            text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
-                .replacingOccurrences(of: "\"", with: "&quot;")
+            text.replacingOccurrences(of: "&", with: "&amp;", options: .literal).replacingOccurrences(of: "<", with: "&lt;", options: .literal).replacingOccurrences(
+                of: ">", with: "&gt;", options: .literal
+            )
+            .replacingOccurrences(of: "\"", with: "&quot;", options: .literal)
         }
         let host = escaped(target.shown)
         let why: String =

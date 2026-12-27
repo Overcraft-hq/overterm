@@ -314,7 +314,10 @@ extension FileTreeTests {
     /// EDIT-U1: Space, F2 and ⌘⌫ (⌘⌦ too) are Files' own; anything else held
     /// with them is not.
     func testFilesOwnKeys() {
-        XCTAssertEqual(FileTreeKey(keyCode: 49, modifiers: []), .insertPath)
+        XCTAssertEqual(FileTreeKey(keyCode: 49, modifiers: []), .quickLook)
+        XCTAssertEqual(FileTreeKey(keyCode: 36, modifiers: [.option]), .insertPath)
+        XCTAssertEqual(FileTreeKey(keyCode: 76, modifiers: [.option, .numericPad]), .insertPath)
+        XCTAssertNil(FileTreeKey(keyCode: 36, modifiers: [.option, .command]))
         XCTAssertEqual(FileTreeKey(keyCode: 120, modifiers: [.function]), .rename)
         XCTAssertEqual(FileTreeKey(keyCode: 51, modifiers: [.command]), .trash)
         XCTAssertEqual(FileTreeKey(keyCode: 117, modifiers: [.command, .function]), .trash)

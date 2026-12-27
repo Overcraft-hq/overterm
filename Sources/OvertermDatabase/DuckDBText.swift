@@ -28,7 +28,7 @@ package enum DuckText: KindConsoleText {
         if verb == "PRAGMA" {
             let text = stripped(statement).trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
             let name = text.dropFirst("PRAGMA".count).trimmingCharacters(in: .whitespaces)
-            return pragmas.contains { name.hasPrefix($0) }
+            return SQLText.isOne(SQLText.agentText(statement)) && pragmas.contains { name.hasPrefix($0) }
         }
         return SQLText.agentReads(reads.contains(verb) ? "SELECT * " + statement : statement)
     }
@@ -47,7 +47,9 @@ package enum DuckText: KindConsoleText {
     /// any string — `'…'`, `$$…$$` — or quoted name that looks like a path, a
     /// URL or a file.
     package static func outside(_ statement: String) -> String? {
-        let (visible, quoted) = scan(statement)
+        var (visible, quoted) = scan(statement)
+        // Where it isn't sure what is a string, what stands in one counts too.
+        if !SQLText.readsAlike(statement) { visible += "\n" + statement }
         let functions =
             #"(?i)\b(read_[a-z_]+|glob|sniff_csv|parquet_[a-z_]+|delta_scan|iceberg_[a-z_]+|query|query_table|getenv|which_secret|duckdb_secrets|json_execute_serialized_sql)\s*\("#
         if let match = visible.range(of: functions, options: .regularExpression) {
@@ -75,13 +77,13 @@ package enum DuckText: KindConsoleText {
     private static func scan(_ statement: String) -> (visible: String, quoted: [String]) {
         var visible = ""
         var quoted: [String] = []
-        let chars = Array(statement)
+        let chars = Array(statement.unicodeScalars)
         var i = 0
-        func starts(_ text: [Character], at k: Int) -> Bool { k + text.count <= chars.count && Array(chars[k..<k + text.count]) == text }
+        func starts(_ text: [Unicode.Scalar], at k: Int) -> Bool { k + text.count <= chars.count && Array(chars[k..<k + text.count]) == text }
         while i < chars.count {
             let c = chars[i]
             if starts(["-", "-"], at: i) {
-                while i < chars.count, chars[i] != "\n" { i += 1 }
+                while i < chars.count, chars[i] != "\n", chars[i] != "\r" { i += 1 }
                 continue
             }
             if starts(["/", "*"], at: i) {
@@ -95,7 +97,7 @@ package enum DuckText: KindConsoleText {
                 let body = i + tag.count
                 var end = body
                 while end < chars.count, !starts(tag, at: end) { end += 1 }
-                quoted.append(String(chars[body..<min(end, chars.count)]))
+                quoted.append(String(String.UnicodeScalarView(chars[body..<min(end, chars.count)])))
                 visible += " '' "
                 i = min(end + tag.count, chars.count)
                 continue
@@ -106,13 +108,13 @@ package enum DuckText: KindConsoleText {
                 while i < chars.count {
                     if chars[i] == c {
                         if i + 1 < chars.count, chars[i + 1] == c {
-                            text.append(c)
+                            text.unicodeScalars.append(c)
                             i += 2
                             continue
                         }
                         break
                     }
-                    text.append(chars[i])
+                    text.unicodeScalars.append(chars[i])
                     i += 1
                 }
                 i += 1
@@ -120,7 +122,7 @@ package enum DuckText: KindConsoleText {
                 visible += c == "'" ? " '' " : text
                 continue
             }
-            visible.append(c)
+            visible.unicodeScalars.append(c)
             i += 1
         }
         return (visible, quoted)
@@ -128,9 +130,9 @@ package enum DuckText: KindConsoleText {
 
     /// `$$` or `$tag$` starting at `i`; nil for a `$` that opens no string
     /// (a parameter, `$1`).
-    private static func dollarTag(_ chars: [Character], at i: Int) -> [Character]? {
+    private static func dollarTag(_ chars: [Unicode.Scalar], at i: Int) -> [Unicode.Scalar]? {
         var j = i + 1
-        while j < chars.count, chars[j].isLetter || chars[j] == "_" || (j > i + 1 && chars[j].isNumber) { j += 1 }
+        while j < chars.count, chars[j].properties.isAlphabetic || chars[j] == "_" || (j > i + 1 && ("0"..."9").contains(chars[j])) { j += 1 }
         guard j < chars.count, chars[j] == "$" else { return nil }
         return Array(chars[i...j])
     }

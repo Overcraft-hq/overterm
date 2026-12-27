@@ -45,6 +45,7 @@ package final class E2ERunner {
         "mongodb": { await $0.mongoScenario() },
         "mongoOps": { await $0.mongoOpsScenario() },
         "suspend": { await $0.suspendScenario() },
+        "copyMode": { await $0.copyModeScenario() },
         "activity": { await $0.activityScenario() },
         "activityPerf": { await $0.activityPerfScenario() },
         "databaseAgent": { await $0.databaseAgentScenario() },
@@ -99,6 +100,7 @@ package final class E2ERunner {
         "filePreview": { await $0.filePreviewScenario() },
         "model3D": { await $0.model3DScenario() },
         "mcpApprovals": { await $0.mcpApprovalsScenario() },
+        "agentTask": { await $0.agentTaskScenario() },
         "overview": { await $0.overviewScenario() },
         "peek": { await $0.peekScenario() },
         "peekFilter": { await $0.peekFilterScenario() },
@@ -1725,6 +1727,25 @@ package final class E2ERunner {
         check("the gutter marks the line changed since the commit", await eventually(3) { editor.gutter.gitMarks.contains { $0.kind == .modified } })
         editor.active?.undo.undo()
         check("undo takes it back", !textView.string.contains("()\n"), textView.string)
+
+        // Edits whose changes once overlapped, or left the selection past the
+        // text's end: joined, broken and moved lines.
+        let asItWas = textView.string
+        func edited(_ text: String, _ selections: [NSRange], _ edit: () -> Void) -> String {
+            textView.insertText(text, replacementRange: NSRange(location: 0, length: (textView.string as NSString).length))
+            textView.setSelectedRanges(selections.map { NSValue(range: $0) }, affinity: .downstream, stillSelecting: false)
+            edit()
+            return "\(textView.string.debugDescription) \(textView.selectedRanges.map(\.rangeValue))"
+        }
+        let joined = edited("a\n   \n\nb", [NSRange(location: 0, length: 8)]) { editor.perform("editor.joinLines") }
+        check("lines join over a line of blanks and an empty one", joined == "\"a b\" [{0, 3}]", joined)
+        // Selections: AppKit keeps no two carets at once.
+        let broken = edited("a     b", [NSRange(location: 1, length: 1), NSRange(location: 3, length: 1)]) { textView.insertNewline(nil) }
+        check("Return over two selections among the same blanks breaks twice", broken.hasPrefix("\"a\\n\\nb\" "), broken)
+        let moved = edited("a\nb", [NSRange(location: 0, length: 2)]) { editor.perform("editor.moveLineDown") }
+        check("a line selected with its ending moves under the last one", moved == "\"b\\na\" [{2, 1}]", moved)
+        for _ in 0..<12 where textView.string != asItWas { editor.active?.undo.undo() }
+        check("…and undo takes all of them back", textView.string == asItWas, textView.string)
 
         // Pickers.
         editor.perform("editor.goToLine")
@@ -3439,7 +3460,10 @@ package final class E2ERunner {
         check("Activity's Preventing Sleep reads it on Overterm's row", systemHeld())
         // The progress comes before its command ends: typed at the next prompt.
         _ = await eventually(15) { agent.terminal.needsConfirmClose == false }
-        emit("777;notify;Claude Code;needs your permission", from: agent)
+        // Words of its own: Ghostty drops a notification with the last one's
+        // words within 5 s of it, whichever tab sent it, and attention()'s
+        // is that recent where the shells start fast.
+        emit("777;notify;Claude Code;needs your permission to edit", from: agent)
         check(
             "waiting on you gives it back", await eventually { agent.activity.mark == .waiting && !awake.isHolding },
             "mark \(agent.activity.mark), working \(agent.activity.isWorking), holding \(awake.isHolding), turns \(awake.turns), "

@@ -93,6 +93,7 @@ extension TerminalWindowController {
         let command = record.agent.flatMap { record.reopenCommand(Settings.shared.launch(for: $0)) }
         newTab(in: URL(fileURLWithPath: record.worktree), agent: record.agent, startAgent: start, command: command)
         store.selected?.customTitle = record.branch
+        if record.startedByAgent != nil { store.selected?.terminals.forEach { $0.startedByAgent = true } }
         taskReopenRecorder?(command)
     }
 
