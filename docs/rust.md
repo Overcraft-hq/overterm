@@ -119,6 +119,11 @@ gets only the variables on the list in `platform/src/environment.rs`. One more
 is set by name, `platform.environment().with("KUBECONFIG", …)`. A mise or rustup
 shim finds nothing in the new home: use the tool's own folder.
 
+**An app that is started from a terminal of Overterm's** has that terminal's key to
+the agents' bridge in its environment. `Platform::environment` hands on all of the
+person's variables but those (`is_a_way_in`): with them the agents in the new app's
+panes would speak to the other app, in the name of the terminal it came from.
+
 **The folders it makes are the person's alone**, and the temporary and the
 runtime one are looked at each time: one that is somebody else's, a link, or
 open to others is refused. On Windows that takes a list of rights of the
