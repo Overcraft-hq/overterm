@@ -1,0 +1,6 @@
+{"answer":{"explained":"Requested resource not found","message":"Requested resource not found","type":"ResourceNotFoundException"},"input":{"data":"{\"__type\": \"com.amazonaws.dynamodb.v20120810#ResourceNotFoundException\", \"message\": \"Requested resource not found\"}"}}
+{"answer":{"explained":"AWS doesn't know this access key (The security token is invalid.) — check it, or the profile.","message":"The security token is invalid.","type":"UnrecognizedClientException"},"input":{"data":"{\"__type\": \"UnrecognizedClientException\", \"Message\": \"The security token is invalid.\"}"}}
+{"answer":{"explained":"x","message":"x","type":"x"},"input":{"data":"{\"__type\": \"x#\"}"}}
+{"answer":null,"input":{"data":"{\"message\": \"no type\"}"}}
+{"answer":null,"input":{"data":"not json"}}
+{"answer":{"explained":"The session's credentials have expired — sign in again (aws sso login, or refresh the profile).","message":"ExpiredTokenException","type":"ExpiredTokenException"},"input":{"data":"{\"__type\": \"ExpiredTokenException\"}"}}

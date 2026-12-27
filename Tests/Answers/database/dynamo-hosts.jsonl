@@ -1,0 +1,5 @@
+{"answer":{"aws":true,"endpoint":"dynamodb.us-east-1.amazonaws.com"},"input":{"host":"dynamodb.us-east-1.amazonaws.com"}}
+{"answer":{"aws":true,"endpoint":"dynamodb.cn-north-1.amazonaws.com.cn"},"input":{"host":"x.amazonaws.com.cn"}}
+{"answer":{"aws":true,"endpoint":"dynamodb.us-east-1.amazonaws.com"},"input":{"host":"dynamodb.eu.api.aws"}}
+{"answer":{"aws":false,"endpoint":"dynamodb.us-east-1.amazonaws.com"},"input":{"host":"localhost"}}
+{"answer":{"aws":false,"endpoint":"dynamodb.us-east-1.amazonaws.com"},"input":{"host":"AMAZONAWS.COM"}}

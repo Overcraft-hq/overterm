@@ -21,6 +21,24 @@ pub fn serialization_pretty(value: &Value) -> String {
     write(value, Style { pretty: true, escape_slashes: true, open_empty: true })
 }
 
+/// `JSONSerialization`, `.sortedKeys` and `.withoutEscapingSlashes`, compact.
+pub fn serialization_compact(value: &Value) -> String {
+    write(value, Style { pretty: false, escape_slashes: false, open_empty: false })
+}
+
+/// A JSON value as the grid shows it (Swift's `HTTPDriverTransport.text`):
+/// strings bare, booleans as words, numbers as written, the rest compact
+/// JSON with sorted keys; `None` for null.
+pub fn text(value: &Value) -> Option<String> {
+    match value {
+        Value::Null => None,
+        Value::String(text) => Some(text.clone()),
+        Value::Bool(it) => Some(if *it { "true" } else { "false" }.into()),
+        Value::Number(number) => Some(number_text(number)),
+        _ => Some(serialization_compact(value)),
+    }
+}
+
 /// `JSONEncoder`, `.prettyPrinted` and `.sortedKeys`.
 pub fn encoder_pretty(value: &Value) -> String {
     write(value, Style { pretty: true, escape_slashes: true, open_empty: false })
@@ -115,6 +133,14 @@ fn number_text(number: &serde_json::Number) -> String {
     let value = number.as_f64().unwrap_or(0.0);
     if value.fract() == 0.0 && value.abs() < 1e15 {
         return format!("{}", value as i64);
+    }
+    // The shortest digits that read back, in `%g`'s form past 1e16 or under 1e-4.
+    let exponent = value.abs().log10().floor() as i32;
+    if !(-4..16).contains(&exponent) {
+        let written = format!("{value:e}");
+        let (mantissa, power) = written.split_once('e').unwrap_or((&written, "0"));
+        let power: i32 = power.parse().unwrap_or(0);
+        return format!("{mantissa}e{}{:02}", if power < 0 { '-' } else { '+' }, power.abs());
     }
     format!("{value}")
 }
