@@ -1,0 +1,6 @@
+{"answer":"••••••","input":{"key":"password","value":"hunter"}}
+{"answer":"${file:/x:p}","input":{"key":"database.password","value":"${file:/x:p}"}}
+{"answer":"••••••","input":{"key":"sasl.jaas.config","value":"x"}}
+{"answer":"jdbc:postgresql://u:••••••@h/db","input":{"key":"connection.url","value":"jdbc:postgresql://u:pw@h/db"}}
+{"answer":"v","input":{"key":"plain","value":"v"}}
+{"answer":"","input":{"key":"api.key","value":""}}

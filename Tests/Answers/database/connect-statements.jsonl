@@ -1,0 +1,4 @@
+{"answer":[[0,10],[11,23],[39,8],[49,4]],"input":{"text":"CONNECTORS\nCREATE s {\n  \"a\": \"b\"\n}\n# c\nSTATUS s\n\nINFO"}}
+{"answer":[],"input":{"text":""}}
+{"answer":[[0,5],[6,7]],"input":{"text":"loose\nPAUSE s"}}
+{"answer":[[0,19]],"input":{"text":"CREATE{\"name\": \"x\"}"}}
