@@ -52,6 +52,12 @@ fn roots_stand_under_their_top_folder_and_those_in_none_come_first() {
 }
 
 #[test]
+fn one_in_no_folder_comes_first_where_the_top_is_no_root() {
+    let list = list(&[("network/main.tf", BACKEND), ("apps/web/main.tf", BACKEND)], &[]);
+    assert_eq!(names(&list), [(None, vec!["network"]), (Some("apps"), vec!["web"])]);
+}
+
+#[test]
 fn a_module_says_who_calls_it_and_what_is_changed_reaches_them() {
     let files = [
         ("envs/dev/main.tf", "module \"net\" {\n  source = \"../../modules/net\"\n}\n"),
@@ -72,6 +78,10 @@ fn a_module_says_who_calls_it_and_what_is_changed_reaches_them() {
     assert_eq!(said, wanted);
     let touched: Vec<_> = list.roots().filter(|it| it.is_touched).map(|it| &*it.path).collect();
     assert_eq!(touched, ["", "envs/dev"], "through another module too");
+    // Nor is one changed by its neighbour, whose name begins with its own.
+    let list = self::list(&files, &["modules/zone-old/main.tf"]);
+    let touched: Vec<_> = list.modules.iter().filter(|it| it.is_touched).collect();
+    assert_eq!(touched.iter().map(|it| &*it.path).collect::<Vec<_>>(), ["modules/zone-old"]);
 }
 
 #[test]

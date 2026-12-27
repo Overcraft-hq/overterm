@@ -349,15 +349,22 @@ fn a_mark_that_is_said_otherwise_is_asked_about_again() {
     let Err(NotApplied::AskAgain(again)) = refused else { panic!("{refused:?}") };
     let lines = &again.question().lines;
     assert!(lines.contains(&"Production: account 123456789012".to_owned()), "{lines:?}");
-    // At the last look, too.
-    let asked = std::sync::atomic::AtomicUsize::new(0);
-    let last = || match asked.fetch_add(1, Relaxed) {
-        0 => judged(PRODUCTION),
-        _ => by_account(),
+    // At whichever look it is another one, up to the last, just before terraform is let go.
+    let is_last = |look: usize| {
+        let asked = std::sync::atomic::AtomicUsize::new(0);
+        let changes = || match asked.fetch_add(1, Relaxed) {
+            before if before < look => judged(PRODUCTION),
+            _ => by_account(),
+        };
+        let refused = block_on(ready.apply(&now(&office.checkout, &changes), yes)).unwrap_err();
+        assert!(
+            matches!(refused, NotApplied::AskAgain(_) | NotApplied::MarkChanged),
+            "{refused:?}"
+        );
+        assert_eq!(office.count(), 0);
+        matches!(refused, NotApplied::MarkChanged)
     };
-    let refused = block_on(ready.apply(&now(&office.checkout, &last), yes)).unwrap_err();
-    assert!(matches!(refused, NotApplied::MarkChanged), "{refused:?}");
-    assert_eq!(office.count(), 0);
+    assert!((1..10).any(is_last));
 }
 
 /// What is looked at can take a minute, and a person marks a root meanwhile.
