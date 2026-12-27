@@ -71,9 +71,10 @@ impl Planner<'_> {
         let containers = self.profile.containers(&is(label, node));
         let window = self.window();
         let cpu = format!("rate({CPU}{{{containers}}}[{window}])");
+        self.add(Topic::CpuOfPods, "cpu-of-pods", format!("sum by (namespace,pod)({cpu})"));
+        let cpu = format!("sum by (namespace,pod,container)({cpu})");
         let memory = self.highest(&format!("{MEMORY}{{{containers}}}"));
         let memory = format!("max by (namespace,pod,container)({memory})");
-        self.add(Topic::CpuOfPods, "cpu-of-pods", format!("sum by (namespace,pod)({cpu})"));
         let of_pods = format!("sum by (namespace,pod)({memory})");
         self.add(Topic::MemoryOfPods, "memory-of-pods", of_pods);
 

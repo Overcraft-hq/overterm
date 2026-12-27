@@ -2011,6 +2011,9 @@ what is shown goes in, and what was read comes out.
   cluster can take the server down for everybody: it is refused here, with what to pick
   instead. All containers are read over six hours at most, a namespace's up to 2,000 series,
   a query inside a query over 50 pods, and 50 namespaces are asked for by name.
+- **The queries are Swift's**, held to it character for character by shared answers
+  (docs/rust-answers.md): Swift's are asked of real servers every day. A query is changed in
+  both, or named as a difference with its reason.
 - **A name is only ever that name**, however it is spelled: nothing in it can end the string
   it is in, or match another.
 - **A person's own queries read one workload** (`saved`): each selector has to name what is
