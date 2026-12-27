@@ -1238,8 +1238,9 @@ a minute. The clusters in the tests are made up, and no test looks for a real on
 ## What Argo CD and Flux deploy
 
 `core/crates/kube-gitops` (`overterm-kube-gitops`) reads their objects, from
-bytes: an Application, a Kustomization, a HelmRelease, their sources. It asks
-for nothing, runs nothing and is handed the time.
+bytes: an Application, a Kustomization, a HelmRelease, their sources. It makes no
+request and runs nothing: what is to be asked for it hands out, and the time it
+is handed.
 
 - **What is read is a list of keys**, all of them in `wire`. These objects have
   secrets in odd places: values given to a chart, parameters, patches, Argo CD's
@@ -1288,11 +1289,23 @@ for nothing, runs nothing and is handed the time.
 - **Missing is said only of what was looked for everywhere** (`beside`). An app
   without an Application here may have one in a namespace that wasn't read, or be
   another Argo CD's, and then that is said.
+- **What its row can't say, an object is asked for** (`reads`), one by one and
+  never as a list of whole objects: what was changed first, then what may hide a
+  problem, what isn't over, and the rest. A change is a new generation. A
+  node that is drained makes a thousand rows not ready, and they say so
+  themselves; the age in a cell is another one in every list, and nothing
+  happened.
+- **A cluster is asked for sixty of them in any minute** (`minute`), whoever
+  asks: a window closed and opened again gets no more. A place is taken until a
+  minute after the answer, so a server that is slow is asked for less. It is the
+  one state here that outlives a page, and whoever asks hands it in.
+- **That there is none is said only where all was read** (`lists`, `reading`).
+  What was refused, cut or never answered is named, and a count is then "at
+  least".
 
-Not here: when an object is read by itself because its cells may hide something;
-who runs git, whose words are read in English (`LC_ALL=C`); and the page's own
-sentences. The objects in the tests are made up, and git runs there in a folder of
-its own with nobody's configuration.
+Not here: who runs git, whose words are read in English (`LC_ALL=C`); and the
+page's own sentences. The objects in the tests are made up, and git runs there in
+a folder of its own with nobody's configuration.
 
 ## What runs on the computer
 
