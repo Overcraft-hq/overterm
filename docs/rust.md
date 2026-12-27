@@ -1152,9 +1152,8 @@ with it, `island` how it looks.
   only while it is on screen. It has every tab, those of a folded group too.
 
 Still to be built of the groups: a group moved to a new window (and a tab), a
-terminal theme of its own, the keyboard mirrored to all its tabs, a group left
-out when the app starts again, and what the list of tabs says in the Swift app
-of a branch, its pull request and its ports.
+terminal theme of its own, the keyboard mirrored to all its tabs, and what the
+list of tabs says in the Swift app of a branch, its pull request and its ports.
 
 ### A tab's panes
 
@@ -1179,6 +1178,38 @@ done with them and how they are drawn.
 
 Still to be built of the panes: one that takes no input, keys mirrored to all of
 them, a tab dropped into a split, and the ports a pane's program listens on.
+
+### What comes back
+
+The windows with their tabs, groups and splits, their folders, names and
+colours, the files, and what was printed in the shells. `session` in
+`overterm-layout` is the file's form, the Swift app's `session.json`: what it
+has that isn't here yet is passed over, and a pane that is a file is ours.
+`session` in `overterm-window` makes one of a window and a window of one.
+`session` in the app keeps it, in the app's own folder.
+
+- **It is written as things change**, a second after, and what was printed twice
+  a minute, only the panes that printed since. A run that was killed comes back
+  as it was a moment ago, and says under each text how old that is. Quitting
+  writes everything once more.
+- **What was printed is a pane's last 2,000 lines**, with their colours and with
+  what looks like a credential masked (`scrub_printed`). Not an agent's, which
+  keeps its own; and of a program that has the whole screen, what was there
+  before it. Nothing that ran is started again: the text is there, and a new
+  shell in the same folder under it.
+- **The shells start as they are looked at**, each at its pane's first drawing,
+  so twenty tabs are one shell at first.
+- **One app has the file.** A second beside it opens a terminal and keeps
+  nothing (`session.lock`). A file that can't be read is set aside, never
+  written over.
+- A window closed while others are open is gone, with its tabs. The last one
+  keeps them, as quitting does. A group can be left out (Restore on Launch).
+- A tab closed a while ago opens again the same way, with its panes and texts,
+  which are only in memory.
+
+Still to be built: the window's place and size, a file's caret, the agents'
+conversations taken up again, and the settings that turn this off (the app reads
+no `settings.json` yet).
 
 ### The files beside it (`overterm-files`)
 
