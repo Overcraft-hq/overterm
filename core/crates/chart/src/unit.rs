@@ -7,8 +7,12 @@ pub enum Unit {
     Count,
     /// CPU, said in thousandths of one: `750m`.
     Cores,
+    /// Said as Kubernetes writes them: `410Mi`.
     Bytes,
     BytesPerSecond,
+    /// The same bytes, said as a computer's own tools do: `410 MB`.
+    Memory,
+    MemoryPerSecond,
     /// A part of a whole, said in percent.
     Ratio,
     PerSecond,
@@ -35,6 +39,20 @@ fn bytes(value: f64) -> String {
     }
 }
 
+/// With a digit after the point below 100: `64.0 MB`, `640 MB`, `1.2 GB`.
+fn memory(value: f64) -> String {
+    const UNITS: [&str; 7] = ["B", "KB", "MB", "GB", "TB", "PB", "EB"];
+    if value >= 1e30 {
+        return plain(value) + " B";
+    }
+    let (mut amount, mut unit) = (value, 0);
+    while amount >= 1_024.0 && unit + 1 < UNITS.len() {
+        (amount, unit) = (amount / 1_024.0, unit + 1);
+    }
+    let digits = usize::from(unit > 0 && amount < 100.0);
+    format!("{amount:.digits$} {}", UNITS[unit])
+}
+
 /// A number of any size, in three digits.
 fn plain(value: f64) -> String {
     format!("{value:.2e}")
@@ -57,8 +75,8 @@ impl Unit {
             return match self {
                 Self::Count => plain(value),
                 Self::Cores => plain(value) + " cores",
-                Self::Bytes => plain(value) + " B",
-                Self::BytesPerSecond => plain(value) + " B/s",
+                Self::Bytes | Self::Memory => plain(value) + " B",
+                Self::BytesPerSecond | Self::MemoryPerSecond => plain(value) + " B/s",
                 Self::Ratio => plain(value * 100.0) + "%",
                 Self::PerSecond => plain(value) + "/s",
                 Self::Seconds => plain(value) + " s",
@@ -73,6 +91,8 @@ impl Unit {
             Self::Cores => format!("{:.0}m", value * 1_000.0),
             Self::Bytes => bytes(value),
             Self::BytesPerSecond => bytes(value) + "/s",
+            Self::Memory => memory(value),
+            Self::MemoryPerSecond => memory(value) + "/s",
             Self::Ratio => format!("{:.0}%", value * 100.0),
             Self::PerSecond if size >= 1_000.0 => format!("{:.1}k/s", value / 1_000.0),
             Self::PerSecond if size >= 10.0 || is_whole => format!("{value:.0}/s"),
@@ -88,15 +108,15 @@ impl Unit {
     }
 
     pub(crate) fn is_bytes(self) -> bool {
-        matches!(self, Self::Bytes | Self::BytesPerSecond)
+        matches!(self, Self::Bytes | Self::BytesPerSecond | Self::Memory | Self::MemoryPerSecond)
     }
 
     /// The top of a chart on which everything is nought.
     pub(crate) fn least_top(self) -> f64 {
         match self {
             Self::Cores => 0.1,
-            Self::Bytes => 1_048_576.0,
-            Self::BytesPerSecond => 1_024.0,
+            Self::Bytes | Self::Memory => 1_048_576.0,
+            Self::BytesPerSecond | Self::MemoryPerSecond => 1_024.0,
             Self::Watts | Self::Celsius => 100.0,
             Self::Count | Self::Ratio | Self::PerSecond | Self::Seconds => 1.0,
         }
@@ -122,6 +142,12 @@ mod tests {
             (Bytes, 268_435_456.0, "256Mi"),
             (Bytes, 9_223_372_036_854_775_808.0, "8.0Ei"),
             (BytesPerSecond, 2_048.0, "2.0Ki/s"),
+            (Memory, 0.0, "0 B"),
+            (Memory, 1_023.0, "1023 B"),
+            (Memory, 429_916_160.0, "410 MB"),
+            (Memory, 67_108_864.0, "64.0 MB"),
+            (Memory, 1_288_490_188.8, "1.2 GB"),
+            (MemoryPerSecond, 1_288_490_188.8, "1.2 GB/s"),
             (Ratio, 0.404, "40%"),
             (PerSecond, 1_500.0, "1.5k/s"),
             (PerSecond, 12.4, "12/s"),
@@ -143,8 +169,19 @@ mod tests {
     #[test]
     fn a_number_of_any_size_is_said() {
         use Unit::*;
-        const ALL: [Unit; 9] =
-            [Count, Cores, Bytes, BytesPerSecond, Ratio, PerSecond, Seconds, Watts, Celsius];
+        const ALL: [Unit; 11] = [
+            Count,
+            Cores,
+            Bytes,
+            BytesPerSecond,
+            Memory,
+            MemoryPerSecond,
+            Ratio,
+            PerSecond,
+            Seconds,
+            Watts,
+            Celsius,
+        ];
         assert_eq!(Count.say(f64::NAN), "NaN");
         assert_eq!([f64::INFINITY, f64::NEG_INFINITY].map(|it| Bytes.say(it)), ["+Inf", "-Inf"]);
         assert_eq!((Count.say(1.5e18), Bytes.say(-1e15)), ("1.50e18".into(), "-1.00e15 B".into()));
