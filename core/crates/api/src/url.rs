@@ -255,3 +255,22 @@ pub fn path_param_names(address: &str) -> Vec<String> {
     }
     names
 }
+
+/// The address with its query replaced by `pairs` (Swift's
+/// `APIRequestModel.url(_:withQuery:)`), its fragment kept.
+pub fn with_query(address: &str, pairs: &[crate::bru::Pair]) -> String {
+    let (base, fragment) = match address.find('#') {
+        Some(at) => (&address[..at], &address[at..]),
+        None => (address, ""),
+    };
+    let base = base.find('?').map_or(base, |at| &base[..at]);
+    let query = pairs
+        .iter()
+        .map(|it| {
+            format!("{}={}", escape_delimiters(&it.key, true), escape_delimiters(&it.value, false))
+        })
+        .collect::<Vec<_>>()
+        .join("&");
+    let question = if query.is_empty() { String::new() } else { format!("?{query}") };
+    format!("{base}{question}{fragment}")
+}

@@ -1,0 +1,13 @@
+{"answer":null,"input":{"code":0,"outOfMemory":false}}
+{"answer":null,"input":{"code":1,"outOfMemory":false}}
+{"answer":"the command couldn't be run (not executable)","input":{"code":126,"outOfMemory":false}}
+{"answer":"a command wasn't found (its entrypoint, or one its script ran)","input":{"code":127,"outOfMemory":false}}
+{"answer":"killed by signal 9 (SIGKILL), not by the kernel for memory: something killed it (docker kill, or a stop that ran out of time)","input":{"code":137,"outOfMemory":false}}
+{"answer":"killed by signal 9 (SIGKILL)","input":{"code":137,"outOfMemory":true}}
+{"answer":"killed by signal 11 (SIGSEGV): it crashed, a segmentation fault","input":{"code":139,"outOfMemory":false}}
+{"answer":"killed by signal 15 (SIGTERM), as docker stop asks a process to end","input":{"code":143,"outOfMemory":false}}
+{"answer":"killed by signal 2 (SIGINT)","input":{"code":130,"outOfMemory":false}}
+{"answer":null,"input":{"code":160,"outOfMemory":false}}
+{"answer":null,"input":{"code":128,"outOfMemory":false}}
+{"answer":"killed by signal 31 (SIGSYS)","input":{"code":159,"outOfMemory":false}}
+{"answer":null,"input":{"code":191,"outOfMemory":false}}
