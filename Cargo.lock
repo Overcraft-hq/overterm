@@ -5013,6 +5013,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-kube-charts"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "overterm-chart",
+ "overterm-kube-metrics",
+ "overterm-kube-prometheus",
+ "overterm-kube-rows",
+ "proptest",
+ "serde_json",
+]
+
+[[package]]
 name = "overterm-kube-fake"
 version = "0.0.0"
 dependencies = [

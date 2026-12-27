@@ -31,6 +31,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
 | `core/crates/kube-metrics` | what a cluster's pods and nodes use, from metrics-server while somebody looks, and what objects say of themselves in numbers |
 | `core/crates/kube-prometheus` | a cluster's Prometheus: found, asked what it holds, and asked no more than it can bear |
+| `core/crates/kube-charts` | what a cluster's numbers look like: its charts, when a volume is full, what a container should ask for |
 | `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
 | `core/crates/settings` | what a person can set, and their keys: `settings.json` and `keybindings.json` read, edited in place, and what of a change is held back |
 | `core/crates/terraform-run` | what starts terraform: which program, with which variables, and the few command lines there are |
@@ -2739,6 +2740,30 @@ what is shown goes in, and what was read comes out.
   shows something. Nobody goes where an answer sends them.
 - **What it says goes through the same masks as a cluster's messages**: errors, notes and the
   values of labels, before anything is kept.
+- **A week is read once** (`sizing`), when a person asks what a container should ask for, and
+  never again by itself, not even after it failed. Without recording rules the pods are
+  listed first, from what is cheap to read, and only those are read, 50 at most.
+
+## A cluster's charts
+
+`core/crates/kube-charts` (`overterm-kube-charts`) makes what is shown out of those numbers:
+a `Panel` is a chart, its newest value, and in a word or two what that means. It asks for
+nothing and draws nothing.
+
+- **A chart is the same from either place**, metrics-server's samples or Prometheus, and
+  says which it was. Whoever draws it needn't know.
+- **What wasn't read is never nought.** Where the chart would be stands why. All that nodes
+  have together is said only where it is known of each.
+- **A cluster goes in wider steps than a page** (30 s, 3 min, 12 min, 1 h), for each point
+  adds up all there is.
+- **A volume without a size is never full.** EFS says 8 EiB: no share of it is said and no
+  forecast.
+- **What a container should ask for is advice.** It is each pod's own usage, of those the
+  highest, and 15 in 100 more: for CPU of what it stayed under for 95 samples of 100, for
+  memory of the most there was. No CPU limit is suggested. It can be copied as a manifest, in
+  which a name from Prometheus can't be anything but a name.
+
+These numbers are held to Swift's by shared answers. How a tick or a tip is said is not yet.
 
 ## Terraform
 
