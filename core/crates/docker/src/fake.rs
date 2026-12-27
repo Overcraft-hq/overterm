@@ -96,7 +96,10 @@ fn lock(state: &Mutex<State>) -> std::sync::MutexGuard<'_, State> {
 impl FakeEngine {
     /// On a unix socket at `path` (its folder the test's own).
     #[cfg(unix)]
-    pub fn unix(path: &std::path::Path, containers: Vec<FakeContainer>) -> std::io::Result<FakeEngine> {
+    pub fn unix(
+        path: &std::path::Path,
+        containers: Vec<FakeContainer>,
+    ) -> std::io::Result<FakeEngine> {
         let listener = std::os::unix::net::UnixListener::bind(path)?;
         let engine = FakeEngine::made(containers, Listening::Unix(path.to_owned()));
         let (state, stopped) = (engine.state.clone(), engine.stopped.clone());
