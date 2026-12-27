@@ -1663,10 +1663,12 @@ of. It only reads: nothing in it can change anything in a cluster.
 - **What is known to fail isn't started**: a sign-in program that isn't there, or
   one that wants a terminal, for a proxy has none.
 - **The tests run the `kubectl` that is installed**, with a kubeconfig of their own
-  that names a server of their own, and are passed over where there is none. On
-  Windows they also ask what nobody promises: that `kubectl` makes a socket there,
-  that the rights on its file say who may connect, and that one can be waited for
-  as TCP's are, since tokio has no unix sockets on Windows.
+  that names a server of their own, and are passed over where there is none.
+- **On Windows none is started yet**, but by the tests. `kubectl` makes a socket
+  there, and it can be waited for as TCP's are (tokio has no unix sockets on
+  Windows). Who else could connect isn't known: the rights on the socket's file
+  should say, and in a first try they didn't. `who_may_connect_to_a_socket` asks,
+  and reports, where `OVERTERM_TEST_OTHER_USERS` is set on GitHub's machines.
 
 ## What Argo CD and Flux deploy
 

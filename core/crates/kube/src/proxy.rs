@@ -34,6 +34,11 @@ impl Proxy {
         context: &Context,
         cancel: &Cancel,
     ) -> Result<Self, Problem> {
+        // Who else on the computer could connect isn't known there yet
+        // (`tests/rights.rs`), and whoever can is this person to the cluster.
+        if cfg!(all(windows, not(test))) {
+            return Err(Problem::NotStarted(Some(Why::NotAllowed)));
+        }
         let socket = socket(platform)?;
         let start = ServiceStart {
             command: kubectl.command(context, told::proxy(&socket))?,

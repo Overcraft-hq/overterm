@@ -13,6 +13,8 @@ use super::Proxy;
 use crate::{Context, Kubeconfigs, Kubectl, told};
 
 mod real;
+#[cfg(windows)]
+mod rights;
 mod server;
 
 /// A run of the test's own, with contexts of its own.

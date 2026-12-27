@@ -2,7 +2,7 @@
 //! the test's own, and names a server of the test's own.
 //!
 //! On Windows these also ask whether it can be done like this there at all: whether
-//! `kubectl` makes a socket, whether we can read it, and who else can.
+//! `kubectl` makes a socket and whether we can read it. Who else can, `rights` asks.
 
 use std::io::{Read, Write};
 use std::path::Path;
@@ -34,7 +34,7 @@ fn proxy() -> Option<(World, Server, Proxy)> {
     Some((world, server, proxy))
 }
 
-fn connect(socket: &Path) -> std::io::Result<Socket> {
+pub(super) fn connect(socket: &Path) -> std::io::Result<Socket> {
     let stream = Socket::new(Domain::UNIX, Type::STREAM, None)?;
     stream.connect(&SockAddr::unix(socket)?)?;
     stream.set_read_timeout(Some(Duration::from_secs(20)))?;
@@ -97,45 +97,6 @@ fn only_reading_goes_through_and_never_into_what_runs_there() {
     drop(proxy);
     assert!(!socket.exists() && std::fs::symlink_metadata(&socket).is_err(), "it is removed");
     assert!(connect(&socket).is_err());
-}
-
-/// Whoever may write to a socket's file may connect: that is what Windows is
-/// documented to ask, and what a folder of the person's own rests on.
-#[cfg(windows)]
-#[test]
-fn a_socket_is_its_files_to_open_and_the_file_is_the_persons() {
-    let Some((_world, _server, proxy)) = proxy() else { return };
-    let socket = proxy.socket();
-    // `/L`: the file itself, which can't be opened as others can.
-    let icacls = |arguments: &[&str]| {
-        let mut icacls = std::process::Command::new("icacls");
-        let run = icacls.arg(socket).args(arguments).arg("/L").output().unwrap();
-        let said = String::from_utf8_lossy(&run.stdout).into_owned();
-        assert!(
-            run.status.success(),
-            "{arguments:?}: {said}{}",
-            String::from_utf8_lossy(&run.stderr)
-        );
-        said
-    };
-    // By their numbers: the names are in the system's language.
-    let list = socket.with_extension("acl");
-    icacls(&["/save", list.to_str().unwrap()]);
-    let bytes = std::fs::read(&list).unwrap();
-    let units = bytes.as_chunks().0.iter().map(|pair| u16::from_le_bytes(*pair));
-    let rights: String = char::decode_utf16(units).map(|letter| letter.unwrap_or('?')).collect();
-    eprintln!("{}: {rights}", socket.display());
-    for everybody in [";WD)", ";BU)", ";AU)", ";IU)", ";BG)", ";AN)", ";AC)"] {
-        assert!(!rights.contains(everybody), "{everybody} may open it: {rights}");
-    }
-
-    assert_eq!(ask(socket, "GET", "/version", "localhost"), 200);
-    icacls(&["/deny", "*S-1-1-0:(WD)"]);
-    let refused =
-        connect(socket).map(|_| ()).expect_err("whoever may not write connects all the same");
-    assert_eq!(refused.kind(), std::io::ErrorKind::PermissionDenied, "{refused}");
-    icacls(&["/remove:d", "*S-1-1-0"]);
-    assert_eq!(ask(socket, "GET", "/version", "localhost"), 200);
 }
 
 /// `overterm-net` has no unix sockets on Windows, because tokio has none. A socket
