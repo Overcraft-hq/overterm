@@ -141,6 +141,10 @@ fn all_and_to_a_level(cx: &mut TestAppContext) {
     go(&pane, "d\n", cx);
     by("editor.foldLevel1", cx);
     assert_eq!(hidden(&pane, cx), [8]);
+    by("editor.toggleFold", cx);
+    assert_eq!(hidden(&pane, cx), [2, 3, 8]);
+    by("editor.toggleFold", cx);
+    assert_eq!(hidden(&pane, cx), [8]);
 }
 
 #[gpui::test]

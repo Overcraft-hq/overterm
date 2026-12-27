@@ -39,6 +39,7 @@ actions!(
         ToggleWrap,
         Fold,
         Unfold,
+        ToggleFold,
         FoldAll,
         UnfoldAll,
         FoldLevel1,
@@ -245,10 +246,11 @@ const ALL: &[Command] = commands![
     "editor.addCaretAbove", "Add Caret Above", Text, view::AddCursorAbove, ["ctrl-shift-up"], ["ctrl-alt-up"], ["shift-alt-up"];
     "editor.addCaretBelow", "Add Caret Below", Text, view::AddCursorBelow, ["ctrl-shift-down"], ["ctrl-alt-down"], ["shift-alt-down"];
     "editor.toggleSoftWrap", "Toggle Soft Wrap", Text, ToggleWrap, ["alt-z"], ["alt-z"], ["alt-z"];
-    // On Linux a key with Shift is known by the sign it gives. On a Mac those of
-    // all there is have none: ⌘K is the app's.
-    "editor.fold", "Fold", Text, Fold, ["cmd-alt-["], ["ctrl-shift-["], ["ctrl-shift-[", "ctrl-{"];
-    "editor.unfold", "Unfold", Text, Unfold, ["cmd-alt-]"], ["ctrl-shift-]"], ["ctrl-shift-]", "ctrl-}"];
+    // Ctrl-Shift-[ and ], which VS Code has as well, are the window's. On a Mac
+    // those of two keys have none: ⌘K is the app's.
+    "editor.fold", "Fold", Text, Fold, ["cmd-alt-["], ["ctrl-k ctrl-["], ["ctrl-k ctrl-["];
+    "editor.unfold", "Unfold", Text, Unfold, ["cmd-alt-]"], ["ctrl-k ctrl-]"], ["ctrl-k ctrl-]"];
+    "editor.toggleFold", "Toggle Fold", Text, ToggleFold, [], ["ctrl-k ctrl-l"], ["ctrl-k ctrl-l"];
     "editor.foldAll", "Fold All", Text, FoldAll, [], ["ctrl-k ctrl-0"], ["ctrl-k ctrl-0"];
     "editor.unfoldAll", "Unfold All", Text, UnfoldAll, [], ["ctrl-k ctrl-j"], ["ctrl-k ctrl-j"];
     "editor.foldLevel1", "Fold Level 1", Text, FoldLevel1, [], ["ctrl-k ctrl-1"], ["ctrl-k ctrl-1"];
@@ -362,8 +364,6 @@ mod tests {
                 ("editor.duplicateLineDown", "shift-alt-down", "ctrl-shift-alt-down"),
                 ("editor.addCaretAbove", "ctrl-alt-up", "shift-alt-up"),
                 ("editor.addCaretBelow", "ctrl-alt-down", "shift-alt-down"),
-                ("editor.fold", "ctrl-shift-[", "ctrl-shift-[ ctrl-{"),
-                ("editor.unfold", "ctrl-shift-]", "ctrl-shift-] ctrl-}"),
                 ("editor.format", "shift-alt-f", "ctrl-shift-i"),
                 ("editor.goBack", "alt-left", "alt-left ctrl-alt--"),
                 ("editor.goForward", "alt-right", "alt-right ctrl-_"),
@@ -377,7 +377,7 @@ mod tests {
     const NOT_IN_THE_SETTINGS: &[&str] = &[
         "editor.findNext", "editor.findPrevious", "editor.replace", "editor.replaceAll",
         "editor.addCaretAbove", "editor.addCaretBelow",
-        "editor.showOldLines",
+        "editor.showOldLines", "editor.toggleFold",
         "editor.renameSymbol", "editor.restartServer",
         "editor.showMenu", "editor.characters",
         // Keys that type, and that end something.

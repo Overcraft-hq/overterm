@@ -466,6 +466,9 @@ impl EditorPane {
         .on_action(cx.listener(|pane, _: &keys::Unfold, window, cx| {
             pane.fold_by_key(Fold::Open, window, cx);
         }))
+        .on_action(cx.listener(|pane, _: &keys::ToggleFold, window, cx| {
+            pane.fold_by_key(Fold::Toggle, window, cx);
+        }))
         .on_action(cx.listener(|pane, _: &keys::FoldAll, window, cx| {
             pane.fold_by_key(Fold::CloseAll, window, cx);
         }))

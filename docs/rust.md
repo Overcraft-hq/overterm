@@ -1032,11 +1032,12 @@ the interface; it is one type, `EditorPane`.
 - **Folding** (`folds.rs`) hides the lines under one that are further in than it
   (`folding.rs`); the line after them, a closing bracket's say, stays. ⌥⌘[ and
   ⌥⌘] fold and open what the caret is in, as in the Swift app; elsewhere they are
-  Ctrl-Shift-[ and ], and Ctrl-K with Ctrl-0, Ctrl-J and Ctrl-1 to 3 fold all,
-  open all and fold what is so deep, but for what the caret is in. On a Mac those
-  have no keys and are in the menu, under Folding. With the pointer beside the
-  text there is an arrow at each line that can be folded, and always at one that
-  is. A press on it, or on the "⋯" after the line, folds or opens.
+  Ctrl-K and then Ctrl-[ or Ctrl-], for Ctrl-Shift-[ and ] are the window's, and
+  Ctrl-K Ctrl-L does one or the other. Ctrl-K with Ctrl-0, Ctrl-J and Ctrl-1 to 3
+  fold all, open all and fold what is so deep, but for what the caret is in. On a
+  Mac those have no keys and are in the menu, under Folding. With the pointer
+  beside the text there is an arrow at each line that can be folded, and always at
+  one that is. A press on it, or on the "⋯" after the line, folds or opens.
   - The pane keeps what is folded, and has the view show it after each edit. The
     view alone would open a fold when something is typed on its first line, and
     leave one where it was when lines come in over it. A fold goes with its lines
@@ -1189,7 +1190,7 @@ Wayland.
 | After a click with ⌘ (Ctrl) held into another file: back and forward by the keys and by the mouse's side buttons | The tab one came from is in front with the caret where it was, and the other one again |
 | ⇧⌘M (Ctrl-Shift-M) with two files open in two tabs, one with a mistake; Return on it | Both files' problems are there, the errors first; the other tab comes to the front, at the place |
 | The caret through a file's functions, by the arrows held down and by clicks; the window made narrow | The line over the text follows when the caret rests, without a flicker; what it loses is its beginning |
-| ⌥⌘[ (Ctrl-Shift-[) a few times in a function, then type at the end of the line that stays; Enter some lines over it; ⌥⌘] | It folds what is around the caret, then what is around that; it stays folded, and goes down with its line; it opens |
+| ⌥⌘[ (Ctrl-K Ctrl-[) a few times in a function, then type at the end of the line that stays; Enter some lines over it; ⌥⌘] (Ctrl-K Ctrl-]) | It folds what is around the caret, then what is around that; it stays folded, and goes down with its line; it opens |
 | The pointer beside the text, a press on an arrow, on the "⋯", and a search for something folded | Arrows come and go with the pointer; the press folds and opens without the text being selected; the match is seen |
 | A right click on a word, on something selected, and near the window's corner; the pointer on Folding, and slantwise into its list; there arrows, a letter, Return, Esc, a click elsewhere; the Menu key on Windows and Linux; with VoiceOver on | The menu is whole in the window; it does what a system's menu does, and the text has the keyboard afterwards; each command is said as it is chosen |
 | ⌘P (Ctrl-P) in a big repository, some letters at once and Return right after; again, and Return alone | The list is there at once and the files soon after; it goes to what was typed; it goes back to the file before |
