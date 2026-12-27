@@ -24,6 +24,7 @@
 //!   ([`secure_input`] is the one exception.)
 //! - A test makes [`Platform::isolated`]; the person's is refused to it.
 
+mod checkout;
 mod environment;
 mod folders;
 mod machine;
@@ -37,6 +38,7 @@ pub mod watch;
 mod win32;
 pub mod wsl;
 
+pub use checkout::checkout_of;
 pub use folders::{App, Folder, Folders};
 pub use machine::is_this_machine;
 pub use platform::{ISOLATED, Platform};

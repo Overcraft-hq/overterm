@@ -187,6 +187,13 @@ impl ChromeTheme {
     }
 }
 
+/// Of the terminal nobody configured: what a view has before it is told.
+impl Default for ChromeTheme {
+    fn default() -> Self {
+        Self::of_terminal(&overterm_terminal::TerminalSettings::default())
+    }
+}
+
 /// A colour that is the same in every theme.
 pub(crate) fn color(tone: impl Into<Tone>) -> Hsla {
     tone.into().alpha(1.0)

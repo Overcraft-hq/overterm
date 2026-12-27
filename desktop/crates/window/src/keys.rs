@@ -5,6 +5,8 @@
 use ghostty_config::{Action, BoundKey, Keybinds, Modifiers, Trigger};
 use gpui::{App, KeyBinding, KeyBindingContextPredicate, actions};
 
+use crate::panel::About;
+
 actions!(
     window,
     [
@@ -15,8 +17,19 @@ actions!(
         GoForward,
         /// To the tab that has waited longest for you.
         NextAttention,
+        ToggleSidebar,
+        /// The keyboard to the sidebar, or back to what is in front.
+        FocusSidebar,
+        FocusFront,
+        NextColumn,
+        PreviousColumn,
     ]
 );
+
+/// A panel or a page, by its id: shown, or put away when it has the keyboard.
+#[derive(Clone, PartialEq, gpui::Action)]
+#[action(namespace = window, no_json)]
+pub struct ShowPanel(pub &'static str);
 
 /// The name the window has for the keyboard.
 pub(crate) const CONTEXT: &str = "OvertermWindow";
@@ -28,16 +41,31 @@ fn does<A: gpui::Action + Default>() -> Box<dyn gpui::Action> {
 }
 
 /// On a Mac, and elsewhere. There every one is with Ctrl and Shift, which a
-/// program in a terminal is never sent; none is one that the editor has.
-const OWN: [(&str, &str, Does); 4] = [
-    ("cmd-shift-t", "ctrl-shift-r", does::<ReopenTab>),
-    ("ctrl-cmd-[", "ctrl-shift-[", does::<GoBack>),
-    ("ctrl-cmd-]", "ctrl-shift-]", does::<GoForward>),
-    ("alt-cmd-down", "ctrl-shift-y", does::<NextAttention>),
+/// program in a terminal is never sent; what would need another has none. And
+/// none is one that the editor has.
+const OWN: [(&str, Option<&str>, Does); 9] = [
+    ("cmd-shift-t", Some("ctrl-shift-r"), does::<ReopenTab>),
+    ("ctrl-cmd-[", Some("ctrl-shift-["), does::<GoBack>),
+    ("ctrl-cmd-]", Some("ctrl-shift-]"), does::<GoForward>),
+    ("alt-cmd-down", Some("ctrl-shift-y"), does::<NextAttention>),
+    ("cmd-b", Some("ctrl-shift-b"), does::<ToggleSidebar>),
+    ("ctrl-alt-cmd-1", Some("ctrl-shift-s"), does::<FocusSidebar>),
+    ("ctrl-alt-cmd-2", None, does::<FocusFront>),
+    ("f6", None, does::<NextColumn>),
+    ("shift-f6", None, does::<PreviousColumn>),
 ];
 
-fn key(mac: &'static str, other: &'static str) -> &'static str {
-    if cfg!(target_os = "macos") { mac } else { other }
+fn key(mac: &'static str, other: Option<&'static str>) -> Option<&'static str> {
+    if cfg!(target_os = "macos") { Some(mac) } else { other }
+}
+
+/// Those that this system has.
+fn own() -> impl Iterator<Item = (&'static str, Does)> {
+    OWN.into_iter().filter_map(|(mac, other, does)| Some((key(mac, other)?, does)))
+}
+
+fn panel_key(about: &About) -> Option<&'static str> {
+    about.key.and_then(|(mac, other)| key(mac, Some(other)))
 }
 
 /// The key as GPUI hears of it: with Shift, a sign's key is the other sign on
@@ -59,13 +87,16 @@ fn trigger(key: &str) -> Trigger {
     keys.iter().next().expect("a key").trigger
 }
 
-/// The window's own keys, but those the person has something else on.
-pub fn bind_keys(theirs: &Keybinds, cx: &mut App) {
+/// The window's own keys and its panels', but those the person has something
+/// else on.
+pub fn bind_keys(theirs: &Keybinds, panels: &[&'static About], cx: &mut App) {
     let free = |key: &str| theirs.iter().all(|it| it.trigger != trigger(key));
-    let own = OWN.iter().map(|(mac, other, does)| (key(mac, other), does));
-    let own = own.filter(|(key, _)| free(key)).map(|(key, does)| binding(key, does(), cx));
-    let own: Vec<_> = own.collect();
-    cx.bind_keys(own);
+    let panels = panels.iter().filter_map(|it| Some((panel_key(it)?, it.id)));
+    let panels = panels.map(|(key, id)| (key, Box::new(ShowPanel(id)) as Box<dyn gpui::Action>));
+    let all = own().map(|(key, does)| (key, does())).chain(panels);
+    let all = all.filter(|(key, _)| free(key)).map(|(key, action)| binding(key, action, cx));
+    let all: Vec<_> = all.collect();
+    cx.bind_keys(all);
 }
 
 /// The key an action of Ghostty's is on, as a person reads it: the one bound
@@ -79,10 +110,18 @@ pub(crate) fn words_of(action: &Action, keys: &Keybinds) -> Option<String> {
 /// The key one of the window's own is on, unless the person's took it.
 pub(crate) fn words_of_own<A: gpui::Action + Default>(cx: &App) -> Option<String> {
     let action = A::default();
-    cx.key_bindings().borrow().bindings_for_action(&action).next()?;
-    let own = OWN.iter().map(|(mac, other, does)| (key(mac, other), does));
-    let mut own = own.filter(|(_, does)| does().partial_eq(&action));
+    is_bound(&action, cx)?;
+    let mut own = own().filter(|(_, does)| does().partial_eq(&action));
     own.next().map(|(key, _)| words(&trigger(key)))
+}
+
+pub(crate) fn words_of_panel(about: &'static About, cx: &App) -> Option<String> {
+    is_bound(&ShowPanel(about.id), cx)?;
+    panel_key(about).map(|key| words(&trigger(key)))
+}
+
+fn is_bound(action: &dyn gpui::Action, cx: &App) -> Option<()> {
+    cx.key_bindings().borrow().bindings_for_action(action).next().map(|_| ())
 }
 
 fn words(trigger: &Trigger) -> String {
@@ -162,13 +201,12 @@ mod tests {
     #[gpui::test]
     fn the_windows_own_give_way(cx: &mut gpui::TestAppContext) {
         let ghostty = overterm_terminal::TerminalSettings::keys();
-        for (mac, other, _) in OWN {
-            let own = trigger(key(mac, other));
-            assert!(ghostty.iter().all(|it| it.trigger != own), "{mac} {other}");
+        for (key, _) in own() {
+            assert!(ghostty.iter().all(|it| it.trigger != trigger(key)), "{key}");
         }
-        let reopen = key(OWN[0].0, OWN[0].1);
+        let (reopen, _) = own().next().unwrap();
         cx.update(|cx| {
-            bind_keys(&ghostty, cx);
+            bind_keys(&ghostty, &[], cx);
             assert!(words_of_own::<ReopenTab>(cx).is_some());
             assert!(words_of_own::<NextAttention>(cx).is_some());
             // No system tells of Shift and a sign: it tells of the other sign.
@@ -181,7 +219,7 @@ mod tests {
             }
             cx.clear_key_bindings();
             let line = format!("{}=ignore", reopen.replace('-', "+"));
-            bind_keys(&Keybinds::of(&[&line]), cx);
+            bind_keys(&Keybinds::of(&[&line]), &[], cx);
             assert_eq!(words_of_own::<ReopenTab>(cx), None);
             assert!(words_of_own::<GoBack>(cx).is_some());
         });

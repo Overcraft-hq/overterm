@@ -1,0 +1,36 @@
+[package]
+name = "overterm-files"
+description = "The sidebar's files: the folder of the tab in front as a tree, kept as the disk has it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+futures.workspace = true
+gpui.workspace = true
+gpui-base.workspace = true
+icu_normalizer.workspace = true
+overterm-field = { path = "../field" }
+overterm-layout = { path = "../../../core/crates/layout" }
+overterm-platform = { path = "../../../core/crates/platform" }
+overterm-window = { path = "../window" }
+
+[dev-dependencies]
+ghostty-config = { path = "../../../core/crates/ghostty-config" }
+gpui = { workspace = true, features = ["test-support"] }
+image = { workspace = true, features = ["png"] }
+overterm-fonts = { path = "../fonts" }
+overterm-terminal = { path = "../terminal" }
+proptest.workspace = true
+tempfile.workspace = true
+
+# What draws a picture where there is no screen.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_platform_apple = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gpui_renderer_wgpu = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

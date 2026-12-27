@@ -11,8 +11,8 @@ workspace = true
 
 [dependencies]
 # Names on a disk may be written with their accents apart (NFD), and links
-# together (NFC). GPUI's own choice, by way of `url`: in the program already.
-icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
+# together (NFC).
+icu_normalizer.workspace = true
 # Daily notes, templates and bases reckon in the person's days, which needs
 # their time zone. In the program already, by way of the editor's view.
 jiff.workspace = true

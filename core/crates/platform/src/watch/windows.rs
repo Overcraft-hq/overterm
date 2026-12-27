@@ -437,11 +437,9 @@ impl Pending {
         if is_folder && is(FILE_ACTION_MODIFIED) {
             return;
         }
+        // A folder is told of here only as it comes or goes.
         let is_skipped = skip.is_some_and(|skip| {
-            path.ancestors()
-                .take_while(|above| above != root)
-                .skip(usize::from(!is_folder))
-                .any(|above| skip(above))
+            path.ancestors().take_while(|above| above != root).skip(1).any(|above| skip(above))
         });
         if is_skipped {
             return;

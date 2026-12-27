@@ -9,6 +9,8 @@ publish.workspace = true
 [features]
 # What the app's checks of itself need (overterm-app's own `diagnose`).
 diagnose = []
+# For the tests of what types into a pane.
+test-support = []
 
 [dependencies]
 futures.workspace = true

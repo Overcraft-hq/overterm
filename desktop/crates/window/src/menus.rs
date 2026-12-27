@@ -5,7 +5,7 @@ use ghostty_config::Action;
 use gpui::{App, Context, Pixels, Point, Window, point, px};
 use overterm_layout::{Mark, TabColor, TabId, grace_words};
 
-use crate::keys::{self, NextAttention, ReopenTab};
+use crate::keys::{self, NextAttention, ReopenTab, ToggleSidebar};
 use crate::menu::{Entry, MenuItem};
 use crate::theme::{color, status};
 use crate::title_bar;
@@ -13,7 +13,7 @@ use crate::workspace::Workspace;
 
 impl Workspace {
     /// A line that does something of the window's.
-    pub(crate) fn line(
+    pub fn line(
         label: impl Into<gpui::SharedString>,
         cx: &Context<Self>,
         does: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
@@ -141,12 +141,19 @@ impl Workspace {
         let other = Self::line("New Window", cx, |it, window, cx| {
             it.perform(&Action::NewWindow, window, cx);
         });
-        let entries = vec![
+        let mut entries = vec![
             new.key(key(&Action::NewTab)).into(),
             again.into(),
             Entry::Line,
             other.key(key(&Action::NewWindow)).into(),
         ];
+        // The rail's own button for it goes with the rail.
+        if let (true, is_open) = self.has_sidebar() {
+            let name = if is_open { "Hide Sidebar" } else { "Show Sidebar" };
+            let line = Self::line(name, cx, Self::toggle_sidebar);
+            let line = line.key(keys::words_of_own::<ToggleSidebar>(cx));
+            entries.extend([Entry::Line, line.into()]);
+        }
         self.open_menu(entries, at, window, cx);
     }
 
