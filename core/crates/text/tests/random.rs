@@ -332,6 +332,48 @@ proptest! {
         }
     }
 
+    /// Looking in some parts of it finds in each what the whole has there, with
+    /// what is around the part still seen.
+    #[test]
+    fn parts_have_what_the_whole_has(
+        text in text(),
+        ends in proptest::collection::vec(any::<Index>(), 0..8),
+        pattern in prop_oneof![
+            Just("a"), Just("^"), Just("$"), Just(r"\s+"), Just(r"\bb"), Just("c|ş"), Just("^a?"),
+        ],
+    ) {
+        let query = Query { text: pattern.into(), regex: true, ..Default::default() };
+        let finder = Finder::new(&query).unwrap().unwrap();
+        let rope = Rope::from_str(&text);
+        let mut ends: Vec<_> =
+            ends.iter().map(|end| position::clamp(&rope, end.index(text.len() + 1))).collect();
+        ends.sort_unstable();
+        ends.dedup();
+        let parts: Vec<_> = ends.as_chunks::<2>().0.iter().map(|[start, end]| *start..*end).collect();
+        let regex = regex::RegexBuilder::new(pattern)
+            .case_insensitive(true).multi_line(true).crlf(true).build().unwrap();
+        let mut expected = Vec::new();
+        for part in &parts {
+            let mut at = part.start;
+            while let Some(found) = regex.find_at(&text, at).filter(|found| found.end() <= part.end) {
+                expected.push(found.range());
+                let next = text[found.end()..].chars().next().map_or(1, char::len_utf8);
+                at = found.end() + if found.is_empty() { next } else { 0 };
+                if at > text.len() {
+                    break;
+                }
+            }
+        }
+        let found = finder.find_in(&rope, &parts, usize::MAX, &Cancel::default());
+        prop_assert_eq!(&found.matches, &expected);
+        let changes = finder.replace_in(&rope, &parts, "x", &Cancel::default()).unwrap();
+        prop_assert_eq!(changes.into_iter().map(|one| one.range).collect::<Vec<_>>(), expected);
+        // No more than are asked for, over all of them.
+        let some = finder.find_in(&rope, &parts, 2, &Cancel::default());
+        prop_assert_eq!(some.stopped, found.matches.len() >= 2);
+        prop_assert_eq!(&some.matches[..], &found.matches[..found.matches.len().min(2)]);
+    }
+
     #[test]
     fn pieces_find_what_the_whole_does(text in text(), pattern in prop_oneof![
         Just("a"), Just("^"), Just("$"), Just(r"\s+"), Just("[^a]*"), Just(r"\bb"), Just("c|ş"),

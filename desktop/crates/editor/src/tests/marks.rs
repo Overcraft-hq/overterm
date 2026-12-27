@@ -10,29 +10,29 @@ use super::{select, shown};
 use crate::marks::said;
 use crate::{EditorPane, Options};
 
-const BEFORE: &str = "one\ntwo\nthree\nfour\nfive\nsix\nseven\n";
-const UNDO: &str = if cfg!(target_os = "macos") { "cmd-z" } else { "ctrl-z" };
+pub(super) const BEFORE: &str = "one\ntwo\nthree\nfour\nfive\nsix\nseven\n";
+pub(super) const UNDO: &str = if cfg!(target_os = "macos") { "cmd-z" } else { "ctrl-z" };
 
 /// A checkout whose last commit has `text` as `a file.txt`.
-fn committed(text: &str) -> Option<Checkout> {
+pub(super) fn committed(text: &str) -> Option<Checkout> {
     let checkout = Checkout::new()?;
     fs::write(checkout.file(NAME), text).unwrap();
     commit(&checkout);
     Some(checkout)
 }
 
-const NAME: &str = "src/a şey.txt";
+pub(super) const NAME: &str = "src/a şey.txt";
 
-fn commit(checkout: &Checkout) {
+pub(super) fn commit(checkout: &Checkout) {
     checkout.git(&["add", "--all"]).unwrap();
     checkout.git(&["commit", "--quiet", "--message", "one"]).unwrap();
 }
 
-fn marks(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> String {
+pub(super) fn marks(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> String {
     pane.read_with(cx, |pane, _| said(&pane.marks.changes, pane.text()))
 }
 
-fn idle(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) {
+pub(super) fn idle(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) {
     until("git has answered and the lines are compared", cx, |cx| {
         // Nobody types any more.
         cx.executor().advance_clock(std::time::Duration::from_secs(1));

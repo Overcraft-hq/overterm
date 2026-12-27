@@ -1,5 +1,5 @@
 //! What can be folded, by the lines' indentation: a line with deeper ones
-//! under it folds them. The view hides them; this only says which.
+//! under it folds them. What is folded is the pane's to know (`folds.rs`).
 
 use gpui_base::input::FoldRange;
 use overterm_text::{Rope, position};
@@ -9,6 +9,8 @@ pub(crate) const FAR: usize = 200_000;
 /// The most that are folded at once: the view looks through all of them for
 /// each.
 const MOST: usize = 4_000;
+/// What a line begins is looked for past so many with nothing on them.
+const BLANK: usize = 100;
 
 #[derive(Clone, Copy)]
 struct Indent {
@@ -39,8 +41,16 @@ fn range(header: usize, last: usize, is_closed: bool) -> Option<FoldRange> {
     (end > header + 1).then(|| FoldRange::new(header, end))
 }
 
+/// Whether a block begins with `line`.
+pub(crate) fn is_first(text: &Rope, line: usize, tab_width: usize) -> bool {
+    let Some(own) = indent(text, line, tab_width) else { return false };
+    let after = line + 1..position::lines(text).min(line + 1 + BLANK);
+    let next = after.into_iter().find_map(|line| indent(text, line, tab_width));
+    next.is_some_and(|next| next.columns > own.columns)
+}
+
 /// The block whose first line is `header`.
-fn block(text: &Rope, header: usize, tab_width: usize) -> Option<FoldRange> {
+pub(crate) fn block(text: &Rope, header: usize, tab_width: usize) -> Option<FoldRange> {
     let own = indent(text, header, tab_width)?;
     let lines = position::lines(text).min(header.saturating_add(FAR));
     let mut last = header;
@@ -93,7 +103,7 @@ fn above(text: &Rope, line: usize, tab_width: usize) -> Option<usize> {
     })
 }
 
-/// All of a text's.
+/// All of a text's, in its order.
 pub(crate) fn all(text: &Rope, tab_width: usize) -> Vec<FoldRange> {
     struct Open {
         line: usize,
@@ -101,9 +111,6 @@ pub(crate) fn all(text: &Rope, tab_width: usize) -> Vec<FoldRange> {
         last: usize,
     }
     let lines = position::lines(text);
-    if lines > FAR {
-        return Vec::new();
-    }
     let mut found = Vec::new();
     let mut open: Vec<Open> = Vec::new();
     for line in 0..lines {
@@ -128,19 +135,34 @@ pub(crate) fn all(text: &Rope, tab_width: usize) -> Vec<FoldRange> {
         }
     }
     found.sort_by_key(|one| one.start_line);
-    if found.len() > MOST {
+    found
+}
+
+/// How many are around each of `all`, itself counted.
+pub(crate) fn depths(all: &[FoldRange]) -> Vec<usize> {
+    let mut around: Vec<usize> = Vec::new();
+    let depth = |one: &FoldRange| {
+        while around.pop_if(|end| *end <= one.start_line).is_some() {}
+        around.push(one.end_line);
+        around.len()
+    };
+    all.iter().map(depth).collect()
+}
+
+/// As many as can be folded at once.
+pub(crate) fn keep_most(folds: &mut Vec<FoldRange>) {
+    if folds.len() > MOST {
         // Those in no other hide the same.
         let mut end = 0;
-        found.retain(|one| {
+        folds.retain(|one| {
             let is_outer = one.start_line >= end;
             if is_outer {
                 end = one.end_line;
             }
             is_outer
         });
-        found.truncate(MOST);
+        folds.truncate(MOST);
     }
-    found
 }
 
 #[cfg(test)]
@@ -178,10 +200,18 @@ i:
         for line in [2, 3, 4, 5, 6, 8, 11, 13] {
             assert_eq!(block(&text, line, 4), None, "{line}");
         }
+        for line in 0..15 {
+            assert_eq!(is_first(&text, line, 4), block(&text, line, 4).is_some(), "{line}");
+        }
+        assert_eq!(depths(&all(&text, 4)), [1, 2, 1, 1]);
         assert!(all(&Rope::new(), 4).is_empty());
         // One line under it is hidden as well; none isn't.
         assert_eq!(pairs(all(&Rope::from_str("a\n\tb\nc"), 4)), [(0, 2)]);
         assert_eq!(pairs(all(&Rope::from_str("a {\n}\n"), 4)), []);
+        // What one ends with another may begin with.
+        let both = all(&Rope::from_str("if a {\n  b\n} else {\n  c\n    d\n}\n"), 4);
+        assert_eq!(depths(&both), [1, 1, 2]);
+        assert_eq!(pairs(both), [(0, 2), (2, 5), (3, 5)]);
     }
 
     #[test]
@@ -196,7 +226,9 @@ i:
     #[test]
     fn many_are_the_outer_ones() {
         let text = "a\n  b\n    c\n  d\ne\n".repeat(MOST / 2 + 10);
-        let found = all(&Rope::from_str(&text), 4);
+        let mut found = all(&Rope::from_str(&text), 4);
+        assert_eq!(found.len(), MOST + 20);
+        keep_most(&mut found);
         assert_eq!(found.len(), MOST / 2 + 10);
         assert!(found.iter().all(|one| one.start_line % 5 == 0));
     }

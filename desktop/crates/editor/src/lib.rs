@@ -22,6 +22,7 @@
 mod aiming;
 mod breadcrumb;
 mod bridge;
+mod change;
 mod colors;
 mod completion;
 mod disk;
@@ -29,6 +30,7 @@ mod editing;
 mod files;
 mod filling;
 mod folding;
+mod folds;
 mod foot;
 mod formatting;
 mod history;

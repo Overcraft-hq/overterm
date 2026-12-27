@@ -12,16 +12,15 @@ use gpui::{
     Window, fill, px,
 };
 use gpui_base::input::{
-    self as view, EditorLineNumberRenderer, FoldRange, RangeDecoration, RangeDecorationCollection,
+    self as view, EditorLineNumberRenderer, RangeDecoration, RangeDecorationCollection,
     RangeDecorationStyle,
 };
 use overterm_text::{
     Applied, Buffer, Cancel, Edit, Finder, IndentStyle, Kind, Query, Selection, Splice, position,
 };
-use overterm_vim::{Answer, Do, Fold, Key, Memory, Mode, Scroll, Vim};
+use overterm_vim::{Answer, Do, Key, Memory, Mode, Scroll, Vim};
 
 use crate::bridge::Place;
-use crate::folding;
 use crate::pane::{EditorEvent, EditorPane};
 
 /// A key over a text as long as this may read all of it, and is pressed beside
@@ -216,10 +215,6 @@ fn first_row(above: f64, line: f64) -> f64 {
     (above / line - 0.05).ceil().max(0.)
 }
 
-fn hides(fold: &FoldRange, line: usize) -> bool {
-    (fold.start_line + 1..fold.end_line).contains(&line)
-}
-
 /// Esc, by any of its names.
 fn ends(key: &Key) -> bool {
     matches!(key, Key::Escape | Key::Control('[' | 'c'))
@@ -325,7 +320,6 @@ impl EditorPane {
         });
         let is_on = self.vim.is_some();
         self.view.update(cx, |view, cx| {
-            view.set_folding(is_on, window, cx);
             // `H` is the first line of the screen, and `zt` puts one there.
             view.set_cursor_surrounding_lines(is_on.then_some(0), window, cx);
         });
@@ -672,7 +666,13 @@ impl EditorPane {
             }
             Do::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
             Do::Scroll(to) => self.scroll(to, cx),
-            Do::Fold(what) => self.fold(what, window, cx),
+            Do::Fold(what) => {
+                if let Err(why) = self.fold(what, window, cx)
+                    && let Some(vim) = &mut self.vim
+                {
+                    vim.said = Some(why);
+                }
+            }
             Do::Highlight(query) => self.highlight(query, cx),
             Do::Save => {
                 if self.has_file() {
@@ -825,75 +825,10 @@ impl EditorPane {
         }
     }
 
-    fn fold(&mut self, what: Fold, window: &mut Window, cx: &mut Context<Self>) {
-        self.fill_whole(window, cx);
-        let (text, width) = (self.text().clone(), self.options.tab_width);
-        let line = position::line(&text, self.cursor(cx));
-        let mut folds = self.view.read(cx).display_map().folded_ranges().to_vec();
-        let own = folds.iter().position(|fold| fold.start_line == line);
-        let found = match (what, own) {
-            (Fold::OpenAll, _) => {
-                folds.clear();
-                true
-            }
-            (Fold::Open | Fold::Toggle, Some(own)) => {
-                folds.remove(own);
-                true
-            }
-            (Fold::Open, None) => false,
-            (Fold::Close | Fold::Toggle, _) => {
-                let is_open = |line| folds.iter().all(|fold| fold.start_line != line);
-                let block = folding::around(&text, line, width, is_open);
-                folds.extend(block);
-                block.is_some()
-            }
-            (Fold::CloseAll, _) => {
-                let all = folding::all(&text, width);
-                let is_any = !all.is_empty();
-                folds = if is_any { all } else { folds };
-                is_any
-            }
-        };
-        if !found {
-            if let Some(vim) = &mut self.vim {
-                let is_long = what == Fold::CloseAll && position::lines(&text) > folding::FAR;
-                let long = "This text is too long to fold all of it";
-                vim.said = Some(if is_long { long } else { "No fold here" });
-            }
-            return;
-        }
-        self.set_folds(folds, cx);
-        // The cursor goes to the line that stays.
-        let mut folds = self.view.read(cx).display_map().folded_ranges().iter();
-        if let Some(outer) = folds.find(|fold| hides(fold, line)) {
-            let start = position::line_start(&text, outer.start_line);
-            self.go(vec![(start..start, false)], cx);
-        }
-    }
-
     /// The cursor came into a fold: it is opened, and those around it.
     fn unfold_here(&mut self, cx: &mut Context<Self>) {
-        let map = self.view.read(cx).display_map();
-        if map.folded_ranges().is_empty() {
-            return;
-        }
-        let line = position::line(self.text(), self.cursor(cx));
-        if map.is_buffer_line_hidden(line) {
-            let mut folds = map.folded_ranges().to_vec();
-            folds.retain(|fold| !hides(fold, line));
-            self.set_folds(folds, cx);
-        }
-    }
-
-    fn set_folds(&mut self, folds: Vec<FoldRange>, cx: &mut Context<Self>) {
-        self.view.update(cx, |view, cx| {
-            // Those left out would be let go, but what they hide stay hidden.
-            view.unfold_all(cx);
-            // Only what is folded can be: a mark is beside its line, and none
-            // beside the others.
-            view.apply_highlighter_fold_candidates(folds, cx);
-            view.fold_all(cx);
-        });
+        let cursor = self.cursor(cx);
+        self.reveal(&[(cursor..cursor, false)], cx);
     }
 
     fn highlight(&mut self, query: Option<Query>, cx: &mut Context<Self>) {
