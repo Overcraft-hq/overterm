@@ -4495,6 +4495,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-agents"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "overterm-activity",
+ "overterm-answers",
+ "overterm-command-line",
+ "overterm-layout",
+ "overterm-masking",
+ "overterm-terraform",
+ "overterm-usage",
+ "proptest",
+ "regex",
+ "serde",
+ "serde_json",
+ "toml 1.2.3+spec-1.1.0",
+ "unicode-width",
+]
+
+[[package]]
 name = "overterm-answers"
 version = "0.0.0"
 dependencies = [

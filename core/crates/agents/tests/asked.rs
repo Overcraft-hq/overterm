@@ -1,0 +1,206 @@
+//! A question answered: which key, and when none.
+
+use overterm_agents::answer::{Next, Press, Reply};
+use overterm_agents::question::{Asks, Question};
+use overterm_agents::screen::Screen;
+use proptest::prelude::*;
+
+fn screen(text: &str) -> Screen {
+    Screen::new(text, 80)
+}
+
+fn codex(command: &str, marked: usize) -> Screen {
+    let labels = ["Yes, proceed (y)", "Yes, and don't ask again (p)", "No, and tell Codex (esc)"];
+    let choice = |(at, label): (usize, &&str)| {
+        format!("{} {}. {label}\n", if at + 1 == marked { '›' } else { ' ' }, at + 1)
+    };
+    let choices: String = labels.iter().enumerate().map(choice).collect();
+    screen(&format!("Would you like to run the following command?\n\n  $ {command}\n\n{choices}"))
+}
+
+fn claude(command: &str) -> Screen {
+    screen(&format!("Bash command\n\n  {command}\n\nDo you want to proceed?\n❯ 1. Yes\n  2. No\n"))
+}
+
+fn question(screen: &Screen) -> Question {
+    match screen.asks() {
+        Asks::Question(question) => question,
+        other => panic!("{other:?} on {screen:?}"),
+    }
+}
+
+fn press(question: &Question, number: u8, now: &Screen) -> Option<Press> {
+    question.answer(number, now).map(|it| it.press())
+}
+
+#[test]
+fn only_the_question_that_was_shown_is_answered() {
+    let shown = question(&codex("make deploy", 1));
+    assert_eq!(press(&shown, 3, &codex("make deploy", 1)), Some(Press::Digit(3)));
+    for now in [codex("make destroy", 1), claude("make deploy"), screen("done\n$ "), screen("")] {
+        assert_eq!(press(&shown, 3, &now), None, "{now:?}");
+    }
+    assert_eq!(press(&shown, 4, &codex("make deploy", 1)), None, "it isn't among them");
+}
+
+#[test]
+fn the_mark_is_where_it_is_now() {
+    let shown = question(&codex("make deploy", 1));
+    // Somebody went down to the No: Return takes that, and not the Yes any more.
+    let now = codex("make deploy", 3);
+    assert_eq!(press(&shown, 3, &now), Some(Press::Return));
+    assert_eq!(press(&shown, 1, &now), Some(Press::Digit(1)));
+}
+
+/// The screen may not have changed yet, and the key may have been enough.
+#[test]
+fn nothing_follows_a_key_that_answers() {
+    let now = codex("make deploy", 1);
+    let mut answer = question(&now).answer(1, &now).expect("a key");
+    assert_eq!((answer.press(), answer.look(&now)), (Press::Return, Next::Done));
+
+    let gemini = |marked: usize| {
+        let mark = |at| if at == marked { '●' } else { ' ' };
+        screen(&format!("Allow execution of [npm]?\n{} 1. Allow once\n{} 2. No", mark(1), mark(2)))
+    };
+    let mut answer = question(&gemini(1)).answer(2, &gemini(1)).expect("a key");
+    assert_eq!((answer.press(), answer.look(&gemini(2))), (Press::Digit(2), Next::Done));
+}
+
+#[test]
+fn what_stands_around_a_question_is_no_part_of_it() {
+    // The last choice fills its row, and the hint is right under it.
+    let text = "Do you want to proceed?\n❯ 1. Yes\n  2. No, and say what to do\n  Esc to cancel";
+    let shown = question(&Screen::new(text, 28));
+    assert_eq!(shown.choices[1].label, "No, and say what to do");
+
+    // One that was answered, and what was told after it.
+    let before =
+        "Would you like to run the following command?\n\n  $ make lint\n\n✔ You approved it\n\n";
+    let text = "Would you like to run the following command?\n\n  $ make\n\n› 1. Yes\n  2. No";
+    assert_eq!(question(&screen(&format!("{before}{text}"))).about, ["$ make"]);
+
+    // A line across the pane that the command draws itself.
+    let rule = "─".repeat(80);
+    let text = format!(
+        "{rule}\nBash command\n\n  cat <<'END'\n  rm -rf build\n  {}\n\n  END\n\n\
+         Do you want to proceed?\n❯ 1. Yes\n  2. No",
+        "─".repeat(77)
+    );
+    assert!(!question(&screen(&text)).begins_above);
+    assert_eq!(question(&screen(&text)).about, ["cat <<'END'", "rm -rf build", "", "END"]);
+
+    // Without that line nobody knows how much of it stood above.
+    let cut = question(&screen(text.split_once('\n').unwrap().1));
+    assert_eq!((&cut.about[..], cut.begins_above), (&["END".to_owned()][..], true));
+
+    // opencode's buttons, long after.
+    let dialog = "△ Permission required\n$ make\nAllow once   Reject\n";
+    assert_eq!(screen(dialog).asks().says(), Some("Permission required — $ make"));
+    let after = screen(&(dialog.to_owned() + &"output\n".repeat(5)));
+    assert_eq!(after.asks().says(), None);
+}
+
+#[test]
+fn two_commands_that_are_shown_alike_are_not_the_same() {
+    let (one, other) = (codex("mysql -pmade-up-pw", 1), codex("mysql -pmade-up-too", 1));
+    let shown = question(&one);
+    assert_eq!(shown.about, question(&other).about);
+    assert_eq!(press(&shown, 1, &one), Some(Press::Return));
+    assert_eq!(press(&shown, 1, &other), None);
+}
+
+#[test]
+fn what_terraform_is_asked_to_write_is_not_answered_from_here() {
+    for (command, write) in [
+        ("terraform apply plan.out", Some("terraform apply")),
+        (
+            "cd envs/prod && AWS_PROFILE=acme aws-vault exec acme -- tofu destroy",
+            Some("tofu destroy"),
+        ),
+        ("terraform \\\n    apply -auto-approve", Some("terraform apply")),
+        // A row ended in the middle of the word.
+        ("terraform -chdir=envs/prod a\n  pply", Some("terraform apply")),
+        ("set -e\n  make\n  terraform state rm aws_s3_bucket.logs", Some("terraform state rm")),
+        ("terraform plan", None),
+        ("terraform state list", None),
+        ("grep -r 'terraform apply' docs", None),
+        ("make apply", None),
+    ] {
+        for now in [codex(command, 1), claude(command)] {
+            let shown = question(&now);
+            assert_eq!(shown.terraform.as_deref(), write, "{command}");
+            assert_eq!(press(&shown, 1, &now).is_none(), write.is_some(), "{command}");
+        }
+    }
+}
+
+#[test]
+fn a_reply_waits_for_its_words() {
+    let before = screen("What should it be called?\n\n> ");
+    let there = screen("What should it be called?\n\n> bank-webhooks");
+    let mut reply = Reply::new("bank-webhooks", &before).expect("words");
+    assert_eq!(reply.look(&before), Next::Look);
+    assert_eq!(reply.look(&there), Next::Return);
+
+    // A dialog opened in the meantime: it would take the Return.
+    let asked = screen("> bank-webhooks\nDo you want to proceed?\n❯ 1. Yes\n  2. No");
+    let mut reply = Reply::new("bank-webhooks", &before).expect("words");
+    assert_eq!(reply.look(&asked), Next::Done);
+
+    // They never came.
+    let mut reply = Reply::new("bank-webhooks", &before).expect("words");
+    let looks = (0..).take_while(|_| reply.look(&before) == Next::Look).count();
+    assert_eq!(looks, 14);
+}
+
+#[test]
+fn no_words_for_a_dialog() {
+    assert!(Reply::new("no", &claude("make")).is_none());
+    assert!(Reply::new("no", &screen("△ Permission required\n  Allow once   Reject")).is_none());
+    assert!(Reply::new(" \n", &screen("> ")).is_none());
+}
+
+/// Rows as an agent draws them, in any order and with anything between them.
+fn rows() -> impl Strategy<Value = Vec<String>> {
+    let drawn = [
+        "",
+        "Do you want to go?",
+        "Would you like to run the following command?",
+        "$ make",
+        "❯ 1. Yes",
+        "› 1. Yes",
+        "│ ● 1. Yes │",
+        "  1. Yes",
+        "  2. No",
+        "❯ 2. No",
+        "  2. Yes, and so",
+        "     on",
+        "  3. No",
+        "› 3. No",
+        "Esc to cancel",
+        "────────────",
+        "output",
+    ];
+    let drawn = prop::sample::select(drawn.to_vec()).prop_map(str::to_owned);
+    let other = "([❯›●>*│ ]{0,3}[1-3][.)] )?[a-zNo?，保 e\u{301}\u{202e}]{0,12}[?│]?\r?";
+    prop::collection::vec(prop_oneof![9 => drawn, 1 => other], 0..9)
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(4000))]
+
+    /// Whatever is on a screen, a question is a whole one: its choices are numbered
+    /// from 1, one of them is marked, and it asks.
+    #[test]
+    fn a_question_is_whole(rows in rows(), columns in 0..60_usize) {
+        if let Asks::Question(question) = Screen::new(&rows.join("\n"), columns).asks() {
+            let numbers: Vec<u8> = question.choices.iter().map(|it| it.number).collect();
+            let expected: Vec<u8> = (1..=numbers.len() as u8).collect();
+            prop_assert_eq!(numbers, expected);
+            prop_assert!(question.choices.len() > 1);
+            prop_assert_eq!(question.choices.iter().filter(|it| it.is_marked).count(), 1);
+            prop_assert!(question.text.ends_with('?'));
+        }
+    }
+}
