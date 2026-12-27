@@ -318,9 +318,9 @@ LICENSE; `make rust-licenses CHECK=1` refuses the old pin).
 
 #### What the packaging must do for DuckDB
 
-Linux's packager is `desktop/packaging/linux` (Packages, below; #166);
-macOS's bundle and Windows' installer (#168) are still to come, and
-`overterm-app` doesn't depend on the database drivers yet. When it does, the library is linked by name and
+Linux's packager is `desktop/packaging/linux` (#166), Windows'
+`desktop/packaging/windows` (#168) — Packages, below; macOS's bundle is still
+to come, and `overterm-app` doesn't depend on the database drivers yet. When it does, the library is linked by name and
 found by the loader at run time, never from the build machine's folder. Each
 packager then has to do the following.
 
@@ -388,6 +388,38 @@ server; what it can't see is a person's to try:
   `app_id` yet, so Wayland can't tie the window to the desktop file;
 - `overterm://` links: the app has no handler, so the desktop file claims none;
 - Turkish and Japanese input (IBus, Fcitx), Orca, and Claude Code in a pane.
+
+**Windows** (`desktop/packaging/windows`, #168): `package.ps1` puts the four
+programs, `duckdb.dll` beside them and `licenses\` in one folder and gives it
+to Inno Setup (`overterm.iss`). Inno Setup, not MSI or MSIX: MSIX installs
+nothing unsigned, so a preview without a certificate couldn't be tried at all;
+an MSI per user is awkward in WiX and its toolset is a download of its own,
+where Inno Setup is one script, on GitHub's Windows image, installs for the
+person alone without an administrator (or for everyone, if they choose), and
+its uninstaller removes what it installed and nothing more — `%APPDATA%\Overterm`
+and `%LOCALAPPDATA%\Overterm` stay. The shortcut carries the AppUserModelID
+`io.github.overcraft-hq.overterm`, which notifications and the taskbar go by.
+
+Signing is a step that runs only when the repository has the secrets
+`WINDOWS_CERTIFICATE_PFX` (the code-signing certificate and its key as a
+PFX, base64) and `WINDOWS_CERTIFICATE_PASSWORD`: the certificate is put in the
+runner's user store for the run, `signtool` names it by thumbprint, every
+program, the installer and its uninstaller are signed and timestamped
+(`duckdb.dll` keeps the DuckDB Foundation's own signature), and the check
+then refuses anything not validly signed. Without them everything is unsigned
+and SmartScreen warns. No certificate is in the
+repository, a test one neither. `verify.ps1` installs the installer silently
+for the runner's user, checks the folder, the Start menu's shortcut and Apps &
+features, starts the app for 20 s, removes it, and checks that a file in
+`%APPDATA%\Overterm` stayed. A person still has to try:
+
+- installing, opening and removing it on a clean Windows 11, and what
+  SmartScreen says of an unsigned one;
+- a notification and the taskbar's button — the app doesn't set its
+  AppUserModelID yet, so Windows may not tie its window to the shortcut;
+- the programs have no icon of their own (no resource is linked into them): the
+  shortcut and Apps & features show `overterm.ico`, the taskbar may not;
+- Narrator, and Turkish input.
 
 ## Ten minutes by hand
 
