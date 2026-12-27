@@ -1,0 +1,13 @@
+{"answer":{"host":"github.com","key":"github.com/acme/web","path":"Acme/Web"},"input":{"url":"https://github.com/Acme/Web.git"}}
+{"answer":{"host":"github.com","key":"github.com/acme/web","path":"acme/web"},"input":{"url":"https://user:token@github.com/acme/web"}}
+{"answer":{"host":"github.com","key":"github.com/acme/web","path":"acme/web"},"input":{"url":"git@github.com:acme/web.git"}}
+{"answer":{"host":"github.com","key":"github.com/acme/web","path":"acme/web"},"input":{"url":"ssh://git@github.com:22/acme/web.git"}}
+{"answer":{"host":"gitlab.com","key":"gitlab.com/group/sub/repo","path":"group/sub/repo"},"input":{"url":"git+ssh://git@gitlab.com/group/sub/repo.git"}}
+{"answer":{"host":"bitbucket.org","key":"bitbucket.org/acme/web","path":"acme/web"},"input":{"url":"https://bitbucket.org/acme/web/"}}
+{"answer":{"host":"git.acme.test","key":"git.acme.test/acme/web","path":"acme/web"},"input":{"url":"http://git.acme.test/acme/web.git?ref=main#readme"}}
+{"answer":null,"input":{"url":"oci://registry.acme.test/charts"}}
+{"answer":null,"input":{"url":"/repo/acme"}}
+{"answer":null,"input":{"url":""}}
+{"answer":{"host":"github.com","key":"github.com/acme/web","path":"acme/web"},"input":{"url":"  https://github.com/acme/web  "}}
+{"answer":null,"input":{"url":"github.com/acme/web"}}
+{"answer":null,"input":{"url":"https://github.com"}}

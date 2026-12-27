@@ -1,0 +1,3 @@
+{"answer":[{"index":0,"ref":"stash@{0}","relative":"2 hours ago","sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","subject":"WIP on main: abc fix"}],"input":{"output":"\u0000stash@{0}\u0000aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u00002 hours ago\u0000WIP on main: abc fix\u0000stash@{1}\u0000bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\u0000yesterday\u0000On feature: tabs\tand: colons"}}
+{"answer":[],"input":{"output":""}}
+{"answer":[],"input":{"output":"\u0000stash@{0}\u0000short"}}

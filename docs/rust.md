@@ -28,6 +28,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
+| `core/crates/usage` | what the agents used and what is left, from the files that Claude Code and Codex write themselves |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
@@ -969,8 +970,51 @@ the interface; it is one type, `EditorPane`.
     had died and none was started any more.
   - The tests' server is the core's, `overterm-lsp-fake`: the test program plays
     it when it is started again (`tests/serving.rs`). `OVERTERM_LSP_TESTS=1 cargo
-    test -p overterm-editor real` does all of it with clangd, where that is
-    installed.
+    test -p overterm-editor real -- --ignored --nocapture --test-threads=1` takes
+    the real ones that are installed through all of it, in a project of two files
+    made for it, a home of their own and Go without the network
+    (`tests/real.rs`): what a word is, a mistake made and gone, a name completed,
+    what a call takes, the definition and every place in the other file, the
+    symbols, a new name in both files and the server hearing of the one that
+    isn't open, the whole text formatted, Restart, and nothing left running. On
+    macOS 27 clangd (Xcode's), gopls 0.24 and sourcekit-lsp (Xcode's) do all of
+    it, a server's answers in 3 to 60 ms once it has read the project. What
+    differs: gopls gives the word in the function's comment the new name too;
+    sourcekit-lsp needs 3 s for its first problems and 1 s to start; clangd
+    needs a `compile_commands.json` to know the files that aren't open.
+    rust-analyzer, and the servers of the other languages, weren't installed
+    and are untried here.
+- **Find and replace** (`search.rs`, `replacing.rs`: ⌘F, and ⌥⇧⌘F for the second
+  row, since ⌥⌘F and ⇧⌘H are the app's on a Mac; Ctrl-F and Ctrl-H elsewhere,
+  where Vim's keys keep theirs in the text). Return in the second row replaces
+  the match that is selected and goes to the next, and only goes there when
+  something else is selected; Replace All (⌥⌘Return, Ctrl-Alt-Return) is one
+  undo step. In a regular expression `$1`, `${name}`, `\n` and `\t` mean what
+  they say, a new line being the file's own kind. "Sel" looks only in what is
+  selected, or in the lines that were when the bar was opened, and goes along
+  with the edits. All of them are looked for beside the interface; when the
+  text was edited meanwhile, or the bar closed, nothing is replaced. More than
+  5,000 are given to the text as 5,000 larger changes. The bar has its last
+  query and replacement again when it is opened with nothing selected, and goes
+  nowhere until it is asked to. A match that lies under the bar is scrolled out
+  from under it (`room.rs`), as any place one goes to while the bar is there.
+  For the first lines the text has some empty rows over its first one until the
+  bar closes, which nobody sees who doesn't scroll there: what is on the screen
+  stays where it is when the bar comes and goes.
+- **The marks beside the lines** (`marks.rs`, `Options::git_marks`) say which
+  were added or changed since the last commit, and where some were taken away.
+  Alt-F5 and Shift-Alt-F5 go from one to the next, and the foot says what it
+  is. Git is asked by the runner of Go to File (`Files::committed`): `rev-parse`
+  for the name of what the commit has, and `cat-file blob` only when that is
+  another than before, so no filter of the repository's runs (a file kept by
+  Git LFS has no marks). Of the commit's text the pane keeps a number a line.
+  It is asked when the file is on the screen, and again after a save or when
+  something was written in git's own folder: a commit in a terminal beside it
+  takes the marks away. Behind another tab nothing is asked nor compared. The
+  lines are compared (`Fingerprint`, in the core) beside the interface 300 ms
+  after the last key; until then the marks go along with the edits. What a line
+  ends with is no change. Clicking a mark does nothing yet: showing what was
+  there is the inline diff's.
 - **Back and forward** (`history.rs`: Ctrl-minus and Ctrl-Shift-minus on a Mac,
   Alt with ← and → elsewhere, a mouse's side buttons) go to where one was before
   a definition, a reference, a symbol, a problem or another file. The app's
@@ -1011,13 +1055,13 @@ the interface; it is one type, `EditorPane`.
 has them, by their names in the Swift app's `settings.json`: `languageServers`
 and `formatOnSave` too.
 
-What it doesn't do: replace, compare the two sides of a conflict, fold without
-Vim's keys, list the blocks of a Terraform file, a middle click's paste on
-Linux, a file that isn't there yet, or letting assistive programs change the
-text (they read it, and type as a keyboard does). A line over 10,000 bytes has
-no colours, and a text with one is never wrapped: at 5 MB in one line a key took
-160 ms wrapped. Several carets work as the view has them (Option- or Alt-click,
-one above or below, the next occurrence).
+What it doesn't do: show a change's old lines or take one back, compare the two
+sides of a conflict, fold without Vim's keys, list the blocks of a Terraform
+file, a middle click's paste on Linux, a file that isn't there yet, or letting
+assistive programs change the text (they read it, and type as a keyboard does).
+A line over 10,000 bytes has no colours, and a text with one is never wrapped:
+at 5 MB in one line a key took 160 ms wrapped. Several carets work as the view
+has them (Option- or Alt-click, one above or below, the next occurrence).
 
 On an M1 Max in release, milliseconds of the interface's thread, half of them
 below the first number and all below the second:
@@ -1027,6 +1071,7 @@ below the first number and all below the second:
 | A key and its frame | 0.6, 2.7 | 1.1, 1.6 | 3.2, 4.3 |
 | The same in Vim's insert mode | 1.0, 2.1 | 1.3, 2.2 | 3.1, 4.5 |
 | The same with a language server | 0.8, 1.4 | 1.3, 2.0 | — |
+| The same with 2,000 marks beside the lines | — | 2.0, 7.6 | — |
 | A letter with 1,500 completions, and with 10,000 | 1.6; 6.3 | 2.2; 7.3 | — |
 | Vim's `j`, `w`, `x`, `dd`, `u`, `.`, `^D`, and a frame | 1.4, 6.0 | 1.6, 2.7 | 4.1, 11 |
 | Scrolled three lines, a frame | 0.7, 0.9 | 0.7, 0.9 | 0.1, 0.2 |
@@ -1037,6 +1082,9 @@ below the first number and all below the second:
 | Another text in its place; taken back | 35; 52 | 6; 12 | 2; 11 |
 | `:%s/e/E/g`; taken back with `u` | 74; 57 | 37; 36 | — |
 | The same on the other thread | 5600; 2000 | 600; 270 | — |
+| Replace All of 535,000 `e`; taken back | — | 30; 25 | — |
+| The same on the other thread | — | 80 | — |
+| Its lines compared with the last commit's, on the other thread | — | 82 | — |
 
 In the app's own window nothing held it over 12 ms: not a file of 50 MB coming
 in, nor keys, scrolling and finding in it. The beginning of one is there 80 ms
@@ -1090,6 +1138,9 @@ Wayland.
 | A right click on a word, on something selected, and near the window's corner; there arrows, a letter, Return, Esc, a click elsewhere; the Menu key on Windows and Linux; with VoiceOver on | The menu is whole in the window; it does what a system's menu does, and the text has the keyboard afterwards; each command is said as it is chosen |
 | ⌘P (Ctrl-P) in a big repository, some letters at once and Return right after; again, and Return alone | The list is there at once and the files soon after; it goes to what was typed; it goes back to the file before |
 | VoiceOver (Mac), Orca (Linux) | It says the file's name and that it is a text; reads by letter, word and line as the caret moves, and what is selected; in the find bar the count |
+| ⌥⇧⌘F (Ctrl-H) with three lines selected, "Sel", a word, Tab, another; Return a few times, then All; Esc and undo | Only those lines are tinted and searched; Return goes from one to the next; All is one undo step; with VoiceOver each field and button has its name, and the count is said |
+| ⌘F with the caret in the first line, for something at the right end of the first lines; Return and Shift-Return through them; ⌥⇧⌘F; Esc | No match is ever under the bar, nor under its second row; nothing jumps when the bar comes or goes |
+| A file of a repository changed here and there, then `git commit` in a terminal; Alt-F5 a few times before it | Green, yellow and red beside the numbers, as `git diff` has it; the foot says each one; the commit takes them away without a click |
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |
 | Close the window, and quit, with something unsaved | It asks: save, don't save, cancel |
@@ -1810,6 +1861,62 @@ should see that
 - once cleaning is switched on: a folder that was moved is in the Recycle Bin and
   comes back from there to where it was; one with an open file in it stays, and
   says why.
+
+## What the agents used
+
+`core/crates/usage` (`overterm-usage`) reads what Claude Code and Codex write
+down themselves, with no interface: every reply with its time, model, tokens,
+session and folder, and the limits that they were last told of. It asks no
+network and writes nothing. `cargo doc -p overterm-usage --open` has all of it.
+
+- **A log is read from its end** (`scan`), until eight replies in a row are older
+  than what is asked for: one line with a wrong clock doesn't end it. What was
+  read is remembered in 40 bytes a reply. A file that has grown is read from where
+  it ended, an older time from where the reading stopped. There is no bound on a
+  file's length; a line of more than 32 MB is passed over and counted
+  (`Work::skipped`).
+- **A file is known by what is in it.** Before it is read on, the kilobyte before
+  the end of what is known is compared: one that was replaced, or made shorter
+  and written on, is read anew. A line without its end is none yet.
+- **A reply counts once.** Claude Code writes a line for each of its parts, and
+  has it again in a session that was forked or set aside. Codex says its last
+  count again whenever its limits change, and begins a fork with its parent's
+  lines, dated to that moment.
+- **Agents that a session started belong to it**, in their own files as they are.
+- **A limit has no percentage without a time** (`Meter::state(now)`): once its
+  window has begun anew it says "rolled over". Its age is always known, or said to
+  be "more than" when only the file has one.
+- **Limits are read as they come**: a window or an allowance that nobody has heard
+  of is shown under its own name. Two accounts of Claude's stand beside each other;
+  one in two folders is one, with its newest figures.
+- **What couldn't be read is said** (`Missing`): files, those that Codex has
+  compressed, and that it was told to stop.
+
+| | |
+|---|---|
+| Claude Code | `~/.claude`, on Windows `%USERPROFILE%\.claude`; `CLAUDE_CONFIG_DIR`; and the folders `~/.claude-…` and `~/.claude.…` that have transcripts, one for each account |
+| its state | `~/.claude.json`; inside the folder when the variable is set |
+| Codex | `~/.codex` on every system; `CODEX_HOME` |
+
+An agent inside a distribution of WSL writes into that one's home. `Places::and`
+takes it beside the computer's own; finding it is the app's.
+
+600 MB made up for it in 600 logs over 30 days, two thirds of them Claude's, with
+116,000 replies; in release, on an M1 Max with APFS and on a Core i7-6700 of 2015
+with ext4, from the system's memory:
+
+| | M1 Max | Linux |
+|---|---|---|
+| A day, for the first time: 20 MB in 21 logs | 0.015 s | 0.03 s |
+| 30 days, for the first time: all of it | 0.32 s | 0.8 s |
+| 30 days, one log has grown by nine lines | 9 ms | 18 ms |
+| A day again | 3 ms | 4 ms |
+| Codex's limits | 1 ms | 1 ms |
+| A log of 5 GB, nearly all of it one line; and when it has grown | 0.6 s, 0.2 ms | 0.45 s, 0.1 ms |
+
+It held 5 MB then and took 17 MB at most on the way; with the 5 GB, 34 MB.
+`cargo run --release -p overterm-usage --example measure_usage` says them again,
+`… long` the last row. Neither it nor a test opens anybody's own logs.
 
 ## 3D files (`overterm-model3d`)
 

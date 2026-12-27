@@ -1,0 +1,7 @@
+{"answer":[{"head":true,"kind":"branch","name":"main"},{"head":false,"kind":"remote","name":"origin/main"},{"head":false,"kind":"tag","name":"v1"}],"input":{"decoration":"HEAD -> refs/heads/main, refs/remotes/origin/main, tag: refs/tags/v1"}}
+{"answer":[{"head":true,"kind":"head","name":"HEAD"}],"input":{"decoration":"HEAD"}}
+{"answer":[{"head":false,"kind":"remote","name":"origin/HEAD"}],"input":{"decoration":"refs/remotes/origin/HEAD"}}
+{"answer":[{"head":false,"kind":"branch","name":"refs/stash"}],"input":{"decoration":"refs/stash"}}
+{"answer":[],"input":{"decoration":""}}
+{"answer":[],"input":{"decoration":" , ,"}}
+{"answer":[{"head":true,"kind":"branch","name":"feature/a"},{"head":false,"kind":"branch","name":"b"}],"input":{"decoration":"HEAD -> refs/heads/feature/a,b"}}

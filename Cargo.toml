@@ -36,6 +36,7 @@ icu_normalizer = { version = "2", default-features = false, features = ["compile
 # none.
 jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
 libc = "0.2"
+memchr = "2.8"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std"] }

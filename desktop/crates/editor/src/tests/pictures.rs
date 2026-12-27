@@ -19,9 +19,10 @@ use overterm_text::{Rope, position};
 use serde_json::json;
 
 use super::Shown;
+use super::navigating::Checkout;
 use super::serving::Bench;
 use crate::problems::ProblemsOf;
-use crate::{EditorPane, Look, Options, Shape};
+use crate::{EditorPane, Look, Options, Shape, keys};
 
 pub(crate) struct Stage {
     pub cx: HeadlessAppContext,
@@ -274,6 +275,23 @@ fn found_and_composed_and_asked() {
     let over = |color| look.background.blend(color);
     assert!(count(&picture, over(look.found)) > 200, "no match is marked");
     assert!(count(&picture, look.raised) > 2_000, "there is no bar");
+    // Its second row, looking in some lines only.
+    stage.update(|pane, window, cx| {
+        pane.close_find(window, cx);
+        let first = SAMPLE.find("words").unwrap();
+        pane.select(&[first..SAMPLE.rfind("words").unwrap()], cx);
+        pane.replaced_with = "$1 of it".to_owned();
+        pane.replace(&keys::Replace, window, cx);
+        pane.toggle(|query| &mut query.regex, cx);
+        pane.toggle_scope(cx);
+        pane.look_for("(words?)", window, cx);
+    });
+    stage.settle();
+    let both = stage.picture("replace");
+    let raised = |picture| count(picture, look.raised);
+    assert!(raised(&both) > raised(&picture) * 5 / 4, "there is no second row");
+    let scope = over(look.text.opacity(0.07));
+    assert!(count(&both, scope) > 2_000, "where it looks isn't to be seen");
     stage.update(|pane, window, cx| {
         pane.close_find(window, cx);
         let comment = SAMPLE.find("日本語").unwrap();
@@ -282,6 +300,42 @@ fn found_and_composed_and_asked() {
     });
     stage.settle();
     stage.picture("composing");
+}
+
+#[test]
+fn what_is_changed_since_the_last_commit() {
+    let Some(checkout) = Checkout::new() else { return };
+    let file = checkout.file("greeting.rs");
+    let others: Vec<_> = SAMPLE.lines().filter(|line| !line.contains("times")).collect();
+    std::fs::write(&file, others.join("\n").replace("words", "word") + "\n").unwrap();
+    checkout.git(&["add", "greeting.rs"]).unwrap();
+    checkout.git(&["commit", "--quiet", "--message", "one"]).unwrap();
+    std::fs::write(&file, SAMPLE.replace("#[derive(Debug, Clone)]\n", "")).unwrap();
+    let look = Look::default();
+    let (platform, options) = (checkout.platform.clone(), checkout.options());
+    let Some(mut stage) = Stage::new((900., 480.), |window, cx| {
+        EditorPane::open(file, &platform, options, Look::default(), window, cx)
+    }) else {
+        return;
+    };
+    let begun = std::time::Instant::now();
+    while stage.update(|pane, _, _| pane.marks.changes.len() < 4) {
+        assert!(begun.elapsed() < Duration::from_secs(20), "git never answered");
+        stage.settle();
+    }
+    stage.settle();
+    let picture = stage.picture("marks");
+    // In the strip alone: the letters have these colours too.
+    let strip = |color| {
+        let is_one = is_color(color);
+        let column =
+            |x: u32| (0..picture.height()).filter(|&y| is_one(picture.get_pixel(x, y))).count();
+        (0..picture.width() / 6).map(column).max().unwrap()
+    };
+    let line = picture.height() as usize / 480 * 21;
+    assert!(strip(look.added) >= line, "no line is marked as added");
+    assert!(strip(look.changed) >= 2 * line, "no line is marked as changed");
+    assert!(strip(look.removed) >= 4, "nothing says that a line is gone");
 }
 
 #[test]

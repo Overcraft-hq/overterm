@@ -28,11 +28,16 @@ const LEAVES: Duration = Duration::from_millis(300);
 /// A name longer than this isn't looked through.
 const LONGEST: usize = 256;
 
+/// How bad it is, what it is, and who says so.
+type Said = (Severity, String, Option<String>);
+
 pub(crate) struct Hover {
+    /// The letter that was asked about, and its word.
+    letter: usize,
     place: Selection,
-    problems: Vec<(Severity, String, Option<String>)>,
+    problems: Vec<Said>,
     about: Vec<Block>,
-    _asking: Option<Task<()>>,
+    asking: Option<Task<()>>,
     /// Asked for with a key: the pointer has no say in it.
     by_key: bool,
     /// The pointer is over it.
@@ -251,8 +256,8 @@ impl EditorPane {
         if is_after { before } else { caret }
     }
 
-    fn hover_at(&mut self, letter: usize, by_key: bool, cx: &mut Context<Self>) {
-        let place = word_at(self.text(), letter);
+    /// What is wrong at a letter, the worst first.
+    fn problems_here(&self, letter: usize, by_key: bool) -> Vec<Said> {
         let is_here = |one: &Selection| {
             one.contains(&letter)
                 || (one.start <= letter && letter <= one.end && by_key)
@@ -266,6 +271,28 @@ impl EditorPane {
             .map(|one| (one.severity, one.message.trim().to_owned(), one.source.clone()))
             .collect();
         problems.sort_by_key(|(severity, _, _)| *severity);
+        problems
+    }
+
+    /// Another file was righted, or the server has read more: what is said of
+    /// the word is what is wrong with it now.
+    pub(crate) fn hover_follows_problems(&mut self, cx: &mut Context<Self>) {
+        let Some((letter, by_key)) = self.hover.as_ref().map(|hover| (hover.letter, hover.by_key))
+        else {
+            return;
+        };
+        let problems = self.problems_here(letter, by_key);
+        let Some(hover) = &mut self.hover else { return };
+        hover.problems = problems;
+        if hover.asking.is_none() && hover.about.is_empty() && hover.problems.is_empty() {
+            self.hover = None;
+        }
+        cx.notify();
+    }
+
+    fn hover_at(&mut self, letter: usize, by_key: bool, cx: &mut Context<Self>) {
+        let place = word_at(self.text(), letter);
+        let problems = self.problems_here(letter, by_key);
         let asking = self.service.server.as_ref().map(|server| {
             let answer = server.hover(letter);
             cx.spawn(async move |pane, cx| {
@@ -281,10 +308,11 @@ impl EditorPane {
         });
         let is_all = asking.is_none();
         self.hover = Some(Hover {
+            letter,
             place,
             problems,
             about: Vec::new(),
-            _asking: asking,
+            asking,
             by_key,
             is_entered: false,
             scroll: ScrollHandle::new(),
@@ -297,7 +325,7 @@ impl EditorPane {
 
     fn hover_came(&mut self, about: Vec<Block>, cx: &mut Context<Self>) {
         let Some(hover) = &mut self.hover else { return };
-        hover.about = about;
+        (hover.about, hover.asking) = (about, None);
         if hover.about.is_empty() && hover.problems.is_empty() {
             let by_key = hover.by_key;
             self.hover = None;

@@ -1,0 +1,79 @@
+# Shared answers
+
+How the Rust app is shown to answer as the Swift one does: a Swift test writes
+its inputs and Overterm's answers to a file, and a Rust test asks the new code
+the same questions from the same file. When `main` changes an answer, the file
+changes in that pull request, and when `main` comes into `rust`, the Rust test
+fails until Rust answers the same — so a fix in Swift is not forgotten in Rust.
+
+| Path | What |
+|---|---|
+| `Tests/Answers/<area>/<name>.jsonl` | the answers: a line a case, `{"answer":…,"input":…}`, keys sorted, written by Swift |
+| `Tests/Answers/<area>/<name>.differs.jsonl` | answers Rust gives on purpose that Swift doesn't: `{"input":…,"rust":…,"why":"…"}`, written by hand |
+| `Tests/OvertermTests/Answers/` | `SharedAnswers` (the writer) and each area's Swift test |
+| `core/crates/answers` | `overterm-answers` (the reader), and the Rust tests of the areas whose crate exists |
+
+## The areas
+
+| Area | Swift | Rust | Files |
+|---|---|---|---|
+| `shell-line` | `ShellCommandLine` | `overterm-command-line` | `lines`, `assignments` |
+| `masking` | `Secrets`, `GitRemoteURL`'s userinfo | `overterm-masking`: `url-without-userinfo`, `text-without-userinfo`; the rest with #156 | `secret-names`, `url-without-userinfo`, `text-without-userinfo`, `mask-url`, `mask-tokens`, `mask-arguments` |
+| `git` | `GitStatus`, `UnifiedDiff`, `Worktree`, `CommitLog`, `Refs`, `Stashes`, `GitRemoteURL` | with #157 | `status-porcelain`, `name-status`, `numstat`, `unified-diff`, `hunk-starts`, `worktrees`, `commit-log`, `decorations`, `branches`, `track`, `tags`, `remotes`, `stashes`, `remote-address` |
+| `http` | `HTTPResponse` | with #158 | `header`, `error-message` |
+| `settings` | `SettingsJSON`, `SettingsSchema`, `SettingValue`, `KeyCombo` | `overterm-settings` | `read`, `edit-in-place`, `schema`, `problems`, `values`, `key-combo` |
+
+## Adding an area
+
+Each area is added by the issue that ports it, in its own folder; there is no
+shared list to edit but the table above.
+
+1. **Swift.** A test class in `Tests/OvertermTests/Answers/<Area>AnswerTests.swift`
+   gives `SharedAnswers.check(area, name, cases)` every case of one file at
+   once. An input and an answer are anything JSON says — dictionaries, arrays,
+   strings, numbers, booleans, `NSNull()` for none; a struct is written as a
+   dictionary of its fields, a date as whole seconds. Inputs are unique in a
+   file. Take the cases from the area's own tests, and add the awkward ones:
+   empty, cut short, quoted, another script.
+2. **Write.** `OVERTERM_ANSWERS=write swift test --filter AnswerTests` writes
+   the files; without it the test fails when a file is missing or stale, saying
+   the first line that changed. Read the diff before committing: it is what the
+   app answers, and a reviewer reads it as that.
+3. **Rust.** A test in `core/crates/answers/tests/<area>.rs` (the area's crate a
+   dev-dependency here), or in the area's own crate with `overterm-answers` as
+   its dev-dependency:
+
+   ```rust
+   overterm_answers::load("shell-line", "assignments").check(|input| {
+       json!(shell::assignment(overterm_answers::text(input, "word")).map(|it| it.name))
+   });
+   ```
+
+   `check` asks every case and fails with every answer that differs, each with
+   its line, input, and both answers.
+4. **Garbled input.** A reader of what comes from outside — a program's output,
+   a server's answer, a file — is also given each case garbled:
+   `answers.survives("output", 64, read)`. It may answer anything, but must not
+   panic. The garbling is the same every run; `OVERTERM_GARBLE_SEED=<n>` tries
+   another, and a failure names the seed and the input.
+
+## When an answer differs
+
+- **Rust is wrong**: fix Rust.
+- **Rust is meant to differ** (a bug Swift keeps, a choice made again): write
+  the case to `<name>.differs.jsonl` with Rust's answer and why. It is held to
+  that: Rust answering anything else fails, and so does a difference that no
+  longer is one, or whose input Swift no longer asks.
+- **Swift changed on `main`**: the file changed with it; port the change (it is
+  on the carry list, docs/rust-carry.md) and the test passes again.
+
+## What a file never holds
+
+Anything of a real person, machine or key: the files are read by whoever clones
+the repository. The Swift writer refuses this Mac's home folder, account name
+and computer name; credentials in the cases are made up (a vendor's documented
+example, `made-up-pw`). Paths are absolute and invented (`/repo/acme`): a
+relative one would be resolved against the test's folder.
+
+Screens and state are not compared this way: they are written again. Nor are
+the two languages run in one process.

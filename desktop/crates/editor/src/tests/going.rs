@@ -134,6 +134,11 @@ fn the_word_at_the_caret(cx: &mut TestAppContext) {
     until("it says so", cx, |cx| said(&pane, cx).as_deref() == Some("Nothing is known about this"));
     cx.simulate_keystrokes("right");
     assert_eq!(said(&pane, cx), None);
+    // What is wrong with it can go without a key: the server looks again.
+    cx.simulate_keystrokes("f8");
+    assert_eq!(hovered(&pane, cx).unwrap(), "bad: a bad word");
+    pane.update(cx, |pane, cx| pane.restart_server(cx));
+    until("nothing is wrong", cx, |cx| hovered(&pane, cx).is_none());
 }
 
 #[gpui::test]

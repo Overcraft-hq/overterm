@@ -1,0 +1,4 @@
+{"answer":{"logo.png":{"added":null,"removed":null},"new.swift":{"added":2,"removed":0},"src/a.swift":{"added":3,"removed":1}},"input":{"output":"3\t1\tsrc/a.swift\u0000-\t-\tlogo.png\u00002\t0\t\u0000old.swift\u0000new.swift\u0000"}}
+{"answer":{},"input":{"output":""}}
+{"answer":{},"input":{"output":"10\t20\n"}}
+{"answer":{"weird.swift":{"added":null,"removed":null}},"input":{"output":"x\ty\tweird.swift\u0000"}}

@@ -100,6 +100,7 @@ impl EditorPane {
             self.go_on();
             self.hover_goes();
             self.search_followed(splices, cx);
+            self.marks_follow(splices);
             cx.emit(EditorEvent::Changed);
         }
         self.tell_unsaved(cx);
