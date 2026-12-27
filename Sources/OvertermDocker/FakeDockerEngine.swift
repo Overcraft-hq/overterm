@@ -163,6 +163,9 @@ package final class FakeDockerEngine: @unchecked Sendable {
     /// How long an image's inspect takes, in milliseconds: a remote
     /// engine's round trip.
     package var imageInspectDelay = 0
+    /// How long the list of containers takes, in milliseconds: it says what
+    /// there was when it was asked for.
+    package var listDelay = 0
     /// How long a running container's removal takes, in milliseconds: its
     /// kill and its rootfs. Meanwhile it is still there, holding its
     /// volumes, and a second removal is refused as moby refuses it
@@ -873,9 +876,11 @@ package final class FakeDockerEngine: @unchecked Sendable {
     /// An image's inspect: its summary's fields and its platform, the
     /// variant only when it has one (the engine leaves an empty one out).
     /// How long a request waits for its answer, in milliseconds: an
-    /// image's inspect `imageInspectDelay`, the rest none.
+    /// image's inspect `imageInspectDelay`, the containers' list
+    /// `listDelay`, the rest none.
     package func delay(of uri: String) -> Int {
         let parts = (URLComponents(string: "http://docker" + uri)?.path ?? "").split(separator: "/").map(String.init).filter { !$0.hasPrefix("v1.") }
+        if parts == ["containers", "json"] { return locked { listDelay } }
         return parts.count == 3 && parts[0] == "images" && parts[2] == "json" ? locked { imageInspectDelay } : 0
     }
 
