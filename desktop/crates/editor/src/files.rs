@@ -16,7 +16,7 @@ use overterm_platform::process::{
     Command, Environment, Finished, Keep, Processes, Run, Runner, find_program,
 };
 use overterm_platform::{Folder, Platform};
-use overterm_text::{Encoding, Fingerprint, MAX_BYTES, Rope};
+use overterm_text::{Encoding, Fingerprint, MARK_SIZE, MAX_BYTES, Rope};
 use serde_json::{Value, json};
 
 use crate::keys;
@@ -167,6 +167,19 @@ impl Files {
         Answer { folder: folder_of_git, file }
     }
 
+    /// How many signs a merge's marks have in `file`: `.gitattributes` may say
+    /// it. None where git says nothing at all.
+    pub(crate) async fn mark_size(self, file: &Path) -> Option<usize> {
+        let (folder, name) = place_of(file)?;
+        let mut named = OsString::from("./");
+        named.push(name);
+        let command = self
+            .git(&folder)
+            .map(|git| git.args(["check-attr", "-z", "conflict-marker-size", "--"]).args([named]));
+        let said = self.run(command, 1 << 16).await.filter(Finished::succeeded)?;
+        Some(size_said(&said.stdout))
+    }
+
     /// The text that git calls `id` in `file`'s repository.
     pub(crate) async fn old_text(self, file: &Path, id: &str) -> Option<Rope> {
         self.text_in(&place_of(file)?.0, id).await
@@ -247,6 +260,14 @@ impl Files {
             let _ = folders.make(Folder::Support).and_then(|folder| recent.write(&folder, &file));
         }
     }
+}
+
+/// What `check-attr -z` printed: the name, the attribute, its value. Whatever
+/// isn't a number above nothing is as if it weren't there.
+fn size_said(printed: &[u8]) -> usize {
+    let value = printed.split(|byte| *byte == 0).nth(2).unwrap_or_default();
+    let value = std::str::from_utf8(value).unwrap_or_default();
+    value.parse().ok().filter(|size| *size > 0).unwrap_or(MARK_SIZE)
 }
 
 /// A checkout's name among those that are remembered, however it was come to.
@@ -502,6 +523,17 @@ mod tests {
         assert_eq!(names(b"b\0a/c\nd\0b\0\xff\0", false), ["a/c\nd", "b"]);
         assert_eq!(names(b"b\0a\0cut", true), ["a", "b"]);
         assert_eq!(names(b"", false), [""; 0]);
+    }
+
+    #[test]
+    fn how_long_a_mark_is() {
+        let of =
+            |value: &str| size_said(format!("./a\0conflict-marker-size\0{value}\0").as_bytes());
+        assert_eq!(
+            ["12", "1", "unspecified", "set", "0", "-3", ""].map(of),
+            [12, 1, 7, 7, 7, 7, 7]
+        );
+        assert_eq!(size_said(b""), 7);
     }
 
     fn listing(files: &[&str], recent: &[&str]) -> Listing {

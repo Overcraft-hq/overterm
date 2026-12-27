@@ -1,0 +1,9 @@
+//! The API client's core (Swift's `OvertermAPI`): a collection is Bruno's
+//! files, committed with the code, and nothing of Overterm's own is kept for
+//! it. Its parts answer as the Swift app's do (`Tests/Answers/api`).
+
+pub mod bru;
+pub mod plan;
+pub mod request;
+pub mod url;
+pub mod variables;

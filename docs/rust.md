@@ -24,11 +24,13 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/notes` | a vault of notes as Obsidian keeps one: its files, links, index, renames, search, bases, drawings |
 | `core/crates/masking` | what must not be read in a text somebody else wrote: credentials, an address's password |
 | `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |
+| `core/crates/kube` | the way to a cluster: a person's contexts from `kubectl`'s own files, and what is asked of one |
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
 | `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
 | `core/crates/usage` | what the agents used and what is left, from the files that Claude Code and Codex write themselves |
+| `core/crates/bridge` | the server by which agents reach the app's tools, and the one place where a person is asked for a yes |
 | `core/crates/agents` | the coding agents in the panes: what each asks and does, how it is answered, started and picked up again, who needs the person first |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
@@ -1030,6 +1032,29 @@ the interface; it is one type, `EditorPane`.
     text has (Copy: that the commit has).
   - Unlike the Swift app it doesn't ask before it reverts, for the old lines are
     seen, and by the command it takes only the change at the caret, never the next.
+- **A merge's conflicts** (`merging.rs`) are resolved in the file. Each side has
+  its shade, and over the text it says which one this is, "Conflict 1 of 2 · ours
+  HEAD, theirs cart", with Accept Ours, Theirs and Both beside it. Each takes the
+  marks away with what isn't wanted, is one step to undo, and goes to the next.
+  Alt-F8 and ⇧ with it go round all of them.
+  - What reads the marks is `overterm_text::MergeConflict`, without a pane, and is
+    there for the conflict screen too. It knows git's three ways to write one,
+    `\r\n`, and a mark longer than seven signs: `.gitattributes` may say so, and
+    git is asked for that once a file, when a line begins like a mark. A text that
+    only shows some, as a page about git does, looks like one with conflicts until
+    it has a longer mark there.
+  - One that is broken, or has another within it, is shaded as such, the line says
+    why, and there is nothing to accept. The Swift app takes a side of one with two
+    `=======` as well; here it isn't clear which of them is git's.
+  - The text is read when it is opened and after an edit that touches a mark or
+    brings one, on another thread; any other edit only moves what is known.
+  - **Nothing is told to git from here.** Whoever knows that the file is in a merge,
+    the conflict screen (#190), calls `EditorPane::offer_mark_resolved(true)`. The
+    line then stays when no conflict is left and has Mark Resolved, which saves the
+    file and sends `EditorEvent::Resolved`; `git add` is the owner's, and then
+    `offer_mark_resolved(false)`. `EditorEvent::Conflicts` tells how many are left.
+    Nobody calls it yet, so the button isn't seen. Nor is Three Panes there, which
+    the Swift app has in its line: it is that screen's.
 - **Folding** (`folds.rs`) hides the lines under one that are further in than it
   (`folding.rs`); the line after them, a closing bracket's say, stays. ⌥⌘[ and
   ⌥⌘] fold and open what the caret is in, as in the Swift app; elsewhere they are
@@ -1090,10 +1115,11 @@ the interface; it is one type, `EditorPane`.
 has them, by their names in the Swift app's `settings.json`: `languageServers`
 and `formatOnSave` too.
 
-What it doesn't do: compare the two sides of a conflict, fold runs of comments
-and `#region`, list the blocks of a Terraform file, a middle click's paste on
-Linux, a file that isn't there yet, or letting assistive programs change the
-text (they read it, and type as a keyboard does). A line over 10,000 bytes has
+What it doesn't do: show beside each other what is on the disk and what is here,
+when a file was changed under an edit (that wants the diff view, #163); fold runs
+of comments and `#region`, list the blocks of a Terraform file, a middle click's
+paste on Linux, a file that isn't there yet, or letting assistive programs change
+the text (they read it, and type as a keyboard does). A line over 10,000 bytes has
 no colours, and a text with one is never wrapped: at 5 MB in one line a key took
 160 ms wrapped. Several carets work as the view has them (Option- or Alt-click,
 one above or below, the next occurrence).
@@ -1192,6 +1218,7 @@ Wayland.
 | ⇧⌘M (Ctrl-Shift-M) with two files open in two tabs, one with a mistake; Return on it | Both files' problems are there, the errors first; the other tab comes to the front, at the place |
 | The caret through a file's functions, by the arrows held down and by clicks; the window made narrow | The line over the text follows when the caret rests, without a flicker; what it loses is its beginning |
 | ⌥⌘[ (Ctrl-K Ctrl-[) a few times in a function, then type at the end of the line that stays; Enter some lines over it; ⌥⌘] (Ctrl-K Ctrl-]) | It folds what is around the caret, then what is around that; it stays folded, and goes down with its line; it opens |
+| A file with a merge's conflicts: Alt-F8 a few times, on GNOME too; Accept Ours, then Accept Both; undo twice; in a narrow pane; with a screen reader on | It goes round them, and the line over the text says which; each is taken and comes back; the buttons go under the words; the reader says where one is, without cutting in. GNOME resizes the window with Alt-F8 unless that is turned off: then it needs another key there |
 | The pointer beside the text, a press on an arrow, on the "⋯", and a search for something folded | Arrows come and go with the pointer; the press folds and opens without the text being selected; the match is seen |
 | A right click on a word, on something selected, and near the window's corner; the pointer on Folding, and slantwise into its list; there arrows, a letter, Return, Esc, a click elsewhere; the Menu key on Windows and Linux; with VoiceOver on | The menu is whole in the window; it does what a system's menu does, and the text has the keyboard afterwards; each command is said as it is chosen |
 | ⌘P (Ctrl-P) in a big repository, some letters at once and Return right after; again, and Return alone | The list is there at once and the files soon after; it goes to what was typed; it goes back to the file before |
@@ -1454,10 +1481,23 @@ What is still to be built, and where it will be:
 | The commands run in this pane | ⇧⌘H | Ctrl+Shift+H | ours |
 | Clear the screen | ⇧⌘K | Ctrl+Shift+K | ours, in a terminal; in a file it deletes the line |
 
-Left free: Ctrl+Shift with Z, but for the editor, which has Redo there. None of
-these is a key of the editor's, which is nearer to the keyboard and would have
-it. With Shift the systems tell of the other sign on a key: Ctrl+Shift+[ is
-`ctrl-{`, and on Linux it needs a keyboard that has one there.
+Left free: Ctrl+Shift with Z, but for the editor, which has Redo there. With
+Shift the systems tell of the other sign on a key: Ctrl+Shift+[ is `ctrl-{`, and
+on Linux it needs a keyboard that has one there.
+
+**In a file the editor is nearer to the keyboard**, and what both have is the
+editor's there. Of the window's own keys that is none. Of Ghostty's it is these,
+and a test in the app (`THE_EDITORS_IN_A_FILE`) fails for one that isn't named:
+
+| Mac | Linux, Windows | In a file | Elsewhere |
+|---|---|---|---|
+| ⌘D | — | the next match selected too | split right |
+| ⌘], ⌘[ | — | indent, outdent | next, previous pane |
+| ⌘↩ | Ctrl+Enter | a line below | full screen |
+| ⇧⌘↩ | Ctrl+Shift+Enter | a line above | the pane alone, and back |
+| — | Ctrl+Shift+O | Go to Symbol | split right |
+| — | Ctrl+Shift+←, → | a word more selected | previous, next tab |
+| — | Ctrl+Alt+↑, ↓, on Windows only | a caret above, below | the pane above, below |
 
 ## The notes
 
@@ -1603,7 +1643,7 @@ On an M1 Max in release, 10,000 pods with 12 columns; the medians of five runs:
 
 | | |
 |---|---|
-| A list read, 1.7 MB | 5.8 to 6.2 ms, 0.8 of it the look for a manifest; 2.3 MB kept |
+| A list read, 1.7 MB | 5.8 to 6.4 ms, up to 1 of it the look for a manifest; 2.3 MB kept |
 | The same with 11 KB of metadata an object, 107 MB | 161 to 167 ms; 3.0 MB kept |
 | The order, and a sorted and filtered view | 0.3 MB more |
 | One row changed: read, applied, the view right again | 15 µs |
@@ -1615,6 +1655,60 @@ On an M1 Max in release, 10,000 pods with 12 columns; the medians of five runs:
 
 `cargo run --release -p overterm-kube-rows --example measure_rows` says them again, in half
 a minute. The clusters in the tests are made up, and no test looks for a real one.
+
+## The way to a cluster
+
+`core/crates/kube` (`overterm-kube`) has the connection the crate above has none
+of. It only reads: nothing in it can change anything in a cluster.
+
+### Contexts
+
+- **A kubeconfig's credentials are overwritten in the bytes they were read
+  into**, before anything reads YAML out of them (`kubeconfig/blank.rs`), and the
+  bytes are wiped afterwards. `kubectl` signs in, not Overterm, so what is kept has
+  no place for a credential: a user is `Auth::Token`, and never which one. Of a
+  sign-in program's arguments only the AWS profile is kept, of its environment
+  nothing. What overwrites finds keys by itself, so a test holds it to the parser:
+  documents in every style, with pieces of YAML dropped into them, and nothing the
+  parser takes for a credential may be left.
+- **What a file says wrong is told by its line**, never with the line: it may be a
+  token.
+- **No test and no isolated run reads the person's files**, whatever variable or
+  setting names them. There is one way to read a kubeconfig, `Kubeconfigs::of` the
+  `Platform`, and a test can't have the person's `Platform`. Any other opens only
+  what is in its own home, links followed. `Contexts` come from there alone, and
+  whatever reaches a cluster is to begin with one.
+- **The files are `kubectl`'s**: `KUBECONFIG`'s, else `~/.kube/config`, and of
+  several the first that names something. After them a person's own, from
+  `kubernetes.kubeconfigs`. One that can't be read, or is no kubeconfig, is said and
+  not handed to `kubectl`, for which a single such file spoils all the others.
+- **A file that is being written isn't believed** until it was left alone for a
+  second: `kubectl` empties it first, and half a kubeconfig is one too. Until then
+  what it said before counts, and `Reading::again` says when to look.
+- **Only a person makes a context production.** A name with `prod` in it is a name.
+  Without a class of their own a context is `Remote`, or `Local` when it is called
+  what kind, minikube and the like call theirs. A setting that forbids (`writable`,
+  `shells`) forbids too when it is anything but `true`.
+
+### A context's proxy
+
+- **`kubectl proxy` signs in and we ask it, at a socket** in a folder that is this
+  person's alone (`Folder::Runtime`): whoever can open the socket is them to the
+  cluster. It is started for a `Context`, reads the files that one is from and no
+  other, and is never left to choose which context is meant.
+- **What goes through is decided by what it is told** (`told`), not by who asks:
+  only `GET`, of every context, never into a pod, a service or a node, and only as
+  `localhost`. `kubectl` can be told otherwise by a file of the person's own
+  (`~/.kube/kuberc`), so that is off.
+- **What is known to fail isn't started**: a sign-in program that isn't there, or
+  one that wants a terminal, for a proxy has none.
+- **The tests run the `kubectl` that is installed**, with a kubeconfig of their own
+  that names a server of their own, and are passed over where there is none.
+- **On Windows none is started yet**, but by the tests. `kubectl` makes a socket
+  there, and it can be waited for as TCP's are (tokio has no unix sockets on
+  Windows). Who else could connect isn't known: the rights on the socket's file
+  should say, and in a first try they didn't. `who_may_connect_to_a_socket` asks,
+  and reports, where `OVERTERM_TEST_OTHER_USERS` is set on GitHub's machines.
 
 ## What Argo CD and Flux deploy
 
@@ -2094,6 +2188,67 @@ with ext4, from the system's memory:
 It held 5 MB then and took 17 MB at most on the way; with the 5 GB, 34 MB.
 `cargo run --release -p overterm-usage --example measure_usage` says them again,
 `… long` the last row. Neither it nor a test opens anybody's own logs.
+
+## The agents' bridge
+
+`core/crates/bridge` (`overterm-bridge`) is the server by which an agent in a pane
+reaches the app: the Model Context Protocol over HTTP on 127.0.0.1. It has no tool
+of its own, and no interface. `cargo doc -p overterm-bridge --open` has all of it.
+
+**A feature gives its tools from its own crate** (`Feature`), and how a tool is
+made says what it does to the world:
+
+| Made with | For | A person |
+|---|---|---|
+| `Tool::reads`, `reads_outside` | what changes nothing | isn't asked, unless the tool does (`Call::ask`): stored passwords, a request's body |
+| `Tool::changes`, `destroys`, `acts_outside` | what does | is asked: such a tool gives a `Plan`, and what it does runs after the yes |
+| `Tool::shows` | what only the app shows: the tab in front | isn't asked. Six tools may be made so (`UNASKED`), any other is refused at the start |
+
+A plan asks its own question (`Plan::ask`), the one of its tool, where a yes may
+stand for the session or for always (`Plan::act`), or says that this call changes
+nothing (`Plan::only_reads`: a SELECT). `Yes` is made by the bridge alone, so the
+code that writes can demand one. `Trial` calls a feature's tools in its own tests,
+the way an agent's call goes. A tool's words are held against Swift's by its
+feature: `Tool::described` and `Tests/Answers/bridge/tools.jsonl`.
+
+- **A key for each pane** opens that pane's address and no other. It is 32 bytes of
+  the system's, compared in the same time whatever is wrong with it, and is told to
+  the pane's environment alone (`OVERTERM_MCP_TOKEN`): the config file names the
+  variable. Without random bytes there is no key, and the pane starts without the
+  bridge. It is gone with its pane.
+- **A page in a browser gets nowhere**: a request is refused by where it comes from
+  (`Origin`) and by the name it was sent to (`Host`), before its key is looked at.
+  A container's pane has one more name for this computer.
+- **What is read has a size and a time** (`Limits`): the head, a message (16 MB), a
+  hook (1 MB), the pause between two pieces, the time in which an answer is taken.
+  A place for a new connection is held only until its request was read. A pane runs
+  32 calls at once, all of them 256.
+- **A call has a thread of its own** and may block. The connections have one, on a
+  runtime that is the bridge's: the window's thread never waits for it, and it
+  doesn't keep the app from quitting.
+- **A call is given up** by its agent (`notifications/cancelled`), its pane's end or
+  the app's: `Call::cancel`, `on_cancel`, `wait`. It gets no answer then. A client
+  that only goes away leaves its call to run, as the protocol wants it: what was
+  begun is ended. Of two calls with one id and no session neither is given up.
+- **A person is asked in one place** (`Bridge::questions`, `answer`), named with
+  the tab and the agent, all characters in sight. A question goes when its call,
+  its tab or its pane does, and after ten minutes; a name that isn't the one asked
+  for leaves it open. While a tool's question is open its pane's next calls of that
+  tool wait for the same answer.
+- **Every text an agent reads is masked** on its one way out, errors too. The log of
+  what was called (`Bridge::calls`) is in memory, without secrets, 50 a pane.
+- **An agent hears that its tools changed** on its session's stream, once for each
+  new list, if it has read another. `Bridge::update` after a setting changed does
+  it; `Bridge::behind` says whose agent hasn't read the new one.
+- **The app hands in a `Host`**: who works in a pane, what is always allowed, what
+  becomes of a hook. It is called on the bridge's threads, so it answers from what
+  the app keeps, never by waiting for the window.
+
+Not as Swift has it: Swift looks at neither `Host` nor `Origin`, has no time in
+which a request must come, answers with any version it is asked for, and doesn't
+hear that a call is given up. Spoken are 2025-06-18 and 2025-11-25. A client that
+asks for an older one is told 2025-11-25; of 2026-07-28, which has no sessions, a
+client reads that it isn't spoken (400) and begins as before.
 
 ## 3D files (`overterm-model3d`)
 

@@ -1,0 +1,112 @@
+//! What a person set for a context: its entry in `kubernetes.contexts`.
+
+use std::collections::BTreeMap;
+
+use overterm_settings::value::Value;
+
+/// What a context is to whoever uses it. Production is marked, asked about and
+/// typed; none is that but by its entry, whatever it or its cluster is called.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Class {
+    Production,
+    Remote,
+    /// On this computer: kind, minikube and the like. By the names those
+    /// programs give, never by the address: a tunnel to a cluster far away is on
+    /// 127.0.0.1 too.
+    Local,
+}
+
+/// Where a context's usage comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Metrics {
+    /// metrics-server where it is served, and Prometheus where it is found.
+    Auto,
+    Server,
+    Prometheus,
+    Nothing,
+}
+
+/// One context's own settings. What isn't set is `None`, or empty.
+///
+/// Its saved charts (`charts`) aren't here: they come with the metrics.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ContextSettings {
+    pub class: Option<Class>,
+    /// Whether Overterm may change objects there: unless this says no, in every
+    /// class.
+    pub writable: Option<bool>,
+    pub display_name: Option<String>,
+    /// Where the page opens, in place of the context's own.
+    pub default_namespace: Option<String>,
+    /// All there are, for whoever may not list them: then nobody asks.
+    pub accessible_namespaces: Vec<String>,
+    pub favourite_namespaces: Vec<String>,
+    /// Where a terminal in this context opens; `~` is the person's home.
+    pub terminal_directory: Option<String>,
+    /// `Some(false)`: no shell in its pods.
+    pub shells: Option<bool>,
+    pub debug_image: Option<String>,
+    pub node_shell_image: Option<String>,
+    pub node_shell: bool,
+    /// Whether agents may change a production context.
+    pub apply_on_production: bool,
+    pub metrics: Option<Metrics>,
+    /// `namespace/service:port`.
+    pub prometheus: Option<String>,
+    /// The names of two saved connections, for older logs and for traces.
+    pub loki: Option<String>,
+    pub tempo: Option<String>,
+    pub is_hidden: bool,
+}
+
+/// Every context's, by its name, from the value of `kubernetes.contexts`.
+pub fn of_contexts(value: Option<&Value>) -> BTreeMap<String, ContextSettings> {
+    let entries = value.and_then(Value::as_entries);
+    let read = |(name, fields): (&String, _)| (name.clone(), ContextSettings::of(fields));
+    entries.into_iter().flatten().map(read).collect()
+}
+
+impl ContextSettings {
+    /// A field of another type than it should have is as good as none, but for
+    /// one that forbids something when it is off: then it is off.
+    fn of(fields: &BTreeMap<String, Value>) -> Self {
+        let is = |name: &str| fields.get(name).map(|value| value.as_bool() == Some(true));
+        let text = |name: &str| {
+            let text = fields.get(name).and_then(Value::as_str)?.trim();
+            (!text.is_empty()).then(|| text.to_owned())
+        };
+        let list = |name: &str| {
+            fields.get(name).and_then(Value::as_list).map(<[_]>::to_vec).unwrap_or_default()
+        };
+        Self {
+            class: text("class").and_then(|class| match &*class {
+                "production" => Some(Class::Production),
+                "remote" => Some(Class::Remote),
+                "local" => Some(Class::Local),
+                _ => None,
+            }),
+            writable: is("writable"),
+            display_name: text("displayName"),
+            default_namespace: text("defaultNamespace"),
+            accessible_namespaces: list("accessibleNamespaces"),
+            favourite_namespaces: list("favouriteNamespaces"),
+            terminal_directory: text("terminalDirectory"),
+            shells: is("shells"),
+            debug_image: text("debugImage"),
+            node_shell_image: text("nodeShellImage"),
+            node_shell: is("nodeShell") == Some(true),
+            apply_on_production: is("applyOnProduction") == Some(true),
+            metrics: text("metrics").and_then(|metrics| match &*metrics {
+                "auto" => Some(Metrics::Auto),
+                "metricsServer" => Some(Metrics::Server),
+                "prometheus" => Some(Metrics::Prometheus),
+                "none" => Some(Metrics::Nothing),
+                _ => None,
+            }),
+            prometheus: text("prometheus"),
+            loki: text("loki"),
+            tempo: text("tempo"),
+            is_hidden: is("hidden") == Some(true),
+        }
+    }
+}
