@@ -1685,6 +1685,25 @@ of. It only reads: nothing in it can change anything in a cluster.
   Until the file's rights can be looked at before the first request, and
   `overterm-net` can connect to one, only the tests start a proxy there.
 
+### What is asked
+
+- **GETs, and nothing else can be asked**: an `Ask` is a path and what is accepted.
+  A refusal of the server's is an answer; `kubectl`'s own 500, in plain words, is a
+  `Problem`. A whole answer is 64 MB at the most, and one that is longer isn't asked
+  for again by itself. What an answer holds is never in `Debug`.
+- **`Kept` drives what asks** (`Cluster`, `Follow`) over a way: what to send, when,
+  and when to stop waiting is all theirs, so it is tested without a connection.
+  Dropped, its requests end. Whoever is told of news and reads it isn't told again
+  for that.
+- **A list that is gone (404) makes the cluster read again what it serves**, and a
+  server that refuses to stream one list isn't asked to stream the next.
+- **No thread waits, and there is no clock** in the crate: the app runs the futures
+  and gives the time (`Clock`). A thread of its own only has a `kubectl` that is
+  started. In the tests time goes on when it is told to.
+- **`overterm-kube-fake`** is the server the tests ask, by HTTP or as values. It can
+  be told to refuse, to hold its answers, to say something word for word, to cut
+  connections; and it keeps every request.
+
 ## What Argo CD and Flux deploy
 
 `core/crates/kube-gitops` (`overterm-kube-gitops`) reads their objects, from

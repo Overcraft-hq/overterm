@@ -55,6 +55,19 @@ impl Hands {
         self.0.lock().unwrap().asleep.iter().any(|(at, _)| *at == then)
     }
 
+    /// Goes on to when somebody is to be woken, if that is soon: somebody who waits
+    /// for hours isn't meant.
+    pub fn go_to_the_next(&self) {
+        let next = {
+            let hands = self.0.lock().unwrap();
+            let soon = hands.now + Duration::from_secs(10);
+            hands.asleep.iter().map(|(at, _)| *at).filter(|at| *at <= soon).min()
+        };
+        if let Some(at) = next {
+            self.go_to(at);
+        }
+    }
+
     pub fn go(&self, seconds: u64) {
         let now = self.0.lock().unwrap().now;
         self.go_to(now + Duration::from_secs(seconds));

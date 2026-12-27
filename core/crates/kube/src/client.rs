@@ -1,0 +1,327 @@
+//! What is asked of one cluster: what it serves, and lists that are followed.
+//!
+//! Who asks says what and when ([`Cluster`], [`Follow`]) and has no connection;
+//! [`Ways`] has one and asks nothing by itself. [`Kept`] is the two together: it
+//! asks what is wanted, hands back what is heard, and wakes when it is time. It can
+//! only read.
+
+use std::hash::{BuildHasher, RandomState};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::task::Poll;
+use std::time::Duration;
+
+use futures::channel::mpsc;
+use futures::future::{self, AbortHandle, Abortable, BoxFuture};
+use futures::stream::FuturesUnordered;
+use futures::{FutureExt, StreamExt};
+use overterm_kube_rows::ask::Ask;
+use overterm_kube_rows::cluster::Cluster;
+use overterm_kube_rows::follow::Follow;
+use overterm_kube_rows::slots::For;
+use overterm_kube_rows::wire::{Heard, Now, Occasion, Request, Step};
+
+use crate::ways::{Answer, Began, Stream, Unanswered, Ways};
+use crate::{Clock, Context};
+
+/// Who asks, and is told what came of it.
+pub trait Asks: Send + 'static {
+    fn next(&mut self, now: Now) -> Option<Step>;
+    fn heard(&mut self, request: Request, heard: Heard, now: Now);
+    fn wakes(&self) -> Option<Duration>;
+    fn retry(&mut self, on: Occasion, now: Now);
+}
+
+impl Asks for Cluster {
+    fn next(&mut self, now: Now) -> Option<Step> {
+        self.next(now)
+    }
+
+    fn heard(&mut self, request: Request, heard: Heard, now: Now) {
+        self.heard(request, heard, now);
+    }
+
+    fn wakes(&self) -> Option<Duration> {
+        self.wakes()
+    }
+
+    fn retry(&mut self, on: Occasion, now: Now) {
+        self.retry(on, now);
+    }
+}
+
+impl Asks for Follow {
+    fn next(&mut self, now: Now) -> Option<Step> {
+        self.next(now)
+    }
+
+    fn heard(&mut self, request: Request, heard: Heard, now: Now) {
+        self.heard(request, heard, now);
+    }
+
+    fn wakes(&self) -> Option<Duration> {
+        self.wakes()
+    }
+
+    fn retry(&mut self, on: Occasion, _: Now) {
+        self.retry(on);
+    }
+}
+
+/// Something that asks a cluster for as long as this is there. Its requests end
+/// with it.
+pub struct Kept<A> {
+    asks: Arc<Mutex<A>>,
+    pokes: mpsc::Sender<()>,
+    clock: Arc<dyn Clock>,
+}
+
+/// One cluster, as somebody looks at it: what it serves, kept right, and what they
+/// follow of it.
+pub struct Client {
+    ways: Ways,
+    context: Context,
+    whose: For,
+    cluster: Arc<Kept<Cluster>>,
+}
+
+/// Chance for one who asks: waits that no two of them have alike.
+pub fn seed() -> u64 {
+    // The standard library's own, which is another each time.
+    RandomState::new().hash_one(0)
+}
+
+impl<A> Kept<A> {
+    /// Looks at it, or changes it: what is wanted then is asked at once. It is
+    /// locked meanwhile, so only for a moment.
+    pub fn with<R>(&self, with: impl FnOnce(&mut A, Now) -> R) -> R {
+        let result = {
+            let mut asks = self.asks.lock().unwrap_or_else(PoisonError::into_inner);
+            with(&mut asks, self.clock.now())
+        };
+        // One that is full wakes it as well.
+        let _ = self.pokes.clone().try_send(());
+        result
+    }
+}
+
+impl Client {
+    /// The future is to be run, for as long as the client is there. `tells` is
+    /// called when [`cluster`](Self::cluster) may have news, on whatever thread.
+    pub fn new(
+        ways: &Ways,
+        context: &Context,
+        whose: For,
+        tells: impl Fn() + Send + Sync + 'static,
+    ) -> (Self, impl Future<Output = ()> + Send + 'static) {
+        let (cluster, runs) =
+            keep(ways, context, whose, Cluster::new(seed()), tells, |_: &mut Cluster, _| {});
+        let (ways, context) = (ways.clone(), context.clone());
+        (Self { ways, context, whose, cluster: Arc::new(cluster) }, runs)
+    }
+
+    pub fn cluster(&self) -> &Kept<Cluster> {
+        &self.cluster
+    }
+
+    /// Follows a list. What it learns of the server the cluster learns too: one
+    /// that has the kind no longer is asked again what it serves.
+    pub fn follow(
+        &self,
+        follow: Follow,
+        tells: impl Fn() + Send + Sync + 'static,
+    ) -> (Kept<Follow>, impl Future<Output = ()> + Send + 'static) {
+        let follow = self.cluster.with(|cluster, _| follow.knowing(cluster.streams()));
+        let cluster = Arc::downgrade(&self.cluster);
+        let mut was_missing = false;
+        let learns = move |follow: &mut Follow, now| {
+            let Some(cluster) = Weak::upgrade(&cluster) else { return };
+            let is_missing = follow.stopped().is_some_and(|status| status.code == 404);
+            let is_new = is_missing && !std::mem::replace(&mut was_missing, is_missing);
+            let mut known = cluster.asks.lock().unwrap_or_else(PoisonError::into_inner);
+            known.heed(follow);
+            if is_new {
+                known.read_again(now);
+                drop(known);
+                let _ = cluster.pokes.clone().try_send(());
+            }
+        };
+        keep(&self.ways, &self.context, self.whose, follow, tells, learns)
+    }
+
+    /// One GET of its own: an object, its events.
+    pub fn get(
+        &self,
+        ask: Ask,
+    ) -> impl Future<Output = Result<Answer, Unanswered>> + Send + 'static {
+        self.ways.get(&self.context, self.whose, ask)
+    }
+}
+
+/// What comes of a request that is out.
+enum Came {
+    Answer(Result<Answer, Unanswered>),
+    Began(Result<Began, Unanswered>),
+    Next(Box<Stream>, Option<Result<Vec<u8>, overterm_kube_rows::problem::Problem>>),
+}
+
+enum Woken {
+    Poked,
+    /// By what came, or by the time.
+    By(Option<(Request, Came)>),
+}
+
+type Out = FuturesUnordered<Abortable<BoxFuture<'static, (Request, Came)>>>;
+
+fn keep<A: Asks>(
+    ways: &Ways,
+    context: &Context,
+    whose: For,
+    asks: A,
+    tells: impl Fn() + Send + Sync + 'static,
+    learns: impl FnMut(&mut A, Now) + Send + 'static,
+) -> (Kept<A>, impl Future<Output = ()> + Send + 'static) {
+    let (pokes, poked) = mpsc::channel(1);
+    let asks = Arc::new(Mutex::new(asks));
+    let clock = ways.clock();
+    let runs = Runs {
+        asks: Arc::downgrade(&asks),
+        ways: ways.clone(),
+        context: context.clone(),
+        whose,
+        clock: clock.clone(),
+        out: Out::new(),
+        open: Vec::new(),
+        learns,
+    };
+    (Kept { asks, pokes, clock }, runs.run(poked, tells))
+}
+
+struct Runs<A, L> {
+    /// Its [`Kept`] has it.
+    asks: Weak<Mutex<A>>,
+    ways: Ways,
+    context: Context,
+    whose: For,
+    clock: Arc<dyn Clock>,
+    out: Out,
+    /// Each that is out, and how it is given up.
+    open: Vec<(Request, AbortHandle)>,
+    learns: L,
+}
+
+impl<A: Asks, L: FnMut(&mut A, Now)> Runs<A, L> {
+    async fn run(mut self, mut poked: mpsc::Receiver<()>, tells: impl Fn()) {
+        // Whoever pokes knows what they did, and may do it for having been told.
+        let mut is_news = false;
+        while let Some(wakes) = self.asks_all() {
+            if is_news {
+                tells();
+            }
+            let now = self.clock.now().since;
+            let mut sleeps = match wakes {
+                Some(at) => self.clock.sleep(at.saturating_sub(now)),
+                None => future::pending().boxed(),
+            };
+            let came = future::poll_fn(|context| {
+                if let Poll::Ready(Some(came)) = self.out.poll_next_unpin(context) {
+                    // One that was given up says nothing.
+                    return Poll::Ready(Woken::By(came.ok()));
+                }
+                if poked.poll_next_unpin(context).is_ready() {
+                    return Poll::Ready(Woken::Poked);
+                }
+                sleeps.poll_unpin(context).map(|()| Woken::By(None))
+            });
+            let woken = came.await;
+            is_news = matches!(woken, Woken::By(_));
+            if let Woken::By(Some((request, came))) = woken {
+                self.hears(request, came);
+            }
+        }
+    }
+
+    /// Asks all that is wanted now. When it is wanted again, or `None` when nobody
+    /// is there to want anything.
+    fn asks_all(&mut self) -> Option<Option<Duration>> {
+        let asks = self.asks.upgrade()?;
+        let mut asks = asks.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = self.clock.now();
+        while let Some(step) = asks.next(now) {
+            match step {
+                Step::Ask { request, ask, streams } => self.sends(request, ask, streams),
+                Step::Close(request) => {
+                    self.open.extract_if(.., |(open, _)| *open == request).for_each(|(_, open)| {
+                        open.abort();
+                    });
+                }
+            }
+        }
+        (self.learns)(&mut asks, now);
+        Some(asks.wakes())
+    }
+
+    fn sends(&mut self, request: Request, ask: Ask, streams: bool) {
+        let came: BoxFuture<_> = if streams {
+            let began = self.ways.stream(&self.context, self.whose, ask);
+            async move { (request, Came::Began(began.await)) }.boxed()
+        } else {
+            let answer = self.ways.get(&self.context, self.whose, ask);
+            async move { (request, Came::Answer(answer.await)) }.boxed()
+        };
+        self.waits(request, came);
+    }
+
+    fn waits(&mut self, request: Request, came: BoxFuture<'static, (Request, Came)>) {
+        let (gives_up, given_up) = AbortHandle::new_pair();
+        self.open.push((request, gives_up));
+        self.out.push(Abortable::new(came, given_up));
+    }
+
+    fn hears(&mut self, request: Request, came: Came) {
+        self.open.retain(|(open, _)| *open != request);
+        let Some(asks) = self.asks.upgrade() else { return };
+        let mut asks = asks.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = self.clock.now();
+        let goes_on = match came {
+            Came::Answer(Ok(answer)) | Came::Began(Ok(Began::Refused(answer))) => {
+                let Answer { code, retry_after, body } = &answer;
+                let retry_after = retry_after.as_deref();
+                asks.heard(request, Heard::Answer { code: *code, retry_after, body }, now);
+                None
+            }
+            Came::Answer(Err(why)) | Came::Began(Err(why)) => {
+                let words = why.said(&self.context.name);
+                asks.heard(request, why.heard(&words), now);
+                None
+            }
+            Came::Began(Ok(Began::Stream(stream))) => {
+                asks.heard(request, Heard::Began, now);
+                Some(stream)
+            }
+            Came::Next(stream, Some(Ok(bytes))) => {
+                asks.heard(request, Heard::Bytes(&bytes), now);
+                Some(stream)
+            }
+            Came::Next(_, Some(Err(problem))) => {
+                let words = problem.said(&self.context.name);
+                asks.heard(request, problem.heard(&words), now);
+                None
+            }
+            Came::Next(_, None) => {
+                asks.heard(request, Heard::Ended, now);
+                None
+            }
+        };
+        drop(asks);
+        if let Some(mut stream) = goes_on {
+            let next = async move {
+                let next = stream.next().await;
+                (request, Came::Next(stream, next))
+            };
+            self.waits(request, next.boxed());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

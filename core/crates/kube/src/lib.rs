@@ -12,7 +12,11 @@
 //! 2. [`Ways`] has one [`Proxy`] to each cluster that anybody asks, opened when it
 //!    is, and closed when nobody did for a while. It is told the contexts whenever
 //!    they are read. How it stands with one is its [`Stand`].
+//! 3. [`Client`] is one cluster as somebody looks at it: what it serves, and the
+//!    lists they follow. It gives back futures for the app to run; when it is told
+//!    of news it looks at what is [`Kept`].
 
+mod client;
 mod context;
 mod files;
 mod kubeconfig;
@@ -22,6 +26,7 @@ pub mod settings;
 mod told;
 mod ways;
 
+pub use client::{Asks, Client, Kept, seed};
 pub use context::{Context, Contexts, Groups, Heading};
 pub use files::{Kubeconfigs, Reading, Unread, Why};
 pub use kubeconfig::{Auth, Program};

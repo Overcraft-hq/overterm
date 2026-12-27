@@ -427,6 +427,10 @@ impl Ways {
         })
     }
 
+    pub(crate) fn clock(&self) -> Arc<dyn Clock> {
+        self.0.clock.clone()
+    }
+
     fn now(&self) -> Duration {
         self.0.clock.now().since
     }
