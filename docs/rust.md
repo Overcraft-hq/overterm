@@ -153,8 +153,10 @@ a file below is open, as `tests/sealed.rs` tries on GitHub's machine.
   says so before anything is started, for the person to know. systemd does the same to
   what a service starts, which nothing says.
 - **After a restart of the computer** nothing of it runs. `this_boot` has
-  another name then, so what was kept with the older one was cut off. On Windows it
-  isn't told yet: with its fast start the system goes on after a shutdown.
+  another name then, so what was kept with the older one was cut off. On Windows no
+  clock says it, for with its fast start the system goes on after a shutdown. There it
+  is the event that Windows writes each time a computer is turned on, but for one that
+  only comes out of hibernation. Where the log has none, it isn't known.
 - On Windows the app has no console, nor has its launcher: an interrupt goes to it
   by an event with a name of this logon's own, and it presses Ctrl-Break for the
   program alone. From another logon (ssh, another desktop) it isn't heard.

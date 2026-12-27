@@ -1,5 +1,10 @@
 //! Which machine this is, by the name it goes by, and since when it runs.
 
+#[cfg(any(windows, test))]
+mod start;
+
+use std::sync::OnceLock;
+
 /// Whether a host's name, as a program reported it, is this machine's: a
 /// folder it names is one here, and over ssh it is not.
 pub fn is_this_machine(host: &str) -> bool {
@@ -18,8 +23,9 @@ fn is_same(one: &str, other: &str) -> bool {
 /// with the name of an earlier one ended with that. `None` where it can't be told: then
 /// nothing follows from it.
 pub fn this_boot() -> Option<String> {
-    let name = run()?;
-    let name = name.trim();
+    // It stays for as long as this process does.
+    static NAME: OnceLock<Option<String>> = OnceLock::new();
+    let name = NAME.get_or_init(run).as_deref()?.trim();
     (!name.is_empty()).then(|| name.to_owned())
 }
 
@@ -50,11 +56,9 @@ fn run() -> Option<String> {
     Some(String::from_utf8_lossy(&name[..end]).into_owned())
 }
 
-/// Not told yet: a computer that is shut down in Windows' fast way goes on with the same
-/// system, and what says so has to be tried there.
 #[cfg(windows)]
 fn run() -> Option<String> {
-    None
+    start::start()
 }
 
 #[cfg(unix)]
@@ -79,12 +83,27 @@ mod tests {
         assert!(!is_same("", ""));
     }
 
-    #[cfg(unix)]
     #[test]
     fn this_boot_has_a_name_that_stays() {
-        let name = this_boot().unwrap();
-        assert!(name.len() >= 32, "{name}");
-        assert_eq!(this_boot().unwrap(), name);
+        let Some(name) = this_boot() else { panic!("{}", events()) };
+        assert!(name.len() >= 24, "{name}");
+        assert_eq!(run().unwrap().trim(), name);
+    }
+
+    #[cfg(unix)]
+    fn events() -> String {
+        String::new()
+    }
+
+    /// What the system's own program finds, to learn from where ours finds nothing.
+    #[cfg(windows)]
+    fn events() -> String {
+        let query = "/q:*[System[Provider[@Name='Microsoft-Windows-Kernel-Boot']]]";
+        let said = std::process::Command::new("wevtutil")
+            .args(["qe", "System", "/c:20", "/rd:true", "/f:xml", query])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&said.stdout).into_owned() + &String::from_utf8_lossy(&said.stderr)
     }
 
     #[test]
