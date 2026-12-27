@@ -129,6 +129,19 @@ impl Action {
         self.is_replace() || matches!(self, Self::Delete | Self::Forget | Self::Unknown)
     }
 
+    pub fn sign(self) -> char {
+        match self {
+            Self::None => '·',
+            Self::Create => '+',
+            Self::Read => '≡',
+            Self::Update => '~',
+            Self::Delete => '-',
+            Self::Forget => '⊘',
+            Self::Unknown => '?',
+            _ => '±',
+        }
+    }
+
     pub fn word(self) -> &'static str {
         match self {
             Self::None => "no-op",
@@ -194,6 +207,26 @@ impl ResourceChange {
         self.previous_address.as_ref().is_some_and(|previous| *previous != self.address)
     }
 
+    /// Why, in words of ours: `None` for a reason that this doesn't know.
+    pub fn reason_said(&self) -> Option<&'static str> {
+        Some(match self.reason.as_deref()? {
+            "replace_because_cannot_update" => "can't change in place",
+            "replace_because_tainted" => "tainted",
+            "replace_by_request" => "-replace asked for it",
+            "replace_by_triggers" => "replace_triggered_by",
+            "delete_because_no_resource_config" => "its block is gone from the configuration",
+            "delete_because_wrong_repetition" => "count or for_each changed",
+            "delete_because_count_index" => "its count index is gone",
+            "delete_because_each_key" => "its for_each key is gone",
+            "delete_because_no_module" => "its module call is gone",
+            "delete_because_no_move_target" => "a moved block's target is gone",
+            "read_because_config_unknown" => "its configuration is known only after apply",
+            "read_because_dependency_pending" => "a dependency changes first",
+            "read_because_check_nested" => "a check block reads it",
+            _ => return None,
+        })
+    }
+
     /// Whether this and `other` are instances of one resource that change alike.
     pub fn is_as(&self, other: &Self) -> bool {
         let of = |change: &Self| {
@@ -213,15 +246,23 @@ impl ResourceChange {
 pub fn folded<'c>(
     changes: impl IntoIterator<Item = &'c ResourceChange>,
 ) -> Vec<Vec<&'c ResourceChange>> {
-    let mut groups: Vec<Vec<&ResourceChange>> = Vec::new();
+    folded_by(changes, |change| change)
+}
+
+/// The same for things that each stand for a change.
+pub(crate) fn folded_by<'c, T: Copy>(
+    things: impl IntoIterator<Item = T>,
+    change: impl Fn(T) -> &'c ResourceChange,
+) -> Vec<Vec<T>> {
+    let mut groups: Vec<Vec<T>> = Vec::new();
     let mut of_block: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
-    for change in changes {
-        let of_block = of_block.entry(&change.block).or_default();
-        match of_block.iter().find(|&&group| groups[group][0].is_as(change)) {
-            Some(&group) => groups[group].push(change),
+    for thing in things {
+        let of_block = of_block.entry(&change(thing).block).or_default();
+        match of_block.iter().find(|&&group| change(groups[group][0]).is_as(change(thing))) {
+            Some(&group) => groups[group].push(thing),
             None => {
                 of_block.push(groups.len());
-                groups.push(vec![change]);
+                groups.push(vec![thing]);
             }
         }
     }

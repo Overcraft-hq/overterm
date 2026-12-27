@@ -5427,6 +5427,7 @@ dependencies = [
  "overterm-answers",
  "overterm-command-line",
  "overterm-masking",
+ "overterm-text",
  "proptest",
  "regex",
  "same-file",
