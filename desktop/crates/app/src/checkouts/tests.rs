@@ -103,7 +103,11 @@ impl Heard {
 fn a_folder_is_on_its_checkouts_branch_and_on_the_next_one() {
     let desk = Desk::new().shop();
     let mut heard = desk.listen("code/shop/src/deep");
-    let on = |branch: &str| Checkout { top: desk.at("code/shop"), branch: Some(branch.into()) };
+    let on = |branch: &str| Checkout {
+        top: desk.at("code/shop"),
+        branch: Some(branch.into()),
+        repository: Some("shop".into()),
+    };
     assert_eq!(heard.next(), Some(on("main")));
     desk.git("code/shop", "switch --quiet -c feature/tabs");
     assert_eq!(heard.next(), Some(on("feature/tabs")));
@@ -120,7 +124,8 @@ fn a_worktree_has_a_branch_of_its_own() {
     let desk = Desk::new().shop();
     let mut heard = desk.listen("code/cart");
     let first = heard.next().unwrap();
-    assert_eq!(first, Checkout { top: desk.at("code/cart"), branch: Some("fix/cart".into()) });
+    let (branch, repository) = (Some("fix/cart".into()), Some("shop".into()));
+    assert_eq!(first, Checkout { top: desk.at("code/cart"), branch, repository });
     desk.git("code/shop", "switch --quiet -c other");
     desk.git("code/cart", "switch --quiet -c fix/basket");
     assert_eq!(heard.branch().as_deref(), Some("fix/basket"));

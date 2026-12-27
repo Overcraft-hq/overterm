@@ -321,7 +321,7 @@ impl Peek {
 
     fn title(&self, it: &Workspace, theme: &ChromeTheme) -> Div {
         let front = it.tabs.selected();
-        let top = front.and_then(|tab| it.checkouts.get(&tab.id)).map(|it| it.top.clone());
+        let top = front.and_then(|tab| it.checkout(tab)).map(|it| it.top.clone());
         let name = top.as_deref().and_then(|it| it.file_name());
         let name = name.map_or_else(|| "Tabs".to_owned(), |it| it.to_string_lossy().into_owned());
         let hint = div().text_color(theme.text3);

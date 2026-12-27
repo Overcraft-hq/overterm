@@ -5541,6 +5541,7 @@ dependencies = [
  "overterm-settings",
  "overterm-terminal",
  "overterm-terraform",
+ "serde",
 ]
 
 [[package]]

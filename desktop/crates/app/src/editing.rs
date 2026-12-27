@@ -75,6 +75,7 @@ impl Editing {
         let shares_selection = !launch.platform.is_isolated();
         let terraforms = Terraforms::new(&launch, &settings, servers, cx);
         let kept = Kept::open(&launch.platform);
+        kept.tells_pages(cx);
         let options = options(servers, &terraforms, &kept);
         let options = Options { files: Some(files), shares_selection, ..options };
         let panes = Panes::new(&launch.platform, cx);
@@ -138,6 +139,7 @@ impl Editing {
         let nothing = overterm_platform::process::Environment::empty();
         let servers = Servers::new(&launch.platform, launch.processes.clone(), nothing);
         let kept = Kept::open(&launch.platform);
+        kept.tells_pages(cx);
         let panes = Panes::new(&launch.platform, cx);
         let servers = Arc::new(servers);
         let terraforms = Terraforms::new(&launch, &settings, &servers, cx);

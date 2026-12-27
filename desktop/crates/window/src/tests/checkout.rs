@@ -1,4 +1,4 @@
-//! The branch the tab in front says, told by a host that waits for its cue.
+//! The checkouts that tabs are in, told by a host that waits for its cue.
 
 use std::path::{Path, PathBuf};
 
@@ -27,9 +27,21 @@ impl Stage {
         since.map(|it| it.0.clone()).collect()
     }
 
+    fn knows(&mut self, tab: TabId) -> bool {
+        self.read(|it, _| it.knows_checkout(it.tabs.get(tab).unwrap()))
+    }
+
+    fn is_in(&mut self, tab: TabId) -> Option<(PathBuf, Option<String>)> {
+        self.read(|it, _| {
+            let checkout = it.checkout(it.tabs.get(tab).unwrap())?;
+            Some((checkout.top.clone(), checkout.branch.clone()))
+        })
+    }
+
     /// Whoever listens now is told.
     fn hears(&mut self, top: &str, branch: Option<&str>) {
-        let checkout = Checkout { top: at(top), branch: branch.map(Into::into) };
+        let branch = branch.map(Into::into);
+        let checkout = Checkout { top: at(top), branch, repository: Some("shop".into()) };
         let last = self.host.asked.borrow().last().unwrap().1.clone();
         last.unbounded_send(Some(checkout)).unwrap();
         self.cx.run_until_parked();
@@ -47,30 +59,62 @@ impl Stage {
 }
 
 #[gpui::test]
-fn only_the_tab_in_front_says_its_branch(cx: &mut TestAppContext) {
+fn every_tabs_checkout_is_known_and_only_the_one_in_front_says_its_branch(cx: &mut TestAppContext) {
     let mut stage = Stage::new(cx, 2);
     let ids = stage.ids();
-    // Not that of a tab in the back.
     stage.goes_to(ids[0], "shop");
-    assert_eq!(stage.asked(), Vec::<PathBuf>::new());
+    assert_eq!(stage.asked(), [at("shop")]);
+    assert!(!stage.knows(ids[0]), "it isn't known yet, which isn't none");
+    stage.hears("shop", Some("feature/tabs"));
     stage.goes_to(ids[1], "site/src");
-    assert_eq!(stage.asked(), [at("site/src")]);
+    assert_eq!(stage.asked(), [at("shop"), at("site/src")]);
     assert_eq!(stage.says(ids[1]), "");
     stage.hears("site", Some("main"));
     assert_eq!(stage.says(ids[1]), "main");
-    stage.hears("site", Some("fix/cart"));
-    assert_eq!(stage.says(ids[1]), "fix/cart");
+    assert_eq!(stage.is_in(ids[0]), Some((at("shop"), Some("feature/tabs".into()))));
+    assert_eq!(stage.says(ids[0]), "", "it is in the back");
 
+    // From tab to tab nothing is asked again.
+    let before = stage.host.asked.borrow().len();
     stage.selects(ids[0]);
-    assert_eq!(stage.asked(), [at("shop")]);
-    assert_eq!(stage.says(ids[1]), "");
-    assert_eq!(stage.says(ids[0]), "");
-    // Back again it says what it did, until it is told anew.
+    assert_eq!((stage.says(ids[0]).as_str(), stage.says(ids[1]).as_str()), ("feature/tabs", ""));
+    stage.hears("site", Some("fix/cart"));
     stage.selects(ids[1]);
-    assert_eq!(stage.asked(), [at("site/src")]);
     assert_eq!(stage.says(ids[1]), "fix/cart");
     stage.hears("site", None);
     assert_eq!(stage.says(ids[1]), "");
+    assert_eq!(stage.is_in(ids[1]), Some((at("site"), None)));
+    assert_eq!(stage.host.asked.borrow().len(), before);
+}
+
+#[gpui::test]
+fn a_folder_that_two_tabs_are_in_is_asked_about_once(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let ids = stage.ids();
+    stage.goes_to(ids[0], "shop");
+    stage.hears("shop", Some("main"));
+    stage.goes_to(ids[1], "shop");
+    assert_eq!(stage.asked(), [at("shop")]);
+    assert_eq!(stage.is_in(ids[1]), stage.is_in(ids[0]));
+    // It is let go of with the last of them.
+    stage.goes_to(ids[0], "site");
+    assert_eq!(stage.asked(), [at("shop"), at("site")]);
+    stage.goes_to(ids[1], "site");
+    assert_eq!(stage.asked(), [at("site")]);
+}
+
+#[gpui::test]
+fn in_no_checkout_is_known_too(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    let tab = stage.ids()[0];
+    assert!(!stage.knows(tab), "its shell hasn't said where it is");
+    stage.goes_to(tab, "plain");
+    assert!(!stage.knows(tab));
+    let last = stage.host.asked.borrow().last().unwrap().1.clone();
+    last.unbounded_send(None).unwrap();
+    stage.cx.run_until_parked();
+    assert!(stage.knows(tab));
+    assert_eq!(stage.is_in(tab), None);
 }
 
 #[gpui::test]
@@ -87,12 +131,12 @@ fn in_another_folder_it_never_says_the_last_ones_branch(cx: &mut TestAppContext)
     assert_eq!(stage.says(tab), "");
     stage.hears("site-two", Some("next"));
     assert_eq!(stage.says(tab), "next");
-    // A pinned tab is an icon.
+    // A pinned tab is an icon in the strip, and in a checkout all the same.
     stage.update(|it, window, cx| {
         it.tabs.set_pinned(tab, true);
         it.settle(window, cx);
     });
-    assert_eq!(stage.asked(), Vec::<PathBuf>::new());
+    assert_eq!(stage.asked(), [at("site-two")]);
 }
 
 #[gpui::test]

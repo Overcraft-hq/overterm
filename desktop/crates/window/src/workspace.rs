@@ -28,7 +28,7 @@ use overterm_terminal::{PaneEvent, TerminalPane, TerminalSettings};
 use crate::asking::{Asked, Question};
 use crate::bars::Broadcast;
 use crate::card::{GAP, card, keeps_keyboard};
-use crate::checkout::{Checkout, Followed};
+use crate::checkout::{Checkout, Follows};
 use crate::corner::Shown;
 use crate::dropping::Dropping;
 use crate::files::{Unsaved, note_unsaved};
@@ -116,9 +116,9 @@ pub struct Workspace {
     pub(crate) strip: Entity<Strip>,
     /// Where it drew the tabs.
     pub(crate) places: Places,
-    /// What was last heard of the tabs that were in front.
-    pub(crate) checkouts: HashMap<TabId, Checkout>,
-    pub(crate) followed: Option<Followed>,
+    /// What was last heard of each tab; none in a tab that is in no checkout.
+    pub(crate) checkouts: HashMap<TabId, Option<Checkout>>,
+    pub(crate) followed: Follows,
     menu: Option<(Entity<Menu>, Subscription)>,
     pub(crate) renaming: Option<Renaming>,
     /// What stands under an island's chip.
@@ -259,7 +259,7 @@ impl Workspace {
             strip,
             places,
             checkouts: HashMap::new(),
-            followed: None,
+            followed: Follows::new(),
             menu: None,
             renaming: None,
             under: None,
@@ -611,7 +611,7 @@ impl Workspace {
         }
         self.tell_unsaved(window, cx);
         self.tell_panels(window, cx);
-        self.follow_checkout(cx);
+        self.follow_checkouts(cx);
         cx.notify();
     }
 
@@ -840,6 +840,9 @@ impl Workspace {
             tab.directory.clone_from(&pane.directory);
             if self.tabs.selected_id() == Some(id) {
                 self.settle(window, cx);
+            } else {
+                // One at the back may have gone to another folder.
+                self.follow_checkouts(cx);
             }
             cx.notify();
         }

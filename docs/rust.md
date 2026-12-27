@@ -1491,19 +1491,34 @@ the head of each crate's `lib.rs`.
 - **A panel off the screen reads nothing.** `set_shown` tells it, `look_at`
   what is in front. It asks the window for things with `window.defer`: what it
   asks may come back to it.
-- **The tab in front says its branch**, and no other does. The host tells it
-  (`Host::tell_checkout`; `checkouts` in `app`): the person's git is asked, on
-  other threads, when a tab comes to the front or goes to another folder, and
-  again when what is in the checkout's `HEAD` is other. On Windows that is
-  watched from the top of the repository, as a file is (The editor). At a
-  commit and in a rebase a checkout is on no branch, and a home folder kept in
-  git makes no checkout of what is in it. Until git has answered, a tab goes on
-  saying what it did, but not outside of that checkout.
+- **Every tab knows its checkout and branch**, whether it is in front, pinned or
+  neither, and the one in front says it. The host tells it
+  (`Host::tell_checkout`; `checkouts` in `app`), once for each folder however
+  many tabs are in it: the folders above are looked at for a `.git` and its
+  `HEAD` is read, on another thread, and again when that file is written or a tab
+  goes to another folder. Git is run only for a repository that keeps its
+  branches in `reftable`, which has no such file. Nothing is asked when a tab
+  comes to the front. On Windows a `HEAD` is watched from the top of the
+  repository, as a file is (The editor). At a commit and in a rebase a checkout
+  is on no branch, and a home folder kept in git makes no checkout of what is in
+  it. Until it is read, a tab goes on saying what it did, but not outside of that
+  checkout; `Workspace::knows_checkout` says whether it was read at all.
 - **A file is shown where the system shows files** by GPUI (`Host::reveal`),
   under each system's own words for it (`REVEAL`); `overterm-platform` has
   nothing for that.
 - What the person did to the sidebar is in `window.json`, among the app's own
   files.
+- **A page is as it was left** (`look`, `keep_look` and `forget_look` in
+  `overterm-window` over `Looks` in `overterm-layout`): its columns, their order,
+  how it is sorted and grouped, by the page's name and a name of the page's own
+  for each. It is in `pages.json`, among the app's own files, and no setting. A
+  value that can't be read, from an older or a newer version, is passed over and
+  the page has its own; nobody is told of it.
+- **What a reading is told of the tabs** (`Panes::tell` in `app`): the
+  repository, checkout and branch of each, its agent, since when that waits for
+  the person, and the processes that Suspend Tab stopped, by pid and start. What
+  isn't known yet is said to be so (`Tab::unknown` in `overterm-activity`), and
+  never as if there were none.
 
 - **The pointer resting on a tab brings a card** (`hover.rs`): what it asks, in
   whole, and each pane with what runs in it, where, on which branch, and how it

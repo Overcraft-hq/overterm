@@ -203,3 +203,26 @@ fn it_goes_with_the_tab(cx: &mut TestAppContext) {
     });
     assert!(second.read(|it, _| !it.attention.contains_key(&tab)));
 }
+
+/// For who tells of the agents elsewhere: what nobody can tell isn't told as none.
+#[gpui::test]
+fn what_isnt_known_of_a_tabs_agent_is_said_so(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let tab = stage.ids()[0];
+    let stands = |stage: &mut Stage| stage.read(|it, _| it.standing(tab));
+    let known = |it: crate::Standing| (it.agent.is_some(), it.knows_agent, it.knows_waiting);
+    // Its shell says nothing of itself: an agent may run in it.
+    assert_eq!(known(stands(&mut stage)), (false, false, false));
+    let place = if cfg!(windows) { "/C:/work" } else { "/work" };
+    stage.feed(tab, &format!("\x1b]7;file://localhost{place}\x07"));
+    assert_eq!(known(stands(&mut stage)), (false, true, true));
+    runs("claude", tab, &mut stage);
+    let agent = stands(&mut stage).agent;
+    assert_eq!(agent, Some(overterm_agents::card::Agent::Claude));
+    let pane = stage.pane_id(tab);
+    stage.update(|it, window, cx| {
+        it.tell(pane, Source::Hook, Mark::Waiting, "Bash: make test", window, cx)
+    });
+    let waits = stands(&mut stage);
+    assert!(waits.waiting.is_some() && waits.knows_waiting);
+}

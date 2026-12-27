@@ -21,7 +21,8 @@
 //! | `groups`, `island` | what is done with an island of tabs; one drawn in the strip |
 //! | `popover`, `bars` | what is asked under an island's chip or a pinned tab; the bars of focus and broadcast |
 //! | `info`, `hover` | what the app tells of a tab, in a panel under it; the card under the pointer |
-//! | `checkout` | the branch the tab in front is on |
+//! | `checkout` | the checkout that each tab is in, and its branch |
+//! | `looks` | how the person left each page, for whichever window opens it next |
 //! | `over` | what somebody lays over a pane to ask something |
 //! | `suspending` | a tab whose programs are stopped, and what lies over it |
 //! | `answering` | the one way by which an agent is answered from outside its pane |
@@ -57,6 +58,7 @@ mod icons;
 mod info;
 mod island;
 mod keys;
+mod looks;
 mod losses;
 mod menu;
 mod menus;
@@ -87,6 +89,7 @@ mod tests;
 pub use answering::Answered;
 pub use asked::{Sight, about, choice, plain};
 pub use asking::Question;
+pub use attending::Standing;
 pub use card::{button, tip};
 pub use checkout::{Checkout, TellCheckout};
 pub use closing::{window_of, windows};
@@ -94,6 +97,7 @@ pub use corner::{Corner, CornerId};
 pub use files::{OpenFile, save_all};
 pub use icons::{Icon, icon};
 pub use keys::{ShowPanel, bind_keys, has, is_free, only_shown, words_of_both, written};
+pub use looks::{forget_look, keep_look, look, set_looks};
 pub use losses::{Asks, Closes, Ends, Going, Losing, Losses, Then, would_lose};
 pub use menu::{Entry, MenuItem};
 pub use moving::Takes;

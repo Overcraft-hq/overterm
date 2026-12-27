@@ -8,11 +8,14 @@ use std::io::{self, Write as _};
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use overterm_layout::{Aside, Sidebar};
+use gpui::App;
+use overterm_layout::{Aside, Looks, Sidebar};
 use overterm_platform::{Folder, Platform};
 use serde::{Deserialize, Serialize};
 
 const FILE: &str = "window.json";
+/// How each page was looked at.
+const PAGES: &str = "pages.json";
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -64,7 +67,8 @@ impl Column {
 pub struct Kept {
     platform: Platform,
     words: Arc<Mutex<Words>>,
-    /// Held while the file is written: the last to get it writes the latest.
+    pages: Arc<Mutex<Looks>>,
+    /// Held while a file is written: the last to get it writes the latest.
     writing: Arc<Mutex<()>>,
 }
 
@@ -75,9 +79,11 @@ fn lock<T>(it: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Kept {
     /// Reads the file, which blocks: once, as the app starts.
     pub fn open(platform: &Platform) -> Self {
-        let file = platform.folders().path(Folder::Support).join(FILE);
-        let words = std::fs::read(file).ok().and_then(|it| serde_json::from_slice(&it).ok());
+        let read = |file| std::fs::read(platform.folders().path(Folder::Support).join(file)).ok();
+        let words = read(FILE).and_then(|it| serde_json::from_slice(&it).ok());
+        let pages = read(PAGES).map(|it| Looks::read(&it)).unwrap_or_default();
         Self {
+            pages: Arc::new(Mutex::new(pages)),
             platform: platform.clone(),
             words: Arc::new(Mutex::new(words.unwrap_or_default())),
             writing: Arc::default(),
@@ -127,19 +133,38 @@ impl Kept {
         is_new
     }
 
+    /// How each page was looked at, for the pages from now on (`overterm_window::look`).
+    pub fn tells_pages(&self, cx: &mut App) {
+        let (looks, kept) = (lock(&self.pages).clone(), self.clone());
+        let writes = move |looks: &Looks, cx: &App| {
+            lock(&kept.pages).clone_from(looks);
+            let kept = kept.clone();
+            cx.background_executor().spawn(async move { kept.write_pages() }).detach();
+        };
+        overterm_window::set_looks(looks, writes, cx);
+    }
+
     /// Writes what is known now. It blocks.
     pub fn write(&self) {
+        self.write_to(FILE, || {
+            let words = lock(&self.words).clone();
+            Ok(serde_json::to_string_pretty(&words)? + "\n")
+        });
+    }
+
+    fn write_pages(&self) {
+        self.write_to(PAGES, || Ok(lock(&self.pages).written()));
+    }
+
+    fn write_to(&self, name: &str, text: impl FnOnce() -> io::Result<String>) {
         let _writing = lock(&self.writing);
-        let words = lock(&self.words).clone();
         let folder = self.platform.folders().make(Folder::Support);
         let written = folder.and_then(|folder| {
-            write(&folder.join(FILE), |file| {
-                serde_json::to_writer_pretty(&mut *file, &words)?;
-                file.write_all(b"\n")
-            })
+            let text = text()?;
+            write(&folder.join(name), |file| file.write_all(text.as_bytes()))
         });
         if let Err(error) = written {
-            eprintln!("overterm: {FILE} couldn't be written: {error}");
+            eprintln!("overterm: {name} couldn't be written: {error}");
         }
     }
 }
@@ -178,6 +203,32 @@ mod tests {
         kept.write();
         let again = Kept::open(&platform);
         assert_eq!((again.sidebar(), again.aside()), (sidebar, aside));
+    }
+
+    #[gpui::test]
+    fn a_page_is_as_it_was_left(cx: &mut gpui::TestAppContext) {
+        use overterm_window::{forget_look, keep_look, look};
+        let platform = Platform::isolated(APP).unwrap();
+        cx.update(|cx| {
+            Kept::open(&platform).tells_pages(cx);
+            assert_eq!(look::<f32>("activity", "detail", cx), None);
+            keep_look("activity", "detail", &320.0_f32, cx);
+            keep_look("activity", "sort", &("cpu", true), cx);
+            keep_look("kubernetes", "detail", &200.0_f32, cx);
+            forget_look("kubernetes", "detail", cx);
+        });
+        cx.run_until_parked();
+        // The next run of the app.
+        cx.update(|cx| {
+            Kept::open(&platform).tells_pages(cx);
+            assert_eq!(look::<f32>("activity", "detail", cx), Some(320.0));
+            assert_eq!(look("activity", "sort", cx), Some(("cpu".to_owned(), true)));
+            // Another version meant something else by it.
+            assert_eq!(look::<bool>("activity", "sort", cx), None);
+            assert_eq!(look::<f32>("kubernetes", "detail", cx), None);
+        });
+        let settings = platform.folders().path(Folder::Settings);
+        assert!(!settings.join("settings.json").exists());
     }
 
     #[test]
