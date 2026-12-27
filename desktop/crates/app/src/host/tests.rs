@@ -119,8 +119,9 @@ fn a_place_in_another_file_has_its_tab(cx: &mut TestAppContext) {
     assert_eq!(selected.first(), Some(&(0..1)));
 }
 
-/// The window's own keys are nothing else's in a file, but those said here: the
-/// editor is nearer to the keyboard, and would have them.
+/// The window's own keys are nothing else's in a file: the editor is nearer to
+/// the keyboard, and would have them. Of its own that are two, one after the
+/// other, several begin alike, but none is where another begins.
 #[gpui::test]
 fn the_window_and_the_editor_share_no_key(cx: &mut TestAppContext) {
     cx.update(|cx| {
@@ -138,9 +139,13 @@ fn the_window_and_the_editor_share_no_key(cx: &mut TestAppContext) {
         let own = of("window");
         assert!(own.len() > 3);
         for (keys, name) in own {
-            let others = all.iter().filter(|it| it.keystrokes().first() == keys.first());
-            let others: Vec<_> = others.map(|it| it.action().name()).collect();
-            assert_eq!(others, [name], "{keys:?}");
+            let clash = all.iter().filter(|it| {
+                let (its, is_own) = (it.keystrokes(), it.action().name().starts_with("window::"));
+                let begins = its.starts_with(&keys) || keys.starts_with(its);
+                begins || (!is_own && its.first() == keys.first())
+            });
+            let clash: Vec<_> = clash.map(|it| it.action().name()).collect();
+            assert_eq!(clash, [name], "{keys:?}");
         }
     });
 }

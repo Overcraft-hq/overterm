@@ -306,15 +306,24 @@ fn islands_by_their_number(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_leading_key_is_taken_back(cx: &mut TestAppContext) {
     let mut stage = Stage::new(cx, 1);
-    let id = stage.ids()[0];
+    let pane = stage.ids()[0];
+    let pane = stage.pane(pane);
+    let wait = |stage: &mut Stage, time: u64| {
+        stage.cx.executor().advance_clock(std::time::Duration::from_millis(time));
+        stage.cx.run_until_parked();
+    };
     stage.cx.simulate_keystrokes("ctrl-shift-g");
-    stage.cx.executor().advance_clock(std::time::Duration::from_millis(600));
-    stage.cx.run_until_parked();
-    assert!(stage.read(|it, _| it.is_leading()));
+    wait(&mut stage, 400);
+    assert_eq!(stage.cx.debug_bounds("leads"), None, "nobody has to think yet");
+    wait(&mut stage, 200);
+    assert!(stage.cx.debug_bounds("leads").is_some(), "what may follow isn't said");
     stage.cx.simulate_keystrokes("escape");
-    let pane = stage.pane(id);
-    assert!(stage.cx.update(|_, cx| pane.read(cx).written()).is_empty());
-    assert!(!stage.read(|it, _| it.is_leading()));
+    stage.cx.run_until_parked();
+    assert_eq!(stage.cx.debug_bounds("leads"), None);
+    assert_eq!(stage.cx.update(|_, cx| pane.read(cx).written()), b"");
+    // The next one is the program's again.
+    stage.cx.simulate_keystrokes("escape");
+    assert_eq!(stage.cx.update(|_, cx| pane.read(cx).written()), b"\x1b");
 }
 
 #[gpui::test]
