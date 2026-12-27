@@ -25,7 +25,7 @@ mod linux;
 mod mac;
 #[cfg(unix)]
 mod unix;
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 mod windows;
 
 #[cfg(target_os = "linux")]
@@ -120,23 +120,25 @@ pub enum Trouble {
 
 /// Reads folders on one thread, for the length of one walk.
 pub trait Reader {
-    /// What lies in `folder`, some at a time, until `each` has enough.
-    /// `is_top`: the folder that the person named, where a link is followed.
+    /// What lies in `folder`, some at a time, until `each` has enough, and how
+    /// many of its entries couldn't be looked at. `is_top`: the folder that the
+    /// person named, where a link is followed.
     fn list(
-        &mut self,
+        &self,
         folder: &Path,
         is_top: bool,
         each: &mut dyn FnMut(&[Entry]) -> ControlFlow<()>,
-    ) -> Result<(), Trouble>;
+    ) -> Result<u64, Trouble>;
 
     /// `None`: it shares nothing.
-    fn sharing(&mut self, file: &Path, look: &Look) -> Option<Sharing>;
+    fn sharing(&self, file: &Path, look: &Look) -> Option<Sharing>;
 
-    /// The file's names and its size, by opening it.
-    fn names(&mut self, file: &Path) -> Option<(u64, u64)>;
+    /// How many names the file has, by opening it: for one whose [`Look`]
+    /// doesn't say.
+    fn names(&self, file: &Path) -> Option<u64>;
 
     /// Whether the disk that `folder` is on tells what its files share.
-    fn tells_sharing(&mut self, folder: &Path) -> bool;
+    fn tells_sharing(&self, folder: &Path) -> bool;
 }
 
 pub trait Files: Send + Sync {

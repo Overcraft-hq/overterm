@@ -20,6 +20,9 @@ tempfile.workspace = true
 libc.workspace = true
 rustix = { workspace = true, features = ["fs", "process"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { workspace = true, features = ["NSArray", "NSDictionary", "NSError", "NSString", "NSURL", "NSValue"] }
+
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
     "Wdk_Storage_FileSystem",
