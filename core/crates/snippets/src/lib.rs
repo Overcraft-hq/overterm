@@ -2,9 +2,12 @@
 //! commands, `{{name}}` marking a value asked for when one is used. The
 //! person's own are kept in `snippets.json` in the support folder, a file
 //! they may edit by hand too ([`Store`]); a repository's own are its
-//! `.overterm/snippets.json`, committed and shared ([`repo`]).
+//! `.overterm/snippets.json`, committed and shared ([`repo`]). Run… on a
+//! file offers both, `{{file}}`, `{{line}}` and `{{selection}}` filled from
+//! where it was chosen ([`on_file`]).
 
 mod files;
+pub mod on_file;
 pub mod repo;
 mod store;
 
@@ -80,12 +83,16 @@ impl Snippet {
 /// A name between `{{` and `}}`, spaces around it aside: letters, digits,
 /// `_` and `-`.
 fn placeholder_names(text: &str) -> Vec<String> {
-    let mut names = Vec::new();
-    let mut rest = text;
-    while let Some(open) = rest.find("{{") {
-        let after = &rest[open + 2..];
-        let Some(close) = after.find("}}") else { break };
-        let name = after[..close].trim_matches(is_space);
+    tokens(text).into_iter().map(|(name, _)| name).collect()
+}
+
+/// Each placeholder in `text`, its name and where the whole `{{…}}` stands.
+pub(crate) fn tokens(text: &str) -> Vec<(String, std::ops::Range<usize>)> {
+    let mut found = Vec::new();
+    let mut at = 0;
+    while let Some(open) = text[at..].find("{{").map(|it| at + it) {
+        let Some(close) = text[open + 2..].find("}}").map(|it| open + 2 + it) else { break };
+        let name = text[open + 2..close].trim_matches(is_space);
         let allowed = |grapheme: &str| {
             grapheme
                 .chars()
@@ -93,15 +100,15 @@ fn placeholder_names(text: &str) -> Vec<String> {
                 .is_some_and(|c| c.is_alphabetic() || c.is_numeric() || c == '_' || c == '-')
         };
         if !name.is_empty() && name.graphemes(true).all(allowed) {
-            names.push(name.to_string());
+            found.push((name.to_string(), open..close + 2));
         }
-        rest = &after[close + 2..];
+        at = close + 2;
     }
-    names
+    found
 }
 
 /// Foundation's `CharacterSet.whitespaces`: a tab and the space separators.
-fn is_space(c: char) -> bool {
+pub(crate) fn is_space(c: char) -> bool {
     c.is_whitespace() && !matches!(c, '\n'..='\r' | '\u{85}' | '\u{2028}' | '\u{2029}')
 }
 

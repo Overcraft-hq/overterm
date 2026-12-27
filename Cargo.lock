@@ -5781,6 +5781,7 @@ version = "0.0.0"
 dependencies = [
  "icu_normalizer",
  "overterm-answers",
+ "overterm-command-line",
  "overterm-foundation",
  "overterm-platform",
  "rustix",

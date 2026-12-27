@@ -1,0 +1,10 @@
+{"answer":{"file":"'src/my file.swift'","line":"12","selection":"'it'\\''s'"},"input":{"file":"/repo/acme/src/my file.swift","line":12,"root":"/repo/acme","selection":"it's"}}
+{"answer":{"file":"a.go"},"input":{"file":"/repo/acme/a.go","line":null,"root":"/repo/acme","selection":""}}
+{"answer":{"file":"$'x\\x0Ay'"},"input":{"file":"/repo/acme/x\ny","line":null,"root":"/repo/acme","selection":null}}
+{"answer":{"file":"/repo/acme/a.go","selection":"plain"},"input":{"file":"/repo/acme/a.go","line":0,"root":null,"selection":"plain"}}
+{"answer":{"file":"."},"input":{"file":"/repo/acme","line":-1,"root":"/repo/acme","selection":null}}
+{"answer":{"file":"c.txt","line":"3","selection":"$'two\\x0Alines'"},"input":{"file":"/repo/acme/./b/../c.txt","line":3,"root":"/repo/acme/","selection":"two\nlines"}}
+{"answer":{"file":"/repo/other/c.txt","line":"7","selection":"'$(rm -rf ~)'"},"input":{"file":"/repo/other/c.txt","line":7,"root":"/repo/acme","selection":"$(rm -rf ~)"}}
+{"answer":{"file":"café.md","line":"1","selection":"naïve"},"input":{"file":"/repo/acme/café.md","line":1,"root":"/repo/acme","selection":"naïve"}}
+{"answer":{"file":"'a b'\\''c'","line":"2","selection":"$'é\\xE2\\x80\\xAE'"},"input":{"file":"/repo/acme/a b'c","line":2,"root":"/repo/acme","selection":"é‮"}}
+{"answer":{"file":"/repo/acme-2/x"},"input":{"file":"/repo/acme-2/x","line":null,"root":"/repo/acme","selection":null}}

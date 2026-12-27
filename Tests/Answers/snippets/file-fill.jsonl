@@ -1,0 +1,8 @@
+{"answer":{"filled":"swift test --filter 'it'\\''s' 'src/my file.swift':12","unfilled":[]},"input":{"command":"swift test --filter {{ selection }} {{file}}:{{line}}","values":{"file":"'src/my file.swift'","line":"12","selection":"'it'\\''s'"}}}
+{"answer":{"filled":"cat '{{other}}' {{other}}","unfilled":["other"]},"input":{"command":"cat {{file}} {{other}}","values":{"file":"'{{other}}'"}}}
+{"answer":{"filled":"go test a.go -run {{selection}} {{count}}","unfilled":["selection","count"]},"input":{"command":"go test {{file}} -run {{selection}} {{count}}","values":{"file":"a.go"}}}
+{"answer":{"filled":"11","unfilled":[]},"input":{"command":"{{x}}{{x}}","values":{"x":"1"}}}
+{"answer":{"filled":"no fields","unfilled":[]},"input":{"command":"no fields","values":{"file":"a"}}}
+{"answer":{"filled":"{{ bad name }} f","unfilled":[]},"input":{"command":"{{ bad name }} {{file}}","values":{"bad name":"no","file":"f"}}}
+{"answer":{"filled":"{{file}","unfilled":[]},"input":{"command":"{{file}","values":{"file":"f"}}}
+{"answer":{"filled":"","unfilled":[]},"input":{"command":"","values":{}}}

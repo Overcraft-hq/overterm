@@ -268,3 +268,37 @@ mod on_disk {
         });
     }
 }
+
+fn map_of(value: &Value) -> std::collections::BTreeMap<String, String> {
+    value
+        .as_object()
+        .expect("values")
+        .iter()
+        .map(|(name, it)| (name.clone(), it.as_str().expect("a value").to_string()))
+        .collect()
+}
+
+#[test]
+fn snippets_about_a_file() {
+    use overterm_snippets::on_file;
+    load("snippets", "file-placeholders").check(|input| {
+        let command = input.as_str().expect("a command");
+        json!({ "placeholders": on_file::placeholders(command), "aboutAFile": on_file::is_about_a_file(command) })
+    });
+    load("snippets", "file-values").check(|input| {
+        json!(on_file::values(
+            text(input, "file"),
+            input["root"].as_str(),
+            input["line"].as_i64(),
+            input["selection"].as_str(),
+        ))
+    });
+    load("snippets", "file-fill").check(|input| {
+        let values = map_of(&input["values"]);
+        let command = text(input, "command");
+        json!({ "filled": on_file::fill(command, &values), "unfilled": on_file::unfilled(command, &values) })
+    });
+    load("snippets", "file-typed").check(|input| {
+        json!(on_file::typed(text(input, "command"), text(input, "root"), input["cwd"].as_str()))
+    });
+}
