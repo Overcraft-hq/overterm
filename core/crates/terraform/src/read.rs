@@ -122,6 +122,12 @@ impl<'h> Reader<'h> {
         texts.into_iter().map(|text| self.text(text)).collect()
     }
 
+    /// The same, no longer than `most`. It is cut last: of a marked value in two
+    /// parts neither would be found.
+    pub(crate) fn cut(&self, text: &str, most: usize) -> String {
+        said::cut(&self.text(text), most).into_owned()
+    }
+
     fn shown(&self, text: &str) -> String {
         /// So many are remembered, none of them long.
         const MOST: usize = 50_000;
@@ -192,6 +198,11 @@ impl<'h> Reader<'h> {
                 Value::Object(shown)
             }
         }
+    }
+
+    /// A value that has no mirror.
+    pub(crate) fn plain(&self, value: &Json) -> Value {
+        self.value(value, Mark::None, Mark::None, "")
     }
 
     fn is_kept_back(&self, text: &str, name: &str) -> bool {

@@ -5,9 +5,9 @@
 //! A plan and a state hold every secret of what they describe, in the clear, and a
 //! configuration may hold one too, so three things hold for all that comes out:
 //!
-//! - **What is read is named** ([`plan`], [`state`], [`backend`], [`config`]), and
-//!   the rest is passed over: a key that a later Terraform adds shows nothing by
-//!   itself.
+//! - **What is read is named** ([`plan`], [`state`], [`stream`], [`diagnostic`],
+//!   [`backend`], [`config`]), and the rest is passed over: a key that a later
+//!   Terraform adds shows nothing by itself.
 //! - **A plan's and a state's value is masked as it is read**: where Terraform marks
 //!   it sensitive, where its attribute's name says so ([`names`]), and wherever else
 //!   a value stands that is marked in one place ([`hidden`]). No type that holds a
@@ -23,15 +23,18 @@ pub mod agent;
 pub mod backend;
 pub mod command;
 pub mod config;
+pub mod diagnostic;
 pub mod disk;
 mod hcl;
 pub mod hidden;
 mod json;
+pub mod lock;
 pub mod names;
 pub mod plan;
 mod read;
 pub mod roots;
 pub mod said;
 pub mod state;
+pub mod stream;
 pub mod value;
 pub mod version;

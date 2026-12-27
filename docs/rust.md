@@ -25,7 +25,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/masking` | what must not be read in a text somebody else wrote: credentials, an address's password |
 | `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
-| `core/crates/terraform` | what Terraform and its files say (a plan, a state, a checkout's roots), read by an allow-list and masked as it is read |
+| `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
@@ -1268,6 +1268,22 @@ workspace, with which files. Two rules:
   it counts as a write.
 - **A setting is no file.** `-var=…` and `-backend-config=password=…` are left where
   they stand, and `make TOKEN=… apply` has the target `apply`.
+
+What terraform says as it goes is read a line at a time (`stream::Lines`), what
+`validate` finds whole (`diagnostic::Validation`), and who holds a lock from
+Terraform's own words (`lock::Lock`):
+
+- **A line that can't be read is only counted.** The stream of a terraform that was
+  killed ends inside a line, and what the line has beside the wanted (the values in a
+  snippet, an object's ID) would stand there in the clear.
+- **What a program prints comes line by line**, so of a marked value of several lines
+  each is looked for by itself. A text is cut after it is masked: half a value isn't
+  found.
+- **The counts and the list of changes are the plan's**; a stream leaves out what
+  doesn't change. The block that `query` makes of what it found isn't read yet.
+- **A column is a character as a person counts them**, as HCL has it, and
+  `Diagnostic::range_in` never leaves the text nor ends inside a letter.
+- A lock's `ID` is masked like any text. Where it holds a mask it is no ID to unlock.
 
 What isn't found in a plan: a value nobody marks and no name tells of, and a marked
 one that was encoded or cut on its way (base64, a line of a key). Whoever reads the

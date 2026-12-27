@@ -4672,6 +4672,7 @@ dependencies = [
 name = "overterm-terraform"
 version = "0.0.0"
 dependencies = [
+ "jiff 1.1.1",
  "overterm-command-line",
  "overterm-masking",
  "proptest",
@@ -4679,6 +4680,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "toml 1.2.3+spec-1.1.0",
+ "unicode-segmentation",
 ]
 
 [[package]]

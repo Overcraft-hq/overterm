@@ -81,6 +81,28 @@ impl<'a> Json<'a> {
     pub(crate) fn is_null(&self) -> bool {
         matches!(self, Self::Null)
     }
+
+    pub(crate) fn field(&self, name: &str) -> Option<&Self> {
+        match self {
+            Self::Object(fields) => fields.get(name),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn text(&self) -> Option<&str> {
+        match self {
+            Self::Text(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    /// A number that counts something.
+    pub(crate) fn count(&self) -> Option<usize> {
+        match self {
+            Self::Number(number) => number.parse().ok(),
+            _ => None,
+        }
+    }
 }
 
 /// What one of Terraform's mirrors says of a value: `true` where the value it

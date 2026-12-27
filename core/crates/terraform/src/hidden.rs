@@ -35,8 +35,20 @@ struct Part {
 
 impl Hidden {
     pub fn new(values: impl IntoIterator<Item = String>) -> Self {
-        let whole: BTreeSet<String> =
-            values.into_iter().filter(|value| !value.is_empty()).flat_map(forms).collect();
+        Self::of(values.into_iter().filter(|value| !value.is_empty()).flat_map(forms).collect())
+    }
+
+    /// The same for a text that comes a line at a time: a line of a longer one is
+    /// hidden by itself too, unless it is as short as a word.
+    pub fn by_line(&self) -> Self {
+        const SHORTEST_LINE: usize = 8;
+        let longer = self.whole.iter().filter(|value| value.contains('\n'));
+        let lines = longer.flat_map(|value| value.lines()).map(str::trim);
+        let lines = lines.filter(|line| line.len() >= SHORTEST_LINE).map(str::to_owned);
+        Self::of(self.whole.iter().cloned().chain(lines).collect())
+    }
+
+    fn of(whole: BTreeSet<String>) -> Self {
         let mut parts: Vec<Part> = Vec::new();
         // In the order of its bytes, a text comes after all it begins with.
         let mut within: Vec<usize> = Vec::new();
