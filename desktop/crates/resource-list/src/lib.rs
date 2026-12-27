@@ -22,6 +22,7 @@ mod columns;
 mod detail;
 mod hold;
 mod keys;
+mod parts;
 mod side;
 #[cfg(test)]
 mod tests;
@@ -33,6 +34,7 @@ pub use columns::{Arranged, Column, Columns, Kept, Sort};
 pub use detail::{Detail, with_detail};
 pub use hold::{Hold, held};
 pub use keys::{below_lead, key, typed};
+pub use parts::{Sheet, caption, choice, filter_box, side_number, side_row, words};
 pub use view::list;
 
 /// Every row's.
