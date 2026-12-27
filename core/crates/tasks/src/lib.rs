@@ -6,14 +6,19 @@
 //! - [`tasks`]: all of them, in one file in the support folder, never in a repository.
 //! - [`board`]: a row for each worktree, by what it needs.
 //! - [`setup`], [`copy`], [`ports`], [`presets`]: what a new one begins with.
+//! - [`compare`]: one given to several agents, and one of them kept.
+//! - [`finish`], [`leftovers`]: one wound down, step by step, with what it would leave.
 //! - [`archive`]: a task put away, its branch kept, and taken up again.
 //!
 //! Nothing here asks git, a server or an agent: what is known is noted as it is learnt.
 
 pub mod archive;
 pub mod board;
+pub mod compare;
 pub mod copy;
 mod file;
+pub mod finish;
+pub mod leftovers;
 pub mod ports;
 pub mod presets;
 pub mod setup;

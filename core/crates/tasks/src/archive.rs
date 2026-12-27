@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::compare::count;
 use crate::task::Task;
 
 /// What is known of the worktree before anybody is asked.
@@ -39,7 +40,7 @@ impl Facts {
             format!(
                 "“{name}” has {} not committed. Commit them first, or tick “Commit them to \
                  {branch}” — they would be lost with the worktree.",
-                files(self.uncommitted)
+                count(self.uncommitted, "file")
             )
         })
     }
@@ -64,7 +65,7 @@ impl Facts {
             said += &format!(
                 " It has {} not committed: tick the box to commit them to the branch, or \
                  cancel and commit them yourself.",
-                files(self.uncommitted)
+                count(self.uncommitted, "file")
             );
         }
         said
@@ -73,7 +74,7 @@ impl Facts {
     /// The box's words. `None`: there is nothing to commit, or nowhere.
     pub fn commit_box(&self) -> Option<String> {
         let branch = self.branch.as_ref().filter(|_| self.uncommitted > 0)?;
-        Some(format!("Commit its {} to {branch} first", files(self.uncommitted)))
+        Some(format!("Commit its {} to {branch} first", count(self.uncommitted, "file")))
     }
 }
 
@@ -99,8 +100,4 @@ pub fn place(before: &Path, is_taken: impl Fn(&Path) -> bool) -> Option<PathBuf>
         before.with_file_name(name)
     });
     beside.into_iter().find(|path| !is_taken(path))
-}
-
-fn files(count: usize) -> String {
-    if count == 1 { "1 file".to_owned() } else { format!("{count} files") }
 }

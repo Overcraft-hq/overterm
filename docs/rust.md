@@ -2516,6 +2516,12 @@ interface. It asks neither git nor an agent; what is learnt elsewhere is noted.
   not written over until Overterm is started again. `Tasks::note` says either.
 - **The board** (`board::rows`) has a row for each worktree, with a task or without: by
   what its most urgent tab says, then by its pull request.
+- **Several agents on one task** (`compare`) are tasks of their own with the same
+  comparison; one is kept, and nothing is removed by that.
+- **Winding one down** (`finish`) is a list of steps, each with what is still to do and
+  why one can't be done yet. `leftovers` says what a worktree would leave behind and in
+  which order it goes: containers first, while the files that say what they are are
+  there, then the worktree, and Overterm's own notes last.
 - **An archived task keeps its place in the list**, also when another task takes its
   folder: `archive::place` finds one beside it when it is taken up again.
 - **Deleted is a worktree that is gone from a disk that is there**
