@@ -18,11 +18,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
+use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use overterm_usage::claude::Claude;
 use overterm_usage::codex::Codex;
 use overterm_usage::places::Places;
 use overterm_usage::spending::Spending;
+use overterm_usage::totals::{Period, Totals};
 use serde_json::json;
 
 struct Counted;
@@ -217,6 +219,7 @@ fn read(home: &Path) {
     let mut readers = Readers::new(home);
     readers.measure("30 days, the first time", 30);
     readers.measure("30 days, nothing written since", 30);
+    totals(&mut readers);
     let grown = longest(&home.join(".claude/projects"));
     let mut file = OpenOptions::new().append(true).open(grown).expect("a log");
     for turn in 1_000_000..1_000_003 {
@@ -231,6 +234,29 @@ fn read(home: &Path) {
     let started = Instant::now();
     readers.codex.quotas(Timestamp::now(), &NEVER);
     println!("Codex's limits, again: {:.1?}", started.elapsed());
+}
+
+/// What the pane shows of 30 days, with a checkout for each project.
+fn totals(readers: &mut Readers) {
+    let (now, zone) = (Timestamp::now(), TimeZone::system());
+    let found = readers.since(30);
+    let held = HELD.load(Ordering::Relaxed);
+    let started = Instant::now();
+    let totals = Totals::of(&found, Period::Month.start(now, &zone), now, &zone);
+    let took = started.elapsed();
+    let kept = HELD.load(Ordering::Relaxed) - held;
+    println!("added up: {took:.1?}, {} held", megabytes(kept));
+    let roots: Vec<String> = (0..40).map(|n| format!("/src/{n}")).collect();
+    let started = Instant::now();
+    let days = totals.by_day().len();
+    let rows = [totals.by_project(&roots), totals.by_session(&roots), totals.by_model()];
+    let took = started.elapsed();
+    let [projects, sessions, models] = rows.map(|rows| rows.len());
+    println!(
+        "all four cuts: {took:.1?}, {days} days, {projects} projects, {sessions} sessions, {models} models"
+    );
+    let sum = totals.sum();
+    println!("{} tokens, {}", sum.words(), sum.estimate().words().unwrap_or_default());
 }
 
 /// Another system would write the 5 GB.
