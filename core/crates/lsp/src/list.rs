@@ -256,11 +256,11 @@ pub(crate) fn server_name(program: &Path, arguments: &[String]) -> String {
     let name = |path: &Path| path.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let mut full = name(program);
     if matches!(full.as_str(), "node" | "node.exe")
-        && let Some(script) = arguments.first()
+        && let Some(script) = arguments.iter().find(|argument| !argument.starts_with('-'))
     {
         full = name(Path::new(script));
     }
-    let endings = [".exe", ".js", ".mjs", ".cjs"];
+    let endings = [".exe", ".cmd", ".js", ".mjs", ".cjs"];
     let short = endings.iter().find_map(|ending| full.strip_suffix(ending)).unwrap_or(&full);
     let is_version = |at: usize| {
         let version = &short[at + 1..];
@@ -361,6 +361,7 @@ mod tests {
         };
         assert_eq!(name("/zed/gopls_0.23.0_go_1.27.0", &[]), "gopls");
         assert_eq!(name("/x/node", &["/zed/bin/vtsls.js", "--stdio"]), "vtsls");
+        assert_eq!(name("/x/node", &["--no-warnings", "/zed/bin/vtsls.js"]), "vtsls");
         assert_eq!(name("/x/rust-analyzer", &[]), "rust-analyzer");
         assert_eq!(name("/x/terraform-ls-v0.36.4", &["serve"]), "terraform-ls");
         assert_eq!(name("/x/basedpyright-langserver", &[]), "basedpyright-langserver");

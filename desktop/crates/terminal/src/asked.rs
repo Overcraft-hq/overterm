@@ -11,6 +11,7 @@ use crate::integration::Given;
 use crate::integration::{Scripts, Shell};
 use ghostty_config::Command as Asked;
 use overterm_platform::process::{Command, Environment, find_program};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 /// To be started in `directory`. An error is a sentence without its full stop.
@@ -26,7 +27,7 @@ pub(crate) fn command(
             Shell::with(find(name, directory, &environment)?, arguments.to_vec())
         }
         Asked::Shell(line) => return Ok(by_shell(line, environment, scripts)),
-        Asked::Line(line) => match plain(line).filter(|(name, _)| !is_shells(name, &environment)) {
+        Asked::Line(line) => match plain(line).filter(|(name, _)| !is_shells(name)) {
             Some((name, rest)) => {
                 Shell::with_line(find(name, directory, &environment)?, rest.trim())
             }
@@ -47,30 +48,21 @@ fn find(name: &str, directory: &Path, environment: &Environment) -> Result<PathB
 
 /// The program of this path, which on Windows may lack its ending.
 fn program(path: &Path) -> Option<PathBuf> {
-    let mut path = path.to_owned();
-    let ends = path.extension().is_some_and(|ending| ending.eq_ignore_ascii_case("exe"));
-    if cfg!(windows) && !ends {
-        path.as_mut_os_string().push(".exe");
+    const ENDINGS: [&str; 3] = ["exe", "bat", "cmd"];
+    let known = |ending: &OsStr| ENDINGS.iter().any(|known| ending.eq_ignore_ascii_case(known));
+    if cfg!(windows) && !path.extension().is_some_and(known) {
+        return ENDINGS.iter().find_map(|ending| {
+            let mut path = path.to_owned();
+            path.as_mut_os_string().push(format!(".{ending}"));
+            path.is_file().then_some(path)
+        });
     }
-    path.is_file().then_some(path)
+    path.is_file().then(|| path.to_owned())
 }
 
 /// Whether it is a word of the shell's own, not a program.
-#[cfg(unix)]
-fn is_shells(name: &str, _: &Environment) -> bool {
-    [".", "command", "eval", "exec"].contains(&name)
-}
-
-/// Whether it is a script in `PATH`, as npm makes for what it installs: only
-/// `cmd` runs those.
-#[cfg(windows)]
-fn is_shells(name: &str, environment: &Environment) -> bool {
-    let path = environment.get("PATH").unwrap_or_default();
-    Path::new(name).components().count() == 1
-        && find_program(name, environment).is_none()
-        && std::env::split_paths(path).filter(|folder| folder.is_absolute()).any(|folder| {
-            [".cmd", ".bat"].iter().any(|ending| folder.join(format!("{name}{ending}")).is_file())
-        })
+fn is_shells(name: &str) -> bool {
+    cfg!(unix) && [".", "command", "eval", "exec"].contains(&name)
 }
 
 /// The program a line names and the rest of it, unless a shell must read it.
@@ -94,10 +86,7 @@ fn plain(line: &str) -> Option<(&str, &str)> {
         let path = Path::new(line).is_absolute().then(|| ends.find(known)).flatten();
         line.split_at(path.unwrap_or(first))
     });
-    let is_script = Path::new(name).extension().is_some_and(|ending| {
-        ending.eq_ignore_ascii_case("cmd") || ending.eq_ignore_ascii_case("bat")
-    });
-    (!is_script && !line.contains(['&', '|', '<', '>', '^', '%'])).then_some((name, rest))
+    (!line.contains(['&', '|', '<', '>', '^', '%'])).then_some((name, rest))
 }
 
 #[cfg(unix)]
@@ -216,7 +205,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_line_goes_to_cmd_only_if_it_has_something_for_it() {
-        let place = Place::with(&["tool.exe", "a b/other.exe", "script.cmd"]);
+        let place = Place::with(&["tool.exe", "a b/other.exe", "script.cmd", "a b/own.bat"]);
         let environment = std::env::var_os("ComSpec").unwrap();
         let place = Place { environment: place.environment.with("ComSpec", environment), ..place };
         let name = |line: &str| {
@@ -234,8 +223,10 @@ mod tests {
             (r#""a b\other" -l"#, "other.exe"),
             ("tool %USERPROFILE%", "cmd.exe"),
             ("tool & tool", "cmd.exe"),
-            ("script.cmd one", "cmd.exe"),
-            ("script one", "cmd.exe"),
+            ("script.cmd one", "script.cmd"),
+            ("script one", "script.cmd"),
+            (r#""a b\own" one"#, "own.bat"),
+            ("script one | tool", "cmd.exe"),
         ] {
             assert_eq!(name(line), expected, "{line}");
         }

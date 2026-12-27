@@ -10,6 +10,9 @@ use std::time::{Duration, SystemTime};
 
 use ropey::Rope;
 
+#[cfg(windows)]
+use crate::replace;
+
 /// Larger is a dump, not something to edit: the text takes its size again in
 /// the view and in the syntax tree.
 pub const MAX_BYTES: u64 = 256 << 20;
@@ -290,8 +293,9 @@ impl TextFile {
     }
 
     /// Writes `text` whole or not at all: beside the file, then renamed over
-    /// it, with its permissions; through a link to what it points at. It asks
-    /// nothing: [`Document`](crate::Document) looks first.
+    /// it, with its permissions; through a link to what it points at. On
+    /// Windows, where that can't be done while others have it open, over the
+    /// file itself. It asks nothing: [`Document`](crate::Document) looks first.
     pub(crate) fn write(&mut self, text: &Rope) -> io::Result<()> {
         let target = followed(&self.path)?;
         let folder = target.parent().filter(|folder| !folder.as_os_str().is_empty());
@@ -313,7 +317,14 @@ impl TextFile {
             let mode = if about.is_some() { 0o600 } else { 0o666 };
             new.permissions(fs::Permissions::from_mode(mode));
         }
-        let new = new.tempfile_in(folder.unwrap_or(Path::new(".")))?;
+        let folder = folder.unwrap_or(Path::new("."));
+        #[cfg(windows)]
+        let new = match about {
+            Some(_) => replace::beside(&target, folder, &new)?,
+            None => new.tempfile_in(folder)?,
+        };
+        #[cfg(not(windows))]
+        let new = new.tempfile_in(folder)?;
         let mut hashing =
             Hashing { to: BufWriter::new(new.as_file()), hasher: DefaultHasher::new() };
         self.encoding.encode(text, &mut hashing)?;
@@ -330,6 +341,12 @@ impl TextFile {
             new.as_file().set_permissions(about.permissions())?;
         }
         new.as_file().sync_all()?;
+        #[cfg(windows)]
+        if about.is_some() {
+            replace::over(new.into_temp_path(), &target)?;
+            self.stamp = Some(Stamp::new(&fs::metadata(&target)?, contents));
+            return Ok(());
+        }
         let written = new.persist(&target).map_err(|error| error.error)?;
         self.stamp = Some(Stamp::new(&written.metadata()?, contents));
         Ok(())

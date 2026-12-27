@@ -25,6 +25,8 @@ mod find;
 mod indent;
 mod lines;
 pub mod position;
+#[cfg(windows)]
+mod replace;
 
 pub use buffer::{Applied, Buffer, Kind, State};
 pub use document::{Conflict, Document, Outcome, Resolution, Save, SaveError, Saved};

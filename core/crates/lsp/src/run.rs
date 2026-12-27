@@ -84,6 +84,7 @@ impl Server {
         let (base, scratch) = (&self.host.environment, &self.host.scratch);
         let environment =
             environment::of(self.spec, base, &path, scratch).map_err(|error| died(&error))?;
+        let environment = launch.environment(environment);
         self.state().name = Some(server_name(&launch.program, &launch.arguments));
         let command = Command::new(&launch.program, environment)
             .args(&launch.arguments)

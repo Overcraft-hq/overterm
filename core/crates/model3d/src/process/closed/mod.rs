@@ -14,7 +14,7 @@ mod windows;
 pub(super) struct Open;
 
 /// `memory` in bytes and `seconds` of processor time are the system's own
-/// limits where it has them.
+/// limits where it has them. On Windows who starts this has set them.
 pub(super) fn close(memory: u64, seconds: u64) -> Result<(), Open> {
     #[cfg(unix)]
     unix::limit(memory, seconds)?;
@@ -22,11 +22,10 @@ pub(super) fn close(memory: u64, seconds: u64) -> Result<(), Open> {
     return macos::close();
     #[cfg(target_os = "linux")]
     return linux::close();
+    #[cfg(not(unix))]
+    let _ = (memory, seconds);
     #[cfg(windows)]
-    return windows::close(memory, seconds);
+    return windows::close();
     #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
-    {
-        let _ = (memory, seconds);
-        Err(Open)
-    }
+    Err(Open)
 }
