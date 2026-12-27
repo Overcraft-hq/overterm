@@ -43,7 +43,7 @@ impl Host for Editing {
         let document = cx.new(|cx| Document::open(file.to_owned(), self, window, cx));
         cx.subscribe_in(&document, window, |workspace, document, event, window, cx| match event {
             EditorEvent::Unsaved(_) => workspace.item_changed(window, cx),
-            EditorEvent::SaveAll => cx.defer(save_all),
+            EditorEvent::SaveAll => cx.defer(overterm_window::save_all),
             // Vim's. What is unsaved is asked about, `!` or not: closing always
             // asks.
             EditorEvent::Close { .. } => {
@@ -267,19 +267,6 @@ fn go_to(target: &Target, here: Option<WindowHandle<Workspace>>, cx: &mut App) {
             document.update(cx, |document, cx| document.go_to(target, window, cx));
         }
     });
-}
-
-/// Writes what is unsaved in every window.
-fn save_all(cx: &mut App) {
-    for window in overterm_window::windows(cx) {
-        let _ = window.update(cx, |workspace, window, cx| {
-            let unsaved: Vec<Rc<dyn Item>> =
-                workspace.items().map(|it| it.1.clone()).filter(|it| it.is_unsaved(cx)).collect();
-            for item in unsaved {
-                item.save(window, cx);
-            }
-        });
-    }
 }
 
 #[cfg(test)]

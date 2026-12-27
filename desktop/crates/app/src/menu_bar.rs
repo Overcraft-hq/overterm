@@ -1,0 +1,208 @@
+//! The bar of menus at the top of a Mac's screen: which commands are in it, and
+//! where. Their words, their keys and whether they can be done now are the
+//! commands' own, wherever those are; nothing is said here a second time.
+
+#![cfg_attr(target_os = "macos", allow(unsafe_code, reason = "the system's panel about the app"))]
+
+use ghostty_config::{Action, CopyFormat, Keybinds};
+use gpui::{App, KeyBinding, Menu, MenuItem, OsAction, actions};
+use overterm_field::edit::{self, words};
+use overterm_window::commands::{self, *};
+use overterm_window::{ShowPanel, is_free, only_shown, written};
+
+use crate::host::PANELS;
+use crate::{NAME, Quit};
+
+actions!(overterm, [About, Hide, HideOthers, Website]);
+
+const WEBSITE: &str = "https://github.com/Overcraft-hq/overterm";
+
+/// Of the app people have now: this one has no number of its own yet.
+const VERSION: &str = include_str!("../../../../VERSION");
+const COMMIT: &str = env!("OVERTERM_COMMIT");
+
+/// The app's own, wherever the keyboard is, and with every window minimized.
+pub fn answer(isolated: bool, cx: &mut App) {
+    cx.on_action(|_: &About, _| about());
+    cx.on_action(|_: &Hide, cx| cx.hide());
+    cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
+    cx.on_action(move |_: &Website, cx| {
+        if !isolated {
+            cx.open_url(WEBSITE);
+        }
+    });
+}
+
+/// The keys only the bar has, and those it shows for others. Before the others
+/// are bound: of several on one command it shows the first.
+pub fn bind_keys(theirs: &Keybinds, cx: &mut App) {
+    let editor = |id| {
+        let command = overterm_editor::Command::named(id);
+        command.and_then(|it| it.keys().first()).map(|it| (*it).to_owned())
+    };
+    let shown: [(Box<dyn gpui::Action>, &str, Option<Action>); 7] = [
+        (Box::new(edit::Undo), "editor.undo", None),
+        (Box::new(edit::Redo), "editor.redo", None),
+        (Box::new(edit::Cut), "editor.cut", None),
+        (Box::new(edit::Copy), "editor.copy", Some(Action::Copy(CopyFormat::Mixed))),
+        (Box::new(edit::Paste), "editor.paste", Some(Action::Paste)),
+        (Box::new(edit::SelectAll), "editor.selectEverything", Some(Action::SelectAll)),
+        (Box::new(edit::Find), "editor.find", Some(Action::StartSearch)),
+    ];
+    // A terminal's is the one the person chose; a file's is there without one.
+    let shown = shown.into_iter().filter_map(|(action, id, ghostty)| {
+        let key = ghostty.and_then(|it| written(&it, theirs)).or_else(|| editor(id))?;
+        Some(only_shown(&key, action, cx))
+    });
+    let mut all: Vec<_> = shown.collect();
+    let quit = written(&Action::Quit, theirs).map(|key| only_shown(&key, Box::new(Quit), cx));
+    all.extend(quit);
+    if is_free("cmd-h", theirs) {
+        all.push(KeyBinding::new("cmd-h", Hide, None));
+    }
+    if is_free("alt-cmd-h", theirs) {
+        all.push(KeyBinding::new("alt-cmd-h", HideOthers, None));
+    }
+    cx.bind_keys(all);
+}
+
+/// One of the window's.
+fn line<A: gpui::Action>() -> MenuItem {
+    let command = commands::command::<A>();
+    let (name, action) = (command.title.into(), command.action());
+    MenuItem::Action { name, action, os_action: None, checked: false, disabled: false }
+}
+
+/// Of these the system asks a window of its own too, one that opens a file.
+fn known(name: &'static str, action: impl gpui::Action, system: OsAction) -> MenuItem {
+    MenuItem::os_action(name, action, system)
+}
+
+pub fn menus() -> [Menu; 6] {
+    let or = MenuItem::separator;
+    let app = Menu::new(NAME).items([
+        MenuItem::action(format!("About {NAME}"), About),
+        or(),
+        MenuItem::action(format!("Hide {NAME}"), Hide),
+        MenuItem::action("Hide Others", HideOthers),
+        or(),
+        MenuItem::action(format!("Quit {NAME}"), Quit),
+    ]);
+    let file = Menu::new("File").items([
+        line::<NewWindow>(),
+        line::<NewTab>(),
+        line::<PinTab>(),
+        line::<MuteTab>(),
+        line::<MarkUnread>(),
+        or(),
+        MenuItem::action(words::SAVE, edit::Save),
+        line::<SaveAll>(),
+        or(),
+        line::<Close>(),
+        line::<ReopenTab>(),
+        line::<CloseWindow>(),
+    ]);
+    let edit = Menu::new("Edit").items([
+        known(words::UNDO, edit::Undo, OsAction::Undo),
+        known(words::REDO, edit::Redo, OsAction::Redo),
+        or(),
+        known(words::CUT, edit::Cut, OsAction::Cut),
+        known(words::COPY, edit::Copy, OsAction::Copy),
+        known(words::PASTE, edit::Paste, OsAction::Paste),
+        known(words::SELECT_ALL, edit::SelectAll, OsAction::SelectAll),
+        or(),
+        MenuItem::action(words::FIND, edit::Find),
+    ]);
+    let groups = Menu::new("Groups").items([
+        line::<GoToGroup1>(),
+        line::<GoToGroup2>(),
+        line::<GoToGroup3>(),
+        line::<GoToGroup4>(),
+        line::<GoToGroup5>(),
+        line::<GoToGroup6>(),
+        line::<GoToGroup7>(),
+        line::<GoToGroup8>(),
+        line::<GoToGroup9>(),
+        or(),
+        line::<GroupTabs>(),
+        line::<SwitchGroup>(),
+        line::<FocusGroup>(),
+        line::<StashGroup>(),
+        line::<Broadcast>(),
+    ]);
+    let panes = Menu::new("Panes").items([
+        line::<SplitRight>(),
+        line::<SplitDown>(),
+        line::<SplitBestFit>(),
+        line::<NextPane>(),
+        line::<PreviousPane>(),
+        line::<ZoomPane>(),
+        line::<EqualizePanes>(),
+        line::<SwapPanes>(),
+        line::<RotateSplit>(),
+        line::<MovePaneOut>(),
+        or(),
+        line::<RenamePane>(),
+    ]);
+    let columns = Menu::new("Columns").items([
+        line::<FocusSidebar>(),
+        line::<FocusFront>(),
+        line::<NextColumn>(),
+        line::<PreviousColumn>(),
+    ]);
+    let panels = PANELS.iter().map(|it| MenuItem::action(it.name, ShowPanel(it.id)));
+    let view = [line::<NextAttention>(), or(), line::<ToggleSidebar>()];
+    let view = view.into_iter().chain(panels).chain([
+        or(),
+        MenuItem::submenu(groups),
+        MenuItem::submenu(panes),
+        MenuItem::submenu(columns),
+    ]);
+    let window = Menu::new("Window").items([
+        line::<Minimize>(),
+        line::<Zoom>(),
+        or(),
+        line::<NextTab>(),
+        line::<PreviousTab>(),
+        line::<GoBack>(),
+        line::<GoForward>(),
+    ]);
+    let help = Menu::new("Help").items([MenuItem::action("Overterm on GitHub", Website)]);
+    [app, file, edit, Menu::new("View").items(view), window, help]
+}
+
+/// The system's own panel, as every app has it: `Version 2.1.0 (7e68283)`.
+#[cfg(target_os = "macos")]
+fn about() {
+    use objc2::MainThreadMarker;
+    use objc2::runtime::AnyObject;
+    use objc2_app_kit::{
+        NSAboutPanelOptionApplicationName, NSAboutPanelOptionApplicationVersion,
+        NSAboutPanelOptionVersion, NSApplication,
+    };
+    use objc2_foundation::{NSDictionary, NSString};
+    let Some(main) = MainThreadMarker::new() else { return };
+    // SAFETY: constants of the system's.
+    let keys = unsafe {
+        [
+            NSAboutPanelOptionApplicationName,
+            NSAboutPanelOptionApplicationVersion,
+            NSAboutPanelOptionVersion,
+        ]
+    };
+    let values = [crate::APP.name, VERSION.trim(), COMMIT].map(NSString::from_str);
+    let values: Vec<&AnyObject> = values.iter().map(|it| (**it).as_ref()).collect();
+    let said = NSDictionary::<NSString, AnyObject>::from_slices(&keys, &values);
+    // SAFETY: a string is what the system expects of each of the three.
+    unsafe {
+        NSApplication::sharedApplication(main).orderFrontStandardAboutPanelWithOptions(&said)
+    };
+}
+
+#[cfg(not(target_os = "macos"))]
+fn about() {
+    let _ = (VERSION, COMMIT);
+}
+
+#[cfg(test)]
+mod tests;

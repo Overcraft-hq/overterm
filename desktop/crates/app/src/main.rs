@@ -13,6 +13,7 @@ mod document;
 mod editing;
 mod host;
 mod kept;
+mod menu_bar;
 mod session;
 
 use config::Configuration;
@@ -23,6 +24,7 @@ use overterm_editor::Servers;
 use overterm_platform::Platform;
 use overterm_platform::process::{Processes, warden};
 use overterm_terminal::Launch;
+use overterm_window::commands::NewWindow;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -56,6 +58,11 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
     })
     .detach();
     let editing = Editing::new(launch, configuration, servers, cx);
+    // With no window in front there is still a menu to ask for one.
+    let another = editing.clone();
+    cx.on_action(move |_: &NewWindow, cx| {
+        host::open_window(another.clone(), First::Terminal(None), cx).detach();
+    });
     let session = editing.session.clone();
     cx.on_app_quit(move |cx| {
         session.update(cx, |session, cx| session.quits(cx));
@@ -95,12 +102,15 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
 
 /// The keys of the app's parts, and the one that is the app's wherever the
 /// keyboard is, unless the person's configuration has it do something else.
-/// Ghostty's are among a pane's settings.
+/// Ghostty's are among a pane's settings. A Mac's menus show them.
 fn bind_keys(configuration: &Entity<Configuration>, cx: &mut App) {
     let configuration = configuration.read(cx);
     let quits = configuration.quits();
     let keybinds = configuration.settings().keybinds.clone();
     cx.clear_key_bindings();
+    if cfg!(target_os = "macos") {
+        menu_bar::bind_keys(&keybinds, cx);
+    }
     overterm_window::bind_keys(&keybinds, &host::PANELS, cx);
     overterm_editor::bind_keys(cx);
     overterm_preview::bind_keys(cx);
@@ -109,6 +119,10 @@ fn bind_keys(configuration: &Entity<Configuration>, cx: &mut App) {
     if quits {
         let key = if cfg!(target_os = "macos") { "cmd-q" } else { "ctrl-shift-q" };
         cx.bind_keys([KeyBinding::new(key, Quit, None)]);
+    }
+    // Each line is given its key as the bar is made.
+    if cfg!(target_os = "macos") {
+        cx.set_menus(menu_bar::menus());
     }
 }
 
@@ -137,6 +151,7 @@ fn main() {
         }
         overterm_editor::init(cx);
         cx.on_action(|_: &Quit, cx| overterm_window::quit(cx));
+        menu_bar::answer(platform.is_isolated(), cx);
         // None starts before a file is open that has one.
         let servers = Servers::new(&platform, processes.clone(), platform.environment());
         let servers = Arc::new(servers);
