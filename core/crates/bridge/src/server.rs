@@ -229,7 +229,7 @@ async fn connection(stream: TcpStream, place: OwnedSemaphorePermit, shared: Arc<
 type Refused = Response<Carried>;
 
 fn status(status: StatusCode) -> Response<Carried> {
-    let mut response = Response::new(Carried::Whole(None));
+    let mut response = Response::new(Carried::Whole(Bytes::new()));
     *response.status_mut() = status;
     response
 }
@@ -247,7 +247,7 @@ fn said(code: StatusCode, body: &Value) -> Response<Carried> {
     headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
     headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
-    *response.body_mut() = Carried::Whole(Some(Bytes::from(body.to_string())));
+    *response.body_mut() = Carried::Whole(Bytes::from(body.to_string()));
     response
 }
 
@@ -447,9 +447,19 @@ fn stream(
     Ok(response)
 }
 
+/// So much of an answer is handed to the system at once.
+///
+/// Windows takes one send whole, whatever its size, as long as its buffer isn't full:
+/// 16 MB in one would be in its memory at once, and nobody could tell a client that
+/// reads from one that doesn't. In pieces the next one waits until there is room.
+const PIECE: usize = 64 << 10;
+
 /// An answer's body.
 enum Carried {
-    Whole(Option<Bytes>),
+    /// What is left of it.
+    Whole(Bytes),
+    /// Small ones, and few: as many wait as [`Sessions`](crate::sessions::Sessions)
+    /// lets, and a client that takes none is let go.
     Events(Box<Events>),
 }
 
@@ -468,7 +478,8 @@ impl Body for Carried {
         cx: &mut Context<'_>,
     ) -> Poll<Option<Result<Frame<Bytes>, Infallible>>> {
         let next = match self.get_mut() {
-            Self::Whole(whole) => whole.take(),
+            Self::Whole(left) if left.is_empty() => None,
+            Self::Whole(left) => Some(left.split_to(left.len().min(PIECE))),
             Self::Events(stream) => match stream.first.take() {
                 Some(first) => Some(first),
                 None => match stream.events.poll_recv(cx) {
@@ -484,13 +495,35 @@ impl Body for Carried {
     }
 
     fn is_end_stream(&self) -> bool {
-        matches!(self, Self::Whole(None))
+        matches!(self, Self::Whole(left) if left.is_empty())
     }
 
     fn size_hint(&self) -> SizeHint {
         match self {
-            Self::Whole(whole) => SizeHint::with_exact(whole.as_ref().map_or(0, Bytes::len) as u64),
+            Self::Whole(left) => SizeHint::with_exact(left.len() as u64),
             Self::Events(_) => SizeHint::default(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_answer_is_handed_over_in_pieces() {
+        let whole: Vec<u8> = (0..PIECE * 2 + 1).map(|it| (it % 251) as u8).collect();
+        let mut body = Carried::Whole(Bytes::from(whole.clone()));
+        let mut pieces: Vec<Bytes> = Vec::new();
+        while !body.is_end_stream() {
+            let left = whole.len() - pieces.concat().len();
+            assert_eq!(body.size_hint().exact(), Some(left as u64));
+            let piece = futures::executor::block_on(body.frame()).unwrap().unwrap();
+            pieces.push(piece.into_data().unwrap());
+        }
+        let sizes: Vec<_> = pieces.iter().map(Bytes::len).collect();
+        assert_eq!(sizes, [PIECE, PIECE, 1]);
+        assert_eq!(pieces.concat(), whole);
+        assert!(futures::executor::block_on(body.frame()).is_none());
     }
 }
