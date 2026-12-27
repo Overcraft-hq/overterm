@@ -5,7 +5,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use overterm_terraform::config::Config;
-use overterm_terraform::disk::{Checkout, Workspace, is_workspace, root_at};
+use overterm_terraform::disk::{Checkout, NotOurs, Workspace, is_workspace, root_at};
+use overterm_terraform::risks::Risk;
 use overterm_terraform::roots::{
     self, Folder, Kind, LIST, Listing, callers, calls, guess, is_taken_by_itself, is_terraforms,
     is_unit, local, nearest, touched,
@@ -354,6 +355,104 @@ fn a_folder_anywhere_is_read_in_the_checkout_it_is_in() {
     made.write("home/infra/main.tf", S3);
     assert_eq!(root("home/infra").unwrap().backend().unwrap().kind, "s3");
     assert!(root("home").is_none());
+}
+
+#[test]
+fn what_a_plan_runs_is_read_of_its_modules_too() {
+    let made = Made::new(&[
+        ("dev/main.tf", "module \"net\" {\n  source = \"../net\"\n}\ndata \"http\" \"a\" {}\n"),
+        ("dev/half.tf", "resource \"aws_vpc\" {"),
+        (
+            "net/main.tf",
+            "data \"external\" \"a\" {}\nresource \"aws_vpc\" \"a\" {\n  provisioner \
+             \"local-exec\" {}\n}\ndata \"terraform_remote_state\" \"b\" {\n  backend = \
+             \"s3\"\n  config = {\n    bucket = \"acme\"\n    key = \"b\"\n  }\n}\n",
+        ),
+        (
+            "dev/.terraform/modules/modules.json",
+            r#"{"Modules":[{"Key":"","Source":"","Dir":"."},{"Key":"net","Source":"../net","Dir":"../net"},{"Key":"far","Source":"x","Dir":"../../elsewhere"}]}"#,
+        ),
+        (
+            "dev/.terraform.lock.hcl",
+            "provider \"registry.terraform.io/hashicorp/aws\" {\n  version = \"6.2.0\"\n}\n",
+        ),
+        ("plain/main.tf", "resource \"aws_vpc\" \"a\" {}\n"),
+    ]);
+    let risks = |folder: &str| made.open().risks(&made.path(&format!("repo/{folder}")));
+    let expected = [
+        Risk::Runs("data.external".into()),
+        Risk::Fetches("data.http".into()),
+        Risk::State("s3 · acme/b".into()),
+        Risk::Provisioner,
+        Risk::Unread("../../elsewhere".into()),
+        Risk::Unread("half.tf".into()),
+        Risk::Provider("registry.terraform.io/hashicorp/aws".into()),
+    ];
+    assert_eq!(risks("dev").unwrap(), expected.into());
+    assert_eq!(risks("plain").unwrap(), BTreeSet::new());
+    assert_eq!(made.open().risks(&made.path("home")), None);
+}
+
+#[test]
+fn a_path_that_somebody_names_leads_only_down() {
+    let made = Made::new(&[("envs/dev/saved.tfplan", "plan"), ("envs/dev/main.tf", "")]);
+    made.write("secret.tfplan", "theirs");
+    let checkout = made.open();
+    let read =
+        |path: &str| checkout.open_file(path).map(|file| std::io::read_to_string(file).unwrap());
+    assert_eq!(read("envs/dev/saved.tfplan").unwrap(), "plan");
+    assert_eq!(checkout.named_folder("./envs/dev/").unwrap(), "envs/dev");
+    assert_eq!(
+        (checkout.named_folder("").unwrap(), checkout.named_folder(".").unwrap()),
+        Default::default()
+    );
+    for path in
+        ["../secret.tfplan", "/etc/hosts", "~/a", "envs/../../secret.tfplan", "C:a", "a\\b", "a\0"]
+    {
+        assert_eq!(read(path).unwrap_err(), NotOurs::NoPath, "{path:?}");
+        assert_eq!(checkout.named_folder(path).unwrap_err(), NotOurs::NoPath, "{path:?}");
+    }
+    assert_eq!(read("envs/gone").unwrap_err(), NotOurs::Missing);
+    assert_eq!(read("envs/dev").unwrap_err(), NotOurs::NoFile);
+    assert_eq!(checkout.named_folder("envs/dev/main.tf").unwrap_err(), NotOurs::NoFolder);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        symlink(made.path("secret.tfplan"), made.path("repo/away.tfplan")).unwrap();
+        symlink(made.path("home"), made.path("repo/away")).unwrap();
+        symlink("envs/dev", made.path("repo/dev")).unwrap();
+        assert_eq!(read("away.tfplan").unwrap_err(), NotOurs::Outside);
+        assert_eq!(checkout.named_folder("away").unwrap_err(), NotOurs::Outside);
+        assert_eq!(read("dev/saved.tfplan").unwrap(), "plan");
+        assert_eq!(checkout.named_folder("dev").unwrap(), "envs/dev", "by where it is");
+    }
+}
+
+#[test]
+fn when_a_plans_files_were_last_written() {
+    let modules = r#"{"Modules":[{"Key":"net","Source":"../net","Dir":"../net"}]}"#;
+    let made = Made::new(&[
+        ("dev/main.tf", ""),
+        ("dev/dev.tfvars", ""),
+        ("dev/notes.md", ""),
+        ("net/main.tf", ""),
+        ("dev/.terraform/modules/modules.json", modules),
+    ]);
+    let written = |path: &str, seconds: u64| {
+        let file = fs::File::options().write(true).open(made.path(&format!("repo/{path}")));
+        let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
+        file.unwrap().set_modified(time).unwrap();
+    };
+    let last = || {
+        let last = made.open().last_written(&made.path("repo/dev")).unwrap();
+        last.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs()
+    };
+    written("dev/main.tf", 100);
+    written("dev/dev.tfvars", 200);
+    written("net/main.tf", 300);
+    assert_eq!(last(), 300, "a module's counts");
+    written("dev/dev.tfvars", 400);
+    assert_eq!(last(), 400, "and what values it has");
 }
 
 #[test]

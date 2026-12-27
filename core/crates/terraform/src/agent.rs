@@ -4,8 +4,12 @@
 //! Every text here takes a [`ForAgent`], which only masking once more makes, so
 //! none can be written from what a person sees.
 
+mod change;
+
 use std::collections::BTreeMap;
 use std::ops::Deref;
+
+pub use change::{change, comparison, near};
 
 use crate::names;
 use crate::plan::{Action, Import, OutputChange, Plan, ResourceChange, folded};

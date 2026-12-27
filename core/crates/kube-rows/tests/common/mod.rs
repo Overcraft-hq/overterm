@@ -1,6 +1,7 @@
 //! What the tests share: lists made up, and chance that is the same each time.
-#![allow(dead_code, reason = "each test file uses some of it")]
+#![allow(dead_code, unused_imports, reason = "each test file uses some of it")]
 
+pub use overterm_kube_fake::table::{definitions, table};
 use overterm_kube_rows::kind::Kind;
 use overterm_kube_rows::table::{Reader, Table};
 use serde_json::{Value, json};
@@ -38,11 +39,6 @@ pub fn read(kind: &Kind, namespace: Option<&str>, answer: &Value) -> Table {
     Reader::new(kind, namespace).read(answer.to_string().as_bytes(), None).expect("a list")
 }
 
-pub fn definitions(names: &[&str]) -> Value {
-    let one = |name: &&str| json!({"name": name, "type": "string", "format": if *name == "Name" { "name" } else { "" }, "priority": 0});
-    names.iter().map(one).collect()
-}
-
 pub const POD_COLUMNS: [&str; 7] = ["Name", "Ready", "Status", "Restarts", "Age", "IP", "Node"];
 
 pub fn pod_definitions() -> Value {
@@ -50,12 +46,6 @@ pub fn pod_definitions() -> Value {
     columns[5]["priority"] = json!(1);
     columns[6]["priority"] = json!(1);
     columns
-}
-
-/// A Table with one row for each of `rows`, their cells.
-pub fn table(columns: Value, rows: &[Value]) -> Value {
-    let rows: Value = rows.iter().map(|cells| json!({"cells": cells})).collect();
-    json!({"kind": "Table", "metadata": {"resourceVersion": "42"}, "columnDefinitions": columns, "rows": rows})
 }
 
 pub fn ids(table: &Table) -> Vec<String> {

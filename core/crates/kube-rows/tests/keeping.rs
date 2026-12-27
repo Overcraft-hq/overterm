@@ -2,24 +2,22 @@
 //! what is asked, when, and whether the rows are the server's in the end.
 
 mod common;
-#[path = "common/server.rs"]
-mod server;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
 
 use common::Chance;
+use overterm_kube_fake::lists::{Answer, Asked, Lists, Streams, Watch, failure, ms, refusal};
 use overterm_kube_rows::follow::{Follow, News, Streams as Known};
 use overterm_kube_rows::kind::Kind;
 use overterm_kube_rows::list::List;
 use overterm_kube_rows::scope::Scope;
 use overterm_kube_rows::status::Status;
 use overterm_kube_rows::wire::{Heard, Now, Occasion, Request, Step};
-use server::{Answer, Asked, Server, Streams, Watch, failure, ms, refusal};
 
 /// A follow, its server, and the connections between them.
 struct World {
-    server: Server,
+    server: Lists,
     follow: Follow,
     since: Duration,
     open: BTreeMap<Request, Open>,
@@ -55,8 +53,8 @@ fn streaming() -> Known {
 }
 
 /// Three objects in two namespaces.
-fn shop() -> Server {
-    let mut server = Server::new();
+fn shop() -> Lists {
+    let mut server = Lists::new();
     server.put("shop", "web-1", "Running");
     server.put("shop", "web-2", "Running");
     server.put("payments", "api-1", "Pending");
@@ -64,7 +62,7 @@ fn shop() -> Server {
 }
 
 impl World {
-    fn new(server: Server, follow: Follow) -> Self {
+    fn new(server: Lists, follow: Follow) -> Self {
         let mut world = Self {
             server,
             follow,
@@ -165,7 +163,7 @@ impl World {
     /// The server answers `request` as it should.
     fn answer(&mut self, request: Request) {
         let Some(Open::Waits(ask)) = self.open.remove(&request) else { panic!("nothing waits") };
-        match self.server.answer(&ask) {
+        match self.server.answer(&ask.path) {
             Answer::Whole(code, body) => {
                 self.heard(request, Heard::Answer { code, retry_after: None, body: &body });
             }
@@ -371,7 +369,7 @@ fn a_server_that_refuses_to_stream_is_asked_for_lists() {
     assert_eq!(world.rows(), world.server.truth(&[]));
     let asks = world.asks();
     assert_eq!(asks[..3], ["payments: stream", "shop: stream", "payments: list"], "{asks:?}");
-    known.heed(&world.follow);
+    known.heed(world.follow.found());
     assert!(!known.are_served());
     known.learn(34);
     assert!(!known.are_served(), "it is the same server");
@@ -402,7 +400,7 @@ fn a_stream_that_never_ends_its_list_is_given_up() {
             (vec!["shop: list".into(), "shop: watch 4".into()], 1)
         );
         let mut known = streaming();
-        known.heed(&world.follow);
+        known.heed(world.follow.found());
         assert_eq!(known.are_served(), !refused, "{streams:?}");
     }
     // A great list that keeps coming is not.
@@ -441,7 +439,7 @@ fn an_empty_list_that_streams_has_its_columns() {
     (server.streams, server.hides_columns) = (Streams::Serves, true);
     let mut world = World::new(server, follow(&["shop"], &known));
     world.settle();
-    known.heed(&world.follow);
+    known.heed(world.follow.found());
     let mut world = World::new(world.server, follow(&["x"], &known));
     world.settle();
     assert_eq!(world.asks(), ["x: stream"]);
@@ -1043,7 +1041,7 @@ fn whatever_goes_wrong_the_rows_are_the_servers_in_the_end() {
         let mut chance = Chance(seed);
         let spaces = *chance.one(&[&["a"][..], &["a", "b", "c"], &[]]);
         let refuses = seed % 2 == 1;
-        let mut server = Server::new();
+        let mut server = Lists::new();
         server.page = 1 + chance.below(4);
         server.streams = *chance.one(&[
             Streams::Serves,

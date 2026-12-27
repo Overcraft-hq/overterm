@@ -15,9 +15,9 @@
 
 use std::fmt;
 
+use overterm_command_line::quote::quoted;
 use overterm_masking as masking;
 
-use crate::shell;
 use crate::wire::{Heard, Occasion};
 
 /// How a context signs in, as its `users` entry says it.
@@ -85,8 +85,18 @@ pub enum Problem {
     NoKubeconfig,
     /// `kubectl proxy` didn't start.
     NotStarted(Option<Why>),
+    /// Other users of the computer could have asked by the connection as well, for
+    /// the folder it is in is open to them.
+    OpenToOthers {
+        folder: String,
+    },
     /// The way was closed while somebody waited for it to open.
     Closed,
+    /// As many clusters are reached at once as may be, and none of those ways can
+    /// be closed for this one.
+    AllInUse {
+        most: usize,
+    },
 }
 
 /// What a program was found to have said, in words of ours.
@@ -303,14 +313,16 @@ impl Problem {
             | Self::NeedsTerminal
             | Self::SigningIn
             | Self::NoCredentials(_)
-            | Self::Refused { .. } => true,
+            | Self::Refused { .. }
+            | Self::OpenToOthers { .. } => true,
             Self::NobodySignedIn
             | Self::Unreachable
             | Self::Broken(_)
             | Self::NoKubectl
             | Self::NoKubeconfig
             | Self::NotStarted(_)
-            | Self::Closed => false,
+            | Self::Closed
+            | Self::AllInUse { .. } => false,
         }
     }
 
@@ -335,11 +347,11 @@ impl Problem {
     /// The line that puts it right in a terminal, or says there what isn't said
     /// here.
     pub fn command(&self, context: &str) -> Option<String> {
-        let kubectl = |rest: &str| format!("kubectl --context {} {rest}", shell::quoted(context));
+        let kubectl = |rest: &str| format!("kubectl --context {} {rest}", quoted(context));
         match self {
             Self::AwsSignIn { profile: None } => Some("aws sso login".into()),
             Self::AwsSignIn { profile: Some(profile) } => {
-                Some(format!("aws sso login --profile {}", shell::quoted(profile)))
+                Some(format!("aws sso login --profile {}", quoted(profile)))
             }
             Self::NeedsTerminal
             | Self::SigningIn
@@ -393,8 +405,18 @@ impl Problem {
             }
             Self::NoKubeconfig => "There is no kubeconfig to read.".into(),
             Self::NotStarted(why) => all("kubectl proxy didn't start", *why),
+            Self::OpenToOthers { folder } => format!(
+                "Other users of this computer could use the connection to the cluster, so it was \
+                 closed. Take their rights on {folder} away, then try again."
+            ),
             Self::Closed => {
                 "The connection to the cluster was closed while it opened. Try again.".into()
+            }
+            Self::AllInUse { most: 1 } => "Another cluster is in use, and only one may be at a \
+                                           time (Settings ▸ Kubernetes)."
+                .into(),
+            Self::AllInUse { most } => {
+                format!("{most} clusters are in use, as many as may be (Settings ▸ Kubernetes).")
             }
         }
     }
