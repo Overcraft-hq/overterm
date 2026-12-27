@@ -52,7 +52,7 @@ pub(crate) fn planned(agents: &Arc<Agents>, call: &Call) -> Result<Plan, ToolErr
     if let Some(why) = why {
         return Err(needs_init(&at, &why));
     }
-    let foreign = if starts { agents.foreign(call, &here, &at) } else { None };
+    let foreign = if starts { agents.foreign(call, &here, &at, !reaches.is_empty()) } else { None };
     let files: Vec<_> = tests.files.iter().map(|file| escaped(&file.path)).collect();
     let files = files.join(", ");
     let question = match reaches.is_empty() {
@@ -143,7 +143,7 @@ fn run(
         if let Some(why) = agents.withheld(call, here, &at) {
             return Err(needs_init(&at, &why));
         }
-        if agents.foreign(call, here, &at).is_some() {
+        if agents.foreign(call, here, &at, !agreed.is_empty()).is_some() {
             return Err(ToolError::refused(format!(
                 "What starts in {} has changed since the person was asked: nothing was run.",
                 at.name()

@@ -50,9 +50,17 @@ pub(crate) type Known = (String, String);
 
 impl Agents {
     /// Whether there is something that a person should hear of before a provider starts.
-    pub(crate) fn foreign(&self, call: &Call, here: &Here, at: &At) -> Option<Foreign> {
+    /// What `reaches` real things has the person's variables, and so their settings.
+    pub(crate) fn foreign(
+        &self,
+        call: &Call,
+        here: &Here,
+        at: &At,
+        reaches: bool,
+    ) -> Option<Foreign> {
+        let settings = self.settings.as_deref().filter(|_| reaches);
         let git = |folder: &Path, asked: &[&str]| self.git_in(call, folder, asked);
-        let carried = carried::carried(&at.folder, false, git);
+        let carried = carried::carried(&at.folder, false, settings, git);
         let carried = carried.filter(|it| !it.is_among(&self.carried()));
         let lock = self.foreign_lock(call, here, at);
         (lock.is_some() || carried.is_some()).then_some(Foreign { lock, carried })
@@ -117,7 +125,7 @@ impl Agents {
             if let Some(why) = self.withheld(call, here, at) {
                 return Ok(Some(why));
             }
-            let Some(foreign) = self.foreign(call, here, at) else { return Ok(None) };
+            let Some(foreign) = self.foreign(call, here, at, false) else { return Ok(None) };
             let detail = format!(
                 "A provider is a program. It would run on this computer outside whatever keeps \
                  the agent in, without your credentials.\n\n{}",

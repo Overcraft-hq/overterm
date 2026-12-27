@@ -46,7 +46,7 @@ impl Shop {
     }
 
     fn carried(&self, folder: &str, is_whole: bool) -> Option<Carried> {
-        carried(&self.top.join(folder), is_whole, |folder, words| self.git(folder, words))
+        carried(&self.top.join(folder), is_whole, None, |folder, words| self.git(folder, words))
     }
 
     /// `mods` is another repository, which this one brings.
@@ -93,9 +93,100 @@ fn an_older_git_finds_them_too() {
     let older = |folder: &Path, words: &[&str]| {
         if words.contains(&"--stage") { None } else { shop.git(folder, words) }
     };
-    let found = carried(&shop.top, true, older).unwrap();
+    let found = carried(&shop.top, true, None, older).unwrap();
     assert!(found.said().contains("1 file there"), "{}", found.said());
     let nothing = |_: &Path, _: &[&str]| None;
-    let unsure = carried(&shop.top, true, nothing).unwrap();
+    let unsure = carried(&shop.top, true, None, nothing).unwrap();
     assert!(unsure.to_string().starts_with("Git can’t say"), "{unsure}");
+}
+
+/// An init unpacks one that is packed, and no link says where it was.
+#[test]
+fn an_init_takes_from_the_roots_own_plugins() {
+    let Some(shop) = Shop::new() else { return };
+    shop.has("live/main.tf");
+    shop.has("live/terraform.d/plugins/x/provider.zip");
+    shop.does(&shop.top, &["add", "--force", "live"]);
+    for (folder, is_whole) in [("live", false), ("", true)] {
+        assert_eq!(shop.carried(folder, is_whole), None, "nothing starts before an init");
+    }
+    shop.has("live/.terraform/providers/x/provider");
+    for (folder, is_whole) in [("live", false), ("", true)] {
+        let said = shop.carried(folder, is_whole).unwrap().to_string();
+        assert!(said.contains("1 file in ") && said.contains("terraform.d"), "{said}");
+    }
+}
+
+/// The system may keep it from us, on Windows.
+fn links(to: &Path, at: &Path) -> bool {
+    std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(to, at);
+    #[cfg(windows)]
+    let made = std::os::windows::fs::symlink_dir(to, at);
+    made.is_ok()
+}
+
+const LEFT: &str = "live/.terraform/providers/registry.terraform.io/acme/thing/1.0.0/any";
+
+#[test]
+fn a_link_is_what_it_leads_to() {
+    let Some(shop) = Shop::new() else { return };
+    shop.has("live/main.tf");
+    shop.has("vendor/thing/provider");
+    // The person's cache is no repository's.
+    let cache = shop.top.parent().unwrap().join("cache");
+    std::fs::create_dir(&cache).unwrap();
+    if !links(&cache, &shop.top.join(LEFT))
+        || !links(&shop.top.join("vendor"), &shop.top.join("by"))
+    {
+        return eprintln!("not run: no links here");
+    }
+    shop.does(&shop.top, &["add", "--force", "live/main.tf", "vendor", "by"]);
+    assert_eq!((shop.carried("live", false), shop.carried("", true)), (None, None));
+
+    let vendor = shop.top.join("vendor/thing");
+    // Straight, and by another link that the repository has.
+    for (to, files) in [(vendor, 1), (shop.top.join("by"), 2)] {
+        std::fs::remove_file(shop.top.join(LEFT))
+            .or_else(|_| std::fs::remove_dir(shop.top.join(LEFT)))
+            .unwrap();
+        assert!(links(&to, &shop.top.join(LEFT)));
+        for found in [shop.carried("live", false), shop.carried("", true)] {
+            let found = found.expect("it is the repository's");
+            assert_eq!(found.files.len(), files, "{found}");
+            assert!(found.to_string().contains("vendor"), "{found}");
+        }
+    }
+    // The whole of it may be a link.
+    std::fs::remove_dir_all(shop.top.join("live/.terraform")).unwrap();
+    assert!(links(&shop.top.join("vendor"), &shop.top.join("live/.terraform")));
+    assert!(shop.carried("live", false).is_some());
+}
+
+/// `dev_overrides` in them starts a program without any init.
+#[test]
+fn the_repository_may_have_terraforms_own_settings() {
+    let Some(shop) = Shop::new() else { return };
+    shop.has("live/dev.tfrc");
+    let by = |settings: &Path| {
+        let git = |folder: &Path, words: &[&str]| shop.git(folder, words);
+        carried(&shop.top.join("live"), false, Some(settings), git)
+    };
+    let own = shop.top.parent().unwrap().join("own.tfrc");
+    std::fs::write(&own, "").unwrap();
+    for settings in [Path::new("dev.tfrc"), &own, Path::new("none.tfrc")] {
+        assert_eq!(by(settings), None, "{settings:?}");
+    }
+    shop.does(&shop.top, &["add", "live"]);
+    assert_eq!((by(&own), by(Path::new("none.tfrc"))), (None, None));
+    let file: PathBuf = ["shop", "live", "dev.tfrc"].iter().collect();
+    for settings in [Path::new("dev.tfrc"), &shop.top.join("live/dev.tfrc")] {
+        let said = by(settings).unwrap().to_string();
+        let has = format!(
+            "Terraform has its own settings from a file of the repository, {}",
+            file.display()
+        );
+        assert!(said.starts_with(&has), "{said}");
+    }
 }

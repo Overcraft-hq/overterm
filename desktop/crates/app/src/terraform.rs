@@ -45,7 +45,8 @@ fn carried(
     environment: &Environment,
 ) -> Option<Carried> {
     let git = Git::new(processes, environment);
-    carried::carried(folder, is_whole, |folder, words| {
+    // Neither of the two gets the person's settings.
+    carried::carried(folder, is_whole, None, |folder, words| {
         let said = git.as_ref()?.run(folder, words, &Cancel::new()).ok()?;
         (!said.cut).then_some(said.text)
     })
@@ -413,7 +414,7 @@ impl Terraforms {
         }
         let detail = format!(
             "terraform validate and Terraform’s language server start the providers {}: \
-             programs that no init of yours fetched. They get none of your credentials, but \
+             programs that no registry has checked. They get none of your credentials, but \
              run as you.",
             carried.said()
         );

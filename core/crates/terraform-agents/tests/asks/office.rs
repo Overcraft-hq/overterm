@@ -213,13 +213,17 @@ fn feature(desk: &Desk, app: &Arc<App>, session: &Session) -> Feature {
     agents.feature(|| true)
 }
 
+/// Another file in each root for terraform's own settings, in none but where a test has it.
+pub const SETTINGS: &str = "acme.tfrc";
+
 /// The desk's, and the computer's own programs, of which git is one.
 fn environment(desk: &Desk) -> Environment {
     let own = desk.platform.environment();
     let there = own.get("PATH").map(std::env::split_paths).into_iter().flatten();
     let path = std::iter::once(desk.bin()).chain(there);
     let path = std::env::join_paths(path).unwrap();
-    desk.environment(&["bin"]).with("PATH", path).with("AWS_PROFILE", "acme-dev")
+    let own = desk.environment(&["bin"]).with("PATH", path).with("AWS_PROFILE", "acme-dev");
+    own.with("TF_CLI_CONFIG_FILE", SETTINGS)
 }
 
 pub fn dev() -> Value {

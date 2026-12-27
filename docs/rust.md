@@ -3017,7 +3017,16 @@ formats a text and has something against it.
   `overterm-terraform`).
   Validate starts the programs in `.terraform`; a save is a person's word for those
   that their own init fetched. Where git tracks anything of that folder, by whatever
-  name the disk takes for the same, in a submodule too, or doesn't answer, a save only says so at the foot.
+  name the disk takes for the same, in a submodule too, or doesn't answer, a save only
+  says so at the foot. The same goes for what an init took from the repository's files:
+  a link in `.terraform` is what it leads to, and a root's own `terraform.d/plugins`
+  counts once there was an init, which leaves a copy of one that is packed. Where a run
+  gets the person's variables (a plan, a test with real things) and one of them names a
+  file of the repository for terraform's settings, that is said too: `dev_overrides` there
+  starts any program, without an init. Not found over a whole checkout: a submodule with
+  `active = false` whose files are there all the same, and a link in a root that git
+  doesn't have. Nor, anywhere, a copy that an init made of a provider in another folder of
+  the repository, where the person's own settings name that folder.
   The command asks, once for what is there: another file, or one written over, is asked
   about again. Their yes is kept until the app quits. Without a repository nobody
   brought them.

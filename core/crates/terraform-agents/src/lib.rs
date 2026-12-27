@@ -88,6 +88,8 @@ pub struct Agents {
     known: Mutex<HashSet<base::Known>>,
     /// The providers of a repository that a person has agreed to.
     carried: Mutex<HashSet<String>>,
+    /// Where terraform has its own settings from, if a variable says so.
+    settings: Option<PathBuf>,
 }
 
 impl Agents {
@@ -111,6 +113,7 @@ impl Agents {
             agreed: Mutex::default(),
             known: Mutex::default(),
             carried: Mutex::default(),
+            settings: overterm_terraform_run::environment::settings(environment),
         }
     }
 

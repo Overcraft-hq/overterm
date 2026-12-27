@@ -4,7 +4,7 @@
 use overterm_bridge::Reply;
 use serde_json::json;
 
-use crate::office::{LOCK, Office, dev, has};
+use crate::office::{LOCK, Office, SETTINGS, dev, has};
 
 const VALID: &str = r#"{"format_version":"1.0","valid":true,"diagnostics":[]}"#;
 
@@ -149,8 +149,8 @@ fn a_test_with_real_things_has_one_question_for_both() {
 /// Whatever the lock file says: it came the same way.
 #[test]
 fn providers_that_the_repository_brings_are_asked_about() {
-    const BRINGS: &str = "It starts providers that came with the repository, not by an init: 1 \
-                          file in ";
+    const BRINGS: &str = "It may start providers that came with the repository, not from a \
+                          registry: 1 file in ";
     let office = office();
     office.desk.says("plan.exit", "1");
     let provider = ".terraform/providers/x/provider";
@@ -191,4 +191,20 @@ fn a_test_with_real_things_names_them_too() {
     let _ = office.call("tf_test", dev());
     let [question] = &office.asked()[..] else { panic!("asked once") };
     has(&question.detail, &["real infrastructure", "came with the repository"]);
+}
+
+/// They can start any program, and a run with the person's variables has them. A check has
+/// settings of ours.
+#[test]
+fn terraforms_settings_from_the_repository_are_named() {
+    const SAYS: &str = "own settings from a file of the repository, ";
+    let office = office();
+    office.desk.says("plan.exit", "1");
+    office.desk.has(&format!("envs/dev/{SETTINGS}"), "provider_installation {}\n");
+    office.commit();
+    office.says("tf_validate", dev());
+    assert!(office.asked().is_empty());
+    let _ = office.call("tf_plan", dev());
+    let [question] = &office.asked()[..] else { panic!("asked once") };
+    has(&question.detail, &[SAYS, SETTINGS, "any program as a provider"]);
 }
