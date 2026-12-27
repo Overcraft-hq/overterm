@@ -4699,11 +4699,9 @@ dependencies = [
  "fallible-iterator",
  "futures",
  "overterm-database",
+ "overterm-database-tls",
  "postgres-protocol",
- "rustls",
- "rustls-platform-verifier",
  "tokio",
- "tokio-rustls",
  "zeroize",
 ]
 
@@ -4713,6 +4711,7 @@ version = "0.0.0"
 dependencies = [
  "futures",
  "overterm-database",
+ "overterm-database-tls",
  "tokio",
  "zeroize",
 ]
@@ -4725,6 +4724,16 @@ dependencies = [
  "libsqlite3-sys",
  "overterm-database",
  "tempfile",
+]
+
+[[package]]
+name = "overterm-database-tls"
+version = "0.0.0"
+dependencies = [
+ "rustls",
+ "rustls-platform-verifier",
+ "tokio",
+ "tokio-rustls",
 ]
 
 [[package]]

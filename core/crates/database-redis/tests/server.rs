@@ -25,6 +25,7 @@ fn config(database: &str) -> RedisConfig {
         password: Some(Zeroizing::new("otpass".into())),
         database: database.into(),
         ssl_mode: SslMode::Disable,
+        server_name: None,
     }
 }
 
@@ -162,7 +163,7 @@ fn a_scan_is_capped() {
 }
 
 #[test]
-fn a_wrong_password_and_tls_not_yet() {
+fn a_wrong_password_is_the_servers_word() {
     if !wanted() {
         return;
     }
@@ -186,10 +187,43 @@ fn a_wrong_password_and_tls_not_yet() {
         }
         other => panic!("{other:?}"),
     }
-    let mut tls = config("0");
-    tls.ssl_mode = SslMode::Require;
-    let driver = RedisDriver::new(tls, server.0.handle().clone());
+}
+
+/// TLS from the first byte, against the server's TLS port when
+/// `OVERTERM_REDIS_TLS_PORT` names one (its certificate a test CA's):
+/// Require encrypts and takes it, Verify Full checks it against the
+/// system's certificates and refuses it, and Require against the plain
+/// port fails rather than sending in the clear.
+#[test]
+fn tls_from_the_first_byte() {
+    if !wanted() {
+        return;
+    }
+    let Some(port) = std::env::var("OVERTERM_REDIS_TLS_PORT").ok().and_then(|it| it.parse().ok())
+    else {
+        return;
+    };
+    let server = Server::new();
+    let mut require = config("5");
+    require.port = port;
+    require.ssl_mode = SslMode::Require;
+    let driver = RedisDriver::new(require.clone(), server.0.handle().clone());
+    block_on(driver.connect()).expect("connected over TLS");
+    run(&driver, "SET over_tls yes");
+    assert_eq!(rows(&run(&driver, "GET over_tls")), [[Some("yes")]]);
+    run(&driver, "FLUSHDB");
+    let mut verify = require.clone();
+    verify.ssl_mode = SslMode::VerifyFull;
+    let driver = RedisDriver::new(verify, server.0.handle().clone());
     assert!(
-        matches!(block_on(driver.connect()), Err(DatabaseError::Failed(ref message, _)) if message.contains("can't speak TLS"))
+        matches!(block_on(driver.connect()), Err(DatabaseError::Failed(ref message, _)) if message.starts_with("TLS failed")),
+        "the test CA isn't the system's"
+    );
+    let mut plain = config("5");
+    plain.ssl_mode = SslMode::Require;
+    let driver = RedisDriver::new(plain, server.0.handle().clone());
+    assert!(
+        matches!(block_on(driver.connect()), Err(DatabaseError::Failed(..))),
+        "a plain port refuses TLS"
     );
 }
