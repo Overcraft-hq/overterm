@@ -522,3 +522,158 @@ mod oracle_answers {
             .check(|input| json!(oracle::hex(&bytes(input))));
     }
 }
+
+mod kafka_answers {
+    use overterm_answers::text;
+    use overterm_database::completion::CatalogTable;
+    use overterm_database::console::kafka::{
+        self, Command, ConfigChange, ResetTarget, Start, TailStart,
+    };
+    use overterm_database::result::QueryResult;
+    use serde_json::{Value, json};
+
+    fn tail(start: TailStart) -> Value {
+        match start {
+            TailStart::Latest => json!("latest"),
+            TailStart::Beginning => json!("beginning"),
+            TailStart::Offset(o) => json!({"offset": o}),
+            TailStart::Time(ms) => json!({"time": ms}),
+            TailStart::Ago(s) => json!({"ago": s}),
+        }
+    }
+
+    fn describe(command: &Command) -> Value {
+        match command {
+            Command::Topics => json!({"topics": true}),
+            Command::Groups => json!({"groups": true}),
+            Command::Describe(t) => json!({"describe": t}),
+            Command::Lag(g) => json!({"lag": g}),
+            Command::Configs(t) => json!({"configs": t}),
+            Command::DeleteTopic(t) => json!({"delete": t}),
+            Command::Peek { topic, count, partition, from } => {
+                let start = match from {
+                    Start::Newest => json!("newest"),
+                    Start::Beginning => json!("beginning"),
+                    Start::Offset(o) => json!({"offset": o}),
+                };
+                json!({"peek": [topic, count, partition, start]})
+            }
+            Command::Tail { topic, partition, from } => {
+                json!({"tail": [topic, partition, tail(*from)]})
+            }
+            Command::Publish { topic, partition, key, value } => {
+                json!({"publish": [topic, partition, key, value]})
+            }
+            Command::CreateTopic(t) => {
+                json!({"create": [t.name, t.partitions, t.replication, t.configs.iter().map(|(k, v)| json!([k, v])).collect::<Vec<_>>()]})
+            }
+            Command::AlterTopic(topic, changes) => {
+                let said: Vec<Value> = changes
+                    .iter()
+                    .map(|change| match change {
+                        ConfigChange::Set(k, v) => json!(["set", k, v]),
+                        ConfigChange::Reset(k) => json!(["reset", k]),
+                    })
+                    .collect();
+                json!({"alter": [topic, said]})
+            }
+            Command::ResetOffsets { group, topic, to, execute } => {
+                let target = match to {
+                    ResetTarget::Earliest => json!("earliest"),
+                    ResetTarget::Latest => json!("latest"),
+                    ResetTarget::Timestamp(ms) => json!({"timestamp": ms}),
+                    ResetTarget::Offset(o) => json!({"offset": o}),
+                };
+                json!({"reset": [group, topic, target, execute]})
+            }
+        }
+    }
+
+    #[test]
+    fn the_console() {
+        let answers = overterm_answers::load("database", "console-kafka");
+        answers.check(|input| {
+            let statement = text(input, "statement");
+            let parsed = kafka::parse(statement);
+            json!({
+                "command": match &parsed {
+                    Ok(command) => describe(command),
+                    Err(problem) => json!({"problem": problem.0}),
+                },
+                "spelled": parsed.as_ref().ok().map(kafka::spelled),
+                "verb": kafka::verb(statement),
+                "only-reads": kafka::only_reads(statement),
+                "preview": kafka::preview(statement),
+                "note": kafka::preview_note(statement),
+                "danger": kafka::danger(statement),
+                "typed": kafka::typed_name(statement),
+                "subject": kafka::subject(statement),
+            })
+        });
+        answers.survives("statement", 32, kafka::parse);
+        overterm_answers::load("database", "kafka-statements").check(|input| {
+            json!(
+                kafka::statements(text(input, "text"))
+                    .iter()
+                    .map(|it| json!([it.start, it.end - it.start]))
+                    .collect::<Vec<_>>()
+            )
+        });
+    }
+
+    #[test]
+    fn times_and_values() {
+        overterm_answers::load("database", "kafka-milliseconds")
+            .check(|input| json!(kafka::milliseconds(text(input, "text"))));
+        let zone =
+            jiff::tz::TimeZone::fixed(jiff::tz::Offset::from_seconds(3 * 3600).expect("an offset"));
+        overterm_answers::load("database", "kafka-tail-start").check(
+            |input| match kafka::tail_start(text(input, "word"), &zone) {
+                Some(start) => {
+                    json!({"start": tail(start), "spelled": start.spelled(), "said": start.said()})
+                }
+                None => Value::Null,
+            },
+        );
+        overterm_answers::load("database", "kafka-values").check(|input| {
+            let bytes: Option<Vec<u8>> = input["bytes"]
+                .as_array()
+                .map(|it| it.iter().map(|b| b.as_u64().unwrap_or(0) as u8).collect());
+            json!(kafka::text(
+                bytes.as_deref(),
+                input["size"].as_u64().map(|it| it as usize),
+                input["cut"].as_u64().unwrap_or(0) as usize
+            ))
+        });
+        let previews = [
+            QueryResult {
+                columns: ["topic", "partition", "current", "new"].map(String::from).to_vec(),
+                rows: (0..52)
+                    .map(|n: i64| {
+                        vec![
+                            Some("t".into()),
+                            Some(n.to_string()),
+                            (n != 1).then(|| n.to_string()),
+                            Some((n + 10).to_string()),
+                        ]
+                    })
+                    .collect(),
+                ..QueryResult::default()
+            },
+            QueryResult::said("No partitions."),
+            QueryResult {
+                columns: vec!["a".into()],
+                rows: vec![vec![Some("x".into())]],
+                ..QueryResult::default()
+            },
+        ];
+        overterm_answers::load("database", "kafka-preview").check(|input| {
+            json!(kafka::preview_text(&previews[input["preview"].as_u64().unwrap_or(0) as usize]))
+        });
+        overterm_answers::load("database", "kafka-names").check(|input| {
+            let name = text(input, "name");
+            let table = |schema: &str| CatalogTable { schema: schema.into(), name: name.into(), is_view: false, detail: None };
+            json!({"quoted": kafka::quoted(name), "topic": kafka::browse(&table("topics"), 5000), "group": kafka::browse(&table("groups"), 5)})
+        });
+    }
+}

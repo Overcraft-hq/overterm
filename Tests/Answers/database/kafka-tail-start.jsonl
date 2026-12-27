@@ -1,0 +1,20 @@
+{"answer":{"said":"from the beginning","spelled":"BEGINNING","start":"beginning"},"input":{"word":"BEGINNING"}}
+{"answer":{"said":"from the beginning","spelled":"BEGINNING","start":"beginning"},"input":{"word":"earliest"}}
+{"answer":{"said":"from now on","spelled":null,"start":"latest"},"input":{"word":"latest"}}
+{"answer":{"said":"from now on","spelled":null,"start":"latest"},"input":{"word":"NOW"}}
+{"answer":{"said":"from offset 42","spelled":"42","start":{"offset":42}},"input":{"word":"42"}}
+{"answer":{"said":"from 30 seconds ago","spelled":"-30s","start":{"ago":30}},"input":{"word":"-30s"}}
+{"answer":{"said":"from 15 minutes ago","spelled":"-15m","start":{"ago":900}},"input":{"word":"-15m"}}
+{"answer":{"said":"from 2 hours ago","spelled":"-2h","start":{"ago":7200}},"input":{"word":"-2h"}}
+{"answer":{"said":"from 1 day ago","spelled":"-1d","start":{"ago":86400}},"input":{"word":"-1d"}}
+{"answer":null,"input":{"word":"-367d"}}
+{"answer":null,"input":{"word":"-0s"}}
+{"answer":{"said":"from 2026-12-04T21:00:00.000Z","spelled":"2026-12-04T21:00:00.000Z","start":{"time":1796418000000}},"input":{"word":"2026-12-05"}}
+{"answer":{"said":"from 2026-12-05T07:00:00.000Z","spelled":"2026-12-05T07:00:00.000Z","start":{"time":1796454000000}},"input":{"word":"2026-12-05T10:00"}}
+{"answer":{"said":"from 2026-12-05T07:00:00.000Z","spelled":"2026-12-05T07:00:00.000Z","start":{"time":1796454000000}},"input":{"word":"2026-12-05 10:00:00"}}
+{"answer":{"said":"from 2026-12-05T10:00:00.123Z","spelled":"2026-12-05T10:00:00.123Z","start":{"time":1796464800123}},"input":{"word":"2026-12-05T10:00:00.1234Z"}}
+{"answer":{"said":"from 2026-12-05T15:30:00.000Z","spelled":"2026-12-05T15:30:00.000Z","start":{"time":1796484600000}},"input":{"word":"2026-12-05T10:00-05:30"}}
+{"answer":null,"input":{"word":"2026-02-30"}}
+{"answer":null,"input":{"word":"2026-12-05T10:00+2500"}}
+{"answer":{"said":"from offset 7","spelled":"7","start":{"offset":7}},"input":{"word":" 7 "}}
+{"answer":null,"input":{"word":"soon"}}
