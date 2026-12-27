@@ -55,6 +55,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
+| `desktop/crates/activity` | the Activity page: every process and port of the computer, read only while it shows |
 | `desktop/crates/inbox` | all that waits for the person in one list, and answered there |
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
@@ -2147,6 +2148,7 @@ takes it back; any other key goes to the program, the first one before it.
 | Files: another name | F2 | F2 | ours |
 | Files: to the trash | ⌘⌫ | Delete | ours |
 | Files: the row's menu | M | M | ours |
+| Activity | ⌥⌘A | Ctrl+Shift+X, then A | ours; the page's own keys are under `?` |
 
 What is still to be built, and where it will be:
 
@@ -2156,7 +2158,7 @@ What is still to be built, and where it will be:
 | Settings | ⌘, | Ctrl+, | Ghostty's |
 | Overgit, API client, notes, database | ⌥⌘G, R, N, B | Ctrl+Shift+X, then G, R, N, B | ours |
 | Docker, Kubernetes, Terraform | ⌥⌘P, J, E | Ctrl+Shift+X, then P, J, E | ours |
-| Activity, disk, usage, changes | ⌥⌘A, V, U, D | Ctrl+Shift+X, then A, V, U, D | ours |
+| Disk, usage, changes | ⌥⌘V, U, D | Ctrl+Shift+X, then V, U, D | ours |
 | Inbox | ⌘I | Ctrl+Shift+X, then I | ours |
 | Ask an agent about the selection | ⌘L | Ctrl+Shift+D | ours; L selects all matches in a file |
 | The commands run in this pane | ⇧⌘H | Ctrl+Shift+H | ours |
@@ -3487,6 +3489,29 @@ its memory. One reading as a tab closes, with the number and start of all it saw
 there in a small file, would find what outlives the tab. The first has to be
 tried on a real Windows machine before anything is built on it. `ssh-agent`,
 which leaves its console, stays among those that don't say.
+
+### The page (`overterm-activity-page`)
+
+`desktop/crates/activity` draws it over the core's `Census` and `Page`, in the
+list that others use too (`overterm-resource-list`). What is counted, how rows
+are grouped, filtered and worded is the core's; the page keeps how the person
+has it.
+
+- **It reads while it shows.** Its `Want` lives from `set_shown(true)` to
+  `set_shown(false)`; paused (`Z`) or turned off in the settings there is none.
+  Off screen it holds no reading either, only the columns, scopes, filters and
+  folds.
+- **Rows are made off the window's thread** (`making::Job`), one job at a time:
+  what comes meanwhile is made after it, once. A reading that didn't change and
+  a list that did use the last `Census` again.
+- **Held, a reading still counts.** While the person works the list, the next
+  page goes into the order that is shown (`Page::held`); the one it should have
+  is kept and taken when the hold ends. What the person asks for, a sort or a
+  filter, is never held back.
+- **Each section has its own** filter, scope, columns and choice.
+- **Led to a process** (`reveal`), nothing hides it: the filter goes, the scope
+  widens where it must, what is above it unfolds.
+- **What a system can't tell is a dash** or a sentence, never a zero.
 
 ### To compare by hand on Windows
 

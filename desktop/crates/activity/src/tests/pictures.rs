@@ -1,0 +1,140 @@
+//! What it looks like, drawn by the system's own renderer without a window on
+//! the screen. `OVERTERM_PICTURES=<folder>` keeps it for a person to look at.
+
+use std::path::Path;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use gpui::{Entity, HeadlessAppContext, Rgba, WeakEntity, prelude::*, px, size};
+use overterm_activity::meters::{Core, Counters};
+use overterm_activity::page::Section;
+use overterm_activity::sampler::Sampler;
+use overterm_info::Readings;
+
+use super::{computer, counters, theme};
+use crate::page::{ActivityPage, Wishes};
+
+#[cfg(target_os = "macos")]
+fn headless() -> Option<HeadlessAppContext> {
+    use gpui_platform_apple::{AppleTextSystem, metal_renderer::MetalHeadlessRenderer};
+    // A machine without a graphics card of any kind (some CI's) has none.
+    MetalHeadlessRenderer::new().ok()?;
+    let renderer = || Ok(Some(Box::new(MetalHeadlessRenderer::new()?) as Box<_>));
+    let text = Arc::new(AppleTextSystem::new());
+    Some(HeadlessAppContext::with_platform(text, Arc::new(()), renderer))
+}
+
+#[cfg(target_os = "linux")]
+fn headless() -> Option<HeadlessAppContext> {
+    use gpui_renderer_wgpu::{CosmicTextSystem, WgpuHeadlessRenderer};
+    WgpuHeadlessRenderer::new().ok()?;
+    let renderer = || Ok(Some(Box::new(WgpuHeadlessRenderer::new()?) as Box<_>));
+    let text = Arc::new(CosmicTextSystem::new("DejaVu Sans Mono"));
+    Some(HeadlessAppContext::with_platform(text, Arc::new(()), renderer))
+}
+
+/// Draws the page after `does`, once it is settled.
+fn draw(
+    name: &str,
+    dark: bool,
+    does: impl Fn(&mut ActivityPage, &mut gpui::Context<ActivityPage>),
+) {
+    let Some(mut cx) = headless() else {
+        eprintln!("no pictures: nothing here can draw");
+        return;
+    };
+    cx.allow_parking();
+    cx.update(|cx| {
+        overterm_fonts::register(|fonts| cx.text_system().add_fonts(fonts)).unwrap();
+    });
+    let (computer, context) = computer();
+    let readings = cx.update(|cx| Readings::made(cx, |wake| Sampler::made(&computer, wake)));
+    let opened = cx.open_window(size(px(1_240.), px(700.)), |window, cx| {
+        readings.read(cx).sampler().set_context(context);
+        cx.new(|cx| {
+            let wishes = |_: &gpui::App| Wishes {
+                is_on: true,
+                everyone: true,
+                every: Duration::from_secs(1),
+            };
+            let nowhere = WeakEntity::new_invalid();
+            let readings = readings.clone();
+            let mut page = ActivityPage::new(readings, nowhere, Rc::new(wishes), window, cx);
+            page.apply(&theme(dark), cx);
+            page.set_shown(true, cx);
+            page
+        })
+    });
+    let window = opened.unwrap();
+    let page: Entity<ActivityPage> = window.root(&mut cx).unwrap();
+    let begun = Instant::now();
+    let mut is_done = false;
+    let mut ticks = 0;
+    loop {
+        // Some work, so that there is a rate.
+        computer.work(1_102, Duration::from_millis(4));
+        computer.work(1_202, Duration::from_millis(1));
+        computer.advance(Duration::from_millis(5));
+        ticks += 1;
+        let core = |busy| Core { busy: busy * ticks, all: 100 * ticks };
+        let cores = vec![core(31), core(84), core(12), core(3)];
+        computer.set_counters(Counters { cores, ..counters() });
+        std::thread::sleep(Duration::from_millis(5));
+        cx.run_until_parked();
+        let has_rates = cx.update(|cx| {
+            let page = page.read(cx);
+            page.page().is_some_and(|it| it.summary.has_rates) && page.made().is_some()
+        });
+        assert!(begun.elapsed() < Duration::from_secs(20), "no rate");
+        if has_rates && !is_done {
+            cx.update(|cx| page.update(cx, |it, cx| does(it, cx)));
+            is_done = true;
+        } else if has_rates && begun.elapsed() > Duration::from_millis(2_600) {
+            break;
+        }
+    }
+    for _ in 0..3 {
+        cx.update_window(window.into(), |_, window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    }
+    let picture = cx.capture_screenshot(window.into()).unwrap();
+    if let Some(folder) = std::env::var_os("OVERTERM_PICTURES") {
+        std::fs::create_dir_all(&folder).unwrap();
+        let name = format!("activity-{name}-{}.png", if dark { "dark" } else { "light" });
+        picture.save(Path::new(&folder).join(name)).unwrap();
+    }
+    let ink = Rgba::from(theme(dark).text);
+    let wanted = [ink.r, ink.g, ink.b].map(|part| (part * 255.0).round() as i32);
+    let is_ink = |point: &image::Rgba<u8>| {
+        wanted.iter().zip(point.0).all(|(wanted, part)| (wanted - i32::from(part)).abs() <= 3)
+    };
+    assert!(picture.pixels().filter(|it| is_ink(it)).count() > 500, "nothing is written");
+}
+
+#[test]
+fn the_processes() {
+    for dark in [true, false] {
+        draw("processes", dark, |page, cx| {
+            let id = page.census_id(1_102);
+            page.reveal(id, cx);
+        });
+    }
+}
+
+#[test]
+fn the_ports() {
+    draw("listening", true, |page, cx| page.go(Section::Listening, cx));
+}
+
+#[test]
+fn the_keys() {
+    draw("keys", true, |page, cx| {
+        page.shows_keys = true;
+        cx.notify();
+    });
+}

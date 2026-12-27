@@ -4522,6 +4522,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-activity-page"
+version = "0.0.0"
+dependencies = [
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "jiff 1.1.1",
+ "overterm-activity",
+ "overterm-chart",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-info",
+ "overterm-layout",
+ "overterm-resource-list",
+ "overterm-window",
+]
+
+[[package]]
 name = "overterm-agent-tools"
 version = "0.0.0"
 dependencies = [
@@ -4595,6 +4614,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
  "overterm-activity",
+ "overterm-activity-page",
  "overterm-agent-tools",
  "overterm-agents",
  "overterm-ask",

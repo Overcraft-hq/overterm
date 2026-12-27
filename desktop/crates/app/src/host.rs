@@ -14,6 +14,7 @@ use gpui::{
     WindowOptions,
 };
 use overterm_activity::agent::Agent;
+use overterm_activity_page::{ACTIVITY, Activity};
 use overterm_agents::start::Conversation;
 use overterm_editor::{EditorEvent, Target};
 use overterm_field::here;
@@ -42,7 +43,7 @@ const PATIENCE: usize = 100;
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 3] = [&FILES, &TAB_LIST, &INBOX];
+pub static PANELS: [&About; 4] = [&FILES, &TAB_LIST, &INBOX, &ACTIVITY];
 
 impl Host for Editing {
     fn terminal(
@@ -126,9 +127,13 @@ impl Host for Editing {
         }
     }
 
-    fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
+    fn panels(&self, window: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         let files = Files::new(self.launch.platform.clone(), cx);
-        vec![Rc::new(files), Rc::new(TabList::new(cx)), Rc::new(Inbox::new(cx))]
+        let readings = self.panes.read(cx).readings().clone();
+        let settings = self.settings.clone();
+        let wishes = move |cx: &App| settings.read(cx).activity();
+        let activity = Activity::new(readings, wishes, window, cx);
+        vec![Rc::new(files), Rc::new(TabList::new(cx)), Rc::new(Inbox::new(cx)), Rc::new(activity)]
     }
 
     fn says_of(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Says {

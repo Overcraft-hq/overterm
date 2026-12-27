@@ -1,0 +1,342 @@
+//! The page's own keys: each once, with what it does and how the sheet says it.
+//! What every list has (arrows, Return, the menu's) is the list's.
+
+use std::time::Duration;
+
+use gpui::accesskit::Role;
+use gpui::{ClickEvent, Context, FontWeight, KeyDownEvent, Window, div, font, prelude::*, px};
+use overterm_activity::column::Column;
+use overterm_activity::filter::WORDS;
+use overterm_activity::list::Grouping;
+use overterm_activity::page::Section;
+use overterm_field::edit;
+use overterm_resource_list::{self as resource_list, Sort, typed};
+use overterm_window::{Icon, button, go_to_tab};
+
+use crate::page::ActivityPage;
+use crate::rows::Col;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Does {
+    Show(Section),
+    GoTo,
+    Filter,
+    Keys,
+    Tree,
+    Group,
+    Narrower,
+    Wider,
+    Follow,
+    Pause,
+    Everyone,
+    Connections,
+    Sort(Column),
+    Invert,
+}
+
+pub(crate) struct Key {
+    /// What the keyboard in use writes. A capital is another key.
+    pub sign: &'static str,
+    pub does: Does,
+    group: &'static str,
+    title: &'static str,
+}
+
+const fn key(group: &'static str, sign: &'static str, does: Does, title: &'static str) -> Key {
+    Key { sign, does, group, title }
+}
+
+const SECTIONS: &str = "Sections";
+const NAVIGATION: &str = "Navigation";
+const LIST: &str = "The list";
+
+pub(crate) const KEYS: [Key; 19] = [
+    key(SECTIONS, "1", Does::Show(Section::Processes), "Processes"),
+    key(SECTIONS, "2", Does::Show(Section::Listening), "Listening"),
+    key(
+        SECTIONS,
+        "3",
+        Does::Show(Section::LeftBehind),
+        "Left Behind: what outlived its tab, its agent or an earlier Overterm",
+    ),
+    key(NAVIGATION, "g", Does::GoTo, "Go to its tab — a port: its process’s row"),
+    key(
+        NAVIGATION,
+        "/",
+        Does::Filter,
+        "Filter — name:node|bun cpu:>50 mem:>1g age:<5m port:3000 is:agent -user:root",
+    ),
+    key(NAVIGATION, "?", Does::Keys, "These keys"),
+    key(LIST, "t", Does::Tree, "Tree or flat"),
+    key(LIST, "G", Does::Group, "Group by checkout, tab, agent, app, user or none"),
+    key(LIST, "[", Does::Narrower, "Narrower: all tabs, the checkout, the tab"),
+    key(LIST, "]", Does::Wider, "Wider, back to the whole computer"),
+    key(LIST, "F", Does::Follow, "Follow the selection as it moves"),
+    key(LIST, "Z", Does::Pause, "Pause updates"),
+    key(LIST, "u", Does::Everyone, "Yours only, or everyone’s"),
+    key(
+        LIST,
+        "c",
+        Does::Connections,
+        "Listening: your established connections too, paired end to end",
+    ),
+    key(LIST, "P", Does::Sort(Column::Cpu), "Sort by CPU"),
+    key(LIST, "M", Does::Sort(Column::Memory), "Sort by memory"),
+    key(LIST, "T", Does::Sort(Column::Time), "Sort by CPU time"),
+    key(LIST, "N", Does::Sort(Column::Pid), "Sort by PID"),
+    key(LIST, "I", Does::Invert, "Invert the sort"),
+];
+
+/// The keys that are every list's, for the sheet.
+const OF_THE_LIST: [(&str, &str); 4] = [
+    ("← →", "Fold or unfold the row"),
+    ("⇧↑ ⇧↓", "Choose more of them"),
+    ("m", "What can be done with it (⇧F10 too)"),
+    ("↑ ↓", "To another row"),
+];
+
+const NOTE: &str = "t, F, Z, u and the sorts P M T N I are htop’s letters, kept on purpose: the one \
+                    place a page’s letters differ from Docker’s and Kubernetes’, since they are the \
+                    keys people here already know.";
+
+pub(crate) const NOTHING_CHOSEN: &str = "Select a row first";
+pub(crate) const SEVERAL_CHOSEN: &str = "Select one row: it acts on one";
+pub(crate) const NO_TAB: &str = "It runs in no tab";
+
+/// `every 2 s`.
+pub(crate) fn seconds(time: Duration) -> String {
+    format!("{} s", time.as_secs())
+}
+
+impl ActivityPage {
+    pub(crate) fn key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.focus.is_focused(window) {
+            return;
+        }
+        let is_escape = event.keystroke.key == "escape" && !event.keystroke.modifiers.modified();
+        if self.shows_keys && (is_escape || typed(event) == Some("?")) {
+            self.shows_keys = false;
+            cx.stop_propagation();
+            return cx.notify();
+        }
+        let own = typed(event).and_then(|sign| KEYS.iter().find(|it| it.sign == sign));
+        if let Some(own) = own {
+            self.said = None;
+            self.does(own.does, window, cx);
+            cx.stop_propagation();
+            cx.notify();
+        } else if resource_list::key(self, event, window, cx) {
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn does(&mut self, does: Does, window: &mut Window, cx: &mut Context<Self>) {
+        let section = self.section;
+        match does {
+            Does::Show(section) => self.go(section, cx),
+            Does::GoTo => self.go_to(window, cx),
+            Does::Filter => {
+                window.focus(&gpui::Focusable::focus_handle(&self.filter, cx), cx);
+                self.filter.update(cx, |field, cx| field.select_all(cx));
+            }
+            Does::Keys => self.shows_keys = true,
+            Does::Tree | Does::Group if section != Section::Processes => {
+                let sign = if does == Does::Tree { "t" } else { "G" };
+                let listed = match section {
+                    Section::Listening => "Listening lists ports",
+                    _ => "Left Behind is grouped by checkout",
+                };
+                self.refuse(format!("{sign} arranges Processes (1): {listed}"), cx);
+            }
+            Does::Tree => {
+                self.is_tree = !self.is_tree;
+                self.ask(cx);
+            }
+            Does::Group => {
+                let all = Grouping::ALL;
+                let at = all.iter().position(|it| *it == self.grouping).unwrap_or_default();
+                self.set_grouping(all[(at + 1) % all.len()], cx);
+            }
+            Does::Narrower => self.step_scope(false, cx),
+            Does::Wider => self.step_scope(true, cx),
+            Does::Follow => {
+                self.follows = !self.follows;
+                let chosen = self.part().listing.chosen.single().cloned();
+                let at = chosen.and_then(|it| self.made()?.places.get(&it).copied());
+                if let Some(at) = at.filter(|_| self.follows) {
+                    self.part().listing.show(at);
+                }
+            }
+            Does::Pause => self.pause(cx),
+            Does::Everyone => self.set_everyone(!self.everyone, cx),
+            Does::Connections if section != Section::Listening => {
+                self.refuse("c shows connections in Listening (2)", cx);
+            }
+            Does::Connections => {
+                self.connections = !self.connections;
+                self.ask(cx);
+            }
+            Does::Sort(_) | Does::Invert if section == Section::Listening => {
+                self.refuse("Listening sorts by its column headers: P M T N I sort processes", cx);
+            }
+            Does::Sort(column) => {
+                let is_descending = column != Column::Pid;
+                let sort = Sort { column: Col::Process(column), is_descending };
+                self.part_mut().listing.sort = Some(sort);
+                self.ask(cx);
+            }
+            Does::Invert => match &mut self.part_mut().listing.sort {
+                Some(sort) => {
+                    sort.is_descending = !sort.is_descending;
+                    self.ask(cx);
+                }
+                None => self.refuse("No sort to invert: pick one with P, M, T or N", cx),
+            },
+        }
+    }
+
+    /// To the tab that the chosen process runs in; from a port to its process.
+    pub(crate) fn go_to(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.part().listing.chosen.len() > 1 {
+            return self.refuse(SEVERAL_CHOSEN, cx);
+        }
+        let chosen = self.chosen();
+        let Some(id) = chosen.first().copied() else {
+            let is_none = self.part().listing.chosen.is_empty();
+            let why = if is_none { NOTHING_CHOSEN } else { "It is no process of its own" };
+            return self.refuse(why, cx);
+        };
+        if self.section == Section::Listening {
+            return self.reveal(id, cx);
+        }
+        let Some(tab) = self.row(id).and_then(|it| it.shown_tab()) else {
+            return self.refuse(NO_TAB, cx);
+        };
+        let has = |it: &overterm_layout::TabId| it.number() == tab.0;
+        // It may be in another window.
+        let found = overterm_window::windows(cx).into_iter().find_map(|it| {
+            let it = it.read(cx).ok()?;
+            it.tabs().iter().map(|it| it.id).find(has)
+        });
+        match found {
+            Some(tab) => window.defer(cx, move |_, cx| go_to_tab(tab, cx)),
+            None => self.refuse("Its tab is closed", cx),
+        }
+    }
+
+    /// The chosen rows as text, a line each.
+    pub(crate) fn copy(&mut self, _: &edit::Copy, _: &mut Window, cx: &mut Context<Self>) {
+        let text = self.text_of_chosen();
+        if !text.is_empty() {
+            let _ = self.window.update(cx, |it, cx| it.copy(text, cx));
+        }
+    }
+
+    /// Every key, over the page until one is pressed.
+    pub(crate) fn sheet(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let theme = self.theme;
+        let line = |sign: &str, title: &str| {
+            let sign = div()
+                .flex_none()
+                .w(px(56.0))
+                .font(font(overterm_fonts::TEXT))
+                .text_color(theme.text)
+                .child(sign.to_owned());
+            let title = div().flex_1().min_w_0().text_color(theme.text2).child(title.to_owned());
+            div().flex().gap(px(8.0)).text_size(px(11.0)).child(sign).child(title)
+        };
+        let heading = |title: &str| {
+            div()
+                .pt(px(8.0))
+                .text_size(px(10.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(theme.text3)
+                .child(title.to_uppercase())
+        };
+        let column = || div().flex_1().min_w_0().flex().flex_col().gap(px(4.0));
+        let groups = |all: &[&str]| {
+            all.iter()
+                .flat_map(|group| {
+                    let keys = KEYS.iter().filter(|it| it.group == *group);
+                    let more = OF_THE_LIST.iter().filter(|_| *group == LIST);
+                    let keys = keys.map(|it| line(it.sign, it.title));
+                    let more = more.map(|(sign, title)| line(sign, title));
+                    std::iter::once(heading(group)).chain(keys).chain(more).collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>()
+        };
+        let words = WORDS.iter().map(|it| {
+            let name = div()
+                .flex_none()
+                .w(px(72.0))
+                .font(font(overterm_fonts::TEXT))
+                .text_color(theme.text)
+                .child(format!("{}:", it.names[0]));
+            let says = div().flex_1().min_w_0().text_color(theme.text2).child(it.line());
+            div().flex().gap(px(8.0)).text_size(px(11.0)).child(name).child(says)
+        });
+        let close = cx.listener(|this, _: &ClickEvent, window, cx| {
+            this.shows_keys = false;
+            window.focus(&this.focus, cx);
+            cx.notify();
+        });
+        let title = div()
+            .flex()
+            .items_center()
+            .child(
+                div()
+                    .flex_1()
+                    .text_size(px(14.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child("Keys on the Activity page"),
+            )
+            .child(button("close", Icon::CLOSE, px(22.0), "Close  Esc", &theme).on_click(close));
+        let body = div()
+            .flex()
+            .gap(px(24.0))
+            .child(column().children(groups(&[SECTIONS, NAVIGATION, LIST])))
+            .child(column().child(heading("Words of the filter")).children(words));
+        let card = div()
+            .id("keys")
+            .role(Role::Dialog)
+            .aria_label("Keys on the Activity page")
+            .occlude()
+            .w(px(860.0))
+            .max_w_full()
+            .max_h_full()
+            .overflow_y_scroll()
+            .p(px(18.0))
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .rounded(px(10.0))
+            .bg(theme.menu)
+            .border_1()
+            .border_color(theme.menu_edge)
+            .child(title)
+            .child(body)
+            .child(div().pt(px(8.0)).text_size(px(11.0)).text_color(theme.text3).child(NOTE));
+        let away = cx.listener(|this, _: &ClickEvent, window, cx| {
+            this.shows_keys = false;
+            window.focus(&this.focus, cx);
+            cx.notify();
+        });
+        div()
+            .id("behind the keys")
+            .absolute()
+            .inset_0()
+            .occlude()
+            .p(px(24.0))
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(theme.win.opacity(0.5))
+            .on_click(away)
+            .child(card.on_click(|_, _, cx| cx.stop_propagation()))
+    }
+}

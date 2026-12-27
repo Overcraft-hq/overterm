@@ -1,0 +1,33 @@
+[package]
+name = "overterm-activity-page"
+description = "Activity: what runs on the computer, as a page of the window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+jiff.workspace = true
+overterm-activity = { path = "../../../core/crates/activity" }
+overterm-chart = { path = "../../../core/crates/chart" }
+overterm-field = { path = "../field" }
+overterm-fonts = { path = "../fonts" }
+overterm-info = { path = "../info" }
+overterm-layout = { path = "../../../core/crates/layout" }
+overterm-resource-list = { path = "../resource-list" }
+overterm-window = { path = "../window" }
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+image = { workspace = true, features = ["png"] }
+
+# What draws a picture where there is no screen.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_platform_apple = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gpui_renderer_wgpu = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

@@ -91,8 +91,13 @@ impl Workspace {
     /// The branch a tab says: what was last heard, while it is asked anew too,
     /// but not outside of that checkout.
     pub fn branch(&self, tab: &Tab) -> Option<&str> {
+        self.checkout(tab)?.branch.as_deref()
+    }
+
+    /// The checkout that the tab is in, once it is known.
+    pub fn checkout(&self, tab: &Tab) -> Option<&Checkout> {
         let checkout = self.checkouts.get(&tab.id)?;
-        let directory = tab.directory.as_ref().filter(|it| it.starts_with(&checkout.top));
-        directory.and(checkout.branch.as_deref())
+        let is_in = tab.directory.as_ref().is_some_and(|it| it.starts_with(&checkout.top));
+        is_in.then_some(checkout)
     }
 }

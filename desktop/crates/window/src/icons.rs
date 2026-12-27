@@ -75,6 +75,11 @@ impl Icon {
     pub const BROADCAST: Self = Self(line!(
         "<circle cx='12' cy='12' r='1.6'/><path d='M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9.2 9.2 0 0 0 0 13M18.5 5.5a9.2 9.2 0 0 1 0 13'/>"
     ));
+    /// What runs on the computer, as a pulse.
+    pub const ACTIVITY: Self = Self(line!("<path d='M2.5 12.5h4l3-8 5 15 3-7h4'/>"));
+    pub const KEYS: Self = Self(line!(
+        "<rect x='2.5' y='6' width='19' height='12' rx='2'/><path d='M6 9.8h.1M9 9.8h.1M12 9.8h.1M15 9.8h.1M18 9.8h.1M8 14.2h8'/>"
+    ));
     pub const SEARCH: Self =
         Self(line!("<circle cx='10.5' cy='10.5' r='6.5'/><path d='M15.5 15.5l5 5'/>"));
 

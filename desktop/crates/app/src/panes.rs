@@ -110,7 +110,12 @@ impl Panes {
             let Ok(window) = window.read(cx) else { continue };
             let tab = |it: &overterm_layout::Tab| {
                 let title = Title::masked(it.title(), &Mask);
-                Tab::new(context::TabId(it.id.number()), title)
+                let checkout = window.checkout(it);
+                Tab {
+                    checkout: checkout.map(|it| it.top.display().to_string()),
+                    branch: checkout.and_then(|it| it.branch.clone()),
+                    ..Tab::new(context::TabId(it.id.number()), title)
+                }
             };
             known.tabs.extend(window.tabs().iter().map(tab));
             let terminals = window.terminals().map(|(tab, it)| {
