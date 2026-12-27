@@ -1,0 +1,42 @@
+{"answer":true,"input":{"cwd":"/repo/acme/src/app","title":"/repo/acme/src/app"}}
+{"answer":true,"input":{"cwd":"/repo/acme/src/app","title":"app"}}
+{"answer":true,"input":{"cwd":"/repo/acme/src/app","title":"/var/log"}}
+{"answer":true,"input":{"cwd":"/repo/acme/src/app","title":""}}
+{"answer":true,"input":{"cwd":null,"title":"   "}}
+{"answer":true,"input":{"cwd":null,"title":"\n"}}
+{"answer":true,"input":{"cwd":"/var/folders/3s/abc/T/overterm-isolated-1/start","title":"…/T/overterm-isolated-1/start"}}
+{"answer":true,"input":{"cwd":null,"title":"…/a/b/c"}}
+{"answer":false,"input":{"cwd":"/var/folders/3s/abc/T/overterm-isolated-1/start","title":"…/x y"}}
+{"answer":true,"input":{"cwd":"/repo/acme/src/app","title":"…/src/app"}}
+{"answer":true,"input":{"cwd":"/repo/acme/src/app","title":"…/acme/src/app"}}
+{"answer":true,"input":{"cwd":"/repo/acme/src/app","title":"…/x/src/app"}}
+{"answer":true,"input":{"cwd":"/repo/acme/src/myapp","title":"…/app"}}
+{"answer":true,"input":{"cwd":"/repo/acme/src/app","title":"person@192:~"}}
+{"answer":true,"input":{"cwd":"/repo/acme/src/app","title":"me@made-up-host-2:~/src/app"}}
+{"answer":true,"input":{"cwd":"/repo/acme/src/app","title":"root@db-1:/var/log"}}
+{"answer":false,"input":{"cwd":"/repo/acme/src/app","title":"scp file me@host:~/x"}}
+{"answer":false,"input":{"cwd":"/repo/acme/src/app","title":"git@github.com:o/r.git"}}
+{"answer":false,"input":{"cwd":"/repo/acme/src/app","title":"ssh me@host"}}
+{"answer":false,"input":{"cwd":"/repo/acme/src/app","title":"@host:~"}}
+{"answer":false,"input":{"cwd":"/repo/acme/src/app","title":"me@:~"}}
+{"answer":false,"input":{"cwd":"/repo/acme/src/app","title":"me@host:"}}
+{"answer":false,"input":{"cwd":"/repo/acme/src/app","title":"me@host"}}
+{"answer":false,"input":{"cwd":"/repo/acme/src/app","title":"me@host:x:~/y"}}
+{"answer":true,"input":{"cwd":"/repo/acme/src/app","title":"a@b@c:/d"}}
+{"answer":false,"input":{"cwd":"/repo/acme/src/app","title":"cd ../other"}}
+{"answer":false,"input":{"cwd":"/repo/acme/src/app","title":"pnpm build"}}
+{"answer":false,"input":{"cwd":"/repo/acme/src/app","title":"./scripts/deploy.sh api"}}
+{"answer":false,"input":{"cwd":"/repo/acme/src/app","title":"/usr/bin/env ruby"}}
+{"answer":false,"input":{"cwd":"/repo/acme/src/app","title":"~/bin/tool --flag"}}
+{"answer":true,"input":{"cwd":null,"title":"~"}}
+{"answer":true,"input":{"cwd":null,"title":"~/src"}}
+{"answer":true,"input":{"cwd":"/","title":"/"}}
+{"answer":true,"input":{"cwd":"/repo/","title":"repo"}}
+{"answer":true,"input":{"cwd":"/repo/acme/","title":"acme"}}
+{"answer":true,"input":{"cwd":null,"title":""}}
+{"answer":false,"input":{"cwd":null,"title":"vim"}}
+{"answer":true,"input":{"cwd":"/repo/acme/src/app","title":"app "}}
+{"answer":true,"input":{"cwd":"/repo/acme/src/app","title":"  /repo/acme/src/app  "}}
+{"answer":false,"input":{"cwd":"/","title":"make"}}
+{"answer":false,"input":{"cwd":"","title":"x"}}
+{"answer":true,"input":{"cwd":null,"title":"…/"}}
