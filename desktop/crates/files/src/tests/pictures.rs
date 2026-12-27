@@ -15,7 +15,7 @@ use overterm_terminal::TerminalSettings;
 use overterm_window::{ChromeTheme, Workspace};
 
 use super::panel::{APP, Scripted, put};
-use crate::marks::Mark;
+use crate::marks::{Mark, Marks};
 use crate::panel::{Files, FilesPanel};
 use crate::verbs::What;
 
@@ -142,10 +142,20 @@ fn picture(dark: bool) {
     let green: fn(&ChromeTheme) -> gpui::Hsla = |theme| theme.green_text;
     let mark = |is_faint| Mark { color: Some(green), is_faint, says: "added".into() };
     assert_eq!(has(&picture, theme.green_text), 0);
-    let marks = [("src", false), ("Cargo.toml", false), ("Cargo.lock", true)]
-        .map(|(name, is_faint)| (top.join(name), mark(is_faint)));
     let panel = Files(files.clone());
-    cx.update(|cx| panel.set_marks(marks.into_iter().collect(), cx));
+    // A folder's is a dot beside its name.
+    let mut marks = Marks::from([(top.join("src"), mark(false))]);
+    update(&mut cx, &mut |window, cx| {
+        panel.set_marks(marks.clone(), cx);
+        window.draw(cx).clear(cx);
+    });
+    let marked = cx.capture_screenshot(opened.into()).unwrap();
+    assert!(has(&marked, theme.green_text) > 20, "no dot");
+    marks.extend(
+        [("Cargo.toml", false), ("Cargo.lock", true)]
+            .map(|(name, is_faint)| (top.join(name), mark(is_faint))),
+    );
+    cx.update(|cx| panel.set_marks(marks, cx));
 
     // The last row dragged over the first, a folder's, while something is copied.
     update(&mut cx, &mut |window, cx| {
