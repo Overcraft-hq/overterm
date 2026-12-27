@@ -1,0 +1,5 @@
+{"answer":"nginx:alpine","input":{"reference":"docker.io/library/nginx:alpine"}}
+{"answer":"acme/web:1","input":{"reference":"docker.io/acme/web:1"}}
+{"answer":"ghcr.io/acme/web:1","input":{"reference":"ghcr.io/acme/web:1"}}
+{"answer":"","input":{"reference":"docker.io/library/"}}
+{"answer":"nginx","input":{"reference":"nginx"}}

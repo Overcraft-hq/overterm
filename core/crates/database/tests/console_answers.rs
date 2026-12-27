@@ -439,3 +439,86 @@ mod ksql_answers {
         lines.survives("line", 32, ksql::query_line);
     }
 }
+
+mod oracle_answers {
+    use overterm_answers::text;
+    use overterm_database::completion::CatalogTable;
+    use overterm_database::console::oracle;
+    use serde_json::{Value, json};
+
+    fn bytes(input: &Value) -> Vec<u8> {
+        input["bytes"]
+            .as_array()
+            .map(|it| it.iter().map(|b| b.as_u64().unwrap_or(0) as u8).collect())
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn the_console() {
+        let answers = overterm_answers::load("database", "console-oracle");
+        answers.check(|input| {
+            let statement = text(input, "statement");
+            json!({
+                "statements": oracle::statements(statement).iter().map(|it| json!([it.start, it.end - it.start])).collect::<Vec<_>>(),
+                "words": oracle::words(statement, 4),
+                "block": oracle::is_block(statement),
+                "verb": oracle::verb(statement),
+                "only-reads": oracle::only_reads(statement),
+                "agent-reads": oracle::agent_reads(statement),
+                "danger": oracle::danger(statement),
+                "subject": oracle::subject(statement),
+                "stripped": oracle::stripped(statement),
+                "prepared": oracle::prepared(statement),
+                "described": oracle::described(statement).map(|(owner, name)| json!([owner, name])),
+            })
+        });
+        answers.survives("statement", 32, |it| {
+            (oracle::statements(it), oracle::danger(it), oracle::prepared(it))
+        });
+        overterm_answers::load("database", "oracle-statements").check(|input| {
+            json!(
+                oracle::statements(text(input, "text"))
+                    .iter()
+                    .map(|it| json!([it.start, it.end - it.start]))
+                    .collect::<Vec<_>>()
+            )
+        });
+        overterm_answers::load("database", "oracle-names").check(|input| {
+            let name = text(input, "name");
+            let table = CatalogTable { schema: "SCOTT".into(), name: name.into(), is_view: false, detail: None };
+            json!({"quoted": oracle::quoted(name), "split": oracle::split_name(name), "browse": oracle::browse(&table, 9)})
+        });
+        overterm_answers::load("database", "oracle-types").check(|input| {
+            json!(oracle::type_name(
+                text(input, "type"),
+                input["length"].as_i64(),
+                input["precision"].as_i64(),
+                input["scale"].as_i64(),
+                input["char-length"].as_i64(),
+                input["char-used"].as_str(),
+            ))
+        });
+    }
+
+    #[test]
+    fn addresses_and_values() {
+        let addresses = overterm_answers::load("database", "oracle-addresses");
+        addresses.check(|input| match oracle::parse_address(text(input, "text")) {
+            Some(it) => json!({
+                "host": it.host, "port": it.port, "service": it.service, "sid": it.sid, "tls": it.tls, "user": it.user, "password": it.password,
+            }),
+            None => Value::Null,
+        });
+        addresses.survives("text", 32, oracle::parse_address);
+        overterm_answers::load("database", "oracle-numbers")
+            .check(|input| json!(oracle::number(&bytes(input))));
+        overterm_answers::load("database", "oracle-dates").check(|input| {
+            json!(oracle::date_time(&bytes(input), input["zone"].as_bool().unwrap_or(false)))
+        });
+        overterm_answers::load("database", "oracle-intervals").check(|input| {
+            json!(oracle::interval(&bytes(input), input["year"].as_bool().unwrap_or(false)))
+        });
+        overterm_answers::load("database", "oracle-hex")
+            .check(|input| json!(oracle::hex(&bytes(input))));
+    }
+}

@@ -6,6 +6,7 @@ pub mod bru;
 pub mod curl;
 pub mod http_file;
 pub mod import;
+pub mod openapi;
 pub mod plan;
 pub mod postman;
 pub mod request;

@@ -1,0 +1,7 @@
+{"answer":null,"input":{"available":[],"checked":false,"current":[],"differs":[],"failed":[],"recreate":[]}}
+{"answer":"Its images are current — checked 5 min ago","input":{"available":[],"checked":true,"current":[["web","nginx",null]],"differs":[],"failed":[],"recreate":[]}}
+{"answer":"Newer in the registry: web (nginx:1), db (postgres:16) — checked 5 min ago","input":{"available":[["web","nginx:1",null],["db","postgres:16",null]],"checked":true,"current":[],"differs":[],"failed":[],"recreate":[]}}
+{"answer":"Pulled: Up recreates web on the new image","input":{"available":[],"checked":false,"current":[["a","a",null]],"differs":[],"failed":[],"recreate":["web"]}}
+{"answer":"Pulled: Up recreates web, db and cache on the new images","input":{"available":[],"checked":false,"current":[["a","a",null]],"differs":[],"failed":[],"recreate":["web","db","cache"]}}
+{"answer":"Not as in the registry: b (b:1) — built here, or pulled before it moved on  ·  Couldn't check api (ghcr.io/acme/api): ghcr.io didn't answer.","input":{"available":[],"checked":false,"current":[],"differs":[["b","b:1",null]],"failed":[["api","ghcr.io/acme/api","ghcr.io didn't answer."]],"recreate":[]}}
+{"answer":"Couldn't check api (x): ","input":{"available":[],"checked":false,"current":[],"differs":[],"failed":[["api","x",null]],"recreate":[]}}
