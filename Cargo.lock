@@ -4530,6 +4530,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-bridge"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "futures",
+ "getrandom 0.4.4",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "overterm-answers",
+ "overterm-cli",
+ "overterm-masking",
+ "overterm-net",
+ "overterm-settings",
+ "regex",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
 name = "overterm-cli"
 version = "0.0.0"
 dependencies = [
@@ -4542,6 +4565,17 @@ dependencies = [
 [[package]]
 name = "overterm-command-line"
 version = "0.0.0"
+
+[[package]]
+name = "overterm-database"
+version = "0.0.0"
+dependencies = [
+ "icu_normalizer",
+ "overterm-answers",
+ "regex",
+ "serde_json",
+ "unicode-segmentation",
+]
 
 [[package]]
 name = "overterm-disk"
@@ -4557,6 +4591,18 @@ dependencies = [
  "toml 1.2.3+spec-1.1.0",
  "unicode-segmentation",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "overterm-docker"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "overterm-masking",
+ "regex",
+ "serde",
+ "serde_json",
+ "unicode-segmentation",
 ]
 
 [[package]]
@@ -4705,6 +4751,19 @@ version = "0.0.0"
 dependencies = [
  "serde_json",
  "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
+name = "overterm-logs"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "icu_normalizer",
+ "overterm-answers",
+ "regex",
+ "serde_json",
+ "tempfile",
+ "unicode-segmentation",
 ]
 
 [[package]]

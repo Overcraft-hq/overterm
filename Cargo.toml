@@ -16,6 +16,7 @@ publish = false
 # until a second needs it (core/crates/workspace-rules checks both).
 [workspace.dependencies]
 block2 = "0.6"
+bytes = "1"
 futures = { version = "0.3", default-features = false, features = ["std"] }
 # Exact: before 1.0, any release may change what we use. gpui_platform, the
 # app's, goes with it.
@@ -27,6 +28,11 @@ gpui-base = "=1.1.0"
 gpui_platform_apple = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
 gpui_platform_windows = "=0.3.0"
 gpui_renderer_wgpu = "=0.3.0"
+# hyper and tokio: each crate names the features it needs.
+http = "1"
+http-body-util = "0.1"
+hyper = "1"
+hyper-util = "0.1"
 # GPUI's own, for the type it takes a picture's pixels in.
 image = { version = "0.25", default-features = false }
 # Names on a disk may be written with their accents apart (NFD). GPUI's own
@@ -50,6 +56,7 @@ serde_json = "1"
 sha2 = "0.11"
 skrifa = "0.44"
 tempfile = "3"
+tokio = "1"
 toml = "1"
 unicode-segmentation = "1.12"
 zeroize = "1"

@@ -1,0 +1,82 @@
+{"answer":null,"input":{"line":"plain text"}}
+{"answer":null,"input":{"line":""}}
+{"answer":null,"input":{"line":" "}}
+{"answer":null,"input":{"line":"2026-10-27T10:00:00.123456789Z hello world"}}
+{"answer":null,"input":{"line":"2026-10-27T10:00:00Z "}}
+{"answer":null,"input":{"line":"2026-10-27T10:00:00Z"}}
+{"answer":null,"input":{"line":"Timeout reached after 5s"}}
+{"answer":null,"input":{"line":"1 2 3"}}
+{"answer":null,"input":{"line":"12:00:01 T-minus"}}
+{"answer":"error","input":{"line":"2026-10-27T10:00:00Z level=error msg=boom"}}
+{"answer":"warning","input":{"line":"2026-10-27T10:00:00Z [WARN] disk almost full"}}
+{"answer":null,"input":{"line":"\u001b[31mERROR\u001b[0m: red"}}
+{"answer":"info","input":{"line":"\u001b[1;32m[INFO]\u001b[0m started"}}
+{"answer":null,"input":{"line":"\u001b[?25lhidden cursor"}}
+{"answer":null,"input":{"line":"\u001b]0;title\u0007not a CSI"}}
+{"answer":null,"input":{"line":"E1027 10:00:00.000000 1 main.go:12] glog style"}}
+{"answer":"error","input":{"line":"something ERROR happened"}}
+{"answer":null,"input":{"line":"ERRORS are not ERROR?"}}
+{"answer":null,"input":{"line":"info lower case"}}
+{"answer":"debug","input":{"line":"|DEBUG| piped"}}
+{"answer":"trace","input":{"line":"x [TRACE] y"}}
+{"answer":"fatal","input":{"line":"PANIC: at the disco"}}
+{"answer":"fatal","input":{"line":"FATAL"}}
+{"answer":"warning","input":{"line":"WARNING\tthen tab"}}
+{"answer":"error","input":{"line":"ERROR\n"}}
+{"answer":"error","input":{"line":"line with ERROR at the end ERROR"}}
+{"answer":null,"input":{"line":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ERROR"}}
+{"answer":null,"input":{"line":"ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé ERROR"}}
+{"answer":null,"input":{"line":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé ERROR"}}
+{"answer":"warning","input":{"line":"level=WARNING upper"}}
+{"answer":"info","input":{"line":"level=notice spelled"}}
+{"answer":null,"input":{"line":"level= nothing"}}
+{"answer":"info","input":{"line":"level=30 pino"}}
+{"answer":null,"input":{"line":"level=über"}}
+{"answer":"error","input":{"line":"time=x level=err after"}}
+{"answer":null,"input":{"line":"{\"level\":\"info\",\"msg\":\"started\",\"port\":8080}"}}
+{"answer":null,"input":{"line":"{\"lvl\":\"warn\",\"message\":\"slow\",\"took\":1.5,\"ok\":true,\"bad\":false,\"none\":null}"}}
+{"answer":null,"input":{"line":"{\"severity\":\"ERROR\",\"Message\":\"db down\",\"err\":{\"code\":7,\"why\":\"refused\"},\"tags\":[\"a b\",\"c\"]}"}}
+{"answer":null,"input":{"line":"{\"level\":30,\"msg\":\"pino info\",\"pid\":42,\"hostname\":\"made-up-host\"}"}}
+{"answer":null,"input":{"line":"{\"level\":50,\"msg\":\"pino error\",\"time\":1700000000000}"}}
+{"answer":null,"input":{"line":"{\"level\":60,\"msg\":\"pino fatal\"}"}}
+{"answer":null,"input":{"line":"{\"level\":35,\"msg\":\"odd level\"}"}}
+{"answer":null,"input":{"line":"{\"level\":true,\"msg\":\"bool level\"}"}}
+{"answer":null,"input":{"line":"{\"level\":null,\"msg\":\"null level\"}"}}
+{"answer":null,"input":{"line":"{\"levelname\":\"CRITICAL\",\"event\":\"structlog\",\"ts\":\"2026-10-27\"}"}}
+{"answer":null,"input":{"line":"{\"log.level\":\"debug\",\"MESSAGE\":\"ecs\",\"@timestamp\":\"2026-10-27T10:00:00Z\"}"}}
+{"answer":null,"input":{"line":"{\"Level\":\"Information\",\"MESSAGE\":\"serilog\"}"}}
+{"answer":null,"input":{"line":"{\"msg\":7,\"message\":\"number msg skipped\"}"}}
+{"answer":null,"input":{"line":"{\"msg\":7}"}}
+{"answer":null,"input":{"line":"{\"a\":1}"}}
+{"answer":null,"input":{"line":"{}"}}
+{"answer":null,"input":{"line":"{"}}
+{"answer":null,"input":{"line":"{not json"}}
+{"answer":null,"input":{"line":"{\"msg\":\"x\"} trailing"}}
+{"answer":null,"input":{"line":"{\"msg\":\"trailing comma\",}"}}
+{"answer":null,"input":{"line":"{\"msg\":\"first\",\"msg\":\"second\"}"}}
+{"answer":null,"input":{"line":"{\"msg\":\"nested\",\"list\":[1,\"x\",true,null,-3,1.5,[],{}],\"obj\":{\"z\":1,\"a\":\"hello world\",\"b\":[],\"é\":\"ü\",\"k k\":\"v;v\"}}"}}
+{"answer":null,"input":{"line":"{\"msg\":\"deep\",\"a\":[[1,2],{\"x\":null}],\"b\":{\"x\":{\"y\":{\"z\":[1]}}}}"}}
+{"answer":null,"input":{"line":"{\"msg\":\"numbers\",\"a\":0.1,\"b\":1.0,\"c\":1e20,\"d\":12345678901234567890,\"e\":-0.0,\"f\":1e-7,\"g\":0.30000000000000004,\"h\":9007199254740993,\"i\":2.5e3,\"j\":1e16,\"k\":1e15,\"l\":5e-324,\"m\":-0}"}}
+{"answer":null,"input":{"line":"{\"msg\":\"decimals\",\"a\":12345678901234567.0,\"b\":123456789012345678901234,\"c\":100000000000000000000.0,\"d\":1.000000000000000000,\"e\":-12345678901234567890123.50,\"f\":123456789012345678901e-5,\"g\":18446744073709551616,\"h\":-9223372036854775809}"}}
+{"answer":null,"input":{"line":"{\"msg\":\"overflow\",\"a\":1E400}"}}
+{"answer":null,"input":{"line":"{\"msg\":\"underflow\",\"a\":1E-400,\"b\":-1e-400}"}}
+{"answer":null,"input":{"line":"{\"msg\":\"escapes\",\"a\":\"tab\\there\",\"b\":\"a\\\\b\",\"c\":\"q\\\"q\",\"d\":\"\\u00e9\",\"e\":\"\\ud83d\\ude00\",\"f\":\"\\/\",\"g\":\"nul\\u0000x\"}"}}
+{"answer":null,"input":{"line":"{\"msg\":\"quoted in a list\",\"a\":[\"Ab9\",\"1x\",\"_\",\"$\",\"a-b\",\"\",\"caf\\u00e9\",\"\\ud83d\\ude00\",\"\\u0007\\b\\f\\u000b\",\"\\r\\n\",\"nul\\u0000x\",\"\\u001b[0m\",\"\\u007f\",\"<null>\"]}"}}
+{"answer":null,"input":{"line":"{\"msg\":\"keys\",\"o\":{\"b\":1,\"a b\":2,\"A\":3,\"\\u00e9\":4,\"_\":5,\"1\":6,\"aa\":8,\"a\":9,\"\":10,\"~\":12}}"}}
+{"answer":null,"input":{"line":"{\"msg\":\"top keys\",\"\\u00e9\":1,\"~\":2,\"B\":3,\"a\":4,\"\":5}"}}
+{"answer":null,"input":{"line":"{\"msg\":\"bad escape \\x\"}"}}
+{"answer":null,"input":{"line":"{\"msg\":\"lone \\ud800\"}"}}
+{"answer":null,"input":{"line":"{\"msg\":\"raw\ttab\"}"}}
+{"answer":null,"input":{"line":"{\"msg\":01}"}}
+{"answer":null,"input":{"line":"{\"msg\":\"x\",\"a\":[1,]}"}}
+{"answer":null,"input":{"line":"{\"msg\":\"x\",\"a\":[,1]}"}}
+{"answer":null,"input":{"line":"{,}"}}
+{"answer":null,"input":{"line":"{\"msg\":\"spaces\"}  \n"}}
+{"answer":null,"input":{"line":"\u001b[32m{\"msg\":\"coloured json\",\"level\":\"info\"}\u001b[0m"}}
+{"answer":null,"input":{"line":"2026-10-27T10:00:00.5Z {\"msg\":\"stamped json\",\"level\":\"warn\",\"time\":\"x\"}"}}
+{"answer":null,"input":{"line":" {\"msg\":\"space before\"}"}}
+{"answer":null,"input":{"line":"[1,2,3]"}}
+{"answer":null,"input":{"line":"\"just a string\""}}
+{"answer":null,"input":{"line":"1́2026-10-27T10:00:00Z combining"}}
+{"answer":null,"input":{"line":"2026T́10 x"}}
+{"answer":null,"input":{"line":"٢٠٢٦-10-27T10:00:00Z arabic digits"}}
