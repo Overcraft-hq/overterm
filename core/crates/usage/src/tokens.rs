@@ -22,6 +22,21 @@ impl Tokens {
     }
 }
 
+/// A number of tokens as a person reads it: 950, 1.2K, 12K, 3.4M, 1.2B.
+pub fn words(count: u64) -> String {
+    const UNITS: [(f64, &str); 3] = [(1e3, "K"), (1e6, "M"), (1e9, "B")];
+    if count < 1000 {
+        return count.to_string();
+    }
+    let count = count as f64;
+    // By what it reads as: 999,960 are no "1000K".
+    let unit = UNITS.iter().rposition(|(of, _)| count / of >= 0.9995).unwrap_or(0);
+    let (of, letter) = UNITS[unit];
+    let amount = count / of;
+    let digits = usize::from(amount < 9.95 || letter == "B");
+    format!("{amount:.digits$}{letter}")
+}
+
 impl Add for Tokens {
     type Output = Self;
 
@@ -45,5 +60,31 @@ impl AddAssign for Tokens {
 impl std::iter::Sum for Tokens {
     fn sum<I: Iterator<Item = Self>>(all: I) -> Self {
         all.fold(Self::default(), Self::add)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_count_reads_as_short_as_it_can() {
+        for (count, expected) in [
+            (0, "0"),
+            (999, "999"),
+            (1000, "1.0K"),
+            (1234, "1.2K"),
+            (9949, "9.9K"),
+            (9960, "10K"),
+            (12_300, "12K"),
+            (999_400, "999K"),
+            (999_960, "1.0M"),
+            (3_400_000, "3.4M"),
+            (73_000_000, "73M"),
+            (999_990_000, "1.0B"),
+            (12_340_000_000, "12.3B"),
+        ] {
+            assert_eq!(words(count), expected, "{count}");
+        }
     }
 }

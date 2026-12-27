@@ -21,7 +21,6 @@ use std::sync::atomic::AtomicBool;
 use std::time::SystemTime;
 
 use crate::lines::{self, Ended, Sizes};
-use crate::spending::Missing;
 use crate::tokens::Tokens;
 
 /// So many replies in a row are older than what was asked for: so is all that
@@ -94,6 +93,13 @@ const NOBODY: u16 = 0;
 const TO_FIND: u16 = u16::MAX;
 
 impl Reply {
+    /// One of the model at `model` in a list of them.
+    #[cfg(test)]
+    pub fn made(id: u64, at: u32, model: Option<usize>, tokens: [u32; 5]) -> Self {
+        let model = model.map_or(NOBODY, |place| place as u16 + 1);
+        Self { id, at, model, kind: Kind::Reply, tokens }
+    }
+
     pub fn tokens(&self) -> Tokens {
         let [input, output, cache_read, cache_write_5m, cache_write_1h] =
             self.tokens.map(u64::from);
@@ -142,7 +148,7 @@ impl Stamp {
 }
 
 /// A log on the disk, as it is now.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Listed {
     pub path: PathBuf,
     pub stamp: Stamp,
@@ -253,6 +259,13 @@ impl<H> Heads<H> {
     }
 }
 
+/// What [`Reader::read_all`] didn't read.
+#[derive(Debug, Default)]
+pub(crate) struct Left<'a> {
+    pub is_cancelled: bool,
+    pub unreadable: Vec<&'a Listed>,
+}
+
 /// How a file was read.
 #[derive(Debug, PartialEq, Eq)]
 enum Outcome {
@@ -288,27 +301,27 @@ impl<F: Format> Reader<F> {
         since: u32,
         cancel: &AtomicBool,
         mut each: impl FnMut(&'a Listed, &Known),
-    ) -> Missing {
+    ) -> Left<'a> {
         let there: HashSet<&Path> = files.clone().map(|file| file.path.as_path()).collect();
         self.known.retain(|path, _| there.contains(path.as_path()));
-        let mut missing = Missing::default();
+        let mut left = Left::default();
         for file in files.filter(|file| file.may_reach(since)) {
             match self.read(file, since, cancel) {
                 Ok(Outcome::Read) => {}
                 Ok(Outcome::Cancelled) => {
-                    missing.is_cancelled = true;
+                    left.is_cancelled = true;
                     break;
                 }
                 // Removed or moved since it was listed.
                 Err(_) if !file.path.exists() => continue,
                 // What was read of it before still counts.
-                Err(_) => missing.unreadable += 1,
+                Err(_) => left.unreadable.push(file),
             }
             if let Some(known) = self.known.get(&file.path) {
                 each(file, known);
             }
         }
-        missing
+        left
     }
 
     /// The names that the replies' models stand for ([`Reply::model_in`]).
