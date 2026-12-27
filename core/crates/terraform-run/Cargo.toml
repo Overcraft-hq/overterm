@@ -1,0 +1,27 @@
+[package]
+name = "overterm-terraform-run"
+description = "What starts terraform: which program, with which variables, and the few command lines there are"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# What a program says on its stderr may have a credential in it.
+overterm-masking = { path = "../masking" }
+overterm-platform = { path = "../platform" }
+overterm-terraform = { path = "../terraform" }
+tempfile.workspace = true
+
+[dev-dependencies]
+futures = { workspace = true, features = ["executor"] }
+
+# What the tests have for a terraform, on every system (tests/runs.rs).
+[[bin]]
+name = "overterm-terraform-stand-in"
+path = "src/bin/overterm-terraform-stand-in.rs"
+test = false
+doc = false

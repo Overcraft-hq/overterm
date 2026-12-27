@@ -26,6 +26,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
 | `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
+| `core/crates/terraform-run` | what starts terraform: which program, with which variables, and the few command lines there are |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
 | `core/crates/usage` | what the agents used and what is left, from the files that Claude Code and Codex write themselves |
@@ -1429,6 +1430,35 @@ one that was encoded or cut on its way (base64, a line of a key). Whoever reads 
 bytes bounds how many there are. `cargo test --release -p overterm-terraform --test large
 -- --ignored --nocapture` measures: a plan of 2,000 changed resources, 10 MB, is
 read in 0.23 s on an M-series Mac.
+
+### Running it (`overterm-terraform-run`)
+
+`core/crates/terraform-run` starts terraform, and nothing else in Overterm does. So
+far it is what only reads: `fmt` of a text, `fmt -check`, `validate` and `version`.
+
+- **There is a function for each command line, and none that takes one** (`line`). So
+  nothing is refused: `apply`, `-auto-approve` or `-lock=false` can't be said.
+- **The environment follows from what a run is for** (`environment::Purpose`). One
+  that only reads has a list of what stays (`PATH`, the language, where a version
+  manager keeps its versions), a home with nothing in it, and settings by which no
+  provider is downloaded: `validate` starts the providers of a checkout that may be
+  anybody's, and a list of what goes would always miss a credential. One that reaches
+  the clouds has the person's, but for what changes a command unseen: `TF_CLI_ARGS*`,
+  `TF_LOG*`, `TF_REATTACH_PROVIDERS`, `TF_WORKSPACE`, `TF_DATA_DIR`.
+- **Which terraform** (`find`): the setting's, and if that is no program, none, for
+  which one writes a state is the person's to say. Else mise's where a file names a
+  version, then the login shell's `PATH`, then the usual folders. A stand-in of mise's
+  or asdf's isn't run but asked which program it stands for: from the empty home it
+  finds none.
+- **An error quotes terraform's summary and the line's number**, never the code under
+  it. `validate` says what it found with exit code 1; only what isn't its JSON is an
+  error.
+- **Who waits for a run holds it**: let go of, it gets an interrupt, and two seconds
+  later its end.
+
+An isolated run looks for terraform only in its own home, so no test finds the
+person's. The tests have a program of their own in its place, which writes down how it
+was started (`src/bin/overterm-terraform-stand-in.rs`).
 
 ## What runs on the computer
 

@@ -1,0 +1,69 @@
+//! What the tests have for a terraform. It writes down how it was started, and says what
+//! the files beside it hold for its first argument (`fmt.stdout`, `fmt.stderr`,
+//! `fmt.exit`), whatever it is asked. Not part of any app.
+
+use std::fs::{self, File};
+use std::io::{self, Read as _, Write as _};
+use std::path::Path;
+
+/// The variables whose values are written down: ours, and none with a secret in it. Of
+/// the others only the name.
+const VALUES: [&str; 6] =
+    ["CHECKPOINT_DISABLE", "HOME", "TF_CLI_CONFIG_FILE", "TF_DATA_DIR", "TF_INPUT", "TF_WORKSPACE"];
+
+fn main() {
+    let program = std::env::current_exe().unwrap();
+    let here = program.parent().unwrap();
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let name = arguments.first().map_or("nothing", String::as_str);
+
+    let mut call = String::new();
+    let mut note = |what: &str, value: &str| call.push_str(&format!("{what} {value}\n"));
+    note("program", program.file_stem().unwrap().to_str().unwrap());
+    note("folder", std::env::current_dir().unwrap().to_str().unwrap());
+    note("process", &std::process::id().to_string());
+    arguments.iter().for_each(|argument| note("argument", argument));
+    for (name, value) in std::env::vars() {
+        note("variable", &name);
+        if VALUES.contains(&&*name) {
+            note(&name, &value);
+        }
+    }
+    let mut input = String::new();
+    if arguments.last().is_some_and(|last| last == "-") {
+        io::stdin().read_to_string(&mut input).unwrap();
+        note("input", &format!("{input:?}"));
+    }
+    write_down(here, &call);
+
+    let said = |of: &str| fs::read(here.join(format!("{name}.{of}")));
+    #[cfg(unix)]
+    if let Ok(script) = said("sh") {
+        use std::os::unix::process::CommandExt as _;
+        let script = String::from_utf8(script).unwrap();
+        panic!("{}", std::process::Command::new("/bin/sh").args(["-c", &script]).exec());
+    }
+    let answer = said("stdout").unwrap_or_else(|_| input.into_bytes());
+    io::stdout().write_all(&answer).unwrap();
+    io::stdout().flush().unwrap();
+    io::stderr().write_all(&said("stderr").unwrap_or_default()).unwrap();
+    if here.join(format!("{name}.hangs")).exists() {
+        std::thread::sleep(std::time::Duration::from_secs(1000));
+    }
+    let exit = said("exit").map(|code| String::from_utf8(code).unwrap().parse().unwrap());
+    std::process::exit(exit.unwrap_or(0));
+}
+
+/// Whole at once: the tests read it while others are written.
+fn write_down(here: &Path, call: &str) {
+    let calls = here.join("calls");
+    fs::create_dir_all(&calls).unwrap();
+    let own = calls.join(format!("{}.new", std::process::id()));
+    File::create(&own).unwrap().write_all(call.as_bytes()).unwrap();
+    let place = (0..).map(|number| calls.join(format!("{number}"))).find(|place| {
+        // Refused where there is one already, which a rename isn't.
+        fs::hard_link(&own, place).is_ok()
+    });
+    place.unwrap();
+    fs::remove_file(own).unwrap();
+}

@@ -153,6 +153,10 @@ impl Checkout {
         (!is_above && top.is_dir()).then_some(Self { top })
     }
 
+    pub fn top(&self) -> &Path {
+        &self.top
+    }
+
     /// A folder of the checkout, by its path from the top.
     fn folder(&self, path: &str) -> Option<PathBuf> {
         let folder = self.top.join(path).canonicalize().ok()?;
