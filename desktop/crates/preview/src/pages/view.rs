@@ -633,7 +633,7 @@ impl PagesView {
     pub fn leave_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_find(window, cx);
         (self.held, self.menu) = (None, None);
-        let gone: Vec<_> = self.pictures.gone.drain(..).collect();
+        let gone = std::mem::take(&mut self.pictures.gone);
         for image in gone.iter().chain(self.pictures.all()) {
             let _ = window.drop_image(image.clone());
         }

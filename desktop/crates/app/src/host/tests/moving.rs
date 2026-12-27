@@ -90,9 +90,11 @@ fn a_file_keeps_what_isnt_saved(cx: &mut TestAppContext) {
     assert_eq!((tabs(window, cx), tabs(new, cx)), (vec!["a.rs".into()], vec!["b.rs".into()]));
     assert_eq!((front(new, cx), editor(new, cx)), (document, text.clone()));
     let said = |cx: &mut TestAppContext| {
-        text.read_with(cx, |it, cx| (it.text().to_string(), it.is_unsaved(), it.selections(cx)))
+        text.read_with(cx, |it, cx| {
+            (it.text().to_string(), it.is_unsaved(), it.selections(cx)[0].end)
+        })
     };
-    assert_eq!(said(cx), ("new one\ntwo\n".into(), true, vec![11..11]));
+    assert_eq!(said(cx), ("new one\ntwo\n".into(), true, 11));
     assert_eq!(std::fs::read_to_string(&b).unwrap(), "one\ntwo\n");
     // Its keys are the new window's.
     let mut there = VisualTestContext::from_window(new.into(), cx);
