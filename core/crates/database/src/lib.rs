@@ -15,6 +15,7 @@ pub mod error_place;
 pub mod export;
 pub mod format;
 mod json;
+pub mod mongo;
 pub mod number;
 pub mod parameters;
 pub mod redis;

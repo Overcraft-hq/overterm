@@ -1,0 +1,4 @@
+{"answer":["a=b",""],"input":{"rdata":[3,97,61,98,0]}}
+{"answer":[],"input":{"rdata":[2,97]}}
+{"answer":[],"input":{"rdata":[]}}
+{"answer":["�","ok"],"input":{"rdata":[1,195,2,111,107]}}

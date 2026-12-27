@@ -1,0 +1,19 @@
+{"answer":{"authSource":"","caFile":"","database":"","hosts":["localhost"],"insecure":false,"options":{},"password":null,"srv":false,"tls":false,"user":""},"input":{"text":"mongodb://localhost"}}
+{"answer":{"authSource":"admin","caFile":"","database":"db","hosts":["h1:27017","h2:27018"],"insecure":false,"options":{"authsource":"admin","replicaset":"rs"},"password":"p@ss","srv":false,"tls":false,"user":"u"},"input":{"text":"mongodb://u:p%40ss@h1:27017,h2:27018/db?replicaSet=rs&authSource=admin"}}
+{"answer":{"authSource":"","caFile":"","database":"","hosts":["cluster0.example.mongodb.net"],"insecure":false,"options":{"retrywrites":"true"},"password":null,"srv":true,"tls":true,"user":""},"input":{"text":"MONGODB+SRV://cluster0.example.mongodb.net/?retryWrites=true"}}
+{"answer":null,"input":{"text":"mongodb+srv://a.example.com:27017"}}
+{"answer":null,"input":{"text":"mongodb+srv://a.example.com,b.example.com"}}
+{"answer":{"authSource":"","caFile":"","database":"","hosts":["host"],"insecure":false,"options":{},"password":null,"srv":false,"tls":false,"user":"user"},"input":{"text":"mongodb://user@host/"}}
+{"answer":{"authSource":"","caFile":"","database":"","hosts":["h"],"insecure":false,"options":{},"password":"pa:ss","srv":false,"tls":false,"user":"us%er"},"input":{"text":"mongodb://us%er:pa:ss@h"}}
+{"answer":{"authSource":"x","caFile":"","database":"x","hosts":["host"],"insecure":false,"options":{},"password":null,"srv":false,"tls":false,"user":"a@b"},"input":{"text":"mongodb://a@b@host/x"}}
+{"answer":null,"input":{"text":"mongodb://"}}
+{"answer":null,"input":{"text":"mongodb:// , "}}
+{"answer":null,"input":{"text":"http://host"}}
+{"answer":{"authSource":"","caFile":"/ca.pem","database":"","hosts":["[::1]:27017"],"insecure":false,"options":{"tls":"TRUE","tlscafile":"/ca.pem"},"password":null,"srv":false,"tls":true,"user":""},"input":{"text":"  mongodb://[::1]:27017/?tls=TRUE&tlsCAFile=%2Fca.pem  "}}
+{"answer":{"authSource":"","caFile":"/x","database":"","hosts":["h"],"insecure":true,"options":{"ssl":"false","sslca":"/x","tlsinsecure":"true"},"password":null,"srv":false,"tls":false,"user":""},"input":{"text":"mongodb://h/?ssl=false;sslCA=/x&tlsInsecure=true"}}
+{"answer":{"authSource":"","caFile":"","database":"","hosts":["h"],"insecure":false,"options":{"a":"=b","c":"","d":"","x":""},"password":null,"srv":false,"tls":false,"user":""},"input":{"text":"mongodb://h/?=x&a==b&c=&&d"}}
+{"answer":{"authSource":"d/b","caFile":"","database":"d/b","hosts":["h"],"insecure":false,"options":{"x":""},"password":null,"srv":false,"tls":false,"user":""},"input":{"text":"mongodb://h/d%2Fb?x"}}
+{"answer":{"authSource":"","caFile":"","database":"","hosts":["c.example.com"],"insecure":true,"options":{"tls":"false","tlsallowinvalidhostnames":"TRUE"},"password":null,"srv":true,"tls":false,"user":""},"input":{"text":"mongodb+srv://c.example.com/?tls=false&tlsAllowInvalidHostnames=TRUE"}}
+{"answer":{"authSource":"","caFile":"","database":"","hosts":["h"],"insecure":false,"options":{"authsource":""},"password":null,"srv":false,"tls":false,"user":""},"input":{"text":"mongodb://h?authSource="}}
+{"answer":{"authSource":"","caFile":"","database":"","hosts":["h:+5"],"insecure":false,"options":{},"password":null,"srv":false,"tls":false,"user":""},"input":{"text":"mongodb://h:+5"}}
+{"answer":{"authSource":"","caFile":"","database":"","hosts":["h:x"],"insecure":false,"options":{},"password":null,"srv":false,"tls":false,"user":""},"input":{"text":"mongodb://h:x"}}
