@@ -6,7 +6,8 @@ use std::time::Duration;
 /// What one doesn't have is `None`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Counters {
-    /// Each core's time so far, busy and all, in whatever unit.
+    /// Each core's time so far, busy and all, in whatever unit. Empty if the
+    /// system didn't say: [`Meters::cpu`] never says anything then.
     pub cores: Vec<Core>,
     /// How many of the cores are fast and how many are saving, where a
     /// computer has both.

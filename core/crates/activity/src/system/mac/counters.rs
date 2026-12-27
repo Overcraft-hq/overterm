@@ -19,7 +19,7 @@ pub fn read() -> Option<Counters> {
     });
     let info = NSProcessInfo::processInfo();
     Some(Counters {
-        cores: calls::cores()?.into_iter().map(core).collect(),
+        cores: calls::cores().unwrap_or_default().into_iter().map(core).collect(),
         kinds,
         memory: calls::sysctl_named(c"hw.memsize").map(u64::from_ne_bytes)?,
         // What programs asked for, but what the system may take back.

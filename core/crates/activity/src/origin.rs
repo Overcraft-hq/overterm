@@ -12,6 +12,11 @@ use crate::process::Id;
 pub const NAMES: [&str; 4] =
     ["OVERTERM_TAB_ID", "OVERTERM_RUN", "OVERTERM_HELPER", "XPC_SERVICE_NAME"];
 
+/// What Windows is told of an environment that one of Cygwin's programs gives
+/// to another.
+#[cfg(any(windows, test))]
+const CYGWINS: [&str; 5] = ["PATH", "MSYSTEM", "SYSTEMDRIVE", "SYSTEMROOT", "WINDIR"];
+
 /// No value of these is longer.
 const LONGEST: usize = 512;
 
@@ -59,15 +64,24 @@ impl Markers {
 
     /// The same of Windows' two bytes to a letter. No other entry is even made
     /// a text.
+    ///
+    /// `None` if it doesn't say: Git's programs, which are built on Cygwin,
+    /// hand their environment to each other in a way of their own, and all that
+    /// Windows has of one is [`CYGWINS`]. Its marks, if it has any, aren't seen.
     #[cfg(any(windows, test))]
-    pub(crate) fn read_wide(environment: &[u16]) -> Self {
+    pub(crate) fn read_wide(environment: &[u16]) -> Option<Self> {
         let mut found = Self::default();
+        let mut says = false;
+        let is = |entry: &[u16], name: &str| {
+            let same = |(byte, unit): (u8, &u16)| {
+                u8::try_from(*unit).is_ok_and(|unit| unit.eq_ignore_ascii_case(&byte))
+            };
+            entry.get(name.len()) == Some(&u16::from(b'=')) && name.bytes().zip(entry).all(same)
+        };
         for entry in environment.split(|unit| *unit == 0).take_while(|entry| !entry.is_empty()) {
+            says = says || !CYGWINS.iter().any(|name| is(entry, name));
             for (name, value) in NAMES.iter().zip(found.values()) {
-                let is_it = entry.len() > name.len()
-                    && name.bytes().zip(entry).all(|(byte, unit)| u16::from(byte) == *unit)
-                    && entry[name.len()] == u16::from(b'=');
-                if !is_it {
+                if !is(entry, name) {
                     continue;
                 }
                 let said = &entry[name.len() + 1..];
@@ -77,7 +91,7 @@ impl Markers {
                 break;
             }
         }
-        found
+        says.then_some(found)
     }
 
     fn values(&mut self) -> [&mut Option<String>; 4] {

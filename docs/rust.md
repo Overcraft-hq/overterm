@@ -368,7 +368,8 @@ what is otherwise there.
   as that closes; a helper without a console stays. It isn't only for tabs with
   Git's bash in them: an agent in a PowerShell tab may run its commands with
   it, and a server it sent to the background may stay. Activity's list of what
-  was left behind has them (What runs on the computer). A job that nobody may
+  was left behind has the server (`node`, `python`), but not Git's own programs
+  (`ssh-agent`, `tail`): What runs on the computer. A job that nobody may
   leave isn't the answer: a program that asks to leave without looking whether
   it may would not start at all, which is worse than one that stays.
 - **Heavy output is as fast as the console**, not as the pane:
@@ -1090,6 +1091,14 @@ is wiped. Where one can't be read (an administrator's program on Windows, one
 of the Mac's own), nothing is guessed: it isn't listed as left behind, and the page
 says how many there are of it (`Summary::untold_words`).
 
+**Git's own programs on Windows are among those that don't say.** They are built
+on Cygwin (as MSYS2's are), whose programs hand their environment to each other in
+a way of their own: when Git's bash starts `sleep`, `ssh-agent` or a script's
+`sh`, Windows is told `PATH`, `MSYSTEM`, `SYSTEMDRIVE`, `SYSTEMROOT` and `WINDIR`
+alone, by which such a process is known (`Markers::read_wide`). A program that is
+Windows' own (`node`, `python`, `cargo`) gets all of it, also from a script that
+doesn't say.
+
 Windows has no call for another process's environment, so it is read out of
 its memory (`ReadProcessMemory`), of this user's programs alone. Security
 software may take an interest in that.
@@ -1120,13 +1129,18 @@ however many there are: with 10,000 the 3,300 that did most have one.
 `cargo run --release -p overterm-activity --example measure_activity` says them
 again; `… cpu` takes four minutes.
 
+Later: systemd's user services on Linux, as launchd's jobs are on a Mac; which
+processes make one app, on Linux and Windows.
+
 ### To compare by hand on Windows
 
 Its half compiles and is tested on GitHub's Windows machine alone. A person
 should see that
 
 - a program put in the background in PowerShell, `cmd` and Git's bash is under
-  Left Behind once its tab is closed, and a stranger's never;
+  Left Behind once its tab is closed, and a stranger's never; that one of Git's
+  own is counted among those that don't say who started them;
+- with more than 64 processors, all of them are there;
 - memory and processor use are Task Manager's, ports those of `netstat -ano`;
 - an administrator's program is under "Other users and administrators" and
   can't be ended;

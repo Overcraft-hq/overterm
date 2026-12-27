@@ -13,7 +13,7 @@ use crate::system::control::{Control, Fault, Pinned};
 
 impl Control for Windows {
     fn pin(&self, pid: u32) -> Option<Box<dyn Pinned + '_>> {
-        Some(Box::new(Held(calls::open(pid, Rights::End)?)))
+        Some(Box::new(Held(calls::open(pid, Rights::End).ok()?)))
     }
 
     /// There are none but to end it, and never by its number.
@@ -39,7 +39,7 @@ impl Control for Windows {
             Priority::Normal => NORMAL_PRIORITY_CLASS,
             Priority::Nice(_) => BELOW_NORMAL_PRIORITY_CLASS,
         };
-        let process = calls::open(pid, Rights::SetPriority).ok_or(Fault::Gone)?;
+        let process = calls::open(pid, Rights::SetPriority).map_err(|_| Fault::Gone)?;
         calls::set_priority(&process, class).map_err(Fault::Code)
     }
 }

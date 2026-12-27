@@ -167,8 +167,21 @@ fn cores_and_page_files_add_up() {
 fn only_the_marks_are_taken_from_an_environment() {
     let block = "=C:=C:\\work\0AWS_SECRET=s3cret\0OVERTERM_MCP_TOKEN=s3cret\0OVERTERM_TAB_ID=pane-7\0\
                  OVERTERM_TAB_IDS=no\0Path=C:\\\0\0OVERTERM_RUN=beyond the end\0";
+    let read = |block: &str| Markers::read_wide(&block.encode_utf16().collect::<Vec<_>>());
+    let markers = Markers { tab: Some("pane-7".into()), ..Markers::default() };
+    assert_eq!(read(block), Some(markers.clone()));
+    // Windows' names are the same in capitals and without.
+    assert_eq!(read("Overterm_Tab_Id=pane-7\0\0"), Some(markers));
+    assert_eq!(read("Path=C:\\\0TEMP=C:\\\0\0"), Some(Markers::default()));
+}
+
+/// Not that it has none: nobody can tell.
+#[test]
+fn what_one_of_gits_programs_starts_of_its_own_kind_doesnt_say() {
+    let block = "MSYSTEM=MINGW64\0PATH=C:\\Program Files\\Git\0SYSTEMDRIVE=C:\0\
+                 SYSTEMROOT=C:\\Windows\0WINDIR=C:\\Windows\0\0";
     let units: Vec<u16> = block.encode_utf16().collect();
-    let markers = Markers::read_wide(&units);
-    assert_eq!(markers, Markers { tab: Some("pane-7".into()), ..Markers::default() });
-    assert_eq!(Markers::read_wide(&[]), Markers::default());
+    assert_eq!(Markers::read_wide(&units), None);
+    assert_eq!(Markers::read_wide(&[0, 0]), None);
+    assert_eq!(Markers::read_wide(&[]), None);
 }
