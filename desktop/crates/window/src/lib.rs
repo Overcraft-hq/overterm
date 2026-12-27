@@ -21,6 +21,7 @@
 //! | `checkout` | the branch the tab in front is on |
 //! | `over` | what somebody lays over a pane to ask something |
 //! | `suspending` | a tab whose programs are stopped, and what lies over it |
+//! | `wanted` | the tabs of all windows that want the person, and going to one |
 //! | `peek` | every tab at once, each as it is now, to go to one |
 //! | `switcher`, `tab_list` | the islands and their tabs to go to; the tabs down a list |
 //! | `title_bar` | the window's buttons, its moving and its edges, by system |
@@ -63,6 +64,7 @@ mod tab_list;
 mod theme;
 mod tile;
 mod title_bar;
+mod wanted;
 mod workspace;
 
 #[cfg(test)]
@@ -84,4 +86,5 @@ pub use session::{LINES, Recalled};
 pub use sidebar::panel_header;
 pub use tab_list::{TAB_LIST, TabList};
 pub use theme::{ChromeTheme, Tone};
+pub use wanted::{Agents, go_to_tab, wanted};
 pub use workspace::{Workspace, performs};

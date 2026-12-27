@@ -11,6 +11,8 @@ mod config;
 mod diagnose;
 mod document;
 mod editing;
+#[cfg(target_os = "macos")]
+mod glance;
 mod host;
 mod kept;
 mod menu_bar;

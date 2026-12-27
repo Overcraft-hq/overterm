@@ -4530,6 +4530,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
  "overterm-activity",
+ "overterm-disk",
  "overterm-editor",
  "overterm-field",
  "overterm-files",
@@ -4539,8 +4540,10 @@ dependencies = [
  "overterm-layout",
  "overterm-lsp",
  "overterm-masking",
+ "overterm-menu-bar",
  "overterm-platform",
  "overterm-preview",
+ "overterm-settings",
  "overterm-terminal",
  "overterm-window",
  "raw-window-handle",
@@ -4855,6 +4858,18 @@ version = "0.0.0"
 dependencies = [
  "proptest",
  "regex",
+]
+
+[[package]]
+name = "overterm-menu-bar"
+version = "0.0.0"
+dependencies = [
+ "block2 0.6.2",
+ "futures",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "overterm-layout",
 ]
 
 [[package]]

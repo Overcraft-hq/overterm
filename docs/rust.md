@@ -36,6 +36,8 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/logs` | a log read and kept, whoever writes it (Docker, Kubernetes): lines, the feed's bounded store, errors and pins, the paths a line names, a source followed again |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
+| `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
+| `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
 | `core/crates/command-line` | a command line read as a shell splits it, never run: its commands, and the program behind `sudo` and the like |
 | `core/crates/layout` | what a window holds and by which rules: tabs, their order and islands, panes, the sidebar |
@@ -270,7 +272,8 @@ the editor, the window and the previews.
    and typing lands in the terminal.
 8. **A tab says that it waits.** `sleep 5; printf '\a'`, Return, and ⌘T before
    the five seconds are over. The first tab gets a mark, and "1 waiting" stands
-   at the right of the strip. ⌥⌘↓ goes there.
+   at the right of the strip, and a tray with a 1 in the menu bar. ⌥⌘↓ goes
+   there.
 9. **A tab onto a pane.** With two tabs, drag the one that isn't in front down
    over the terminal: five places are drawn. Let go at the right edge: both are
    side by side, and typing goes on in the one you dragged.
@@ -1615,6 +1618,36 @@ It leaves the keyboard where that is: what the person types meanwhile is the
 program's, never an answer. Someone who goes into it, with Tab or a press on a
 field, is back in the pane when it goes.
 
+### In the Dock and in the menu bar
+
+What a Mac says of the tabs while no window is looked at. The Dock's menu lists
+those that want you, the first to go to first, and a line goes there, whichever
+window it is in. The item in the menu bar is there while a tab wants you, with
+how many; its menu has these tabs, how busy the computer is and how much room is
+left, the agents, and New Window. A muted tab is in neither.
+
+| Where | What |
+|---|---|
+| `glance` in `overterm-layout` | every word, and what is said beside the item by the settings `general.menuBar…` |
+| `wanted`, `go_to_tab` in `overterm-window` | the tabs of all windows, and going to one |
+| `desktop/crates/menu-bar` (`overterm-menu-bar`) | the item, its picture and its menu, made with AppKit: GPUI has none |
+| `glance` in `app` | when each is there, and what is read for it |
+
+- **Nothing is read until somebody looks.** The processor, the memory and the
+  disk are read while the item's menu is open, or for a figure that the person
+  has beside it. Until then a figure is a dash, never a zero or an old one.
+- **An open menu changes in place** as long as it has the same lines, so nothing
+  moves under the pointer.
+- **A line leads somewhere or only says something.** The Swift app's lines for
+  the Inbox, Activity, Disk, the usage, the clipboard and the settings come with
+  those pages (`Does`), and the agents' limits (`Known::limits`) with what reads
+  them.
+- The settings aren't read here yet: it is as it is by default.
+- The Dock's menu is made anew only when it says something else. GPUI keeps what
+  a line does for as long as the app runs, also of a menu that is gone.
+- An isolated run has no item. The menu and the picture are tested as the system
+  makes them, on the first thread (`tests/menu.rs`), without a menu bar.
+
 ### Whose window it is
 
 **A window reads nothing of another's while it is drawn, and what can't be taken
@@ -1965,6 +1998,7 @@ Mac by hand.
 | Windows, Linux: the same three | The same. On Wayland the system places the windows |
 | The pointer on a tab, then along the others, down into the card, off the strip; typing while it is there | The card comes under each, never in the way of a press; typing takes it away and arrives |
 | Take hold of a tab that isn't in front and drag it down over the panes, slowly; let go at an edge; again, and Esc | The five places are drawn over the pane under the pointer, and the tab follows it. It becomes a pane there; with Esc nothing changes, and the program hears of no Esc |
+| `sleep 5; printf '\a'` in two tabs of two windows, then another app in front; the tray in the menu bar; its menu, left open for ten seconds; a line of it; the app's picture in the Dock, held; a line there | The tray with a 2, light on a dark bar and dark on a light one; CPU, memory and the disk within a second, changing while it is open; each line goes to its tab, also in the other window and with the app hidden; the tray is gone with the last of them |
 | VoiceOver on, and a notice comes in the corner | It is read, and the keyboard stays where it was. GPUI has no word for a region that speaks by itself: if it isn't read, that is why |
 
 

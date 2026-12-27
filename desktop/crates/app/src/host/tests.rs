@@ -8,7 +8,7 @@ use super::*;
 mod closing;
 #[cfg(unix)]
 mod info;
-mod moving;
+pub(crate) mod moving;
 
 /// A window with a file in it, of an app that knows nothing of the person's.
 fn open(file: PathBuf, cx: &mut TestAppContext) -> WindowHandle<Workspace> {

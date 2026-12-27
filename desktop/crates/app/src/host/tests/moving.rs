@@ -17,7 +17,7 @@ fn moved(window: WindowHandle<Workspace>, cx: &mut TestAppContext) -> WindowHand
 }
 
 #[cfg(unix)]
-pub(super) fn until(
+pub(crate) fn until(
     cx: &mut TestAppContext,
     what: &str,
     mut is_so: impl FnMut(&mut TestAppContext) -> bool,

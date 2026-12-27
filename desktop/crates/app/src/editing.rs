@@ -10,6 +10,8 @@ use overterm_terminal::Launch;
 
 use crate::checkouts::Checkouts;
 use crate::config::Configuration;
+#[cfg(target_os = "macos")]
+use crate::glance::Glance;
 use crate::kept::Kept;
 use crate::panes::Panes;
 use crate::session::Keeper;
@@ -41,6 +43,8 @@ pub struct Editing {
     pub kept: Kept,
     pub session: Entity<Keeper>,
     pub panes: Entity<Panes>,
+    #[cfg(target_os = "macos")]
+    pub glance: Entity<Glance>,
 }
 
 impl Editing {
@@ -59,8 +63,20 @@ impl Editing {
         let kept = Kept::open(&launch.platform);
         let session = Keeper::open(&launch.platform, cx);
         let panes = Panes::new(&launch.platform, cx);
+        #[cfg(target_os = "macos")]
+        let glance = Glance::new(&launch.platform, &panes.read(cx).readings().clone(), cx);
         let checkouts = Some(checkouts);
-        Self { launch, configuration, options, checkouts, kept, session, panes }
+        Self {
+            launch,
+            configuration,
+            options,
+            checkouts,
+            kept,
+            session,
+            panes,
+            #[cfg(target_os = "macos")]
+            glance,
+        }
     }
 
     /// Nothing of the person's, and no server but one a test sets.
@@ -74,7 +90,19 @@ impl Editing {
         let session = Keeper::open(&launch.platform, cx);
         let panes = Panes::new(&launch.platform, cx);
         let options = options("", &Arc::new(servers));
-        Self { launch, configuration, options, checkouts: None, kept, session, panes }
+        #[cfg(target_os = "macos")]
+        let glance = Glance::new(&launch.platform, &panes.read(cx).readings().clone(), cx);
+        Self {
+            launch,
+            configuration,
+            options,
+            checkouts: None,
+            kept,
+            session,
+            panes,
+            #[cfg(target_os = "macos")]
+            glance,
+        }
     }
 }
 
