@@ -1,0 +1,9 @@
+{"answer":"0 µs","input":{"ms":"0.0"}}
+{"answer":"0 µs","input":{"ms":"0.0004"}}
+{"answer":"500 µs","input":{"ms":"0.5"}}
+{"answer":"1000 µs","input":{"ms":"0.9996"}}
+{"answer":"1.0 ms","input":{"ms":"1.0"}}
+{"answer":"12.3 ms","input":{"ms":"12.345"}}
+{"answer":"1000.0 ms","input":{"ms":"999.96"}}
+{"answer":"1.00 s","input":{"ms":"1000.0"}}
+{"answer":"61.23 s","input":{"ms":"61234.5"}}
