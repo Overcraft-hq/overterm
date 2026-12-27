@@ -12,6 +12,7 @@ use overterm_lsp::{OpenText, Status};
 use overterm_text::{Cancel, Document, Fingerprint, Query, Rope, position};
 use overterm_vim::{Fold, Key};
 
+use super::navigating::Checkout;
 use super::pictures::Stage;
 use super::serving::Bench;
 use crate::pane::Read;
@@ -213,14 +214,15 @@ fn folded(stage: &mut Stage) {
     stage.update(|pane, _, cx| pane.pointer_is_at(None, cx));
 }
 
+const CONFLICT: &str = "<<<<<<< HEAD\nlet a = 1;\n=======\nlet a = 2;\n>>>>>>> other\n";
+
 /// A thousand conflicts more, and the caret in one of them.
 fn in_conflict(stage: &mut Stage) {
-    let one = "<<<<<<< HEAD\nlet a = 1;\n=======\nlet a = 2;\n>>>>>>> other\n";
     let rest = stage.update(|pane, _, _| pane.text().len());
     let begun = Instant::now();
     stage.update(|pane, window, cx| {
         pane.select(&[0..0], cx);
-        pane.put(&one.repeat(1_000), window, cx);
+        pane.put(&CONFLICT.repeat(1_000), window, cx);
     });
     while stage.update(|pane, _, _| pane.merging.conflicts.is_empty()) {
         assert!(begun.elapsed() < Duration::from_secs(20));
@@ -486,5 +488,70 @@ fn measure_breadcrumb() {
             stage.frame_only();
         })
         .say("a letter typed and its frame");
+    }
+}
+
+/// The same file in a checkout, for what only one has: git's marks, who last
+/// changed the line, and conflicts.
+#[test]
+#[ignore = "run by hand, with a large file"]
+fn measure_checkout() {
+    let path = PathBuf::from(std::env::var_os("OVERTERM_MEASURE").expect("OVERTERM_MEASURE"));
+    let text = std::fs::read_to_string(&path).unwrap();
+    let checkout = Checkout::new().expect("git");
+    let file = checkout.file("big.rs");
+    std::fs::write(&file, &text).unwrap();
+    checkout.git(&["add", "big.rs"]).unwrap();
+    checkout.git(&["commit", "--quiet", "--message", "one"]).unwrap();
+    for (what, options, conflicts) in [
+        ("WITHOUT GIT", Options::default(), 0),
+        ("WITH GIT", checkout.options(), 0),
+        ("WITH GIT AND 1,000 CONFLICTS", checkout.options(), 1_000),
+    ] {
+        println!("{what}");
+        std::fs::write(&file, CONFLICT.repeat(conflicts) + &text).unwrap();
+        let (path, platform, has_git) = (file.clone(), &checkout.platform, options.files.is_some());
+        let mut stage = Stage::new((1200., 800.), |window, cx| {
+            EditorPane::open(path, platform, options, Look::default(), window, cx)
+        })
+        .expect("a renderer");
+        let begun = Instant::now();
+        while stage
+            .update(|pane, _, _| pane.is_reading() || pane.merging.conflicts.len() < conflicts)
+        {
+            assert!(begun.elapsed() < Duration::from_secs(20), "it was never read");
+            stage.settle();
+        }
+        fill(&mut stage);
+        let middle = (CONFLICT.len() * conflicts + text.len()) / 2;
+        let at = if conflicts > 0 { CONFLICT.find("let").unwrap() } else { middle };
+        for (place, at) in [("in one, or in the middle", at), ("in the middle", middle)] {
+            println!("{place}");
+            stage.update(|pane, _, cx| pane.select(&[at..at], cx));
+            let begun = Instant::now();
+            while has_git && stage.update(|pane, _, cx| pane.who(0, cx).is_none()) {
+                assert!(begun.elapsed() < Duration::from_secs(60), "git never answered");
+                stage.cx.advance_clock(Duration::from_secs(1));
+                stage.settle();
+            }
+            stage.settle();
+            println!("  {:?}", stage.update(|pane, _, cx| pane.who(0, cx).map(|who| who.0)));
+            Times::of(100, || {
+                stage.update(|pane, window, cx| pane.type_text(None, "x", window, cx));
+                stage.frame_only();
+            })
+            .say("  a key and its frame");
+            Times::of(100, || {
+                stage
+                    .cx
+                    .update_window(stage.window, |_, window, cx| {
+                        window.dispatch_action(Box::new(gpui_base::input::MoveDown), cx);
+                    })
+                    .unwrap();
+                stage.frame_only();
+            })
+            .say("  an arrow and its frame");
+            stage.settle();
+        }
     }
 }

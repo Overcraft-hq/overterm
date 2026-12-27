@@ -1165,8 +1165,9 @@ when a file was changed under an edit (that wants the diff view, #163); open the
 commit that last changed a line (there is no view of a commit yet); list the
 blocks of a Terraform file; or let assistive programs change the text (they read
 it, and type as a keyboard does). A line over 10,000 bytes has no colours, and a
-text with one is never wrapped: at 5 MB in one line a key took 160 ms wrapped. Several carets work as the view has them (Option- or Alt-click,
-one above or below, the next occurrence).
+text with one is never wrapped: at 5 MB in one line a key took 160 ms wrapped.
+Several carets work as the view has them (Option- or Alt-click, one above or
+below, the next occurrence).
 
 On an M1 Max in release, milliseconds of the interface's thread, half of them
 below the first number and all below the second:
