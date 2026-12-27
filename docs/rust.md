@@ -25,6 +25,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/masking` | what must not be read in a text somebody else wrote: credentials, an address's password |
 | `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
+| `core/crates/terraform` | what Terraform says of a plan and a state, read by an allow-list and masked as it is read |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
@@ -1209,6 +1210,37 @@ for nothing, runs nothing and is handed the time.
 Not here: who runs git, whose words are read in English (`LC_ALL=C`), and the
 page's own sentences. The objects in the tests are made up, and git runs there in
 a folder of its own with nobody's configuration.
+
+## Terraform
+
+`core/crates/terraform` (`overterm-terraform`) reads what Terraform says, from
+bytes. It runs nothing, opens no file and asks nobody.
+
+- **A plan and a state hold every secret in the clear**, so what is read of them
+  is named (`plan::wire`, `state`), and a test puts a key nobody named into every
+  object. What Terraform marks sensitive is never kept, whole parts of it neither:
+  where a map is marked, the names in it aren't said to change. A mark that
+  doesn't fit its value marks all of it.
+- **A value that is marked in one place is masked in every other** (`hidden`): what
+  a resource gives back of its input, an address, a key. It is looked for before
+  anything else changes the text, as it is and as it stands in JSON. Marks are
+  taken from every part, also from those that are never shown: a data source's are
+  in the state before the plan, and nowhere else. One shorter than four bytes is
+  masked only where it is the whole value.
+- **By its name too** (`names`), by two lists. A person must see that `key_name` or
+  `kms_key_id` changes; an agent is kept from both. What an agent gets is a type,
+  `agent::ForAgent`, and the texts for one take no other.
+- **What would be destroyed is never left out quietly.** Changes that can't be read
+  refuse the whole plan; an action nobody knows is the first of the risky ones; a
+  part that says less is named in `Plan::not_understood`.
+- **An error quotes nothing**, and no type that holds a value before it is masked
+  has a `Debug`.
+
+What isn't found: a value nobody marks and no name tells of, and a marked one that
+was encoded or cut on its way (base64, a line of a key). Whoever reads the bytes
+bounds how many there are. `cargo test --release -p overterm-terraform --test large
+-- --ignored --nocapture` measures: a plan of 2,000 changed resources, 10 MB, is
+read in 0.23 s on an M-series Mac.
 
 ## What runs on the computer
 

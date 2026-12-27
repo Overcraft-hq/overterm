@@ -4669,6 +4669,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-terraform"
+version = "0.0.0"
+dependencies = [
+ "overterm-masking",
+ "proptest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "overterm-text"
 version = "0.0.0"
 dependencies = [
