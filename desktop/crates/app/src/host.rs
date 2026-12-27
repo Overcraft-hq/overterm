@@ -83,6 +83,10 @@ impl Host for Editing {
         crate::openers::open(self, file, asks, window, cx);
     }
 
+    fn offer_tasks(&self, file: &Path, window: &mut Window, cx: &mut Context<Workspace>) {
+        crate::tasks::offer(self, file, window, cx);
+    }
+
     fn wishes(&self, cx: &App) -> Wishes {
         self.settings.read(cx).wishes()
     }
@@ -213,6 +217,10 @@ fn listen(
             let file = document.read(cx).file().to_owned();
             workspace.open_elsewhere(&file, *asks, window, cx);
         }
+        EditorEvent::OfferTasks => {
+            let file = document.read(cx).file().to_owned();
+            workspace.offer_tasks(&file, window, cx);
+        }
         EditorEvent::Link(address) => cx.open_url(address),
         EditorEvent::HelperPressed => match document.read(cx).press(cx) {
             Some(Pressed::Goes(target)) => {
@@ -243,10 +251,10 @@ fn listen(
 }
 
 /// A line in a new terminal, for the person to run.
-fn type_in(
+pub fn type_in(
     workspace: &mut Workspace,
     folder: PathBuf,
-    line: &'static str,
+    line: impl AsRef<str> + 'static,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
@@ -262,7 +270,7 @@ fn type_in(
             }
             cx.background_executor().timer(MOMENT).await;
         }
-        let _ = terminal.update(cx, |it, cx| it.type_text(line, cx));
+        let _ = terminal.update(cx, |it, cx| it.type_text(line.as_ref(), cx));
     })
     .detach();
 }

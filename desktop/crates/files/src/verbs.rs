@@ -117,6 +117,13 @@ impl FilesPanel {
                 entries.push(named(format!("Open in {last}").into(), elsewhere(false)).into());
             }
             entries.push(line("Open With…", elsewhere(true)).into());
+            let path = row.path();
+            let runs =
+                Box::new(move |it: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+                    let path = path.clone();
+                    it.ask(window, cx, move |it, window, cx| it.offer_tasks(&path, window, cx));
+                });
+            entries.push(line("Run…", runs).into());
         }
         let (typed, there) = (path.clone(), folder.clone());
         let has_terminal =

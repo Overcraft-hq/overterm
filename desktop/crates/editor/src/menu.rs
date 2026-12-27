@@ -85,6 +85,7 @@ const ALL: &[&[Item]] = &[
         Item::Does("file.saveAs", |pane, _| pane.can_go_elsewhere()),
         Item::OpensIn("editor.openElsewhere"),
         Item::Does("editor.openWith", |pane, _| pane.is_of_a_file()),
+        Item::Does("editor.runTask", |pane, _| pane.is_of_a_file()),
     ],
     TEXTS,
 ];

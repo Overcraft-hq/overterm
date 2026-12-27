@@ -30,6 +30,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/settings` | what a person can set, and their keys: `settings.json` and `keybindings.json` read, edited in place, and what of a change is held back |
 | `core/crates/terraform-run` | what starts terraform: which program, with which variables, and the few command lines there are |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
+| `core/crates/tasks` | what a checkout has to run, by its Makefile, `package.json` and justfile: read, never run |
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
 | `core/crates/docker` | the Docker engine as Overterm speaks to it: found as the CLI finds it, reached over `overterm-net` (a remote one through the system's ssh forwarding its socket, started by `overterm-platform`), a fake engine of the tests' own; its answers, its log and JSON streams, archives, builds, Scout's reports, image names, stats, platforms, the lists' filter, Testcontainers' runs, Compose's projects — its files read, never written; what a resource page's state shares, `page-state.md` |
 | `core/crates/usage` | what the agents used and what is left, from the files that Claude Code and Codex write themselves |
@@ -1638,6 +1639,23 @@ others by name, and on a Mac "Other…". The one that is chosen is the one from 
 
 An isolated run knows only what a test installs, and starts nothing.
 
+### What a checkout has to run
+
+"Run…" on a file, in the same two menus, lists what its checkout has to run: a
+Makefile's targets, the scripts of `package.json`, a justfile's recipes. They are those
+of the file's own folder and of each one above it, the nearest first, as far as the
+checkout goes; Swift reads its top alone. `core/crates/tasks` reads them from the text:
+nothing is run to list them, for a `make -p` runs what is in `$(shell …)`, and neither
+an include nor a link is followed.
+
+The one that is chosen is typed into a new terminal in its folder, and not run: Return
+is the person's. In a new one, for a line that is typed into one that is there goes to
+whatever runs in it, an agent or a question that waits for a "yes". The repository chose
+the names. One with a character in it that a terminal acts on isn't offered, nor one that
+begins with `-`, and the others are quoted.
+
+Snippets about a file, which Swift lists with them, come with the snippets.
+
 ### Whose window it is
 
 **A window reads nothing of another's while it is drawn, and what can't be taken
@@ -2047,6 +2065,7 @@ Mac by hand.
 | Take hold of a tab that isn't in front and drag it down over the panes, slowly; let go at an edge; again, and Esc | The five places are drawn over the pane under the pointer, and the tab follows it. It becomes a pane there; with Esc nothing changes, and the program hears of no Esc |
 | `settings.json` open in an editor of another app: `"editor.tabSize": 8`, saved, with a file open here; then half of a line, saved; then `"terraform.productionPattern": "prod"`, saved | The open file has the other width at once, its caret where it was; the corner says the line that is wrong, and Open goes there; it asks about the pattern and waits, and after Take Back the line is gone from the file |
 | Open With… on a `.rs` and on a picture, in the files' panel and in the editor; Other… on a Mac; then "Open in" that one; the program removed, and once more; on GNOME, KDE and Windows | The editors first and the system's own marked; the file opens there and Overterm stays; removed, it asks again; quitting Overterm leaves the program |
+| Run… on a file in a folder of a workspace, in the files' panel and in the editor; a letter; Return on one, and Return again in the terminal; on Windows too | The nearest `package.json` first, with the program that its lock file means; the letter goes to the next that begins so; the line stands at a new prompt in that folder and runs with the second Return |
 | VoiceOver on, and a notice comes in the corner | It is read, and the keyboard stays where it was. GPUI has no word for a region that speaks by itself: if it isn't read, that is why |
 
 

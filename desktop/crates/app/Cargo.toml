@@ -42,6 +42,7 @@ overterm-masking = { path = "../../../core/crates/masking" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-preview = { path = "../preview" }
 overterm-settings = { path = "../../../core/crates/settings" }
+overterm-tasks = { path = "../../../core/crates/tasks" }
 overterm-terraform = { path = "../../../core/crates/terraform" }
 overterm-terraform-run = { path = "../../../core/crates/terraform-run" }
 overterm-text = { path = "../../../core/crates/text" }

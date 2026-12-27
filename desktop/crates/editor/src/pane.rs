@@ -178,6 +178,8 @@ pub enum EditorEvent {
     OpenElsewhere {
         asks: bool,
     },
+    /// What the file's checkout has to run is to be offered.
+    OfferTasks,
     /// A page to show, by its address.
     Link(SharedString),
     /// None is left, the text is saved, and the person says it is what they
@@ -1040,6 +1042,9 @@ impl Render for EditorPane {
                 }))
                 .on_action(cx.listener(|_, _: &keys::OpenWith, _, cx| {
                     cx.emit(EditorEvent::OpenElsewhere { asks: true });
+                }))
+                .on_action(cx.listener(|_, _: &keys::RunTask, _, cx| {
+                    cx.emit(EditorEvent::OfferTasks);
                 }))
             })
             .when(self.can_make_file(), |pane| {

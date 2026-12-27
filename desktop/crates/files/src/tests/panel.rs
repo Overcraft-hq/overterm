@@ -469,11 +469,14 @@ fn a_file_opens_elsewhere(cx: &mut TestAppContext) {
         let all = labels.iter().filter(|it| it.starts_with("Open "));
         all.cloned().collect::<Vec<_>>()
     };
-    assert_eq!(elsewhere(&menu(&mut stage, 0)), [""; 0]);
+    let of_a_folder = menu(&mut stage, 0);
+    assert_eq!(elsewhere(&of_a_folder), [""; 0]);
+    assert!(!of_a_folder.contains(&"Run…".into()));
     assert_eq!(elsewhere(&menu(&mut stage, 1)), ["Open With…"]);
     stage.host.opener.set(Some("Zed"));
     let labels = menu(&mut stage, 1);
     assert_eq!(elsewhere(&labels), ["Open in Zed", "Open With…"]);
+    assert!(labels.contains(&"Run…".into()));
     let file = stage.folder.path().join("a.txt");
     for (label, asks) in [("Open in Zed", false), ("Open With…", true)] {
         let lines = menu(&mut stage, 1).into_iter().filter(|it| it != "-");

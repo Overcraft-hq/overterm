@@ -18,6 +18,7 @@ mod openers;
 mod panes;
 mod session;
 mod settings;
+mod tasks;
 mod terraform;
 
 use config::Configuration;
