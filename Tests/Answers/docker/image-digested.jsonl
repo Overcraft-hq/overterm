@@ -1,0 +1,6 @@
+{"answer":{"digested":{"digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","repository":"docker.io/library/nginx"},"isDigest":false},"input":{"text":"nginx@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}
+{"answer":{"digested":{"digest":"sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","repository":"ghcr.io/acme/web"},"isDigest":false},"input":{"text":"ghcr.io/acme/web@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}}
+{"answer":{"digested":null,"isDigest":true},"input":{"text":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}
+{"answer":{"digested":null,"isDigest":false},"input":{"text":"nginx:1.27"}}
+{"answer":{"digested":null,"isDigest":false},"input":{"text":"@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}
+{"answer":{"digested":null,"isDigest":false},"input":{"text":""}}

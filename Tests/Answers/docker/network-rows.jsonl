@@ -1,0 +1,4 @@
+{"answer":{"isBuiltIn":true,"subnet":"172.17.0.0/16"},"input":{"network":"{\"Name\":\"bridge\",\"Id\":\"n1\",\"IPAM\":{\"Config\":[{\"Subnet\":\"172.17.0.0/16\"},{\"Subnet\":\"fd00::/64\"}]}}"}}
+{"answer":{"isBuiltIn":false,"subnet":null},"input":{"network":"{\"Name\":\"shop_default\",\"Id\":\"n2\",\"IPAM\":{\"Config\":[]}}"}}
+{"answer":{"isBuiltIn":true,"subnet":null},"input":{"network":"{\"Name\":\"none\",\"Id\":\"n3\"}"}}
+{"answer":null,"input":{"network":"{\"Id\":\"n4\"}"}}

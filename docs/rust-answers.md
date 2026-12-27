@@ -23,6 +23,7 @@ fails until Rust answers the same — so a fix in Swift is not forgotten in Rust
 | `http` | `HTTPResponse` | `overterm-net` | `header`, `error-message` |
 | `cli` | `OvertermCLI` (against a bridge of the test's own) | `overterm-cli` | `runs` |
 | `settings` | `SettingsJSON`, `SettingsSchema`, `SettingValue`, `Settings`, `KeyCombo`, `KeyCommands`, `Keybindings` | `overterm-settings` | `read`, `edit-in-place`, `schema`, `problems`, `values`, `key-combo`, `store`, `visible-text`, `commands`, `key-sequence`, `keybindings` |
+| `docker` | `DockerLogDemuxer`, `DockerLineSplitter`, `DockerImageReference`, `DockerUsage`, `PublishedPort`, `DockerBytes` (English numbers whatever the Mac's locale), `DockerPlatform`, `DockerEmulation`, the Engine API's rows, `DockerFilter`, `Testcontainers`, `ComposeConfig`, `ComposeProjects` | `overterm-docker` | `log-frames`, `json-lines`, `image-reference`, `image-digested`, `usage`, `usage-sum`, `usage-readings`, `published-ports`, `bytes`, `platform-image`, `platform-engine`, `container-rows`, `emulation`, `image-rows`, `volume-rows`, `network-rows`, `events`, `engine-info`, `filter-containers`, `filter-resources`, `compose-*`, `ryuk-image`, `testcontainers-sessions` |
 
 ## Adding an area
 
