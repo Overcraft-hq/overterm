@@ -35,6 +35,7 @@ mod corner;
 mod dropping;
 mod files;
 mod groups;
+mod hover;
 mod icons;
 mod island;
 mod keys;

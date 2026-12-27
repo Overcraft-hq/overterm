@@ -4,7 +4,7 @@
 use std::any::Any;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ghostty_config::Action;
 use gpui::{
@@ -137,14 +137,15 @@ pub(crate) enum Content {
 /// A command that runs now, by the shell's word.
 pub(crate) struct Running {
     line: String,
+    since: Instant,
     /// It ran long enough to be worth showing.
     pub settled: bool,
     pub _settling: Task<()>,
 }
 
 impl Running {
-    pub fn new(line: String, settling: Task<()>) -> Self {
-        Self { line, settled: false, _settling: settling }
+    pub fn new(line: String, since: Instant, settling: Task<()>) -> Self {
+        Self { line, since, settled: false, _settling: settling }
     }
 }
 
@@ -218,6 +219,24 @@ impl Pane {
 
     fn command(&self) -> Option<&str> {
         self.running.as_ref().filter(|it| it.settled).map(|it| it.line.as_str())
+    }
+
+    pub fn runs_since(&self) -> Option<Instant> {
+        self.running.as_ref().filter(|it| it.settled).map(|it| it.since)
+    }
+
+    /// What runs in it: `Claude`, `Tests`, or a program by its own name.
+    pub fn runs_words(&self, cx: &App) -> String {
+        if let Some(item) = self.item() {
+            return item.name(cx).to_string();
+        }
+        match self.tile() {
+            Some(tile) => tile.name.to_owned(),
+            None => {
+                let called = self.command().and_then(Program::called);
+                called.unwrap_or_else(|| Kind::Shell.name().to_owned())
+            }
+        }
     }
 
     pub fn agent(&self) -> Option<Agent> {

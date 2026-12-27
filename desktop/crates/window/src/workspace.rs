@@ -685,6 +685,7 @@ impl Workspace {
         let Some(pane) = self.panes.get_mut(&id) else { return };
         match step {
             CommandStep::Output { command: Some(line) } => {
+                let since = cx.background_executor().now();
                 let settling = cx.spawn(async move |this, cx| {
                     cx.background_executor().timer(SETTLED).await;
                     let _ = this.update(cx, |this, cx| {
@@ -695,7 +696,7 @@ impl Workspace {
                         }
                     });
                 });
-                pane.running = Some(Running::new(line.clone(), settling));
+                pane.running = Some(Running::new(line.clone(), since, settling));
                 if pane.begins(line) {
                     cx.notify();
                 }

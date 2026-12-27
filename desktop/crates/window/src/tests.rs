@@ -6,6 +6,7 @@ mod closing;
 mod commands;
 mod corner;
 mod dropping;
+mod hover;
 mod islands;
 mod list;
 #[cfg(any(target_os = "macos", target_os = "linux"))]

@@ -209,6 +209,11 @@ impl Program {
         line::commands(command).iter().find_map(|it| Self::tool(&it.tool, &it.arguments))
     }
 
+    /// What the first program of a line is called, known or not.
+    pub fn called(command: &str) -> Option<String> {
+        line::commands(command).into_iter().next().map(|it| it.tool)
+    }
+
     fn tool(tool: &str, arguments: &[String]) -> Option<Self> {
         if TEST_TOOLS.contains(&tool) {
             return Some(TESTS);

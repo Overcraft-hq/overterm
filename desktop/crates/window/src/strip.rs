@@ -5,18 +5,20 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::time::Instant;
 
 use gpui::accesskit::Role;
 use gpui::{
     AnyElement, App, Bounds, BoxShadow, Context, Div, ElementId, Entity, FontWeight, Hsla,
     IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render,
-    ScrollHandle, SharedString, Stateful, Subscription, WeakEntity, Window, black, canvas, div,
-    prelude::*, px,
+    ScrollEvent, ScrollHandle, SharedString, Stateful, Subscription, WeakEntity, Window, black,
+    canvas, div, prelude::*, px,
 };
 use overterm_layout::{Frames, GroupId, Mark, Piece, Span, Tab, TabId, Tabs, grace_words};
 
 use crate::card::{TEXT, button, keeps_keyboard, tip, with_key};
 use crate::commands::{NewTab, NextAttention, ReopenTab};
+use crate::hover::Hover;
 use crate::icons::{Icon, icon};
 use crate::island;
 use crate::theme::{ChromeTheme, color, status};
@@ -121,13 +123,16 @@ struct Press {
 }
 
 pub(crate) struct Strip {
-    workspace: WeakEntity<Workspace>,
+    pub(crate) workspace: WeakEntity<Workspace>,
     pub(crate) places: Places,
     scroll: ScrollHandle,
     /// The tab last selected, to be scrolled to when it is another.
     shown: Option<TabId>,
     reveal: Rc<Cell<bool>>,
     press: Option<Press>,
+    pub(crate) hover: Option<Hover>,
+    /// When the last card went.
+    pub(crate) hid: Option<Instant>,
     space: Space,
     _observing: [Subscription; 3],
 }
@@ -146,6 +151,8 @@ impl Strip {
             shown: None,
             reveal: Rc::default(),
             press: None,
+            hover: None,
+            hid: None,
             space: Space::default(),
             _observing: [
                 cx.observe(workspace, |_, _, cx| cx.notify()),
@@ -290,6 +297,18 @@ impl Strip {
                         let _ = strip.update(cx, |it, cx| it.moved(event, window, cx));
                     }
                 });
+                let strip = this.clone();
+                window.on_mouse_event(move |_: &MouseDownEvent, phase, _, cx| {
+                    if phase.capture() {
+                        let _ = strip.update(cx, Self::unhover);
+                    }
+                });
+                let strip = this.clone();
+                window.on_mouse_event(move |_: &ScrollEvent, phase, _, cx| {
+                    if phase.capture() {
+                        let _ = strip.update(cx, Self::unhover);
+                    }
+                });
                 window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
                     if phase.capture() && event.button == MouseButton::Left {
                         let _ = this.update(cx, |it, cx| it.released(event, window, cx));
@@ -366,7 +385,8 @@ impl Strip {
             // Its place stays empty while its likeness follows the pointer.
             .when(dragged, |it| it.opacity(0.0))
             .when(renaming.is_none(), |element| {
-                element.tooltip(tip(card.says(), &theme)).on_mouse_down(
+                let hovered = cx.listener(move |this, inside, _, cx| this.hovered(id, *inside, cx));
+                element.on_hover(hovered).on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, event, window, cx| {
                         this.pressed(id.into(), event, window, cx);
@@ -544,7 +564,6 @@ pub(crate) struct Card {
     title: SharedString,
     /// What it asks, shown in the title's place.
     question: Option<SharedString>,
-    folder: Option<SharedString>,
     /// Said by the selected one alone.
     branch: Option<SharedString>,
     state: &'static str,
@@ -571,7 +590,6 @@ impl Card {
             nested: tab.group().is_some(),
             title: tab.title().to_owned().into(),
             question: tab.activity.question().map(Into::into),
-            folder: tab.directory.as_ref().map(|it| it.display().to_string().into()),
             branch: branch.map(|it| it.to_owned().into()),
             state: tab.activity.words(),
             tiles: it.tiles(tab),
@@ -589,14 +607,10 @@ impl Card {
         format!("tab {}", self.id.number()).into()
     }
 
-    /// Over the tab: its whole name, where it is, how it is.
-    pub fn says(&self) -> SharedString {
-        let state = (self.state != "Idle").then_some(self.state);
-        let note = self.activity.note().or(state);
-        let muted = self.muted.then_some("Muted");
-        let (folder, branch) = (self.folder.as_deref(), self.branch.as_deref());
-        let lines = [Some(self.title.as_ref()), note, muted, folder, branch];
-        lines.into_iter().flatten().collect::<Vec<_>>().join("\n").into()
+    /// The branch it says, or nothing.
+    #[cfg(test)]
+    pub fn branch(&self) -> &str {
+        self.branch.as_deref().unwrap_or_default()
     }
 
     fn measures(&self) -> (Pixels, Pixels) {
@@ -810,6 +824,7 @@ impl Render for Strip {
             .children(self.menus(it, cx))
             .children(buttons(End::Right))
             .children(self.ghost(it, cx))
+            .children(self.hover_card(it, cx))
             .child(self.listen(cx));
         title_bar::caption(strip, window).into_any_element()
     }

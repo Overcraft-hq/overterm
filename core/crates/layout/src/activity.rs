@@ -69,7 +69,8 @@ struct Told {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Activity {
-    working: bool,
+    /// Since when it is at work.
+    working: Option<Instant>,
     percent: Option<u8>,
     told: Told,
     /// What you last looked at, until something new happens: what Mark as
@@ -79,6 +80,10 @@ pub struct Activity {
 
 impl Activity {
     pub fn is_working(&self) -> bool {
+        self.working.is_some()
+    }
+
+    pub fn working_since(&self) -> Option<Instant> {
         self.working
     }
 
@@ -99,7 +104,11 @@ impl Activity {
     /// place of its name. An agent's name in front is left out, since the
     /// tab's icon says that.
     pub fn question(&self) -> Option<String> {
-        const MOST: usize = 120;
+        self.asked(120)
+    }
+
+    /// The same, of so many characters at `most`.
+    pub fn asked(&self, most: usize) -> Option<String> {
         let note = self.note().filter(|_| self.told.mark == Mark::Waiting)?;
         let line = note.split_whitespace().collect::<Vec<_>>().join(" ");
         let mut asked = line.as_str();
@@ -115,8 +124,8 @@ impl Activity {
         let first = chars.next()?;
         let first = if is_named { first.to_uppercase().to_string() } else { first.into() };
         let line = first + chars.as_str();
-        Some(match line.char_indices().nth(MOST) {
-            Some(_) => line.chars().take(MOST - 1).chain(['…']).collect(),
+        Some(match line.char_indices().nth(most) {
+            Some(_) => line.chars().take(most - 1).chain(['…']).collect(),
             None => line,
         })
     }
@@ -141,7 +150,7 @@ impl Activity {
             }
             Event::Working(percent) => {
                 self.seen = None;
-                self.working = true;
+                self.working.get_or_insert(now);
                 self.percent = percent.map(|it| it.min(100));
                 // It moved on: what it asked was answered.
                 if self.told.mark == Mark::Waiting {
@@ -178,7 +187,7 @@ impl Activity {
 
     fn stop(&mut self) -> bool {
         self.percent = None;
-        std::mem::take(&mut self.working)
+        self.working.take().is_some()
     }
 
     /// You looked at the tab. A second look forgets nothing.
@@ -206,7 +215,7 @@ impl Activity {
             Mark::Waiting => "Waiting for you",
             Mark::Failed => "Failed",
             Mark::Done => "Finished",
-            Mark::None if self.working => "Working",
+            Mark::None if self.is_working() => "Working",
             Mark::None => "Idle",
         }
     }

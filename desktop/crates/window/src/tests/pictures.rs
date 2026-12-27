@@ -246,6 +246,43 @@ fn a_menu_over_the_window() {
     }
 }
 
+/// Of a tab in two, one of them an agent that asks something.
+#[test]
+fn the_card_under_a_tab() {
+    for dark in [true, false] {
+        let Some(mut shot) = Shot::new((900.0, 480.0), dark) else { return };
+        let folder = if cfg!(windows) { "/C:/work" } else { "/work" };
+        let at = |name: &str| format!("\x1b]7;file://localhost{folder}/{name}\x07{PROMPT}");
+        let tab = shot.tab(&at("shop"));
+        shot.tab(&at("site"));
+        shot.runs(tab, "claude");
+        shot.update(|it, window, cx| {
+            let pane = it.tabs.get(tab).unwrap().focused;
+            it.split(pane, Some(overterm_layout::Direction::Right), window, cx);
+            it.change(tab, |tab| tab.muted = true, window, cx);
+            it.tabs.get_mut(tab).unwrap().go_to(pane);
+        });
+        let asks = "Do you want to make this edit to prices.rs, and to the two that read it?";
+        shot.feed(tab, &format!("\x1b]777;notify;Claude Code;{asks}\x07"));
+        let shop = PathBuf::from(if cfg!(windows) { "C:/work/shop" } else { "/work/shop" });
+        let strip = shot.update(|it, _, _| it.strip.clone());
+        shot.cx.update(|cx| {
+            strip.update(cx, |it, cx| {
+                it.hovered(tab, true, cx);
+                it.show_card(cx);
+                it.hover.as_mut().unwrap().branches.insert(shop, "fix/prices".into());
+            });
+        });
+        let picture = shot.picture(if dark { "hover-dark" } else { "hover-light" });
+        let whole = Bounds::new(gpui::point(px(0.), px(0.)), size(px(900.), px(480.)));
+        let theme = ChromeTheme::of_terminal(&settings(dark));
+        assert!(
+            count(&picture, whole, 900.0, theme.orange_text) > 200,
+            "it doesn't say what it asks"
+        );
+    }
+}
+
 /// Over the right one of two panes, at its foot.
 #[test]
 fn a_tab_over_the_panes() {

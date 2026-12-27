@@ -1273,6 +1273,14 @@ the head of each crate's `lib.rs`.
 - What the person did to the sidebar is in `window.json`, among the app's own
   files.
 
+- **The pointer resting on a tab brings a card** (`hover.rs`): what it asks, in
+  whole, and each pane with what runs in it, where, on which branch, and how it
+  is for how long (`pane_state` in `overterm-layout`). After 0.6 s, and 0.1 s
+  from one tab to the next. It is only drawn: the pointer goes through it, and a
+  press, a key or scrolling takes it away. The branches are asked of the host
+  while it is there and no longer, so they are what they are now. It lacks the
+  Swift app's ports and pull request, which the window doesn't know yet.
+
 ### Groups
 
 A group is an island in the strip: its chip, its tabs and a + of its own on a
@@ -1672,6 +1680,7 @@ Mac by hand.
 | `vim` with something unsaved and, in a split beside it, a file with something unsaved; Move Tab to New Window; type in both; then Move Tab to Window, back | The same `vim` and the same text, each time in a window in front that has the keyboard. The first window goes when that was its last tab |
 | The same with a PDF at some page, a picture and a model, to a window on a screen of another scale | At the same page; sharp on the other screen |
 | Windows, Linux: the same three | The same. On Wayland the system places the windows |
+| The pointer on a tab, then along the others, down into the card, off the strip; typing while it is there | The card comes under each, never in the way of a press; typing takes it away and arrives |
 | Take hold of a tab that isn't in front and drag it down over the panes, slowly; let go at an edge; again, and Esc | The five places are drawn over the pane under the pointer, and the tab follows it. It becomes a pane there; with Esc nothing changes, and the program hears of no Esc |
 | VoiceOver on, and a notice comes in the corner | It is read, and the keyboard stays where it was. GPUI has no word for a region that speaks by itself: if it isn't read, that is why |
 
