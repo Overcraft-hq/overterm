@@ -4521,6 +4521,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-agent-tools"
+version = "0.0.0"
+dependencies = [
+ "overterm-agents",
+ "overterm-answers",
+ "overterm-bridge",
+ "serde_json",
+]
+
+[[package]]
 name = "overterm-agents"
 version = "0.0.0"
 dependencies = [
