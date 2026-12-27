@@ -1972,7 +1972,28 @@ A root is read without terraform:
 - **What `init` wrote down counts before the configuration**, which may have changed
   since: that record is what terraform goes by.
 - **Nothing is production by its name.** A folder or an account called `prod` says
-  nothing here; the person's mark does, and it is the app's.
+  nothing here; the person's mark does.
+
+**What the person marked** is held against a root in one place (`marked`), for the tools,
+the guard, an apply and the panel alike, and by Swift's answers
+(`Tests/Answers/terraform/production.jsonl`). They mark a root by its path, or many by a
+pattern, by AWS accounts or by the Kubernetes contexts that are production. So all that a
+root names counts: its workspace, both of its backends (what `init` wrote down, and what
+the files say by now), its providers, the var files, `AWS_PROFILE`. Its branch doesn't.
+
+- **There are three answers**: it is marked, and by what; it isn't; or it can't be told,
+  and then it counts as production for whoever acts for the person. That is so where a
+  file can't be read or is half typed, or no workspace can be told. A person is told which
+  file it is.
+- **A mark that nobody can read marks everything.** `prod(?!uct)` is a pattern in Swift
+  and none here, and an account with eleven digits is none (`Marked::misread`).
+- **What terraform works out isn't seen.** `profile = var.profile` names nothing here. A
+  root that isn't marked says so of such a one, so that the person can mark it by its path.
+- **A state stays production under another folder's name** or in another worktree, for as
+  long as the mark stands that made it so (`States`), and never by `AWS_PROFILE` alone.
+  *The app's:* to keep them from one run to the next.
+- **Workspaces are judged one by one.** Those of a backend elsewhere aren't known unless
+  one is selected.
 
 What a pane runs is read from its line, or from a process's arguments (`command`,
 over `overterm-command-line`): which command of Terraform's, in which folder and

@@ -1,0 +1,525 @@
+//! Which roots are production: those that the person has marked, and no other. What
+//! something is called says nothing by itself.
+//!
+//! He marks a root by its path, or many at once: by a pattern for whatever a root names, by
+//! an AWS account, by a Kubernetes context. So a root is held against all of that
+//! ([`About`]): its path, its workspace, both of its backends, its providers, the var files
+//! that every run loads, and the profile that is set in the environment. Its branch is none
+//! of it: that names the work and not where it goes.
+//!
+//! **There are three answers** ([`Answer`]): it is marked, it isn't, or it isn't known,
+//! since what can't be read may be what is marked. Whoever acts for the person takes the
+//! third for the first ([`Mark::is_production`]). Without any mark there is only one answer.
+//!
+//! **An expression isn't worked out.** `profile = var.profile` names nothing here, though
+//! terraform finds a profile in it. A root that isn't marked says so
+//! ([`Answer::NotMarked`]), for whoever marks by names to mark it by its path.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt;
+use std::path::Path;
+
+use regex::{Regex, RegexBuilder};
+
+use crate::backend::{Backend, Identity, Settings, Workspaces};
+use crate::disk::{Root, WRITTEN_DOWN};
+use crate::said::escaped;
+
+/// What a person has said of a root. Nothing else makes one production.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Mark {
+    /// He has marked it, or nobody knows that he hasn't.
+    pub is_production: bool,
+    /// It is the latter: not all of it can be read.
+    pub is_not_known: bool,
+    /// Whether things may be made there, where he has said so either way.
+    pub is_writable: Option<bool>,
+}
+
+/// All that he has marked.
+#[derive(Clone, Debug, Default)]
+pub struct Marked {
+    /// `terraform.roots`: by their paths from the checkout's top.
+    roots: BTreeMap<String, Set>,
+    /// `terraform.productionPattern`.
+    pattern: Pattern,
+    /// `terraform.productionAccounts`, as digits alone.
+    accounts: BTreeSet<String>,
+    /// One of those that is no account's number.
+    odd_account: Option<String>,
+    /// Those that `kubernetes.contexts` calls production.
+    contexts: BTreeSet<String>,
+}
+
+/// An entry of `terraform.roots`. Its class only raises: `remote` lowers nothing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Set {
+    pub is_production: bool,
+    pub is_writable: Option<bool>,
+}
+
+#[derive(Clone, Debug, Default)]
+enum Pattern {
+    #[default]
+    None,
+    Is(Regex),
+    /// It isn't one here, though it may be elsewhere (`prod(?!uct)`): nobody knows what is
+    /// meant by it.
+    Odd,
+}
+
+/// What is known of a root, in one of its workspaces: each is judged by itself.
+#[derive(Clone, Copy, Debug)]
+pub struct About<'a> {
+    pub checkout: &'a Path,
+    /// From the checkout's top; `""` is the top.
+    pub root: &'a str,
+    /// `None` where nobody can say which it is, or will be.
+    pub workspace: Option<&'a str>,
+    pub files: Files<'a>,
+    /// The files of values that a run is told to take, and those for its backend, by name.
+    /// The ones that every run takes are the root's own.
+    pub var_files: &'a [String],
+    /// `AWS_PROFILE`, as terraform would be given it.
+    pub profile: Option<&'a str>,
+    /// Terragrunt is at work in the checkout: `live/` is where its units are, and no name.
+    pub is_terragrunts: bool,
+    /// The states that are production by another root, or by this one under another name:
+    /// see [`States`].
+    pub states: &'a [Identity],
+}
+
+/// What the files of a root say.
+#[derive(Clone, Copy, Debug)]
+pub enum Files<'a> {
+    Of(&'a Root),
+    /// They can't be read.
+    NotRead,
+    /// It is taken for a module, or for something of Terragrunt's: no state is reached from
+    /// it, and only its path is asked about.
+    NoRoot,
+}
+
+/// Whether a root is production.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Answer {
+    Marked(Why),
+    NotMarked {
+        /// What could name one and has to be worked out: `provider aws profile`. Empty where
+        /// nothing is marked by names.
+        unseen: Vec<String>,
+    },
+    NotKnown(Unknown),
+}
+
+/// By what a root is production.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Why {
+    /// He has said so of this root.
+    Set,
+    /// His pattern matches what it names: `workspace`, `prod`.
+    Named(String, String),
+    /// The pattern matches `AWS_PROFILE`, and nothing of the root's own.
+    Profile(String),
+    Account(String),
+    /// Where a Kubernetes context of his stands, and its name.
+    Context(String, String),
+    /// It reaches the state of one that is, in this backend.
+    State(String),
+}
+
+/// What isn't known, and may be what is marked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unknown {
+    /// `terraform.productionPattern` is no pattern.
+    Pattern,
+    /// This one in `terraform.productionAccounts` is no account.
+    Account(String),
+    /// These files of the root, by name. None: the folder itself.
+    Files(Vec<String>),
+    /// Which workspace is selected.
+    Workspace,
+}
+
+/// One of his marks. It is what a state is remembered with, for the state is production no
+/// longer than the mark stands.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum By {
+    /// A root's path.
+    Root(String),
+    Pattern(String),
+    Account(String),
+    Context(String),
+}
+
+/// The states that a mark has made production, each by one that did. A folder may get
+/// another name, or be copied, and still reach the same state.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct States(HashMap<Identity, By>);
+
+/// Of a backend, what may have a name in it.
+const OF_BACKENDS: [&str; 15] = [
+    "bucket",
+    "key",
+    "prefix",
+    "workspace_key_prefix",
+    "organization",
+    "hostname",
+    "address",
+    "container_name",
+    "storage_account_name",
+    "profile",
+    "role_arn",
+    "secret_suffix",
+    "namespace",
+    "config_context",
+    "path",
+];
+
+/// Of a provider.
+const OF_PROVIDERS: [&str; 5] =
+    ["profile", "role_arn", "project", "subscription_id", "config_context"];
+
+impl Marked {
+    /// `roots` by their paths, as a person writes them: `.` is the top, and `./envs/prod/` is
+    /// `envs/prod`. `contexts` are those that are production.
+    pub fn new(
+        roots: impl IntoIterator<Item = (String, Set)>,
+        pattern: &str,
+        accounts: impl IntoIterator<Item = String>,
+        contexts: impl IntoIterator<Item = String>,
+    ) -> Self {
+        let mut marked = Self {
+            pattern: Pattern::of(pattern),
+            contexts: contexts.into_iter().collect(),
+            ..Self::default()
+        };
+        for (path, set) in roots {
+            let one = marked.roots.entry(plain(&path)).or_default();
+            // Of two for one root what holds back more counts.
+            one.is_production |= set.is_production;
+            one.is_writable = match (one.is_writable, set.is_writable) {
+                (Some(false), _) | (_, Some(false)) => Some(false),
+                (one, other) => one.or(other),
+            };
+        }
+        for text in accounts.into_iter().filter(|text| !text.trim().is_empty()) {
+            match account(&text) {
+                Some(number) => _ = marked.accounts.insert(number),
+                None => marked.odd_account = Some(text),
+            }
+        }
+        marked
+    }
+
+    /// Whether he still says so.
+    pub fn stands(&self, by: &By) -> bool {
+        match by {
+            By::Root(path) => self.set_of(path).is_some_and(|set| set.is_production),
+            By::Pattern(text) => matches!(&self.pattern, Pattern::Is(it) if it.as_str() == text),
+            By::Account(number) => self.accounts.contains(number),
+            By::Context(name) => self.contexts.contains(name),
+        }
+    }
+
+    /// Nothing is production by any of it.
+    pub fn is_nothing(&self) -> bool {
+        self.misread().is_none()
+            && !self.goes_by_names()
+            && !self.roots.values().any(|root| root.is_production)
+    }
+
+    /// A mark that nobody understands: any root may be meant by it, and the person has to be
+    /// told. Whoever acts for him does as if the marks weren't read.
+    pub fn misread(&self) -> Option<Unknown> {
+        if matches!(self.pattern, Pattern::Odd) {
+            return Some(Unknown::Pattern);
+        }
+        self.odd_account.clone().map(Unknown::Account)
+    }
+
+    /// Whether a root may be production by what its files say.
+    fn goes_by_names(&self) -> bool {
+        matches!(self.pattern, Pattern::Is(_))
+            || !self.accounts.is_empty()
+            || !self.contexts.is_empty()
+    }
+
+    /// For whoever acts for the person.
+    pub fn mark(&self, root: &About<'_>) -> Mark {
+        let answer = self.answer(root);
+        Mark {
+            is_production: !matches!(answer, Answer::NotMarked { .. }),
+            is_not_known: matches!(answer, Answer::NotKnown(_)),
+            is_writable: self.set_of(root.root).and_then(|set| set.is_writable),
+        }
+    }
+
+    fn set_of(&self, path: &str) -> Option<&Set> {
+        self.roots.get(&*plain(path))
+    }
+
+    pub fn answer(&self, root: &About<'_>) -> Answer {
+        if let Some(why) = self.own(root).or_else(|| self.reached(root)) {
+            return Answer::Marked(why);
+        }
+        if let Some(name) = root.profile.filter(|name| self.pattern.is_in(name)) {
+            return Answer::Marked(Why::Profile(name.to_owned()));
+        }
+        match self.misread().or_else(|| self.hidden(root)) {
+            Some(unknown) => Answer::NotKnown(unknown),
+            None => Answer::NotMarked { unseen: self.unseen(root) },
+        }
+    }
+
+    /// What makes the root's state production too, by whatever name a root reaches it: not
+    /// the environment's profile, for one `export` would mark every state.
+    pub fn by(&self, root: &About<'_>) -> Option<By> {
+        Some(match self.own(root)? {
+            Why::Set => By::Root(root.root.to_owned()),
+            Why::Account(number) => By::Account(number),
+            Why::Context(_, name) => By::Context(name),
+            Why::Named(..) => match &self.pattern {
+                Pattern::Is(pattern) => By::Pattern(pattern.as_str().to_owned()),
+                _ => return None,
+            },
+            Why::Profile(_) | Why::State(_) => return None,
+        })
+    }
+
+    /// By what is the root's own.
+    fn own(&self, root: &About<'_>) -> Option<Why> {
+        let is_set = || self.set_of(root.root).is_some_and(|set| set.is_production);
+        self.named(root).or_else(|| is_set().then_some(Why::Set))
+    }
+
+    /// What could name one, and only terraform knows what it says.
+    fn unseen(&self, root: &About<'_>) -> Vec<String> {
+        let Files::Of(files) = root.files else { return Vec::new() };
+        if !self.goes_by_names() {
+            return Vec::new();
+        }
+        let said = |of: &str, names: &[&str], unsaid: &[&str]| -> Vec<String> {
+            let names = unsaid.iter().filter(|name| names.contains(name));
+            names.map(|name| format!("{of} {name}")).collect()
+        };
+        let backend = files.config.backend.iter();
+        let backend = backend.flat_map(|it| said("backend", &OF_BACKENDS, &it.unsaid));
+        let providers = files.config.providers.iter();
+        let providers = providers
+            .flat_map(|it| said(&format!("provider {}", it.name), &OF_PROVIDERS, &it.unsaid));
+        backend.chain(providers).collect()
+    }
+
+    /// By something that it names.
+    fn named(&self, root: &About<'_>) -> Option<Why> {
+        let named = |what: &str, name: &str| self.by_name(what, name);
+        let path = || {
+            let below = root
+                .root
+                .strip_prefix("live")
+                .filter(|rest| root.is_terragrunts && (rest.is_empty() || rest.starts_with('/')));
+            let is_named = self.pattern.is_in(below.unwrap_or(root.root));
+            is_named.then(|| Why::Named("path".to_owned(), root.root.to_owned()))
+        };
+        let why = root.workspace.and_then(|name| named("workspace", name)).or_else(path);
+        let Files::Of(files) = root.files else { return why };
+        // Terraform reads what `init` wrote down, and the next `init` what the files say.
+        let backends = || files.written_down.iter().chain(&files.config.backend);
+        why.or_else(|| backends().find_map(|backend| self.of_backend(backend)))
+            .or_else(|| {
+                let mut all = files.var_files.iter().chain(root.var_files);
+                all.find_map(|name| named("var file", name))
+            })
+            .or_else(|| {
+                files.config.providers.iter().find_map(|provider| {
+                    let what = format!("provider {}", provider.name);
+                    self.of_settings(&what, &OF_PROVIDERS, &provider.settings)
+                })
+            })
+            .or_else(|| {
+                let roles = backends().filter_map(|backend| backend.setting("role_arn"));
+                let roles = roles.flat_map(crate::config::accounts);
+                let mut all = files.config.accounts.iter().map(String::as_str).chain(roles);
+                let is_one = |number: &&str| self.accounts.contains(*number);
+                all.find(is_one).map(|number| Why::Account(number.to_owned()))
+            })
+    }
+
+    fn by_name(&self, what: &str, name: &str) -> Option<Why> {
+        self.pattern.is_in(name).then(|| Why::Named(what.to_owned(), name.to_owned()))
+    }
+
+    fn of_backend(&self, backend: &Backend) -> Option<Why> {
+        self.of_settings("backend", &OF_BACKENDS, &backend.settings).or_else(|| {
+            match &backend.workspaces {
+                Workspaces::One(name) => self.by_name("backend workspace", name),
+                Workspaces::Prefix(start) => {
+                    let is_named = self.pattern.is_in(start);
+                    is_named.then(|| Why::Named("backend workspaces".into(), format!("{start}*")))
+                }
+                Workspaces::Unsaid | Workspaces::Tags => None,
+            }
+        })
+    }
+
+    fn of_settings(&self, of: &str, names: &[&str], settings: &Settings) -> Option<Why> {
+        let said = names.iter().filter_map(|name| Some((*name, settings.get(name)?)));
+        let named = said.into_iter().find(|(_, value)| self.pattern.is_in(value));
+        let named = named.map(|(name, it)| Why::Named(format!("{of} {name}"), it.clone()));
+        named.or_else(|| {
+            let context = settings.get("config_context").filter(|it| self.contexts.contains(*it));
+            context.map(|it| Why::Context(format!("{of} config_context"), it.clone()))
+        })
+    }
+
+    /// By a state that is production already.
+    fn reached(&self, root: &About<'_>) -> Option<Why> {
+        let state = state_of(root)?;
+        root.states.contains(&state).then_some(Why::State(state.backend))
+    }
+
+    /// What can't be told, where it may be what is marked.
+    fn hidden(&self, root: &About<'_>) -> Option<Unknown> {
+        let goes_by_files = self.goes_by_names() || !root.states.is_empty();
+        let files = match root.files {
+            Files::NoRoot => return None,
+            Files::NotRead if goes_by_files => return Some(Unknown::Files(Vec::new())),
+            Files::NotRead => return None,
+            Files::Of(files) => files,
+        };
+        let mut hidden = Vec::new();
+        if goes_by_files {
+            hidden.extend(files.config.unread.iter().chain(&files.config.half_read).cloned());
+            // What `init` wrote down of the backend. The others of its files name nothing.
+            let record = files.unread.iter().filter(|name| **name == WRITTEN_DOWN);
+            hidden.extend(record.map(|name| (*name).to_owned()));
+        }
+        hidden.sort();
+        hidden.dedup();
+        if !hidden.is_empty() {
+            return Some(Unknown::Files(hidden));
+        }
+        // Any workspace may be called what the pattern has, and have a state of its own.
+        let needs_one = matches!(self.pattern, Pattern::Is(_)) || !root.states.is_empty();
+        (root.workspace.is_none() && needs_one).then_some(Unknown::Workspace)
+    }
+}
+
+impl States {
+    /// Keeps the state of `root` where a mark of his makes it production.
+    pub fn learn(&mut self, marked: &Marked, root: &About<'_>) {
+        if let Some((state, by)) = state_of(root).zip(marked.by(root)) {
+            self.keep(state, by);
+        }
+    }
+
+    pub fn keep(&mut self, state: Identity, by: By) {
+        self.0.insert(state, by);
+    }
+
+    /// Those whose marks still stand.
+    pub fn under(&self, marked: &Marked) -> Vec<Identity> {
+        let standing = self.0.iter().filter(|(_, by)| marked.stands(by));
+        standing.map(|(state, _)| state.clone()).collect()
+    }
+
+    /// To be written down by whoever keeps them.
+    pub fn iter(&self) -> impl Iterator<Item = (&Identity, &By)> {
+        self.0.iter()
+    }
+}
+
+/// Which state a root reaches. `None` where nobody can say.
+fn state_of(root: &About<'_>) -> Option<Identity> {
+    let Files::Of(files) = root.files else { return None };
+    files.backend()?.identity(root.workspace?, &root.checkout.join(root.root))
+}
+
+impl Pattern {
+    /// Letters are the same large and small.
+    fn of(text: &str) -> Self {
+        let text = text.trim();
+        if text.is_empty() {
+            return Self::None;
+        }
+        RegexBuilder::new(text).case_insensitive(true).build().map_or(Self::Odd, Self::Is)
+    }
+
+    fn is_in(&self, name: &str) -> bool {
+        matches!(self, Self::Is(pattern) if !name.is_empty() && pattern.is_match(name))
+    }
+}
+
+/// A root's path as a checkout has it: `""` for the top.
+fn plain(path: &str) -> String {
+    let parts = path.trim().split('/').filter(|part| !matches!(*part, "" | "."));
+    parts.collect::<Vec<_>>().join("/")
+}
+
+/// An account's twelve digits, as people write them: `1234-5678-9012`. `None` for what is no
+/// account.
+fn account(text: &str) -> Option<String> {
+    let digits: String = text.chars().filter(|it| !(it.is_whitespace() || *it == '-')).collect();
+    let is_one = digits.len() == 12 && digits.bytes().all(|it| it.is_ascii_digit());
+    is_one.then_some(digits)
+}
+
+/// As a person reads it of a root.
+impl fmt::Display for Answer {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Marked(why) => write!(out, "production: {why}"),
+            Self::NotMarked { unseen } if unseen.is_empty() => {
+                out.write_str("not marked as production")
+            }
+            Self::NotMarked { unseen } => {
+                let unseen = unseen.join(", ");
+                write!(
+                    out,
+                    "not marked as production by what can be read; only terraform knows what \
+                     this says: {}",
+                    escaped(&unseen)
+                )
+            }
+            Self::NotKnown(unknown) => write!(out, "may be production: {unknown}"),
+        }
+    }
+}
+
+impl fmt::Display for Why {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Set => out.write_str("set by hand in terraform.roots"),
+            Self::Named(what, name) => write!(out, "{what} {}", escaped(name)),
+            Self::Profile(name) => write!(out, "AWS_PROFILE {}", escaped(name)),
+            Self::Account(number) => write!(out, "account {number}"),
+            Self::Context(what, name) => {
+                write!(out, "{what} {}, a Kubernetes context marked production", escaped(name))
+            }
+            Self::State(kind) => write!(
+                out,
+                "its state is one you marked production in another root or worktree ({kind})"
+            ),
+        }
+    }
+}
+
+impl fmt::Display for Unknown {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Pattern => {
+                out.write_str("terraform.productionPattern isn't a pattern that Overterm can read")
+            }
+            Self::Account(text) => {
+                write!(out, "“{}” in terraform.productionAccounts is no account", escaped(text))
+            }
+            Self::Files(names) if names.is_empty() => out.write_str("its folder can't be read"),
+            Self::Files(names) => {
+                let names: Vec<_> = names.iter().map(|name| escaped(name)).collect();
+                write!(out, "{} can't be read, or not all of it", names.join(", "))
+            }
+            Self::Workspace => out.write_str("which workspace is selected can't be told"),
+        }
+    }
+}

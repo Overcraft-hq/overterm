@@ -1,0 +1,368 @@
+//! What is production, by what the person has marked.
+
+use std::path::Path;
+
+use overterm_terraform::backend::{Backend, Identity};
+use overterm_terraform::config::Config;
+use overterm_terraform::disk::Root;
+use overterm_terraform::marked::{About, Answer, By, Files, Marked, Set, States, Unknown, Why};
+
+/// One that a person might write. There is none by default.
+const PATTERN: &str = r"(^|[-_/.])(prod|prd|production|live)\d*([-_/.]|$)";
+
+fn by_pattern() -> Marked {
+    Marked::new([], PATTERN, [], [])
+}
+
+fn by_path(path: &str) -> Marked {
+    let set = Set { is_production: true, is_writable: None };
+    Marked::new([(path.to_owned(), set)], "", [], [])
+}
+
+fn root(text: &str) -> Root {
+    Root { config: Config::read([("main.tf", text.as_bytes())]), ..Root::default() }
+}
+
+fn about<'a>(path: &'a str, files: &'a Root) -> About<'a> {
+    About {
+        checkout: Path::new("/work/acme"),
+        root: path,
+        workspace: files.workspace.name(),
+        files: Files::Of(files),
+        var_files: &[],
+        profile: None,
+        is_terragrunts: false,
+        states: &[],
+    }
+}
+
+fn why(marked: &Marked, about: &About<'_>) -> Option<String> {
+    match marked.answer(about) {
+        Answer::Marked(why) => Some(why.to_string()),
+        Answer::NotMarked { .. } => None,
+        Answer::NotKnown(unknown) => panic!("not known: {unknown}"),
+    }
+}
+
+const S3: &str = r#"terraform {
+  backend "s3" {
+    bucket = "acme-states"
+    key    = "net/a.tfstate"
+  }
+}
+"#;
+
+#[test]
+fn a_name_makes_nothing_production() {
+    let files = root(
+        r#"terraform {
+          backend "s3" {
+            bucket  = "acme-prod"
+            profile = "acme-prod-admin"
+          }
+        }
+        provider "google" { project = "globex-prd" }
+        resource "a" "b" { arn = "arn:aws:iam::123456789012:role/admin" }
+        "#,
+    );
+    let nothing = Marked::new([], " ", ["  ".to_owned()], []);
+    assert!(nothing.is_nothing() && !by_pattern().is_nothing() && !by_path("a").is_nothing());
+    for path in ["prod", "infra/envs/prd/eks", "production", "live"] {
+        let about = About { profile: Some("acme-prod"), ..about(path, &files) };
+        assert_eq!(nothing.answer(&about), Answer::NotMarked { unseen: vec![] }, "{path}");
+        assert!(!nothing.mark(&about).is_production);
+    }
+}
+
+#[test]
+fn the_persons_pattern_is_looked_for_in_all_that_a_root_names() {
+    let marked = by_pattern();
+    let plain = root(S3);
+    for path in ["acme-api/prod", "envs/PRD/eks", "prod1", "envs/production2", "envs/prod2-eu"] {
+        let expected = format!("path {path}");
+        assert_eq!(why(&marked, &about(path, &plain)), Some(expected));
+    }
+    for path in ["product-catalog", "delivery", "envs/staging", "reproduce", "envs/dev", ""] {
+        assert_eq!(why(&marked, &about(path, &plain)), None, "{path}");
+    }
+    let workspace = About { workspace: Some("prod"), ..about("envs/x", &plain) };
+    assert_eq!(why(&marked, &workspace).unwrap(), "workspace prod");
+    let profile = About { profile: Some("acme-prod-admin"), ..about("envs/x", &plain) };
+    assert_eq!(why(&marked, &profile).unwrap(), "AWS_PROFILE acme-prod-admin");
+    let files = Root { var_files: vec!["prod.auto.tfvars".into()], ..plain.clone() };
+    assert_eq!(why(&marked, &about("envs/x", &files)).unwrap(), "var file prod.auto.tfvars");
+    let chosen = ["prod.tfvars".to_owned()];
+    let run = About { var_files: &chosen, ..about("envs/x", &plain) };
+    assert_eq!(why(&marked, &run).unwrap(), "var file prod.tfvars");
+    for (text, expected) in [
+        (r#"provider "google" { project = "globex-prd" }"#, "provider google project globex-prd"),
+        (
+            r#"provider "aws" {
+              assume_role { role_arn = "arn:aws:iam::1:role/prod/admin" }
+            }"#,
+            "provider aws role_arn arn:aws:iam::1:role/prod/admin",
+        ),
+        (
+            r#"terraform { cloud {
+              organization = "globex"
+              hostname     = "tfe.prod.globex.example"
+            } }"#,
+            "backend hostname tfe.prod.globex.example",
+        ),
+        (
+            r#"terraform { cloud {
+              organization = "globex"
+              workspaces { name = "net-prod" }
+            } }"#,
+            "backend workspace net-prod",
+        ),
+        (
+            r#"terraform { backend "remote" {
+              organization = "globex"
+              workspaces { prefix = "prod-" }
+            } }"#,
+            "backend workspaces prod-*",
+        ),
+    ] {
+        assert_eq!(why(&marked, &about("envs/x", &root(text))).as_deref(), Some(expected));
+    }
+}
+
+/// `init` was given a bucket that no file names, or the files name another by now: one of
+/// them is what the next run reaches.
+#[test]
+fn both_backends_count() {
+    let mut there = Backend::new("s3");
+    there.settings.insert("bucket", "acme-prod".into());
+    let (here, there) = (root(S3), Some(there));
+    let other = Root { written_down: there.clone(), ..here.clone() };
+    assert_eq!(why(&by_pattern(), &about("x", &other)).unwrap(), "backend bucket acme-prod");
+    let files = Root { config: Config { backend: there, ..Config::default() }, ..here.clone() };
+    let files = Root { written_down: here.config.backend.clone(), ..files };
+    assert_eq!(why(&by_pattern(), &about("x", &files)).unwrap(), "backend bucket acme-prod");
+}
+
+#[test]
+fn terragrunts_live_is_no_name() {
+    let (marked, files) = (by_pattern(), root(""));
+    let at = |path, is_terragrunts| About { is_terragrunts, ..about(path, &files) };
+    assert_eq!(why(&marked, &at("live/acme-dev/net", true)), None);
+    assert_eq!(why(&marked, &at("live", true)), None);
+    assert!(why(&marked, &at("live/acme-dev/net", false)).is_some());
+    assert!(why(&marked, &at("live/acme-prod/net", true)).is_some());
+    assert!(why(&marked, &at("live-eu/net", true)).is_some(), "another folder's name");
+}
+
+#[test]
+fn an_account_is_found_wherever_an_arn_names_it() {
+    for written in ["123456789012", "1234-5678-9012", " 1234 5678 9012 "] {
+        let marked = Marked::new([], "", [written.to_owned()], []);
+        let arn = r#"resource "a" "b" { role = "arn:aws:iam::123456789012:role/admin" }"#;
+        assert_eq!(why(&marked, &about("x", &root(arn))).unwrap(), "account 123456789012");
+        let mut there = Backend::new("s3");
+        there.settings.insert("role_arn", "arn:aws:iam::123456789012:role/states".into());
+        let files = Root { written_down: Some(there), ..Root::default() };
+        assert_eq!(why(&marked, &about("x", &files)).unwrap(), "account 123456789012");
+        let another = root(&arn.replace("9012", "9013"));
+        assert_eq!(why(&marked, &about("x", &another)), None);
+    }
+}
+
+#[test]
+fn a_context_that_is_production_in_kubernetes_is_here_too() {
+    let marked = Marked::new([], "", [], ["globex-main".to_owned()]);
+    let provider = root(r#"provider "kubernetes" { config_context = "globex-main" }"#);
+    assert_eq!(
+        why(&marked, &about("x", &provider)).unwrap(),
+        "provider kubernetes config_context globex-main, a Kubernetes context marked production"
+    );
+    let backend = root(
+        r#"terraform { backend "kubernetes" {
+          secret_suffix  = "net"
+          config_context = "globex-main"
+        } }"#,
+    );
+    assert!(why(&marked, &about("x", &backend)).unwrap().starts_with("backend config_context"));
+    let another = root(r#"provider "kubernetes" { config_context = "globex" }"#);
+    assert_eq!(why(&marked, &about("x", &another)), None);
+}
+
+#[test]
+fn a_root_that_is_set_by_hand() {
+    let files = root("");
+    let set = Set { is_production: true, is_writable: Some(false) };
+    for top in ["", "."] {
+        let marked = Marked::new([(top.to_owned(), set)], "", [], []);
+        let mark = marked.mark(&about("", &files));
+        assert!(mark.is_production && !mark.is_not_known && mark.is_writable == Some(false));
+        assert!(!marked.mark(&about("envs", &files)).is_production);
+    }
+    for written in ["envs/prod", "envs/prod/", "./envs/prod", " envs//prod "] {
+        assert_eq!(
+            why(&by_path(written), &about("envs/prod", &files)).as_deref(),
+            Some("set by hand in terraform.roots")
+        );
+        assert_eq!(why(&by_path(written), &about("envs", &files)), None, "{written}");
+    }
+    // Two for one root: what holds back more counts.
+    let free = Set { is_production: false, is_writable: Some(true) };
+    for both in [[("", set), (".", free)], [("", free), (".", set)]] {
+        let marked = Marked::new(both.map(|(path, set)| (path.to_owned(), set)), "", [], []);
+        let mark = marked.mark(&about("", &files));
+        assert!(mark.is_production && mark.is_writable == Some(false));
+    }
+    // A class only raises: what else says so still does.
+    let remote = Set { is_production: false, is_writable: Some(true) };
+    let marked = Marked::new([("envs/prod".to_owned(), remote)], PATTERN, [], []);
+    let mark = marked.mark(&about("envs/prod", &files));
+    assert!(mark.is_production && mark.is_writable == Some(true));
+    // Plan only, and no production.
+    let still = Set { is_production: false, is_writable: Some(false) };
+    let marked = Marked::new([("x".to_owned(), still)], "", [], []);
+    assert!(marked.is_nothing());
+    let mark = marked.mark(&about("x", &files));
+    assert!(!mark.is_production && mark.is_writable == Some(false));
+}
+
+/// The folder has another name, or was copied, and what it reaches is the same.
+#[test]
+fn a_state_that_is_production_is_so_by_any_root() {
+    let files = root(S3);
+    let marked = by_path("envs/net");
+    let mut states = States::default();
+    states.learn(&marked, &about("envs/dev", &root("")));
+    assert_eq!(states.under(&marked), [], "nobody has marked that one");
+    states.learn(&marked, &about("envs/net", &files));
+    let known = states.under(&marked);
+    let copy = About { states: &known, ..about("scratch/net", &files) };
+    assert_eq!(
+        why(&marked, &copy).unwrap(),
+        "its state is one you marked production in another root or worktree (s3)"
+    );
+    assert_eq!(marked.by(&copy), None, "the mark is another root's");
+    // Another workspace has another state.
+    let other = About { workspace: Some("dev"), ..copy };
+    assert_eq!(why(&marked, &other), None);
+    assert_eq!(why(&marked, &about("scratch/net", &files)), None, "nobody has said so");
+    // No longer than the mark stands.
+    assert_eq!(states.under(&by_path("envs/other")), []);
+    assert_eq!(states.under(&marked).len(), 1);
+}
+
+#[test]
+fn a_state_is_remembered_by_the_mark_that_made_it_production() {
+    let account = "arn:aws:iam::123456789012:role/x";
+    let text =
+        format!("{S3}provider \"kubernetes\" {{ config_context = \"globex\" }}\n# {account}");
+    let files = root(&text);
+    let by_account = Marked::new([], "", ["1234-5678-9012".to_owned()], []);
+    let by_context = Marked::new([], "", [], ["globex".to_owned()]);
+    let all = [
+        (by_path("x"), By::Root("x".into())),
+        (by_pattern(), By::Pattern(PATTERN.into())),
+        (by_account, By::Account("123456789012".into())),
+        (by_context, By::Context("globex".into())),
+    ];
+    for (at, (marked, by)) in all.iter().enumerate() {
+        let workspace = if at == 1 { "prod" } else { "default" };
+        let about = About { workspace: Some(workspace), ..about("x", &files) };
+        assert_eq!(marked.by(&about).as_ref(), Some(by));
+        for (other, (marked, _)) in all.iter().enumerate() {
+            assert_eq!(marked.stands(by), at == other, "{by:?} under {marked:?}");
+        }
+    }
+    // An `export` in one shell marks no state for good.
+    let profile = About { profile: Some("acme-prod"), ..about("x", &files) };
+    assert!(matches!(by_pattern().answer(&profile), Answer::Marked(Why::Profile(_))));
+    assert_eq!(by_pattern().by(&profile), None);
+}
+
+#[test]
+fn a_mark_that_nobody_understands_may_mean_any_root() {
+    let files = root("");
+    let pattern = Marked::new([], "prod(?!uct)", [], []);
+    let account = Marked::new([], "", ["live-account".to_owned(), "123456789012".to_owned()], []);
+    for (marked, unknown) in
+        [(pattern, Unknown::Pattern), (account, Unknown::Account("live-account".into()))]
+    {
+        assert_eq!(marked.misread(), Some(unknown.clone()));
+        assert!(!marked.is_nothing());
+        assert_eq!(marked.answer(&about("envs/dev", &files)), Answer::NotKnown(unknown));
+        let mark = marked.mark(&about("envs/dev", &files));
+        assert!(mark.is_production && mark.is_not_known);
+    }
+    // What is said plainly beside it is known.
+    let set = Set { is_production: true, is_writable: None };
+    let marked = Marked::new([("x".to_owned(), set)], "(", [], []);
+    assert_eq!(marked.answer(&about("x", &files)), Answer::Marked(Why::Set));
+}
+
+#[test]
+fn what_cannot_be_read_may_be_what_is_marked() {
+    let read = |files: [(&str, &str); 2]| {
+        let config = Config::read(files.map(|(name, text)| (name, text.as_bytes())));
+        Root { config, ..Root::default() }
+    };
+    let half = read([("main.tf", S3), ("new.tf", "provider \"aws\" {\n  profile = \"ac")]);
+    assert!(!half.config.half_read.is_empty(), "{:?}", half.config);
+    let expected = Answer::NotKnown(Unknown::Files(vec!["new.tf".into()]));
+    assert_eq!(expected.to_string(), "may be production: new.tf can't be read, or not all of it");
+    assert_eq!(by_pattern().answer(&about("x", &half)), expected);
+    // What is found is found, whatever else can't be read.
+    let profile = About { profile: Some("acme-prod"), ..about("x", &half) };
+    assert!(
+        why(&by_pattern(), &profile).is_some()
+            && why(&by_pattern(), &about("prod", &half)).is_some()
+    );
+    // Of a mark by its path alone no file says anything.
+    assert_eq!(why(&by_path("y"), &about("x", &half)), None);
+    // Nor where nothing is marked at all.
+    assert_eq!(why(&Marked::default(), &about("x", &half)), None);
+
+    let gone = About { files: Files::NotRead, ..about("x", &half) };
+    assert_eq!(by_pattern().answer(&gone), Answer::NotKnown(Unknown::Files(vec![])));
+    assert_eq!(why(&by_path("y"), &gone), None);
+    let module = About { files: Files::NoRoot, ..about("modules/net", &half) };
+    assert_eq!(why(&by_pattern(), &module), None);
+    let module = About { root: "modules/prod", ..module };
+    assert!(why(&by_pattern(), &module).is_some());
+
+    // Which state it reaches can't be told, and one is production.
+    let unread = Root { unread: vec![".terraform/terraform.tfstate"], ..root(S3) };
+    let states = [Identity { backend: "s3".into(), location: "acme/a".into() }];
+    let copy = About { states: &states, ..about("x", &unread) };
+    let expected = Unknown::Files(vec![".terraform/terraform.tfstate".into()]);
+    assert_eq!(by_path("y").answer(&copy), Answer::NotKnown(expected));
+
+    let plain = root(S3);
+    let odd = About { workspace: None, ..about("x", &plain) };
+    assert_eq!(by_pattern().answer(&odd), Answer::NotKnown(Unknown::Workspace));
+    assert_eq!(why(&by_path("y"), &odd), None);
+}
+
+#[test]
+fn what_terraform_works_out_is_said_to_be_unseen() {
+    let files = root(
+        r#"provider "aws" {
+          profile = var.profile
+          region  = var.region
+        }
+        provider "google" { project = local.project }"#,
+    );
+    let unseen = vec!["provider aws profile".to_owned(), "provider google project".to_owned()];
+    let answer = by_pattern().answer(&about("x", &files));
+    assert_eq!(answer, Answer::NotMarked { unseen });
+    assert_eq!(
+        answer.to_string(),
+        "not marked as production by what can be read; only terraform knows what this says: \
+         provider aws profile, provider google project"
+    );
+    assert_eq!(by_path("y").answer(&about("x", &files)), Answer::NotMarked { unseen: vec![] });
+}
+
+#[test]
+fn no_control_character_comes_out_of_a_name() {
+    let files = Root { var_files: vec!["prod.\u{1b}[2J.tfvars".into()], ..root("") };
+    let said = why(&by_pattern(), &about("x", &files)).unwrap();
+    assert!(!said.contains('\u{1b}'), "{said:?}");
+}
