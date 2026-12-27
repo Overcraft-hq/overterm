@@ -1,0 +1,12 @@
+{"answer":{"isOwner":true,"isRepository":false},"input":{"name":"acme"}}
+{"answer":{"isOwner":false,"isRepository":true},"input":{"name":"acme/shop"}}
+{"answer":{"isOwner":false,"isRepository":true},"input":{"name":"a-b/c_d.e"}}
+{"answer":{"isOwner":false,"isRepository":false},"input":{"name":"-acme"}}
+{"answer":{"isOwner":false,"isRepository":false},"input":{"name":"ac me"}}
+{"answer":{"isOwner":false,"isRepository":false},"input":{"name":"çay"}}
+{"answer":{"isOwner":false,"isRepository":false},"input":{"name":"acme/.."}}
+{"answer":{"isOwner":false,"isRepository":false},"input":{"name":"acme/"}}
+{"answer":{"isOwner":false,"isRepository":false},"input":{"name":"/shop"}}
+{"answer":{"isOwner":true,"isRepository":false},"input":{"name":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}
+{"answer":{"isOwner":false,"isRepository":false},"input":{"name":"acme/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"}}
+{"answer":{"isOwner":false,"isRepository":false},"input":{"name":""}}
