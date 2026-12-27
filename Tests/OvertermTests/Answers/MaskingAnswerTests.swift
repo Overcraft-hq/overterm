@@ -138,6 +138,83 @@ final class MaskingAnswerTests: XCTestCase {
         SharedAnswers.check("masking", "scrub", texts.map { SharedAnswers.Case(["text": $0], Secrets.scrubCredentials($0)) })
     }
 
+    /// Scripts in arguments (`sh -c`, Claude Code's `eval '…'`, Codex's
+    /// `bash -lc`), quoting of every kind, and the places programs take a
+    /// password of their own (`Secrets.maskArguments`), for the Rust side.
+    func testScriptsAndPlacesInArguments() {
+        let pw = Self.pw
+        let parts = ["Zq8", "vX2", "mN7", "pL4"]
+        let password = parts.joined()
+        let spaced = parts[0] + parts[1] + " " + parts[2] + parts[3]
+        let blob = "/" + ["Qx7AcmeGlobexKey", "Zq8vX2mN7pL4", "Rt5Wy9"].joined(separator: "/")
+        func line(_ text: String) -> [String] { text.split(separator: " ").map(String.init) }
+        func claude(_ command: String) -> [String] {
+            [
+                "/bin/zsh", "-c", "-l",
+                "source /Users/acme/.claude/shell-snapshots/snapshot-zsh-1731650000000-acme01.sh && eval '\(command)' \\< /dev/null && pwd -P >| /var/folders/ac/T/claude-acme-cwd",
+            ]
+        }
+        func newer(_ command: String) -> [String] {
+            [
+                "/bin/zsh", "-c",
+                "source /Users/acme/.claude/shell-snapshots/snapshot-zsh-1731650000000-acme01.sh 2>/dev/null || true && setopt NO_EXTENDED_GLOB 2>/dev/null || true && { \\builtin unalias -- 'which'; } >/dev/null 2>&1 || true && eval '\(command)' < /dev/null && pwd -P >| /tmp/claude-acme-cwd",
+            ]
+        }
+        var cases: [[String]] = [
+            "docker login -u acme -p /Xy9\(pw)", "sshpass -p /Xy9\(pw) ssh h", "ldapsearch -x -w /Xy9\(pw) -b dc=acme",
+            "smbclient -U acme%/Xy9\(pw) //files/share", "openssl rsa -in key.pem -passin pass:/Xy9\(pw)", "htpasswd -b .htpasswd acme /Xy9\(pw)",
+            "podman pull --creds acme:/Xy9\(pw) quay.io/acme/web", "SSHPASS=/Xy9\(pw) sshpass -e ssh h", "htpasswd -b .htpasswd acme -Xy9\(pw)",
+            "htpasswd -nb acme -Xy9\(pw)", "htpasswd -bC12 .htpasswd acme \(pw)-htpasswd", "htpasswd -b -- .htpasswd acme \(pw)-htpasswd",
+            "docker run -p 8080:80 nginx", "docker compose up -p acme", "podman run -p 5432:5432 postgres", "helm install acme ./chart -p",
+            "ssh -p 2222 acme@globex.test", "curl -w %{http_code} https://acme.test", "lsof -U", "grep -w login file",
+            "openssl s_client -connect acme.test:443 -passin env:PW", "docker run --name login -p 8080:80 nginx",
+            "podman run --name login -p 3000:3000 acme/web", "docker --context login run -p 8080:80 nginx", "docker run -d acme/login -p 8080",
+            "helm install login ./chart --set registry.login=true -p", "docker login -p \(pw)-docker; docker run -p 8080:80 nginx",
+            "ldappasswd -x -D cn=admin -w \(pw) -a old -s new", "ldapmodify -a -w\(pw) -f x.ldif", "smbclient --user=acme%\(pw) //f/s",
+            "smbclient -Uacme%\(pw) //f/s", "crane auth login ghcr.io -u acme -p \(pw)", "oras pull -p \(pw) r/x:1",
+            "skopeo copy --src-creds=acme:\(pw) --dest-creds globex docker://a docker://b", "openssl enc -k \(pw); ls -k",
+            "mount -t smbfs //alice:\(pw)@files.acme.test/share /Volumes/share", "acme-sync --remote=//alice:\(pw)@files.acme.test/share",
+        ].map(line)
+        cases += [
+            ["sshpass", "-p", "\"${SSH_PW}\"", "ssh", "h"], ["docker", "login", "-p", "${REGISTRY_PASSWORD}"],
+            ["sh", "-c", "docker login -u acme -p \(pw)-docker && docker run -p 8080:80 nginx; sshpass -p \(pw)-ssh ssh -p 2222 h"],
+            ["acme-cli", "--password=\(spaced)", "serve"], ["acme-cli", "--db-pass=\(spaced)"], ["acme-cli", "--password", spaced],
+            ["mysql", "-u", "acme", "-p\(spaced)", "globex"], ["curl", "-uacme:\(spaced)", "https://api.globex.invalid"],
+            ["curl", "--user=acme:\(spaced)", "https://api.globex.invalid"], ["env", "PGPASSWORD=\(spaced)", "psql", "-h", "db"],
+            ["docker", "run", "-e", "API_TOKEN=\(spaced)", "acme/web"], ["redis-cli", "-a \(password)", "ping"],
+            ["sh", "-c", "PGPASSWORD=\(password) psql -h db"], ["/bin/zsh", "-c", "-l", "API_TOKEN=\(password) acme deploy"],
+            ["bash", "-lc", "REDIS_PASSWORD=\(password) redis-cli ping"], ["CMD-SHELL", "MYSQL_PWD=\(password) mysqladmin ping"],
+            ["/bin/bash", "-o", "pipefail", "-c", "PGPASSWORD=\(password) psql -h db"],
+            ["bash", "-euo", "pipefail", "-c", "REDIS_PASSWORD=\(password) redis-cli ping"], ["zsh", "-o", "extglob", "-c", "API_TOKEN=\(password) acme deploy"],
+            ["/bin/bash", "-o", "pipefail", "-c", "GOOGLE_APPLICATION_CREDENTIALS=/var/secrets/acme.json ./run --db-password \(password)"],
+            ["su", "-c", "GOOGLE_APPLICATION_CREDENTIALS=/var/secrets/acme.json ./run --db-password \(password)"],
+            ["acme-cli", "--tls-key=/certs/acme.pem --password \(password)"], ["curl", "-uacme --pass \(password)", "https://api.globex.invalid"],
+            ["acme-cli", "--password", "/" + password], ["redis-server", "--requirepass", "/" + password], ["acme-cli", "--auth-token=/" + password],
+            ["env", "REDISCLI_AUTH=/" + password, "redis-cli"], ["rclone", "lsd", "s3:", "--s3-secret-access-key", blob],
+            ["acme-cli", "--client-secret=\(blob)"], ["env", "AWS_SECRET_ACCESS_KEY=\(blob)", "acme"], ["mongosh", "-u", "acme", "-p", "/" + password],
+            ["acme-server", "--key", "/certs/acme.pem"], ["acme-cli", "--password-file", "/run/secrets/acme"], ["acme-cli", "--token-path=/var/run/acme/token"],
+            ["env", "DB_PASSWORD_FILE=/run/secrets/acme", "acme"], ["acme-cli", "--token", "${ACME_TOKEN}"],
+            ["sh", "-c", "redis-cli  -a \(password)\tping ||\n  docker login -p \(password) acme.test"],
+            ["/bin/zsh", "-c", "-l", "cat > /tmp/acme.txt <<EOF\necho one\necho two\nEOF\nredis-cli -a \(password) ping"],
+            ["bash", "-lc", "PGPASSWORD='\(spaced)' psql"], ["sh", "-c", "acme-cli --password \"\(spaced)\" serve"],
+            ["sh", "-c", "acme-cli --password \(parts[0] + parts[1])\\ \(parts[2] + parts[3]) serve"],
+            ["sh", "-c", "PGPASSWORD=$'\(parts[0])\\'\(parts[1]) \(parts[2])' psql"], ["sh", "-c", "acme-cli --password $\"\(password)\""],
+            ["sh", "-c", "mysql -uroot -p'\(parts[0]) \(parts[1])'\"\(parts[2])\" app"], ["sh", "-c", "PGPASSWORD='\(spaced)'\(parts[0]) psql"],
+            ["sh", "-c", "cat <<EOF\nit's acme\nEOF\nredis-cli -a \(password) ping"],
+            ["sh", "-c", "echo 'a  b' \"c\\\"d\" e\\ f $'g\\'h' && acme-cli --port 8080"],
+            ["sh", "-c", "eval 'eval \"PGPASSWORD=\(password) psql\"'"], ["sh", "-c", "echo 🙂 && PGPASSWORD=\(password)🙂 psql"],
+            newer("mysql -uroot -p\(password) -e '\"'\"'select 1'\"'\"'"), newer("PGPASSWORD=\(password) psql -h db"),
+        ]
+        for command in [
+            "PGPASSWORD=\(password) psql -h db", "mysql -uroot -p\(password) app", "redis-cli -a \(password) ping",
+            "curl -u acme:\(password) https://api.globex.invalid", "docker login -u acme -p \(password) ghcr.io",
+            "sshpass -p \(password) ssh acme@globex.test", "PGPASSWORD=\(password) psql -c '\\''select 1'\\''", "PGPASSWORD='\\''\(spaced)'\\'' psql",
+        ] {
+            cases.append(claude(command))
+        }
+        SharedAnswers.check("masking", "mask-arguments-scripts", cases.map { SharedAnswers.Case(["words": $0], Secrets.maskArguments($0)) })
+    }
+
     func testPasswordsInACommandsArguments() {
         let pw = Self.pw
         let lines = [

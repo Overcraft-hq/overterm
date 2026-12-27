@@ -17,6 +17,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+pub mod arguments;
 pub mod names;
 mod printed;
 pub mod tokens;
