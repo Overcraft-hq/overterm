@@ -173,6 +173,24 @@ mod tests {
         assert_eq!(trusted_sums(sums.as_bytes(), b"short", &key), Err(Refusal::BadSignature));
     }
 
+    /// What the release workflow's `openssl pkeyutl -sign -rawin` makes, and
+    /// its `pkey -pubout -outform DER | tail -c 32 | base64`, from a key made
+    /// for this test and thrown away.
+    #[test]
+    fn openssls_signature_reads() {
+        let key =
+            PublicKey::from_base64("Sj7YJN2v4K2UZVRJx1j8Cei0CagL8yOw5PByG5Wh7qg=").expect("a key");
+        let signature = STANDARD
+            .decode("Koh/fVO7JiS+yhTJdLQiEyVrqX3DKUA6aueudL41qG284NcSMC66Q+fQ8lB5SSAk/lH+FBc8FtIMAqC0UXwnDg==")
+            .expect("its signature");
+        assert_eq!(
+            trusted_sums(b"abc  file\n", &signature, &key),
+            Ok(BTreeMap::new()),
+            "abc is no sum"
+        );
+        assert_eq!(trusted_sums(b"abd  file\n", &signature, &key), Err(Refusal::BadSignature));
+    }
+
     #[test]
     fn a_name_twice_with_two_sums() {
         let text = format!("{}  a\n{}  a\n", "ab".repeat(32), "cd".repeat(32));
