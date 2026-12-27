@@ -11,6 +11,7 @@ use overterm_editor::{Options, Servers, Serving, VimMemory};
 use overterm_terminal::Launch;
 
 use crate::config::Configuration;
+use crate::kept::Kept;
 
 /// The file the program was started with.
 pub fn asked() -> Option<PathBuf> {
@@ -33,6 +34,7 @@ pub struct Editing {
     pub configuration: Entity<Configuration>,
     /// Vim's memory and the servers in it are the same for all of them.
     pub options: Options,
+    pub kept: Kept,
 }
 
 impl Editing {
@@ -42,7 +44,8 @@ impl Editing {
         servers: &Arc<Servers>,
     ) -> Self {
         let asked = std::env::var("OVERTERM_EDITOR").unwrap_or_default();
-        Self { launch, configuration, options: options(&asked, servers) }
+        let kept = Kept::open(&launch.platform);
+        Self { launch, configuration, options: options(&asked, servers), kept }
     }
 
     /// Nothing of the person's, and no server but one a test sets.
@@ -52,7 +55,8 @@ impl Editing {
         let configuration = Configuration::open(&launch.platform, cx);
         let nothing = overterm_platform::process::Environment::empty();
         let servers = Servers::new(&launch.platform, launch.processes.clone(), nothing);
-        Self { launch, configuration, options: options("", &Arc::new(servers)) }
+        let kept = Kept::open(&launch.platform);
+        Self { launch, configuration, options: options("", &Arc::new(servers)), kept }
     }
 }
 

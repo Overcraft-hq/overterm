@@ -218,7 +218,13 @@ impl Workspace {
     }
 
     /// What was agreed to: `busy` run out their grace, the others end.
-    fn end(&mut self, ids: &[TabId], busy: &[TabId], window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn end(
+        &mut self,
+        ids: &[TabId],
+        busy: &[TabId],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let until = cx.background_executor().now() + GRACE;
         for id in ids {
             if busy.contains(id) {

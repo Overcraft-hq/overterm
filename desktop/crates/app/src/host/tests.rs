@@ -287,3 +287,32 @@ fn shells_in_tabs(cx: &mut TestAppContext) {
     until(cx, |cx| cx.windows().is_empty());
     assert!(!cx.has_pending_prompt());
 }
+
+/// The rail has the files, a press on a row of theirs opens a tab, and the
+/// sidebar is the next window's as it was left.
+#[gpui::test]
+fn the_sidebar_is_as_it_was_left(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("a.txt");
+    std::fs::write(&file, "one\n").unwrap();
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let editing = cx.update(Editing::isolated);
+    let open = |cx: &mut TestAppContext| {
+        let (editing, first) = (editing.clone(), First::File(file.clone()));
+        cx.add_window(move |window, cx| workspace(&editing, first, window, cx))
+    };
+    let shown = |window: WindowHandle<Workspace>, cx: &mut TestAppContext| {
+        window.read_with(cx, |it, _| it.shown_panel().map(|it| it.about().id)).unwrap()
+    };
+    let window = open(cx);
+    cx.run_until_parked();
+    assert_eq!(shown(window, cx), Some("files"));
+    window.update(cx, |it, window, cx| it.toggle_sidebar(window, cx)).unwrap();
+    cx.run_until_parked();
+    assert_eq!(shown(window, cx), None);
+    let another = open(cx);
+    assert_eq!(shown(another, cx), None);
+    let kept = crate::kept::Kept::open(&editing.launch.platform);
+    assert!(!kept.sidebar().is_open);
+}

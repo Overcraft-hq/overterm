@@ -1,0 +1,223 @@
+//! What the panel asks the disk, and does to it. All of it blocks, and none of
+//! it is called on the interface's thread.
+
+use std::cmp::{Ordering, Reverse};
+use std::ffi::OsString;
+use std::fs::{self, DirEntry};
+use std::io;
+use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
+
+use icu_normalizer::DecomposingNormalizerBorrowed;
+
+/// One thing in a folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Entry {
+    pub file: OsString,
+    /// To be read: what isn't text in it is replaced.
+    pub name: Arc<str>,
+    /// Of a link, what it leads to.
+    pub is_folder: bool,
+    pub link: Option<Link>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Link {
+    /// As it was written.
+    pub to: Arc<str>,
+    pub is_broken: bool,
+}
+
+/// What a folder holds, as a tree shows it.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Listing {
+    pub folder: PathBuf,
+    /// Or why it can't be read.
+    pub entries: Result<Vec<Entry>, String>,
+}
+
+/// Never what a person looks for in a tree.
+const NOISE: [&str; 4] = [".git", ".DS_Store", "Thumbs.db", "desktop.ini"];
+
+pub fn list(folder: &Path) -> Listing {
+    let entries = fs::read_dir(folder).map(|entries| {
+        let mut entries: Vec<_> = entries.flatten().filter_map(|it| entry(&it)).collect();
+        entries
+            .sort_by_cached_key(|it| (Reverse(it.is_folder), Key::of(&it.name), it.name.clone()));
+        entries
+    });
+    Listing { folder: folder.to_owned(), entries: entries.map_err(|error| reason(&error)) }
+}
+
+fn entry(found: &DirEntry) -> Option<Entry> {
+    let file = found.file_name();
+    if NOISE.iter().any(|it| file == *it) || is_the_systems(found) {
+        return None;
+    }
+    let name = file.to_string_lossy().into();
+    let kind = found.file_type().ok()?;
+    if !kind.is_symlink() {
+        return Some(Entry { file, name, is_folder: kind.is_dir(), link: None });
+    }
+    let path = found.path();
+    let to = fs::read_link(&path).map(|it| it.to_string_lossy().into()).unwrap_or_default();
+    let target = fs::metadata(&path);
+    let link = Link { to, is_broken: target.is_err() };
+    Some(Entry { file, name, is_folder: target.is_ok_and(|it| it.is_dir()), link: Some(link) })
+}
+
+/// Windows' own files, which its Explorer doesn't show either: in a person's
+/// folder a dozen of them, links that nobody may follow among them.
+#[cfg(windows)]
+fn is_the_systems(found: &DirEntry) -> bool {
+    use std::os::windows::fs::MetadataExt as _;
+    const HIDDEN_AND_SYSTEM: u32 = 0x2 | 0x4;
+    found.metadata().is_ok_and(|it| it.file_attributes() & HIDDEN_AND_SYSTEM == HIDDEN_AND_SYSTEM)
+}
+
+#[cfg(not(windows))]
+fn is_the_systems(_: &DirEntry) -> bool {
+    false
+}
+
+/// A name as it is put in order: without its case and its accents, and its
+/// numbers by what they are, so that `9.txt` comes before `10.txt`.
+#[derive(PartialEq, Eq)]
+struct Key(String);
+
+impl Key {
+    fn of(name: &str) -> Self {
+        let plain = if name.is_ascii() {
+            name.to_ascii_lowercase()
+        } else {
+            let apart = DecomposingNormalizerBorrowed::new_nfd().normalize(name);
+            let letters = apart.chars().filter(|it| !matches!(it, '\u{300}'..='\u{36f}'));
+            letters
+                .map(|it| if it == 'ı' { 'i' } else { it })
+                .flat_map(char::to_lowercase)
+                .collect()
+        };
+        Self(plain)
+    }
+}
+
+impl Ord for Key {
+    fn cmp(&self, other: &Self) -> Ordering {
+        let (mut one, mut two) = (self.0.as_str(), other.0.as_str());
+        loop {
+            let ((digits, rest), (others, others_rest)) = (number(one), number(two));
+            if digits.is_empty() || others.is_empty() {
+                let (mut ones, mut twos) = (one.chars(), two.chars());
+                match (ones.next(), twos.next()) {
+                    (Some(a), Some(b)) if a == b => (one, two) = (ones.as_str(), twos.as_str()),
+                    (a, b) => return a.cmp(&b),
+                }
+                continue;
+            }
+            // As numbers of any length: the longer one is the greater.
+            let (a, b) = (digits.trim_start_matches('0'), others.trim_start_matches('0'));
+            let order = a.len().cmp(&b.len()).then_with(|| a.cmp(b));
+            if order.is_ne() {
+                return order;
+            }
+            (one, two) = (rest, others_rest);
+        }
+    }
+}
+
+impl PartialOrd for Key {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+/// The number a text begins with, and what follows.
+fn number(text: &str) -> (&str, &str) {
+    text.split_at(text.find(|it: char| !it.is_ascii_digit()).unwrap_or(text.len()))
+}
+
+/// The folder to show for a tab in `directory`: the checkout it is in, else
+/// itself. The person's own folder is never taken for a checkout, though some
+/// keep it in git: every tab would show it.
+pub fn root_of(directory: &Path, home: Option<&Path>) -> PathBuf {
+    let is_home = |folder: &Path| home.is_some_and(|it| it == folder);
+    let above = directory.ancestors().take(64).take_while(|it| !is_home(it));
+    // A worktree has a file there, a repository a folder.
+    let mut above = above.filter(|it| it.parent().is_some());
+    let top = above.find(|it| it.join(".git").symlink_metadata().is_ok());
+    top.unwrap_or(directory).to_owned()
+}
+
+/// Something new in a folder.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Made {
+    pub path: PathBuf,
+    pub is_folder: bool,
+}
+
+/// A new file, or a folder: a name may have folders in it, which are made. A
+/// name that ends in a slash is a folder's.
+pub fn create(folder: &Path, name: &str, is_folder: bool) -> Result<Made, String> {
+    let is_folder = is_folder || name.ends_with(is_slash);
+    let path = folder.join(checked(name, true)?);
+    let failed = |error: io::Error| match error.kind() {
+        io::ErrorKind::AlreadyExists => is_there(&path),
+        _ => reason(&error),
+    };
+    if let Some(above) = path.parent() {
+        fs::create_dir_all(above).map_err(failed)?;
+    }
+    if is_folder {
+        fs::create_dir(&path).map_err(failed)?;
+    } else {
+        fs::File::create_new(&path).map_err(failed)?;
+    }
+    Ok(Made { path, is_folder })
+}
+
+/// Another name in the same folder; never that of something else.
+pub fn rename(path: &Path, name: &str) -> Result<PathBuf, String> {
+    let to = path.with_file_name(checked(name, false)?);
+    if to == path {
+        return Ok(to);
+    }
+    // Only its case is another: the disk may say that it is there already.
+    let same = |one: &Path, two: &Path| {
+        one.canonicalize().ok().zip(two.canonicalize().ok()).is_some_and(|(one, two)| one == two)
+    };
+    if to.symlink_metadata().is_ok() && !same(path, &to) {
+        return Err(is_there(&to));
+    }
+    fs::rename(path, &to).map_err(|error| reason(&error))?;
+    Ok(to)
+}
+
+/// A name that stays in the folder it is given in.
+fn checked(name: &str, may_have_folders: bool) -> Result<PathBuf, String> {
+    let name = name.trim().trim_end_matches(is_slash);
+    if name.is_empty() {
+        return Err("A name, please.".into());
+    }
+    let path = Path::new(name);
+    let stays = path.components().all(|it| matches!(it, Component::Normal(_)));
+    if !stays || name.contains('\0') || !may_have_folders && path.components().count() > 1 {
+        return Err("The name can't leave this folder.".into());
+    }
+    Ok(path.to_owned())
+}
+
+fn is_slash(char: char) -> bool {
+    std::path::is_separator(char)
+}
+
+fn is_there(path: &Path) -> String {
+    let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
+    format!("“{name}” is already there.")
+}
+
+/// An error in the system's words, without its number.
+fn reason(error: &io::Error) -> String {
+    let said = error.to_string();
+    let said = said.split(" (os error").next().unwrap_or(&said).trim_end_matches('.');
+    format!("{said}.")
+}

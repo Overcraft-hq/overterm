@@ -10,6 +10,7 @@
 //! | `workspace` | the window's tabs and panes, what their programs say, what a key asks |
 //! | `closing` | the questions at closing, the half minute after it, a tab opened again |
 //! | `pane` | what a pane shows, and what the app provides |
+//! | `files` | tabs of files that are renamed or deleted |
 //! | `panel`, `sidebar` | what a panel or a page says of itself; the rail and the column |
 //! | `strip`, `tile` | the strip drawn, pressed and dragged; a tab's icon and its marks |
 //! | `title_bar` | the window's buttons, its moving and its edges, by system |
@@ -20,6 +21,7 @@
 
 mod card;
 mod closing;
+mod files;
 mod icons;
 mod keys;
 mod menu;
@@ -38,6 +40,7 @@ mod tests;
 
 pub use card::{button, tip};
 pub use closing::{quit, windows};
+pub use files::OpenFile;
 pub use icons::{Icon, icon};
 pub use keys::{
     FocusFront, FocusSidebar, GoBack, GoForward, NextAttention, NextColumn, PreviousColumn,
