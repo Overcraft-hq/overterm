@@ -12,6 +12,7 @@ use overterm_database::connection::{Connection, Kind};
 use overterm_database::tunnel::{Ssh, Tunnels};
 use overterm_database_drivers::{Drivers, Secrets};
 use overterm_database_http::aws::AwsProfiles;
+use overterm_database_mongo::dns::SystemDns;
 use overterm_net::Net;
 use overterm_platform::process::Processes;
 use overterm_platform::process::warden::Guard;
@@ -61,6 +62,7 @@ fn drivers(desk: &Path, runtime: &tokio::runtime::Runtime) -> Drivers {
         aws: Arc::new(AwsProfiles::new(desk, None)),
         gcloud: None,
         bigquery_api: "http://127.0.0.1:9".into(),
+        dns: Arc::new(SystemDns),
     }
 }
 
@@ -111,6 +113,9 @@ fn every_kind_is_made_or_says_why_not() {
         Kind::Redis,
         Kind::Mysql,
         Kind::Mariadb,
+        Kind::Mongodb,
+        Kind::Documentdb,
+        Kind::Kafka,
         Kind::Clickhouse,
         Kind::Bigquery,
         Kind::Prometheus,
@@ -130,7 +135,7 @@ fn every_kind_is_made_or_says_why_not() {
             .to_string()
     };
     assert_eq!(refusal(Kind::S3), "Storage runs no SQL.");
-    assert_eq!(refusal(Kind::Mongodb), "MongoDB isn't in this version of Overterm yet.");
+    assert_eq!(refusal(Kind::Duckdb), "DuckDB isn't in this version of Overterm yet.");
 
     let mut dynamo = Connection::new("4", "Dynamo", Kind::Dynamodb);
     dynamo.aws_profile = "prod".into();

@@ -1,0 +1,27 @@
+[package]
+name = "overterm-database-kafka"
+description = "Apache Kafka as a database connection: its protocol over TCP or TLS, SASL PLAIN and SCRAM, topics, PEEK by offset, PUBLISH, consumer groups and their lag"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The four codecs a record batch may be compressed with, all pure Rust.
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+getrandom.workspace = true
+jiff.workspace = true
+lz4_flex = { version = "0.11", default-features = false, features = ["frame", "std"] }
+overterm-database = { path = "../database" }
+overterm-database-tls = { path = "../database-tls" }
+ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
+snap = "1"
+tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time"] }
+zeroize.workspace = true
+
+[dev-dependencies]
+futures = { workspace = true, features = ["executor"] }
+tokio = { workspace = true, features = ["rt-multi-thread"] }

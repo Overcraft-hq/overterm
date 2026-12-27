@@ -63,6 +63,8 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/database` | the database client's core: SQL's text and dialects, completion, export, every console language and the per-kind dispatcher, connections and their secrets, table edits, S3's signer, the SSH tunnel, Kafka's wire, BSON and Mongo's sign-in |
 | `core/crates/database-sqlite` | SQLite through its C library, bundled: the one database crate with `unsafe`, each block with its reason |
 | `core/crates/database-postgres` | PostgreSQL's protocol: SCRAM, TLS, cancel, the catalog, values as the server writes them |
+| `core/crates/database-kafka` | Kafka over `KafkaWire` on a socket: SASL PLAIN and SCRAM, TLS, each partition's leader, topics, PEEK by offset (gzip, Snappy, LZ4, zstd), PUBLISH, groups and their lag |
+| `core/crates/database-mongo` | MongoDB's and DocumentDB's OP_MSG on a socket: SCRAM, TLS, a replica set's primary, `mongodb+srv://`'s DNS over UDP, cursors, the catalog by sampling, the mongo shell's statements |
 | `core/crates/database-mysql` | MySQL's and MariaDB's protocol, spoken here: the v10 handshake, mysql_native_password and caching_sha2_password (its RSA step too), TLS, text queries, values as the server writes them, KILL QUERY |
 | `core/crates/database-redis` | Redis over RESP, plain or TLS |
 | `core/crates/database-tls` | TLS for the databases' sockets (and the API client's trusted hosts): any certificate, the system's, or a CA's bundle |
