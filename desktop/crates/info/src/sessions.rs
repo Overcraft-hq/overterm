@@ -169,6 +169,7 @@ fn whose(question: &Question, claude: &Claude) -> Vec<Option<PathBuf>> {
     // Where the others are isn't known, so each may be where ours is.
     let others: Vec<_> = question.others.iter().map(conversation).collect();
     let mut folders: Vec<PathBuf> = all.iter().map(|it| it.folder.clone()).collect();
+    folders.sort_unstable();
     folders.dedup();
     for folder in folders {
         let there =
