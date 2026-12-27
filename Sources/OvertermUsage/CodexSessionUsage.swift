@@ -10,8 +10,9 @@ import Foundation
 package struct CodexSessionUsage: Equatable, Sendable {
     /// The rollout's session id (`UsageLogHeads.codexSession`).
     package var session: String
-    /// The session's tokens, as `ModelPricing` counts them: the cached
-    /// part taken out of the input (Codex counts it inside).
+    /// The session's tokens, as `ModelPricing` counts them: what a cache
+    /// had and what went into one taken out of the input (Codex counts them
+    /// inside).
     package var tokens = UsageTokens()
     /// Reasoning tokens, already inside `output`: said, never added.
     package var reasoning = 0
@@ -23,31 +24,13 @@ package struct CodexSessionUsage: Equatable, Sendable {
     package var meters: [UsageMeter] = []
 
     /// An estimate at list prices; nil where the model has no price
-    /// (then tokens only, never a made-up number).
+    /// (then tokens only, never a made-up number). A running total doesn't
+    /// say which requests were long: all are priced as if none was
+    /// (`ModelPricing.isLong`).
     package var dollars: Double? { model.flatMap { ModelPricing.cost(tokens, model: $0) } }
 
     private static let totalKey = UsageBytes.key(#""total_token_usage":{"#)
-    private static let inputKey = UsageBytes.key(#""input_tokens":"#)
-    private static let cachedKey = UsageBytes.key(#""cached_input_tokens":"#)
-    private static let cacheWriteKey = UsageBytes.key(#""cache_write_input_tokens":"#)
-    private static let outputKey = UsageBytes.key(#""output_tokens":"#)
-    private static let reasoningKey = UsageBytes.key(#""reasoning_output_tokens":"#)
     private static let timestampKey = UsageBytes.key(#""timestamp":""#)
-
-    /// The session's totals from a `token_count` line; nil for a line
-    /// without them (an event that carried only the limits). Pure.
-    package static func totals(in line: UnsafeRawBufferPointer) -> (tokens: UsageTokens, reasoning: Int)? {
-        guard let at = UsageBytes.find(totalKey, in: line) else { return nil }
-        var object = UnsafeRawBufferPointer(rebasing: line[(at + totalKey.count)...])
-        // Only the object's own keys: `last_token_usage` repeats them.
-        if let end = object.firstIndex(of: UInt8(ascii: "}")) { object = UnsafeRawBufferPointer(rebasing: object[..<end]) }
-        let input = UsageBytes.int(after: inputKey, in: object)
-        let cached = UsageBytes.int(after: cachedKey, in: object)
-        let tokens = UsageTokens(
-            input: max(0, input - cached), output: UsageBytes.int(after: outputKey, in: object), cacheRead: cached,
-            cacheWrite5m: UsageBytes.int(after: cacheWriteKey, in: object), cacheWrite1h: 0)
-        return (tokens, UsageBytes.int(after: reasoningKey, in: object))
-    }
 
     /// A rollout's session, read: the last `token_count` with totals, the
     /// model and start from its head. Nil when it has none yet. Blocking:
@@ -58,7 +41,7 @@ package struct CodexSessionUsage: Equatable, Sendable {
                 in: file, where: { UsageBytes.has(totalKey, in: $0) && UsageBytes.has(UsageBytes.key(#""token_count""#), in: $0) })
         else { return nil }
         return line.withUnsafeBytes { raw -> CodexSessionUsage? in
-            guard let totals = totals(in: raw) else { return nil }
+            guard let totals = CodexUsageSource.totals(in: raw) else { return nil }
             var usage = CodexSessionUsage(session: UsageLogHeads.codexSession(of: file))
             usage.tokens = totals.tokens
             usage.reasoning = totals.reasoning

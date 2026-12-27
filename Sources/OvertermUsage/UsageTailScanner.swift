@@ -6,18 +6,31 @@ import Foundation
 package struct UsageSlice: Equatable, Sendable {
     package struct Key: Hashable, Sendable {
         package let hour: Date
-        /// Empty when the log never named a model.
-        package let model: String
+        package let charge: UsageCharge
+        package var model: String { charge.model }
 
-        package init(hour: Date, model: String) {
+        package init(hour: Date, model: String, isLong: Bool = false) {
             self.hour = hour
-            self.model = model
+            charge = UsageCharge(model: model, isLong: isLong)
         }
     }
 
     package let hour: Date
     package let model: String
     package var tokens: UsageTokens
+}
+
+/// What tokens are priced by. Whether their request was a long one is told
+/// a reply at a time: once they are added up nobody can say.
+package struct UsageCharge: Hashable, Sendable {
+    /// Empty when the log never named a model.
+    package let model: String
+    package var isLong = false
+
+    package init(model: String, isLong: Bool = false) {
+        self.model = model
+        self.isLong = isLong
+    }
 }
 
 /// Reads the end of a log, backwards, until it is older than you asked for.
@@ -184,7 +197,8 @@ package final class UsageTailScanner: @unchecked Sendable {
                     guard seen.insert(id).inserted else { continue }
                     if newest.count < recentIDCount { newest.append(id) }
                 }
-                let key = UsageSlice.Key(hour: hour(of: found.at), model: found.model ?? "")
+                let model = found.model ?? ""
+                let key = UsageSlice.Key(hour: hour(of: found.at), model: model, isLong: ModelPricing.isLong(found.tokens, model: model))
                 totals[key] = (totals[key] ?? UsageTokens()) + found.tokens
             }
         }

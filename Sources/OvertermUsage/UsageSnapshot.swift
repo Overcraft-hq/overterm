@@ -118,17 +118,17 @@ package struct UsageSpend: Equatable, Sendable {
     /// Adds up what each model spent and prices what can be priced. A
     /// model with no rate in the table is counted in the tokens and left
     /// out of the money, and `unpriced` says how much was left out.
-    package static func of(_ byModel: [String: UsageTokens]) -> UsageSpend {
+    package static func of(_ charges: [UsageCharge: UsageTokens]) -> UsageSpend {
         var spend = UsageSpend()
-        for (model, tokens) in byModel {
+        for (charge, tokens) in charges {
             spend.tokens = spend.tokens + tokens
-            if let cost = ModelPricing.cost(tokens, model: model) {
+            if let cost = ModelPricing.cost(tokens, model: charge.model, isLong: charge.isLong) {
                 spend.dollars = (spend.dollars ?? 0) + cost
             } else if tokens.total > 0 {
                 spend.unpriced += tokens.total
             }
         }
-        spend.models = byModel.filter { !$0.key.isEmpty && $0.value.total > 0 }.keys.sorted()
+        spend.models = Set(charges.filter { !$0.key.model.isEmpty && $0.value.total > 0 }.keys.map(\.model)).sorted()
         return spend
     }
 

@@ -18,10 +18,10 @@ final class UsageBudgetTests: XCTestCase {
         return calendar
     }
 
-    /// `millions` of input tokens of gpt-5.5 ($1.25 a million) `hoursAgo`.
+    /// `millions` of input tokens of gpt-5.1 ($1.25 a million) `hoursAgo`.
     private func entry(
         _ session: String, provider: UsageSnapshot.Provider = .codex, folder: String? = "/w/web", millions: Double, hoursAgo: Double = 0,
-        model: String = "gpt-5.5"
+        model: String = "gpt-5.1"
     ) -> UsageBreakdown.Entry {
         let hour = UsageTailScanner.hour(of: now.addingTimeInterval(-hoursAgo * 3600))
         return UsageBreakdown.Entry(

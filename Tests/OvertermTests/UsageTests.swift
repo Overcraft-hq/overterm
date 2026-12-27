@@ -89,41 +89,134 @@ final class ModelPricingTests: XCTestCase {
         XCTAssertEqual(ModelPricing.cost(tokens, model: "claude-opus-5") ?? 0, 5 + 25 + 0.5 + 10, accuracy: 0.001)
     }
 
-    func testADatedOrShortenedNameStillFindsItsFamily() {
-        XCTAssertEqual(ModelPricing.rate(for: "claude-opus-5")?.input, 5)
-        XCTAssertEqual(ModelPricing.rate(for: "claude-opus-5-20261001")?.input, 5)
-        XCTAssertEqual(ModelPricing.rate(for: "claude-opus-5-5")?.input, 4, "the longer prefix wins")
-        XCTAssertEqual(ModelPricing.rate(for: "claude-sonnet-5")?.output, 10)
-        XCTAssertEqual(ModelPricing.rate(for: "gpt-5.6-sol")?.input, 1.25)
-    }
+    /// The two pages' own columns, dollars for a million tokens: input, the
+    /// two cache writes, cache read, output. "-": the page has no such
+    /// price. A model's second line is its long request.
+    private static let pages = """
+        claude-fable-5-2      8      10        16        0.20   40
+        claude-mythos-5-2     8      10        16        0.20   40
+        claude-fable-5-1      10     12.50     20        0.25   50
+        claude-mythos-5-1     10     12.50     20        0.25   50
+        claude-fable-5        10     12.50     20        1      50
+        claude-mythos-5       10     12.50     20        1      50
+        claude-opus-5-6       4      5         8         0.20   20
+        claude-opus-5-5       4      5         8         0.20   20
+        claude-opus-5         5      6.25      10        0.50   25
+        claude-opus-4-8       5      6.25      10        0.50   25
+        claude-opus-4-7       5      6.25      10        0.50   25
+        claude-opus-4-6       5      6.25      10        0.50   25
+        claude-opus-4-5       5      6.25      10        0.50   25
+        claude-opus-4-1       15     18.75     30        1.50   75
+        claude-opus-4         15     18.75     30        1.50   75
+        claude-sonnet-5-6     2      2.50      4         0.10   10
+        claude-sonnet-5-5     2      2.50      4         0.10   10
+        claude-sonnet-5       2      2.50      4         0.20   10
+        claude-sonnet-4-6     3      3.75      6         0.30   15
+        claude-sonnet-4-5     3      3.75      6         0.30   15
+        claude-sonnet-4       3      3.75      6         0.30   15
+        claude-haiku-5-5      0.10   0.125     0.20      0.01   0.50
+        claude-haiku-5-5      0.50   0.625     1         0.05   2.50
+        claude-haiku-4-5      1      1.25      2         0.10   5
+        gpt-6.3-astra         8      10        20        0.40   40
+        gpt-6.3-astra         16     20        40        0.80   60
+        gpt-6.2-astra         8      10        20        0.40   40
+        gpt-6.2-astra         16     20        40        0.80   60
+        gpt-6-astra           10     12.50     25        1      50
+        gpt-6-astra           20     25        50        2      75
+        gpt-6.2-sol           2      2.50      5         0.10   10
+        gpt-6.2-sol           4      5         10        0.20   15
+        gpt-6.1-sol           2      2.50      5         0.10   10
+        gpt-6.1-sol           4      5         10        0.20   15
+        gpt-6-sol             2      2.50      5         0.20   10
+        gpt-6-sol             4      5         10        0.40   15
+        gpt-6.1-terra         1      1.25      2.50      0.05   5
+        gpt-6.1-terra         2      2.50      5         0.10   7.50
+        gpt-6-luna            0.10   0.125     0.25      0.01   0.50
+        gpt-6-luna            0.20   0.25      0.50      0.02   0.75
+        gpt-6.2-cyber         40     50        100       2      200
+        gpt-6.2-cyber         80     100       200       4      300
+        gpt-6-cyber           20     25        50        2      100
+        gpt-6-cyber           40     50        100       4      150
+        gpt-5.6-sol           5      6.25      12.50     0.50   30
+        gpt-5.6-sol           10     12.50     25        1      45
+        gpt-5.6               5      6.25      12.50     0.50   30
+        gpt-5.6               10     12.50     25        1      45
+        gpt-5.6-terra         2      2.50      5         0.20   12
+        gpt-5.6-terra         4      5         10        0.40   18
+        gpt-5.6-luna          0.20   0.25      0.50      0.02   1.20
+        gpt-5.6-luna          0.40   0.50      1         0.04   1.80
+        gpt-5.6-cyber         12.50  15.625    31.25     1.25   75
+        gpt-5.5               5      -         -         0.50   30
+        gpt-5.5               10     -         -         1      45
+        gpt-5.5-pro           30     -         -         -      180
+        gpt-5.5-pro           60     -         -         -      270
+        gpt-5.4               2.50   -         -         0.25   15
+        gpt-5.4               5      -         -         0.50   22.50
+        gpt-5.4-pro           30     -         -         -      180
+        gpt-5.4-pro           60     -         -         -      270
+        gpt-5.4-mini          0.75   -         -         0.075  4.50
+        gpt-5.4-nano          0.20   -         -         0.02   1.25
+        gpt-5.3-codex         1.75   -         -         0.175  14
+        gpt-5.2               1.75   -         -         0.175  14
+        gpt-5.1               1.25   -         -         0.125  10
+        gpt-5                 1.25   -         -         0.125  10
+        o4-mini               1.10   -         -         0.275  4.40
+        """
 
-    /// A model nobody here has heard of has no price at all: the pane shows
-    /// its tokens and says they are unpriced, rather than a confident $0.
-    /// List prices, the ones that moved within a family: Opus 4.5 onwards
-    /// is a third of Opus 4, and Fable 5.1 reads its cache at a quarter.
-    func testTheFamiliesThatChangedPrice() {
-        for model in ["claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6", "claude-opus-4-5-20251101"] {
-            XCTAssertEqual(ModelPricing.rate(for: model)?.input, 5, model)
-            XCTAssertEqual(ModelPricing.rate(for: model)?.output, 25, model)
-            XCTAssertEqual(ModelPricing.rate(for: model)?.cacheRead, 0.50, model)
+    /// Every name and number, the pages' and the table's: GPT-5.6 stood at
+    /// GPT-5's price, a quarter of its own.
+    func testEveryModelCostsWhatItsPageSays() throws {
+        var rates = [String: [[Double]]]()
+        for line in Self.pages.split(separator: "\n") {
+            let words = line.split(separator: " ").map(String.init)
+            // Without a price of its own it is input like any other.
+            let numbers = try words.dropFirst().map { try XCTUnwrap(Double($0 == "-" ? words[1] : $0), String(line)) }
+            rates[words[0], default: []].append(numbers)
         }
-        XCTAssertEqual(ModelPricing.rate(for: "claude-opus-4-1-20250805")?.input, 15)
-        XCTAssertEqual(ModelPricing.rate(for: "claude-opus-4-20250514")?.output, 75)
-        XCTAssertEqual(ModelPricing.rate(for: "claude-sonnet-5-5")?.cacheRead, 0.20)
-        XCTAssertEqual(ModelPricing.rate(for: "claude-fable-5-1")?.cacheRead, 0.25)
-        XCTAssertEqual(ModelPricing.rate(for: "claude-fable-5")?.cacheRead, 1.00)
+        XCTAssertEqual(ModelPricing.models, rates.keys.sorted())
+        for (model, pages) in rates {
+            let found = [ModelPricing.rate(for: model), ModelPricing.rate(for: model, isLong: true)].compactMap { $0 }
+            let numbers = found.map { [$0.input, $0.cacheWrite5m, $0.cacheWrite1h, $0.cacheRead, $0.output] }
+            XCTAssertEqual(numbers.count, pages.count, model)
+            for (number, page) in zip(numbers.joined(), pages.joined()) { XCTAssertEqual(number, page, accuracy: 1e-9, model) }
+        }
     }
 
-    func testAnUnknownModelHasNoPrice() {
-        XCTAssertNil(ModelPricing.rate(for: "llama-9"))
-        XCTAssertNil(ModelPricing.cost(UsageTokens(input: 1_000_000), model: "llama-9"))
-        XCTAssertNil(ModelPricing.rate(for: ""))
+    /// A model nobody here has heard of has no price at all, whatever its
+    /// name is like: the pane shows its tokens and says they are unpriced.
+    func testAModelIsKnownByAllOfItsName() {
+        let known = [
+            "claude-opus-5-20261001": 5, "claude-opus-5-6": 4, "claude-opus-4-5-20251101": 5, "claude-opus-4-1-20250805": 15,
+            "claude-opus-4-20250514": 15, "Claude-Opus-5": 5, "gpt-5.6-sol": 5, "gpt-5-2025-08-07": 1.25, "o4-mini-2025-04-16": 1.10,
+        ]
+        for (model, input) in known { XCTAssertEqual(ModelPricing.rate(for: model)?.input, input, model) }
+        for model in [
+            "llama-9", "", "-20261001", "claude-opus", "claude-opus-5-9", "claude-opus-5-fast", "claude-opus-5-2026100", "claude-haiku-5", "gpt-6",
+            "gpt-5.61", "gpt-5.6-nova", "gpt-5-codex", "us.anthropic.claude-opus-5-v1:0", "o4",
+        ] {
+            XCTAssertNil(ModelPricing.rate(for: model), model)
+            XCTAssertNil(ModelPricing.cost(UsageTokens(input: 1_000_000), model: model), model)
+        }
+    }
+
+    /// All of a long request costs more, its cached tokens counted; an
+    /// answer makes none long.
+    func testWhichRequestIsALongOne() {
+        let upTo = UsageTokens(input: 1_000, output: 9_000, cacheRead: 98_000, cacheWrite1h: 1_000)
+        XCTAssertFalse(ModelPricing.isLong(upTo, model: "claude-haiku-5-5"))
+        XCTAssertTrue(ModelPricing.isLong(upTo + UsageTokens(input: 1), model: "claude-haiku-5-5"))
+        let codex = UsageTokens(input: 72_000, output: 300_000, cacheRead: 200_000)
+        XCTAssertFalse(ModelPricing.isLong(codex, model: "gpt-6.2-sol"))
+        XCTAssertTrue(ModelPricing.isLong(codex + UsageTokens(cacheRead: 1), model: "gpt-6.2-sol"))
+        for model in ["claude-sonnet-5-6", "gpt-5.3-codex", "llama-9"] {
+            XCTAssertFalse(ModelPricing.isLong(UsageTokens(input: 1_000_000), model: model), model)
+        }
     }
 
     func testSpendLeavesUnpricedTokensOutOfTheMoney() {
         let spend = UsageSpend.of([
-            "claude-opus-5": UsageTokens(input: 1_000_000),
-            "llama-9": UsageTokens(input: 2_000_000),
+            UsageCharge(model: "claude-opus-5"): UsageTokens(input: 1_000_000),
+            UsageCharge(model: "llama-9"): UsageTokens(input: 2_000_000),
         ])
         XCTAssertEqual(spend.dollars ?? 0, 5, accuracy: 0.001)
         XCTAssertEqual(spend.unpriced, 2_000_000)
@@ -134,6 +227,7 @@ final class ModelPricingTests: XCTestCase {
         XCTAssertEqual(ModelPricing.shortName("claude-opus-5"), "opus 5")
         XCTAssertEqual(ModelPricing.shortName("claude-haiku-4-5-20251001"), "haiku 4 5")
         XCTAssertEqual(ModelPricing.shortName("gpt-5.6-sol"), "gpt 5.6 sol")
+        XCTAssertEqual(ModelPricing.shortName("gpt-5-2025-08-07"), "gpt 5")
     }
 }
 
@@ -277,6 +371,24 @@ final class UsageTailScannerTests: XCTestCase {
         XCTAssertEqual(slices.values.reduce(0) { $0 + $1.total }, 14, "the repeat counts once, the old line not at all")
         XCTAssertEqual(slices.count, 2, "an hour each")
         XCTAssertEqual(Set(slices.keys.map(\.model)), ["claude-opus-5"])
+    }
+
+    /// Whether a request was a long one is decided before it is added up:
+    /// two of 60,000 tokens in one hour are none.
+    func testALongRequestIsToldBeforeAnythingIsAddedUp() throws {
+        let file = try write(
+            [60_000, 60_000, 120_000].enumerated().map { index, input in
+                reply("r\(index)", at: "2026-10-15T09:00:00.000Z", input: input, output: 0, model: "claude-haiku-5-5")
+            })
+        defer { try? FileManager.default.removeItem(at: file) }
+        let since = try XCTUnwrap(UsageBytes.instant("2026-10-15T00:00:00Z"))
+        let slices = UsageTailScanner().slices(of: file, since: since, parse: ClaudeUsageSource.line)
+        let breakdown = UsageBreakdown(entries: [.init(provider: .claude, session: "s", folder: nil, slices: slices)])
+        XCTAssertEqual(breakdown.spend.dollars ?? 0, 0.012 + 0.06, accuracy: 1e-9)
+        XCTAssertEqual(breakdown.spend.models, ["claude-haiku-5-5"], "one model, whatever its requests' lengths")
+        let rows = breakdown.byModel()
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertEqual(rows.first?.spend, breakdown.spend)
     }
 
     /// Lines that carry no usage are written out of order by hours; only a

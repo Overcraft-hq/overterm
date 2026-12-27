@@ -11,9 +11,9 @@ import Foundation
 /// Two traps in those numbers, both of which make a careless reader wrong
 /// by a factor: `total_token_usage` is cumulative for the whole session
 /// (one rollout here reaches 73 M over four days), so spend comes from
-/// `last_token_usage` per turn; and `cached_input_tokens` is *part of*
-/// `input_tokens` (input + output == total), where Claude counts them
-/// separately.
+/// `last_token_usage` per turn; and `cached_input_tokens` and
+/// `cache_write_input_tokens` are *part of* `input_tokens` (input + output
+/// == total), where Claude counts them separately.
 package enum CodexUsageSource {
     package static func isPresent(in directory: URL = AppEnvironment.codexSessionsDirectory) -> Bool {
         FileManager.default.fileExists(atPath: directory.path)
@@ -48,10 +48,12 @@ package enum CodexUsageSource {
     private static let resetsKey = UsageBytes.key(#""resets_at":"#)
     private static let planKey = UsageBytes.key(#""plan_type":""#)
     private static let lastUsageKey = UsageBytes.key(#""last_token_usage":{"#)
+    private static let totalUsageKey = UsageBytes.key(#""total_token_usage":{"#)
     private static let inputKey = UsageBytes.key(#""input_tokens":"#)
     private static let cachedKey = UsageBytes.key(#""cached_input_tokens":"#)
     private static let cacheWriteKey = UsageBytes.key(#""cache_write_input_tokens":"#)
     private static let outputKey = UsageBytes.key(#""output_tokens":"#)
+    private static let reasoningKey = UsageBytes.key(#""reasoning_output_tokens":"#)
     private static let timestampKey = UsageBytes.key(#""timestamp":""#)
     private static let modelKey = UsageBytes.key(#""model":""#)
 
@@ -150,19 +152,37 @@ package enum CodexUsageSource {
 
     // MARK: What it cost
 
-    /// A turn's own tokens. `cached_input_tokens` is part of
-    /// `input_tokens`, so the cached part is taken out and charged at the
-    /// cache rate; `reasoning_output_tokens` is already inside the output.
+    /// One of a line's usage objects — only its own keys: the running total
+    /// and the turn's have the same ones.
+    private static func object(_ key: [UInt8], in line: UnsafeRawBufferPointer) -> UnsafeRawBufferPointer? {
+        guard let at = UsageBytes.find(key, in: line) else { return nil }
+        let object = UnsafeRawBufferPointer(rebasing: line[(at + key.count)...])
+        return object.firstIndex(of: UInt8(ascii: "}")).map { UnsafeRawBufferPointer(rebasing: object[..<$0]) } ?? object
+    }
+
+    /// What was read from a cache and what was written into one are part of
+    /// `input_tokens`: both are taken out and charged at their own rates.
+    /// `reasoning_output_tokens` is already inside the output.
+    private static func tokens(of usage: UnsafeRawBufferPointer) -> UsageTokens {
+        let read = UsageBytes.int(after: cachedKey, in: usage)
+        let written = UsageBytes.int(after: cacheWriteKey, in: usage)
+        return UsageTokens(
+            input: max(0, UsageBytes.int(after: inputKey, in: usage) - read - written), output: UsageBytes.int(after: outputKey, in: usage),
+            cacheRead: read, cacheWrite5m: written, cacheWrite1h: 0)
+    }
+
+    /// The session's totals from a `token_count` line; nil for a line
+    /// without them (an event that carried only the limits). Pure.
+    package static func totals(in line: UnsafeRawBufferPointer) -> (tokens: UsageTokens, reasoning: Int)? {
+        object(totalUsageKey, in: line).map { (tokens(of: $0), UsageBytes.int(after: reasoningKey, in: $0)) }
+    }
+
+    /// A turn's own tokens.
     package static func line(_ line: UnsafeRawBufferPointer, model: String?) -> UsageLine? {
         guard UsageBytes.has(tokenCountKey, in: line), let at = UsageBytes.timestamp(timestampKey, in: line),
-            let usageAt = UsageBytes.find(lastUsageKey, in: line)
+            let usage = object(lastUsageKey, in: line)
         else { return nil }
-        let usage = UnsafeRawBufferPointer(rebasing: line[usageAt...])
-        let input = UsageBytes.int(after: inputKey, in: usage)
-        let cached = UsageBytes.int(after: cachedKey, in: usage)
-        let tokens = UsageTokens(
-            input: max(0, input - cached), output: UsageBytes.int(after: outputKey, in: usage), cacheRead: cached,
-            cacheWrite5m: UsageBytes.int(after: cacheWriteKey, in: usage), cacheWrite1h: 0)
+        let tokens = tokens(of: usage)
         guard tokens.total > 0 else { return nil }
         return UsageLine(at: at, model: model, id: nil, tokens: tokens)
     }
@@ -185,9 +205,11 @@ package enum CodexUsageSource {
 
     /// The same, a rollout at a time: its session and the folder it ran in
     /// (AGT-N3).
-    package static func breakdown(since: Date, scanner: UsageTailScanner) -> UsageBreakdown {
+    package static func breakdown(
+        since: Date, scanner: UsageTailScanner, in directory: URL = AppEnvironment.codexSessionsDirectory
+    ) -> UsageBreakdown {
         UsageBreakdown(
-            entries: rollouts(since: since).compactMap { file in
+            entries: rollouts(since: since, in: directory).compactMap { file in
                 let model = model(of: file)
                 let slices = scanner.slices(of: file, since: since, parse: { line(_: $0, model: model) })
                 guard !slices.isEmpty else { return nil }
