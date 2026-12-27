@@ -1486,6 +1486,8 @@ fn a_lock_that_isnt_released_is_no_failure_of_the_apply() {
     let not_saved = error("Failed to save state");
     for (said, is_unsaved) in [
         (format!("{STARTS}\n{}{locked}", error("No room")), false),
+        // In words that aren't known here, as another terraform may have them.
+        (format!("{STARTS}\n{DONE}\n{}", error("Failed to unlock the state")), false),
         (format!("{STARTS}\n{not_saved}{locked}"), true),
         (format!("{STARTS}\n{}\n{locked}", &DONE[..20]), true),
     ] {
