@@ -92,9 +92,17 @@ fn a_list_is_followed_through_kubectl() {
 
     // The server is gone: `kubectl` says so, in its words.
     drop(fake);
-    let ask = Ask { path: "/version".into(), accept: "application/json" };
-    let gone = ways.get(contexts.get("shop").unwrap(), For::Page, ask);
-    let why = futures::executor::block_on(gone).unwrap_err();
+    let asks = || {
+        let ask = Ask { path: "/version".into(), accept: "application/json" };
+        let gone = ways.get(contexts.get("shop").unwrap(), For::Page, ask);
+        futures::executor::block_on(gone).unwrap_err()
+    };
+    let mut why = asks();
+    // What `kubectl` sends on a connection that the server is just closing breaks off.
+    if matches!(why, Unanswered::NoWay(Problem::Broken(_))) {
+        ways.retry(None, Occasion::Press);
+        why = asks();
+    }
     assert_eq!(why, Unanswered::NoWay(Problem::Unreachable));
     // It isn't known of what is asked by another way, until that says so too.
     ways.retry(None, Occasion::Press);
