@@ -4598,6 +4598,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-checkpoints"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "overterm-git",
+ "overterm-platform",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-cli"
 version = "0.0.0"
 dependencies = [
