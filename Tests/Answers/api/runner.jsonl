@@ -1,0 +1,9 @@
+{"answer":"bru run -r","input":{"environment":null,"folders":[true],"paths":[""]}}
+{"answer":"bru run 'users/Get user.bru' --env 'Local'","input":{"environment":"Local","folders":[false],"paths":["users/Get user.bru"]}}
+{"answer":"bru run 'users' 'orders/Create.bru' -r --env 'it'\\''s prod'","input":{"environment":"it's prod","folders":[true,false],"paths":["users","orders/Create.bru"]}}
+{"answer":"bru run 'a b/c'\\''d.bru' 'x/y.bru'","input":{"environment":null,"folders":[false,false],"paths":["a b/c'd.bru","x/./y.bru"]}}
+{"answer":"bru run --env 'Local'","input":{"environment":"Local","folders":[],"paths":[]}}
+{"answer":[0,1,true],"input":{"delay":0,"iterations":1}}
+{"answer":[0,1,true],"input":{"delay":-5,"iterations":0}}
+{"answer":[60000,100,true],"input":{"delay":70000,"iterations":500}}
+{"answer":[250,3,true],"input":{"delay":250,"iterations":3}}

@@ -1,0 +1,11 @@
+{"answer":{"aboutAFile":false,"placeholders":[]},"input":""}
+{"answer":{"aboutAFile":true,"placeholders":["line","file"]},"input":"vim +{{line}} {{file}}"}
+{"answer":{"aboutAFile":true,"placeholders":["selection"]},"input":"echo {{ selection }}"}
+{"answer":{"aboutAFile":false,"placeholders":["service"]},"input":"deploy {{service}}"}
+{"answer":{"aboutAFile":false,"placeholders":[]},"input":"echo file"}
+{"answer":{"aboutAFile":true,"placeholders":["file","line"]},"input":"{{file}} {{file}} {{line}}"}
+{"answer":{"aboutAFile":true,"placeholders":["file","selection","count"]},"input":"go test {{file}} -run {{selection}} {{count}}"}
+{"answer":{"aboutAFile":true,"placeholders":["file","line"]},"input":"{{ file }}:{{line}}"}
+{"answer":{"aboutAFile":true,"placeholders":["file"]},"input":"{{bad name}} {{file}}"}
+{"answer":{"aboutAFile":false,"placeholders":[]},"input":"{{}} {{x}"}
+{"answer":{"aboutAFile":true,"placeholders":["é","file"]},"input":"{{é}} {{file}}"}

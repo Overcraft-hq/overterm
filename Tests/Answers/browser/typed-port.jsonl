@@ -1,0 +1,136 @@
+{"answer":null,"input":{"ports":[],"typed":":5173"}}
+{"answer":5173,"input":{"ports":[5173],"typed":":5173"}}
+{"answer":5173,"input":{"ports":[5173,5174,3000],"typed":":5173"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":":5173"}}
+{"answer":null,"input":{"ports":[],"typed":":51"}}
+{"answer":5173,"input":{"ports":[5173],"typed":":51"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":":51"}}
+{"answer":51,"input":{"ports":[3000,3000,8080,51],"typed":":51"}}
+{"answer":null,"input":{"ports":[],"typed":":5"}}
+{"answer":5173,"input":{"ports":[5173],"typed":":5"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":":5"}}
+{"answer":51,"input":{"ports":[3000,3000,8080,51],"typed":":5"}}
+{"answer":null,"input":{"ports":[],"typed":" :3000 "}}
+{"answer":null,"input":{"ports":[5173],"typed":" :3000 "}}
+{"answer":3000,"input":{"ports":[5173,5174,3000],"typed":" :3000 "}}
+{"answer":3000,"input":{"ports":[3000,3000,8080,51],"typed":" :3000 "}}
+{"answer":null,"input":{"ports":[],"typed":":"}}
+{"answer":null,"input":{"ports":[5173],"typed":":"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":":"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":":"}}
+{"answer":null,"input":{"ports":[],"typed":":abc"}}
+{"answer":null,"input":{"ports":[5173],"typed":":abc"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":":abc"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":":abc"}}
+{"answer":null,"input":{"ports":[],"typed":"5173"}}
+{"answer":null,"input":{"ports":[5173],"typed":"5173"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":"5173"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":"5173"}}
+{"answer":null,"input":{"ports":[],"typed":":30001"}}
+{"answer":null,"input":{"ports":[5173],"typed":":30001"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":":30001"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":":30001"}}
+{"answer":null,"input":{"ports":[],"typed":":８０"}}
+{"answer":null,"input":{"ports":[5173],"typed":":８０"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":":８０"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":":８０"}}
+{"answer":null,"input":{"ports":[],"typed":":0"}}
+{"answer":null,"input":{"ports":[5173],"typed":":0"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":":0"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":":0"}}
+{"answer":null,"input":{"ports":[],"typed":"localhost"}}
+{"answer":null,"input":{"ports":[5173],"typed":"localhost"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":"localhost"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":"localhost"}}
+{"answer":null,"input":{"ports":[],"typed":"localhost:3000"}}
+{"answer":null,"input":{"ports":[5173],"typed":"localhost:3000"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":"localhost:3000"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":"localhost:3000"}}
+{"answer":null,"input":{"ports":[],"typed":"localhost/x"}}
+{"answer":null,"input":{"ports":[5173],"typed":"localhost/x"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":"localhost/x"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":"localhost/x"}}
+{"answer":null,"input":{"ports":[],"typed":"localhostx"}}
+{"answer":null,"input":{"ports":[5173],"typed":"localhostx"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":"localhostx"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":"localhostx"}}
+{"answer":null,"input":{"ports":[],"typed":"https://"}}
+{"answer":null,"input":{"ports":[5173],"typed":"https://"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":"https://"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":"https://"}}
+{"answer":null,"input":{"ports":[],"typed":"https://a"}}
+{"answer":null,"input":{"ports":[5173],"typed":"https://a"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":"https://a"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":"https://a"}}
+{"answer":null,"input":{"ports":[],"typed":"http://x.test"}}
+{"answer":null,"input":{"ports":[5173],"typed":"http://x.test"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":"http://x.test"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":"http://x.test"}}
+{"answer":null,"input":{"ports":[],"typed":"file:///tmp/a"}}
+{"answer":null,"input":{"ports":[5173],"typed":"file:///tmp/a"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":"file:///tmp/a"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":"file:///tmp/a"}}
+{"answer":null,"input":{"ports":[],"typed":"www."}}
+{"answer":null,"input":{"ports":[5173],"typed":"www."}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":"www."}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":"www."}}
+{"answer":null,"input":{"ports":[],"typed":"www.a"}}
+{"answer":null,"input":{"ports":[5173],"typed":"www.a"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":"www.a"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":"www.a"}}
+{"answer":null,"input":{"ports":[],"typed":"www.example.test"}}
+{"answer":null,"input":{"ports":[5173],"typed":"www.example.test"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":"www.example.test"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":"www.example.test"}}
+{"answer":null,"input":{"ports":[],"typed":"192.168.1.2"}}
+{"answer":null,"input":{"ports":[5173],"typed":"192.168.1.2"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":"192.168.1.2"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":"192.168.1.2"}}
+{"answer":null,"input":{"ports":[],"typed":"192.168.1.2:8080/x"}}
+{"answer":null,"input":{"ports":[5173],"typed":"192.168.1.2:8080/x"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":"192.168.1.2:8080/x"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":"192.168.1.2:8080/x"}}
+{"answer":null,"input":{"ports":[],"typed":"256.1.1.1"}}
+{"answer":null,"input":{"ports":[5173],"typed":"256.1.1.1"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":"256.1.1.1"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":"256.1.1.1"}}
+{"answer":null,"input":{"ports":[],"typed":"1.2.3"}}
+{"answer":null,"input":{"ports":[5173],"typed":"1.2.3"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":"1.2.3"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":"1.2.3"}}
+{"answer":null,"input":{"ports":[],"typed":"1.2.3.4.5"}}
+{"answer":null,"input":{"ports":[5173],"typed":"1.2.3.4.5"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":"1.2.3.4.5"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":"1.2.3.4.5"}}
+{"answer":null,"input":{"ports":[],"typed":"notes.md"}}
+{"answer":null,"input":{"ports":[5173],"typed":"notes.md"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":"notes.md"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":"notes.md"}}
+{"answer":null,"input":{"ports":[],"typed":"hello world"}}
+{"answer":null,"input":{"ports":[5173],"typed":"hello world"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":"hello world"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":"hello world"}}
+{"answer":null,"input":{"ports":[],"typed":""}}
+{"answer":null,"input":{"ports":[5173],"typed":""}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":""}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":""}}
+{"answer":null,"input":{"ports":[],"typed":"  "}}
+{"answer":null,"input":{"ports":[5173],"typed":"  "}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":"  "}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":"  "}}
+{"answer":null,"input":{"ports":[],"typed":"HTTPS://EXAMPLE.TEST"}}
+{"answer":null,"input":{"ports":[5173],"typed":"HTTPS://EXAMPLE.TEST"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":"HTTPS://EXAMPLE.TEST"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":"HTTPS://EXAMPLE.TEST"}}
+{"answer":null,"input":{"ports":[],"typed":"::1"}}
+{"answer":null,"input":{"ports":[5173],"typed":"::1"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":"::1"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":"::1"}}
+{"answer":null,"input":{"ports":[],"typed":"10.0.0.1/"}}
+{"answer":null,"input":{"ports":[5173],"typed":"10.0.0.1/"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":"10.0.0.1/"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":"10.0.0.1/"}}
+{"answer":null,"input":{"ports":[],"typed":":5173/path"}}
+{"answer":null,"input":{"ports":[5173],"typed":":5173/path"}}
+{"answer":null,"input":{"ports":[5173,5174,3000],"typed":":5173/path"}}
+{"answer":null,"input":{"ports":[3000,3000,8080,51],"typed":":5173/path"}}

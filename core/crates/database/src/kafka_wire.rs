@@ -1473,6 +1473,427 @@ pub fn offset_fetch(body: &[u8], version: i16) -> Answer<BTreeMap<String, BTreeM
     Ok(out)
 }
 
+// MARK: Topics' admin (Swift's KafkaAdmin)
+
+/// What a topic's create, delete or config change answered: `None` when it
+/// was done, else the broker's reason in words.
+pub fn refusal(code: i16, said: Option<&str>) -> Option<String> {
+    if code == 0 {
+        return None;
+    }
+    let words = error(code);
+    match said {
+        Some(said) if !said.is_empty() && said != words => Some(format!("{words} — {said}")),
+        _ => Some(words),
+    }
+}
+
+/// One change of a topic's config: set to a value, or reset to what it inherits.
+pub use crate::console::kafka::ConfigChange;
+/// The topic CreateTopics makes, as CREATE TOPIC says it: -1, the broker's
+/// `num.partitions` and `default.replication.factor` (CreateTopics 4+).
+pub use crate::console::kafka::NewTopic;
+
+pub fn create_topics_request(version: i16, topic: &NewTopic, validate_only: bool) -> Vec<u8> {
+    let mut w = Writer::new(Api::CreateTopics.is_flexible(version));
+    w.array(Some(std::slice::from_ref(topic)), |w, topic| {
+        w.string(Some(&topic.name));
+        // Before 4 the broker's defaults can't be asked for by -1: 1 and 1 then.
+        w.int32(if version < 4 && topic.partitions < 0 { 1 } else { topic.partitions });
+        w.int16(if version < 4 && topic.replication < 0 { 1 } else { topic.replication });
+        // No assignment of our own: the broker places the replicas.
+        w.array::<i32>(Some(&[]), |_, _| {});
+        w.array(Some(&topic.configs), |w, (name, value)| {
+            w.string(Some(name));
+            w.string(Some(value));
+            w.tags();
+        });
+        w.tags();
+    });
+    w.int32(30_000);
+    w.bool(validate_only);
+    w.tags();
+    w.bytes
+}
+
+/// The topic made — its partitions and replication as the broker set them,
+/// when it says (5+) — or why not.
+pub fn create_topics(body: &[u8], version: i16) -> Answer<(Option<i32>, Option<i16>)> {
+    let mut r = Reader::new(body, Api::CreateTopics.is_flexible(version));
+    r.int32()?;
+    let results = r.array(|r| {
+        r.string()?;
+        if version >= 7 {
+            r.uuid()?;
+        }
+        let code = r.int16()?;
+        let said = r.string()?;
+        let (mut partitions, mut replication) = (None, None);
+        if version >= 5 {
+            partitions = Some(r.int32()?);
+            replication = Some(r.int16()?);
+            r.array(|r| {
+                r.string()?;
+                r.string()?;
+                r.bool()?;
+                r.int8()?;
+                r.bool()?;
+                r.skip_tags()
+            })?;
+        }
+        r.skip_tags()?;
+        Ok((code, said, partitions, replication))
+    })?;
+    r.skip_tags()?;
+    let Some((code, said, partitions, replication)) = results.into_iter().next() else {
+        return Err(Failure::new("The broker's answer named no topic."));
+    };
+    if let Some(why) = refusal(code, said.as_deref()) {
+        return Err(Failure::new(format!("The topic wasn't created: {why}.")));
+    }
+    Ok((partitions.filter(|it| *it >= 0), replication.filter(|it| *it >= 0)))
+}
+
+pub fn delete_topics_request(version: i16, name: &str) -> Vec<u8> {
+    let mut w = Writer::new(Api::DeleteTopics.is_flexible(version));
+    if version >= 6 {
+        w.array(Some(&[name]), |w, name| {
+            w.string(Some(name));
+            w.uuid(None); // by name
+            w.tags();
+        });
+    } else {
+        w.array(Some(&[name]), |w, name| w.string(Some(name)));
+    }
+    w.int32(30_000);
+    w.tags();
+    w.bytes
+}
+
+pub fn delete_topics(body: &[u8], version: i16) -> Answer<()> {
+    let mut r = Reader::new(body, Api::DeleteTopics.is_flexible(version));
+    r.int32()?;
+    let results = r.array(|r| {
+        r.string()?;
+        if version >= 6 {
+            r.uuid()?;
+        }
+        let code = r.int16()?;
+        let said = if version >= 5 { r.string()? } else { None };
+        r.skip_tags()?;
+        Ok((code, said))
+    })?;
+    r.skip_tags()?;
+    let Some((code, said)) = results.into_iter().next() else {
+        return Err(Failure::new("The broker's answer named no topic."));
+    };
+    if let Some(why) = refusal(code, said.as_deref()) {
+        return Err(Failure::new(format!("The topic wasn't deleted: {why}.")));
+    }
+    Ok(())
+}
+
+/// A config's resource type: a topic's.
+pub const TOPIC_RESOURCE: i8 = 2;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Config {
+    pub name: String,
+    /// `None`: none set, or sensitive (never sent on).
+    pub value: Option<String>,
+    pub read_only: bool,
+    pub sensitive: bool,
+    /// Where its value comes from (DescribeConfigs' ConfigSource).
+    pub source: i8,
+}
+
+impl Config {
+    /// The source in words.
+    pub fn origin(&self) -> &'static str {
+        match self.source {
+            1 => "set on the topic",
+            2 => "the broker's (dynamic)",
+            3 => "the cluster's default (dynamic)",
+            4 => "the broker's file",
+            5 => "Kafka's default",
+            6 => "the broker's logger",
+            7 => "the client metrics'",
+            8 => "the group's",
+            _ => "unknown",
+        }
+    }
+
+    /// Set on the topic itself, not inherited.
+    pub fn is_own(&self) -> bool {
+        self.source == 1
+    }
+}
+
+pub fn describe_configs_request(version: i16, topic: &str) -> Vec<u8> {
+    let mut w = Writer::new(Api::DescribeConfigs.is_flexible(version));
+    w.array(Some(&[topic]), |w, topic| {
+        w.int8(TOPIC_RESOURCE);
+        w.string(Some(topic));
+        w.array::<String>(None, |_, _| {}); // every key
+        w.tags();
+    });
+    w.bool(false); // no synonyms
+    if version >= 3 {
+        w.bool(false); // nor documentation
+    }
+    w.tags();
+    w.bytes
+}
+
+/// A topic's configs by name; a sensitive one's value never kept.
+pub fn describe_configs(body: &[u8], version: i16) -> Answer<Vec<Config>> {
+    let mut r = Reader::new(body, Api::DescribeConfigs.is_flexible(version));
+    r.int32()?;
+    let results = r.array(|r| {
+        let code = r.int16()?;
+        let said = r.string()?;
+        r.int8()?;
+        r.string()?;
+        let configs = r.array(|r| {
+            let name = r.string()?.unwrap_or_default();
+            let value = r.string()?;
+            let read_only = r.bool()?;
+            let source = if version >= 1 { r.int8()? } else { -1 };
+            let sensitive = r.bool()?;
+            if version >= 1 {
+                r.array(|r| {
+                    r.string()?;
+                    r.string()?;
+                    r.int8()?;
+                    r.skip_tags()
+                })?;
+            }
+            if version >= 3 {
+                r.int8()?;
+                r.string()?;
+            }
+            r.skip_tags()?;
+            Ok(Config {
+                name,
+                value: if sensitive { None } else { value },
+                read_only,
+                sensitive,
+                source,
+            })
+        })?;
+        r.skip_tags()?;
+        Ok((code, said, configs))
+    })?;
+    r.skip_tags()?;
+    let Some((code, said, mut configs)) = results.into_iter().next() else {
+        return Err(Failure::new("The broker's answer named no topic."));
+    };
+    if let Some(why) = refusal(code, said.as_deref()) {
+        return Err(Failure::new(format!("The topic's configs couldn't be read: {why}.")));
+    }
+    configs.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(configs)
+}
+
+pub fn incremental_alter_configs_request(
+    version: i16,
+    topic: &str,
+    changes: &[ConfigChange],
+    validate_only: bool,
+) -> Vec<u8> {
+    let mut w = Writer::new(Api::IncrementalAlterConfigs.is_flexible(version));
+    w.array(Some(&[topic]), |w, topic| {
+        w.int8(TOPIC_RESOURCE);
+        w.string(Some(topic));
+        w.array(Some(changes), |w, change| {
+            match change {
+                ConfigChange::Set(name, value) => {
+                    w.string(Some(name));
+                    w.int8(0); // SET
+                    w.string(Some(value));
+                }
+                ConfigChange::Reset(name) => {
+                    w.string(Some(name));
+                    w.int8(1); // DELETE: back to what it inherits
+                    w.string(None);
+                }
+            }
+            w.tags();
+        });
+        w.tags();
+    });
+    w.bool(validate_only);
+    w.tags();
+    w.bytes
+}
+
+pub fn incremental_alter_configs(body: &[u8], version: i16) -> Answer<()> {
+    let mut r = Reader::new(body, Api::IncrementalAlterConfigs.is_flexible(version));
+    r.int32()?;
+    let results = r.array(|r| {
+        let code = r.int16()?;
+        let said = r.string()?;
+        r.int8()?;
+        r.string()?;
+        r.skip_tags()?;
+        Ok((code, said))
+    })?;
+    r.skip_tags()?;
+    let Some((code, said)) = results.into_iter().next() else {
+        return Err(Failure::new("The broker's answer named no topic."));
+    };
+    if let Some(why) = refusal(code, said.as_deref()) {
+        return Err(Failure::new(format!("The topic's configs weren't changed: {why}.")));
+    }
+    Ok(())
+}
+
+// MARK: A group's offsets moved (Swift's KafkaOffsets)
+
+/// OffsetCommit as an admin's — no member, generation -1 — which a
+/// coordinator takes only while the group is empty.
+pub fn offset_commit_request(
+    version: i16,
+    group: &str,
+    offsets: &BTreeMap<String, BTreeMap<i32, i64>>,
+) -> Vec<u8> {
+    let mut w = Writer::new(Api::OffsetCommit.is_flexible(version));
+    w.string(Some(group));
+    w.int32(-1); // no generation: an admin's commit, which only an empty group takes
+    w.string(Some(""));
+    if version >= 7 {
+        w.string(None);
+    }
+    if version <= 4 {
+        w.int64(-1); // the broker's retention
+    }
+    let topics: Vec<(&String, &BTreeMap<i32, i64>)> = offsets.iter().collect();
+    w.array(Some(&topics), |w, (topic, partitions)| {
+        w.string(Some(topic));
+        let entries: Vec<(&i32, &i64)> = partitions.iter().collect();
+        w.array(Some(&entries), |w, (index, offset)| {
+            w.int32(**index);
+            w.int64(**offset);
+            if version >= 6 {
+                w.int32(-1);
+            }
+            w.string(Some(""));
+            w.tags();
+        });
+        w.tags();
+    });
+    w.tags();
+    w.bytes
+}
+
+/// Each partition that wasn't committed — topic, partition, error —; empty
+/// when all were.
+pub fn offset_commit(body: &[u8], version: i16) -> Answer<Vec<(String, i32, i16)>> {
+    let mut r = Reader::new(body, Api::OffsetCommit.is_flexible(version));
+    if version >= 3 {
+        r.int32()?;
+    }
+    let mut refused = Vec::new();
+    r.array(|r| {
+        let topic = r.string()?.unwrap_or_default();
+        r.array(|r| {
+            let index = r.int32()?;
+            let code = r.int16()?;
+            r.skip_tags()?;
+            if code != 0 {
+                refused.push((topic.clone(), index, code));
+            }
+            Ok(())
+        })?;
+        r.skip_tags()
+    })?;
+    r.skip_tags()?;
+    Ok(refused)
+}
+
+/// Where a reset moves a group's offsets to.
+pub use crate::console::kafka::ResetTarget;
+
+/// One partition's move: where the group is (`None`, never committed) and
+/// where it goes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OffsetMove {
+    pub topic: String,
+    pub partition: i32,
+    pub current: Option<i64>,
+    pub new: i64,
+}
+
+type ByPartition = BTreeMap<String, BTreeMap<i32, i64>>;
+
+/// Each partition's new offset, worked out before anything is sent.
+/// `partitions`, the ones moved; `earliest` and `latest`, what each holds;
+/// `found`, a timestamp's answers (-1: nothing at or after it — the end). A
+/// partition whose bounds weren't read is left out, never guessed.
+pub fn reset_plan(
+    partitions: &BTreeMap<String, Vec<i32>>,
+    current: &ByPartition,
+    earliest: &ByPartition,
+    latest: &ByPartition,
+    found: &ByPartition,
+    to: &ResetTarget,
+) -> Vec<OffsetMove> {
+    let at = |map: &ByPartition, topic: &str, partition: i32| {
+        map.get(topic).and_then(|it| it.get(&partition)).copied()
+    };
+    let mut moves = Vec::new();
+    for (topic, list) in partitions {
+        let mut list = list.clone();
+        list.sort_unstable();
+        for partition in list {
+            let (Some(first), Some(end)) =
+                (at(earliest, topic, partition), at(latest, topic, partition))
+            else {
+                continue;
+            };
+            let new = match to {
+                ResetTarget::Earliest => first,
+                ResetTarget::Latest => end,
+                ResetTarget::Timestamp(_) => match at(found, topic, partition) {
+                    None => continue,
+                    Some(found) if found < 0 => end,
+                    Some(found) => found.max(first).min(end),
+                },
+                ResetTarget::Offset(offset) => (*offset).max(first).min(end),
+            };
+            moves.push(OffsetMove {
+                topic: topic.clone(),
+                partition,
+                current: at(current, topic, partition),
+                new,
+            });
+        }
+    }
+    moves
+}
+
+/// Why a group's offsets can't be moved now; `None` when it is empty. The
+/// coordinator refuses an admin's commit to a group with members too — this
+/// says so in words before anything is sent.
+pub fn reset_refusal(group: &str, state: Option<&str>, members: usize) -> Option<String> {
+    let Some(state) = state.filter(|it| !it.is_empty()) else {
+        return Some(format!(
+            "“{group}”'s state can't be read here, so its offsets aren't reset — they are only while it is empty."
+        ));
+    };
+    if state.eq_ignore_ascii_case("Empty") && members == 0 {
+        return None;
+    }
+    let who = match members {
+        0 => String::new(),
+        1 => ", 1 member".into(),
+        n => format!(", {n} members"),
+    };
+    Some(format!(
+        "“{group}” is {state}{who} — its offsets are reset only while it is empty. Stop its consumers, then reset."
+    ))
+}
+
 // MARK: SASL
 
 pub fn sasl_handshake_request(mechanism: &str) -> Vec<u8> {

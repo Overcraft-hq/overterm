@@ -328,7 +328,8 @@ fn providers_that_the_repository_brings(cx: &mut TestAppContext) {
     asks(cx);
     let (question, detail) = cx.pending_prompt().unwrap();
     assert!(question.contains("came with the repository"), "{question}");
-    assert!(detail.contains("in live/.terraform, and 1 file there"), "{detail}");
+    let place = ["live", ".terraform"].join(std::path::MAIN_SEPARATOR_STR);
+    assert!(detail.contains(&format!("in {place}, and 1 file there")), "{detail}");
     cx.simulate_prompt_answer("Cancel");
     cx.run_until_parked();
     assert_eq!((desk.says_now(cx), desk.count("validate")), (Says::Carries, 1));
@@ -387,7 +388,8 @@ fn the_server_waits_for_the_same_yes(cx: &mut TestAppContext) {
         cx.pending_prompt().unwrap().1
     };
     let detail = presses(cx);
-    assert!(detail.contains("in shop/other/.terraform, and 1 file there"), "{detail}");
+    let place = ["shop", "other", ".terraform"].join(std::path::MAIN_SEPARATOR_STR);
+    assert!(detail.contains(&format!("in {place}, and 1 file there")), "{detail}");
     cx.simulate_prompt_answer("Cancel");
     cx.run_until_parked();
     assert!(waits(&pane, cx));
@@ -406,7 +408,9 @@ fn the_server_waits_for_the_same_yes(cx: &mut TestAppContext) {
         .update(|window, cx| window.dispatch_action(validate.action(), cx));
     until("asked", cx, |cx| cx.has_pending_prompt());
     let detail = cx.pending_prompt().unwrap().1;
-    assert!(detail.contains("in shop/live/.terraform, shop/other/.terraform"), "{detail}");
+    let [live, other] =
+        ["live", "other"].map(|it| ["shop", it, ".terraform"].join(std::path::MAIN_SEPARATOR_STR));
+    assert!(detail.contains(&format!("in {live}, {other}, and 2 files")), "{detail}");
     cx.simulate_prompt_answer("Start");
     until("both", cx, |cx| desk.says_now(cx) == Says::Valid && !waits(&net, cx));
 }

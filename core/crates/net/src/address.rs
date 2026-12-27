@@ -17,6 +17,10 @@ pub enum Address {
     Tcp { host: String, port: u16 },
     /// TLS over TCP, the system's certificates trusted.
     Tls { host: String, port: u16 },
+    /// TLS over TCP, the certificate checked as `config` says and for `name`
+    /// (a database's own name, where `host` is a tunnel's local end). ALPN
+    /// asks for HTTP/1.1 when `config` asks for nothing.
+    TlsWith { host: String, port: u16, name: String, config: Arc<rustls::ClientConfig> },
     /// A unix socket's path.
     Unix(PathBuf),
     /// A unix socket found when connecting.
@@ -33,7 +37,9 @@ impl fmt::Display for Address {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Address::Tcp { host, port } => write!(f, "{host}:{port}"),
-            Address::Tls { host, port } => write!(f, "https://{host}:{port}"),
+            Address::Tls { host, port } | Address::TlsWith { host, port, .. } => {
+                write!(f, "https://{host}:{port}")
+            }
             Address::Unix(path) => write!(f, "{}", path.display()),
             Address::Found(_) => f.write_str("the socket found when connecting"),
         }

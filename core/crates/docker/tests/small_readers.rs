@@ -4,7 +4,7 @@
 //! and a container's folders.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{MAIN_SEPARATOR, Path};
 
 use overterm_answers::{load, text, texts};
 use overterm_docker::commit::{self, Plan};
@@ -164,6 +164,6 @@ fn folders() {
             Path::new("/support"),
             text(input, "folder"),
         );
-        json!(copy.to_string_lossy())
+        json!(copy.to_string_lossy().replace(MAIN_SEPARATOR, "/"))
     });
 }

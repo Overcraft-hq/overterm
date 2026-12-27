@@ -1,0 +1,16 @@
+{"answer":"pnpm","input":{"files":["package.json","pnpm-lock.yaml"],"packageJSON":null}}
+{"answer":"yarn","input":{"files":["yarn.lock"],"packageJSON":null}}
+{"answer":"npm","input":{"files":["package-lock.json"],"packageJSON":null}}
+{"answer":"npm","input":{"files":["npm-shrinkwrap.json"],"packageJSON":null}}
+{"answer":"bun","input":{"files":["bun.lockb"],"packageJSON":null}}
+{"answer":"bun","input":{"files":["bun.lock"],"packageJSON":null}}
+{"answer":"pnpm","input":{"files":["yarn.lock","pnpm-lock.yaml"],"packageJSON":null}}
+{"answer":"pnpm","input":{"files":[],"packageJSON":"{\"packageManager\":\"pnpm@9.1.0\"}"}}
+{"answer":"npm","input":{"files":[],"packageJSON":"{\"packageManager\":\"make@1\"}"}}
+{"answer":"npm","input":{"files":[],"packageJSON":"{\"packageManager\":\"just\"}"}}
+{"answer":"yarn","input":{"files":[],"packageJSON":"{\"packageManager\":\"yarn\"}"}}
+{"answer":"bun","input":{"files":[],"packageJSON":"{\"packageManager\":\"bun@1+sha\"}"}}
+{"answer":"npm","input":{"files":[],"packageJSON":"{\"packageManager\":3}"}}
+{"answer":"npm","input":{"files":[],"packageJSON":"not json"}}
+{"answer":"npm","input":{"files":[],"packageJSON":null}}
+{"answer":"npm","input":{"files":["package-lock.json"],"packageJSON":"{\"packageManager\":\"pnpm@9\"}"}}

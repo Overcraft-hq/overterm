@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::hash::Hash;
 use std::io::Read;
+use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -20,6 +21,9 @@ pub enum Ready {
     Line(Box<dyn Fn(&str) -> bool + Send>),
     /// A socket at this path that takes a connection.
     Socket(PathBuf),
+    /// A TCP port that takes a connection (`ssh -L`'s local end, which ssh
+    /// binds only once it is in).
+    Tcp(SocketAddr),
 }
 
 impl Ready {
@@ -97,6 +101,9 @@ impl Service {
             let is_ready = match &ready {
                 Ready::Line(says) => service.stdout().lines().any(says),
                 Ready::Socket(path) => takes_connections(path),
+                Ready::Tcp(address) => {
+                    TcpStream::connect_timeout(address, Duration::from_millis(200)).is_ok()
+                }
             };
             if is_ready {
                 return Ok(service);
