@@ -95,6 +95,20 @@ extension E2ERunner {
             if let given { check("and whole", given.words == [word, "end"], "\(given.words.map(\.count))") }
             if let tab { app.closeTabsWithoutAsking([tab]) }
         }
+        // How soon a short line runs: a tab opened with one, the shell's startup files quick.
+        var took: [Double] = []
+        for _ in 0..<10 {
+            let before = names(in: files)
+            let start = Date()
+            let tab = app.newTab(in: files, environment: ["E2E_FAST": "1"], kubePin: nil, running: "\(said) quick")
+            guard await given(since: before, in: files, within: 15) != nil else {
+                check("a short line runs", false, end(of: tab?.terminal))
+                break
+            }
+            took.append(Date().timeIntervalSince(start))
+            if let tab { app.closeTabsWithoutAsking([tab]) }
+        }
+        note("a short line ran after \(took.sorted().map { String(format: "%.2f", $0) }.joined(separator: " ")) s")
         // Only zsh is given startup files of the test's own: no `claude` is started in another shell.
         guard ProcessInfo.processInfo.environment["ZDOTDIR"] == files.path else { return }
         check("Ghostty says whether a pane is at its prompt", GhosttyRuntime.shared.configWord("confirm-close-surface") == "true")
@@ -123,6 +137,26 @@ extension E2ERunner {
             if let given { check("and none of what was typed is in it", given.words == [word, "end"], "\(given.words.map(\.count))") }
             if let tab { app.closeTabsWithoutAsking([tab]) }
         }
+        // A program its startup files run is typed into: it isn't stopped, and the line waits for it.
+        let mark = { (name: String) in FileManager.default.fileExists(atPath: files.appendingPathComponent(name).path) }
+        let (running, given) = await started("a tab whose startup runs a program, typed into, runs its line", in: files) {
+            app.newTab(in: files, environment: ["E2E_RUNS": "1"], kubePin: nil, running: "\(said) '\(word)' end")
+            let pane = app.store.selected?.terminal
+            for _ in 0..<60 {
+                pane?.typeAsKeys("x")
+                await pause(0.025)
+            }
+            check("its line waits while that program runs", pane?.untyped != nil && !mark("ran"))
+        }
+        check("the program wasn't stopped", mark("ran") && !mark("stopped"))
+        if let given { check("and none of what was typed is in the line", given.words == [word, "end"], "\(given.words.map(\.count))") }
+        if let running { app.closeTabsWithoutAsking([running]) }
+
+        let layout = SavedLayout(name: "long", tabs: [.init(panes: .pane(.init(folder: "", command: "\(said) '\(word)' layout")))])
+        let laid = await started("a saved layout's long command runs", in: files, folder: files.path) { app.openLayout(layout, in: files) }
+        if let given = laid.given { check("and whole", given.words == [word, "layout"], "\(given.words.map(\.count))") }
+        if let tab = laid.tab { app.closeTabsWithoutAsking([tab]) }
+
         let (tab, _) = await started("a line behind a locked pane runs", in: files) {
             app.newTab(in: files, running: "\(said) locked")
             if let pane = app.store.selected?.terminal { app.setInputLock(true, on: pane) }

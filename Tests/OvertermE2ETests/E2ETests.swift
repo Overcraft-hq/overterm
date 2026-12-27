@@ -401,8 +401,17 @@ final class E2ETests: XCTestCase {
             try stand.write(to: file, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
         }
-        let asks = "[[ -n $E2E_ASKS ]] && read -s 'answer?Passphrase: '\n"
-        try (asks + "sleep 1\nPATH='\(files.path)/bin':/usr/bin:/bin\n").write(to: files.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
+        // A program that reads keys for two seconds, and writes down a ⌃C.
+        let runs = """
+            #!/bin/bash
+            trap 'echo stopped > "\(files.path)/stopped"; exit' INT
+            /bin/stty -icanon -echo -icrnl; /bin/sleep 2; /bin/stty sane; echo ran > '\(files.path)/ran'
+
+            """
+        try runs.write(to: files.appendingPathComponent("bin/runs"), atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: files.appendingPathComponent("bin/runs").path)
+        let asks = "[[ -n $E2E_ASKS ]] && read -s 'answer?Passphrase: '\n[[ -n $E2E_RUNS ]] && '\(files.path)/bin/runs'\n"
+        try (asks + "[[ -n $E2E_FAST ]] || sleep 1\nPATH='\(files.path)/bin':/usr/bin:/bin\n").write(to: files.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
         // TERM_PROGRAM: libghostty takes $SHELL only where a terminal seems to have started it.
         var env = ["SHELL": shell, "TERM_PROGRAM": "Overterm", "OVERTERM_E2E_SHELL_FILES": files.path]
         if shell.hasSuffix("zsh") { env["ZDOTDIR"] = files.path }

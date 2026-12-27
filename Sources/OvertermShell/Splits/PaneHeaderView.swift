@@ -277,7 +277,7 @@ package struct PaneHeaderView: View {
                     Button {
                         pane.forgetFirstLine()
                     } label: {
-                        Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(9), weight: .semibold))
+                        Image(systemName: "xmark").font(.system(size: ChromeMetrics.text(10), weight: .semibold))
                     }
                     .buttonStyle(.plain)
                     .help("Don't type it")

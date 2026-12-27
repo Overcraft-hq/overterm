@@ -18,6 +18,9 @@ package struct FirstLine: Equatable, Sendable {
         case secret
         /// Key by key: a shell editing its line, a program that reads keys.
         case keys
+        /// Key by key with nothing echoed and Return left as it is: how bash
+        /// edits its line — and never how its `read` asks for a key.
+        case editing
     }
 
     /// A pane as it is now.
@@ -30,13 +33,16 @@ package struct FirstLine: Equatable, Sendable {
         package var atPrompt: Bool? = nil
         /// Nil where it couldn't be read.
         package var mode: Mode? = nil
+        /// The pane's shell is in front, and nothing it started with it.
+        package var alone = false
         /// The person typed here since the pane was made, or since the last `.clear`.
         package var typed = false
 
-        package init(reported: Bool = false, atPrompt: Bool? = nil, mode: Mode? = nil, typed: Bool = false) {
+        package init(reported: Bool = false, atPrompt: Bool? = nil, mode: Mode? = nil, alone: Bool = false, typed: Bool = false) {
             self.reported = reported
             self.atPrompt = atPrompt
             self.mode = mode
+            self.alone = alone
             self.typed = typed
         }
     }
@@ -44,7 +50,9 @@ package struct FirstLine: Equatable, Sendable {
     package enum Step: Equatable, Sendable {
         case wait
         /// What the person typed is on the prompt's line, or a question of
-        /// the shell's they began is open: ⌃C first, which leaves it on the screen.
+        /// the shell's they began is open: ⌃C first, which leaves it on the
+        /// screen and runs none of it. Only at the shell's own prompt: anywhere
+        /// else it would stop what runs.
         case clear
         case type
         /// Into a terminal in line mode, what was typed of a line erased first (⌃U).
@@ -61,9 +69,10 @@ package struct FirstLine: Equatable, Sendable {
     package static let settles: TimeInterval = 0.05
     /// After a ⌃C, which some shells need a moment for.
     package static let settlesAfterClear: TimeInterval = 0.4
-    /// Keys read for this long by a shell that says nothing of itself
-    /// (Apple's bash) — and by one that should have: a question of its
-    /// startup files reads a key too, and is answered before that, or not at all.
+    /// Keys read for this long by a shell that says nothing of itself and
+    /// isn't seen editing its line either — and by one that should have said
+    /// so (tmux started in `.zshrc`): a question of its startup files reads a
+    /// key too, and is answered before that, or not at all.
     package static let settlesUnmarked: TimeInterval = 1
     package static let settlesUnmarkedThough: TimeInterval = 5
     /// A shell that never leaves line mode (ksh, `unsetopt zle`): a line it
@@ -74,6 +83,9 @@ package struct FirstLine: Equatable, Sendable {
     package let bytes: Int
     /// The shell is one whose integration Ghostty loads: it is expected to say where it is.
     package let marks: Bool
+    /// The shell may never edit its line itself (ksh). bash does, so in line
+    /// mode it still starts, and a question of its startup files isn't answered.
+    package let staysInLines: Bool
     private var began: TimeInterval?
     private var readySince: TimeInterval?
     private var plainSince: TimeInterval?
@@ -82,10 +94,14 @@ package struct FirstLine: Equatable, Sendable {
     /// person's keys wait behind it (`TerminalView.Untyped.held`), a moment.
     package private(set) var holdsKeys = false
 
-    package init(bytes: Int, marks: Bool) {
+    package init(bytes: Int, marks: Bool, staysInLines: Bool = false) {
         self.bytes = bytes
         self.marks = marks
+        self.staysInLines = staysInLines
     }
+
+    /// From the start: its minute begins anew.
+    package var again: FirstLine { FirstLine(bytes: bytes, marks: marks, staysInLines: staysInLines) }
 
     package mutating func look(_ look: Look, at now: TimeInterval) -> Step {
         let start = began ?? now
@@ -96,22 +112,27 @@ package struct FirstLine: Equatable, Sendable {
             holdsKeys = false
             return .giveUp
         }
-        let atPrompt = look.reported && look.atPrompt != false
-        if look.mode == .keys ? atPrompt || !look.reported : look.mode == nil && atPrompt {
+        let keys = look.mode == .keys || look.mode == .editing
+        // Its startup files behind it and nothing else in front: the prompt, where that can't be asked.
+        let atPrompt = look.reported && (look.atPrompt ?? look.alone)
+        let isPrompt = atPrompt || (!marks && !look.reported && look.mode == .editing && look.alone)
+        if keys ? atPrompt || !look.reported : look.mode == nil && atPrompt {
             plainSince = nil
             let since = readySince ?? now
             readySince = since
             // Where the shell says nothing of itself, a question may be what reads the keys.
-            if look.reported && look.atPrompt == true { holdsKeys = true }
-            guard now - since >= steady(look) else { return .wait }
+            if isPrompt && look.atPrompt != nil { holdsKeys = true }
+            guard now - since >= steady(look, isPrompt: isPrompt) else { return .wait }
             guard look.typed else { return .type }
+            // A program may be what reads them: its keys, and no ⌃C to it.
+            guard isPrompt else { return .wait }
             readySince = nil
             clearedAt = now
             holdsKeys = true
             return .clear
         }
         readySince = nil
-        guard look.mode == .lines, atPrompt || !(marks || look.reported), bytes + 1 <= Self.lineModeHolds else {
+        guard look.mode == .lines, atPrompt || (staysInLines && !look.reported), bytes + 1 <= Self.lineModeHolds else {
             plainSince = nil
             return .wait
         }
@@ -120,10 +141,10 @@ package struct FirstLine: Equatable, Sendable {
         return now - since >= Self.settlesInLineMode ? .typeOver : .wait
     }
 
-    private func steady(_ look: Look) -> TimeInterval {
-        if !look.reported { return marks ? Self.settlesUnmarkedThough : Self.settlesUnmarked }
-        // Not known to be at its prompt, or whether keys are read: a program the person started looks the same at first.
-        if look.atPrompt == nil || look.mode == nil { return Self.settlesUnmarked }
+    private func steady(_ look: Look, isPrompt: Bool) -> TimeInterval {
+        if !look.reported, !isPrompt { return marks ? Self.settlesUnmarkedThough : Self.settlesUnmarked }
+        // Not said to be at its prompt, or whether keys are read: a program the person started looks the same at first.
+        if look.reported, look.atPrompt == nil || look.mode == nil { return Self.settlesUnmarked }
         return clearedAt != nil ? Self.settlesAfterClear : Self.settles
     }
 
@@ -136,6 +157,11 @@ package struct FirstLine: Equatable, Sendable {
         case "bash": return shell != "/bin/bash"
         default: return false
         }
+    }
+
+    /// Whether `shell`, which says nothing of itself, may take its lines from a terminal in line mode.
+    package static func staysInLines(shell: String, marks: Bool) -> Bool {
+        !marks && !["bash", "zsh"].contains((shell as NSString).lastPathComponent)
     }
 
     // MARK: Words
@@ -172,14 +198,16 @@ extension TerminalView {
         let line = runs ? String(text.dropLast()) : text
         guard !line.isEmpty, surface != nil else { return }
         let marks = FirstLine.marks(shell: Self.paneShell, integration: GhosttyRuntime.shared.configWord("shell-integration"))
-        untyped = Untyped(line: line, runs: runs, state: FirstLine(bytes: line.utf8.count, marks: marks))
+        untyped = Untyped(
+            line: line, runs: runs,
+            state: FirstLine(bytes: line.utf8.count, marks: marks, staysInLines: FirstLine.staysInLines(shell: Self.paneShell, marks: marks)))
         watchForPrompt()
     }
 
     /// Try Again on a pane whose first line wasn't typed.
     package func typeFirstLineAgain() {
         guard let held = untyped, held.gaveUp else { return }
-        untyped = Untyped(line: held.line, runs: held.runs, state: FirstLine(bytes: held.state.bytes, marks: held.state.marks))
+        untyped = Untyped(line: held.line, runs: held.runs, state: held.state.again)
         onFirstLine?()
         watchForPrompt()
     }
@@ -208,13 +236,15 @@ extension TerminalView {
         guard var waiting = untyped, let surface, !processExited else { return false }
         // Stopped by Suspend Tab: nothing happens in it, and its minute starts again.
         if isSuspended {
-            untyped?.state = FirstLine(bytes: waiting.state.bytes, marks: waiting.state.marks)
+            untyped?.state = waiting.state.again
             return true
         }
         // Any other value answers the same whatever the pane does.
         let known = GhosttyRuntime.shared.configWord("confirm-close-surface") == "true"
-        let look = FirstLine.Look(
+        var look = FirstLine.Look(
             reported: shellReported, atPrompt: known ? !needsConfirmClose : nil, mode: terminalName.flatMap(Self.mode), typed: waiting.typed)
+        // Asked only where the shell doesn't say it is at its prompt.
+        if look.reported ? look.atPrompt == nil : look.mode == .editing { look.alone = shellIsAlone }
         let step = waiting.state.look(look, at: ProcessInfo.processInfo.systemUptime)
         switch step {
         case .wait:
@@ -259,6 +289,14 @@ extension TerminalView {
         return Scrollback.loginShell
     }
 
+    /// The pane's shell is in front and nothing it started with it: one read of
+    /// the foreground group (`PROC_PGRP_ONLY`), microseconds.
+    private var shellIsAlone: Bool {
+        let kernel = LiveActivityKernel()
+        guard let group = foregroundGroup, let members = kernel.groupMembers(group, limit: 2), members.count == 1 else { return false }
+        return kernel.name(of: members[0]) == (Self.paneShell as NSString).lastPathComponent
+    }
+
     /// How the terminal at `path` takes keys. Opened for the look alone —
     /// held open, the pane would never hear that its shell went.
     package nonisolated static func mode(ofTerminal path: String) -> FirstLine.Mode? {
@@ -268,7 +306,8 @@ extension TerminalView {
         defer { Darwin.close(terminal) }
         var mode = termios()
         guard tcgetattr(terminal, &mode) == 0 else { return nil }
-        if mode.c_lflag & tcflag_t(ICANON) == 0 { return .keys }
-        return mode.c_lflag & tcflag_t(ECHO) == 0 ? .secret : .lines
+        let echoes = mode.c_lflag & tcflag_t(ECHO) != 0
+        if mode.c_lflag & tcflag_t(ICANON) == 0 { return echoes || mode.c_iflag & tcflag_t(ICRNL) != 0 ? .keys : .editing }
+        return echoes ? .lines : .secret
     }
 }
