@@ -342,6 +342,7 @@ mod tests {
             (Some(""), Some("pre-install"), Some("")),
             (None, Some("post-install"), Some("post-install")),
             (None, Some(" crd-install"), None),
+            (Some("Pre\u{200b}Sync\n"), None, Some("PreSync")),
             (None, None, None),
         ] {
             assert_eq!(hook(argo, helm).as_deref(), kept, "{argo:?} {helm:?}");

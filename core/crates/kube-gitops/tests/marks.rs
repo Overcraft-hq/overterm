@@ -213,9 +213,12 @@ fn an_instance_label_alone_is_argo_cds_mark() {
     let named = Instance { namespace: Some("team-a".into()), name: "shop".into() };
     assert_eq!(marks.argo_instance, Some(named));
     assert!(marks.is_argo_marked());
-    assert!(
-        !marked(json!({ "labels": { "app.kubernetes.io/instance": "shop" } })).is_argo_marked()
-    );
+    let charts = json!({
+        "labels": { "app.kubernetes.io/instance": "shop" },
+        "annotations": { "meta.helm.sh/release-name": "shop" },
+    });
+    let marks = marked(charts);
+    assert!(!marks.is_argo_marked() && marks.is_helms && !marks.is_health_ignored);
 }
 
 #[test]
@@ -252,10 +255,13 @@ fn a_link_loses_what_signs_in() {
         "link.argocd.argoproj.io/logs":
             format!("https://logs.acme.example/search?token={token}&q=checkout"),
         "link.argocd.argoproj.io/spaced": format!("https://u:my {token}@x.acme.example/"),
+        // In a sentence the address would end at the space. This is no sentence.
+        "link.argocd.argoproj.io/whole": format!("https://fake.example {token}@y.acme.example/"),
         "link.argocd.argoproj.io/": "https://acme.example/nameless",
         "link.argocd.argoproj.io/empty": " ",
     }));
-    let links: Vec<_> = marks.links.iter().map(|link| (&*link.name, &*link.address)).collect();
+    let mut links: Vec<_> = marks.links.iter().map(|link| (&*link.name, &*link.address)).collect();
+    assert_eq!(links.pop(), Some(("whole", "https://y.acme.example/")));
     assert_eq!(links[0], ("grafana", "https://grafana.acme.example/d/checkout"));
     assert!(links[1].1.starts_with("https://logs.acme.example/search?token="), "{links:?}");
     assert!(links[1].1.ends_with("&q=checkout"), "{links:?}");
@@ -314,6 +320,7 @@ fn an_object_by_its_cells() {
     assert_eq!(deployment("1/2", "2", "2"), "Progressing: 1/2 ready, row");
     assert_eq!(deployment("0/0", "0", "0"), "Healthy: scaled to 0, zero");
     assert_eq!(deployment("1/0", "0", "1"), "Healthy: 1/0 ready, row", "it is not down yet");
+    assert_eq!(deployment("0/0", "0", "1"), "Healthy: 0/0 ready, row");
     for (kind, given, expected) in [
         ("Deployment", &[][..], "nothing"),
         ("Deployment", &[("Ready", "yes")], "nothing"),
@@ -361,6 +368,7 @@ fn an_object_by_its_cells() {
         ("Ingress", &[("Address", "")], "Progressing: no address yet"),
         ("Ingress", &[("Address", "198.51.100.4")], "Healthy: address assigned"),
         ("PersistentVolumeClaim", &[("Status", "Bound")], "Healthy: volume claim Bound"),
+        ("PersistentVolumeClaim", &[("Status", " Bound ")], "Healthy: volume claim Bound"),
         ("PersistentVolumeClaim", &[("Status", "Pending")], "Progressing: volume claim Pending"),
         ("PersistentVolumeClaim", &[("Status", "Lost")], "Degraded: volume claim Lost"),
         ("PersistentVolumeClaim", &[("Status", "O\u{200b}dd")], "Unknown: volume claim Odd"),
@@ -468,6 +476,15 @@ fn since_when_it_is_so() {
     assert_eq!(stalled.by, Told::Condition);
     assert_eq!(Some(stalled.at), time::parse("2026-11-14T09:00:00Z"));
     assert_eq!(stalled.by.to_string(), "since its condition changed");
+    // So has one that goes on.
+    let status = json!({
+        "observedGeneration": 2, "replicas": 2, "updatedReplicas": 1,
+        "conditions": [{
+            "type": "Progressing", "status": "True", "lastTransitionTime": "2026-11-14T09:00:00Z",
+        }],
+    });
+    let going = workload("Deployment", 2, json!({ "replicas": 2 }), status).finding.unwrap();
+    assert_eq!((&*going.why, going.since), ("1/2 updated", Some(stalled)));
 }
 
 // How an object is, by itself.
@@ -535,6 +552,8 @@ fn a_deployment_by_argo_cds_rule() {
     let of = |replicas: i64| json!({ "replicas": replicas });
     let paused = json!({ "replicas": 1, "paused": true });
     assert_eq!(judged(3, paused, status(2, 1, 1, 1)), "Suspended: rollout paused");
+    let resumed = json!({ "replicas": 1, "paused": false });
+    assert_eq!(judged(2, resumed, status(2, 1, 1, 1)), "Healthy: 1/1 available");
     assert_eq!(
         judged(3, of(1), status(2, 1, 1, 1)),
         "Progressing: waiting for the rollout to be observed"
@@ -547,6 +566,14 @@ fn a_deployment_by_argo_cds_rule() {
     assert_eq!(judged(2, of(2), status(2, 2, 2, 1)), "Progressing: 1/2 available");
     assert_eq!(judged(2, of(1), status(2, 1, 1, 1)), "Healthy: 1/1 available");
     assert_eq!(judged(2, of(0), status(2, 0, 0, 0)), "Healthy: scaled to 0, zero");
+    // It is scaled down, and all it has are new ones.
+    assert_eq!(judged(2, of(2), status(2, 3, 3, 3)), "Healthy: 3/2 available");
+    let unseen = json!({ "replicas": 1, "updatedReplicas": 1, "availableReplicas": 1 });
+    assert_eq!(
+        judged(1, of(1), unseen),
+        "Progressing: waiting for the rollout to be observed",
+        "it never looked"
+    );
     // One, where nobody says how many.
     assert_eq!(judged(0, json!({}), json!({})), "Progressing: 0/1 updated");
     assert_eq!(judged(0, json!(null), json!(null)), "Progressing: 0/1 updated");
@@ -596,11 +623,20 @@ fn a_stateful_set_and_a_daemon_set_by_argo_cds_rules() {
             seen(moving.clone()),
             "Healthy: 3/3 ready (OnDelete)",
         ),
+        (
+            json!({ "updateStrategy": { "type": "OnDelete", "rollingUpdate": { "partition": 1 } } }),
+            seen(json!({})),
+            "Healthy: 3/3 ready (OnDelete)",
+        ),
         (json!({}), seen(moving), "Progressing: rolling update not complete"),
         (json!({}), seen(json!({})), "Healthy: 3/3 ready"),
     ] {
         assert_eq!(set(spec.clone(), status.clone()), expected, "{spec} {status}");
     }
+
+    let never_seen =
+        judged("StatefulSet", 0, json!({ "replicas": 1 }), json!({ "readyReplicas": 1 }));
+    assert_eq!(never_seen, "Progressing: waiting for the update to be observed");
 
     let daemon = |spec: Value, updated: i64, available: i64, observed: i64| {
         let status = json!({
@@ -626,6 +662,8 @@ fn a_cron_job_and_a_job_by_argo_cds_rules() {
         (json!(null), "Progressing: not run yet"),
         (json!({}), "Healthy: not run yet"),
         (json!({ "lastScheduleTime": run }), "Healthy: never succeeded yet"),
+        // Only a person ran it.
+        (json!({ "lastSuccessfulTime": run }), "Healthy: not run yet"),
         (failed.clone(), "Degraded: last run of CronJob api failed"),
         (
             json!({ "lastScheduleTime": run, "lastSuccessfulTime": run }),
@@ -703,6 +741,8 @@ fn an_argo_rollout_is_as_its_phase_says() {
     let unseen = "Progressing: waiting for the rollout to be observed";
     assert_eq!(rollout(4, json!("Healthy"), json!("3")), unseen);
     assert_eq!(rollout(4, json!("Healthy"), json!(3)), unseen);
+    assert_eq!(rollout(2, json!("Healthy"), json!("3")), unseen, "nor is it this one's");
+    assert_eq!(rollout(0, json!("Healthy"), json!("3")), "Healthy: rollout healthy");
     // Old versions wrote a hash there.
     assert_eq!(rollout(4, json!("Healthy"), json!("7d9f8c6b5")), "Healthy: rollout healthy");
 }
@@ -836,6 +876,16 @@ fn a_kind_is_what_a_rule_is_known_for() {
     assert_eq!(read.iter().filter(|kind| kind.is_workload()).count(), 6);
     assert_eq!(read.iter().filter(|kind| kind.may_hide()).count(), 4);
     assert!(Health::ALL.is_sorted());
+    let states = Health::ALL.map(|health| format!("{health} {}", health.state()));
+    let listed = [
+        "Healthy Ready",
+        "Suspended Paused",
+        "Progressing Progressing",
+        "Missing Unknown",
+        "Degraded Failed",
+        "Unknown Unknown",
+    ];
+    assert_eq!(states, listed);
 }
 
 fn any_json() -> impl Strategy<Value = Value> {
