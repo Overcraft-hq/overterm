@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use overterm_api::import::{Json, percent_decode};
+use overterm_api::import::percent_decode;
 use overterm_api::protobuf::{self, Reader, Registry, Value, Wire, Writer};
 use overterm_net::{Address, BodyWriter, Cancel, Limits, Method, Net, Protocol, Request, Stream};
 
@@ -38,58 +38,7 @@ impl std::fmt::Display for Failure {
 
 impl std::error::Error for Failure {}
 
-/// Where a gRPC address points.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Endpoint {
-    pub host: String,
-    pub port: u16,
-    pub tls: bool,
-    /// A path before every method's, `/api` in `grpc://host/api`.
-    pub prefix: String,
-}
-
-/// `grpc://host:port` is h2c, `grpcs://` TLS; with neither, TLS unless the
-/// host is this machine — as Bruno reads an address.
-pub fn endpoint(address: &str) -> Option<Endpoint> {
-    let mut text = address.trim_matches([' ', '\t']).to_owned();
-    let mut tls = None;
-    for (scheme, secure) in
-        [("grpcs://", true), ("https://", true), ("grpc://", false), ("http://", false)]
-    {
-        if text.to_lowercase().starts_with(scheme) {
-            tls = Some(secure);
-            text = text[scheme.len()..].to_owned();
-        }
-    }
-    let mut prefix = String::new();
-    if let Some(slash) = text.find('/') {
-        let rest = text[slash..].trim_matches('/');
-        prefix = if rest.is_empty() { String::new() } else { format!("/{rest}") };
-        text.truncate(slash);
-    }
-    let (host, port) = match text.strip_prefix('[') {
-        Some(rest) => {
-            let close = rest.find(']')?;
-            let after = &rest[close + 1..];
-            (format!("[{}]", &rest[..close]), after.strip_prefix(':'))
-        }
-        None => match text.rsplit_once(':') {
-            Some((host, port)) => (host.to_owned(), Some(port)),
-            None => (text.clone(), None),
-        },
-    };
-    if host.is_empty() || host.contains(['@', ' ']) {
-        return None;
-    }
-    let local = ["localhost", "127.0.0.1", "::1", "[::1]"].contains(&host.to_lowercase().as_str());
-    let secure = tls.unwrap_or(!local);
-    let port = match port {
-        Some(digits) if !digits.is_empty() => digits.parse().ok()?,
-        _ if secure => 443,
-        _ => 80,
-    };
-    Some(Endpoint { host, port, tls: secure, prefix })
-}
+pub use overterm_api::grpc::{Endpoint, Plan, endpoint};
 
 /// gRPC's status codes, as the spec names them.
 pub fn status_name(code: i64) -> String {
@@ -758,18 +707,6 @@ pub mod reflection {
 }
 
 // MARK: A call, start to end
-
-/// A gRPC request as it is sent: its address, the method, the metadata and
-/// its messages as JSON.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Plan {
-    pub address: String,
-    pub method: String,
-    pub metadata: Vec<(String, String)>,
-    pub messages: Vec<Json>,
-    /// Whether the server's certificate is checked.
-    pub verify_tls: bool,
-}
 
 /// What a call gave back.
 #[derive(Clone, Debug, Default, PartialEq)]

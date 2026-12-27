@@ -290,13 +290,12 @@ impl Server {
     }
 
     fn plan(&self, method: &str, messages: &[&str]) -> Plan {
-        Plan {
-            address: format!("grpc://127.0.0.1:{}", self.port),
-            method: method.into(),
-            metadata: vec![("X-Who".into(), "Ada".into())],
-            messages: messages.iter().map(|it| parse_json(it).unwrap()).collect(),
-            verify_tls: true,
-        }
+        Plan::new(
+            &format!("grpc://127.0.0.1:{}", self.port),
+            method,
+            vec![("X-Who".into(), "Ada".into())],
+            messages.iter().map(|it| parse_json(it).unwrap()).collect(),
+        )
     }
 }
 
