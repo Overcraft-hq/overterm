@@ -168,11 +168,7 @@ package final class Settings: ObservableObject {
         // A file that doesn't parse is the user's to fix, not ours to lose.
         guard problemsParsing == false else { return false }
         let current = (try? String(contentsOf: url, encoding: .utf8)) ?? "{\n}\n"
-        var all = values
-        all[key] = stored
-        // In place when the file's layout allows, else rewritten whole.
-        let text = SettingsJSON.setting(current, key: key, json: stored?.json, members: stored?.members) ?? SettingsJSON.text(of: all)
-        guard write(text) else { return false }
+        guard let text = SettingsJSON.edited(current, key: key, json: stored?.json, members: stored?.members), write(text) else { return false }
         apply(text, trusting: .keys([key], by: writer))
         return true
     }
@@ -191,10 +187,8 @@ package final class Settings: ObservableObject {
         guard problemsParsing == false else { return false }
         let current = (try? String(contentsOf: url, encoding: .utf8)) ?? "{\n}\n"
         var text: String? = current
-        for key in known.sorted() { text = text.flatMap { SettingsJSON.setting($0, key: key, json: nil) } }
-        var all = values
-        for key in known { all[key] = nil }
-        let written = text ?? SettingsJSON.text(of: all)
+        for key in known.sorted() { text = text.flatMap { SettingsJSON.edited($0, key: key, json: nil) } }
+        guard let written = text else { return false }
         guard written != current || known.contains(where: { held[$0] != nil }) else { return true }
         guard write(written) else { return false }
         apply(written, trusting: .keys(Set(known), by: writer))
@@ -249,22 +243,23 @@ package final class Settings: ObservableObject {
 
     /// Revert: the values before written back into the file, in place,
     /// as `set` writes. Nothing while the file doesn't parse (the page
-    /// says so); the values before stay in effect meanwhile.
+    /// says so); the values before stay in effect meanwhile. The file
+    /// written is read as anyone's: what isn't as before in it is held on,
+    /// never called trusted.
     package func revert(_ shown: [String: HeldSetting]) {
         reloadIfChanged()
         guard !shown.isEmpty, shown == held, !problemsParsing else { return }
         var text: String? = fileText
         for change in shown.values.sorted(by: { $0.key < $1.key }) {
-            text = text.flatMap { SettingsJSON.setting($0, key: change.key, json: change.before?.json, members: change.before?.members) }
+            text = text.flatMap { SettingsJSON.edited($0, key: change.key, json: change.before?.json, members: change.before?.members) }
         }
-        let written = text ?? SettingsJSON.text(of: values)
-        guard write(written) else { return }
+        guard let written = text, write(written) else { return }
+        apply(written, trusting: .outside)
         let now = Date()
         remember(
-            shown.values.sorted { $0.key < $1.key }.map {
+            shown.values.filter { held[$0.key] == nil }.sorted { $0.key < $1.key }.map {
                 SecuritySettingEvent.make(key: $0.key, kind: .reverted, via: nil, from: $0.proposed, to: $0.current, at: now)
             })
-        apply(written, trusting: .keys(Set(shown.keys), by: nil))
     }
 
     /// `events` added to the history, said to the list on screen. A write
@@ -347,9 +342,8 @@ package final class Settings: ObservableObject {
         /// The file at launch.
         case all
         /// The app's own edit of these keys (`set`, Revert); the others
-        /// as the file has them. `by`: who, for the history — nil for
-        /// Revert, which keeps its own event.
-        case keys(Set<String>, by: SettingsWriter?)
+        /// as the file has them. `by`: who, for the history.
+        case keys(Set<String>, by: SettingsWriter)
         /// The JSON view's Save: a security setting is its own only where
         /// the text changes it from the file before (nil: that file didn't
         /// parse, so nothing is) — the rest held as an outside edit.
@@ -359,7 +353,7 @@ package final class Settings: ObservableObject {
     }
 
     /// Who a trusted change came from, for the history; nil: none to keep
-    /// (the file at launch, Revert's own write).
+    /// (the file at launch, Revert's own write, which keeps its own event).
     private static func writer(of trust: Trust) -> SettingsWriter? {
         switch trust {
         case .keys(_, let writer): writer

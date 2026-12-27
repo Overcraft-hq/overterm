@@ -193,7 +193,7 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(Settings(url: url, watch: false).confirmClose, .whenRunning, "still parses (a trailing comma is fine)")
     }
 
-    func testAOneLineFileIsRewrittenWhole() throws {
+    func testAOneLineFileIsEdited() throws {
         try write("{\"appearance.fontSize\": 14}")
         let settings = Settings(url: url, watch: false)
         settings.set("general.confirmClose", .string("whenRunning"))

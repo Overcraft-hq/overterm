@@ -858,8 +858,10 @@ Ghostty's `open_config` (its ⌘,) opens it too.
 default, and for Ghostty's options the option it writes. The page's rows
 are made from that list, and so are validation and search. The file is
 JSON5 (comments, trailing commas); the page edits it in place
-(`SettingsJSON.setting`: the key's own line, so comments and order stay),
-rewriting it whole only when it isn't laid out one key per line. A
+(`SettingsJSON.edited`: the key's own line, `setting`, else the member
+itself wherever it stands, so comments and order stay), looks whether the
+text then says what it should, and only else writes the parsed file whole —
+its comments lost, unknown keys kept. A
 `DirectoryWatcher` applies a hand edit at once. A file that doesn't parse
 is never written over: the last good settings stay, the page says why.
 A value that doesn't fit its setting is listed and its default applies;
@@ -901,7 +903,8 @@ banner holds (`HeldBannerSummary`), the banner offers Review instead of
 Keep, a popover with every line whose Keep turns on once each has been on
 screen (`HeldReviewProgress`). Keep takes the shown values (a file changed
 again since is shown again first); Revert writes the values before back in
-place, comments kept.
+place, comments kept, and reads the file as anyone's: what still isn't as
+before stays held.
 
 **Security settings history** (SET-N3). Every change to a held key is kept
 in `settings-history.jsonl` beside settings.json (`Settings.history`, a

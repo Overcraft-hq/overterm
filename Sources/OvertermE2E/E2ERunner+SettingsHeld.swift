@@ -85,6 +85,14 @@ extension E2ERunner {
         check("its Revert pressed", Self.accessibilityPress("settings.held.revert", in: banner))
         check("reverted", await eventually(2) { banner.isHidden && settings.held.isEmpty } && settings.kubernetesAgentWrites.isEmpty)
 
+        // One line, as an agent writes it: Revert leaves none of it.
+        try? "{ \"appearance.unfocusedPaneDim\": 0.6, \"agents.killGuard\": false }\n".write(to: settings.url, atomically: true, encoding: .utf8)
+        check("a change in a file of one line is held", await eventually(4) { settings.held["agents.killGuard"] != nil && !banner.isHidden })
+        check("its Revert pressed", Self.accessibilityPress("settings.held.revert", in: banner))
+        check(
+            "and gone from the file, the rest kept",
+            await eventually(2) { banner.isHidden } && settings.agentKillGuard && !fileText().contains("killGuard") && fileText().contains("0.6"), fileText())
+
         try? "{\n  // mine\n  \"appearance.unfocusedPaneDim\": 0.6\n}\n".write(to: settings.url, atomically: true, encoding: .utf8)
         check("back as it was", await eventually(4) { settings.unfocusedPaneDim == 0.6 } && settings.held.isEmpty)
     }
