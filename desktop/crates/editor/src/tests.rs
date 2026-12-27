@@ -3,9 +3,11 @@
 #![allow(clippy::single_range_in_vec_init, reason = "one selection is a list of one range")]
 
 mod aiming;
+mod blamed;
 mod changes;
 mod completing;
 mod disk;
+mod elsewhere;
 // The language servers' tests have it as a program; here it is this one,
 // started again (`serving.rs`).
 #[path = "../../../../core/crates/lsp/src/bin/overterm-lsp-fake.rs"]
@@ -20,10 +22,12 @@ mod marks;
 mod measure;
 mod menu;
 mod merging;
+mod missing;
 mod moving;
 mod navigating;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
+mod primary;
 mod random;
 mod real;
 mod renaming;

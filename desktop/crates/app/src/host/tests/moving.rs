@@ -119,6 +119,57 @@ fn a_file_keeps_what_isnt_saved(cx: &mut TestAppContext) {
     assert_eq!(tabs(new, cx), ["b.rs", "c.rs", "a.rs"]);
 }
 
+/// A file that isn't there is made in the window it went to, and its tab has the
+/// name it is saved by; what is folded in another stays folded.
+#[gpui::test]
+fn a_file_that_isnt_there_and_one_with_folds(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let [folded, new, other] = ["a.rs", "new.rs", "other.csv"].map(|name| folder.path().join(name));
+    std::fs::write(&folded, "fn a() {\n    b\n}\n").unwrap();
+    let window = open(folded.clone(), cx);
+    is_read(&editor(window, cx), cx);
+    let can_unfold = |window: WindowHandle<Workspace>, cx: &mut TestAppContext| {
+        cx.run_until_parked();
+        let unfold = overterm_editor::Command::named("editor.unfoldAll").unwrap().action();
+        VisualTestContext::from_window(window.into(), cx)
+            .update(|window, cx| window.is_action_available(&*unfold, cx))
+    };
+    let fold = overterm_editor::Command::named("editor.foldAll").unwrap().action();
+    VisualTestContext::from_window(window.into(), cx)
+        .update(|window, cx| window.dispatch_action(fold, cx));
+    assert!(can_unfold(window, cx));
+    let first = window.update(cx, |it, _, _| it.tabs().selected_id().unwrap()).unwrap();
+
+    window.update(cx, |it, window, cx| drop(it.open_file(&new, window, cx))).unwrap();
+    cx.run_until_parked();
+    let missing = editor(window, cx);
+    is_read(&missing, cx);
+    let there = moved(window, cx);
+    assert_eq!((tabs(there, cx), editor(there, cx)), (vec!["new.rs".into()], missing.clone()));
+    assert!(!new.exists());
+    let mut inside = VisualTestContext::from_window(there.into(), cx);
+    inside.simulate_keystrokes("enter");
+    inside.run_until_parked();
+    inside.simulate_input("a,b");
+    let saved = inside.update(|window, cx| {
+        missing.update(cx, |editor, cx| editor.save_to(other.clone(), window, cx))
+    });
+    cx.run_until_parked();
+    assert_eq!(futures::FutureExt::now_or_never(saved), Some(true));
+    assert_eq!(std::fs::read_to_string(&new).unwrap(), "");
+    assert_eq!(std::fs::read_to_string(&other).unwrap(), "a,b");
+    assert_eq!(
+        (tabs(window, cx), tabs(there, cx)),
+        (vec!["a.rs".into()], vec!["other.csv".into()])
+    );
+    assert!(front(there, cx).read_with(cx, |it, _| it.has_both()));
+
+    window.update(cx, |it, window, cx| it.move_to(Goes::Tab(first), there, window, cx)).unwrap();
+    cx.run_until_parked();
+    assert_eq!((cx.windows().len(), tabs(there, cx).len()), (1, 2));
+    assert!(can_unfold(there, cx));
+}
+
 /// The one it came from is gone before the new one is there.
 #[gpui::test]
 fn a_window_with_nothing_to_take_doesnt_stay(cx: &mut TestAppContext) {

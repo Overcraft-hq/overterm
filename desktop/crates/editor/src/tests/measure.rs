@@ -10,8 +10,9 @@ use std::time::{Duration, Instant};
 use gpui::Focusable as _;
 use overterm_lsp::{OpenText, Status};
 use overterm_text::{Cancel, Document, Fingerprint, Query, Rope, position};
-use overterm_vim::Key;
+use overterm_vim::{Fold, Key};
 
+use super::navigating::Checkout;
 use super::pictures::Stage;
 use super::serving::Bench;
 use crate::pane::Read;
@@ -162,6 +163,7 @@ fn measure() {
         stage.frame_only();
     })
     .say("a key and its frame, the bar open");
+    folded(&mut stage);
     marked(&mut stage);
     in_conflict(&mut stage);
     replace_all(&mut stage);
@@ -186,14 +188,45 @@ fn measure() {
     fill(&mut stage);
 }
 
+/// Everything that can be, and the arrows beside the lines.
+fn folded(stage: &mut Stage) {
+    let mut fold = |what, name: &str| {
+        once(name, || {
+            if let Err(why) = stage.update(|pane, window, cx| pane.fold(what, window, cx)) {
+                println!("  {why}");
+            }
+            stage.frame_only();
+        });
+    };
+    fold(Fold::CloseAll, "all folded, and its frame");
+    fold(Fold::OpenAll, "and opened");
+    let mut at = 0.0;
+    Times::of(200, || {
+        at += 60.0;
+        stage.update(|pane, _, cx| {
+            pane.point_beside();
+            pane.view.update(cx, |view, cx| view.set_scroll_y_f64(-at, cx));
+        });
+        stage.frame_only();
+    })
+    .say("scrolled three lines with the pointer beside them, a frame");
+    let seen = stage.update(|pane, _, cx| pane.seen(cx)).unwrap();
+    Times::of(200, || {
+        stage.update(|pane, _, _| pane.look_for_arrows(&seen));
+    })
+    .say("  which of the lines have an arrow");
+    stage.update(|pane, _, cx| pane.pointer_is_at(None, cx));
+}
+
+const CONFLICT: &str = "<<<<<<< HEAD\nlet a = 1;\n=======\nlet a = 2;\n>>>>>>> other\n";
+
 /// A thousand conflicts more, and the caret in one of them.
 fn in_conflict(stage: &mut Stage) {
-    let one = "<<<<<<< HEAD\nlet a = 1;\n=======\nlet a = 2;\n>>>>>>> other\n";
     let rest = stage.update(|pane, _, _| pane.text().len());
     let begun = Instant::now();
     stage.update(|pane, window, cx| {
         pane.select(&[0..0], cx);
-        pane.put(&one.repeat(1_000), window, cx);
+        pane.put(&CONFLICT.repeat(1_000), window, cx);
     });
     while stage.update(|pane, _, _| pane.merging.conflicts.is_empty()) {
         assert!(begun.elapsed() < Duration::from_secs(20));
@@ -201,7 +234,8 @@ fn in_conflict(stage: &mut Stage) {
     }
     println!("  1,000 conflicts put in and read {:14.0} ms", begun.elapsed().as_secs_f64() * 1e3);
     let read = stage.update(|pane, _, cx| {
-        let at = pane.text().to_string().find("let a").unwrap();
+        // Not where a mark ends: that is read again.
+        let at = pane.text().to_string().find("let a").unwrap() + 1;
         pane.select(&[at..at], cx);
         pane.merging.read
     });
@@ -459,5 +493,70 @@ fn measure_breadcrumb() {
             stage.frame_only();
         })
         .say("a letter typed and its frame");
+    }
+}
+
+/// The same file in a checkout, for what only one has: git's marks, who last
+/// changed the line, and conflicts.
+#[test]
+#[ignore = "run by hand, with a large file"]
+fn measure_checkout() {
+    let path = PathBuf::from(std::env::var_os("OVERTERM_MEASURE").expect("OVERTERM_MEASURE"));
+    let text = std::fs::read_to_string(&path).unwrap();
+    let checkout = Checkout::new().expect("git");
+    let file = checkout.file("big.rs");
+    std::fs::write(&file, &text).unwrap();
+    checkout.git(&["add", "big.rs"]).unwrap();
+    checkout.git(&["commit", "--quiet", "--message", "one"]).unwrap();
+    for (what, options, conflicts) in [
+        ("WITHOUT GIT", Options::default(), 0),
+        ("WITH GIT", checkout.options(), 0),
+        ("WITH GIT AND 1,000 CONFLICTS", checkout.options(), 1_000),
+    ] {
+        println!("{what}");
+        std::fs::write(&file, CONFLICT.repeat(conflicts) + &text).unwrap();
+        let (path, platform, has_git) = (file.clone(), &checkout.platform, options.files.is_some());
+        let mut stage = Stage::new((1200., 800.), |window, cx| {
+            EditorPane::open(path, platform, options, Look::default(), window, cx)
+        })
+        .expect("a renderer");
+        let begun = Instant::now();
+        while stage
+            .update(|pane, _, _| pane.is_reading() || pane.merging.conflicts.len() < conflicts)
+        {
+            assert!(begun.elapsed() < Duration::from_secs(20), "it was never read");
+            stage.settle();
+        }
+        fill(&mut stage);
+        let middle = (CONFLICT.len() * conflicts + text.len()) / 2;
+        let at = if conflicts > 0 { CONFLICT.find("let").unwrap() } else { middle };
+        for (place, at) in [("in one, or in the middle", at), ("in the middle", middle)] {
+            println!("{place}");
+            stage.update(|pane, _, cx| pane.select(&[at..at], cx));
+            let begun = Instant::now();
+            while has_git && stage.update(|pane, _, cx| pane.who(0, cx).is_none()) {
+                assert!(begun.elapsed() < Duration::from_secs(60), "git never answered");
+                stage.cx.advance_clock(Duration::from_secs(1));
+                stage.settle();
+            }
+            stage.settle();
+            println!("  {:?}", stage.update(|pane, _, cx| pane.who(0, cx).map(|who| who.0)));
+            Times::of(100, || {
+                stage.update(|pane, window, cx| pane.type_text(None, "x", window, cx));
+                stage.frame_only();
+            })
+            .say("  a key and its frame");
+            Times::of(100, || {
+                stage
+                    .cx
+                    .update_window(stage.window, |_, window, cx| {
+                        window.dispatch_action(Box::new(gpui_base::input::MoveDown), cx);
+                    })
+                    .unwrap();
+                stage.frame_only();
+            })
+            .say("  an arrow and its frame");
+            stage.settle();
+        }
     }
 }

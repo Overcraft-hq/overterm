@@ -2,9 +2,11 @@
 //!
 //! - **The job is given with the start** (`PROC_THREAD_ATTRIBUTE_JOB_LIST`):
 //!   there is no moment when the child runs outside it, and an app killed
-//!   right then leaves nothing.
+//!   right then leaves nothing. But for one that has to leave a job first
+//!   ([`Plan::leave`]).
 //! - **The handles too** (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`): the child has
-//!   its three streams and no other of ours, whatever else can be inherited.
+//!   its three streams, what it was given to keep open and no other of ours,
+//!   whatever else can be inherited.
 //! - **And the container of a confined one**, which could not be put in it
 //!   once it runs.
 //! - **A program on a terminal** gets the terminal and no handle at all; what
@@ -29,7 +31,8 @@ use windows::Win32::System::Threading::{
     EXTENDED_STARTUPINFO_PRESENT, InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST,
     PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_JOB_LIST,
     PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,
-    PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOEXW, UpdateProcThreadAttribute,
+    PROCESS_CREATION_FLAGS, PROCESS_INFORMATION, ResumeThread, STARTF_USESTDHANDLES,
+    STARTUPINFOEXW, TerminateProcess, UpdateProcThreadAttribute,
 };
 use windows::core::{PCWSTR, PWSTR};
 
@@ -38,6 +41,7 @@ use super::job::Job;
 use super::line::{environment_block, wide};
 use super::script::{Start, system};
 use crate::process::{Command, ProcessError, Stream};
+use crate::sealed::Lent;
 use crate::win32::{error, inheritable, owned, plain, raw};
 
 /// Everything a child is given, in the form the system takes.
@@ -46,9 +50,11 @@ pub(super) struct Plan {
     line: Vec<u16>,
     environment: Vec<u16>,
     directory: Option<Vec<u16>>,
-    /// Empty for one on a terminal.
-    streams: Vec<OwnedHandle>,
+    /// Its three streams and then what it only keeps open. Empty for one on a
+    /// terminal.
+    pub(super) handles: Vec<OwnedHandle>,
     container: Option<Container>,
+    lent: Option<Lent>,
 }
 
 /// How it is to run.
@@ -56,7 +62,7 @@ pub(super) struct Plan {
 pub(super) enum How {
     /// With no window, and a group of its own that Ctrl-Break can be sent to.
     Beside,
-    /// The same, not begun yet, and out of this process's own job.
+    /// The same, not begun yet, and out of the job this process is in.
     Held,
     /// On this terminal.
     On(HPCON),
@@ -67,6 +73,10 @@ pub(super) struct Started {
     pub(super) process: OwnedHandle,
     /// Of a confined one that isn't the person's app's.
     pub(super) passing: Option<Passing>,
+    /// What it reads, to be deleted after it.
+    pub(super) lent: Option<Lent>,
+    /// It is in the job of somebody else, whose end may be its own.
+    pub(super) is_in_anothers: bool,
 }
 
 impl Plan {
@@ -74,6 +84,9 @@ impl Plan {
     pub(super) fn new(mut command: Command) -> Result<Self, ProcessError> {
         // The system puts the container's folder in place of it, and starts
         // nothing without one to replace.
+        if command.confined.is_some() && (command.lent.is_some() || !command.kept.is_empty()) {
+            return Err(ProcessError::Refused("a confined program has its three streams alone"));
+        }
         if command.confined.is_some() && command.environment.get("LOCALAPPDATA").is_none() {
             command.environment.set("LOCALAPPDATA", system());
         }
@@ -97,8 +110,13 @@ impl Plan {
                 }
             };
             let handle = inheritable(&file).map_err(ProcessError::io("prepare a program's files"));
-            plan.streams.push(handle?);
+            plan.handles.push(handle?);
         }
+        let lent = command.lent.as_ref().and_then(|lent| lent.0.file()).map(inheritable);
+        for handle in lent.into_iter().chain(command.kept.iter().map(inheritable)) {
+            plan.handles.push(handle.map_err(ProcessError::io("prepare a program's files"))?);
+        }
+        plan.lent = command.lent;
         if command.confined.is_some() {
             let container = Container::new().map_err(ProcessError::io("confine a program"));
             plan.container = Some(container?);
@@ -128,8 +146,9 @@ impl Plan {
             program: wide(start.program.as_os_str())?,
             environment: environment_block(&start.environment)?,
             directory,
-            streams: Vec::new(),
+            handles: Vec::new(),
             container: None,
+            lent: None,
         })
     }
 
@@ -144,33 +163,56 @@ impl Plan {
             How::Beside => flags |= CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP,
             How::Held => {
                 flags |= CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | CREATE_SUSPENDED;
-                if super::job::holds_this_process() {
-                    let away = self.create(how, job, flags | CREATE_BREAKAWAY_FROM_JOB);
-                    // Refused where that job lets nobody leave.
-                    let refused =
-                        |error: &io::Error| error.kind() == io::ErrorKind::PermissionDenied;
-                    if !away.as_ref().is_err_and(refused) {
-                        return away;
-                    }
-                }
             }
         }
-        let (mut started, thread) = self.create(how, job, flags)?;
+        let (mut started, thread) = match how {
+            How::Held if super::job::is_this_in_any() => self.leave(how, job, flags)?,
+            _ => self.create(how, Some(job), flags)?,
+        };
         started.passing = self.container.and_then(Container::passing);
+        started.lent = self.lent;
+        Ok((started, thread))
+    }
+
+    /// Starts it out of the jobs this process is in, as far as they let it.
+    /// They may do so in part: one job can be in another. So the process is
+    /// asked whether it still is in any, which it can only be while it isn't in
+    /// `job`. An app that is killed just then leaves one that never runs.
+    fn leave(
+        &self,
+        how: How,
+        job: &Job,
+        flags: PROCESS_CREATION_FLAGS,
+    ) -> io::Result<(Started, OwnedHandle)> {
+        let mut away = self.create(how, None, flags | CREATE_BREAKAWAY_FROM_JOB);
+        // Refused where nobody may leave, or everybody does without asking.
+        if away.as_ref().is_err_and(|error| error.kind() == io::ErrorKind::PermissionDenied) {
+            away = self.create(how, None, flags);
+        }
+        let (mut started, thread) = away?;
+        started.is_in_anothers = super::job::is_in_any(raw(&started.process));
+        if let Err(error) = job.take(raw(&started.process)) {
+            // SAFETY: the handle is its own, with every right to it.
+            let _ = unsafe { TerminateProcess(raw(&started.process), super::job::KILLED) };
+            return Err(error);
+        }
         Ok((started, thread))
     }
 
     fn create(
         &self,
         how: How,
-        job: &Job,
-        flags: windows::Win32::System::Threading::PROCESS_CREATION_FLAGS,
+        job: Option<&Job>,
+        flags: PROCESS_CREATION_FLAGS,
     ) -> io::Result<(Started, OwnedHandle)> {
-        let jobs = [job.raw()];
-        let handles: Vec<HANDLE> = self.streams.iter().map(raw).collect();
+        let jobs = job.map(|job| [job.raw()]);
+        let handles: Vec<HANDLE> = self.handles.iter().map(raw).collect();
         let capabilities = self.container.as_ref().map(Container::capabilities);
         let mut attributes = Attributes::new(3)?;
-        attributes.set(PROC_THREAD_ATTRIBUTE_JOB_LIST, jobs.as_ptr().cast(), size_of_val(&jobs))?;
+        if let Some(jobs) = &jobs {
+            let size = size_of_val(jobs);
+            attributes.set(PROC_THREAD_ATTRIBUTE_JOB_LIST, jobs.as_ptr().cast(), size)?;
+        }
         if let Some(capabilities) = &capabilities {
             let size = size_of_val(capabilities);
             let capabilities = (&raw const *capabilities).cast();
@@ -222,7 +264,10 @@ impl Plan {
             .map_err(error)?;
             let thread = owned(started.hThread);
             let process = owned(started.hProcess);
-            Ok((Started { pid: started.dwProcessId, process, passing: None }, thread))
+            let pid = started.dwProcessId;
+            let started =
+                Started { pid, process, passing: None, lent: None, is_in_anothers: false };
+            Ok((started, thread))
         }
     }
 }
@@ -270,6 +315,15 @@ impl Drop for Attributes {
         // SAFETY: it was made whole, or `new` gave none.
         unsafe { DeleteProcThreadAttributeList(self.raw()) };
     }
+}
+
+/// Lets one run that was [held](How::Held), by its first thread.
+pub(super) fn resume(thread: &OwnedHandle) -> io::Result<()> {
+    // SAFETY: the handle is a thread's, with every right to it.
+    if unsafe { ResumeThread(raw(thread)) } == u32::MAX {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
 }
 
 pub(super) fn start_error(

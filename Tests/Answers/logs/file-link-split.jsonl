@@ -1,0 +1,13 @@
+{"answer":["a.ts",12],"input":{"text":"a.ts:12"}}
+{"answer":["a.ts",12],"input":{"text":"a.ts:12:5"}}
+{"answer":["a.ts",12],"input":{"text":"a.ts(12,5)"}}
+{"answer":["a.ts",12],"input":{"text":"a.ts(12)"}}
+{"answer":["a.ts",12],"input":{"text":"a.ts(12, 5)"}}
+{"answer":[null,null],"input":{"text":"a.ts"}}
+{"answer":[null,null],"input":{"text":":12"}}
+{"answer":["a:b",12],"input":{"text":"a:b:12"}}
+{"answer":["C:\\x.cs",3],"input":{"text":"C:\\x.cs:3"}}
+{"answer":[null,null],"input":{"text":"a.ts:"}}
+{"answer":[null,null],"input":{"text":"a.ts:x"}}
+{"answer":["a.ts",null],"input":{"text":"a.ts:٣"}}
+{"answer":["a.ts",null],"input":{"text":"a.ts:99999999999999999999"}}

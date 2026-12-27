@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui::{App, Entity};
-use overterm_editor::{Files, Options, Servers, Serving, VimMemory};
+use overterm_editor::{Files, Options, Others, Servers, Serving, VimMemory};
 use overterm_terminal::Launch;
 
 use crate::checkouts::Checkouts;
@@ -54,7 +54,8 @@ impl Editing {
         let environment = launch.platform.environment();
         let checkouts = Checkouts::new(&launch.platform, &launch.processes, environment.clone());
         let files = Files::new(&launch.platform, &launch.processes, environment);
-        let options = Options { files: Some(files), ..options(&asked, servers) };
+        let shares_selection = !launch.platform.is_isolated();
+        let options = Options { files: Some(files), shares_selection, ..options(&asked, servers) };
         let kept = Kept::open(&launch.platform);
         let session = Keeper::open(&launch.platform, cx);
         let panes = Panes::new(&launch.platform, cx);
@@ -96,6 +97,7 @@ fn options(asked: &str, servers: &Arc<Servers>) -> Options {
         completions: is_on("completions", true),
         format_on_save: is_on("formatOnSave", false),
         git_marks: is_on("gitGutter", true),
+        others: Others::new(|file, asks, cx| crate::host::is_open_elsewhere(file, asks, cx)),
         ..Options::default()
     }
 }

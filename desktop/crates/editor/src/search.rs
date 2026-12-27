@@ -352,7 +352,7 @@ impl EditorPane {
         search.chosen.clone_from(&place);
         search.marked = None;
         if let Some(place) = place {
-            self.go(vec![(place, false)], cx);
+            self.show(vec![(place, false)], cx);
         }
         cx.notify();
     }

@@ -85,6 +85,13 @@ fn line<A: gpui::Action>() -> MenuItem {
     MenuItem::Action { name, action, os_action: None, checked: false, disabled: false }
 }
 
+/// One of the editor's, by its name.
+fn of_file(id: &str) -> MenuItem {
+    let command = overterm_editor::Command::named(id).expect("the editor has it");
+    let (name, action) = (command.title.into(), command.action());
+    MenuItem::Action { name, action, os_action: None, checked: false, disabled: false }
+}
+
 /// Of these the system asks a window of its own too, one that opens a file.
 fn known(name: &'static str, action: impl gpui::Action, system: OsAction) -> MenuItem {
     MenuItem::os_action(name, action, system)
@@ -111,6 +118,7 @@ pub fn menus() -> Vec<Menu> {
         line::<SuspendTab>(),
         or(),
         MenuItem::action(words::SAVE, edit::Save),
+        of_file("file.saveAs"),
         line::<SaveAll>(),
         or(),
         line::<Close>(),
@@ -165,6 +173,17 @@ pub fn menus() -> Vec<Menu> {
         line::<NextColumn>(),
         line::<PreviousColumn>(),
     ]);
+    let folding = Menu::new("Folding").items([
+        of_file("editor.fold"),
+        of_file("editor.unfold"),
+        or(),
+        of_file("editor.foldAll"),
+        of_file("editor.unfoldAll"),
+        or(),
+        of_file("editor.foldLevel1"),
+        of_file("editor.foldLevel2"),
+        of_file("editor.foldLevel3"),
+    ]);
     let panels = PANELS.iter().map(|it| MenuItem::action(it.name, ShowPanel(it.id)));
     let view = [
         line::<NextAttention>(),
@@ -178,6 +197,7 @@ pub fn menus() -> Vec<Menu> {
         MenuItem::submenu(groups),
         MenuItem::submenu(panes),
         MenuItem::submenu(columns),
+        MenuItem::submenu(folding),
     ]);
     let window = Menu::new("Window").items([
         line::<Minimize>(),

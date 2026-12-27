@@ -8,10 +8,12 @@ use std::rc::Rc;
 
 use ghostty_config::Action;
 use gpui::{
-    AnyView, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Context, Entity, FocusHandle,
-    Focusable as _, Pixels, SharedString, Subscription, Task, Window, WindowHandle, WindowOptions,
+    AnyView, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Context, Entity, EntityId,
+    FocusHandle, Focusable as _, Pixels, SharedString, Subscription, Task, Window, WindowHandle,
+    WindowOptions,
 };
 use overterm_editor::{EditorEvent, Target};
+use overterm_field::here;
 use overterm_files::{FILES, Files};
 use overterm_info::{Seen, TabInfo};
 use overterm_layout::{Opening, Session, Sidebar, TabId};
@@ -162,8 +164,12 @@ fn listen(
     window: &Window,
     cx: &mut Context<Workspace>,
 ) -> Subscription {
-    cx.subscribe_in(document, window, |workspace, document, event, window, cx| match event {
+    here::subscribe(document, window, cx, |workspace, document, event, window, cx| match event {
         EditorEvent::Unsaved(_) => workspace.item_changed(window, cx),
+        EditorEvent::SavedAs(file) => {
+            document.update(cx, |document, cx| document.is_elsewhere(file, window, cx));
+            workspace.item_changed(window, cx);
+        }
         EditorEvent::SaveAll => cx.defer(overterm_window::save_all),
         // Vim's. What is unsaved is asked about, `!` or not: closing always
         // asks.
@@ -382,6 +388,22 @@ fn go_to(target: &Target, here: Option<WindowHandle<Workspace>>, cx: &mut App) {
             document.update(cx, |document, cx| document.go_to(target, window, cx));
         }
     });
+}
+
+/// Whether a file is open in another editor than the one that asks, in
+/// whatever window.
+pub fn is_open_elsewhere(file: &Path, asks: EntityId, cx: &App) -> bool {
+    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    let file = real(file);
+    let has = |item: &Rc<dyn Item>| {
+        let document = document_of(item);
+        let own = document.and_then(|it| it.read(cx).editor().map(Entity::entity_id));
+        own != Some(asks) && real(&item.file(cx)) == file
+    };
+    let windows = overterm_window::windows(cx);
+    let has =
+        |it: &WindowHandle<Workspace>| it.read(cx).is_ok_and(|it| it.items().any(|it| has(it.1)));
+    windows.iter().any(has)
 }
 
 #[cfg(test)]

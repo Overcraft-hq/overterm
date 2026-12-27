@@ -192,6 +192,13 @@ impl EditorPane {
         self.merging.reading = Some(Reading { cancel, _task: task });
     }
 
+    /// It is another file: one's marks may be of another size there, and whoever
+    /// has a file marked resolved meant the one it was.
+    pub(crate) fn read_conflicts_anew(&mut self, cx: &mut Context<Self>) {
+        (self.merging.size, self.merging.offers) = (None, false);
+        self.read_conflicts(cx);
+    }
+
     fn set_conflicts(&mut self, mut conflicts: Vec<MergeConflict>, cx: &mut Context<Self>) {
         let merging = &mut self.merging;
         let is_alone = |one: &MergeConflict| one.sides == Err(Unclear::Alone);

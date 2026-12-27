@@ -22,30 +22,25 @@
 
 #![allow(unsafe_code, reason = "a container and its profile have no safe wrapper")]
 
-use std::ffi::c_void;
 use std::io;
 use std::marker::PhantomData;
-use std::mem::size_of_val;
 use std::os::windows::io::OwnedHandle;
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{
-    ERROR_ALREADY_EXISTS, ERROR_FILE_NOT_FOUND, HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0,
+    ERROR_ALREADY_EXISTS, ERROR_FILE_NOT_FOUND, WAIT_ABANDONED, WAIT_OBJECT_0,
 };
 use windows::Win32::Security::Isolation::{
     CreateAppContainerProfile, DeleteAppContainerProfile, DeriveAppContainerSidFromAppContainerName,
 };
-use windows::Win32::Security::{
-    FreeSid, GetLengthSid, GetTokenInformation, PSID, SECURITY_CAPABILITIES, TOKEN_QUERY,
-    TOKEN_USER, TokenUser,
-};
+use windows::Win32::Security::{FreeSid, PSID, SECURITY_CAPABILITIES};
 use windows::Win32::System::Threading::{
-    CreateEventW, CreateMutexW, GetCurrentProcess, OpenEventW, OpenProcessToken, ReleaseMutex,
-    SYNCHRONIZATION_SYNCHRONIZE, WaitForSingleObject,
+    CreateEventW, CreateMutexW, OpenEventW, ReleaseMutex, SYNCHRONIZATION_SYNCHRONIZE,
+    WaitForSingleObject,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
-use crate::win32::{error, owned, raw};
+use crate::win32::{error, owned, person, raw};
 
 const THE_APPS: PCWSTR = w!("overterm.confined");
 const ISOLATED: PCWSTR = w!("overterm.confined.isolated");
@@ -191,23 +186,5 @@ impl Drop for Passing {
 /// The name of an object for all sessions of the person: one at the computer
 /// and one over ssh have the same profiles, and another person has others.
 fn object(what: &str) -> io::Result<HSTRING> {
-    // The longest number there is has 68 bytes, after a pointer and a word.
-    let mut answer = [0_u64; 16];
-    let mut token = HANDLE::default();
-    let mut size = 0;
-    // SAFETY: the answer has as many bytes as is said, enough and aligned for
-    // what it begins with, whose number points into it. The token is closed by
-    // its owner.
-    let person = unsafe {
-        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw mut token).map_err(error)?;
-        let token = owned(token);
-        let room = size_of_val(&answer) as u32;
-        let into = answer.as_mut_ptr().cast::<c_void>();
-        GetTokenInformation(raw(&token), TokenUser, Some(into), room, &raw mut size)
-            .map_err(error)?;
-        let person = (*answer.as_ptr().cast::<TOKEN_USER>()).User.Sid;
-        std::slice::from_raw_parts(person.0.cast::<u8>(), GetLengthSid(person) as usize)
-    };
-    let person: String = person.iter().map(|byte| format!("{byte:02x}")).collect();
-    Ok(format!(r"Global\overterm.confined.{what}.{person}").into())
+    Ok(format!(r"Global\overterm.confined.{what}.{}", person()?).into())
 }

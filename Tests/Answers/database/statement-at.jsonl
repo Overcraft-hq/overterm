@@ -1,0 +1,87 @@
+{"answer":[0,8],"input":{"caret":0,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[0,8],"input":{"caret":1,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[0,8],"input":{"caret":2,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[0,8],"input":{"caret":3,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[0,8],"input":{"caret":4,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[0,8],"input":{"caret":5,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[0,8],"input":{"caret":6,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[0,8],"input":{"caret":7,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[0,8],"input":{"caret":8,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[0,8],"input":{"caret":9,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[10,8],"input":{"caret":10,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[10,8],"input":{"caret":11,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[10,8],"input":{"caret":12,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[10,8],"input":{"caret":13,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[10,8],"input":{"caret":14,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[10,8],"input":{"caret":15,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[10,8],"input":{"caret":16,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[10,8],"input":{"caret":17,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[10,8],"input":{"caret":18,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[10,8],"input":{"caret":19,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[10,8],"input":{"caret":20,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[21,8],"input":{"caret":21,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[21,8],"input":{"caret":22,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[21,8],"input":{"caret":23,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[21,8],"input":{"caret":24,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[21,8],"input":{"caret":25,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[21,8],"input":{"caret":26,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[21,8],"input":{"caret":27,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[21,8],"input":{"caret":28,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[21,8],"input":{"caret":29,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[21,8],"input":{"caret":30,"text":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":[2,8],"input":{"caret":0,"text":"  select 1  ;  "}}
+{"answer":[2,8],"input":{"caret":1,"text":"  select 1  ;  "}}
+{"answer":[2,8],"input":{"caret":2,"text":"  select 1  ;  "}}
+{"answer":[2,8],"input":{"caret":3,"text":"  select 1  ;  "}}
+{"answer":[2,8],"input":{"caret":4,"text":"  select 1  ;  "}}
+{"answer":[2,8],"input":{"caret":5,"text":"  select 1  ;  "}}
+{"answer":[2,8],"input":{"caret":6,"text":"  select 1  ;  "}}
+{"answer":[2,8],"input":{"caret":7,"text":"  select 1  ;  "}}
+{"answer":[2,8],"input":{"caret":8,"text":"  select 1  ;  "}}
+{"answer":[2,8],"input":{"caret":9,"text":"  select 1  ;  "}}
+{"answer":[2,8],"input":{"caret":10,"text":"  select 1  ;  "}}
+{"answer":[2,8],"input":{"caret":11,"text":"  select 1  ;  "}}
+{"answer":[2,8],"input":{"caret":12,"text":"  select 1  ;  "}}
+{"answer":[2,8],"input":{"caret":13,"text":"  select 1  ;  "}}
+{"answer":[2,8],"input":{"caret":14,"text":"  select 1  ;  "}}
+{"answer":[2,8],"input":{"caret":15,"text":"  select 1  ;  "}}
+{"answer":[2,8],"input":{"caret":16,"text":"  select 1  ;  "}}
+{"answer":null,"input":{"caret":0,"text":";;"}}
+{"answer":null,"input":{"caret":1,"text":";;"}}
+{"answer":null,"input":{"caret":2,"text":";;"}}
+{"answer":null,"input":{"caret":3,"text":";;"}}
+{"answer":null,"input":{"caret":0,"text":""}}
+{"answer":null,"input":{"caret":1,"text":""}}
+{"answer":[0,1],"input":{"caret":0,"text":"a; b; c"}}
+{"answer":[0,1],"input":{"caret":1,"text":"a; b; c"}}
+{"answer":[0,1],"input":{"caret":2,"text":"a; b; c"}}
+{"answer":[3,1],"input":{"caret":3,"text":"a; b; c"}}
+{"answer":[3,1],"input":{"caret":4,"text":"a; b; c"}}
+{"answer":[3,1],"input":{"caret":5,"text":"a; b; c"}}
+{"answer":[6,1],"input":{"caret":6,"text":"a; b; c"}}
+{"answer":[6,1],"input":{"caret":7,"text":"a; b; c"}}
+{"answer":[6,1],"input":{"caret":8,"text":"a; b; c"}}
+{"answer":[0,12],"input":{"caret":0,"text":"select 'é😀'; select 2"}}
+{"answer":[0,12],"input":{"caret":1,"text":"select 'é😀'; select 2"}}
+{"answer":[0,12],"input":{"caret":2,"text":"select 'é😀'; select 2"}}
+{"answer":[0,12],"input":{"caret":3,"text":"select 'é😀'; select 2"}}
+{"answer":[0,12],"input":{"caret":4,"text":"select 'é😀'; select 2"}}
+{"answer":[0,12],"input":{"caret":5,"text":"select 'é😀'; select 2"}}
+{"answer":[0,12],"input":{"caret":6,"text":"select 'é😀'; select 2"}}
+{"answer":[0,12],"input":{"caret":7,"text":"select 'é😀'; select 2"}}
+{"answer":[0,12],"input":{"caret":8,"text":"select 'é😀'; select 2"}}
+{"answer":[0,12],"input":{"caret":9,"text":"select 'é😀'; select 2"}}
+{"answer":[0,12],"input":{"caret":10,"text":"select 'é😀'; select 2"}}
+{"answer":[0,12],"input":{"caret":11,"text":"select 'é😀'; select 2"}}
+{"answer":[0,12],"input":{"caret":12,"text":"select 'é😀'; select 2"}}
+{"answer":[0,12],"input":{"caret":13,"text":"select 'é😀'; select 2"}}
+{"answer":[14,8],"input":{"caret":14,"text":"select 'é😀'; select 2"}}
+{"answer":[14,8],"input":{"caret":15,"text":"select 'é😀'; select 2"}}
+{"answer":[14,8],"input":{"caret":16,"text":"select 'é😀'; select 2"}}
+{"answer":[14,8],"input":{"caret":17,"text":"select 'é😀'; select 2"}}
+{"answer":[14,8],"input":{"caret":18,"text":"select 'é😀'; select 2"}}
+{"answer":[14,8],"input":{"caret":19,"text":"select 'é😀'; select 2"}}
+{"answer":[14,8],"input":{"caret":20,"text":"select 'é😀'; select 2"}}
+{"answer":[14,8],"input":{"caret":21,"text":"select 'é😀'; select 2"}}
+{"answer":[14,8],"input":{"caret":22,"text":"select 'é😀'; select 2"}}
+{"answer":[14,8],"input":{"caret":23,"text":"select 'é😀'; select 2"}}

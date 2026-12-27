@@ -2,10 +2,11 @@
 //! that to them asks first which are open ([`Workspace::open_files`]), as
 //! names can't be looked up any more once it is done.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use gpui::{App, Context, Window, WindowHandle};
+use gpui::{App, Context, Global, Window, WindowId};
 use overterm_layout::PaneId;
 
 use crate::pane::Content;
@@ -32,6 +33,26 @@ pub fn save_all(cx: &mut App) {
     }
 }
 
+/// The windows with something unsaved, by their own word: what one shows about
+/// all of them it has from here, for it may read no other while it is drawn.
+#[derive(Default)]
+pub(crate) struct Unsaved(HashSet<WindowId>);
+
+impl Global for Unsaved {}
+
+pub(crate) fn note_unsaved(window: WindowId, is_unsaved: bool, cx: &mut App) {
+    let is_noted = cx.try_global::<Unsaved>().is_some_and(|it| it.0.contains(&window));
+    if is_noted == is_unsaved {
+        return;
+    }
+    let all = &mut cx.default_global::<Unsaved>().0;
+    if is_unsaved {
+        all.insert(window)
+    } else {
+        all.remove(&window)
+    };
+}
+
 impl Workspace {
     fn is_unsaved(&self, cx: &App) -> bool {
         self.items().any(|it| it.1.is_unsaved(cx))
@@ -39,8 +60,16 @@ impl Workspace {
 
     /// Here or in another window.
     pub(crate) fn is_any_unsaved(&self, cx: &App) -> bool {
-        let other = |it: &WindowHandle<Self>| it.read(cx).is_ok_and(|it| it.is_unsaved(cx));
-        self.is_unsaved(cx) || crate::windows(cx).iter().any(other)
+        let others = cx.try_global::<Unsaved>();
+        self.is_unsaved(cx) || others.is_some_and(|it| it.0.iter().any(|it| *it != self.id))
+    }
+
+    /// Says whether something here is unsaved: to the system, for a Mac marks
+    /// such a window, and to the other windows.
+    pub(crate) fn tell_unsaved(&self, window: &mut Window, cx: &mut App) {
+        let is_unsaved = self.is_unsaved(cx);
+        window.set_window_edited(is_unsaved);
+        note_unsaved(self.id, is_unsaved, cx);
     }
 
     /// Those at a path or below it, by whatever name each was opened.

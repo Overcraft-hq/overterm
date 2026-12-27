@@ -1,0 +1,42 @@
+{"answer":{"matches":["shop-web-1","shop-web-2","shop-db-1","shop-migrate-run-1","testcontainers-ryuk-3f2a9b1c-0000","bold_kare","reaper_abcdef","kept","loose","other-api-1"],"terms":[]},"input":{"filter":""}}
+{"answer":{"matches":["shop-web-1","shop-web-2"],"terms":[{"key":"text","negated":false,"raw":"web","value":"web"}]},"input":{"filter":"web"}}
+{"answer":{"matches":["shop-web-1","shop-web-2"],"terms":[{"key":"text","negated":false,"raw":"WEB","value":"web"}]},"input":{"filter":"WEB"}}
+{"answer":{"matches":["shop-db-1"],"terms":[{"key":"name","negated":false,"raw":"db","value":"db"}]},"input":{"filter":"name:db"}}
+{"answer":{"matches":["shop-web-1","shop-web-2"],"terms":[{"key":"name","negated":false,"raw":"shop-web","value":"shop-web"}]},"input":{"filter":"n:shop-web"}}
+{"answer":{"matches":["shop-web-1","shop-db-1","testcontainers-ryuk-3f2a9b1c-0000","bold_kare","reaper_abcdef"],"terms":[{"key":"status","negated":false,"raw":"running","value":"running"}]},"input":{"filter":"status:running"}}
+{"answer":{"matches":["shop-web-1","shop-db-1","testcontainers-ryuk-3f2a9b1c-0000","bold_kare","reaper_abcdef","other-api-1"],"terms":[{"key":"status","negated":false,"raw":"up","value":"up"}]},"input":{"filter":"status:up"}}
+{"answer":{"matches":["shop-web-2","shop-migrate-run-1","kept","loose"],"terms":[{"key":"status","negated":false,"raw":"stopped","value":"stopped"}]},"input":{"filter":"is:stopped"}}
+{"answer":{"matches":["shop-web-2","shop-migrate-run-1","kept","loose"],"terms":[{"key":"status","negated":false,"raw":"down","value":"down"}]},"input":{"filter":"state:down"}}
+{"answer":{"matches":["shop-web-1"],"terms":[{"key":"status","negated":false,"raw":"healthy","value":"healthy"}]},"input":{"filter":"is:healthy"}}
+{"answer":{"matches":["shop-db-1"],"terms":[{"key":"status","negated":false,"raw":"unhealthy","value":"unhealthy"}]},"input":{"filter":"is:unhealthy"}}
+{"answer":{"matches":[],"terms":[{"key":"status","negated":false,"raw":"starting","value":"starting"}]},"input":{"filter":"is:starting"}}
+{"answer":{"matches":["testcontainers-ryuk-3f2a9b1c-0000","bold_kare","reaper_abcdef","kept"],"terms":[{"key":"status","negated":false,"raw":"test","value":"test"}]},"input":{"filter":"is:test"}}
+{"answer":{"matches":["testcontainers-ryuk-3f2a9b1c-0000","bold_kare","reaper_abcdef","kept"],"terms":[{"key":"status","negated":false,"raw":"tc","value":"tc"}]},"input":{"filter":"is:tc"}}
+{"answer":{"matches":["shop-web-1","shop-web-2","shop-db-1","shop-migrate-run-1"],"terms":[{"key":"project","negated":false,"raw":"shop","value":"shop"}]},"input":{"filter":"project:shop"}}
+{"answer":{"matches":["shop-web-1","shop-web-2","shop-db-1","shop-migrate-run-1"],"terms":[{"key":"project","negated":false,"raw":"SHOP","value":"shop"}]},"input":{"filter":"p:SHOP"}}
+{"answer":{"matches":["other-api-1"],"terms":[{"key":"project","negated":false,"raw":"oth","value":"oth"}]},"input":{"filter":"stack:oth"}}
+{"answer":{"matches":["shop-web-1","shop-web-2"],"terms":[{"key":"service","negated":false,"raw":"web","value":"web"}]},"input":{"filter":"service:web"}}
+{"answer":{"matches":["shop-db-1"],"terms":[{"key":"service","negated":false,"raw":"db","value":"db"}]},"input":{"filter":"s:db"}}
+{"answer":{"matches":["shop-web-1","shop-web-2"],"terms":[{"key":"image","negated":false,"raw":"nginx","value":"nginx"}]},"input":{"filter":"image:nginx"}}
+{"answer":{"matches":["bold_kare"],"terms":[{"key":"image","negated":false,"raw":"redis","value":"redis"}]},"input":{"filter":"i:redis"}}
+{"answer":{"matches":["shop-web-1"],"terms":[{"key":"port","negated":false,"raw":"8080","value":"8080"}]},"input":{"filter":"port:8080"}}
+{"answer":{"matches":["shop-db-1"],"terms":[{"key":"port","negated":false,"raw":"5432","value":"5432"}]},"input":{"filter":"port:5432"}}
+{"answer":{"matches":["shop-web-1"],"terms":[{"key":"port","negated":false,"raw":"80","value":"80"}]},"input":{"filter":"port:80"}}
+{"answer":{"matches":["testcontainers-ryuk-3f2a9b1c-0000","bold_kare"],"terms":[{"key":"session","negated":false,"raw":"3f2a","value":"3f2a"}]},"input":{"filter":"session:3f2a"}}
+{"answer":{"matches":["reaper_abcdef"],"terms":[{"key":"session","negated":false,"raw":"abc","value":"abc"}]},"input":{"filter":"tc:abc"}}
+{"answer":{"matches":["shop-web-1","shop-db-1","testcontainers-ryuk-3f2a9b1c-0000","bold_kare","reaper_abcdef","kept","loose","other-api-1"],"terms":[{"key":"status","negated":true,"raw":"exited","value":"exited"}]},"input":{"filter":"-status:exited"}}
+{"answer":{"matches":["shop-web-2","shop-migrate-run-1","loose"],"terms":[{"key":"status","negated":false,"raw":"exited|dead","value":"exited|dead"}]},"input":{"filter":"status:exited|dead"}}
+{"answer":{"matches":["shop-web-1","shop-db-1","testcontainers-ryuk-3f2a9b1c-0000","bold_kare","reaper_abcdef","kept","other-api-1"],"terms":[{"key":"status","negated":true,"raw":"exited|dead","value":"exited|dead"}]},"input":{"filter":"-status:exited|dead"}}
+{"answer":{"matches":["shop-web-1","shop-db-1","testcontainers-ryuk-3f2a9b1c-0000","bold_kare","reaper_abcdef"],"terms":[{"key":"status","negated":false,"raw":"running|","value":"running|"}]},"input":{"filter":"status:running|"}}
+{"answer":{"matches":["shop-web-1","shop-web-2","shop-db-1","shop-migrate-run-1","testcontainers-ryuk-3f2a9b1c-0000","bold_kare","reaper_abcdef","kept","loose","other-api-1"],"terms":[]},"input":{"filter":"status:"}}
+{"answer":{"matches":["shop-web-1","shop-web-2","shop-db-1","shop-migrate-run-1","testcontainers-ryuk-3f2a9b1c-0000","other-api-1"],"terms":[{"key":"text","negated":false,"raw":"-","value":"-"},{"key":"text","negated":false,"raw":"-","value":"-"}]},"input":{"filter":"- -"}}
+{"answer":{"matches":["shop-web-1","shop-web-2","shop-db-1","shop-migrate-run-1","testcontainers-ryuk-3f2a9b1c-0000","other-api-1"],"terms":[{"key":"text","negated":false,"raw":"-","value":"-"}]},"input":{"filter":"-"}}
+{"answer":{"matches":[],"terms":[{"key":"text","negated":false,"raw":"http://x","value":"http://x"}]},"input":{"filter":"http://x"}}
+{"answer":{"matches":[],"terms":[{"key":"text","negated":false,"raw":"nope:value","value":"nope:value"}]},"input":{"filter":"nope:value"}}
+{"answer":{"matches":["shop-web-1"],"terms":[{"key":"text","negated":false,"raw":"web","value":"web"},{"key":"status","negated":false,"raw":"running","value":"running"}]},"input":{"filter":"web status:running"}}
+{"answer":{"matches":[],"terms":[{"key":"text","negated":false,"raw":":web","value":":web"}]},"input":{"filter":":web"}}
+{"answer":{"matches":["shop-web-1"],"terms":[{"key":"text","negated":false,"raw":"0123","value":"0123"}]},"input":{"filter":"0123"}}
+{"answer":{"matches":["shop-web-2","shop-migrate-run-1"],"terms":[{"key":"status","negated":false,"raw":"EXITED","value":"exited"}]},"input":{"filter":"status:EXITED"}}
+{"answer":{"matches":["shop-web-1","shop-web-2","shop-db-1","shop-migrate-run-1","testcontainers-ryuk-3f2a9b1c-0000","bold_kare","reaper_abcdef","kept","loose","other-api-1"],"terms":[]},"input":{"filter":"port:"}}
+{"answer":{"matches":["testcontainers-ryuk-3f2a9b1c-0000","bold_kare","reaper_abcdef"],"terms":[{"key":"text","negated":false,"raw":"a","value":"a"},{"key":"text","negated":false,"raw":"b","value":"b"}]},"input":{"filter":"a b"}}
+{"answer":{"matches":["shop-web-1","shop-web-2"],"terms":[{"key":"status","negated":true,"raw":"test","value":"test"},{"key":"text","negated":false,"raw":"web","value":"web"}]},"input":{"filter":"-is:test web"}}

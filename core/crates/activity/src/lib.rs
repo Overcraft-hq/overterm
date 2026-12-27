@@ -22,6 +22,7 @@
 //!   [`port_free`], [`pane_set`], [`survivors`], [`inside`]: more than one at
 //!   once, a port, a pane, a close, a folder that goes. [`held`] and [`kept`]:
 //!   what is remembered of it.
+//! - [`terraform`]: which terraforms run, asked for before a state's lock is taken away.
 //! - [`tools`] and [`brief`]: what agents may ask and are told; [`agent_stop`],
 //!   what they may stop.
 //! - [`system`]: what is asked of the computer. [`made`] is one that is made
@@ -42,6 +43,7 @@ pub mod command;
 pub mod context;
 pub mod detail;
 pub mod ended;
+mod entries;
 pub mod export;
 mod files;
 pub mod filter;
@@ -81,6 +83,7 @@ pub mod switcher;
 pub mod system;
 pub mod tab;
 pub mod table;
+pub mod terraform;
 pub mod text;
 pub mod tools;
 pub mod usage;

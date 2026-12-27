@@ -61,7 +61,8 @@ impl EditorPane {
         let task = cx.spawn_in(window, async move |pane, cx| {
             loop {
                 cx.background_executor().timer(PAUSE).await;
-                let is_whole = pane.update_in(cx, |pane, window, cx| pane.fill_more(window, cx));
+                let is_whole =
+                    Self::in_window(&pane, cx, |pane, window, cx| pane.fill_more(window, cx));
                 if !matches!(is_whole, Ok(false)) {
                     return;
                 }

@@ -1,6 +1,7 @@
 //! What every part on Windows needs of the system: handles that close
 //! themselves, events, waiting for several things at once, transfers that are
-//! begun now and collected later, and paths as programs write them.
+//! begun now and collected later, who the person is, and paths as programs
+//! write them.
 
 #![allow(
     unsafe_code,
@@ -15,13 +16,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use windows::Win32::Foundation::{
-    DUPLICATE_SAME_ACCESS, DuplicateHandle, ERROR_IO_INCOMPLETE, ERROR_IO_PENDING, HANDLE,
-    WAIT_FAILED, WAIT_OBJECT_0,
+    DUPLICATE_SAME_ACCESS, DuplicateHandle, ERROR_IO_INCOMPLETE, ERROR_IO_PENDING, HANDLE, HLOCAL,
+    LocalFree, WAIT_FAILED, WAIT_OBJECT_0,
 };
+use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
+use windows::Win32::Security::{GetTokenInformation, PSID, TOKEN_QUERY, TOKEN_USER, TokenUser};
 use windows::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows::Win32::System::Threading::{
-    CreateEventW, GetCurrentProcess, INFINITE, ResetEvent, SetEvent, WaitForMultipleObjects,
+    CreateEventW, EVENT_MODIFY_STATE, GetCurrentProcess, INFINITE, OpenEventW, OpenProcessToken,
+    ResetEvent, SetEvent, WaitForMultipleObjects,
 };
+use windows::core::{HSTRING, PWSTR};
 
 /// The system's own number of an error, which `std` knows by kind; the crate
 /// has it wrapped in another.
@@ -65,6 +70,26 @@ impl Event {
     pub(crate) fn new() -> io::Result<Self> {
         // SAFETY: no pointer is passed, and the new handle is nobody else's.
         unsafe { Ok(Self(owned(CreateEventW(None, true, false, None).map_err(error)?))) }
+    }
+
+    /// One that others find by its name, and that is reset by the wait that
+    /// it ends. The same one if it is there already.
+    pub(crate) fn named(name: &str) -> io::Result<Self> {
+        // SAFETY: the name is ended by a zero and there until the call returns;
+        // the new handle is nobody else's.
+        unsafe {
+            let event = CreateEventW(None, false, false, &HSTRING::from(name)).map_err(error)?;
+            Ok(Self(owned(event)))
+        }
+    }
+
+    /// Somebody else's of that name, to be rung.
+    pub(crate) fn find(name: &str) -> Option<Self> {
+        // SAFETY: as above.
+        unsafe {
+            let event = OpenEventW(EVENT_MODIFY_STATE, false, &HSTRING::from(name)).ok()?;
+            Some(Self(owned(event)))
+        }
     }
 
     pub(crate) fn raw(&self) -> HANDLE {
@@ -213,6 +238,43 @@ impl<const ROOM: usize> Drop for Transfer<ROOM> {
         self.cancel();
         // SAFETY: made by a box, and nothing is under way.
         drop(unsafe { Box::from_raw(self.io.as_ptr()) });
+    }
+}
+
+/// Whose process this is, as the system numbers people: `S-1-5-21-…`.
+pub(crate) fn person() -> io::Result<String> {
+    // The longest number there is has 68 bytes, after a pointer and a word.
+    let mut answer = [0_u64; 16];
+    let mut token = HANDLE::default();
+    let mut size = 0;
+    // SAFETY: the answer has as many bytes as is said, enough and aligned for
+    // what it begins with, whose number points into it. The token is closed by
+    // its owner.
+    unsafe {
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw mut token).map_err(error)?;
+        let token = owned(token);
+        let room = size_of_val(&answer) as u32;
+        let into = answer.as_mut_ptr().cast();
+        GetTokenInformation(raw(&token), TokenUser, Some(into), room, &raw mut size)
+            .map_err(error)?;
+        sid_text((*answer.as_ptr().cast::<TOKEN_USER>()).User.Sid)
+    }
+}
+
+/// Such a number as it is written.
+///
+/// # Safety
+///
+/// `sid` points at a whole one.
+pub(crate) unsafe fn sid_text(sid: PSID) -> io::Result<String> {
+    let mut text = PWSTR::null();
+    // SAFETY: as this function asks; the text is ended by a zero, and this
+    // call's to free.
+    unsafe {
+        ConvertSidToStringSidW(sid, &raw mut text).map_err(error)?;
+        let copy = String::from_utf16_lossy(text.as_wide());
+        LocalFree(Some(HLOCAL(text.0.cast())));
+        Ok(copy)
     }
 }
 

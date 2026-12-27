@@ -6,6 +6,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{AnyWindowHandle, App, AsyncWindowContext, Context, PromptLevel, Window, WindowHandle};
+use overterm_field::here;
 use overterm_layout::{
     GRACE, PaneId, Placement, Tab, TabId, close_words, ending_words, hidden_words,
 };
@@ -168,7 +169,7 @@ impl Workspace {
         self.asking = true;
         let closing = cx.spawn_in(window, async move |this, cx| {
             if let Some((going, busy)) = Self::ask_for_tabs(&this, &ids, &hidden, cx).await {
-                let _ = this.update_in(cx, |this, window, cx| this.end(&going, &busy, window, cx));
+                here::update(&this, cx, |this, window, cx| this.end(&going, &busy, window, cx));
             }
             let _ = this.update(cx, |this, _| this.asking = false);
         });
@@ -292,12 +293,17 @@ impl Workspace {
     /// The window goes with its last tab.
     pub(crate) fn settle_or_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.tabs.is_empty() {
-            self.look_at_place(window, cx);
-            self.host.clone().window_goes(self, cx);
-            window.remove_window();
+            self.go(window, cx);
         } else {
             self.settle(window, cx);
         }
+    }
+
+    fn go(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.look_at_place(window, cx);
+        self.host.clone().window_goes(self, cx);
+        crate::files::note_unsaved(self.id, false, cx);
+        window.remove_window();
     }
 
     /// A shell ended by itself, or was made to: nothing is asked. Its pane
@@ -328,7 +334,7 @@ impl Workspace {
         self.asking = true;
         let closing = cx.spawn_in(window, async move |this, cx| {
             if ask_for_pane(runs, item, cx).await.is_some() {
-                let _ = this.update_in(cx, |this, window, cx| this.pane_ended(id, window, cx));
+                here::update(&this, cx, |this, window, cx| this.pane_ended(id, window, cx));
             }
             let _ = this.update(cx, |this, _| this.asking = false);
         });
@@ -412,11 +418,7 @@ impl Workspace {
         self.asking = true;
         let closing = cx.spawn_in(window, async move |this, cx| {
             if Self::ask_for_window(&this, cx).await == Some(true) {
-                let _ = this.update_in(cx, |this, window, cx| {
-                    this.look_at_place(window, cx);
-                    this.host.clone().window_goes(this, cx);
-                    window.remove_window();
-                });
+                here::update(&this, cx, |this, window, cx| this.go(window, cx));
             }
             let _ = this.update(cx, |this, _| this.asking = false);
         });

@@ -1,0 +1,4 @@
+{"answer":"http://127.0.0.1:4711/mcp/pane-a","input":{"ask":"tools","pane":"pane-a","port":4711}}
+{"answer":"http://127.0.0.1:4711/hook/pane-a","input":{"ask":"hook","pane":"pane-a","port":4711}}
+{"answer":{"mcpServers":{"overterm-browser":{"headers":{"Authorization":"Bearer ${OVERTERM_MCP_TOKEN}"},"type":"http","url":"http://127.0.0.1:4711/mcp/pane-a"}}},"input":{"ask":"file","pane":"pane-a","port":4711}}
+{"answer":["OVERTERM_MCP_CONFIG","OVERTERM_MCP_TOKEN","OVERTERM_MCP_URL","OVERTERM_HOOK_URL"],"input":{"ask":"variables"}}

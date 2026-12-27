@@ -18,6 +18,8 @@ pub use overterm_field::edit::{Find, Save};
 actions!(
     editor,
     [
+        SaveAs,
+        CreateFile,
         FindNext,
         FindPrevious,
         Replace,
@@ -221,6 +223,10 @@ macro_rules! commands {
 #[rustfmt::skip]
 const ALL: &[Command] = commands![
     "file.save", words::SAVE, Editor, Save, ["cmd-s"], ["ctrl-s"], ["ctrl-s"];
+    // Elsewhere VS Code's is the window's, for the sidebar.
+    "file.saveAs", "Save As…", Editor, SaveAs, ["cmd-shift-s"], [], [];
+    // Where there is no text yet: Return does it as well.
+    "editor.createFile", "Create File", Editor, CreateFile, [], [], [];
     "edit.undo", words::UNDO, Field, view::Undo, ["cmd-z"], ["ctrl-z"], ["ctrl-z"];
     "edit.redo", words::REDO, Field, view::Redo, ["cmd-shift-z"], ["ctrl-y", "ctrl-shift-z"], ["ctrl-y", "ctrl-shift-z"];
     "edit.cut", words::CUT, Field, view::Cut, ["cmd-x"], ["ctrl-x", "shift-delete"], ["ctrl-x", "shift-delete"];
@@ -392,7 +398,7 @@ mod tests {
         "editor.addCaretAbove", "editor.addCaretBelow",
         "editor.showOldLines", "editor.toggleFold",
         "editor.renameSymbol", "editor.restartServer",
-        "editor.showMenu", "editor.characters",
+        "editor.showMenu", "editor.characters", "editor.createFile",
         // Keys that type, and that end something.
         "editor.newLine", "editor.newLineShifted", "editor.tab", "editor.backTab", "editor.escape",
         "editor.deleteBack", "editor.deleteForward",

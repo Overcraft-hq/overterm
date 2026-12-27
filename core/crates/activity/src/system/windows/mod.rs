@@ -38,6 +38,7 @@ mod here {
     use crate::snapshot::Now;
     use crate::sockets::{Foreign, Protocol, Socket, SocketReader, Sockets};
     use crate::system::{Arguments, Identity, Listed, System, Wants};
+    use crate::terraform::selects_wide;
     use crate::text::file_name;
     use crate::usage::Usage;
 
@@ -173,18 +174,18 @@ mod here {
                 let line = calls::command_line(&Self::of(id, Rights::Ask)?)?;
                 Some(RawArguments::new(record::words(&line)))
             };
-            let markers = || {
-                let environment = calls::environment(&Self::of(id, Rights::Read)?).ok()?;
-                Markers::read_wide(&environment)
-            };
+            let environment = || calls::environment(&Self::of(id, Rights::Read)?).ok();
+            let markers = || Markers::read_wide(&environment()?);
+            let terraform = || selects_wide(&environment()?);
             Arguments {
                 command: wants.command.then(command).flatten(),
                 markers: wants.markers.then(markers).flatten(),
+                terraform: wants.terraform.then(terraform).flatten(),
             }
         }
 
-        /// Only the process's own memory says it, which is read for its marks
-        /// alone.
+        /// Only the process's own memory says it, of which nothing is read but
+        /// the few entries of its environment.
         fn folder(&self, _: Id) -> Option<String> {
             None
         }

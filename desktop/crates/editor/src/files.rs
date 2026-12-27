@@ -12,19 +12,18 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use gpui::{Context, SharedString, Window};
-use overterm_platform::process::{
-    Command, Environment, Finished, Keep, Processes, Run, Runner, find_program,
-};
+use overterm_git::program::Git;
+use overterm_platform::process::{Command, Environment, Finished, Keep, Processes, Run, Runner};
 use overterm_platform::{Folder, Platform};
 use overterm_text::{Encoding, Fingerprint, MARK_SIZE, MAX_BYTES, Rope};
 use serde_json::{Value, json};
 
-use crate::keys;
 use crate::matching::Matcher;
 use crate::pane::EditorPane;
 use crate::picker::{Goes, Order, Row};
 use crate::places::Target;
 use crate::problems::on_a_line;
+use crate::{blame, keys};
 
 /// As many are listed; who doesn't see theirs types another letter.
 const ROWS: usize = 50;
@@ -35,33 +34,14 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 const FILES: usize = 50;
 const CHECKOUTS: usize = 100;
 const REMEMBERED_AT_MOST: u64 = 16 << 20;
-/// What tells git another repository than that of the folder it runs in
-/// (`git rev-parse --local-env-vars`): an app that a hook started has them.
-const REPOSITORY: &[&str] = &[
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    "GIT_COMMON_DIR",
-    "GIT_CONFIG",
-    "GIT_CONFIG_COUNT",
-    "GIT_CONFIG_PARAMETERS",
-    "GIT_DIR",
-    "GIT_GRAFT_FILE",
-    "GIT_IMPLICIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_INTERNAL_SUPER_PREFIX",
-    "GIT_NO_REPLACE_OBJECTS",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_PREFIX",
-    "GIT_REPLACE_REF_BASE",
-    "GIT_SHALLOW_FILE",
-    "GIT_WORK_TREE",
-];
-
 /// The checkouts' files, for all the panes of an app.
 #[derive(Clone)]
 pub struct Files(Arc<Inner>);
 
 struct Inner {
-    git: Runner,
+    /// Git runs on its threads.
+    runner: Runner,
+    processes: Processes,
     environment: Environment,
     platform: Platform,
     /// None until it is read.
@@ -91,6 +71,8 @@ pub(crate) struct Listing {
 /// A file as the last commit has it.
 #[derive(Clone)]
 pub(crate) struct Committed {
+    /// That commit's name.
+    pub commit: String,
     /// Git's name for what is in it.
     pub id: String,
     pub lines: Arc<Fingerprint>,
@@ -124,21 +106,20 @@ fn place_of(file: &Path) -> Option<(PathBuf, OsString)> {
 impl Files {
     /// `environment` is what git is started with, and is found by.
     pub fn new(platform: &Platform, processes: &Processes, mut environment: Environment) -> Self {
-        environment.retain(|name, _| !REPOSITORY.iter().any(|one| name.eq_ignore_ascii_case(one)));
-        // Nobody would see it ask, and it has no business writing.
-        environment.set("GIT_TERMINAL_PROMPT", "0");
-        environment.set("GIT_OPTIONAL_LOCKS", "0");
         // What a partial clone hasn't got stays where it is.
         environment.set("GIT_NO_LAZY_FETCH", "1");
-        let git = Runner::new(processes, 2);
-        let platform = platform.clone();
-        Self(Arc::new(Inner { git, environment, platform, recent: Mutex::default() }))
+        Self(Arc::new(Inner {
+            runner: Runner::new(processes, 2),
+            processes: processes.clone(),
+            environment,
+            platform: platform.clone(),
+            recent: Mutex::default(),
+        }))
     }
 
     /// Not on the interface's thread: it looks for the program.
-    fn git(&self, folder: &Path) -> Option<Command> {
-        let git = find_program("git", &self.0.environment)?;
-        Some(Command::new(git, self.0.environment.clone()).directory(folder))
+    fn git(&self, folder: &Path, words: &[&str]) -> Option<Command> {
+        Some(Git::new(&self.0.processes, &self.0.environment)?.command(folder, words))
     }
 
     /// What the last commit has where `file` is, unless that is what is
@@ -149,20 +130,21 @@ impl Files {
         named.push(name);
         // The folder is said also when there is no such file.
         let command = self
-            .git(&folder)
-            .map(|git| git.args(["rev-parse", "--absolute-git-dir"]).args([named]));
+            .git(&folder, &["rev-parse", "--absolute-git-dir", "HEAD"])
+            .map(|git| git.args([named]));
         let Some(said) = self.run(command, 1 << 16).await else { return Answer::default() };
         let words = String::from_utf8_lossy(&said.stdout);
         let mut words = words.lines();
         let folder_of_git = words.next().filter(|one| !one.is_empty()).map(PathBuf::from);
+        let commit = words.next().unwrap_or_default().to_owned();
         let id = words.next().filter(|_| said.succeeded()).map(str::to_owned);
         let file = match (id, known) {
             (None, _) => None,
-            (Some(id), Some(known)) if known.id == id => Some(known),
-            (Some(id), _) => {
-                let text = self.text_in(&folder, &id).await;
-                text.map(|text| Committed { id, lines: Arc::new(Fingerprint::of(&text)) })
-            }
+            (Some(id), Some(known)) if known.id == id => Some(Committed { commit, ..known }),
+            (Some(id), _) => self.text_in(&folder, &id).await.map(|text| {
+                let lines = Arc::new(Fingerprint::of(&text));
+                Committed { commit, id, lines }
+            }),
         };
         Answer { folder: folder_of_git, file }
     }
@@ -174,10 +156,29 @@ impl Files {
         let mut named = OsString::from("./");
         named.push(name);
         let command = self
-            .git(&folder)
-            .map(|git| git.args(["check-attr", "-z", "conflict-marker-size", "--"]).args([named]));
+            .git(&folder, &["check-attr", "-z", "conflict-marker-size", "--"])
+            .map(|git| git.args([named]));
         let said = self.run(command, 1 << 16).await.filter(Finished::succeeded)?;
         Some(size_said(&said.stdout))
+    }
+
+    /// Who last changed these lines, from 0, of what `commit` has where `file`
+    /// is.
+    pub(crate) async fn blame(
+        self,
+        file: &Path,
+        commit: &str,
+        lines: Range<usize>,
+    ) -> Option<Vec<blame::Line>> {
+        let (folder, name) = place_of(file)?;
+        let lines = format!("{},{}", lines.start + 1, lines.end);
+        // As the text is in the repository, without a program that would show
+        // it otherwise.
+        let words = ["blame", "--porcelain", "--encoding=UTF-8", "--no-textconv"];
+        let words = [&words[..], &["-L", &lines, commit, "--"]].concat();
+        let command = self.git(&folder, &words).map(|git| git.args([name]));
+        let said = self.run(command, 1 << 20).await.filter(Finished::succeeded)?;
+        Some(blame::read(&String::from_utf8_lossy(&said.stdout)))
     }
 
     /// The text that git calls `id` in `file`'s repository.
@@ -188,7 +189,7 @@ impl Files {
     /// As it is in the repository: no filter is run, which would be a program
     /// that the repository names.
     async fn text_in(&self, folder: &Path, id: &str) -> Option<Rope> {
-        let command = self.git(folder).map(|git| git.args(["cat-file", "blob", id]));
+        let command = self.git(folder, &["cat-file", "blob", id]);
         let had = self.run(command, usize::try_from(MAX_BYTES).unwrap_or(usize::MAX)).await?;
         // The text is kept elsewhere, and this says where.
         let is_elsewhere = had.stdout.starts_with(b"version https://git-lfs.");
@@ -198,25 +199,17 @@ impl Files {
 
     async fn run(&self, command: Option<Command>, keep: usize) -> Option<Finished> {
         let run = Run::new(command?).keep_stdout(Keep::First(keep)).timeout(Some(TIMEOUT));
-        self.0.git.run(run).await.ok()
+        self.0.runner.run(run).await.ok()
     }
 
     /// Not on the interface's thread: it looks at the disk.
     async fn list(self, root: PathBuf, own: Option<String>) -> Result<Listing, String> {
-        let Some(git) = self.git(&root) else {
+        let words = ["ls-files", "-z", "--cached", "--others", "--exclude-standard"];
+        let Some(command) = self.git(&root, &words) else {
             return Err("git was not found, which knows the checkout's files".to_owned());
         };
-        // A repository's own configuration may name a program here, and
-        // looking for a file is no reason to run it.
-        let command = git.args(["-c", "core.fsmonitor="]).args([
-            "ls-files",
-            "-z",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-        ]);
         let run = Run::new(command).keep_stdout(Keep::First(NAMES_AT_MOST)).timeout(Some(TIMEOUT));
-        let listed = self.0.git.run(run).await.map_err(|error| error.to_string())?;
+        let listed = self.0.runner.run(run).await.map_err(|error| error.to_string())?;
         if !listed.succeeded() {
             let said = String::from_utf8_lossy(&listed.stderr);
             let said: String = on_a_line(&said).chars().take(300).collect();
@@ -455,7 +448,7 @@ impl EditorPane {
         let listing = cx.background_executor().spawn(files.list(top, own));
         let asking = cx.spawn_in(window, async move |pane, cx| {
             let listing = listing.await;
-            let _ = pane.update_in(cx, |pane, window, cx| {
+            let _ = Self::in_window(&pane, cx, |pane, window, cx| {
                 let Some(picker) = &mut pane.picker else { return };
                 match listing {
                     Ok(listing) => {
@@ -485,7 +478,7 @@ impl EditorPane {
         });
         let asking = cx.spawn_in(window, async move |pane, cx| {
             let (found, empty) = found.await;
-            let _ = pane.update_in(cx, |pane, window, cx| {
+            let _ = Self::in_window(&pane, cx, |pane, window, cx| {
                 if let Some(picker) = &mut pane.picker {
                     picker.found(found, empty);
                     pane.pick_if_told(window, cx);

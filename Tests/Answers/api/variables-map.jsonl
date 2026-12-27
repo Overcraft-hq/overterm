@@ -1,0 +1,4 @@
+{"answer":{},"input":[]}
+{"answer":{"a":"2"},"input":[["a","1",true],["a","2",true]]}
+{"answer":{"local":"x"},"input":[["@local","x",true],["off","y",false]]}
+{"answer":{"a":"2"},"input":[["@a","1",true],["a","2",true]]}

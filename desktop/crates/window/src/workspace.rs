@@ -11,9 +11,10 @@ use ghostty_config::{Action, CloseTab};
 use ghostty_vt::{CommandMark, CommandStep, Event as Said, Progress, StatusState};
 use gpui::{
     AnyElement, App, ClipboardItem, Context, DismissEvent, Entity, FocusHandle, Focusable,
-    IntoElement, KeyDownEvent, Pixels, Point, Render, Subscription, Task, Window, div, prelude::*,
+    IntoElement, KeyDownEvent, Pixels, Point, Render, Subscription, Task, Window, WindowId, div,
+    prelude::*,
 };
-use overterm_field::{Field, FieldColors, FieldEvent};
+use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_layout::{
     Event, GroupId, History, Listening, Opening, PaneId, Place, Placement, Recent, Sidebar, Tab,
     TabId, Tabs, Tile, WindowPlace,
@@ -26,6 +27,7 @@ use crate::card::{GAP, card, keeps_keyboard};
 use crate::checkout::{Checkout, Followed};
 use crate::corner::Shown;
 use crate::dropping::Dropping;
+use crate::files::{Unsaved, note_unsaved};
 use crate::groups::Under;
 use crate::info::Info;
 use crate::keys::{self, CONTEXT, ShowPanel};
@@ -74,6 +76,8 @@ pub(crate) struct Renaming {
 }
 
 pub struct Workspace {
+    /// The window's own: there is no other for as long as it lives.
+    pub(crate) id: WindowId,
     pub(crate) host: Rc<dyn Host>,
     pub(crate) home: Option<PathBuf>,
     pub(crate) settings: TerminalSettings,
@@ -210,9 +214,13 @@ impl Workspace {
             cx.on_focus_lost(window, |this, window, cx| this.focus_front(window, cx)),
             cx.observe_pending_input(window, Self::lead),
             cx.observe_window_bounds(window, Self::window_moved),
+            // Whether all can be saved is another window's word too.
+            cx.observe_global::<Unsaved>(|_, cx| cx.notify()),
+            cx.on_release(|this, cx| note_unsaved(this.id, false, cx)),
         ];
         let panels = host.panels(window, cx);
         let mut this = Self {
+            id: window.window_handle().window_id(),
             home: host.home(),
             sidebar: host.sidebar(cx),
             page: None,
@@ -448,9 +456,11 @@ impl Workspace {
                     this.upgrade().is_some_and(|this| this.read(cx).can(action))
                 });
             });
-            let listening = cx.subscribe_in(terminal, window, move |this, _, event, window, cx| {
-                this.said(id, event, window, cx);
-            });
+            // Its shell may end, and the window with it.
+            let listening =
+                here::subscribe(terminal, window, cx, move |this, _, event, window, cx| {
+                    this.said(id, event, window, cx);
+                });
             all.push(listening);
         }
         all
@@ -526,6 +536,7 @@ impl Workspace {
         {
             self.renaming = None;
         }
+        self.tell_unsaved(window, cx);
         self.tell_panels(window, cx);
         self.follow_checkout(cx);
         cx.notify();
@@ -800,11 +811,6 @@ impl Workspace {
         }
         self.tell_unsaved(window, cx);
         cx.notify();
-    }
-
-    /// A Mac marks a window that has something unsaved.
-    pub(crate) fn tell_unsaved(&self, window: &mut Window, cx: &App) {
-        window.set_window_edited(self.items().any(|it| it.1.is_unsaved(cx)));
     }
 
     // What the keys ask.

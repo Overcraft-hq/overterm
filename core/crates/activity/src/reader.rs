@@ -264,7 +264,10 @@ impl Reader {
         self.last = (live, now.uptime);
         let mut seen: HashSet<Id> = HashSet::with_capacity(first.len());
         first.retain(|id| seen.insert(*id));
-        let reads = |id: &Id, command| Wants { command, markers: !in_trees.contains(id) };
+        let reads = |id: &Id, command| {
+            let markers = !in_trees.contains(id);
+            Wants { command, markers, ..Wants::default() }
+        };
         for process in first.iter().filter_map(|id| table.get(*id)) {
             self.learn(process, reads(&process.id, true), &mut budget, &mut cost);
         }
@@ -440,7 +443,11 @@ impl Reader {
     fn learn(&mut self, process: &Process, wants: Wants, budget: &mut Budget, cost: &mut Cost) {
         let id = process.id;
         let is_own = process.is_own(self.system.user()) && !process.is_zombie();
-        let wants = Wants { command: wants.command && is_own, markers: wants.markers && is_own };
+        let wants = Wants {
+            command: wants.command && is_own,
+            markers: wants.markers && is_own,
+            ..Wants::default()
+        };
         let known = self.known.get(&id);
         let is_due = known.is_some_and(|it| it.again.is_some_and(|again| again <= self.clock));
         let needs = is_due
@@ -480,6 +487,7 @@ impl Reader {
         let wants = Wants {
             command: wants.command && known.command.is_waiting(),
             markers: wants.markers && known.markers.is_waiting(),
+            ..Wants::default()
         };
         let name = name(process, &known.identity);
         if wants.command || wants.markers {

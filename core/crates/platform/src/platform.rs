@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use crate::environment;
-use crate::folders::{App, Folder, Folders, make_private};
+use crate::folders::{App, Folder, Folders};
+use crate::private;
 use crate::process::Environment;
 use crate::secrets::{MemorySecrets, SecretStore, system_secrets};
 use crate::secure_input::SecureInput;
@@ -101,7 +102,7 @@ impl Platform {
 
     /// In `root`, which stays: a harness prepared it, or looks into it after.
     pub fn isolated_in(app: App, root: &Path) -> io::Result<Self> {
-        make_private(root)?;
+        private::make(root)?;
         Self::in_a_folder(app, root.to_owned(), None)
     }
 
@@ -109,7 +110,7 @@ impl Platform {
         // The real path: what a watcher reports.
         let root = if cfg!(windows) { root } else { root.canonicalize()? };
         let folders = Folders::under(&root, app);
-        make_private(folders.path(Folder::Home))?;
+        private::make(folders.path(Folder::Home))?;
         Ok(Self(Arc::new(Inner {
             app,
             folders,

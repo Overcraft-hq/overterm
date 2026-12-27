@@ -134,9 +134,14 @@ impl Marks {
         self.is_due = Some(Due::Now);
     }
 
+    /// They are of the text as it is, and of the commit that git told of last.
+    pub fn is_compared(&self) -> bool {
+        self.comparing.is_none() && self.is_due.is_none()
+    }
+
     /// Git has answered, and the marks are of the text as it is.
     pub fn is_settled(&self) -> bool {
-        self.asking.is_none() && self.comparing.is_none() && !self.asks && self.is_due.is_none()
+        self.asking.is_none() && !self.asks && self.is_compared()
     }
 }
 
@@ -147,7 +152,8 @@ impl EditorPane {
         let strip = self
             .view
             .update(cx, |view, cx| view.create_gutter_decorations_collection(Vec::new(), cx));
-        let committed = Committed { id: String::new(), lines: std::sync::Arc::new(lines) };
+        let lines = std::sync::Arc::new(lines);
+        let committed = Committed { commit: String::new(), id: String::new(), lines };
         self.marks = Marks {
             strip: Some(strip),
             committed: Some(committed),
@@ -167,6 +173,14 @@ impl EditorPane {
             .view
             .update(cx, |view, cx| view.create_gutter_decorations_collection(Vec::new(), cx));
         self.marks = Marks { strip: Some(strip), asks: true, ..Marks::default() };
+        cx.notify();
+    }
+
+    /// The file is another: nothing is known of what git has of it.
+    pub(crate) fn forget_marks(&mut self, cx: &mut Context<Self>) {
+        self.close_change(cx);
+        let strip = self.marks.strip.take();
+        self.marks = Marks { asks: strip.is_some(), strip, ..Marks::default() };
         cx.notify();
     }
 
@@ -199,6 +213,8 @@ impl EditorPane {
         if marks.committed.is_some() {
             marks.comparing = None;
             marks.is_due = marks.is_due.or(Some(Due::Soon));
+            // Someone types: that can wait.
+            self.blamed.ask_later();
         }
         if marks.opened.is_some() {
             self.set_spacers(cx);
@@ -257,6 +273,8 @@ impl EditorPane {
                     // What it shows is another text's.
                     pane.close_change(cx);
                 }
+                let commit = answer.file.as_ref().map(|one| &*one.commit);
+                pane.blamed.is_of(commit.unwrap_or_default());
                 let marks = &mut pane.marks;
                 marks.committed = answer.file;
                 if marks.committed.is_none() {

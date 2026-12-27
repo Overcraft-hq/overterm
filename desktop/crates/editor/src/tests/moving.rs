@@ -4,8 +4,12 @@
 use gpui::{Entity, Focusable as _, TestAppContext, VisualTestContext, px, size};
 use overterm_syntax::Language;
 
+use super::blamed::{asked, rests, said};
+use super::changes::{dispatch, press, text};
 use super::disk::{Files, look};
 use super::folding::hidden;
+use super::marks::{commit, marks};
+use super::navigating::Checkout;
 use super::serving::until;
 use super::{Shown, of_file, of_text, select, shown};
 use crate::{EditorPane, Options, VimMemory, Wraps};
@@ -145,6 +149,119 @@ fn a_merges_conflicts_are_shaded_there_too(cx: &mut TestAppContext) {
     assert_eq!(pane.read_with(&second, |pane, _| pane.merging.conflicts.len()), 1);
 }
 
+/// A file that isn't there is waited for in the window it is in by then, and
+/// made there too.
+#[gpui::test]
+fn one_that_isnt_there_is_waited_for(cx: &mut TestAppContext) {
+    for is_made_here in [false, true] {
+        let files = Files::new();
+        let path = files.folder.path().join("a.rs");
+        let (pane, inside) = of_file(&path, &files.platform, cx);
+        let mut first = inside.clone();
+        pane.update(&mut first, |pane, cx| pane.go_when_read(|_| vec![4..7], cx));
+        let mut second = go(&pane, &mut first, 500., cx);
+        assert!(pane.read_with(&second, |pane, _| pane.is_missing()));
+        if is_made_here {
+            press("make-file", &mut second);
+            assert_eq!(shown(&pane, &mut second), "|");
+        } else {
+            std::fs::write(&path, "one\ntwo\n").unwrap();
+            until("it is heard of", &mut second, |cx| text(&pane, cx) == "one\ntwo\n");
+            assert_eq!(shown(&pane, &mut second), "one\n«two»\n");
+        }
+        second.simulate_input("2");
+        second.simulate_keystrokes(SAVE);
+        let written = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(written, if is_made_here { "2" } else { "one\n2\n" });
+        std::fs::write(&path, "theirs\n").unwrap();
+        until("it is followed there", &mut second, |cx| text(&pane, cx) == "theirs\n");
+    }
+}
+
+/// What is folded by a mark, and what git said of the line: nobody is asked
+/// again.
+#[gpui::test]
+fn regions_and_who_last_changed_a_line_stay(cx: &mut TestAppContext) {
+    let Some(checkout) = Checkout::new() else { return };
+    let before = "//#region a\none\n//#endregion\ntwo\n// b\n// c\nthree\n";
+    std::fs::write(checkout.file("src/main.rs"), before).unwrap();
+    commit(&checkout);
+    let (pane, inside) = checkout.open("src/main.rs", checkout.options(), cx);
+    let mut first = inside.clone();
+    dispatch("editor.foldAll", &mut first);
+    let two = before.find("two").unwrap();
+    select(&pane, &[two..two], &mut first);
+    rests(&pane, &mut first);
+    let as_it_is = |cx: &mut VisualTestContext| {
+        (hidden(&pane, cx), said(&pane, cx), marks(&pane, cx), asked(&pane, cx))
+    };
+    let was = as_it_is(&mut first);
+    assert_eq!(was, (vec![1, 2, 5], Some("a: one".into()), String::new(), 1));
+    let mut second = go(&pane, &mut first, 500., cx);
+    assert_eq!(as_it_is(&mut second), was);
+    // And they go on there.
+    second.simulate_input("x");
+    rests(&pane, &mut second);
+    let now = (vec![1, 2, 5], Some("Not committed yet".into()), "~3..4".into(), 1);
+    assert_eq!(as_it_is(&mut second), now);
+    dispatch("editor.unfoldAll", &mut second);
+    assert_eq!(hidden(&pane, &mut second), [0usize; 0]);
+}
+
+#[gpui::test]
+fn what_is_selected_there_can_be_pasted(cx: &mut TestAppContext) {
+    let (pane, inside) = of_text("one two", Options::default(), cx);
+    let mut first = inside.clone();
+    let mut second = go(&pane, &mut first, 500., cx);
+    second.simulate_keystrokes("shift-right shift-right");
+    second.executor().advance_clock(std::time::Duration::from_secs(1));
+    second.run_until_parked();
+    let kept = second.update(|_, cx| crate::primary::system::read(cx));
+    assert_eq!(kept.as_deref(), Some("on"));
+}
+
+struct Reads(Entity<EditorPane>);
+
+impl gpui::Render for Reads {
+    fn render(
+        &mut self,
+        _: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) -> impl gpui::IntoElement {
+        let _ = self.0.read(cx);
+        gpui::div()
+    }
+}
+
+/// Its tasks are in the window that it is in by then, whichever read it last.
+#[gpui::test]
+fn its_tasks_have_its_own_window(cx: &mut TestAppContext) {
+    let (pane, inside) = of_text("one", Options::default(), cx);
+    let mut first = inside.clone();
+    let id_of =
+        |cx: &mut VisualTestContext| cx.update(|window, _| window.window_handle().window_id());
+    let own = |cx: &mut VisualTestContext| {
+        let pane = pane.downgrade();
+        let task = cx.update(|window, cx| {
+            window.spawn(cx, async move |cx| {
+                let id = |window: &gpui::Window| window.window_handle().window_id();
+                EditorPane::in_window(&pane, cx, |_, window, _| id(window)).unwrap()
+            })
+        });
+        cx.run_until_parked();
+        futures::FutureExt::now_or_never(task).unwrap()
+    };
+    let read = pane.clone();
+    cx.add_window(|_, _| Reads(read));
+    cx.run_until_parked();
+    assert_eq!(own(&mut first), id_of(&mut first));
+    let mut second = go(&pane, &mut first, 500., cx);
+    let read = pane.clone();
+    cx.add_window(|_, _| Reads(read));
+    cx.run_until_parked();
+    assert_eq!(own(&mut second), id_of(&mut second));
+}
+
 /// The find bar closes, and knows what it looked for.
 #[gpui::test]
 fn what_is_open_over_the_text_closes(cx: &mut TestAppContext) {
@@ -179,6 +296,12 @@ fn it_says_why_it_cant_go(cx: &mut TestAppContext) {
         saved
     });
     saved.detach();
+    inside.run_until_parked();
+    assert_eq!(why(inside), None);
+    // Where to save it is asked in this window.
+    dispatch("file.saveAs", inside);
+    assert_eq!(why(inside), Some("is being saved"));
+    inside.simulate_new_path_selection(|_| None);
     inside.run_until_parked();
     assert_eq!(why(inside), None);
     let read = inside.update(|window, cx| {

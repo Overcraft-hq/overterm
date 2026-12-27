@@ -3,7 +3,7 @@
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
@@ -30,6 +30,8 @@ pub(crate) struct Leader {
     state: Mutex<State>,
     /// Told to end because the app is quitting.
     pub(crate) quitting: AtomicBool,
+    /// When its group was first asked to end.
+    asked: OnceLock<Instant>,
 }
 
 impl Leader {
@@ -39,7 +41,8 @@ impl Leader {
         // Not collected yet, so it is there to be looked at, exited or not.
         let id = table::look(number)
             .map_or(ProcessId { pid: number, start: 0, boot: 0 }, |entry| entry.id);
-        Self { id, pid, state: Mutex::default(), quitting: AtomicBool::new(false) }
+        let quitting = AtomicBool::new(false);
+        Self { id, pid, state: Mutex::default(), quitting, asked: OnceLock::new() }
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -91,6 +94,23 @@ impl Leader {
             }
             watch.wait(left);
         }
+    }
+
+    /// Asks its group to end, once: a cancel and a quit may come together, and
+    /// at a second interrupt Terraform gives up without tidying.
+    pub(crate) fn ask(&self, signal: Signal) -> io::Result<()> {
+        if self.asked.set(Instant::now()).is_err() { Ok(()) } else { self.signal(signal) }
+    }
+
+    /// Asks its group once more, whoever has: a person insists. Nobody else asks
+    /// after that.
+    pub(crate) fn insist(&self, signal: Signal) -> io::Result<()> {
+        let _ = self.asked.set(Instant::now());
+        self.signal(signal)
+    }
+
+    pub(crate) fn asked(&self) -> Option<Instant> {
+        self.asked.get().copied()
     }
 
     /// Signals its group. No error when nothing of it is left.

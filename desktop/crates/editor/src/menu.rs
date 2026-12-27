@@ -76,6 +76,7 @@ const ALL: &[&[Item]] = &[
         Item::Does("editor.showOldLines", EditorPane::is_at_change),
         Item::Does("editor.revertHunk", |pane, cx| pane.can_edit() && pane.is_at_change(cx)),
     ],
+    &[Item::Does("file.saveAs", |pane, _| pane.can_go_elsewhere())],
     TEXTS,
 ];
 

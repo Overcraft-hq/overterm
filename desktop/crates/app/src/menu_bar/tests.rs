@@ -60,7 +60,7 @@ fn key_of(name: &str, cx: &App) -> Option<String> {
 fn no_line_is_there_twice(cx: &mut TestAppContext) {
     cx.update(|cx| bind(&[], cx));
     // A Mac has two more, to hide apps.
-    let count = if cfg!(target_os = "macos") { 66 } else { 64 };
+    let count = if cfg!(target_os = "macos") { 74 } else { 72 };
     let mut names: Vec<String> = lines().into_iter().map(|it| it.0).collect();
     assert_eq!(names.len(), count);
     names.sort();
@@ -90,7 +90,9 @@ fn a_line_shows_the_key_the_person_chose(cx: &mut TestAppContext) {
             ("Quit Overterm", "cmd-q"),
             ("New Tab", "cmd-t"),
             ("Save", "cmd-s"),
+            ("Save As…", "shift-cmd-s"),
             ("Save All", "alt-cmd-s"),
+            ("Fold", "alt-cmd-["),
             ("Reopen Closed Tab", "shift-cmd-t"),
             ("Undo", "cmd-z"),
             ("Redo", "shift-cmd-z"),
@@ -211,6 +213,31 @@ fn the_edit_menu_is_the_files(cx: &mut TestAppContext) {
     }
 }
 
+/// What can be opened again is what is folded, where the caret is.
+#[gpui::test]
+fn the_folding_menu_is_the_files(cx: &mut TestAppContext) {
+    let stage = Stage::new(cx);
+    let menu = "View > Folding";
+    let always = ["Fold", "Fold All", "Fold Level 1", "Fold Level 2", "Fold Level 3"];
+    let editor = stage.editor(cx);
+    stage.inside(cx).update(|window, cx| {
+        editor.update(cx, |it, cx| {
+            it.set_text("a {\n  b\n}\nc\n", window, cx);
+            it.select(std::slice::from_ref(&(0..0)), cx);
+        });
+    });
+    assert_eq!(stage.can(menu, cx), always);
+    stage.choose("Fold All", cx);
+    let can = stage.can(menu, cx);
+    assert!(can.contains(&"Unfold".into()) && can.contains(&"Unfold All".into()), "{can:?}");
+    // On another line only all of them can be.
+    stage.inside(cx).simulate_keystrokes("down down");
+    let can = stage.can(menu, cx);
+    assert!(!can.contains(&"Unfold".into()) && can.contains(&"Unfold All".into()), "{can:?}");
+    stage.choose("Unfold All", cx);
+    assert_eq!(stage.can(menu, cx), always);
+}
+
 /// A line of text has the keyboard, over the file or in the window: it is asked
 /// then, and the file is left alone.
 #[gpui::test]
@@ -250,6 +277,7 @@ fn whoever_does_it_says_when(cx: &mut TestAppContext) {
         .collect();
     let numbered = (1..=9).map(|it| format!("Go to Group {it}"));
     let known = ["Save All", "Reopen Closed Tab", "Undo", "Redo", "Cut", "Copy"];
+    let known = known.into_iter().chain(["Unfold", "Unfold All"]);
     let groups = ["Focus on This Group", "Group Switcher", "Stash Group"];
     let groups = groups.into_iter().chain(["Broadcast Input to Group…"]);
     let panes = ["Next Pane", "Previous Pane", "Zoom Pane", "Equalize Panes"];
@@ -269,7 +297,7 @@ fn whoever_does_it_says_when(cx: &mut TestAppContext) {
     ]);
     // Quit and New Window are heard of once the app has begun.
     let begun = ["Quit Overterm"];
-    let all = known.into_iter().chain(groups).chain(panes).chain(window).chain(steps).chain(begun);
+    let all = known.chain(groups).chain(panes).chain(window).chain(steps).chain(begun);
     let mut all: Vec<String> = all.map(str::to_owned).chain(numbered).collect();
     let mut grey = grey;
     all.sort();

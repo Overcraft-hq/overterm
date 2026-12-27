@@ -203,7 +203,8 @@ impl EditorPane {
             .spawn(async move { Made::of(&query, &text, &parts, &with, &cancelled) });
         let task = cx.spawn_in(window, async move |pane, cx| {
             let made = made.await;
-            let _ = pane.update_in(cx, |pane, window, cx| pane.made(version, made, window, cx));
+            let _ =
+                Self::in_window(&pane, cx, |pane, window, cx| pane.made(version, made, window, cx));
         });
         replacing.working = Some(Working { cancel, _task: task });
         cx.notify();

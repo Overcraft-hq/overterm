@@ -7,6 +7,7 @@ use std::ops::Range;
 use crate::command::{LONGEST, RawArguments};
 use crate::origin::Markers;
 use crate::system::{Arguments, Wants};
+use crate::terraform::selects;
 
 pub fn read(bytes: &[u8], wants: Wants) -> Option<Arguments> {
     let layout = Layout::of(bytes)?;
@@ -19,6 +20,7 @@ pub fn read(bytes: &[u8], wants: Wants) -> Option<Arguments> {
     Some(Arguments {
         command: wants.command.then(words),
         markers: wants.markers.then(|| Markers::read(&bytes[layout.environment..])),
+        terraform: wants.terraform.then(|| selects(&bytes[layout.environment..])).flatten(),
     })
 }
 
@@ -134,7 +136,7 @@ mod tests {
     }
 
     fn line(bytes: &[u8]) -> (String, Markers) {
-        let read = read(bytes, Wants { command: true, markers: true }).unwrap();
+        let read = read(bytes, Wants { command: true, markers: true, ..Wants::default() }).unwrap();
         let command = Command::masked(read.command.unwrap(), None, &Bullets);
         (command.text().to_owned(), read.markers.unwrap())
     }
@@ -152,7 +154,10 @@ mod tests {
         let (text, markers) = line(&made(NODE, &["", "x"], &TAGS, None));
         assert_eq!((text.as_str(), markers.tab.as_deref()), (" x", Some("pane-1")));
         for bytes in [&b""[..], b"\x01\0\0", b"\xff\xff\xff\xff/bin/x\0", b"\x01\0\0\0/bin/x"] {
-            assert!(read(bytes, Wants { command: true, markers: true }).is_none(), "{bytes:?}");
+            assert!(
+                read(bytes, Wants { command: true, markers: true, ..Wants::default() }).is_none(),
+                "{bytes:?}"
+            );
         }
     }
 

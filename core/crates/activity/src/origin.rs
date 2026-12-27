@@ -5,20 +5,13 @@
 use std::fmt;
 use std::str::FromStr;
 
+use crate::entries::{self, Entry};
 use crate::process::Id;
 
 /// The names that are read of an environment. No other entry of it ever
 /// becomes a text: `OVERTERM_MCP_TOKEN`, which a pane has too, is a secret.
 pub const NAMES: [&str; 4] =
     ["OVERTERM_TAB_ID", "OVERTERM_RUN", "OVERTERM_HELPER", "XPC_SERVICE_NAME"];
-
-/// What Windows is told of an environment that one of Cygwin's programs gives
-/// to another.
-#[cfg(any(windows, test))]
-const CYGWINS: [&str; 5] = ["PATH", "MSYSTEM", "SYSTEMDRIVE", "SYSTEMROOT", "WINDIR"];
-
-/// No value of these is longer.
-const LONGEST: usize = 512;
 
 /// What [`NAMES`] say of a process.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
@@ -38,64 +31,21 @@ impl Markers {
         *self == Self::default()
     }
 
-    /// From an environment as the system keeps it, `NAME=value` with a NUL
-    /// after each. An empty entry ends it.
-    pub fn read(mut environment: &[u8]) -> Self {
-        let mut found = Self::default();
-        while !environment.is_empty() && environment[0] != 0 {
-            let end = environment.iter().position(|byte| *byte == 0).unwrap_or(environment.len());
-            let (entry, rest) = environment.split_at(end);
-            environment = rest.get(1..).unwrap_or(&[]);
-            // The four begin with one of these.
-            if !matches!(entry[0], b'O' | b'X') {
-                continue;
-            }
-            for (name, value) in NAMES.iter().zip(found.values()) {
-                let after = entry.strip_prefix(name.as_bytes());
-                let Some(said) = after.and_then(|after| after.strip_prefix(b"=")) else { continue };
-                if value.is_none() && said.len() <= LONGEST {
-                    *value = Some(String::from_utf8_lossy(said).into_owned());
-                }
-                break;
-            }
-        }
-        found
+    /// From an environment as the system keeps it ([`entries::of`]).
+    pub fn read(environment: &[u8]) -> Self {
+        Self::of(entries::of(environment, &NAMES))
     }
 
-    /// The same of Windows' two bytes to a letter. No other entry is even made
-    /// a text.
-    ///
-    /// `None` if it doesn't say: Git's programs, which are built on Cygwin,
-    /// hand their environment to each other in a way of their own, and all that
-    /// Windows has of one is [`CYGWINS`]. Its marks, if it has any, aren't seen.
+    /// The same of Windows' two bytes to a letter ([`entries::of_wide`]). `None` if it
+    /// doesn't say.
     #[cfg(any(windows, test))]
     pub(crate) fn read_wide(environment: &[u16]) -> Option<Self> {
-        let mut found = Self::default();
-        let mut says = false;
-        let is = |entry: &[u16], name: &str| {
-            let same = |(byte, unit): (u8, &u16)| {
-                u8::try_from(*unit).is_ok_and(|unit| unit.eq_ignore_ascii_case(&byte))
-            };
-            entry.get(name.len()) == Some(&u16::from(b'=')) && name.bytes().zip(entry).all(same)
-        };
-        for entry in environment.split(|unit| *unit == 0).take_while(|entry| !entry.is_empty()) {
-            says = says || !CYGWINS.iter().any(|name| is(entry, name));
-            for (name, value) in NAMES.iter().zip(found.values()) {
-                if !is(entry, name) {
-                    continue;
-                }
-                let said = &entry[name.len() + 1..];
-                if value.is_none() && said.len() <= LONGEST {
-                    *value = Some(String::from_utf16_lossy(said));
-                }
-                break;
-            }
-        }
-        says.then_some(found)
+        entries::of_wide(environment, &NAMES).map(Self::of)
     }
 
-    fn values(&mut self) -> [&mut Option<String>; 4] {
-        [&mut self.tab, &mut self.run, &mut self.helper, &mut self.service]
+    fn of(found: [Entry; 4]) -> Self {
+        let [tab, run, helper, service] = found.map(Entry::said);
+        Self { tab, run, helper, service }
     }
 }
 
@@ -291,7 +241,7 @@ mod tests {
         assert_eq!(markers.service.as_deref(), Some("0"));
         assert_eq!(markers.helper, None);
         assert!(!format!("{markers:?}").contains("s3cret"));
-        let long = format!("OVERTERM_TAB_ID={}\0", "x".repeat(LONGEST + 1));
+        let long = format!("OVERTERM_TAB_ID={}\0", "x".repeat(entries::LONGEST + 1));
         assert!(Markers::read(long.as_bytes()).is_empty());
         assert!(Markers::read(b"OVERTERM_TAB_I").is_empty());
     }

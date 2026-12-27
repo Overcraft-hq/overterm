@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
-use overterm_platform::process::{ProcessId, Signal};
+use overterm_platform::process::ProcessId;
 
 const HELPER: &str = env!("CARGO_BIN_EXE_overterm-platform-helper");
 
@@ -43,7 +43,7 @@ fn check(folder: &Path, ends: &[(String, ProcessId)], stays: &[(String, ProcessI
     std::thread::sleep(Duration::from_millis(300));
     for (name, id) in stays {
         assert!(id.is_running(), "{name} stays");
-        assert!(id.signal_session(Signal::Kill) || name == "nohup");
+        assert!(id.kill_session() || name == "nohup");
         end(*id);
     }
     assert!(!folder.join("held-ran").exists(), "what was held never ran");

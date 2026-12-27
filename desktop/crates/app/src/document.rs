@@ -5,9 +5,10 @@ use std::path::{Path, PathBuf};
 
 use gpui::{
     AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, Pixels,
-    SharedString, Window, actions, div, prelude::*,
+    SharedString, Task, Window, actions, div, prelude::*,
 };
 use overterm_editor::{EditorEvent, EditorPane, Options, Target};
+use overterm_field::here;
 use overterm_platform::process::Processes;
 use overterm_preview::{Preview, PreviewPane, Readers, switch};
 use overterm_terminal::{Launch, TerminalSettings};
@@ -38,6 +39,8 @@ pub struct Document {
     shows_text: bool,
     /// Where to go in its text, once it is known what it is.
     awaited: Option<Target>,
+    /// How the file it was saved to can be shown.
+    looking: Option<Task<()>>,
     focus: FocusHandle,
 }
 
@@ -50,11 +53,10 @@ impl Document {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let path = file.clone();
-        let kind = cx.background_executor().spawn(async move { Preview::of_file(&path) });
+        let kind = kind_of(&file, cx);
         cx.spawn_in(window, async move |document, cx| {
             let kind = kind.await;
-            let _ = document.update_in(cx, |document, window, cx| {
+            here::update(&document, cx, |document, window, cx| {
                 document.kind = kind;
                 document.show(!kind.is_some_and(|kind| kind.is_first()), window, cx);
                 if let Some(target) = document.awaited.take() {
@@ -73,6 +75,7 @@ impl Document {
             editor: None,
             shows_text: false,
             awaited: None,
+            looking: None,
             focus: cx.focus_handle(),
         }
     }
@@ -108,6 +111,11 @@ impl Document {
         }
     }
 
+    /// Its text can be seen, and something else of it.
+    pub fn has_both(&self) -> bool {
+        self.kind.is_some_and(|kind| kind.is_text)
+    }
+
     /// Where somebody types, of what is shown.
     pub fn typing_places(&self, cx: &App) -> Vec<Bounds<Pixels>> {
         match (self.shows_text, &self.editor, &self.preview) {
@@ -119,7 +127,7 @@ impl Document {
 
     /// Why it can't go to another window just now.
     pub fn stays(&self, cx: &App) -> Option<&'static str> {
-        if self.editor.is_none() && self.preview.is_none() {
+        if self.editor.is_none() && self.preview.is_none() || self.looking.is_some() {
             return Some("is still being read");
         }
         self.editor.as_ref().and_then(|editor| editor.read(cx).stays())
@@ -206,6 +214,7 @@ impl Document {
             let options = self.options.clone();
             EditorPane::open(self.file.clone(), &self.launch.platform, options, look, window, cx)
         });
+        // Of no window: it may go to another.
         cx.subscribe(&editor, |document, _, event, cx| {
             if matches!(event, EditorEvent::Unsaved(_)) {
                 document.tell_unsaved(cx);
@@ -214,6 +223,21 @@ impl Document {
         })
         .detach();
         self.editor = Some(editor);
+    }
+
+    /// Its text was saved to another file, which is this one from now on, and
+    /// may have another preview, or none. Whatever it is by its name, it is the
+    /// text that is open.
+    pub fn is_elsewhere(&mut self, file: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        self.file = file.to_owned();
+        let kind = kind_of(file, cx);
+        self.looking = Some(cx.spawn_in(window, async move |document, cx| {
+            let kind = kind.await.filter(|kind| kind.is_text);
+            here::update(&document, cx, |document, window, cx| {
+                (document.kind, document.preview, document.looking) = (kind, None, None);
+                document.show(document.shows_text || kind.is_none(), window, cx);
+            });
+        }));
     }
 
     fn open_preview(&mut self, kind: Preview, window: &mut Window, cx: &mut Context<Self>) {
@@ -225,7 +249,7 @@ impl Document {
     }
 
     fn switch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.kind.is_some_and(|kind| kind.is_text) {
+        if self.has_both() {
             self.show(!self.shows_text, window, cx);
         }
     }
@@ -236,6 +260,11 @@ impl Document {
             false => Some(self.preview.clone()?.into_any_element()),
         }
     }
+}
+
+fn kind_of(file: &Path, cx: &App) -> Task<Option<Preview>> {
+    let file = file.to_owned();
+    cx.background_executor().spawn(async move { Preview::of_file(&file) })
 }
 
 /// What reads files lies beside this program, wherever that is.
@@ -279,7 +308,7 @@ impl Focusable for Document {
 impl Render for Document {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let shown = self.shown();
-        let has_both = self.kind.is_some_and(|kind| kind.is_text);
+        let has_both = self.has_both();
         div()
             .key_context(CONTEXT)
             .when(shown.is_none(), |document| document.track_focus(&self.focus))

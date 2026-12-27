@@ -1,0 +1,3 @@
+{"answer":[[0,3],[4,1]],"input":{"info":"# Keyspace\r\ndb0:keys=3,expires=1,avg_ttl=0\r\ndb4:keys=1,expires=0\r\n"}}
+{"answer":[[1,0],[2,0]],"input":{"info":"db1:expires=0\ndbx:keys=1\ndb2:keys=x\n"}}
+{"answer":[],"input":{"info":""}}

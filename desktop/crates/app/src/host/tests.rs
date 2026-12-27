@@ -5,6 +5,7 @@ use overterm_lsp::{Encoding, Location, Position, Range};
 
 use super::*;
 
+mod closing;
 #[cfg(unix)]
 mod info;
 mod moving;
@@ -419,6 +420,55 @@ fn a_place_in_a_previewed_file_is_in_its_text(cx: &mut TestAppContext) {
     go(&picture, cx);
     let (is_text, none) = shown(cx);
     assert!(!is_text && none.is_none());
+}
+
+/// Its tab has the new name, the file is in one tab only, and what can be seen
+/// of it besides its text is the new one's.
+#[gpui::test]
+fn a_file_saved_elsewhere(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let path = |name: &str| folder.path().join(name);
+    std::fs::write(path("a.txt"), "a,b\n1,2\n").unwrap();
+    std::fs::write(path("open.txt"), "theirs\n").unwrap();
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let editing = cx.update(Editing::isolated);
+    let other = open_of(&editing, path("open.txt"), cx);
+    let window = open_of(&editing, path("a.txt"), cx);
+    let (first, from) = (front(window, cx), editor(window, cx));
+    is_read(&from, cx);
+    let save_to = |name: &str, cx: &mut TestAppContext| {
+        let mut inside = VisualTestContext::from_window(window.into(), cx);
+        let saved = inside.update(|window, cx| {
+            from.update(cx, |editor, cx| editor.save_to(path(name), window, cx))
+        });
+        cx.run_until_parked();
+        saved
+    };
+    // What another window has isn't written over.
+    let saved = save_to("open.txt", cx);
+    assert_eq!(cx.pending_prompt().unwrap().0, "“open.txt” could not be saved");
+    answer("OK", cx);
+    assert_eq!(futures::FutureExt::now_or_never(saved), Some(false));
+    assert_eq!(std::fs::read_to_string(path("open.txt")).unwrap(), "theirs\n");
+    close(other, cx);
+
+    let has_both = |cx: &mut TestAppContext| first.read_with(cx, |it, _| it.has_both());
+    assert!(!has_both(cx));
+    let saved = save_to("b.csv", cx);
+    assert_eq!(futures::FutureExt::now_or_never(saved), Some(true));
+    assert_eq!(tabs(window, cx), ["b.csv"]);
+    assert!(has_both(cx) && first.read_with(cx, |it, _| it.shows_text()));
+    // Going there finds its tab.
+    from.update(cx, |_, cx| cx.emit(EditorEvent::GoTo(place(&path("b.csv"), 1, 0..1))));
+    cx.run_until_parked();
+    assert_eq!((tabs(window, cx).len(), front(window, cx)), (1, first.clone()));
+    // Now nobody has it.
+    save_to("open.txt", cx).detach();
+    answer("Replace", cx);
+    assert_eq!(tabs(window, cx), ["open.txt"]);
+    assert!(!has_both(cx));
+    assert_eq!(std::fs::read_to_string(path("open.txt")).unwrap(), "a,b\n1,2\n");
 }
 
 #[gpui::test]

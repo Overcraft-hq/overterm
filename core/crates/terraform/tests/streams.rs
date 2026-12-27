@@ -258,6 +258,16 @@ fn a_tests_lines() {
     assert_eq!(line("test_plan", plan), "test_plan");
     let summary = json!({ "status": "fail", "passed": 1, "failed": 1, "errored": 0, "skipped": 2 });
     assert_eq!(line("test_summary", summary), "Failure! 1 passed, 1 failed, 2 skipped.");
+    let left = json!({ "failed_resources": [
+        { "instance": "aws_s3_bucket.acme" }, { "instance": "aws_vpc.acme", "deposed_key": "1b" },
+    ] });
+    let said = "Left behind: aws_s3_bucket.acme, aws_vpc.acme";
+    assert_eq!(line("test_cleanup", left), said);
+    let left = json!({
+        "states": { "acme_named": [{ "instance": "aws_s3_bucket.acme" }] },
+        "planned": ["aws_vpc.acme"],
+    });
+    assert_eq!(line("test_interrupt", left), said);
     let later = read(r#"{"type":"test_run","test_run":{"progress":"complete","status":"acme"}}"#);
     let Message::Test(TestMessage::Run { status, .. }) = later else { panic!("{later:?}") };
     assert_eq!(status, Some(Status::Error), "a word nobody knows is no pass");
@@ -311,7 +321,7 @@ fn a_querys_lines() {
     assert_eq!(of("list_complete"), "list.a.all: 3 found");
 }
 
-const KINDS: [&str; 14] = [
+const KINDS: [&str; 16] = [
     "version",
     "planned_change",
     "resource_drift",
@@ -323,6 +333,8 @@ const KINDS: [&str; 14] = [
     "test_abstract",
     "test_run",
     "test_summary",
+    "test_cleanup",
+    "test_interrupt",
     "list_start",
     "list_resource_found",
     "acme",
@@ -336,7 +348,7 @@ proptest! {
         body in prop::sample::select(vec![
             "null", "7", "-1.5e300", "\"a\"", "[]", "[1,{}]", "{}", "{\"resource\":[]}",
             "{\"resource\":{\"addr\":7}}", "{\"range\":{\"start\":{\"line\":-1}}}",
-            "{\"add\":\"many\",\"operation\":null}", "{\"identity\":[null]}", "{\"a\":{\"b\":[]}}",
+            "{\"states\":{\"a\":[7]},\"planned\":[null]}", "{\"add\":\"many\",\"operation\":null}", "{\"identity\":[null]}", "{\"a\":{\"b\":[]}}",
         ]),
         end in 0usize..400,
     ) {
