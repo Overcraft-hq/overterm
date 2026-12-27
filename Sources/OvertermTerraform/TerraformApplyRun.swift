@@ -283,12 +283,12 @@ package final class TerraformApplyTail: @unchecked Sendable {
     /// `scrub`: every string of a line, as it is decoded — the plan's
     /// sensitive values masked first (`TerraformValueMask`).
     package func follow(
-        folder: URL, scrub: @Sendable (String) -> String = TerraformPlan.scrub, alive: @Sendable () -> Bool,
+        folder: URL, scrub: @escaping @Sendable (String) -> String = TerraformPlan.scrub, alive: @Sendable () -> Bool,
         batch: @Sendable ([TerraformUIMessage]) -> Void, done: @Sendable (Int32?, String) -> Void
     ) {
         let fd = open(folder.appendingPathComponent(TerraformApplyMarker.stdout).path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
         defer { if fd >= 0 { close(fd) } }
-        var pending = Data()
+        var lines = TerraformUILines(scrub: scrub)
         var messages: [TerraformUIMessage] = []
         var flushed = DispatchTime.now().uptimeNanoseconds
         var buffer = [UInt8](repeating: 0, count: 1 << 16)
@@ -299,17 +299,7 @@ package final class TerraformApplyTail: @unchecked Sendable {
                 got = buffer.withUnsafeMutableBytes { read(fd, $0.baseAddress, $0.count) }
                 if got < 0, errno == EINTR { continue }
             }
-            if got > 0 {
-                pending.append(contentsOf: buffer[0..<got])
-                while let newline = pending.firstIndex(of: 0x0A) {
-                    messages.append(TerraformUIMessage.decode(String(decoding: pending[pending.startIndex..<newline], as: UTF8.self), scrub: scrub))
-                    pending.removeSubrange(pending.startIndex...newline)
-                }
-                if pending.count > TerraformStreamRun.maxPending {
-                    messages.append(.raw("(a line too long to keep)"))
-                    pending.removeAll()
-                }
-            }
+            if got > 0 { messages += lines.take(buffer[0..<got]) }
             let now = DispatchTime.now().uptimeNanoseconds
             if !messages.isEmpty, now - flushed >= Self.batchInterval || got <= 0 {
                 batch(messages)
@@ -326,19 +316,22 @@ package final class TerraformApplyTail: @unchecked Sendable {
             usleep(Self.poll)
         }
         guard !isCancelled else { return }
-        if !pending.isEmpty { messages.append(TerraformUIMessage.decode(String(decoding: pending, as: UTF8.self), scrub: scrub)) }
+        messages += lines.finish()
         if !messages.isEmpty { batch(messages) }
         let stderr = Self.lastLines(of: folder.appendingPathComponent(TerraformApplyMarker.stderr), scrub: scrub)
         done(TerraformApplyLaunch.status(in: folder), stderr)
     }
 
-    /// The last 16 KB of a file, scrubbed.
+    /// The last 16 KB of a file, scrubbed: from a line's start, for the end
+    /// of one may be the end of a value.
     package static func lastLines(of url: URL, scrub: (String) -> String = TerraformPlan.scrub) -> String {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return "" }
         defer { try? handle.close() }
         let size = (try? handle.seekToEnd()) ?? 0
-        try? handle.seek(toOffset: size > 16_384 ? size - 16_384 : 0)
-        let data = (try? handle.readToEnd()) ?? Data()
+        let last: UInt64 = 16_384
+        try? handle.seek(toOffset: size > last ? size - last : 0)
+        var data = (try? handle.readToEnd()) ?? Data()
+        if size > last { data = data.firstIndex(of: 0x0A).map { data[data.index(after: $0)...] } ?? Data() }
         return String(decoding: data, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false).map { scrub(String($0)) }.joined(separator: "\n")
     }
 }

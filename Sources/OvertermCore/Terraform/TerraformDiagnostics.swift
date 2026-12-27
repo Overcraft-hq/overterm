@@ -91,7 +91,7 @@ package struct TerraformValidation: Equatable, Sendable {
             severity: (object["severity"] as? String).flatMap(TerraformDiagnostic.Severity.init(rawValue:)) ?? .error,
             summary: scrub(object["summary"] as? String ?? ""), detail: scrub(object["detail"] as? String ?? ""),
             file: range?["filename"] as? String, start: position(range?["start"]), end: position(range?["end"]),
-            code: (snippet?["code"] as? String).map(scrub), address: (object["address"] as? String).map { scrub(String($0.prefix(1_024))) })
+            code: (snippet?["code"] as? String).map(scrub), address: (object["address"] as? String).map { String(scrub($0).prefix(1_024)) })
     }
 
     /// The UTF-16 range of `start`..`end` in `text`, by line and column

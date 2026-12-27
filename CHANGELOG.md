@@ -25,6 +25,7 @@ version is tagged `v<version>`.
 - Terraform and Kubernetes: a command is seen, and its pane marked, behind a wrapper's full path (`/usr/bin/env`, `/usr/bin/time -l`), in `eval`, `chamber exec` and `find -exec`, over several lines that end in a backslash, and after a quoted text that begins with a combining accent
 - Terraform: more commands count as writes, for a pane's mark, an agent's ask and the question at closing — Terragrunt's behind its own words and flags (`run state rm`, `--working-dir envs/prod apply`, `exec -- terraform apply`), `env delete`, `init -migrate-state=true`, and one the shell works out (`terraform $ACTION`); `make TOKEN=… apply` no longer shows the token
 - Terraform: an agent asking to run several lines, `terraform apply` one of them, is marked as asking for a write
+- Terraform: an apply's log hides more of what is secret — a line cut off as terraform was stopped, a value at the end of a long text, and a key that a provisioner prints line by line
 
 ## 2.0.3 — 2026-12-26
 

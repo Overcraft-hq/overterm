@@ -353,12 +353,12 @@ package enum TerraformTestMessage: Equatable, Sendable {
     package static let maxNames = 2_000
 
     package static func decode(type: String, object: [String: Any], scrub: (String) -> String) -> TerraformTestMessage {
-        func short(_ value: Any?) -> String? { (value as? String).map { scrub(String($0.prefix(1_024))) } }
+        func short(_ value: Any?) -> String? { (value as? String).map { String(scrub($0).prefix(1_024)) } }
         switch type {
         case "test_abstract":
             var files: [String: [String]] = [:]
             for (path, runs) in (object["test_abstract"] as? [String: Any] ?? [:]).prefix(TerraformTestFiles.maxFiles) {
-                files[scrub(String(path.prefix(1_024)))] = ((runs as? [Any]) ?? []).prefix(maxNames).compactMap(short)
+                files[short(path) ?? "?"] = ((runs as? [Any]) ?? []).prefix(maxNames).compactMap(short)
             }
             return .abstract(files)
         case "test_file":
@@ -376,7 +376,7 @@ package enum TerraformTestMessage: Equatable, Sendable {
             let diagnostic = TerraformValidation.decodeDiagnostic(object["diagnostic"] as? [String: Any] ?? [:], scrub: scrub)
             return .diagnostic(file: short(object["@testfile"]), run: short(object["@testrun"]), diagnostic)
         default:
-            return .other(scrub(String(type.prefix(64))))
+            return .other(String(scrub(type).prefix(64)))
         }
     }
 
