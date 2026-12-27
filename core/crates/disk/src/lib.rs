@@ -3,8 +3,12 @@
 pub mod checkout;
 pub mod checkouts;
 pub mod classify;
+mod files;
 pub mod filter;
 pub mod git;
+pub mod grew;
+pub mod history;
+pub mod kept;
 #[cfg(test)]
 mod made;
 pub mod report;
