@@ -70,6 +70,23 @@ impl Shot {
         Some(Self { cx, handle: window.into(), window: root })
     }
 
+    /// Does something in another window of the same app, which has nothing in
+    /// it yet. Nobody takes a picture of that one.
+    fn elsewhere(&mut self, does: impl FnOnce(&mut Self)) {
+        let window = self
+            .cx
+            .open_window(size(px(600.0), px(400.0)), |window, cx| {
+                let host = Rc::new(Scripted::colored(true));
+                cx.new(|cx| Workspace::new(host, settings(true), true, window, cx))
+            })
+            .unwrap();
+        let root = window.root(&mut self.cx).unwrap();
+        let own = (self.handle, std::mem::replace(&mut self.window, root));
+        self.handle = window.into();
+        does(self);
+        (self.handle, self.window) = own;
+    }
+
     pub fn update<R>(
         &mut self,
         update: impl FnOnce(&mut Workspace, &mut Window, &mut Context<Workspace>) -> R,
@@ -226,6 +243,45 @@ fn a_menu_over_the_window() {
         let whole = Bounds::new(gpui::point(px(0.), px(0.)), size(px(900.), px(560.)));
         let accent = ChromeTheme::of_terminal(&settings(dark)).accent;
         assert!(count(&picture, whole, 900.0, accent) > 1000, "nothing in the menu is chosen");
+    }
+}
+
+/// Where a tab may go, and why it can't.
+#[test]
+fn a_tab_that_may_go_elsewhere() {
+    for dark in [true, false] {
+        let Some(mut shot) = Shot::new((900.0, 480.0), dark) else { return };
+        shot.elsewhere(|other| {
+            other.tab("\x1b]2;server\x07");
+        });
+        let file = PathBuf::from("/work/shop/notes.md");
+        let there = file.clone();
+        shot.elsewhere(|other| {
+            other.update(|it, window, cx| drop(it.open_file(&there, window, cx)));
+        });
+        shot.tab(PROMPT);
+        let item = shot.update(|it, window, cx| it.open_file(&file, window, cx));
+        let menu = |shot: &mut Shot, keys: &[&'static str]| {
+            shot.update(|it, window, cx| {
+                let at = gpui::point(px(300.0), px(30.0));
+                it.tab_menu(it.tabs.selected_id().unwrap(), at, window, cx);
+            });
+            let press = |window: &mut Window, cx: &mut App| {
+                for key in keys {
+                    window.dispatch_keystroke(gpui::Keystroke::parse(key).unwrap(), cx);
+                }
+            };
+            shot.cx.update_window(shot.handle, |_, window, cx| press(window, cx)).unwrap();
+        };
+        let suffix = if dark { "dark" } else { "light" };
+        menu(&mut shot, &["up", "up", "up", "up", "enter"]);
+        let picture = shot.picture(&format!("move-menu-{suffix}"));
+        let whole = Bounds::new(gpui::point(px(0.), px(0.)), size(px(900.), px(480.)));
+        let accent = ChromeTheme::of_terminal(&settings(dark)).accent;
+        assert!(count(&picture, whole, 900.0, accent) > 2000, "no list beside the line");
+        note(&item).stays.set(Some("is being saved"));
+        menu(&mut shot, &["down"]);
+        shot.picture(&format!("move-held-{suffix}"));
     }
 }
 
