@@ -132,7 +132,7 @@ impl Started {
         self.wanted.isolated.as_ref().map(|it| it.how.as_str())
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(super) fn runs(&self) -> bool {
         matches!(self.stands, Stands::Runs(_))
     }
