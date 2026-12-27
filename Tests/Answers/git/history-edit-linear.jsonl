@@ -1,0 +1,4 @@
+{"answer":["a","b","c"],"input":{"output":"a\nb a\nc b\n"}}
+{"answer":null,"input":{"output":"a\nm a x\n"}}
+{"answer":[],"input":{"output":""}}
+{"answer":["a"],"input":{"output":"\n\na\n"}}
