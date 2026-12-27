@@ -3115,6 +3115,9 @@ thread that draws, and shown.
 - **A test that makes real things is asked about each time**, with what it reaches; on
   production the root's name is typed, and where `terraform.roots` says that a root isn't
   written to, none runs.
+- **An agent waits for an init** of the root that it validates, 4 minutes at most. A plan, a
+  drift check or a test of it isn't begun meanwhile, nobody is asked, and it is told to call
+  again.
 - An init that is on its way when the app quits ends with it: the quit says so and waits for
   nothing.
 - **Another workspace is chosen in the card.** Those that are here come at once; the backend
@@ -3429,7 +3432,9 @@ the providers that it has seen while terraform ran, each by its number and its s
 **An apply is never killed.** A stop is one interrupt. That it was sent is written down
 before it is, or the first press in the next app would be the second one. In an apply's
 first moments a stop waits until the launcher has written down which process terraform
-is: before that it would be lost. Where it can't be written down, as on a full disk,
+is: before that it would be lost. After terraform's end the launcher still looks who is
+left, for a second at most, and hears nothing: one that is pressed then waits for that and
+is answered with the end (`Stop::Over`), and the apply doesn't count as stopped. Where it can't be written down, as on a full disk,
 nothing is sent and the person is asked (`Stop::NotNoted`). A second is `ApplyRun::cut_off`, after its words, and is
 written down as well.
 

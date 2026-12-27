@@ -340,7 +340,7 @@ impl ApplyRun {
     /// until terraform is there to hear it, some seconds at most, so it isn't for the
     /// interface's thread.
     pub fn stop(&self) -> Stop {
-        if self.is_over() {
+        if self.has_ended() {
             return Stop::Over;
         }
         if self.was_stopped() {
@@ -358,7 +358,7 @@ impl ApplyRun {
 
     /// The same for a person who has read what [`Stop::NotNoted`] means.
     pub fn stop_unnoted(&self) -> Stop {
-        if self.is_over() {
+        if self.has_ended() {
             return Stop::Over;
         }
         if self.0.was_stopped.swap(true, Ordering::AcqRel) {
@@ -388,7 +388,7 @@ impl ApplyRun {
         if !self.was_stopped() {
             return None;
         }
-        if self.is_over() {
+        if self.has_ended() {
             return Some(Stop::Over);
         }
         let _ = self.0.kept.note_interrupt(true);
@@ -399,6 +399,31 @@ impl ApplyRun {
             self.0.kept.forget_interrupt(true);
         }
         Some(stop)
+    }
+
+    /// Whether terraform has ended, though that may not be told yet. Its launcher looks for a
+    /// moment who is left then, and hears nothing: that is waited for, a second or so.
+    fn has_ended(&self) -> bool {
+        if self.is_over() {
+            return true;
+        }
+        let deadline = Instant::now() + BEGINS;
+        let outcome = self.0.kept.outcome();
+        while self.launcher_runs() {
+            match Began::read(&outcome) {
+                // Behind a script there may be another, which is written down in its place.
+                Ok(Began::As(terraform))
+                    if !terraform.is_running() && Instant::now() < deadline =>
+                {
+                    thread::sleep(Duration::from_millis(10));
+                }
+                _ => return false,
+            }
+        }
+        // What nobody has heard of yet may be about to begin behind a script.
+        let has_begun = self.read(|now| !now.progress.rows.is_empty());
+        let life = self.0.kept.life(&self.0.launcher, false, &self.0.marker.tool);
+        life == Life::Over && (has_begun || self.0.kept.left(&self.0.launcher).is_empty())
     }
 
     fn interrupt(&self) -> Stop {
