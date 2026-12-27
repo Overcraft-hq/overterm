@@ -1,12 +1,12 @@
 //! Which preview a file gets: by its name and its first bytes, and nowhere
-//! else. Tables, PDF and office documents will each be a case more here.
+//! else. PDF and office documents will each be a case more here.
 
 use std::io::Read as _;
 use std::path::Path;
 
 use overterm_model3d::Format;
-
-use crate::picture::Coding;
+use overterm_pictures::Coding;
+use overterm_table::Written;
 
 /// How many of a file's first bytes [`Preview::of`] looks at.
 pub const HEAD: usize = 4096;
@@ -16,6 +16,8 @@ pub const HEAD: usize = 4096;
 pub enum Kind {
     Model(Format),
     Picture(Coding),
+    /// Rows of cells.
+    Table(Written),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,6 +41,11 @@ impl Preview {
             let is_text = coding == Coding::Svg;
             return Some(Self { kind: Kind::Picture(coding), is_text });
         }
+        if let Some(written) = Written::of_extension(&extension) {
+            // One in UTF-16 is known by its first two.
+            let is_text = is_text || head.starts_with(b"\xFF\xFE") || head.starts_with(b"\xFE\xFF");
+            return is_text.then_some(Self { kind: Kind::Table(written), is_text });
+        }
         let named = Format::of_extension(&extension)?;
         // A file may be named after another format than it is in.
         let format = Format::of(&name, head).unwrap_or(named);
@@ -56,6 +63,12 @@ impl Preview {
             let _ = file.take(HEAD as u64).read_to_end(&mut head);
         }
         Self::of(path, &head)
+    }
+
+    /// It shows a text that somebody changes as it is by now, not as its file
+    /// was saved.
+    pub fn is_of_the_text(&self) -> bool {
+        matches!(self.kind, Kind::Table(_))
     }
 
     /// Shown this way when it is opened, not as its text: everything but an
@@ -106,6 +119,18 @@ mod tests {
     }
 
     #[test]
+    fn rows_are_a_table_by_their_name() {
+        let table = |written| Some((Kind::Table(written), true));
+        assert_eq!(kind("a/Rows.CSV", b"a,b\n1,2"), table(Written::Separated(b',')));
+        assert_eq!(kind("a.tsv", b"a\tb"), table(Written::Separated(b'\t')));
+        assert_eq!(kind("a.tab", b""), table(Written::Separated(b'\t')));
+        assert_eq!(kind("a.jsonl", b"{}"), table(Written::Objects));
+        assert_eq!(kind("a.ndjson", b"{}"), table(Written::Objects));
+        assert_eq!(kind("a.csv", b"\xFF\xFEa\0,\0"), table(Written::Separated(b',')));
+        assert!(Preview::of(Path::new("a.csv"), b"a").unwrap().is_first());
+    }
+
+    #[test]
     fn a_drawing_is_text_first() {
         let svg = Preview::of(Path::new("logo.svg"), b"<svg xmlns=").unwrap();
         assert_eq!((svg.kind, svg.is_text), (Kind::Picture(Coding::Svg), true));
@@ -121,7 +146,9 @@ mod tests {
             ("photo.png", b"version https://git-lfs.github.com/spec/v1\noid sha256:"),
             ("part.stl", b"version https://git-lfs.github.com/spec/v1\noid sha256:"),
             ("notes.png", b"to be drawn"),
-            ("rows.csv", b"a,b\n1,2"),
+            ("rows.csv", b"version https://git-lfs.github.com/spec/v1\noid sha256:"),
+            ("rows.csv", b"a,\0"),
+            ("rows.json", b"{}"),
             ("paper.pdf", b"%PDF-1.7"),
             ("core", b"\x7fELF\x02\0\0"),
             ("empty.png", b""),

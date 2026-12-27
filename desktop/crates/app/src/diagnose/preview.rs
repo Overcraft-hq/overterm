@@ -67,7 +67,22 @@ impl Diagnosis {
         self.editor_picture(&shown, "preview-drawing", cx).await?;
         shown.close(cx);
 
+        let orders = write("orders.csv", rows(5_000).as_bytes())?;
+        let shown = self.shown(&orders, (800., 560.), WindowKind::Normal, cx).await?;
+        self.editor_picture(&shown, "preview-table", cx).await?;
+        shown.keys("down down shift-down shift-down", cx);
+        shown.rest(cx).await?;
+        self.editor_picture(&shown, "preview-table-chosen", cx).await?;
+        shown.close(cx);
+
         let mut report = String::new();
+        for count in [100_000, 5_000_000] {
+            let file = write("rows.csv", rows(count).as_bytes())?;
+            let size = std::fs::metadata(&file).map_or(0, |about| about.len());
+            let _ = writeln!(report, "{count} rows, {} MB", size >> 20);
+            self.measure_table(&file, &mut report, cx).await?;
+            let _ = std::fs::remove_file(file);
+        }
         for count in [100_000, 1_000_000, 5_000_000] {
             let ring = write("ring.stl", &ring(count))?;
             let _ = writeln!(report, "{count} triangles");
@@ -89,6 +104,39 @@ impl Diagnosis {
         let shown = self.edit(file, size, kind, cx).await?;
         shown.rest(cx).await?;
         Ok(shown)
+    }
+
+    async fn measure_table(
+        &self,
+        file: &Path,
+        report: &mut String,
+        cx: &mut AsyncApp,
+    ) -> Result<()> {
+        let before = usage(&self.launch.processes, cx).await.1;
+        let begun = Instant::now();
+        let shown = self.edit(file, (1200., 800.), WindowKind::PopUp, cx).await?;
+        while shown.seen(cx).is_none() {
+            pause(cx, 1).await;
+        }
+        let _ = writeln!(report, "  its first rows there after {:.0} ms", ms(begun.elapsed()));
+        shown.rest(cx).await?;
+        let _ = writeln!(report, "  all of it known after {:.0} ms", ms(begun.elapsed()));
+        let scroll = |lines: f32| move |shown: &Shown, cx: &mut AsyncApp| shown.scroll(lines, cx);
+        shown.sample("scrolled by 1 line", 3000, report, cx, scroll(1.)).await;
+        shown.sample("scrolled by 10,000 lines", 3000, report, cx, scroll(10_000.)).await;
+        shown.sample("a key every 33 ms", 2000, report, cx, |shown, cx| shown.keys("up", cx)).await;
+        pause(cx, 1000).await;
+        let (cpu, memory) = usage(&self.launch.processes, cx).await;
+        pause(cx, 3000).await;
+        let idle = (usage(&self.launch.processes, cx).await.0 - cpu) / 3.0 * 100.0;
+        let _ = writeln!(
+            report,
+            "  idle after it: CPU {idle:.1}%, {:.0} MB more than before",
+            memory - before
+        );
+        shown.close(cx);
+        pause(cx, 500).await;
+        Ok(())
     }
 
     async fn measure_preview(
@@ -127,6 +175,19 @@ impl Diagnosis {
 
 fn ms(time: Duration) -> f64 {
     time.as_secs_f64() * 1e3
+}
+
+/// So many of them, as a program writes them out.
+fn rows(count: usize) -> String {
+    let mut text = String::from("id,customer,city,paid at,amount,note\n");
+    for row in 1..=count {
+        let city = ["Ankara", "Berlin", "\"Oslo, Norway\"", "São Paulo"][row % 4];
+        let note = if row % 7 == 0 { "\"said \"\"later\"\"\"" } else { "" };
+        let (customer, day) = (row * 7919 % 100_003, row % 28 + 1);
+        let amount = row * 37 % 100_000;
+        let _ = writeln!(text, "{row},customer {customer},{city},2026-02-{day:02},{amount},{note}");
+    }
+    text
 }
 
 /// A wavy ring of so many triangles, as a binary STL has it.

@@ -1,0 +1,204 @@
+//! Completion in a real pane: from the text's words, and from the tests'
+//! server (`serving.rs`).
+
+use gpui::{Entity, TestAppContext, VisualTestContext};
+use serde_json::{Value, json};
+
+use super::serving::{Bench, until};
+use super::{of_text, select, shown};
+use crate::{EditorPane, Options, VimMemory};
+
+fn list(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Vec<String> {
+    cx.run_until_parked();
+    pane.update(cx, |pane, cx| {
+        let is_shown = pane.completes(cx);
+        pane.completing.as_ref().filter(|_| is_shown).map_or(Vec::new(), |list| list.texts())
+    })
+}
+
+/// A server that gives these, whatever it is asked about.
+fn answering(completion: &Value) -> Bench {
+    Bench::answering(|_| json!({"textDocument/completion": completion}))
+}
+
+/// `|` in `marked` is the caret.
+pub(super) fn put(pane: &Entity<EditorPane>, marked: &str, cx: &mut VisualTestContext) {
+    let caret = marked.find('|').unwrap();
+    let text = marked.replacen('|', "", 1);
+    cx.update(|window, cx| pane.update(cx, |pane, cx| pane.set_text(text, window, cx)));
+    select(pane, &[caret..caret], cx);
+}
+
+#[gpui::test]
+fn from_the_words_of_the_text(cx: &mut TestAppContext) {
+    let (pane, cx) = of_text("alpha alphabet beta\n", Options::default(), cx);
+    put(&pane, "alpha alphabet beta\n|", cx);
+    cx.simulate_input("a");
+    assert_eq!(list(&pane, cx), [""; 0], "one letter is no word yet");
+    cx.simulate_input("l");
+    assert_eq!(list(&pane, cx), [">abc|alpha|", "abc|alphabet|"]);
+    // Round the ends, and the caret stays.
+    cx.simulate_keystrokes("down");
+    assert_eq!(list(&pane, cx), ["abc|alpha|", ">abc|alphabet|"]);
+    cx.simulate_keystrokes("down up down");
+    assert_eq!(list(&pane, cx), [">abc|alpha|", "abc|alphabet|"]);
+    cx.simulate_input("phab");
+    assert_eq!(list(&pane, cx), [">abc|alphabet|"]);
+    cx.simulate_keystrokes("tab");
+    assert_eq!(shown(&pane, cx), "alpha alphabet beta\nalphabet|");
+    assert_eq!(list(&pane, cx), [""; 0]);
+    // One step of its own.
+    cx.dispatch_action(gpui_base::input::Undo);
+    assert_eq!(shown(&pane, cx), "alpha alphabet beta\nalphab|");
+    // Backspace goes back to more of them; past the word there is nothing.
+    cx.simulate_keystrokes("ctrl-space backspace backspace");
+    assert_eq!(list(&pane, cx), [">abc|alpha|", "abc|alphabet|"]);
+    cx.simulate_keystrokes("shift-enter");
+    assert_eq!(list(&pane, cx), [""; 0]);
+    assert_eq!(shown(&pane, cx), "alpha alphabet beta\nalph\n|");
+}
+
+#[gpui::test]
+fn what_closes_the_list(cx: &mut TestAppContext) {
+    let (pane, cx) = of_text("", Options::default(), cx);
+    let open = |cx: &mut VisualTestContext| {
+        put(&pane, "alpha beta\n| b", cx);
+        cx.simulate_input("al");
+        assert_eq!(list(&pane, cx), [">abc|alpha|"]);
+    };
+    open(cx);
+    cx.simulate_keystrokes("escape");
+    assert_eq!((list(&pane, cx).len(), shown(&pane, cx)), (0, "alpha beta\nal| b".into()));
+    open(cx);
+    cx.simulate_input(" ");
+    assert_eq!(list(&pane, cx), [""; 0]);
+    open(cx);
+    cx.simulate_keystrokes("right right");
+    assert_eq!(list(&pane, cx), [""; 0]);
+    open(cx);
+    select(&pane, &[12..12, 14..14], cx);
+    assert_eq!(list(&pane, cx), [""; 0]);
+    // Several carets have none.
+    cx.simulate_input("al");
+    assert_eq!(list(&pane, cx), [""; 0]);
+    open(cx);
+    cx.update(|window, cx| pane.update(cx, |pane, cx| pane.find(window, cx)));
+    cx.simulate_input("al");
+    assert_eq!(list(&pane, cx), [""; 0]);
+}
+
+#[gpui::test]
+fn only_when_asked_for(cx: &mut TestAppContext) {
+    let options = Options { completions: false, ..Options::default() };
+    let (pane, cx) = of_text("", options, cx);
+    put(&pane, "alpha\n|", cx);
+    cx.simulate_input("alp");
+    assert_eq!(list(&pane, cx), [""; 0]);
+    cx.simulate_keystrokes("ctrl-space");
+    assert_eq!(list(&pane, cx), [">abc|alpha|"]);
+    cx.simulate_keystrokes("enter");
+    assert_eq!(shown(&pane, cx), "alpha\nalpha|");
+    // Nor in a text that isn't written to.
+    pane.update(cx, |pane, cx| pane.set_read_only(true, cx));
+    cx.simulate_keystrokes("ctrl-space");
+    assert_eq!(list(&pane, cx), [""; 0]);
+}
+
+#[gpui::test]
+fn a_method_with_its_import(cx: &mut TestAppContext) {
+    let range = json!({"start": {"line": 1, "character": 2}, "end": {"line": 1, "character": 2}});
+    let above = json!({"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 0}});
+    let bench = answering(&json!([
+        {"label": "Printf", "kind": 3, "detail": "func(…)", "sortText": "2",
+         "insertTextFormat": 2,
+         "textEdit": {"range": range, "newText": "Printf(${1:format}, $2)$0"},
+         "additionalTextEdits": [{"range": above, "newText": "import \"fmt\"\n"}]},
+        {"label": "Print", "kind": 3, "sortText": "1", "documentation": "Prints."},
+        {"label": "Errorf", "kind": 3, "sortText": "0"},
+    ]));
+    let (pane, cx) = bench.open("a.go", "", bench.options(), cx);
+    put(&pane, "x\ny| Printer Print", cx);
+    cx.simulate_input(".");
+    // As the server has them in order, and no words with nothing typed.
+    let all = [">fn|Errorf|", "fn|Print|", "fn|Printf|func(…)"];
+    until("a list", cx, |cx| list(&pane, cx) == all);
+    // The word that is there too is the server's.
+    cx.simulate_input("pr");
+    let found = [">fn|Print|", "fn|Printf|func(…)", "abc|Printer|"];
+    assert_eq!(list(&pane, cx), found);
+    cx.simulate_keystrokes("down enter");
+    assert_eq!(shown(&pane, cx), "import \"fmt\"\nx\ny.Printf(format, )| Printer Print");
+    cx.dispatch_action(gpui_base::input::Undo);
+    assert_eq!(shown(&pane, cx), "x\ny.pr| Printer Print");
+    // Back at the dot there is a letter less, and no list of everything.
+    cx.simulate_keystrokes("backspace backspace");
+    assert_eq!(list(&pane, cx), [""; 0]);
+}
+
+#[gpui::test]
+fn an_incomplete_list_is_asked_for_again(cx: &mut TestAppContext) {
+    let bench = answering(&json!({"isIncomplete": true, "items": [{"label": "alpha"}]}));
+    let (pane, cx) = bench.open("a.go", "", bench.options(), cx);
+    cx.simulate_input("al");
+    until("a list", cx, |cx| list(&pane, cx) == [">•|alpha|"]);
+    assert_eq!(bench.told("textDocument/completion"), 1);
+    cx.simulate_input("p");
+    // The old one stays until the new one is here.
+    assert_eq!(list(&pane, cx), [">•|alpha|"]);
+    until("asked again", cx, |_| bench.told("textDocument/completion") == 2);
+}
+
+/// Whether the answer is here before the next key or after it.
+#[gpui::test]
+fn what_is_typed_while_it_is_asked(cx: &mut TestAppContext) {
+    let word = json!({"start": {"line": 0, "character": 2}, "end": {"line": 0, "character": 4}});
+    let edit = json!({"range": word, "newText": "alphabet"});
+    let bench = answering(&json!([{"label": "alphabet", "textEdit": edit}]));
+    let (pane, cx) = bench.open("a.go", "", bench.options(), cx);
+    for rest in ["", "p", "pha"] {
+        put(&pane, "( | )", cx);
+        for key in ["a", "l"].into_iter().chain((!rest.is_empty()).then_some(rest)) {
+            cx.update(|window, cx| {
+                pane.update(cx, |pane, cx| pane.type_text(None, key, window, cx));
+            });
+        }
+        until("a list", cx, |cx| list(&pane, cx) == [">•|alphabet|"]);
+        cx.simulate_keystrokes("tab");
+        assert_eq!(shown(&pane, cx), "( alphabet| )");
+    }
+}
+
+#[gpui::test]
+fn in_vims_insert_mode(cx: &mut TestAppContext) {
+    let options = Options { vim: Some(VimMemory::default()), ..Options::default() };
+    let (pane, cx) = of_text("alpha alphabet\n", options, cx);
+    cx.simulate_keystrokes("j");
+    cx.simulate_input("ial");
+    assert_eq!(list(&pane, cx), [">abc|alpha|", "abc|alphabet|"]);
+    cx.simulate_keystrokes("ctrl-n");
+    assert_eq!(list(&pane, cx), ["abc|alpha|", ">abc|alphabet|"]);
+    cx.simulate_keystrokes("ctrl-p ctrl-p enter");
+    assert_eq!(shown(&pane, cx), "alpha alphabet\nalphabet|");
+    cx.simulate_input(" al");
+    assert_eq!(list(&pane, cx).len(), 2);
+    // Esc closes the list, and the next one is Vim's.
+    let mode = |cx: &mut VisualTestContext| pane.read_with(cx, |pane, _| pane.vim_mode());
+    cx.simulate_keystrokes("escape");
+    assert_eq!((list(&pane, cx).len(), mode(cx)), (0, Some(crate::VimMode::Insert)));
+    cx.simulate_keystrokes("ctrl-space");
+    assert_eq!(list(&pane, cx).len(), 2);
+    cx.simulate_keystrokes("ctrl-[");
+    assert_eq!((list(&pane, cx).len(), mode(cx)), (0, Some(crate::VimMode::Insert)));
+    cx.simulate_keystrokes("escape");
+    assert_eq!(mode(cx), Some(crate::VimMode::Normal));
+    // A letter is a command now.
+    cx.simulate_keystrokes("ctrl-space");
+    assert_eq!(list(&pane, cx), [""; 0]);
+    // `.` types again what came of it.
+    cx.simulate_keystrokes("0 shift-d i a l");
+    assert_eq!(list(&pane, cx).len(), 2);
+    cx.simulate_keystrokes("tab escape");
+    assert_eq!(shown(&pane, cx), "alpha alphabet\nalph|a");
+    cx.simulate_keystrokes(".");
+    assert_eq!(shown(&pane, cx), "alpha alphabet\nalphalph|aa");
+}

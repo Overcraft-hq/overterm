@@ -2,16 +2,26 @@
 
 #![allow(clippy::single_range_in_vec_init, reason = "one selection is a list of one range")]
 
+mod completing;
 mod disk;
+// The language servers' tests have it as a program; here it is this one,
+// started again (`serving.rs`).
+#[path = "../../../../core/crates/lsp/src/bin/overterm-lsp-fake.rs"]
+mod fake;
 mod filling;
 mod finding;
 mod following;
+mod going;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod measure;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
 mod random;
+mod real;
+mod renaming;
+mod serving;
 mod typing;
+mod vim;
 
 use std::ops::Range;
 use std::path::Path;
@@ -102,4 +112,24 @@ pub(crate) fn select(
 ) {
     pane.update(cx, |pane, cx| pane.select(places, cx));
     cx.run_until_parked();
+}
+
+/// Takes it all back, a step with each `undo`. One that does nothing is a
+/// failure, not a test without an end.
+#[track_caller]
+pub(crate) fn take_all_back(
+    pane: &Entity<EditorPane>,
+    cx: &mut VisualTestContext,
+    mut undo: impl FnMut(&mut VisualTestContext),
+) {
+    let left = |cx: &mut VisualTestContext| {
+        pane.read_with(cx, |pane, _| {
+            let buffer = pane.document.buffer();
+            buffer.can_undo().then(|| buffer.version())
+        })
+    };
+    while let Some(version) = left(cx) {
+        undo(cx);
+        assert_ne!(left(cx), Some(version), "an undo did nothing");
+    }
 }

@@ -370,7 +370,9 @@ fn decoded(raw: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::limits::{Cancel, Limits};
+    use overterm_reader::Cancel;
+
+    use crate::limits::Limits;
     use crate::siblings::NoSiblings;
 
     fn with<T>(text: &str, then: impl FnOnce(&File) -> T) -> T {

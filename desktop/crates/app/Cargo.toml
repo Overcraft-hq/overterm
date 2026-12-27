@@ -31,7 +31,6 @@ gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders",
 image = { workspace = true, features = ["png"], optional = true }
 overterm-editor = { path = "../editor" }
 overterm-fonts = { path = "../fonts" }
-overterm-model3d = { path = "../../../core/crates/model3d" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-preview = { path = "../preview" }
 overterm-terminal = { path = "../terminal" }
@@ -52,6 +51,7 @@ windows = { workspace = true, features = ["Win32_System_ProcessStatus", "Win32_S
 [dev-dependencies]
 ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
 gpui = { workspace = true, features = ["test-support"] }
+overterm-lsp = { path = "../../../core/crates/lsp" }
 tempfile.workspace = true
 
 [lints]

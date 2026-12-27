@@ -1,8 +1,9 @@
 //! A language server for the tests, as good or as bad as its arguments say.
 //!
 //! It keeps the texts it is told of and shows them: `hover` answers with the
-//! whole text, and each `bad` in one is a diagnostic. It reads and counts by
-//! itself, with nothing of the client's code.
+//! whole text, and each `bad` in one is a warning, each `worst` an error and
+//! each `faint` a hint. It reads and counts by itself, with nothing of the
+//! client's code.
 //!
 //! - `log=FILE`: how it was started, then each message it gets, a line each
 //! - `answers=FILE`: `{method: result}`, for what isn't made here;
@@ -20,6 +21,9 @@
 //! - `huge`: a message larger than any that is taken before each `hover`
 //! - `flood`: requests without end, once it is told `initialized`
 //! - `quick`: answers a change with a diagnostic and doesn't make it
+//!
+//! Another crate's tests have no path to this program: they take this file as
+//! a module and start themselves again as it.
 
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
@@ -36,7 +40,7 @@ struct Server {
     answers: Value,
 }
 
-fn main() {
+pub(crate) fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if arguments.first().is_some_and(|first| first == "sleep") {
         sleep(Duration::from_secs(120));
@@ -270,8 +274,14 @@ impl Server {
     }
 
     fn tell(&mut self, document: &Value, text: String) {
-        let diagnostic = |range| json!({"range": range, "message": "a bad word", "severity": 2});
-        let found: Vec<_> = self.places(&text, "bad").map(diagnostic).collect();
+        let mut found = Vec::new();
+        for (word, severity) in [("bad", 2), ("worst", 1), ("faint", 4)] {
+            let message = format!("a {word} word");
+            found
+                .extend(self.places(&text, word).map(
+                    |range| json!({"range": range, "message": message, "severity": severity}),
+                ));
+        }
         self.texts.insert(document["uri"].as_str().unwrap().to_owned(), text);
         self.publish(document, &found);
     }

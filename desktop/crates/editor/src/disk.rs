@@ -196,12 +196,26 @@ impl EditorPane {
         }
     }
 
-    /// Writes the text to its file, off the interface's thread; whether it is
-    /// written is what comes back. What keeps it from that is said in a bar.
+    /// Formats the text if that is wanted, and writes it to its file, off the
+    /// interface's thread; whether it is written is what comes back. What
+    /// keeps it from that is said in a bar.
     pub fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
         if self.document.file().is_none() || self.is_reading() {
             return Task::ready(false);
         }
+        let Some(formatted) = self.format_first(window, cx) else { return self.write(window, cx) };
+        // It is on its way: closed now, nobody is asked about it.
+        self.disk.is_saving = true;
+        cx.spawn_in(window, async move |pane, cx| {
+            formatted.await;
+            match pane.update_in(cx, |pane, window, cx| pane.write(window, cx)) {
+                Ok(written) => written.await,
+                Err(_) => false,
+            }
+        })
+    }
+
+    fn write(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
         let (done, saved) = oneshot::channel();
         self.disk.waiting.push(done);
         self.disk.wants_save = true;
@@ -220,6 +234,7 @@ impl EditorPane {
             let save = match self.document.save() {
                 Ok(save) => save,
                 Err(error) => {
+                    self.disk.is_saving = false;
                     self.not_saved(error, cx);
                     return answer(waiting, false);
                 }
@@ -234,6 +249,9 @@ impl EditorPane {
                     match saved {
                         Ok(saved) => {
                             pane.document.saved(saved);
+                            if let Some(server) = &pane.service.server {
+                                server.saved();
+                            }
                             pane.disk.notice = None;
                             cx.emit(EditorEvent::Saved);
                             pane.tell_unsaved(cx);
