@@ -135,6 +135,34 @@ fn a_closed_tab_opens_again_with_its_panes(cx: &mut TestAppContext) {
     assert!(text.starts_with("before\n") && text.contains("── reopened: "), "{text:?}");
 }
 
+/// Its text is in no session, and not in the tab opened again either: from
+/// there it would be in the next one.
+#[gpui::test]
+fn a_pane_with_terraforms_secrets_has_no_text(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 5);
+    let ids = stage.ids();
+    let said = [
+        "\x1b]133;C;cmdline_url=cd%20infra%20%26%26%20terraform%20output%20-raw%20key\x07",
+        "\x1b]2;tofu state pull\x07",
+        "\x1b]133;C;cmdline_url=terraform%20plan\x07",
+        "\x1b]2;about terraform output\x07",
+    ];
+    for (id, said) in ids.iter().zip(said) {
+        stage.feed(*id, &format!("{said}sesame\r\n\x1b]133;D;0\x07"));
+    }
+    let shells =
+        |stage: &mut Stage| stage.read(|it, _| it.shells().map(|it| it.0).collect::<Vec<_>>());
+    let kept = shells(&mut stage);
+    let is_kept: Vec<bool> = ids.iter().map(|it| kept.contains(&stage.pane_id(*it))).collect();
+    assert_eq!(is_kept, [false, false, true, true, true]);
+    stage.close(ids[0]);
+    stage.answer("Close Tab");
+    stage.update(|it, window, cx| it.reopen(window, cx));
+    let again = stage.read(|it, _| it.tabs.selected().unwrap().focused);
+    let text = text(&mut stage, again);
+    assert!(!text.contains("sesame"), "{text:?}");
+}
+
 /// An editor has the screen for itself: what was printed before it is kept.
 #[gpui::test]
 fn a_program_with_the_whole_screen_has_no_text(cx: &mut TestAppContext) {

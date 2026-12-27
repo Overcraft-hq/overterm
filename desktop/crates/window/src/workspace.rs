@@ -560,6 +560,10 @@ impl Workspace {
             PaneEvent::Title(title) => {
                 if let Some(pane) = self.panes.get_mut(&id) {
                     pane.title.clone_from(title);
+                    // Many shells name what they run this way only.
+                    if pane.begins(title) {
+                        cx.notify();
+                    }
                 }
                 self.retitle(id, window, cx);
             }
@@ -653,6 +657,9 @@ impl Workspace {
                     });
                 });
                 pane.running = Some(Running::new(line.clone(), settling));
+                if pane.begins(line) {
+                    cx.notify();
+                }
             }
             CommandStep::End { exit_code, ran } => {
                 if pane.running.take().is_some_and(|it| it.settled) {

@@ -22,6 +22,7 @@ use crate::kept::write;
 const FILE: &str = "session.json";
 const LOCK: &str = "session.lock";
 const TEXTS: &str = "scrollback";
+const LAST: &str = "-last";
 
 /// From a change to the file: what changes at once is written once.
 const SOON: Duration = Duration::from_secs(1);
@@ -96,14 +97,17 @@ impl Keeper {
                     let now = SystemTime::now();
                     let copied = cx.background_executor().spawn(async move { copy(due, &disk) });
                     let copied = copied.await;
-                    let kept = this.update(cx, |this, cx| {
-                        this.copies.extend(copied);
+                    let taken = this.update(cx, |this, cx| {
                         this.copied = Some(now);
                         this.changed(cx);
+                        (this.take(copied, cx), this.disk.clone())
                     });
-                    if kept.is_err() {
-                        break;
-                    }
+                    let Ok((not_kept, disk)) = taken else { break };
+                    let removed = cx.background_executor().spawn(async move {
+                        let disk = lock(&disk);
+                        not_kept.iter().for_each(|it| disk.remove(it));
+                    });
+                    removed.await;
                 }
             })
             .detach();
@@ -118,6 +122,18 @@ impl Keeper {
                 is_over: false,
             }
         })
+    }
+
+    /// The copies that were made, but those of panes that closed meanwhile or
+    /// showed what is kept nowhere: the names of their files.
+    fn take(&mut self, copied: Vec<(PaneId, Copy)>, cx: &App) -> Vec<String> {
+        let open = self.open_windows();
+        let shells: HashSet<PaneId> =
+            open.iter().flat_map(|it| it.read(cx).shells()).map(|it| it.0).collect();
+        let (kept, not): (Vec<_>, _) =
+            copied.into_iter().partition(|(pane, _)| shells.contains(pane));
+        self.copies.extend(kept);
+        not.into_iter().filter_map(|(_, copy)| copy.name).collect()
     }
 
     /// The windows of the last time that have something to open. Once.
@@ -164,16 +180,13 @@ impl Keeper {
             return;
         }
         // Older ones may be on their way to the disk: these are other files.
-        lock(&self.disk).run.push_str("-last");
+        lock(&self.disk).run.push_str(LAST);
         let due = self.due(open, cx);
         self.copies.extend(copy(due, &self.disk));
         // It isn't the copy of a moment ago that comes back.
         self.copied = None;
         let session = self.session(open, cx);
-        let mut disk = lock(&self.disk);
-        disk.write(session);
-        disk.is_over = true;
-        disk.lock = None;
+        lock(&self.disk).end(session);
     }
 
     fn open_windows(&self) -> Vec<Entity<Workspace>> {
@@ -224,7 +237,7 @@ impl Keeper {
                 due.push(Due { pane, prints, read: Box::new(terminal.printed(LINES)) });
             }
         }
-        // An agent's, by now, or closed.
+        // An agent's by now, closed, or with a secret in it.
         self.copies.retain(|pane, _| there.contains(pane));
         due
     }
@@ -316,7 +329,7 @@ impl Disk {
         self.is_over = false;
         self.written = Some(session.clone());
         let names = session.scrollbacks();
-        self.tidy(&names);
+        self.tidy("", &names);
         let text = |name: &str| Some((name.to_owned(), self.text(name)?));
         let texts = names.into_iter().filter_map(text).collect();
         let note = session.scrollback_saved_at.map_or_else(
@@ -330,14 +343,29 @@ impl Disk {
         Ok(serde_json::from_slice(&fs::read(self.folder.join(FILE))?)?)
     }
 
-    /// What nothing names any more goes.
-    fn tidy(&self, names: &[&str]) {
+    /// What nothing names goes, of the texts whose names begin so.
+    fn tidy(&self, begin: &str, names: &[&str]) {
         let texts = fs::read_dir(self.folder.join(TEXTS)).into_iter().flatten().flatten();
         for text in texts {
-            if !text.file_name().to_str().is_some_and(|it| names.contains(&it)) {
+            let name = text.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with(begin) && !names.contains(&&*name) {
                 let _ = fs::remove_file(text.path());
             }
         }
+    }
+
+    /// Writes this run's last word. A copy that was on its way when its pane
+    /// went is named nowhere, and goes; what another run left isn't ours to
+    /// judge here.
+    fn end(&mut self, session: Session) {
+        self.write(session);
+        if !self.is_over {
+            let names = self.written.as_ref().map(Session::scrollbacks).unwrap_or_default();
+            self.tidy(self.run.trim_end_matches(LAST), &names);
+        }
+        self.is_over = true;
+        self.lock = None;
     }
 
     /// The file of a text, unless its name is another place's.
@@ -384,9 +412,13 @@ impl Disk {
         let gone = self.written.replace(session);
         let names = self.written.as_ref().map(Session::scrollbacks).unwrap_or_default();
         for name in gone.iter().flat_map(Session::scrollbacks).filter(|it| !names.contains(it)) {
-            if let Some(file) = self.file(name) {
-                let _ = fs::remove_file(file);
-            }
+            self.remove(name);
+        }
+    }
+
+    fn remove(&self, name: &str) {
+        if let Some(file) = self.file(name) {
+            let _ = fs::remove_file(file);
         }
     }
 }

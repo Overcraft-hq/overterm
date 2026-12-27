@@ -128,6 +128,11 @@ fn a_session_that_cannot_be_read_is_set_aside() {
     let aside = names.filter_map(|it| it.into_string().ok()).find(|it| it.contains("unreadable"));
     let aside = fs::read_to_string(folder(&root).join(aside.unwrap())).unwrap();
     assert_eq!((aside.as_str(), read(&root)), ("{\"tabs\": [", session(&["a"])));
+    // What it may name stays too.
+    let text = folder(&root).join(TEXTS).join("older.txt");
+    fs::write(&text, "text").unwrap();
+    lock(&disk).end(Session::default());
+    assert!(text.exists());
 }
 
 /// Two apps at once: the second has nothing of the first's, and leaves it.
@@ -140,7 +145,10 @@ fn one_app_at_a_time_has_it() {
     assert_eq!(left.session, Session::default());
     lock(&second).write(session(&["b"]));
     assert!(copy(vec![due(PaneId::new(), Some("text"))], &second).is_empty());
-    assert_eq!(read(&root), session(&["a"]));
+    let text = folder(&root).join(TEXTS).join("a");
+    fs::write(&text, "text").unwrap();
+    lock(&second).end(session(&["b"]));
+    assert_eq!((read(&root), text.exists()), (session(&["a"]), true));
     drop((first, second));
     assert_eq!(begun(&root).1.session, session(&["a"]));
 }
@@ -336,6 +344,48 @@ fn what_was_printed_comes_back(cx: &mut TestAppContext) {
     let again = reopened(&editing, cx)[0];
     let text = shown(again, cx);
     assert!(text.contains("the second") && text.contains("restored from the last session"));
+}
+
+/// `terraform output` says a password as it is, and no rule tells one from any
+/// other word.
+#[cfg(unix)]
+#[gpui::test]
+fn what_terraform_keeps_secret_is_kept_nowhere(cx: &mut TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let editing = app(&root, cx);
+    let window = open(&editing, First::Terminal(None), cx);
+    let feed = |text: &str, cx: &mut TestAppContext| {
+        let feed = |it: &mut Workspace, window: &mut gpui::Window, cx: &mut Context<Workspace>| {
+            let pane = it.front_terminal().unwrap().clone();
+            pane.update(cx, |pane, cx| pane.feed(text.as_bytes(), window, cx));
+        };
+        window.update(cx, feed).unwrap();
+        cx.run_until_parked();
+    };
+    let everything = |root: &TempDir| -> String {
+        let read = |it: &String| fs::read_to_string(folder(root).join(TEXTS).join(it)).unwrap();
+        texts(root).iter().map(read).collect()
+    };
+    feed("\r\nbefore\r\n", cx);
+    pass(PASS, cx);
+    pass(SOON, cx);
+    assert!(everything(&root).contains("before"));
+    let pane = window.update(cx, |it, _, _| it.shells().next().unwrap().0).unwrap();
+
+    feed("\x1b]133;C;cmdline_url=terraform%20output%20password\x07sesame\r\n", cx);
+    // At once, not at the next look.
+    pass(SOON, cx);
+    assert_eq!((texts(&root).len(), read(&root).tabs[0].scrollback.clone()), (0, None));
+    // Nor what was being copied when it began.
+    let late = Copy { name: Some("late.txt".into()), prints: 9 };
+    let not_kept =
+        cx.update(|cx| editing.session.update(cx, |it, cx| it.take(vec![(pane, late)], cx)));
+    assert_eq!(not_kept, ["late.txt"]);
+    pass(PASS, cx);
+    pass(SOON, cx);
+    assert_eq!(texts(&root).len(), 0);
+    quit(editing, cx);
+    assert_eq!(texts(&root).len(), 0);
 }
 
 /// What quitting waits for, and a start.

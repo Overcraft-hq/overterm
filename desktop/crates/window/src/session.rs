@@ -50,10 +50,9 @@ impl Workspace {
         }
     }
 
-    /// The terminals whose text is kept: the shells'. An agent keeps what was
-    /// said to it itself, and it isn't for another file.
+    /// The terminals whose text is kept.
     pub fn shells(&self) -> impl Iterator<Item = (PaneId, &Entity<TerminalPane>)> {
-        let shells = self.panes.iter().filter(|(_, pane)| pane.agent().is_none());
+        let shells = self.panes.iter().filter(|(_, pane)| pane.keeps_text());
         let shells = shells.filter(|(id, _)| self.tabs.of_pane(**id).is_some());
         shells.filter_map(|(id, pane)| Some((*id, pane.terminal()?)))
     }
@@ -61,7 +60,7 @@ impl Workspace {
     /// A tab that goes, with what its shells printed.
     pub(crate) fn closed(&self, tab: &Tab, after: Option<TabId>, cx: &App) -> Closed {
         let text = |id: PaneId| {
-            let pane = self.panes.get(&id).filter(|it| it.agent().is_none())?;
+            let pane = self.panes.get(&id).filter(|it| it.keeps_text())?;
             let text = pane.terminal()?.read(cx).printed(LINES)()?;
             Some(trimmed(&text, LINES)).filter(|it| !it.is_empty())
         };

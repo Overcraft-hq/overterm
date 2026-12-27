@@ -113,6 +113,9 @@ pub(crate) struct Pane {
     pub title: String,
     pub directory: Option<PathBuf>,
     pub running: Option<Running>,
+    /// Terraform showed what it keeps secret here. A bare value can't be told
+    /// for one, so nothing of this pane is kept.
+    has_secrets: bool,
     pub _listening: Vec<Subscription>,
 }
 
@@ -125,6 +128,7 @@ impl Pane {
             title: String::new(),
             directory,
             running: None,
+            has_secrets: false,
             _listening: Vec::new(),
         }
     }
@@ -150,6 +154,21 @@ impl Pane {
             Content::Item(item) => item.focus_handle(cx),
             Content::Failure(_) => self.focus.clone(),
         }
+    }
+
+    /// A command that begins here, as the shell or its title says it. True when
+    /// from now on the pane's text is kept nowhere.
+    pub fn begins(&mut self, line: &str) -> bool {
+        let shows = !self.has_secrets
+            && overterm_terraform::command::commands(line).iter().any(|it| it.prints_secrets());
+        self.has_secrets |= shows;
+        shows
+    }
+
+    /// Whether what was printed in it may come back with it. An agent keeps
+    /// what was said to it itself, and it isn't for another file.
+    pub fn keeps_text(&self) -> bool {
+        self.agent().is_none() && !self.has_secrets
     }
 
     fn command(&self) -> Option<&str> {

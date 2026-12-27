@@ -4776,6 +4776,7 @@ dependencies = [
  "overterm-layout",
  "overterm-platform",
  "overterm-terminal",
+ "overterm-terraform",
 ]
 
 [[package]]

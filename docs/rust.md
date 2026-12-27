@@ -1197,6 +1197,13 @@ has that isn't here yet is passed over, and a pane that is a file is ours.
   keeps its own; and of a program that has the whole screen, what was there
   before it. Nothing that ran is started again: the text is there, and a new
   shell in the same folder under it.
+- **A pane in which Terraform showed what it keeps secret is kept nowhere**
+  (`output`, `show`, `console`, `state show`, `state pull`; `Pane::begins`):
+  a password alone on a line looks like any word. A copy there is goes within a
+  second. Known by the command the shell names, itself or as its title, so not
+  in a shell that names none, nor when a script runs Terraform; the Swift app
+  sees that among the processes. What `kubectl get secret` prints is only
+  masked, there as here: `password: …` is, a value under another name isn't.
 - **The shells start as they are looked at**, each at its pane's first drawing,
   so twenty tabs are one shell at first.
 - **One app has the file.** A second beside it opens a terminal and keeps
@@ -1208,8 +1215,15 @@ has that isn't here yet is passed over, and a pane that is a file is ours.
   which are only in memory.
 
 Still to be built: the window's place and size, a file's caret, the agents'
-conversations taken up again, and the settings that turn this off (the app reads
-no `settings.json` yet).
+conversations taken up again, and the text of a pane in which a script ran
+Terraform left out.
+
+Once the app reads its settings, these are the session's:
+`general.restoreTabs` (all of it, and nothing written when it is off),
+`general.restoreScrollback` (the texts, and those there are deleted when it is
+turned off) and `general.scrollbackLines` (`LINES`, 2,000 until then). Beside
+them `general.newTabDirectory`, `general.confirmClose` and `general.closeGrace`
+are the tabs'.
 
 ### The files beside it (`overterm-files`)
 
