@@ -7,6 +7,7 @@ mod clusters;
 mod command;
 mod detail;
 mod glance;
+mod health;
 mod keys;
 mod kubectl;
 mod list;

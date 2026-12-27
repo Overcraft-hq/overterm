@@ -1,0 +1,168 @@
+//! The Overview's health checks: read once when it is shown, and again when somebody asks.
+
+use std::collections::HashSet;
+
+use gpui::accesskit::Role;
+use gpui::{Context, Div, SharedString, Task, div, prelude::*, px};
+use overterm_kube::Kept;
+use overterm_kube_detail::health::report::{Checkup, Report};
+use overterm_kube_detail::health::{Check, Finding, Severity};
+use overterm_kube_rows::health::Tone;
+use overterm_kube_rows::time;
+use overterm_window::{Icon, button, tip};
+
+use super::Glance;
+use crate::clusters::wall;
+use crate::health;
+
+/// Of each check so many findings are drawn.
+const SHOWN: usize = 8;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum When {
+    /// Whatever was read before.
+    Anew,
+    /// Where nothing was read yet.
+    Missing,
+}
+
+#[derive(Default)]
+pub(super) struct Checks {
+    asks: Option<(Kept<Checkup>, Task<()>)>,
+    pub report: Option<Report>,
+    /// When it was read.
+    at: i64,
+    /// The checks that were opened or closed by hand.
+    toggled: HashSet<Check>,
+}
+
+impl Checks {
+    /// Whether the report is in now. What it was made from goes with who asked.
+    pub fn heard(&mut self) -> bool {
+        let Some((asks, _)) = &self.asks else { return false };
+        let Some(report) = asks.read(|it| it.report().cloned()) else { return false };
+        (self.asks, self.report, self.at) = (None, Some(report), wall());
+        true
+    }
+
+    fn is_open(&self, check: Check) -> bool {
+        (check.severity() == Severity::Error) != self.toggled.contains(&check)
+    }
+}
+
+pub(super) fn tone(severity: Severity) -> Tone {
+    if severity == Severity::Error { Tone::Failed } else { Tone::Waiting }
+}
+
+impl Glance {
+    pub(super) fn check(&mut self, when: When, cx: &mut Context<Self>) {
+        // Nobody waits for what isn't looked at.
+        self.checks.asks = None;
+        if when == When::Anew {
+            self.checks.report = None;
+        }
+        let Some(discovery) = self.discovery.as_ref().filter(|_| self.is_shown) else { return };
+        if self.checks.report.is_some() {
+            return;
+        }
+        let checkup = Checkup::new(self.scope.clone(), discovery);
+        let tells = self.tells.clone();
+        let (asks, runs) = self.client.checkup(checkup, move || drop(tells.unbounded_send(())));
+        self.checks.asks = Some((asks, cx.background_executor().spawn(runs)));
+    }
+
+    /// `Health: 3 problems, 12 warnings`.
+    pub(super) fn health_pill(&self) -> Option<Div> {
+        let report = self.checks.report.as_ref()?;
+        let worst = report.findings.first().map_or(Tone::Done, |it| tone(it.check.severity()));
+        Some(self.pill(format!("Health: {}", report.said()), worst))
+    }
+
+    pub(super) fn health(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let head = div().flex().items_center().gap(px(8.0)).child(self.title("Health checks"));
+        let Some(report) = &self.checks.report else {
+            let is_asked = self.checks.asks.is_some();
+            return is_asked.then(|| self.card().child(head.child(self.small("Reading…"))));
+        };
+        let of = |severity, one| {
+            let count = report.count(severity);
+            let s = if count == 1 { "" } else { "s" };
+            (count > 0).then(|| self.pill(format!("{count} {one}{s}"), tone(severity)))
+        };
+        let pills = [of(Severity::Error, "problem"), of(Severity::Warning, "warning")];
+        let nothing = report.findings.is_empty().then(|| self.small(report.said()));
+        let passed = report.passed;
+        let passed = (passed > 0).then(|| self.pill(format!("✓ {passed} pass"), Tone::Good));
+        let again = button("check again", Icon::REFRESH, px(20.0), "Check again", &self.theme)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.check(When::Anew, cx);
+                cx.notify();
+            }));
+        let head = head.children(nothing).child(div().flex_1());
+        let head = head.children(pills.into_iter().flatten()).children(passed).child(again);
+        let checks = report.by_check().enumerate();
+        let checks: Vec<_> =
+            checks.map(|(at, (check, all))| self.one_check(at, check, all, cx)).collect();
+        let checks = div().flex().flex_col().children(checks);
+        let notes = report.notes.iter().map(|it| self.small(it.clone()));
+        let ago = time::said((wall() - self.checks.at).max(0) / 1_000);
+        let read = format!(
+            "Read once, {ago} ago — nothing written, nothing installed, no Secret or ConfigMap \
+             read."
+        );
+        Some(self.card().child(head).child(checks).children(notes).child(self.small(read)))
+    }
+
+    /// One check and what it found.
+    fn one_check(&self, at: usize, check: Check, all: &[Finding], cx: &mut Context<Self>) -> Div {
+        let (theme, is_open) = (&self.theme, self.checks.is_open(check));
+        let id = SharedString::from(format!("check {}", check.code()));
+        let hovered = theme.row_hovered;
+        let sign = div().flex_none().w(px(10.0)).text_size(px(11.0)).text_color(theme.text3);
+        let title = div().min_w_0().truncate().text_size(px(12.0)).text_color(theme.text);
+        let code = self.small(check.code()).flex_none().font_family(overterm_fonts::TEXT);
+        let head = div()
+            .id(id.clone())
+            .debug_selector(move || id.to_string())
+            .role(Role::Button)
+            .aria_expanded(is_open)
+            .aria_label(format!("{}: {}", check.title(), all.len()))
+            .tooltip(tip(check.title(), theme))
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .h(px(28.0))
+            .mx(px(-8.0))
+            .px(px(8.0))
+            .rounded(px(6.0))
+            .hover(move |it| it.bg(hovered))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                let toggled = &mut this.checks.toggled;
+                if !toggled.remove(&check) {
+                    toggled.insert(check);
+                }
+                cx.notify();
+            }))
+            .child(sign.child(if is_open { "▾" } else { "▸" }))
+            .child(health::mark(check.severity(), theme))
+            .child(title.child(check.title()))
+            .child(code)
+            .child(div().flex_1())
+            .child(self.pill(all.len().to_string(), tone(check.severity())));
+        let found = all.iter().enumerate().take(if is_open { SHOWN } else { 0 });
+        let found = found.map(|(at, it)| {
+            let (about, id) = (it.about.clone(), format!("{} {at}", check.code()));
+            let opens = self.presses(move |page, cx| page.open_finding(&about, cx));
+            health::finding(id, it, Some(Box::new(opens)), theme)
+        });
+        let more = all.len().saturating_sub(SHOWN);
+        let more = (is_open && more > 0).then(|| self.small(format!("and {more} more")));
+        let found = div().flex().flex_col().gap(px(4.0)).pl(px(18.0)).children(found);
+        let found = is_open.then(|| found.children(more).pb(px(6.0)));
+        div()
+            .py(px(2.0))
+            .when(at > 0, |it| it.border_t_1().border_color(theme.border))
+            .child(head)
+            .children(found)
+    }
+}

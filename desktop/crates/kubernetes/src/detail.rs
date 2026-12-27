@@ -289,6 +289,12 @@ impl Page {
         }
     }
 
+    /// What is wrong with an object is said where all else about it is.
+    pub fn open_finding(&mut self, link: &Link, cx: &mut Cx<Self>) {
+        self.tab = Tab::Overview;
+        self.follow_link(link, cx);
+    }
+
     pub fn go_back(&mut self, cx: &mut Cx<Self>) {
         let Some(looks) = &mut self.looks else { return };
         if let Some(place) = looks.visits.go_back().cloned() {

@@ -82,7 +82,7 @@ pub(super) fn claims(root: Root, object: &Value) -> Vec<&str> {
 
 /// Where a rule sends: a Service, and its port by number or name.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Backend {
+pub(crate) struct Backend {
     pub service: String,
     pub port: Option<String>,
     /// `shop.acme.example/api → 8080`.
@@ -96,7 +96,7 @@ impl Backend {
     }
 }
 
-pub(super) fn backends(kind: &str, object: &Value) -> Vec<Backend> {
+pub(crate) fn backends(kind: &str, object: &Value) -> Vec<Backend> {
     let spec = &object["spec"];
     let mut all = Vec::new();
     if kind == "HTTPRoute" {
@@ -149,7 +149,7 @@ pub(super) fn certificates(ingress: &Value) -> Vec<&str> {
     names
 }
 
-pub(super) fn has_port(service: &Value, port: &str) -> bool {
+pub(crate) fn has_port(service: &Value, port: &str) -> bool {
     each(&service["spec"]["ports"])
         .any(|it| it["name"] == port || whole(&it["port"]).is_some_and(|it| it.to_string() == port))
 }
