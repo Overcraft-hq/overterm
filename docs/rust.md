@@ -1351,6 +1351,24 @@ The window only has the place for it (`Host::tab_info`).
   what the checkout takes on the disk (`overterm-disk`); containers, Terraform,
   an agent's calls; the last 15 minutes as a strip, and the way to Activity.
 
+### A tab that is suspended
+
+Suspend Tab stops everything that runs in a tab where it is, and Resume Tab lets
+it go on: nothing is lost, and nothing is used meanwhile. `suspending` in the
+window is what is seen of it, `Panes` in `app` does it, and what a pane's
+programs are says `PaneSet::to_suspend` in `overterm-activity`.
+
+- **The shell is stopped first and goes on last.** If it saw its job stop it
+  would take the terminal back, and the job would go on in the background.
+- **What there is to stop is read then**, not taken from a reading that is a
+  second old. Left alone are what is meant to go on without the pane (`nohup`, a
+  server that `tmux` is, an app) and, with all of the tab, a terraform write: it
+  would hold its state's lock. The window says why.
+- **What is typed over it is dropped, and that is said.** In the terminal it
+  would wait, and be done all at once later.
+- It goes on when the tab is closed or the app ends, to hear that it is over.
+- Windows has no such thing: the commands are grey there.
+
 ### Every tab at once
 
 Tab Peek: the strip's tabs as cards, each showing what the tab shows now, to go
@@ -1401,8 +1419,8 @@ with it, `island` how it looks.
 
 Still to be built at the strip's end: the Swift app's six buttons (the pull
 request, a branch's note, the browser, the simulator, the changes, the usage),
-each with what it opens, and hiding one by a right click; and the chip that
-counts suspended tabs. A new one goes before the ≡, in `Strip::render`.
+each with what it opens, and hiding one by a right click. A new one goes before
+the ≡, in `Strip::render`.
 
 Still to be built of the groups: a terminal theme of its own, the keyboard
 mirrored to all its tabs, and what the list of tabs says in the Swift app of a
@@ -1701,6 +1719,7 @@ it.
 | | Quit Overterm | ⌘Q G | always | Ctrl+Shift+Q |
 | File | New Window; New Tab | ⌘N G; ⌘T G | always, with no window too; in a window | the same keys with Ctrl+Shift, the strip's + and its menu |
 | | Pin / Unpin Tab; Mute / Unmute Tab; Mark Tab as Unread | | a tab is there; the last: it isn't marked | the tab's menu |
+| | Suspend / Resume Tab | | a terminal is in the tab; not on Windows | the tab's menu |
 | | Save | ⌘S | the file isn't saved | Ctrl+S |
 | | Save All | ⌥⌘S | any file in any window isn't | — |
 | | Close; Reopen Closed Tab; Close Window | ⌘W G; ⇧⌘T; ⇧⌘W G | a tab is there; one was closed; always | Ctrl+Shift+W; Ctrl+Shift+R; Alt+F4 |
@@ -1774,6 +1793,7 @@ Mac by hand.
 | The same with a PDF at some page, a picture and a model, to a window on a screen of another scale | At the same page; sharp on the other screen |
 | A server started in a tab, and Tab Info there; the pointer on its rows; Open; the server ended | It is there with its port within a second or two, its folder and command over the row, the page in the browser; gone from the list when it ended |
 | Several tabs, one that prints all the while (`while :; do date; sleep 0.2; done`), one with `vim`; ⇧⌘E; letters, Backspace, arrows, Return; again, and a card pressed | Every tab small and as it is now, the date going on; what isn't found is dimmed where it is; `vim` has its size when it is gone to |
+| `vim` with something unsaved; right click on its tab, Suspend Tab; type; Resume; then a build that takes a while, suspended and resumed with ⌃C after it | Vim is as it was and has nothing of what was typed; the build stands still, goes on, and ⌃C ends it, not the shell |
 | Windows, Linux: the same three | The same. On Wayland the system places the windows |
 | The pointer on a tab, then along the others, down into the card, off the strip; typing while it is there | The card comes under each, never in the way of a press; typing takes it away and arrives |
 | Take hold of a tab that isn't in front and drag it down over the panes, slowly; let go at an edge; again, and Esc | The five places are drawn over the pane under the pointer, and the tab follows it. It becomes a pane there; with Esc nothing changes, and the program hears of no Esc |

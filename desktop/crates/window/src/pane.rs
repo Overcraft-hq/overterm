@@ -15,6 +15,7 @@ use overterm_layout::{Agent, Kind, PanePlace, PaneTitle, Program, Sidebar, TabId
 use overterm_platform::is_this_machine;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
+use crate::suspending::Suspension;
 use crate::{Panel, Takes, TellCheckout, Workspace};
 
 /// How long a command runs before the tab shows what it is: `ls` is over
@@ -91,6 +92,20 @@ pub trait Host: 'static {
         Task::ready(())
     }
 
+    /// Whether programs can be stopped where they are and go on from there. Not
+    /// on Windows.
+    fn can_suspend(&self) -> bool {
+        false
+    }
+
+    /// Stops all that runs in these terminals, or says why it stopped nothing.
+    fn suspend(&self, _: Vec<Entity<TerminalPane>>, _: &mut App) -> Task<Result<(), String>> {
+        Task::ready(Err("There is no way to.".into()))
+    }
+
+    /// What was stopped goes on.
+    fn resume(&self, _: Vec<Entity<TerminalPane>>, _: &mut App) {}
+
     /// What a panel under a tab tells of it: made as the panel opens, and gone
     /// with it. None where the app has nothing to tell.
     fn tab_info(&self, _: TabId, _: &mut Context<Workspace>) -> Option<AnyView> {
@@ -165,6 +180,7 @@ pub(crate) struct Pane {
     pub title: String,
     pub directory: Option<PathBuf>,
     pub running: Option<Running>,
+    pub suspension: Suspension,
     /// Terraform showed what it keeps secret here. A bare value can't be told
     /// for one, so nothing of this pane is kept.
     has_secrets: bool,
@@ -180,6 +196,7 @@ impl Pane {
             title: String::new(),
             directory,
             running: None,
+            suspension: Suspension::None,
             has_secrets: false,
             _listening: Vec::new(),
         }
@@ -202,6 +219,8 @@ impl Pane {
     /// What in it takes the keys.
     pub fn focus_handle(&self, cx: &App) -> FocusHandle {
         match &self.content {
+            // Its terminal hears nothing.
+            _ if self.is_suspended() => self.focus.clone(),
             Content::Terminal(pane) => pane.focus_handle(cx),
             Content::Item(item) => item.focus_handle(cx),
             Content::Failure(_) => self.focus.clone(),

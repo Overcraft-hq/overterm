@@ -1,5 +1,5 @@
-//! Tab Info over a real shell: what it starts is in the tab, also when it has
-//! left it.
+//! A real shell with what it starts: Tab Info finds that in the tab, also when
+//! it has left it; and all of it is stopped with the tab and goes on with it.
 
 use std::time::Duration;
 
@@ -71,4 +71,77 @@ fn what_runs_in_a_tab_is_found(cx: &mut TestAppContext) {
     inside.simulate_input(&format!("kill %1 {left}; echo en''ded"));
     inside.simulate_keystrokes("enter");
     until(cx, "both are ended", |cx| text(cx).contains("ended"));
+}
+
+/// Stopped in the middle of a job, and the job has the terminal still when it
+/// goes on: the shell never saw it stop.
+#[gpui::test]
+fn a_tab_is_suspended_and_goes_on(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let mut editing = cx.update(Editing::isolated);
+    editing.launch.shell = Some("/bin/sh".into());
+    let window = cx.add_window(|window, cx| workspace(&editing, First::Terminal(None), window, cx));
+    cx.run_until_parked();
+    window.update(cx, |_, window, _| window.activate_window()).unwrap();
+    let types = |line: &str, cx: &mut TestAppContext| {
+        let mut inside = VisualTestContext::from_window(window.into(), cx);
+        inside.simulate_input(line);
+        inside.simulate_keystrokes("enter");
+    };
+    let text = |cx: &mut TestAppContext| {
+        let text = |it: &mut Workspace, _: &mut Window, cx: &mut Context<Workspace>| {
+            it.front_terminal().unwrap().read(cx).text()
+        };
+        window.update(cx, text).unwrap()
+    };
+    let lines = |cx: &mut TestAppContext| text(cx).matches("tick").count();
+    let presses = |cx: &mut TestAppContext| {
+        VisualTestContext::from_window(window.into(), cx)
+            .dispatch_action(overterm_window::commands::SuspendTab);
+    };
+    types("while :; do echo ti''ck; sleep 0.05; done", cx);
+    until(cx, "it runs", |cx| lines(cx) > 2);
+    let state = |cx: &mut TestAppContext| {
+        let root = window.update(cx, |it, _, cx| it.front_terminal().unwrap().read(cx).root());
+        let id = overterm_activity::system::id_of(root.unwrap().unwrap()).unwrap();
+        overterm_activity::system::here().process(id.pid).unwrap().is_stopped()
+    };
+    assert!(!state(cx));
+    presses(cx);
+    until(cx, "its shell is stopped", state);
+    until(cx, "the window knows", |cx| {
+        window.update(cx, |it, _, _| it.is_front_suspended()).unwrap()
+    });
+    // What was printed before that is there, and no more comes.
+    std::thread::sleep(Duration::from_millis(200));
+    cx.run_until_parked();
+    let before = text(cx);
+    // Typed over it: nobody hears it, not later either.
+    types("echo un''heard", cx);
+    std::thread::sleep(Duration::from_millis(300));
+    cx.run_until_parked();
+    assert_eq!(text(cx), before);
+    presses(cx);
+    until(cx, "its shell goes on", |cx| !state(cx));
+    until(cx, "the job goes on", |cx| text(cx) != before);
+    // Control-C is the job's, which has the terminal: then the shell is there.
+    let mut inside = VisualTestContext::from_window(window.into(), cx);
+    inside.simulate_keystrokes("ctrl-c");
+    types("echo the sh''ell; jobs", cx);
+    until(cx, "the shell answers", |cx| text(cx).contains("the shell"));
+    let after = text(cx);
+    assert!(!after.contains("unheard") && !after.contains("Stopped"), "{after}");
+
+    // One that is closed while it is stopped ends all the same.
+    presses(cx);
+    until(cx, "it is stopped again", state);
+    let root = window.update(cx, |it, _, cx| it.front_terminal().unwrap().read(cx).root());
+    let root = root.unwrap().unwrap();
+    window.update(cx, |_, window, _| window.remove_window()).unwrap();
+    let is_there = overterm_platform::process::ProcessId::of;
+    until(cx, "its shell is gone", |cx| {
+        cx.update(|_| {});
+        is_there(root.pid()) != Some(root)
+    });
 }

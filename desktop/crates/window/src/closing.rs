@@ -76,7 +76,7 @@ impl Workspace {
     fn asked(&self, ids: &[TabId], cx: &App) -> Vec<Asked> {
         let of = |tab: &Tab| {
             let panes = tab.panes.leaves().into_iter().filter_map(|it| self.panes.get(&it));
-            let (mut runs, mut items, mut agent) = (Vec::new(), Vec::new(), None);
+            let (mut runs, mut items) = (Vec::new(), Vec::new());
             let mut has_terminal = false;
             for pane in panes {
                 if let Some(terminal) = pane.terminal() {
@@ -84,15 +84,19 @@ impl Workspace {
                     runs.push(self.host.runs(terminal, cx));
                 }
                 items.extend(pane.item().cloned());
-                agent = agent.or(pane.agent());
             }
-            let name = match agent {
-                Some(agent) => format!("{} in “{}”", agent.name(), tab.title()),
-                None => format!("“{}”", tab.title()),
-            };
-            Asked { id: tab.id, name, runs, items, has_terminal }
+            Asked { id: tab.id, name: self.named_with_agent(tab), runs, items, has_terminal }
         };
         ids.iter().filter_map(|it| self.tabs.get(*it)).map(of).collect()
+    }
+
+    /// `Claude in “shop”`, or the tab alone.
+    pub(crate) fn named_with_agent(&self, tab: &Tab) -> String {
+        let mut panes = tab.panes.leaves().into_iter().filter_map(|it| self.panes.get(&it));
+        match panes.find_map(|it| it.agent()) {
+            Some(agent) => format!("{} in “{}”", agent.name(), tab.title()),
+            None => format!("“{}”", tab.title()),
+        }
     }
 
     /// The others in the strip, or those after a tab: what the two verbs that

@@ -176,6 +176,9 @@ pub(crate) struct Scripted {
     pub gone: RefCell<Vec<usize>>,
     /// What the app has where the system has no bar for it.
     pub menus: Cell<fn() -> Vec<gpui::Menu>>,
+    /// What was asked to be stopped and to go on, and why it wasn't stopped.
+    pub suspended: RefCell<Vec<(bool, usize)>>,
+    pub stays_up: RefCell<Option<String>>,
     /// What is told of a tab, while it is.
     pub info: RefCell<Option<WeakEntity<Page>>>,
     /// What wants a window of its own.
@@ -197,6 +200,8 @@ impl Scripted {
             asked: RefCell::default(),
             gone: RefCell::default(),
             menus: Cell::new(Vec::new),
+            suspended: RefCell::default(),
+            stays_up: RefCell::default(),
             info: RefCell::default(),
             takes: RefCell::default(),
         }
@@ -252,6 +257,19 @@ impl Host for Scripted {
             false => board(about, cx),
         };
         self.boards.get().iter().map(panel).collect()
+    }
+
+    fn can_suspend(&self) -> bool {
+        true
+    }
+
+    fn suspend(&self, panes: Vec<Entity<TerminalPane>>, _: &mut App) -> Task<Result<(), String>> {
+        self.suspended.borrow_mut().push((true, panes.len()));
+        Task::ready(self.stays_up.borrow().clone().map_or(Ok(()), Err))
+    }
+
+    fn resume(&self, panes: Vec<Entity<TerminalPane>>, _: &mut App) {
+        self.suspended.borrow_mut().push((false, panes.len()));
     }
 
     fn tab_info(&self, _: TabId, cx: &mut Context<Workspace>) -> Option<AnyView> {

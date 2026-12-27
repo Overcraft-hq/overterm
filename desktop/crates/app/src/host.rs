@@ -72,6 +72,21 @@ impl Host for Editing {
         vec![Rc::new(files), Rc::new(TabList::new(cx))]
     }
 
+    fn can_suspend(&self) -> bool {
+        cfg!(unix)
+    }
+
+    fn suspend(&self, panes: Vec<Entity<TerminalPane>>, cx: &mut App) -> Task<Result<(), String>> {
+        let programs = panes.iter().filter_map(|it| it.read(cx).root()).collect();
+        let panes = panes.iter().map(Entity::entity_id).collect();
+        self.panes.update(cx, |it, cx| it.suspend(panes, programs, cx))
+    }
+
+    fn resume(&self, panes: Vec<Entity<TerminalPane>>, cx: &mut App) {
+        let panes: Vec<_> = panes.iter().map(Entity::entity_id).collect();
+        self.panes.update(cx, |it, _| it.resume(&panes));
+    }
+
     fn tab_info(&self, tab: TabId, cx: &mut Context<Workspace>) -> Option<AnyView> {
         let window = cx.weak_entity();
         let panes = self.panes.clone();

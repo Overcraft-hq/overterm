@@ -14,6 +14,7 @@ use crate::commands::{MoveGroupOut, MoveTabOut, command};
 use crate::menu::{Entry, MenuItem};
 use crate::pane::{Content, Pane};
 use crate::session::Closed;
+use crate::suspending::Suspension;
 use crate::workspace::Workspace;
 
 /// What a window is to take from another, once it is there.
@@ -56,6 +57,10 @@ impl Pane {
     /// Why it can't go to another window just now, of what in it.
     fn stays(&self, tab: &Tab, cx: &App) -> Option<String> {
         match &self.content {
+            // What is stopped is told to this window.
+            _ if self.suspension == Suspension::Coming => {
+                Some(format!("“{}” is being suspended", tab.title()))
+            }
             Content::Terminal(pane) if pane.read(cx).is_asking() => {
                 Some(format!("“{}” asks something", tab.title()))
             }

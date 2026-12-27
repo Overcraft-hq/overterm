@@ -3,13 +3,19 @@
 //! and what else a pane's programs are given by the app is added here. What a
 //! reading of the computer has to know of the app is told from here.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui::{App, AppContext as _, Context, Entity, EntityId, Subscription, Task};
 use overterm_activity::context::{self, Tab, Title};
 use overterm_activity::origin::{Run, RunKind};
+use overterm_activity::pane_set::PaneSet;
 use overterm_activity::process::Id;
+use overterm_activity::sampler::Sampler;
+use overterm_activity::signal::{Aim, Answer, Signal};
+use overterm_activity::signals::{Signals, Started};
+use overterm_activity::snapshot::{Demand, Level};
 use overterm_activity::system;
 use overterm_info::{Mask, Readings};
 use overterm_platform::Platform;
@@ -25,6 +31,10 @@ pub struct Panes {
     /// while that is found out.
     roots: HashMap<EntityId, Option<(ProcessId, Id)>>,
     readings: Entity<Readings>,
+    /// The one way by which the app changes what it didn't start itself.
+    signals: Arc<Signals>,
+    /// What was stopped in each, the shell first.
+    stopped: HashMap<EntityId, Vec<Aim>>,
     /// A reading may be the first after a pane was opened: what is known of
     /// them is told again after each. While nobody looks there is none.
     _telling: Subscription,
@@ -40,11 +50,17 @@ impl Panes {
         // Without a start it could be another's: then nothing is marked.
         let run = system::id_of(ProcessId::current()).map(|id| Run { kind, id });
         let readings = Readings::new(cx);
+        // Asked at each sending: what runs in the panes is the person's.
+        let sampler = readings.read(cx).sampler().clone();
+        let started = move || Started::of(&sampler.context(), HashSet::new());
+        let signals = Signals::here(std::process::id(), started, platform.is_isolated());
         cx.new(|cx| Self {
             run,
             count: 0,
             tags: HashMap::new(),
             roots: HashMap::new(),
+            signals: Arc::new(signals),
+            stopped: HashMap::new(),
             _telling: cx.observe(&readings, |this: &mut Self, _, cx| this.tell(cx)),
             readings,
         })
@@ -70,6 +86,11 @@ impl Panes {
         let gone = cx.observe_release(pane, move |this, _, _| {
             this.tags.remove(&id);
             this.roots.remove(&id);
+            // It was told to end, which one that is stopped doesn't hear; and
+            // what has left its terminal would stay stopped for good.
+            if let Some(aims) = this.stopped.remove(&id) {
+                this.signals.send_to_each(Signal::Continue, &aims);
+            }
         });
         gone.detach();
     }
@@ -108,6 +129,52 @@ impl Panes {
         }
     }
 
+    /// Stops all that runs in these terminals, read now: a program started a
+    /// moment ago would go on under a shell that doesn't. An error says why
+    /// nothing was stopped.
+    pub fn suspend(
+        &mut self,
+        panes: Vec<EntityId>,
+        programs: Vec<ProcessId>,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<(), String>> {
+        let tags: Vec<_> = panes.iter().filter_map(|it| self.tags.get(it).cloned()).collect();
+        if tags.len() < panes.len() || programs.len() < panes.len() {
+            return Task::ready(Err("What runs in it isn’t known.".into()));
+        }
+        let (signals, sampler) = (self.signals.clone(), self.readings.read(cx).sampler().clone());
+        cx.spawn(async move |this, cx| {
+            // Of one that was never looked at yet.
+            let find = async move {
+                let known = |it: ProcessId| Some((it, system::id_of(it)?));
+                programs.into_iter().map(known).collect::<Vec<_>>()
+            };
+            let found = cx.background_executor().spawn(find).await;
+            this.update(cx, |this, cx| {
+                let found = panes.iter().zip(found);
+                this.roots.extend(found.map(|(pane, root)| (*pane, root)));
+                this.tell(cx);
+            })
+            .map_err(|error| error.to_string())?;
+            let stop = async move { stop(&tags, &sampler, &signals) };
+            let stopped = cx.background_executor().spawn(stop).await?;
+            this.update(cx, |this, _| this.stopped.extend(panes.into_iter().zip(stopped)))
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    pub fn resume(&mut self, panes: &[EntityId]) {
+        for aims in panes.iter().filter_map(|it| self.stopped.remove(it)) {
+            self.signals.send_to_each(Signal::Continue, &aims);
+        }
+    }
+
+    /// Whatever is stopped goes on: the app ends.
+    pub fn resume_all(&mut self) {
+        let all: Vec<EntityId> = self.stopped.keys().copied().collect();
+        self.resume(&all);
+    }
+
     /// Asked of the system once, which on Windows lists every process for it.
     fn root(&mut self, pane: EntityId, program: ProcessId, cx: &mut Context<Self>) -> Option<Id> {
         if let Some(known) = self.roots.get(&pane) {
@@ -136,4 +203,36 @@ impl Panes {
     pub fn len(&self) -> usize {
         self.tags.len()
     }
+}
+
+/// Stops each pane's programs, the shell first, and says what was stopped in
+/// each. All of them are looked at before the first is stopped.
+fn stop(tags: &[Arc<str>], sampler: &Sampler, signals: &Signals) -> Result<Vec<Vec<Aim>>, String> {
+    let context = sampler.context();
+    let tabs = tags.iter().filter_map(|tag| context.pane(tag)).map(|it| it.tab).collect();
+    let demand = Demand::of(&[Level::Panes(Some(tabs))]);
+    let snapshot = sampler.look_up(&demand, Duration::ZERO, |_| true);
+    let snapshot = snapshot.ok_or("The system doesn’t say what runs.")?;
+    let set = |tag: &Arc<str>| {
+        let slice = snapshot.pane(tag).ok_or("What runs in it isn’t known.")?;
+        PaneSet::to_suspend(slice, &snapshot, &context.checkouts)
+    };
+    let sets = tags.iter().map(set).collect::<Result<Vec<_>, &str>>()?;
+    let mut all: Vec<Vec<Aim>> = Vec::new();
+    for aims in sets {
+        let answers = signals.suspend(&aims);
+        let first = answers.first().map(|it| it.1.clone());
+        if !first.as_ref().is_some_and(Answer::was_sent) {
+            // None of the tab is, then.
+            all.iter().for_each(|it| drop(signals.send_to_each(Signal::Continue, it)));
+            return Err(match first {
+                Some(Answer::Refused(why)) => why.to_string(),
+                Some(Answer::Ended { .. }) | None => "Nothing runs in it any more.".into(),
+                Some(_) => "The system didn’t let its shell be stopped.".into(),
+            });
+        }
+        let stopped = answers.into_iter().filter(|it| it.1.was_sent());
+        all.push(stopped.map(|it| it.0).collect());
+    }
+    Ok(all)
 }

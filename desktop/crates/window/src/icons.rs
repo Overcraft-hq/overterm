@@ -84,6 +84,8 @@ impl Icon {
     pub const UNZOOM: Self =
         Self(line!("<path d='M20 4l-6.5 6.5M19 10.5h-5.5V5M4 20l6.5-6.5M5 13.5h5.5V19'/>"));
 
+    pub const PAUSED: Self =
+        Self(line!("<circle cx='12' cy='12' r='8.5'/><path d='M9.8 8.8v6.4M14.2 8.8v6.4'/>"));
     /// The branch something is on.
     pub const BRANCH: Self = Self(line!(
         "<circle cx='6.5' cy='5.5' r='2.2'/><circle cx='6.5' cy='18.5' r='2.2'/><circle cx='17.5' cy='8' r='2.2'/><path d='M6.5 7.7v8.6M17.5 10.2c0 3.6-3.4 4-6.5 4.4-2.6.4-4.5.8-4.5 1.7'/>"

@@ -24,9 +24,9 @@ pub(crate) struct Broadcast {
 }
 
 /// Which of an island's tabs a line goes to, and why not to the others.
-struct Reach<'a> {
+pub(crate) struct Reach<'a> {
     to: Vec<&'a Tab>,
-    held: Vec<(&'a Tab, &'static str)>,
+    pub held: Vec<(&'a Tab, &'static str)>,
 }
 
 impl Reach<'_> {
@@ -44,12 +44,14 @@ impl Reach<'_> {
 
 impl Workspace {
     /// Asked anew at every line: tabs come and go, and an agent begins to ask.
-    fn reach(&self, group: GroupId) -> Reach<'_> {
+    pub(crate) fn reach(&self, group: GroupId) -> Reach<'_> {
         let mut reach = Reach { to: Vec::new(), held: Vec::new() };
         for tab in self.tabs.in_group(group) {
             let pane = self.panes.get(&tab.focused);
             if pane.and_then(Pane::terminal).is_none() {
                 reach.held.push((tab, "a file"));
+            } else if pane.is_some_and(Pane::is_suspended) {
+                reach.held.push((tab, "it is suspended"));
             } else if tab.activity.mark() == Mark::Waiting {
                 // Return would take the answer that is marked.
                 reach.held.push((tab, "it asks something"));

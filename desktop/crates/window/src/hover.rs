@@ -168,11 +168,12 @@ impl HoverCard {
         let note = tab.activity.note().filter(|it| ended && *it != tab.activity.words());
         let note = note.map(ToOwned::to_owned);
         let muted = tab.muted.then(|| "Muted: nobody is told of it".to_owned());
+        let suspended = it.is_suspended(tab).then(|| "Suspended: right-click to resume".to_owned());
         Self {
             title: tab.title().to_owned(),
             question: tab.activity.asked(240),
             panes: panes.into_iter().filter_map(pane).collect(),
-            notes: note.into_iter().chain(muted).collect(),
+            notes: note.into_iter().chain(suspended).chain(muted).collect(),
         }
     }
 

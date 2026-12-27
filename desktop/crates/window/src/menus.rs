@@ -7,8 +7,8 @@ use overterm_field::edit;
 use overterm_layout::{Goes, Mark, Tab, TabId, grace_words};
 
 use crate::commands::{
-    Close, MarkUnread, MuteTab, NewTab, NewWindow, NextAttention, PinTab, ReopenTab, TabInfo,
-    ToggleSidebar, command, command_of,
+    Close, MarkUnread, MuteTab, NewTab, NewWindow, NextAttention, PinTab, ReopenTab, SuspendTab,
+    TabInfo, ToggleSidebar, command, command_of,
 };
 use crate::keys;
 use crate::keys::ShowPanel;
@@ -69,6 +69,15 @@ impl Workspace {
             it.open_info(id, window, cx);
         });
         entries.push(info.into());
+        let is_suspended = self.is_suspended(tab);
+        let suspend = self.line_for::<SuspendTab>(is_suspended, cx, move |it, window, cx| {
+            if is_suspended { it.resume(id, window, cx) } else { it.suspend(id, window, cx) }
+        });
+        let others = Self::line("Suspend Other Tabs…", cx, move |it, window, cx| {
+            it.suspend_others(id, window, cx);
+        });
+        entries.push(suspend.enabled(self.can_suspend(id)).into());
+        entries.push(others.enabled(!self.others_to_suspend(id).is_empty()).into());
         entries.push(Entry::Line);
         entries.extend(self.place_entries(tab, cx));
         let pin = self.line_for::<PinTab>(pinned, cx, move |it, window, cx| {

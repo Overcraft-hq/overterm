@@ -203,6 +203,8 @@ fn a_tabs_menu_does_what_it_says(cx: &mut TestAppContext) {
         [
             "Rename Tab…",
             "Tab Info",
+            "Suspend Tab",
+            "Suspend Other Tabs…",
             "-",
             "Pin Tab",
             "Mute Tab",
@@ -255,7 +257,7 @@ fn a_tabs_menu_says_where_it_is(cx: &mut TestAppContext) {
     };
     open(&mut stage, tab);
     let says = [format!("({shown})"), "Copy Working Directory".into(), REVEAL.into(), "-".into()];
-    assert_eq!(stage.menu()[3..7], says);
+    assert_eq!(stage.menu()[5..9], says);
     stage.choose("Copy Working Directory");
     let copied = |stage: &mut Stage| stage.read(|it, _| it.clipboard.clone().flatten());
     assert_eq!(copied(&mut stage), Some(shown));
@@ -279,8 +281,8 @@ fn a_menu_by_the_keyboard(cx: &mut TestAppContext) {
     let ids = stage.ids();
     let at = stage.name_of(ids[0]);
     stage.update(|it, window, cx| it.tab_menu(ids[0], at, window, cx));
-    // Rename, Tab Info, Pin, Mute.
-    stage.cx.simulate_keystrokes("down down down down enter");
+    // Rename, Tab Info, the two of suspending, Pin, Mute.
+    stage.cx.simulate_keystrokes("down down down down down down enter");
     assert!(stage.read(|it, _| it.tabs.get(ids[0]).unwrap().muted));
     assert!(stage.read(|it, _| it.menu().is_none()));
     // The terminal has the keyboard again.

@@ -108,6 +108,7 @@ pub fn menus() -> Vec<Menu> {
         line::<PinTab>(),
         line::<MuteTab>(),
         line::<MarkUnread>(),
+        line::<SuspendTab>(),
         or(),
         MenuItem::action(words::SAVE, edit::Save),
         line::<SaveAll>(),

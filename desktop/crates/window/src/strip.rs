@@ -455,6 +455,23 @@ impl Strip {
             })))
     }
 
+    /// The tabs whose programs are stopped: they are soon forgotten.
+    fn suspended(&self, it: &Workspace, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        let count = it.suspended().len();
+        if count == 0 {
+            return None;
+        }
+        let theme = it.theme;
+        let ground = theme.text2.opacity(0.14);
+        let chip = chip("suspended", Icon::PAUSED, count.to_string().into(), theme.text2, ground)
+            .aria_label(format!("{count} suspended"))
+            .tooltip(tip("Suspended tabs: what runs in them is stopped", &theme))
+            .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                this.tell(cx, |it, cx| it.suspended_menu(event.position(), window, cx));
+            }));
+        Some(chip)
+    }
+
     /// The islands put away: nothing else in the strip says that they are
     /// there, and that they run on.
     fn stashed(&self, it: &Workspace, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
@@ -573,6 +590,7 @@ pub(crate) struct Card {
     color: Option<Hsla>,
     pinned: bool,
     muted: bool,
+    suspended: bool,
     selected: bool,
     marked: bool,
     unsaved: bool,
@@ -592,12 +610,13 @@ impl Card {
             title: tab.title().to_owned().into(),
             question: tab.activity.question().map(Into::into),
             branch: branch.map(|it| it.to_owned().into()),
-            state: tab.activity.words(),
+            state: if it.is_suspended(tab) { "Suspended" } else { tab.activity.words() },
             tiles: it.tiles(tab),
             activity: tab.activity.clone(),
             color: tab.color.map(|it| color(it.rgb())),
             pinned: tab.is_pinned(),
             muted: tab.muted,
+            suspended: it.is_suspended(tab),
             selected,
             marked: it.tabs.is_marked(tab.id),
             unsaved: panes.any(|it| it.item().is_some_and(|it| it.is_unsaved(cx))),
@@ -663,6 +682,7 @@ impl Card {
                         Some(field) => div().flex_auto().min_w(px(90.0)).child(field),
                         None => self.name(),
                     })
+                    .when(self.suspended, |it| it.child(icon(Icon::PAUSED, px(12.0), theme.text3)))
                     .when(self.muted, |it| it.child(icon(Icon::MUTED, px(11.0), theme.text3)))
                     .children(self.branch.clone().map(|branch| {
                         // Short of room, it gives way before the name does.
@@ -695,7 +715,11 @@ impl Card {
                 name.text_ellipsis().text_color(theme.orange_text).child(question.clone())
             }
             None => {
-                let ink = if self.selected { theme.text } else { theme.text2 };
+                let ink = match (self.suspended, self.selected) {
+                    (true, _) => theme.text3,
+                    (_, true) => theme.text,
+                    _ => theme.text2,
+                };
                 name.text_ellipsis_middle().text_color(ink).child(self.title.clone())
             }
         }
@@ -712,7 +736,10 @@ impl Card {
             Some(tile) => tile::breathing(tile),
             None => tile::bare(&self.tiles, self.color, self.selected, theme).into_any_element(),
         };
-        let muted = self.muted.then(|| icon(Icon::MUTED, px(9.0), theme.text3));
+        let muted = match self.suspended {
+            true => Some(icon(Icon::PAUSED, px(10.0), theme.text2)),
+            false => self.muted.then(|| icon(Icon::MUTED, px(9.0), theme.text3)),
+        };
         div()
             .relative()
             .flex()
@@ -821,6 +848,7 @@ impl Render for Strip {
             .child(self.new_tab(it, cx))
             .children(self.closing(it, cx))
             .children(self.attention(it, cx))
+            .children(self.suspended(it, cx))
             .children(self.stashed(it, cx))
             .children(self.menus(it, cx))
             .children(buttons(End::Right))

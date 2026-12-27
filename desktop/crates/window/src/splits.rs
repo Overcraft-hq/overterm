@@ -440,7 +440,20 @@ impl Workspace {
             .flex()
             .flex_col()
             .child(self.bar(tab, id, pane, cx))
-            .child(div().flex_1().min_h_0().track_focus(&pane.focus).child(content))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .track_focus(&pane.focus)
+                    .when(pane.is_suspended(), |it| {
+                        it.on_key_down(cx.listener(move |this, event, window, cx| {
+                            this.key_unheard(id, event, window, cx);
+                        }))
+                    })
+                    .child(content)
+                    .children(self.cover(tab.id, pane, cx)),
+            )
             .children(dim);
         Some(drawn.into_any_element())
     }

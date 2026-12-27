@@ -247,6 +247,30 @@ fn a_menu_over_the_window() {
     }
 }
 
+/// A tab that is suspended, before and after somebody typed over it.
+#[test]
+fn a_tab_that_is_suspended() {
+    for dark in [true, false] {
+        let Some(mut shot) = Shot::new((900.0, 520.0), dark) else { return };
+        let suffix = if dark { "dark" } else { "light" };
+        let lines = (0..20).map(|it| format!("just some words, line {it}\r\n")).collect::<String>();
+        shot.tab(PROMPT);
+        let tab = shot.tab(&(lines + PROMPT));
+        shot.draw();
+        shot.update(|it, window, cx| it.suspend(tab, window, cx));
+        let picture = shot.picture(&format!("suspended-{suffix}"));
+        let whole = Bounds::new(gpui::point(px(0.), px(0.)), size(px(900.), px(520.)));
+        let theme = ChromeTheme::of_terminal(&settings(dark));
+        assert!(count(&picture, whole, 900.0, theme.accent) > 500, "no way back is shown");
+        let press = |window: &mut Window, cx: &mut App| {
+            window.dispatch_keystroke(gpui::Keystroke::parse("l->l").unwrap(), cx);
+        };
+        shot.cx.update_window(shot.handle, |_, window, cx| press(window, cx)).unwrap();
+        let picture = shot.picture(&format!("suspended-typed-{suffix}"));
+        assert!(count(&picture, whole, 900.0, theme.orange_text) > 50, "nothing is said of it");
+    }
+}
+
 /// Seven tabs, one of them in two panes, one that waits and one that is a file.
 #[test]
 fn every_tab_at_once() {

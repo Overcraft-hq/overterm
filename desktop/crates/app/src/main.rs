@@ -69,9 +69,10 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
         let place = last.map(Where::Beside).unwrap_or_default();
         host::open_window(another.clone(), First::Terminal(None), &place, cx).detach();
     });
-    let session = editing.session.clone();
+    let (session, panes) = (editing.session.clone(), editing.panes.clone());
     cx.on_app_quit(move |cx| {
         session.update(cx, |session, cx| session.quits(cx));
+        panes.update(cx, |panes, _| panes.resume_all());
         std::future::ready(())
     })
     .detach();

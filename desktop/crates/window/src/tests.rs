@@ -22,4 +22,5 @@ mod sidebar;
 mod splits;
 mod strip;
 mod support;
+mod suspending;
 mod tabs;

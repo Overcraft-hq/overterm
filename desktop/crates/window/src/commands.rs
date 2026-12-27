@@ -30,6 +30,8 @@ actions!(
         CloseWindow,
         /// To the tab that has waited longest for you.
         NextAttention,
+        /// What runs in the tab stopped where it is, or let go on.
+        SuspendTab,
         /// Every tab at once, small.
         TabPeek,
         /// What runs in the tab in front, under it.
@@ -256,6 +258,13 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
             },
         )
         .about("Mark as Unread", "Mark as Unread"),
+        own::<SuspendTab>(
+            "tabs.suspend",
+            "Suspend / Resume Tab",
+            |it, _, _| it.tabs.selected_id().is_some_and(|id| it.can_suspend(id)),
+            Workspace::toggle_suspended,
+        )
+        .about("Suspend Tab", "Resume Tab"),
         own::<SaveAll>(
             "file.saveAll",
             "Save All",
