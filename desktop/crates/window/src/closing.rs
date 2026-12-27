@@ -614,7 +614,7 @@ async fn ask_for_pane(
 }
 
 /// Which of the answers it is, None for the last, which is Cancel.
-pub(crate) async fn ask(
+pub async fn ask(
     question: &str,
     detail: &str,
     answers: &[String],

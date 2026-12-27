@@ -138,6 +138,9 @@ impl NewTask {
 
     /// Only where this computer can hold the agent, and why not where it can't.
     fn isolation(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        if self.trying.is_on {
+            return self.isolates_several(cx);
+        }
         let agent = self.agent?;
         let content = match self.refusal() {
             Some(why) => {
@@ -179,7 +182,7 @@ impl NewTask {
         }
         let heading = div().pt(px(4.0)).font_weight(FontWeight::SEMIBOLD);
         let heading = heading.child(format!("Setup for {name}"));
-        let clones = self.offer.disk.is_some().then(|| {
+        let clones = (self.offer.disk.is_some() && !self.trying.is_on).then(|| {
             let words = format!("Clone dependencies from {name}");
             let clones = tick("clones", words, None, self.clones, &self.theme)
                 .debug_selector(|| "clones".into())
@@ -197,9 +200,9 @@ impl NewTask {
     }
 
     fn when_it_runs(&self) -> String {
-        match self.agent {
-            Some(agent) => {
-                format!("before {} starts, which starts only if this succeeds", agent.name())
+        match self.whom() {
+            Some(whom) => {
+                format!("before {whom} starts, which starts only if this succeeds")
             }
             None => "once its shell is there".to_owned(),
         }
@@ -230,8 +233,16 @@ impl NewTask {
         if branch.is_empty() || self.branch_note(cx).is_some_and(|it| it.is_problem) {
             return None;
         }
+        let agents = &self.trying.agents;
+        let (branch, more) = match (self.trying.is_on, agents.first()) {
+            (true, Some(first)) => {
+                (format!("{branch}-{}", first.command()), format!(" + {} more", agents.len() - 1))
+            }
+            _ => (branch, String::new()),
+        };
         let path = self.offer.location.worktree(&self.offer.repository, &branch);
-        Some(self.line(format!("Worktree: {}", path.display()), false).into_any_element())
+        let words = format!("Worktree: {}{more}", path.display());
+        Some(self.line(words, false).into_any_element())
     }
 }
 
@@ -251,11 +262,11 @@ impl Render for NewTask {
             .on_click(cx.listener(|this, _, _, cx| this.create(cx)));
         let branch = vec![self.boxed("branch", &self.branch).into_any_element()];
         let branch = branch.into_iter().chain(self.note(self.branch_note(cx))).collect();
-        let text = self.agent.map(|agent| {
-            let label = format!("What {} should do", agent.name());
+        let text = self.whom().map(|whom| {
+            let label = format!("What {whom} should do");
             self.row(label, vec![self.boxed("text", &self.text).into_any_element()])
         });
-        let arguments = self.agent.map(|agent| {
+        let arguments = self.agent.filter(|_| !self.trying.is_on).map(|agent| {
             let words =
                 format!("After those that {} has in Settings, for this task.", agent.name());
             let field = self.boxed("arguments", &self.arguments).into_any_element();
@@ -273,7 +284,8 @@ impl Render for NewTask {
             .children(self.preset_row(cx))
             .child(self.row("Branch", branch))
             .child(self.from(cx))
-            .child(self.agents(cx))
+            .children((!self.trying.is_on).then(|| self.agents(cx)))
+            .child(self.try_rows(cx))
             // Above what is seldom touched: in a low window the rest is scrolled to.
             .children(text)
             .children(self.isolation(cx))

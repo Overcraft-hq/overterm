@@ -6,10 +6,14 @@
 //! what order it is made. The tab, its setup command and its agent are the app's, which hears
 //! that the worktree is there ([`TaskEvent::Made`]).
 
+mod board;
+mod comparison;
 mod drawing;
+mod known;
 mod presets;
 #[cfg(test)]
 mod tests;
+mod trying;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -33,6 +37,10 @@ use overterm_tasks::making::{self, Branches, Made, Step, Wanted};
 use overterm_tasks::presets::{Preset, filled};
 use overterm_tasks::setup::{Setup, paths};
 use overterm_window::ChromeTheme;
+
+pub use board::{BOARD, Board, panels};
+pub use comparison::{COMPARISON, Comparison};
+pub use known::{Does, Known, Measured, Read, Source, changed, show_comparison};
 
 /// Git isn't asked for each letter.
 const PAUSE: Duration = Duration::from_millis(200);
@@ -75,12 +83,16 @@ pub struct Request {
     pub setup: Setup,
     /// The one that the fields came from. The setup is its, then, and not the repository's.
     pub preset: Option<String>,
+    /// Those that were asked for together, to be compared, have the same.
+    pub comparison: Option<String>,
 }
 
 #[derive(Clone, Debug)]
 pub enum TaskEvent {
     /// The worktree is there.
     Made(Box<(Made, Request)>),
+    /// The same task's, for several agents, and why there isn't one for each of them.
+    Tried(Vec<(Made, Request)>, Option<String>),
     /// Nothing is wanted any more.
     Closed,
     /// To be kept for the repository. [`NewTask::kept`] is told what came of it.
@@ -102,6 +114,7 @@ pub struct NewTask {
     arguments: Entity<Field>,
     presets: presets::Presets,
     agent: Option<Agent>,
+    trying: trying::Trying,
     is_isolated: bool,
     clones: bool,
     /// The agents whose program the person's shell doesn't find.
@@ -164,6 +177,7 @@ impl NewTask {
         let clones = offer.clones && offer.disk.is_some();
         let mut this = Self {
             agent: offer.agent,
+            trying: trying::Trying::default(),
             is_isolated: false,
             clones,
             presets: presets::Presets::new(offer.presets.clone(), name),
@@ -332,8 +346,11 @@ impl NewTask {
         if self.typed(&self.branch, cx).is_empty() {
             return Some("The task has no branch yet".into());
         }
-        if self.agent.is_some() && self.what_to_do(cx).chars().count() > LONGEST {
+        if self.whom().is_some() && self.what_to_do(cx).chars().count() > LONGEST {
             return Some(format!("More than {} letters can’t be sent at once", LONGEST));
+        }
+        if let Some(why) = self.try_problem(cx) {
+            return Some(why);
         }
         let notes = [self.branch_note(cx), self.base_note(cx)].into_iter().flatten();
         let problem = notes.filter(|it| it.is_problem).map(|it| it.text).next();
@@ -351,17 +368,23 @@ impl NewTask {
         if self.step.is_some() || self.is_made || self.lacks(cx).is_some() {
             return;
         }
-        let agent = self.agent;
+        let (agent, is_one) = (self.starts().first().copied(), !self.trying.is_on);
+        // One of several that can't be isolated isn't started: the person is asked there.
+        let can_be = !is_one || self.refusal().is_none();
         let request = Request {
             repository: self.offer.repository.clone(),
             base: self.typed(&self.base, cx),
             agent,
-            is_isolated: self.is_isolated && agent.is_some() && self.refusal().is_none(),
+            is_isolated: self.is_isolated && agent.is_some() && can_be,
             // Only what is seen counts, and a shell has no line for it.
             text: agent.map(|_| self.what_to_do(cx)).unwrap_or_default(),
-            arguments: agent.map(|_| self.typed(&self.arguments, cx)).unwrap_or_default(),
+            arguments: agent
+                .filter(|_| is_one)
+                .map(|_| self.typed(&self.arguments, cx))
+                .unwrap_or_default(),
             setup: self.setup(cx),
             preset: self.presets.picked.clone(),
+            comparison: None,
         };
         let wanted = Wanted {
             repository: request.repository.clone(),
@@ -369,8 +392,11 @@ impl NewTask {
             base: request.base.clone(),
             location: self.offer.location,
             copy: request.setup.copy.clone(),
-            clones: self.clones,
+            clones: self.clones && is_one,
         };
+        if !is_one {
+            return self.create_several(request, wanted, cx);
+        }
         let (git, disk) = (self.offer.git.clone(), self.offer.disk.clone());
         let (tell, mut steps) = unbounded();
         let make = cx.background_executor().spawn(async move {

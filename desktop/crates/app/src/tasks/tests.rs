@@ -1,6 +1,8 @@
 //! A new task from its key to the agent's first line: in a repository of the test's own,
 //! with a made-up agent.
 
+mod shown;
+
 use std::path::PathBuf;
 use std::process::Command;
 use std::time::Instant;

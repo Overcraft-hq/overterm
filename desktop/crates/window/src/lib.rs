@@ -94,7 +94,7 @@ pub use asking::Question;
 pub use attending::Standing;
 pub use card::{button, tip};
 pub use checkout::{Checkout, TellCheckout};
-pub use closing::{window_of, windows};
+pub use closing::{ask, window_of, windows};
 pub use corner::{Corner, CornerId};
 pub use files::{OpenFile, save_all};
 pub use icons::{Icon, icon};

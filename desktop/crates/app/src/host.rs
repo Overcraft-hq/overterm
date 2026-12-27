@@ -24,6 +24,7 @@ use overterm_inbox::{INBOX, Inbox};
 use overterm_info::{Seen, TabInfo};
 use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Sidebar, TabId};
 use overterm_platform::Folder;
+use overterm_tasks_view::{BOARD, COMPARISON};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{
     About, Corner, Host, Item, Left, Panel, Recalled, Says, TAB_LIST, TabList, Takes, TellCheckout,
@@ -45,7 +46,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 3] = [&FILES, &TAB_LIST, &INBOX];
+pub static PANELS: [&About; 5] = [&FILES, &TAB_LIST, &INBOX, &BOARD, &COMPARISON];
 
 impl Host for Editing {
     fn terminal(
@@ -139,7 +140,15 @@ impl Host for Editing {
 
     fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         let files = Files::new(self.launch.platform.clone(), cx);
-        vec![Rc::new(files), Rc::new(TabList::new(cx)), Rc::new(Inbox::new(cx))]
+        let shown = Rc::new(crate::tasks::Shown(self.clone()));
+        let (board, comparison) = overterm_tasks_view::panels(shown, cx);
+        vec![
+            Rc::new(files),
+            Rc::new(TabList::new(cx)),
+            Rc::new(Inbox::new(cx)),
+            Rc::new(board),
+            Rc::new(comparison),
+        ]
     }
 
     fn says_of(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Says {

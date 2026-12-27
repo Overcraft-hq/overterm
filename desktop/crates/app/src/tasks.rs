@@ -8,6 +8,8 @@
 //! a question of its or to a shell. Where a step can't be done the window asks or says so,
 //! and what there is by then stays.
 
+mod shown;
+
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
@@ -22,22 +24,25 @@ use overterm_agents::screen::Screen;
 use overterm_disk::git::Program;
 use overterm_field::here;
 use overterm_git::program::Git;
-use overterm_layout::Opening;
+use overterm_layout::{Opening, TabId};
 use overterm_platform::{Folder, Platform};
 use overterm_settings::value::Value;
+use overterm_tasks::compare::stem;
 use overterm_tasks::fields::Location;
 use overterm_tasks::making::{Made, main_checkout};
 use overterm_tasks::presets::{Preset, Presets};
 use overterm_tasks::setup::Setups;
 use overterm_tasks::words::{EVERY, Look, Step, Waits, typed};
 use overterm_tasks::{Task, Tasks};
-use overterm_tasks_view::{NewTask, Offer, Request, TaskEvent};
+use overterm_tasks_view::{NewTask, Offer, Request, TaskEvent, changed, show_comparison};
 use overterm_terminal::{PaneEvent, TerminalPane};
 use overterm_window::{Answered, Corner, Question, Workspace, windows};
 
 use crate::agents::Agents;
 use crate::editing::Editing;
 use crate::host::types;
+
+pub use shown::Shown;
 
 /// What New Task keeps: the tasks it began, and what each repository's new worktrees begin
 /// with. Read once somebody asks for it. Its functions block.
@@ -213,6 +218,36 @@ fn show(
                 let (made, request) = (**made).clone();
                 begin(it, &editing, made, request, window, cx);
             }
+            TaskEvent::Tried(all, why) => {
+                it.hide_sheet(window, cx);
+                let like = it.front_terminal().cloned();
+                let name = all.first().and_then(|(made, request)| {
+                    Some((
+                        stem(&made.branch, request.agent).to_owned(),
+                        request.comparison.clone()?,
+                    ))
+                });
+                let begun = all
+                    .iter()
+                    .cloned()
+                    .map(|(made, request)| begin(it, &editing, made, request, window, cx));
+                let tabs: Vec<TabId> = begun.collect();
+                // Only one of them is in front, and all begin.
+                let opened = it.terminals().filter(|it| tabs.contains(&it.0));
+                for pane in opened.map(|it| it.1.clone()).collect::<Vec<_>>() {
+                    let like = like.clone();
+                    pane.update(cx, |it, cx| {
+                        it.starts_unseen(like.as_ref().map(|it| it.read(cx)));
+                    });
+                }
+                if let Some((name, comparison)) = name {
+                    it.group_as(&tabs, &name, window, cx);
+                    show_comparison(comparison, it, window, cx);
+                }
+                if let Some(why) = why {
+                    say(it, why.clone(), window, cx);
+                }
+            }
         });
     // It ends with the sheet.
     hears.detach();
@@ -249,7 +284,7 @@ fn begin(
     request: Request,
     window: &mut Window,
     cx: &mut Context<Workspace>,
-) {
+) -> TabId {
     let after = workspace.tabs().selected_id();
     let folder = Some(made.worktree.clone());
     let tab = workspace.open_terminal(folder, Opening::Here, after, window, cx);
@@ -258,25 +293,38 @@ fn begin(
     let mut task = Task::new(&made.worktree, &request.repository, &made.branch, Timestamp::now());
     (task.base, task.text, task.agent) =
         (request.base.clone(), request.text.clone(), request.agent);
+    (task.is_isolated, task.comparison) = (request.is_isolated, request.comparison.clone());
     let (began, noted) = (editing.began.clone(), request.clone());
     let kept = cx.background_executor().spawn(async move { began.note(task, &noted) });
     let lacks = made.lacks();
     cx.spawn_in(window, async move |this, cx| {
         let words: Vec<String> = lacks.into_iter().chain(kept.await).collect();
+        let _ = cx.update(|_, cx| changed(cx));
         if !words.is_empty() {
             here::update(&this, cx, |it, window, cx| say(it, words.join("\n"), window, cx));
         }
     })
     .detach();
-    let Some(terminal) = terminal else { return };
+    let Some(terminal) = terminal else { return tab };
     let agents = editing.agents.clone();
     // The app's: the tab may be another window's before the end of it.
     let app: &mut App = cx;
     app.spawn(async move |cx| goes_on(&agents, &terminal, &request, cx).await).detach();
+    tab
 }
 
 fn say(workspace: &mut Workspace, words: String, window: &mut Window, cx: &mut Context<Workspace>) {
-    let corner = Corner { title: "New Task".into(), words: words.into(), open: None };
+    say_of("New Task", workspace, words, window, cx);
+}
+
+fn say_of(
+    title: &'static str,
+    workspace: &mut Workspace,
+    words: String,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let corner = Corner { title: title.into(), words: words.into(), open: None };
     workspace.show_corner(corner, |_, _, _| (), window, cx);
 }
 

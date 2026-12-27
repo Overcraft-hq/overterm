@@ -16,6 +16,7 @@ use super::*;
 
 const APP: App = App { id: "overterm.test.new", name: "Test", folder: "test-new" };
 
+mod board;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
 
@@ -185,6 +186,7 @@ fn what_is_typed_is_what_is_made(cx: &mut TestAppContext) {
         text: "Fix the cart".into(),
         setup,
         preset: None,
+        comparison: None,
     };
     assert_eq!(request, expected);
 }
@@ -210,6 +212,7 @@ fn a_preset_fills_the_sheet(cx: &mut TestAppContext) {
         text: "Fix it on fix/cart.\nIt comes from release/2.".into(),
         setup: Setup { copy: vec![".env".into()], command: "make deps".into(), ..Setup::default() },
         preset: Some("Bug fix".into()),
+        comparison: None,
     };
     assert_eq!(request, expected);
 }

@@ -67,7 +67,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/notify` | what the system tells the person of a tab that needs him: which notice, its words and buttons, until when, on each system |
 | `desktop/crates/field` | one line to type in; Undo, Copy and their like, one set for all that has the keyboard |
 | `desktop/crates/ask` | what an agent asks the person, as a card over its pane: what is an answer and what is none |
-| `desktop/crates/tasks` | New Task's sheet: what is asked, what is said while it is typed, the worktree made |
+| `desktop/crates/tasks` | New Task's sheet: what is asked, what is said while it is typed, the worktree made; the board of all tasks, and agents compared |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders, Overterm's own small files |
 | `core/crates/reader` | a file from anywhere, read by a program that closes itself off first: both halves of that |
@@ -2191,6 +2191,7 @@ What is still to be built, and where it will be:
 | Docker, Kubernetes, Terraform | ⌥⌘P, J, E | Ctrl+Shift+X, then P, J, E | ours |
 | Activity, disk, usage, changes | ⌥⌘A, V, U, D | Ctrl+Shift+X, then A, V, U, D | ours |
 | Inbox | ⌘I | Ctrl+Shift+X, then I | ours |
+| Tasks, the agents’ board | ⇧⌘A | Ctrl+Shift+X, then Shift+A | ours |
 | Ask an agent about the selection | ⌘L | Ctrl+Shift+D | ours; L selects all matches in a file |
 | The commands run in this pane | ⇧⌘H | Ctrl+Shift+H | ours |
 | Clear the screen | ⇧⌘K | Ctrl+Shift+K | ours, in a terminal; in a file it deletes the line |
@@ -2261,6 +2262,7 @@ it.
 | | Tab Peek | ⇧⌘E | the strip has two tabs | Ctrl+Shift+X, then O |
 | | Toggle Sidebar; Files; Tab List | ⌘B | always | Ctrl+Shift+B; the rail |
 | | Inbox | ⌘I | always | Ctrl+Shift+X, then I; the tray at the strip's end |
+| | Tasks; Compare Agents | ⇧⌘A | always | Ctrl+Shift+X, then Shift+A; the rail |
 | Groups | Go to Group 1 … 9 | ⌃⌘1 … ⌃⌘9 | there is one at that place | Ctrl+Shift+G, 1 … 9 |
 | | Group Selected Tabs; Group Switcher; Focus on This Group; Stash Group; Broadcast Input to Group… | ⌃⌘N; ⌃⌘G; ⌃⌘F; ⌃⌘S; ⌃⌘B | a tab is there; a group; the tab is in one | Ctrl+Shift+G, then N, G, F, S, B |
 | Panes | Split Right; Split Down; Split Best Fit | ⌘D G; ⇧⌘D G; | a tab is there | Ctrl+Shift+O; Ctrl+Shift+E; the pane's menu |
@@ -3853,8 +3855,43 @@ its worktree, a tab in it and an agent at work there. The sheet is `desktop/crat
   it and kept in the file. Its setup is its own and doesn't become the repository's.
 - The setup is `agents.newTaskAgent`, `agents.worktreeLocation` and
   `agents.cloneDependencies` in the settings.
-- **Not there yet**: ports, a Compose stack or a cluster of its own, a preset's layout, the
-  board, several tasks at once, and agents compared.
+- **Try with several agents**: two or three get the same task, each in a worktree and on a
+  branch of its own (`feat/cart-claude`, `feat/cart-codex`), all from the commit that From
+  names as Create is pressed. They are made one after the other, and nothing is made if one
+  of the names or folders is taken. Where a later one fails, those before it stay and begin,
+  and the window says which didn't. Dependencies aren't cloned for several, and no arguments
+  are asked. Their tabs are a group named after the branch, and all begin, not only the one
+  in front (`TerminalPane::starts_unseen`): a pane starts its shell when it is first drawn.
+- **Not there yet**: ports, a Compose stack or a cluster of its own, a preset's layout.
+
+### The board
+
+⇧⌘A (`agents.overview`): every task that is kept, and the worktrees of the repository in
+front that no task is of, by what they need: Needs You, Working, In Review, Open, No Tab,
+Done, Archived. It is a panel over the window (`overterm_tasks_view::BOARD`), and Compare
+Agents one at its right (`COMPARISON`). Both read through `Source`, which the app has
+(`desktop/crates/app/src/tasks/shown.rs`), and only while one of them is on screen: the
+tasks and git every five seconds, the tabs as they change.
+
+- **A worktree goes only by `overterm_tasks::removing::remove`**, which is given the losses
+  that the person was shown: commits that are on no branch, changed files, new ones, by
+  name. After the yes all of it is read again. If there is more by then, nothing is done and
+  there is a new question. The branch always stays, and its commits with it.
+- **Not while a tab is in it**, of any window, one closed a moment ago too. That is asked
+  before the question and after it. What else runs in the folder is named in the question.
+- **A checkout on a disk that isn't connected isn't deleted** (`overterm_platform::is_deleted`):
+  its task stays and its card says that it can't be reached. It can't be removed until then.
+- **Archive** commits what isn't committed on the task's branch, if the person says so, and
+  takes the folder away. What git ignores there goes, and the question says it. Restore
+  makes the worktree again and asks before the agent goes on in its conversation, isolated
+  if it was begun so (`isolated` in `tasks.json`, which only this app writes).
+- **Compare Agents** has for each: how long since it began, what it changed since the
+  branches parted, what it has used at list prices, an estimate, and whether its tab waits.
+  Keep This One… only marks it. The others are then offered to be removed, each by the same
+  question; nothing is merged.
+- **Not there yet**: Review and Compare with… (there are no review tabs here), pull requests
+  read from GitHub (those that `tasks.json` has are shown), and the repository's own archive
+  command, which the question names and doesn't run.
 
 ## The checkpoints
 
