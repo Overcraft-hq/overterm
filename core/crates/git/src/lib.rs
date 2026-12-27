@@ -1,13 +1,15 @@
 //! What git prints, read as the Swift app reads it (`GitStatus`,
 //! `UnifiedDiff`, `Worktree`, `CommitLog`, `Refs`, `Stashes`, `GitRemoteURL`,
 //! `GraphLayout`; Overgit's `CommitShow`, `LineBlame`, `CommitSearch`,
-//! `BranchLog`, `GitInProgress`, `BranchTracking`, `OvergitRewrite`), and the person's own `git`, run ([`program`]). Git keeps
+//! `BranchLog`, `GitInProgress`, `BranchTracking`, `OvergitRewrite`; a
+//! merge's conflicts), and the person's own `git`, run ([`program`]). Git keeps
 //! its credentials; a remote's address is never shown with any.
 //! `Tests/Answers/git` holds every reader to Swift's answers
 //! (docs/rust-answers.md), and a garbled output only ever reads as less.
 
 pub mod blame;
 pub mod branch_log;
+pub mod conflict;
 pub mod diff;
 pub mod graph;
 pub mod log;
@@ -62,4 +64,10 @@ pub(crate) fn lines(text: &str) -> Vec<&str> {
     }
     lines.push(&text[start..]);
     lines
+}
+
+/// What Foundation's `CharacterSet.whitespaces` holds: spaces and tabs, no
+/// line ends.
+pub(crate) fn is_blank(c: char) -> bool {
+    c.is_whitespace() && !matches!(c, '\n'..='\r' | '\u{85}' | '\u{2028}' | '\u{2029}')
 }
