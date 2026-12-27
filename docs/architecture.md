@@ -3778,7 +3778,8 @@ starts at Open in Container or a restore.
 
 The launch sweep (`sweepAgentContainersAtLaunch`, outside isolated runs,
 only where `agent-containers/` exists): the containers whose worktree is
-gone (`pruneGone`), then `AgentContainers.leftovers` (pure) — those labelled
+gone (`pruneGone`), then — unless records that couldn't be read lie set
+aside, whose containers nobody can tell — `AgentContainers.leftovers` (pure) — those labelled
 with this app's `overterm.owner` (its support folder, hashed, so Overterm
 and Overterm Dev never sweep each other's) that no record wants. An
 unlabelled one, another app's, and the identity volumes are kept.

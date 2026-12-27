@@ -412,7 +412,8 @@ extension AgentContainers {
     /// At launch, where this app has ever made one (`folder` is there):
     /// the containers whose worktree is gone, then the leftovers of a crash
     /// between a create and its record, removed. Docker not answering is
-    /// no failure: the next launch sweeps. The identity volumes stay — they
+    /// no failure: the next launch sweeps — nor while records that couldn't
+    /// be read lie set aside: a container they name isn't a leftover. The identity volumes stay — they
     /// are the point. Returns the names removed.
     @discardableResult
     package static func sweepAtLaunch(
@@ -422,6 +423,9 @@ extension AgentContainers {
         guard let engine, FileManager.default.fileExists(atPath: store.file.deletingLastPathComponent().path) else { return [] }
         guard (try? await engine.info()) != nil else { return [] }
         var removed = await pruneGone(on: engine, store: store, registry: registry).removed
+        // Records that couldn't be read lie beside the file: which containers
+        // they name isn't known, so none is taken for a leftover.
+        guard !UnreadableFile.isAnyAside(of: store.file) else { return removed }
         guard let listed = try? await engine.containers(all: true) else { return removed }
         for container in leftovers(listed, records: store.load(), owner: owner, worktreeExists: { FileManager.default.fileExists(atPath: $0) }) {
             do {

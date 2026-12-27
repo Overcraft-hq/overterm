@@ -169,6 +169,17 @@ final class AgentContainerRuntimeTests: XCTestCase {
         XCTAssertNotNil(fake.summary(other), "another app's is never swept")
         XCTAssertNotNil(fake.summary(kept), "a record that wants it keeps it")
         XCTAssertTrue(fake.volumeNames.contains("overterm-claude-shop-1"), "the identity stays")
+
+        // The records can't be read: whose this one is isn't known, so it is
+        // no leftover — not at this launch, nor at the next ones, when the
+        // file is set aside and there are no records at all.
+        try Data("[{\"name\":".utf8).write(to: store.file)
+        for launch in 1...2 {
+            let swept = await AgentContainers.sweepAtLaunch(on: engine, store: store, registry: ContainerWorktrees(), owner: "me")
+            XCTAssertEqual(swept, [], "launch \(launch)")
+            XCTAssertNotNil(fake.summary(kept), "launch \(launch)")
+        }
+        XCTAssertTrue(UnreadableFile.isAnyAside(of: store.file))
     }
 
     // MARK: Waking, top
