@@ -1,0 +1,21 @@
+[package]
+name = "overterm-kube-charts"
+description = "What a cluster's numbers look like: its charts, and what stands beside them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+overterm-chart = { path = "../chart" }
+overterm-kube-metrics = { path = "../kube-metrics" }
+overterm-kube-prometheus = { path = "../kube-prometheus" }
+overterm-kube-rows = { path = "../kube-rows" }
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }
+proptest.workspace = true
+serde_json.workspace = true

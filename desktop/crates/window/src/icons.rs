@@ -68,6 +68,10 @@ impl Icon {
     pub const INBOX: Self = Self(line!(
         "<path d='M3.5 13.5l3-7A1.5 1.5 0 0 1 7.9 5.5h8.2a1.5 1.5 0 0 1 1.4 1l3 7v4a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z'/><path d='M3.5 13.5h4.8a3.8 3.8 0 0 0 7.4 0h4.8'/>"
     ));
+    /// A ship's wheel, as the symbol of the tabs that have to do with it.
+    pub const KUBERNETES: Self = Self(line!(
+        "<circle cx='12' cy='12' r='6'/><circle cx='12' cy='12' r='1.5'/><path d='M12 2.5v8M12 13.5v8M2.5 12h8M13.5 12h8M5.3 5.3l5.6 5.6M13.1 13.1l5.6 5.6M18.7 5.3l-5.6 5.6M10.9 13.1l-5.6 5.6'/>"
+    ));
     pub const FOCUS: Self = Self(line!(
         "<circle cx='12' cy='12' r='6.5'/><path d='M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5'/>"
     ));
@@ -109,6 +113,10 @@ impl Icon {
     pub const CLOSE: Self = Self(line!(bold "<path d='M6 6l12 12M18 6L6 18'/>"));
     pub const CHECK: Self = Self(line!(bold "<path d='M5 12.5l4.5 4.5L19 7.5'/>"));
     pub const MORE: Self = Self(line!(bold "<path d='M9 5l7 7-7 7'/>"));
+    pub const BACK: Self = Self(line!(bold "<path d='M15 5l-7 7 7 7'/>"));
+    pub const LOCK: Self = Self(line!(
+        "<rect x='5' y='10.5' width='14' height='9.5' rx='2'/><path d='M8 10.5V8a4 4 0 0 1 8 0v2.5'/>"
+    ));
     pub const DOWN: Self = Self(line!("<path d='M6 9l6 6 6-6'/>"));
     /// A tab closed a moment ago, still there.
     pub const BACK_IN_TIME: Self =
@@ -193,9 +201,7 @@ impl From<Symbol> for Icon {
             Symbol::Hammer => line!(
                 "<path d='M13 9L4.5 17.5l2.5 2.5L15.5 11.5M11 5.5c3-2.5 6-2 8 0l1 3.5-3.5 3.5z'/>"
             ),
-            Symbol::Helm => line!(
-                "<circle cx='12' cy='12' r='6'/><circle cx='12' cy='12' r='1.5'/><path d='M12 2.5v8M12 13.5v8M2.5 12h8M13.5 12h8M5.3 5.3l5.6 5.6M13.1 13.1l5.6 5.6M18.7 5.3l-5.6 5.6M10.9 13.1l-5.6 5.6'/>"
-            ),
+            Symbol::Helm => return Self::KUBERNETES,
             Symbol::Page => line!("<path d='M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h5'/>"),
             Symbol::Pencil => {
                 line!("<path d='M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19zM13.5 7l3.5 3.5'/>")
@@ -262,6 +268,8 @@ mod tests {
             Icon::ZOOM,
             Icon::UNZOOM,
             Icon::PLUS,
+            Icon::BACK,
+            Icon::LOCK,
             Icon::CLOSE,
             Icon::CHECK,
             Icon::MORE,

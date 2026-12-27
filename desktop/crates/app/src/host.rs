@@ -23,6 +23,7 @@ use overterm_field::here;
 use overterm_files::{FILES, Files};
 use overterm_inbox::{INBOX, Inbox};
 use overterm_info::{Seen, Shown, TabInfo};
+use overterm_kubernetes::{KUBERNETES, Kubernetes};
 use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Sidebar, TabId};
 use overterm_platform::Folder;
 use overterm_tasks_view::{BOARD, COMPARISON};
@@ -47,8 +48,8 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 6] =
-    [&FILES, &TAB_LIST, &INBOX, &BOARD, &COMPARISON, &ACTIVITY];
+pub static PANELS: [&About; 7] =
+    [&FILES, &TAB_LIST, &INBOX, &BOARD, &COMPARISON, &ACTIVITY, &KUBERNETES];
 
 impl Host for Editing {
     fn terminal(
@@ -154,6 +155,11 @@ impl Host for Editing {
         };
         let shown = Rc::new(crate::tasks::Shown(self.clone()));
         let (board, comparison) = overterm_tasks_view::panels(shown, cx);
+        let home = self.launch.platform.folders().path(Folder::Home).to_owned();
+        let types: overterm_kubernetes::Types = Rc::new(move |workspace, line, window, cx| {
+            type_in(workspace, home.clone(), line, false, window, cx);
+        });
+        let kubernetes = Kubernetes::new(self.clusters.clone(), types, window, cx);
         vec![
             Rc::new(files),
             Rc::new(TabList::new(cx)),
@@ -161,6 +167,7 @@ impl Host for Editing {
             Rc::new(board),
             Rc::new(comparison),
             Rc::new(activity),
+            Rc::new(kubernetes),
         ]
     }
 

@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use overterm_kube::settings::{self, Class, ContextSettings, Metrics};
+use overterm_kube::settings::{self, Class, ContextSettings, Metrics, SavedChart};
 use overterm_kube::{Auth, Contexts, Heading, Kubeconfigs, Reading, Why};
 use overterm_kube_rows::problem::SignIn;
 use overterm_platform::process::Environment;
@@ -644,6 +644,10 @@ fn a_contexts_settings_are_read() {
         "accessibleNamespaces": ["payments", "shop"], "favouriteNamespaces": ["shop"],
         "terminalDirectory": "~/shop", "shells": false, "debugImage": "busybox", "nodeShellImage": "alpine",
         "nodeShell": true, "applyOnProduction": true, "metrics": "metricsServer",
+        "charts": [
+            {"title": " Requests ", "query": "sum(rate(requests_total{namespace=\"$namespace\"}[5m]))", "unit": "perSecond"},
+            {"title": "No query"}, {"query": "up"}, {"title": "Up", "query": "up"}
+        ],
         "prometheus": "monitoring/prometheus:9090", "loki": "logs", "tempo": "traces", "hidden": true
     }}"#);
     let expected = ContextSettings {
@@ -661,6 +665,14 @@ fn a_contexts_settings_are_read() {
         apply_on_production: true,
         metrics: Some(Metrics::Server),
         prometheus: Some("monitoring/prometheus:9090".into()),
+        charts: vec![
+            SavedChart {
+                title: "Requests".into(),
+                query: r#"sum(rate(requests_total{namespace="$namespace"}[5m]))"#.into(),
+                unit: Some("perSecond".into()),
+            },
+            SavedChart { title: "Up".into(), query: "up".into(), unit: None },
+        ],
         loki: Some("logs".into()),
         tempo: Some("traces".into()),
         is_hidden: true,

@@ -27,10 +27,12 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/masking` | what must not be read in a text somebody else wrote: credentials, an address's password |
 | `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |
 | `core/crates/kube` | the way to a cluster: a person's contexts from `kubectl`'s own files, and what is asked of one |
+| `core/crates/kube-detail` | one object: what is said of it, what hangs on it, its events, history, YAML and logs, and when each is read |
 | `core/crates/kube-fake` | a cluster's API server that is made up, for tests: as values, and over HTTP on 127.0.0.1 |
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
 | `core/crates/kube-metrics` | what a cluster's pods and nodes use, from metrics-server while somebody looks, and what objects say of themselves in numbers |
 | `core/crates/kube-prometheus` | a cluster's Prometheus: found, asked what it holds, and asked no more than it can bear |
+| `core/crates/kube-charts` | what a cluster's numbers look like: its charts, when a volume is full, what a container should ask for |
 | `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
 | `core/crates/settings` | what a person can set, and their keys: `settings.json` and `keybindings.json` read, edited in place, and what of a change is held back |
 | `core/crates/terraform-run` | what starts terraform: which program, with which variables, and the few command lines there are |
@@ -56,6 +58,9 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
 | `desktop/crates/activity` | the Activity page: every process and port of the computer, read only while it shows |
+| `desktop/crates/resource-list` | the list of any page that shows many of one kind: columns, sort, choice and keys, its rows the page's |
+| `desktop/crates/chart-view` | a chart over time, drawn: one for every page that has any |
+| `desktop/crates/kubernetes` | the Kubernetes page: contexts, every kind of a cluster as a list, one object beside it; it only reads |
 | `desktop/crates/inbox` | all that waits for the person in one list, and answered there |
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
@@ -2169,6 +2174,7 @@ takes it back; any other key goes to the program, the first one before it.
 | Move the tab | — | Ctrl+Shift+Page Up, Page Down | Ghostty's |
 | Open the closed tab again | ⇧⌘T | Ctrl+Shift+R | ours |
 | Tab Info | ⌃⌘I | Ctrl+Shift+X, T | ours |
+| Kubernetes | ⌥⌘J | Ctrl+Shift+X, J | ours |
 | Every tab at once | ⇧⌘E | Ctrl+Shift+X, O | ours |
 | Back, forward over tabs | ⌃⌘[, ⌃⌘] | Ctrl+Shift+[, Ctrl+Shift+] | ours |
 | The next that needs you | ⌥⌘↓ | Ctrl+Shift+Y | ours |
@@ -2205,7 +2211,7 @@ What is still to be built, and where it will be:
 | Command palette | ⌘K | Ctrl+Shift+P | Ghostty's |
 | Settings | ⌘, | Ctrl+, | Ghostty's |
 | Overgit, API client, notes, database | ⌥⌘G, R, N, B | Ctrl+Shift+X, then G, R, N, B | ours |
-| Docker, Kubernetes, Terraform | ⌥⌘P, J, E | Ctrl+Shift+X, then P, J, E | ours |
+| Docker, Terraform | ⌥⌘P, E | Ctrl+Shift+X, then P, E | ours |
 | Disk, usage, changes | ⌥⌘V, U, D | Ctrl+Shift+X, then V, U, D | ours |
 | Inbox | ⌘I | Ctrl+Shift+X, then I | ours |
 | Tasks, the agents’ board | ⇧⌘A | Ctrl+Shift+X, then Shift+A | ours |
@@ -2570,6 +2576,16 @@ of. It only reads: nothing in it can change anything in a cluster.
 - **One proxy to a cluster** (`Ways`), however many ask: opened by the first, four at
   most, closed after ten minutes without use. What a person looks at always gets
   one, and one that only a watch uses is closed for it (`kube-rows`' `slots`).
+- **A second one to its Prometheus, and to nothing else** (`Ways::get_of`): `GET` of the
+  two paths that ask a query, of one Service, by a pattern that holds for the whole
+  path. The Service's name is checked as Kubernetes would before it is in a pattern. The
+  cluster's own API is refused there, and every Service on the first one. It opens with the
+  first chart, counts among the four, never takes the place of the page it is looked at
+  with, and closes like the others.
+- **What a Prometheus says is no news of the cluster.** Whoever put it there may answer in
+  `kubectl`'s words, or with a 401. It is believed only where `kubectl` printed the same
+  itself since the request went out. A sign-in that failed there stops both ways, anything
+  else only that one.
 - **What failed is remembered for all.** After a sign-in that failed nobody asks
   before the person presses Try Again, since each request would run their program
   again; then the old proxy is ended, for its program may wait for a browser yet. A
@@ -2609,6 +2625,24 @@ of. It only reads: nothing in it can change anything in a cluster.
 - **`overterm-kube-fake`** is the server the tests ask, by HTTP or as values. It can
   be told to refuse, to hold its answers, to say something word for word, to cut
   connections; and it keeps every request.
+
+## One object (`overterm-kube-detail`)
+
+`core/crates/kube-detail` is what the detail shows and what it has to read for that. It has
+no connection either: `overterm-kube` asks for it (`Client::detail`).
+
+- **Each tab asks for its own.** Overview, History and YAML follow the object by a watch of
+  one name; events and the tree's lists are read while their tab shows; a log is a stream
+  that ends with its tab. Put away, nothing is open.
+- **A Secret is never asked for**, on any tab: one GET would bring all its values. It is
+  `State::Withheld`, and only its events are read.
+- **`last-applied` and the managers' fields are cut as the object is read**, not where it is
+  drawn, and values that look like secrets are masked in the YAML, the overview and a diff.
+  Two sides of a diff are masked together: a password that changed says so, not what it was.
+- **The tree is read once, by a few lists at a time**, with a limit each. What couldn't be
+  listed is a note under it, never a gap.
+- **A log goes on from its last line's second** and drops what it has already. Merged logs
+  follow so many containers at once (`kubernetes.logStreams`) and say how many are left out.
 
 ## What Argo CD and Flux deploy
 
@@ -2753,6 +2787,14 @@ as well, for a colour alone tells nothing to some, and a marker has a tone.
   as in the other lists that can be copied.
 - The caller says what a clock on the wall shows (`Zone`); the CSV's times are UTC.
 
+### Drawn (`overterm-chart-view`)
+
+`desktop/crates/chart-view` is that one drawing. A page keeps a `ChartView` for each chart
+and gives it the next `Chart` when there is one; an equal one draws nothing. Charts that are
+read together share a `Pointer`, so that the same moment is said in each. What a person does
+comes back as a `ChartEvent`: a mark that was pressed, a stretch that was dragged over. What
+that opens is the page's.
+
 ## What a cluster uses
 
 `core/crates/kube-metrics` (`overterm-kube-metrics`) asks metrics-server while somebody
@@ -2810,9 +2852,98 @@ what is shown goes in, and what was read comes out.
   lines are no chart.
 - **No answer is believed to be short**: 8 MB, 2,000 series and 2,000 points of each are
   read, and what is left out is said.
-- **It needs a proxy of its own**, which `overterm-kube` doesn't have yet: the one for a
-  cluster's objects refuses every path through a Service. A second one may let through the
-  two that `service` makes, and those alone.
+- **It is asked by a proxy of its own** (A context's proxy), which lets through the two paths
+  that `service` makes, and those alone. `Client::prometheus` reads for as long as somebody
+  shows something. Nobody goes where an answer sends them.
+- **What it says goes through the same masks as a cluster's messages**: errors, notes and the
+  values of labels, before anything is kept.
+- **A week is read once** (`sizing`), when a person asks what a container should ask for, and
+  never again by itself, not even after it failed. Without recording rules the pods are
+  listed first, from what is cheap to read, and only those are read, 50 at most.
+
+## A cluster's charts
+
+`core/crates/kube-charts` (`overterm-kube-charts`) makes what is shown out of those numbers:
+a `Panel` is a chart, its newest value, and in a word or two what that means. It asks for
+nothing and draws nothing.
+
+- **A chart is the same from either place**, metrics-server's samples or Prometheus, and
+  says which it was. Whoever draws it needn't know.
+- **What wasn't read is never nought.** Where the chart would be stands why. All that nodes
+  have together is said only where it is known of each.
+- **A cluster goes in wider steps than a page** (30 s, 3 min, 12 min, 1 h), for each point
+  adds up all there is.
+- **A volume without a size is never full.** EFS says 8 EiB: no share of it is said and no
+  forecast.
+- **What a container should ask for is advice.** It is each pod's own usage, of those the
+  highest, and 15 in 100 more: for CPU of what it stayed under for 95 samples of 100, for
+  memory of the most there was. No CPU limit is suggested. It can be copied as a manifest, in
+  which a name from Prometheus can't be anything but a name.
+
+An object's own page (`page`) is a pod's, a workload's, an autoscaler's, a node's or a
+namespace's:
+
+- **It is made once, of whatever is there** (`Numbers`). With both, what the last quarter of
+  an hour used is from the samples, and what only Prometheus has stands beside it: held back
+  CPU, network, restarts, GPUs.
+- **What costs a lot is a group of its own** (`page::later`): a node's largest pods, its disks,
+  a person's saved queries. It is read only while it is on screen, and is known to be there
+  before it is read, for one that went away once it was would come back when it isn't seen,
+  and be read again.
+- **A sum is said only of what is a sum.** A pod of which one container has no limit has
+  none, and of shares and durations the smaller lines are counted, not added up.
+- **A GPU that somebody holds and nobody uses is said**, for it is paid for.
+
+**What changed is marked** (`marks`): what the object's history says, its events, how its
+containers ended. Nothing is read for it but the pods. A pod keeps only the last end of each
+container, with its moment; `kube-metrics`' `restarts` holds two readings against each other
+and knows of those between them, and Prometheus of older kills, each to a step. A container's
+marks are on its own charts and on those that say what the pods use.
+
+**For an agent a chart is words** (`text`): of each line its lowest, its middle, its highest
+and its newest, against its request and limit, and the newest marks. A gap is said and is
+never nought. It has at most 4 KB and masks nothing: whoever hands it on does, as with all
+else that an agent gets.
+
+These numbers are held to Swift's by shared answers. How a tick or a tip is said is not yet.
+
+## The Kubernetes page (`overterm-kubernetes`)
+
+`desktop/crates/kubernetes` is the page (⌥⌘J, or Ctrl+Shift+X and J). `Clusters` is the
+app's: the contexts, the settings, the ways to the clusters. `Page` is a window's: which
+cluster, kind and namespaces it looks at.
+
+- **It follows what it shows, and only while it shows.** One kind's list, and the
+  namespaces' names for as long as something asks for them. A page that goes from the screen
+  closes all it has open and keeps its rows; the proxy goes when nobody used it for a while.
+- **An object opens beside the list** (`detail`): one plain press or ↩, and a pod at its log.
+  Arrow keys only choose. Its tab stays from one object to the next, `[` and `]` go back and
+  forward over links, and Escape closes it. The pods that it selects are a list of their own,
+  followed on Overview and Logs alone.
+- **A feed says only when it was emptied** (`LogFeed::revision`), so what is drawn of a log is
+  kept by its lines' numbers. The end is followed by who is at the end; for others the line
+  they read stays where it is.
+- **Metrics are read for the tab that shows them** (`numbers`, `detail::metrics`), once for a
+  cluster however many windows show it: metrics-server's samples, and Prometheus only where
+  the context's settings name one or say to look for it. What stands further down is asked
+  once it is on the screen, and a quarter of an hour without anybody there pauses all of it.
+  A workload's restarts and OOMKills are read of its first 250 pods; with more a note says so.
+- **The Overview is made of rows** (`glance`; what they mean is `kube-rows`' `overview`): the
+  pods by phase, the workloads, the nodes and the warnings, followed as a list is and only
+  while it shows, all of them within the watches that one list may have. What it couldn't
+  read it says, and calls nothing fine before all of it was read.
+- **It only reads.** No write, no shell, no port forward. Each of their keys, and each line
+  of a row's menu, is there, greyed, and says why (`keys`). So does what isn't built yet.
+- **Production is what the person marked** in `kubernetes.contexts`, and nothing else is
+  called so. Without a mark a context is local by its name (kind, minikube…), or remote.
+- **A command is copied, never run.** `k` copies what `kubectl` would be asked, always with
+  its context and namespace, quoted for a shell.
+- **On Windows it says why it can't connect yet**: the way there is a socket that `net`
+  doesn't open there.
+- **What it remembers** is which context, which namespaces of each, and each kind's columns
+  and sort (`remembered`): names and no more.
+
+The tests go to the stand-in server (`overterm-kube-fake`) through a kubeconfig of their own.
 
 ## Terraform
 

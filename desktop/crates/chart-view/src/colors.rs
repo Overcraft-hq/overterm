@@ -2,6 +2,7 @@
 //! either kind of theme; what a line is held against has the colour of its meaning.
 
 use gpui::{Hsla, rgb};
+use overterm_chart::strip::Heat;
 use overterm_chart::{Level, Role, Tone};
 
 const DARK: [u32; 10] = [
@@ -42,5 +43,15 @@ pub fn marker(tone: Tone, is_dark: bool) -> Hsla {
         Tone::Warning => either(is_dark, 0xF2C94C, 0x9A7400),
         Tone::Trouble => either(is_dark, 0xFF9A4D, 0xC2570C),
         Tone::Failure => either(is_dark, 0xFF6B6B, 0xC62828),
+    }
+}
+
+/// Of a cell in a row of them.
+pub fn heat(heat: Heat, is_dark: bool) -> Hsla {
+    match heat {
+        Heat::Low => either(is_dark, 0x3DD6C3, 0x0E8A7E),
+        Heat::Middle => either(is_dark, 0x5AA3FF, 0x2167C9),
+        Heat::High => either(is_dark, 0xFF9A4D, 0xC2570C),
+        Heat::Over => beside(Role::Level(Level::Limit), is_dark),
     }
 }

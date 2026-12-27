@@ -8,6 +8,7 @@ use std::time::Duration;
 use gpui::{App, Entity};
 use overterm_editor::{Files, Opener, Options, Others, Servers, Serving, VimMemory};
 use overterm_info::Logs;
+use overterm_kubernetes::Clusters;
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::Launch;
 
@@ -20,7 +21,7 @@ use crate::kept::Kept;
 use crate::notices::Told;
 use crate::panes::Panes;
 use crate::session::Keeper;
-use crate::settings::Settings;
+use crate::settings::{Changed, Settings};
 use crate::tasks::Began;
 use crate::terraform::Terraforms;
 
@@ -64,6 +65,8 @@ pub struct Editing {
     pub told: Entity<Told>,
     pub agents: Entity<Agents>,
     pub began: Began,
+    /// Nothing is read of any before a window shows the page.
+    pub clusters: Entity<Clusters>,
     /// Of the agents, for whoever tells what they used.
     pub logs: Logs,
     #[cfg(target_os = "macos")]
@@ -122,6 +125,7 @@ impl Editing {
         let told = Told::new(&launch.platform, &settings, cx);
         let agents = Agents::new(&launch, &settings, &terraforms, cx);
         let began = Began::new(&launch.platform);
+        let clusters = clusters(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
         Self {
@@ -139,6 +143,7 @@ impl Editing {
             told,
             agents,
             began,
+            clusters,
             logs,
             #[cfg(target_os = "macos")]
             glance,
@@ -196,6 +201,7 @@ impl Editing {
         let told = Told::new(&launch.platform, &settings, cx);
         let agents = Agents::new(&launch, &settings, &terraforms, cx);
         let began = Began::new(&launch.platform);
+        let clusters = clusters(&launch, &settings, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let checkouts = None;
         Self {
@@ -213,11 +219,28 @@ impl Editing {
             told,
             agents,
             began,
+            clusters,
             logs,
             #[cfg(target_os = "macos")]
             glance,
         }
     }
+}
+
+/// The clusters, by the settings as they are and as they will be.
+fn clusters(launch: &Launch, settings: &Entity<Settings>, cx: &mut App) -> Entity<Clusters> {
+    let options = |settings: &Settings| overterm_kubernetes::Options::of(|key| settings.value(key));
+    let now = options(settings.read(cx));
+    let clusters = Clusters::new(&launch.platform, &launch.processes, now, cx);
+    let told = clusters.clone();
+    cx.subscribe(settings, move |settings, Changed(keys), cx| {
+        if keys.iter().any(|key| key.starts_with("kubernetes.")) {
+            let now = options(settings.read(cx));
+            told.update(cx, |it, cx| it.set(now, cx));
+        }
+    })
+    .detach();
+    clusters
 }
 
 fn logs(platform: &Platform) -> Logs {

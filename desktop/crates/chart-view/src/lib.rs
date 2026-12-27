@@ -10,6 +10,7 @@
 //! - **Nothing is said by a colour alone.** What the lines are held against has dashes of its
 //!   own and its name at its end, and a chart is said in a sentence to who can't see it.
 
+mod cells;
 pub mod colors;
 mod lines;
 
@@ -26,6 +27,7 @@ use gpui::{
 use overterm_chart::{Chart, Hidden, Plot, Series, Tip, Window as Time, Zone};
 use overterm_window::{ChromeTheme, tip};
 
+pub use cells::cells;
 use lines::Lines;
 
 /// What a line of small words takes.

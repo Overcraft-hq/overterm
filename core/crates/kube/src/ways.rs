@@ -3,7 +3,8 @@
 //!
 //! There is one [`Ways`] in the app. Whoever wants something of a cluster asks by
 //! it and by nothing else, so there is one proxy to a cluster however many ask, and
-//! what one of them hears of a failed sign-in holds for all.
+//! what one of them hears of a failed sign-in holds for all. The cluster's Prometheus has
+//! a second one, for nothing else goes through that, and nothing of it through the first.
 //!
 //! Nothing here has a thread for its waiting, or a clock: the futures are for the
 //! app to run, and the time is its [`Clock`]'s. A request is given up by dropping
@@ -19,6 +20,8 @@ use std::time::Duration;
 use futures::FutureExt;
 use futures::channel::oneshot;
 use futures::future::{self, BoxFuture, Shared};
+use overterm_kube_prometheus::answer::LONGEST;
+use overterm_kube_prometheus::service::Service;
 use overterm_kube_rows::ask::Ask;
 use overterm_kube_rows::problem::{Answer as Whole, Problem, SignIn, Why};
 use overterm_kube_rows::slots::For;
@@ -28,7 +31,7 @@ use overterm_platform::Platform;
 use overterm_platform::process::{Cancel, Environment, Processes};
 
 use crate::{Context, Contexts, Kubectl, Proxy, told};
-use rules::{Leave, Rules, Told};
+use rules::{Leave, Rules, To, Told};
 
 /// The time, and waiting for it.
 pub trait Clock: Send + Sync + 'static {
@@ -37,18 +40,26 @@ pub trait Clock: Send + Sync + 'static {
     fn sleep_until(&self, then: Duration) -> BoxFuture<'static, ()>;
 }
 
-/// Opens a way to the cluster a context names.
+/// Opens a way to the cluster a context names, or to that `prometheus` in it and nothing
+/// else.
 pub trait Opens: Send + Sync + 'static {
     /// Blocks until it is open, on a thread of its own.
-    fn open(&self, context: &Context, cancel: &Cancel) -> Result<Box<dyn Way>, Problem>;
+    fn open(
+        &self,
+        context: &Context,
+        prometheus: Option<&Service>,
+        cancel: &Cancel,
+    ) -> Result<Box<dyn Way>, Problem>;
 }
 
 /// One that is open. It ends when it is dropped, or before.
 pub trait Way: Send + Sync + 'static {
     fn address(&self) -> Address;
     fn is_running(&self) -> bool;
-    /// The last of what it printed: why a sign-in failed.
-    fn printed(&self) -> String;
+    /// How much it has printed by now, and the last of what it printed after so much: why a
+    /// sign-in failed.
+    fn printed(&self) -> u64;
+    fn printed_since(&self, length: u64) -> String;
     /// Ends it, though somebody waits for an answer by it. Returns at once.
     fn close(&self);
 }
@@ -64,10 +75,16 @@ pub struct Kubectls {
 }
 
 impl Opens for Kubectls {
-    fn open(&self, context: &Context, cancel: &Cancel) -> Result<Box<dyn Way>, Problem> {
+    fn open(
+        &self,
+        context: &Context,
+        prometheus: Option<&Service>,
+        cancel: &Cancel,
+    ) -> Result<Box<dyn Way>, Problem> {
+        let Self { platform, processes, environment, set } = self;
         // Looked for each time: it may have been installed since.
-        let kubectl = Kubectl::find(&self.platform, &self.environment, self.set.as_deref())?;
-        let proxy = Proxy::open(&self.platform, &self.processes, &kubectl, context, cancel)?;
+        let kubectl = Kubectl::find(platform, environment, set.as_deref())?;
+        let proxy = Proxy::open(platform, processes, &kubectl, context, prometheus, cancel)?;
         Ok(Box::new(proxy))
     }
 }
@@ -171,8 +188,8 @@ struct Inner {
 
 struct All {
     rules: Rules,
-    open: HashMap<String, Arc<dyn Way>>,
-    opening: HashMap<String, Opening>,
+    open: HashMap<To, Arc<dyn Way>>,
+    opening: HashMap<To, Opening>,
     last: u64,
     /// Those to be ended once this isn't locked any more.
     closed: Vec<Arc<dyn Way>>,
@@ -199,6 +216,8 @@ struct Asking {
     /// `None` once it is handed back.
     leave: Option<Leave>,
     context: Context,
+    /// How much its way had printed before it asked.
+    printed: u64,
 }
 
 /// Gives a request up when it is dropped: one that was sent goes on by itself
@@ -239,7 +258,7 @@ impl Ways {
     pub fn tell(&self, contexts: &Contexts) {
         self.change(|all, _| {
             let others = all.rules.tell(contexts);
-            all.close(&others);
+            all.close_all(&others);
         });
     }
 
@@ -281,7 +300,7 @@ impl Ways {
     pub fn retry(&self, context: Option<&str>, on: Occasion) {
         self.change(|all, _| {
             let closes = all.rules.retry(context, on);
-            all.close(&closes);
+            all.close_all(&closes);
         });
     }
 
@@ -290,7 +309,7 @@ impl Ways {
     pub fn signs_in_elsewhere(&self, context: &str) {
         self.change(|all, now| {
             all.rules.signs_in_elsewhere(context, now);
-            all.close(&[context.to_owned()]);
+            all.close_all(&[context.to_owned()]);
         });
     }
 
@@ -301,13 +320,52 @@ impl Ways {
         whose: For,
         ask: Ask,
     ) -> impl Future<Output = Result<Answer, Unanswered>> + Send + 'static {
+        self.gets(context, None, whose, ask, MOST)
+    }
+
+    /// The same, given up once its answer is longer than `most` bytes.
+    pub fn get_at_most(
+        &self,
+        most: usize,
+        context: &Context,
+        whose: For,
+        ask: Ask,
+    ) -> impl Future<Output = Result<Answer, Unanswered>> + Send + 'static {
+        self.gets(context, None, whose, ask, most.min(MOST))
+    }
+
+    /// The same of a Prometheus in it, by a way of its own. Nothing is asked but a query:
+    /// any other path is refused, as `kubectl` would.
+    pub fn get_of(
+        &self,
+        prometheus: &Service,
+        context: &Context,
+        whose: For,
+        ask: Ask,
+    ) -> impl Future<Output = Result<Answer, Unanswered>> + Send + 'static {
+        self.gets(context, Some(prometheus), whose, ask, LONGEST)
+    }
+
+    fn gets(
+        &self,
+        context: &Context,
+        prometheus: Option<&Service>,
+        whose: For,
+        ask: Ask,
+        most: usize,
+    ) -> impl Future<Output = Result<Answer, Unanswered>> + Send + 'static {
         let (ways, context) = (self.clone(), context.clone());
+        let to = To { prometheus: prometheus.cloned(), ..To::cluster(&context.name) };
         async move {
-            let mut asking = ways.enter(context, whose).await?;
+            let is_allowed = to.prometheus.as_ref().is_none_or(|it| it.allows(&ask.path));
+            if !is_allowed {
+                return Ok(Answer { code: 403, retry_after: None, body: b"Forbidden".to_vec() });
+            }
+            let mut asking = ways.enter(context, to, whose).await?;
             let way = asking.way().await?;
             ways.change(|all, now| all.is_new = all.rules.asks(asking.leave(), now));
             let given_up = GivesUp(overterm_net::Cancel::new());
-            let transport = asking.transport(way.as_ref(), MOST);
+            let transport = asking.transport(way.as_ref(), most);
             let answer = transport.send(request(ask), &given_up.0).await;
             asking.hears(answer, way.as_ref()).await
         }
@@ -322,7 +380,8 @@ impl Ways {
     ) -> impl Future<Output = Result<Began, Unanswered>> + Send + 'static {
         let (ways, context) = (self.clone(), context.clone());
         async move {
-            let mut asking = ways.enter(context, whose).await?;
+            let to = To::cluster(&context.name);
+            let mut asking = ways.enter(context, to, whose).await?;
             let way = asking.way().await?;
             let given_up = GivesUp(overterm_net::Cancel::new());
             let transport = asking.transport(way.as_ref(), MOST);
@@ -350,9 +409,10 @@ impl Ways {
     }
 
     /// Waits until `whose` may ask.
-    async fn enter(&self, context: Context, whose: For) -> Result<Asking, Problem> {
+    async fn enter(&self, context: Context, to: To, whose: For) -> Result<Asking, Problem> {
         loop {
-            let told = self.change(|all, now| match all.rules.may(&context, whose, now) {
+            let may = |all: &mut All, now| all.rules.may(&context, to.clone(), whose, now);
+            let told = self.change(|all, now| match may(all, now) {
                 Told::Goes { leave, closes } => {
                     all.close(&closes);
                     Ok(Ok(leave))
@@ -362,7 +422,12 @@ impl Ways {
             });
             match told {
                 Ok(leave) => {
-                    return Ok(Asking { ways: self.clone(), leave: Some(leave?), context });
+                    return Ok(Asking {
+                        ways: self.clone(),
+                        leave: Some(leave?),
+                        context,
+                        printed: 0,
+                    });
                 }
                 Err(news) => news.await,
             }
@@ -390,7 +455,7 @@ impl Ways {
                 return Ok(Err(opening.opened.clone()));
             }
             all.last += 1;
-            let opening = self.open(context.clone(), all.last);
+            let opening = self.open(context.clone(), leave.to.clone(), all.last);
             let opened = opening.opened.clone();
             all.opening.insert(leave.to.clone(), opening);
             Ok(Err(opened))
@@ -398,13 +463,13 @@ impl Ways {
     }
 
     /// Opens a way on a thread of its own.
-    fn open(&self, context: Context, number: u64) -> Opening {
+    fn open(&self, context: Context, to: To, number: u64) -> Opening {
         let (says, said) = oneshot::channel();
         let cancel = Cancel::new();
         let (ways, cancelled) = (self.clone(), cancel.clone());
         let opens = move || {
-            let opened = ways.0.opens.open(&context, &cancelled);
-            let _ = says.send(ways.opened(&context.name, number, opened));
+            let opened = ways.0.opens.open(&context, to.prometheus.as_ref(), &cancelled);
+            let _ = says.send(ways.opened(&to, number, opened));
         };
         let thread = std::thread::Builder::new().name("overterm-kube".into()).spawn(opens);
         // Without a thread nobody says anything.
@@ -415,24 +480,24 @@ impl Ways {
 
     fn opened(
         &self,
-        name: &str,
+        to: &To,
         number: u64,
         opened: Result<Box<dyn Way>, Problem>,
     ) -> Result<(), Problem> {
         self.change(|all, now| {
             // Nobody waits for it any more, or they wait for another by now.
-            if all.opening.get(name).is_none_or(|opening| opening.number != number) {
+            if all.opening.get(to).is_none_or(|opening| opening.number != number) {
                 all.closed.extend(opened.ok().map(Arc::from));
                 return Err(Problem::Closed);
             }
-            all.opening.remove(name);
+            all.opening.remove(to);
             match opened {
                 Ok(way) => {
-                    all.open.insert(name.to_owned(), way.into());
+                    all.open.insert(to.clone(), way.into());
                     Ok(())
                 }
                 Err(problem) => {
-                    all.rules.fails(name, &problem, now);
+                    all.rules.fails(to, &problem, now);
                     Err(problem)
                 }
             }
@@ -477,14 +542,23 @@ impl Ways {
 }
 
 impl All {
-    fn close(&mut self, names: &[String]) {
-        for name in names {
-            self.closed.extend(self.open.remove(name));
-            if let Some(opening) = self.opening.remove(name) {
+    fn close(&mut self, ways: &[To]) {
+        for to in ways {
+            self.closed.extend(self.open.remove(to));
+            if let Some(opening) = self.opening.remove(to) {
                 opening.cancel.cancel();
             }
             self.is_new = true;
         }
+    }
+
+    /// All ways of these contexts.
+    fn close_all(&mut self, contexts: &[String]) {
+        let ways = self.open.keys().chain(self.opening.keys());
+        let ways: Vec<_> = ways.filter(|to| contexts.contains(&to.context)).cloned().collect();
+        self.close(&ways);
+        // Who waits for one that never opened is to look again too.
+        self.is_new |= !contexts.is_empty();
     }
 
     /// Is over once something is new.
@@ -500,10 +574,14 @@ impl Asking {
         self.leave.as_ref().expect("handed back only when it is dropped")
     }
 
-    async fn way(&self) -> Result<Arc<dyn Way>, Problem> {
+    /// Its way, to be asked now.
+    async fn way(&mut self) -> Result<Arc<dyn Way>, Problem> {
         loop {
             match self.ways.way(&self.context, self.leave())? {
-                Ok(way) => return Ok(way),
+                Ok(way) => {
+                    self.printed = way.printed();
+                    return Ok(way);
+                }
                 Err(opened) => opened.await?,
             }
         }
@@ -516,6 +594,10 @@ impl Asking {
 
     fn sign_in(&self) -> SignIn {
         self.context.auth.as_ref().map_or(SignIn::Itself, |auth| auth.sign_in())
+    }
+
+    fn is_prometheus(&self) -> bool {
+        self.leave().to.prometheus.is_some()
     }
 
     fn transport(&self, way: &dyn Way, body: usize) -> overterm_net::Transport {
@@ -543,12 +625,13 @@ impl Asking {
         });
     }
 
-    /// What the way printed, once that is all it has to say of this answer.
+    /// What the way printed since this was asked, once that is all it has to say of the
+    /// answer. What it said before was of others: somebody may be signed in again since.
     async fn printed(&self, way: &dyn Way, body: &[u8]) -> String {
         let clock = self.ways.clock();
         let until = clock.now().since + PRINTS;
         loop {
-            let (printed, now) = (way.printed(), clock.now().since);
+            let (printed, now) = (way.printed_since(self.printed), clock.now().since);
             if told::has_said(&printed, body) || now >= until || !self.is_held() {
                 return printed;
             }
@@ -582,12 +665,21 @@ impl Asking {
             Problem::of_answer(whole, &sign_in)
         };
         let mut found = problem("");
-        // Only of a program that failed is there more to know than the answer says.
-        if let Some(
-            Problem::AwsSignIn { .. } | Problem::SignInFailed(_) | Problem::NoCredentials(_),
-        ) = found
-        {
-            found = problem(&self.printed(way, &response.body).await);
+        let is_prometheus = self.is_prometheus();
+        match found {
+            // It may want a sign-in of its own, and whoever put it there can say anything:
+            // whether the cluster refuses this person, the cluster itself says on its own way.
+            Some(Problem::Refused { .. }) if is_prometheus => found = None,
+            // The same words may be its own. `kubectl` prints them when they are not.
+            Some(_) if is_prometheus => {
+                let printed = self.printed(way, &response.body).await;
+                found = problem(&printed).filter(|_| told::has_said(&printed, &response.body));
+            }
+            // Only of a program that failed is there more to know than the answer says.
+            Some(
+                Problem::AwsSignIn { .. } | Problem::SignInFailed(_) | Problem::NoCredentials(_),
+            ) => found = problem(&self.printed(way, &response.body).await),
+            _ => {}
         }
         if let Some(problem) = found {
             if !self.is_held() {
@@ -610,7 +702,9 @@ impl Asking {
         if !self.is_held() {
             return Problem::Closed.into();
         }
-        let problem = match (error, self.sign_in()) {
+        // A Prometheus may take as long as it likes, which says nothing of a sign-in.
+        let sign_in = if self.is_prometheus() { SignIn::Itself } else { self.sign_in() };
+        let problem = match (error, sign_in) {
             (overterm_net::Error::TimedOut, SignIn::Browser) => Problem::SignInTimedOut,
             (overterm_net::Error::TimedOut, SignIn::Aws { .. } | SignIn::Program(_)) => {
                 Problem::NoCredentials(Some(Why::TookTooLong))
@@ -631,10 +725,10 @@ impl Drop for Asking {
     fn drop(&mut self) {
         let Some(leave) = self.leave.take() else { return };
         self.ways.change(|all, now| {
-            let name = leave.to.clone();
+            let to = leave.to.clone();
             all.rules.done(leave, now);
-            if !all.rules.is_wanted(&name) {
-                all.close(&[name]);
+            if !all.rules.is_wanted(&to) {
+                all.close(&[to]);
             }
             all.is_new = true;
         });

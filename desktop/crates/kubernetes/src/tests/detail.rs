@@ -1,0 +1,303 @@
+//! One object beside the list: what is asked for it, and only while it is looked at.
+
+use overterm_kube_detail::detail::Logs;
+use overterm_kube_detail::tab::Tab;
+use overterm_kube_fake::Reply;
+use serde_json::{Value, json};
+
+use super::*;
+use crate::detail::logs::Least;
+
+const POD: &str = "/api/v1/namespaces/shop/pods/cart-7f9";
+const CART: &str = "/apis/apps/v1/namespaces/shop/deployments/cart";
+const LAST_APPLIED: &str = "kubectl.kubernetes.io/last-applied-configuration";
+
+fn says(fake: &Fake, path: &str, body: &Value) {
+    fake.says(path, Some(Reply::json(200, body.to_string())));
+}
+
+/// What the shop's server says of one Deployment and its pod, as objects.
+pub fn speaks(fake: &Fake) {
+    let container = |name: &str, more: Value| {
+        let mut it = json!({ "name": name, "image": "git.acme.example/cart:1.4" });
+        it.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        it
+    };
+    let env = json!({ "env": [{ "name": "DB_PASSWORD", "value": "hunter22" }, { "name": "LOG", "value": "info" }],
+        "resources": { "requests": { "cpu": "100m", "memory": "128Mi" }, "limits": { "memory": "256Mi" } } });
+    let spec = json!({ "nodeName": "one", "serviceAccountName": "cart",
+        "initContainers": [container("migrate", json!({}))],
+        "containers": [container("app", env.clone()), container("proxy", json!({}))] });
+    let running = |name: &str, restarts: i64| {
+        json!({ "name": name, "ready": true, "restartCount": restarts,
+            "state": { "running": { "startedAt": "2026-11-03T10:00:00Z" } },
+            "lastState": if restarts > 0 {
+                json!({ "terminated": { "reason": "OOMKilled", "exitCode": 137 } })
+            } else { json!({}) } })
+    };
+    let pod = json!({ "kind": "Pod", "apiVersion": "v1",
+        "metadata": { "name": "cart-7f9", "namespace": "shop", "uid": "p", "resourceVersion": "5",
+            "creationTimestamp": "2026-11-03T10:00:00Z", "labels": { "app": "cart" },
+            "annotations": { LAST_APPLIED: "ghp_fake" },
+            "ownerReferences": [{ "apiVersion": "apps/v1", "kind": "ReplicaSet", "name": "cart-7",
+                "uid": "r7", "controller": true }] },
+        "spec": spec,
+        "status": { "phase": "Running", "podIP": "10.0.0.7", "qosClass": "Burstable",
+            "conditions": [{ "type": "Ready", "status": "True" }],
+            "containerStatuses": [running("app", 2), running("proxy", 0)] } });
+    let cart = json!({ "kind": "Deployment", "apiVersion": "apps/v1",
+        "metadata": { "name": "cart", "namespace": "shop", "uid": "d", "resourceVersion": "5",
+            "generation": 7, "creationTimestamp": "2026-10-01T10:00:00Z",
+            "annotations": { LAST_APPLIED: "ghp_fake" } },
+        "spec": { "replicas": 3, "selector": { "matchLabels": { "app": "cart" } },
+            "strategy": { "type": "RollingUpdate" },
+            "template": { "metadata": { "labels": { "app": "cart" } }, "spec": spec } },
+        "status": { "observedGeneration": 7, "replicas": 3, "updatedReplicas": 1,
+            "readyReplicas": 2, "availableReplicas": 2 } });
+    let set = |number: i64, image: &str, at: &str| {
+        let mut spec = spec.clone();
+        spec["containers"][0]["image"] = json!(image);
+        json!({ "metadata": { "name": format!("cart-{number}"), "namespace": "shop",
+                "uid": format!("r{number}"), "creationTimestamp": at,
+                "ownerReferences": [{ "uid": "d", "kind": "Deployment", "name": "cart",
+                    "apiVersion": "apps/v1", "controller": true }],
+                "annotations": { "deployment.kubernetes.io/revision": number.to_string() } },
+            "spec": { "replicas": if number == 7 { 3 } else { 0 },
+                "template": { "metadata": { "labels": { "app": "cart" } }, "spec": spec } },
+            "status": { "replicas": if number == 7 { 3 } else { 0 }, "readyReplicas": 2 } })
+    };
+    let sets = json!({ "kind": "ReplicaSetList", "items": [
+        set(6, "git.acme.example/cart:1.3", "2026-11-01T10:00:00Z"),
+        set(7, "git.acme.example/cart:1.4", "2026-11-03T10:00:00Z")] });
+    let event = |uid: &str, kind: &str, reason: &str, words: &str| {
+        json!({ "metadata": { "uid": uid, "name": uid, "namespace": "shop" }, "type": kind,
+            "reason": reason, "message": words, "count": 3,
+            "involvedObject": { "kind": "Pod", "name": "cart-7f9", "namespace": "shop" },
+            "firstTimestamp": "2026-11-03T10:00:00Z", "lastTimestamp": "2026-11-03T10:05:00Z",
+            "source": { "component": "kubelet" } })
+    };
+    let events = json!({ "kind": "EventList", "items": [
+        event("a", "Normal", "Pulled", "Container image already present on machine"),
+        event("b", "Warning", "Unhealthy", "Readiness probe failed: HTTP probe failed with statuscode: 503")] });
+    says(fake, "/api/v1/namespaces/shop/events", &events);
+    says(fake, "/apis/apps/v1/namespaces/shop/replicasets", &sets);
+    says(fake, CART, &cart);
+    says(fake, POD, &pod);
+    let log = "2026-11-03T10:00:01.100Z starts\n\
+        2026-11-03T10:00:02.200Z {\"level\":\"info\",\"msg\":\"listens\",\"port\":8080}\n\
+        2026-11-03T10:00:03.300Z {\"level\":\"warn\",\"msg\":\"slow query\",\"ms\":912}\n\
+        2026-11-03T10:00:04.400Z ERROR no answer from till\n";
+    fake.says(&format!("{POD}/log"), Some(Reply::json(200, log)));
+}
+
+impl Stage {
+    fn spoken(cx: &mut TestAppContext) -> Self {
+        let stage = Self::shown(cx);
+        speaks(&stage.fake);
+        stage
+    }
+
+    fn deployments(&mut self) {
+        self.types(":");
+        self.types("deploy");
+        self.keys("enter");
+        self.until("the deployments", |it| it.names() == ["cart"]);
+    }
+
+    fn opened(&mut self) -> Option<String> {
+        self.update(|it, _, _| it.opened_detail().map(|it| it.place.name.clone()))
+    }
+
+    fn has_object(&mut self) -> bool {
+        self.update(|it, _, _| {
+            it.opened_detail().is_some_and(|it| it.kept.read(|it| it.object().is_some()))
+        })
+    }
+
+    fn log(&mut self) -> String {
+        self.update(|it, _, cx| it.log_text(cx))
+    }
+
+    fn waits(&mut self) {
+        self.cx.executor().advance_clock(Duration::from_secs(120));
+        self.cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(30));
+        self.cx.run_until_parked();
+    }
+}
+
+#[gpui::test]
+fn a_row_opens_beside_the_list_and_only_what_shows_is_read(cx: &mut TestAppContext) {
+    let mut stage = Stage::spoken(cx);
+    stage.deployments();
+    assert_eq!(stage.asked(CART), 0);
+    stage.keys("down");
+    assert_eq!(stage.opened(), None, "an arrow only chooses");
+    stage.keys("enter");
+    stage.until("it is read", Stage::has_object);
+    assert_eq!(stage.opened().as_deref(), Some("cart"));
+    assert_eq!(stage.asked("/events"), 0, "nobody looks at them");
+    assert_eq!(stage.asked("/log"), 0);
+    stage.until("its pods are listed", |it| {
+        it.update(|it, _, _| it.opened_detail().unwrap().pods.is_some())
+    });
+    stage.until("by its labels", |it| it.asked("labelSelector=app%3Dcart") > 0);
+    // Another tab lets the pods go.
+    stage.types("v");
+    assert!(stage.update(|it, _, _| it.opened_detail().unwrap().pods.is_none()));
+    stage.until("the events", |it| it.asked("/events") > 0);
+    stage.keys("escape");
+    assert_eq!(stage.opened(), None);
+    stage.until("only the list is followed", |it| it.fake.watches() == 2);
+    let asked = stage.fake.asked().len();
+    stage.waits();
+    let more: Vec<_> = stage.fake.asked().split_off(asked);
+    assert!(!more.iter().any(|it| it.contains("/events") || it.contains(CART)), "{more:?}");
+    assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
+}
+
+#[gpui::test]
+fn a_page_that_goes_reads_no_detail(cx: &mut TestAppContext) {
+    let mut stage = Stage::spoken(cx);
+    stage.keys("down");
+    stage.types("v");
+    stage.until("the events", |it| it.asked("/events") > 0);
+    stage.toggle();
+    stage.until("nothing is open", |it| it.fake.watches() == 0);
+    let asked = stage.fake.asked().len();
+    stage.waits();
+    assert_eq!(stage.fake.asked().len(), asked);
+    stage.toggle();
+    let events = stage.asked("/events");
+    stage.until("it goes on", |it| it.asked("/events") > events);
+    assert_eq!(stage.opened().as_deref(), Some("cart-7f9"));
+}
+
+#[gpui::test]
+fn a_secret_is_listed_and_never_read(cx: &mut TestAppContext) {
+    let mut stage = Stage::spoken(cx);
+    stage.fake.list("/api/v1/secrets", |it| it.put("shop", "db", "Opaque"));
+    stage.types(":");
+    stage.types("secrets");
+    stage.keys("enter");
+    stage.until("it is listed", |it| it.names() == ["db"]);
+    stage.keys("down enter");
+    for _ in 0..8 {
+        stage.types("}");
+        stage.waits();
+    }
+    for sign in ["i", "h", "x"] {
+        stage.types(sign);
+        stage.waits();
+    }
+    let asked = stage.fake.asked();
+    let of_it: Vec<_> = asked.iter().filter(|it| it.contains("/secrets/")).collect();
+    assert!(of_it.is_empty(), "{of_it:?}");
+    let watched = asked.iter().filter(|it| it.contains("secrets"));
+    assert!(watched.clone().all(|it| !it.contains("fieldSelector")), "only the list's");
+    let line = stage.update(|it, _, _| it.detail_as_kubectl()).unwrap();
+    assert_eq!(line, "kubectl --context fake-dev -n shop describe secrets db");
+}
+
+#[gpui::test]
+fn what_is_shown_has_no_secret_in_it(cx: &mut TestAppContext) {
+    let mut stage = Stage::spoken(cx);
+    stage.deployments();
+    stage.keys("down");
+    stage.types("i");
+    let yaml = |it: &mut Stage| {
+        it.update(|it, _, _| it.opened_detail().and_then(|it| Some(it.yaml.as_ref()?.whole())))
+    };
+    stage.until("its YAML is drawn", |it| yaml(it).is_some());
+    let yaml = yaml(&mut stage).unwrap();
+    assert!(yaml.contains("name: DB_PASSWORD") && yaml.contains("value: info"), "{yaml}");
+    assert!(!yaml.contains("hunter22") && !yaml.contains("ghp_fake"), "{yaml}");
+    assert!(!yaml.contains("last-applied"), "{yaml}");
+}
+
+#[gpui::test]
+fn a_pod_opens_at_its_log(cx: &mut TestAppContext) {
+    let mut stage = Stage::spoken(cx);
+    stage.keys("down enter");
+    stage.until("its log", |it| it.log().lines().count() == 4);
+    assert_eq!(stage.update(|it, _, _| it.tab), Tab::Logs);
+    let asked = stage.fake.asked().into_iter().find(|it| it.contains("/log?")).unwrap();
+    assert!(asked.contains("container=app&follow=true"), "{asked}");
+    // What is let through is what is copied and saved.
+    stage.update(|it, _, cx| it.show_least(Least::Warnings, cx));
+    assert_eq!(stage.log().lines().count(), 2);
+    stage.update(|it, _, cx| {
+        it.show_least(Least::All, cx);
+        it.log.filters.update(cx, |it, cx| it.set_text("PORT=80", cx));
+    });
+    assert!(stage.log().contains("listens") && stage.log().lines().count() == 1);
+    stage.cx.run_until_parked();
+    let drawn = stage.update(|it, _, _| it.opened_detail().unwrap().picked.texts());
+    assert_eq!(drawn, ["listens  port=8080"]);
+    let line = stage.update(|it, _, _| it.detail_as_kubectl()).unwrap();
+    assert_eq!(line, "kubectl --context fake-dev -n shop logs cart-7f9 -c app --timestamps");
+    // Another tab lets the log go.
+    stage.types("i");
+    stage.waits();
+    let logs = stage.asked("/log?");
+    stage.waits();
+    assert_eq!(stage.asked("/log?"), logs);
+}
+
+#[gpui::test]
+fn a_deployments_logs_are_its_pods(cx: &mut TestAppContext) {
+    let mut stage = Stage::spoken(cx);
+    stage.deployments();
+    stage.keys("down");
+    stage.types("l");
+    stage.until("a pod of it is read", |it| it.log().contains("cart-7f9"));
+    let is_merged = stage.update(|it, _, _| {
+        let opened = it.opened_detail().unwrap();
+        opened.kept.read(|it| matches!(it.logs(), Logs::Many(_)))
+    });
+    assert!(is_merged);
+    let line = stage.update(|it, _, _| it.detail_as_kubectl()).unwrap();
+    assert!(line.contains("-l app=cart --all-containers"), "{line}");
+}
+
+#[gpui::test]
+fn a_link_is_followed_and_gone_back_from(cx: &mut TestAppContext) {
+    let mut stage = Stage::spoken(cx);
+    stage.deployments();
+    stage.keys("down enter");
+    stage.until("it is read", Stage::has_object);
+    let link = |version: &str, kind: &str, name: &str| overterm_kube_detail::object::Link {
+        version: version.into(),
+        kind: kind.into(),
+        namespace: Some("shop".into()),
+        name: name.into(),
+    };
+    stage.update(|it, _, cx| it.follow_link(&link("v1", "Pod", "cart-7f9"), cx));
+    assert_eq!(stage.opened().as_deref(), Some("cart-7f9"));
+    stage.types("[");
+    assert_eq!(stage.opened().as_deref(), Some("cart"));
+    stage.types("]");
+    assert_eq!(stage.opened().as_deref(), Some("cart-7f9"));
+    stage.update(|it, _, cx| it.follow_link(&link("acme.example/v1", "Gadget", "x"), cx));
+    assert_eq!(stage.says(), "fake-dev serves no Gadget (acme.example/v1).");
+    assert_eq!(stage.opened().as_deref(), Some("cart-7f9"));
+    // A context that is left takes its object with it.
+    stage.update(|it, _, cx| it.pick_context("kind-shop", cx));
+    assert_eq!(stage.opened(), None);
+}
+
+#[gpui::test]
+fn a_tab_that_a_kind_doesnt_have_is_said(cx: &mut TestAppContext) {
+    let mut stage = Stage::spoken(cx);
+    stage.fake.list(NAMESPACES, |it| it.streams = Streams::Serves);
+    stage.types(":");
+    stage.types("namespaces");
+    stage.keys("enter");
+    stage.until("they are listed", |it| it.names().len() == 3);
+    stage.types("i");
+    assert_eq!(stage.says(), "Nothing is selected.");
+    stage.keys("down");
+    stage.types("l");
+    assert_eq!(stage.says(), "A Namespace has no Logs here.");
+    assert_eq!(stage.opened(), None);
+}

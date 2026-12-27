@@ -1,0 +1,12 @@
+{"answer":{"again":60,"end":1800000000,"start":1799996400,"step":30,"step_of_nodes":60},"input":{"now":1800000000,"range":"1h"}}
+{"answer":{"again":60,"end":1800001770,"start":1799998170,"step":30,"step_of_nodes":60},"input":{"now":1800001799,"range":"1h"}}
+{"answer":{"again":60,"end":1800003570,"start":1799999970,"step":30,"step_of_nodes":60},"input":{"now":1800003599,"range":"1h"}}
+{"answer":{"again":180,"end":1800000000,"start":1799978400,"step":180,"step_of_nodes":360},"input":{"now":1800000000,"range":"6h"}}
+{"answer":{"again":180,"end":1800001620,"start":1799980020,"step":180,"step_of_nodes":360},"input":{"now":1800001799,"range":"6h"}}
+{"answer":{"again":180,"end":1800003420,"start":1799981820,"step":180,"step_of_nodes":360},"input":{"now":1800003599,"range":"6h"}}
+{"answer":{"again":720,"end":1800000000,"start":1799913600,"step":720,"step_of_nodes":1440},"input":{"now":1800000000,"range":"24h"}}
+{"answer":{"again":720,"end":1800001440,"start":1799915040,"step":720,"step_of_nodes":1440},"input":{"now":1800001799,"range":"24h"}}
+{"answer":{"again":720,"end":1800002880,"start":1799916480,"step":720,"step_of_nodes":1440},"input":{"now":1800003599,"range":"24h"}}
+{"answer":{"again":3600,"end":1800000000,"start":1799395200,"step":3600,"step_of_nodes":10080},"input":{"now":1800000000,"range":"7d"}}
+{"answer":{"again":3600,"end":1800000000,"start":1799395200,"step":3600,"step_of_nodes":10080},"input":{"now":1800001799,"range":"7d"}}
+{"answer":{"again":3600,"end":1800000000,"start":1799395200,"step":3600,"step_of_nodes":10080},"input":{"now":1800003599,"range":"7d"}}

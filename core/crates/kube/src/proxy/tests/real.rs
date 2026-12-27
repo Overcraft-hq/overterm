@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use socket2::{Domain, SockAddr, Socket, Type};
 
+use overterm_kube_prometheus::service::Service;
 use overterm_kube_rows::problem::Problem;
 
 use super::World;
@@ -19,6 +20,10 @@ use crate::{Proxy, Way};
 
 /// A server and a proxy to it; `None` where there is no `kubectl`.
 fn proxy() -> Option<(World, Server, Proxy)> {
+    proxy_to(None)
+}
+
+fn proxy_to(prometheus: Option<&Service>) -> Option<(World, Server, Proxy)> {
     let server = Server::start();
     let world = World::new(&format!(
         "clusters: [{{name: shop, cluster: {{server: 'http://{}'}}}}]\n\
@@ -27,7 +32,7 @@ fn proxy() -> Option<(World, Server, Proxy)> {
         server.address
     ));
     let kubectl = world.has_kubectl()?;
-    let proxy = world.open(&kubectl, "shop").expect("kubectl makes a socket");
+    let proxy = world.open_to(&kubectl, "shop", prometheus).expect("kubectl makes a socket");
     Some((world, server, proxy))
 }
 
@@ -96,6 +101,83 @@ fn only_reading_goes_through_and_never_into_what_runs_there() {
     assert!(connect(&socket).is_err());
 }
 
+#[test]
+fn of_prometheus_only_its_queries_go_through() {
+    let service = Service::new("monitoring", "prometheus", "9090").unwrap();
+    let Some((_world, server, proxy)) = proxy_to(Some(&service)) else { return };
+    let get = |path: &str| ask(proxy.socket(), "GET", path, "localhost");
+    let services = "/api/v1/namespaces/monitoring/services";
+    let root = format!("{services}/prometheus:9090/proxy/api/v1");
+    let queries =
+        [format!("{root}/query?query=up"), format!("{root}/query_range?query=up&step=5m")];
+    for query in &queries {
+        assert_eq!(get(query), 200, "{query}");
+    }
+    assert_eq!(server.asked(), queries.clone().map(|query| format!("GET {query}")));
+
+    for method in ["POST", "PUT", "DELETE", "HEAD", "OPTIONS", "Get", "GETS"] {
+        assert_eq!(ask(proxy.socket(), method, &queries[0], "localhost"), 403, "{method}");
+    }
+    for path in [
+        // What else it has.
+        &format!("{root}/query_exemplars?query=up"),
+        &format!("{root}/queries"),
+        &format!("{root}/query/"),
+        &format!("{root}/query%0A"),
+        &format!("{root}/query%3Fquery=up"),
+        &format!("{root}/labels"),
+        &format!("{root}/admin/tsdb/delete_series?match[]=up"),
+        &format!("{root}/admin/tsdb/snapshot"),
+        &format!("{services}/prometheus:9090/proxy/-/quit"),
+        &format!("{services}/prometheus:9090/proxy/"),
+        // Another Service, port or namespace, and names that begin or end the same.
+        &format!("{services}/grafana:80/proxy/api/v1/query"),
+        &format!("{services}/prometheus-operated:9090/proxy/api/v1/query"),
+        &format!("{services}/my-prometheus:9090/proxy/api/v1/query"),
+        &format!("{services}/https:prometheus:9090/proxy/api/v1/query"),
+        &format!("{services}/prometheus:90900/proxy/api/v1/query"),
+        &format!("{services}/prometheus:80/proxy/api/v1/query"),
+        &format!("{services}/prometheus/proxy/api/v1/query"),
+        "/api/v1/namespaces/monitoring-2/services/prometheus:9090/proxy/api/v1/query",
+        "/api/v1/namespaces/shop/services/prometheus:9090/proxy/api/v1/query",
+        // The cluster itself.
+        "/version",
+        "/api/v1/namespaces/shop/pods",
+        "/api/v1/namespaces/shop/secrets",
+        services,
+        &format!("{services}/prometheus"),
+        "/api/v1/namespaces/shop/pods/cart/exec?command=sh",
+        &format!("/api/v1/namespaces/shop/secrets?x={root}/query"),
+        &format!("/api/v1/namespaces/shop/secrets{root}/query"),
+    ] {
+        assert_eq!(get(path), 403, "{path}");
+    }
+    // Ways around it: refused, or sent back to be asked otherwise, which isn't done.
+    for path in [
+        &format!("{root}/query/../admin/tsdb/snapshot"),
+        &format!("{root}/query/../../../../../../../secrets"),
+        &format!("{root}/query/%2e%2e/admin/tsdb/snapshot"),
+        &format!("{root}/query%2F..%2Fadmin/tsdb/snapshot"),
+        &format!("{root}/%71uery/..%2fseries"),
+        &format!("/api/v1/secrets/..{}", &root["/api/v1".len()..]),
+        &format!("/{root}/query"),
+        &format!("/api/v1/namespaces/shop/secrets/{root}/query"),
+        &format!("{root}//query"),
+        &format!("{root}/./query"),
+    ] {
+        assert!(!(200..300).contains(&get(path)), "{path}");
+    }
+    for host in ["shop.example", "127.0.0.1", "localhost.shop.example"] {
+        assert_eq!(ask(proxy.socket(), "GET", &queries[0], host), 403, "{host}");
+    }
+    assert_eq!(server.asked().len(), 2, "{:?}", server.asked());
+
+    // Where it sends us, `kubectl` doesn't go.
+    server.says("HTTP/1.1 302 Found\r\nLocation: /api/v1/secrets\r\nContent-Length: 0\r\n\r\n");
+    assert_eq!(get(&queries[0]), 302);
+    assert_eq!(server.asked().len(), 3);
+}
+
 /// `kubectl` makes it. On Unix it keeps the socket to the person itself; on Windows the
 /// folder says who may open it.
 #[test]
@@ -107,7 +189,7 @@ fn a_socket_in_a_folder_of_everybodys_is_used_only_where_it_is_ours_yet() {
     super::open_to_everybody(&folder);
     let shop = world.context("shop");
     let cancel = overterm_platform::process::Cancel::new();
-    let opened = Proxy::open_in(&folder, &world.processes, &kubectl, &shop, &cancel);
+    let opened = Proxy::open_in(&folder, &world.processes, &kubectl, &shop, None, &cancel);
     if cfg!(windows) {
         let folder = folder.display().to_string();
         assert_eq!(opened.unwrap_err(), Problem::OpenToOthers { folder });

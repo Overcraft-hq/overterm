@@ -4639,6 +4639,7 @@ dependencies = [
  "overterm-import",
  "overterm-inbox",
  "overterm-info",
+ "overterm-kubernetes",
  "overterm-layout",
  "overterm-lsp",
  "overterm-masking",
@@ -5047,7 +5048,10 @@ version = "0.0.0"
 dependencies = [
  "futures",
  "mio",
+ "overterm-kube-detail",
  "overterm-kube-fake",
+ "overterm-kube-metrics",
+ "overterm-kube-prometheus",
  "overterm-kube-rows",
  "overterm-masking",
  "overterm-net",
@@ -5057,6 +5061,32 @@ dependencies = [
  "saphyr-parser",
  "socket2",
  "zeroize",
+]
+
+[[package]]
+name = "overterm-kube-charts"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "overterm-chart",
+ "overterm-kube-metrics",
+ "overterm-kube-prometheus",
+ "overterm-kube-rows",
+ "proptest",
+ "serde_json",
+]
+
+[[package]]
+name = "overterm-kube-detail"
+version = "0.0.0"
+dependencies = [
+ "overterm-kube-metrics",
+ "overterm-kube-rows",
+ "overterm-logs",
+ "overterm-masking",
+ "proptest",
+ "regex",
+ "serde_json",
 ]
 
 [[package]]
@@ -5115,6 +5145,41 @@ dependencies = [
  "overterm-masking",
  "proptest",
  "regex",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "overterm-kubernetes"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "ghostty-config",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "jiff 1.1.1",
+ "overterm-chart",
+ "overterm-chart-view",
+ "overterm-command-line",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-kube",
+ "overterm-kube-charts",
+ "overterm-kube-detail",
+ "overterm-kube-fake",
+ "overterm-kube-metrics",
+ "overterm-kube-prometheus",
+ "overterm-kube-rows",
+ "overterm-logs",
+ "overterm-net",
+ "overterm-platform",
+ "overterm-resource-list",
+ "overterm-search",
+ "overterm-settings",
+ "overterm-terminal",
+ "overterm-window",
  "serde",
  "serde_json",
 ]
