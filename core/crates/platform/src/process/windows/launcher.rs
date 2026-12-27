@@ -27,15 +27,12 @@ use super::line::Word;
 use super::script::Start;
 use super::spawn::{How, Plan, Started};
 use super::warden::press;
-use crate::process::outcome::Rest;
+use crate::process::outcome::{Listed, One, end_the_rest};
 use crate::process::{Began, Command, Environment, Exit, Outcome, ProcessError, ProcessId, Stream};
 use crate::sealed::Lent;
 use crate::win32::{Event, inheritable, owned, raw, wait_for};
 
 pub(super) const ARGUMENT: &str = "--overterm-launch";
-
-/// How long what is ended may take to be gone.
-const MOST: Duration = Duration::from_secs(1);
 
 /// How long a program may take from its start to its console.
 const CONSOLE: Duration = Duration::from_secs(2);
@@ -156,54 +153,30 @@ fn run(
     if let Some(id) = ProcessId::of(started.pid) {
         let _ = Began::As(id).write(file);
     }
+    let mut was_interrupted = false;
     loop {
         match wait_for(&[raw(&started.process), bell.raw()], None) {
             Some(0) => break,
-            Some(_) => interrupt_program(&started),
+            Some(_) => {
+                was_interrupted = true;
+                interrupt_program(&started);
+            }
             None => {}
         }
     }
     let exit = code(raw(&started.process));
     let outcome = Outcome::Ended(exit.map_or(Exit::Unknown, |code| Exit::Code(code.cast_signed())));
-    end_the_rest(outcome, &job, file, program, helpers)
-}
-
-/// Ends the helpers that the program left behind, and says what else it did. Where the
-/// program itself is still there, for only something before it has ended, that is waited
-/// for, and how it ends nobody can know.
-fn end_the_rest(
-    mut outcome: Outcome,
-    job: &Job,
-    file: &Path,
-    program: &Path,
-    helpers: &str,
-) -> (Outcome, Vec<ProcessId>) {
     if helpers.is_empty() {
         let _ = job.terminate();
     }
-    let mut until = Instant::now() + MOST;
-    loop {
-        let rest = job.listed().pids.into_iter().filter_map(ProcessId::of);
-        let rest = rest.filter(|id| !id.is_a_consoles_host()).collect();
-        let Rest { program, helpers: ours, others } = Rest::of(rest, program, helpers);
-        if let Some(id) = program {
-            outcome = Outcome::Ended(Exit::Unknown);
-            let _ = Began::As(id).write(file);
-            while id.is_running() {
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            until = Instant::now() + MOST;
-            continue;
-        }
-        let is_done = if helpers.is_empty() { job.is_empty() } else { ours.is_empty() };
-        if is_done || Instant::now() > until {
-            return (outcome, others);
-        }
-        for id in ours {
-            id.kill();
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    end_the_rest(outcome, was_interrupted, file, program, helpers, || {
+        let listed = job.listed();
+        let rest = listed.pids.into_iter().filter_map(ProcessId::of);
+        let rest = rest.filter(|id| !id.is_a_consoles_host());
+        // Where nobody is to stay, those too that can't be asked about.
+        let is_whole = listed.is_whole && (!helpers.is_empty() || job.is_empty());
+        Listed { all: rest.map(One::of).collect(), is_whole }
+    })
 }
 
 fn start(

@@ -41,12 +41,14 @@ fn read(path: &str) {
     std::io::copy(&mut how.open(path).unwrap(), &mut std::io::stdout()).unwrap();
 }
 
-/// Has a program of its own, and leaves it when there is the file `go`. On Unix no
-/// interrupt ends either.
+/// Has a program of its own, and leaves it when there is the file `go`. No interrupt ends
+/// it, and on Unix neither does one end the other.
 #[allow(clippy::zombie_processes, reason = "leaving it is the point")]
 fn starts(program: &str, go: &std::path::Path) {
     #[cfg(unix)]
     unix::ignore_interrupts();
+    #[cfg(windows)]
+    windows::count_interrupts();
     let child =
         std::process::Command::new(program).args(["read-later", "none", "never"]).spawn().unwrap();
     std::fs::write("started", child.id().to_string()).unwrap();
@@ -423,6 +425,13 @@ mod windows {
                 start_as(program, &["wait", "one", "1000"], 0);
                 start(&["wait", "two", "1000"], 0);
                 ["one", "two"].into_iter().for_each(wait_for);
+            }
+            // One before the program `real` that waits for it, and does nothing about an
+            // interrupt.
+            ["shim", real, helper, go] => {
+                let child = start_as(real, &["starts", helper, go], 0);
+                std::fs::write("ran", child.id().to_string()).unwrap();
+                std::thread::sleep(FOREVER);
             }
             ["leave", file] => {
                 println!("out");

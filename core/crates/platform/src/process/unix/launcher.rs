@@ -11,17 +11,12 @@ use std::io;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
 
 use super::spawn::{LEFT_WAITING, while_busy};
-use crate::process::outcome::Rest;
+use crate::process::outcome::{Listed, One, end_the_rest};
 use crate::process::{Began, Command, Exit, Outcome, ProcessId};
 
 pub(super) const ARGUMENT: &str = "--overterm-launch";
-
-/// How long what is killed may take to be gone. It is, within moments, or it is
-/// stuck in the kernel for good.
-const MOST: Duration = Duration::from_secs(1);
 
 /// The launcher in place of `command`, with all that was to be the program's:
 /// its environment, folder, streams and descriptors go through it.
@@ -59,7 +54,14 @@ pub(super) fn launch(mut arguments: impl Iterator<Item = OsString>) -> i32 {
         run(&arg0, &program, arguments, &file).unwrap_or_else(not_started)
     };
     let (outcome, left) = match outcome {
-        Outcome::Ended(_) => end_the_rest(outcome, &file, Path::new(&program), &helpers),
+        Outcome::Ended(_) => {
+            let this = ProcessId::current();
+            let was_interrupted = HEARD.load(Ordering::Relaxed);
+            end_the_rest(outcome, was_interrupted, &file, Path::new(&program), &helpers, || {
+                let rest = this.session().into_iter().filter(|id| *id != this);
+                Listed { all: rest.map(One::of).collect(), is_whole: true }
+            })
+        }
         Outcome::NotStarted(_) | Outcome::Interrupted => (outcome, Vec::new()),
     };
     // Nobody is there to be told that it can't be written. An app that is still there
@@ -89,41 +91,6 @@ fn run(
         status.code().map(Exit::Code).or_else(|| status.signal().map(Exit::Signal))
     });
     Ok(Outcome::Ended(exit.unwrap_or(Exit::Unknown)))
-}
-
-/// Ends the helpers that the program left behind, wherever their parents are, and
-/// says what else it did. Where the program itself is still there, for only something
-/// before it has ended, that is waited for, and how it ends nobody can know.
-fn end_the_rest(
-    mut outcome: Outcome,
-    file: &Path,
-    program: &Path,
-    helpers: &str,
-) -> (Outcome, Vec<ProcessId>) {
-    let this = ProcessId::current();
-    let mut until = Instant::now() + MOST;
-    loop {
-        // Each time those it hasn't seen yet, too.
-        let mut rest = this.session();
-        rest.retain(|id| *id != this);
-        let Rest { program, helpers, others } = Rest::of(rest, program, helpers);
-        if let Some(id) = program {
-            outcome = Outcome::Ended(Exit::Unknown);
-            let _ = Began::As(id).write(file);
-            while id.is_running() {
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            until = Instant::now() + MOST;
-            continue;
-        }
-        if helpers.is_empty() || Instant::now() > until {
-            return (outcome, others);
-        }
-        for id in helpers {
-            id.kill();
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
 }
 
 static HEARD: AtomicBool = AtomicBool::new(false);
