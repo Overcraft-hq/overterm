@@ -1,0 +1,19 @@
+[package]
+name = "overterm-database-redis"
+description = "Redis as a database connection: RESP over TCP, a console's commands, a key's value whatever its type, the databases and their keys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+overterm-database = { path = "../database" }
+tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time"] }
+zeroize.workspace = true
+
+[dev-dependencies]
+futures = { workspace = true, features = ["executor"] }
+tokio = { workspace = true, features = ["rt-multi-thread"] }

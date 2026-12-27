@@ -1,0 +1,692 @@
+//! Editing a result's rows (Swift's `TableEditing`): which results can be
+//! edited — a SELECT of one table's rows —, its columns matched to the table's
+//! and the key that finds a row again, the edits not saved yet, and the
+//! statements a Save runs. Every name is quoted and every value a literal.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::dialect::{CellValue, Dialect, TableName};
+
+// MARK: Tokens
+
+/// SQL cut into words, names, strings and symbols, comments skipped — enough
+/// to tell a one-table SELECT from anything else (Swift's `SQLTokens`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Token {
+    Word(String),
+    /// A quoted name: `"a b"`, `` `a` ``, `[a]`.
+    Quoted(String),
+    String,
+    Number,
+    Symbol(char),
+}
+
+impl Token {
+    pub fn name(&self) -> Option<&str> {
+        match self {
+            Token::Word(text) | Token::Quoted(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    pub fn is_quoted(&self) -> bool {
+        matches!(self, Token::Quoted(_))
+    }
+
+    fn is_word(&self, word: &str) -> bool {
+        matches!(self, Token::Word(text) if text.to_uppercase() == word)
+    }
+}
+
+/// Words that end a select list or a FROM's table.
+pub const CLAUSES: [&str; 25] = [
+    "WHERE",
+    "ORDER",
+    "LIMIT",
+    "OFFSET",
+    "FETCH",
+    "GROUP",
+    "HAVING",
+    "UNION",
+    "INTERSECT",
+    "EXCEPT",
+    "JOIN",
+    "LEFT",
+    "RIGHT",
+    "INNER",
+    "OUTER",
+    "FULL",
+    "CROSS",
+    "NATURAL",
+    "WINDOW",
+    "FOR",
+    "ON",
+    "USING",
+    "LATERAL",
+    "INTO",
+    "AS",
+];
+/// Words at a statement's top level that make its rows other than one table's.
+pub const JOINS_OR_GROUPS: [&str; 12] = [
+    "JOIN",
+    "GROUP",
+    "HAVING",
+    "UNION",
+    "INTERSECT",
+    "EXCEPT",
+    "WINDOW",
+    "INTO",
+    "NATURAL",
+    "CROSS",
+    "LATERAL",
+    "DISTINCT",
+];
+
+/// Words that are never a column in a select list.
+pub fn is_reserved(word: &str) -> bool {
+    CLAUSES.contains(&word)
+        || ["SELECT", "FROM", "DISTINCT", "ALL", "CASE", "NOT", "NULL", "TOP"].contains(&word)
+}
+
+pub fn tokens(sql: &str) -> Vec<Token> {
+    let chars: Vec<char> = sql.chars().collect();
+    let word_start = |c: char| c == '_' || c.is_alphabetic();
+    let word_part = |c: char| word_start(c) || c == '$' || c.is_ascii_digit();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c.is_whitespace() {
+            i += 1;
+        } else if c == '-' && chars.get(i + 1) == Some(&'-') || c == '#' {
+            while i < chars.len() && chars[i] != '\n' {
+                i += 1;
+            }
+        } else if c == '/' && chars.get(i + 1) == Some(&'*') {
+            i += 2;
+            while i + 1 < chars.len() && !(chars[i] == '*' && chars[i + 1] == '/') {
+                i += 1;
+            }
+            i += 2;
+        } else if c == '\'' {
+            i += 1;
+            while i < chars.len() {
+                if chars[i] == '\\' {
+                    i += 2;
+                    continue;
+                }
+                if chars[i] == '\'' {
+                    if chars.get(i + 1) == Some(&'\'') {
+                        i += 2;
+                        continue;
+                    }
+                    break;
+                }
+                i += 1;
+            }
+            i += 1;
+            out.push(Token::String);
+        } else if c == '"' || c == '`' || c == '[' {
+            let close = if c == '[' { ']' } else { c };
+            let mut text = String::new();
+            i += 1;
+            while i < chars.len() {
+                if chars[i] == close {
+                    if close != ']' && chars.get(i + 1) == Some(&close) {
+                        text.push(close);
+                        i += 2;
+                        continue;
+                    }
+                    break;
+                }
+                text.push(chars[i]);
+                i += 1;
+            }
+            i += 1;
+            out.push(Token::Quoted(text));
+        } else if c.is_ascii_digit() {
+            while i < chars.len() && (word_part(chars[i]) || chars[i] == '.') {
+                i += 1;
+            }
+            out.push(Token::Number);
+        } else if word_start(c) {
+            let mut text = String::new();
+            while i < chars.len() && word_part(chars[i]) {
+                text.push(chars[i]);
+                i += 1;
+            }
+            out.push(Token::Word(text));
+        } else {
+            out.push(Token::Symbol(c));
+            i += 1;
+        }
+    }
+    out
+}
+
+// MARK: Which results can be edited
+
+/// Why a result isn't edited — said in the status bar.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EditRefusal {
+    NotOneTable,
+    Expressions,
+    SeveralStatements,
+    NoKey(String),
+    KeyNotShown(Vec<String>),
+    UnknownColumn(String),
+    DuplicateColumn(String),
+    TruncatedKey,
+    /// A kind's own reason, in its words.
+    Said(String),
+}
+
+impl EditRefusal {
+    pub fn message(&self) -> String {
+        match self {
+            EditRefusal::NotOneTable => "Rows are edited in a SELECT from one table — no join, group, DISTINCT or UNION.".into(),
+            EditRefusal::Expressions => "Rows are edited when the columns are selected by name or *, not computed or renamed.".into(),
+            EditRefusal::SeveralStatements => "One statement at a time.".into(),
+            EditRefusal::NoKey(table) => {
+                format!("{table} has no primary key or unique key over NOT NULL columns: a row couldn't be found again.")
+            }
+            EditRefusal::KeyNotShown(columns) => format!("Select {} too — the key finds each row again.", columns.join(", ")),
+            EditRefusal::UnknownColumn(name) => format!("“{name}” isn't one of the table's columns."),
+            EditRefusal::DuplicateColumn(name) => format!("“{name}” is selected twice."),
+            EditRefusal::TruncatedKey => "The key's values aren't all there.".into(),
+            EditRefusal::Said(message) => message.clone(),
+        }
+    }
+}
+
+/// A statement whose rows are one table's, each row that table's row:
+/// `SELECT * | col, col FROM [schema.]table [alias] [WHERE …] [ORDER BY …]
+/// [LIMIT …] [OFFSET …]` and nothing else at its top level.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EditableQuery {
+    pub table: TableName,
+    /// `*` was selected (with or without names beside it).
+    pub star: bool,
+    /// The columns selected by name, as written (unquoted).
+    pub named: Vec<String>,
+}
+
+impl EditableQuery {
+    /// The query, or why its rows can't be edited.
+    pub fn parse(sql: &str) -> Result<EditableQuery, EditRefusal> {
+        let tokens = tokens(sql);
+        let mut at = 0;
+        let peek = |at: usize| tokens.get(at);
+        let word = |at: usize, word: &str| peek(at).is_some_and(|it| it.is_word(word));
+        let not_one = EditRefusal::NotOneTable;
+        if !word(at, "SELECT") {
+            return Err(not_one);
+        }
+        at += 1;
+        let mut star = false;
+        let mut named = Vec::new();
+        // The select list: `*`, names, `t.name`, `t.*`, separated by commas.
+        loop {
+            let Some(first) = peek(at) else { return Err(not_one) };
+            if *first == Token::Symbol('*') {
+                star = true;
+                at += 1;
+            } else if let Some(name) =
+                first.name().filter(|name| !is_reserved(&name.to_uppercase()) || first.is_quoted())
+            {
+                at += 1;
+                if peek(at) == Some(&Token::Symbol('.')) {
+                    at += 1;
+                    if peek(at) == Some(&Token::Symbol('*')) {
+                        star = true;
+                        at += 1;
+                    } else if let Some(column) = peek(at).and_then(Token::name) {
+                        named.push(column.to_string());
+                        at += 1;
+                    } else {
+                        return Err(not_one);
+                    }
+                } else {
+                    named.push(name.to_string());
+                }
+            } else {
+                return Err(not_one);
+            }
+            if peek(at) == Some(&Token::Symbol(',')) {
+                at += 1;
+                continue;
+            }
+            break;
+        }
+        if !word(at, "FROM") {
+            return Err(if word(at, "INTO") { not_one } else { EditRefusal::Expressions });
+        }
+        at += 1;
+        let Some(first) = peek(at).and_then(Token::name) else { return Err(not_one) };
+        at += 1;
+        let mut table = TableName { schema: None, name: first.to_string() };
+        if peek(at) == Some(&Token::Symbol('.')) {
+            at += 1;
+            let Some(second) = peek(at).and_then(Token::name) else { return Err(not_one) };
+            at += 1;
+            table = TableName { schema: Some(first.to_string()), name: second.to_string() };
+        }
+        if peek(at) == Some(&Token::Symbol('.')) {
+            return Err(not_one);
+        }
+        // An alias, with or without AS.
+        if word(at, "AS") {
+            at += 2;
+        } else if let Some(Token::Word(text)) = peek(at) {
+            if !CLAUSES.contains(&text.to_uppercase().as_str()) {
+                at += 1;
+            }
+        } else if peek(at).is_some_and(Token::is_quoted) {
+            at += 1;
+        }
+        // What may follow: WHERE, ORDER BY, LIMIT, OFFSET, FETCH — nothing at
+        // the top level that joins, groups or adds rows.
+        let mut depth = 0i64;
+        let mut after_table = true;
+        let mut previous: Option<&Token> = None;
+        while let Some(token) = peek(at) {
+            at += 1;
+            match token {
+                Token::Symbol('(') => depth += 1,
+                Token::Symbol(')') => depth -= 1,
+                Token::Symbol(';') => {
+                    if at >= tokens.len() {
+                        return Ok(EditableQuery { table, star, named });
+                    }
+                    return Err(EditRefusal::SeveralStatements);
+                }
+                Token::Symbol(',') if depth == 0 && after_table => return Err(not_one),
+                Token::Word(text) if depth == 0 => {
+                    let upper = text.to_uppercase();
+                    // `a IS [NOT] DISTINCT FROM b` compares: it is no SELECT DISTINCT.
+                    let compares = upper == "DISTINCT"
+                        && !after_table
+                        && previous.is_some_and(|it| it.is_word("IS") || it.is_word("NOT"));
+                    if !compares {
+                        if JOINS_OR_GROUPS.contains(&upper.as_str()) {
+                            return Err(not_one);
+                        }
+                        if after_table
+                            && !["WHERE", "ORDER", "LIMIT", "OFFSET", "FETCH"]
+                                .contains(&upper.as_str())
+                        {
+                            return Err(not_one);
+                        }
+                        after_table = false;
+                    }
+                }
+                _ => {
+                    if depth == 0 && after_table {
+                        return Err(not_one);
+                    }
+                }
+            }
+            previous = Some(token);
+        }
+        Ok(EditableQuery { table, star, named })
+    }
+}
+
+/// How a table's rows are found again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum KeyKind {
+    Primary,
+    /// A unique key over columns that can't be NULL: its name.
+    Unique(String),
+    /// SQLite's rowid, for a rowid table without a primary key.
+    Rowid,
+    /// A row's own identity, said as the engine says it.
+    Identity(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TableKey {
+    /// The table, resolved: its schema as the database names it.
+    pub table: TableName,
+    pub kind: KeyKind,
+    pub columns: Vec<String>,
+    /// Columns a cell can't be written back into: generated ones, and those
+    /// whose text isn't their value.
+    pub read_only_columns: BTreeSet<String>,
+    /// Columns a new row sets but an existing row's UPDATE can't change.
+    pub fixed_columns: BTreeSet<String>,
+    pub label: Option<String>,
+    pub note: Option<String>,
+}
+
+impl TableKey {
+    pub fn new(table: TableName, kind: KeyKind, columns: Vec<String>) -> TableKey {
+        TableKey {
+            table,
+            kind,
+            columns,
+            read_only_columns: BTreeSet::new(),
+            fixed_columns: BTreeSet::new(),
+            label: None,
+            note: None,
+        }
+    }
+
+    /// What the status bar says the rows are found by.
+    pub fn summary(&self) -> String {
+        let names = self.columns.join(", ");
+        match &self.kind {
+            KeyKind::Primary => format!("primary key {names}"),
+            KeyKind::Unique(index) => format!("unique key {index} ({names})"),
+            KeyKind::Rowid => "rowid".into(),
+            KeyKind::Identity(what) => what.clone(),
+        }
+    }
+}
+
+/// A result's columns matched to its table's, and the key that finds a row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EditableResult {
+    pub key: TableKey,
+    /// Each result column's table column (as the catalog spells it).
+    pub columns: Vec<String>,
+    /// Where each key column is in the result.
+    pub key_indexes: Vec<usize>,
+    /// A row is a document or an item: a cell's field can be removed.
+    pub removes_fields: bool,
+    pub types: Vec<String>,
+}
+
+impl EditableResult {
+    /// The result's columns against the table's catalog columns and its key.
+    pub fn matched(
+        result_columns: &[String],
+        table_columns: &[String],
+        key: TableKey,
+    ) -> Result<EditableResult, EditRefusal> {
+        let mut matched: Vec<String> = Vec::new();
+        let mut seen = BTreeSet::new();
+        for name in result_columns {
+            let lower = name.to_lowercase();
+            let column = if key.kind == KeyKind::Rowid
+                && ["rowid", "_rowid_", "oid"].contains(&lower.as_str())
+            {
+                "rowid".to_string()
+            } else if let Some(found) = table_columns
+                .iter()
+                .find(|it| *it == name)
+                .or_else(|| table_columns.iter().find(|it| it.to_lowercase() == lower))
+            {
+                found.clone()
+            } else {
+                return Err(EditRefusal::UnknownColumn(name.clone()));
+            };
+            if !seen.insert(column.to_lowercase()) {
+                return Err(EditRefusal::DuplicateColumn(column));
+            }
+            matched.push(column);
+        }
+        let mut indexes = Vec::new();
+        let mut missing = Vec::new();
+        for column in &key.columns {
+            match matched.iter().position(|it| it.to_lowercase() == column.to_lowercase()) {
+                Some(at) => indexes.push(at),
+                None => missing.push(column.clone()),
+            }
+        }
+        if !missing.is_empty() {
+            return Err(EditRefusal::KeyNotShown(missing));
+        }
+        Ok(EditableResult {
+            key,
+            columns: matched,
+            key_indexes: indexes,
+            removes_fields: false,
+            types: Vec::new(),
+        })
+    }
+
+    /// Whether a column's cells may be written.
+    pub fn is_editable(&self, column: usize) -> bool {
+        let Some(name) = self.columns.get(column) else { return false };
+        if name != "rowid" || self.key.kind != KeyKind::Rowid {
+            !self.key.read_only_columns.contains(name)
+        } else {
+            false
+        }
+    }
+
+    /// Whether an existing row's cell may be written.
+    pub fn is_updatable(&self, column: usize) -> bool {
+        self.is_editable(column) && !self.key.fixed_columns.contains(&self.columns[column])
+    }
+}
+
+// MARK: Pending edits
+
+/// What has been changed in a result and not saved: cells of rows that exist,
+/// rows deleted, rows added. Nothing runs until Save.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PendingEdits {
+    /// Row (the result's index) → column → its new value.
+    updates: BTreeMap<usize, BTreeMap<usize, CellValue>>,
+    deleted: BTreeSet<usize>,
+    /// New rows: column → value; a column not set takes its default.
+    inserted: Vec<BTreeMap<usize, CellValue>>,
+}
+
+fn cell(text: Option<&str>) -> CellValue {
+    text.map_or(CellValue::Null, |it| CellValue::Text(it.to_string()))
+}
+
+impl PendingEdits {
+    pub fn is_empty(&self) -> bool {
+        self.updates.is_empty() && self.deleted.is_empty() && self.inserted.is_empty()
+    }
+
+    /// Rows a Save changes.
+    pub fn count(&self) -> usize {
+        self.updates.len() + self.deleted.len() + self.inserted.len()
+    }
+
+    pub fn updates(&self) -> &BTreeMap<usize, BTreeMap<usize, CellValue>> {
+        &self.updates
+    }
+
+    pub fn deleted(&self) -> &BTreeSet<usize> {
+        &self.deleted
+    }
+
+    pub fn inserted(&self) -> &[BTreeMap<usize, CellValue>] {
+        &self.inserted
+    }
+
+    /// A cell of a row that exists; set back to what it was, it is no longer an edit.
+    pub fn set(&mut self, row: usize, column: usize, value: CellValue, original: Option<&str>) {
+        if self.deleted.contains(&row) {
+            return;
+        }
+        let mut cells = self.updates.remove(&row).unwrap_or_default();
+        if value == cell(original) {
+            cells.remove(&column);
+        } else {
+            cells.insert(column, value);
+        }
+        if !cells.is_empty() {
+            self.updates.insert(row, cells);
+        }
+    }
+
+    pub fn value(&self, row: usize, column: usize) -> Option<&CellValue> {
+        self.updates.get(&row).and_then(|it| it.get(&column))
+    }
+
+    pub fn is_edited(&self, row: usize, column: usize) -> bool {
+        self.value(row, column).is_some()
+    }
+
+    pub fn delete(&mut self, rows: &[usize]) {
+        for row in rows {
+            self.deleted.insert(*row);
+            self.updates.remove(row);
+        }
+    }
+
+    /// The row as it was read: its edits and its deletion undone.
+    pub fn revert(&mut self, row: usize) {
+        self.updates.remove(&row);
+        self.deleted.remove(&row);
+    }
+
+    /// A new row — `values` from a duplicated row, else every column its default.
+    pub fn add(&mut self, values: BTreeMap<usize, CellValue>) -> usize {
+        self.inserted.push(values);
+        self.inserted.len() - 1
+    }
+
+    /// A cell of a new row; `None` gives the column back its default.
+    pub fn set_new(&mut self, index: usize, column: usize, value: Option<CellValue>) {
+        let Some(row) = self.inserted.get_mut(index) else { return };
+        match value {
+            Some(value) => {
+                row.insert(column, value);
+            }
+            None => {
+                row.remove(&column);
+            }
+        }
+    }
+
+    pub fn remove_new(&mut self, index: usize) {
+        if index < self.inserted.len() {
+            self.inserted.remove(index);
+        }
+    }
+
+    pub fn discard(&mut self) {
+        *self = PendingEdits::default();
+    }
+
+    /// A duplicate's values: the row's, but not its key's (or a generated
+    /// column's) — those are the new row's own.
+    pub fn duplicate(
+        row: &[Option<String>],
+        result: &EditableResult,
+    ) -> BTreeMap<usize, CellValue> {
+        row.iter()
+            .enumerate()
+            .filter(|(at, _)| !result.key_indexes.contains(at) && result.is_editable(*at))
+            .map(|(at, value)| (at, cell(value.as_deref())))
+            .collect()
+    }
+}
+
+/// One statement of a Save, and what it must do.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EditStatement {
+    pub sql: String,
+    /// Rows it must change: 1, else the whole Save is rolled back.
+    pub expected_rows: u64,
+    /// A count of the rows the key finds — for MySQL, whose UPDATE counts only
+    /// the rows it actually changed.
+    pub count_sql: Option<String>,
+    pub note: Option<String>,
+}
+
+impl EditStatement {
+    pub fn new(sql: String, count_sql: Option<String>) -> EditStatement {
+        EditStatement { sql, expected_rows: 1, count_sql, note: None }
+    }
+}
+
+/// The statements a Save runs, in the order it runs them: deletes (so a new
+/// row may take a deleted one's key), updates, inserts — each row found by its
+/// key's values as they were read.
+pub fn statements(
+    edits: &PendingEdits,
+    rows: &[Vec<Option<String>>],
+    result: &EditableResult,
+    dialect: Dialect,
+) -> Result<Vec<EditStatement>, EditRefusal> {
+    let table = dialect.qualified(&result.key.table);
+    let where_key = |row: usize| -> Result<String, EditRefusal> {
+        let values = rows.get(row).ok_or(EditRefusal::TruncatedKey)?;
+        let parts: Result<Vec<String>, EditRefusal> = result
+            .key
+            .columns
+            .iter()
+            .zip(&result.key_indexes)
+            .map(|(column, at)| {
+                let value = values.get(*at).cloned().flatten().ok_or(EditRefusal::TruncatedKey)?;
+                let name = if column == "rowid" && result.key.kind == KeyKind::Rowid {
+                    "rowid".to_string()
+                } else {
+                    dialect.identifier(column)
+                };
+                Ok(format!("{name} = {}", dialect.literal(&value)))
+            })
+            .collect();
+        Ok(parts?.join(" AND "))
+    };
+    let count = |condition: &str| {
+        dialect.is_mysql().then(|| format!("SELECT COUNT(*) FROM {table} WHERE {condition}"))
+    };
+    let mut out = Vec::new();
+    for row in &edits.deleted {
+        let condition = where_key(*row)?;
+        out.push(EditStatement::new(
+            format!("DELETE FROM {table} WHERE {condition}"),
+            count(&condition),
+        ));
+    }
+    for (row, cells) in &edits.updates {
+        if cells.is_empty() {
+            continue;
+        }
+        let condition = where_key(*row)?;
+        let sets: Result<Vec<String>, EditRefusal> = cells
+            .iter()
+            .map(|(column, value)| {
+                if !result.is_editable(*column) {
+                    return Err(EditRefusal::UnknownColumn(
+                        result.columns.get(*column).cloned().unwrap_or_else(|| "?".into()),
+                    ));
+                }
+                Ok(format!(
+                    "{} = {}",
+                    dialect.identifier(&result.columns[*column]),
+                    dialect.value(value)
+                ))
+            })
+            .collect();
+        out.push(EditStatement::new(
+            format!("UPDATE {table} SET {} WHERE {condition}", sets?.join(", ")),
+            count(&condition),
+        ));
+    }
+    for values in &edits.inserted {
+        let columns: Vec<usize> =
+            values.keys().copied().filter(|it| result.is_editable(*it)).collect();
+        if columns.is_empty() {
+            let sql = if dialect.is_mysql() {
+                format!("INSERT INTO {table} () VALUES ()")
+            } else {
+                format!("INSERT INTO {table} DEFAULT VALUES")
+            };
+            out.push(EditStatement::new(sql, None));
+        } else {
+            let names = columns
+                .iter()
+                .map(|it| dialect.identifier(&result.columns[*it]))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let literals =
+                columns.iter().map(|it| dialect.value(&values[it])).collect::<Vec<_>>().join(", ");
+            out.push(EditStatement::new(
+                format!("INSERT INTO {table} ({names}) VALUES ({literals})"),
+                None,
+            ));
+        }
+    }
+    Ok(out)
+}

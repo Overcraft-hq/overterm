@@ -1,0 +1,11 @@
+{"answer":{"columns":["id","note"],"editable":[true,true],"key-indexes":[0],"summary":"primary key id","updatable":[true,true]},"input":{"key":"primary","result":["id","note"],"table":["id","note","total"]}}
+{"answer":{"columns":["id","note"],"editable":[true,true],"key-indexes":[0],"summary":"primary key id","updatable":[true,true]},"input":{"key":"primary","result":["ID","Note"],"table":["id","note"]}}
+{"answer":{"refused":"Select id too — the key finds each row again."},"input":{"key":"primary","result":["note"],"table":["id","note"]}}
+{"answer":{"refused":"“nope” isn't one of the table's columns."},"input":{"key":"primary","result":["id","nope"],"table":["id","note"]}}
+{"answer":{"refused":"“id” is selected twice."},"input":{"key":"primary","result":["id","ID"],"table":["id","note"]}}
+{"answer":{"columns":["rowid","a"],"editable":[false,true],"key-indexes":[0],"summary":"rowid","updatable":[false,true]},"input":{"key":"rowid","result":["rowid","a"],"table":["a"]}}
+{"answer":{"columns":["rowid","a"],"editable":[false,true],"key-indexes":[0],"summary":"rowid","updatable":[false,true]},"input":{"key":"rowid","result":["_ROWID_","a"],"table":["a"]}}
+{"answer":{"columns":["rowid"],"editable":[false],"key-indexes":[0],"summary":"rowid","updatable":[false]},"input":{"key":"rowid","result":["oid"],"table":["a"]}}
+{"answer":{"columns":["Code","region","x"],"editable":[true,true,true],"key-indexes":[0,1],"summary":"unique key orders_code (Code, region)","updatable":[true,true,true]},"input":{"key":"unique","result":["code","REGION","x"],"table":["Code","region","x"]}}
+{"answer":{"refused":"Select Code too — the key finds each row again."},"input":{"key":"unique","result":["region"],"table":["Code","region"]}}
+{"answer":{"columns":["id","total","day"],"editable":[true,false,true],"key-indexes":[0],"summary":"primary key id","updatable":[true,false,false]},"input":{"key":"primary","result":["id","total","day"],"table":["id","total","day"]}}

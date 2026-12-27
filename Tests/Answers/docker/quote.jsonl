@@ -1,0 +1,8 @@
+{"answer":"plain","input":{"word":"plain"}}
+{"answer":"'with space'","input":{"word":"with space"}}
+{"answer":"'it'\\''s'","input":{"word":"it's"}}
+{"answer":"''","input":{"word":""}}
+{"answer":"$'a\\x0Ab'","input":{"word":"a\nb"}}
+{"answer":"ü-1","input":{"word":"ü-1"}}
+{"answer":"'$HOME'","input":{"word":"$HOME"}}
+{"answer":"x=1,y@z:%+/.","input":{"word":"x=1,y@z:%+/."}}
