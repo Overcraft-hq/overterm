@@ -2870,6 +2870,10 @@ cluster, kind and namespaces it looks at.
   the context's settings name one or say to look for it. What stands further down is asked
   once it is on the screen, and a quarter of an hour without anybody there pauses all of it.
   A workload's restarts and OOMKills are read of its first 250 pods; with more a note says so.
+- **The Overview is made of rows** (`glance`; what they mean is `kube-rows`' `overview`): the
+  pods by phase, the workloads, the nodes and the warnings, followed as a list is and only
+  while it shows, all of them within the watches that one list may have. What it couldn't
+  read it says, and calls nothing fine before all of it was read.
 - **It only reads.** No write, no shell, no port forward. Each of their keys, and each line
   of a row's menu, is there, greyed, and says why (`keys`). So does what isn't built yet.
 - **Production is what the person marked** in `kubernetes.contexts`, and nothing else is

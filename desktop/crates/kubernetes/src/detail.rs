@@ -95,6 +95,22 @@ impl Page {
         Some(place_of(&self.offered()?.served, id.namespace, id.name))
     }
 
+    /// Opens one that something names which isn't the list: beside that.
+    pub fn open_kind(&mut self, kind: &Kind, id: &RowId, tab: Option<Tab>, cx: &mut Cx<Self>) {
+        let discovery = self.looks.as_ref().and_then(|it| it.discovery.as_ref());
+        let served = discovery.and_then(|it| it.kinds().iter().find(|it| it.kind == *kind));
+        let Some(served) = served else { return };
+        let id = id.as_ref();
+        let place = place_of(served, id.namespace, id.name);
+        self.tab = tab.unwrap_or(self.tab);
+        self.open_place(place, From::Link, cx);
+    }
+
+    pub fn open_node_charts(&mut self, name: &str, cx: &mut Cx<Self>) {
+        let node = Id { namespace: None, name }.to_owned();
+        self.open_kind(&Kind::new("", "v1", "nodes", false), &node, Some(Tab::Metrics), cx);
+    }
+
     pub fn visits(&self) -> Option<&Visits<Place>> {
         Some(&self.looks.as_ref()?.visits)
     }

@@ -9,6 +9,7 @@
 //! - **It changes nothing in a cluster.** What would is there, greyed, with the reason.
 
 use std::collections::HashSet;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -44,6 +45,7 @@ use crate::catalog::{Catalog, Offered, Section};
 use crate::clusters::{Clusters, wall};
 use crate::command::{Command, Does, Named};
 use crate::detail::{ChartLook, LogLook, Opened};
+use crate::glance::Glance;
 use crate::keys;
 use crate::kubectl;
 use crate::numbers::{Numbers, Wanted};
@@ -73,7 +75,7 @@ pub struct Followed {
 /// The cluster that is looked at.
 pub struct Looks {
     pub context: Context,
-    pub client: Client,
+    pub client: Rc<Client>,
     _runs: Task<()>,
     /// Which ways it goes by.
     generation: u64,
@@ -85,6 +87,8 @@ pub struct Looks {
     pub scope: Scope,
     pub list: Option<Followed>,
     names: Option<Followed>,
+    /// All of it at a glance, while that shows.
+    pub glance: Option<Entity<Glance>>,
     /// What the cluster uses: the same for all windows that look at it.
     pub numbers: Entity<Numbers>,
     _numbers: Subscription,
@@ -105,6 +109,8 @@ pub struct Page {
     pub looks: Option<Looks>,
     /// By its full name, for not every cluster serves it in one version.
     pub kind: String,
+    /// The Overview shows, and no list.
+    pub at_glance: bool,
     /// The sections of the sidebar that are open.
     pub open: HashSet<Section>,
     pub shows_hidden: bool,
@@ -187,6 +193,7 @@ impl Page {
             wanted: None,
             looks: None,
             kind: FIRST.into(),
+            at_glance: false,
             open: HashSet::from([Section::Workloads]),
             shows_hidden: false,
             finds,
@@ -226,6 +233,9 @@ impl Page {
             if let Some(looks) = &mut self.looks {
                 looks.names = None;
                 looks.look(false);
+                if let Some(glance) = &looks.glance {
+                    glance.update(cx, |it, cx| it.look(false, cx));
+                }
             }
             self.look_again(cx);
             return;
@@ -233,6 +243,9 @@ impl Page {
         self.sync(cx);
         if let Some(looks) = &self.looks {
             looks.look(true);
+        }
+        if self.at_glance {
+            self.glance(cx);
         }
         self.look_again(cx);
         self.heard(cx);
@@ -252,6 +265,9 @@ impl Page {
             self.refresh(cx);
         }
         self.charts_age(cx);
+        if let Some(glance) = self.looks.as_ref().and_then(|it| it.glance.as_ref()) {
+            glance.update(cx, |it, cx| it.ages(cx));
+        }
         cx.notify();
     }
 
@@ -291,6 +307,7 @@ impl Page {
         let clusters = self.clusters.read(cx);
         let Some(ways) = clusters.ways() else { return };
         let (client, runs) = Client::new(ways, &context, For::Page, tell);
+        let client = Rc::new(client);
         let begins = || Scope::of([context.opens_in().unwrap_or("default")]);
         let scope = clusters.remembered.scope(&context.name).unwrap_or_else(begins);
         let generation = clusters.generation;
@@ -312,6 +329,7 @@ impl Page {
             scope,
             list: None,
             names: None,
+            glance: None,
             numbers,
             _numbers,
             opened: None,
@@ -341,7 +359,11 @@ impl Page {
         self.listing.show(0);
     }
 
+    /// The kind whose list shows.
     pub fn offered(&self) -> Option<&Offered> {
+        if self.at_glance {
+            return None;
+        }
         self.looks.as_ref()?.catalog.by_full_name(&self.kind)
     }
 
@@ -382,7 +404,9 @@ impl Page {
             let kind = looks.catalog.by_full_name(&self.kind).map(|it| it.kind().clone());
             let has = looks.list.as_ref().map(|it| &it.kind);
             // It is served in another version now, or was waited for.
-            if kind.is_some() && kind.as_ref() != has {
+            if self.at_glance {
+                self.glance(cx);
+            } else if kind.is_some() && kind.as_ref() != has {
                 self.follows(cx);
             }
             cx.notify();
@@ -396,6 +420,39 @@ impl Page {
             cx.notify();
         }
         self.heard_detail(cx);
+    }
+
+    /// The Overview, by what is known now.
+    fn glance(&mut self, cx: &mut Cx<Self>) {
+        let (page, theme, is_shown) = (cx.weak_entity(), self.theme, self.is_shown);
+        let Some(looks) = self.looks.as_mut().filter(|it| it.discovery.is_some()) else { return };
+        let glance = looks.glance.get_or_insert_with(|| {
+            let (client, numbers) = (looks.client.clone(), looks.numbers.clone());
+            let (settings, scope) = (looks.context.settings.clone(), looks.scope.clone());
+            cx.new(|cx| Glance::new(page, client, settings, numbers, scope, theme, cx))
+        });
+        let discovery = looks.discovery.as_ref();
+        glance.update(cx, |it, cx| {
+            it.discovered(discovery, cx);
+            it.look(is_shown, cx);
+        });
+    }
+
+    fn show_glance(&mut self, cx: &mut Cx<Self>) {
+        if self.at_glance {
+            return;
+        }
+        self.at_glance = true;
+        self.says = None;
+        self.set_filter("", cx);
+        if let Some(looks) = &mut self.looks {
+            (looks.list, looks.opened) = (None, None);
+            looks.visits.leave();
+        }
+        self.empty();
+        self.chart_again(cx);
+        self.glance(cx);
+        cx.notify();
     }
 
     /// Follows the kind that is shown, from nothing.
@@ -550,8 +607,12 @@ impl Page {
     pub fn show_kind(&mut self, name: &str, cx: &mut Cx<Self>) {
         let section = self.looks.as_ref().and_then(|it| it.catalog.by_full_name(name));
         self.open.extend(section.map(|it| it.section));
-        if self.kind != name {
+        let was_at_glance = std::mem::take(&mut self.at_glance);
+        if self.kind != name || was_at_glance {
             self.kind = name.to_owned();
+            if let Some(looks) = &mut self.looks {
+                looks.glance = None;
+            }
             self.says = None;
             // The words of a filter are about the kind it was typed for.
             self.set_filter("", cx);
@@ -563,6 +624,9 @@ impl Page {
     pub fn show_section(&mut self, section: Section, cx: &mut Cx<Self>) {
         if let Some(why) = section.missing() {
             return self.say(why, cx);
+        }
+        if section == Section::Overview {
+            return self.show_glance(cx);
         }
         let looks = self.looks.as_ref();
         let Some(first) = looks.and_then(|it| it.catalog.of(section).next()) else {
@@ -580,13 +644,16 @@ impl Page {
     pub fn show_namespaces(&mut self, scope: Scope, cx: &mut Cx<Self>) {
         let Some(looks) = self.looks.as_mut().filter(|it| it.scope != scope) else { return };
         looks.scope = scope.clone();
+        looks.glance = None;
         let (context, is_namespaced) =
             (looks.context.name.clone(), looks.list.as_ref().is_none_or(|it| it.kind.namespaced));
         self.clusters.update(cx, |it, cx| {
             it.remember(|kept| kept.set_scope(&context, &scope), cx);
         });
         self.says = None;
-        if is_namespaced {
+        if self.at_glance {
+            self.glance(cx);
+        } else if is_namespaced {
             self.follows(cx);
         }
         cx.notify();
@@ -639,6 +706,9 @@ impl Page {
         looks.client.cluster().with(|it, now| it.retry(Occasion::Press, now));
         for list in looks.list.iter().chain(&looks.names) {
             list.follow.with(|it, _| it.retry(Occasion::Press));
+        }
+        if let Some(glance) = &looks.glance {
+            glance.update(cx, |it, cx| it.try_again(cx));
         }
         self.read_again(cx);
     }
@@ -773,6 +843,9 @@ impl Page {
             self.color(field, cx);
         }
         self.color_charts(cx);
+        if let Some(glance) = self.looks.as_ref().and_then(|it| it.glance.as_ref()) {
+            glance.update(cx, |it, cx| it.apply(theme, cx));
+        }
         cx.notify();
     }
 
@@ -1016,6 +1089,9 @@ impl Page {
             "n" => self.open_picker(Of::Namespaces, window, cx),
             "c" => self.open_picker(Of::Contexts, window, cx),
             "0" => self.show_namespaces(Scope::all(), cx),
+            "/" | "w" if self.at_glance => {
+                self.say("The Overview has no list. A card's press shows one.", cx);
+            }
             "w" => self.set_layout(Layout { wide: !self.layout.wide, ..self.layout.clone() }, cx),
             "/" => window.focus(&self.filters.focus_handle(cx), cx),
             "k" => {

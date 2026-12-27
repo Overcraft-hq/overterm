@@ -235,3 +235,39 @@ fn the_metrics() {
         drawn.keep(name);
     }
 }
+
+#[test]
+fn the_overview() {
+    for (name, is_dark, context, has_prometheus) in
+        [("overview-dark", true, "fake-dev", true), ("overview-light", false, "fake-dev", false)]
+    {
+        let options = if has_prometheus { super::metrics::with_prometheus() } else { options() };
+        let Some(mut drawn) = Drawn::over(is_dark, context, options, super::glance::busy) else {
+            return;
+        };
+        drawn.update(|it, window, cx| {
+            it.press("1", window, cx);
+        });
+        let panels = if has_prometheus { 3 } else { 2 };
+        drawn.until(|it, cx| {
+            let glance = it.looks.as_ref().and_then(|it| it.glance.as_ref());
+            glance.is_some_and(|it| {
+                let it = it.read(cx);
+                it.is_whole && !it.hot().is_empty() && (panels == 3 || it.panels().len() == panels)
+            })
+        });
+        if has_prometheus {
+            drawn.update(|it, _, cx| {
+                let glance = it.looks.as_ref().unwrap().glance.clone().unwrap();
+                glance.update(cx, |it, cx| {
+                    it.pick_range(overterm_kube_prometheus::span::Range::SixHours, cx);
+                });
+            });
+            drawn.until(|it, cx| {
+                let glance = it.looks.as_ref().unwrap().glance.as_ref().unwrap();
+                glance.read(cx).panels().len() == panels
+            });
+        }
+        drawn.keep(name);
+    }
+}

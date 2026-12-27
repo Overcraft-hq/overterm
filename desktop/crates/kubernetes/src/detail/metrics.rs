@@ -11,7 +11,7 @@
 mod doing;
 mod facts;
 pub mod span;
-mod view;
+pub mod view;
 
 use std::collections::HashMap;
 use std::sync::Arc;

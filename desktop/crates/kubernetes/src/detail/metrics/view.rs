@@ -30,7 +30,7 @@ const LARGEST: &str = "Read the namespaces of this node's largest pods (by reque
 const REFUSED: &str = "The query that was refused, exactly as sent: to report it, or try it in \
      Grafana";
 
-fn title(range: Range) -> &'static str {
+pub fn title(range: Range) -> &'static str {
     match range {
         Range::Live => "Live",
         Range::Hour => "1h",
@@ -40,7 +40,7 @@ fn title(range: Range) -> &'static str {
     }
 }
 
-fn help(range: Range, has: Has) -> String {
+pub fn help(range: Range, has: Has) -> String {
     if !has.offers(range) {
         return NEEDS.into();
     }

@@ -315,26 +315,29 @@ impl Page {
         let theme = &self.theme;
         let count = self.looks.as_ref().map_or(0, |it| it.catalog.of(section).count());
         let is_open = self.open.contains(&section);
+        let is_glance = section == Section::Overview;
         let why = section.missing().map(ToOwned::to_owned).or_else(|| {
-            (count == 0).then(|| format!("This cluster serves nothing under {}.", section.title()))
+            (count == 0 && !is_glance)
+                .then(|| format!("This cluster serves nothing under {}.", section.title()))
         });
         let small = || div().flex_none().text_size(px(10.5)).text_color(theme.text3);
         let fold = if is_open { Icon::DOWN } else { Icon::MORE };
-        let line = self
-            .line(section.title(), false)
-            .aria_label(section.title())
-            .font_weight(FontWeight::MEDIUM)
-            .child(
-                div()
-                    .flex_none()
-                    .w(px(10.0))
-                    .when(why.is_none(), |it| it.child(icon(fold, px(9.0), theme.text3))),
-            )
-            .child(div().flex_1().min_w_0().truncate().child(section.title()))
-            .when(count > 0, |it| it.child(small().child(count.to_string())))
-            .child(small().child(section.key()));
+        let line =
+            self.line(section.title(), is_glance && self.at_glance)
+                .aria_label(section.title())
+                .font_weight(FontWeight::MEDIUM)
+                .child(div().flex_none().w(px(10.0)).when(why.is_none() && !is_glance, |it| {
+                    it.child(icon(fold, px(9.0), theme.text3))
+                }))
+                .child(div().flex_1().min_w_0().truncate().child(section.title()))
+                .when(count > 0, |it| it.child(small().child(count.to_string())))
+                .child(small().child(section.key()));
         match why {
             Some(why) => line.opacity(0.45).tooltip(tip(why, theme)),
+            None if is_glance => line.on_click(cx.listener(move |this, _, window, cx| {
+                this.show_section(section, cx);
+                window.focus(&this.focus, cx);
+            })),
             None => line.on_click(cx.listener(move |this, _, _, cx| {
                 if !this.open.remove(&section) {
                     this.open.insert(section);
@@ -357,7 +360,7 @@ impl Page {
         let group = it.kind().group.clone();
         let beside = if says_group { Some(group).filter(|it| !it.is_empty()) } else { short };
         let small = div().min_w_0().truncate().text_size(px(10.5)).text_color(theme.text3);
-        self.line(id.clone(), self.kind == name)
+        self.line(id.clone(), self.kind == name && !self.at_glance)
             .debug_selector(move || id.to_string())
             .aria_label(it.title.clone())
             .pl(px(if says_group { 8.0 } else { 20.0 }))
@@ -411,6 +414,65 @@ impl Page {
         )
     }
 
+    fn scope_chip(&self, scope: &Scope, cx: &mut Context<Self>) -> Stateful<Div> {
+        let theme = &self.theme;
+        chip("namespaces", scope.title(), theme)
+            .child(icon(Icon::DOWN, px(9.0), theme.text3))
+            .tooltip(tip("Namespaces  n", theme))
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.open_picker(Of::Namespaces, window, cx);
+            }))
+    }
+
+    fn help_chip(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let theme = &self.theme;
+        let help = chip("keys", "?", theme).tooltip(tip("The page's keys  ?", theme));
+        help.on_click(cx.listener(|this, _, window, cx| {
+            this.press("?", window, cx);
+        }))
+    }
+
+    /// The Overview's: the context, and whether it is as the cluster is now.
+    fn glance_header(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let (theme, looks) = (&self.theme, self.looks.as_ref()?);
+        let is_live = looks.glance.as_ref().is_some_and(|it| it.read(cx).is_whole);
+        let (dot, words, help) = match is_live {
+            true => (status::DONE, "Live", "Followed while the Overview shows"),
+            false => (status::WORKING, "Reading the cluster…", "Some of it isn't here yet"),
+        };
+        let ink = if looks.context.is_production() { color(status::FAILED) } else { theme.text };
+        let name = div().min_w_0().truncate().text_size(px(20.0)).text_color(ink);
+        let name = name.font_weight(FontWeight::SEMIBOLD).child(looks.context.title().to_owned());
+        let place = div().flex_none().text_size(px(12.0)).text_color(theme.text3);
+        let dot = div().flex_none().size(px(7.0)).rounded_full().bg(color(dot));
+        let state = div().id("live").flex().flex_none().items_center().gap(px(6.0));
+        let state = state.text_size(px(11.0)).text_color(theme.text2).tooltip(tip(help, theme));
+        let left = div().flex_1().min_w_0().flex().items_center().gap(px(10.0));
+        Some(
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(10.0))
+                .h(px(56.0))
+                .px(px(16.0))
+                .child(left.child(name).child(place.child(looks.scope.title())))
+                .child(state.child(dot).child(words))
+                .child(self.scope_chip(&looks.scope, cx))
+                .child(self.help_chip(cx)),
+        )
+    }
+
+    /// The Overview, or why there is none.
+    fn glance_drawn(&self, cx: &mut Context<Self>) -> AnyElement {
+        let glance = self.looks.as_ref().and_then(|it| it.glance.clone());
+        let is_open = matches!(self.stand(cx), Stand::Open | Stand::Closed);
+        match glance {
+            Some(glance) if is_open || glance.read(cx).is_whole => glance.into_any_element(),
+            _ => self.nothing(cx),
+        }
+    }
+
     fn header(&self, cx: &mut Context<Self>) -> Option<Div> {
         let theme = self.theme;
         let looks = self.looks.as_ref()?;
@@ -454,14 +516,7 @@ impl Page {
                     this.set_filter(if is_kept { "" } else { "is:failing" }, cx);
                 }))
         });
-        let scope = is_namespaced.then(|| {
-            chip("namespaces", looks.scope.title(), &theme)
-                .child(icon(Icon::DOWN, px(9.0), theme.text3))
-                .tooltip(tip("Namespaces  n", &theme))
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.open_picker(Of::Namespaces, window, cx);
-                }))
-        });
+        let scope = is_namespaced.then(|| self.scope_chip(&looks.scope, cx));
         let wide = chip("wide", "Wide", &theme)
             .when(self.layout.wide, |it| it.bg(theme.row_selected).text_color(theme.text))
             .tooltip(tip("Columns of kubectl get -o wide  w", &theme))
@@ -482,11 +537,7 @@ impl Page {
             }));
         let export = button("export", Icon::SHELF, px(24.0), "Export CSV…", &theme)
             .on_click(cx.listener(|this, _, _, cx| this.export(cx)));
-        let help = chip("keys", "?", &theme).tooltip(tip("The page's keys  ?", &theme)).on_click(
-            cx.listener(|this, _, window, cx| {
-                this.press("?", window, cx);
-            }),
-        );
+        let help = self.help_chip(cx);
         let left = div().flex_1().min_w_0().flex().items_center().gap(px(10.0));
         let left = left.child(title).child(small.child(format!("{count} · {place}")));
         Some(
@@ -782,12 +833,18 @@ impl Render for Page {
         let middle = match without {
             Some(without) => middle.child(without),
             None => {
-                let empty = (self.view.is_empty()).then(|| self.nothing(cx));
-                let rows = list(self, "objects", empty, window, cx);
+                let rows = if self.at_glance {
+                    self.glance_drawn(cx)
+                } else {
+                    let empty = (self.view.is_empty()).then(|| self.nothing(cx));
+                    list(self, "objects", empty, window, cx).into_any_element()
+                };
+                let at_glance = self.at_glance;
+                let header = if at_glance { self.glance_header(cx) } else { self.header(cx) };
                 let detail = self.detail_drawn(cx);
                 let body = with_detail(self, |it| &mut it.pane, rows, detail, &theme, cx);
                 middle
-                    .children(self.header(cx))
+                    .children(header)
                     .children(self.lines())
                     .child(div().flex_1().min_h_0().child(body))
                     .children(self.foot(cx))

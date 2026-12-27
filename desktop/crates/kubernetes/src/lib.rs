@@ -6,6 +6,7 @@ mod catalog;
 mod clusters;
 mod command;
 mod detail;
+mod glance;
 mod keys;
 mod kubectl;
 mod list;
