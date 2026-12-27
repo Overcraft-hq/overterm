@@ -31,6 +31,8 @@ pub struct Config {
     pub providers: Vec<Provider>,
     /// `aws_s3_bucket`, `data.aws_ami`, `ephemeral.random_password`….
     pub types: BTreeSet<String>,
+    /// The providers that something names itself, in place of the one that its type has.
+    pub chosen_providers: BTreeSet<String>,
     /// A resource runs a program of its own.
     pub has_provisioner: bool,
     pub remote_states: Vec<RemoteState>,
@@ -40,17 +42,22 @@ pub struct Config {
     pub has_blocks: bool,
     /// Files that say something nobody read, by name.
     pub unread: Vec<String>,
+    /// Files with something in them that wasn't understood: half typed, or worse.
+    pub half_read: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Provider {
     pub name: String,
+    /// Which of several: `aws.eu` has `eu`.
+    pub alias: Option<String>,
     pub settings: Settings,
 }
 
 /// Another root's state, read by `data "terraform_remote_state"`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RemoteState {
+    pub name: String,
     pub backend: Option<Backend>,
     /// `None` where it isn't said, or has to be worked out.
     pub workspace: Option<String>,
@@ -94,6 +101,19 @@ impl Address {
         })
     }
 
+    /// Of a provider that nothing says the source of.
+    pub(crate) fn implied(name: &str) -> Option<Self> {
+        match name {
+            "terraform" => Self::parse("terraform.io/builtin/terraform"),
+            _ => Self::parse(name).filter(|one| one.kind == name.to_lowercase()),
+        }
+    }
+
+    /// As [`Self::is`], for two of which each may leave its host out.
+    pub(crate) fn is_the_same(&self, other: &Self) -> bool {
+        self.is(other) || other.is(self)
+    }
+
     /// Whether `locked`, from the lock file, is this one. Which registry one
     /// without a host comes from depends on who asks, terraform or tofu.
     pub fn is(&self, locked: &Self) -> bool {
@@ -119,7 +139,7 @@ impl fmt::Display for Address {
 /// Whether Terraform reads a file of this name as configuration: not an editor's
 /// own beside it, which begins with a dot or ends in `~`.
 pub fn is_config(file: &str) -> bool {
-    stem(file).is_some() && !file.starts_with('.') && !file.starts_with('#')
+    stem(file).is_some() && !file.starts_with('.')
 }
 
 /// Whether only OpenTofu reads it.
@@ -174,29 +194,68 @@ impl Config {
         };
         self.accounts.extend(accounts(text).map(str::to_owned));
         self.has_blocks |= !body.blocks.is_empty();
+        let mut is_understood = !body.is_cut;
         for block in &body.blocks {
-            let label = block.labels.first().filter(|label| is_word(label));
-            match (&*block.kind, label) {
-                ("terraform", _) => self.add_settings(&block.body, is_override(name)),
-                ("provider", Some(name)) => self.providers.push(Provider::of(name, &block.body)),
-                ("resource", Some(kind)) => {
-                    self.types.insert(kind.to_string());
-                    self.has_provisioner |= block.body.blocks("provisioner").next().is_some();
-                }
-                ("data" | "ephemeral" | "action" | "list", Some(kind)) => {
-                    self.types.insert(format!("{}.{kind}", block.kind));
-                    if block.kind == "data" && kind == "terraform_remote_state" {
-                        self.remote_states.push(RemoteState::of(&block.body));
-                    }
-                }
-                ("module", Some(name)) => self.modules.extend(Module::of(name, &block.body)),
-                _ => {}
-            }
+            is_understood &= self.add_block(block, is_override(name));
+        }
+        if !is_understood {
+            self.half_read.push(name.to_owned());
         }
         Some(())
     }
 
-    fn add_settings(&mut self, body: &Body, is_override: bool) {
+    /// Whether all that is to be read of it was.
+    fn add_block(&mut self, block: &Block, is_override: bool) -> bool {
+        let label = block.labels.first().filter(|label| is_word(label));
+        match (&*block.kind, label) {
+            ("terraform", _) => return self.add_settings(&block.body, is_override),
+            ("provider", Some(name)) => {
+                self.providers.push(Provider::of(name, &block.body));
+                return block.body.attribute("alias").is_none_or(|alias| alias.text().is_some());
+            }
+            ("resource", Some(kind)) => {
+                self.types.insert(kind.to_string());
+                self.has_provisioner |= block.body.blocks("provisioner").next().is_some();
+            }
+            ("removed", _) => {
+                self.has_provisioner |= block.body.blocks("provisioner").next().is_some();
+            }
+            ("import", _) => {}
+            ("data" | "ephemeral" | "action" | "list", Some(kind)) => {
+                self.types.insert(format!("{}.{kind}", block.kind));
+                if block.kind == "data" && kind == "terraform_remote_state" {
+                    let name = block.labels.get(1).map(|name| &**name).unwrap_or_default();
+                    self.remote_states.push(RemoteState::of(name, &block.body));
+                }
+            }
+            // It may have one of its own to look at.
+            ("check", _) => {
+                let data = block.body.blocks("data");
+                return data.fold(true, |all, block| all & self.add_block(block, is_override));
+            }
+            ("module", Some(name)) => {
+                let module = Module::of(name, &block.body);
+                self.modules.extend(module.clone());
+                return module.is_some();
+            }
+            ("variable" | "output" | "locals" | "moved", _) => return true,
+            _ => return false,
+        }
+        // `aws.eu`, once written as a text.
+        let provider = match block.body.attribute("provider") {
+            None => return true,
+            Some(Expression::Name(name)) => *name,
+            Some(Expression::Text(name)) => name,
+            Some(_) => return false,
+        };
+        let name = provider.split('.').next().unwrap_or_default();
+        self.chosen_providers.insert(name.to_owned());
+        true
+    }
+
+    /// Whether all of the providers it names were understood.
+    fn add_settings(&mut self, body: &Body, is_override: bool) -> bool {
+        let mut is_understood = true;
         let version = body.attribute("required_version").and_then(Expression::text);
         if let Some(version) = version.map(str::trim).and_then(kept) {
             self.required_version = match self.required_version.take() {
@@ -210,21 +269,25 @@ impl Config {
                     self.backend = Some(Backend::of(kind, block));
                 }
                 ("cloud", _) => self.backend = Some(Backend::of("cloud", block)),
-                ("required_providers", _) => self.add_required(block),
+                ("required_providers", _) => is_understood &= self.add_required(block),
                 _ => {}
             }
         }
+        is_understood
     }
 
-    fn add_required(&mut self, block: &Block) {
+    fn add_required(&mut self, block: &Block) -> bool {
+        let mut is_understood = true;
         for (name, value) in &block.body.attributes {
             // Only a version, or no source: one of HashiCorp's own, by its name.
             let source = value.fields().iter().find(|field| field.0 == "source");
             let source = source.map_or(Some(&**name), |field| field.1.text());
-            if let Some(address) = source.and_then(Address::parse).filter(|_| is_word(name)) {
-                self.required_providers.insert(name.to_string(), address);
+            match source.and_then(Address::parse).filter(|_| is_word(name)) {
+                Some(address) => _ = self.required_providers.insert(name.to_string(), address),
+                None => is_understood = false,
             }
         }
+        is_understood
     }
 
     /// The names of every provider it takes, those too that are only in a type:
@@ -234,8 +297,9 @@ impl Config {
             let kind = kind.split_once('.').map_or(&**kind, |(_, kind)| kind);
             kind.split_once('_').map_or(kind, |(name, _)| name)
         });
-        let required = self.required_providers.keys().map(String::as_str);
-        of_types.chain(required).chain(self.providers.iter().map(|one| &*one.name)).collect()
+        let required = self.required_providers.keys().chain(&self.chosen_providers);
+        let configured = self.providers.iter().map(|one| &*one.name);
+        of_types.chain(required.map(String::as_str)).chain(configured).collect()
     }
 
     /// The required providers that `locked` hasn't got: `init` was not run since,
@@ -262,15 +326,18 @@ impl Provider {
         for (name, value) in body.attributes.iter().chain(roles.filter(|one| one.0 == "role_arn")) {
             settings.extend(setting(&PROVIDER_SETTINGS, name, value));
         }
-        Self { name: name.to_owned(), settings }
+        let alias = body.attribute("alias").and_then(Expression::text).map(str::to_owned);
+        Self { name: name.to_owned(), alias, settings }
     }
 }
 
 impl RemoteState {
-    fn of(body: &Body) -> Self {
+    fn of(name: &str, body: &Body) -> Self {
+        let name = name.to_owned();
         let text = |name| body.attribute(name).and_then(Expression::text);
         let config = body.attribute("config").map(Expression::fields).unwrap_or_default();
         Self {
+            name,
             backend: text("backend").map(|kind| Backend::of_fields(kind, config)),
             workspace: text("workspace").and_then(kept),
         }
@@ -340,6 +407,21 @@ impl Installed {
         let calls = self.key.split('.').map(|call| format!("module.{call}"));
         calls.collect::<Vec<_>>().join(".")
     }
+}
+
+/// Whether a manifest has nothing but what `init` writes, spelled as it does. Terraform's
+/// own reader takes `dir` for `Dir`, so in another it may see what isn't read here.
+pub(crate) fn is_as_written(manifest: &[u8]) -> bool {
+    type Entry<'a> = BTreeMap<Cow<'a, str>, Cow<'a, str>>;
+    let read = serde_json::from_slice::<BTreeMap<Cow<str>, Vec<Entry>>>(manifest);
+    read.is_ok_and(|manifest| {
+        let mut entries = manifest.values().flatten();
+        let is_known = |name: &Cow<str>| ["Key", "Source", "Version", "Dir"].contains(&&**name);
+        manifest.keys().all(|name| name == "Modules")
+            && entries.all(|entry| {
+                entry.keys().all(is_known) && entry.get("Dir").is_some_and(|dir| !dir.is_empty())
+            })
+    })
 }
 
 /// The modules `init` installed; the root's own entry isn't one.

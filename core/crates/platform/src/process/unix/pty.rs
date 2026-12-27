@@ -16,7 +16,7 @@ use rustix::termios::{
 };
 
 use super::leader::poll_for;
-use super::processes::{Inner, Member};
+use super::processes::{Ending, Inner, Member};
 use crate::process::{Command, Exit, ProcessError, ProcessId, PtySize, Signal, Stream};
 
 const GRACE: Duration = Duration::from_secs(2);
@@ -119,7 +119,7 @@ impl Pty {
         command.stderr = Stream::File(copy()?.into());
         let Terminal { ours, theirs, path } = terminal;
         let ours = Arc::new(ours);
-        let member = inner.start(command, Some(ours.clone()), Signal::HangUp, false)?;
+        let member = inner.start(command, Some(ours.clone()), Ending::by(Signal::HangUp))?;
         // Ours to close: while it is open here, the program's end isn't the
         // terminal's.
         drop(theirs);

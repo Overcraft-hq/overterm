@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use jiff::Timestamp;
+use overterm_terraform::running::Selects;
 
 use crate::command::{Masker, RawArguments};
 use crate::context::Context;
@@ -89,6 +90,7 @@ pub struct Program {
     /// `None` can't be read.
     pub words: Option<Vec<String>>,
     pub markers: Option<Markers>,
+    pub terraform: Option<Selects>,
     pub usage: Option<Usage>,
     pub folder: Option<String>,
     pub sockets: BTreeMap<i32, Socket>,
@@ -112,6 +114,7 @@ impl Program {
             signing: Some(Signing { system: false, restricted: false }),
             words: Some(vec![name.to_owned()]),
             markers: Some(Markers::default()),
+            terraform: Some(Selects::default()),
             usage: Some(Usage { memory: 4 << 20, threads: 2, ..Usage::default() }),
             folder: None,
             sockets: BTreeMap::new(),
@@ -130,6 +133,7 @@ impl Program {
         self.process.users = Users::all(User::ROOT);
         self.words = None;
         self.markers = None;
+        self.terraform = None;
         self.usage = None;
         self
     }
@@ -193,6 +197,12 @@ impl Program {
 
     pub fn run(mut self, run: &str) -> Self {
         self.markers.get_or_insert_default().run = Some(run.to_owned());
+        self
+    }
+
+    /// Its environment has a `TF_WORKSPACE`.
+    pub fn workspace(mut self, name: &str) -> Self {
+        self.terraform.get_or_insert_default().workspace = Some(name.to_owned());
         self
     }
 
@@ -489,6 +499,7 @@ impl System for Computer {
         self.with("arguments", id, |program| Arguments {
             command: program.words.clone().filter(|_| wants.command).map(RawArguments::new),
             markers: program.markers.clone().filter(|_| wants.markers),
+            terraform: program.terraform.clone().filter(|_| wants.terraform),
         })
         .unwrap_or_default()
     }

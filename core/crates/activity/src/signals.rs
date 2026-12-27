@@ -305,7 +305,7 @@ impl Signals {
             return true;
         }
         let command = || {
-            let wants = Wants { command: true, markers: false };
+            let wants = Wants { command: true, ..Wants::default() };
             let Arguments { command, .. } = self.control.arguments(member.id, wants);
             command.map(|raw| Command::masked(raw, file, &Nothing))
         };

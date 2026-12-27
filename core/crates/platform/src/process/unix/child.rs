@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use super::processes::{Inner, Member};
+use super::processes::{Ending, Inner, Member};
 use crate::process::{Command, Exit, ProcessError, ProcessId, Signal, Stream};
 
 /// How long a closed child has to end by itself.
@@ -40,7 +40,7 @@ impl Child {
             command.stderr = Stream::File(OwnedFd::from(writer).into());
             stderr = Some(reader);
         }
-        let member = inner.start(command, None, Signal::Terminate, false)?;
+        let member = inner.start(command, None, Ending::by(Signal::Terminate))?;
         Ok(Self {
             inner: inner.clone(),
             member,

@@ -4,6 +4,7 @@
 
 use std::fmt;
 
+use overterm_terraform::command as terraform;
 use zeroize::Zeroizing;
 
 use crate::agent::Agent;
@@ -53,6 +54,17 @@ impl RawArguments {
     pub fn title(mut self, title: bool) -> Self {
         self.title = title;
         self
+    }
+
+    /// What it has Terraform do, if it is one: read of the words as they are, and only
+    /// what names a place is kept. `program` is what the system calls it, whatever its
+    /// first word says.
+    pub(crate) fn terraform(&self, program: &str) -> Option<terraform::Command> {
+        terraform::of_process(&self.words).or_else(|| {
+            let rest = self.words.iter().skip(1).cloned();
+            let words = std::iter::once(program.to_owned()).chain(rest).collect::<Vec<_>>();
+            terraform::of_process(&Zeroizing::new(words))
+        })
     }
 
     /// Words with a NUL after each, as Linux keeps them, up to [`LONGEST`].

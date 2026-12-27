@@ -13,7 +13,7 @@ use std::borrow::Cow;
 
 use serde_json::value::RawValue;
 
-pub use self::test_run::{Status, TestMessage};
+pub use self::test_run::{Status, Tally, TestMessage};
 use crate::diagnostic::{Diagnostic, Severity};
 use crate::hidden::Hidden;
 use crate::json::Json;

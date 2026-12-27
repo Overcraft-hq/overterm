@@ -87,7 +87,8 @@ impl ProcessId {
             return Vec::new();
         }
         table
-            .group(self.pid)
+            .0
+            .iter()
             .filter(|entry| {
                 !entry.zombie && entry.id.start >= self.start && entry.id.boot == self.boot
             })

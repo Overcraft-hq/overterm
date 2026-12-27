@@ -43,11 +43,23 @@ const ARGUMENT: &str = "--overterm-warden";
 const GRACE: Duration = Duration::from_secs(2);
 
 /// Call it first thing in `main`: the warden is this same program, started
-/// with an argument of its own, and it never returns from here. Any other
-/// start goes on at once.
+/// with an argument of its own. So is what launches a detached program
+/// ([`hold_launched`](super::Processes::hold_launched)), and what reads on for
+/// one that was let go
+/// ([`let_go_when_quitting`](crate::process::Run::let_go_when_quitting)). None
+/// of them ever returns from here. Any other start goes on at once.
 pub fn run_if_asked() {
-    if std::env::args_os().nth(1).as_deref() == Some(OsStr::new(ARGUMENT)) {
+    let mut arguments = std::env::args_os().skip(1);
+    let first = arguments.next();
+    if first.as_deref() == Some(OsStr::new(ARGUMENT)) {
         watch(io::stdin().lock());
+        std::process::exit(0);
+    }
+    if first.as_deref() == Some(OsStr::new(super::launcher::ARGUMENT)) {
+        std::process::exit(super::launcher::launch(arguments));
+    }
+    if first.as_deref() == Some(OsStr::new(super::reader::ARGUMENT)) {
+        super::reader::read_on();
         std::process::exit(0);
     }
 }
@@ -140,6 +152,11 @@ impl Warden {
         Ok(Some(warden))
     }
 
+    /// The app's program, or what stands for it.
+    pub(crate) fn program(&self) -> &std::path::Path {
+        &self.program
+    }
+
     /// Does `work` with the warden's pipe, the warden there: started again if
     /// it was killed, and told of `known`.
     pub(crate) fn with<T, K: Iterator<Item = (Kind, u32)>>(
@@ -209,15 +226,18 @@ fn start(program: &std::path::Path) -> io::Result<Running> {
         .arg(ARGUMENT)
         .directory("/")
         .stdin(Stream::File(OwnedFd::from(reader).into()));
-    // A session of its own: Ctrl-C in the terminal the app was started from
-    // reaches every process of its group, and the warden is there for what
-    // comes after.
+    Ok(Running { leader: start_apart(command)?, pipe: OwnedFd::from(writer).into() })
+}
+
+/// Starts what is there for after the app, in a session of its own: Ctrl-C in
+/// the terminal the app was started from reaches every process of its group.
+pub(super) fn start_apart(command: Command) -> io::Result<Leader> {
     let plan = Plan::new(command).map_err(io::Error::other)?.in_a_session();
     #[cfg(target_os = "macos")]
     let pid: Pid = plan.posix_spawn(false)?;
     #[cfg(not(target_os = "macos"))]
     let (pid, _): (Pid, _) = plan.fork(None, false)?;
-    Ok(Running { leader: Leader::new(pid), pipe: OwnedFd::from(writer).into() })
+    Ok(Leader::new(pid))
 }
 
 /// The warden's whole life.

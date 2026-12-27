@@ -12,6 +12,8 @@ use crate::made::Bullets;
 use crate::sockets::{Families, Kind, Protocol, TcpState};
 use crate::system::child::Own;
 
+const EVERY: Wants = Wants { command: true, markers: true, terraform: true };
+
 fn me(system: &dyn System) -> Process {
     system.process(std::process::id()).unwrap()
 }
@@ -48,7 +50,7 @@ fn a_process_says_what_it_uses_and_what_it_is() {
     let other = Id { start: id.start + 1, ..id };
     assert!(system.usage(other, None).is_none() && system.folder(other).is_none());
     assert_eq!(system.identity(other), Identity::default());
-    assert!(system.arguments(other, Wants { command: true, markers: true }).command.is_none());
+    assert!(system.arguments(other, EVERY).command.is_none());
     assert!(system.sockets().read(other).is_none());
 
     let identity = system.identity(id);
@@ -67,18 +69,21 @@ fn a_childs_words_and_marks_are_read_and_no_other_entry() {
             .args(["--exact", "system::tests::waits_for_its_input", "--ignored"])
             .arg("--nocapture")
             .env("OVERTERM_TAB_ID", "pane-7")
-            .env("OVERTERM_MCP_TOKEN", "s3cret"),
+            .env("OVERTERM_MCP_TOKEN", "s3cret")
+            .env("TF_TOKEN_acme", "s3cret")
+            .env("TF_WORKSPACE", "live"),
     );
     child.says(8);
     let process = child.process(&*system);
     assert_eq!(process.parent, std::process::id());
-    let read = system.arguments(process.id, Wants { command: true, markers: true });
+    let read = system.arguments(process.id, EVERY);
     let command = Command::masked(read.command.unwrap(), None, &Bullets);
     assert!(command.text().ends_with("--ignored --nocapture"), "{}", command.text());
     assert_eq!(read.markers.unwrap().tab.as_deref(), Some("pane-7"));
+    assert_eq!(read.terraform.unwrap().workspace.as_deref(), Some("live"));
     child.tell("\n");
     child.0.wait().unwrap();
-    assert!(system.arguments(process.id, Wants { command: true, markers: true }).command.is_none());
+    assert!(system.arguments(process.id, EVERY).command.is_none());
 }
 
 /// The child above.

@@ -37,6 +37,7 @@ mod here {
     use crate::snapshot::{Constants, Now};
     use crate::sockets::{Protocol, SocketReader};
     use crate::system::{Arguments, Holds, Identity, Listed, Open, System, Wants};
+    use crate::terraform::selects;
     use crate::usage::Usage;
 
     /// No file of a few lines has more, and hardly any as much as the second.
@@ -276,18 +277,28 @@ mod here {
                     }
                 })
             };
-            let markers = || {
+            let environment = || {
                 let (all, is_cut) = folder.read_secret("environ", ENVIRONMENT)?;
                 let whole = if is_cut {
                     all.iter().rposition(|byte| *byte == 0).unwrap_or(0)
                 } else {
                     all.len()
                 };
+                Some((all, whole, is_cut))
+            };
+            let markers = || {
+                let (all, whole, _) = environment()?;
                 Some(Markers::read(&all[..whole]))
+            };
+            // Of a part nobody can say that it isn't in the rest.
+            let terraform = || {
+                let (all, whole, is_cut) = environment()?;
+                selects(&all[..whole]).filter(|_| !is_cut)
             };
             Arguments {
                 command: wants.command.then(command).flatten(),
                 markers: wants.markers.then(markers).flatten(),
+                terraform: wants.terraform.then(terraform).flatten(),
             }
         }
 
