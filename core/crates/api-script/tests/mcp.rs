@@ -14,7 +14,9 @@ use std::time::{Duration, Instant};
 
 use overterm_api::mcp_config::{ServerConfig, Source, Transport};
 use overterm_api::mcp_oauth::{self, Store};
-use overterm_api_script::mcp::{Answers, Client, Direction, Event, Root, Setup};
+#[cfg(unix)]
+use overterm_api_script::mcp::{Answers, Event, Root};
+use overterm_api_script::mcp::{Client, Direction, Setup};
 use overterm_api_script::mcp_sign_in::{Browser, Session, SignIn};
 use overterm_net::{Address, Cancel, Net, Request};
 use overterm_platform::process::warden::Guard;
@@ -23,6 +25,7 @@ use overterm_platform::secrets::MemorySecrets;
 use serde_json::{Value, json};
 
 /// The stdio server, as the Swift tests have it (`E2EMCPServer.script`).
+#[cfg(unix)]
 const SCRIPT: &str = r#"
 while IFS= read -r line; do
   id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
@@ -114,9 +117,11 @@ impl Traffic {
     }
 }
 
+#[cfg(unix)]
 #[derive(Clone, Default)]
 struct Events(Arc<Mutex<Vec<Event>>>);
 
+#[cfg(unix)]
 impl Events {
     fn callback(&self) -> overterm_api_script::mcp::OnEvent {
         let list = self.0.clone();
@@ -136,6 +141,7 @@ fn wait_for(what: &str, condition: impl Fn() -> bool) {
     }
 }
 
+#[cfg(unix)]
 fn text_of(result: &Value) -> String {
     result["content"][0]["text"].as_str().unwrap_or_default().to_owned()
 }
@@ -144,12 +150,14 @@ fn config(transport: Transport) -> ServerConfig {
     ServerConfig { name: "fake".into(), source: Source::Overterm, transport, directory: None }
 }
 
+#[cfg(unix)]
 struct Stdio {
     _folder: tempfile::TempDir,
     processes: Processes,
     config: ServerConfig,
 }
 
+#[cfg(unix)]
 fn stdio() -> Stdio {
     let folder = tempfile::tempdir().unwrap();
     let script = folder.path().join("fake-mcp.sh");
@@ -162,6 +170,7 @@ fn stdio() -> Stdio {
     Stdio { _folder: folder, processes: Processes::new(Guard::Nobody).unwrap(), config }
 }
 
+#[cfg(unix)]
 impl Stdio {
     fn setup(&self, net: &Net, traffic: &Traffic) -> Setup {
         let mut setup = Setup::new(self.config.clone(), net.clone(), traffic.callback());
@@ -321,7 +330,14 @@ fn a_request_nobody_answers_times_out_and_the_server_is_told() {
     let failure = client.request("slow", None).unwrap_err();
     assert_eq!(failure.message, "No answer to slow in 0 s.");
     wait_for("the cancel sent", || {
-        traffic.has(Direction::Sent, r#""method":"notifications/cancelled","params":{"reason":"Timed out in the inspector.","requestId":2}"#)
+        // Read, not compared as text: the order of its fields is the build's.
+        traffic.all().iter().any(|(it, text)| {
+            let sent: Value = serde_json::from_str(text).unwrap_or_default();
+            *it == Direction::Sent
+                && sent["method"] == "notifications/cancelled"
+                && sent["params"]
+                    == json!({"requestId": 2, "reason": "Timed out in the inspector."})
+        })
     });
     // The server exiting fails what waits.
     let failure = client.request("quit", None).unwrap_err();
