@@ -158,7 +158,10 @@ fn name(text: &str) -> String {
     format!("\"{}\"", line.replace('"', "\"\""))
 }
 
-/// A number without quotes, unless it begins with a zero that would be lost.
+/// A number without quotes, unless it begins with a zero that would be lost. A
+/// text is quoted as standard SQL has it: MySQL reads a `\` in it as more than
+/// itself, but a file knows no database, and doubled it would be another value
+/// everywhere else.
 fn sql(cell: Option<&str>) -> String {
     let Some(cell) = cell else { return "NULL".to_owned() };
     let digits = cell.strip_prefix('-').unwrap_or(cell);

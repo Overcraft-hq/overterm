@@ -1,5 +1,6 @@
 //! The previews as a whole, in windows nobody sees.
 
+mod documents;
 mod files;
 mod hands;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -26,20 +27,20 @@ const APP: App =
 /// them: two folders above a test, or more where cargo keeps each crate's
 /// apart.
 fn programs() -> Option<PathBuf> {
-    let has_both = |folder: &&Path| {
-        ["overterm-model", "overterm-picture"]
+    let has_all = |folder: &&Path| {
+        ["overterm-model", "overterm-page", "overterm-picture"]
             .iter()
             .all(|name| folder.join(format!("{name}{}", std::env::consts::EXE_SUFFIX)).is_file())
     };
     let test = std::env::current_exe().unwrap();
-    test.ancestors().skip(1).take(6).find(has_both).map(Path::to_owned)
+    test.ancestors().skip(1).take(6).find(has_all).map(Path::to_owned)
 }
 
 /// Whether a file can be read here at all, for as long as a test has this.
 fn can_read() -> Option<Closing> {
     if programs().is_none() {
         // `cargo test --workspace` builds them; this crate alone doesn't.
-        eprintln!("not run: overterm-model and overterm-picture aren't built");
+        eprintln!("not run: overterm-model, overterm-page and overterm-picture aren't built");
         return None;
     }
     can_be_closed_off()

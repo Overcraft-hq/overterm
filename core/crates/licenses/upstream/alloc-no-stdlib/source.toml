@@ -1,0 +1,7 @@
+# The text is the repository's one, which its other crate, `alloc-no-stdlib`,
+# is published with.
+url = "https://github.com/dropbox/rust-alloc-no-stdlib"
+commit = "6032b6a9b20e03737135c55a0270ccffcc1438ef"
+
+[crates]
+alloc-stdlib = "0.2"

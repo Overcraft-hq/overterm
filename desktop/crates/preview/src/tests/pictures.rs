@@ -94,9 +94,12 @@ impl Stage {
                     pane.model().map(|view| view.read(cx).surface().read(cx).seen.is_at_rest);
                 let picture =
                     pane.picture().map(|view| view.read(cx).surface().read(cx).seen.is_at_rest);
-                model.or(picture).or(pane.table().map(|view| view.read(cx).is_at_rest()))
+                let table = pane.table().map(|view| view.read(cx).is_at_rest());
+                let pages = pane.pages().map(|view| view.read(cx).is_at_rest());
+                model.or(picture).or(table).or(pages)
             });
-            let is_failed = self.update(|pane, _| pane.failure().is_some());
+            let is_failed =
+                self.update(|pane, _| pane.failure().is_some() || pane.lock().is_some());
             if is_at_rest == Some(true) || is_failed {
                 break;
             }
@@ -252,6 +255,65 @@ fn rows_and_columns_in_dark_and_light() {
     // Four of the rows.
     let factor = (bright.width() / 700) as usize;
     assert!(count(&bright, |point| is_near(point, chosen, 3)) > 4 * 350 * 15 * factor * factor);
+}
+
+#[test]
+fn a_document_with_its_marks_in_dark_and_light() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("paper.pdf");
+    let mut lines: Vec<String> =
+        (1..=30).map(|line| format!("Line {line} of a page with words in it")).collect();
+    lines[2] = "What is looked for is marked".to_owned();
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    std::fs::write(&path, overterm_pages::test_support::words((420, 700), &[&lines, &lines]))
+        .unwrap();
+    let Some(mut stage) = Stage::new((700., 520.), &path) else { return };
+    let dark = stage.picture("document-dark");
+    let factor = (dark.width() / 700) as usize;
+    let is_paper = |point: &image::Rgba<u8>| point.0 == [255; 4];
+    // The paper is white whatever the terminal's colours are, with its ink.
+    assert!(count(&dark, is_paper) > 200_000 * factor * factor, "{}", count(&dark, is_paper));
+    assert!(count(&dark, |point| point.0[..3].iter().all(|part| *part < 40)) > 1_000);
+
+    let view = stage.update(|pane, _| pane.pages().unwrap().clone());
+    stage.update(|pane, cx| {
+        pane.set_look(light(), cx);
+        view.update(cx, |view, cx| view.choose_all(cx));
+    });
+    let marked = stage.picture("document-light-chosen");
+    let is_blue = |point: &image::Rgba<u8>| {
+        let [red, green, blue, _] = point.0;
+        blue > 230 && red < 190 && green > red && green < 230
+    };
+    assert!(count(&dark, is_blue) < 500 && count(&marked, is_blue) > 20_000);
+
+    let window = stage.window;
+    stage.update(|pane, cx| pane.set_look(Look::default(), cx));
+    let find = |_, window: &mut gpui::Window, cx: &mut gpui::App| {
+        view.update(cx, |view, cx| {
+            view.choose_nothing();
+            view.find_text("words", window, cx);
+        });
+    };
+    stage.cx.update_window(window, find).unwrap();
+    let found = stage.picture("document-found");
+    let is_yellow = |point: &image::Rgba<u8>| {
+        let [red, green, blue, _] = point.0;
+        red > 240 && green > 150 && blue < 190
+    };
+    assert!(count(&found, is_yellow) > 2_000 && count(&dark, is_yellow) < 200);
+}
+
+#[test]
+fn a_locked_document_has_a_field_for_its_password() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("locked.pdf");
+    let locked = include_bytes!("../../../../../core/crates/pages/tests/locked.pdf");
+    std::fs::write(&path, locked).unwrap();
+    let Some(mut stage) = Stage::new((700., 360.), &path) else { return };
+    let picture = stage.picture("document-locked");
+    let ground = Look::default().background;
+    assert!(count(&picture, |point| !is_near(point, ground, 8)) > 2_000);
 }
 
 #[test]

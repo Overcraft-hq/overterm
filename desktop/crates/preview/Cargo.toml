@@ -1,6 +1,6 @@
 [package]
 name = "overterm-preview"
-description = "Files shown other than as text: 3D models, pictures, tables"
+description = "Files shown other than as text: 3D models, pictures, tables, PDF"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -13,6 +13,7 @@ gpui-base.workspace = true
 image.workspace = true
 overterm-fonts = { path = "../fonts" }
 overterm-model3d = { path = "../../../core/crates/model3d" }
+overterm-pages = { path = "../../../core/crates/pages" }
 overterm-pictures = { path = "../../../core/crates/pictures" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-reader = { path = "../../../core/crates/reader" }
@@ -20,6 +21,7 @@ overterm-table = { path = "../../../core/crates/table" }
 overterm-text = { path = "../../../core/crates/text" }
 # A model is drawn by every processor there is. GPUI has it already.
 rayon = "1"
+unicode-segmentation.workspace = true
 
 [features]
 # What the app's `diagnose` asks of a view.
@@ -28,6 +30,7 @@ diagnose = []
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
 image = { workspace = true, features = ["gif", "png"] }
+overterm-pages = { path = "../../../core/crates/pages", features = ["test-support"] }
 overterm-reader = { path = "../../../core/crates/reader", features = ["test-support"] }
 tempfile.workspace = true
 

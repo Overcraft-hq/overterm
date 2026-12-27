@@ -52,6 +52,11 @@ fn more_than_rows_comes_only_where_it_is_needed() {
         path(&deployments(), None, Carried::Object)
             .ends_with("/deployments?limit=500&includeObject=Object")
     );
+    // What is made of it needs it.
+    let keeping = Listing::new(pods.clone(), Some("shop")).keeping(|_| vec![]);
+    for listing in [keeping.clone(), keeping.with(Carried::Nothing)] {
+        assert!(listing.page(None).path.ends_with("includeObject=Metadata"));
+    }
     let nodes = Kind::new("", "v1", "nodes", false);
     assert_eq!(
         path(&nodes, Some("shop"), Carried::Nothing),
@@ -65,7 +70,9 @@ fn a_secrets_values_are_never_asked_for() {
     for carried in [Carried::Nothing, Carried::Metadata, Carried::Object] {
         for (namespace, include) in [(Some("shop"), "None"), (None, "Metadata")] {
             let listing = Listing::new(secrets.clone(), namespace).with(carried);
-            for ask in [listing.page(None), listing.watch("5", 300), listing.stream(300)] {
+            let keeping = listing.clone().keeping(|_| panic!("a Secret's metadata"));
+            let asks = |list: &Listing| [list.page(None), list.watch("5", 300), list.stream(300)];
+            for ask in [asks(&listing), asks(&keeping)].concat() {
                 assert!(ask.path.ends_with(&format!("includeObject={include}")), "{}", ask.path);
                 assert_eq!(ask.accept, TABLE, "a plain list is whole objects");
             }
