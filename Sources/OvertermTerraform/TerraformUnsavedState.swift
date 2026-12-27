@@ -8,8 +8,12 @@ import Foundation
 /// The words are Terraform's own (internal/backend/local/backend_apply.go at
 /// v1.17.3, the same in OpenTofu's at v1.10.0).
 package enum TerraformUnsavedState: Equatable, Sendable {
-    /// All of it in `errored.tfstate`, in the root's folder.
-    case file
+    /// All of it in `errored.tfstate`, in the root's folder. `isOurs`: the
+    /// apply that ended here says that it couldn't save its own. Else
+    /// nobody knows which workspace it belongs to: the one that is selected
+    /// now may be another, and an empty one takes any state that is pushed
+    /// to it, then manages or destroys what it lists.
+    case file(About, isOurs: Bool)
     /// Only in what the apply printed: kept at this path.
     case printed(URL)
     /// Nowhere: it couldn't be serialized.
@@ -42,6 +46,24 @@ package enum TerraformUnsavedState: Equatable, Sendable {
         }
     }
 
+    /// What a state says of itself: nothing of its values.
+    package struct About: Equatable, Sendable {
+        package var lineage: String
+        package var serial: Int
+        package var resources: Int
+
+        package init(lineage: String, serial: Int, resources: Int) {
+            self.lineage = lineage
+            self.serial = serial
+            self.resources = resources
+        }
+
+        var said: String {
+            let lineage = TerraformPlanText.cut(TerraformPlanText.escaped(lineage), to: 60)
+            return "lineage \(lineage), serial \(serial), \(resources) resource\(resources == 1 ? "" : "s")"
+        }
+    }
+
     package static let name = "errored.tfstate"
     /// Of its diagnostics, in the order it says them.
     package static let notSaved = "Failed to save state"
@@ -57,18 +79,16 @@ package enum TerraformUnsavedState: Equatable, Sendable {
         let file = root.appendingPathComponent(name)
         var info = stat()
         guard lstat(file.path, &info) == 0 else { return nil }
-        let isWhole = (try? Data(contentsOf: file, options: .mappedIfSafe)).map(isWholeState) ?? false
-        return isWhole ? .file : .notFound(piece: true)
+        let state = (try? Data(contentsOf: file, options: .mappedIfSafe)).flatMap { try? JSONSerialization.jsonObject(with: $0) }
+        return about(state).map { .file($0, isOurs: false) } ?? .notFound(piece: true)
     }
 
-    /// Whether `json` is a state to its end, as Terraform saves one.
-    package static func isWholeState(_ json: Data) -> Bool {
-        isState(try? JSONSerialization.jsonObject(with: json))
-    }
-
-    private static func isState(_ value: Any?) -> Bool {
-        guard let state = value as? [String: Any], let lineage = state["lineage"] as? String else { return false }
-        return !lineage.isEmpty && state["serial"] is NSNumber && state["version"] is NSNumber
+    /// Nil unless it is a state to its end, as Terraform saves one.
+    private static func about(_ value: Any?) -> About? {
+        guard let state = value as? [String: Any], let lineage = state["lineage"] as? String, !lineage.isEmpty, state["version"] is NSNumber,
+            let serial = state["serial"] as? NSNumber
+        else { return nil }
+        return About(lineage: lineage, serial: serial.intValue, resources: (state["resources"] as? [Any])?.count ?? 0)
     }
 
     /// Whether what an apply printed has all of a state on one of its lines.
@@ -78,20 +98,27 @@ package enum TerraformUnsavedState: Equatable, Sendable {
             guard line.range(of: Data(dump.utf8)) != nil,
                 let said = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any]
             else { return false }
-            return said["@message"] as? String == dump && isState(said["state"])
+            return said["@message"] as? String == dump && about(said["state"]) != nil
         }
     }
 
-    /// Why nothing is applied while it lies there.
-    package func refusal(tool: String, workspace: String, place: Place = Place()) -> String {
-        self == .file
-            ? "Terraform couldn't save this root's state: it is in \(Self.name), in the root's folder, and nowhere else. Run \(push(tool, workspace, place)) there and delete the file once that went well, then plan again — another apply before that forks the state.\(place.isCut(tool))"
-            : "An \(Self.name) lies in the root's folder that isn't a whole state: don't push it. Terraform couldn't save the state there, so what it made may be in none. Compare \u{201C}\(tool) state list\u{201D} with what is there, import what is missing and delete the file only after that, then plan again."
+    /// Why nothing is applied while it lies there. It names no workspace
+    /// and no command: the plan at hand may be another workspace's.
+    package var refusal: String {
+        let whose = "Which workspace it belongs to Overterm doesn't know: not necessarily the one selected now."
+        if case .file(let about, _) = self {
+            return
+                "A state that Terraform couldn't save lies in the root's folder: \(Self.name), \(about.said). \(whose) It belongs where the state has that lineage. Pushed to an empty workspace it would be taken too, whose next plan would then manage or destroy what isn't its own. Push it where it belongs and delete the file, then plan again: another apply before that forks the state."
+        }
+        return
+            "An \(Self.name) lies in the root's folder that isn't a whole state: don't push it. Terraform couldn't save a state there, so what it made may be in none. \(whose) Compare that workspace's state with what is there, import what is missing and delete the file, then plan again."
     }
 
     /// What an ended apply says of it, in place of "state saved".
     package func sentence(applied: Int, tool: String, workspace: String, place: Place = Place()) -> String {
         switch self {
+        case .file(_, isOurs: false):
+            "\(applied) applied. \(refusal)"
         case .file:
             "State NOT saved — \(applied) applied. It is in \(Self.name), in the root's folder, and nowhere else: run \(push(tool, workspace, place)) there before planning or applying again, which would fork the state.\(place.isCut(tool)) Every secret of the state is in that file."
         case .printed(let url):
@@ -99,7 +126,7 @@ package enum TerraformUnsavedState: Equatable, Sendable {
         case .lost:
             "State NOT saved anywhere — \(applied) applied: what was made is there and in no state, to be imported one by one."
         case .notFound(let piece):
-            "State NOT saved — \(applied) applied. Terraform says so, and the state isn't to be found: \(piece ? "the \(Self.name) in the root's folder isn't a whole one, don't push it" : "there is no \(Self.name) in the root's folder"). What was made may be in no state: compare \u{201C}\(tool) state list\u{201D} with what is there, and import what is missing.\(place.isCut(tool))"
+            "State NOT saved — \(applied) applied. Terraform says so, and the state isn't to be found: \(piece ? "the \(Self.name) in the root's folder isn't a whole one, don't push it" : "there is no \(Self.name) in the root's folder"). What was made may be in no state: compare what \u{201C}\(tool) state list\u{201D} has\(place.hasWorkspaces ? " in the workspace \(workspace)" : "") with what is there, and import what is missing.\(place.isCut(tool))"
         }
     }
 
@@ -118,9 +145,11 @@ package enum TerraformUnsavedState: Equatable, Sendable {
         let summaries = Set(diagnostics.map(\.summary))
         let isSaid = !summaries.isDisjoint(with: [notSaved, noFile, noDump, notPersisted])
         let lying = lying(in: root)
-        guard isSaid || lying != nil else { return nil }
+        // Another workspace's apply may have left it meanwhile, or a terminal.
+        guard isSaid else { return lying }
         if isPrinted(in: printed) { return .printed(kept(printed, in: keep) ?? printed) }
         if summaries.contains(noDump) { return .lost }
+        if case .file(let about, _) = lying { return .file(about, isOurs: true) }
         return lying ?? .notFound(piece: false)
     }
 

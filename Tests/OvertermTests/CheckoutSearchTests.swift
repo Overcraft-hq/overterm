@@ -102,6 +102,14 @@ final class CheckoutSearchTests: XCTestCase {
             [ContentMatch(path: "a b/c.swift", line: 12, text: "let x = 1"), ContentMatch(path: "d.md", line: 3, text: "hi")])
     }
 
+    /// A file with Windows' line endings: each match its own row, its \r left out.
+    func testParseGrepOfAFileWithWindowsLineEndings() {
+        let output = "w.txt\u{0}1\u{0}one\r\nw.txt\u{0}2\u{0}two\r\n"
+        XCTAssertEqual(
+            CheckoutSearch.parse(grep: output),
+            [ContentMatch(path: "w.txt", line: 1, text: "one"), ContentMatch(path: "w.txt", line: 2, text: "two")])
+    }
+
     // MARK: EDIT-G5 — Match Case, Whole Word, Regular Expression
 
     func testGrepArgumentsFollowTheSwitches() {

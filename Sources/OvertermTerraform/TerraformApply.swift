@@ -54,8 +54,6 @@ package struct TerraformApplyFacts: Sendable {
     /// What `errored.tfstate` in the root's folder is, where one lies
     /// there: its last state was never saved.
     package var unsavedState: TerraformUnsavedState?
-    /// Where that state belongs.
-    package var statePlace = TerraformUnsavedState.Place()
 
     package init(
         plan: TerraformPlan, mode: TerraformPlanMode = .normal, recordSHA: String, recordBinary: String, recordVersion: String? = nil, recordWorkspace: String, recordDataDir: String,
@@ -165,7 +163,7 @@ package enum TerraformApplyCheck {
         }
         // Terraform's own warning: another apply forks a state it couldn't save.
         if let unsaved = facts.unsavedState {
-            return .refused(unsaved.refusal(tool: URL(fileURLWithPath: facts.recordBinary).lastPathComponent, workspace: facts.recordWorkspace, place: facts.statePlace))
+            return .refused(unsaved.refusal)
         }
         // 2. Same plan: the descriptor still holds what was hashed.
         guard let sha = facts.descriptorSHA, sha == facts.recordSHA else {

@@ -220,10 +220,16 @@ package enum CheckoutSearch {
 
     /// `git grep -z -n` output: path NUL line NUL text NEWLINE.
     package static func parse(grep output: String) -> [ContentMatch] {
-        output.split(separator: "\n").compactMap { record in
+        // Split on each \n as a scalar: a file with Windows' line endings has
+        // \r\n, one Character, which a split on "\n" never meets — every
+        // line of it was joined into the first match's text.
+        output.unicodeScalars.split(separator: "\n").compactMap { scalars in
+            let record = String(String.UnicodeScalarView(scalars))
             let parts = record.split(separator: "\0", maxSplits: 2, omittingEmptySubsequences: false)
             guard parts.count == 3, let line = Int(parts[1]) else { return nil }
-            return ContentMatch(path: String(parts[0]), line: line, text: parts[2].trimmingCharacters(in: .whitespaces))
+            var text = parts[2]
+            while text.hasSuffix("\r") { text = text.dropLast() }
+            return ContentMatch(path: String(parts[0]), line: line, text: text.trimmingCharacters(in: .whitespaces))
         }
     }
 }
