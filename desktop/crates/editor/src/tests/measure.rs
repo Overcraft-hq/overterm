@@ -204,13 +204,17 @@ fn folded(stage: &mut Stage) {
     Times::of(200, || {
         at += 60.0;
         stage.update(|pane, _, cx| {
-            pane.view.update(cx, |view, cx| view.set_scroll_y_f64(-at, cx));
-            let seen = pane.seen(cx).unwrap();
             pane.point_beside();
-            pane.draw_arrows(&seen, cx);
+            pane.view.update(cx, |view, cx| view.set_scroll_y_f64(-at, cx));
         });
+        stage.frame_only();
     })
-    .say("the arrows after three lines more");
+    .say("scrolled three lines with the pointer beside them, a frame");
+    let seen = stage.update(|pane, _, cx| pane.seen(cx)).unwrap();
+    Times::of(200, || {
+        stage.update(|pane, _, _| pane.look_for_arrows(&seen));
+    })
+    .say("  which of the lines have an arrow");
     stage.update(|pane, _, cx| pane.pointer_is_at(None, cx));
 }
 
@@ -230,7 +234,8 @@ fn in_conflict(stage: &mut Stage) {
     }
     println!("  1,000 conflicts put in and read {:14.0} ms", begun.elapsed().as_secs_f64() * 1e3);
     let read = stage.update(|pane, _, cx| {
-        let at = pane.text().to_string().find("let a").unwrap();
+        // Not where a mark ends: that is read again.
+        let at = pane.text().to_string().find("let a").unwrap() + 1;
         pane.select(&[at..at], cx);
         pane.merging.read
     });
