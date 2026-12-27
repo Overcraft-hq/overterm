@@ -39,7 +39,7 @@ mod words;
 pub mod wire;
 
 pub use answer::{Room, close, run};
-pub use ask::{Bounds, Cancel, Child, Ended, Lost, Program, Started};
+pub use ask::{Bounds, Cancel, Child, Clock, Ended, Lost, Program, Started};
 pub use closed::{Open, Way};
 pub use memory::{Counted, held};
 pub use words::{plain, size};
