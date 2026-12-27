@@ -12,13 +12,28 @@
 //!   the "What's new" chip is due.
 //! - [`cask`]: whether the running app is the one a Homebrew cask manages.
 //!
-//! How the Rust preview will find its own releases, which file each system
-//! takes, and how a download is checked before it is used is docs/rust.md,
-//! Updates. gh is not asked: the repository is public, and gh is no tool a
-//! Linux or Windows machine has.
+//! And the preview's own way, which the Swift app has no part of
+//! (docs/rust.md, Updates):
+//!
+//! - [`channel`]: its releases, apart from the Swift app's.
+//! - [`target`]: which of a release's files this computer takes.
+//! - [`verify`]: the release's signed sums, and a file held to them.
+//! - [`fetch`]: GitHub asked over `overterm-net`, a file downloaded beside
+//!   where it goes and named only once it is checked.
+//! - [`offer`]: from the list to a checked file.
+//! - [`install`]: what each system does with it.
+//!
+//! gh is not asked: the repository is public, and gh is no tool a Linux or
+//! Windows machine has.
 
 pub mod cask;
 pub mod changelog;
+pub mod channel;
+pub mod fetch;
+pub mod install;
+pub mod offer;
 pub mod release;
 pub mod said;
+pub mod target;
+pub mod verify;
 pub mod version;
