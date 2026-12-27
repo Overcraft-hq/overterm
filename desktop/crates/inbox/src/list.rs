@@ -10,7 +10,6 @@ use gpui::{
     AnyView, AnyWindowHandle, App, Context, Entity, EntityId, FocusHandle, Focusable as _,
     ScrollHandle, Subscription, Task, WeakEntity, Window, prelude::*,
 };
-use overterm_activity::agent::Agent;
 use overterm_agents::attention::{Mark, Source};
 use overterm_agents::inbox::{Answer, Card, Inbox as Cards, Key, Offer, Tab};
 use overterm_agents::question::Question;
@@ -146,18 +145,6 @@ pub(crate) struct List {
     is_due: bool,
 }
 
-/// What an agent is to those who read its screen. They are the same ones.
-fn agent(of: overterm_layout::Agent) -> Agent {
-    use overterm_layout::Agent as Known;
-    match of {
-        Known::Claude => Agent::Claude,
-        Known::Codex => Agent::Codex,
-        Known::Opencode => Agent::Opencode,
-        Known::Pi => Agent::Pi,
-        Known::Gemini => Agent::Gemini,
-    }
-}
-
 impl List {
     fn new(workspace: WeakEntity<Workspace>, cx: &mut Context<Self>) -> Self {
         Self {
@@ -290,7 +277,7 @@ impl List {
                 id: it.tab,
                 title: &it.title,
                 attention: &it.attention,
-                agent: it.agent.map(agent),
+                agent: it.agent,
                 screen,
                 tool: it.attention.standing(Source::Hook).map(|it| it.0),
             })

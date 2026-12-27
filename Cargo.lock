@@ -4939,7 +4939,6 @@ dependencies = [
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
  "image",
- "overterm-activity",
  "overterm-agents",
  "overterm-field",
  "overterm-fonts",

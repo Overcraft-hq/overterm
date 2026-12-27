@@ -4,7 +4,8 @@
 
 use gpui::{App, Context, Entity, Hsla, WindowHandle};
 use overterm_agents::attention::{Attention, Source};
-use overterm_layout::{Agent, Mark, PaneId, TabId, Wanted, wanted_first};
+use overterm_agents::card::Agent;
+use overterm_layout::{Mark, PaneId, TabId, Wanted, wanted_first};
 use overterm_terminal::TerminalPane;
 
 use crate::closing::windows;
@@ -61,7 +62,7 @@ pub struct Waits {
     pub pane: PaneId,
     pub title: String,
     pub attention: Attention,
-    /// That runs in this pane.
+    /// That runs in this pane, as those who read its screen call it.
     pub agent: Option<Agent>,
     pub terminal: Option<Entity<TerminalPane>>,
     pub group: Option<(String, Hsla)>,
@@ -91,7 +92,7 @@ pub fn waits(cx: &App) -> Vec<Waits> {
                 pane,
                 title: tab.title().to_owned(),
                 attention: attention.clone(),
-                agent: about.and_then(Pane::agent),
+                agent: about.and_then(Pane::agent).map(known),
                 terminal: about.and_then(|it| it.terminal().cloned()),
                 group: group.map(|it| (it.name.clone(), color(it.color.rgb()))),
                 window: (windows.len() > 1).then_some(at + 1),
@@ -99,6 +100,17 @@ pub fn waits(cx: &App) -> Vec<Waits> {
         }
     }
     all
+}
+
+fn known(agent: overterm_layout::Agent) -> Agent {
+    use overterm_layout::Agent as Known;
+    match agent {
+        Known::Claude => Agent::Claude,
+        Known::Codex => Agent::Codex,
+        Known::Opencode => Agent::Opencode,
+        Known::Pi => Agent::Pi,
+        Known::Gemini => Agent::Gemini,
+    }
 }
 
 impl Workspace {

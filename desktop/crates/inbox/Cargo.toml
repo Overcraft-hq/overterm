@@ -9,7 +9,6 @@ publish.workspace = true
 [dependencies]
 futures.workspace = true
 gpui.workspace = true
-overterm-activity = { path = "../../../core/crates/activity" }
 overterm-agents = { path = "../../../core/crates/agents" }
 overterm-field = { path = "../field" }
 overterm-fonts = { path = "../fonts" }
