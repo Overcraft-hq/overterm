@@ -335,7 +335,7 @@ fn production_wants_the_name_and_a_mark_that_has_risen_another_plan() {
     assert!(refused.to_string().contains("(may be production: which workspace"), "{refused}");
 }
 
-/// The yes was to other words.
+/// The yes was to other words, whenever they became others.
 #[test]
 fn a_mark_that_is_said_otherwise_is_asked_about_again() {
     let office = Office::with(&Ask::default(), PRODUCTION, &[]);
@@ -349,6 +349,14 @@ fn a_mark_that_is_said_otherwise_is_asked_about_again() {
     let Err(NotApplied::AskAgain(again)) = refused else { panic!("{refused:?}") };
     let lines = &again.question().lines;
     assert!(lines.contains(&"Production: account 123456789012".to_owned()), "{lines:?}");
+    // At the last look, too.
+    let asked = std::sync::atomic::AtomicUsize::new(0);
+    let last = || match asked.fetch_add(1, Relaxed) {
+        0 => judged(PRODUCTION),
+        _ => by_account(),
+    };
+    let refused = block_on(ready.apply(&now(&office.checkout, &last), yes)).unwrap_err();
+    assert!(matches!(refused, NotApplied::MarkChanged), "{refused:?}");
     assert_eq!(office.count(), 0);
 }
 

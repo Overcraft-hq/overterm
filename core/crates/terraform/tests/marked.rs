@@ -111,6 +111,7 @@ fn one_who_marks_nothing_isnt_told_that_this_one_isnt_marked() {
     }
     let odd = Marked::new([], "prod(?!uct)", [], []);
     assert!(words(&odd).unwrap().starts_with("May be production"));
+    assert!(odd.judge(&about("envs/dev", &files)).has_marks);
 }
 
 #[test]
