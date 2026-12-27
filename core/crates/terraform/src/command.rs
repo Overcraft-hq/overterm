@@ -461,6 +461,41 @@ impl Command {
         is_one || self.approves_itself || self.moves_state
     }
 
+    /// Whether it may hold a state's lock while it runs: every command but those that are
+    /// known to take none, and also one that nobody can tell.
+    pub fn may_lock(&self) -> bool {
+        const LOCKLESS: [&str; 23] = [
+            "fmt",
+            "get",
+            "graph",
+            "login",
+            "logout",
+            "metadata",
+            "metadata functions",
+            "modules",
+            "output",
+            "providers",
+            "providers lock",
+            "providers mirror",
+            "providers schema",
+            "show",
+            "state list",
+            "state pull",
+            "state show",
+            "validate",
+            "version",
+            "workspace",
+            "workspace list",
+            "workspace select",
+            "workspace show",
+        ];
+        match &self.operation {
+            Some(operation) => !LOCKLESS.contains(&&**operation),
+            // Alone it says how it is used.
+            None => self.is_unsettled || self.is_probable || self.is_everywhere,
+        }
+    }
+
     /// Whether it prints what is marked sensitive, or an output's value, as it is:
     /// what a pane that ran it shows is kept nowhere.
     pub fn prints_secrets(&self) -> bool {

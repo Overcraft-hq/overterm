@@ -81,7 +81,7 @@ impl Contents {
             Exit::Code(1) if ended.stderr.trim_ascii().starts_with(NO_STATE.as_bytes()) => {
                 Ok(Listed::default())
             }
-            _ => Err(failed(line, &ended)),
+            _ => Err(failed(line.name(), &ended)),
         }
     }
 
@@ -93,7 +93,7 @@ impl Contents {
             Exit::Code(0) => {
                 State::read(&ended.stdout).map_err(|error| Error::Answer(line.name(), error))
             }
-            _ => Err(failed(line, &ended)),
+            _ => Err(failed(line.name(), &ended)),
         }
     }
 }

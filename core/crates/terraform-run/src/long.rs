@@ -161,7 +161,7 @@ pub(crate) fn is_hcp(backend: &Backend) -> bool {
 }
 
 /// Without links, where it is there.
-fn real(path: PathBuf) -> PathBuf {
+pub(crate) fn real(path: PathBuf) -> PathBuf {
     path.canonicalize().unwrap_or(path)
 }
 

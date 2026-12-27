@@ -5,7 +5,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use overterm_terraform::config::Config;
-use overterm_terraform::disk::{Checkout, Workspace, is_workspace};
+use overterm_terraform::disk::{Checkout, Workspace, is_workspace, root_at};
 use overterm_terraform::roots::{
     self, Folder, Kind, LIST, Listing, callers, calls, guess, is_taken_by_itself, is_terraforms,
     is_unit, local, nearest, touched,
@@ -335,6 +335,25 @@ fn a_persons_own_folder_is_never_gone_through() {
     let plain = open("plain", "home").unwrap();
     assert_eq!(plain.walk(), None);
     assert!(plain.root("").is_some());
+}
+
+#[test]
+fn a_folder_anywhere_is_read_in_the_checkout_it_is_in() {
+    let made = Made::new(&[("envs/dev/main.tf", S3), (".terraform-version", "1.17.1")]);
+    made.write("plain/main.tf", S3);
+    let root = |folder: &str| root_at(&made.path(folder), &made.path("home"));
+    let dev = root("repo/envs/dev").unwrap();
+    assert_eq!(dev.backend().unwrap().kind, "s3");
+    assert!(dev.wanted.pin.is_some(), "what stands above it counts");
+    assert_eq!(root("plain").unwrap().backend().unwrap().kind, "s3", "in no checkout");
+    for none in ["home", "", "gone", "repo/envs/dev/main.tf"] {
+        assert!(root(none).is_none(), "{none:?}");
+    }
+    // A home that is a repository, for what is kept in it.
+    made.write("home/.git/config", "");
+    made.write("home/infra/main.tf", S3);
+    assert_eq!(root("home/infra").unwrap().backend().unwrap().kind, "s3");
+    assert!(root("home").is_none());
 }
 
 #[test]

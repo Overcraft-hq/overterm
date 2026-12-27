@@ -1435,8 +1435,8 @@ read in 0.23 s on an M-series Mac.
 
 `core/crates/terraform-run` starts terraform, and nothing else in Overterm does: what
 only reads (`fmt` of a text, `fmt -check`, `validate`, `version`), the list of
-workspaces, what is in a state, an init, a plan and a folder's tests. The apply is
-still to come.
+workspaces, what is in a state, an init, a plan, a folder's tests and a lock that was
+left behind. The apply is still to come.
 
 - **There is a function for each command line, and none that takes one** (`line`,
   `ask`). `-auto-approve`, `-lock=false` or a variable's value can't be said. What a
@@ -1501,6 +1501,34 @@ before it quits while a real one runs.
 *Not run* are the tests of a root of HCP Terraform's (`cloud`, `backend "remote"`). What
 terraform does with them isn't known here: whether they run on this computer, whose
 credentials they have, and what a stop does. A person may run them in a terminal.
+
+**A lock that was left behind** is taken away in two steps (`Terraform::held`, then
+`Held::unlock`), with the person's yes between them. There are two command lines for it
+and no other that touches a lock or a state by itself: a probe, `state rm -dry-run` of an
+address that nobody has, which takes the lock and gives it back, and `force-unlock` with
+the ID. `unlock` can't be reached without the first step and does all of it again, for
+the person may have thought about it for an hour. It goes on only if
+
+- the lock has the ID that a plan here was refused by. One that was given back or has
+  changed hands is left alone, and so is an ID with a masked part;
+- the root still has the backend and the workspace it had;
+- no run of Overterm's has the state's turn: the lock would be its own;
+- no other terraform of this user's may have it: one on the same state, in the same
+  folder, in the same root of another worktree, or a `run --all` above it. A command that
+  takes no lock (`validate`, `state list`) doesn't count, one that nobody knows does.
+
+*Never* unlocked is a local state, whose lock goes with its program, nor HCP Terraform's.
+The http backend is told no ID, and whichever lock is there goes (`Held::is_any`).
+Neither command is stopped by whoever waits no longer. A `force-unlock` that didn't end
+by itself says that the lock may be gone or not.
+
+*The app's:* to offer it only for a lock that a plan named, to a person and never to an
+agent, to have the root's name typed, and to list what runs (`Running`). A list that
+can't be had refuses. A terraform of which nobody can say what state it is on is in
+`Held::unsure`, for the person to be told of: its settings have to be worked out, or the
+system doesn't tell its folder, as Windows never does. `overterm-activity` has the list
+but doesn't read `TF_WORKSPACE` yet. One of another user's, in a container or on another
+computer isn't seen: `Lock::who` says more there.
 
 *Later:* the empty home is a second one beside that which `lsp` gives terraform-ls. One
 for both is enough.

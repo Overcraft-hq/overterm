@@ -20,6 +20,9 @@
 //!   terraform is gone, and its exit code alone says how it ended ([`Outcome`]).
 //! - **Tests run where somebody has agreed to all that they reach** ([`Test`]), and those
 //!   that reach nothing without a credential.
+//! - **A lock is taken away only while it is the one that was named** ([`Held`]), and
+//!   while no terraform of this user's may hold it. Its probe and `force-unlock` are the
+//!   only two command lines that touch a lock or a state by themselves.
 //! - **An error quotes no code.** Terraform's own summary and the line it names, and
 //!   not the lines beside it: there the values stand.
 //! - **In an isolated run nobody's terraform is looked for**, only one in the run's own
@@ -38,6 +41,7 @@ mod scratch;
 mod state;
 mod test;
 mod turns;
+mod unlock;
 
 pub use ask::{Ask, Patience, Scope};
 pub use find::{Asked, NotFound};
@@ -47,3 +51,4 @@ pub use run::{Error, Files, Refused, Runs, Terraform};
 pub use state::{Contents, ContentsForAgent};
 pub use test::Test;
 pub use turns::{Does, Who};
+pub use unlock::{Held, NotUnlocked, Other, Running};

@@ -43,7 +43,7 @@ pub struct Runs {
     pub(crate) long: Runner,
     pub(crate) turns: Turns,
     environment: Environment,
-    places: Places,
+    pub(crate) places: Places,
     pub(crate) scratch: Scratch,
     time: Option<Duration>,
 }
@@ -116,6 +116,11 @@ impl Terraform {
         &self.runs
     }
 
+    /// How long a short run has that would have `time`.
+    pub(crate) fn time(&self, time: Duration) -> Duration {
+        self.runs.time.unwrap_or(time)
+    }
+
     pub(crate) fn environment(
         &self,
         purpose: Purpose,
@@ -133,7 +138,7 @@ impl Terraform {
             Exit::Code(0) => {
                 String::from_utf8(ended.stdout).map_err(|_| Error::Unreadable(line.name()))
             }
-            _ => Err(failed(line, &ended)),
+            _ => Err(failed(line.name(), &ended)),
         }
     }
 
@@ -152,7 +157,7 @@ impl Terraform {
         match ended.exit {
             Exit::Code(0) => Ok(Vec::new()),
             Exit::Code(3) if !listed.is_empty() => Ok(listed),
-            _ => Err(failed(line, &ended)),
+            _ => Err(failed(line.name(), &ended)),
         }
     }
 
@@ -166,7 +171,7 @@ impl Terraform {
         match Validation::read(&ended.stdout) {
             Ok(validation) => Ok(validation),
             Err(error) if ended.exit.succeeded() => Err(Error::Answer(line.name(), error)),
-            Err(_) => Err(failed(line, &ended)),
+            Err(_) => Err(failed(line.name(), &ended)),
         }
     }
 
@@ -177,7 +182,7 @@ impl Terraform {
             Exit::Code(0) => {
                 version::answered(&ended.stdout).map_err(|error| Error::Answer(line.name(), error))
             }
-            _ => Err(failed(line, &ended)),
+            _ => Err(failed(line.name(), &ended)),
         }
     }
 
@@ -187,7 +192,7 @@ impl Terraform {
         let line = Line::Workspaces;
         let ended = self.run(line, None).await?;
         if !ended.exit.succeeded() {
-            return Err(failed(line, &ended));
+            return Err(failed(line.name(), &ended));
         }
         // `* default`, the star at the one that is selected.
         let listed = String::from_utf8_lossy(&ended.stdout);
@@ -228,7 +233,7 @@ impl Terraform {
         let command = Command::new(&self.program, environment)
             .args(line.arguments().iter().copied())
             .directory(folder);
-        let time = runs.time.unwrap_or(line.time());
+        let time = self.time(line.time());
         let mut run = Run::new(command)
             .timeout(Some(time))
             .stopped_by(Signal::Interrupt, GRACE)
@@ -376,9 +381,9 @@ fn unmade(error: &io::Error, out: &mut fmt::Formatter) -> fmt::Result {
     write!(out, "terraform's own folder can't be made: {error}")
 }
 
-pub(crate) fn failed(line: Line, ended: &Finished) -> Error {
+pub(crate) fn failed(command: &'static str, ended: &Finished) -> Error {
     let (at, said) = first_error(&String::from_utf8_lossy(&ended.stderr));
-    Error::Failed { command: line.name(), exit: ended.exit, line: at, said }
+    Error::Failed { command, exit: ended.exit, line: at, said }
 }
 
 /// Terraform's first `Error:` and the line of the text it is about. Under it stand the

@@ -174,6 +174,38 @@ fn what_prints_secrets() {
 }
 
 #[test]
+fn what_may_have_a_lock() {
+    for line in [
+        "terraform plan",
+        "terraform apply saved",
+        "tofu console",
+        "terraform init -migrate-state",
+        "terraform state rm a.b",
+        "terraform workspace new live",
+        "terraform force-unlock a",
+        "terraform $COMMAND",
+        "terraform of-tomorrow",
+        "terragrunt run --all plan",
+        "terragrunt exec -- terraform refresh",
+        "make apply",
+    ] {
+        assert!(command(line).unwrap().may_lock(), "{line}");
+    }
+    for line in [
+        "terraform",
+        "terraform -version",
+        "terraform validate -json",
+        "terraform fmt -check",
+        "terraform state list",
+        "terraform show -json",
+        "terraform workspace select live",
+        "terragrunt output",
+    ] {
+        assert!(!command(line).unwrap().may_lock(), "{line}: {:?}", command(line));
+    }
+}
+
+#[test]
 fn where_it_runs() {
     let folder = |line| one(line).folder;
     assert_eq!(folder("terragrunt --working-dir envs/live plan").as_deref(), Some("envs/live"));

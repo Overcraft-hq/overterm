@@ -163,6 +163,18 @@ fn names(folder: &Path) -> Option<Vec<OsString>> {
     entries.map(|entry| entry.ok().map(|entry| entry.file_name())).collect()
 }
 
+/// What the root in `folder` says, wherever that is: read as one of the checkout that the
+/// folder is in, or alone where it is in none.
+pub fn root_at(folder: &Path, home: &Path) -> Option<Root> {
+    let folder = folder.canonicalize().ok()?;
+    let top = folder.ancestors().find(|one| one.join(".git").exists());
+    // A home may be a repository too, and none that is opened.
+    let checkout = top.and_then(|top| Checkout::open(top, home));
+    let checkout = checkout.or_else(|| Checkout::open(&folder, home))?;
+    let path = folder.strip_prefix(checkout.top()).ok()?.to_str()?;
+    checkout.root(path)
+}
+
 impl Checkout {
     /// `None` for the person's own folder and all that is above it, whatever they
     /// hold: a guess would go through everything they have.

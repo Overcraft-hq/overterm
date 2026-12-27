@@ -21,10 +21,10 @@ const PLANNED: &str = r#"{"type":"planned_change","change":{"resource":{"addr":"
 
 /// A file in a folder of the test's. What the app has is the platform's.
 #[derive(Debug)]
-struct File(PathBuf);
+pub struct File(PathBuf);
 
 impl File {
-    fn new(desk: &Desk) -> Self {
+    pub fn new(desk: &Desk) -> Self {
         Self(desk.bin().join("the plan"))
     }
 }

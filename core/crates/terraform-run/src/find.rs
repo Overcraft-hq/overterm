@@ -56,7 +56,7 @@ pub(crate) struct Places {
     /// The person's `PATH`, then where terraform is put without being on it: an app
     /// that wasn't started from a shell may have none that says so.
     folders: Vec<PathBuf>,
-    home: PathBuf,
+    pub(crate) home: PathBuf,
     environment: Environment,
 }
 
