@@ -216,6 +216,42 @@ proptest! {
         }
     }
 
+    /// Two windows, and what goes from one to the other.
+    #[test]
+    fn whatever_goes_to_another_window_both_strips_hold(
+        doings in prop::collection::vec((any::<bool>(), doing()), 1..40),
+        moves in prop::collection::vec((any::<bool>(), any::<bool>(), 0..12usize), 1..12),
+    ) {
+        let mut windows = [Tabs::new(), Tabs::new()];
+        let mut moves = moves.iter();
+        for (at, doing) in &doings {
+            act(&mut windows[usize::from(*at)], doing);
+            let Some((from, whole, which)) = moves.next() else { continue };
+            let [first, second] = &mut windows;
+            let (from, to) = if *from { (first, second) } else { (second, first) };
+            let ids: Vec<TabId> = from.iter().map(|it| it.id).collect();
+            let groups: Vec<GroupId> = from.groups().iter().map(|it| it.id).collect();
+            let goes = match whole {
+                true => pick(&groups, *which).map(Goes::Group),
+                false => pick(&ids, *which).map(Goes::Tab),
+            };
+            let Some(goes) = goes else { continue };
+            let all = |a: &Tabs, b: &Tabs| {
+                a.len() + b.len() + a.closing().len() + b.closing().len()
+            };
+            let (before, going) = (all(from, to), from.going(goes));
+            let over = to.arrive(from.leave_with(goes));
+            prop_assert_eq!(all(from, to) + over.len(), before);
+            prop_assert!(to.closing().len() <= Tabs::MOST_CLOSING);
+            if let Some(last) = going.last() {
+                prop_assert_eq!(to.selected_id(), Some(*last));
+                prop_assert!(to.is_drawn(*last), "what arrived isn't drawn");
+            }
+            check(from);
+            check(to);
+        }
+    }
+
     /// Splits of anything: every pane once, none off the area, and taken away
     /// one by one until none is left.
     #[test]
