@@ -1,6 +1,6 @@
 //! A child of the test's own: the only real process that a test changes.
 
-use std::io::{Read, Write};
+use std::io::Read;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -30,8 +30,10 @@ impl Own {
         String::from_utf8(said).unwrap()
     }
 
+    #[cfg(unix)]
     pub fn tell(&mut self, line: &str) {
-        self.0.stdin.as_mut().unwrap().write_all(line.as_bytes()).unwrap();
+        let input = self.0.stdin.as_mut().unwrap();
+        std::io::Write::write_all(input, line.as_bytes()).unwrap();
     }
 
     pub fn process(&self, system: &dyn System) -> Process {

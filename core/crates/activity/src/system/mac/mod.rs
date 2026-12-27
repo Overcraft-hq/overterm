@@ -17,7 +17,7 @@ use jiff::Timestamp;
 use libc::c_int;
 use zeroize::Zeroizing;
 
-use self::record::Record;
+use super::bytes::Record;
 use super::{Arguments, Holds, Identity, Listed, Open, System, Wants};
 use crate::meters::{Counters, SleepHold};
 use crate::process::{Id, Os, Process, Signing, User};

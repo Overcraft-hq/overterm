@@ -82,7 +82,7 @@ impl Signals {
     /// This computer's. `app`: this process. `started` is asked at every
     /// sending. `is_isolated`: a test's Overterm, that changes only what it
     /// started in its panes or [has as its own](Self::own).
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux", windows))]
     pub fn here(
         app: u32,
         started: impl Fn() -> Started + Send + Sync + 'static,
@@ -506,7 +506,7 @@ impl Masker for Nothing {
     }
 }
 
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
 mod real;
 #[cfg(test)]
 mod tests;

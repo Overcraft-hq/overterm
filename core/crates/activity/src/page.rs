@@ -282,6 +282,9 @@ pub struct Summary {
     pub limit: Option<u32>,
     /// Processes left for a later reading.
     pub unread: usize,
+    /// This user's programs that don't say who started them. The system's own
+    /// aren't counted: macOS shows nobody's environment of those.
+    pub untold: usize,
     /// Nothing can be said of what a process uses a second until a second
     /// reading.
     pub has_rates: bool,
@@ -290,6 +293,16 @@ pub struct Summary {
 impl Summary {
     const BUSIEST: usize = 5;
     const STOPPED: usize = 1_000;
+
+    /// Beside what was left behind: what the list can't know.
+    pub fn untold_words(&self) -> Option<String> {
+        let what = match self.untold {
+            0 => return None,
+            1 => "1 program of yours doesn’t say who started it".to_owned(),
+            all => format!("{} programs of yours don’t say who started them", thousands(all)),
+        };
+        Some(format!("{what}: one that was left behind isn’t listed as that."))
+    }
 
     /// `9,100 of 10,666 processes`, once a new one may soon be refused.
     pub fn near_limit(&self) -> Option<String> {
@@ -411,10 +424,17 @@ impl Census {
             stopped: stopped.map(|row| row.id()).take(Summary::STOPPED).collect(),
             limit: self.snapshot.constants.processes,
             unread: self.snapshot.unread,
+            untold: own().filter(|row| is_untold(&self.snapshot, row.id())).count(),
             has_rates: self.rows.iter().any(|row| row.rates().is_some()),
             ..Summary::default()
         }
     }
+}
+
+fn is_untold(snapshot: &Snapshot, id: Id) -> bool {
+    snapshot.program(id).is_some_and(|program| {
+        program.hides_origin && !program.signing.is_some_and(|signing| signing.system)
+    })
 }
 
 fn busiest(rows: &[Arc<Row>]) -> Vec<Arc<Row>> {

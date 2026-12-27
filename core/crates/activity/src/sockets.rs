@@ -327,6 +327,11 @@ impl<D: Descriptors> Scan<D> {
         Self { descriptors, reading: 0, processes: HashMap::new(), at_once: at_once.max(1) }
     }
 
+    #[cfg(target_os = "linux")]
+    pub(crate) fn descriptors_mut(&mut self) -> &mut D {
+        &mut self.descriptors
+    }
+
     fn is_due(&self, last: Option<u64>) -> bool {
         last.is_none_or(|last| self.reading - last >= Self::AGAIN)
     }

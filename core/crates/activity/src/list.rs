@@ -140,6 +140,8 @@ impl Outside {
             (Self::System, Os::Mac) => "macOS",
             (Self::System, Os::Linux) => "The kernel",
             (Self::System, Os::Windows) => "Windows",
+            // One that this user started as an administrator is as closed.
+            (Self::OtherUsers, Os::Windows) => "Other users and administrators — names only",
             (Self::OtherUsers, _) => "Other users — names only",
         }
     }

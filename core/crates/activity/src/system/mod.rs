@@ -1,16 +1,22 @@
 //! What is asked of the system, behind one trait: the computer itself, or one
 //! that was made up ([`made`](crate::made)).
 
+#[cfg(any(target_os = "macos", windows, test))]
+mod bytes;
 #[cfg(test)]
 pub(crate) mod child;
 pub(crate) mod control;
+#[cfg(any(target_os = "linux", test))]
+mod linux;
 #[cfg(target_os = "macos")]
 pub(crate) mod mac;
 #[cfg(unix)]
 mod unix;
+#[cfg(any(windows, test))]
+mod windows;
 
 use std::collections::HashMap;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 use std::sync::Arc;
 
 use crate::command::RawArguments;
@@ -27,11 +33,33 @@ pub fn here() -> Arc<dyn System> {
     Arc::new(mac::Mac::new())
 }
 
+/// The computer this runs on.
+#[cfg(target_os = "linux")]
+pub fn here() -> Arc<dyn System> {
+    Arc::new(linux::Linux::new())
+}
+
+/// The computer this runs on.
+#[cfg(windows)]
+pub fn here() -> Arc<dyn System> {
+    Arc::new(windows::Windows::new())
+}
+
 /// The same, to change what runs on it: for [`Signals`](crate::signals::Signals)
 /// alone.
 #[cfg(target_os = "macos")]
 pub(crate) fn control() -> Arc<dyn control::Control> {
     Arc::new(mac::Mac::new())
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn control() -> Arc<dyn control::Control> {
+    Arc::new(linux::Linux::new())
+}
+
+#[cfg(windows)]
+pub(crate) fn control() -> Arc<dyn control::Control> {
+    Arc::new(windows::Windows::new())
 }
 
 /// Every call answers at once, but for [`folder`](Self::folder) and
@@ -163,3 +191,6 @@ pub struct Arguments {
     pub command: Option<RawArguments>,
     pub markers: Option<Markers>,
 }
+
+#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
+mod tests;

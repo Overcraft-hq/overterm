@@ -14,7 +14,7 @@ pub(crate) fn read(path: &Path, most: u64) -> io::Result<Option<Vec<u8>>> {
 }
 
 /// The same of whosever it is.
-#[cfg(any(target_os = "macos", test))]
+#[cfg(target_os = "macos")]
 pub(crate) fn read_anyones(path: &Path, most: u64) -> io::Result<Option<Vec<u8>>> {
     read_of(path, most, |_| true)
 }

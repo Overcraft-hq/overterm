@@ -4,9 +4,9 @@ use std::time::{Duration, SystemTime};
 
 use objc2_foundation::{NSProcessInfo, NSProcessInfoThermalState};
 
-use super::record::Record;
 use super::{calls, iokit};
 use crate::meters::{Core, Counters, Pressure, Thermal, Transfer};
+use crate::system::bytes::Record;
 
 pub fn read() -> Option<Counters> {
     let (pages, page) = calls::memory()?;

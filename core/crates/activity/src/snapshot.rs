@@ -121,6 +121,9 @@ pub struct Program {
     /// All that this user may know was read. Until then its command line and
     /// its markers are still to come, not refused.
     pub is_read: bool,
+    /// It is this user's, and its environment can't be read all the same: who
+    /// started it isn't known, and never that it was left behind.
+    pub hides_origin: bool,
     pub path: Option<String>,
     /// macOS only, and `None` where it doesn't say.
     pub signing: Option<Signing>,
@@ -135,7 +138,16 @@ pub struct Program {
 impl Program {
     pub fn new(name: String, path: Option<String>, command: Option<Command>) -> Self {
         let words = Words::of(&name, path.as_deref(), command.as_ref());
-        Self { name, is_read: true, path, signing: None, command, markers: None, words }
+        Self {
+            name,
+            is_read: true,
+            hides_origin: false,
+            path,
+            signing: None,
+            command,
+            markers: None,
+            words,
+        }
     }
 
     /// The agent that this is.

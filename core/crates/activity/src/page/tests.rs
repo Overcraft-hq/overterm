@@ -159,6 +159,24 @@ fn zombies_and_the_limit_are_counted() {
 }
 
 #[test]
+fn those_that_dont_say_who_started_them_are_counted() {
+    let mut shown = Shown::new(small());
+    let apples = crate::process::Signing { system: true, restricted: true };
+    let hiding = |pid| Program { markers: None, ..Program::new(pid, 1, "acme-vault") };
+    shown.computer.add(Program { signing: Some(apples), ..hiding(3_000) });
+    assert_eq!(shown.page(&View::default()).summary.untold_words(), None);
+    shown.computer.add(Program { signing: None, ..Program::new(3_001, 1, "acme-vault") });
+    shown.computer.add(Program { signing: None, ..hiding(3_002) });
+    shown.next();
+    let summary = shown.page(&View::default()).summary;
+    let one = "1 program of yours doesn’t say who started it: one that was left behind isn’t \
+               listed as that.";
+    assert_eq!(summary.untold_words().as_deref(), Some(one));
+    let more = Summary { untold: 1_200, ..summary }.untold_words().unwrap();
+    assert!(more.starts_with("1,200 programs of yours don’t say who started them: "), "{more}");
+}
+
+#[test]
 fn others_are_left_out_and_counted_all_the_same() {
     let mut shown = Shown::new(small());
     let page = shown.page(&View { everyone: false, ..View::default() });

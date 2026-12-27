@@ -468,6 +468,7 @@ impl Reader {
         let path = known.identity.path.clone();
         known.program = Arc::new(Program {
             is_read: !known.command.is_waiting(),
+            hides_origin: is_own && matches!(known.markers, Read::Refused),
             signing: known.identity.signing,
             markers: known.markers.get().cloned(),
             ..Program::new(name, path, known.command.get().cloned())

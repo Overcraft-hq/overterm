@@ -55,8 +55,8 @@ impl RawArguments {
         self
     }
 
-    /// Words with a NUL after each, as Linux and macOS keep them, up to
-    /// [`LONGEST`].
+    /// Words with a NUL after each, as Linux keeps them, up to [`LONGEST`].
+    #[cfg(any(target_os = "linux", test))]
     pub(crate) fn split(bytes: &[u8], longer: bool) -> Self {
         let mut words: Vec<String> = Vec::new();
         let mut rest = bytes;
@@ -606,6 +606,19 @@ mod tests {
             assert_eq!(command("", line).label(), label, "{line}");
         }
         assert_eq!(Command::masked(RawArguments::new(vec![]), None, &Bullets).label(), None);
+    }
+
+    #[test]
+    fn words_end_at_their_nuls_and_one_that_is_cut_is_none() {
+        let split = |bytes: &[u8], longer| {
+            let raw = RawArguments::split(bytes, longer);
+            (raw.words.to_vec(), raw.cut)
+        };
+        let words = |words: &[&str]| words.iter().map(|word| (*word).to_owned()).collect();
+        assert_eq!(split(b"a\0\0b c\0", false), (words(&["a", "", "b c"]), false));
+        assert_eq!(split(b"a\0--password=hal", true), (words(&["a"]), true));
+        assert_eq!(split(b"a\0unended", false), (words(&["a", "unended"]), false));
+        assert_eq!(split(b"", false), (vec![], false));
     }
 
     #[test]

@@ -57,6 +57,29 @@ impl Markers {
         found
     }
 
+    /// The same of Windows' two bytes to a letter. No other entry is even made
+    /// a text.
+    #[cfg(any(windows, test))]
+    pub(crate) fn read_wide(environment: &[u16]) -> Self {
+        let mut found = Self::default();
+        for entry in environment.split(|unit| *unit == 0).take_while(|entry| !entry.is_empty()) {
+            for (name, value) in NAMES.iter().zip(found.values()) {
+                let is_it = entry.len() > name.len()
+                    && name.bytes().zip(entry).all(|(byte, unit)| u16::from(byte) == *unit)
+                    && entry[name.len()] == u16::from(b'=');
+                if !is_it {
+                    continue;
+                }
+                let said = &entry[name.len() + 1..];
+                if value.is_none() && said.len() <= LONGEST {
+                    *value = Some(String::from_utf16_lossy(said));
+                }
+                break;
+            }
+        }
+        found
+    }
+
     fn values(&mut self) -> [&mut Option<String>; 4] {
         [&mut self.tab, &mut self.run, &mut self.helper, &mut self.service]
     }
