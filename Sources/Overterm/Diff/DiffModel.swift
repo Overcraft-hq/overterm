@@ -223,6 +223,8 @@ package final class DiffModel: ObservableObject {
     @Published package internal(set) var checkpoint: Checkpoint?
     /// What changed since it.
     @Published package internal(set) var checkpointFiles: [ChangedFile] = []
+    /// Of those, what a Restore leaves (`Checkpoints.Reading.left`).
+    package internal(set) var checkpointLeft: Set<String> = []
     /// The tree the checkout was at that read, in the store.
     package internal(set) var checkpointNow: String?
     /// Why there is nothing to compare with, or the last checkpoint wasn't

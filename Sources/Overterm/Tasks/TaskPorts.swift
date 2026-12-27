@@ -194,7 +194,7 @@ package final class TaskPortReservations: ObservableObject {
     @discardableResult
     package func reserve(
         worktree: URL, repo: URL, name: String, ports: TaskPorts, isBusy: (Int) -> Bool = { _ in false },
-        exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+        exists: (String) -> Bool = { !GoneFolder.isGone($0) }
     ) -> TaskPortBlock? {
         guard ports.enabled, ports.problem == nil else { return nil }
         let key = worktree.standardizedFileURL.path
@@ -219,7 +219,7 @@ package final class TaskPortReservations: ObservableObject {
     }
 
     /// The blocks whose checkouts are gone given back.
-    package func pruneGone(exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) {
+    package func pruneGone(exists: (String) -> Bool = { !GoneFolder.isGone($0) }) {
         let kept = blocks.filter { exists($0.worktree) }
         if kept != blocks { save(kept) }
     }

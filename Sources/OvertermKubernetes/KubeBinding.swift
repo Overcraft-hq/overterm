@@ -188,7 +188,9 @@ package final class KubeBindingStore: ObservableObject {
             let list = try JSONDecoder().decode(Saved.self, from: data)
             bindings = Dictionary(list.bindings.map { ($0.checkout, $0) }, uniquingKeysWith: { _, last in last })
         } catch {
-            problem = "\(file.lastPathComponent) couldn't be read: \(error.localizedDescription)"
+            // Set aside: the next binding would write over the others.
+            let aside = UnreadableFile.setAside(file).map { " It is kept as \($0.lastPathComponent)." } ?? ""
+            problem = "\(file.lastPathComponent) couldn't be read: \(error.localizedDescription)\(aside)"
         }
     }
 

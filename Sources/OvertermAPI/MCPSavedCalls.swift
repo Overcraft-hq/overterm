@@ -146,7 +146,7 @@ package final class MCPSavedCalls {
 
     private func load() -> [String: [MCPSavedCall]] {
         if let table { return table }
-        let read = file.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode([String: [MCPSavedCall]].self, from: $0) } ?? [:]
+        let read = file.flatMap { UnreadableFile.read([String: [MCPSavedCall]].self, from: $0) } ?? [:]
         table = read
         return read
     }

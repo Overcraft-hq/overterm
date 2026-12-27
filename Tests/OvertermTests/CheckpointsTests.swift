@@ -126,6 +126,44 @@ final class CheckpointsTests: XCTestCase {
         XCTAssertNil(read("a.txt"))
     }
 
+    /// Not in the checkpoint isn't made since: what was ignored then comes
+    /// into view when its line leaves `.gitignore`, and is the person's.
+    func testARestoreLeavesWhatWasIgnoredThen() async throws {
+        try write(".gitignore", "*.log\n.env\n/out/\n")
+        try write("sub/.gitignore", "local.*\n!local.keep\n")
+        try write(".env", "TOKEN=x\n")
+        try write("sub/local.json", "{}\n")
+        try write("out/big.bin", "big\n")
+        let good = taken(await checkpoints.take(at: repo, reason: .turnEnded, agent: "Codex"))
+        // The agent's turn: it ignores nothing any more, and makes files.
+        try FileManager.default.removeItem(at: repo.appendingPathComponent(".gitignore"))
+        try FileManager.default.removeItem(at: repo.appendingPathComponent("sub/.gitignore"))
+        try write("sub/local.keep", "made since\n")
+        try write("made.txt", "made since\n")
+        try write(":(top)odd.log", "made since, and ignored\n")
+
+        let result = await checkpoints.read(at: repo) { list, _ in list.first }
+        guard case .success(let reading) = result else { return XCTFail("\(result)") }
+        let stay: Set<String> = [".env", "sub/local.json", "out/big.bin", ":(top)odd.log"]
+        XCTAssertEqual(reading.left, stay)
+        let said = CheckpointRestorePlan.summary(reading.files, left: reading.left)
+        XCTAssertTrue(said.contains(".env — left: it was ignored then"), said)
+        XCTAssertTrue(said.contains("made.txt — removed"), said)
+
+        guard case .success(let plan) = await checkpoints.restore(good!, at: repo) else { return XCTFail("restore") }
+        XCTAssertEqual(Set(plan.left), stay)
+        XCTAssertEqual(plan.remove.sorted(), ["made.txt", "sub/local.keep"])
+        XCTAssertEqual(read(".env"), "TOKEN=x\n")
+        XCTAssertEqual(read("sub/local.json"), "{}\n")
+        XCTAssertEqual(read("out/big.bin"), "big\n")
+        XCTAssertEqual(read(".gitignore"), "*.log\n.env\n/out/\n")
+        XCTAssertNil(read("made.txt"))
+        XCTAssertNil(read("sub/local.keep"))
+        let store = try FileManager.default.contentsOfDirectory(atPath: checkpoints.base.path)
+        let inside = try FileManager.default.contentsOfDirectory(atPath: checkpoints.base.appendingPathComponent(store[0]).path)
+        XCTAssertFalse(inside.contains { $0.contains("rules") }, "\(inside)")
+    }
+
     func testSkippedWhileTheUsersGitRunsAndOverTheCap() async throws {
         try write(".git/index.lock", "")
         guard case .skipped(let why) = await checkpoints.take(at: repo, reason: .turnEnded, agent: nil) else { return XCTFail("taken") }
@@ -158,6 +196,20 @@ final class CheckpointsTests: XCTestCase {
         XCTAssertEqual(left.count, 1)
     }
 
+    /// A checkout on a disk that isn't connected keeps its checkpoints.
+    func testACheckoutOutOfReachIsNotGone() async throws {
+        _ = taken(await checkpoints.take(at: repo, reason: .turnEnded, agent: nil))
+        let base = checkpoints.base
+        let store = base.appendingPathComponent(try FileManager.default.contentsOfDirectory(atPath: base.path)[0])
+        let named = store.appendingPathComponent(CheckpointPlace.worktreeFile)
+        try "/Volumes/ot-\(UUID().uuidString)/shop\n".write(to: named, atomically: true, encoding: .utf8)
+        CheckpointPlace.removeGone(in: base)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.path))
+        try "\(scratch.path)/deleted\n".write(to: named, atomically: true, encoding: .utf8)
+        CheckpointPlace.removeGone(in: base)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.path))
+    }
+
     func testOldOnesAreLetGo() async throws {
         checkpoints.keep = 2
         for index in 0..<4 {
@@ -166,6 +218,61 @@ final class CheckpointsTests: XCTestCase {
         }
         let kept = await checkpoints.list(at: repo)
         XCTAssertEqual(kept.map(\.turn), [4, 3])
+        // Nothing holds on to those let go: git may take their files back.
+        let store = checkpoints.base.appendingPathComponent(try FileManager.default.contentsOfDirectory(atPath: checkpoints.base.path)[0])
+        let reached = try await Git.run(
+            ["rev-list", "--all"], in: store, environment: ["GIT_DIR": store.path, "GIT_CONFIG_GLOBAL": "/dev/null"])
+        XCTAssertEqual(Set(reached.split(separator: "\n").map(String.init)), Set(kept.map(\.id)))
+    }
+
+    /// A store of a version that linked each checkpoint to the one before:
+    /// what was let go of is freed, what is kept is whole.
+    func testAnOlderStoreGivesItsSpaceBack() async throws {
+        for index in 0..<3 {
+            try write("a.txt", "\(index)\n")
+            _ = taken(await checkpoints.take(at: repo, reason: .turnEnded, agent: nil))
+        }
+        let store = checkpoints.base.appendingPathComponent(try FileManager.default.contentsOfDirectory(atPath: checkpoints.base.path)[0])
+        func inStore(_ arguments: String...) async throws -> String {
+            let identity = [
+                "GIT_DIR": store.path, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+                "GIT_COMMITTER_EMAIL": "t@t",
+            ]
+            return try await Git.run(arguments, in: store, environment: identity).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        var last: String?
+        for number in 1...3 {
+            let ref = Checkpoint.ref(number)
+            let tree = try await inStore("rev-parse", ref + "^{tree}")
+            let message = Checkpoint.message(reason: .turnEnded, turn: number, agent: nil)
+            let commit =
+                if let last { try await inStore("commit-tree", tree, "-p", last, "-m", message) } else {
+                    try await inStore("commit-tree", tree, "-m", message)
+                }
+            _ = try await inStore("update-ref", ref, commit)
+            last = commit
+        }
+        let gone = try await inStore("rev-parse", Checkpoint.ref(1) + ":a.txt")
+        _ = try await inStore("update-ref", "-d", Checkpoint.ref(1))
+        _ = try await inStore("prune", "--expire=now")
+        let held = try await inStore("cat-file", "-t", gone)
+        XCTAssertEqual(held, "blob", "the ones after it kept it")
+
+        // What only the store's index has, from a Since read, stays as well.
+        try write("read.txt", "only read\n")
+        _ = await checkpoints.read(at: repo) { list, _ in list.first }
+        await CheckpointPlace.cutParents(in: checkpoints.base, olderThan: "now")
+        let left = try await inStore("rev-list", "--all", "--count")
+        XCTAssertEqual(left, "2")
+        let there = try? await inStore("cat-file", "-t", gone)
+        XCTAssertNil(there, "and now it is gone")
+        let kept = await checkpoints.list(at: repo)
+        XCTAssertEqual(kept.map(\.turn), [3, 2])
+        guard case .success = await checkpoints.restore(kept[1], at: repo) else { return XCTFail("restore") }
+        XCTAssertEqual(read("a.txt"), "1\n")
+        await CheckpointPlace.cutParents(in: checkpoints.base, olderThan: "now")
+        let after = await checkpoints.list(at: repo)
+        XCTAssertEqual(after.map(\.reason), [.beforeRestore, .turnEnded, .turnEnded], "nothing more to cut")
     }
 
     // MARK: Pure

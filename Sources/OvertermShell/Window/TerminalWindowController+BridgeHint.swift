@@ -19,16 +19,19 @@ extension TerminalWindowController {
         blocks(of: pane).noteBridgeHint(hint)
     }
 
-    /// The line that starts `agent` in `pane`'s folder with Overterm's tools.
-    package func bridgeLine(for agent: Agent, in pane: TerminalView) -> String {
+    /// How `agent` is started in `pane`'s folder with Overterm's tools.
+    package func bridgeStart(for agent: Agent, in pane: TerminalView) -> AgentStart {
         let folder = URL(fileURLWithPath: pane.workingDirectory ?? NSHomeDirectory())
-        return agentCommand(agent, in: folder).command
+        return agentCommand(agent, in: folder)
     }
 
     package func copyBridgeLine(_ hint: AgentBridgeHint, in pane: TerminalView) {
+        let start = bridgeStart(for: hint.agent, in: pane)
+        // Nothing to copy that would start it without what it is denied.
+        guard let line = start.line else { return blocks(of: pane).say(AgentRefusal.notCopied, done: false) }
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
-        pasteboard.setString(bridgeLine(for: hint.agent, in: pane), forType: .string)
+        pasteboard.setString(line, forType: .string)
         blocks(of: pane).say(hint.copied, done: true)
     }
 }

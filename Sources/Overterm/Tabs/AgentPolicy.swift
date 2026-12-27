@@ -264,11 +264,16 @@ extension Agent {
                 mode("plan", "Plan — reads and proposes, changes nothing", "--permission-mode plan"),
             ]
         case .codex:
+            // Words that every Codex read takes, 0.60.1 to 0.180.0. `--full-auto`
+            // stood for the last line's two and went with 0.126; the policy
+            // `untrusted` went with 0.149, as a flag and as `-c
+            // approval_policy`: a Codex given either stops at once. Its value
+            // stays, in people's settings.json, for the nearest there is.
             return [
                 mode(own, "Codex's default", ""),
                 mode("read-only", "Read only — a read-only sandbox", "--sandbox read-only"),
-                mode("untrusted", "Asks before anything not known safe", "--ask-for-approval untrusted"),
-                mode("auto", "Auto in the workspace — writes there, asks to go further", "--full-auto"),
+                mode("untrusted", "Reads by itself, asks before it writes or goes online", "--sandbox read-only --ask-for-approval on-request"),
+                mode("auto", "Auto in the workspace — writes there, asks to go further", "--sandbox workspace-write --ask-for-approval on-request"),
             ]
         case .gemini:
             return [

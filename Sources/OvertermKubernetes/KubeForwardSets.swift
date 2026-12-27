@@ -257,7 +257,7 @@ package enum KubeForwardSetStore {
     }
 
     package static func load(from url: URL = file) -> [String: KubeForwardSet] {
-        guard let data = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode(Saved.self, from: data), saved.version == 1 else { return [:] }
+        guard let saved = UnreadableFile.read(Saved.self, from: url, accepts: { $0.version == 1 }) else { return [:] }
         return Dictionary(saved.sets.map { ($0.checkout, $0) }, uniquingKeysWith: { _, last in last })
     }
 

@@ -273,7 +273,7 @@ package final class ComposePortStore: ObservableObject {
     /// The overrides of folders that are gone (a worktree removed). The
     /// app asks once a launch; reading never does.
     package func prune() {
-        let gone = overrides.keys.filter { !FileManager.default.fileExists(atPath: $0) }
+        let gone = overrides.keys.filter { GoneFolder.isGone($0) }
         guard !gone.isEmpty else { return }
         var next = overrides
         for folder in gone {

@@ -3270,14 +3270,16 @@ package final class E2ERunner {
 
     /// Each pane comes back with its own agent, Claude with its own
     /// conversation (TERM-G2): two Claudes in one folder are two, a
-    /// split's second pane resumes too, and an older file's tab its
-    /// agent's last conversation. Recorded, never typed — no real agent
+    /// split's second pane resumes too, and two Codexes whose conversations
+    /// nobody knows each let the person pick (`AgentRestore`). Recorded, never typed — no real agent
     /// starts from a scenario.
     private func resumedAgents(_ tabs: [Tab]) {
         func command(_ pane: TerminalView) -> String {
             (app.restoredAgentCommands[ObjectIdentifier(pane)] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         }
         func resumes(_ pane: TerminalView, _ words: String) -> Bool { command(pane).contains(words) }
+        /// Codex's own list: two on the folder's last would write into one conversation.
+        func picks(_ pane: TerminalView) -> Bool { resumes(pane, "codex resume") && !resumes(pane, "--last") }
         let a = "--resume 00000000-0000-4000-8000-0000000000a1"
         let b = "--resume 00000000-0000-4000-8000-0000000000b2"
         check("a Claude tab resumes its own conversation", resumes(tabs[0].terminal, a), command(tabs[0].terminal))
@@ -3288,12 +3290,12 @@ package final class E2ERunner {
         check("the split's panes come back", split.count == 2, "\(split.count)")
         if split.count == 2 {
             check("its first pane resumes Claude's conversation", resumes(split[0], "--resume 00000000-0000-4000-8000-0000000000c3"), command(split[0]))
-            check("its second pane resumes its own agent", resumes(split[1], "codex resume --last"), command(split[1]))
+            check("its second pane's Codex, not the only one here, lets the person pick", picks(split[1]), command(split[1]))
             check(
                 "each pane keeps what it resumes for the next save",
                 tabs[2].resume(of: split[1]) == AgentResume(agent: .codex))
         }
-        check("an older file's agent tab resumes its last conversation", resumes(tabs[3].terminal, "codex resume --last"), command(tabs[3].terminal))
+        check("and so does the other Codex in the folder, an older file's tab", picks(tabs[3].terminal), command(tabs[3].terminal))
         check("nothing was typed into a shell", tabs.allSatisfy { !($0.terminal.visibleText ?? "").contains("resume") })
     }
 

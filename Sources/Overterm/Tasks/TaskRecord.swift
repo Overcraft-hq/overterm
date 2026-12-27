@@ -160,13 +160,13 @@ package struct TaskRecord: Codable, Equatable, Sendable, Identifiable {
 }
 
 /// The records, in `AppEnvironment.taskRecordsFile`, 0600: a list, oldest
-/// first. Never in the repository.
+/// first. Never in the repository. One that can't be read is set aside
+/// (`UnreadableFile`), never taken for an empty one and written over.
 package enum TaskRecordStore {
     package static func load(file: URL) -> [TaskRecord] {
-        guard let data = try? Data(contentsOf: file) else { return [] }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode([TaskRecord].self, from: data)) ?? []
+        return UnreadableFile.read([TaskRecord].self, from: file, decoder: decoder) ?? []
     }
 
     package static func write(_ records: [TaskRecord], to file: URL) throws {
@@ -293,9 +293,10 @@ package final class TaskRecords: ObservableObject {
         save(records.filter { $0.worktree != record.worktree && $0.worktree != worktree } + [restored])
     }
 
-    /// The records whose worktree is gone from disk, forgotten — but an
-    /// archived one, whose worktree is gone on purpose.
-    package func pruneGone(exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) {
+    /// The records whose worktree was deleted, forgotten — but an archived
+    /// one, whose worktree is gone on purpose, and one on a disk that isn't
+    /// connected (`GoneFolder`).
+    package func pruneGone(exists: (String) -> Bool = { !GoneFolder.isGone($0) }) {
         let kept = records.filter { $0.isArchived || exists($0.worktree) }
         if kept.count != records.count { save(kept) }
     }

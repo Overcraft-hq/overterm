@@ -109,6 +109,37 @@ final class AgentHooksTests: XCTestCase {
         XCTAssertFalse(AgentLaunch.make(.claude, .init()).line("claude").contains("--settings"))
     }
 
+    /// A person's own `--settings` stays the only one of the launch: ours,
+    /// after it, would win, and theirs be lost without a word.
+    func testAPersonsOwnSettingsFileKeepsOursOut() {
+        for own in ["--settings ~/mine.json", "--settings=~/mine.json", "--model opus --settings '{\"env\":{}}'", "\"--settings\" x"] {
+            for isTasks in [false, true] {
+                var facts = AgentLaunch.Facts(arguments: isTasks ? "--model opus" : own, serving: true)
+                if isTasks { facts.taskArguments = own }
+                let plain = AgentLaunch.make(.claude, facts)
+                facts.claudeHooks = "/S/claude-hooks.json"
+                facts.claudeSandboxSettings = "/S/claude-sandbox-abc.json"
+                XCTAssertEqual(AgentLaunch.make(.claude, facts), plain, own)
+                XCTAssertTrue(plain.arguments.contains("--mcp-config"), "its tools stay")
+            }
+            // The sandbox is in ours: asked for, it is said that there is none.
+            XCTAssertEqual(AgentSandbox.launch(for: .claude, isolation: .sandbox, profile: .init(), arguments: own), .conflicting("--settings"))
+            let said = AgentSandbox.said(.conflicting("--settings"), agent: .claude)
+            XCTAssertEqual(said?.text, "no sandbox · --settings")
+            XCTAssertTrue(said?.help.contains("your own settings file") == true, said?.help ?? "")
+        }
+        for others in ["", "--model opus", "--setting-sources user", "--mcp-config --settingsx", "-- --settings x"] {
+            XCTAssertFalse(AgentLaunch.bringsOwnSettings(others), others)
+            var facts = AgentLaunch.Facts(arguments: others)
+            facts.claudeHooks = "/S/claude-hooks.json"
+            XCTAssertTrue(AgentLaunch.make(.claude, facts).line("claude").contains("--settings '/S/claude-hooks.json'"), others)
+        }
+        // Settings ▸ Agents' row still says that Claude Code takes a sandbox, and why not now.
+        let row = AgentCapabilities.make(.claude, facts: .init(arguments: "--settings x"), terraform: nil)
+        XCTAssertTrue(row.sandbox)
+        XCTAssertTrue(row.sandboxHow.hasPrefix("Not with these arguments — Claude Code's arguments name your own settings file"), row.sandboxHow)
+    }
+
     func testAHookReachesItsOwnPaneOnly() {
         let tokens = PaneTokens()
         let a = tokens.token(for: "pane-a")

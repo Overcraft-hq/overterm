@@ -12,9 +12,11 @@ package struct ClaudeSession: Identifiable, Equatable {
     package let activity: ClaudeActivity
 
     /// A session id is what Claude Code names its transcripts: a UUID.
-    /// Anything else is not typed into a shell.
+    /// Anything else is not typed into a shell — nor what begins with a
+    /// dash: after `--resume`, Claude Code would take it for a flag (`-c`
+    /// goes on with the last conversation).
     package static func isValidID(_ id: String) -> Bool {
-        !id.isEmpty && id.allSatisfy { $0.isHexDigit || $0 == "-" }
+        !id.isEmpty && !id.hasPrefix("-") && id.allSatisfy { $0.isHexDigit || $0 == "-" }
     }
 }
 

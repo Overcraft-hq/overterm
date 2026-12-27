@@ -29,6 +29,8 @@ package struct PaneHeaderActions {
     /// Copy the line that starts a hand-started agent with Overterm's
     /// tools (MCP-U5).
     package var copyBridgeLine: (AgentBridgeHint, TerminalView) -> Void = { _, _ in }
+    /// Try Again on an agent that wasn't started (`AgentRefusal`).
+    package var startAgentAgain: (TerminalView) -> Void = { _ in }
     /// The pane's prompt queue (ERA-N4).
     package var showPromptQueue: (TerminalView) -> Void = { _ in }
     /// New API Request to :N (API-N4): a draft in the API client, its
@@ -236,6 +238,26 @@ package struct PaneHeaderView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(PaneBlocks.unhealthy)
                 .accessibilityIdentifier("pane.rendererUnhealthy")
+                .needsHeader()
+            }
+            if let refusal = blocks.refusedStart?.refusal {
+                // What it is denied couldn't be written: nothing was started.
+                HStack(spacing: 4) {
+                    Image(systemName: "exclamationmark.triangle.fill").font(.system(size: ChromeMetrics.text(10), weight: .semibold))
+                        .accessibilityHidden(true)
+                    Text(verbatim: refusal.text).font(.system(size: ChromeMetrics.text(11), weight: .medium)).lineLimit(1)
+                    Button("Try Again") { actions.startAgentAgain(pane) }
+                        .buttonStyle(.plain)
+                        .font(.system(size: ChromeMetrics.text(11), weight: .semibold))
+                        .foregroundStyle(theme.accentText)
+                        .help("Write it again and start \(refusal.agent.name) in this pane" as String)
+                        .accessibilityIdentifier("pane.agentRefusal.retry")
+                }
+                .foregroundStyle(theme.orangeText)
+                .help(refusal.help)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(refusal.text)
+                .accessibilityIdentifier("pane.agentRefusal")
                 .needsHeader()
             }
             if let hint = blocks.shownBridgeHint {

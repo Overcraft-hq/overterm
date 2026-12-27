@@ -67,12 +67,12 @@ extension TerminalWindowController {
 
     // MARK: The tab
 
-    /// What starts `agent` inside a container: its command (or the resume
-    /// of the folder's last conversation) with Settings ▸ Agents'
+    /// What starts `agent` inside a container: its command (or, restored,
+    /// what it goes on with: `resume`) with Settings ▸ Agents'
     /// arguments, the mode's and the task's, and the bridge by the pane's
     /// own config there. Nothing of this Mac's files is named: no hooks
     /// file, no sandbox settings (the container is the boundary).
-    package func containerAgentLine(_ agent: Agent, resume: Bool = false, arguments: String = "", mode: String? = nil) -> String {
+    package func containerAgentLine(_ agent: Agent, resume: AgentBeginning? = nil, arguments: String = "", mode: String? = nil) -> String {
         let facts = AgentLaunch.Facts(arguments: Settings.shared.launchArguments(for: agent, mode: mode), serving: BrowserBridge.shared.isServing)
         var launch = AgentLaunch.make(agent, facts)
         let extra = TaskPreset.argumentsLine(arguments)
@@ -83,7 +83,7 @@ extension TerminalWindowController {
         if let added = AgentContainerLaunch.added(agent, arguments: launch.arguments) {
             launch.arguments = (launch.arguments + " " + added).trimmingCharacters(in: .whitespaces)
         }
-        return resume ? agent.resumeCommand(launch) : agent.command(launch)
+        return resume.map { AgentResume(agent: agent).command(launch, beginning: $0) } ?? agent.command(launch)
     }
 
     /// The line a pane in `box` runs: the exec, with `script` first inside.
@@ -249,9 +249,9 @@ extension TerminalWindowController {
     /// resume (`claude --continue`). A container that is gone, or a Docker
     /// that doesn't answer, is said on the pane and nothing is started —
     /// never the agent on this Mac instead.
-    package func reattachContainerPane(_ pane: TerminalView) {
+    package func reattachContainerPane(_ pane: TerminalView, beginning: AgentBeginning = .last) {
         guard case .contained(let box) = pane.sandbox else { return }
-        let line = containerExecLine(box, script: box.agent.map { containerAgentLine($0, resume: true) })
+        let line = containerExecLine(box, script: box.agent.map { containerAgentLine($0, resume: beginning) })
         adoptContainerPane(pane, box, line: line)
         Task { @MainActor [weak self, weak pane] in
             var gone: String?

@@ -525,12 +525,13 @@ package final class Settings: ObservableObject {
     /// each agent the way it takes one (`AgentLaunch`) — and its attention
     /// signal where it has a switch for one launch.
     /// `sandbox`: the checkout's profile when the task asked for the
-    /// agent's own sandbox (`AgentSandbox`).
-    package func launch(for agent: Agent, mode: String? = nil, sandbox: AgentSandbox.Profile? = nil) -> AgentLaunch {
+    /// agent's own sandbox (`AgentSandbox`). `task`: the task's arguments,
+    /// which the caller adds after it.
+    package func launch(for agent: Agent, mode: String? = nil, sandbox: AgentSandbox.Profile? = nil, task: String = "") -> AgentLaunch {
         AgentLaunch.make(
             agent,
             AgentLaunchFiles.facts(
-                for: agent, arguments: launchArguments(for: agent, mode: mode), serving: BrowserBridge.shared.isServing,
+                for: agent, arguments: launchArguments(for: agent, mode: mode), task: task, serving: BrowserBridge.shared.isServing,
                 hooks: BrowserBridge.shared.takesHooks, sandbox: sandbox))
     }
 

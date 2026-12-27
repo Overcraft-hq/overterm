@@ -36,13 +36,7 @@ package struct AgentSession: Identifiable, Equatable {
     /// What picks it back up in a shell in its directory, with `launch`;
     /// nil for an id that isn't one (never typed into a shell).
     package func resumeCommand(_ launch: AgentLaunch) -> String? {
-        switch agent {
-        case .claude: Agent.claudeResume(session: id, launch: launch)
-        case .opencode: OpencodeSessions.isValidID(id) ? launch.line("opencode --session \(id)") : nil
-        // Codex's rollout's UUID (`CodexSessions`).
-        case .codex: UUID(uuidString: id) != nil ? launch.line("codex resume \(id)") : nil
-        case .pi, .gemini: nil
-        }
+        agent.resumeCommand(session: id).map(launch.line)
     }
 }
 

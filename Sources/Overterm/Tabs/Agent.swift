@@ -24,11 +24,22 @@ package struct AgentResume: Codable, Equatable, Sendable {
         self.isolation = isolation
     }
 
-    /// Typed into the restored pane: Claude's own conversation by its id
-    /// (`--resume`), else each CLI's last conversation of the folder.
+    /// What picks its conversation up where no other pane's is in question
+    /// (a task opened again): Claude's own by its id (`--resume`), else
+    /// each CLI's last conversation of the folder.
     package func command(_ launch: AgentLaunch) -> String {
-        if agent == .claude, let session, let line = Agent.claudeResume(session: session, launch: launch) { return line }
-        return agent.resumeCommand(launch)
+        command(launch, beginning: AgentRestore.beginnings([.init(agent: agent, folder: "", session: session)])[0])
+    }
+
+    /// Typed into the restored pane: what `AgentRestore` found for it
+    /// among all the panes that come back.
+    package func command(_ launch: AgentLaunch, beginning: AgentBeginning) -> String {
+        switch beginning {
+        case .own: session.flatMap(agent.resumeCommand(session:)).map(launch.line) ?? agent.resumeCommand(launch)
+        case .last: agent.resumeCommand(launch)
+        case .choose: launch.line(agent.chooseCommand ?? agent.command)
+        case .new: agent.command(launch)
+        }
     }
 }
 
@@ -99,7 +110,7 @@ package enum Agent: String, CaseIterable, Identifiable, Codable, Sendable {
     /// Picks one conversation back up (Claude Code's --resume); nil for
     /// an id that isn't one.
     package static func claudeResume(session id: String, launch: AgentLaunch = AgentLaunch()) -> String? {
-        ClaudeSession.isValidID(id) ? launch.line("claude --resume \(id)") : nil
+        Agent.claude.resumeCommand(session: id).map(launch.line)
     }
 
     /// The command with what this launch adds (`AgentLaunch`: Settings ▸

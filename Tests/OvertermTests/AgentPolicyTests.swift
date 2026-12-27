@@ -175,6 +175,28 @@ final class AgentPolicyTests: XCTestCase {
         XCTAssertNil(Agent.pi.permissionMode("default"))
     }
 
+    /// `--full-auto` went with Codex 0.126 and the policy `untrusted` with
+    /// 0.149, as a flag and in its config: given either, it doesn't start.
+    func testCodexIsStartedWithWordsThatEveryVersionTakes() {
+        XCTAssertEqual(
+            Agent.codex.permissionModes.map(\.flags),
+            [
+                "", "--sandbox read-only", "--sandbox read-only --ask-for-approval on-request",
+                "--sandbox workspace-write --ask-for-approval on-request",
+            ])
+        // What the versions share: these flags, with these values.
+        let taken = ["--sandbox": ["read-only", "workspace-write"], "--ask-for-approval": ["on-request"]]
+        for mode in Agent.codex.permissionModes {
+            let words = mode.flags.split(separator: " ").map(String.init)
+            XCTAssertEqual(words.count % 2, 0, mode.flags)
+            for index in stride(from: 0, to: words.count, by: 2) {
+                XCTAssertTrue(taken[words[index]]?.contains(words[index + 1]) == true, mode.flags)
+            }
+        }
+        // The values are in people's settings.json: none of them is gone.
+        XCTAssertEqual(Agent.codex.permissionModes.map(\.value), ["default", "read-only", "untrusted", "auto"])
+    }
+
     func testTheSettingsAreHeldAndOnByDefault() {
         for profile in AgentPolicyProfile.allCases {
             let spec = SettingsSchema.all.first { $0.key == profile.settingKey }
