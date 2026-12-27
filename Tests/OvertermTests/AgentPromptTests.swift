@@ -86,6 +86,100 @@ final class AgentPromptTests: XCTestCase {
         XCTAssertFalse(prompt.preview.contains { $0.contains("Read apps/api") })
     }
 
+    /// Claude Code's dialog, under the line it draws across the pane. A
+    /// script has empty lines: what stands above one is allowed too, and
+    /// the card once began under the last of them.
+    private let script = """
+        ⏺ I'll write the script and run it.
+
+        ────────────────────────────────────────────────────────────
+         Bash command
+
+           cat > run.sh <<'END'
+           rm -rf build
+
+           make
+           END
+           Write the script
+
+         Do you want to proceed?
+         ❯ 1. Yes
+           2. No
+
+         Esc to cancel · Tab to amend
+        """
+
+    func testACommandIsShownWholeItsEmptyLinesToo() throws {
+        let prompt = try XCTUnwrap(AgentPrompt.question(in: script))
+        XCTAssertEqual(prompt.preview, ["cat > run.sh <<'END'", "rm -rf build", "", "make", "END", "Write the script"])
+        XCTAssertFalse(prompt.beginsAbove)
+
+        // In a box of its own, as older versions drew it.
+        let boxed = """
+            ⏺ On it.
+            ╭───────────────────────────────╮
+            │ Bash command                  │
+            │                               │
+            │   rm -rf build                │
+            │                               │
+            │   make                        │
+            │                               │
+            │ Do you want to proceed?       │
+            │ ❯ 1. Yes                      │
+            │   2. No                       │
+            ╰───────────────────────────────╯
+            """
+        let inside = try XCTUnwrap(AgentPrompt.question(in: boxed))
+        XCTAssertEqual(inside.preview, ["rm -rf build", "", "make"])
+        XCTAssertFalse(inside.beginsAbove)
+
+        let codex = """
+              Would you like to run the following command?
+
+              Reason: a clean build
+
+              $ rm -rf build
+
+                make
+
+            › 1. Yes, proceed (y)
+              2. No, and tell Codex what to do differently (esc)
+            """
+        XCTAssertEqual(AgentPrompt.question(in: codex)?.preview, ["Reason: a clean build", "$ rm -rf build", "", "make"])
+    }
+
+    /// The top of the dialog scrolled off, or one that isn't recognised:
+    /// what is seen of it, and that more may stand above.
+    func testWhereItsBeginningIsNotOnTheScreenItIsSaid() throws {
+        let lines = script.components(separatedBy: "\n")
+        let cut = try XCTUnwrap(AgentPrompt.question(in: lines[6...].joined(separator: "\n")))
+        XCTAssertTrue(cut.beginsAbove)
+        XCTAssertEqual(cut.preview, ["make", "END", "Write the script"])
+        XCTAssertEqual(AgentPrompt.rest(more: 0, beginsAbove: true), "… the beginning isn't on its screen: read it in the tab")
+
+        let box = "│   make                        │\n│ Do you want to proceed?       │\n│ ❯ 1. Yes                      │\n│   2. No                       │"
+        XCTAssertEqual(AgentPrompt.question(in: box)?.beginsAbove, true)
+        XCTAssertEqual(AgentPrompt.question(in: "Allow command?\n› 1. Yes, proceed\n  2. No")?.beginsAbove, false, "Codex says all of it in the question")
+    }
+
+    /// Too long for its card: the first lines, and how many there are more.
+    func testACardSaysHowMuchItLeavesOut() throws {
+        let steps = (1...60).map { "   step \($0)" }
+        let long = ([String(repeating: "─", count: 80), " Bash command", ""] + steps + ["", " Do you want to proceed?", " ❯ 1. Yes", "   2. No"])
+            .joined(separator: "\n")
+        let prompt = try XCTUnwrap(AgentPrompt.question(in: long), "its choices are among the last 40 lines, its beginning isn't")
+        XCTAssertEqual(prompt.preview.count, 60)
+        let shown = prompt.shown(14)
+        XCTAssertEqual(shown.lines, (1...14).map { "step \($0)" })
+        XCTAssertEqual(shown.more, 46)
+        XCTAssertEqual(AgentPrompt.rest(more: shown.more, beginsAbove: false), "… 46 more lines: read it in the tab")
+        XCTAssertNil(AgentPrompt.rest(more: 0, beginsAbove: false))
+
+        func of(_ preview: [String]) -> AgentPrompt { AgentPrompt(question: "Do you want to proceed?", choices: prompt.choices, preview: preview) }
+        XCTAssertEqual(of(["a", "b", "c"]).shown(2).lines, ["a", "b", "c"], "one more line takes the place of saying so")
+        XCTAssertEqual(of([String(repeating: "x", count: 700)]).shown(2).lines, [String(repeating: "x", count: 600) + "… (100 more characters)"])
+    }
+
     /// Output that happens to be a numbered list is not a question, and
     /// neither is a single choice.
     func testOrdinaryOutputIsNotAPrompt() {

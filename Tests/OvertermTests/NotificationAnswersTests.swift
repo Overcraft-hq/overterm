@@ -94,6 +94,12 @@ final class NotificationAnswersTests: XCTestCase {
         XCTAssertEqual(NotificationAnswers.body(question: nil, preview: [], note: "Claude is waiting for you"), "Claude is waiting for you")
         let long = NotificationAnswers.body(question: "Proceed?", preview: [String(repeating: "x", count: 500)], note: "", limit: 100)
         XCTAssertEqual(long.count, 100)
-        XCTAssertTrue(long.hasSuffix("Proceed?"), "the question is kept, the top cut")
+        XCTAssertTrue(long.hasSuffix("x…\nProceed?"), "the question is kept, and it is said that the command is cut")
+        XCTAssertEqual(
+            NotificationAnswers.body(question: "Proceed?", preview: ["rm -rf build", "", "make", "make test", "make lint", "make app"], note: ""),
+            "rm -rf build\nmake\nmake test\n… 2 more lines: read it in the tab\nProceed?", "from its beginning, and how much is left out")
+        XCTAssertEqual(
+            NotificationAnswers.body(question: "Proceed?", preview: ["make"], beginsAbove: true, note: ""),
+            "make\n… the beginning isn't on its screen: read it in the tab\nProceed?")
     }
 }

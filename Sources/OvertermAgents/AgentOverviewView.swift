@@ -339,21 +339,36 @@ private struct AgentCard: View {
 
     /// A waiting agent's own choices, read off its screen as the Inbox
     /// reads them (AGT-U3): typed only if the screen still asks it.
+    /// What they allow stands over them, as on the Inbox's card.
     private func answers(_ prompt: AgentPrompt, _ answer: @escaping (AgentPrompt.Choice) -> Void) -> some View {
-        HStack(spacing: 6) {
-            ForEach(prompt.choices, id: \.key) { choice in
-                Button {
-                    answer(choice)
-                } label: {
-                    Text(verbatim: choice.label).lineLimit(1).truncationMode(.tail)
-                        .font(.system(size: ChromeMetrics.text(11), weight: choice.isDefault ? .semibold : .regular))
-                        .padding(.horizontal, 7).padding(.vertical, 2)
-                        .background(Capsule().fill(choice.isDefault ? TabStatusStyle.signal.opacity(0.22) : theme.dimText.opacity(0.14)))
+        let about = prompt.shown(4)
+        return VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 1) {
+                ForEach(Array(about.lines.enumerated()), id: \.offset) { _, line in
+                    Text(verbatim: line.isEmpty ? " " : line).fixedSize(horizontal: false, vertical: true)
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(theme.text)
-                .help("Type \(choice.key) into its agent: \(choice.label)" as String)
-                .accessibilityIdentifier("overview.answer.\(choice.key)")
+                if let rest = AgentPrompt.rest(more: about.more, beginsAbove: prompt.beginsAbove) {
+                    Text(verbatim: rest).foregroundStyle(theme.dimText).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .font(.system(size: ChromeMetrics.text(11), design: .monospaced))
+            .foregroundStyle(theme.text.opacity(0.85))
+            .accessibilityIdentifier("overview.about")
+            HStack(spacing: 6) {
+                ForEach(prompt.choices, id: \.key) { choice in
+                    Button {
+                        answer(choice)
+                    } label: {
+                        Text(verbatim: choice.label).lineLimit(1).truncationMode(.tail)
+                            .font(.system(size: ChromeMetrics.text(11), weight: choice.isDefault ? .semibold : .regular))
+                            .padding(.horizontal, 7).padding(.vertical, 2)
+                            .background(Capsule().fill(choice.isDefault ? TabStatusStyle.signal.opacity(0.22) : theme.dimText.opacity(0.14)))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(theme.text)
+                    .help("Type \(choice.key) into its agent: \(choice.label)" as String)
+                    .accessibilityIdentifier("overview.answer.\(choice.key)")
+                }
             }
         }
     }

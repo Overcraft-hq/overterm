@@ -78,6 +78,21 @@ final class AgentOverviewTests: XCTestCase {
         XCTAssertEqual(AgentOverviewModel.ordered(cards).map(\.title), ["waiting", "failed", "working", "idle agent", "shell"])
     }
 
+    /// A card that offers an answer says what it allows, spoken too.
+    func testAWaitingCardSaysWhatItsAnswerAllows() {
+        var activity = TabActivity()
+        activity.handle(.bell, visible: false)
+        var card = AgentOverviewModel.Card(
+            id: UUID(), title: "api", color: nil, agent: .claude, agentRunning: true, activity: activity, directory: nil, branch: nil, claude: nil, panes: 1)
+        let choices: [AgentPrompt.Choice] = [.init(key: "1", label: "Yes", isDefault: true), .init(key: "2", label: "No", isDefault: false)]
+        card.prompt = AgentPrompt(question: "Do you want to proceed?", choices: choices, preview: ["rm -rf build", "", "make"])
+        XCTAssertTrue(
+            AgentOverviewModel.spokenSummary(of: card).contains("It asks: Do you want to proceed?, about rm -rf build / make; answers Yes, No"),
+            AgentOverviewModel.spokenSummary(of: card))
+        card.prompt = AgentPrompt(question: "Do you want to proceed?", choices: choices, preview: (1...9).map { "step \($0)" })
+        XCTAssertTrue(AgentOverviewModel.spokenSummary(of: card).contains("step 4 … 5 more lines"), AgentOverviewModel.spokenSummary(of: card))
+    }
+
     func testBranchFromHeadIncludingALinkedWorktree() async throws {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-branch-\(UUID().uuidString)")
         let repo = base.appendingPathComponent("repo")

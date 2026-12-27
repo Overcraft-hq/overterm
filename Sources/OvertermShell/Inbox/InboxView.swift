@@ -135,6 +135,9 @@ private struct InboxCard: View {
     /// A question gets a card; anything else is a line.
     private var isQuestion: Bool { entry.prompt != nil }
 
+    /// So many lines of what a question is about fit on its card.
+    private static let previewLines = 14
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
@@ -193,15 +196,27 @@ private struct InboxCard: View {
                     button("Open tab") { actions.open(entry.id) }
                 }
             } else if let prompt = entry.prompt {
-                if !prompt.preview.isEmpty {
+                let about = prompt.shown(Self.previewLines)
+                let rest = AgentPrompt.rest(more: about.more, beginsAbove: prompt.beginsAbove)
+                if !about.lines.isEmpty || rest != nil {
                     VStack(alignment: .leading, spacing: 1) {
-                        ForEach(Array(prompt.preview.enumerated()), id: \.offset) { _, line in
-                            Text(line)
+                        // Each line whole, over as many as it takes: a command
+                        // cut in the middle hides what is allowed with it.
+                        ForEach(Array(about.lines.enumerated()), id: \.offset) { _, line in
+                            Text(verbatim: line.isEmpty ? " " : line)
                                 .font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
                                 .foregroundStyle(colour(of: line))
-                                .lineLimit(1)
-                                .truncationMode(.middle)
+                                .fixedSize(horizontal: false, vertical: true)
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        if let rest {
+                            Text(verbatim: rest)
+                                .font(.system(size: ChromeMetrics.text(11)))
+                                .foregroundStyle(theme.text)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.top, about.lines.isEmpty ? 0 : 3)
+                                .accessibilityIdentifier("inbox.previewRest")
                         }
                     }
                     .padding(8)
