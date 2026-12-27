@@ -27,6 +27,8 @@ pub struct Task {
     pub comparison: Option<String>,
     /// Of those, the one that the person kept.
     pub is_kept: bool,
+    /// Its agent was begun in its own sandbox, and goes on in it.
+    pub is_isolated: bool,
     pub archived: Option<Archived>,
     /// The agent whose idea it was. An agent in such a worktree may have none itself.
     pub proposer: Option<Proposer>,
@@ -87,6 +89,7 @@ impl Task {
             pull_request: None,
             comparison: None,
             is_kept: false,
+            is_isolated: false,
             archived: None,
             proposer: None,
             created: now,
@@ -142,6 +145,7 @@ impl Task {
             pull_request: it.take_parts(PULL_REQUEST, &["number", "state"], PullRequest::read),
             comparison: it.text("comparison"),
             is_kept: it.take("kept", Value::as_bool).unwrap_or_default(),
+            is_isolated: it.take("isolated", Value::as_bool).unwrap_or_default(),
             archived: it.take_parts(ARCHIVED, &["committed", "date", "head"], Archived::read),
             proposer: it.take_parts(PROPOSER, &["agent", "checkout", "pane"], Proposer::read),
             created,
@@ -169,6 +173,8 @@ impl Task {
         set(PULL_REQUEST, self.pull_request.as_ref().map(PullRequest::written));
         set("comparison", self.comparison.as_ref().map(|it| json!(it)));
         set("kept", Some(json!(self.is_kept)));
+        // Swift has no such part, and takes none for no.
+        set("isolated", self.is_isolated.then(|| json!(true)));
         set(ARCHIVED, self.archived.as_ref().map(Archived::written));
         set(PROPOSER, self.proposer.as_ref().map(Proposer::written));
         set("created", Some(written_time(self.created)));
