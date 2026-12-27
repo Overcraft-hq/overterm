@@ -7,6 +7,7 @@ pub mod curl;
 pub mod http_file;
 pub mod import;
 pub mod plan;
+pub mod postman;
 pub mod request;
 pub mod url;
 pub mod variables;
