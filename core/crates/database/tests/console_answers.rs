@@ -156,3 +156,107 @@ mod cypher_answers {
         });
     }
 }
+
+mod rabbit_answers {
+    use overterm_answers::text;
+    use overterm_database::completion::CatalogTable;
+    use overterm_database::console::rabbit::{self, Command};
+    use serde_json::{Map, Value, json};
+
+    fn command(statement: &str) -> Value {
+        match rabbit::parse(statement) {
+            Ok(Command::Use(vhost)) => json!({"use": vhost}),
+            Ok(Command::Peek { queue, count }) => json!({"peek": [queue, count]}),
+            Ok(Command::Publish { exchange, routing_key, payload }) => {
+                json!({"publish": [exchange, routing_key, payload]})
+            }
+            Ok(Command::Purge(queue)) => json!({"purge": queue}),
+            Ok(Command::Api { method, path, body }) => json!({"api": [method, path, body]}),
+            Err(problem) => json!({"problem": problem.0}),
+        }
+    }
+
+    fn table(name: &str, schema: &str) -> CatalogTable {
+        CatalogTable { schema: schema.into(), name: name.into(), is_view: false, detail: None }
+    }
+
+    #[test]
+    fn the_console() {
+        let answers = overterm_answers::load("database", "console-rabbit");
+        answers.check(|input| {
+            let statement = text(input, "statement");
+            json!({
+                "command": command(statement),
+                "verb": rabbit::verb(statement),
+                "only-reads": rabbit::only_reads(statement),
+                "agent-reads": rabbit::agent_reads(statement),
+                "danger": rabbit::danger(statement),
+                "subject": rabbit::subject(statement),
+            })
+        });
+        answers.survives("statement", 64, |it| (rabbit::parse(it), rabbit::agent_reads(it)));
+        overterm_answers::load("database", "rabbit-statements").check(|input| {
+            json!(
+                rabbit::statements(text(input, "text"))
+                    .iter()
+                    .map(|it| json!([it.start, it.end - it.start]))
+                    .collect::<Vec<_>>()
+            )
+        });
+        overterm_answers::load("database", "rabbit-names").check(|input| {
+            let name = text(input, "name");
+            json!({
+                "quoted": rabbit::quoted(name),
+                "segment": rabbit::segment(name),
+                "exchange": rabbit::exchange_name(name),
+                "browse-queue": rabbit::browse(&table(name, "/"), 500),
+                "browse-exchange": rabbit::browse(&table(&format!("exchange:{name}"), name), 5),
+            })
+        });
+    }
+
+    #[test]
+    fn the_answers() {
+        overterm_answers::load("database", "rabbit-queues").check(|input| {
+            let queue: Map<String, Value> =
+                serde_json::from_str(text(input, "queue")).unwrap_or_default();
+            json!(rabbit::queue_detail(&queue))
+        });
+        overterm_answers::load("database", "rabbit-bindings").check(|input| {
+            let bindings: Vec<Map<String, Value>> =
+                serde_json::from_str::<Vec<Value>>(text(input, "bindings"))
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter_map(|it| it.as_object().cloned())
+                    .collect();
+            json!(
+                rabbit::binding_columns(&bindings)
+                    .iter()
+                    .map(|it| json!([it.table, it.name, it.kind]))
+                    .collect::<Vec<_>>()
+            )
+        });
+        overterm_answers::load("database", "rabbit-messages").check(|input| {
+            let data = text(input, "data").as_bytes();
+            let messages = match rabbit::messages(data, input["limit"].as_u64().unwrap_or(0) as usize) {
+                Ok(result) => json!({"columns": result.columns, "types": result.types, "rows": result.rows, "truncated": result.truncated}),
+                Err(problem) => json!({"problem": problem.0}),
+            };
+            json!({"messages": messages, "ready": rabbit::ready_count(data)})
+        });
+        let rows = overterm_answers::load("database", "rabbit-rows");
+        rows.check(|input| match rabbit::rows(text(input, "data").as_bytes(), input["limit"].as_u64().unwrap_or(0) as usize) {
+            Ok(result) => json!({
+                "columns": result.columns, "types": result.types, "rows": result.rows, "truncated": result.truncated, "message": result.message,
+            }),
+            Err(_) => json!({"error": true}),
+        });
+        rows.survives("data", 64, |it| rabbit::rows(it.as_bytes(), 10));
+        overterm_answers::load("database", "rabbit-said").check(|input| {
+            json!(rabbit::said(
+                text(input, "data").as_bytes(),
+                input["status"].as_u64().unwrap_or(0) as u16
+            ))
+        });
+    }
+}

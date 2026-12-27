@@ -4,3 +4,4 @@
 pub mod cypher;
 pub mod duck;
 pub mod dynamo;
+pub mod rabbit;
