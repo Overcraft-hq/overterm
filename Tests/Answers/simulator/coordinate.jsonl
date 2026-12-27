@@ -1,0 +1,22 @@
+{"answer":{"latitude":"41.0082","longitude":"28.9784"},"input":"41.0082, 28.9784"}
+{"answer":{"latitude":"41.0082","longitude":"28.9784"},"input":"41.0082,28.9784"}
+{"answer":{"latitude":"41.0082","longitude":"28.9784"},"input":"41.0082 28.9784"}
+{"answer":{"latitude":"-33.8688","longitude":"151.2093"},"input":" -33.8688 , 151.2093 "}
+{"answer":{"latitude":"90","longitude":"180"},"input":"90,180"}
+{"answer":{"latitude":"-90","longitude":"-180"},"input":"-90,-180"}
+{"answer":null,"input":"90.1,0"}
+{"answer":null,"input":"0,180.5"}
+{"answer":null,"input":"1e3,0"}
+{"answer":null,"input":"nan,0"}
+{"answer":null,"input":"0x10,0"}
+{"answer":null,"input":"infinity,0"}
+{"answer":null,"input":"1,2,3"}
+{"answer":null,"input":"1"}
+{"answer":null,"input":""}
+{"answer":null,"input":".,1"}
+{"answer":{"latitude":"1.5","longitude":"-0.5"},"input":"+1.5,-.5"}
+{"answer":{"latitude":"1","longitude":"2"},"input":"1.,2."}
+{"answer":null,"input":"1.2.3,4"}
+{"answer":null,"input":"٤١,٢٨"}
+{"answer":null,"input":"41,0082 28,9784"}
+{"answer":null,"input":"123456789012345678901,0"}

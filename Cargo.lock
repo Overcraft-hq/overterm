@@ -5974,6 +5974,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-simulator"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "overterm-browser",
+ "serde_json",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "overterm-snippets"
 version = "0.0.0"
 dependencies = [

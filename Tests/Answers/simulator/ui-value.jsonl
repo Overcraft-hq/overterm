@@ -1,0 +1,15 @@
+{"answer":"dark","input":"dark\n"}
+{"answer":"light","input":"light"}
+{"answer":"dark","input":"  dark  "}
+{"answer":"unsupported","input":"unsupported"}
+{"answer":"unknown","input":"unknown"}
+{"answer":null,"input":""}
+{"answer":null,"input":"\n\n"}
+{"answer":null,"input":"two words"}
+{"answer":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","input":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+{"answer":null,"input":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+{"answer":"extra-large","input":"extra-large\nmore"}
+{"answer":"enabled","input":"enabled\r\n"}
+{"answer":"disabled","input":"\tdisabled"}
+{"answer":"dark","input":" dark "}
+{"answer":"light","input":"　light"}
