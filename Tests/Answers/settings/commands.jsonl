@@ -46,6 +46,7 @@
 {"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":"shift+cmd+a","menu":true,"title":"Agent Overview"},"input":{"id":"agents.overview"}}
 {"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Window","key":"shift+ctrl+cmd+p","menu":true,"title":"Presentation Mode"},"input":{"id":"view.presentation"}}
 {"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Window","key":"ctrl+alt+cmd+1","menu":true,"title":"Focus the Sidebar"},"input":{"id":"columns.sidebar"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Window","key":null,"menu":true,"title":"Focus the File Tree"},"input":{"id":"files.focus"}}
 {"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Window","key":"ctrl+alt+cmd+2","menu":true,"title":"Focus the Terminal"},"input":{"id":"columns.terminal"}}
 {"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Window","key":"ctrl+alt+cmd+3","menu":true,"title":"Focus the Editor"},"input":{"id":"columns.editor"}}
 {"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Window","key":"ctrl+alt+cmd+4","menu":true,"title":"Focus the Right Pane"},"input":{"id":"columns.right"}}
@@ -230,6 +231,7 @@
 {"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Terminal","key":"shift+cmd+c","menu":true,"title":"Copy the Last Command's Output"},"input":{"id":"terminal.copyOutput"}}
 {"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Terminal","key":"cmd+r","menu":true,"title":"Run the Last Command Again"},"input":{"id":"terminal.rerun"}}
 {"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Terminal","key":"shift+cmd+h","menu":true,"title":"Commands Run in This Pane…"},"input":{"id":"terminal.commands"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Terminal","key":"shift+cmd+x","menu":true,"title":"Copy Mode"},"input":{"id":"terminal.copyMode"}}
 {"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Terminal","key":null,"menu":true,"title":"Open Output in Editor"},"input":{"id":"terminal.openOutput"}}
 {"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Terminal","key":null,"menu":true,"title":"Save Output As…"},"input":{"id":"terminal.saveOutput"}}
 {"answer":{"browser":false,"editor":false,"ghostty":"scroll_to_top","group":"Terminal","key":null,"menu":false,"title":"Scroll to the Top"},"input":{"id":"terminal.scrollTop"}}

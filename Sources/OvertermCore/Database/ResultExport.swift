@@ -97,12 +97,19 @@ package enum ResultExport {
     ) -> String {
         switch format {
         case .tsv:
-            let lines = rows.map { $0.map { ($0 ?? "").replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " ") } }
+            // Any line break is one space: a `\r` alone starts a row in a spreadsheet too.
+            func field(_ value: String?) -> String {
+                guard let value, value.utf8.contains(where: { "\t\n\r".utf8.contains($0) }) else { return value ?? "" }
+                return String(value.map { $0 == "\t" || $0.isNewline ? " " : $0 })
+            }
+            let lines = rows.map { $0.map(field) }
             return ((header ? [columns] : []) + lines).map { $0.joined(separator: "\t") }.joined(separator: "\n")
         case .csv:
             func field(_ value: String?) -> String {
                 guard let value else { return "" }
-                return value.contains(where: { ",\"\n\r".contains($0) }) ? "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : value
+                // By byte: a `\r\n` is one Character, equal to neither.
+                guard value.utf8.contains(where: { ",\"\n\r".utf8.contains($0) }) else { return value }
+                return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"", options: .literal) + "\""
             }
             return ((header ? [columns.map(field)] : []) + rows.map { $0.map(field) }).map { $0.joined(separator: ",") }.joined(separator: "\n")
                 + "\n"
@@ -114,7 +121,10 @@ package enum ResultExport {
             let data = try? JSONSerialization.data(withJSONObject: objects, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
             return data.map { String(decoding: $0, as: UTF8.self) } ?? "[]"
         case .markdown:
-            func cell(_ value: String?) -> String { (value ?? "NULL").replacingOccurrences(of: "|", with: "\\|").replacingOccurrences(of: "\n", with: " ") }
+            // Any line break is a space: a `\r` alone ends a row here too.
+            func cell(_ value: String?) -> String {
+                String((value ?? "NULL").map { $0.isNewline ? " " : $0 }).replacingOccurrences(of: "|", with: "\\|", options: .literal)
+            }
             var lines = ["| " + columns.map(cell).joined(separator: " | ") + " |", "|" + columns.map { _ in " --- |" }.joined()]
             lines += rows.map { "| " + $0.map(cell).joined(separator: " | ") + " |" }
             return lines.joined(separator: "\n")
@@ -128,12 +138,43 @@ package enum ResultExport {
             }
             func literal(_ value: String?) -> String {
                 guard let value else { return "NULL" }
-                if Double(value) != nil, !value.hasPrefix("0") || value == "0" || value.hasPrefix("0.") { return value }
-                return "'" + value.replacingOccurrences(of: "'", with: "''") + "'"
+                return isPlainNumber(value) ? value : "'" + value.replacingOccurrences(of: "'", with: "''", options: .literal) + "'"
             }
-            let names = columns.joined(separator: ", ")
-            return rows.map { "INSERT INTO \(table) (\(names)) VALUES (\($0.map(literal).joined(separator: ", ")));" }.joined(separator: "\n")
+            let into = plainName(table)
+            // A column with no name gets a number, one that no other has.
+            var used = Set(columns)
+            let names = columns.enumerated().map { index, name in
+                guard name.isEmpty else { return plainName(name) }
+                var number = index + 1
+                while !used.insert(String(number)).inserted { number += 1 }
+                return plainName(String(number))
+            }
+            .joined(separator: ", ")
+            return rows.map { "INSERT INTO \(into) (\(names)) VALUES (\($0.map(literal).joined(separator: ", ")));" }.joined(separator: "\n")
         }
+    }
+
+    /// A name as SQL takes it where no connection says how: a file's header
+    /// row holds anything, and what is copied goes into a console — nothing
+    /// in a name may be read as more than the name. A line break is one of
+    /// its characters, as in a spreadsheet's heading of two lines.
+    static func plainName(_ text: String) -> String {
+        func isLetter(_ scalar: Unicode.Scalar) -> Bool { scalar == "_" || scalar.isASCII && scalar.properties.isAlphabetic }
+        let scalars = text.unicodeScalars
+        if let first = scalars.first, isLetter(first), scalars.allSatisfy({ isLetter($0) || ("0"..."9").contains($0) }) { return text }
+        let odd = CharacterSet.controlCharacters.subtracting(.newlines).subtracting(CharacterSet(charactersIn: "\t"))
+        let name = String(String.UnicodeScalarView(scalars.map { odd.contains($0) ? " " : $0 }))
+        return "\"" + name.replacingOccurrences(of: "\"", with: "\"\"", options: .literal) + "\""
+    }
+
+    /// Whether a value of no known type goes without quotes: digits as SQL
+    /// writes them. A leading zero would be lost, and `nan` or `0x10` read
+    /// as something else.
+    static func isPlainNumber(_ value: String) -> Bool {
+        func isDigit(_ byte: UInt8?) -> Bool { byte.map { (0x30...0x39).contains($0) } ?? false }
+        let digits = value.hasPrefix("-") ? value.dropFirst() : value[...]
+        guard isDigit(digits.utf8.first), isDigit(digits.utf8.last), !digits.lowercased().hasPrefix("0x"), Double(value) != nil else { return false }
+        return !digits.hasPrefix("0") || digits == "0" || digits.hasPrefix("0.")
     }
 
     /// Rows sorted by a column: numbers as numbers, NULLs last.

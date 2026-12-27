@@ -224,8 +224,9 @@ package final class KubeAmbientContexts: ObservableObject {
         let guarded = AppEnvironment.guardsKubeconfig
         let home = home
         reading = Task { [weak self] in
-            let (files, list, named) = await KubeBlocking.run {
+            let (files, stamps, list, named) = await KubeBlocking.run {
                 let files = AppEnvironment.kubeconfigs(extra: [])
+                var stamps = files.map(KubeconfigFileWatcher.stamp)
                 let list = KubeContextList.load(files: files, settings: settings, guarded: guarded)
                 var named: [String: KubeContextList] = [:]
                 var read = files
@@ -233,12 +234,14 @@ package final class KubeAmbientContexts: ObservableObject {
                     let urls = Self.admitted(
                         KubeconfigSources.list(key, home: home), guarded: guarded, permitted: files, pinFolder: KubeTerminalFiles.defaultFolder)
                     guard !urls.isEmpty else { continue }
+                    let watched = urls.filter { !KubeconfigFileWatcher.isSpecial($0.path) }
+                    stamps += watched.map(KubeconfigFileWatcher.stamp)
                     named[key] = KubeContextList.load(files: urls, settings: settings, guarded: guarded)
                     // Watched only when it is a file (or not there yet): a
                     // FIFO or a device named in a pane's title is never opened.
-                    read += urls.filter { !KubeconfigFileWatcher.isSpecial($0.path) }
+                    read += watched
                 }
-                return (read, list, named)
+                return (read, stamps, list, named)
             }
             guard let self, !Task.isCancelled else { return }
             if self.list != list { self.list = list }
@@ -246,6 +249,11 @@ package final class KubeAmbientContexts: ObservableObject {
             // Watched again each time: a file replaced is a new one.
             self.watcher?.stop()
             self.watcher = KubeconfigFileWatcher(files: files) { [weak self] in self?.changed() }
+            // What was written after it was read and before it was watched
+            // nobody was told of: a `kubectx` then left the old context here.
+            let now = await KubeBlocking.run { files.map(KubeconfigFileWatcher.stamp) }
+            guard !Task.isCancelled else { return }
+            if now != stamps { self.changed() }
         }
     }
 
@@ -324,6 +332,29 @@ package final class KubeconfigFileWatcher {
     /// Built outside the actor: dispatch calls it on the main queue.
     private nonisolated static func handler(_ onChange: @escaping @MainActor @Sendable () -> Void) -> @Sendable () -> Void {
         { MainActor.assumeIsolated { onChange() } }
+    }
+
+    /// What tells a file from the same one written again, or from another in
+    /// its place.
+    package struct Stamp: Equatable, Sendable {
+        var device: dev_t
+        var inode: ino_t
+        var size: off_t
+        var modified: timespec
+        var changed: timespec
+
+        package static func == (one: Stamp, other: Stamp) -> Bool {
+            one.device == other.device && one.inode == other.inode && one.size == other.size
+                && one.modified.tv_sec == other.modified.tv_sec && one.modified.tv_nsec == other.modified.tv_nsec
+                && one.changed.tv_sec == other.changed.tv_sec && one.changed.tv_nsec == other.changed.tv_nsec
+        }
+    }
+
+    /// `file`'s, a symlink followed; nil where there is none.
+    package nonisolated static func stamp(_ file: URL) -> Stamp? {
+        var info = stat()
+        guard stat(file.path, &info) == 0 else { return nil }
+        return Stamp(device: info.st_dev, inode: info.st_ino, size: info.st_size, modified: info.st_mtimespec, changed: info.st_ctimespec)
     }
 
     /// Whether `path` is there and neither a file nor a folder: a FIFO, a

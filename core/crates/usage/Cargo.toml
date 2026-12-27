@@ -12,6 +12,8 @@ workspace = true
 [dependencies]
 jiff.workspace = true
 memchr.workspace = true
+# What a log says of itself goes on a screen.
+regex.workspace = true
 # A line's few values that count, with no tree of the rest.
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true

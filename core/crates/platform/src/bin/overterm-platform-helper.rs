@@ -462,8 +462,8 @@ mod windows {
     }
 
     /// An app with one of each kind of child. It writes their numbers into
-    /// `folder`, then `ready`, and waits to be killed. In `folder` is a
-    /// program made for windows.
+    /// `folder`, then `ready`, and waits to be killed, or for `quit` to be
+    /// there. In `folder` is a program made for windows.
     fn app(folder: &Path, quits: bool) {
         let window = folder.join("windowed.exe");
         let processes = Processes::new(Guard::ThisProgram).unwrap();
@@ -492,6 +492,7 @@ mod windows {
         std::fs::write(folder.join("ready.new"), "").unwrap();
         std::fs::rename(folder.join("ready.new"), folder.join("ready")).unwrap();
         if quits {
+            wait_for(folder.join("quit"));
             processes.shutdown(Duration::from_secs(1));
             return;
         }

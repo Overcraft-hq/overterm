@@ -101,6 +101,32 @@ final class SecretsTests: XCTestCase {
         }
     }
 
+    /// A server's message quotes a manifest as JSON in a string, and what is
+    /// cut to a length ends anywhere: neither leaves a credential.
+    func testAQuotedOrCutTextKeepsNoCredential() {
+        let cases: [(String, String)] = [
+            (#"invalid: "{\"password\":\"p@ss w0rd\",\"user\":\"jane\"}""#, #"invalid: "{\"password\":\"••••••\",\"user\":\"jane\"}""#),
+            (#"{\"a\":{\"token\": \"q\\\"x y\", \"n\":1}}"#, #"{\"a\":{\"token\": \"••••••\", \"n\":1}}"#),
+            (#"{\\\"api_key\\\":\\\"one two\\\",\\\"b\\\":2}"#, #"{\\\"api_key\\\":\\\"••••••\\\",\\\"b\\\":2}"#),
+            (#"{\"pwd\":123456,\"n\":1}"#, #"{\"pwd\":••••••,\"n\":1}"#),
+            // The password ends in a backslash of its own, and in two; what follows stays.
+            (#"{\"password\":\"abc\\\\\"} (sign in again)"#, #"{\"password\":\"••••••\"} (sign in again)"#),
+            (#"{\"password\":\"a b\\\\\\\\\",\"n\":1}"#, #"{\"password\":\"••••••\",\"n\":1}"#),
+            (#"{\"password\":\"a\\\\\\\"b c\",\"n\":1}"#, #"{\"password\":\"••••••\",\"n\":1}"#),
+            // Cut before its quote is closed.
+            (#"{\"password\":\"p@ss w0"#, #"{\"password\":\"••••••"#),
+            (#"password: "correct horse bat"#, #"password: "••••••""#),
+            ("passphrase='two words he\nnext: 1", "passphrase='••••••'\nnext: 1"),
+            // Nothing of a credential's: as it was.
+            (#"{\"bypass\":\"no word\",\"name\":\"web\"}"#, #"{\"bypass\":\"no word\",\"name\":\"web\"}"#),
+        ]
+        for (text, scrubbed) in cases {
+            XCTAssertEqual(Secrets.scrubCredentials(text), scrubbed, text)
+        }
+        let armour = "-----BEGIN " + "PRIVATE KEY-----"
+        XCTAssertEqual(Secrets.scrubCredentials("key: x\n\(armour)\nMIIB short\nlines of it"), "key: x\n\(armour) •••••• ")
+    }
+
     /// A fake password for the programs' cases, made at run time.
     private let pw = ["hunt", "er2"].joined()
 

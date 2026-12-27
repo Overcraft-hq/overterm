@@ -98,7 +98,7 @@ package enum SQLScanner {
                 guard let end = closing(from: i + 1, quote: c, escapes: backslashes) else { return .failure(.openString) }
                 let text = ns.substring(with: NSRange(location: i, length: end - i))
                 // Redshift's backslash escapes a quote; with ANSI_QUOTES MySQL's "…" is a name, where none does.
-                if text.contains("\\"), engine == .redshift || (dialect.isMySQL && c == 0x22) { return .failure(.ambiguous("a backslash in a string")) }
+                if text.unicodeScalars.contains("\\"), engine == .redshift || (dialect.isMySQL && c == 0x22) { return .failure(.ambiguous("a backslash in a string")) }
                 add(.string, end)
             case 0x22:
                 let escapes = engine == .clickhouse

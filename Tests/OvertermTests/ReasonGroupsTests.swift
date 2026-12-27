@@ -115,7 +115,7 @@ final class ReasonGroupsTests: XCTestCase {
     override func setUpWithError() throws {
         repo = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-reasons-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
-        suite = "overterm-tests-\(UUID().uuidString)"
+        suite = throwawaySuite()
         defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     }
 

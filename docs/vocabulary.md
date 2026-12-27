@@ -200,8 +200,9 @@ Source: issue-tracker#59 (CON-N1), from the v1.6.2 product review, 2.2–2.3.
     page's letters for their verbs (`DockerPanelKey`, DOCK-U4). The Database
     tree's → and ← open and close a connection, schema, table or folder
     (DB-U1); Redis's keys and the observability kinds' names under a
-    connection stay the mouse's. The Notes tree takes Files' keys (Space,
-    F2, ⌘⌫) and its filter ↑↓, ↩ and Esc (NOTE-U3). The API panel's tree
+    connection stay the mouse's. Files' Space is Quick Look, as
+    Finder's, and ⌥↩ types the path into the terminal, as in ⌘F (Space did
+    until 2.0.2). The Notes tree takes Files' keys (Space, ⌥↩, F2, ⌘⌫) and its filter ↑↓, ↩ and Esc (NOTE-U3). The API panel's tree
     has keyboard rows but no `m` yet — its row menu is still drawn only by
     SwiftUI; the Kubernetes panel has no keyboard rows yet (Esc alone) —
     A11Y-U2 (#58), P14 (#24). *Tested:* the `keyboard` scenario (`m` in

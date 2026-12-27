@@ -845,7 +845,7 @@ package final class BrowserSession: NSObject, ObservableObject, WKNavigationDele
     package static var snapshotScript: String { BrowserAgentScripts.prelude + BrowserAgentScripts.snapshot }
 
     private static func errorPage(_ message: String) -> String {
-        let escaped = message.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+        let escaped = message.replacingOccurrences(of: "&", with: "&amp;", options: .literal).replacingOccurrences(of: "<", with: "&lt;", options: .literal)
         return """
             <html><body style="font: 14px -apple-system; color: #999; background: #1e1f22; display: flex; align-items: center;
             justify-content: center; height: 90vh; text-align: center"><div><div style="font-size: 32px">⚠︎</div>

@@ -8,6 +8,6 @@
 {"answer":"https://host/x?u=a@b","input":{"url":"https://host/x?u=a@b"}}
 {"answer":"postgres://db.acme.test:5432/app","input":{"url":"postgres://app:secret@db.acme.test:5432/app"}}
 {"answer":"redis://cache.acme.test:6379/0","input":{"url":"redis://:secret@cache.acme.test:6379/0"}}
-{"answer":"1https://user:pw@host/x","input":{"url":"1https://user:pw@host/x"}}
+{"answer":"1https://host/x","input":{"url":"1https://user:pw@host/x"}}
 {"answer":"://user@host","input":{"url":"://user@host"}}
 {"answer":"","input":{"url":""}}

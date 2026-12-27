@@ -71,8 +71,11 @@ package enum KsqlText: KindConsoleText {
         return readVerbs.contains(first)
     }
 
-    /// An agent reads what a person may read on a read-only connection.
-    package static func agentReads(_ statement: String) -> Bool { onlyReads(statement) }
+    /// An agent reads what a person may read on a read-only connection, a
+    /// statement at a time: the server runs all it is sent.
+    package static func agentReads(_ statement: String) -> Bool {
+        onlyReads(statement) && SQLText.isOne(SQLText.agentText(statement))
+    }
 
     /// A query: its rows come from `/query`, a line at a time.
     package static func isQuery(_ statement: String) -> Bool {
@@ -127,7 +130,7 @@ package enum KsqlText: KindConsoleText {
         case streamsSchema: "SELECT * FROM \(identifier(table.name)) EMIT CHANGES LIMIT \(limit);"
         case tablesSchema: "SELECT * FROM \(identifier(table.name)) LIMIT \(limit);"
         case queriesSchema: "EXPLAIN \(table.name);"
-        case topicsSchema: "PRINT '\(table.name.replacingOccurrences(of: "'", with: "''"))' FROM BEGINNING LIMIT \(min(limit, 100));"
+        case topicsSchema: "PRINT '\(table.name.replacingOccurrences(of: "'", with: "''", options: .literal))' FROM BEGINNING LIMIT \(min(limit, 100));"
         default: nil
         }
     }
@@ -149,7 +152,7 @@ package enum KsqlText: KindConsoleText {
 
     /// A name as ksqlDB reads it: bare when it is an upper-case word, else in backticks.
     package static func identifier(_ name: String) -> String {
-        name.range(of: #"^[A-Z_][A-Z0-9_]*$"#, options: .regularExpression) != nil ? name : "`" + name.replacingOccurrences(of: "`", with: "``") + "`"
+        name.range(of: #"^[A-Z_][A-Z0-9_]*$"#, options: .regularExpression) != nil ? name : "`" + name.replacingOccurrences(of: "`", with: "``", options: .literal) + "`"
     }
 
     // MARK: /ksql's answers

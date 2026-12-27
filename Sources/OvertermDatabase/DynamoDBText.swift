@@ -7,7 +7,9 @@ package enum DynamoText: KindConsoleText {
     package static func statements(in text: String) -> [NSRange] { SQLText.statements(in: text) }
     package static func verb(of statement: String) -> String { SQLText.verb(of: statement) }
     package static func onlyReads(_ statement: String) -> Bool { verb(of: statement) == "SELECT" }
-    package static func agentReads(_ statement: String) -> Bool { onlyReads(statement) }
+    package static func agentReads(_ statement: String) -> Bool {
+        onlyReads(statement) && (SQLText.readsAlike(statement) || SQLText.agentReads(statement))
+    }
 
     package static func danger(of statement: String) -> String? {
         let verb = verb(of: statement)
@@ -30,7 +32,7 @@ package enum DynamoText: KindConsoleText {
     }
 
     /// `"orders"` — PartiQL quotes a name with double quotes.
-    package static func quote(_ name: String) -> String { "\"" + name.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
+    package static func quote(_ name: String) -> String { "\"" + name.replacingOccurrences(of: "\"", with: "\"\"", options: .literal) + "\"" }
 
     /// The panel's Select Top: PartiQL has no LIMIT — the driver stops at the row limit.
     package static func browse(_ table: String) -> String { "SELECT * FROM \(quote(table))" }

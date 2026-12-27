@@ -122,5 +122,9 @@ final class APIEnvironmentOverridesTests: XCTestCase {
             XCTAssertTrue(values.contains(value), value)
         }
         for value in ["http://localhost:3000", "http://localhost:3001", "2"] { XCTAssertFalse(values.contains(value), value) }
+        // As curl's line writes an apostrophe.
+        secrets.set("it's mine", collection: shop.root, environment: "Local", name: "token")
+        XCTAssertTrue(workspace.holdsSecret(#"curl -d 'a=it'\''s mine'"#))
+        XCTAssertFalse(workspace.holdsSecret("curl -d 'a=its mine'"))
     }
 }

@@ -313,6 +313,21 @@ final class AgentContainerNetworkTests: XCTestCase {
         }
     }
 
+    /// What a program just started answers, asked again until it is there: a
+    /// busy machine takes half a minute to start Python.
+    private func answer(_ port: Int, _ text: String, of process: Process, like wanted: String) async throws -> String {
+        let deadline = ContinuousClock.now + .seconds(90)
+        var last = "no answer"
+        while process.isRunning, ContinuousClock.now < deadline {
+            do {
+                last = try await ask(port, text)
+                if last.contains(wanted) { return last }
+            } catch { last = "\(error)" }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return process.isRunning ? last : "it ended: \(last)"
+    }
+
     /// The script run as the egress runs it, on this Mac's loopback: a
     /// request for this Mac refused, the bridge's port forwarded to a
     /// stand-in bridge — nothing leaves the machine.
@@ -341,37 +356,25 @@ final class AgentContainerNetworkTests: XCTestCase {
         let egress = Process()
         egress.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
         egress.arguments = ["-I", script.path, file.path]
-        let output = Pipe()
+        let said = folder.appendingPathComponent("said")
+        FileManager.default.createFile(atPath: said.path, contents: nil)
+        let output = try FileHandle(forWritingTo: said)
         egress.standardOutput = output
         egress.standardError = output
         try egress.run()
         defer { egress.terminate() }
+        func log() -> String { (try? String(contentsOf: said, encoding: .utf8)) ?? "" }
 
-        var refused = ""
-        for _ in 0..<50 {
-            if let answer = try? await ask(proxyPort, "CONNECT 127.0.0.1:\(bridgePort) HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n") {
-                refused = answer
-                break
-            }
-            try await Task.sleep(for: .milliseconds(100))
-        }
-        XCTAssertTrue(refused.contains("403"), refused)
+        let refused = try await answer(proxyPort, "CONNECT 127.0.0.1:\(bridgePort) HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", of: egress, like: "403")
+        guard refused.contains("403") else { return XCTFail("the egress refuses this Mac: \(refused) \(log())") }
         let local = try await ask(proxyPort, "GET http://localhost:\(bridgePort)/ HTTP/1.1\r\nHost: localhost\r\n\r\n")
         XCTAssertTrue(local.contains("403"), local)
-        // The stand-in bridge up first (a slow machine starts Python late), then through the forward.
+        // The stand-in bridge up first, then through the forward.
         let get = "GET / HTTP/1.1\r\nHost: egress\r\nConnection: close\r\n\r\n"
-        var direct = ""
-        for _ in 0..<100 where !direct.contains("200") {
-            direct = (try? await ask(bridgePort, get)) ?? ""
-            if !direct.contains("200") { try await Task.sleep(for: .milliseconds(100)) }
-        }
-        XCTAssertTrue(direct.contains("200"), "the stand-in bridge answers: \(direct)")
-        var forwarded = ""
-        for _ in 0..<20 where !forwarded.contains("200") {
-            forwarded = (try? await ask(listen, get)) ?? ""
-            if !forwarded.contains("200") { try await Task.sleep(for: .milliseconds(100)) }
-        }
-        XCTAssertTrue(forwarded.contains("200"), "the bridge's forward reaches it: \(forwarded)")
+        let direct = try await answer(bridgePort, get, of: bridge, like: "200")
+        guard direct.contains("200") else { return XCTFail("the stand-in bridge answers: \(direct)") }
+        let forwarded = try await answer(listen, get, of: egress, like: "200")
+        XCTAssertTrue(forwarded.contains("200"), "the bridge's forward reaches it: \(forwarded) \(log())")
     }
 
     // MARK: Settings

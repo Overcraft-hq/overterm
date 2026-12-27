@@ -184,7 +184,8 @@ extension E2ERunner {
                 && quarantine?[kLSQuarantineTypeKey as String] as? String == kLSQuarantineTypeWebDownload as String, "\(quarantine as Any)")
         check(
             "…and shown in the browser's bar, Show in Finder lit",
-            app.browser?.downloadBar.shown?.id == first?.id && app.browser?.downloadBar.isHidden == false)
+            // The bar hears of it a turn of the main queue later.
+            await eventually(3) { app.browser?.downloadBar.shown?.id == first?.id && app.browser?.downloadBar.isHidden == false })
         session.load(URL(string: "\(server.baseURL)/download")!)
         check(
             "a second one is named the Finder's way",

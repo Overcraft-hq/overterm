@@ -75,7 +75,7 @@ package enum APITraceIDs {
     /// A Loki query for the lines that name `id`: every stream that has a
     /// `job` — the label most scrapes set —, filtered by the id as text.
     package static func lokiQuery(_ id: String) -> String {
-        let quoted = id.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        let quoted = id.replacingOccurrences(of: "\\", with: "\\\\", options: .literal).replacingOccurrences(of: "\"", with: "\\\"", options: .literal)
         return "{job=~\".+\"} |= \"\(quoted)\""
     }
 

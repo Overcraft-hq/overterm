@@ -122,6 +122,8 @@ package enum Git {
         "GIT_REPLACE_REF_BASE", "GIT_PREFIX", "GIT_SHALLOW_FILE", "GIT_COMMON_DIR",
         // Older gits (CI's) list it too.
         "GIT_INTERNAL_SUPER_PREFIX",
+        // Not a repository's: they make a path given here mean something else.
+        "GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS",
     ]
 
     /// A git child's environment: the app's, without `repositoryVariables`,
