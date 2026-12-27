@@ -88,7 +88,7 @@ mod shim;
 #[cfg(unix)]
 mod unix;
 #[cfg(unix)]
-pub use unix::{Child, Detached, Held, Processes, Pty, PtyReader, PtyWriter, warden};
+pub use unix::{Child, Detached, Held, Processes, Pty, PtyReader, PtyWriter, session_of, warden};
 
 #[cfg(windows)]
 mod windows;
