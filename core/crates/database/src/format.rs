@@ -411,12 +411,10 @@ pub fn format(statement: &str, dialect: Dialect) -> Option<String> {
                     stack.pop();
                 }
             }
-            "," => {
-                if breaks
-                    && stack.last().is_some_and(|it| it.clause == "SELECT" || it.clause == "SET")
-                {
-                    newline(&mut out, &stack, 1);
-                }
+            "," if breaks
+                && stack.last().is_some_and(|it| it.clause == "SELECT" || it.clause == "SET") =>
+            {
+                newline(&mut out, &stack, 1);
             }
             _ => {}
         }
