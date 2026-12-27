@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 icu_normalizer.workspace = true
+overterm-command-line = { path = "../command-line" }
 overterm-foundation = { path = "../foundation" }
 overterm-platform = { path = "../platform" }
 serde_json.workspace = true
