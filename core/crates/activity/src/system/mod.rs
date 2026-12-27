@@ -8,11 +8,11 @@ use crate::meters::{Counters, SleepHold};
 use crate::origin::Markers;
 use crate::process::{Id, Os, Process, Signing, User};
 use crate::snapshot::{Constants, Now};
-use crate::sockets::SocketReader;
+use crate::sockets::{Socket, SocketReader};
 use crate::usage::Usage;
 
-/// Every call answers at once, but for [`folder`](Self::folder), and is made
-/// on the sampler's thread. A process may be gone between two of them: each
+/// Every call answers at once, but for [`folder`](Self::folder) and
+/// [`open_path`](Self::open_path), and is made on the sampler's thread. A process may be gone between two of them: each
 /// is told which it is about, and says nothing of another with its number.
 pub trait System: Send + Sync {
     fn os(&self) -> Os;
@@ -40,6 +40,23 @@ pub trait System: Send + Sync {
     /// Where it works. This asks the disk, which may not answer for minutes:
     /// it is called on a thread of its own.
     fn folder(&self, id: Id) -> Option<String>;
+
+    /// Whether [`folder`](Self::folder) can be known here at all.
+    fn tells_folders(&self) -> bool {
+        true
+    }
+
+    /// Everything it has open, in the order of the numbers. `None` where that
+    /// can't be known, or it is gone.
+    fn open(&self, _id: Id) -> Option<Vec<Open>> {
+        None
+    }
+
+    /// The path of the file it has open under this number. As
+    /// [`folder`](Self::folder), it may not answer.
+    fn open_path(&self, _id: Id, _number: i32) -> Option<String> {
+        None
+    }
 
     /// Reads sockets, with a memory of its own for what the last reading saw.
     fn sockets(&self) -> Box<dyn SocketReader>;
@@ -80,6 +97,23 @@ pub struct Identity {
     pub name: Option<String>,
     pub path: Option<String>,
     pub signing: Option<Signing>,
+}
+
+/// Something that a process has open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Open {
+    /// A file descriptor's.
+    pub number: i32,
+    pub holds: Holds,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Holds {
+    /// Its path is asked for apart.
+    File,
+    Socket(Option<Box<Socket>>),
+    /// The system's own things, by name: `pipe`.
+    Other(String),
 }
 
 /// What is asked of a process's arguments: hiding the secrets of a command

@@ -146,7 +146,7 @@ impl Census {
 
     /// It runs in one of this run's tabs, or was left by one: all that a
     /// test run may show.
-    fn is_of_this_run(row: &Row) -> bool {
+    pub(crate) fn is_of_this_run(row: &Row) -> bool {
         let sign = row.owner.as_ref().and_then(|owner| owner.left_behind.as_deref());
         row.tab.is_some() || matches!(sign, Some(Sign::ClosedPane(_) | Sign::AgentRun(..)))
     }

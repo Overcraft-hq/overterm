@@ -15,7 +15,7 @@ use crate::origin::Markers;
 use crate::process::{Id, Os, Process, Signing, Status, User, Users};
 use crate::snapshot::{Demand, Now, Snapshot};
 use crate::sockets::{Descriptors, Families, Kind, Protocol, Scan, Socket, SocketReader, TcpState};
-use crate::system::{Arguments, Identity, Listed, System, Wants};
+use crate::system::{Arguments, Holds, Identity, Listed, Open, System, Wants};
 use crate::usage::Usage;
 
 /// Hides what follows `--password`, `--token` and `-p`, and what a URL has
@@ -90,6 +90,8 @@ pub struct Program {
     pub usage: Option<Usage>,
     pub folder: Option<String>,
     pub sockets: BTreeMap<i32, Socket>,
+    /// Open files, by their number.
+    pub files: BTreeMap<i32, String>,
     pub responsible: Option<u32>,
 }
 
@@ -108,6 +110,7 @@ impl Program {
             usage: Some(Usage { memory: 4 << 20, threads: 2, ..Usage::default() }),
             folder: None,
             sockets: BTreeMap::new(),
+            files: BTreeMap::new(),
             responsible: None,
         }
     }
@@ -188,6 +191,12 @@ impl Program {
 
     pub fn responsible(mut self, pid: u32) -> Self {
         self.responsible = Some(pid);
+        self
+    }
+
+    pub fn opens(mut self, path: &str) -> Self {
+        let number = 100 + self.files.len() as i32;
+        self.files.insert(number, path.to_owned());
         self
     }
 
@@ -405,6 +414,30 @@ impl System for Computer {
             std::thread::sleep(Duration::from_millis(1));
         }
         self.with("folder", id, |program| program.folder.clone())?
+    }
+
+    fn open(&self, id: Id) -> Option<Vec<Open>> {
+        self.with("open", id, |program| {
+            let files = program.files.keys().map(|number| (*number, Holds::File));
+            let sockets = program.sockets.iter();
+            let sockets = sockets
+                .map(|(number, socket)| (*number, Holds::Socket(Some(Box::new(socket.clone())))));
+            let mut open: Vec<Open> = files
+                .chain(sockets)
+                .chain([(0, Holds::Other("pipe".to_owned()))])
+                .map(|(number, holds)| Open { number, holds })
+                .collect();
+            open.sort_by_key(|open| open.number);
+            open
+        })
+    }
+
+    fn open_path(&self, id: Id, number: i32) -> Option<String> {
+        drop(self.ask("asked for a path"));
+        while self.state().holds_folders {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        self.with("path", id, |program| program.files.get(&number).cloned())?
     }
 
     fn sockets(&self) -> Box<dyn SocketReader> {
