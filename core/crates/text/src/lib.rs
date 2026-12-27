@@ -30,7 +30,7 @@ mod replace;
 
 pub use buffer::{Applied, Buffer, Kind, State};
 pub use document::{Conflict, Document, Outcome, Resolution, Save, SaveError, Saved};
-pub use edit::{BadEdit, Change, Edit, Selection, Splice, compose};
+pub use edit::{BadEdit, Change, Edit, Selection, Splice, compose, joined};
 pub use file::{Disk, Encoding, Loaded, MAX_BYTES, OpenError, TextFile};
 pub use find::{Cancel, Finder, Found, Query};
 pub use indent::{IndentStyle, LineEnding};
