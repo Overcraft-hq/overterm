@@ -122,23 +122,11 @@ fn measure() {
         .say("  undo");
         stage.settle();
     }
-    let mut at = 0.0;
-    Times::of(200, || {
-        at += 4_000.0;
-        stage.update(|pane, _, cx| {
-            pane.view.update(cx, |view, cx| view.set_scroll_y_f64(-at, cx));
-        });
-        stage.frame_only();
-    })
-    .say("scrolled five screens at once, a frame");
-    Times::of(200, || {
-        at += 60.0;
-        stage.update(|pane, _, cx| {
-            pane.view.update(cx, |view, cx| view.set_scroll_y_f64(-at, cx));
-        });
-        stage.frame_only();
-    })
-    .say("scrolled three lines, a frame");
+    by_wheel(&mut stage, 4_000.0, "scrolled five screens at once, a frame");
+    by_wheel(&mut stage, 60.0, "scrolled three lines, a frame");
+    stage.update(|pane, _, _| pane.point_beside());
+    by_wheel(&mut stage, 60.0, "  the pointer beside the text");
+    stage.update(|pane, _, cx| pane.pointer_is_at(None, cx));
     stage.settle();
     stage.update(|pane, window, cx| {
         pane.select(&[0..0], cx);
@@ -152,6 +140,7 @@ fn measure() {
     });
     println!("  {}", stage.update(|pane, _, _| pane.search.as_ref().unwrap().count()));
     Times::of(50, || stage.frame_only()).say("a frame with what was found");
+    by_wheel(&mut stage, 60.0, "scrolled three lines, the bar open");
     Times::of(50, || {
         stage.update(|pane, window, cx| pane.choose(true, window, cx));
         stage.frame_only();
@@ -188,6 +177,26 @@ fn measure() {
     fill(&mut stage);
 }
 
+/// From the text's top, each step as far.
+fn by_wheel(stage: &mut Stage, step: f64, what: &str) {
+    let mut at = 0.0;
+    let mut scroll = |stage: &mut Stage| {
+        stage.update(|pane, _, cx| {
+            // As the wheel has it: else what was gone to last is gone to again.
+            pane.aim_ends();
+            pane.view.update(cx, |view, cx| view.set_scroll_y_f64(-at, cx));
+        });
+        at += step;
+    };
+    scroll(stage);
+    stage.settle();
+    Times::of(200, || {
+        scroll(stage);
+        stage.frame_only();
+    })
+    .say(what);
+}
+
 /// Everything that can be, and the arrows beside the lines.
 fn folded(stage: &mut Stage) {
     let mut fold = |what, name: &str| {
@@ -200,16 +209,7 @@ fn folded(stage: &mut Stage) {
     };
     fold(Fold::CloseAll, "all folded, and its frame");
     fold(Fold::OpenAll, "and opened");
-    let mut at = 0.0;
-    Times::of(200, || {
-        at += 60.0;
-        stage.update(|pane, _, cx| {
-            pane.point_beside();
-            pane.view.update(cx, |view, cx| view.set_scroll_y_f64(-at, cx));
-        });
-        stage.frame_only();
-    })
-    .say("scrolled three lines with the pointer beside them, a frame");
+    stage.update(|pane, _, _| pane.point_beside());
     let seen = stage.update(|pane, _, cx| pane.seen(cx)).unwrap();
     Times::of(200, || {
         stage.update(|pane, _, _| pane.look_for_arrows(&seen));
