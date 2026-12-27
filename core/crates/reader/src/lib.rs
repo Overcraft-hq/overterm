@@ -8,8 +8,8 @@
 //!
 //! **The program's half** is [`run`], its whole `main`, and [`close`]. The
 //! program is given nothing but its two pipes. It opens no file, not even the
-//! one it reads: that comes through its standard input ([`send`],
-//! [`receive`]). So before it has read a byte of the file it can give up
+//! one it reads: that comes through its standard input ([`wire::send`],
+//! [`wire::receive`]). So before it has read a byte of the file it can give up
 //! everything else, for good and by the system's own means. On Windows most of
 //! that is done as it is started, and it reads nothing if it wasn't:
 //!
