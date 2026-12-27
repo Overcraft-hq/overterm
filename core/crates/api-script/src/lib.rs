@@ -16,6 +16,7 @@ use overterm_api::import::{Json, parse_json, parse_json_fragment};
 use overterm_api::protobuf::{base64, from_base64};
 
 pub mod client;
+pub mod discovery;
 pub mod execution;
 pub mod grpc;
 pub mod identity;

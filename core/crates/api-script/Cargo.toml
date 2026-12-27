@@ -12,6 +12,7 @@ overterm-api = { path = "../api" }
 overterm-database-tls = { path = "../database-tls" }
 overterm-net = { path = "../net" }
 overterm-platform = { path = "../platform" }
+futures = { workspace = true, features = ["executor"] }
 getrandom.workspace = true
 p12-keystore = "0.4"
 pkcs8 = { version = "0.11", features = ["encryption", "pem"] }
@@ -24,10 +25,9 @@ workspace = true
 
 [dev-dependencies]
 bytes.workspace = true
-futures = { workspace = true, features = ["executor"] }
 http.workspace = true
 http-body-util.workspace = true
-hyper = { workspace = true, features = ["http2", "server"] }
+hyper = { workspace = true, features = ["http1", "http2", "server"] }
 hyper-util = { workspace = true, features = ["tokio"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "net", "macros"] }
 overterm-answers = { path = "../answers" }
