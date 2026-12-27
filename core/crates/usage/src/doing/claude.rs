@@ -7,9 +7,10 @@ use serde::Deserialize;
 use serde::de::{Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde_json::Value;
 
-use super::{Context, Seen, question, shown, tool};
+use super::{Context, Seen, Who, question, shown, tool};
 use crate::claude::Usage;
 use crate::json::{self, or_default};
+use crate::moment::moment;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -18,6 +19,8 @@ struct Line {
     kind: String,
     #[serde(default, deserialize_with = "or_default")]
     subtype: String,
+    #[serde(default, deserialize_with = "or_default")]
+    timestamp: String,
     /// Said by or to an agent that this one started: older versions wrote that
     /// down in between.
     #[serde(default, deserialize_with = "or_default")]
@@ -39,6 +42,8 @@ struct Line {
     cwd: String,
     #[serde(default, deserialize_with = "or_default")]
     ai_title: String,
+    #[serde(default, deserialize_with = "or_default")]
+    custom_title: String,
     #[serde(default, deserialize_with = "or_default")]
     last_prompt: String,
     #[serde(default, deserialize_with = "or_default")]
@@ -162,7 +167,11 @@ pub(super) fn take(seen: &mut Seen, line: &[u8]) {
         seen.branch = shown(&line.git_branch, 160);
     }
     seen.ran_in(&line.cwd);
+    if let Some(turns) = &mut seen.turns {
+        turns.at = moment(&line.timestamp);
+    }
     match line.kind.as_str() {
+        "custom-title" if seen.name.is_none() => seen.name = shown(&line.custom_title, 160),
         "ai-title" if seen.title.is_none() => seen.title = shown(&line.ai_title, 160),
         // It is written again when nothing was asked, so it ends no call.
         "last-prompt" if seen.request.is_none() => seen.request = shown(&line.last_prompt, 400),
@@ -170,7 +179,7 @@ pub(super) fn take(seen: &mut Seen, line: &[u8]) {
         "attachment" => {
             let Attachment { kind, command_mode, is_meta, prompt } = &line.attachment;
             if kind == "queued_command" && command_mode == "prompt" && !is_meta {
-                asked(seen, &prompt.text());
+                asked(seen, &prompt.text(), Who::Person);
             }
         }
         "user" => user(seen, &line),
@@ -190,9 +199,9 @@ fn user(seen: &mut Seen, line: &Line) {
     match line.origin.kind.as_str() {
         "task-notification" => seen.is_settled = true,
         // Another agent asked it, which is written like a note of its own.
-        "coordinator" | "peer" => asked(seen, &content.text()),
+        "coordinator" | "peer" => asked(seen, &content.text(), Who::Another),
         _ if line.is_meta => {}
-        _ => asked(seen, &content.text()),
+        _ => asked(seen, &content.text(), Who::Person),
     }
 }
 
@@ -206,7 +215,7 @@ const NOTES: [&str; 6] = [
     "Caveat:",
 ];
 
-fn asked(seen: &mut Seen, text: &str) {
+fn asked(seen: &mut Seen, text: &str, by: Who) {
     let text = text.trim();
     if text.starts_with("<local-command-std") {
         seen.is_command_its_own = true;
@@ -215,12 +224,12 @@ fn asked(seen: &mut Seen, text: &str) {
         if !std::mem::take(&mut seen.is_command_its_own) {
             let name = between(text, "command-name").unwrap_or_default();
             let given = between(text, "command-args").unwrap_or_default();
-            seen.asked(&format!("{name} {given}"));
+            seen.asked(&format!("{name} {given}"), by);
         }
     } else if text.starts_with("[Request interrupted") || text.starts_with("<task-notification>") {
         seen.is_settled = true;
     } else if !text.is_empty() && !NOTES.iter().any(|note| text.starts_with(note)) {
-        seen.asked(text);
+        seen.asked(text, by);
     }
 }
 

@@ -29,7 +29,7 @@ fn parts(path: &str) -> impl DoubleEndedIterator<Item = &str> {
 
 /// Equal for two names of one folder: Windows takes `c:/Src` for `C:\src`. What
 /// a link leads to isn't looked up, for the folder may be gone.
-pub(crate) fn key(path: &str) -> String {
+pub fn key(path: &str) -> String {
     let key: String = parts(path).flat_map(|part| ["/", part]).collect();
     if is_windows(path) { key.to_lowercase() } else { key }
 }
@@ -47,7 +47,7 @@ fn within(path: &str, folder: &str) -> Option<usize> {
 }
 
 /// Whether `path` is `folder` or in it.
-pub(crate) fn is_in(path: &str, folder: &str) -> bool {
+pub fn is_in(path: &str, folder: &str) -> bool {
     within(path, folder).is_some()
 }
 

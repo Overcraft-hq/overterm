@@ -3,7 +3,7 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{Context, Seen, question, tool};
+use super::{Context, Seen, Who, question, tool};
 use crate::codex::{Line, Usage};
 use crate::json::{self, Number, or_default};
 
@@ -43,7 +43,11 @@ struct Info {
 }
 
 pub(super) fn take(seen: &mut Seen, line: &[u8]) {
-    let Some(Line { kind, payload, .. }) = json::object::<Line<Payload>>(line) else { return };
+    let Some(line) = json::object::<Line<Payload>>(line) else { return };
+    if let Some(turns) = &mut seen.turns {
+        turns.at = line.at();
+    }
+    let Line { kind, payload, .. } = line;
     let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
     let id = text(&payload.call_id);
     match (kind.as_str(), payload.kind.as_str()) {
@@ -51,7 +55,7 @@ pub(super) fn take(seen: &mut Seen, line: &[u8]) {
         ("event_msg", "user_message") => {
             let message = text(&payload.message);
             if !NOTES.iter().any(|note| message.trim_start().starts_with(note)) {
-                seen.asked(&message);
+                seen.asked(&message, Who::Person);
             }
         }
         ("event_msg", "agent_message") => seen.said(&text(&payload.message)),
@@ -91,7 +95,7 @@ pub(super) fn take(seen: &mut Seen, line: &[u8]) {
             seen.called(&id, tool("shell", command(&payload.action["command"]).as_deref()));
         }
         // The service searches: what it found is in what is said next.
-        ("response_item", "web_search_call") if !seen.is_settled => {
+        ("response_item", "web_search_call") => {
             seen.called("", tool("web_search", payload.action["query"].as_str()));
         }
         ("response_item", "function_call_output" | "custom_tool_call_output") => {

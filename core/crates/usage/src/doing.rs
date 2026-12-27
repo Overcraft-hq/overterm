@@ -15,6 +15,7 @@ mod claude;
 mod codex;
 #[cfg(test)]
 mod tests;
+mod turns;
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -33,9 +34,12 @@ use crate::plain::plain;
 use crate::scan::{Listed, Stamp, mark};
 use crate::spending::Agent;
 
+use turns::Turns;
+pub use turns::{Page, Turn, Who, page};
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Doing {
-    /// What Claude Code calls the session.
+    /// What the person calls the session, else what Claude Code does.
     pub title: Option<String>,
     /// What the person asked last. A command as it is typed: `/release 2.1`.
     pub request: Option<String>,
@@ -81,6 +85,13 @@ pub struct Question {
     pub others: usize,
 }
 
+impl Question {
+    fn as_said(&self) -> String {
+        let choices = self.choices.iter().map(|choice| format!("\n- {choice}"));
+        self.text.clone() + &choices.collect::<String>()
+    }
+}
+
 /// What the last request sent to the model, which is all that it knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Context {
@@ -93,6 +104,7 @@ pub struct Context {
 #[derive(Default)]
 pub struct Sessions {
     known: HashMap<PathBuf, Known>,
+    wanted: Wanted,
     /// So many bytes were read.
     bytes: u64,
 }
@@ -112,7 +124,34 @@ const FARTHEST: u64 = 8 << 20;
 /// A title is written again and again, or never: it isn't looked for as long.
 const FOR_A_TITLE: u64 = 512 << 10;
 
+/// How much of a session has to be known.
+#[derive(Debug, Clone, Copy, Default)]
+enum Wanted {
+    #[default]
+    All,
+    /// What it is called and what was asked last: a row in a list of them.
+    Name,
+}
+
+impl Wanted {
+    /// Whether `read` bytes from the end were enough.
+    fn is_in(self, seen: &Seen, agent: Agent, read: u64) -> bool {
+        // Codex's log has none.
+        let may_have_a_title = agent == Agent::Claude && read < FOR_A_TITLE;
+        let has_rest = match self {
+            Self::All => seen.has_all_but_a_title(),
+            Self::Name => seen.request.is_some(),
+        };
+        read >= FARTHEST || has_rest && (seen.has_title() || !may_have_a_title)
+    }
+}
+
 impl Sessions {
+    /// Those that only have to be told apart: less of each log is read.
+    pub(crate) fn by_name() -> Self {
+        Self { wanted: Wanted::Name, ..Self::default() }
+    }
+
     /// `None` when there is no such log, or none that can be read. One that
     /// can't be read any more is as it was. It asks the disk: not for a thread
     /// that draws.
@@ -141,6 +180,11 @@ impl Sessions {
         self.bytes
     }
 
+    /// Whether all of a log is looked at when nothing is found in it.
+    pub(crate) fn is_read_whole(size: u64) -> bool {
+        size <= FARTHEST
+    }
+
     fn read(&mut self, agent: Agent, log: &Path, cancel: &AtomicBool) -> io::Result<()> {
         let mut file = File::open(log)?;
         // Of the file that is read, which may not be the one that was listed.
@@ -152,22 +196,17 @@ impl Sessions {
         let covered = known.map_or(0, |known| known.covered);
         let sizes = Sizes { step: 128 << 10, ..Sizes::default() };
         let end = lines::last_end(&mut file, covered..stamp.size, sizes)?;
-        let take = match agent {
-            Agent::Claude => claude::take,
-            Agent::Codex => codex::take,
-        };
+        let take = line_of(agent);
         let mut seen = Seen::default();
         let mut floor = end;
         let ended =
             lines::backwards(&mut file, covered..end, sizes, cancel, &mut 0, |at, line| {
                 take(&mut seen, line);
                 floor = at;
-                let read = end - at;
-                let is_enough = read >= FARTHEST
-                    || seen.has_all_but_a_title() && {
-                        seen.title.is_some() || read >= FOR_A_TITLE
-                    };
-                if is_enough { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
+                match self.wanted.is_in(&seen, agent, end - at) {
+                    true => ControlFlow::Break(()),
+                    false => ControlFlow::Continue(()),
+                }
             })?;
         self.bytes += end - floor;
         match ended {
@@ -191,10 +230,36 @@ impl Sessions {
     }
 }
 
+/// What was asked first, of a log that is too long to look for what was asked last.
+pub(crate) fn first_request(agent: Agent, log: &Path) -> Option<String> {
+    const BEGINNING: u64 = 16 << 20;
+    let mut seen = Seen::default();
+    // What was read before an error is as good.
+    let _ = lines::forwards(File::open(log).ok()?, BEGINNING, |line| {
+        line_of(agent)(&mut seen, line);
+        // That it was Claude Code's own command only the next line would say.
+        match seen.request.take_if(|text| text.starts_with('/')) {
+            None if seen.request.is_some() => ControlFlow::Break(()),
+            _ => ControlFlow::Continue(()),
+        }
+    });
+    seen.request
+}
+
+/// What takes a line of the agent's log in.
+fn line_of(agent: Agent) -> fn(&mut Seen, &[u8]) {
+    match agent {
+        Agent::Claude => claude::take,
+        Agent::Codex => codex::take,
+    }
+}
+
 /// What some of a log's lines said, from the last one up: the first that says a
 /// thing is the one that counts.
 #[derive(Debug, Clone, Default)]
 struct Seen {
+    /// The person's own name for it.
+    name: Option<String>,
     title: Option<String>,
     request: Option<String>,
     reply: Option<String>,
@@ -211,6 +276,8 @@ struct Seen {
     is_settled: bool,
     /// Claude Code's own answer to a command stands below it.
     is_command_its_own: bool,
+    /// All that was said, for whoever reads it back.
+    turns: Option<Turns>,
 }
 
 #[derive(Debug, Clone)]
@@ -231,7 +298,8 @@ enum What {
 const CALLS: usize = 64;
 
 impl Seen {
-    fn asked(&mut self, text: &str) {
+    fn asked(&mut self, text: &str, by: Who) {
+        self.turn(by, text);
         self.is_settled = true;
         if self.request.is_none() {
             self.request = shown(text, 400);
@@ -239,6 +307,7 @@ impl Seen {
     }
 
     fn said(&mut self, text: &str) {
+        self.turn(Who::Agent, text);
         if self.reply.is_none() {
             self.reply = shown(text, 400);
         }
@@ -246,6 +315,10 @@ impl Seen {
     }
 
     fn called(&mut self, id: &str, what: What) {
+        match &what {
+            What::Tool(words) => self.turn(Who::Tool, words),
+            What::Question(question) => self.turn(Who::Agent, &question.as_said()),
+        }
         if !self.is_settled {
             let is_answered = self.answered.contains(id);
             self.calls.push(Call { id: id.to_owned(), what, is_answered });
@@ -269,6 +342,16 @@ impl Seen {
         }
     }
 
+    fn turn(&mut self, who: Who, text: &str) {
+        if let Some(turns) = &mut self.turns {
+            turns.add(who, text);
+        }
+    }
+
+    fn has_title(&self) -> bool {
+        self.name.is_some() || self.title.is_some()
+    }
+
     fn has_all_but_a_title(&self) -> bool {
         self.request.is_some()
             && self.reply.is_some()
@@ -279,6 +362,7 @@ impl Seen {
     /// With what stood above it.
     fn after(mut self, above: &Seen) -> Seen {
         let or = |here: Option<String>, above: &Option<String>| here.or_else(|| above.clone());
+        self.name = or(self.name, &above.name);
         self.title = or(self.title, &above.title);
         self.request = or(self.request, &above.request);
         self.reply = or(self.reply, &above.reply);
@@ -317,7 +401,7 @@ impl Seen {
         });
         let tool = tools.clone().find(|(_, is_running)| *is_running).or_else(|| tools.next());
         Doing {
-            title: self.title.clone(),
+            title: self.name.clone().or_else(|| self.title.clone()),
             request: self.request.clone(),
             reply: self.reply.clone(),
             tool: tool.map(|(words, is_running)| Tool { words: words.clone(), is_running }),
@@ -332,7 +416,7 @@ impl Seen {
 
 /// `text` as it may be on a screen, on one line. `None`: there is nothing to
 /// see in it. What can't be seen goes first, for it may stand in a password.
-fn shown(text: &str, most: usize) -> Option<String> {
+pub(crate) fn shown(text: &str, most: usize) -> Option<String> {
     Some(excerpt(&plain(text), most)).filter(|text| !text.is_empty())
 }
 
