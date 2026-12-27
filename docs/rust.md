@@ -3523,8 +3523,7 @@ done. `Badge` has the number of tabs that need the person on the app's picture.
 The app joins it to the windows (`desktop/crates/app/src/notices.rs`): it looks at
 all of them after each change of one, so that a tab that moves is neither gone nor
 new. What is told, how and with which sound is `notifications.*`, and a change of it
-holds at once. What a tab says is a program's word so far. An agent's question, and with it the
-buttons, comes when the windows have `overterm-agents`' `Attention`.
+holds at once.
 
 - **Who sees it is told nothing**, nor of a tab that is muted or was just closed.
   With Overterm in front the system says nothing of a tab; the window does, of one
@@ -3540,13 +3539,30 @@ buttons, comes when the windows have `overterm-agents`' `Attention`.
   said. `notifications.showWords` off leaves only "An agent waits for you", without
   the tab's title and without buttons. No settings have that one yet, so it
   counts as on.
-- **An agent's choices are buttons** only where the whole question is in the notice
-  and the choice whole on its button; its no always is. Never a write of
-  Terraform's, never one of more than four, never in a tab where no agent was seen.
-- **A press counts once**, on the notice that stands. On an older one, or one that
-  another run left, it opens the tab. Which choice it was is all that is handed on:
-  `Question::answer` decides on the screen of that moment what is pressed.
 - **A page's notice says its site**, whatever title the page gives it.
+
+**An agent's question is answered from its notice** (`notices/asking.rs` in the app)
+by the Inbox's rule, that nobody allows what they weren't shown. It is stricter here,
+as a notice shows less:
+
+- **A press on the notice opens the pane**, the one that asks where a tab has several.
+  Where a system's notices have no buttons that is all there is.
+- **Deny** is there where the question has one choice that can only be a no
+  (`Question::certain_no`).
+- **Allow** is there where one choice can only be a yes for this once (`allow_once`),
+  `may_take` agrees, and the whole command stands in the notice: four lines of 40
+  letters, nothing cut, nothing masked, nothing begun above the screen. A yes for
+  always never is, nor one to a write of Terraform's.
+- **The question is read off the screen before anybody is told**: an agent says that
+  it asks a moment before it draws what. With none on the screen after 0.9 seconds it
+  is told as the agent's word, with a reply.
+- **It takes its notice with it.** The screen is looked at every second and a half
+  while the notice stands, and only read when something was printed. A question that
+  isn't there in two looks is over; another one is told in its place.
+- **An answer goes the one way that all go** (`Workspace::answer_agent`): one key, once
+  the screen of that moment still asks the same. Then he stays at his other program.
+  Where it wasn't taken, or the notice was an old one, the pane is opened and the
+  window's corner says why. A press never counts twice.
 
 ### The three systems
 
@@ -3644,6 +3660,11 @@ open "$A"
 | The same command; back in Overterm with `cmd-tab` instead of a press | The notice goes from the list as you see the tab |
 | The same command in one tab, and a second tab in front | In Overterm the corner of the window says it, and nothing comes from macOS |
 | System Settings ▸ Notifications ▸ Overterm Preview, off; the same command, and away and back | Nothing comes, and as you come back the window says once where to allow it. Nor does macOS ask again |
+| `claude` in one tab, a second tab in front; ask it for `make --version`, and at once to another app | One notice, with the command, and Deny and Allow under it (a Mac keeps them behind Options, or shows them as the pointer rests there). **All of the command is to be read before Allow can be pressed**: if the banner cuts it, say so |
+| Deny there | The Mac stays at the other app; back in Overterm the agent was told no, once |
+| The same with a command of ten lines | Deny alone |
+| The same, answered in the pane by hand while the notice stands in the list | The notice goes by itself, within some three seconds |
+| The same with the Mac locked, if it shows notifications there; press Allow | macOS asks to unlock first |
 | Quit with a notice standing | It is gone |
 | Build and sign it once more, and `open` it | Whether the permission is still there: a new build may be a new app to macOS |
 

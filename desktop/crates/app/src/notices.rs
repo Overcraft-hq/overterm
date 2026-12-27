@@ -3,9 +3,10 @@
 //! followed.
 //!
 //! The windows are looked at after each change of any of them, all at once, so that a
-//! tab that moves from one to another is neither gone nor new. What a tab's mark says
-//! is a program's word so far. An agent's question, with its answers on the notice,
-//! comes with `overterm_agents::attention`.
+//! tab that moves from one to another is neither gone nor new. What the agent in a tab
+//! asks, and his answer to it from the notice, is [`asking`]'s.
+
+mod asking;
 
 use std::collections::HashMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -16,14 +17,17 @@ use gpui::{
     AnyWindowHandle, App, AppContext as _, Context, Entity, Subscription, Task, Window,
     WindowHandle,
 };
+use overterm_agents::card::Agent;
+use overterm_agents::question::Asks;
 use overterm_layout::{Mark, TabId};
 use overterm_notify::{
-    About, Badge, Desktop, Heard, Identity, InWindow, News, Notices, Order, Place, Pressed,
-    Settings, Unable, desktop, nobody,
+    Badge, Desktop, Heard, Identity, InWindow, News, NoticeId, Notices, Order, Place, Settings,
+    Unable, desktop, nobody,
 };
 use overterm_platform::Platform;
 use overterm_window::{Corner, CornerId, Workspace, go_to_tab, wanted, windows};
 
+use self::asking::Asked;
 use crate::APP;
 use crate::settings::Changed;
 
@@ -31,6 +35,14 @@ use crate::settings::Changed;
 const GOODBYE: Duration = Duration::from_millis(100);
 
 const APP_AS_KNOWN: Identity = Identity { id: APP.id, name: APP.name };
+
+/// Where something was told.
+enum Shown {
+    Notice(NoticeId),
+    InWindow,
+    /// Nobody was to be told, or it stands there already.
+    Nothing,
+}
 
 /// One for the app.
 pub struct Told {
@@ -43,6 +55,8 @@ pub struct Told {
     badge: Option<Badge>,
     /// Each tab's mark, when it was last looked at.
     marks: HashMap<TabId, Mark>,
+    /// The agents that wait, each with what he was told of it.
+    asked: HashMap<TabId, Asked>,
     /// An island is all that a window shows.
     is_focused: bool,
     /// The windows are looked at once this update is over.
@@ -84,6 +98,7 @@ impl Told {
             count: 0,
             badge: has_badge.then(Badge::default),
             marks: HashMap::new(),
+            asked: HashMap::new(),
             is_focused: false,
             is_due: false,
             unable: None,
@@ -136,71 +151,92 @@ impl Told {
     fn look(&mut self, cx: &mut Context<Self>) {
         self.is_due = false;
         let open = windows(cx);
-        let front = cx.active_window();
-        let mut orders = Vec::new();
+        let is_here = cx.active_window().is_some();
         let mut marks = HashMap::new();
         let mut is_focused = false;
-        let mut asking = Vec::new();
+        let (mut news, mut quiet) = (Vec::new(), Vec::new());
         for window in &open {
             let Ok(workspace) = window.read(cx) else { continue };
             let tabs = workspace.tabs();
-            let focused = tabs.focused_group().map(|it| it.id);
-            is_focused |= focused.is_some();
+            is_focused |= tabs.focused_group().is_some();
             for tab in tabs.iter() {
                 let mark = tab.activity.mark();
                 marks.insert(tab.id, mark);
                 let before = self.marks.get(&tab.id).copied().unwrap_or_default();
-                if tab.muted || mark == Mark::None {
-                    orders.extend(self.notices.quiet(tab.id));
-                    continue;
+                if tab.muted || mark == Mark::None || mark < before {
+                    // What was told last isn't so any more.
+                    quiet.push(tab.id);
+                } else if mark > before {
+                    // As `Activity::handle` has it: news is what a mark goes up for.
+                    news.push(tab.id);
                 }
-                // As `Activity::handle` has it: news is what a mark goes up for.
-                if mark <= before {
-                    continue;
-                }
-                let place = Place {
-                    is_app_in_front: front.is_some(),
-                    // One that the person sees gets no mark.
-                    is_on_screen: false,
-                    is_muted: tab.muted,
-                    is_closing: false,
-                    is_outside_focus: focused.is_some_and(|it| tab.group() != Some(it)),
-                };
-                let group = tab.group().and_then(|it| tabs.group(it));
-                let news = News::by_terminal(tab.id, tab.title(), &tab.activity)
-                    .in_group(group.map(|it| it.name.as_str()));
-                let told = self.notices.tell(&news, place, &self.settings);
-                if told.iter().any(|it| matches!(it, Order::Show(_))) {
-                    asking.push(*window);
-                }
-                orders.extend(told);
             }
             // One that comes back says nothing new.
             for tab in tabs.closing().iter().map(|it| &it.tab) {
                 marks.insert(tab.id, tab.activity.mark());
-                orders.extend(self.notices.quiet(tab.id));
+                quiet.push(tab.id);
             }
         }
-        for gone in self.marks.keys().filter(|it| !marks.contains_key(it)) {
-            orders.extend(self.notices.quiet(*gone));
-        }
+        quiet.extend(self.marks.keys().filter(|it| !marks.contains_key(it)));
         // As the Dock's menu and the item in the menu bar have them.
         (self.marks, self.count) = (marks, wanted(cx).0.len());
-        if std::mem::replace(&mut self.is_focused, is_focused) && !is_focused {
-            orders.extend(self.notices.focus_ended(front.is_some(), &self.settings));
-        }
+        self.asked
+            .retain(|tab, _| self.marks.get(tab) == Some(&Mark::Waiting) && !quiet.contains(tab));
+        let orders = quiet.into_iter().flat_map(|tab| self.notices.quiet(tab)).collect();
         self.does(orders, cx);
+        for tab in news {
+            self.begins(tab, cx);
+        }
+        if std::mem::replace(&mut self.is_focused, is_focused) && !is_focused {
+            let orders = self.notices.focus_ended(is_here, &self.settings);
+            self.does(orders, cx);
+        }
         if let Some(badge) = &mut self.badge {
-            // Once, as each of them asks: the Dock's picture jumps, or the button in
-            // the taskbar flashes.
-            for window in asking {
-                let _ = window.update(cx, |_, window, _| window.request_attention());
-            }
             let count = if self.settings.badge { self.count } else { 0 };
             badge.say(count, open.into_iter().map(AnyWindowHandle::from).collect(), cx);
         }
-        self.corner_is_over(cx);
+        // The person looks at the tab that it speaks of, or it is gone.
+        let mark = self.corner.as_ref().and_then(|it| self.marks.get(&it.0));
+        let is_over = mark != Some(&Mark::Waiting);
+        self.corner_goes(|_| is_over, cx);
         self.says_unable(cx);
+    }
+
+    /// Tells of a tab what it has to say by now, and what its agent asks where that
+    /// was read.
+    fn tell(&mut self, tab: TabId, agent: Option<(Agent, &Asks)>, cx: &mut Context<Self>) -> Shown {
+        let front = cx.active_window();
+        let open = windows(cx);
+        let mut found = open.iter().filter_map(|window| {
+            let workspace = window.read(cx).ok()?;
+            Some((*window, workspace.tabs(), workspace.attention(tab)?))
+        });
+        let Some((window, tabs, attention)) = found.next() else { return Shown::Nothing };
+        let Some(it) = tabs.get(tab) else { return Shown::Nothing };
+        let focused = tabs.focused_group().map(|it| it.id);
+        let place = Place {
+            is_app_in_front: front.is_some(),
+            // One that the person sees gets no mark.
+            is_on_screen: false,
+            is_muted: it.muted,
+            is_closing: false,
+            is_outside_focus: focused.is_some_and(|group| it.group() != Some(group)),
+        };
+        let group = it.group().and_then(|it| tabs.group(it)).map(|it| it.name.as_str());
+        let news = News { agent, ..News::of(tab, it.title(), attention) }.in_group(group);
+        let orders = self.notices.tell(&news, place, &self.settings);
+        let shown = orders.iter().find_map(|it| match it {
+            Order::Show(notice) => Some(Shown::Notice(notice.id.clone())),
+            Order::InWindow(_) => Some(Shown::InWindow),
+            Order::TakeBack(_) => None,
+        });
+        self.does(orders, cx);
+        if matches!(shown, Some(Shown::Notice(_))) && self.badge.is_some() {
+            // Once, as it asks: the Dock's picture jumps, or the button in the taskbar
+            // flashes.
+            let _ = window.update(cx, |_, window, _| window.request_attention());
+        }
+        shown.unwrap_or(Shown::Nothing)
     }
 
     fn does(&mut self, orders: Vec<Order>, cx: &mut Context<Self>) {
@@ -233,10 +269,9 @@ impl Told {
         }
     }
 
-    /// The person looks at the tab that the corner speaks of, or it is gone.
-    fn corner_is_over(&mut self, cx: &mut Context<Self>) {
-        let waits = |tab: &TabId| self.marks.get(tab).is_some_and(|it| *it == Mark::Waiting);
-        let over = self.corner.take_if(|(tab, ..)| !waits(tab));
+    /// What the corner says of a tab goes, where `is_over` says so of that.
+    fn corner_goes(&mut self, is_over: impl FnOnce(TabId) -> bool, cx: &mut Context<Self>) {
+        let over = self.corner.take_if(|(tab, ..)| is_over(*tab));
         if let Some((_, id, window)) = over {
             let _ = window.update(cx, |it, window, cx| it.hide_corner(id, window, cx));
         }
@@ -264,7 +299,7 @@ impl Told {
             }
             Heard::Pressed(id, press) => {
                 if let Some(pressed) = self.notices.pressed(id, press) {
-                    cx.defer(move |cx| follow_press(&pressed, cx));
+                    self.pressed(pressed, cx);
                 }
             }
         }
@@ -280,15 +315,6 @@ impl Told {
 
 fn in_front(cx: &App) -> Option<WindowHandle<Workspace>> {
     cx.active_window()?.downcast()
-}
-
-/// To what the notice was about. That an agent is to be given a choice can't be yet:
-/// no notice offers one before the windows know what an agent asks.
-fn follow_press(pressed: &Pressed, cx: &mut App) {
-    match pressed.about.as_ref().and_then(About::tab) {
-        Some(tab) => go_to_tab(tab, cx),
-        None => cx.activate(true),
-    }
 }
 
 // With shells in the tabs, which on Windows take their time.

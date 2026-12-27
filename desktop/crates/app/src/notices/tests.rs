@@ -1,6 +1,8 @@
 //! The windows' news on their way to a desktop of the tests' own, and a press on its
 //! way back.
 
+mod asking;
+
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -102,6 +104,32 @@ impl Stage {
     fn goes_to_the_first(&self, cx: &mut TestAppContext) {
         let first = self.first.0;
         self.window.update(cx, |it, window, cx| it.go_to(first, window, cx)).unwrap();
+        cx.run_until_parked();
+    }
+
+    /// Until the program in the first tab has said that it is.
+    fn until_ready(&self, cx: &mut TestAppContext) {
+        let begun = std::time::Instant::now();
+        while !self.first.1.read_with(cx, |it, _| it.text().contains("ready")) {
+            assert!(begun.elapsed() < Duration::from_secs(30), "the shell never answered");
+            std::thread::sleep(Duration::from_millis(5));
+            cx.executor().advance_clock(Duration::from_millis(20));
+            cx.run_until_parked();
+        }
+    }
+
+    /// The person's file says this now, and `key` something else than before.
+    fn sets(&self, key: &str, text: &str, cx: &mut TestAppContext) {
+        let settings = self.editing.settings.clone();
+        std::fs::write(settings.read_with(cx, |it, _| it.file().to_owned()), text).unwrap();
+        let before = settings.read_with(cx, |it, _| it.value(key));
+        settings.update(cx, crate::settings::Settings::reload);
+        let begun = std::time::Instant::now();
+        while settings.read_with(cx, |it, _| it.value(key)) == before {
+            assert!(begun.elapsed() < Duration::from_secs(30), "it is never read");
+            std::thread::sleep(Duration::from_millis(5));
+            cx.run_until_parked();
+        }
         cx.run_until_parked();
     }
 
@@ -231,13 +259,7 @@ fn a_tab_on_its_way_out_says_nothing_and_is_no_news_when_it_is_back(cx: &mut Tes
     let mut inside = VisualTestContext::from_window(stage.window.into(), cx);
     inside.simulate_input("echo rea''dy; sleep 60");
     inside.simulate_keystrokes("enter");
-    let begun = std::time::Instant::now();
-    while !stage.first.1.read_with(cx, |it, _| it.text().contains("ready")) {
-        assert!(begun.elapsed() < Duration::from_secs(30), "the shell never answered");
-        std::thread::sleep(Duration::from_millis(5));
-        cx.executor().advance_clock(Duration::from_millis(20));
-        cx.run_until_parked();
-    }
+    stage.until_ready(cx);
     stage.does(NewTab, cx);
     stage.goes_behind(cx);
     stage.asks("May I?", cx);
@@ -306,27 +328,15 @@ fn that_no_notice_can_be_shown_waits_until_he_is_back(cx: &mut TestAppContext) {
 #[gpui::test]
 fn who_is_told_what_is_the_persons_to_set(cx: &mut TestAppContext) {
     let stage = Stage::new(cx);
-    let sets = |text: &str, cx: &mut TestAppContext| {
-        let settings = stage.editing.settings.clone();
-        std::fs::write(settings.read_with(cx, |it, _| it.file().to_owned()), text).unwrap();
-        let before = settings.read_with(cx, |it, _| it.value("notifications.waiting"));
-        settings.update(cx, crate::settings::Settings::reload);
-        let begun = std::time::Instant::now();
-        while settings.read_with(cx, |it, _| it.value("notifications.waiting")) == before {
-            assert!(begun.elapsed() < Duration::from_secs(30), "it is never read");
-            std::thread::sleep(Duration::from_millis(5));
-            cx.run_until_parked();
-        }
-        cx.run_until_parked();
-    };
-    sets(r#"{ "notifications.waiting": false }"#, cx);
+    const KEY: &str = "notifications.waiting";
+    stage.sets(KEY, r#"{ "notifications.waiting": false }"#, cx);
     stage.goes_behind(cx);
     stage.asks("May I?", cx);
     assert!(stage.shown().is_empty());
     assert_eq!(stage.count(cx), 1, "it is marked all the same");
     stage.goes_to_the_first(cx);
     stage.comes_to_the_front(cx);
-    sets("{}", cx);
+    stage.sets(KEY, "{}", cx);
     stage.goes_behind(cx);
     stage.asks("And now?", cx);
     assert_eq!(stage.shown().len(), 1);

@@ -78,6 +78,7 @@ futures = { workspace = true, features = ["executor"] }
 gpui = { workspace = true, features = ["test-support"] }
 overterm-bundle = { path = "../../packaging/macos" }
 overterm-lsp = { path = "../../../core/crates/lsp" }
+overterm-terminal = { path = "../terminal", features = ["test-support"] }
 
 [lints]
 workspace = true
