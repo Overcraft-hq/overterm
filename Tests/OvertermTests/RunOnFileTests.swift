@@ -68,6 +68,19 @@ final class RunOnFileTests: XCTestCase {
         XCTAssertEqual(MakefileTargets.parse(text).map(\.name), ["all", "release.zip"], "a dotted name runs when it is phony")
     }
 
+    func testWindowsLineEndingsReadEveryTargetAndRecipe() {
+        let makefile = "build: ## Build it\r\n\tswift build\r\ntest:\r\n\tswift test\r\n.PHONY: build\r\n"
+        let targets = MakefileTargets.parse(makefile)
+        XCTAssertEqual(targets.map(\.name), ["build", "test"])
+        XCTAssertEqual(targets.first?.comment, "Build it")
+        XCTAssertEqual(targets.first?.phony, true)
+        let justfile = "# Build everything\r\nbuild target='debug':\r\n    cargo build\r\ntest:\r\n    cargo test\r\n"
+        let recipes = JustRecipes.parse(justfile)
+        XCTAssertEqual(recipes.map(\.name), ["build", "test"])
+        XCTAssertEqual(recipes.first?.parameters, ["target='debug'"])
+        XCTAssertEqual(recipes.first?.comment, "Build everything")
+    }
+
     func testIncludesAreNotFollowed() throws {
         let root = try scratch()
         try "include other.mk\nhere:\n\techo\n".write(to: root.appendingPathComponent("Makefile"), atomically: true, encoding: .utf8)
