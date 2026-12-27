@@ -43,6 +43,13 @@ Tabs are real: the unit-test process never calls `ghostty_init`, so
 `GhosttyRuntime` has no app and every `TerminalView` is surfaceless — no
 pty, same object. Don't initialize the runtime in unit tests.
 
+No unit test opens what is the person's own. `AppEnvironment` gives the
+process folders of its own, `Git.run` a git with no global or system
+configuration and no `gh` but the one a test names
+(`GitHub.executableOverride`) — both `guardsGit` —, and what is made to look
+at this Mac's real files takes a variable (`OVERTERM_USAGE_TESTS`,
+`OVERTERM_NOTES_TESTS`). A test that needs a home passes one.
+
 Async models supersede older refreshes by design; wait for them to settle
 (`eventually { … }`) rather than asserting right after one call. A test
 that counts a fake server's requests counts only what it asked for, or
