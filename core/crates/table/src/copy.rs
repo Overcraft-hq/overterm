@@ -31,22 +31,23 @@ impl Format {
 }
 
 /// A text being written, a row at a time.
-pub(crate) struct Copy<'a> {
+pub(crate) struct Copy {
     format: Format,
     titles: Vec<String>,
-    /// The table that rows are put into.
-    table: &'a str,
+    /// What an INSERT begins with: where the rows go.
+    insert: String,
     pub text: String,
     rows: usize,
 }
 
-impl<'a> Copy<'a> {
-    pub fn new(format: Format, titles: &[String], table: &'a str, has_titles: bool) -> Self {
+impl Copy {
+    pub fn new(format: Format, titles: &[String], table: &str, has_titles: bool) -> Self {
         let titles = match format {
             Format::Json => distinct(titles),
             _ => titles.to_vec(),
         };
-        let mut copy = Self { format, titles, table, text: String::new(), rows: 0 };
+        let insert = if format == Format::Insert { insert(table, &titles) } else { String::new() };
+        let mut copy = Self { format, titles, insert, text: String::new(), rows: 0 };
         let titles = || copy.titles.iter().map(|title| Some(&**title));
         let head = match format {
             Format::Tabs if has_titles => tabs(titles()),
@@ -74,9 +75,8 @@ impl<'a> Copy<'a> {
                 format!("  {{{}}}", pairs.collect::<Vec<_>>().join(", "))
             }
             Format::Insert => {
-                let names = self.titles.join(", ");
                 let values = cells().map(sql).collect::<Vec<_>>().join(", ");
-                format!("INSERT INTO {} ({names}) VALUES ({values});", self.table)
+                format!("{} VALUES ({values});", self.insert)
             }
         };
         let between = match self.format {
@@ -135,6 +135,29 @@ fn of_json(cell: Option<&str>) -> String {
     cell.map_or("null".to_owned(), json)
 }
 
+fn insert(table: &str, columns: &[String]) -> String {
+    let columns = columns.iter().enumerate().map(|(at, column)| match column.is_empty() {
+        // As it is called where it is seen.
+        true => name(&(at + 1).to_string()),
+        false => name(column),
+    });
+    let columns = columns.collect::<Vec<_>>().join(", ");
+    format!("INSERT INTO {} ({columns})", name(table))
+}
+
+/// As SQL takes a name. A file from anybody has any in it, and what is copied
+/// goes into a console: nothing in a name may be read as more than the name.
+fn name(text: &str) -> String {
+    let is_letter = |letter: char| letter == '_' || letter.is_ascii_alphabetic();
+    let is_plain = text.starts_with(is_letter)
+        && text.chars().all(|letter| is_letter(letter) || letter.is_ascii_digit());
+    if is_plain {
+        return text.to_owned();
+    }
+    let line = text.replace(char::is_control, " ").replace(['\u{2028}', '\u{2029}'], " ");
+    format!("\"{}\"", line.replace('"', "\"\""))
+}
+
 /// A number without quotes, unless it begins with a zero that would be lost.
 fn sql(cell: Option<&str>) -> String {
     let Some(cell) = cell else { return "NULL".to_owned() };
@@ -171,6 +194,28 @@ mod tests {
     fn a_name_that_is_there_twice_gets_a_number() {
         let names = ["id", "id", "id_2", "id", ""].map(str::to_owned);
         assert_eq!(distinct(&names), ["id", "id_3", "id_2", "id_4", ""]);
+    }
+
+    #[test]
+    fn a_name_is_never_more_than_a_name() {
+        for plain in ["id", "_x9", "Paid_At"] {
+            assert_eq!(name(plain), plain);
+        }
+        for (text, quoted) in [
+            ("paid at", "\"paid at\""),
+            ("9th", "\"9th\""),
+            ("a-b", "\"a-b\""),
+            ("ağırlık", "\"ağırlık\""),
+            ("say \"x\"", "\"say \"\"x\"\"\""),
+            ("a\r\nb\0c\u{2028}d", "\"a  b c d\""),
+            ("id) VALUES (1); DROP TABLE x; --", "\"id) VALUES (1); DROP TABLE x; --\""),
+            ("id\") VALUES (1); --", "\"id\"\") VALUES (1); --\""),
+        ] {
+            assert_eq!(name(text), quoted);
+        }
+        let columns = ["id", "", "paid at"].map(str::to_owned);
+        let expected = "INSERT INTO \"of 2026\" (id, \"2\", \"paid at\")";
+        assert_eq!(insert("of 2026", &columns), expected);
     }
 
     #[test]

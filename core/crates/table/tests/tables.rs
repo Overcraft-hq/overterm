@@ -198,6 +198,11 @@ fn copied_as_others_read_it() {
                   INSERT INTO people (id, name) VALUES ('007', 'it''s, \"x\"');\n\
                   INSERT INTO people (id, name) VALUES (3, NULL);";
     assert_eq!(copied(Format::Insert, true), insert);
+    let odd = text("\"a\nb\",\"x) VALUES (1); DROP TABLE y; --\"\n1,\");--\"\n", COMMAS);
+    let copied = odd.copied(&[0..1, 0..0], None, Format::Insert, "my \"file\"", true).unwrap();
+    let insert = "INSERT INTO \"my \"\"file\"\"\" (\"a b\", \"x) VALUES (1); DROP TABLE y; --\") \
+                  VALUES (1, ');--');";
+    assert_eq!(copied, insert);
     // In the order they are seen in.
     let order = table.sorted(0, true, || true).unwrap();
     let copied = table.copied(&[0..1, 1..2], Some(&order), Format::Tabs, "", false).unwrap();
