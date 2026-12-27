@@ -1501,7 +1501,7 @@ extension TerminalView {
     }
 
     /// Its pty's path; nil until its IO thread has opened it.
-    var terminalName: String? { surface.flatMap(Self.name) }
+    package var terminalName: String? { surface.flatMap(Self.name) }
 
     private static func name(ofTerminalOf surface: ghostty_surface_t) -> String? {
         let name = ghostty_surface_tty_name(surface)

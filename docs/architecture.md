@@ -2245,6 +2245,14 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   upstream as last fetched (`TaskFields.behind`: one `for-each-ref`, one
   `rev-list --count`), with Fetch (its remote alone, only when pressed)
   and Use <upstream>; nothing is fetched to find out.
+- New Task's text (GIT-G11: `TaskPromptWait`, pure; `sendTaskText`) is typed
+  into its agent once the agent is in front, its terminal reads keys
+  (`TerminalView.mode(ofTerminal:)`) and its screen has stayed as it is for
+  1.5 s; 10 s while it doesn't read keys, for one slow to begin has only the
+  shell's line on the screen and its question may be about to come. While
+  the agent asks something (`AgentPrompt.question`, `showsDialog`) nothing
+  is typed and no time runs out; one that asks between the text and its
+  Return gets no Return.
 - New Task's presets (GIT-N10: `TaskPreset`, `TaskPresetStore`): named
   per repository — From, the agent and arguments added after Settings ▸
   Agents' (`agentCommand(arguments:)`), the files copied, the setup
