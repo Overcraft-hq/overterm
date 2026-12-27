@@ -29,7 +29,7 @@ impl Render for Page {
 
 /// A file that isn't one.
 pub(crate) struct Note {
-    path: PathBuf,
+    pub path: RefCell<PathBuf>,
     view: Entity<Page>,
     focus: FocusHandle,
     pub unsaved: Cell<bool>,
@@ -48,11 +48,12 @@ impl Item for Note {
     }
 
     fn name(&self, _: &App) -> SharedString {
-        self.path.file_name().unwrap().to_string_lossy().into_owned().into()
+        let path = self.path.borrow();
+        path.file_name().unwrap().to_string_lossy().into_owned().into()
     }
 
     fn file(&self, _: &App) -> PathBuf {
-        self.path.clone()
+        self.path.borrow().clone()
     }
 
     fn is_unsaved(&self, _: &App) -> bool {
@@ -201,7 +202,7 @@ impl Host for Scripted {
     fn file(&self, file: &Path, _: &mut Window, cx: &mut Context<Workspace>) -> Rc<dyn Item> {
         let focus = cx.focus_handle();
         Rc::new(Note {
-            path: file.to_owned(),
+            path: RefCell::new(file.to_owned()),
             view: cx.new(|_| Page(focus.clone())),
             focus,
             unsaved: Cell::new(false),

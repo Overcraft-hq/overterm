@@ -4,7 +4,7 @@ use ghostty_config::{Action, CloseTab};
 use gpui::{Focusable as _, TestAppContext, point, px};
 use overterm_layout::{TabColor, TabId};
 
-use super::support::Stage;
+use super::support::{Stage, note};
 use crate::REVEAL;
 
 #[gpui::test]
@@ -34,6 +34,28 @@ fn a_new_tab_is_in_the_folder_of_the_one_in_front(cx: &mut TestAppContext) {
     stage.feed(first, "\x1b]7;file://elsewhere/srv/www\x07");
     let directory = stage.read(|it, _| it.tabs.get(first).unwrap().directory.clone());
     assert_eq!(directory.as_deref(), Some(Path::new(wanted)));
+}
+
+/// Saved under a name in another folder, it is of that one from then on.
+#[gpui::test]
+fn a_file_saved_elsewhere_is_of_the_folder_it_is_in(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    let item = stage.note("/work/shop/a.rs");
+    let id = stage.update(|it, _, _| it.tabs.selected_id().unwrap());
+    let directory =
+        |stage: &mut Stage| stage.read(|it, _| it.tabs.get(id).unwrap().directory.clone().unwrap());
+    assert_eq!(directory(&mut stage), Path::new("/work/shop"));
+    *note(&item).path.borrow_mut() = "/work/site/b.rs".into();
+    stage.update(|it, window, cx| it.item_changed(window, cx));
+    assert_eq!(stage.selected(), "b.rs");
+    assert_eq!(directory(&mut stage), Path::new("/work/site"));
+    stage.update(|it, window, cx| it.new_tab(window, cx));
+    let opened = stage.host.opened.borrow().last().cloned().unwrap();
+    assert_eq!(opened.as_deref(), Some(Path::new("/work/site")));
+    // One that has no file any more, or none yet, keeps the folder.
+    *note(&item).path.borrow_mut() = "new".into();
+    stage.update(|it, window, cx| it.item_changed(window, cx));
+    assert_eq!(directory(&mut stage), Path::new("/work/site"));
 }
 
 #[gpui::test]

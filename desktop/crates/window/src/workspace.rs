@@ -731,12 +731,18 @@ impl Workspace {
         }
     }
 
-    /// Something of an item's is other than it was: its name, or whether it
-    /// has something unsaved.
+    /// Something of an item's is other than it was: its name, the folder it is
+    /// in, or whether it has something unsaved.
     pub fn item_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let items: Vec<PaneId> = self.items().map(|it| it.0).collect();
-        for pane in items {
-            self.retitle(pane, window, cx);
+        let items: Vec<(PaneId, PathBuf)> =
+            self.items().map(|(pane, it)| (pane, it.file(cx))).collect();
+        for (id, file) in items {
+            // One that was never saved is in none, and stays where it began.
+            let folder = file.parent().filter(|it| !it.as_os_str().is_empty());
+            if let (Some(pane), Some(folder)) = (self.panes.get_mut(&id), folder) {
+                pane.directory = Some(folder.to_owned());
+            }
+            self.retitle(id, window, cx);
         }
         let unsaved = self.items().any(|it| it.1.is_unsaved(cx));
         window.set_window_edited(unsaved);
