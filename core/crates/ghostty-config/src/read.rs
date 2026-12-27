@@ -97,6 +97,7 @@ pub struct Reader {
     places: Places,
     keybinds: Keybinds,
     performs: Performs,
+    over: Vec<Entry>,
 }
 
 impl Reader {
@@ -108,7 +109,21 @@ impl Reader {
         keybinds: Keybinds,
         performs: impl Fn(&Binding) -> bool + Send + Sync + 'static,
     ) -> Self {
-        Self { places, keybinds, performs: Arc::new(performs) }
+        Self { places, keybinds, performs: Arc::new(performs), over: Vec::new() }
+    }
+
+    /// Lines with the last word over all files, in place of those there were:
+    /// what a person set in the app itself. `file` is where it stands, for what
+    /// is not applied of it. Each is a key and its value and no text, so that a
+    /// value can't bring in a line of its own.
+    pub fn over(&mut self, file: &Path, lines: impl IntoIterator<Item = (String, String)>) {
+        let entry = |(at, (key, value)): (usize, (String, String))| Entry {
+            file: file.to_owned(),
+            line: at + 1,
+            key,
+            value: Some(value),
+        };
+        self.over = lines.into_iter().enumerate().map(entry).collect();
     }
 
     pub fn places(&self) -> &Places {
@@ -119,6 +134,7 @@ impl Reader {
     pub fn read(&self, appearance: Appearance) -> Loaded {
         let mut reading = Reading { places: &self.places, ..Reading::new() };
         reading.all();
+        reading.entries.extend(self.over.iter().cloned());
         let theme = reading.theme();
         let mut setting = Setting {
             config: Config { keybinds: self.keybinds.clone(), ..Config::default() },
