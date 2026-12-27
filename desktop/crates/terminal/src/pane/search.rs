@@ -78,6 +78,13 @@ impl TerminalPane {
         cx.notify();
     }
 
+    /// The bar is in this window from now on, with what is in it.
+    pub(super) fn search_arrives(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if let Some(search) = &mut self.search {
+            search._events = cx.subscribe_in(&search.field, window, Self::field_said);
+        }
+    }
+
     /// Opens it with a text to look for.
     pub(super) fn find_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.find(window, cx);

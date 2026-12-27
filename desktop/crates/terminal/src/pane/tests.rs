@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 mod asked;
 #[cfg(windows)]
 mod cmd;
+mod elsewhere;
 #[cfg(windows)]
 mod git_bash;
 #[cfg(windows)]

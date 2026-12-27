@@ -22,10 +22,11 @@ use ghostty_vt::{
     TextFormat,
 };
 use gpui::{
-    App, Bounds, Context, CursorStyle, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable,
-    IntoElement, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, PromptButton, PromptLevel, Render, RenderImage, ScrollDelta, ScrollEvent,
-    Subscription, Task, Window, WindowVisibility, div, point, prelude::*, px,
+    AnyWindowHandle, App, Bounds, Context, CursorStyle, Entity, EventEmitter, ExternalPaths,
+    FocusHandle, Focusable, IntoElement, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PromptButton, PromptLevel, Render,
+    RenderImage, ScrollDelta, ScrollEvent, Subscription, Task, Window, WindowVisibility, div,
+    point, prelude::*, px,
 };
 use overterm_field::edit;
 use overterm_platform::Platform;
@@ -39,6 +40,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 mod binds;
+mod moving;
 mod search;
 mod secure_input;
 pub use binds::{binding, performs};
@@ -114,6 +116,8 @@ pub struct TerminalPane {
     terminal: SharedTerminal,
     settings: TerminalSettings,
     focus: FocusHandle,
+    /// The one it is in, until it goes to another.
+    window: AnyWindowHandle,
     clipboards: Clipboards,
     /// Until the first frame says how large the pane is.
     launch: Option<Launch>,
@@ -225,25 +229,17 @@ impl TerminalPane {
         let private = launch.as_ref().is_none_or(|launch| launch.platform.is_isolated());
         let secure = launch.as_ref().and_then(|launch| launch.platform.secure_input().cloned());
         let focus = cx.focus_handle();
-        let subscriptions = vec![
-            cx.on_focus(&focus, window, |pane, window, cx| pane.focus_changed(window, cx)),
-            cx.on_blur(&focus, window, |pane, window, cx| pane.focus_changed(window, cx)),
-            cx.observe_window_activation(window, |pane, window, cx| {
-                pane.focus_changed(window, cx);
-            }),
-            cx.observe_window_visibility(window, |pane, visibility, _, cx| {
-                pane.visible = visibility == WindowVisibility::Visible;
-                pane.awaiting = false;
-                pane.hush();
-                cx.notify();
-            }),
-            Self::let_go_with(window, cx),
-        ];
+        let subscriptions = Self::ties(&focus, window, cx);
         let (wake, mut woken) = mpsc::channel(1);
         let wake = launch.as_ref().map(|_| wake);
-        let listening = cx.spawn_in(window, async move |pane, cx| {
+        let listening = cx.spawn(async move |pane, cx| {
             while woken.next().await.is_some() {
-                if pane.update_in(cx, Self::woken).is_err() {
+                let Some(this) = pane.upgrade() else { return };
+                let window = this.read_with(cx, |pane, _| pane.window);
+                let woke = window.update(cx, |_, window, cx| {
+                    this.update(cx, |pane, cx| pane.woken(window, cx));
+                });
+                if woke.is_err() {
                     return;
                 }
             }
@@ -253,6 +249,7 @@ impl TerminalPane {
             terminal,
             settings,
             focus,
+            window: window.window_handle(),
             clipboards: Clipboards::new(private),
             _platform: launch.as_ref().map(|launch| launch.platform.clone()),
             launch,
@@ -303,6 +300,24 @@ impl TerminalPane {
             #[cfg(test)]
             asks: None,
         }
+    }
+
+    /// What it hears of the window it is in.
+    fn ties(focus: &FocusHandle, window: &mut Window, cx: &mut Context<Self>) -> Vec<Subscription> {
+        vec![
+            cx.on_focus(focus, window, |pane, window, cx| pane.focus_changed(window, cx)),
+            cx.on_blur(focus, window, |pane, window, cx| pane.focus_changed(window, cx)),
+            cx.observe_window_activation(window, |pane, window, cx| {
+                pane.focus_changed(window, cx);
+            }),
+            cx.observe_window_visibility(window, |pane, visibility, _, cx| {
+                pane.visible = visibility == WindowVisibility::Visible;
+                pane.awaiting = false;
+                pane.hush();
+                cx.notify();
+            }),
+            Self::let_go_with(window, cx),
+        ]
     }
 
     /// Whether the window shows it, which it does until told otherwise: what
