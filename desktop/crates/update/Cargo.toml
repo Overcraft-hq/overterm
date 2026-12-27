@@ -1,0 +1,19 @@
+[package]
+name = "overterm-update"
+description = "Is there a newer Overterm, and what is said of it: versions compared, a release read, a download's check, the changelog's entries and the What's new chip"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Which launch this is (`Launch`), for the version an update came from.
+overterm-onboarding = { path = "../../../core/crates/onboarding" }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+
+[dev-dependencies]
+overterm-answers = { path = "../../../core/crates/answers" }
