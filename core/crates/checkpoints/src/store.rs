@@ -149,8 +149,9 @@ impl Place {
     /// Nobody else works in the store while this is held, no other Overterm either.
     pub(crate) fn hold(&self) -> io::Result<File> {
         fs::create_dir_all(&self.store)?;
-        let lock =
-            File::options().create(true).append(true).open(self.store.join("overterm-lock"))?;
+        // To write, though nothing is: Windows locks no file that is only added to.
+        let lock = self.store.join("overterm-lock");
+        let lock = File::options().create(true).write(true).truncate(false).open(lock)?;
         lock.lock()?;
         Ok(lock)
     }
