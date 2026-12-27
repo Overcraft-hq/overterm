@@ -398,6 +398,14 @@ final class SettingsTests: XCTestCase {
     }
 
     /// A list over several lines: an item a line, its comments with it.
+    /// A member's name broken over two lines, in a value written over
+    /// several (a garbled file, an agent's write): no edit in place, never
+    /// a trap — it sliced one line with another's index.
+    func testANameOverTwoLinesIsNoEditInPlace() {
+        let text = "{\n  \"kubernetes.contexts\": {\n    \"prod\": { \"class\": \"production\" },\n    \"de\nv\": 1\n  }\n}\n"
+        XCTAssertNil(SettingsJSON.setting(text, key: "kubernetes.contexts", json: "{}", members: [(name: "a", json: "\"a\": 1")]))
+    }
+
     func testAListOverSeveralLinesKeepsItsItemsComments() throws {
         let text = "{\n  \"kubernetes.agentWrites\": [\n    \"kind-fake\", // mine\n    // dev's\n    \"fake-dev\"\n  ]\n}\n"
         let members = SettingValue.list(["fake-dev", "kind-fake", "acme-dev"]).members
