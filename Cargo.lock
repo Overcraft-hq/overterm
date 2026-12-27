@@ -4998,6 +4998,7 @@ dependencies = [
  "futures",
  "overterm-database",
  "overterm-database-http",
+ "overterm-database-mongo",
  "overterm-database-mysql",
  "overterm-database-postgres",
  "overterm-database-redis",
@@ -5024,6 +5025,21 @@ dependencies = [
  "ring",
  "serde_json",
  "tempfile",
+ "zeroize",
+]
+
+[[package]]
+name = "overterm-database-mongo"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "futures",
+ "getrandom 0.4.4",
+ "overterm-database",
+ "overterm-database-tls",
+ "overterm-platform",
+ "tempfile",
+ "tokio",
  "zeroize",
 ]
 

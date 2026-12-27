@@ -4,7 +4,7 @@
 //! bastion — the driver aimed at its SSH tunnel's local end, TLS still
 //! checking the database's own name.
 //!
-//! The kinds not ported yet (MongoDB, DocumentDB, Oracle, DuckDB, Kafka) say so rather than open; storage has its own client.
+//! The kinds not ported yet (Oracle, DuckDB, Kafka) say so rather than open; storage has its own client.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -26,6 +26,8 @@ use overterm_database_http::neo4j::Neo4j;
 use overterm_database_http::observability::Observability;
 use overterm_database_http::rabbit::RabbitMq;
 use overterm_database_http::search::Search;
+use overterm_database_mongo::dns::Resolver;
+use overterm_database_mongo::{MongoConfig, MongoDriver};
 use overterm_database_mysql::{MySqlConfig, MySqlDriver};
 use overterm_database_postgres::{PostgresConfig, PostgresDriver};
 use overterm_database_redis::{RedisConfig, RedisDriver};
@@ -49,7 +51,7 @@ pub struct Secrets {
 #[derive(Clone)]
 pub struct Drivers {
     pub net: Net,
-    /// The runtime the socket drivers (PostgreSQL, MySQL, Redis) run on.
+    /// The runtime the socket drivers (PostgreSQL, MySQL, MongoDB, Redis) run on.
     pub runtime: Handle,
     pub processes: Processes,
     /// The person's home: a SQLite file's `~`.
@@ -62,6 +64,9 @@ pub struct Drivers {
     pub gcloud: Option<Gcloud>,
     /// BigQuery's address: [`bigquery::API`], or a test's server.
     pub bigquery_api: String,
+    /// What answers `mongodb+srv://`'s DNS: [`overterm_database_mongo::dns::SystemDns`],
+    /// or a test's.
+    pub dns: Arc<dyn Resolver>,
 }
 
 /// A driver, and the tunnel it goes through — closed when this is dropped.
@@ -138,6 +143,24 @@ impl Drivers {
                 },
                 self.runtime.clone(),
             )),
+            Kind::Mongodb | Kind::Documentdb => Box::new(MongoDriver::new(
+                MongoConfig {
+                    kind: connection.kind,
+                    host: connection.host.clone(),
+                    port: connection.port.and_then(|it| u16::try_from(it).ok()),
+                    srv: connection.srv,
+                    user: connection.user.clone(),
+                    password,
+                    database: connection.database.clone(),
+                    auth_source: connection.auth_source.clone(),
+                    ssl_mode: connection.ssl_mode,
+                    ca_file: connection.ca_file.clone(),
+                    server_name: server_name.map(str::to_owned),
+                    read_only: connection.read_only,
+                },
+                self.runtime.clone(),
+                self.dns.clone(),
+            )),
             Kind::Redis => Box::new(RedisDriver::new(
                 RedisConfig {
                     host: connection.host.clone(),
@@ -171,11 +194,7 @@ impl Drivers {
             Kind::KafkaConnect => Box::new(KafkaConnect::new(net, config, password, server_name)?),
             Kind::Ksqldb => Box::new(KsqlDb::new(net, config, password, server_name)?),
             Kind::S3 | Kind::Gcs => return Err(DatabaseError::failed("Storage runs no SQL.")),
-            kind @ (Kind::Mongodb
-            | Kind::Documentdb
-            | Kind::Oracle
-            | Kind::Duckdb
-            | Kind::Kafka) => return Err(not_yet(kind)),
+            kind @ (Kind::Oracle | Kind::Duckdb | Kind::Kafka) => return Err(not_yet(kind)),
         })
     }
 

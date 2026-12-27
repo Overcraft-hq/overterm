@@ -13,6 +13,7 @@ workspace = true
 futures.workspace = true
 overterm-database = { path = "../database" }
 overterm-database-http = { path = "../database-http" }
+overterm-database-mongo = { path = "../database-mongo" }
 overterm-database-mysql = { path = "../database-mysql" }
 overterm-database-postgres = { path = "../database-postgres" }
 overterm-database-redis = { path = "../database-redis" }

@@ -1,0 +1,25 @@
+[package]
+name = "overterm-database-mongo"
+description = "MongoDB and Amazon DocumentDB as a database connection: OP_MSG over TCP or TLS, SCRAM, mongodb+srv's DNS, the mongo shell's statements"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# A DNS query's id.
+getrandom.workspace = true
+overterm-database = { path = "../database" }
+overterm-database-tls = { path = "../database-tls" }
+tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time"] }
+zeroize.workspace = true
+
+[dev-dependencies]
+base64.workspace = true
+futures = { workspace = true, features = ["executor"] }
+overterm-platform = { path = "../platform" }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }

@@ -1,0 +1,392 @@
+//! The driver against a stand-in MongoDB in the test: OP_MSG, hello, SCRAM
+//! (the proof checked, the server's signature sent back), a cursor over two
+//! batches and its kill, the catalog, the shell's statements, a replica
+//! set's primary followed, and refusals. No real server, nothing beyond
+//! 127.0.0.1.
+
+use std::sync::{Arc, Mutex};
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use futures::executor::block_on;
+use overterm_database::bson::{Document, Value};
+use overterm_database::connection::{Kind, SslMode};
+use overterm_database::driver::Driver;
+use overterm_database::mongo::{Mechanism, Scram};
+use overterm_database::result::DatabaseError;
+use overterm_database_mongo::dns::SystemDns;
+use overterm_database_mongo::wire;
+use overterm_database_mongo::{MongoConfig, MongoDriver};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+use zeroize::Zeroizing;
+
+#[derive(Clone, Default)]
+struct Behaviour {
+    /// A secondary whose primary is at this port.
+    primary_at: Option<u16>,
+    seen: Arc<Mutex<Vec<String>>>,
+}
+
+fn doc(fields: Vec<(&str, Value)>) -> Document {
+    Document::new(fields.into_iter().map(|(key, value)| (key.to_string(), value)).collect())
+}
+
+fn text(value: &str) -> Value {
+    Value::String(value.into())
+}
+
+fn ok(mut fields: Vec<(&str, Value)>) -> Document {
+    fields.push(("ok", Value::Double(1.0)));
+    doc(fields)
+}
+
+fn refused(code: i32, name: &str, message: &str) -> Document {
+    doc(vec![
+        ("ok", Value::Double(0.0)),
+        ("errmsg", text(message)),
+        ("code", Value::Int32(code)),
+        ("codeName", text(name)),
+    ])
+}
+
+fn user(n: i32) -> Value {
+    Value::Document(doc(vec![
+        ("_id", Value::Int32(n)),
+        ("name", text(&format!("user {n}"))),
+        ("age", if n == 2 { Value::Null } else { Value::Int64(30 + i64::from(n)) }),
+    ]))
+}
+
+fn cursor(ns: &str, id: i64, key: &str, batch: Vec<Value>) -> Document {
+    ok(vec![(
+        "cursor",
+        Value::Document(doc(vec![
+            ("id", Value::Int64(id)),
+            ("ns", text(ns)),
+            (key, Value::Array(batch)),
+        ])),
+    )])
+}
+
+fn binary(value: Option<&Value>) -> String {
+    match value {
+        Some(Value::Binary(_, bytes)) => String::from_utf8_lossy(bytes).into_owned(),
+        _ => String::new(),
+    }
+}
+
+/// What the stand-in answers a command with.
+fn answer(
+    body: &Document,
+    behaviour: &Behaviour,
+    scram: &mut Option<(String, String)>,
+) -> Document {
+    let name = body.fields.first().map(|it| it.0.clone()).unwrap_or_default();
+    let database = match body.get("$db") {
+        Some(Value::String(it)) => it.clone(),
+        _ => String::new(),
+    };
+    behaviour.seen.lock().unwrap().push(format!("{name}@{database}"));
+    match name.as_str() {
+        "hello" => {
+            let mut said = vec![
+                ("isWritablePrimary", Value::Bool(behaviour.primary_at.is_none())),
+                ("maxWireVersion", Value::Int32(21)),
+                ("saslSupportedMechs", Value::Array(vec![text("SCRAM-SHA-256")])),
+            ];
+            if let Some(port) = behaviour.primary_at {
+                said.push(("primary", text(&format!("127.0.0.1:{port}"))));
+            }
+            ok(said)
+        }
+        "saslStart" => {
+            let first = binary(body.get("payload"));
+            let nonce = first.split("r=").nth(1).unwrap_or_default().to_string();
+            let server_first =
+                format!("r={nonce}standin,s={},i=4096", STANDARD.encode(b"salt-of-the-test"));
+            *scram = Some((nonce, server_first.clone()));
+            ok(vec![
+                ("conversationId", Value::Int32(1)),
+                ("done", Value::Bool(false)),
+                ("payload", Value::Binary(0, server_first.into_bytes())),
+            ])
+        }
+        "saslContinue" => {
+            let Some((nonce, server_first)) = scram.take() else {
+                return ok(vec![
+                    ("done", Value::Bool(true)),
+                    ("payload", Value::Binary(0, vec![])),
+                ]);
+            };
+            let expected = Scram::new(Mechanism::Sha256, "ot", "otpass", Some(&nonce))
+                .unwrap()
+                .client_final(&server_first)
+                .unwrap();
+            if binary(body.get("payload")) != expected.0 {
+                return refused(18, "AuthenticationFailed", "Authentication failed.");
+            }
+            let last = format!("v={}", STANDARD.encode(&expected.1));
+            ok(vec![
+                ("conversationId", Value::Int32(1)),
+                ("done", Value::Bool(true)),
+                ("payload", Value::Binary(0, last.into_bytes())),
+            ])
+        }
+        "find" => {
+            let batch = match body.get("batchSize").and_then(Value::int) {
+                Some(n) => n as usize,
+                None => 101,
+            };
+            let all: Vec<Value> = (1..=3).map(user).collect();
+            // Two at most in a batch, as a server's size cap would.
+            let first = batch.min(2);
+            cursor(&format!("{database}.users"), 77, "firstBatch", all[..first].to_vec())
+        }
+        "getMore" => cursor(&format!("{database}.users"), 0, "nextBatch", vec![user(3)]),
+        "killCursors" => ok(vec![]),
+        "listDatabases" => ok(vec![(
+            "databases",
+            Value::Array(
+                [("shop", 8192), ("admin", 40960), ("local", 1), ("other", 1_500_000)]
+                    .iter()
+                    .map(|(name, size)| {
+                        Value::Document(doc(vec![
+                            ("name", text(name)),
+                            ("sizeOnDisk", Value::Int64(*size)),
+                            ("empty", Value::Bool(false)),
+                        ]))
+                    })
+                    .collect(),
+            ),
+        )]),
+        "listCollections" => cursor(
+            &format!("{database}.$cmd.listCollections"),
+            0,
+            "firstBatch",
+            vec![
+                Value::Document(doc(vec![("name", text("users")), ("type", text("collection"))])),
+                Value::Document(doc(vec![
+                    ("name", text("system.views")),
+                    ("type", text("collection")),
+                ])),
+                Value::Document(doc(vec![("name", text("adults")), ("type", text("view"))])),
+            ],
+        ),
+        "insert" => {
+            let count = match body.get("documents") {
+                Some(Value::Array(items)) => items.len() as i32,
+                _ => 0,
+            };
+            ok(vec![("n", Value::Int32(count))])
+        }
+        "aggregate" => cursor(
+            &format!("{database}.users"),
+            0,
+            "firstBatch",
+            vec![Value::Document(doc(vec![("n", Value::Int32(3))]))],
+        ),
+        "ping" => ok(vec![]),
+        _ => refused(59, "CommandNotFound", &format!("no such command: '{name}'")),
+    }
+}
+
+async fn serve(mut socket: TcpStream, behaviour: Behaviour) {
+    let mut buffer = Vec::new();
+    let mut scram = None;
+    let mut chunk = [0u8; 8192];
+    loop {
+        while let Ok(Some(message)) = wire::reply(&buffer) {
+            buffer.drain(..message.length);
+            let said = answer(&message.body, &behaviour, &mut scram);
+            let mut out = wire::message(&said, 1000 + message.request_id);
+            out[8..12].copy_from_slice(&message.request_id.to_le_bytes());
+            if socket.write_all(&out).await.is_err() {
+                return;
+            }
+        }
+        match socket.read(&mut chunk).await {
+            Ok(0) | Err(_) => return,
+            Ok(read) => buffer.extend_from_slice(&chunk[..read]),
+        }
+    }
+}
+
+struct Standin {
+    runtime: tokio::runtime::Runtime,
+}
+
+impl Standin {
+    fn new() -> Standin {
+        Standin { runtime: tokio::runtime::Runtime::new().expect("a runtime") }
+    }
+
+    fn start(&self, behaviour: Behaviour) -> u16 {
+        let listener = self.runtime.block_on(TcpListener::bind("127.0.0.1:0")).expect("a port");
+        let port = listener.local_addr().unwrap().port();
+        self.runtime.spawn(async move {
+            while let Ok((socket, _)) = listener.accept().await {
+                tokio::spawn(serve(socket, behaviour.clone()));
+            }
+        });
+        port
+    }
+
+    fn driver(&self, config: MongoConfig) -> MongoDriver {
+        MongoDriver::new(config, self.runtime.handle().clone(), Arc::new(SystemDns))
+    }
+}
+
+fn config(host: String) -> MongoConfig {
+    MongoConfig {
+        kind: Kind::Mongodb,
+        host,
+        port: None,
+        srv: false,
+        user: "ot".into(),
+        password: Some(Zeroizing::new("otpass".into())),
+        database: "shop".into(),
+        auth_source: String::new(),
+        ssl_mode: SslMode::Disable,
+        ca_file: String::new(),
+        server_name: None,
+        read_only: false,
+    }
+}
+
+fn texts(row: &[Option<String>]) -> Vec<Option<&str>> {
+    row.iter().map(|it| it.as_deref()).collect()
+}
+
+#[test]
+fn finds_come_back_a_row_each_and_the_cursor_is_followed_then_killed() {
+    let standin = Standin::new();
+    let behaviour = Behaviour::default();
+    let seen = behaviour.seen.clone();
+    let port = standin.start(behaviour);
+    let driver = standin.driver(config(format!("127.0.0.1:{port}")));
+    block_on(driver.connect()).expect("signed in");
+
+    let all = block_on(driver.execute("db.users.find({})", 10)).expect("found");
+    assert_eq!(all.columns, ["_id", "name", "age"]);
+    assert_eq!(all.types, ["int", "string", "long"]);
+    assert_eq!(all.rows.len(), 3);
+    assert_eq!(texts(&all.rows[1]), [Some("2"), Some("user 2"), None]);
+    assert!(!all.truncated);
+
+    let two = block_on(driver.execute("db.users.find({})", 1)).expect("found");
+    assert_eq!(two.rows.len(), 1);
+    assert!(two.truncated, "one past the limit says there are more");
+
+    let seen = seen.lock().unwrap().clone();
+    assert_eq!(&seen[..3], ["hello@admin", "saslStart@admin", "saslContinue@admin"]);
+    // The first read the cursor to its end; the second stopped one past its
+    // limit and closed the rest.
+    assert_eq!(&seen[3..], ["find@shop", "getMore@shop", "find@shop", "killCursors@shop"]);
+}
+
+#[test]
+fn the_shells_statements_run_and_say_what_they_did() {
+    let standin = Standin::new();
+    let port = standin.start(Behaviour::default());
+    let driver = standin.driver(config(format!("127.0.0.1:{port}")));
+    block_on(driver.connect()).expect("signed in");
+
+    let inserted = block_on(driver.execute("db.users.insertOne({ name: 'x' })", 10)).expect("in");
+    assert_eq!(inserted.affected, Some(1));
+    assert_eq!(inserted.message.as_deref(), Some("1 inserted"));
+
+    let databases = block_on(driver.execute("show dbs", 10)).expect("listed");
+    assert_eq!(databases.columns, ["name", "size", "empty"]);
+    assert_eq!(texts(&databases.rows[0]), [Some("shop"), Some("8 KB"), Some("false")]);
+
+    let ping = block_on(driver.execute("db.runCommand({ ping: 1 })", 10)).expect("pinged");
+    assert_eq!(ping.message.as_deref(), Some("Done"));
+
+    let moved = block_on(driver.execute("use other", 10)).expect("moved");
+    assert_eq!(moved.message.as_deref(), Some("Now on other"));
+    assert_eq!(block_on(driver.schemas()).expect("schemas"), ["other", "shop"]);
+
+    let Err(DatabaseError::Failed(said, _)) =
+        block_on(driver.execute("db.runCommand({ frobnicate: 1 })", 10))
+    else {
+        panic!("refused")
+    };
+    assert_eq!(said, "no such command: 'frobnicate' (CommandNotFound)");
+}
+
+#[test]
+fn the_catalog_is_databases_collections_and_sampled_fields() {
+    let standin = Standin::new();
+    let port = standin.start(Behaviour::default());
+    let driver = standin.driver(config(format!("127.0.0.1:{port}")));
+    assert_eq!(block_on(driver.schemas()).expect("schemas"), ["shop", "other"]);
+    let tables = block_on(driver.tables("shop")).expect("tables");
+    let names: Vec<_> = tables.iter().map(|it| (it.name.as_str(), it.is_view)).collect();
+    assert_eq!(names, [("adults", true), ("users", false)]);
+    let columns = block_on(driver.columns("shop")).expect("columns");
+    let users: Vec<_> = columns
+        .iter()
+        .filter(|it| it.table == "users")
+        .map(|it| (it.name.as_str(), it.kind.as_str()))
+        .collect();
+    assert_eq!(users, [("_id", "int"), ("name", "string"), ("age", "long")]);
+}
+
+#[test]
+fn read_only_refuses_a_write_before_sending_it() {
+    let standin = Standin::new();
+    let behaviour = Behaviour::default();
+    let seen = behaviour.seen.clone();
+    let port = standin.start(behaviour);
+    let mut config = config(format!("127.0.0.1:{port}"));
+    config.read_only = true;
+    let driver = standin.driver(config);
+    let refused = block_on(driver.execute("db.users.insertOne({ a: 1 })", 10));
+    assert!(matches!(refused, Err(DatabaseError::ReadOnly(_))), "{refused:?}");
+    assert!(seen.lock().unwrap().is_empty(), "nothing went");
+}
+
+#[test]
+fn a_wrong_password_is_said_as_authentication() {
+    let standin = Standin::new();
+    let port = standin.start(Behaviour::default());
+    let mut config = config(format!("127.0.0.1:{port}"));
+    config.password = Some(Zeroizing::new("nope".into()));
+    let said = block_on(standin.driver(config).connect()).expect_err("refused").to_string();
+    assert_eq!(
+        said,
+        "Authentication failed: MongoDB refused ot in the auth database admin (SCRAM-SHA-256) — the user, the password or the auth database is wrong."
+    );
+    let mut nobody = self::config(format!("127.0.0.1:{port}"));
+    nobody.password = None;
+    let said = block_on(standin.driver(nobody).connect()).expect_err("refused").to_string();
+    assert!(said.contains("none was given"), "{said}");
+}
+
+#[test]
+fn a_replica_sets_primary_is_followed() {
+    let standin = Standin::new();
+    let primary = Behaviour::default();
+    let on_primary = primary.seen.clone();
+    let primary_port = standin.start(primary);
+    let secondary_port =
+        standin.start(Behaviour { primary_at: Some(primary_port), ..Behaviour::default() });
+    let driver =
+        standin.driver(config(format!("127.0.0.1:{secondary_port},127.0.0.1:{}", primary_port)));
+    block_on(driver.execute("db.users.find({})", 10)).expect("found");
+    assert!(on_primary.lock().unwrap().contains(&"find@shop".to_string()));
+}
+
+#[test]
+fn nobody_listening_is_said_with_the_address() {
+    let standin = Standin::new();
+    let port = {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.local_addr().unwrap().port()
+    };
+    let said = block_on(standin.driver(config(format!("127.0.0.1:{port}"))).connect())
+        .expect_err("refused")
+        .to_string();
+    assert!(said.starts_with(&format!("Couldn't reach MongoDB at 127.0.0.1:{port}")), "{said}");
+}
