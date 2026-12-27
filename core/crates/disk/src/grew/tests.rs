@@ -1,4 +1,5 @@
 use super::*;
+use crate::caches::{Cache, Docker};
 use crate::made::GB;
 
 fn at(text: &str) -> Timestamp {
@@ -199,4 +200,49 @@ fn since_when_in_words() {
     assert_eq!(since(at("2026-12-01T14:44:00Z"), &now), "since today 14:44");
     assert_eq!(since(at("2026-11-30T00:01:00Z"), &now), "since yesterday");
     assert_eq!(since(at("2026-11-04T14:44:00Z"), &now), "since Nov 4");
+}
+
+#[test]
+fn a_checkpoint_has_the_tools_the_agents_and_the_rest() {
+    let row = |id: &str, clean: Clean, size: u64| {
+        Row::of_size(Cache::new(id, id, vec!["/h/x".into()], clean, ""), size)
+    };
+    let no = || Clean::Nothing(String::new());
+    let mut tools = List::default();
+    let all = [
+        row("npm", no(), 3 * GB),
+        row("lib-caches", no(), 9 * GB),
+        row("docker-build", Clean::Docker, 5 * GB),
+        Row { is_partial: true, ..row("gradle", no(), GB) },
+        Row { size: None, ..row("downloads-installers", Clean::Look(String::new()), 0) },
+    ];
+    tools.list(all.iter().map(|row| row.cache.clone()).collect());
+    tools.set_docker(Some(Docker { build_cache: 5 * GB, ..Docker::default() }));
+    all.into_iter().filter(|row| row.cache.clean != Clean::Docker).for_each(|row| tools.take(row));
+    assert_eq!(tools.listed(), 4 * GB);
+
+    let space = Space { available: 80 * GB, total: 100 * GB, plain: None };
+    let read = taken(figures(GB, 0, 0), figures(2 * GB, 0, 0), NOW);
+    let now = read.clone().with_tools(&tools).with_rest(&space, &tools, 2);
+    let ids: Vec<&str> = now.tools.iter().flatten().map(|part| &*part.id).collect();
+    assert_eq!(ids, ["npm", "lib-caches", "docker-build"], "whole ones only");
+    assert_eq!(now.elsewhere, Some(13 * GB));
+    let one_more = read.clone().with_tools(&tools).with_rest(&space, &tools, 3);
+    assert_eq!(one_more.elsewhere, None, "a checkout isn't read yet");
+    assert_eq!(read.clone().with_rest(&space, &tools, 2).elsewhere, None);
+
+    let kept = |all: Vec<Row>| {
+        let mut list = List::default();
+        list.list(all.iter().map(|row| row.cache.clone()).collect());
+        all.into_iter().for_each(|row| list.take(row));
+        read.clone().with_agents(&list).agents
+    };
+    let rows = || vec![row("agent:claude:a", no(), GB), row("agent:claude:b", no(), GB)];
+    let mut more = rows();
+    more.push(row("agent:worktree:/w/x", no(), 7 * GB));
+    assert_eq!(kept(more), Some(vec![part("agent:claude", "Claude Code transcripts", 2 * GB)]));
+    let mut cut = rows();
+    cut[1].is_partial = true;
+    assert_eq!(kept(cut), None);
+    assert_eq!(kept(Vec::new()), Some(Vec::new()));
 }

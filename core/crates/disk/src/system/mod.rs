@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use crate::space::Volume;
 use crate::tree::Identity;
 
+pub(crate) mod bell;
 pub(crate) mod held;
 #[cfg(target_os = "linux")]
 mod linux;

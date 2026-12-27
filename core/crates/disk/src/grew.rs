@@ -13,10 +13,13 @@ use std::path::{Path, PathBuf};
 use jiff::{SignedDuration, Timestamp, ToSpan, ZonedDateTime};
 use serde_json::{Map, Value, json};
 
+use crate::agents::PARTS;
+use crate::caches::{Clean, List, Row};
 use crate::checkout::{Checkout, Figures};
 use crate::files;
 use crate::history::{self, KEPT_FOR, THRESHOLD};
 use crate::rules::Class;
+use crate::space::Space;
 use crate::text;
 
 /// In the folder that Disk keeps its files in.
@@ -101,6 +104,49 @@ impl Checkpoint {
             agents: None,
             elsewhere: None,
         }
+    }
+
+    /// With the tools' caches, once all are measured. One of which only a part
+    /// was read, or that couldn't be, has no line: it would seem to shrink.
+    #[must_use]
+    pub fn with_tools(mut self, list: &List) -> Self {
+        let is_told = |row: &&Row| row.is_whole() && !matches!(row.cache.clean, Clean::Look(_));
+        let part = |row: &Row| {
+            let (id, name) = (row.cache.id.clone(), row.cache.name.clone());
+            row.size.map(|size| Part { id, name, size })
+        };
+        self.tools = Some(list.rows().iter().filter(is_told).filter_map(part).collect());
+        self
+    }
+
+    /// With what each agent keeps, in one sum: nothing says whose transcripts
+    /// grew. Not where one of them wasn't read whole.
+    #[must_use]
+    pub fn with_agents(mut self, list: &List) -> Self {
+        let mut parts = Vec::new();
+        for (id, name) in PARTS {
+            let is_its = |row: &&Row| row.cache.id.strip_prefix(id).is_some_and(is_after_colon);
+            let mut rows = list.rows().iter().filter(is_its).peekable();
+            if rows.peek().is_none() {
+                continue;
+            }
+            let sum = rows.map(|row| row.size.filter(|_| row.is_whole())).sum::<Option<u64>>();
+            let Some(size) = sum else { return self };
+            parts.push(Part { id: id.to_owned(), name: name.to_owned(), size });
+        }
+        self.agents = Some(parts);
+        self
+    }
+
+    /// With what else is used on the disk: known only once the tools and every
+    /// checkout, of which there are `known`, are in it.
+    #[must_use]
+    pub fn with_rest(mut self, space: &Space, tools: &List, known: usize) -> Self {
+        if self.tools.is_some() && known > 0 && self.checkouts.len() == known {
+            let checkouts: u64 = self.checkouts.iter().map(|one| one.total).sum();
+            self.elsewhere = Some(space.elsewhere(checkouts + tools.listed()));
+        }
+        self
     }
 
     pub fn is_empty(&self) -> bool {
@@ -189,6 +235,10 @@ impl Checkpoint {
             elsewhere: json.get("elsewhere").and_then(Value::as_u64),
         })
     }
+}
+
+fn is_after_colon(rest: &str) -> bool {
+    rest.starts_with(':')
 }
 
 /// Those that are kept, the oldest first.

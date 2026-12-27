@@ -198,6 +198,8 @@ pub struct Wants {
 /// An installer in the downloads that is older than this is offered.
 const INSTALLER_AGE: SignedDuration = SignedDuration::from_hours(30 * 24);
 const DOWNLOADS: &str = "downloads-installers";
+/// The folder that the systems keep caches in, others of the rows among them.
+const SEVERAL: &str = "lib-caches";
 
 /// The caches that are there. On a system where cleaning isn't agreed to yet
 /// only Docker's, which have a way of their own.
@@ -227,7 +229,7 @@ fn under(home: &Path, path: &str) -> PathBuf {
 }
 
 /// What lies in a folder; nothing where it can't be read.
-fn entries(files: &dyn Files, folder: &Path) -> Vec<Entry> {
+pub(crate) fn entries(files: &dyn Files, folder: &Path) -> Vec<Entry> {
     let mut all = Vec::new();
     let _ = files.reader().list(folder, true, &mut |some| {
         all.extend_from_slice(some);
@@ -466,7 +468,8 @@ impl List {
             if cache.clean == Clean::Docker {
                 return docker_row(cache, self.docker);
             }
-            let old = self.row(&cache.id).filter(|old| old.state == State::Measured);
+            let is_known = |old: &&Row| matches!(old.state, State::Measured | State::Measuring);
+            let old = self.row(&cache.id).filter(is_known);
             let old = old.map(|old| (old.size, old.is_partial));
             let (size, is_partial) = old.unwrap_or_default();
             Row { size, is_partial, ..Row::new(cache, State::Measuring) }
@@ -526,6 +529,13 @@ impl List {
         let up_to = if rows.clone().all(|row| row.cache.takes_all) { "" } else { "up to " };
         let size: u64 = rows.filter_map(Row::could_go).sum();
         (size > 0).then(|| format!("{up_to}{} could go", text::size(size)))
+    }
+
+    /// What the rows take of this disk together: not what lies in Docker's own,
+    /// and not the folder that several of them are in.
+    pub fn listed(&self) -> u64 {
+        let is_own = |row: &&Row| row.cache.clean != Clean::Docker && row.cache.id != SEVERAL;
+        self.rows.iter().filter(is_own).filter_map(|row| row.size).sum()
     }
 
     /// What the warning about little room names: the three that take most.

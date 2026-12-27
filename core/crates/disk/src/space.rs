@@ -27,6 +27,12 @@ impl Space {
         self.total.saturating_sub(self.available)
     }
 
+    /// What is used and isn't among what Overterm has listed: not read, only
+    /// what is left of the sum.
+    pub fn elsewhere(&self, listed: u64) -> u64 {
+        self.used().saturating_sub(listed)
+    }
+
     /// From 0 to 1.
     pub fn used_share(&self) -> f64 {
         if self.total == 0 { 0.0 } else { self.used() as f64 / self.total as f64 }

@@ -1,5 +1,6 @@
 //! What the disk holds, with no interface.
 
+pub mod agents;
 pub mod caches;
 pub mod census;
 pub mod checkout;
@@ -10,10 +11,12 @@ mod files;
 pub mod filter;
 pub mod git;
 pub mod grew;
+pub mod guard;
 pub mod history;
 pub mod kept;
 #[cfg(test)]
 mod made;
+pub mod meter;
 pub mod place;
 pub mod plan;
 pub mod question;
@@ -23,6 +26,7 @@ pub mod review;
 pub mod rules;
 pub mod shared;
 pub mod simulators;
+pub mod snapshots;
 pub mod sources;
 pub mod space;
 pub mod system;
