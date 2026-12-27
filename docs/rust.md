@@ -1690,6 +1690,16 @@ button for each answer and an × to put it aside, and stands until one is
 pressed: no time takes it away, and a notice lies beside it. Like a notice it
 never has the keyboard.
 
+### A question over the window
+
+`Workspace::confirm` asks before something that can't be undone or that reaches
+what others use, and whoever asks hears yes or no once. It lies over all of the
+window and isn't in the window's own part of the tree: no key and no press gets
+to what is behind it, and the keyboard is there again afterwards. Esc is no.
+Return is no where something is destroyed (`is_destructive`), else yes. With a
+name to type the yes is grey until the name is there to the letter, and Return
+is a yes from then on. One that is asked in its place answers the first with no.
+
 ### A file in another program
 
 "Open With…" on a file, in the files' panel and in the editor's menu, lists the
