@@ -3,6 +3,7 @@
 //! it. Its parts answer as the Swift app's do (`Tests/Answers/api`).
 
 pub mod bru;
+pub mod collection;
 pub mod curl;
 pub mod example;
 pub mod graphql;
