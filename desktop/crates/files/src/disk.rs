@@ -150,6 +150,8 @@ pub fn create(folder: &Path, name: &str, is_folder: bool) -> Result<Made, String
     let path = folder.join(checked(name, true)?);
     let failed = |error: io::Error| match error.kind() {
         io::ErrorKind::AlreadyExists => is_there(&path),
+        // Windows' word for a folder where a file is to be.
+        io::ErrorKind::PermissionDenied if path.symlink_metadata().is_ok() => is_there(&path),
         _ => reason(&error),
     };
     if let Some(above) = path.parent() {

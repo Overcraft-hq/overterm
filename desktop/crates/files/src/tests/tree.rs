@@ -86,9 +86,10 @@ fn seen(tree: &Tree) -> Vec<String> {
 }
 
 fn selected(tree: &Tree) -> String {
-    tree.selection()
-        .map(|it| it.strip_prefix("/top").unwrap().display().to_string())
-        .unwrap_or_default()
+    let below = tree.selection().map(|it| it.strip_prefix("/top").unwrap());
+    // With one slash on every system.
+    let names = below.into_iter().flatten().map(|it| it.to_string_lossy());
+    names.collect::<Vec<_>>().join("/")
 }
 
 fn toggle(tree: &mut Tree, desk: &Desk, folder: &str) {
