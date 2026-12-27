@@ -1,0 +1,7 @@
+{"answer":"hello","input":{"bytes":10,"text":"hello"}}
+{"answer":"hel","input":{"bytes":3,"text":"hello"}}
+{"answer":"h","input":{"bytes":2,"text":"héllo"}}
+{"answer":"","input":{"bytes":4,"text":"👍🏽ok"}}
+{"answer":"👍🏽","input":{"bytes":8,"text":"👍🏽ok"}}
+{"answer":"","input":{"bytes":0,"text":""}}
+{"answer":"","input":{"bytes":0,"text":"abc"}}
