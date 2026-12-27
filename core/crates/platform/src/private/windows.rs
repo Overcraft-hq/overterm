@@ -20,7 +20,7 @@ use std::os::windows::fs::OpenOptionsExt;
 use std::path::Path;
 use std::ptr;
 
-use windows::Win32::Foundation::{HLOCAL, LocalFree};
+use windows::Win32::Foundation::{GENERIC_WRITE, HLOCAL, LocalFree};
 use windows::Win32::Security::Authorization::{
     ConvertStringSecurityDescriptorToSecurityDescriptorW, GetSecurityInfo, SDDL_REVISION_1,
     SE_FILE_OBJECT,
@@ -30,13 +30,14 @@ use windows::Win32::Security::{
     PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES,
 };
 use windows::Win32::Storage::FileSystem::{
-    CreateDirectoryW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
-    FILE_READ_ATTRIBUTES, READ_CONTROL,
+    CREATE_NEW, CreateDirectoryW, CreateFileW, FILE_FLAG_BACKUP_SEMANTICS,
+    FILE_FLAG_OPEN_REPARSE_POINT, FILE_FLAGS_AND_ATTRIBUTES, FILE_READ_ATTRIBUTES, FILE_SHARE_NONE,
+    READ_CONTROL,
 };
 use windows::Win32::System::SystemServices::{ACCESS_ALLOWED_ACE_TYPE, ACCESS_DENIED_ACE_TYPE};
 use windows::core::{HSTRING, PCWSTR};
 
-use crate::win32::{error, person, raw, sid_text};
+use crate::win32::{error, owned, person, raw, sid_text};
 
 const SYSTEM: &str = "S-1-5-18";
 const ADMINISTRATORS: &str = "S-1-5-32-544";
@@ -47,14 +48,28 @@ pub(super) fn make(path: &Path) -> io::Result<()> {
     if path.is_dir() {
         return Ok(());
     }
-    // Everything, here and in what is made in it.
-    let entry = |who: &str| format!("(A;OICI;FA;;;{who})");
-    let person = person()?;
-    let entries: String = [person.as_str(), SYSTEM, ADMINISTRATORS].map(entry).concat();
-    // Its owner is said too: what an elevated program makes is the
-    // administrators' otherwise. `P`: nothing from above.
-    let rights = Descriptor::new(&format!("O:{person}D:P{entries}"))?;
-    make_with(path, &rights)
+    // Here and in what is made in it.
+    make_with(path, &Descriptor::of_the_person("OICI")?)
+}
+
+pub(super) fn create_file(path: &Path, how: FILE_FLAGS_AND_ATTRIBUTES) -> io::Result<File> {
+    has_no_zero(path)?;
+    let rights = Descriptor::of_the_person("")?;
+    let attributes = rights.attributes();
+    // SAFETY: the path is ended by a zero, the attributes and what they point at are
+    // there until the call returns, and the new handle is nobody else's.
+    unsafe {
+        let file = CreateFileW(
+            &HSTRING::from(path),
+            GENERIC_WRITE.0,
+            FILE_SHARE_NONE,
+            Some(&raw const attributes),
+            CREATE_NEW,
+            how,
+            None,
+        );
+        Ok(owned(file.map_err(error)?).into())
+    }
 }
 
 fn make_with(path: &Path, rights: &Descriptor) -> io::Result<()> {
@@ -69,15 +84,16 @@ fn make_with(path: &Path, rights: &Descriptor) -> io::Result<()> {
     }
 }
 
-fn create(path: &Path, rights: &Descriptor) -> io::Result<()> {
-    if path.as_os_str().encode_wide().any(|unit| unit == 0) {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "a path has a zero in it"));
+fn has_no_zero(path: &Path) -> io::Result<()> {
+    match path.as_os_str().encode_wide().any(|unit| unit == 0) {
+        true => Err(io::Error::new(io::ErrorKind::InvalidInput, "a path has a zero in it")),
+        false => Ok(()),
     }
-    let attributes = SECURITY_ATTRIBUTES {
-        nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
-        lpSecurityDescriptor: rights.0.0,
-        bInheritHandle: false.into(),
-    };
+}
+
+fn create(path: &Path, rights: &Descriptor) -> io::Result<()> {
+    has_no_zero(path)?;
+    let attributes = rights.attributes();
     // SAFETY: the path is ended by a zero, and the attributes and what they
     // point at are there until the call returns.
     unsafe { CreateDirectoryW(&HSTRING::from(path), Some(&raw const attributes)) }.map_err(error)
@@ -151,6 +167,26 @@ fn nobody_else_may(file: &File) -> io::Result<bool> {
 struct Descriptor(PSECURITY_DESCRIPTOR);
 
 impl Descriptor {
+    /// Everything for the person, the system and its administrators, and nothing from
+    /// above. `inherited` says whether what is made in it has the same.
+    fn of_the_person(inherited: &str) -> io::Result<Self> {
+        let entry = |who: &str| format!("(A;{inherited};FA;;;{who})");
+        let person = person()?;
+        let entries: String = [person.as_str(), SYSTEM, ADMINISTRATORS].map(entry).concat();
+        // Its owner is said too: what an elevated program makes is the
+        // administrators' otherwise. `P`: nothing from above.
+        Self::new(&format!("O:{person}D:P{entries}"))
+    }
+
+    /// Good for as long as this is there.
+    fn attributes(&self) -> SECURITY_ATTRIBUTES {
+        SECURITY_ATTRIBUTES {
+            nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: self.0.0,
+            bInheritHandle: false.into(),
+        }
+    }
+
     fn new(text: &str) -> io::Result<Self> {
         let text = HSTRING::from(text);
         let mut made = Self(PSECURITY_DESCRIPTOR::default());
@@ -225,6 +261,25 @@ mod tests {
         fs::create_dir(&inner).unwrap();
         assert!(nobody_else_may(&File::open(&file).unwrap()).unwrap(), "{}", rights(&file));
         assert!(is_ours(&inner).unwrap(), "{}", rights(&inner));
+    }
+
+    #[test]
+    fn a_file_is_this_persons_alone_in_a_folder_that_is_everybodys() {
+        use std::io::Write as _;
+        use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL;
+        let open = tempfile::tempdir().unwrap();
+        icacls(open.path(), &["/grant", "*S-1-1-0:(OI)(CI)F"]);
+        let path = open.path().join("plan");
+        let mut file = create_file(&path, FILE_ATTRIBUTE_NORMAL).unwrap();
+        file.write_all(b"secret").unwrap();
+        assert!(File::open(&path).is_err(), "nobody reads it before it is whole");
+        drop(file);
+        let said = rights(&path);
+        assert!(said.contains("D:P") && !said.contains(EVERYBODY), "{said}");
+        assert!(nobody_else_may(&File::open(&path).unwrap()).unwrap(), "{said}");
+        let again = create_file(&path, FILE_ATTRIBUTE_NORMAL).unwrap_err();
+        assert_eq!(again.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&path).unwrap(), b"secret");
     }
 
     #[test]
