@@ -18,7 +18,7 @@ fails until Rust answers the same — so a fix in Swift is not forgotten in Rust
 | Area | Swift | Rust | Files |
 |---|---|---|---|
 | `shell-line` | `ShellCommandLine` | `overterm-command-line` | `lines`, `assignments` |
-| `masking` | `Secrets`, `GitRemoteURL`'s userinfo — one rule with the Rust side, no difference written | `overterm-masking`: `scrub`, `url-without-userinfo`, `text-without-userinfo`; the rest with #156 | `scrub`, `secret-names`, `url-without-userinfo`, `text-without-userinfo`, `mask-url`, `mask-tokens`, `mask-arguments` |
+| `masking` | `Secrets`, `GitRemoteURL`'s userinfo — one rule with the Rust side, no difference written | `overterm-masking`: `scrub`, `url-without-userinfo`, `text-without-userinfo`, `secret-names`, `mask-url`, `mask-tokens`; `mask-arguments` with #156 | `scrub`, `secret-names`, `url-without-userinfo`, `text-without-userinfo`, `mask-url`, `mask-tokens`, `mask-arguments` |
 | `git` | `GitStatus`, `UnifiedDiff`, `Worktree`, `CommitLog`, `Refs`, `Stashes`, `GitRemoteURL`, `GraphLayout` | `overterm-git` (and `masking`'s two address files, exactly) | `status-porcelain`, `name-status`, `numstat`, `unified-diff`, `hunk-starts`, `worktrees`, `commit-log`, `decorations`, `branches`, `track`, `tags`, `remotes`, `stashes`, `remote-address`, `graph` |
 | `http` | `HTTPResponse` | `overterm-net` | `header`, `error-message` |
 | `settings` | `SettingsJSON`, `SettingsSchema`, `SettingValue`, `Settings`, `KeyCombo`, `KeyCommands`, `Keybindings` | `overterm-settings` | `read`, `edit-in-place`, `schema`, `problems`, `values`, `key-combo`, `store`, `visible-text`, `commands`, `key-sequence`, `keybindings` |
