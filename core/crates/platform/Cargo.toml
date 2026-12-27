@@ -16,7 +16,7 @@ zeroize = "1"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
-rustix = { version = "1", features = ["event", "fs", "pipe", "process", "pty", "termios"] }
+rustix = { version = "1", features = ["event", "fs", "pipe", "process", "pty", "system", "termios"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # GPUI's own choice for the Secret Service, with the same features. Only its
