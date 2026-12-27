@@ -4481,6 +4481,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-api"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "serde_json",
+]
+
+[[package]]
 name = "overterm-app"
 version = "0.0.0"
 dependencies = [
