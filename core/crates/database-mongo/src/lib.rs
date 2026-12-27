@@ -300,24 +300,10 @@ pub fn tls_words(said: &str) -> String {
     said.to_string()
 }
 
-/// Bytes as a person reads them, decimal as Finder counts: 512 bytes, 1.5 MB.
+/// `show dbs`'s size: a file's, as Swift's `FilePreview.size` says it
+/// (`ByteCountFormatter`, English): 512 bytes, 1.5 MB, 3.21 GB, Zero KB.
 pub fn size(bytes: i64) -> String {
-    if bytes.abs() < 1000 {
-        return if bytes == 1 { "1 byte".into() } else { format!("{bytes} bytes") };
-    }
-    let mut value = bytes as f64;
-    for unit in ["KB", "MB", "GB", "TB", "PB"] {
-        value /= 1000.0;
-        if value.abs() < 999.95 || unit == "PB" {
-            let text = if value.abs() >= 100.0 || unit == "KB" {
-                format!("{value:.0}")
-            } else {
-                format!("{value:.1}")
-            };
-            return format!("{text} {unit}");
-        }
-    }
-    unreachable!()
+    overterm_database::byte_count::file(bytes)
 }
 
 /// The top-level fields of some documents, in the order met, `_id` first,
@@ -1057,13 +1043,14 @@ mod tests {
 
     #[test]
     fn sizes_read_as_finder_counts() {
-        assert_eq!(size(0), "0 bytes");
+        // Swift's answers (`overterm_database::byte_count` has the whole table).
+        assert_eq!(size(0), "Zero KB");
         assert_eq!(size(1), "1 byte");
         assert_eq!(size(999), "999 bytes");
         assert_eq!(size(8192), "8 KB");
         assert_eq!(size(1_500_000), "1.5 MB");
         assert_eq!(size(250_000_000), "250 MB");
-        assert_eq!(size(3_210_000_000), "3.2 GB");
+        assert_eq!(size(3_210_000_000), "3.21 GB");
     }
 
     #[test]
