@@ -1,6 +1,6 @@
 [package]
 name = "overterm-api-script"
-description = "Bruno's scripts, tests and assertions run, in Boa"
+description = "The API client running: Bruno's scripts in Boa, requests, the runner, WebSockets, the MCP client and its sign-in"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,7 +11,9 @@ boa_engine = { version = "0.22", default-features = false }
 overterm-api = { path = "../api" }
 overterm-database-tls = { path = "../database-tls" }
 overterm-net = { path = "../net" }
+overterm-platform = { path = "../platform" }
 getrandom.workspace = true
+serde_json.workspace = true
 sha1.workspace = true
 
 [lints]
@@ -19,4 +21,4 @@ workspace = true
 
 [dev-dependencies]
 overterm-answers = { path = "../answers" }
-serde_json.workspace = true
+tempfile.workspace = true
