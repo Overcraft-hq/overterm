@@ -412,6 +412,11 @@ the program writes on a screen of its own and tells us of that screen, and it
 turns what we write into key presses. That it does so is the reason for most of
 what is otherwise there.
 
+So what comes from it isn't what a program printed: Git's bash writes `$ ` for its
+prompt, and `$` and the cursor one to the right may come. A test that looks for a
+text in it reads it by `console::shown` (`core/crates/platform/tests/console`),
+never with `contains` on the bytes.
+
 - **The shell** is PowerShell 7 if it is found, else Windows PowerShell, else
   `cmd`; the one that was asked for comes first (`Launch.shell`), then the
   configuration's.

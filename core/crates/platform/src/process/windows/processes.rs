@@ -83,7 +83,7 @@ impl Processes {
         Ok(Self(Arc::new(Inner { presser, live: Mutex::default() })))
     }
 
-    /// Runs a program to its end, on this thread. [`Runner`](super::Runner)
+    /// Runs a program to its end, on this thread. [`Runner`](crate::process::Runner)
     /// does it on others.
     ///
     /// An `Err` means it never ran; however it ended, that is a [`Finished`].

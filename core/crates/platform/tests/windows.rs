@@ -3,6 +3,8 @@
 //! None of the machine's own programs is needed but `cmd.exe`.
 #![cfg(windows)]
 
+mod console;
+
 use std::fs::{self, File};
 use std::io::{BufRead, Read, Write};
 use std::os::windows::fs::OpenOptionsExt;
@@ -11,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use console::shown;
 use overterm_platform::process::warden::Guard;
 use overterm_platform::process::{
     Cancel, Command, Confined, Environment, Exit, Finished, Insist, Keep, Leftovers, Outcome,
@@ -1035,17 +1038,20 @@ fn a_program_is_found_by_its_name_in_any_case_of_path() {
 
 // Terminals
 
-/// Reads until `word` was written.
+/// Reads until `word` is there to be seen, and gives what is.
 #[track_caller]
 fn read_until(reader: &mut impl Read, word: &str) -> String {
     let mut said = Vec::new();
     let mut buffer = [0; 1024];
-    while !String::from_utf8_lossy(&said).contains(word) {
+    loop {
+        let text = shown(&said);
+        if text.contains(word) {
+            return text;
+        }
         let count = reader.read(&mut buffer).unwrap();
-        assert!(count > 0, "ended before {word:?}: {}", String::from_utf8_lossy(&said));
+        assert!(count > 0, "ended before {word:?}: {:?}", String::from_utf8_lossy(&said));
         said.extend(&buffer[..count]);
     }
-    String::from_utf8_lossy(&said).into_owned()
 }
 
 /// To the end, on a thread of its own.
@@ -1335,7 +1341,7 @@ fn a_terminal_ends_with_the_last_program_in_it() {
     std::thread::sleep(Duration::from_millis(200));
     assert!(left.is_running() && !reads.is_finished());
     left.kill_session();
-    assert!(String::from_utf8_lossy(&reads.join().unwrap()).contains("out"));
+    assert!(shown(&reads.join().unwrap()).contains("out"));
 }
 
 #[test]

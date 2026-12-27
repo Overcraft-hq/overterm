@@ -249,9 +249,14 @@ impl fmt::Debug for PtyWriter {
 }
 
 #[cfg(test)]
+#[path = "../../../tests/console/mod.rs"]
+mod console;
+
+#[cfg(test)]
 mod tests {
     use super::super::id::everyone;
     use super::super::windowed::One;
+    use super::console::shown;
     use super::*;
     use crate::process::{Environment, Processes, find_program, warden::Guard};
     use std::path::PathBuf;
@@ -268,7 +273,7 @@ mod tests {
         let pty = Pty::open_on(&processes.0, command, PtySize::cells(24, 80), |_| false).unwrap();
         let mut said = Vec::new();
         pty.reader().read_to_end(&mut said).unwrap();
-        assert!(String::from_utf8_lossy(&said).contains("last words"));
+        assert!(shown(&said).contains("last words"), "{}", String::from_utf8_lossy(&said));
         assert_eq!(pty.wait(), Exit::Code(0));
     }
 
@@ -371,15 +376,14 @@ mod tests {
         let since = Since(&member);
         let shell = pty.id().pid;
         // On a thread, so that what never comes is said and not waited for.
-        let said = Arc::new(Mutex::new((String::new(), None)));
+        let said = Arc::new(Mutex::new((Vec::new(), None)));
         let (hearing, mut reader) = (said.clone(), pty.reader());
         let reads = std::thread::spawn(move || {
             let mut buffer = [0; 1024];
             loop {
                 match reader.read(&mut buffer) {
                     Ok(count @ 1..) => {
-                        let text = String::from_utf8_lossy(&buffer[..count]);
-                        hearing.lock().unwrap().0.push_str(&text);
+                        hearing.lock().unwrap().0.extend_from_slice(&buffer[..count]);
                     }
                     end => {
                         hearing.lock().unwrap().1 = Some(end);
@@ -390,10 +394,11 @@ mod tests {
         });
         let shows = |word: &str| {
             let what = fmt::from_fn(|f| {
-                let (text, end) = &*said.lock().unwrap();
-                write!(f, "{word:?} is in {text:?}, whose reading ended: {end:?}")
+                let (said, end) = &*said.lock().unwrap();
+                let (text, all) = (shown(said), String::from_utf8_lossy(said));
+                write!(f, "{word:?} is in {text:?}, by {all:?}, whose reading ended: {end:?}")
             });
-            since.until(what, || said.lock().unwrap().0.contains(word));
+            since.until(what, || shown(&said.lock().unwrap().0).contains(word));
         };
         let mut writer = pty.writer();
         let mut say = |text: &str| writer.write_all(text.as_bytes()).unwrap();
