@@ -1,0 +1,2 @@
+{"answer":["log","-z","--name-only","--no-show-signature","--max-count=50","--format=%x00%H%x00%h%x00%ar%x00%s%x00%b","abc123..HEAD"],"input":{"limit":50,"since":"abc123"}}
+{"answer":["log","-z","--name-only","--no-show-signature","--max-count=1","--format=%x00%H%x00%h%x00%ar%x00%s%x00%b","main..HEAD"],"input":{"limit":1,"since":"main"}}

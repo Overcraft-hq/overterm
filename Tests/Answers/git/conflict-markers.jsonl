@@ -1,0 +1,11 @@
+{"answer":{"conflicts":2,"firstLine":2},"input":{"text":"a\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> feat\nb\n<<<<<<<\nx\n>>>>>>>\n"}}
+{"answer":{"conflicts":0,"firstLine":null},"input":{"text":"<<<<<<< HEAD\nunclosed\n"}}
+{"answer":{"conflicts":0,"firstLine":null},"input":{"text":">>>>>>> close only\n"}}
+{"answer":{"conflicts":1,"firstLine":2},"input":{"text":"<<<<<<< one\n<<<<<<< two\n>>>>>>> end\n"}}
+{"answer":{"conflicts":0,"firstLine":null},"input":{"text":"<<<<<<<< eight\n>>>>>>> x\n"}}
+{"answer":{"conflicts":0,"firstLine":null},"input":{"text":"<<<<<<<x\n>>>>>>>\n"}}
+{"answer":{"conflicts":1,"firstLine":2},"input":{"text":"text\r\n<<<<<<< HEAD\r\nx\r\n>>>>>>> b\r\n"}}
+{"answer":{"conflicts":0,"firstLine":null},"input":{"text":""}}
+{"answer":{"conflicts":0,"firstLine":null},"input":{"text":"no markers at all"}}
+{"answer":{"conflicts":0,"firstLine":null},"input":{"text":"  <<<<<<< indented\n>>>>>>>\n"}}
+{"answer":{"conflicts":1,"firstLine":1},"input":{"text":"<<<<<<< a >>>>>>> b\n"}}

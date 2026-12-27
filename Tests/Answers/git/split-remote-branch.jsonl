@@ -1,0 +1,6 @@
+{"answer":{"branch":"feature/x","remote":"origin"},"input":{"name":"origin/feature/x","remotes":["origin"]}}
+{"answer":{"branch":"main","remote":"my/fork"},"input":{"name":"my/fork/main","remotes":["my","my/fork"]}}
+{"answer":{"branch":"main","remote":"upstream"},"input":{"name":"upstream/main","remotes":["origin"]}}
+{"answer":null,"input":{"name":"main","remotes":["origin"]}}
+{"answer":{"branch":"","remote":"origin"},"input":{"name":"origin/","remotes":["origin"]}}
+{"answer":{"branch":"x","remote":""},"input":{"name":"/x","remotes":[]}}
