@@ -12,7 +12,6 @@ use gpui::{
     Point, Render, SharedString, Task, TestAppContext, VisualTestContext, Window, div, point,
     prelude::*, px, size,
 };
-use overterm_field::FieldEvent;
 use overterm_platform::Platform;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{Host, Item, OpenFile, Panel, Runs, Takes, Workspace};
@@ -578,7 +577,7 @@ fn the_real_path_has_no_links_in_it(cx: &mut TestAppContext) {
             let field = &it.naming.as_ref().unwrap().field;
             field.update(cx, |it, cx| {
                 it.set_text("", cx);
-                cx.emit(FieldEvent::Pasted);
+                cx.emit(overterm_field::FieldEvent::Pasted);
             });
         });
         it.files(|it, _, cx| {
