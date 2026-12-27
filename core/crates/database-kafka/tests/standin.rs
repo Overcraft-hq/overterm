@@ -15,13 +15,16 @@ use std::sync::{Arc, Mutex};
 
 use futures::executor::block_on;
 use overterm_database::connection::{ClientCertificate, SslMode};
+use overterm_database::console::kafka::TailStart;
 use overterm_database::driver::Driver;
 use overterm_database::kafka_wire::{self as wire, Api, Reader, Writer};
 use overterm_database::mongo::{Mechanism, Scram};
 use overterm_database::result::DatabaseError;
 use overterm_database_kafka::identity::{self, ClientIdentity};
 use overterm_database_kafka::oauth::OAuth;
+use overterm_database_kafka::tail::{Reading, TailEvent, TopicSource};
 use overterm_database_kafka::{KafkaConfig, KafkaDriver};
+use overterm_logs::{FollowEvent, FollowState};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpListener;
 use zeroize::Zeroizing;
@@ -218,6 +221,10 @@ fn answer(broker: &Broker, asked: &Asked, scram: &mut Option<(String, String)>) 
                         if offset as i64 >= *from {
                             records.extend(batch(offset as i64, value, *at, *index == 1));
                         }
+                    }
+                    if records.is_empty() {
+                        // A broker holds a fetch while there is nothing new.
+                        std::thread::sleep(std::time::Duration::from_millis(20));
                     }
                     w.int32(*index);
                     w.int16(0);
@@ -796,11 +803,144 @@ fn scram_signs_in_and_a_wrong_password_is_said() {
 }
 
 #[test]
-fn what_isnt_here_yet_is_said() {
+fn tail_checks_the_topic_and_its_partition() {
     let standin = Standin::start("PLAIN");
     let driver = standin.driver("otpass");
-    let said = block_on(driver.execute("TAIL orders", 10)).unwrap_err().to_string();
-    assert_eq!(said, "TAIL isn't in this version of Overterm yet.");
+    let checked = run(&driver, "TAIL orders FROM BEGINNING");
+    assert_eq!(
+        checked.message.as_deref(),
+        Some(
+            "Following “orders”, all 2 partitions, from the beginning — read as no consumer group: nobody's offset moves."
+        )
+    );
+    let said = block_on(driver.execute("TAIL orders PARTITION 5", 10)).unwrap_err().to_string();
+    assert_eq!(said, "“orders” has partitions 0–1; there is no 5.");
+}
+
+/// What a follow told, as it came.
+fn following(
+    standin: &Standin,
+    source: Arc<TopicSource>,
+) -> (tokio::task::JoinHandle<()>, std::sync::mpsc::Receiver<FollowEvent>) {
+    let (sender, received) = std::sync::mpsc::channel();
+    let task = standin.runtime.spawn(async move {
+        let mut state = FollowState::new();
+        overterm_logs::follow(&*source, 0, &mut state, |event| {
+            let _ = sender.send(event);
+        })
+        .await;
+    });
+    (task, received)
+}
+
+/// The messages of the lines told, until `count` came (10 s at most).
+fn messages(received: &std::sync::mpsc::Receiver<FollowEvent>, count: usize) -> Vec<String> {
+    let mut out = Vec::new();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while out.len() < count {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        match received.recv_timeout(left) {
+            Ok(FollowEvent::Lines(lines)) => out.extend(lines.into_iter().map(|it| it.message)),
+            Ok(FollowEvent::Following(_)) => {}
+            Err(_) => panic!("only {out:?} came"),
+        }
+    }
+    out
+}
+
+#[test]
+fn tail_follows_new_records_and_goes_on_from_its_place() {
+    let standin = Standin::start("PLAIN");
+    let driver = standin.driver("otpass");
+    let events: Arc<Mutex<Vec<TailEvent>>> = Arc::default();
+    let heard = events.clone();
+    let tell: overterm_database_kafka::tail::Tell =
+        Arc::new(move |event| heard.lock().unwrap().push(event));
+    let source = Arc::new(driver.tail("orders", None, TailStart::Beginning, tell));
+    let (task, received) = following(&standin, source.clone());
+    // From the beginning, in time order across partitions.
+    assert_eq!(messages(&received, 5), ["a0", "b0", "a1", "b1", "a2"]);
+    assert!(events.lock().unwrap().contains(&TailEvent::Partitions(vec![0, 1])));
+    assert!(events.lock().unwrap().contains(&TailEvent::Reading(Reading::Following)));
+    // A record that comes is followed.
+    standin.broker.log.lock().unwrap().get_mut(&1).unwrap().push(("live".into(), 9000));
+    assert_eq!(messages(&received, 1), ["live"]);
+    // Stopped: the stream is dropped with the follow.
+    task.abort();
+    let _ = standin.runtime.block_on(task);
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert_eq!(source.positions(), Some(BTreeMap::from([(0, 3), (1, 3)])));
+    // Followed again: from where it was, nothing twice.
+    standin.broker.log.lock().unwrap().get_mut(&0).unwrap().push(("again".into(), 9500));
+    let (task, received) = following(&standin, source.clone());
+    assert_eq!(messages(&received, 1), ["again"]);
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert!(
+        !matches!(received.try_recv(), Ok(FollowEvent::Lines(_))),
+        "nothing more: what was shown isn't brought again"
+    );
+    task.abort();
+    let seen = standin.broker.seen.lock().unwrap().clone();
+    assert!(
+        !seen.iter().any(|it| it.contains("Commit") || it.contains("Group")),
+        "no group of its own: {seen:?}"
+    );
+}
+
+#[test]
+fn tail_catching_up_skips_to_the_newest_and_says_so() {
+    let standin = Standin::start("PLAIN");
+    let driver = standin.driver("otpass");
+    let events: Arc<Mutex<Vec<TailEvent>>> = Arc::default();
+    let heard = events.clone();
+    let tell: overterm_database_kafka::tail::Tell =
+        Arc::new(move |event| heard.lock().unwrap().push(event));
+    let source = Arc::new(driver.tail("orders", Some(0), TailStart::Latest, tell));
+    let (task, received) = following(&standin, source.clone());
+    while source.positions().is_none() {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    task.abort();
+    let _ = standin.runtime.block_on(task);
+    drop(received);
+    // Hidden while more came than the tab keeps.
+    {
+        let mut log = standin.broker.log.lock().unwrap();
+        let partition = log.get_mut(&0).unwrap();
+        // One partition keeps 5,000 (the feed's whole).
+        for i in 0..5100 {
+            partition.push((format!("m{i}"), 10_000 + i));
+        }
+    }
+    source.catch_up();
+    let (task, received) = following(&standin, source.clone());
+    let shown = messages(&received, 5000);
+    assert_eq!(shown.first().map(String::as_str), Some("m100"));
+    assert_eq!(shown.last().map(String::as_str), Some("m5099"));
+    task.abort();
+    assert!(events.lock().unwrap().contains(&TailEvent::Note(
+        "100 records came while it wasn't shown — skipped to the newest.".into()
+    )));
+}
+
+#[test]
+fn a_tail_of_a_topic_that_isnt_there_ends_and_says_why() {
+    let standin = Standin::start("PLAIN");
+    let driver = standin.driver("otpass");
+    let events: Arc<Mutex<Vec<TailEvent>>> = Arc::default();
+    let heard = events.clone();
+    let tell: overterm_database_kafka::tail::Tell =
+        Arc::new(move |event| heard.lock().unwrap().push(event));
+    let source = Arc::new(driver.tail("gone", None, TailStart::Latest, tell));
+    let (task, _received) = following(&standin, source.clone());
+    standin.runtime.block_on(async {
+        tokio::time::timeout(std::time::Duration::from_secs(10), task).await.unwrap().unwrap();
+    });
+    assert_eq!(
+        events.lock().unwrap().last(),
+        Some(&TailEvent::Reading(Reading::Ended("No topic “gone” in this cluster.".into())))
+    );
+    assert_eq!(source.resumes(), 0);
 }
 
 #[test]

@@ -5307,6 +5307,7 @@ dependencies = [
  "lz4_flex",
  "overterm-database",
  "overterm-database-tls",
+ "overterm-logs",
  "overterm-net",
  "rustls",
  "ruzstd",
