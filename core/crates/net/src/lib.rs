@@ -24,4 +24,6 @@ pub use address::{Address, Finder};
 pub use cancel::Cancel;
 pub use client::{Limits, Net, Request, Stream, Transport, Upgraded};
 pub use error::Error;
+/// A request's method: `Method::POST`.
+pub use http::Method;
 pub use response::{HttpError, Response};
