@@ -923,6 +923,7 @@ impl Workspace {
             div().flex().h(gpui::px(20.0)).items_center().child(key).child(does)
         });
         let card = div()
+            .debug_selector(|| "leads".into())
             .p(gpui::px(12.0))
             .rounded(gpui::px(10.0))
             .bg(theme.menu)
