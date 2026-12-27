@@ -3646,6 +3646,11 @@ it starts, before it reads anything of its own.
   command history, as commands hold passwords; tokens, sockets and the folders of
   what runs; checkpoints and scrollback. No secret is read: they are in the
   keychain, and the app says so when it needs one.
+- **Overterm's tabs aren't taken**, they are asked for (`Import::tabs`), and each
+  begins with a new shell in its folder: an agent's too, as two apps that go on
+  with one conversation write over each other. A tab pinned to a cluster stays
+  there. A plain shell in its place would talk to whatever cluster is current,
+  under the other's name.
 - **A copy follows until it is changed here.** The hash of each, as it was taken,
   is in `taken.json`. One that was changed or removed here stays as it is, and
   `take_again` puts Overterm's in its place with the one from here beside it

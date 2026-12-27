@@ -6,6 +6,7 @@
 //! |---|---|
 //! | `file` | which files there are, where each lies, and what is in one |
 //! | `source` | the shipped app's folder, which can only be read |
+//! | `tabs` | what is open in the shipped app, to be opened here too |
 //! | `words` | what is said of it |
 //!
 //! - **Nothing is written there, ever.** What reads it has no way to.
@@ -15,6 +16,7 @@
 
 mod file;
 mod source;
+mod tabs;
 #[cfg(test)]
 mod tests;
 mod words;
@@ -31,6 +33,7 @@ use sha2::{Digest as _, Sha256};
 
 pub use file::What;
 use source::Source;
+pub use tabs::Tabs;
 
 /// In the preview's own folder: the hash of each file as it was taken.
 const LEDGER: &str = "taken.json";
@@ -148,6 +151,15 @@ impl Import {
         }
         let ledger = serde_json::to_vec_pretty(&self.ledger)?;
         write_whole(&self.own.path(Folder::Support).join(LEDGER), &ledger, true)
+    }
+
+    /// What is open in the shipped app, as it wrote it down last. None where it
+    /// has written nothing. This isn't kept here: it is asked for.
+    pub fn tabs(&self) -> Result<Option<Tabs>, String> {
+        let session = self.source.session().map_err(|error| words::untold(&error.to_string()))?;
+        let Some(session) = session else { return Ok(None) };
+        let tabs = Tabs::of(&session).ok_or_else(|| words::untold("it isn't what it should be"))?;
+        Ok(Some(tabs))
     }
 
     /// Where "Take Overterm's Again" has something to do.

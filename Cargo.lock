@@ -4871,6 +4871,7 @@ version = "0.0.0"
 dependencies = [
  "jiff 1.1.1",
  "overterm-foundation",
+ "overterm-layout",
  "overterm-platform",
  "overterm-saved-layouts",
  "overterm-settings",

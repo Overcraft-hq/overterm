@@ -227,3 +227,62 @@ fn nobody_else_can_read_the_copies() {
         assert_eq!(fs::metadata(file).unwrap().permissions().mode() & 0o077, 0);
     }
 }
+
+/// As the shipped app writes it, with much that this one doesn't know.
+const SESSION: &str = r#"{
+  "selectedIndex": 3, "scrollbackSavedAt": 788000000,
+  "groups": [
+    { "name": "shop", "color": "blue", "isCollapsed": false, "isStashed": false },
+    { "name": "old", "color": "red", "isCollapsed": false, "isStashed": false,
+      "restoresOnLaunch": false }
+  ],
+  "tabs": [
+    { "workingDirectory": "/work/shop", "isPinned": true, "scrollback": "a-1", "group": 0 },
+    { "workingDirectory": "/work/shop", "isPinned": false, "customTitle": "prod",
+      "kubeContext": { "context": "prod-eu", "namespace": "shop" } },
+    { "workingDirectory": "/work/old", "isPinned": false, "group": 1 },
+    { "workingDirectory": "/work/api", "isPinned": false, "agent": "claude",
+      "paneAgents": [{ "agent": "claude", "session": "7F1B" }, null],
+      "focusedPane": 1, "panes": { "split": { "axis": "vertical", "ratio": 0.5,
+        "first": { "pane": { "directory": "/work/api", "scrollback": "b-1" } },
+        "second": { "pane": { "directory": "/work/web" } } } } }
+  ],
+  "otherWindows": [
+    { "selectedIndex": 0, "tabs": [
+      { "workingDirectory": "/work", "isPinned": false, "panes": { "pane": {} },
+        "paneKubeContexts": [null, { "context": "dev" }] } ] },
+    { "tabs": [{ "workingDirectory": "/docs", "isPinned": false }] }
+  ]
+}"#;
+
+#[test]
+fn the_shipped_apps_tabs_are_opened_with_new_shells() {
+    let stage = Stage::filled();
+    let tabs = |stage: &Stage| Import::new(&stage.platform).unwrap().tabs();
+    assert_eq!(tabs(&stage), Ok(None));
+    let file = stage.theirs(What::Snippets).with_file_name("session.json");
+    fs::write(&file, SESSION).unwrap();
+    let found = tabs(&stage).unwrap().unwrap();
+    // The window whose one tab was of a cluster doesn't come at all.
+    assert_eq!((found.windows.len(), found.left_out), (2, 2));
+    let first = &found.windows[0];
+    let folders: Vec<&str> = first
+        .tabs
+        .iter()
+        .map(|it| it.working_directory.as_ref().unwrap().to_str().unwrap())
+        .collect();
+    assert_eq!(folders, ["/work/shop", "/work/old", "/work/api"]);
+    // The one in front is the same one, and an island is still its own.
+    assert_eq!((first.selected_index, first.tabs[0].group), (Some(2), Some(0)));
+    assert!(first.tabs[2].panes.is_some() && first.tabs[2].focused_pane == Some(1));
+    // Nothing of what was printed, nor of a conversation, is asked for here.
+    let said = serde_json::to_string(&found.windows).unwrap();
+    assert!(!said.contains("a-1") && !said.contains("b-1") && !said.contains("7F1B"), "{said}");
+    assert_eq!(
+        found.says(),
+        "Opened Overterm's 3 tabs here, each with a new shell. 2 tabs of clusters stay there."
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), SESSION);
+    fs::write(&file, "[]").unwrap();
+    assert!(tabs(&stage).unwrap_err().contains("isn't what it should be"));
+}

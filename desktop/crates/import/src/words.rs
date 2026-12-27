@@ -33,6 +33,10 @@ pub fn unwritten(what: What, why: &str) -> String {
     format!("Overterm's {} couldn't be written here: {why}.", plain(what))
 }
 
+pub fn untold(why: &str) -> String {
+    format!("Overterm's tabs couldn't be read: {why}.")
+}
+
 pub fn forgotten(why: &str) -> String {
     format!("What was taken from Overterm couldn't be written down: {why}.")
 }
