@@ -5,13 +5,16 @@
 //! The bridge calls on threads of its own, and never waits for a window: it reads what
 //! was written down here ([`Known`]) when the windows were last looked at. What it has
 //! to say comes the other way, as a word that there is something new.
+//!
+//! How one is started is in [`starts`].
 
 mod roots;
+mod starts;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use futures::StreamExt as _;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
@@ -25,12 +28,13 @@ use overterm_bridge::{Bridge, Feature, Host, Options, PaneOptions, Reply, Reques
 use overterm_layout::PaneId;
 use overterm_platform::process::ProcessId;
 use overterm_platform::{Folder, Platform};
-use overterm_terminal::{PaneEvent, TerminalPane};
+use overterm_terminal::{Launch, PaneEvent, TerminalPane};
 use overterm_terraform::marked::States;
-use overterm_window::{ChromeTheme, Says, Workspace, window_of, windows};
+use overterm_window::{ChromeTheme, Says, Word, WordIs, Workspace, window_of, windows};
 
 use crate::settings::{Changed, Settings};
 use roots::Marked;
+use starts::{Found, PATIENCE, Started, Starts};
 
 /// The panes' config files, a folder for each run of the app: two may run at once.
 const CONFIGS: &str = "agents";
@@ -153,6 +157,15 @@ pub struct Agents {
     /// Why the agent of a pane has no tools.
     without: HashMap<Arc<str>, SharedString>,
     shown: HashMap<Arc<str>, Shown>,
+    /// What the agent of a pane finds the bridge by.
+    found: HashMap<Arc<str>, Found>,
+    /// Those that were started here and haven't ended, by their terminals: one without a
+    /// name, and so without tools, is started all the same.
+    started: HashMap<EntityId, Started>,
+    starts: Arc<Starts>,
+    /// How long a shell is waited for.
+    patience: Duration,
+    settings: Entity<Settings>,
     /// The panes whose tab was closed and may come back.
     closed: Vec<Arc<str>>,
     /// The windows are looked at once this update is over.
@@ -162,7 +175,7 @@ pub struct Agents {
 }
 
 impl Agents {
-    pub fn new(platform: &Platform, settings: &Entity<Settings>, cx: &mut App) -> Entity<Self> {
+    pub fn new(launch: &Launch, settings: &Entity<Settings>, cx: &mut App) -> Entity<Self> {
         let (changed, mut changes) = unbounded();
         let set = Mutex::new(Set::of(settings.read(cx)));
         let known = Arc::new(Known {
@@ -170,9 +183,9 @@ impl Agents {
             set,
             changed,
             states: Mutex::default(),
-            home: platform.folders().path(Folder::Home).to_owned(),
+            home: launch.platform.folders().path(Folder::Home).to_owned(),
         });
-        let folder = own_folder(platform).map_err(|error| error.to_string());
+        let folder = own_folder(&launch.platform).map_err(|error| error.to_string());
         let bridge = folder.clone().and_then(|folder| {
             let options = Options { folder, version: env!("CARGO_PKG_VERSION").to_owned() };
             Bridge::new(options, features(&known), known.clone()).map_err(|it| it.to_string())
@@ -180,14 +193,21 @@ impl Agents {
         if let Err(error) = &bridge {
             eprintln!("overterm: no tools for agents: {error}");
         }
+        let folder = folder.ok();
+        let starts = Arc::new(Starts::new(folder.clone(), &known, launch));
         cx.new(|cx| Self {
             bridge: bridge.ok(),
-            folder: folder.ok(),
+            folder,
             known,
             names: HashMap::new(),
             terminals: HashMap::new(),
             without: HashMap::new(),
             shown: HashMap::new(),
+            found: HashMap::new(),
+            started: HashMap::new(),
+            starts,
+            patience: PATIENCE,
+            settings: settings.clone(),
             closed: Vec::new(),
             is_due: false,
             _setting: cx.subscribe(settings, |this: &mut Self, settings, _: &Changed, cx| {
@@ -227,7 +247,12 @@ impl Agents {
         let who = Who { tab: "Terminal".into(), ..Who::default() };
         self.known.panes().insert(tag.clone(), Pane { who, ..Pane::default() });
         match bridge.enter(tag, PaneOptions::default()) {
-            Ok(given) => given.iter().map(|(name, it)| (name.to_owned(), it.to_owned())).collect(),
+            Ok(given) => {
+                let given = given.iter().map(|(name, it)| (name.to_owned(), it.to_owned()));
+                let given: Vec<_> = given.collect();
+                self.found.insert(tag.clone(), Found::of(&given));
+                given
+            }
             Err(error) => {
                 eprintln!("overterm: no tools for the agent of a pane: {error}");
                 self.without.insert(tag.clone(), error.to_string().into());
@@ -257,19 +282,25 @@ impl Agents {
         self.terminals.remove(tag);
         self.without.remove(tag);
         self.shown.remove(tag);
+        self.found.remove(tag);
         self.closed.retain(|it| it != tag);
     }
 
     /// Asked while a window is drawn, so it only reads what is here.
     pub fn says_of(&self, pane: &Entity<TerminalPane>) -> Says {
-        let Some(tag) = self.names.get(&pane.entity_id()) else { return Says::default() };
+        let started = self.says_of_start(pane.entity_id());
+        let Some(tag) = self.names.get(&pane.entity_id()) else {
+            return Says { bar: started.into_iter().collect(), card: None };
+        };
         let why = self.without.get(tag);
         let line = self.known.panes().get(tag).and_then(|it| it.line.clone());
+        let without = why.map(|why| Word {
+            word: "No tools".into(),
+            says: format!("The agent in this pane has none of Overterm's tools: {why}").into(),
+            is: WordIs::Quiet,
+        });
         Says {
-            bar: why.map(|why| {
-                let says = format!("The agent in this pane has none of Overterm's tools: {why}");
-                ("No tools".into(), says.into())
-            }),
+            bar: started.into_iter().chain(without).collect(),
             // Masked, and with every character in sight, by `Line`.
             card: line.map(|it| it.shown(Instant::now()).into()),
         }

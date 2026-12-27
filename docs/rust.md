@@ -1810,8 +1810,9 @@ card says what is `overterm_agents::inbox`, the list and the view are
 
 ### What the app says of a pane
 
-`Host::says_of` gives a word for a pane's bar, with all of it over the word, and
-a line for the pane in the card under its tab. The window asks as it is drawn,
+`Host::says_of` gives words for a pane's bar, with all of each over it, and
+a line for the pane in the card under its tab. A word about which something can be
+done is a button (`WordIs::Pressed`), and `Host::word_pressed` does it. The window asks as it is drawn,
 so the app says what it has at hand and reads nothing; when that is another, it
 calls `cx.notify()` on the window's `Workspace`, which draws both anew. The line
 is one, cut at its end. It may be an agent's own: whoever hands it on says so in
@@ -2101,6 +2102,7 @@ takes it back; any other key goes to the program, the first one before it.
 | | Mac | Linux, Windows | |
 |---|---|---|---|
 | New tab | ⌘T | Ctrl+Shift+T | Ghostty's |
+| New Claude tab, Codex tab, opencode tab | ⌥⌘C, ⌥⌘X, ⌥⌘O | Ctrl+Shift+X, then C, X; none | ours |
 | Close the pane, or the tab | ⌘W | Ctrl+Shift+W | Ghostty's; it closes the tab there |
 | Next, previous tab | ⇧⌘], ⇧⌘[ | Ctrl+Tab, Ctrl+Shift+Tab; Ctrl+Page Down, Ctrl+Page Up | Ghostty's |
 | Tab 1 to 8, the last | ⌘1 … ⌘9 | Alt+1 … Alt+9 | Ghostty's |
@@ -2197,6 +2199,7 @@ it.
 | | Hide Overterm; Hide Others | ⌘H; ⌥⌘H | always | the window's button; the system's |
 | | Quit Overterm | ⌘Q G | always | Ctrl+Shift+Q |
 | File | New Window; New Tab | ⌘N G; ⌘T G | always, with no window too; in a window | the same keys with Ctrl+Shift, the strip's + and its menu |
+| | New Claude Tab; New Codex Tab; New opencode Tab; New pi Tab; New Gemini Tab | ⌥⌘C; ⌥⌘X; ⌥⌘O | in a window | the strip's menu |
 | | Pin / Unpin Tab; Mute / Unmute Tab; Mark Tab as Unread | | a tab is there; the last: it isn't marked | the tab's menu |
 | | Suspend / Resume Tab | | a terminal is in the tab; not on Windows | the tab's menu |
 | | Save | ⌘S | the file isn't saved, or a save formats it | Ctrl+S |
@@ -3876,8 +3879,34 @@ and both behind `agents.coordination`. A switch holds at once, also for the agen
 run; one that somebody else turned in the file holds once the person has kept it.
 `agents.alwaysAllowedTools` is read, though no tool here offers "always" yet.
 Terraform's tools (`core/crates/terraform-agents`) follow when the app reads what the
-person marked as production. An agent finds the bridge only if it is started with it
-(`overterm_agents::start`), which no command of the app does yet.
+person marked as production. An agent finds the bridge only if it is started with it.
+
+**An agent is started in one place** (`agents/starts.rs`), a new one as one that goes on
+with a conversation, so that nobody who starts one can forget what it is to be refused.
+`Host::new_agent` opens a shell, and that is given the agent's line as if the person had
+typed it: with his `PATH` and his aliases, in the folder that his files went to, and the
+shell is there again when the agent has ended.
+
+- **The checkout is read anew each time** for roots that are marked as production, off the
+  interface's thread. If the marks can't be read, Terraform's writes are refused; if
+  nothing is marked, they aren't. A guard is off only where the person's value is `false`.
+- **It is typed only once the shell waits for a line** (`TerminalPane::waits_for_a_line`).
+  A line has some 9,000 characters with every rule, and while a shell reads its files the
+  terminal keeps 1,024 of them on macOS, 4,096 on Linux. If the settings, the marks or the
+  shell's folder are others by then, the line is made anew.
+- **It isn't typed at all** after 20 seconds, behind something that the person typed, into
+  a shell that nobody here writes for (all but zsh, bash, fish and PowerShell), or where
+  one of its files can't be written. The pane's bar says "Claude Code wasn't started", why
+  is over the word, and a press on it tries again.
+- **What can't be refused is said** in the bar for as long as the agent runs: Codex and pi
+  know no way to refuse one command, "terraform writes not guarded".
+
+In zsh with oh-my-zsh's paste helpers 9,000 characters take 1.6 seconds, in zsh as it is
+0.1. The shells' scripts tell the pane at most 1,900 bytes of a command: the terminal
+leaves out a mark of more than 2,048, and the tab would never say that Claude runs in
+it. Not as Swift has it: Swift doesn't wait for the shell, and asks a login shell for
+its `PATH` to say beforehand that a program isn't installed. Here the shell says it, and
+the bar after it. fish and PowerShell are written for by their manuals and not tried.
 
 ## The notices
 

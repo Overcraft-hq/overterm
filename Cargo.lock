@@ -4600,6 +4600,7 @@ dependencies = [
  "overterm-ask",
  "overterm-bridge",
  "overterm-bundle",
+ "overterm-command-line",
  "overterm-disk",
  "overterm-editor",
  "overterm-field",

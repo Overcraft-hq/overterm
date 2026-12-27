@@ -48,7 +48,6 @@ impl Marked {
 
     /// Whether a cluster that the person marked can be reached from here, as far as
     /// anybody knows: which one `kubectl` talks to isn't read yet.
-    #[expect(dead_code, reason = "for the agents that the app starts, which it doesn't yet")]
     pub(super) fn may_reach_a_cluster(&self) -> bool {
         match &self.said {
             settings::Marks::NotRead => true,

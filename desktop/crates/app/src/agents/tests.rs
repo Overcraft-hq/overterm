@@ -16,6 +16,8 @@ use super::*;
 use crate::editing::Editing;
 use crate::host::{First, workspace};
 
+mod starting;
+
 /// What the agent of a pane has: its address and its key.
 #[derive(Clone)]
 struct Agent {
@@ -285,9 +287,9 @@ fn a_pane_without_the_bridge_starts_and_says_so(cx: &mut TestAppContext) {
         cx.run_until_parked();
         let terminal = stage.window.update(cx, |it, _, _| it.front_terminal().unwrap().clone());
         let says = agents.read_with(cx, |it, _| it.says_of(&terminal.unwrap()));
-        let (word, why) = says.bar.expect("a word in its bar");
-        assert_eq!(word, "No tools");
-        why
+        let [said] = says.bar.as_slice() else { panic!("{says:?}") };
+        assert_eq!((said.word.as_ref(), said.is), ("No tools", WordIs::Quiet));
+        said.says.clone()
     };
     // Its config can't be written.
     let folder = agents.read_with(cx, |it, _| it.folder.clone().unwrap());
@@ -298,7 +300,7 @@ fn a_pane_without_the_bridge_starts_and_says_so(cx: &mut TestAppContext) {
     agents.update(cx, |it, _| it.bridge = None);
     let why = another(cx);
     assert!(why.contains("didn't start"), "{why}");
-    assert_eq!(stage.says(cx).bar, None, "the first has them");
+    assert_eq!(stage.says(cx).bar, [], "the first has them");
 }
 
 /// Terraform's tools go by what the person marked as production, which the app doesn't

@@ -134,6 +134,11 @@ pub fn menus() -> Vec<Menu> {
     let file = Menu::new("File").items([
         line::<NewWindow>(),
         line::<NewTab>(),
+        line::<NewClaudeTab>(),
+        line::<NewCodexTab>(),
+        line::<NewOpencodeTab>(),
+        line::<NewPiTab>(),
+        line::<NewGeminiTab>(),
         line::<PinTab>(),
         line::<MuteTab>(),
         line::<MarkUnread>(),
