@@ -44,7 +44,7 @@ use overterm_window::{ChromeTheme, Entry, Workspace};
 use crate::catalog::{Catalog, Offered, Section};
 use crate::clusters::{Clusters, wall};
 use crate::command::{Command, Does, Named};
-use crate::detail::{ChartLook, LogLook, Opened};
+use crate::detail::{ChartLook, LogLook, Opened, WantedLog};
 use crate::glance::Glance;
 use crate::keys;
 use crate::kubectl;
@@ -132,8 +132,8 @@ pub struct Page {
     pub unfolded: HashSet<String>,
     pub log: LogLook,
     pub charting: ChartLook,
-    /// The container whose previous log was asked for from a chart.
-    pub previous: Option<String>,
+    /// The log that was asked for from a chart.
+    pub wanted_log: Option<WantedLog>,
     /// When somebody did something in the window.
     pub touched: Instant,
     /// The window that it is in.
@@ -210,7 +210,7 @@ impl Page {
             unfolded: HashSet::new(),
             log: LogLook::new(log_filters),
             charting: ChartLook::default(),
-            previous: None,
+            wanted_log: None,
             touched: cx.background_executor().now(),
             own: window.window_handle(),
             pane: Detail::default(),

@@ -11,7 +11,7 @@ use overterm_kube_prometheus::span::Range;
 use overterm_window::{Entry as Line, MenuItem};
 
 use super::*;
-use crate::detail::From;
+use crate::detail::{From, WantedLog};
 
 impl Page {
     pub(super) fn chart_said(&mut self, event: &ChartEvent, cx: &mut Cx<Self>) {
@@ -92,27 +92,52 @@ impl Page {
                     self.tab = Tab::Logs;
                     self.open_place(pod, From::Link, cx);
                 }
-                self.previous = Some(container.clone());
+                self.wanted_log = Some(WantedLog::Previous(container.clone()));
                 self.show_tab(Tab::Logs, cx);
-                self.pick_previous(cx);
+                self.pick_log(cx);
             }
         }
     }
 
-    /// The log before a container began again, once it is known which containers there are.
-    pub fn pick_previous(&mut self, cx: &mut Cx<Self>) {
-        let Some(container) = self.previous.clone() else { return };
+    /// What a container logged from a minute before `at` on: what it said when a line on a
+    /// chart began to rise.
+    pub fn log_from(&mut self, container: Option<String>, at: i64, cx: &mut Cx<Self>) {
+        let Ok(at) = jiff::Timestamp::from_second(at.div_euclid(1_000) - 60) else { return };
+        self.wanted_log = Some(WantedLog::From(container, at.to_string()));
+        self.show_tab(Tab::Logs, cx);
+        self.pick_log(cx);
+    }
+
+    /// The log that was asked for elsewhere, once it is known which containers there are.
+    pub fn pick_log(&mut self, cx: &mut Cx<Self>) {
+        let Some(wanted) = self.wanted_log.clone() else { return };
         let Some(opened) = self.opened_detail().filter(|_| self.tab == Tab::Logs) else {
-            self.previous = None;
+            self.wanted_log = None;
             return;
         };
-        let is_picked = opened.kept.read(|it| match it.logs() {
-            Logs::One(log) => log.containers.iter().any(|it| it.name == container),
+        let is_there = opened.kept.read(|it| match (it.logs(), &wanted) {
+            (Logs::One(log), WantedLog::Previous(name)) => {
+                log.containers.iter().any(|it| it.name == *name)
+            }
+            (Logs::One(log), WantedLog::From(..)) => log.container.is_some(),
             _ => false,
         });
-        if is_picked {
-            self.previous = None;
-            self.pick_container(&container, true, cx);
+        if !is_there {
+            return;
+        }
+        self.wanted_log = None;
+        match wanted {
+            WantedLog::Previous(container) => self.pick_container(&container, true, cx),
+            WantedLog::From(container, time) => {
+                if let Some(opened) = self.opened_detail() {
+                    opened.kept.with(|it, _| {
+                        if let Logs::One(log) = it.logs() {
+                            log.read_from(container.as_deref(), &time);
+                        }
+                    });
+                }
+                cx.notify();
+            }
         }
     }
 

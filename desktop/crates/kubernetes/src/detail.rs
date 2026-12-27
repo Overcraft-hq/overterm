@@ -26,7 +26,7 @@ use overterm_kube_rows::row::{Id, RowId};
 use overterm_kube_rows::scope::Scope;
 use overterm_kube_rows::selectors::Selectors;
 
-pub use logs::LogLook;
+pub use logs::{LogLook, WantedLog};
 pub use metrics::ChartLook;
 
 use crate::kubectl;
@@ -41,6 +41,10 @@ pub struct Opened {
     pub pods: Option<(Selectors, Followed)>,
     pub yaml: Option<text::Text>,
     pub picked: logs::Picked,
+    /// Lines that are held above its log.
+    pub pins: Vec<overterm_logs::errors::Pin>,
+    /// What of a merged log is read, while it is typed.
+    pub form: Option<logs::Form>,
     /// The change of its history that is laid open, by its entry, and what is new in it.
     pub change: Option<(String, Vec<Line>)>,
     pub charts: Option<metrics::Charts>,
@@ -147,6 +151,8 @@ impl Page {
             pods: None,
             yaml: None,
             picked: logs::Picked::default(),
+            pins: Vec::new(),
+            form: None,
             change: None,
             charts: None,
             scroll: ScrollHandle::new(),
@@ -228,7 +234,7 @@ impl Page {
                 }
             }
         }
-        self.pick_previous(cx);
+        self.pick_log(cx);
         if self.tab == Tab::Metrics {
             self.chart_again(cx);
         }
@@ -329,7 +335,15 @@ impl Page {
         let discovery = looks.discovery.as_ref()?;
         let served = discovery.kinds().iter().find(|it| it.kind == place.kind)?;
         let id = Id { namespace: place.namespace.as_deref(), name: &place.name };
-        let (since, stamps) = (self.log.since.seconds(), self.log.has_times);
+        let from = opened.kept.read(|it| match it.logs() {
+            Logs::One(log) => log.from.clone(),
+            _ => None,
+        });
+        let since = match from {
+            Some(from) => Some(kubectl::Since::Time(from)),
+            None => self.log.since.seconds().map(kubectl::Since::Seconds),
+        };
+        let stamps = self.log.has_times;
         let logs = opened.kept.read(|it| match it.logs() {
             _ if self.tab != Tab::Logs => None,
             Logs::None => None,

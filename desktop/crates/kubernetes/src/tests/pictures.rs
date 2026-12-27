@@ -180,6 +180,17 @@ fn an_object() {
             });
             is_there && (tab != Tab::Logs || !it.log_text(cx).is_empty())
         });
+        if tab == Tab::Logs {
+            drawn.update(|it, window, cx| {
+                it.log.filters.update(cx, |it, cx| it.set_text("till", cx));
+                (it.log.is_marked, it.log.has_errors) = (true, true);
+                if kind == "pods" {
+                    it.pin(overterm_logs::errors::pin_text("one\ntwo"), cx);
+                } else {
+                    it.turn_form(window, cx);
+                }
+            });
+        }
         if tab == Tab::History {
             drawn.update(|it, _, cx| {
                 let history = it.opened_detail().unwrap();

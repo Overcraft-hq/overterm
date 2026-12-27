@@ -118,7 +118,7 @@ impl Stage {
         self.update(|it, _, cx| Some(read(it.looks.as_ref()?.glance.as_ref()?.read(cx))))
     }
 
-    fn press(&mut self, what: &'static str) {
+    pub fn press(&mut self, what: &'static str) {
         self.cx.run_until_parked();
         let place = self.cx.debug_bounds(what).unwrap_or_else(|| panic!("no {what}"));
         self.cx.simulate_click(place.center(), gpui::Modifiers::default());

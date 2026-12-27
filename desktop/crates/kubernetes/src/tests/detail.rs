@@ -114,7 +114,7 @@ impl Stage {
         })
     }
 
-    fn log(&mut self) -> String {
+    pub fn log(&mut self) -> String {
         self.update(|it, _, cx| it.log_text(cx))
     }
 
@@ -242,6 +242,62 @@ fn a_pod_opens_at_its_log(cx: &mut TestAppContext) {
     let logs = stage.asked("/log?");
     stage.waits();
     assert_eq!(stage.asked("/log?"), logs);
+}
+
+#[gpui::test]
+fn a_logs_errors_are_held_above_it(cx: &mut TestAppContext) {
+    let mut stage = Stage::spoken(cx);
+    stage.keys("down enter");
+    stage.until("its log", |it| it.log().lines().count() == 4);
+    stage.press("log errors");
+    stage.press("error 0");
+    let pins = |it: &mut Stage| it.update(|it, _, _| it.opened_detail().unwrap().pins.clone());
+    let held = pins(&mut stage);
+    assert_eq!((held.len(), held[0].lines.len(), held[0].marked), (1, 4, Some(3)));
+    // Marking leaves every line there, and what is no expression holds none back.
+    let words = |it: &mut Stage, words: &str| {
+        it.update(|it, _, cx| it.log.filters.update(cx, |it, cx| it.set_text(words, cx)));
+        it.log().lines().count()
+    };
+    assert_eq!(words(&mut stage, "till|slow"), 0);
+    stage.press("log expression");
+    assert_eq!((stage.log().lines().count(), words(&mut stage, "(")), (2, 4));
+    stage.press("log marks");
+    assert_eq!(words(&mut stage, "till"), 4);
+    // What goes, goes; what is held stays, until somebody lets go of it.
+    stage.update(|it, _, cx| it.clear_log(cx));
+    stage.cx.run_until_parked();
+    assert_eq!((stage.log(), pins(&mut stage).len()), (String::new(), 1));
+    let shown = stage.update(|it, _, _| it.opened_detail().unwrap().picked.errors.len());
+    assert_eq!(shown, 0);
+}
+
+#[gpui::test]
+fn a_merged_log_leaves_out_what_a_person_says(cx: &mut TestAppContext) {
+    let mut stage = Stage::spoken(cx);
+    stage.deployments();
+    stage.keys("down");
+    stage.types("l");
+    stage.until("a pod of it is read", |it| it.log().contains("starts"));
+    let fills = |it: &mut Stage, at: usize, words: &str| {
+        it.update(|it, _, cx| {
+            let field = it.opened_detail().unwrap().form.as_ref().unwrap().fields[at].clone();
+            field.update(cx, |it, cx| it.set_text(words, cx));
+        });
+    };
+    let is_open = |it: &mut Stage| it.update(|it, _, _| it.opened_detail().unwrap().form.is_some());
+    stage.press("include");
+    fills(&mut stage, 3, "(");
+    stage.keys("enter");
+    assert!(is_open(&mut stage), "it is no expression");
+    fills(&mut stage, 2, "APP");
+    fills(&mut stage, 3, "till|slow");
+    fills(&mut stage, 4, "ms=9");
+    stage.keys("enter");
+    assert!(!is_open(&mut stage));
+    stage.until("only that", |it| it.log().contains("no answer from till"));
+    let log = stage.log();
+    assert!(!log.contains("starts") && !log.contains("slow") && !log.contains("proxy"), "{log}");
 }
 
 #[gpui::test]

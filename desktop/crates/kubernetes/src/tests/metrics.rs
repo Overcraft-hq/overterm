@@ -397,6 +397,23 @@ fn a_workloads_first_250_pods_are_marked(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_chart_leads_to_what_was_logged_then(cx: &mut TestAppContext) {
+    let mut stage = Stage::charted(options(), true, cx);
+    stage.kind("po", "cart-7f9");
+    stage.keys("down");
+    stage.types("m");
+    stage.update(|it, _, cx| it.log_from(Some("proxy".into()), 1_793_700_123_456, cx));
+    stage.until("its log from then", |it| it.asked("container=proxy&sinceTime=") == 1);
+    let asked = stage.fake.asked().into_iter().rfind(|it| it.contains("/log?")).unwrap();
+    assert!(asked.contains("limitBytes=8388608") && !asked.contains("follow"), "{asked}");
+    let line = stage.update(|it, _, _| it.detail_as_kubectl()).unwrap();
+    assert!(line.contains("-c proxy --since-time=2026-"), "{line}");
+    stage.until("it is over", |it| it.log().lines().count() == 4);
+    stage.press("Whole Log");
+    stage.until("the whole", |it| it.asked("container=proxy&follow=true") == 1);
+}
+
+#[gpui::test]
 fn a_workload_that_wont_show_its_pods_is_said_and_left(cx: &mut TestAppContext) {
     let mut stage = Stage::charted(options(), true, cx);
     let refusal = json!({ "kind": "Status", "code": 403, "reason": "Forbidden",
