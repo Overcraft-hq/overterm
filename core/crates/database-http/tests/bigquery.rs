@@ -199,3 +199,81 @@ fn gcloud_gives_the_token_and_says_why_it_cant() {
     assert_eq!(bigquery::byte_count(512), "512 bytes");
     assert_eq!(bigquery::byte_count(2_345_678_901), "2.35 GB");
 }
+
+/// The Server page through the fake REST API: everyone's jobs refused, so
+/// this account's own; the page's own read never cancelled; a listed job
+/// cancelled at its location; Sizes' INFORMATION_SCHEMA refused said with
+/// the location to set.
+#[test]
+fn the_server_page() {
+    use overterm_database::monitoring::{MonitorPart, Monitored};
+    let processes = Processes::new(Guard::Nobody).unwrap();
+    let desk = tempfile::tempdir().unwrap();
+    let Some(pem) = test_key(&processes, desk.path()) else {
+        eprintln!("no openssl here: skipped");
+        return;
+    };
+    let fake = Fake::start(|asked| match (asked.method.as_str(), asked.route()) {
+        ("POST", "/token") => Reply::json(200, r#"{"access_token":"ya29.fake","expires_in":3599}"#),
+        ("GET", "/bigquery/v2/projects/acme/jobs") if asked.query("allUsers").is_some() => {
+            Reply::json(403, r#"{"error":{"message":"Access Denied: bigquery.jobs.listAll"}}"#)
+        }
+        ("GET", "/bigquery/v2/projects/acme/jobs") => Reply::json(
+            200,
+            r#"{"jobs":[{"jobReference":{"jobId":"job_9","location":"EU"},"state":"RUNNING","configuration":{"jobType":"QUERY","query":{"query":"SELECT 1"}},"statistics":{"startTime":"1700000000000"}}]}"#,
+        ),
+        ("GET", "/bigquery/v2/projects/acme/datasets") => Reply::json(200, r#"{"datasets":[{}]}"#),
+        ("POST", "/bigquery/v2/projects/acme/queries") => {
+            let body: Value = serde_json::from_str(&asked.body).unwrap_or_default();
+            if body["query"].as_str().unwrap_or("").contains("TABLE_STORAGE") {
+                return Reply::json(400, r#"{"error":{"message":"Not found: Dataset region-us"}}"#);
+            }
+            Reply::json(
+                200,
+                r#"{"jobComplete":true,"jobReference":{"jobId":"page_1"},"schema":{"fields":[{"name":"id","type":"STRING"},{"name":"calls","type":"INTEGER"}]},"rows":[{"f":[{"v":"h1"},{"v":"3"}]}],"totalRows":"1"}"#,
+            )
+        }
+        ("POST", "/bigquery/v2/projects/acme/jobs/job_9/cancel") => Reply::json(200, "{}"),
+        _ => Reply::json(404, r#"{"error":{"message":"Not found"}}"#),
+    });
+    let net = Net::new().unwrap();
+    let mut connection = fake.connection(Kind::Bigquery);
+    connection.project = "acme".into();
+    connection.big_query_auth = BigQueryAuth::ServiceAccount;
+    let key = json!({
+        "type": "service_account", "client_email": "bot@acme.iam.gserviceaccount.com", "private_key": pem,
+        "token_uri": format!("http://127.0.0.1:{}/token", fake.port),
+    });
+    let api = format!("http://127.0.0.1:{}", fake.port);
+    let driver =
+        BigQuery::new(&net, connection, Some(Zeroizing::new(key.to_string())), None, &api).unwrap();
+    let page = driver.monitoring().expect("BigQuery has a page");
+    assert_eq!(page.parts().len(), 4);
+    assert!(!page.parts().contains(&MonitorPart::Locks));
+
+    let overview = block_on(page.overview()).unwrap();
+    let running = overview.facts.iter().find(|it| it.title == "Running").unwrap();
+    assert_eq!(
+        (running.value.as_str(), running.detail.as_deref()),
+        ("1", Some("jobs, this account's own"))
+    );
+    assert_eq!(overview.facts.last().unwrap().value, "1", "one dataset");
+    assert_eq!(overview.notes.len(), 2);
+
+    let Monitored::Value(slow) = block_on(page.slow_queries()).unwrap() else { panic!() };
+    assert_eq!((slow[0].id.as_str(), slow[0].calls), ("h1", 3));
+    assert_eq!(
+        block_on(page.stop_session("page_1", false)).unwrap_err().to_string(),
+        "That is this page's own read."
+    );
+    block_on(page.stop_session("job_9", false)).expect("cancelled");
+    let cancel = fake.last();
+    assert_eq!(cancel.query("location").as_deref(), Some("EU"));
+    assert!(block_on(page.stop_session("job_9", true)).is_err());
+
+    let Monitored::Unavailable(gap) = block_on(page.sizes()).unwrap() else { panic!() };
+    assert!(
+        gap.reason.starts_with("`region-us`.INFORMATION_SCHEMA.TABLE_STORAGE couldn't be read")
+    );
+    assert!(gap.fix.unwrap().starts_with("the connection's Location"));
+}
