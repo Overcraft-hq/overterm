@@ -284,14 +284,40 @@ impl Reader<'_> {
 /// The text as JSON, an object or an array at the top as
 /// `JSONSerialization` wants one; `None` where it would refuse it.
 pub fn parse_json(text: &str) -> Option<Json> {
+    parse_json_fragment(text).filter(|it| matches!(it, Json::Object(_) | Json::Array(_)))
+}
+
+/// The text as JSON of any kind at the top (`.fragmentsAllowed`).
+pub fn parse_json_fragment(text: &str) -> Option<Json> {
     let mut reader = Reader { bytes: text.as_bytes(), at: 0 };
-    reader.space();
-    if !matches!(reader.bytes.get(reader.at), Some(b'{' | b'[')) {
-        return None;
-    }
     let value = reader.value(0)?;
     reader.space();
     (reader.at == reader.bytes.len()).then_some(value)
+}
+
+/// `JSONSerialization`'s objects compared as `NSObject`s are: numbers by
+/// value (a boolean as 1 or 0), objects whatever their keys' order.
+pub fn json_equal(a: &Json, b: &Json) -> bool {
+    let number = |value: &Json| match value {
+        Json::Integer(digits) => digits.parse::<f64>().ok(),
+        Json::Float(it) => Some(*it),
+        Json::Bool(it) => Some(if *it { 1.0 } else { 0.0 }),
+        _ => None,
+    };
+    match (a, b) {
+        (Json::Null, Json::Null) => true,
+        (Json::String(x), Json::String(y)) => x == y,
+        (Json::Integer(x), Json::Integer(y)) if x == y => true,
+        (Json::Array(x), Json::Array(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(x, y)| json_equal(x, y))
+        }
+        (Json::Object(x), Json::Object(y)) => {
+            x.len() == y.len()
+                && x.iter()
+                    .all(|(key, value)| b.get(key).is_some_and(|other| json_equal(value, other)))
+        }
+        _ => matches!((number(a), number(b)), (Some(x), Some(y)) if x == y),
+    }
 }
 
 /// `printf`'s `%.17g`, as `JSONSerialization` writes a double.
@@ -484,13 +510,18 @@ fn write_json(out: &mut String, value: &Json, indent: usize) {
 /// Written as the importers write JSON again: indented by two, keys
 /// sorted, `"key": value`.
 pub fn pretty_json(value: &Json) -> String {
+    serialized(value).replace("\" : ", "\": ")
+}
+
+/// `JSONSerialization`'s own `.prettyPrinted, .sortedKeys`: `"key" : value`.
+pub fn serialized(value: &Json) -> String {
     if !is_valid(value) {
         // JSONSerialization refuses a NaN or an infinity (from YAML).
         return String::new();
     }
     let mut out = String::new();
     write_json(&mut out, value, 0);
-    out.replace("\" : ", "\": ")
+    out
 }
 
 fn is_valid(value: &Json) -> bool {
