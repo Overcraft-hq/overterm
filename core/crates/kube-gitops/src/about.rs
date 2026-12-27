@@ -46,7 +46,7 @@ pub struct About<'a> {
 }
 
 impl About<'_> {
-    fn is_probable(&self) -> bool {
+    pub(crate) fn is_probable(&self) -> bool {
         self.app.mark == Mark::AppInstance
     }
 

@@ -1,10 +1,14 @@
 //! What an Application's own page shows besides: its history, what is not as git
 //! has it, what failed to sync.
 
+use std::fmt;
+
 use overterm_kube_rows::table::Malformed;
 
+use crate::app::MemberKey;
 use crate::object::read;
 use crate::read::{Message, Moment};
+use crate::revision::all_shown;
 use crate::wire;
 
 /// Nothing, for an object of any other kind.
@@ -65,6 +69,52 @@ pub struct Failure {
     pub namespace: Option<String>,
     pub name: String,
     pub message: Option<String>,
+}
+
+impl Deployed {
+    /// `5d0c1e2 · 1.4.2`, one for each source.
+    pub(crate) fn shown(&self) -> String {
+        all_shown(&self.revisions)
+    }
+}
+
+/// `Deployment shop/api: OutOfSync, Degraded, needs pruning`.
+impl fmt::Display for Resource {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(&named(&self.kind, self.namespace.as_deref(), &self.name))?;
+        let words = [self.status.as_deref(), self.health.as_deref()].into_iter().flatten();
+        let words = words.chain(self.needs_pruning.then_some("needs pruning"));
+        let words = words.collect::<Vec<_>>().join(", ");
+        if words.is_empty() { Ok(()) } else { write!(f, ": {words}") }
+    }
+}
+
+/// `Deployment shop/api: denied`.
+impl fmt::Display for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(&named(&self.kind, self.namespace.as_deref(), &self.name))?;
+        self.message.iter().try_for_each(|message| write!(f, ": {message}"))
+    }
+}
+
+fn named(kind: &str, namespace: Option<&str>, name: &str) -> String {
+    match namespace {
+        Some(namespace) => format!("{kind} {namespace}/{name}"),
+        None => format!("{kind} {name}"),
+    }
+}
+
+/// Whether an Application, the `answer` to a GET, manages `object`: what makes it an owner
+/// where only a label says so that charts have too.
+pub fn manages(answer: &[u8], object: &MemberKey) -> Result<bool, Malformed> {
+    let status = read::<wire::Managing>(answer)?.and_then(|managing| managing.status);
+    let names = status.and_then(|status| status.resources).unwrap_or_default().0;
+    Ok(names.iter().any(|name| {
+        name.group.as_deref().unwrap_or_default() == object.kind.group()
+            && name.kind.as_deref() == Some(object.kind.name())
+            && name.namespace == object.namespace
+            && name.name.as_deref() == Some(&object.name)
+    }))
 }
 
 impl Detail {
