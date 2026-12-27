@@ -1,6 +1,9 @@
 //! What the disk holds, with no interface.
 
+pub mod checkout;
+pub mod checkouts;
 pub mod classify;
+pub mod filter;
 pub mod git;
 #[cfg(test)]
 mod made;
