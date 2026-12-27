@@ -43,6 +43,7 @@ fn input() -> Input {
                 .to_vec(),
             duration: 42.4,
             url: Some("http://localhost:3000/users/7".into()),
+            ..ScriptResponse::default()
         }),
     }
 }

@@ -4,6 +4,7 @@
 
 pub mod bru;
 pub mod collection;
+pub mod cookies;
 pub mod curl;
 pub mod example;
 pub mod graphql;
