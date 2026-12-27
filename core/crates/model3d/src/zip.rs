@@ -8,10 +8,11 @@ use std::collections::HashMap;
 
 use miniz_oxide::inflate::stream::{InflateState, inflate};
 use miniz_oxide::{DataFormat, MZError, MZFlush, MZStatus};
+use overterm_reader::size;
 
 use crate::error::{Error, Result};
 use crate::format::Format;
-use crate::limits::{Job, grouped, size};
+use crate::limits::{Job, grouped};
 use crate::text::{u16_at, u32_at, u64_at};
 
 struct Entry {

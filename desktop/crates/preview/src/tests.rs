@@ -12,31 +12,48 @@ use std::time::{Duration, Instant};
 use gpui::{
     AppContext as _, Context, Entity, Focusable as _, TestAppContext, VisualTestContext, Window,
 };
-use overterm_model3d::process::Reader;
-use overterm_platform::process::{Processes, warden::Guard};
 use overterm_platform::{App, Platform};
+use overterm_reader::test_support::{Closing, can_be_closed_off, processes};
 
 use crate::model::Scene;
-use crate::{Look, Preview, PreviewPane};
+use crate::{Look, Preview, PreviewPane, Readers};
 
 const APP: App =
     App { id: "io.github.overcraft-hq.overterm.tests", name: "Overterm Tests", folder: "tests" };
 
-/// The program that reads 3D files, where a build of the whole workspace puts
-/// it: two folders above a test, or more where cargo keeps each crate's apart.
-fn program() -> PathBuf {
-    let name = format!("overterm-model{}", std::env::consts::EXE_SUFFIX);
+/// The programs that read files, where a build of the whole workspace puts
+/// them: two folders above a test, or more where cargo keeps each crate's
+/// apart.
+fn programs() -> Option<PathBuf> {
+    let has_both = |folder: &&Path| {
+        ["overterm-model", "overterm-picture"]
+            .iter()
+            .all(|name| folder.join(format!("{name}{}", std::env::consts::EXE_SUFFIX)).is_file())
+    };
     let test = std::env::current_exe().unwrap();
-    let found = test.ancestors().skip(1).take(6).map(|folder| folder.join(&name));
-    found.clone().find(|program| program.is_file()).unwrap_or(PathBuf::from(name))
+    test.ancestors().skip(1).take(6).find(has_both).map(Path::to_owned)
+}
+
+/// Whether a file can be read here at all, for as long as a test has this.
+fn can_read() -> Option<Closing> {
+    if programs().is_none() {
+        // `cargo test --workspace` builds them; this crate alone doesn't.
+        eprintln!("not run: overterm-model and overterm-picture aren't built");
+        return None;
+    }
+    can_be_closed_off()
+}
+
+fn readers() -> Readers {
+    Readers::in_folder(&programs().unwrap_or_default(), &processes())
 }
 
 fn pane(path: &Path, window: &mut Window, cx: &mut Context<PreviewPane>) -> PreviewPane {
-    pane_with(program(), path, window, cx)
+    pane_with(readers(), path, window, cx)
 }
 
 fn pane_with(
-    program: PathBuf,
+    readers: Readers,
     path: &Path,
     window: &mut Window,
     cx: &mut Context<PreviewPane>,
@@ -44,8 +61,7 @@ fn pane_with(
     let head = std::fs::read(path).unwrap_or_default();
     let preview = Preview::of(path, &head[..head.len().min(crate::HEAD)]).expect("a preview");
     let platform = Platform::isolated(APP).unwrap();
-    let reader = Reader::new(Processes::new(Guard::Nobody).unwrap(), program);
-    PreviewPane::open(path.to_owned(), preview, &platform, reader, Look::default(), window, cx)
+    PreviewPane::open(path.to_owned(), preview, &platform, readers, Look::default(), window, cx)
 }
 
 struct Shown(Entity<PreviewPane>);

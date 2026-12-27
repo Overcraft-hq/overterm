@@ -8,10 +8,9 @@ use gpui::{
     prelude::*,
 };
 use overterm_editor::{EditorEvent, EditorPane, Options};
-use overterm_model3d::process::Reader;
 use overterm_platform::Platform;
 use overterm_platform::process::Processes;
-use overterm_preview::{Preview, PreviewPane, switch};
+use overterm_preview::{Preview, PreviewPane, Readers, switch};
 use overterm_terminal::TerminalSettings;
 
 actions!(overterm, [SwitchView]);
@@ -135,14 +134,14 @@ impl Document {
 
     fn open_preview(&mut self, kind: Preview, window: &mut Window, cx: &mut Context<Self>) {
         let look = preview_look(&self.settings);
-        let reader = Reader::new(self.processes.clone(), model_reader());
+        let readers = readers(&self.processes);
         let is_unsaved = self.editor.as_ref().is_some_and(|editor| editor.read(cx).is_unsaved());
         self.preview = Some(cx.new(|cx| {
             let mut preview = PreviewPane::open(
                 self.file.clone(),
                 kind,
                 &self.platform,
-                reader,
+                readers,
                 look,
                 window,
                 cx,
@@ -166,11 +165,10 @@ impl Document {
     }
 }
 
-/// The program that reads 3D files lies beside this one, wherever that is.
-fn model_reader() -> PathBuf {
-    let name = format!("overterm-model{}", std::env::consts::EXE_SUFFIX);
+/// What reads files lies beside this program, wherever that is.
+fn readers(processes: &Processes) -> Readers {
     let own = std::env::current_exe().unwrap_or_default();
-    own.with_file_name(name)
+    Readers::in_folder(own.parent().unwrap_or(&own), processes)
 }
 
 /// The terminal's colours, until the app has a look of its own.

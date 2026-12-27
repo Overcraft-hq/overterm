@@ -3928,6 +3928,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-image-io"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32b0446e98cf4a784cc7a0177715ff317eeaa8463841c616cfc78aa4f953c4ea"
+dependencies = [
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+]
+
+[[package]]
 name = "objc2-io-surface"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4141,7 +4151,6 @@ dependencies = [
  "objc2-quartz-core 0.3.2",
  "overterm-editor",
  "overterm-fonts",
- "overterm-model3d",
  "overterm-platform",
  "overterm-preview",
  "overterm-terminal",
@@ -4218,11 +4227,11 @@ dependencies = [
  "image",
  "miniz_oxide 0.9.1",
  "overterm-platform",
+ "overterm-reader",
  "serde",
  "serde_json",
  "spade",
  "tempfile",
- "windows 0.62.2",
 ]
 
 [[package]]
@@ -4241,6 +4250,23 @@ dependencies = [
  "sha2",
  "tempfile",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-pictures"
+version = "0.0.0"
+dependencies = [
+ "image",
+ "moxcms",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-image-io",
+ "overterm-platform",
+ "overterm-reader",
+ "resvg",
+ "simplecss",
+ "svgtypes",
+ "tempfile",
 ]
 
 [[package]]
@@ -4272,15 +4298,21 @@ dependencies = [
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
  "image",
- "moxcms",
  "overterm-fonts",
  "overterm-model3d",
+ "overterm-pictures",
  "overterm-platform",
+ "overterm-reader",
  "rayon",
- "resvg",
- "simplecss",
- "svgtypes",
  "tempfile",
+]
+
+[[package]]
+name = "overterm-reader"
+version = "0.0.0"
+dependencies = [
+ "overterm-platform",
+ "windows 0.62.2",
 ]
 
 [[package]]

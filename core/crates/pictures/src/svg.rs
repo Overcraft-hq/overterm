@@ -2,16 +2,15 @@
 //! of its own, but that one opens whatever file of this computer the drawing
 //! names; here a drawing has what is inside it, and nothing else.
 
-use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::{Arc, LazyLock, mpsc};
 use std::time::Duration;
 
 use image::ImageReader;
 use resvg::tiny_skia::{Pixmap, Transform};
-use resvg::usvg::{ImageHrefResolver, ImageKind, Options, Tree, fontdb, roxmltree};
+use resvg::usvg::{ImageHrefResolver, ImageKind, Options, Tree, roxmltree};
 
-use super::decode::{Decoded, Result, SIDE};
-use super::pixels::Pixels;
+use crate::bitmap::Bitmap;
+use crate::decode::{Picture, Result, SIDE};
+use crate::fonts::Fonts;
 
 mod reach;
 
@@ -20,40 +19,25 @@ mod reach;
 const LEAST: f32 = 2048.0;
 
 /// Longer than this nobody waits.
-const TIME: Duration = Duration::from_secs(10);
+pub(crate) const TIME: Duration = Duration::from_secs(10);
 
 /// Room for a drawing that goes as deep as it may ([`reach::LEVELS`]): in a
 /// build for debugging, whose calls take most, `tspan`s in one another take
 /// 6.5 MB, a nested `svg` 6, and what names another at most 1.2. Only set
 /// aside: what isn't used costs nothing.
-const STACK: usize = 64 << 20;
+pub(crate) const STACK: usize = 64 << 20;
 
 /// A picture inside a drawing.
 const INNER: u64 = 50_000_000;
 
-const DAMAGED: &str = "This SVG can't be drawn.";
+pub(crate) const DAMAGED: &str = "This SVG can't be drawn.";
 const TOO_MUCH: &str = "This SVG has too much in it to be drawn here.";
 
-/// Drawing can't be stopped from outside. One that doesn't end is left behind
-/// on its thread, and the person is told.
-pub fn read(bytes: Vec<u8>) -> Result<Decoded> {
-    let (answer, answered) = mpsc::sync_channel(1);
-    let started =
-        std::thread::Builder::new().name("svg".to_owned()).stack_size(STACK).spawn(move || {
-            let drawn = catch_unwind(AssertUnwindSafe(|| draw(&bytes, LEAST)));
-            let _ = answer.send(drawn.unwrap_or_else(|_| Err(DAMAGED.to_owned())));
-        });
-    if started.is_err() {
-        return Err(DAMAGED.to_owned());
-    }
-    match answered.recv_timeout(TIME) {
-        Ok(drawn) => drawn,
-        Err(mpsc::RecvTimeoutError::Timeout) => Err("This SVG takes too long to draw.".to_owned()),
-        Err(mpsc::RecvTimeoutError::Disconnected) => Err(DAMAGED.to_owned()),
-    }
+pub(crate) fn read(bytes: &[u8], fonts: &dyn Fonts) -> Result<Picture> {
+    draw(bytes, LEAST, fonts)
 }
 
-fn draw(bytes: &[u8], least: f32) -> Result<Decoded> {
+fn draw(bytes: &[u8], least: f32, fonts: &dyn Fonts) -> Result<Picture> {
     let damaged = || DAMAGED.to_owned();
     let text = std::str::from_utf8(bytes).map_err(|_| damaged())?;
     let settings = roxmltree::ParsingOptions {
@@ -67,10 +51,11 @@ fn draw(bytes: &[u8], least: f32) -> Result<Decoded> {
     if reach::check(&document).is_err() {
         return Err(TOO_MUCH.to_owned());
     }
-    let mut options = Options { image_href_resolver: inner_only(), ..Options::default() };
-    if text.contains("<text") || text.contains(":text") {
-        options.fontdb = Arc::clone(&FONTS);
-    }
+    let options = Options {
+        image_href_resolver: inner_only(),
+        font_resolver: fonts.resolver(),
+        ..Options::default()
+    };
     let tree = Tree::from_xmltree(&document, &options).map_err(|_| damaged())?;
     let size = tree.size();
     let longest = size.width().max(size.height());
@@ -83,22 +68,14 @@ fn draw(bytes: &[u8], least: f32) -> Result<Decoded> {
     let mut picture = Pixmap::new(width, height).ok_or_else(damaged)?;
     let place = Transform::from_scale(width as f32 / size.width(), height as f32 / size.height());
     resvg::render(&tree, place, &mut picture.as_mut());
-    Ok(Decoded {
-        pixels: Arc::new(Pixels::of_multiplied(width as usize, height as usize, picture.data())),
+    let rgba = picture.data().as_chunks::<4>().0.to_vec();
+    Ok(Picture {
+        bitmap: Bitmap::new(width as usize, height as usize, rgba),
         size: (size.width().round().max(1.0) as u32, size.height().round().max(1.0) as u32),
-        bytes: bytes.len() as u64,
-        moves: None,
+        does_move: false,
         note: None,
     })
 }
-
-/// Reading what fonts there are takes a while: once, and only for a drawing
-/// with words in it.
-static FONTS: LazyLock<Arc<fontdb::Database>> = LazyLock::new(|| {
-    let mut fonts = fontdb::Database::new();
-    fonts.load_system_fonts();
-    Arc::new(fonts)
-});
 
 /// Pictures written into the drawing are shown; a name of a file is not
 /// followed, and a drawing within the drawing isn't drawn.
@@ -126,10 +103,15 @@ fn inner_only() -> ImageHrefResolver<'static> {
 
 #[cfg(test)]
 mod tests {
-    use overterm_platform::process::warden::Guard;
-    use overterm_platform::process::{Cancel, Command, Environment, Processes, Run};
+    use overterm_platform::process::{Cancel, Command, Environment, Run};
+    use overterm_reader::test_support::processes;
 
     use super::*;
+    use crate::fonts::NoFonts;
+
+    fn read(bytes: Vec<u8>) -> Result<Picture> {
+        super::read(&bytes, &NoFonts)
+    }
 
     fn svg(inside: &str) -> Vec<u8> {
         format!(
@@ -143,9 +125,8 @@ mod tests {
     fn a_drawing_is_drawn_larger_than_it_says() {
         let drawn = read(svg("<rect width='20' height='20' fill='#f00'/>")).unwrap();
         assert_eq!(drawn.size, (40, 20));
-        assert_eq!(drawn.pixels.size(), (2048, 1024));
-        assert!(drawn.pixels.has_alpha);
-        let row = &drawn.pixels.levels[0].rgba[2048 * 500..][..2048];
+        assert_eq!((drawn.bitmap.width, drawn.bitmap.height), (2048, 1024));
+        let row = &drawn.bitmap.rgba[2048 * 500..][..2048];
         assert_eq!((row[100], row[2000]), ([255, 0, 0, 255], [0, 0, 0, 0]));
         assert_eq!(read(b"<svg".to_vec()).unwrap_err(), DAMAGED);
         assert_eq!(read(b"<html></html>".to_vec()).unwrap_err(), DAMAGED);
@@ -161,7 +142,7 @@ mod tests {
         for name in [path.display().to_string(), format!("file://{}", path.display())] {
             let image = format!("<image width='40' height='20' xlink:href='{name}'/>");
             let drawn = read(svg(&image)).unwrap();
-            assert!(drawn.pixels.levels[0].rgba.iter().all(|pixel| pixel[3] == 0), "{name}");
+            assert!(drawn.bitmap.rgba.iter().all(|pixel| pixel[3] == 0), "{name}");
         }
     }
 
@@ -186,14 +167,14 @@ mod tests {
     fn what_goes_as_deep_as_it_may_is_drawn() {
         const DRAWS: &str = "OVERTERM_TEST_DRAWS";
         if std::env::var_os(DRAWS).is_none() {
-            let name = "picture::svg::tests::what_goes_as_deep_as_it_may_is_drawn";
+            let name = "svg::tests::what_goes_as_deep_as_it_may_is_drawn";
             let command = Command::new(
                 std::env::current_exe().unwrap(),
                 Environment::empty().with(DRAWS, "yes"),
             )
             .args(["--exact", name, "--nocapture"]);
             let run = Run::new(command);
-            let finished = Processes::new(Guard::Nobody).unwrap().run(run, &Cancel::new()).unwrap();
+            let finished = processes().run(run, &Cancel::new()).unwrap();
             let said = String::from_utf8_lossy(&finished.stderr);
             assert!(finished.succeeded(), "{:?}\n{said}", finished.exit);
             assert!(said.contains("all drawn"), "{said}");
@@ -202,7 +183,7 @@ mod tests {
         let drawings = reach::tests::deepest();
         std::thread::scope(|scope| {
             for (name, bytes) in &drawings {
-                let draw = || draw(bytes, 64.0).map(|_| ());
+                let draw = || draw(bytes, 64.0, &NoFonts).map(|_| ());
                 let drawn = std::thread::Builder::new().stack_size(STACK / 4);
                 let drawn = drawn.spawn_scoped(scope, draw).unwrap().join().unwrap();
                 assert_eq!(drawn, Ok(()), "{name}");

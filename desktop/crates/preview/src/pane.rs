@@ -11,14 +11,14 @@ use gpui::{
     AnyElement, App, Context, Entity, FocusHandle, Focusable, SharedString, Task, Window, div,
     prelude::*,
 };
-use overterm_model3d::process::Reader;
-use overterm_model3d::{Cancel, size};
+use overterm_platform::process::Processes;
 use overterm_platform::{Folder, Platform};
+use overterm_reader::{Cancel, size};
 
 use crate::kind::{Kind, Preview};
 use crate::look::{Look, control, empty, note};
 use crate::model::{ModelView, Scene};
-use crate::picture::{self, Decoded, PictureView};
+use crate::picture::{Picture, PictureView};
 use crate::threads::on_threads;
 use crate::watch::{POLL, Stamp, watch};
 
@@ -32,11 +32,35 @@ const QUIET: Duration = Duration::from_millis(80);
 /// nothing newer comes.
 const STALE: Duration = Duration::from_millis(800);
 
+/// The programs that read files for a preview, and can do nothing else.
+#[derive(Debug, Clone)]
+pub struct Readers {
+    pub models: overterm_model3d::process::Reader,
+    pub pictures: overterm_pictures::Reader,
+}
+
+impl Readers {
+    /// They lie in one folder: beside the app.
+    pub fn in_folder(folder: &Path, processes: &Processes) -> Self {
+        let program = |name: &str| folder.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+        Self {
+            models: overterm_model3d::process::Reader::new(
+                processes.clone(),
+                program("overterm-model"),
+            ),
+            pictures: overterm_pictures::Reader::new(
+                processes.clone(),
+                program("overterm-picture"),
+            ),
+        }
+    }
+}
+
 pub struct PreviewPane {
     path: PathBuf,
     name: SharedString,
     preview: Preview,
-    reader: Arc<Reader>,
+    readers: Readers,
     home: PathBuf,
     look: Look,
     focus: FocusHandle,
@@ -80,17 +104,16 @@ impl Drop for Reading {
 
 enum Answer {
     Model(Arc<Scene>),
-    Picture(Decoded),
+    Picture(Picture),
 }
 
 impl PreviewPane {
-    /// `preview` is what [`Preview::of`] said of the file; `reader` reads 3D
-    /// files.
+    /// `preview` is what [`Preview::of`] said of the file.
     pub fn open(
         path: PathBuf,
         preview: Preview,
         platform: &Platform,
-        reader: Reader,
+        readers: Readers,
         look: Look,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -100,7 +123,7 @@ impl PreviewPane {
             path,
             name: name.into(),
             preview,
-            reader: Arc::new(reader),
+            readers,
             home: platform.folders().path(Folder::Home).to_owned(),
             look,
             focus: cx.focus_handle(),
@@ -273,10 +296,10 @@ impl PreviewPane {
     pub(crate) fn read(&mut self, cx: &mut Context<Self>) {
         let cancel = Cancel::new();
         let (answer, answered) = oneshot::channel();
-        let (path, preview, reader) = (self.path.clone(), self.preview, Arc::clone(&self.reader));
+        let (path, preview, readers) = (self.path.clone(), self.preview, self.readers.clone());
         let own = cancel.clone();
         let work = move || {
-            let _ = answer.send(read(&path, preview.kind, &reader, &own));
+            let _ = answer.send(read(&path, preview.kind, &readers, &own));
         };
         // A thread of its own: a large file takes a while, and what else the
         // app does in the background has only a few.
@@ -338,7 +361,8 @@ impl PreviewPane {
                 view.update(cx, |view, cx| view.replace(picture, cx));
             }
             (Answer::Picture(picture), _) => {
-                let view = cx.new(|cx| PictureView::new(name, picture, look, focus, cx));
+                let reader = self.readers.pictures.clone();
+                let view = cx.new(|cx| PictureView::new(name, picture, reader, look, focus, cx));
                 self.shown = Shown::Picture(view);
             }
         }
@@ -390,15 +414,16 @@ impl PreviewPane {
 }
 
 /// On a thread that may wait.
-fn read(path: &Path, kind: Kind, reader: &Reader, cancel: &Cancel) -> Result<Answer, String> {
+fn read(path: &Path, kind: Kind, readers: &Readers, cancel: &Cancel) -> Result<Answer, String> {
     match kind {
         Kind::Model(_) => {
-            let model = reader.file(path, cancel).map_err(|error| error.sentence)?;
+            let model = readers.models.file(path, cancel).map_err(|error| error.sentence)?;
             Ok(Answer::Model(Arc::new(on_threads(|| Scene::new(model)))))
         }
         Kind::Picture(coding) => {
             let extension = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
-            picture::read(path, &extension, coding).map(Answer::Picture)
+            let read = readers.pictures.file(path, &extension, coding, cancel)?;
+            Ok(Answer::Picture(read.into()))
         }
     }
 }

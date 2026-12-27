@@ -5,8 +5,7 @@ use std::io::Read as _;
 use std::path::Path;
 
 use overterm_model3d::Format;
-
-use crate::picture::Coding;
+use overterm_pictures::Coding;
 
 /// How many of a file's first bytes [`Preview::of`] looks at.
 pub const HEAD: usize = 4096;

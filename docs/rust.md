@@ -28,7 +28,9 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/preview` | a file that isn't text, shown: 3D models and pictures |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
+| `core/crates/reader` | a file from anywhere, read by a program that closes itself off first: both halves of that |
 | `core/crates/model3d` | 3D files as meshes, materials and facts, read by a process of its own, `overterm-model` |
+| `core/crates/pictures` | pictures as pixels, still and moving, read by a process of its own, `overterm-picture` |
 | `rust-toolchain.toml` | Rust's version, for rustup and mise |
 | `mise.toml` | Zig's version (`ghostty-vt-sys` reads it here) and cargo-deny's |
 | `deny.toml` | which licences a dependency may have |
@@ -113,13 +115,15 @@ make rust         # the release build; CONFIG=debug the debug one
 make rust-clean   # this checkout's Rust builds
 ```
 
-`make rust-run FILE=<a file>` opens it in place of a terminal. The app has a
-second program, `overterm-model`, which reads 3D files and has to lie beside it:
-`make rust` and `make rust-run` build both, `cargo run -p overterm-app` alone
-doesn't, and then a 3D file says that this build has no 3D reader.
+`make rust-run FILE=<a file>` opens it in place of a terminal. The app has two
+more programs, which have to lie beside it: `overterm-model` reads 3D files and
+`overterm-picture` pictures. `make rust` and `make rust-run` build all three,
+`cargo run -p overterm-app` alone doesn't, and then such a file says that this
+build has no reader for it.
 
 Without `make` (Windows):
-`cargo build -p overterm-app -p overterm-model3d --bins`, `cargo run -p overterm-app`,
+`cargo build -p overterm-app -p overterm-model3d -p overterm-pictures --bins`,
+`cargo run -p overterm-app`,
 `cargo test --workspace`, `cargo clippy --workspace --all-targets`.
 
 A machine is set up once; a new clone or worktree then builds with no step of
@@ -640,7 +644,7 @@ what a pane costs when its images are at their limit (on a Mac with
 count as the app's until the system wants them), `editor` the editor with a
 file, a search and a conflict, and what a file of 50 MB and one of a single
 line cost, `preview` a model and a drawing, and how models of up to 5 million
-triangles turn (it needs `overterm-model` built in release too). Each run says first how long the first text took from the program's
+triangles turn (it needs both readers built in release too). Each run says first how long the first text took from the program's
 start. It never sends a key or a click to the system. On Linux GPUI can't take
 the picture: the file
 `showing` names the screen that is up, for a picture taken from outside.
@@ -1095,8 +1099,9 @@ the model back in a form of our own (`wire`), checked again number by number.
 A file beside the model, a texture or a USD layer, is asked for by name; the
 app answers from the model's own folder, never through a link that leads out.
 
-Before the process reads a byte of the file it closes itself off. This needs no
-privileges and no crate. On Windows nearly all of it is done as the process is
+Before the process reads a byte of the file it closes itself off
+(`core/crates/reader`, which every such program shares). This needs no
+privileges and no crate of others. On Windows nearly all of it is done as the process is
 started (`Command::confined`, in `overterm-platform`), and one that wasn't
 started so reads nothing:
 
@@ -1216,17 +1221,17 @@ i7's screen shows 60 a second):
 
 ### Pictures
 
-PNG, JPEG, GIF, WebP, BMP, TIFF, ICO and SVG. GIF, WebP and PNG that move,
-play. HEIC is said not to be shown: no decoder of it has a licence we can ship.
+PNG, JPEG, GIF, WebP, BMP, TIFF, ICO and SVG, and on a Mac HEIC. GIF, WebP and
+PNG that move, play. Elsewhere HEIC is said not to be shown: no decoder of it
+has a licence we can ship.
 
 - **Limits**: a file of 100 MB, 150 million pixels, 1 GB for a decoder, one
   picture decoded at a time, off the interface's thread. More than 4,096 pixels
   a side are kept as 4,096 (the line below says the file's own size). A moving
-  one over 16 million pixels shows its first moment; of the others two moments
-  are kept ahead, never the whole.
+  one over 16 million pixels shows its first moment.
 - **As it is meant**: turned as EXIF says, its colours from its profile to sRGB,
   a board behind what is transparent. Enlarged, its pixels have sharp sides.
-- **SVG** is drawn by resvg, GPUI's own, with the system's fonts. Files it names
+- **SVG** is drawn by resvg, with the system's fonts. Files it names
   aren't read, nor drawings inside it. 500,000 elements with what `use` repeats,
   5 million as often as they are drawn, ten seconds.
   Its parts may name each other (`use`, clip paths, masks, patterns, markers,
@@ -1238,15 +1243,61 @@ play. HEIC is said not to be shown: no decoder of it has a licence we can ship.
   programs and packages comes near it. With a new version of usvg its tests
   draw the deepest of each kind.
 
-The decoders are Rust and run in the app. A panic in one is a sentence and
-memory is counted, but **they should move to a closed process as 3D files have**:
-an SVG that takes for ever can't be stopped, only left behind.
-`picture::read` is the one place to change.
+**Their process.** The app decodes none of them itself. `overterm_pictures::
+Reader` starts `overterm-picture`, closed off as `overterm-model` is (The
+process, above; the code is `core/crates/reader`'s for both), with 3 GB, and two
+minutes, an SVG ten seconds. It ends with the answer, at a person's stop and
+with the pane. It is a program of its own and not a task of `overterm-model`:
+neither has the other's decoders in it, nor what mistakes they may have.
+
+- **Words in an SVG**: a closed process opens no font. It asks the app, by
+  family and style or for a letter the font lacks; the app looks among the
+  installed ones as usvg would and hands the file in. On Linux it looks further:
+  "sans-serif" is there the name of a font that need not be installed. A font
+  may have 200 MB (macOS' emoji have 183), a drawing's together 400 MB, 2,000
+  questions; past that the drawing is without them. The process never learns a
+  path.
+- **What moves** is decoded in the process as it is played: one moment waits in
+  the app, one is made and one is on its way, never the whole. A picture that is
+  held, or in a hidden window, holds the process still. A moment that takes ten
+  seconds ends it, and the last one stays.
+- **HEIC** is macOS' own: ImageIO takes the file apart in the closed process and
+  gives the video in it to `com.apple.coremedia.videodecoder`, a service that
+  macOS closes off itself. That one name is let through, for HEIC alone, as in
+  the profiles of WebKit and Quick Look, and how many processors there are:
+  where that is refused, one with all of its colours (4:4:4) comes out empty.
+  The service's libraries have to be loaded before the process closes, so it
+  first reads a HEIC of ours, of 64 × 64 pixels. What ImageIO takes isn't seen by our allocator: every 20 ms a thread
+  holds all the process has against the limit. Where the service can't be
+  reached ImageIO gives an empty picture and no error; that is a sentence too.
+  The driver that ImageIO has scale and convert in hardware stays closed. The
+  system's software does it as well, but spreads the colours, which most such
+  files have at half the size, by repeating them: of 194 files that come with
+  macOS a value is 1 in 255 off on average, more only beside an edge between
+  two strong colours.
+
+From the file to its pixels in the app, in release:
+
+| | M1 Max | read by the app itself | i7-6700, Linux | read by the app itself |
+|---|---|---|---|---|
+| A PNG of 32 × 32 | 11 ms | 0.02 ms | 2 ms | 0.02 ms |
+| A PNG of 640 × 480 | 12 ms | 0.4 ms | 6 ms | 3 ms |
+| A photograph (JPEG) of 12 million pixels | 51 ms | 18 ms | 148 ms | 112 ms |
+| An SVG icon, drawn 2,048 wide | 18 ms | 1 ms | 36 ms | 18 ms |
+| An SVG with a letter only the emoji have | 92 ms, their font of 183 MB on its way | | 62 ms | |
+| A HEIC of 640 × 480, of 12 million pixels | 120 ms, 220 ms | | | |
+
+On a Mac most of the 11 ms is the sandbox being put on: less than one frame of
+a screen of 60. Of a HEIC's, 100 ms are the service's libraries.
+
+A moving picture of 1920 × 1080 holds 37 MB in its process for as long as it
+plays. The program has 6.5 MB. `cargo run --release -p overterm-pictures
+--example read -- <overterm-picture's full path> <times> <files>` measures.
 
 ### What it doesn't do
 
-- What the Swift app does: HEIC, and two fingers' double tap to fit (GPUI
-  doesn't tell of it; a double click does). Its toolbar gives up its words where
+- What the Swift app does: two fingers' double tap to fit (GPUI doesn't tell
+  of it; a double click does). Its toolbar gives up its words where
   it is narrow, ours scrolls.
 - As there: only the file itself is watched, not a texture or an `.mtl` beside
   it. `watch.rs` has the watching, and is where the editor's shared watcher
