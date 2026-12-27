@@ -147,7 +147,10 @@ fn codex_reads_its_tools_from_two_settings() {
     };
     assert_eq!(with("default").as_deref(), Some(""));
     assert_eq!(with("read-only").as_deref(), Some("--sandbox read-only"));
-    assert_eq!(with("untrusted").as_deref(), Some(r#"-c approval_policy="untrusted""#));
+    assert_eq!(
+        with("untrusted").as_deref(),
+        Some("--sandbox read-only --ask-for-approval on-request")
+    );
     assert_eq!(
         with("auto").as_deref(),
         Some("--sandbox workspace-write --ask-for-approval on-request")

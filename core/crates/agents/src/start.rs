@@ -63,14 +63,16 @@ pub fn modes(agent: Agent) -> &'static [Mode] {
         ),
         mode("plan", "Plan — reads and proposes, changes nothing", &["--permission-mode", "plan"]),
     ];
+    // In words that every version takes, 0.60.1 to 0.180.0 read. `--full-auto`, which
+    // stood for the last one's, is gone since 0.126 and the policy `untrusted` since
+    // 0.149, as a flag and as a setting: Codex doesn't start when it is given either.
     const CODEX: &[Mode] = &[
         mode("default", "Codex's default", &[]),
         mode("read-only", "Read only — a read-only sandbox", &["--sandbox", "read-only"]),
-        // As a setting: newer versions have no word for it any more.
         mode(
             "untrusted",
-            "Asks before anything not known safe",
-            &["-c", "approval_policy=\"untrusted\""],
+            "Reads by itself, asks before it writes or goes online",
+            &["--sandbox", "read-only", "--ask-for-approval", "on-request"],
         ),
         mode(
             "auto",
