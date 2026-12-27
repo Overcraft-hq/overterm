@@ -360,6 +360,13 @@ impl Session {
         going.map(|run| run.place().name().to_owned()).collect()
     }
 
+    /// And of the inits.
+    pub fn setting_up(&self) -> Vec<String> {
+        let all = self.all();
+        let going = all.inits.iter().filter(|run| !run.is_over());
+        going.map(|run| run.place().name().to_owned()).collect()
+    }
+
     /// The tests that make real things and run now.
     pub fn real_tests(&self) -> Vec<TestRun> {
         self.all().tests.iter().filter(|run| run.makes_something()).cloned().collect()

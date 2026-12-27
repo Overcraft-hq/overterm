@@ -201,6 +201,22 @@ pub fn plans_go(roots: &[String]) -> Option<String> {
     })
 }
 
+/// The same of the inits: what is left of one is found by whoever comes next.
+pub fn inits_go(roots: &[String]) -> Option<String> {
+    let root = escaped(roots.first()?);
+    Some(match roots.len() {
+        1 => format!(
+            "An init of {root} is on its way, and ends with Overterm: its .terraform may be left \
+             half made. Another init mends that."
+        ),
+        _ => format!(
+            "Inits are on their way, of {root}{}, and end with Overterm: what they make in \
+             .terraform may be left half made. Other inits mend that.",
+            and_more(roots.len(), "root", "roots")
+        ),
+    })
+}
+
 /// Once all that was interrupted has ended.
 pub fn has_ended(closing: Closing, panes: &[InPane]) -> Option<Words> {
     let first = panes.first()?;

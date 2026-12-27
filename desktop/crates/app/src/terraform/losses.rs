@@ -17,7 +17,7 @@ use overterm_activity::terraform::running;
 use overterm_platform::checkout_of;
 use overterm_platform::process::ProcessId;
 use overterm_terraform::closing::{
-    Button, Closing, InPane, Ours, Words, has_ended, plans_go, question,
+    Button, Closing, InPane, Ours, Words, has_ended, inits_go, plans_go, question,
 };
 use overterm_window::{Closes, Going, Losing, Losses, Then, ends_with_the_app, would_lose};
 
@@ -37,7 +37,14 @@ struct Write {
 /// Asked from now on.
 pub fn register(terraforms: &Entity<Terraforms>, panes: &Entity<Panes>, cx: &mut App) {
     let session = terraforms.read(cx).session().clone();
-    ends_with_the_app(move |_| plans_go(&session.planning()), cx);
+    ends_with_the_app(
+        move |_| {
+            let said = [plans_go(&session.planning()), inits_go(&session.setting_up())];
+            let said: Vec<String> = said.into_iter().flatten().collect();
+            (!said.is_empty()).then(|| said.join("\n\n"))
+        },
+        cx,
+    );
     let (terraforms, panes) = (terraforms.clone(), panes.clone());
     would_lose(move |going, cx| looks(going, &terraforms, &panes, cx), cx);
 }
