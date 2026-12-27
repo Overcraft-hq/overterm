@@ -9,7 +9,7 @@ use overterm_text::{Applied, Edit, Kind, LineEnding, Rope, Selection, Splice};
 
 use crate::bridge::{self, Place, sorted};
 use crate::colors::LONG_LINE;
-use crate::filling::Going;
+use crate::filling::{Filling, Going};
 use crate::input::put_at;
 use crate::keys;
 use crate::pane::{EditorEvent, EditorPane};
@@ -18,6 +18,15 @@ impl EditorPane {
     /// The view's selections, the active one first.
     pub(crate) fn places(&self, cx: &App) -> Vec<Place> {
         bridge::apart(self.view.read(cx).selections(), self.text())
+    }
+
+    /// Where the person is: the view's selections, or where it is to go when it
+    /// has that much of the text. The active one is first.
+    pub(crate) fn standing(&self, cx: &App) -> Vec<Place> {
+        match self.filling.as_ref().and_then(Filling::going) {
+            Some(places) => bridge::apart(places.to_vec(), self.text()),
+            None => self.places(cx),
+        }
     }
 
     /// Every change of the text by the person goes through here: to the
@@ -32,7 +41,7 @@ impl EditorPane {
         if !self.can_edit() {
             return;
         }
-        let before = sorted(&self.places(cx));
+        let before = sorted(&self.standing(cx));
         match self.document.buffer_mut().edit(edit, kind, &before) {
             Ok(applied) => self.follow(applied, window, cx),
             Err(error) => debug_assert!(false, "{error}"),
@@ -73,10 +82,20 @@ impl EditorPane {
         }
         self.seen = self.places(cx);
         self.whole_word = false;
+        self.vim_follows(splices, cx);
         if !splices.is_empty() {
             self.mind_long_lines(splices, window, cx);
-            self.colors.follow(&text, splices);
+            if let Some(old) = self.colors.follow(&text, splices) {
+                cx.background_executor().spawn(async move { drop(old) }).detach();
+            }
             self.parse(cx);
+            self.server_follows(splices, &text);
+            self.picker_follows(splices);
+            self.renaming_follows(splices);
+            self.completion_follows(splices);
+            self.signature_follows(splices);
+            self.go_on();
+            self.hover_goes();
             self.search_followed(splices, cx);
             cx.emit(EditorEvent::Changed);
         }
@@ -125,8 +144,11 @@ impl EditorPane {
     /// Pasted, or given by a service: as many lines as there are carets go one
     /// to each.
     pub(crate) fn put(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.paste_command(text, cx) {
+            return;
+        }
         let text = self.fitting(text);
-        let selections = sorted(&self.places(cx));
+        let selections = sorted(&self.standing(cx));
         let lines: Vec<&str> = text.lines().collect();
         let texts = if selections.len() > 1 && lines.len() == selections.len() {
             lines
@@ -144,7 +166,7 @@ impl EditorPane {
         cx: &mut Context<Self>,
         command: impl FnOnce(&Self, &Rope, &[Selection]) -> Option<Edit>,
     ) {
-        let selections = sorted(&self.places(cx));
+        let selections = sorted(&self.standing(cx));
         if let Some(edit) = command(self, self.text(), &selections) {
             self.edit(edit, kind, window, cx);
         }
@@ -161,6 +183,7 @@ impl EditorPane {
             // At the text's edge there is nothing to take out.
             edit.changes.iter().any(|change| !change.range.is_empty()).then_some(edit)
         });
+        self.signature_hears("", cx);
     }
 
     fn select_occurrences(&mut self, found: Option<Occurrences>, cx: &mut Context<Self>) {
@@ -175,6 +198,7 @@ impl EditorPane {
         self.document.buffer_mut().end_step();
         self.seen = self.places(cx);
         self.whole_word = whole_word;
+        self.vim_looks(cx);
         cx.notify();
     }
 
@@ -190,7 +214,17 @@ impl EditorPane {
             self.seen = places;
             self.whole_word = false;
             self.document.buffer_mut().end_step();
+            self.vim_looks(cx);
+            self.completion_looks(cx);
+            self.signature_looks(cx);
+            self.leave_hover(cx);
             cx.emit(EditorEvent::Selected);
+            // The foot says what is wrong where the caret is.
+            let said = self.said.is_some();
+            self.go_on();
+            if self.options.relative_line_numbers || !self.service.problems.is_empty() || said {
+                cx.notify();
+            }
         }
     }
 
@@ -198,6 +232,7 @@ impl EditorPane {
 
     pub(crate) fn undo(&mut self, _: &view::Undo, window: &mut Window, cx: &mut Context<Self>) {
         if self.can_edit()
+            && !self.undo_as_vim(false, window, cx)
             && let Some(applied) = self.document.buffer_mut().undo()
         {
             self.follow(applied, window, cx);
@@ -206,6 +241,7 @@ impl EditorPane {
 
     pub(crate) fn redo(&mut self, _: &view::Redo, window: &mut Window, cx: &mut Context<Self>) {
         if self.can_edit()
+            && !self.undo_as_vim(true, window, cx)
             && let Some(applied) = self.document.buffer_mut().redo()
         {
             self.follow(applied, window, cx);
@@ -461,7 +497,7 @@ impl EditorPane {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let selections = sorted(&self.places(cx));
+        let selections = sorted(&self.standing(cx));
         let found = commands::select_next_occurrence(self.text(), &selections, self.whole_word);
         self.select_occurrences(found, cx);
     }
@@ -472,7 +508,7 @@ impl EditorPane {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let selections = sorted(&self.places(cx));
+        let selections = sorted(&self.standing(cx));
         let found = commands::select_all_occurrences(self.text(), &selections, self.whole_word);
         self.select_occurrences(found, cx);
     }
@@ -488,7 +524,7 @@ impl EditorPane {
     }
 
     fn selected_texts(&self, cx: &App) -> Vec<String> {
-        let selections = sorted(&self.places(cx));
+        let selections = sorted(&self.standing(cx));
         let text = |one: &Selection| self.text().slice(one.clone()).to_string();
         selections.iter().filter(|one| !one.is_empty()).map(text).collect()
     }

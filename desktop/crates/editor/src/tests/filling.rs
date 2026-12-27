@@ -78,3 +78,22 @@ fn everything_is_everything(cx: &mut TestAppContext) {
         assert_eq!(pane.selections(cx), [0..pane.text().len()]);
     });
 }
+
+/// Typed at the place it is on its way to, not where the view still is.
+#[gpui::test]
+fn what_is_typed_meanwhile_goes_where_it_goes(cx: &mut TestAppContext) {
+    let text = long();
+    let (pane, cx) = of_text(&text, Options::default(), cx);
+    super::select(&pane, &[600_000..600_000], cx);
+    assert!(is_filling(&pane, cx));
+    cx.simulate_input("xy");
+    wait(&pane, cx);
+    pane.read_with(cx, |pane, cx| {
+        assert_eq!(pane.selections(cx), [600_002..600_002]);
+        assert_eq!(pane.text().slice(599_999..600_003).to_string(), {
+            let mut near = text[599_999..600_001].to_owned();
+            near.insert_str(1, "xy");
+            near
+        });
+    });
+}

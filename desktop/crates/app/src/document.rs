@@ -1,17 +1,18 @@
 //! A file in the window: its text in the editor, what it shows in a preview,
 //! or one of the two at a time where a file has both.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use gpui::{
-    AnyElement, App, Context, Entity, FocusHandle, Focusable, SharedString, Window, actions, div,
-    prelude::*,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, SharedString, Window,
+    actions, div, prelude::*,
 };
-use overterm_editor::{EditorEvent, EditorPane, Options};
-use overterm_platform::Platform;
+use overterm_editor::{EditorEvent, EditorPane, Location, Options};
 use overterm_platform::process::Processes;
 use overterm_preview::{Preview, PreviewPane, Readers, switch};
-use overterm_terminal::TerminalSettings;
+use overterm_terminal::{Launch, TerminalSettings};
+
+use crate::editing::Editing;
 
 actions!(overterm, [SwitchView]);
 
@@ -23,10 +24,12 @@ pub const CONTEXT: &str = "OvertermDocument";
 pub const SWITCH: &str = if cfg!(target_os = "macos") { "cmd-shift-v" } else { "ctrl-shift-v" };
 const SWITCH_WORDS: &str = if cfg!(target_os = "macos") { "⇧⌘V" } else { "Ctrl+Shift+V" };
 
+/// What the editor says goes on to the owner, but what is unsaved: that is
+/// said of the window here.
 pub struct Document {
     file: PathBuf,
-    platform: Platform,
-    processes: Processes,
+    launch: Launch,
+    options: Options,
     settings: TerminalSettings,
     /// How it can be shown, when that isn't its text alone.
     kind: Option<Preview>,
@@ -34,15 +37,17 @@ pub struct Document {
     /// Once it was opened it stays, for what is written and undone in it.
     editor: Option<Entity<EditorPane>>,
     shows_text: bool,
+    /// Where to go in its text, once it is known what it is.
+    awaited: Option<Location>,
     focus: FocusHandle,
 }
+
+impl EventEmitter<EditorEvent> for Document {}
 
 impl Document {
     pub fn open(
         file: PathBuf,
-        platform: Platform,
-        processes: Processes,
-        settings: TerminalSettings,
+        editing: &Editing,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -53,18 +58,22 @@ impl Document {
             let _ = document.update_in(cx, |document, window, cx| {
                 document.kind = kind;
                 document.show(!kind.is_some_and(|kind| kind.is_first()), window, cx);
+                if let Some(location) = document.awaited.take() {
+                    document.go_to(&location, window, cx);
+                }
             });
         })
         .detach();
         Self {
             file,
-            platform,
-            processes,
-            settings,
+            launch: editing.launch.clone(),
+            options: editing.options.clone(),
+            settings: editing.configuration.read(cx).settings().clone(),
             kind: None,
             preview: None,
             editor: None,
             shows_text: false,
+            awaited: None,
             focus: cx.focus_handle(),
         }
     }
@@ -73,8 +82,36 @@ impl Document {
         self.file.file_name().unwrap_or(self.file.as_os_str()).to_string_lossy().into_owned().into()
     }
 
+    pub fn file(&self) -> &Path {
+        &self.file
+    }
+
+    /// Its text at a place in it, also when what is shown is its preview. What
+    /// has no text stays as it is.
+    pub fn go_to(&mut self, location: &Location, window: &mut Window, cx: &mut Context<Self>) {
+        if self.editor.is_none() && self.preview.is_none() {
+            self.awaited = Some(location.clone());
+            return;
+        }
+        if self.kind.is_some_and(|kind| !kind.is_text) {
+            return;
+        }
+        if !self.shows_text {
+            self.show(true, window, cx);
+        }
+        if let Some(editor) = &self.editor {
+            editor.update(cx, |editor, cx| editor.go_to(location, cx));
+            window.focus(&editor.focus_handle(cx), cx);
+        }
+    }
+
     pub fn editor(&self) -> Option<&Entity<EditorPane>> {
         self.editor.as_ref()
+    }
+
+    #[cfg(test)]
+    pub fn shows_text(&self) -> bool {
+        self.shows_text
     }
 
     #[cfg(feature = "diagnose")]
@@ -117,16 +154,17 @@ impl Document {
     fn open_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let look = editor_look(&self.settings);
         let editor = cx.new(|cx| {
-            let options = Options::default();
-            EditorPane::open(self.file.clone(), &self.platform, options, look, window, cx)
+            let options = self.options.clone();
+            EditorPane::open(self.file.clone(), &self.launch.platform, options, look, window, cx)
         });
-        cx.subscribe_in(&editor, window, |document, _, event, window, cx| {
-            if let EditorEvent::Unsaved(is_unsaved) = event {
+        cx.subscribe_in(&editor, window, |document, _, event, window, cx| match event {
+            EditorEvent::Unsaved(is_unsaved) => {
                 window.set_window_edited(*is_unsaved);
                 if let Some(preview) = &document.preview {
                     preview.update(cx, |preview, cx| preview.set_unsaved(*is_unsaved, cx));
                 }
             }
+            event => cx.emit(event.clone()),
         })
         .detach();
         self.editor = Some(editor);
@@ -134,13 +172,13 @@ impl Document {
 
     fn open_preview(&mut self, kind: Preview, window: &mut Window, cx: &mut Context<Self>) {
         let look = preview_look(&self.settings);
-        let readers = readers(&self.processes);
+        let readers = readers(&self.launch.processes);
         let is_unsaved = self.editor.as_ref().is_some_and(|editor| editor.read(cx).is_unsaved());
         self.preview = Some(cx.new(|cx| {
             let mut preview = PreviewPane::open(
                 self.file.clone(),
                 kind,
-                &self.platform,
+                &self.launch.platform,
                 readers,
                 look,
                 window,
@@ -231,25 +269,22 @@ impl Render for Document {
 
 #[cfg(test)]
 mod tests {
-    use gpui::{TestAppContext, VisualTestContext};
-    use overterm_terminal::Launch;
-
     use super::*;
+    use gpui::{TestAppContext, VisualTestContext};
 
     const DRAWING: &str = "<svg xmlns='http://www.w3.org/2000/svg' width='30' height='20'/>";
 
     fn open(file: PathBuf, cx: &mut TestAppContext) -> (Entity<Document>, &mut VisualTestContext) {
         // Reading a file is a thread's, which a test's clock doesn't know.
         cx.executor().allow_parking();
-        let Launch { platform, processes, .. } = crate::isolated();
         cx.update(|cx| {
             overterm_editor::init(cx);
             overterm_preview::bind_keys(cx);
             cx.bind_keys([gpui::KeyBinding::new(SWITCH, SwitchView, Some(CONTEXT))]);
         });
         let window = cx.add_window(|window, cx| {
-            let settings = TerminalSettings::default();
-            Document::open(file, platform, processes, settings, window, cx)
+            let editing = Editing::isolated(cx);
+            Document::open(file, &editing, window, cx)
         });
         let document = window.root(cx).unwrap();
         let cx = VisualTestContext::from_window(window.into(), cx).into_mut();

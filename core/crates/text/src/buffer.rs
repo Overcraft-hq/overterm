@@ -1,6 +1,7 @@
 //! The text, and every step back from it.
 
 use std::ops::Range;
+use std::sync::Arc;
 
 use ropey::Rope;
 
@@ -115,13 +116,14 @@ impl Step {
     }
 }
 
-/// A text with its history.
+/// A text with its history. A clone shares both with this one, and is made in
+/// no time.
 #[derive(Debug, Clone)]
 pub struct Buffer {
     text: Rope,
     version: u64,
-    undo: Vec<Step>,
-    redo: Vec<Step>,
+    undo: Vec<Arc<Step>>,
+    redo: Vec<Arc<Step>>,
     /// The state under the oldest step kept.
     base: State,
     states: u64,
@@ -185,6 +187,12 @@ impl Buffer {
         self.saved = None;
     }
 
+    /// Becomes `later`: a clone of this one, changed on another thread while
+    /// this one was not. What the file has is what is known of it here.
+    pub fn go_on_as(&mut self, later: Self) {
+        *self = Self { saved: self.saved, ..later };
+    }
+
     /// The next edit is a step of its own: the caret went elsewhere, or the
     /// person did something between.
     pub fn end_step(&mut self) {
@@ -221,7 +229,7 @@ impl Buffer {
             self.open && kind != Kind::Command && step.kind == kind && step.after == before
         });
         let held = last.as_ref().map_or(0, |step| step.bytes());
-        if let Some(step) = last
+        if let Some(step) = last.map(Arc::make_mut)
             && step.absorb(&changes, &removed)
         {
             step.after.clone_from(&selections);
@@ -237,7 +245,7 @@ impl Buffer {
             let before = before.to_vec();
             let step = Step { kind, changes, removed, before, from, after, state };
             self.bytes += step.bytes();
-            self.undo.push(step);
+            self.undo.push(Arc::new(step));
         }
         self.open = kind != Kind::Command;
         self.forget_oldest();
@@ -277,7 +285,7 @@ impl Buffer {
             return true;
         }
         let steps = self.undo.split_off(first);
-        self.bytes -= steps.iter().map(Step::bytes).sum::<usize>();
+        self.bytes -= steps.iter().map(|step| step.bytes()).sum::<usize>();
         let mut text = self.text.clone();
         for step in steps.iter().rev() {
             edit::splice(&mut text, &step.back());
@@ -289,7 +297,7 @@ impl Buffer {
         changes.retain(|change| text.slice(change.range.clone()) != change.text.as_str());
         let removed =
             changes.iter().map(|change| text.slice(change.range.clone()).to_string()).collect();
-        let mut steps = steps.into_iter();
+        let mut steps = steps.into_iter().map(Arc::unwrap_or_clone);
         let (Some(first), Some(last)) = (steps.next(), steps.next_back()) else { return true };
         if changes.is_empty() {
             // Typed and taken out again: the text is the one of `since`.
@@ -302,7 +310,7 @@ impl Buffer {
         let Step { after, state, .. } = last;
         let step = Step { kind: Kind::Command, changes, removed, before, from, after, state };
         self.bytes += step.bytes();
-        self.undo.push(step);
+        self.undo.push(Arc::new(step));
         true
     }
 
