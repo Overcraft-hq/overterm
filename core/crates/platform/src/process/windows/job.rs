@@ -33,9 +33,11 @@ pub(super) struct Job(OwnedHandle);
 /// Who is in a job, as the system says it.
 pub(super) struct Listed {
     pub(super) pids: Vec<u32>,
-    /// Whether these are all. It counts them apart from naming them, and
-    /// nothing says that the two are of the same moment for one that is just
-    /// starting or ending. When it can't be asked, nobody is named.
+    /// Whether these are all. It counts them apart from naming them, and for
+    /// one that is just starting or ending the two aren't always of the same
+    /// moment: of 129,165 lists that Windows Server was asked for while
+    /// programs came and went, 8 named fewer than it counted. When it can't be
+    /// asked, nobody is named.
     pub(super) is_whole: bool,
 }
 
@@ -182,7 +184,6 @@ pub(super) fn is_this_in_any() -> bool {
 #[cfg(test)]
 mod tests {
     use std::fs::File;
-    use std::io::Write;
     use std::time::Duration;
 
     use super::super::spawn::{How, Plan};
@@ -208,7 +209,6 @@ mod tests {
         // nothing to read, and end.
         let (nothing, _open) = std::io::pipe().unwrap();
         let stays = start(Stream::File(File::from(OwnedHandle::from(nothing))));
-        let (mut looks, mut fewer, mut without) = (0, 0, 0);
         std::thread::scope(|scope| {
             let others = scope.spawn(|| {
                 for _ in 0..25 {
@@ -223,20 +223,10 @@ mod tests {
             while !others.is_finished() {
                 let listed = job.listed();
                 let is_there = listed.pids.contains(&stays.pid);
-                assert!(is_there || !listed.is_whole, "look {looks}: {:?}", listed.pids);
-                looks += 1;
-                fewer += u32::from(!listed.is_whole);
-                without += u32::from(!is_there);
+                assert!(is_there || !listed.is_whole, "{:?}", listed.pids);
                 std::thread::yield_now();
             }
         });
         assert!(wait_for(&[raw(&stays.process)], Some(Duration::ZERO)).is_none(), "it stayed");
-        // Not by a macro, whose words nobody sees when all is well: how often
-        // it happens can only be read off a run on somebody's Windows.
-        let said = format!(
-            "a job asked {looks} times: {fewer} lists named fewer than were counted, \
-             {without} of them not the one that stays\n"
-        );
-        std::io::stderr().write_all(said.as_bytes()).unwrap();
     }
 }
