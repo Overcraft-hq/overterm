@@ -4804,6 +4804,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-kube-prometheus"
+version = "0.0.0"
+dependencies = [
+ "overterm-kube-rows",
+ "overterm-masking",
+ "proptest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "overterm-kube-rows"
 version = "0.0.0"
 dependencies = [

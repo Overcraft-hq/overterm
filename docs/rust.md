@@ -28,6 +28,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/kube-fake` | a cluster's API server that is made up, for tests: as values, and over HTTP on 127.0.0.1 |
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
 | `core/crates/kube-metrics` | what a cluster's pods and nodes use, from metrics-server while somebody looks, and what objects say of themselves in numbers |
+| `core/crates/kube-prometheus` | a cluster's Prometheus: found, asked what it holds, and asked no more than it can bear |
 | `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
 | `core/crates/terraform-run` | what starts terraform: which program, with which variables, and the few command lines there are |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
@@ -1984,6 +1985,36 @@ looks and keeps what it said. Like the crates beside it it has no connection and
 - **What an object says of itself is kept as it changes** (`history`): replicas, an
   autoscaler's numbers, a node's requests, a namespace's pods by phase. Of the objects only
   these are read (`objects`), and never a container's environment.
+
+`core/crates/kube-prometheus` (`overterm-kube-prometheus`) asks a cluster's Prometheus,
+through the API server and only where a person turned it on. `reads` is all of it together:
+what is shown goes in, and what was read comes out.
+
+- **It is asked first what it holds** (`profile`, once an hour): which metrics, scraped how
+  often and by whom, how far back. No two are set up alike, so each query is made for the
+  one it goes to, and a chart that can't be is said to be missing and why.
+- **What is there twice counts once.** Two Prometheuses in a pair, or a kubelet scraped by
+  two jobs, say every number twice; a sum over them would be double.
+- **Nothing is asked that nobody looks at**, and what two windows show is asked for once.
+- **What would cost too much isn't sent** (`cost`). A week over all namespaces of a large
+  cluster can take the server down for everybody: it is refused here, with what to pick
+  instead. All containers are read over six hours at most, a namespace's up to 2,000 series,
+  a query inside a query over 50 pods, and 50 namespaces are asked for by name.
+- **A name is only ever that name**, however it is spelled: nothing in it can end the string
+  it is in, or match another.
+- **A person's own queries read one workload** (`saved`): each selector has to name what is
+  shown, and nested or long ones are refused. An agent can't add one.
+- **Four at a time** (`turns`), two of them for agents, and what somebody looks at first. One
+  that was given up isn't sent any more.
+- **Only the newest points are asked for again** (`kept`): answers stay for five minutes, 12
+  MB together, by the stretch they are of.
+- **The largest are found first**, once for a stretch, and only those are drawn: a hundred
+  lines are no chart.
+- **No answer is believed to be short**: 8 MB, 2,000 series and 2,000 points of each are
+  read, and what is left out is said.
+- **It needs a proxy of its own**, which `overterm-kube` doesn't have yet: the one for a
+  cluster's objects refuses every path through a Service. A second one may let through the
+  two that `service` makes, and those alone.
 
 ## Terraform
 
