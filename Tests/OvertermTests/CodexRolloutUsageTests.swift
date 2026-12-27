@@ -120,6 +120,113 @@ final class CodexRolloutUsageTests: XCTestCase {
         XCTAssertEqual(try spend(since: nextDay, scanner: scanner).tokens.total, 0, "only what it grew by is read now")
     }
 
+    // MARK: The models
+
+    /// Tokens by the model they are counted under.
+    private func byModel(since: String? = nil, scanner: UsageTailScanner = UsageTailScanner()) throws -> [String: Int] {
+        try breakdown(since: since, scanner: scanner).entries.reduce(into: [:]) { sum, entry in
+            for (key, tokens) in entry.slices { sum[key.model, default: 0] += tokens.total }
+        }
+    }
+
+    /// Input alone, `of` of it in the turn just over.
+    private func turn(_ at: String, total: Int, of last: Int, limits: String = "null") -> String {
+        count(at, total: (total, 0, 0, 0), last: (last, 0, 0, 0), limits: limits)
+    }
+
+    func testEachTurnIsItsOwnModels() throws {
+        let scanner = UsageTailScanner()
+        var lines = [
+            meta("2026-10-15T09:00:00.000Z", id: first), context("2026-10-15T09:00:00.000Z"),
+            turn("2026-10-15T09:00:05.000Z", total: 1000, of: 1000), turn("2026-10-15T09:00:09.000Z", total: 3000, of: 2000),
+            context("2026-10-15T09:01:00.000Z", model: "gpt-5.4"),
+            // What an answer quotes of a rollout names nothing.
+            #"{"timestamp":"2026-10-15T09:01:05.000Z","type":"response_item","payload":{"type":"message","content":"{\"type\":\"turn_context\",\"model\":\"o4-mini\"}"}}"#,
+            turn("2026-10-15T09:01:10.000Z", total: 7000, of: 4000),
+        ]
+        let file = try rollout(first, lines)
+        XCTAssertEqual(try byModel(scanner: scanner), ["gpt-5.5": 3000, "gpt-5.4": 4000])
+        // $5 and $2.50 a million.
+        XCTAssertEqual(try spend().dollars ?? 0, 0.015 + 0.01, accuracy: 1e-12)
+        var session = try XCTUnwrap(CodexSessionUsage.read(file))
+        XCTAssertEqual(session.dollars ?? 0, 0.025, accuracy: 1e-12, "Tab Info says the same")
+        XCTAssertEqual(session.model, "gpt-5.4", "the one it runs now")
+        XCTAssertEqual(session.tokens.total, 7000)
+
+        // It goes on with the same model, and then with the first again.
+        lines.append(turn("2026-10-15T09:01:20.000Z", total: 15_000, of: 8000))
+        try rollout(first, written: "2026-10-15T10:31:00Z", lines)
+        XCTAssertEqual(try byModel(scanner: scanner), ["gpt-5.5": 3000, "gpt-5.4": 12_000])
+        lines += [context("2026-10-15T09:02:00.000Z"), turn("2026-10-15T09:02:05.000Z", total: 31_000, of: 16_000)]
+        try rollout(first, written: "2026-10-15T10:32:00Z", lines)
+        XCTAssertEqual(try byModel(scanner: scanner), ["gpt-5.5": 19_000, "gpt-5.4": 12_000])
+        XCTAssertEqual(try byModel(), ["gpt-5.5": 19_000, "gpt-5.4": 12_000], "read anew it is the same")
+        session = try XCTUnwrap(CodexSessionUsage.read(file))
+        XCTAssertEqual(session.model, "gpt-5.5")
+        XCTAssertEqual(session.dollars ?? 0, 0.095 + 0.03, accuracy: 1e-12)
+    }
+
+    /// The walk back ends at the first reply before the stretch, and the
+    /// model may be named only before that.
+    func testATurnsModelIsFoundBeforeTheStretchAsked() throws {
+        let scanner = UsageTailScanner()
+        let nextDay = "2026-10-16T00:00:00Z"
+        var lines = [
+            meta("2026-10-15T09:00:00.000Z", id: first), context("2026-10-15T09:00:00.000Z"),
+            turn("2026-10-15T09:00:05.000Z", total: 1000, of: 1000), context("2026-10-15T23:58:00.000Z", model: "gpt-5.4"),
+            turn("2026-10-15T23:59:00.000Z", total: 3000, of: 2000),
+        ]
+        // Nothing of that day yet: no model was looked for.
+        try rollout(first, written: "2026-10-16T00:00:30Z", lines)
+        XCTAssertEqual(try byModel(since: nextDay, scanner: scanner), [:])
+        lines.append(turn("2026-10-16T00:01:00.000Z", total: 7000, of: 4000))
+        try rollout(first, written: "2026-10-16T00:01:00Z", lines)
+        XCTAssertEqual(try byModel(since: nextDay, scanner: scanner), ["gpt-5.4": 4000], "read on from where it was")
+        XCTAssertEqual(try byModel(since: nextDay), ["gpt-5.4": 4000])
+        lines.append(turn("2026-10-16T00:02:00.000Z", total: 15_000, of: 8000))
+        try rollout(first, written: "2026-10-16T00:02:00Z", lines)
+        XCTAssertEqual(try byModel(since: nextDay, scanner: scanner), ["gpt-5.4": 12_000])
+    }
+
+    /// The last count is said again with new limits after the model was
+    /// changed: it is still the first model's.
+    func testACountSaidAgainUnderAnotherModelIsTheFirsts() throws {
+        try rollout(
+            first,
+            [
+                meta("2026-10-15T09:00:00.000Z", id: first), context("2026-10-15T09:00:00.000Z"),
+                turn("2026-10-15T09:00:05.000Z", total: 1000, of: 1000), context("2026-10-15T09:01:00.000Z", model: "gpt-5.4"),
+                turn("2026-10-15T09:01:01.000Z", total: 1000, of: 1000, limits: limits(11)), turn("2026-10-15T09:01:10.000Z", total: 3000, of: 2000),
+            ])
+        XCTAssertEqual(try byModel(), ["gpt-5.5": 1000, "gpt-5.4": 2000])
+    }
+
+    /// No sum of a session is said that leaves a part of it out.
+    func testASessionWithATurnNobodyKnowsThePriceOfHasNoPrice() throws {
+        let file = try rollout(
+            first,
+            [
+                meta("2026-10-15T09:00:00.000Z", id: first), context("2026-10-15T09:00:00.000Z"),
+                turn("2026-10-15T09:00:05.000Z", total: 1000, of: 1000), context("2026-10-15T09:01:00.000Z", model: "some-unknown-model"),
+                turn("2026-10-15T09:01:10.000Z", total: 3000, of: 2000),
+            ])
+        let session = try XCTUnwrap(CodexSessionUsage.read(file))
+        XCTAssertNil(session.dollars)
+        XCTAssertEqual(session.tokens.total, 3000)
+        XCTAssertEqual(try spend().unpriced, 2000)
+    }
+
+    /// More than 272,000 tokens sent at once cost twice as much.
+    func testALongRequestIsPricedAsOneInTabInfoToo() throws {
+        let file = try rollout(
+            first,
+            [
+                meta("2026-10-15T09:00:00.000Z", id: first), context("2026-10-15T09:00:00.000Z"),
+                turn("2026-10-15T09:00:05.000Z", total: 200_000, of: 200_000), turn("2026-10-15T09:00:25.000Z", total: 500_000, of: 300_000),
+            ])
+        XCTAssertEqual(CodexSessionUsage.read(file)?.dollars ?? 0, 1 + 3, accuracy: 1e-9)
+    }
+
     // MARK: Forks
 
     /// Its parent used the 3,300 a week before; Codex dates what it copies

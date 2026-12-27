@@ -4,10 +4,12 @@ import Foundation
 /// (ACT-G4): read off its rollout's end, never forwards. Every turn ends
 /// with a `token_count` whose `total_token_usage` is the session's running
 /// total, so the last one is the whole session — one line, walked back to
-/// (`CodexUsageSource.lastLine`). Its `rate_limits` are the quota as Codex
-/// last heard it, kept with the line's time: they go stale, and a window
-/// whose reset has passed says nothing (`UsageMeter.isSpent`). A forked
-/// session's total goes on from its parent's, which is taken off.
+/// (`CodexUsageSource.lastLine`). What it cost isn't in it: a session may
+/// change its model, so each turn is priced by its own (`UsageTailScanner`,
+/// the file read once and then what it grew by). Its `rate_limits` are the
+/// quota as Codex last heard it, kept with the line's time: they go stale,
+/// and a window whose reset has passed says nothing (`UsageMeter.isSpent`).
+/// A forked session's total goes on from its parent's, which is taken off.
 package struct CodexSessionUsage: Equatable, Sendable {
     /// The rollout's session id (`UsageLogHeads.codexSession`).
     package var session: String
@@ -17,6 +19,7 @@ package struct CodexSessionUsage: Equatable, Sendable {
     package var tokens = UsageTokens()
     /// Reasoning tokens, already inside `output`: said, never added.
     package var reasoning = 0
+    /// The model it runs now: the one named last.
     package var model: String?
     package var started: Date?
     /// The last `token_count`'s time: when the totals were written.
@@ -24,12 +27,11 @@ package struct CodexSessionUsage: Equatable, Sendable {
     /// The quota windows the last `token_count` carried, as of `lastActivity`.
     package var meters: [UsageMeter] = []
 
-    /// An estimate at list prices; nil where the model has no price
-    /// (then tokens only, never a made-up number). A running total doesn't
-    /// say which requests were long: all are priced as if none was
-    /// (`ModelPricing.isLong`).
-    package var dollars: Double? { model.flatMap { ModelPricing.cost(tokens, model: $0) } }
+    /// An estimate at list prices, each turn at its model's; nil where one
+    /// of them has no price (then tokens only, never a made-up number).
+    package var dollars: Double?
 
+    private static let scanner = UsageTailScanner()
     private static let totalKey = UsageBytes.key(#""total_token_usage":{"#)
     private static let countKey = UsageBytes.key(#""token_count""#)
     private static let timestampKey = UsageBytes.key(#""timestamp":""#)
@@ -43,8 +45,9 @@ package struct CodexSessionUsage: Equatable, Sendable {
         }
     }
 
-    /// A rollout's session, read: the last `token_count` with totals, the
-    /// model and start from its head. Nil when it has none of its own yet.
+    /// A rollout's session, read: the last `token_count` with totals, what
+    /// its turns cost, the start from its head. Nil when it has none of its
+    /// own yet.
     /// Blocking: off the main thread.
     package static func read(_ file: URL) -> CodexSessionUsage? {
         guard let line = lastTotals(in: file) else { return nil }
@@ -57,8 +60,13 @@ package struct CodexSessionUsage: Equatable, Sendable {
             usage.tokens = totals.tokens - head.parent
             usage.reasoning = max(0, totals.reasoning - head.parentReasoning)
             usage.meters = CodexUsageSource.limits(in: raw)?.meters ?? []
-            usage.model = head.model
             usage.started = head.started
+            let slices = CodexUsageSource.slices(
+                of: file, head: CodexUsageSource.Head(model: head.model, copiedUntil: head.copiedUntil), since: Date(timeIntervalSince1970: 0),
+                scanner: scanner)
+            usage.model = scanner.model(of: file) ?? head.model
+            let spend = UsageBreakdown(entries: [.init(provider: .codex, session: usage.session, folder: nil, slices: slices)]).spend
+            usage.dollars = spend.unpriced == 0 ? spend.dollars : nil
             return usage
         }
     }

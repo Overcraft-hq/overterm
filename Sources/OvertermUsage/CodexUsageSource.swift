@@ -62,6 +62,7 @@ package enum CodexUsageSource {
     private static let totalKey = UsageBytes.key(#""total_tokens":"#)
     private static let timestampKey = UsageBytes.key(#""timestamp":""#)
     private static let modelKey = UsageBytes.key(#""model":""#)
+    private static let turnKey = UsageBytes.key(#""type":"turn_context""#)
 
     /// The limits the newest `token_count` carries. Which window is which
     /// is read off `window_minutes` — the fields are named "primary" and
@@ -228,9 +229,24 @@ package enum CodexUsageSource {
         return UsageLine(at: isCopied ? .distantPast : at, model: model, id: id, tokens: tokens)
     }
 
+    /// The model a `turn_context` line names: the one that answers from
+    /// there on, until another line names another. A line says at its
+    /// beginning what it is, and only that is looked at.
+    package static func turnModel(in line: UnsafeRawBufferPointer) -> String? {
+        guard UsageBytes.has(turnKey, in: UnsafeRawBufferPointer(rebasing: line.prefix(256))) else { return nil }
+        return UsageBytes.string(after: modelKey, in: line).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// Everything a rollout used since `since`, by the hour and the model
+    /// that each turn ran.
+    package static func slices(of file: URL, head: Head, since: Date, scanner: UsageTailScanner) -> [UsageSlice.Key: UsageTokens] {
+        scanner.slices(
+            of: file, since: since, model: turnModel, parse: { line($0, model: head.model, copiedUntil: head.copiedUntil) })
+    }
+
     /// What a rollout says of itself at its start.
     package struct Head: Equatable, Sendable {
-        /// The model it ran: it is named there, not in the turns.
+        /// The first model it names, for what comes before a `turn_context`.
         package var model: String?
         /// For a session forked from another: the lines up to then are its
         /// parent's. They are copied at once, and an answer takes longer;
@@ -266,8 +282,7 @@ package enum CodexUsageSource {
     ) -> UsageBreakdown {
         UsageBreakdown(
             entries: rollouts(since: since, in: directory).compactMap { file in
-                let head = head(of: file)
-                let slices = scanner.slices(of: file, since: since, parse: { line($0, model: head.model, copiedUntil: head.copiedUntil) })
+                let slices = slices(of: file, head: head(of: file), since: since, scanner: scanner)
                 guard !slices.isEmpty else { return nil }
                 return UsageBreakdown.Entry(
                     provider: .codex, session: UsageLogHeads.codexSession(of: file), folder: UsageLogHeads.folder(of: file), slices: slices)
