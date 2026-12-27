@@ -175,7 +175,7 @@ pub struct TerminalPane {
     stats: PaneStats,
     _subscriptions: Vec<Subscription>,
     _listening: Task<()>,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     written: std::cell::RefCell<Vec<u8>>,
     #[cfg(test)]
     asks: Option<Asks>,
@@ -294,7 +294,7 @@ impl TerminalPane {
             stats: PaneStats::default(),
             _subscriptions: subscriptions,
             _listening: listening,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             written: std::cell::RefCell::default(),
             #[cfg(test)]
             asks: None,
@@ -605,7 +605,7 @@ impl TerminalPane {
     // MARK: What the person types
 
     fn write(&self, bytes: Vec<u8>) {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         self.written.borrow_mut().extend(&bytes);
         if let Some(session) = &self.session {
             session.write(bytes);
@@ -647,6 +647,20 @@ impl TerminalPane {
         let press = KeyPress { text, ..KeyPress::default() };
         let bytes = self.terminal.with(|terminal| terminal.encode_key(&press));
         self.typed(bytes, cx);
+    }
+
+    /// A line put in from inside the app: whole, where the program takes a
+    /// paste so. An agent reads letters and a Return that come at once as a
+    /// text of two lines.
+    pub fn paste_text(&mut self, line: &str, cx: &mut Context<Self>) {
+        let bytes = self.terminal.with(|terminal| terminal.paste(line, true));
+        self.typed(bytes.unwrap_or_default(), cx);
+    }
+
+    /// What was typed into it, for the tests of what types.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn written(&self) -> Vec<u8> {
+        self.written.borrow().clone()
     }
 
     /// A key pressed from inside the app.
