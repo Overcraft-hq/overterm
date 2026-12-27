@@ -70,3 +70,37 @@ fn tokens_by_their_shape() {
         overterm_masking::names::mask_urls,
     );
 }
+
+#[test]
+fn passwords_in_a_commands_arguments() {
+    let answers = overterm_answers::load("masking", "mask-arguments");
+    answers.check(|input| {
+        json!(overterm_masking::arguments::mask_arguments(&overterm_answers::texts(input, "words")))
+    });
+}
+
+#[test]
+fn scripts_and_places_in_arguments() {
+    let answers = overterm_answers::load("masking", "mask-arguments-scripts");
+    answers.check(|input| {
+        json!(overterm_masking::arguments::mask_arguments(&overterm_answers::texts(input, "words")))
+    });
+}
+
+#[test]
+fn garbled_arguments_never_take_masking_down() {
+    for name in ["mask-arguments", "mask-arguments-scripts"] {
+        for case in overterm_answers::load("masking", name).cases() {
+            let joined = overterm_answers::texts(&case.input, "words").join("\u{1F}");
+            for seed in 0..64 {
+                let garbled = overterm_answers::garble(&joined, seed ^ ((case.line as u64) << 32));
+                let words: Vec<String> = garbled.split('\u{1F}').map(str::to_owned).collect();
+                let fell = std::panic::catch_unwind(|| {
+                    overterm_masking::arguments::mask_arguments(&words)
+                })
+                .is_err();
+                assert!(!fell, "{name} line {} seed {seed}: {words:?}", case.line);
+            }
+        }
+    }
+}
