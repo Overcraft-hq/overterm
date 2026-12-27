@@ -220,6 +220,48 @@ fn what_is_selected_there_can_be_pasted(cx: &mut TestAppContext) {
     assert_eq!(kept.as_deref(), Some("on"));
 }
 
+struct Reads(Entity<EditorPane>);
+
+impl gpui::Render for Reads {
+    fn render(
+        &mut self,
+        _: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) -> impl gpui::IntoElement {
+        let _ = self.0.read(cx);
+        gpui::div()
+    }
+}
+
+/// Its tasks are in the window that it is in by then, whichever read it last.
+#[gpui::test]
+fn its_tasks_have_its_own_window(cx: &mut TestAppContext) {
+    let (pane, inside) = of_text("one", Options::default(), cx);
+    let mut first = inside.clone();
+    let id_of =
+        |cx: &mut VisualTestContext| cx.update(|window, _| window.window_handle().window_id());
+    let own = |cx: &mut VisualTestContext| {
+        let pane = pane.downgrade();
+        let task = cx.update(|window, cx| {
+            window.spawn(cx, async move |cx| {
+                let id = |window: &gpui::Window| window.window_handle().window_id();
+                EditorPane::in_window(&pane, cx, |_, window, _| id(window)).unwrap()
+            })
+        });
+        cx.run_until_parked();
+        futures::FutureExt::now_or_never(task).unwrap()
+    };
+    let read = pane.clone();
+    cx.add_window(|_, _| Reads(read));
+    cx.run_until_parked();
+    assert_eq!(own(&mut first), id_of(&mut first));
+    let mut second = go(&pane, &mut first, 500., cx);
+    let read = pane.clone();
+    cx.add_window(|_, _| Reads(read));
+    cx.run_until_parked();
+    assert_eq!(own(&mut second), id_of(&mut second));
+}
+
 /// The find bar closes, and knows what it looked for.
 #[gpui::test]
 fn what_is_open_over_the_text_closes(cx: &mut TestAppContext) {

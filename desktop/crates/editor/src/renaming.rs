@@ -11,6 +11,7 @@ use gpui::{
     size,
 };
 use gpui_base::input::{Enter, Escape, Input, InputAccessibility, InputEvent, InputState};
+use overterm_field::here;
 use overterm_lsp::{Fault, FileEdit, WorkspaceEdit};
 use overterm_text::{Change, Disk, Document, Edit, Kind, Rope, Selection, Splice};
 
@@ -209,7 +210,7 @@ async fn make(parts: Vec<Part>, executor: &BackgroundExecutor, cx: &mut AsyncApp
     });
     refused.extend(written.await);
     for (name, pane, version, changes) in in_panes {
-        let made = pane.update_in(cx, |pane, window, cx| {
+        let made = EditorPane::in_window(&pane, cx, |pane, window, cx| {
             if pane.document.buffer().version() != version || !pane.can_edit() {
                 return false;
             }
@@ -290,7 +291,7 @@ impl EditorPane {
             field.select_all(window, cx);
             field
         });
-        let events = cx.subscribe_in(&field, window, |pane, _, event, window, cx| {
+        let events = here::subscribe(&field, window, cx, |pane, _, event, window, cx| {
             // A click elsewhere; not when the whole window is left.
             if matches!(event, InputEvent::Blur) && window.is_window_active() {
                 pane.renaming = None;
@@ -331,7 +332,7 @@ impl EditorPane {
         renaming.said = "Asking the language server…".into();
         renaming.asking = Some(cx.spawn_in(window, async move |pane, cx| {
             let answer = answer.await;
-            let _ = pane.update_in(cx, |pane, window, cx| match answer {
+            let _ = Self::in_window(&pane, cx, |pane, window, cx| match answer {
                 Ok(edit) => {
                     let old = pane.renaming.as_ref().map(|renaming| renaming.old.clone());
                     pane.leave_renaming(window, cx);

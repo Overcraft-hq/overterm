@@ -581,7 +581,7 @@ impl EditorPane {
         let focus = self.view.focus_handle(cx);
         let task = cx.spawn_in(window, async move |pane, cx| {
             let pressed = job.await;
-            let waiting = pane.update_in(cx, |pane, window, cx| {
+            let waiting = Self::in_window(&pane, cx, |pane, window, cx| {
                 let beside = pane.vim.as_mut().and_then(|vim| vim.beside.take());
                 if let Some(pressed) = pressed {
                     pane.take_over(pressed, window, cx);
@@ -599,8 +599,9 @@ impl EditorPane {
                             window.dispatch_keystroke(key, cx);
                         }
                     }),
-                    Waiting::Text(text) => pane
-                        .update_in(cx, |pane, window, cx| pane.type_text(None, &text, window, cx)),
+                    Waiting::Text(text) => Self::in_window(&pane, cx, |pane, window, cx| {
+                        pane.type_text(None, &text, window, cx)
+                    }),
                 };
             }
         });

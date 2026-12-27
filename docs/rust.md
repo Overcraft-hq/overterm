@@ -1203,6 +1203,10 @@ key and a frame, 50 ms for anything) is what changes a text of many megabytes
 all over. A command on every line edits the `Buffer` on the interface's thread;
 Vim's don't, and what is left of them is telling the view.
 
+The numbers are from before the window's menus and the panes that change their
+window came in, and before comments and regions folded: they are to be taken
+again.
+
 `OVERTERM_MEASURE=<file> cargo test --release -p overterm-editor --lib --
 --ignored --nocapture --test-threads=1 measure` says them for any file (a copy
 of it), without Vim's keys and with them, without a language server and with
@@ -1216,6 +1220,8 @@ the tests' one, and the app's `diagnose`
   `keybindings.json`; one that `core/crates/settings` doesn't have stands in
   that file's test by name. One that takes the keyboard from the text is in
   `LEAVE_THE_TEXT` too (`tests.rs`), or the random tests go on in another field.
+- A task that needs the window has it by `EditorPane::in_window`, never by
+  `update_in`, which may give another one's (The window, Whose window it is).
 - An edit goes through `EditorPane::edit`, and what has to know of every edit is
   told in `followed`. Nobody writes to the view.
 - Whoever takes the person elsewhere calls `leave_place` first, and goes there
@@ -1393,6 +1399,26 @@ field), and `corner` in `overterm-layout` finds the highest place at the right
 that is clear of it. It stays where it is as long as it can. A pane with a new
 field over its text adds that there.
 
+### Whose window it is
+
+**A window reads nothing of another's while it is drawn, and what can't be taken
+back doesn't trust `update_in`.** GPUI's `update_in`, `subscribe_in`, `observe_in`
+and `defer_in` look for the window of a workspace, a document or an editor, and
+take the one that was drawn last having read it. With two windows open, one that
+asked the other whether something in it is unsaved, to know if Save All is grey,
+was taken for it: closing the other closed this one, and nobody was asked about
+what wasn't saved in it.
+
+- What a window shows about all of them is noted in one place, by each window
+  itself: `Unsaved` in `files.rs`. A menu may read the other windows as it opens,
+  which is no drawing ("Move Tab to Window").
+- A task or a listener that asks, closes, saves or opens goes by the window it
+  was begun in: `here::update` and `here::subscribe` in `overterm-field`. A pane
+  can go to another window, so it keeps its own and `enter_window` renews it: an
+  editor's tasks use `EditorPane::in_window`.
+- `whoever_read_it_last` in the app's tests closes a window that another one has
+  read last.
+
 ### From one window to another
 
 A tab, or a group with its tabs, goes to a window of its own or to one that is
@@ -1410,8 +1436,9 @@ the panes over.
   pane hears (focus, activation), textures, and the text view under the editor,
   which can't change its window: the editor gets another and tells it all
   again, so what a new feature marks in the view has its line there. A task that
-  works for a pane asks the pane for its window, or ends in `leave_window`. What
-  is open over a text closes, and the find bar knows what it looked for.
+  works for a pane asks the pane for its window (above), or ends in
+  `leave_window`. What is open over a text closes, and the find bar knows what it
+  looked for.
 - **One that can't go says why** in the menu, and stays: its program asks
   something in this window, or the file is being read, saved or changed by a
   long command at that moment. A window that has the same file already doesn't

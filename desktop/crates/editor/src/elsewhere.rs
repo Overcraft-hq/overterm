@@ -100,7 +100,7 @@ impl EditorPane {
                     return false;
                 }
             };
-            match pane.update_in(cx, |pane, window, cx| pane.save_to(path, window, cx)) {
+            match Self::in_window(&pane, cx, |pane, window, cx| pane.save_to(path, window, cx)) {
                 Ok(saved) => saved.await,
                 Err(_) => false,
             }
@@ -128,7 +128,7 @@ impl EditorPane {
             let mut replaces = false;
             loop {
                 let going = path.clone();
-                let went = pane.update_in(cx, |pane, window, cx| {
+                let went = Self::in_window(&pane, cx, |pane, window, cx| {
                     pane.go_elsewhere(going, replaces, window, cx)
                 });
                 let Ok(went) = went else { return false };

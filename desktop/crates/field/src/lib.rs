@@ -12,6 +12,7 @@ use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation as _;
 
 pub mod edit;
+pub mod here;
 mod past;
 
 use past::Past;

@@ -148,12 +148,12 @@ impl EditorPane {
         self.disk.watching = Some(cx.spawn_in(window, async move |pane, cx| {
             let (_following, is_whole) = started.await;
             if !is_whole {
-                let _ = pane.update_in(cx, |pane, window, cx| pane.poll(window, cx));
+                let _ = Self::in_window(&pane, cx, |pane, window, cx| pane.poll(window, cx));
             }
             // What changed before the watching began.
             let mut is_watched = true;
             loop {
-                let looked = pane.update_in(cx, |pane, window, cx| {
+                let looked = Self::in_window(&pane, cx, |pane, window, cx| {
                     #[cfg(test)]
                     {
                         pane.disk.heard += 1;
@@ -180,7 +180,7 @@ impl EditorPane {
         self.disk.polling = Some(cx.spawn_in(window, async move |pane, cx| {
             loop {
                 cx.background_executor().timer(POLL).await;
-                let looked = pane.update_in(cx, |pane, window, cx| {
+                let looked = Self::in_window(&pane, cx, |pane, window, cx| {
                     if window.is_window_active() {
                         pane.look_at_file(window, cx);
                     }
@@ -212,7 +212,7 @@ impl EditorPane {
         self.disk.is_saving = true;
         cx.spawn_in(window, async move |pane, cx| {
             formatted.await;
-            match pane.update_in(cx, |pane, window, cx| pane.write(window, cx)) {
+            match Self::in_window(&pane, cx, |pane, window, cx| pane.write(window, cx)) {
                 Ok(written) => written.await,
                 Err(_) => false,
             }
@@ -257,7 +257,7 @@ impl EditorPane {
         });
         self.disk.busy = Some(cx.spawn_in(window, async move |pane, cx| {
             let (saved, top) = saved.await;
-            let _ = pane.update_in(cx, |pane, window, cx| {
+            let _ = Self::in_window(&pane, cx, |pane, window, cx| {
                 (pane.disk.busy, pane.disk.is_saving) = (None, false);
                 let went_there = match saved {
                     Ok(saved) => {
@@ -304,7 +304,7 @@ impl EditorPane {
             self.disk.busy = Some(cx.spawn_in(window, async move |pane, cx| {
                 let saved = saved.await;
                 let is_saved = saved.is_ok();
-                let _ = pane.update_in(cx, |pane, window, cx| {
+                let _ = Self::in_window(&pane, cx, |pane, window, cx| {
                     (pane.disk.busy, pane.disk.is_saving) = (None, false);
                     match saved {
                         Ok(saved) => {
@@ -333,7 +333,7 @@ impl EditorPane {
             let found = cx.background_executor().spawn(async move { file.look() });
             self.disk.busy = Some(cx.spawn_in(window, async move |pane, cx| {
                 let found = found.await;
-                let _ = pane.update_in(cx, |pane, window, cx| {
+                let _ = Self::in_window(&pane, cx, |pane, window, cx| {
                     pane.disk.busy = None;
                     pane.found(found, window, cx);
                     pane.next_of_disk(window, cx);
@@ -447,7 +447,7 @@ impl EditorPane {
                 if saved.await {
                     return true;
                 }
-                match pane.update_in(cx, |pane, window, cx| pane.may_close(window, cx)) {
+                match Self::in_window(&pane, cx, |pane, window, cx| pane.may_close(window, cx)) {
                     Ok(may) => may.await,
                     Err(_) => false,
                 }
@@ -462,7 +462,7 @@ impl EditorPane {
             cx,
         );
         cx.spawn_in(window, async move |pane, cx| match answer.await {
-            Ok(0) => match pane.update_in(cx, |pane, window, cx| pane.save(window, cx)) {
+            Ok(0) => match Self::in_window(&pane, cx, |pane, window, cx| pane.save(window, cx)) {
                 Ok(saved) => saved.await,
                 Err(_) => false,
             },

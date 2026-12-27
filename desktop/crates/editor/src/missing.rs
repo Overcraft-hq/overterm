@@ -100,7 +100,7 @@ impl EditorPane {
         self.disk.is_saving = makes;
         self.disk.busy = Some(cx.spawn_in(window, async move |pane, cx| {
             let (made, read) = read.await;
-            let _ = pane.update_in(cx, |pane, window, cx| {
+            let _ = Self::in_window(&pane, cx, |pane, window, cx| {
                 (pane.disk.busy, pane.disk.is_saving) = (None, false);
                 if let Err(why) = made {
                     pane.say(why.to_string(), cx);

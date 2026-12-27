@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext as _, Bounds, Context, DispatchPhase, Entity, EventEmitter,
-    FocusHandle, Focusable, IntoElement, MouseButton, MouseDownEvent, NavigationDirection, Pixels,
-    Render, Role, ScrollEvent, SharedString, Subscription, Task, Window, canvas, div, prelude::*,
-    px, relative,
+    AnyElement, AnyWindowHandle, App, AppContext as _, Bounds, Context, DispatchPhase, Entity,
+    EventEmitter, FocusHandle, Focusable, IntoElement, MouseButton, MouseDownEvent,
+    NavigationDirection, Pixels, Render, Role, ScrollEvent, SharedString, Subscription, Task,
+    WeakEntity, Window, canvas, div, prelude::*, px, relative,
 };
 use gpui_base::input::{
     Editor, EditorState, GutterColumn, InputAccessibility, InputEditorStyle, MoveToEnd, SelectAll,
@@ -198,6 +198,8 @@ pub(crate) enum Stage {
 }
 
 pub struct EditorPane {
+    /// The one it is in: a pane may go to another.
+    window: AnyWindowHandle,
     pub(crate) view: Entity<EditorState>,
     pub(crate) document: Document,
     pub(crate) options: Options,
@@ -316,7 +318,7 @@ impl EditorPane {
         pane.stage = Stage::Reading;
         pane._reading = Some(cx.spawn_in(window, async move |pane, cx| {
             let read = read.await;
-            let _ = pane.update_in(cx, |pane, window, cx| pane.opened(read, window, cx));
+            let _ = Self::in_window(&pane, cx, |pane, window, cx| pane.opened(read, window, cx));
         }));
         pane
     }
@@ -357,6 +359,7 @@ impl EditorPane {
         let view = Self::view_of(&options, wraps, &colors, window, cx);
         let subscriptions = Self::ties(&view, window, cx);
         let mut pane = Self {
+            window: window.window_handle(),
             view,
             document,
             look,
@@ -407,6 +410,19 @@ impl EditorPane {
         pane.dress(cx);
         pane.set_vim(pane.options.vim.clone(), window, cx);
         pane
+    }
+
+    /// For a task, in place of `update_in`: in the window that the pane is in by
+    /// then, whoever read it last (`overterm_field::here`).
+    pub(crate) fn in_window<R>(
+        pane: &WeakEntity<Self>,
+        cx: &mut impl gpui::AppContext,
+        update: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) -> R,
+    ) -> gpui::Result<R> {
+        let window = pane.read_with(cx, |pane, _| pane.window)?;
+        cx.update_window(window, |_, window, cx| {
+            pane.update(cx, |pane, cx| update(pane, window, cx))
+        })?
     }
 
     /// The text as one window draws it.
@@ -475,6 +491,7 @@ impl EditorPane {
 
     /// Another view, in another window. It has no text yet.
     pub(crate) fn see_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.window = window.window_handle();
         self.view = Self::view_of(&self.options, self.wraps, &self.colors, window, cx);
         self._subscriptions = Self::ties(&self.view, window, cx);
     }

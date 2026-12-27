@@ -448,7 +448,7 @@ impl EditorPane {
         let listing = cx.background_executor().spawn(files.list(top, own));
         let asking = cx.spawn_in(window, async move |pane, cx| {
             let listing = listing.await;
-            let _ = pane.update_in(cx, |pane, window, cx| {
+            let _ = Self::in_window(&pane, cx, |pane, window, cx| {
                 let Some(picker) = &mut pane.picker else { return };
                 match listing {
                     Ok(listing) => {
@@ -478,7 +478,7 @@ impl EditorPane {
         });
         let asking = cx.spawn_in(window, async move |pane, cx| {
             let (found, empty) = found.await;
-            let _ = pane.update_in(cx, |pane, window, cx| {
+            let _ = Self::in_window(&pane, cx, |pane, window, cx| {
                 if let Some(picker) = &mut pane.picker {
                     picker.found(found, empty);
                     pane.pick_if_told(window, cx);

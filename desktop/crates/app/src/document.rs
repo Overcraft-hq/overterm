@@ -8,6 +8,7 @@ use gpui::{
     SharedString, Task, Window, actions, div, prelude::*,
 };
 use overterm_editor::{EditorEvent, EditorPane, Options, Target};
+use overterm_field::here;
 use overterm_platform::process::Processes;
 use overterm_preview::{Preview, PreviewPane, Readers, switch};
 use overterm_terminal::{Launch, TerminalSettings};
@@ -55,7 +56,7 @@ impl Document {
         let kind = kind_of(&file, cx);
         cx.spawn_in(window, async move |document, cx| {
             let kind = kind.await;
-            let _ = document.update_in(cx, |document, window, cx| {
+            here::update(&document, cx, |document, window, cx| {
                 document.kind = kind;
                 document.show(!kind.is_some_and(|kind| kind.is_first()), window, cx);
                 if let Some(target) = document.awaited.take() {
@@ -232,7 +233,7 @@ impl Document {
         let kind = kind_of(file, cx);
         self.looking = Some(cx.spawn_in(window, async move |document, cx| {
             let kind = kind.await.filter(|kind| kind.is_text);
-            let _ = document.update_in(cx, |document, window, cx| {
+            here::update(&document, cx, |document, window, cx| {
                 (document.kind, document.preview, document.looking) = (kind, None, None);
                 document.show(document.shows_text || kind.is_none(), window, cx);
             });

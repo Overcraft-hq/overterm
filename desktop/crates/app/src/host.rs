@@ -13,6 +13,7 @@ use gpui::{
     WindowOptions,
 };
 use overterm_editor::{EditorEvent, Target};
+use overterm_field::here;
 use overterm_files::{FILES, Files};
 use overterm_layout::{Opening, Session, Sidebar};
 use overterm_platform::Folder;
@@ -110,7 +111,7 @@ fn listen(
     window: &Window,
     cx: &mut Context<Workspace>,
 ) -> Subscription {
-    cx.subscribe_in(document, window, |workspace, document, event, window, cx| match event {
+    here::subscribe(document, window, cx, |workspace, document, event, window, cx| match event {
         EditorEvent::Unsaved(_) => workspace.item_changed(window, cx),
         EditorEvent::SavedAs(file) => {
             document.update(cx, |document, cx| document.is_elsewhere(file, window, cx));
