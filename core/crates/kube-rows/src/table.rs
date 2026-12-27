@@ -119,7 +119,7 @@ impl Index<usize> for Columns {
 }
 
 /// A list, or a page of one.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Table {
     pub columns: Arc<Columns>,
     pub rows: Vec<Row>,

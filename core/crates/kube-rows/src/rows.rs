@@ -83,6 +83,8 @@ struct Slot {
     /// Where the row's age is counted from, or `NO_TIME`.
     born: i64,
     wrong: bool,
+    /// Whether a list that comes row by row has said it is there.
+    seen: bool,
 }
 
 const NO_TIME: i64 = i64::MIN;
@@ -171,17 +173,31 @@ impl Rows {
     /// The whole list, or `namespace`'s part of it: what is not in `table` is
     /// gone. `now`, when it came, in milliseconds since 1970.
     pub fn list(&mut self, namespace: Option<&str>, table: Table, now: i64) {
-        if !table.columns.is_empty() {
-            self.lay_out(table.columns);
-        }
+        self.lay_out(&table.columns);
         self.cut &= namespace.is_some();
-        let range = namespace.map_or(0..self.order.len(), |namespace| self.range(namespace));
         // A row that says it is elsewhere has no place in this part.
         let here = table
             .rows
             .into_iter()
             .filter(|row| namespace.is_none() || row.namespace() == namespace);
-        self.merge(range, here.map(Change::Put).collect(), true, now);
+        self.merge(self.range(namespace), here.map(Change::Put).collect(), true, now);
+    }
+
+    /// The list, or `namespace`'s part of it, comes again row by row, as
+    /// changes: what is there stays, until [`end`](Self::end) takes away what
+    /// no change named.
+    pub fn begin(&mut self, namespace: Option<&str>) {
+        self.cut &= namespace.is_some();
+        for at in self.range(namespace) {
+            self.slots[self.order[at] as usize].seen = false;
+        }
+    }
+
+    /// Every row there is has come since [`begin`](Self::begin).
+    pub fn end(&mut self, namespace: Option<&str>) {
+        let gone: Vec<usize> =
+            self.range(namespace).filter(|at| !self.slots[self.order[*at] as usize].seen).collect();
+        self.settle(&[], &gone);
     }
 
     /// Changes in the order they came.
@@ -191,23 +207,26 @@ impl Rows {
 
     /// `namespace` is no longer listed.
     pub fn leave(&mut self, namespace: &str) {
-        self.merge(self.range(namespace), Vec::new(), true, 0);
+        let gone: Vec<usize> = self.range(Some(namespace)).collect();
+        self.settle(&[], &gone);
     }
 
-    /// Where a namespace's rows are.
-    fn range(&self, namespace: &str) -> Range<usize> {
+    /// Where a namespace's rows are; all of them for none.
+    fn range(&self, namespace: Option<&str>) -> Range<usize> {
+        let Some(namespace) = namespace else { return 0..self.order.len() };
         let of = |slot: &u32| self.id(*slot).namespace.unwrap_or_default();
         let start = self.order.partition_point(|slot| of(slot) < namespace);
         let count = self.order[start..].partition_point(|slot| of(slot) == namespace);
         start..start + count
     }
 
-    /// Columns that are not those before make every row another.
-    fn lay_out(&mut self, columns: Arc<Columns>) {
-        if self.columns == columns {
+    /// The columns the cells go by, from here on. Others than before make
+    /// every row another one; none at all is an answer that didn't say.
+    pub fn lay_out(&mut self, columns: &Arc<Columns>) {
+        if columns.is_empty() || self.columns == *columns {
             return;
         }
-        self.columns = columns;
+        self.columns = columns.clone();
         self.forget();
         self.wrong = 0;
         for slot in &mut self.slots {
@@ -266,18 +285,17 @@ impl Rows {
         if whole {
             gone.extend(at..range.end);
         }
-        for place in &gone {
-            self.let_go(self.order[*place]);
-        }
-        self.reorder(&came, &gone);
-        self.tidy();
+        self.settle(&came, &gone);
     }
 
-    /// The order with the slots of `came` before the places they name, without
-    /// the places in `gone`; both in order.
-    fn reorder(&mut self, came: &[(usize, u32)], gone: &[usize]) {
+    /// Puts the slots of `came` before the places they name and lets go of the
+    /// rows at the places in `gone`; both in order.
+    fn settle(&mut self, came: &[(usize, u32)], gone: &[usize]) {
         if came.is_empty() && gone.is_empty() {
             return;
+        }
+        for place in gone {
+            self.let_go(self.order[*place]);
         }
         let mut order = Vec::with_capacity(self.order.len() + came.len() - gone.len());
         let mut came = came.iter().peekable();
@@ -292,6 +310,7 @@ impl Rows {
             at = end + 1;
         }
         self.order = order;
+        self.tidy();
     }
 
     fn has_room(&self, row: &Row, instead_of: Option<u32>) -> bool {
@@ -305,7 +324,7 @@ impl Rows {
         let wrong = health::is_well(&row, &self.columns, self.known) == Some(false);
         self.bytes += row.size();
         self.wrong += usize::from(wrong);
-        let taken = Slot { born: self.born(&row, now), wrong, row: Some(row) };
+        let taken = Slot { born: self.born(&row, now), wrong, seen: true, row: Some(row) };
         let slot = match self.free.pop() {
             Some(slot) => {
                 self.slots[slot as usize] = taken;
@@ -331,6 +350,7 @@ impl Rows {
     fn replace(&mut self, slot: u32, row: Row, now: i64) {
         let born = self.born(&row, now);
         let known = &mut self.slots[slot as usize];
+        known.seen = true;
         let old = known.row.as_ref().expect("a slot in the order has its row");
         if *old == row && row.created().is_some() {
             return;
@@ -401,7 +421,7 @@ impl Rows {
         let mut taken = |slot: &u32| {
             std::mem::replace(
                 &mut slots[*slot as usize],
-                Slot { row: None, born: NO_TIME, wrong: false },
+                Slot { row: None, born: NO_TIME, wrong: false, seen: false },
             )
         };
         self.slots = self.order.iter().map(&mut taken).collect();

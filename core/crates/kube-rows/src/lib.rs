@@ -1,11 +1,15 @@
 //! A cluster's lists as rows.
 
+pub mod ask;
 pub mod filter;
 pub mod health;
 mod json;
 pub mod kind;
+pub mod list;
 pub mod row;
 pub mod rows;
+pub mod scope;
+pub mod selectors;
 pub mod shown;
 pub mod status;
 pub mod table;

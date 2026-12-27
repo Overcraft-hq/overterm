@@ -427,7 +427,18 @@ fn a_view_kept_up_is_the_view_made_anew() {
                         .iter()
                         .map(|((namespace, _), cells)| (&**namespace, cells.clone()))
                         .collect();
-                    rows.list(None, pods(&cells), NOW);
+                    if chance.below(2) == 0 {
+                        rows.list(None, pods(&cells), NOW);
+                    } else {
+                        // The same, row by row; one is told of and gone again.
+                        rows.begin(None);
+                        rows.change(vec![pod("a", "p99", "Running")], NOW);
+                        for some in pods(&cells).rows.chunks(7) {
+                            rows.change(some.iter().cloned().map(Change::Put).collect(), NOW);
+                        }
+                        rows.change(vec![gone("a", "p99")], NOW);
+                        rows.end(None);
+                    }
                     model = again;
                 }
                 1 => {
