@@ -5,7 +5,7 @@
 //!
 //! A page keeps a [`Listing`], says what its rows are by [`Lists`], puts
 //! [`list`] where it wants it and gives [`key`] the keys that it has no use for
-//! itself.
+//! itself. [`Bar`] is the `:` of a page with several sections.
 
 use std::hash::Hash;
 use std::ops::Range;
@@ -16,6 +16,7 @@ use gpui::{
 };
 use overterm_window::{ChromeTheme, Entry, Icon};
 
+mod bar;
 mod chosen;
 mod columns;
 mod detail;
@@ -26,6 +27,7 @@ mod side;
 mod tests;
 mod view;
 
+pub use bar::{Bar, BarEvent, Command, Place};
 pub use chosen::Chosen;
 pub use columns::{Arranged, Column, Columns, Kept, Sort};
 pub use detail::{Detail, with_detail};

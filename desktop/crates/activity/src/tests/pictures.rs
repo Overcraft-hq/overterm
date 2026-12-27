@@ -38,7 +38,7 @@ fn headless() -> Option<HeadlessAppContext> {
 fn draw(
     name: &str,
     dark: bool,
-    does: impl Fn(&mut ActivityPage, &mut gpui::Context<ActivityPage>),
+    does: impl Fn(&mut ActivityPage, &mut gpui::Window, &mut gpui::Context<ActivityPage>),
 ) {
     let Some(mut cx) = headless() else {
         eprintln!("no pictures: nothing here can draw");
@@ -86,7 +86,10 @@ fn draw(
         });
         assert!(begun.elapsed() < Duration::from_secs(20), "no rate");
         if has_rates && !is_done {
-            cx.update(|cx| page.update(cx, |it, cx| does(it, cx)));
+            cx.update_window(window.into(), |_, window, cx| {
+                page.update(cx, |it, cx| does(it, window, cx));
+            })
+            .unwrap();
             is_done = true;
         } else if has_rates && begun.elapsed() > Duration::from_millis(2_600) {
             break;
@@ -117,7 +120,7 @@ fn draw(
 #[test]
 fn the_processes() {
     for dark in [true, false] {
-        draw("processes", dark, |page, cx| {
+        draw("processes", dark, |page, _, cx| {
             let id = page.census_id(1_102);
             page.reveal(id, cx);
         });
@@ -127,7 +130,7 @@ fn the_processes() {
 /// An agent, whose charts are also of all that is under it.
 #[test]
 fn an_agent() {
-    draw("agent", true, |page, cx| {
+    draw("agent", true, |page, _, cx| {
         let id = page.census_id(1_201);
         page.reveal(id, cx);
     });
@@ -135,7 +138,7 @@ fn an_agent() {
 
 #[test]
 fn a_port() {
-    draw("port", true, |page, cx| {
+    draw("port", true, |page, _, cx| {
         page.go(Section::Listening, cx);
         let id = page.page().unwrap().ports[1].id.as_str().into();
         page.part_mut().listing.chosen.one(crate::making::At::Port(id));
@@ -145,13 +148,13 @@ fn a_port() {
 
 #[test]
 fn the_ports() {
-    draw("listening", true, |page, cx| page.go(Section::Listening, cx));
+    draw("listening", true, |page, _, cx| page.go(Section::Listening, cx));
 }
 
 /// What was refused, on as many lines as it needs, over what else is said.
 #[test]
 fn what_is_said() {
-    draw("said", true, |page, cx| {
+    draw("said", true, |page, _, cx| {
         page.follows = true;
         let why = "Overterm doesn’t do that to “WindowServer” (pid 200): it is the system’s own, and \
                    ending it ends the person’s session with everything that is open in it, saved or \
@@ -162,8 +165,15 @@ fn what_is_said() {
 
 #[test]
 fn the_keys() {
-    draw("keys", true, |page, cx| {
+    draw("keys", true, |page, _, cx| {
         page.shows_keys = true;
         cx.notify();
+    });
+}
+
+#[test]
+fn the_command() {
+    draw("command", true, |page, window, cx| {
+        page.does(crate::keys::Does::Command, window, cx);
     });
 }

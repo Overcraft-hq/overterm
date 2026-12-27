@@ -3593,6 +3593,8 @@ has it.
   (`quitting.rs`, over the window's `would_lose`). What the person leaves stopped
   is so for that quit alone: where the app stays after all, that word is
   forgotten.
+- **`:` is `Bar` of `overterm-resource-list`**, for every page with several
+  sections: the page gives it their names and hears a section and a filter.
 - **What a closed tab left is known by what the tab was** (`Panes` in `app`): each
   pane is remembered as it was told of last, and retired into `Holding`'s
   `Ledger` when it is gone. From there every reading's `Context` has it, whether

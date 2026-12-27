@@ -325,6 +325,43 @@ fn a_filter_shows_what_a_match_runs_under(cx: &mut TestAppContext) {
     assert!(it.read(|it| it.part().filter.is_empty()));
 }
 
+#[gpui::test]
+fn a_colon_names_a_section_and_its_filter(cx: &mut TestAppContext) {
+    let mut it = open(cx);
+    let section = |it: &mut Stage<'_>| it.read(|it| it.section);
+    let filter = |it: &mut Stage<'_>| it.read(|it| it.part().filter.clone());
+    it.press(":");
+    it.cx.simulate_input("li port:3000");
+    // A word that isn't whole, with something after it, is no section's.
+    it.press("enter");
+    assert_eq!(section(&mut it), Section::Processes);
+    let problem = it.read(|it| it.bar.as_ref().unwrap().0.clone());
+    let problem = problem.read_with(it.cx, |it, _| it.problem().map(str::to_owned));
+    let names = "processes, listening, leftbehind";
+    assert_eq!(problem.unwrap(), format!("No section called li — {names}"));
+    it.press("escape :");
+    it.cx.simulate_input("li");
+    it.press("tab");
+    it.cx.simulate_input("port:3000");
+    it.press("enter");
+    assert_eq!((section(&mut it), &*filter(&mut it)), (Section::Listening, "port:3000"));
+    assert!(it.read(|it| it.bar.is_none()));
+    // Return completes it, the arrows walk among those it may be.
+    it.press(": down down enter");
+    assert!(it.read(|it| it.bar.is_some()), "nothing was typed");
+    it.press("tab enter");
+    assert_eq!(section(&mut it), Section::LeftBehind);
+    it.press(":");
+    it.cx.simulate_input("/name:x");
+    it.press("enter");
+    assert_eq!((section(&mut it), &*filter(&mut it)), (Section::LeftBehind, "name:x"));
+    // The keyboard is the page's again.
+    it.press("1");
+    assert_eq!((section(&mut it), &*filter(&mut it)), (Section::Processes, ""));
+    it.press(": escape 2");
+    assert_eq!(section(&mut it), Section::Listening);
+}
+
 /// Sorted by what each uses, the rows would move from under the pointer.
 #[gpui::test]
 fn the_order_is_held_while_it_is_worked(cx: &mut TestAppContext) {

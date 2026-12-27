@@ -20,7 +20,7 @@ use overterm_activity::sampler::Want;
 use overterm_activity::snapshot::{Demand, Level, Snapshot};
 use overterm_chart_view::Pointer;
 use overterm_field::{Field, FieldColors, FieldEvent, here};
-use overterm_resource_list::{self as resource_list, Listing};
+use overterm_resource_list::{self as resource_list, Bar, Listing};
 use overterm_window::{ChromeTheme, Workspace};
 
 use crate::closer::{Closer, Named, offers_of};
@@ -98,6 +98,8 @@ pub(crate) struct ActivityPage {
     /// One thing is asked about at a time.
     pub is_acting: bool,
     pub shows_keys: bool,
+    /// `:`, while it is asked for.
+    pub bar: Option<(Entity<Bar<Section>>, Subscription)>,
 
     pub shows_detail: bool,
     pub detail: resource_list::Detail,
@@ -179,6 +181,7 @@ impl ActivityPage {
             watching: None,
             is_acting: false,
             shows_keys: false,
+            bar: None,
             shows_detail: true,
             detail: resource_list::Detail::default(),
             closer: None,
@@ -210,6 +213,9 @@ impl ActivityPage {
         let selection = theme.accent.opacity(0.4);
         let colors = FieldColors { text: theme.text, dim: theme.text3, selection };
         self.filter.update(cx, |field, _| field.colors = colors);
+        if let Some((bar, _)) = &self.bar {
+            bar.update(cx, |it, cx| it.apply(theme, cx));
+        }
         for drawn in self.charts.iter().chain(&self.under).chain(&self.computer) {
             drawn.view.update(cx, |it, cx| it.apply(theme, cx));
         }
@@ -232,7 +238,7 @@ impl ActivityPage {
         } else {
             self.said = None;
             (self.done, self.watching) = (None, None);
-            self.shows_keys = false;
+            (self.shows_keys, self.bar) = (false, None);
             (self.is_due, self.is_asked, self.reveal) = (false, false, None);
             (self.making, self.releasing) = (None, None);
             (self.files, self.reading_files) = (None, None);
@@ -840,5 +846,6 @@ impl Render for ActivityPage {
             .child(line().w(px(1.0)).h_full())
             .child(body)
             .children(self.shows_keys.then(|| self.sheet(cx)))
+            .children(self.bar.as_ref().map(|(bar, _)| bar.clone()))
     }
 }

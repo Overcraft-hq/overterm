@@ -12,8 +12,8 @@ use overterm_activity::page::{Census, Section};
 use overterm_activity::policy::Verb;
 use overterm_activity::process::Id;
 use overterm_activity::subject::Subject;
-use overterm_field::edit;
-use overterm_resource_list::{self as resource_list, Sort, typed};
+use overterm_field::{edit, here};
+use overterm_resource_list::{self as resource_list, Bar, BarEvent, Place, Sort, typed};
 use overterm_window::{Icon, button, go_to_tab};
 
 use crate::closer::Closer;
@@ -26,6 +26,7 @@ pub(crate) enum Does {
     Show(Section),
     GoTo,
     Filter,
+    Command,
     Keys,
     Tree,
     Group,
@@ -62,12 +63,24 @@ const fn key(group: &'static str, sign: &'static str, does: Does, title: &'stati
     Key { sign, does, group, title }
 }
 
+/// The sections by their names, for `:`.
+const PLACES: [Place<Section>; 3] = [
+    Place { id: Section::Processes, name: "processes", title: "Processes", aliases: &["process"] },
+    Place { id: Section::Listening, name: "listening", title: "Listening", aliases: &[] },
+    Place {
+        id: Section::LeftBehind,
+        name: "leftbehind",
+        title: "Left Behind",
+        aliases: &["left", "left-behind"],
+    },
+];
+
 const SECTIONS: &str = "Sections";
 const NAVIGATION: &str = "Navigation";
 const LIST: &str = "The list";
 const ROW: &str = "The row";
 
-pub(crate) const KEYS: [Key; 28] = [
+pub(crate) const KEYS: [Key; 29] = [
     key(SECTIONS, "1", Does::Show(Section::Processes), "Processes"),
     key(SECTIONS, "2", Does::Show(Section::Listening), "Listening"),
     key(
@@ -82,6 +95,12 @@ pub(crate) const KEYS: [Key; 28] = [
         "/",
         Does::Filter,
         "Filter — name:node|bun cpu:>50 mem:>1g age:<5m port:3000 is:agent -user:root",
+    ),
+    key(
+        NAVIGATION,
+        ":",
+        Does::Command,
+        "A section by name, then a filter — :listening port:3000, :left, :/node the section shown",
     ),
     key(NAVIGATION, "?", Does::Keys, "These keys"),
     key(ROW, "o", Does::Open, "Open its address in the browser"),
@@ -179,6 +198,34 @@ impl ActivityPage {
         }
     }
 
+    fn open_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (hint, theme) = ("a section, then a filter — / the filter alone", self.theme);
+        let bar = cx.new(|cx| Bar::new(&PLACES, hint, &theme, cx));
+        window.focus(&gpui::Focusable::focus_handle(&bar, cx), cx);
+        let hearing = here::subscribe(&bar, window, cx, |this, bar, event, window, cx| {
+            match event {
+                BarEvent::Field(event) => {
+                    let field = bar.read(cx).field().clone();
+                    let _ = this.window.update(cx, |it, cx| it.field_said(&field, event, cx));
+                    return;
+                }
+                BarEvent::Asked(command) => {
+                    if let Some(section) = command.section {
+                        this.go(section, cx);
+                    }
+                    if let Some(filter) = &command.filter {
+                        this.set_filter(filter, cx);
+                    }
+                }
+                BarEvent::Closed => {}
+            }
+            this.bar = None;
+            window.focus(&this.focus, cx);
+            cx.notify();
+        });
+        self.bar = Some((bar, hearing));
+    }
+
     pub(crate) fn does(&mut self, does: Does, window: &mut Window, cx: &mut Context<Self>) {
         let section = self.section;
         match does {
@@ -208,6 +255,7 @@ impl ActivityPage {
                 window.focus(&gpui::Focusable::focus_handle(&self.filter, cx), cx);
                 self.filter.update(cx, |field, cx| field.select_all(cx));
             }
+            Does::Command => self.open_bar(window, cx),
             Does::Keys => self.shows_keys = true,
             Does::Tree | Does::Group if section != Section::Processes => {
                 let sign = if does == Does::Tree { "t" } else { "G" };
