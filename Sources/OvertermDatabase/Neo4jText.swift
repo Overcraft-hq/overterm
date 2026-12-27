@@ -163,9 +163,10 @@ package enum CypherText: KindConsoleText {
     }
 
     /// Every CALL one of a subquery (`CALL {`, `CALL (n) {`) or of a
-    /// procedure from the list: a name in backticks is none.
+    /// procedure from the list: a name in backticks is none. `{call: 1}` is
+    /// a map's key.
     private static func callsOnlyReading(_ upper: String) -> Bool {
-        guard let regex = try? NSRegularExpression(pattern: #"(?<![\w.$:])CALL\b\s*([{(]|[A-Z_][A-Z0-9_.]*)?"#) else { return false }
+        guard let regex = try? NSRegularExpression(pattern: #"(?<![\w.$:])CALL\b(?!\s*:)\s*([{(]|[A-Z_][A-Z0-9_.]*)?"#) else { return false }
         let ns = upper as NSString
         return regex.matches(in: upper, range: NSRange(location: 0, length: ns.length)).allSatisfy { match in
             guard match.range(at: 1).location != NSNotFound else { return false }

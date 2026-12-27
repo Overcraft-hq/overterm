@@ -75,6 +75,7 @@ final class Neo4jTests: XCTestCase {
         for read in [
             "// all of it\r\nMATCH (n) RETURN n", "MATCH (n) CALL { WITH n RETURN 1 AS x } RETURN x", "MATCH (n) CALL (n) { RETURN 1 AS x } RETURN x",
             "MATCH (n) RETURN n.call, 'CALL x.y()' /* DELETE */", "CALL db.labels() YIELD label RETURN label", "MATCH (n:`it's`) RETURN n",
+            "RETURN {call: 1, b: 2} AS result",
         ] {
             XCTAssertTrue(CypherText.agentReads(read), read)
         }

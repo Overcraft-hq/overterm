@@ -157,8 +157,11 @@ package enum InfluxText: KindConsoleText {
     private static let renamedImport = #"\bimport\s+\w+\s*"([^"]*/)?(experimental|influxdb|sql|"# + sending + #")""#
 
     /// What an agent's Flux may import: packages that only reckon, or ask InfluxDB.
-    private static let readingImports =
-        #"\bimport\b\s*(\w+\s*)?"(array|date|dict|generate|interpolate|join|json|math|regexp|sampledata|strings|system|timezone|types|influxdata/influxdb/schema|experimental/(aggregate|array|bitwise|geo|json|query|table))""#
+    private static let readingPackages =
+        "array|date|dict|generate|interpolate|join|json|math|regexp|sampledata|strings|system|timezone|types|influxdata/influxdb/schema|experimental/(aggregate|array|bitwise|geo|json|query|table)"
+    private static let readingImports = #"\bimport\b\s*(\w+\s*)?"("# + readingPackages + #")""#
+
+    private static func readingImport(_ name: String) -> Bool { name.range(of: "^(" + readingPackages + ")$", options: .regularExpression) != nil }
 
     package static func onlyReads(_ statement: String) -> Bool {
         let body = use(statement).map { $0.rest } ?? statement
@@ -189,9 +192,12 @@ package enum InfluxText: KindConsoleText {
         guard onlyReads(statement) else { return false }
         let body = use(statement).map { $0.rest } ?? statement
         guard isFlux(body) else { return SQLText.isOne(sqlText(body)) }
+        // `import` in a string is none, where the strings can be told.
+        let isPlain = !blanked(body).contains("/") && !body.contains("${")
+        let judged = isPlain ? blanked(body, keeping: readingImport) : body
         func count(_ pattern: String) -> Int {
             let regex = try? NSRegularExpression(pattern: pattern)
-            return regex?.numberOfMatches(in: body, range: NSRange(location: 0, length: (body as NSString).length)) ?? -1
+            return regex?.numberOfMatches(in: judged, range: NSRange(location: 0, length: (judged as NSString).length)) ?? -1
         }
         return count(#"\bimport\b"#) == count(readingImports)
     }
@@ -256,8 +262,8 @@ package enum InfluxText: KindConsoleText {
         return ns.substring(with: match.range(at: 1))
     }
 
-    /// Flux with its strings and comments blanked.
-    private static func blanked(_ flux: String) -> String {
+    /// Flux with its strings and comments blanked, but for the strings to keep.
+    private static func blanked(_ flux: String, keeping keeps: (String) -> Bool = { _ in false }) -> String {
         let chars = Array(flux.unicodeScalars)
         var out = String.UnicodeScalarView()
         var i = 0
@@ -265,9 +271,12 @@ package enum InfluxText: KindConsoleText {
             let c = chars[i]
             if c == "\"" {
                 i += 1
+                let start = i
                 while i < chars.count, chars[i] != "\"" { i += chars[i] == "\\" ? 2 : 1 }
+                var held = String.UnicodeScalarView()
+                held.append(contentsOf: chars[start..<min(i, chars.count)])
                 i += 1
-                out.append(contentsOf: "\"\"".unicodeScalars)
+                out.append(contentsOf: (keeps(String(held)) ? "\"\(String(held))\"" : "\"\"").unicodeScalars)
             } else if c == "/", i + 1 < chars.count, chars[i + 1] == "/" {
                 while i < chars.count, chars[i] != "\n", chars[i] != "\r" { i += 1 }
             } else {

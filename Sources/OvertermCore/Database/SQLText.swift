@@ -393,6 +393,8 @@ extension SQLText {
             return j < units.count ? j : nil
         }
         var i = 0
+        /// Up to here brackets are known to close: one in another ends at the same `]`.
+        var closed = 0
         while i < units.count {
             let c = units[i]
             switch c {
@@ -409,7 +411,10 @@ extension SQLText {
                 guard let end = plainEnd(from: i + 1, close: c) else { return false }
                 i = end + 1
             case 0x5B:  // [ — a name in SQLite, an array elsewhere
-                guard plainEnd(from: i + 1, close: 0x5D) != nil else { return false }
+                if i >= closed {
+                    guard let end = plainEnd(from: i + 1, close: 0x5D) else { return false }
+                    closed = end
+                }
                 i += 1
             case 0x2D where at(i + 1) == 0x2D:  // --
                 // `5--1` is a sum to MySQL.
@@ -455,7 +460,9 @@ extension SQLText {
     private static let acts: Set<String> = ["OPTIMIZE", "WAL_CHECKPOINT", "INCREMENTAL_VACUUM", "SHRINK_MEMORY"]
 
     private static func pragmaReads(_ upper: String) -> Bool {
-        let pattern = #"^\s*PRAGMA\s+(?:\w+\s*\.\s*)?(\w+)\s*([=(]?)"#
+        // A name in quotes is no `\w+`: it is asked about, never the schema
+        // before it taken for the name.
+        let pattern = #"^\s*PRAGMA\s+(?:\w+\s*\.\s*)?(\w+)\s*([=(]|;|$)"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return false }
         let ns = upper as NSString
         guard let match = regex.firstMatch(in: upper, range: NSRange(location: 0, length: ns.length)) else { return false }

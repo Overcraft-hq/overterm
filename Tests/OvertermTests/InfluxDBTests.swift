@@ -88,6 +88,12 @@ final class InfluxDBTests: XCTestCase {
             XCTAssertFalse(InfluxText.onlyReads(write), write)
             XCTAssertFalse(InfluxText.agentReads(write), write)
         }
+        // An import behind a word that only looks like one.
+        for asked in [
+            "import \"slack\"\n// import \"date\"\n\(from)", "import \"slack\"\nx = \"import \\\"date\\\"\"\n\(from)", "import \"slack\"\nx = \"import\"\ny = \"date\"\n\(from)",
+        ] {
+            XCTAssertFalse(InfluxText.agentReads(asked), asked)
+        }
         // Stricter with an agent: what else reaches out is asked about.
         for asked in ["import \"sql\"\nsql.from(driverName: \"postgres\")", "import \"contrib/x/y\"\ny.z()", "SHOW DATABASES; SHOW USERS"] {
             XCTAssertTrue(InfluxText.onlyReads(asked), asked)
@@ -96,7 +102,7 @@ final class InfluxDBTests: XCTestCase {
         for read in [
             "// a\r\n\(from)", "\(from) |> filter(fn: (r) => r.host =~ /^web/) |> map(fn: (r) => ({r with v: r.a / r.b}))", "import m \"math\"\nm.pi",
             "import \"strings\"\nimport \"date\"\n\(from)", "SELECT mean(v) FROM /^cpu/ WHERE h = 'it' AND x = 'y'", "SHOW DATABASES;",
-            "\(from) |> yield(name: \"sent to(x)\")",
+            "\(from) |> yield(name: \"sent to(x)\")", "import \"date\"\n\(from) |> filter(fn: (r) => r.action == \"import\") // import",
         ] {
             XCTAssertTrue(InfluxText.agentReads(read), read)
         }
