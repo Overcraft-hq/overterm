@@ -5,6 +5,7 @@ use std::any::Any;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
 use ghostty_config::Action;
 use gpui::{
@@ -29,6 +30,11 @@ use crate::document::Document;
 use crate::editing::Editing;
 use crate::panes::Panes;
 use crate::settings::{Changed, Settings};
+use crate::terraform::Pressed;
+
+/// A new shell is waited for so many of these: five seconds.
+const PATIENCE: usize = 100;
+const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window's sidebar has, before there is a window: their keys.
 pub const PANELS: [&About; 2] = [&FILES, &TAB_LIST];
@@ -189,6 +195,19 @@ fn listen(
             let (target, here) = (target.clone(), window.window_handle().downcast());
             cx.defer(move |cx| go_to(&target, here, cx));
         }
+        EditorEvent::HelperPressed => match document.read(cx).press(cx) {
+            Some(Pressed::Goes(target)) => {
+                let here = window.window_handle().downcast();
+                cx.defer(move |cx| go_to(&target, here, cx));
+            }
+            Some(Pressed::Type(folder, line)) => type_in(workspace, folder, line, window, cx),
+            Some(Pressed::Validates) => {
+                if let Some(editor) = document.read(cx).editor().cloned() {
+                    editor.update(cx, |editor, cx| editor.validate(window, cx));
+                }
+            }
+            None => {}
+        },
         // A tab shows nothing of these. Each is named, so that the next
         // one isn't left out unseen.
         EditorEvent::Opened
@@ -199,9 +218,33 @@ fn listen(
         | EditorEvent::Conflicts(_)
         | EditorEvent::Resolved
         | EditorEvent::Validate
-        | EditorEvent::HelperPressed
         | EditorEvent::Entered { .. } => {}
     })
+}
+
+/// A line in a new terminal, for the person to run.
+fn type_in(
+    workspace: &mut Workspace,
+    folder: PathBuf,
+    line: &'static str,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let after = workspace.tabs().selected_id();
+    workspace.open_terminal(Some(folder), Opening::Here, after, window, cx);
+    let Some(terminal) = workspace.front_terminal().map(Entity::downgrade) else { return };
+    // Once its shell has said something: typed before, it is on the screen twice.
+    cx.spawn(async move |_, cx| {
+        for _ in 0..PATIENCE {
+            let is_there = terminal.read_with(cx, |it, _| it.prints() > 0);
+            if !matches!(is_there, Ok(false)) {
+                break;
+            }
+            cx.background_executor().timer(MOMENT).await;
+        }
+        let _ = terminal.update(cx, |it, cx| it.type_text(line, cx));
+    })
+    .detach();
 }
 
 /// A file in a tab.

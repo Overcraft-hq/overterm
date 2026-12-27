@@ -14,6 +14,7 @@ use crate::kept::Kept;
 use crate::panes::Panes;
 use crate::session::Keeper;
 use crate::settings::Settings;
+use crate::terraform::Terraforms;
 
 /// The file the program was started with.
 pub fn asked() -> Option<PathBuf> {
@@ -34,6 +35,7 @@ fn named(file: OsString) -> Option<PathBuf> {
 pub struct Editing {
     pub launch: Launch,
     pub settings: Entity<Settings>,
+    pub terraforms: Entity<Terraforms>,
     pub configuration: Entity<Configuration>,
     /// The servers, the checkouts' files and where the person was, all in it,
     /// are the same for all of them. What the person sets isn't in it.
@@ -59,18 +61,36 @@ impl Editing {
         let checkouts = Checkouts::new(&launch.platform, &launch.processes, environment.clone());
         let files = Files::new(&launch.platform, &launch.processes, environment);
         let shares_selection = !launch.platform.is_isolated();
-        let options = Options { files: Some(files), shares_selection, ..options(servers) };
+        let terraforms = Terraforms::new(&launch, &settings, cx);
+        let helper = Some(Terraforms::helper(&terraforms));
+        let options = Options { files: Some(files), shares_selection, helper, ..options(servers) };
         let kept = Kept::open(&launch.platform);
         let session = Keeper::open(&launch.platform, &settings, cx);
         let panes = Panes::new(&launch.platform, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
-        Self { launch, settings, configuration, options, memory, checkouts, kept, session, panes }
+        Self {
+            launch,
+            settings,
+            terraforms,
+            configuration,
+            options,
+            memory,
+            checkouts,
+            kept,
+            session,
+            panes,
+        }
     }
 
     /// Nothing of the person's, and no server but one a test sets.
     #[cfg(test)]
     pub fn isolated(cx: &mut App) -> Self {
-        let launch = crate::isolated();
+        Self::isolated_in(crate::isolated(), cx)
+    }
+
+    /// The same where a test has put something beforehand.
+    #[cfg(test)]
+    pub fn isolated_in(launch: Launch, cx: &mut App) -> Self {
         let settings = Settings::open(&launch.platform, cx);
         let configuration = Configuration::open(&launch.platform, &settings, cx);
         let nothing = overterm_platform::process::Environment::empty();
@@ -78,9 +98,23 @@ impl Editing {
         let kept = Kept::open(&launch.platform);
         let session = Keeper::open(&launch.platform, &settings, cx);
         let panes = Panes::new(&launch.platform, cx);
-        let (options, memory) = (options(&Arc::new(servers)), VimMemory::default());
+        let terraforms = Terraforms::new(&launch, &settings, cx);
+        let helper = Some(Terraforms::helper(&terraforms));
+        let options = Options { helper, ..options(&Arc::new(servers)) };
+        let memory = VimMemory::default();
         let checkouts = None;
-        Self { launch, settings, configuration, options, memory, checkouts, kept, session, panes }
+        Self {
+            launch,
+            settings,
+            terraforms,
+            configuration,
+            options,
+            memory,
+            checkouts,
+            kept,
+            session,
+            panes,
+        }
     }
 }
 

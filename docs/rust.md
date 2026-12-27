@@ -1387,6 +1387,7 @@ Wayland.
 | The same with Japanese or Chinese on: `dw` in normal mode, then `i` and a word | The letters are commands where the method lets them through, else what it puts together is at the foot and not in the text; after `i` it composes at the caret |
 | The same, and `Ctrl-F`, `Ctrl-D`, `Ctrl-[` on Linux and Windows; `Ctrl-C` with a word selected by the mouse | A page, half a page, Esc; the word is copied |
 | `:%s/e/E/g` in 50 MB of source, and keys right after it; again, and Esc | The foot says it works; the keys come after it; Esc leaves the text as it was |
+| With a real `terraform`, in a root of a checkout that isn't production's: a file with a line out of shape, saved, in a checkout that is formatted and in one that isn't; an argument that doesn't exist, saved; the words at the foot pressed; the same in a fresh clone | Formatted in the first alone; the line is marked, and a press goes there; in the clone the foot says it needs an init, and a press types that into a new terminal and runs nothing |
 | In a project with its language server: the pointer on a name; ⌘ (Ctrl) held over it, and a click; into the box that is shown, and out | What it is after half a second; it is underlined and the click goes there, into another tab if need be; the box stays while the pointer is in it |
 | There, F2 on a name that other files have too, one of them open in another tab with something unsaved | What will change is listed before anything does; that tab's text changes with one undo, the rest are written |
 | After a click with ⌘ (Ctrl) held into another file: back and forward by the keys and by the mouse's side buttons | The tab one came from is in front with the caret where it was, and the other one again |
@@ -2526,6 +2527,33 @@ for both is enough.
 An isolated run looks for terraform only in its own home, so no test finds the
 person's. The tests have a program of their own in its place, which writes down how it
 was started (`src/bin/overterm-terraform-stand-in.rs`).
+
+### In the editor
+
+`terraform` in the app joins the two that only read, `fmt` and `validate`, to the
+files that are open. The editor knows no Terraform: it has a place for a program
+beside the language server (`Helps`, `EditorPane::set_found`, `set_stands`), which
+formats a text and has something against it.
+
+- **Format Document is `terraform fmt`**, one step to take back, with the caret where
+  it was. The text goes to it and comes back; no file is written.
+- **A save formats** (`terraform.formatOnSave`) only where the whole checkout passes
+  `fmt -check` already, or the first save of a line would change the file. That is
+  asked once as a file is opened, and again when a person formats or validates. Of a
+  home folder that is a repository only the file's own folder is asked about.
+- **A save validates**, where no language server runs for the file, and Validate
+  Terraform does so by command, having saved what isn't. What it found stands at its
+  lines among a server's problems, until the text is another. How the folder stands is
+  at the editor's foot; a press there goes to the first thing that is wrong, in
+  whichever file, or validates again.
+- **A folder that needs an init is said to**, and not looked at again with each save.
+  A press opens a terminal in it with `terraform init` typed and not run: it fetches
+  programs, so nothing here ever starts one.
+- `terraform.path` is the program, `terraform.enabled` switches all of it off.
+
+What the Swift editor has besides: the file's root and its plan, tflint and the like,
+the provider's documentation for a block, a definition by the module's own index where
+terraform-ls isn't installed, and the marks of `terraform test`.
 
 ### A plan, an init, an apply: what a run is
 

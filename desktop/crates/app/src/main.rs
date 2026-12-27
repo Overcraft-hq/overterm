@@ -17,6 +17,7 @@ mod menu_bar;
 mod panes;
 mod session;
 mod settings;
+mod terraform;
 
 use config::Configuration;
 use editing::Editing;

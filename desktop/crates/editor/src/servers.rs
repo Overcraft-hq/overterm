@@ -227,6 +227,12 @@ impl EditorPane {
         self.gather_problems();
     }
 
+    /// Whether one runs, or is about to, that says what is wrong with the file: not
+    /// one that isn't installed.
+    pub fn is_served(&self) -> bool {
+        matches!(self.service.standing, Standing::Is(Status::Starting | Status::Running))
+    }
+
     /// How it stands as far as the pane has heard, which is a moment after the
     /// server itself knows.
     #[cfg(test)]

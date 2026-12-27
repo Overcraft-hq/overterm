@@ -18,6 +18,7 @@ use overterm_window::words_of_both;
 
 use crate::editing::Editing;
 use crate::settings::{Letters, Settings};
+use crate::terraform::{Pressed, Terraforms};
 
 actions!(overterm, [SwitchView]);
 
@@ -49,6 +50,7 @@ pub struct Document {
     options: Options,
     memory: VimMemory,
     preferred: Entity<Settings>,
+    terraforms: Entity<Terraforms>,
     settings: TerminalSettings,
     /// How it can be shown, when that isn't its text alone.
     kind: Option<Preview>,
@@ -95,6 +97,7 @@ impl Document {
             options: editing.options.clone(),
             memory: editing.memory.clone(),
             preferred: editing.settings.clone(),
+            terraforms: editing.terraforms.clone(),
             settings: editing.configuration.read(cx).settings().clone(),
             kind: None,
             preview: None,
@@ -299,7 +302,13 @@ impl Document {
             cx.emit(event.clone());
         })
         .detach();
+        Terraforms::follow(&self.terraforms, &editor, cx);
         self.editor = Some(editor);
+    }
+
+    /// For a press on how it stands with the program beside the file's server.
+    pub fn press(&self, cx: &App) -> Option<Pressed> {
+        Some(self.terraforms.read(cx).press(self.editor.as_ref()?.read(cx)))
     }
 
     /// Its text was saved to another file, which is this one from now on, and

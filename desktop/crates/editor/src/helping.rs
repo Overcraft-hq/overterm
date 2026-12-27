@@ -7,7 +7,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{App, Context, SharedString, Task};
+use gpui::{App, Context, SharedString, Task, Window};
 use overterm_lsp::{Diagnostic, Severity};
 use overterm_text::{Cancel, Change, Fingerprint, Rope, position};
 
@@ -77,9 +77,11 @@ impl EditorPane {
         self.document.buffer().version()
     }
 
-    /// Whether a language server says what is wrong with the file.
-    pub fn is_served(&self) -> bool {
-        self.has_server()
+    /// What is wrong with the text by the server and by the program: the line, from 1,
+    /// and what it is.
+    pub fn problems(&self) -> impl Iterator<Item = (usize, &str)> {
+        let line = |at| position::line(self.text(), at) + 1;
+        self.service.problems.iter().map(move |it| (line(it.range.start), &*it.message))
     }
 
     pub(crate) fn is_helped(&self, cx: &App) -> bool {
@@ -149,8 +151,19 @@ impl EditorPane {
         }))
     }
 
-    pub(crate) fn validate(&mut self, cx: &mut Context<Self>) {
-        cx.emit(EditorEvent::Validate);
+    /// Has the program look at the file ([`EditorEvent::Validate`]). It reads what is
+    /// on the disk, so what is unsaved is saved first.
+    pub fn validate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.is_unsaved() {
+            return cx.emit(EditorEvent::Validate);
+        }
+        let saved = self.save(window, cx);
+        cx.spawn(async move |pane, cx| {
+            if saved.await {
+                let _ = pane.update(cx, |_, cx| cx.emit(EditorEvent::Validate));
+            }
+        })
+        .detach();
     }
 }
 

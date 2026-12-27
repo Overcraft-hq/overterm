@@ -73,6 +73,41 @@ fn what_runs_in_a_tab_is_found(cx: &mut TestAppContext) {
     until(cx, "both are ended", |cx| text(cx).contains("ended"));
 }
 
+/// In a tab of its own, in the folder, once; and nobody pressed Return.
+#[gpui::test]
+fn a_line_is_typed_and_not_run(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let mut editing = cx.update(Editing::isolated);
+    editing.launch.shell = Some("/bin/sh".into());
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("a.txt");
+    std::fs::write(&file, "a").unwrap();
+    let window = open_of(&editing, file, cx);
+    let line = "echo ran; pwd";
+    let types = |it: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>| {
+        type_in(it, folder.path().to_owned(), line, window, cx);
+        window.activate_window();
+    };
+    window.update(cx, types).unwrap();
+    let text = |cx: &mut TestAppContext| {
+        cx.executor().advance_clock(MOMENT);
+        let text = |it: &mut Workspace, _: &mut Window, cx: &mut Context<Workspace>| {
+            it.front_terminal().unwrap().read(cx).text()
+        };
+        window.update(cx, text).unwrap()
+    };
+    until(cx, "it is typed", |cx| text(cx).contains(line));
+    assert_eq!(text(cx).matches("echo ran").count(), 1);
+    assert_eq!(tabs(window, cx).len(), 2);
+    VisualTestContext::from_window(window.into(), cx).simulate_keystrokes("enter");
+    until(cx, "it runs when one says so", |cx| {
+        let text = text(cx);
+        let name = folder.path().file_name().unwrap().to_str().unwrap();
+        text.lines().any(|it| it.trim_end() == "ran") && text.replace('\n', "").contains(name)
+    });
+}
+
 /// Stopped in the middle of a job, and the job has the terminal still when it
 /// goes on: the shell never saw it stop.
 #[gpui::test]

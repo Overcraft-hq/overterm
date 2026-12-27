@@ -177,8 +177,8 @@ pub enum EditorEvent {
     Entered {
         shift: bool,
     },
-    /// The person wants the program beside the server to look at the file, and
-    /// pressed on how it stands with that.
+    /// The person wants the program beside the server to look at the file, which is
+    /// saved; and pressed on how it stands with that.
     Validate,
     HelperPressed,
     /// Vim's `:wa`, of all the files that are open.
@@ -992,7 +992,9 @@ impl Render for EditorPane {
             }))
             .on_action(cx.listener(|pane, _: &keys::RestartServer, _, cx| pane.restart_server(cx)))
             .when(self.is_helped(cx), |it| {
-                it.on_action(cx.listener(|pane, _: &keys::Validate, _, cx| pane.validate(cx)))
+                it.on_action(cx.listener(|pane, _: &keys::Validate, window, cx| {
+                    pane.validate(window, cx);
+                }))
             })
             .on_action(cx.listener(Self::list_symbols))
             .on_action(cx.listener(Self::go_back))
