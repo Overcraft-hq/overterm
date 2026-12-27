@@ -4879,7 +4879,9 @@ dependencies = [
 name = "overterm-kube-gitops"
 version = "0.0.0"
 dependencies = [
+ "overterm-answers",
  "overterm-command-line",
+ "overterm-kube-fake",
  "overterm-kube-rows",
  "overterm-masking",
  "proptest",
@@ -4893,6 +4895,7 @@ dependencies = [
 name = "overterm-kube-rows"
 version = "0.0.0"
 dependencies = [
+ "overterm-answers",
  "overterm-command-line",
  "overterm-kube-fake",
  "overterm-masking",
