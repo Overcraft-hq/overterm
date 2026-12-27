@@ -6,6 +6,10 @@ version ([SemVer](https://semver.org)): a commit that changes the app bumps it
 `Scripts/bump-version.sh`, which adds the line here. The commit that brings a
 version is tagged `v<version>`.
 
+## 2.0.7 — 2026-12-27
+
+- Snippets: a Makefile or justfile with Windows line endings lists every target and recipe; only the first showed
+
 ## 2.0.6 — 2026-12-27
 
 - Agents: Deny, given in the Inbox, Tab Peek, the overview or a notification, could allow what it refused: the choice was typed as a paste, which Codex's list drops, and the Return after it took the marked Yes. An answer is one key press now, a Return never reaches a question you haven't seen, and a reply in words isn't sent into a dialog that takes keys

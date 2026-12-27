@@ -218,13 +218,23 @@ package enum MakefileTargets {
         return (line, nil)
     }
 
+    /// Lines split on each `\n` as a scalar, a trailing `\r` dropped: with
+    /// Windows' line endings `\r\n` is one Character, which a split on
+    /// `"\n"` never meets, so the whole file came out as one line.
+    static func scalarLines(_ text: String) -> [String] {
+        text.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false).map { scalars in
+            var line = String(String.UnicodeScalarView(scalars))
+            if line.unicodeScalars.last == "\r" { line.unicodeScalars.removeLast() }
+            return line
+        }
+    }
+
     /// Lines with their backslash continuations joined, as make reads them.
     static func logicalLines(_ text: String) -> [String] {
         var lines: [String] = []
         var pending: String?
-        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            var line = String(raw)
-            if line.hasSuffix("\r") { line.removeLast() }
+        for raw in scalarLines(text) {
+            var line = raw
             let continued = line.hasSuffix("\\") && !line.hasSuffix("\\\\")
             if continued { line.removeLast() }
             if let start = pending {
@@ -293,9 +303,8 @@ package enum JustRecipes {
         var recipes: [Recipe] = []
         var privateNext = false
         var comment: String?
-        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            var line = String(raw)
-            if line.hasSuffix("\r") { line.removeLast() }
+        for raw in MakefileTargets.scalarLines(text) {
+            let line = raw
             // A recipe's body, indented.
             if line.first == " " || line.first == "\t" { continue }
             let trimmed = line.trimmingCharacters(in: .whitespaces)
