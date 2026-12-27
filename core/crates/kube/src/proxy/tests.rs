@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use overterm_kube_rows::problem::{Problem, Why};
 use overterm_platform::process::warden::Guard;
@@ -23,6 +23,14 @@ pub(crate) struct World {
     pub processes: Processes,
     pub home: PathBuf,
     pub environment: Environment,
+}
+
+/// Ends what a test has started, as the app does when it quits. A proxy that is let go
+/// of on another thread would outlive the tests otherwise.
+impl Drop for World {
+    fn drop(&mut self) {
+        self.processes.shutdown(Duration::from_secs(5));
+    }
 }
 
 impl World {
