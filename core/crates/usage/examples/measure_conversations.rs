@@ -25,8 +25,13 @@ fn write(path: &Path, minute: u64, mb: usize, first: &[Value], step: &[Value], l
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     let mut file = BufWriter::new(File::create(path).unwrap());
     let text = |lines: &[Value]| lines.iter().map(|line| format!("{line}\n")).collect::<String>();
-    let steps = text(step).repeat(((mb << 20) / text(step).len()).max(1));
-    file.write_all((text(first) + &steps + &text(last)).as_bytes()).unwrap();
+    file.write_all(text(first).as_bytes()).unwrap();
+    // One after another, for what is measured to be what reading them takes.
+    let step = text(step);
+    for _ in 0..((mb << 20) / step.len()).max(1) {
+        file.write_all(step.as_bytes()).unwrap();
+    }
+    file.write_all(text(last).as_bytes()).unwrap();
     let file = file.into_inner().unwrap();
     let at = Duration::from_secs(1_798_000_000 + minute * 60);
     file.set_modified(SystemTime::UNIX_EPOCH + at).unwrap();
@@ -89,21 +94,23 @@ fn main() {
         let (before, started) = (conversations.bytes(), Instant::now());
         let found = conversations.list(&[folder.to_owned()], most, &NEVER);
         println!(
-            "{what}: {} in {:?}, {} MB of their ends",
+            "{what}: {} in {:?}, {} KB of their ends",
             found.conversations.len(),
             started.elapsed(),
-            (conversations.bytes() - before) >> 20
+            (conversations.bytes() - before) >> 10
         );
         found.conversations
     };
-    let found = list("the first page", "/src/shop", 60);
+    list("the first page", "/src/shop", 60);
     list("again", "/src/shop", 60);
     list("one page more", "/src/shop", 120);
     list("another checkout", "/src/other3", 60);
     list("all of them", "/src", 10_000);
+    let found = list("all of one checkout", "/src/shop", 10_000);
 
-    let long = &found[0].log;
-    for (what, log) in [("a gigabyte", long), ("a megabyte", &found[1].log)] {
+    let mut claudes = found.iter().filter(|it| it.agent == Agent::Claude).map(|it| &it.log);
+    for what in ["a gigabyte", "a megabyte"] {
+        let log = claudes.next().unwrap();
         let started = Instant::now();
         let page = doing::page(Agent::Claude, log, None, &NEVER).unwrap().unwrap();
         println!("the last page of {what}: {} turns in {:?}", page.turns.len(), started.elapsed());

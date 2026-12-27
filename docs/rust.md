@@ -2618,7 +2618,22 @@ It held 5 MB then and took 17 MB at most on the way; with the 5 GB, 34 MB.
 `cargo run --release -p overterm-usage --example measure_usage` says them again,
 `… long` the last row. Neither it nor a test opens anybody's own logs.
 
-MEASURED
+The conversations of a checkout and why its files changed, on an M1 Max that had other
+work to do, in release, from the system's memory. For the first, a year's logs made up
+for it: 1,501 of Claude Code's, one of 1 GB, and 3,000 of Codex's in 84 folders. For the
+second, 60 of Claude Code's, 1.6 GB, with 13,460 edits of 300 files:
+
+| | |
+|---|---|
+| The newest 60 conversations of a checkout that has 601; again | 46 ms, 20 ms |
+| Of one that has 41, so that every log is asked | 81 ms |
+| All 4,501 of them, once | 0.34 s |
+| What was last said and done in the one of 1 GB | 2.4 ms |
+| Every edit in a checkout, for the first time; again | 1.1 s, 9 ms |
+| 9,000 changed places by what they were made for | 11 ms |
+
+The first took 18 MB at most, the second 20 MB. `measure_conversations` and
+`measure_edits` say them again, as `measure_usage` does its own.
 
 ## The agents' bridge
 
