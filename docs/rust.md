@@ -1132,6 +1132,14 @@ again; `… cpu` takes four minutes.
 Later: systemd's user services on Linux, as launchd's jobs are on a Mac; which
 processes make one app, on Linux and Windows.
 
+Later too, on Windows alone, for Git's own programs. Which console a process has
+(`NtQueryInformationProcess`, class 49, undocumented) would put `vim` and `ssh`
+under their pane while its tab is open, for one more call a process and none of
+its memory. One reading as a tab closes, with the number and start of all it saw
+there in a small file, would find what outlives the tab. The first has to be
+tried on a real Windows machine before anything is built on it. `ssh-agent`,
+which leaves its console, stays among those that don't say.
+
 ### To compare by hand on Windows
 
 Its half compiles and is tested on GitHub's Windows machine alone. A person
