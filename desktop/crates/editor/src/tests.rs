@@ -7,6 +7,7 @@ mod blamed;
 mod changes;
 mod completing;
 mod disk;
+mod elsewhere;
 // The language servers' tests have it as a program; here it is this one,
 // started again (`serving.rs`).
 #[path = "../../../../core/crates/lsp/src/bin/overterm-lsp-fake.rs"]
@@ -21,6 +22,7 @@ mod marks;
 mod measure;
 mod menu;
 mod merging;
+mod missing;
 mod navigating;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;

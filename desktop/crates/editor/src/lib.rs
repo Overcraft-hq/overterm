@@ -29,6 +29,7 @@ mod colors;
 mod completion;
 mod disk;
 mod editing;
+mod elsewhere;
 mod files;
 mod filling;
 mod folding;
@@ -44,6 +45,7 @@ mod marks;
 mod matching;
 mod menu;
 mod merging;
+mod missing;
 mod pane;
 mod picker;
 mod places;
@@ -60,13 +62,14 @@ mod signature;
 mod tests;
 mod vim;
 
+pub use elsewhere::Others;
 pub use files::Files;
 pub use history::History;
 pub use keys::{
     Command, Complete, CopyLinesDown, CopyLinesUp, DeleteLines, Find, FindNext, FindPrevious,
     FindReferences, FormatDocument, GoBack, GoForward, GoToDefinition, GoToFile, GoToLine,
     GoToSymbol, InsertLineAbove, InsertLineBelow, JoinLines, ListProblems, MoveLinesDown,
-    MoveLinesUp, NextProblem, Place, PreviousProblem, RenameSymbol, RestartServer, Save,
+    MoveLinesUp, NextProblem, Place, PreviousProblem, RenameSymbol, RestartServer, Save, SaveAs,
     SelectAllMatches, SelectNextMatch, ShowHover, ShowSignature, ToggleComment, ToggleWrap,
     bind_keys,
 };

@@ -16,7 +16,9 @@ use overterm_platform::watch::{Change, Concern, Following, Reach, Watchers};
 use overterm_text::{Conflict, Disk as Found, OpenError, Outcome, Resolution, SaveError};
 
 use crate::bridge::{lines_added_above, sorted};
+use crate::elsewhere::{Going, Went};
 use crate::pane::{EditorEvent, EditorPane};
+use crate::places::top;
 
 /// How often a file is looked at that the system doesn't watch for us, while
 /// its window is the one in use. It asks for the file's date and size.
@@ -28,10 +30,14 @@ const WORDS: Pixels = px(220.);
 pub(crate) struct Disk {
     /// Looks and saves go one after another: a look that began before a save
     /// would take it for someone else's.
-    busy: Option<Task<()>>,
+    pub(crate) busy: Option<Task<()>>,
     wants_look: bool,
     wants_save: bool,
     is_saving: bool,
+    /// The file is to be made: it isn't there.
+    pub(crate) wants_file: bool,
+    /// Where Save As goes, in place of the next save.
+    wants_elsewhere: Option<Going>,
     /// Who waits for the next save.
     waiting: Vec<oneshot::Sender<bool>>,
     pub(crate) notice: Option<Notice>,
@@ -138,8 +144,9 @@ fn hears(name: PathBuf, told: mpsc::UnboundedSender<bool>) -> impl Fn(&[Change])
 impl EditorPane {
     /// Follows the file from now on.
     pub(crate) fn follow_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(file) = self.document.file().map(|file| file.path().to_owned()) else { return };
+        let Some(file) = self.file().map(Path::to_owned) else { return };
         let Some(watchers) = self.watchers.clone() else { return };
+        self.disk.polling = None;
         let (told, mut changes) = mpsc::unbounded();
         let started =
             cx.background_executor().spawn(async move { follow(&file, &watchers, &told) });
@@ -192,7 +199,7 @@ impl EditorPane {
 
     /// Whether someone else changed the file.
     pub fn look_at_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.document.file().is_some() {
+        if self.document.file().is_some() || self.is_missing() {
             self.disk.wants_look = true;
             self.next_of_disk(window, cx);
         }
@@ -225,11 +232,67 @@ impl EditorPane {
         cx.background_executor().spawn(async move { saved.await.unwrap_or(false) })
     }
 
-    fn next_of_disk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Writes the text to `path`, as [`EditorPane::save_to`] asks.
+    pub(crate) fn go_elsewhere(
+        &mut self,
+        path: PathBuf,
+        replaces: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> oneshot::Receiver<Went> {
+        let (went, comes) = oneshot::channel();
+        self.disk.wants_elsewhere = Some(Going { path, replaces, went });
+        self.next_of_disk(window, cx);
+        comes
+    }
+
+    fn write_elsewhere(&mut self, going: Going, window: &mut Window, cx: &mut Context<Self>) {
+        let Going { path, replaces, went } = going;
+        let save = match self.document.save_as(&path, replaces) {
+            Ok(save) => save,
+            Err(error) => {
+                let _ = went.send(Went::of(error));
+                return self.next_of_disk(window, cx);
+            }
+        };
+        self.disk.is_saving = true;
+        let saved = cx.background_executor().spawn(async move {
+            let saved = save.run();
+            (saved, top(&path).map(Path::to_owned))
+        });
+        self.disk.busy = Some(cx.spawn_in(window, async move |pane, cx| {
+            let (saved, top) = saved.await;
+            let _ = pane.update_in(cx, |pane, window, cx| {
+                (pane.disk.busy, pane.disk.is_saving) = (None, false);
+                let went_there = match saved {
+                    Ok(saved) => {
+                        pane.document.saved(saved);
+                        pane.disk.notice = None;
+                        pane.is_elsewhere(top, window, cx);
+                        cx.emit(EditorEvent::Saved);
+                        pane.tell_unsaved(cx);
+                        Went::There
+                    }
+                    Err(SaveError::Conflict(conflict)) => {
+                        pane.not_saved(SaveError::Conflict(conflict), cx);
+                        Went::Asked
+                    }
+                    Err(error) => Went::of(error),
+                };
+                let _ = went.send(went_there);
+                cx.notify();
+                pane.next_of_disk(window, cx);
+            });
+        }));
+    }
+
+    pub(crate) fn next_of_disk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.disk.busy.is_some() {
             return;
         }
-        if std::mem::take(&mut self.disk.wants_save) {
+        if let Some(going) = self.disk.wants_elsewhere.take() {
+            self.write_elsewhere(going, window, cx);
+        } else if std::mem::take(&mut self.disk.wants_save) {
             // It looks before it writes.
             self.disk.wants_look = false;
             let waiting = std::mem::take(&mut self.disk.waiting);
@@ -266,8 +329,12 @@ impl EditorPane {
                 });
                 answer(waiting, is_saved);
             }));
+        } else if std::mem::take(&mut self.disk.wants_file) {
+            self.read_missing(true, window, cx);
         } else if std::mem::take(&mut self.disk.wants_look) {
-            let Some(file) = self.document.file().cloned() else { return };
+            let Some(file) = self.document.file().cloned() else {
+                return self.read_missing(false, window, cx);
+            };
             let found = cx.background_executor().spawn(async move { file.look() });
             self.disk.busy = Some(cx.spawn_in(window, async move |pane, cx| {
                 let found = found.await;

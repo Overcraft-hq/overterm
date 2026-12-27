@@ -1014,6 +1014,28 @@ the interface; it is one type, `EditorPane`.
   lines are compared (`Fingerprint`, in the core) beside the interface 300 ms
   after the last key; until then the marks go along with the edits. What a line
   ends with is no change.
+- **Save As** (`elsewhere.rs`) writes the text to another file, which is the
+  pane's from then on. What was written and undone in it stays; the language, the
+  marks, the language server and the watching are the new file's, and so is the
+  tab's name.
+  - **Another file is replaced only after a yes to our own question**, whatever
+    the system's dialog asked before: not each may ask, and on a Mac GPUI changes
+    some names after the panel has asked (`a.sql.s` comes back as `a.sql`). So
+    where the system asks, a person is asked twice. The core refuses as well
+    (`SaveError::Taken`), so nobody can forget it.
+  - One that is open in another tab, in whatever window, is not written over: two
+    panes of one file would each write over the other. The app answers that
+    (`Options::others`).
+  - A link leads to its file, which is asked about and written, and stays a link.
+    A name that differs only in capitals renames the file where the system takes
+    both for one, and makes another where it doesn't.
+  - ⇧⌘S on a Mac. Elsewhere those keys are the window's, for the sidebar, so it
+    has none and is in the menu of a right click, as on a Mac.
+- **A file that isn't there** (`missing.rs`), in a tab from the last time or named
+  to the program, is said to be missing, with a button that makes it, empty, and
+  opens it; Return does the same. Without its folder, or behind a link that leads
+  nowhere, there is no button. The name is watched like any file, so it opens
+  when somebody else makes it, at the place it was asked for.
 - **Who last changed the caret's line** (`blamed.rs`) is at the foot, dim: the
   author, how long ago, and what the commit says, with its short name in the tip
   over it. `git blame` is asked about the last commit's text and not about the
@@ -1127,10 +1149,9 @@ What it doesn't do: show beside each other what is on the disk and what is here,
 when a file was changed under an edit (that wants the diff view, #163); open the
 commit that last changed a line (there is no view of a commit yet); fold runs
 of comments and `#region`, list the blocks of a Terraform file, a middle click's
-paste on Linux, a file that isn't there yet, or letting assistive programs change
-the text (they read it, and type as a keyboard does). A line over 10,000 bytes has
-no colours, and a text with one is never wrapped: at 5 MB in one line a key took
-160 ms wrapped. Several carets work as the view has them (Option- or Alt-click,
+paste on Linux, or letting assistive programs change the text (they read it, and
+type as a keyboard does). A line over 10,000 bytes has no colours, and a text with
+one is never wrapped: at 5 MB in one line a key took 160 ms wrapped. Several carets work as the view has them (Option- or Alt-click,
 one above or below, the next occurrence).
 
 On an M1 Max in release, milliseconds of the interface's thread, half of them
@@ -1239,6 +1260,8 @@ Wayland.
 | There, a press on a mark of each colour; the wheel over many old lines and over few; Revert, undo, Copy; Esc; the same with lines wrapped, and in the last lines of the window | The old lines are under the new ones and nothing else jumps; many scroll by themselves, few with the text; one undo brings the change back; `git status` says what it said |
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |
+| Save As into another folder; over a file that is there; over one that is open in another window; with `a.sql.s` as the name on a Mac; on GNOME and KDE | The dialog begins in the file's folder with its name; nothing is replaced without our question; the tab has the new name, and undo still takes back what was typed before |
+| `overterm-app` with the name of a file that isn't there; Return; again, and `echo hi >` it in a terminal | It says so; the file is made and can be typed in; it opens by itself |
 | Close the window, and quit, with something unsaved | It asks: save, don't save, cancel |
 
 ## The window
@@ -1462,7 +1485,7 @@ on Linux it needs a keyboard that has one there.
 
 **In a file the editor is nearer to the keyboard**, and what both have is the
 editor's there. Of the window's own keys that is none. Of Ghostty's it is these,
-and a test in the app (`THE_EDITORS_IN_A_FILE`) fails for one that isn't named:
+and a test in the app (`THE_EDITORS_ON_A_MAC` and two more) fails for one that isn't named:
 
 | Mac | Linux, Windows | In a file | Elsewhere |
 |---|---|---|---|

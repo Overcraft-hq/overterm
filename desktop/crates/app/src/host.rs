@@ -7,9 +7,9 @@ use std::rc::Rc;
 
 use ghostty_config::Action;
 use gpui::{
-    AnyView, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Context, Entity, FocusHandle,
-    Focusable as _, SharedString, Task, Window, WindowBounds, WindowHandle, WindowOptions, px,
-    size,
+    AnyView, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Context, Entity, EntityId,
+    FocusHandle, Focusable as _, SharedString, Task, Window, WindowBounds, WindowHandle,
+    WindowOptions, px, size,
 };
 use overterm_editor::{EditorEvent, Target};
 use overterm_files::{FILES, Files};
@@ -42,7 +42,9 @@ impl Host for Editing {
     fn file(&self, file: &Path, window: &mut Window, cx: &mut Context<Workspace>) -> Rc<dyn Item> {
         let document = cx.new(|cx| Document::open(file.to_owned(), self, window, cx));
         cx.subscribe_in(&document, window, |workspace, document, event, window, cx| match event {
-            EditorEvent::Unsaved(_) => workspace.item_changed(window, cx),
+            EditorEvent::Unsaved(_) | EditorEvent::SavedAs(_) => {
+                workspace.item_changed(window, cx);
+            }
             EditorEvent::SaveAll => cx.defer(save_all),
             // Vim's. What is unsaved is asked about, `!` or not: closing always
             // asks.
@@ -262,6 +264,22 @@ fn go_to(target: &Target, here: Option<WindowHandle<Workspace>>, cx: &mut App) {
             document.update(cx, |document, cx| document.go_to(target, window, cx));
         }
     });
+}
+
+/// Whether a file is open in another editor than the one that asks, in
+/// whatever window.
+pub fn is_open_elsewhere(file: &Path, asks: EntityId, cx: &App) -> bool {
+    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    let file = real(file);
+    let has = |item: &Rc<dyn Item>| {
+        let document = document_of(item);
+        let own = document.and_then(|it| it.read(cx).editor().map(Entity::entity_id));
+        own != Some(asks) && real(&item.file(cx)) == file
+    };
+    let windows = overterm_window::windows(cx);
+    let has =
+        |it: &WindowHandle<Workspace>| it.read(cx).is_ok_and(|it| it.items().any(|it| has(it.1)));
+    windows.iter().any(has)
 }
 
 /// Writes what is unsaved in every window.

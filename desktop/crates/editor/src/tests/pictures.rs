@@ -595,6 +595,32 @@ fn what_is_wrong_in_a_wrapped_line() {
     }
 }
 
+/// Said, with a button under it, and in a narrow pane in more rows than one.
+#[test]
+fn a_file_that_isnt_there() {
+    let folder = tempfile::tempdir().unwrap();
+    let platform = overterm_platform::Platform::isolated(super::APP).unwrap();
+    for ((look, name), width) in looks().into_iter().zip([420., 200.]) {
+        let options = Options { breadcrumb: true, ..Options::default() };
+        for (file, has_button) in [("a new file.rs", true), ("no folder/a.rs", false)] {
+            let path = file.split('/').fold(folder.path().to_owned(), |path, part| path.join(part));
+            let Some(mut stage) = Stage::new((width, 200.), |window, cx| {
+                EditorPane::open(path, &platform, options.clone(), look.clone(), window, cx)
+            }) else {
+                return;
+            };
+            stage.settle();
+            let about = if has_button { "missing" } else { "missing-folder" };
+            let picture = stage.picture(&format!("{about}-{name}"));
+            // The breadcrumb over it has the file's name in the same colour.
+            let (width, height) = picture.dimensions();
+            let under = image::imageops::crop_imm(&picture, 0, height / 6, width, height * 5 / 6);
+            let button = count(&under.to_image(), look.text);
+            assert_eq!(button > 100, has_button, "{about} {name}: {button}");
+        }
+    }
+}
+
 fn completions() -> Vec<Completion> {
     let item = |label: &str, kind, detail: &str, documentation: Option<&str>| Completion {
         label: label.into(),

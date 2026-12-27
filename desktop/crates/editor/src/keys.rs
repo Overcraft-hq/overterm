@@ -16,6 +16,7 @@ actions!(
     editor,
     [
         Save,
+        SaveAs,
         Find,
         FindNext,
         FindPrevious,
@@ -220,6 +221,8 @@ macro_rules! commands {
 #[rustfmt::skip]
 const ALL: &[Command] = commands![
     "file.save", "Save", Editor, Save, ["cmd-s"], ["ctrl-s"], ["ctrl-s"];
+    // Elsewhere VS Code's is the window's, for the sidebar.
+    "file.saveAs", "Save As…", Editor, SaveAs, ["cmd-shift-s"], [], [];
     "edit.undo", "Undo", Field, view::Undo, ["cmd-z"], ["ctrl-z"], ["ctrl-z"];
     "edit.redo", "Redo", Field, view::Redo, ["cmd-shift-z"], ["ctrl-y", "ctrl-shift-z"], ["ctrl-y", "ctrl-shift-z"];
     "edit.cut", "Cut", Field, view::Cut, ["cmd-x"], ["ctrl-x", "shift-delete"], ["ctrl-x", "shift-delete"];

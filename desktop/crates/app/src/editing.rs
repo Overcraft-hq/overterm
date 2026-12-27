@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui::{App, Entity};
-use overterm_editor::{Files, Options, Servers, Serving, VimMemory};
+use overterm_editor::{Files, Options, Others, Servers, Serving, VimMemory};
 use overterm_terminal::Launch;
 
 use crate::config::Configuration;
@@ -86,6 +86,7 @@ fn options(asked: &str, servers: &Arc<Servers>) -> Options {
         completions: is_on("completions", true),
         format_on_save: is_on("formatOnSave", false),
         git_marks: is_on("gitGutter", true),
+        others: Others::new(|file, asks, cx| crate::host::is_open_elsewhere(file, asks, cx)),
         ..Options::default()
     }
 }

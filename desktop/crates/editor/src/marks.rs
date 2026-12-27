@@ -176,6 +176,14 @@ impl EditorPane {
         cx.notify();
     }
 
+    /// The file is another: nothing is known of what git has of it.
+    pub(crate) fn forget_marks(&mut self, cx: &mut Context<Self>) {
+        self.close_change(cx);
+        let strip = self.marks.strip.take();
+        self.marks = Marks { asks: strip.is_some(), strip, ..Marks::default() };
+        cx.notify();
+    }
+
     /// What git has may be another by now.
     pub(crate) fn asks_for_marks(&mut self, cx: &mut Context<Self>) {
         if self.marks.strip.is_some() {

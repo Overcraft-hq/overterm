@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use gpui::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, SharedString, Window,
-    actions, div, prelude::*,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, SharedString, Task,
+    Window, actions, div, prelude::*,
 };
 use overterm_editor::{EditorEvent, EditorPane, Options, Target};
 use overterm_platform::process::Processes;
@@ -50,8 +50,7 @@ impl Document {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let path = file.clone();
-        let kind = cx.background_executor().spawn(async move { Preview::of_file(&path) });
+        let kind = kind_of(&file, cx);
         cx.spawn_in(window, async move |document, cx| {
             let kind = kind.await;
             let _ = document.update_in(cx, |document, window, cx| {
@@ -106,6 +105,11 @@ impl Document {
             editor.update(cx, |editor, cx| editor.go_to(target, cx));
             window.focus(&editor.focus_handle(cx), cx);
         }
+    }
+
+    /// Its text can be seen, and something else of it.
+    pub fn has_both(&self) -> bool {
+        self.kind.is_some_and(|kind| kind.is_text)
     }
 
     pub fn editor(&self) -> Option<&Entity<EditorPane>> {
@@ -170,14 +174,34 @@ impl Document {
             let options = self.options.clone();
             EditorPane::open(self.file.clone(), &self.launch.platform, options, look, window, cx)
         });
-        cx.subscribe(&editor, |document, _, event, cx| {
-            if matches!(event, EditorEvent::Unsaved(_)) {
-                document.tell_unsaved(cx);
+        cx.subscribe_in(&editor, window, |document, _, event, window, cx| {
+            match event {
+                EditorEvent::Unsaved(_) => document.tell_unsaved(cx),
+                EditorEvent::SavedAs(file) => document.is_elsewhere(file, window, cx),
+                _ => {}
             }
             cx.emit(event.clone());
         })
         .detach();
         self.editor = Some(editor);
+    }
+
+    /// Its text was saved to another file, which is this one from now on, and
+    /// may have another preview, or none. Whatever it is by its name, it is the
+    /// text that is open.
+    fn is_elsewhere(&mut self, file: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        self.file = file.to_owned();
+        let (kind, file) = (kind_of(file, cx), file.to_owned());
+        cx.spawn_in(window, async move |document, cx| {
+            let kind = kind.await.filter(|kind| kind.is_text);
+            let _ = document.update_in(cx, |document, window, cx| {
+                if document.file == file {
+                    (document.kind, document.preview) = (kind, None);
+                    document.show(document.shows_text || kind.is_none(), window, cx);
+                }
+            });
+        })
+        .detach();
     }
 
     fn open_preview(&mut self, kind: Preview, window: &mut Window, cx: &mut Context<Self>) {
@@ -189,7 +213,7 @@ impl Document {
     }
 
     fn switch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.kind.is_some_and(|kind| kind.is_text) {
+        if self.has_both() {
             self.show(!self.shows_text, window, cx);
         }
     }
@@ -200,6 +224,11 @@ impl Document {
             false => Some(self.preview.clone()?.into_any_element()),
         }
     }
+}
+
+fn kind_of(file: &Path, cx: &App) -> Task<Option<Preview>> {
+    let file = file.to_owned();
+    cx.background_executor().spawn(async move { Preview::of_file(&file) })
 }
 
 /// What reads files lies beside this program, wherever that is.
@@ -243,7 +272,7 @@ impl Focusable for Document {
 impl Render for Document {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let shown = self.shown();
-        let has_both = self.kind.is_some_and(|kind| kind.is_text);
+        let has_both = self.has_both();
         div()
             .key_context(CONTEXT)
             .when(shown.is_none(), |document| document.track_focus(&self.focus))

@@ -17,7 +17,7 @@ use gpui_base::input::{
 use overterm_platform::watch::Watchers;
 use overterm_platform::{Folder, Platform};
 use overterm_syntax::Language;
-use overterm_text::{Document, IndentStyle, OpenError, Query, Rope, Selection, position};
+use overterm_text::{Document, IndentStyle, Query, Rope, Selection, position};
 use overterm_vim::Memory;
 
 use crate::aiming::Aim;
@@ -27,6 +27,7 @@ use crate::bridge::{Place, longest_line, sorted};
 use crate::colors::{Colors, LONG_LINE};
 use crate::completion::Completing;
 use crate::disk::Disk;
+use crate::elsewhere::Others;
 use crate::files::Files;
 use crate::filling::{Filling, Going, PIECE};
 use crate::folds::Folds;
@@ -38,8 +39,9 @@ use crate::look::Look;
 use crate::marks::Marks;
 use crate::menu::Menu;
 use crate::merging::Merging;
+use crate::missing::{self, NoText, Opened};
 use crate::picker::Picker;
-use crate::places::{Target, top};
+use crate::places::Target;
 use crate::problems::ProblemsOf;
 use crate::renaming::Renaming;
 use crate::room::Room;
@@ -98,6 +100,8 @@ pub struct Options {
     /// The marks beside lines that are others than in the last commit, by the
     /// git of `files`.
     pub git_marks: bool,
+    /// Whether a file is open in another pane, for Save As.
+    pub others: Others,
     /// The app's language servers: a file's is started as it is opened.
     pub servers: Option<Serving>,
     /// Whether what a word may become is offered as one types; asked for, it
@@ -124,6 +128,7 @@ impl Default for Options {
             history: History::default(),
             files: None,
             git_marks: true,
+            others: Others::default(),
             servers: None,
             completions: true,
             format_on_save: false,
@@ -145,6 +150,9 @@ pub enum EditorEvent {
     /// Whether closing it now would lose something.
     Unsaved(bool),
     Saved,
+    /// It is another file from now on: the one it was saved to under another
+    /// name.
+    SavedAs(PathBuf),
     /// So many of a merge's conflicts are left in the text: another number
     /// than before.
     Conflicts(usize),
@@ -180,7 +188,8 @@ pub(crate) enum Stage {
     /// The file is being read.
     Reading,
     Ready,
-    Failed(SharedString),
+    /// There is no text, and why.
+    Not(NoText),
 }
 
 pub struct EditorPane {
@@ -234,14 +243,14 @@ pub struct EditorPane {
     pub(crate) wraps: bool,
     /// Where the view was last told to go, until a frame has shown it.
     pub(crate) aim: Cell<Option<Aim>>,
-    stage: Stage,
+    pub(crate) stage: Stage,
     _reading: Option<Task<()>>,
     /// While the view has only the beginning of the text.
     pub(crate) filling: Option<Filling>,
     /// How much of it the view gets at once.
     pub(crate) piece: usize,
     /// The file, until the document has it.
-    opening: Option<PathBuf>,
+    pub(crate) opening: Option<PathBuf>,
     /// The top of the checkout it is in.
     pub(crate) top: Option<PathBuf>,
     pub(crate) breadcrumb: Breadcrumb,
@@ -262,11 +271,7 @@ pub(crate) struct Read {
 impl Read {
     pub fn of(document: Document, language: Option<&'static Language>) -> Self {
         let text = document.buffer().text();
-        let language = language.or_else(|| {
-            let line = position::line_start(text, 1).min(1000);
-            let line = text.slice(..position::clamp(text, line)).to_string();
-            Language::of_file(document.file()?.path(), line.trim_end())
-        });
+        let language = language.or_else(|| language_of(document.file()?.path(), text));
         Self {
             language,
             indent: IndentStyle::detect(text, language.map(|language| language.id)),
@@ -274,6 +279,13 @@ impl Read {
             document,
         }
     }
+}
+
+/// By its name, or by how its text begins.
+pub(crate) fn language_of(file: &Path, text: &Rope) -> Option<&'static Language> {
+    let line = position::line_start(text, 1).min(1000);
+    let line = text.slice(..position::clamp(text, line)).to_string();
+    Language::of_file(file, line.trim_end())
 }
 
 impl EditorPane {
@@ -294,17 +306,11 @@ impl EditorPane {
         pane.opening = Some(path.clone());
         Self::is_known(cx);
         let language = pane.options.language;
-        let read = cx.background_executor().spawn(async move {
-            let top = top(&path).map(Path::to_owned);
-            (top, Document::open(path).map(|document| Read::of(document, language)))
-        });
+        let read = cx.background_executor().spawn(async move { missing::read(&path, language) });
         pane.stage = Stage::Reading;
         pane._reading = Some(cx.spawn_in(window, async move |pane, cx| {
-            let (top, read) = read.await;
-            let _ = pane.update_in(cx, |pane, window, cx| {
-                pane.top = top;
-                pane.opened(read, window, cx);
-            });
+            let read = read.await;
+            let _ = pane.update_in(cx, |pane, window, cx| pane.opened(read, window, cx));
         }));
         pane
     }
@@ -439,12 +445,13 @@ impl EditorPane {
         pane
     }
 
-    fn opened(
+    pub(crate) fn opened(
         &mut self,
-        read: Result<Read, OpenError>,
+        (top, read): Opened,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.top = top;
         match read {
             Ok(read) => {
                 self.take(read, window, cx);
@@ -455,9 +462,17 @@ impl EditorPane {
                 self.is_used(cx);
                 cx.emit(EditorEvent::Opened);
             }
-            Err(error) => {
-                self.stage = Stage::Failed(format!("{} {error}", self.name()).into());
-                cx.emit(EditorEvent::NotOpened);
+            // It was looked at again, and nothing is new.
+            Err(why) if matches!(&self.stage, Stage::Not(before) if *before == why) => return,
+            Err(why) => {
+                let is_first = self.is_reading();
+                self.stage = Stage::Not(why);
+                if is_first {
+                    if self.is_missing() {
+                        self.follow_file(window, cx);
+                    }
+                    cx.emit(EditorEvent::NotOpened);
+                }
             }
         }
         cx.notify();
@@ -487,7 +502,7 @@ impl EditorPane {
         self.breadcrumb_asks(cx);
     }
 
-    fn wants_wrap(&self, language: Option<&'static Language>) -> bool {
+    pub(crate) fn wants_wrap(&self, language: Option<&'static Language>) -> bool {
         match self.options.wraps {
             Wraps::Never => false,
             Wraps::Always => true,
@@ -559,7 +574,7 @@ impl EditorPane {
         places: impl FnOnce(&Rope) -> Vec<Selection> + 'static,
         cx: &mut Context<Self>,
     ) {
-        if self.is_reading() {
+        if self.is_reading() || self.is_missing() {
             self.asked_for = Some(Box::new(places));
         } else {
             self.go(self.valid(&places(self.text())), cx);
@@ -635,8 +650,13 @@ impl EditorPane {
         selections.iter().map(place).collect()
     }
 
+    /// There is a text, and not something else in its place.
+    pub(crate) fn is_here(&self) -> bool {
+        matches!(self.stage, Stage::Ready)
+    }
+
     pub(crate) fn can_edit(&self) -> bool {
-        matches!(self.stage, Stage::Ready) && !self.is_read_only() && !self.is_beside()
+        self.is_here() && !self.is_read_only() && !self.is_beside()
     }
 
     pub(crate) fn is_line(&self) -> bool {
@@ -872,6 +892,7 @@ impl Render for EditorPane {
             .on_action(cx.listener(|pane, _: &keys::Save, window, cx| {
                 pane.save(window, cx).detach();
             }))
+            .on_action(cx.listener(Self::save_as_asked))
             .on_action(cx.listener(|pane, _: &keys::Find, window, cx| pane.find(window, cx)))
             .on_action(cx.listener(|pane, _: &keys::FindNext, window, cx| {
                 pane.choose(true, window, cx);
@@ -900,19 +921,19 @@ impl Render for EditorPane {
             let pane = pane.h(self.line_height()).child(self.text_area(cx));
             return pane.children(menu).into_any_element();
         }
-        let failed = match &self.stage {
-            Stage::Failed(why) => Some(div().p(px(16.)).text_color(look.dim).child(why.clone())),
-            Stage::Reading | Stage::Ready => None,
-        };
+        let no_text = self.no_text(cx);
         pane.size_full()
             // Without a text its keys, to go to another file say, are heard here.
-            .when(failed.is_some(), |pane| pane.track_focus(&self.view.focus_handle(cx)))
+            .when(no_text.is_some(), |pane| {
+                pane.track_focus(&self.view.focus_handle(cx))
+                    .on_key_down(cx.listener(Self::key_without_text))
+            })
             .children(self.breadcrumb_line(cx))
             .children(self.notice(cx))
             .children(self.merge_bar(cx))
             .child(div().relative().flex_1().min_h_0().map(|area| {
-                match failed {
-                    Some(failed) => area.child(failed).children(self.picker_box(cx)),
+                match no_text {
+                    Some(no_text) => area.child(no_text).children(self.picker_box(cx)),
                     None => area
                         .child(self.text_area(cx))
                         .children(self.find_bar(cx))
