@@ -23,6 +23,11 @@ const WEBSITE: &str = "https://github.com/Overcraft-hq/overterm";
 const VERSION: &str = include_str!("../../../../VERSION");
 const COMMIT: &str = env!("OVERTERM_COMMIT");
 
+/// All of it, in a line.
+pub fn version() -> String {
+    format!("{} {} ({COMMIT})", crate::APP.name, VERSION.trim())
+}
+
 /// The app's own, wherever the keyboard is, and with every window minimized.
 pub fn answer(isolated: bool, cx: &mut App) {
     // The window it is asked in can't be reached until that is done.

@@ -321,3 +321,12 @@ fn about_says_the_version(cx: &mut TestAppContext) {
     cx.simulate_prompt_answer("OK");
     assert!(!cx.has_pending_prompt());
 }
+
+/// What packs the app knows it by these alone.
+#[test]
+fn the_bundle_is_this_apps() {
+    assert_eq!(overterm_bundle::APP, crate::APP);
+    assert_eq!(overterm_bundle::READERS, overterm_preview::READERS);
+    let said = version();
+    assert_eq!(overterm_bundle::version_of(&said, crate::APP.name), Some((VERSION.trim(), COMMIT)));
+}

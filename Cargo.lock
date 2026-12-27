@@ -4597,6 +4597,7 @@ dependencies = [
  "overterm-agents",
  "overterm-ask",
  "overterm-bridge",
+ "overterm-bundle",
  "overterm-disk",
  "overterm-editor",
  "overterm-field",
@@ -4667,6 +4668,15 @@ dependencies = [
  "tempfile",
  "tokio",
  "zeroize",
+]
+
+[[package]]
+name = "overterm-bundle"
+version = "0.0.0"
+dependencies = [
+ "image",
+ "overterm-platform",
+ "tempfile",
 ]
 
 [[package]]
@@ -4896,6 +4906,22 @@ dependencies = [
  "overterm-masking",
  "overterm-platform",
  "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "overterm-import"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "overterm-foundation",
+ "overterm-layout",
+ "overterm-platform",
+ "overterm-saved-layouts",
+ "overterm-settings",
+ "overterm-snippets",
+ "serde_json",
+ "sha2",
  "tempfile",
 ]
 

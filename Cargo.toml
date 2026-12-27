@@ -3,7 +3,7 @@
 # adding one changes no file here but Cargo.lock.
 [workspace]
 resolver = "3"
-members = ["core/crates/*", "desktop/crates/*"]
+members = ["core/crates/*", "desktop/crates/*", "desktop/packaging/macos"]
 
 [workspace.package]
 version = "0.0.0"

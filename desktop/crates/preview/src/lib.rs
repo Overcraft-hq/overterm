@@ -24,6 +24,6 @@ pub use keys::{Command, bind_keys};
 pub use kind::{HEAD, Kind, Preview};
 pub use look::{Look, switch};
 pub use office::FirstPage;
-pub use pane::{PreviewPane, Readers};
+pub use pane::{PreviewPane, READERS, Readers};
 #[cfg(feature = "diagnose")]
 pub use surface::Seen;
