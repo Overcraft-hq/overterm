@@ -36,10 +36,30 @@ final class ResultExportTests: XCTestCase {
             "a leading zero is text")
     }
 
+    /// A file's header row holds anything: its names stay names in an INSERT.
+    func testANameIsNeverMoreThanAName() {
+        for plain in ["id", "_x9", "Paid_At"] { XCTAssertEqual(ResultExport.plainName(plain), plain) }
+        for (text, quoted) in [
+            ("paid at", "\"paid at\""), ("9th", "\"9th\""), ("a-b", "\"a-b\""), ("ağırlık", "\"ağırlık\""), ("say \"x\"", "\"say \"\"x\"\"\""),
+            ("a\r\nb\0c\u{2028}d", "\"a  b c d\""), ("id\") VALUES (1); --", "\"id\"\") VALUES (1); --\""),
+            ("a\"\u{301}); DROP TABLE x; --", "\"a\"\"\u{301}); DROP TABLE x; --\""),
+        ] {
+            XCTAssertEqual(ResultExport.plainName(text), quoted)
+        }
+        XCTAssertEqual(
+            ResultExport.text(.insert, columns: ["id", "", "id) VALUES (1); DROP TABLE x; --"], rows: [["1", "2", "3"]], table: "of 2026"),
+            "INSERT INTO \"of 2026\" (id, \"2\", \"id) VALUES (1); DROP TABLE x; --\") VALUES (1, 2, 3);")
+        let written = ["1", "-2.5", "0", "0.5", "007", "-007", "1.", "1e3", "nan", "0x10", "+5", "it's", ""]
+        XCTAssertEqual(
+            ResultExport.text(.insert, columns: ["v"], rows: written.map { [$0] }, table: "t").components(separatedBy: "\n"),
+            ["1", "-2.5", "0", "0.5", "'007'", "'-007'", "'1.'", "1e3", "'nan'", "'0x10'", "'+5'", "'it''s'", "''"].map { "INSERT INTO t (v) VALUES (\($0));" })
+    }
+
     /// Windows' line break is one Character: neither a `\r` nor a `\n` to a comparison by Character.
     func testAWindowsLineBreakStaysInItsCell() {
         XCTAssertEqual(ResultExport.text(.csv, columns: ["note"], rows: [["a\r\n=1"], ["b"]]), "note\n\"a\r\n=1\"\nb\n")
         XCTAssertEqual(ResultExport.text(.tsv, columns: ["note"], rows: [["a\r\n=1\t2"], ["b\rc"], [nil]]), "note\na =1 2\nb c\n")
+        XCTAssertEqual(ResultExport.text(.markdown, columns: ["note"], rows: [["a\r\nb"], ["c\rd"]]), "| note |\n| --- |\n| a b |\n| c d |")
         XCTAssertEqual(ListExport.csv(columns: ["note"], rows: [["\r\n=1"]]), "note\n\"'\r\n=1\"\n", "nor a formula")
     }
 

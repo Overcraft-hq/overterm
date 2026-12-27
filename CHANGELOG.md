@@ -12,6 +12,8 @@ version is tagged `v<version>`.
 - Kubernetes: a custom resource with a column of its own called Namespace opened, and could delete, an object of the same name in the namespace that column names
 - Kubernetes: a Flux source's URL typed with a space in front, or shown inside an object, kept its password on screen
 - Export: a cell with a Windows line break is quoted in CSV and is one line in TSV — its second line became a row of its own, which a spreadsheet could run as a formula
+- Shell and SQL: a file's name, a cell or a table's name with a quote followed by a combining accent wasn't quoted whole in what Overterm types or copies — the rest of it could be read as a command of its own
+- Export: Copy as INSERT quotes a table's or a column's name that isn't a plain word, where a CSV file's header went in as it was
 
 ## 2.0.3 — 2026-12-26
 

@@ -151,7 +151,7 @@ package enum KubeProxyProblem: Error, Equatable, Sendable, LocalizedError {
         let plain = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_./:@=+,"))
         if !text.isEmpty, text.unicodeScalars.allSatisfy(plain.contains) { return text }
         if ShellWord.hasControl(text) { return ShellWord.ansiC(text) }
-        return "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        return "'" + text.replacingOccurrences(of: "'", with: "'\\''", options: .literal) + "'"
     }
 }
 

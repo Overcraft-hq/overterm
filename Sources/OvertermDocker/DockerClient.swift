@@ -293,7 +293,7 @@ package enum DockerClient {
     /// them is for a shell to expand, else `sh -c` and a script.
     package static func arguments(_ kind: Kind, env: Set<String>) -> [String] {
         let (setup, words) = invocation(kind, env: env)
-        if setup.isEmpty, !words.contains(where: { $0.contains { "$\"'".contains($0) } }) { return words }
+        if setup.isEmpty, !words.contains(where: { $0.unicodeScalars.contains { "$\"'".unicodeScalars.contains($0) } }) { return words }
         return ["sh", "-c", (setup + ["exec " + words.joined(separator: " ")]).joined(separator: "; ")]
     }
 

@@ -317,8 +317,8 @@ package enum ConnectText: KindConsoleText {
 
     /// A name as the console writes it: quoted when it has to be.
     package static func quoted(_ name: String) -> String {
-        guard name.isEmpty || name.contains(where: { $0.isWhitespace || $0 == "\"" || $0 == "{" }) else { return name }
-        return "\"" + name.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+        guard name.isEmpty || name.unicodeScalars.contains(where: { $0.properties.isWhitespace || $0 == "\"" || $0 == "{" }) else { return name }
+        return "\"" + name.replacingOccurrences(of: "\\", with: "\\\\", options: .literal).replacingOccurrences(of: "\"", with: "\\\"", options: .literal) + "\""
     }
 
     /// A command as the console writes it — the tree's menus' statements.

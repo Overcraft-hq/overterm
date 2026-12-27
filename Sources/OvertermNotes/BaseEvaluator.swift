@@ -535,8 +535,9 @@ package final class BaseEvaluator {
             return .number(pick)
         case "escapeHTML":
             return .string(
-                first.display.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
-                    .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;").replacingOccurrences(of: "'", with: "&#39;"))
+                first.display.replacingOccurrences(of: "&", with: "&amp;", options: .literal).replacingOccurrences(of: "<", with: "&lt;", options: .literal)
+                    .replacingOccurrences(of: ">", with: "&gt;", options: .literal).replacingOccurrences(of: "\"", with: "&quot;", options: .literal).replacingOccurrences(
+                        of: "'", with: "&#39;", options: .literal))
         default: throw unsupported(name)
         }
     }

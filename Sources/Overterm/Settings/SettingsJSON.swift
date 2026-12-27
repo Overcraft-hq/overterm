@@ -83,7 +83,7 @@ package enum SettingsJSON {
     /// so (a one-line object, say): the caller rewrites the whole file instead.
     package static func setting(_ text: String, key: String, json: String?, members: [(name: String, json: String)]? = nil) -> String? {
         var lines = text.components(separatedBy: "\n")
-        let quotedKey = "\"" + key.replacingOccurrences(of: "\"", with: "\\\"") + "\""
+        let quotedKey = "\"" + key.replacingOccurrences(of: "\"", with: "\\\"", options: .literal) + "\""
         // An existing entry: "key": value[,] [// comment]
         if let index = lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix(quotedKey) }) {
             let line = lines[index]

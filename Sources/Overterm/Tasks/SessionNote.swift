@@ -284,7 +284,7 @@ package enum SessionNote {
     }
 
     /// Inside backticks: a backtick can't be.
-    private static func code(_ text: String) -> String { text.replacingOccurrences(of: "`", with: "'") }
+    private static func code(_ text: String) -> String { text.replacingOccurrences(of: "`", with: "'", options: .literal) }
 
     /// One line of Markdown: no line breaks.
     private static func inline(_ text: String) -> String {
@@ -293,7 +293,7 @@ package enum SessionNote {
 
     /// A wikilink's alias: no `|` or `]]`.
     private static func alias(_ text: String) -> String {
-        text.replacingOccurrences(of: "|", with: "-").replacingOccurrences(of: "]", with: ")").replacingOccurrences(of: "[", with: "(")
+        text.replacingOccurrences(of: "|", with: "-", options: .literal).replacingOccurrences(of: "]", with: ")").replacingOccurrences(of: "[", with: "(")
     }
 
     /// A YAML scalar: quoted when it could be read as something else.
@@ -302,6 +302,6 @@ package enum SessionNote {
             text.range(of: "^[A-Za-z0-9_./~ -]+$", options: .regularExpression) != nil && !text.hasPrefix(" ") && !text.hasSuffix(" ")
             && !text.hasPrefix("-")
         if plain { return text }
-        return "\"" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+        return "\"" + text.replacingOccurrences(of: "\\", with: "\\\\", options: .literal).replacingOccurrences(of: "\"", with: "\\\"", options: .literal) + "\""
     }
 }

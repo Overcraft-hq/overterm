@@ -542,8 +542,8 @@ package enum KafkaText: KindConsoleText {
     package static let groupsSchema = "groups"
 
     package static func quoted(_ name: String) -> String {
-        name.contains(where: { $0.isWhitespace || $0 == "\"" }) || name.isEmpty
-            ? "\"" + name.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" : name
+        name.unicodeScalars.contains(where: { $0.properties.isWhitespace || $0 == "\"" }) || name.isEmpty
+            ? "\"" + name.replacingOccurrences(of: "\\", with: "\\\\", options: .literal).replacingOccurrences(of: "\"", with: "\\\"", options: .literal) + "\"" : name
     }
 
     // MARK: Values

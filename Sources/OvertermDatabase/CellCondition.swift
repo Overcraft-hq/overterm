@@ -36,7 +36,7 @@ package enum CellCondition {
         switch dialect.engine {
         case .postgres, .redshift:
             // Redshift takes a backslash as an escape, PostgreSQL as itself.
-            if dialect.engine == .redshift, value.contains("\\") || isAny("SUPER", "GEOMETRY", "GEOGRAPHY", "HLLSKETCH", "VARBYTE") { return nil }
+            if dialect.engine == .redshift, value.unicodeScalars.contains("\\") || isAny("SUPER", "GEOMETRY", "GEOGRAPHY", "HLLSKETCH", "VARBYTE") { return nil }
             // Types with no `=`: compared as they are written.
             if isAny("JSON", "XML") { return ("CAST(\(name) AS text)", literal) }
             // Read off the wire as bytes, or an array whose elements' quotes aren't psql's.

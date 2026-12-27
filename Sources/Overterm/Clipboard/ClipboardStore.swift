@@ -159,7 +159,7 @@ package final class ClipboardStore: @unchecked Sendable {
         if query.isEmpty {
             return rows("SELECT \(columns) FROM clips ORDER BY pinned DESC, id DESC LIMIT ?;", [.int(Int64(limit))], row: item)
         }
-        let escaped = query.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "%", with: "\\%").replacingOccurrences(of: "_", with: "\\_")
+        let escaped = query.replacingOccurrences(of: "\\", with: "\\\\", options: .literal).replacingOccurrences(of: "%", with: "\\%").replacingOccurrences(of: "_", with: "\\_")
         return rows(
             "SELECT \(columns) FROM clips WHERE secret=0 AND (text LIKE ? ESCAPE '\\' OR app_name LIKE ? ESCAPE '\\') ORDER BY pinned DESC, id DESC LIMIT ?;",
             [.text("%\(escaped)%"), .text("%\(escaped)%"), .int(Int64(limit))], row: item)
