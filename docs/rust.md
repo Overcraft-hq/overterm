@@ -950,8 +950,20 @@ the interface; it is one type, `EditorPane`.
     had died and none was started any more.
   - The tests' server is the core's, `overterm-lsp-fake`: the test program plays
     it when it is started again (`tests/serving.rs`). `OVERTERM_LSP_TESTS=1 cargo
-    test -p overterm-editor real` does all of it with clangd, where that is
-    installed.
+    test -p overterm-editor real -- --ignored --nocapture --test-threads=1` takes
+    the real ones that are installed through all of it, in a project of two files
+    made for it, a home of their own and Go without the network
+    (`tests/real.rs`): what a word is, a mistake made and gone, a name completed,
+    what a call takes, the definition and every place in the other file, the
+    symbols, a new name in both files and the server hearing of the one that
+    isn't open, the whole text formatted, Restart, and nothing left running. On
+    macOS 27 clangd (Xcode's), gopls 0.24 and sourcekit-lsp (Xcode's) do all of
+    it, a server's answers in 3 to 60 ms once it has read the project. What
+    differs: gopls gives the word in the function's comment the new name too;
+    sourcekit-lsp needs 3 s for its first problems and 1 s to start; clangd
+    needs a `compile_commands.json` to know the files that aren't open.
+    rust-analyzer, and the servers of the other languages, weren't installed
+    and are untried here.
 - **Back and forward** (`history.rs`: Ctrl-minus and Ctrl-Shift-minus on a Mac,
   Alt with ← and → elsewhere, a mouse's side buttons) go to where one was before
   a definition, a reference, a symbol, a problem or another file. The app's

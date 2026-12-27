@@ -51,7 +51,8 @@ impl Bench {
     }
 
     /// With the servers that are installed here. They get nothing of the
-    /// person's but the `PATH`: their home is in the folder.
+    /// person's but the `PATH`: their home is in the folder. Go is told to take
+    /// what is here, and to say so if that isn't enough.
     pub fn with_installed() -> Self {
         let path = std::env::var_os("PATH").unwrap_or_default();
         // By its real path: macOS's temporary folder is behind a link, and
@@ -73,6 +74,11 @@ impl Bench {
         let windows = std::env::var_os("SystemRoot").map(|folder| ("SystemRoot", folder));
         let home = folder.path().join("home");
         let environment = Environment::empty().with("PATH", path).with("HOME", home);
+        let environment = environment
+            .with("GOFLAGS", "-mod=readonly")
+            .with("GOPROXY", "off")
+            .with("GOTOOLCHAIN", "local")
+            .with("GOTELEMETRY", "off");
         let environment =
             windows.into_iter().fold(environment, |all, (name, value)| all.with(name, value));
         let servers = servers(Servers::new(&platform, processes.clone(), environment));
@@ -152,6 +158,10 @@ impl Bench {
         // The last line may be on its way.
         let whole = log.split_inclusive('\n').filter(|line| line.ends_with('\n'));
         whole.map(|line| serde_json::from_str(line).unwrap()).collect()
+    }
+
+    pub fn runs_nothing(&self) -> bool {
+        self.processes.running().is_empty()
     }
 
     pub fn told(&self, method: &str) -> usize {
