@@ -31,6 +31,11 @@ impl Repository {
         std::fs::create_dir_all(&path).expect("the folder");
         let repository = Repository { platform, path, git };
         repository.ok(&["init", "--quiet", "--initial-branch=main"]);
+        // The restack's own git (a rebase) needs a person too, and CI's
+        // runners have none configured: the repository's own config says it.
+        repository.ok(&["config", "user.name", "T"]);
+        repository.ok(&["config", "user.email", "t@example.com"]);
+        repository.ok(&["config", "commit.gpgsign", "false"]);
         repository
     }
 
