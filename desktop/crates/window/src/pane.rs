@@ -15,6 +15,7 @@ use overterm_layout::{Agent, Kind, PanePlace, PaneTitle, Program, Sidebar, TabId
 use overterm_platform::is_this_machine;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
+use crate::over::Over;
 use crate::suspending::Suspension;
 use crate::{Panel, Takes, TellCheckout, Workspace};
 
@@ -181,6 +182,8 @@ pub(crate) struct Pane {
     pub directory: Option<PathBuf>,
     pub running: Option<Running>,
     pub suspension: Suspension,
+    /// What somebody asks about it.
+    pub over: Option<Over>,
     /// The button that ends that. Its own, not the next one in the window: that
     /// may be another pane's.
     pub resumes: FocusHandle,
@@ -200,6 +203,7 @@ impl Pane {
             directory,
             running: None,
             suspension: Suspension::None,
+            over: None,
             resumes: cx.focus_handle().tab_stop(true),
             has_secrets: false,
             _listening: Vec::new(),

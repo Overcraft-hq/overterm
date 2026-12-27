@@ -490,6 +490,12 @@ pub fn windows(cx: &App) -> Vec<WindowHandle<Workspace>> {
     cx.windows().iter().filter_map(AnyWindowHandle::downcast::<Workspace>).collect()
 }
 
+/// The one that a pane is in by now: it can go to another.
+pub fn window_of(pane: PaneId, cx: &App) -> Option<WindowHandle<Workspace>> {
+    let has = |it: &Workspace| it.panes.contains_key(&pane);
+    windows(cx).into_iter().find(|it| it.read(cx).is_ok_and(has))
+}
+
 /// Ends the app, having asked: once for all that runs, in the window in
 /// front, then for each file with something unsaved, where it is.
 pub fn quit(cx: &mut App) {

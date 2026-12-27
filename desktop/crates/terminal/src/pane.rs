@@ -1025,6 +1025,11 @@ impl TerminalPane {
         row.into_iter().chain(self.bar_at(self.corner.x + whole, cx)).collect()
     }
 
+    /// Whether it is typed into in its upper half, as in a new shell.
+    pub fn types_high(&self) -> bool {
+        self.frame.cursor.at.is_some_and(|(_, row)| row < self.size.rows / 2)
+    }
+
     /// Whether the mouse is the program's now: Shift takes it back.
     fn reports(&self, modifiers: gpui::Modifiers) -> bool {
         self.modes.mouse != MouseTracking::Off && !modifiers.shift

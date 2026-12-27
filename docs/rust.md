@@ -1607,7 +1607,21 @@ It never has the keyboard, and **lies over nothing that somebody types into**:
 each pane says where that is (`typing_places`: the cursor's row, a find bar, a
 field), and `corner` in `overterm-layout` finds the highest place at the right
 that is clear of it. It stays where it is as long as it can. A pane with a new
-field over its text adds that there.
+field over its text adds that there. `show_corner` gives back which one it is,
+and `hide_corner` takes that: what somebody else has said since stays.
+
+### A question over a pane
+
+`Workspace::show_over` lays a view over a pane, for whoever asks the person
+something about what runs in it; `hide_over` takes it away. One a pane, the
+newest. It is the pane's, so it goes with it into another tab or window and ends
+with it; `window_of` says which window that is by now. It is as large as it asks
+to be, up to the pane, at the end of it that isn't typed into, with the pane
+seen around it, and the notice in the corner keeps clear of it.
+
+It leaves the keyboard where that is: what the person types meanwhile is the
+program's, never an answer. Someone who goes into it, with Tab or a press on a
+field, is back in the pane when it goes.
 
 ### Whose window it is
 
