@@ -18,9 +18,13 @@ unsafe extern "C" {
 const PROFILE: &CStr = c"(version 1)(deny default)";
 
 /// But for one service, by its name: WebKit's and Quick Look's closed
-/// processes have it so.
+/// processes have it so. And for how many processors there are: pictures with
+/// all of their colours (4:4:4) are drawn by as many threads, which are none
+/// where that is refused.
 const BUT_DECODER: &CStr = c"(version 1)(deny default)\
-    (allow mach-lookup (xpc-service-name \"com.apple.coremedia.videodecoder\"))";
+    (allow mach-lookup (xpc-service-name \"com.apple.coremedia.videodecoder\"))\
+    (allow sysctl-read (sysctl-name \"hw.activecpu\" \"hw.logicalcpu\"\
+    \"hw.logicalcpu_max\" \"hw.ncpu\" \"hw.physicalcpu\" \"hw.physicalcpu_max\"))";
 
 pub(super) fn close(memory: u64, way: Way) -> Result<(), Open> {
     let profile = match way {
@@ -44,10 +48,10 @@ fn watch(memory: u64) -> Result<(), Open> {
     held().ok_or(Open)?;
     let look = move || {
         loop {
-            std::thread::sleep(LOOK);
             if held().is_none_or(|held| held > memory) {
                 crate::memory::over();
             }
+            std::thread::sleep(LOOK);
         }
     };
     let started = std::thread::Builder::new().name("memory".to_owned()).spawn(look);

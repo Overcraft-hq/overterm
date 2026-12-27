@@ -95,9 +95,49 @@ fn what_cannot_be_shown_says_why() {
     assert_eq!(error, "This build of Overterm has no picture reader.");
 }
 
+/// Turned by a quarter, and written by macOS itself: 400 × 300, its left half
+/// red.
+const TURNED: &[u8] = include_bytes!("turned.heic");
+
+/// 100 × 75 with all of its colours (4:4:4), which macOS draws another way.
+#[cfg(target_os = "macos")]
+const WHOLE: &[u8] = include_bytes!("whole.heic");
+
+#[cfg(target_os = "macos")]
 #[test]
-fn heic_has_its_sentence() {
-    let error = read([0; 50], Coding::Heic).unwrap_err();
+fn heic_is_read_by_the_systems_own_decoder() {
+    let folder = tempfile::tempdir().unwrap();
+    let [file, png] = ["a.heic", "a.png"].map(|name| folder.path().join(name));
+    std::fs::write(&file, TURNED).unwrap();
+    let mut sips = std::process::Command::new("/usr/bin/sips");
+    sips.args(["-s", "format", "png"]).arg(&file).arg("--out").arg(&png);
+    let _ = sips.output().unwrap();
+    if !png.is_file() {
+        eprintln!("not run: this macOS doesn't read HEIC itself");
+        return;
+    }
+    let read = read(TURNED, Coding::Heic).unwrap();
+    assert_eq!((read.size, read.bitmap.width, read.bitmap.height), ((300, 400), 300, 400));
+    let [top, bottom] = [50, 350].map(|row| read.bitmap.rgba[300 * row + 150]);
+    assert!(is_near(top, [255, 0, 0, 255]) && is_near(bottom, [0, 0, 255, 255]), "{top:?}");
+    let whole = self::read(WHOLE, Coding::Heic).unwrap();
+    assert_eq!(whole.size, (100, 75));
+    let [left, right] = [10, 90].map(|column| whole.bitmap.rgba[100 * 40 + column]);
+    assert!(is_near(left, [255, 0, 0, 255]) && is_near(right, [0, 0, 255, 255]), "{left:?}");
+    // Half of one, and another kind by its name.
+    for bytes in [&TURNED[..TURNED.len() / 2], &written(&half_red(), ImageFormat::Png)] {
+        assert_eq!(self::read(bytes, Coding::Heic).unwrap_err(), DAMAGED);
+    }
+    // What the system's libraries take counts too.
+    let small = reader().bounds(Bounds { memory: 2 << 20, ..BOUNDS });
+    let error = small.read(TURNED.to_vec(), Coding::Heic, &Cancel::new()).unwrap_err();
+    assert_eq!(error, "This file needs more than 2 MB of memory to show, so it wasn't read.");
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn heic_has_its_sentence_elsewhere() {
+    let error = read(TURNED, Coding::Heic).unwrap_err();
     assert_eq!(error, "Overterm can't show HEIC pictures here yet.");
 }
 
@@ -217,9 +257,12 @@ fn a_damaged_file_is_a_picture_or_a_sentence() {
     ] {
         files.push((coding, written(&half_red(), format)));
     }
+    if cfg!(target_os = "macos") {
+        files.push((Coding::Heic, TURNED.to_vec()));
+    }
     for (coding, file) in files {
         let mut shown = 0;
-        for _ in 0..30 {
+        for _ in 0..if coding == Coding::Heic { 8 } else { 30 } {
             let mut bytes = file.clone();
             for _ in 0..=any(4) {
                 let at = any(bytes.len());
@@ -352,7 +395,11 @@ fn what_plays_ends_with_who_looks() {
 fn the_process_has_no_way_out() {
     let Some(_closing) = can_be_closed_off() else { return };
     let folder = tempfile::tempdir().unwrap();
-    has_no_way_out(PROGRAM.as_ref(), folder.path(), &[]);
+    // The second is how HEIC is read: the system's decoder can be reached,
+    // and these can't.
+    for rest in [&[][..], &["decoder"]] {
+        has_no_way_out(PROGRAM.as_ref(), folder.path(), rest);
+    }
 }
 
 #[cfg(windows)]

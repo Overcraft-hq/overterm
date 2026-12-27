@@ -47,6 +47,8 @@ pub(crate) const DAMAGED: &str = "This image can't be shown.";
 pub(crate) fn decode(bytes: &[u8], coding: Coding, fonts: &dyn Fonts) -> Result<Picture> {
     match coding {
         Coding::Svg => svg::read(bytes, fonts),
+        #[cfg(target_os = "macos")]
+        Coding::Heic => crate::heic::read(bytes),
         _ => raster(bytes, coding),
     }
 }

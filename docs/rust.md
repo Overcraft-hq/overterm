@@ -1136,8 +1136,9 @@ i7's screen shows 60 a second):
 
 ### Pictures
 
-PNG, JPEG, GIF, WebP, BMP, TIFF, ICO and SVG. GIF, WebP and PNG that move,
-play. HEIC is said not to be shown: no decoder of it has a licence we can ship.
+PNG, JPEG, GIF, WebP, BMP, TIFF, ICO and SVG, and on a Mac HEIC. GIF, WebP and
+PNG that move, play. Elsewhere HEIC is said not to be shown: no decoder of it
+has a licence we can ship.
 
 - **Limits**: a file of 100 MB, 150 million pixels, 1 GB for a decoder, one
   picture decoded at a time, off the interface's thread. More than 4,096 pixels
@@ -1173,6 +1174,20 @@ neither has the other's decoders in it, nor what mistakes they may have.
   the app, one is made and one is on its way, never the whole. A picture that is
   held, or in a hidden window, holds the process still. A moment that takes ten
   seconds ends it, and the last one stays.
+- **HEIC** is macOS' own: ImageIO takes the file apart in the closed process and
+  gives the video in it to `com.apple.coremedia.videodecoder`, a service that
+  macOS closes off itself. That one name is let through, for HEIC alone, as in
+  the profiles of WebKit and Quick Look, and how many processors there are:
+  where that is refused, one with all of its colours (4:4:4) comes out empty.
+  The service's libraries have to be loaded before the process closes, so it
+  first reads a HEIC of ours, of 64 × 64 pixels. What ImageIO takes isn't seen by our allocator: every 20 ms a thread
+  holds all the process has against the limit. Where the service can't be
+  reached ImageIO gives an empty picture and no error; that is a sentence too.
+  The driver that ImageIO has scale and convert in hardware stays closed. The
+  system's software does it as well, but spreads the colours, which most such
+  files have at half the size, by repeating them: of 194 files that come with
+  macOS a value is 1 in 255 off on average, more only beside an edge between
+  two strong colours.
 
 From the file to its pixels in the app, in release:
 
@@ -1183,9 +1198,10 @@ From the file to its pixels in the app, in release:
 | A photograph (JPEG) of 12 million pixels | 51 ms | 18 ms | 148 ms | 112 ms |
 | An SVG icon, drawn 2,048 wide | 18 ms | 1 ms | 36 ms | 18 ms |
 | An SVG with a letter only the emoji have | 92 ms, their font of 183 MB on its way | | | |
+| A HEIC of 640 × 480, of 12 million pixels | 120 ms, 220 ms | | | |
 
 On a Mac most of the 11 ms is the sandbox being put on: less than one frame of
-a screen of 60.
+a screen of 60. Of a HEIC's, 100 ms are the service's libraries.
 
 A moving picture of 1920 × 1080 holds 37 MB in its process for as long as it
 plays. The program has 6.5 MB. `cargo run --release -p overterm-pictures
@@ -1193,8 +1209,8 @@ plays. The program has 6.5 MB. `cargo run --release -p overterm-pictures
 
 ### What it doesn't do
 
-- What the Swift app does: HEIC, and two fingers' double tap to fit (GPUI
-  doesn't tell of it; a double click does). Its toolbar gives up its words where
+- What the Swift app does: two fingers' double tap to fit (GPUI doesn't tell
+  of it; a double click does). Its toolbar gives up its words where
   it is narrow, ours scrolls.
 - As there: only the file itself is watched, not a texture or an `.mtl` beside
   it. `watch.rs` has the watching, and is where the editor's shared watcher

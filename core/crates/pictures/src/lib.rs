@@ -11,6 +11,8 @@ mod bitmap;
 mod coding;
 mod decode;
 mod fonts;
+#[cfg(target_os = "macos")]
+mod heic;
 mod moving;
 pub mod process;
 mod svg;

@@ -27,8 +27,13 @@ fn serve(mut input: File, mut output: File) -> io::Result<()> {
         let _ = say(sentence, &mut said);
         said
     };
+    #[cfg(target_os = "macos")]
+    if coding == Coding::Heic {
+        crate::heic::prepare();
+    }
+    let way = if coding == Coding::Heic { Way::VideoDecoder } else { Way::None };
     // Nothing of the file has been read yet.
-    if close(room, Way::None, &output, too_much).is_err() {
+    if close(room, way, &output, too_much).is_err() {
         let sentence = "The picture reader couldn't be closed off from the rest of this computer, so nothing was read.";
         return say(sentence, &mut output);
     }

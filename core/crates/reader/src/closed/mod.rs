@@ -21,7 +21,8 @@ pub enum Way {
     None,
     /// To macOS' decoder of video, which HEIC pictures are made of: a program
     /// of the system's that it closes off itself. What the program has to
-    /// load for it, it loads before. Elsewhere this opens nothing.
+    /// load for it, it loads before. And how many processors there are, which
+    /// what draws them asks. Elsewhere this opens nothing.
     VideoDecoder,
 }
 
