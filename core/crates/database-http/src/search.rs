@@ -17,6 +17,9 @@ use overterm_database::completion::{CatalogColumn, CatalogTable};
 use overterm_database::connection::Connection;
 use overterm_database::console::search::{self, Request as SearchRequest};
 use overterm_database::driver::{Answer, Driver};
+use overterm_database::monitoring::{
+    MonitorPart, Monitored, Monitoring, ServerOverview, Session, SessionStop, Sizes, SlowQuery,
+};
 use overterm_database::result::{DatabaseError, QueryResult};
 use overterm_net::{Method, Net, Request};
 use serde_json::Value;
@@ -341,6 +344,10 @@ fn table(schema: &str, name: &str, is_view: bool, detail: Option<String>) -> Cat
 }
 
 impl Driver for Search {
+    fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+
     fn connect(&self) -> Answer<'_, ()> {
         Box::pin(async move {
             // AWS's Serverless has no root; its indices answer.
@@ -481,5 +488,161 @@ impl Driver for Search {
                     .collect(),
             })
         })
+    }
+}
+
+/// Elasticsearch's and OpenSearch's Server page, every request through the
+/// driver's own session and credentials (Swift's `SearchDriver`
+/// monitoring). No Locks: a search engine has none a client takes.
+impl Monitoring for Search {
+    fn parts(&self) -> Vec<MonitorPart> {
+        vec![
+            MonitorPart::Overview,
+            MonitorPart::Activity,
+            MonitorPart::SlowQueries,
+            MonitorPart::Sizes,
+        ]
+    }
+
+    fn overview(&self) -> Answer<'_, ServerOverview> {
+        Box::pin(async move {
+            if self.product().is_none() {
+                self.connect().await?;
+            }
+            let mut notes = Vec::new();
+            let health =
+                self.json("/_cluster/health").await.ok().and_then(|it| it.as_object().cloned());
+            if health.is_none() {
+                notes.push(
+                    "_cluster/health wasn't readable — it takes the monitor cluster privilege."
+                        .to_string(),
+                );
+            }
+            let nodes = self
+                .json("/_nodes/stats/jvm,os,fs")
+                .await
+                .ok()
+                .and_then(|it| it.as_object().cloned());
+            let product = self.product().unwrap_or_else(|| self.title().to_string());
+            let mut overview = crate::search_monitor::overview(
+                &product,
+                &health.unwrap_or_default(),
+                &nodes.unwrap_or_default(),
+            );
+            // What the nodes are busy with: hot_threads' headline lines.
+            if let Ok((data, _)) =
+                self.checked(&get("/_nodes/hot_threads?threads=3&interval=200ms")).await
+            {
+                overview
+                    .notes
+                    .extend(crate::search_monitor::hot_threads(&String::from_utf8_lossy(&data)));
+            }
+            notes.append(&mut overview.notes);
+            overview.notes = notes;
+            Ok(overview)
+        })
+    }
+
+    fn activity(&self) -> Answer<'_, Monitored<Vec<Session>>> {
+        Box::pin(async move {
+            Ok(match self.json("/_tasks?detailed=true&group_by=none").await {
+                Ok(answer) => Monitored::Value(crate::search_monitor::tasks(&answer)),
+                Err(error) => Monitored::gap(&format!(
+                    "The tasks couldn't be listed: {error} — it takes the monitor cluster privilege."
+                )),
+            })
+        })
+    }
+
+    fn slow_queries(&self) -> Answer<'_, Monitored<Vec<SlowQuery>>> {
+        Box::pin(async move {
+            let opensearch = self.config.kind == overterm_database::connection::Kind::Opensearch;
+            if opensearch {
+                // OpenSearch's Query Insights plugin keeps the slowest searches.
+                let (data, status) = self.send(&get("/_insights/top_queries?type=latency")).await?;
+                if status == 200 {
+                    let top = crate::search_monitor::top_queries(&data);
+                    if !top.is_empty() {
+                        return Ok(Monitored::Value(top));
+                    }
+                    // Off, it answers an empty list: the setting says why.
+                    let settings = self
+                        .json("/_cluster/settings?include_defaults=true&flat_settings=true")
+                        .await
+                        .ok();
+                    if !crate::search_monitor::insights_off(settings.as_ref()) {
+                        return Ok(Monitored::Value(top));
+                    }
+                }
+                let said = search::error(&data, status);
+                if status == 200 || said.contains("not enabled") {
+                    return Ok(Monitored::Unavailable(crate::search_monitor::insights_gap()));
+                }
+            }
+            let thresholds = self
+                .json("/_all/_settings/index.search.slowlog.threshold.*?flat_settings=true")
+                .await
+                .ok()
+                .and_then(|it| it.as_object().cloned())
+                .unwrap_or_default();
+            Ok(Monitored::Unavailable(crate::search_monitor::slowlog_gap(
+                &thresholds,
+                self.title(),
+                opensearch,
+            )))
+        })
+    }
+
+    fn sizes(&self) -> Answer<'_, Monitored<Sizes>> {
+        Box::pin(async move {
+            let path = "/_cat/indices?format=json&bytes=b&h=index,docs.count,store.size,pri,rep,health,status&s=store.size:desc";
+            Ok(match self.json(path).await {
+                Ok(rows) => {
+                    let rows: Vec<_> = rows
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|it| it.as_object().cloned())
+                        .collect();
+                    Monitored::Value(crate::search_monitor::sizes(&rows))
+                }
+                Err(error) => Monitored::gap(&format!("The indices couldn't be listed: {error}")),
+            })
+        })
+    }
+
+    fn stop_session<'a>(&'a self, session: &'a str, terminate: bool) -> Answer<'a, ()> {
+        Box::pin(async move {
+            if self.config.read_only {
+                return Err(DatabaseError::ReadOnly("POST _tasks/_cancel".into()));
+            }
+            if terminate {
+                return Err(DatabaseError::failed(
+                    "A task is cancelled; there is no session to end.",
+                ));
+            }
+            if !crate::search_monitor::is_task_id(session) {
+                return Err(DatabaseError::failed(format!(
+                    "“{session}” isn't a task's id (node:number)."
+                )));
+            }
+            let request = SearchRequest {
+                method: "POST".into(),
+                path: format!("/_tasks/{session}/_cancel"),
+                body: None,
+            };
+            let (data, _) = self.checked(&request).await?;
+            // A task or node not found is a 200 with its failure inside.
+            if let Some(failure) = crate::search_monitor::cancel_failure(&data) {
+                return Err(DatabaseError::failed(format!(
+                    "Task {session} wasn't cancelled: {failure}"
+                )));
+            }
+            Ok(())
+        })
+    }
+
+    fn session_stops(&self, session: &Session) -> Option<Vec<SessionStop>> {
+        Some(crate::search_monitor::session_stops(session))
     }
 }

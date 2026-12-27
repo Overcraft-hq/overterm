@@ -21,3 +21,4 @@ pub mod rabbit;
 pub mod rabbit_monitor;
 pub mod rest;
 pub mod search;
+pub mod search_monitor;

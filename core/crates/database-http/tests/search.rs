@@ -165,3 +165,82 @@ fn an_aws_profile_signs_with_sigv4() {
         "The AWS profile “prod” has no access key in ~/.aws/credentials."
     );
 }
+
+/// OpenSearch's Server page through the fake: health and nodes as the
+/// overview with hot threads; Query Insights off said with its setting;
+/// the indices by size; a task cancelled — a failure inside a 200 said —,
+/// never a session ended and never on a read-only connection.
+#[test]
+fn the_server_page() {
+    use overterm_database::monitoring::{MonitorPart, Monitored};
+    let fake = Fake::start(|asked| match (asked.method.as_str(), asked.route()) {
+        (_, "/") => Reply::json(
+            200,
+            r#"{"name":"n","version":{"distribution":"opensearch","number":"2.17.0"}}"#,
+        ),
+        (_, "/_cluster/health") => {
+            Reply::json(200, r#"{"cluster_name":"ot","status":"green","number_of_nodes":1}"#)
+        }
+        (_, "/_nodes/stats/jvm,os,fs") => Reply::json(403, r#"{"error":"no"}"#),
+        (_, "/_nodes/hot_threads") => Reply::text(
+            200,
+            "::: {n}\n   12.0% (24ms out of 200ms) cpu usage by thread 'search[T#1]'\n",
+        ),
+        (_, "/_tasks") => Reply::json(
+            200,
+            r#"{"tasks":[{"node":"n","id":5,"action":"indices:data/read/search","running_time_in_nanos":3000000000}]}"#,
+        ),
+        (_, "/_insights/top_queries") => Reply::json(200, r#"{"top_queries":[]}"#),
+        (_, "/_cluster/settings") => Reply::json(
+            200,
+            r#"{"defaults":{"search.insights.top_queries.latency.enabled":"false"}}"#,
+        ),
+        (_, "/_cat/indices") => Reply::json(
+            200,
+            r#"[{"index":"orders","docs.count":"3","store.size":"8192","pri":"1","rep":"0","health":"green","status":"open"}]"#,
+        ),
+        ("POST", "/_tasks/n:5/_cancel") => Reply::json(200, r#"{"nodes":{}}"#),
+        ("POST", "/_tasks/n:6/_cancel") => Reply::json(
+            200,
+            r#"{"task_failures":[{"reason":"task [n:6] doesn't support cancellation"}]}"#,
+        ),
+        _ => Reply::json(404, r#"{"error":"nothing here"}"#),
+    });
+    let net = Net::new().unwrap();
+    let connection = fake.connection(Kind::Opensearch);
+    let driver = Search::new(&net, connection.clone(), None, None, None).unwrap();
+    let page = driver.monitoring().expect("OpenSearch has a page");
+    assert!(!page.parts().contains(&MonitorPart::Locks));
+    let overview = block_on(page.overview()).unwrap();
+    assert_eq!(overview.facts[0].value, "OpenSearch 2.17.0");
+    assert_eq!(overview.facts[0].detail.as_deref(), Some("ot"));
+    assert_eq!(
+        overview.notes,
+        ["Hot thread: 12.0% (24ms out of 200ms) cpu usage by thread 'search[T#1]'"]
+    );
+
+    let Monitored::Value(tasks) = block_on(page.activity()).unwrap() else { panic!() };
+    assert_eq!(tasks[0].id, "n:5");
+    let Monitored::Unavailable(gap) = block_on(page.slow_queries()).unwrap() else { panic!() };
+    assert!(
+        gap.reason.starts_with("OpenSearch's Query Insights is installed but keeps no top queries")
+    );
+    let Monitored::Value(sizes) = block_on(page.sizes()).unwrap() else { panic!() };
+    assert_eq!(sizes.tables[0].detail.as_deref(), Some("3 docs · green · 1 pri/0 rep"));
+
+    block_on(page.stop_session("n:5", false)).expect("cancelled");
+    assert_eq!(
+        block_on(page.stop_session("n:6", false)).unwrap_err().to_string(),
+        "Task n:6 wasn't cancelled: task [n:6] doesn't support cancellation"
+    );
+    assert!(block_on(page.stop_session("../x", false)).is_err());
+    assert!(block_on(page.stop_session("n:5", true)).is_err());
+
+    let mut read_only = connection;
+    read_only.read_only = true;
+    let reader = Search::new(&net, read_only, None, None, None).unwrap();
+    let before = fake.asked().len();
+    let refused = block_on(reader.monitoring().unwrap().stop_session("n:5", false));
+    assert!(matches!(refused, Err(DatabaseError::ReadOnly(_))));
+    assert_eq!(fake.asked().len(), before);
+}
