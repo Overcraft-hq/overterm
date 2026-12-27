@@ -4,7 +4,7 @@
 //! `BranchLog`, `GitInProgress`, `BranchTracking`, `OvergitRewrite`,
 //! `BranchTree`; `DiffPatch`, `WorktreeStatus`, `GitFailure`, `PushRemote`,
 //! `ContainerWorktrees`, `OvergitHistoryEdit`, `OvergitUndo`, `ReflogEntry`;
-//! a merge's conflicts), and the person's own `git`,
+//! a merge's conflicts and the three-pane resolver's sides), and the person's own `git`,
 //! run ([`program`]). Git keeps its credentials; a remote's address is never
 //! shown with any.
 //! `Tests/Answers/git` holds every reader to Swift's answers
@@ -14,6 +14,7 @@ pub mod blame;
 pub mod branch_log;
 pub mod branch_tree;
 pub mod conflict;
+pub mod conflict_sides;
 pub mod container;
 pub mod diff;
 pub mod diff_patch;

@@ -17,6 +17,8 @@ icu_normalizer.workspace = true
 # A remote's address shown without its userinfo: the one masking rule.
 overterm-masking = { path = "../masking" }
 overterm-platform = { path = "../platform" }
+# The three-pane resolver reads a text's marks as the editor does.
+overterm-text = { path = "../text" }
 unicode-segmentation.workspace = true
 
 [dev-dependencies]
