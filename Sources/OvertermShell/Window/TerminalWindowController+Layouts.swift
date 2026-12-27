@@ -170,16 +170,14 @@ extension TerminalWindowController {
             }
             let hold = outcome?.pin?.isProduction == true || outcome?.lost != nil
             let command = leaf.command.map { line in outcome.flatMap { KubeTerminalLaunch.pinnedLine(line, environment: $0.environment) } ?? line }
-            let input = SavedLayout.startInput(agentCommand: agent?.command, command: command, holdReturn: hold)
+            // An agent that isn't started leaves its pane a shell's: never its startup command instead.
+            let input = agent?.refused != nil ? nil : SavedLayout.startInput(agentCommand: agent?.command, command: command, holdReturn: hold)
             // An isolated run starts no agent of the person's: the line is recorded, not typed.
             let typed = AppEnvironment.isIsolated && agent != nil ? nil : input
             let pane = TerminalView(
                 workingDirectory: folder, initialInput: typed, fontSize: fontSize, environment: outcome?.environment ?? [:], kubePin: outcome?.pin,
                 kubePinLost: outcome?.lost)
-            pane.terraformAgentGuard = agent?.launch ?? .none
-            pane.killGuard = agent?.kills ?? .none
-            pane.policyGuard = agent?.policy ?? .none
-            pane.sandbox = agent?.sandbox ?? .none
+            note(agent, in: pane)
             if AppEnvironment.isIsolated, let input { layoutStartInputs[ObjectIdentifier(pane)] = input }
             return pane
         }

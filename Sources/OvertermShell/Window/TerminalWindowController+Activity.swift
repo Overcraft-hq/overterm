@@ -262,9 +262,13 @@ extension TerminalWindowController {
                 noteBridgeHint(nil, identity: nil, command: "", in: pane, of: tab)
                 // An agent in a container isn't in this Mac's tree: its pane says which it started.
                 if case .contained(let box) = pane.sandbox, let agent = box.agent { resumes[key] = AgentResume(agent: agent, isolation: .container) }
+                // One that wasn't started keeps what it was to pick up, for the next save.
+                if blocks(of: pane).refusedStart != nil { resumes[key] = tab.paneResumes[key] }
                 continue
             }
             noteBridgeHint(agent.kind, identity: agent.identity, command: agent.command, in: pane, of: tab)
+            // An agent runs here, by whoever's hand: none is missing.
+            if blocks(of: pane).refusedStart != nil { blocks(of: pane).refusedStart = nil }
             let last = reads[key]
             let same = last?.identity == agent.identity
             var resume = AgentResume(agent: agent.kind, session: same ? tab.paneResumes[key]?.session : nil, isolation: pane.sandbox.isolation)

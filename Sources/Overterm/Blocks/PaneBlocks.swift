@@ -121,6 +121,21 @@ package final class PaneBlocks: ObservableObject {
         if bridgeHint != hint { bridgeHint = hint }
     }
 
+    /// The agent this pane was to start and didn't (`AgentRefusal`): said in
+    /// the header with Try Again, until it is started.
+    @Published package var refusedStart: RefusedStart?
+
+    package struct RefusedStart {
+        package let refusal: AgentRefusal
+        /// The shell's `AgentStartRequest`: what Try Again asks for again.
+        package let request: Any
+
+        package init(refusal: AgentRefusal, request: Any) {
+            self.refusal = refusal
+            self.request = request
+        }
+    }
+
     /// The person declined its agent's proposed tasks until none is asked
     /// (`AgentTaskHolds`): the header says so, with Allow Again.
     @Published package var taskProposalsHeld = false

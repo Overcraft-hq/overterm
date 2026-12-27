@@ -3462,7 +3462,12 @@ command or a pipe found (`kill -9 $(lsof -ti :3000)`, a backquoted one,
 (`AgentDenials`): Claude Code's in one `--disallowedTools` word, last (it
 takes every word after it); opencode's in one `OPENCODE_PERMISSION`;
 Gemini's in one `--admin-policy` file named by the guards in it
-(`gemini-terraform-kill-deny.toml`). Codex and pi have no per-command deny:
+(`gemini-terraform-kill-deny.toml`). Where that file can't be written
+Gemini isn't started (`AgentDenials.line` throws an `AgentRefusal`, the
+`AgentStart` has no line): its pane is a plain shell whose header says why
+with Try Again (`startAgentAgain`: the same `AgentStartRequest`, typed only
+at the shell's prompt), in every way an agent starts. The others' denials
+need no file. Codex and pi have no per-command deny:
 `.notGuarded`, their pane's header says "kills not guarded"
 (`KillsNotGuardedLabel`); Settings ▸ Agents' table has a row for it.
 The spike, read in Claude Code 2.1.322's bundled code (not run: a session

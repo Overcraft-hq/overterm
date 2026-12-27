@@ -255,24 +255,29 @@ package struct AgentDenials: Equatable, Sendable {
         return (name, "# Overterm: commands denied for this launch (--admin-policy). Written by Overterm.\n" + gemini)
     }
 
+    /// `base` with the rules as `agent` takes them, Gemini's file written:
+    /// what a pane types. Throws where they couldn't be given to it — an
+    /// agent is never started without what its pane says it is denied.
+    package func line(_ base: String, agent: Agent, in directory: URL = AgentLaunchFiles.directory) throws(AgentRefusal) -> String {
+        guard agent == .gemini, !gemini.isEmpty else { return command(base, agent: agent) }
+        let file = geminiFile
+        do {
+            return command(base, agent: agent, geminiPolicy: try AgentLaunchFiles.written(file.name, file.text, in: directory))
+        } catch {
+            throw AgentRefusal(agent: agent, file: directory.appendingPathComponent(file.name).path, why: error.localizedDescription)
+        }
+    }
+
     /// `base` with the rules, as `agent` takes them. `geminiPolicy`: the
-    /// policy file's path.
+    /// policy file's path; with rules and no file, no line at all.
     package func command(_ base: String, agent: Agent, geminiPolicy: String? = nil) -> String {
         switch agent {
         case .claude: return claude.isEmpty ? base : base + " --disallowedTools '" + claude.joined(separator: ",") + "'"
         case .opencode: return opencode.isEmpty ? base : "OPENCODE_PERMISSION=" + AgentLaunch.quoted(opencodePermission) + " " + base
-        case .gemini: return geminiPolicy.map { base + " --admin-policy " + AgentLaunch.quoted($0) } ?? base
+        case .gemini:
+            if gemini.isEmpty { return base }
+            return geminiPolicy.map { base + " --admin-policy " + AgentLaunch.quoted($0) } ?? ""
         case .codex, .pi: return base
         }
-    }
-}
-
-extension AgentLaunchFiles {
-    /// Gemini's deny policy for `denials` — Terraform's, the kill guard's or
-    /// both, in one file named by them (`--admin-policy` once).
-    package static func geminiPolicy(_ denials: AgentDenials) -> String? {
-        guard !denials.gemini.isEmpty else { return nil }
-        let file = denials.geminiFile
-        return write(file.name, file.text)
     }
 }

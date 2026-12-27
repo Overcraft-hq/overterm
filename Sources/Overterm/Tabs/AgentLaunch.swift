@@ -241,16 +241,15 @@ package enum AgentLaunchFiles {
     }
 
     /// `name` with `text`, 0600, unless it already says exactly that.
-    package static func write(_ name: String, _ text: String) -> String? {
+    package static func write(_ name: String, _ text: String) -> String? { try? written(name, text) }
+
+    /// The same, saying why it couldn't be.
+    package static func written(_ name: String, _ text: String, in directory: URL = directory) throws -> String {
         let file = directory.appendingPathComponent(name)
         if (try? String(contentsOf: file, encoding: .utf8)) == text { return file.path }
-        do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try Data(text.utf8).write(to: file, options: .atomic)
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-            return file.path
-        } catch {
-            return nil
-        }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: file, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        return file.path
     }
 }

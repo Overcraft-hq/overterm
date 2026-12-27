@@ -1681,6 +1681,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             toggleLock: { [weak self] pane in self?.setInputLock(!pane.inputLocked, on: pane) },
             stopMirror: { [weak self] in self?.stopKeyMirror() },
             copyBridgeLine: { [weak self] hint, pane in self?.copyBridgeLine(hint, in: pane) },
+            startAgentAgain: { [weak self] pane in self?.startAgentAgain(in: pane) },
             showPromptQueue: { [weak self] pane in self?.showPromptQueue(for: pane) },
             newAPIRequest: { [weak self] port in if let url = port.url { self?.newAPIRequest(to: url) } },
             askWhy: { [weak self] pane in self?.askWhyFailed(in: pane) },
@@ -1765,12 +1766,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     ) -> Tab? {
         let fontSize = store.selected?.terminal.inheritedSettings().fontSize
         let start = agent.map { agentCommand($0, base: command, in: directory, arguments: arguments, mode: mode, isolation: isolation) }
-        let input = TaskSetup.firstLine(setup: setup, agent: startAgent ? start?.command : nil).map { $0 + "\n" }
+        let input = TaskSetup.firstLine(setup: setup, agent: startAgent ? start?.line : nil).map { $0 + "\n" }
         let terminal = TerminalView(workingDirectory: directory.path, initialInput: input, fontSize: fontSize)
-        terminal.terraformAgentGuard = start?.launch ?? .none
-        terminal.killGuard = start?.kills ?? .none
-        terminal.policyGuard = start?.policy ?? .none
-        terminal.sandbox = start?.sandbox ?? .none
+        note(start, in: terminal)
         addTab(terminal, .folder, agent: agent, after: store.selected, in: directory.path)
         if agent != nil, startAgent { Start.shared.note(.agentTabStarted) }
         return tab(containing: terminal)
@@ -1789,31 +1787,43 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// `isolation`: the task's Isolation (`AgentSandbox`) — the agent's own
     /// sandbox in Overterm's `--settings` where it takes one, said by
     /// `sandbox` (the pane's chip) either way. A `base` (a resume) is made
-    /// with the same launch: `sandboxedLaunch`.
+    /// with the same launch: `sandboxedLaunch`. Refused, with nothing to
+    /// type, when what is denied it can't be given to it.
     package func agentCommand(
         _ agent: Agent, base: String? = nil, in directory: URL, arguments: String = "", kubePin: KubeTerminalPin? = nil, kubeLost: Bool = false,
         mode: String? = nil, isolation: AgentIsolation = .none
-    ) -> (
-        command: String, launch: TerraformAgentGuard.Launch, kills: AgentKillGuard.Launch, policy: AgentPolicy.Launch, sandbox: AgentSandbox.Launch
-    ) {
+    ) -> AgentStart {
+        agentCommand(
+            AgentStartRequest(
+                agent: agent, base: base, directory: directory, arguments: arguments, kubePin: kubePin, kubeLost: kubeLost, mode: mode, isolation: isolation))
+    }
+
+    package func agentCommand(_ request: AgentStartRequest) -> AgentStart {
+        let agent = request.agent
+        let directory = request.directory
         let launch = TerraformAgentGuards.shared.launch(for: agent, in: directory)
         let admin = agent == .gemini && AgentLaunchFiles.geminiAdminPoliciesDefined()
         let kills = AgentKillGuard.launch(for: agent, enabled: Settings.shared.agentKillGuard, geminiAdminPolicies: admin)
         let on = Settings.shared.agentPolicyProfiles
         let profiles = AgentPolicy.applicable(
-            on: on, reachesProductionCluster: on.contains(.productionClusterWrites) && agentReachesProductionCluster(pin: kubePin, lost: kubeLost))
+            on: on, reachesProductionCluster: on.contains(.productionClusterWrites) && agentReachesProductionCluster(pin: request.kubePin, lost: request.kubeLost))
         let policy = AgentPolicy.launch(for: agent, profiles: profiles, geminiAdminPolicies: admin)
-        let extra = TaskPreset.argumentsLine(arguments)
-        let (made, sandbox) = sandboxedLaunch(for: agent, in: directory, mode: mode, isolation: isolation, arguments: extra)
+        let extra = TaskPreset.argumentsLine(request.arguments)
+        let (made, sandbox) = sandboxedLaunch(for: agent, in: directory, mode: request.mode, isolation: request.isolation, arguments: extra)
         var agentLaunch = made
         if !extra.isEmpty { agentLaunch.arguments = (agentLaunch.arguments + " " + extra).trimmingCharacters(in: .whitespaces) }
-        let command = base ?? agent.command(agentLaunch)
+        let command = request.base ?? agent.command(agentLaunch)
         var denials = AgentDenials()
         if launch == .denied { denials = denials + TerraformAgentGuard.denials }
         if kills == .denied { denials = denials + AgentKillGuard.denials }
         if case .denied(let denied) = policy { denials = denials + AgentPolicy.denials(denied) }
-        let policyFile = agent == .gemini ? AgentLaunchFiles.geminiPolicy(denials) : nil
-        return (denials.command(command, agent: agent, geminiPolicy: policyFile), launch, kills, policy, sandbox)
+        do {
+            let line = try denials.line(command, agent: agent)
+            return AgentStart(command: line, launch: launch, kills: kills, policy: policy, sandbox: sandbox, request: request)
+        } catch {
+            GhosttyRuntime.logger.error("\(agent.rawValue, privacy: .public) not started, its denials not written: \(error.why, privacy: .public)")
+            return AgentStart(refused: error, request: request)
+        }
     }
 
     /// Settings' launch of `agent`, with its own sandbox for `directory`'s
@@ -1857,12 +1867,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         let fontSize = store.selected?.terminal.inheritedSettings().fontSize
         let start = agent.map { agentCommand($0, in: directory, arguments: arguments, kubePin: kubePin, mode: mode, isolation: isolation) }
         let terminal = TerminalView(
-            workingDirectory: directory.path, initialInput: TaskSetup.firstLine(setup: setup, agent: start?.command).map { $0 + "\n" }, fontSize: fontSize,
+            workingDirectory: directory.path, initialInput: TaskSetup.firstLine(setup: setup, agent: start?.line).map { $0 + "\n" }, fontSize: fontSize,
             environment: environment, kubePin: kubePin)
-        terminal.terraformAgentGuard = start?.launch ?? .none
-        terminal.killGuard = start?.kills ?? .none
-        terminal.policyGuard = start?.policy ?? .none
-        terminal.sandbox = start?.sandbox ?? .none
+        note(start, in: terminal)
         addTab(terminal, .folder, agent: agent, after: store.selected, in: directory.path)
         if agent != nil { Start.shared.note(.agentTabStarted) }
         followKubernetesPins()
@@ -2547,19 +2554,26 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         func existing(_ path: String?) -> String? { path.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil } }
         // A resumed agent is started as a new one is: Terraform's writes denied where they apply (3.4).
         // A sandboxed one comes back sandboxed (`AgentResume.isolation`).
-        func resuming(_ resume: AgentResume?, in path: String?, kube: KubeTerminalRestore.Outcome? = nil) -> (
-            input: String?, launch: TerraformAgentGuard.Launch, kills: AgentKillGuard.Launch, policy: AgentPolicy.Launch, sandbox: AgentSandbox.Launch
-        ) {
-            guard resumesAgents, let resume else { return (nil, .none, .none, .none, .none) }
+        func resuming(_ resume: AgentResume?, in path: String?, kube: KubeTerminalRestore.Outcome? = nil) -> (start: AgentStart?, contained: AgentSandbox.Launch?) {
+            guard resumesAgents, let resume else { return (nil, nil) }
             let agent = resume.agent
             let folder = URL(fileURLWithPath: path ?? FileManager.default.homeDirectoryForCurrentUser.path, isDirectory: true)
             let isolation = resume.isolation ?? .none
             // A container's pane attaches again once Docker answered (`reattachContainerPane`): nothing typed here.
-            if isolation == .container { return (nil, .none, .none, .none, containerRestore(resume, in: path)) }
+            if isolation == .container { return (nil, containerRestore(resume, in: path)) }
             let launch = sandboxedLaunch(for: agent, in: folder, isolation: isolation).0
             let made = agentCommand(
                 agent, base: resume.command(launch), in: folder, kubePin: kube?.pin, kubeLost: kube?.lost != nil, isolation: isolation)
-            return (made.command + "\n", made.launch, made.kills, made.policy, made.sandbox)
+            return (made, nil)
+        }
+        func resumed(_ pane: TerminalView, with made: (start: AgentStart?, contained: AgentSandbox.Launch?)) {
+            self.note(made.start, in: pane)
+            if let contained = made.contained { pane.sandbox = contained }
+            reattachContainerPane(pane)
+            if AppEnvironment.isIsolated, let line = made.start?.line { restoredAgentCommands[ObjectIdentifier(pane)] = line + "\n" }
+        }
+        func input(_ made: (start: AgentStart?, contained: AgentSandbox.Launch?)) -> String? {
+            AppEnvironment.isIsolated ? nil : made.start?.line.map { $0 + "\n" }
         }
         // A pinned pane comes back pinned, looked up again with a new file —
         // else marked lost with a KUBECONFIG that reaches nothing, never a
@@ -2585,34 +2599,22 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             let start = resuming(saved.resume(ofPane: made.count), in: existing(directory), kube: kube)
             let text = Scrollback.file(named: scrollback)
             let pane = TerminalView(
-                workingDirectory: existing(directory), initialInput: AppEnvironment.isIsolated ? nil : start.input, fontSize: saved.fontSize,
+                workingDirectory: existing(directory), initialInput: input(start), fontSize: saved.fontSize,
                 restoring: text, environment: environment(kube, restoring: text), kubePin: kube?.pin, kubePinLost: kube?.lost)
-            pane.terraformAgentGuard = start.launch
-            pane.killGuard = start.kills
-            pane.policyGuard = start.policy
-            pane.sandbox = start.sandbox
-            reattachContainerPane(pane)
-            if AppEnvironment.isIsolated, let input = start.input { restoredAgentCommands[ObjectIdentifier(pane)] = input }
+            resumed(pane, with: start)
             made.append(pane)
             return pane
         }
         let single = made.isEmpty ? pinned(saved.kubeContext) : nil
-        let start = made.isEmpty ? resuming(saved.resume(ofPane: 0), in: existing(saved.workingDirectory), kube: single) : (nil, .none, .none, .none, .none)
+        let start = made.isEmpty ? resuming(saved.resume(ofPane: 0), in: existing(saved.workingDirectory), kube: single) : (nil, nil)
         let singleText = made.isEmpty ? Scrollback.file(named: saved.scrollback) : nil
         let terminal =
             made.first
             ?? TerminalView(
-                workingDirectory: existing(saved.workingDirectory), initialInput: AppEnvironment.isIsolated ? nil : start.input,
-                fontSize: saved.fontSize, restoring: singleText, environment: environment(single, restoring: singleText), kubePin: single?.pin,
+                workingDirectory: existing(saved.workingDirectory), initialInput: input(start), fontSize: saved.fontSize,
+                restoring: singleText, environment: environment(single, restoring: singleText), kubePin: single?.pin,
                 kubePinLost: single?.lost)
-        if made.isEmpty {
-            terminal.terraformAgentGuard = start.launch
-            terminal.killGuard = start.kills
-            terminal.policyGuard = start.policy
-            terminal.sandbox = start.sandbox
-            reattachContainerPane(terminal)
-            if AppEnvironment.isIsolated, let input = start.input { restoredAgentCommands[ObjectIdentifier(terminal)] = input }
-        }
+        if made.isEmpty { resumed(terminal, with: start) }
         let agent = resumesAgents ? saved.agent ?? saved.paneAgents?.lazy.compactMap({ $0?.agent }).first : nil
         addTab(terminal, agent: agent, after: anchor, joining: island.map { NewTabGroup.Placement.join($0) } ?? .loose)
         guard let tab = tab(containing: terminal) else { return nil }
