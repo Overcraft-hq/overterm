@@ -109,7 +109,7 @@ package enum ResultExport {
                 guard let value else { return "" }
                 // By byte: a `\r\n` is one Character, equal to neither.
                 guard value.utf8.contains(where: { ",\"\n\r".utf8.contains($0) }) else { return value }
-                return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+                return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"", options: .literal) + "\""
             }
             return ((header ? [columns.map(field)] : []) + rows.map { $0.map(field) }).map { $0.joined(separator: ",") }.joined(separator: "\n")
                 + "\n"
@@ -121,7 +121,10 @@ package enum ResultExport {
             let data = try? JSONSerialization.data(withJSONObject: objects, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
             return data.map { String(decoding: $0, as: UTF8.self) } ?? "[]"
         case .markdown:
-            func cell(_ value: String?) -> String { (value ?? "NULL").replacingOccurrences(of: "|", with: "\\|").replacingOccurrences(of: "\n", with: " ") }
+            // Any line break is a space: a `\r` alone ends a row here too.
+            func cell(_ value: String?) -> String {
+                String((value ?? "NULL").map { $0.isNewline ? " " : $0 }).replacingOccurrences(of: "|", with: "\\|", options: .literal)
+            }
             var lines = ["| " + columns.map(cell).joined(separator: " | ") + " |", "|" + columns.map { _ in " --- |" }.joined()]
             lines += rows.map { "| " + $0.map(cell).joined(separator: " | ") + " |" }
             return lines.joined(separator: "\n")
@@ -135,12 +138,34 @@ package enum ResultExport {
             }
             func literal(_ value: String?) -> String {
                 guard let value else { return "NULL" }
-                if Double(value) != nil, !value.hasPrefix("0") || value == "0" || value.hasPrefix("0.") { return value }
-                return "'" + value.replacingOccurrences(of: "'", with: "''") + "'"
+                return isPlainNumber(value) ? value : "'" + value.replacingOccurrences(of: "'", with: "''", options: .literal) + "'"
             }
-            let names = columns.joined(separator: ", ")
-            return rows.map { "INSERT INTO \(table) (\(names)) VALUES (\($0.map(literal).joined(separator: ", ")));" }.joined(separator: "\n")
+            let into = plainName(table)
+            let names = columns.enumerated().map { plainName($1.isEmpty ? String($0 + 1) : $1) }.joined(separator: ", ")
+            return rows.map { "INSERT INTO \(into) (\(names)) VALUES (\($0.map(literal).joined(separator: ", ")));" }.joined(separator: "\n")
         }
+    }
+
+    /// A name as SQL takes it where no connection says how: a file's header
+    /// row holds anything, and what is copied goes into a console — nothing
+    /// in a name may be read as more than the name.
+    static func plainName(_ text: String) -> String {
+        func isLetter(_ scalar: Unicode.Scalar) -> Bool { scalar == "_" || scalar.isASCII && scalar.properties.isAlphabetic }
+        let scalars = text.unicodeScalars
+        if let first = scalars.first, isLetter(first), scalars.allSatisfy({ isLetter($0) || ("0"..."9").contains($0) }) { return text }
+        let breaks = CharacterSet.controlCharacters.union(.newlines)
+        let line = String(String.UnicodeScalarView(scalars.map { breaks.contains($0) ? " " : $0 }))
+        return "\"" + line.replacingOccurrences(of: "\"", with: "\"\"", options: .literal) + "\""
+    }
+
+    /// Whether a value of no known type goes without quotes: digits as SQL
+    /// writes them. A leading zero would be lost, and `nan` or `0x10` read
+    /// as something else.
+    static func isPlainNumber(_ value: String) -> Bool {
+        func isDigit(_ byte: UInt8?) -> Bool { byte.map { (0x30...0x39).contains($0) } ?? false }
+        let digits = value.hasPrefix("-") ? value.dropFirst() : value[...]
+        guard isDigit(digits.utf8.first), isDigit(digits.utf8.last), !digits.lowercased().hasPrefix("0x"), Double(value) != nil else { return false }
+        return !digits.hasPrefix("0") || digits == "0" || digits.hasPrefix("0.")
     }
 
     /// Rows sorted by a column: numbers as numbers, NULLs last.
