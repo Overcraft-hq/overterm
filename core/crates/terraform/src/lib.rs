@@ -25,6 +25,7 @@ pub mod command;
 pub mod config;
 pub mod diagnostic;
 pub mod disk;
+pub mod drift;
 mod hcl;
 pub mod hidden;
 mod json;

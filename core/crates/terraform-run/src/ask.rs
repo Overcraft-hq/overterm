@@ -35,6 +35,10 @@ pub enum Scope {
     #[default]
     All,
     Destroy,
+    /// Changes nothing and only looks what changed outside Terraform
+    /// ([`Drift`](overterm_terraform::drift::Drift)). It is never asked together with
+    /// anything else, so that to apply it is to write the state and no more.
+    Drift,
     /// These addresses, and what they need.
     Only(Vec<String>),
     /// All, with these made anew.
@@ -70,6 +74,10 @@ impl Ask {
             Scope::All => ("", None),
             Scope::Destroy => {
                 arguments.push("-destroy".into());
+                ("", None)
+            }
+            Scope::Drift => {
+                arguments.push("-refresh-only".into());
                 ("", None)
             }
             Scope::Only(addresses) => ("-target=", Some(addresses)),
@@ -167,6 +175,12 @@ mod tests {
         ));
         let ask = Ask { scope: Scope::Destroy, ..Ask::default() };
         assert!(line(&ask).ends_with("-out=/run/plan -destroy"));
+        let files = vec!["dev.tfvars".to_owned()];
+        let ask = Ask { scope: Scope::Drift, files, ..Ask::default() };
+        assert_eq!(
+            line(&ask),
+            format!("{FIXED} -lock-timeout=10s -out=/run/plan -refresh-only -var-file=dev.tfvars")
+        );
     }
 
     #[test]

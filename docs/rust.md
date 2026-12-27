@@ -1381,6 +1381,14 @@ A replacement that forgets the old object instead of destroying it (`create` and
 CLI's own words, "must be replaced, but the existing object will not be destroyed"
 (1.17.3); no plan with one, made by a real Terraform, was read yet.
 
+**A drift** is what changed outside Terraform (`drift`), found by a plan that only looks
+(`-refresh-only`, `Scope::Drift`). To accept it is to apply that plan, which writes the
+state and nothing else, so `Drift::of` takes no plan that would do more. An object under a
+new address stands in such a plan too, though nobody changed it, and is counted apart.
+After an error, or where a part of the plan wasn't understood, nothing found isn't called
+"no drift". *The app's:* to say when it was looked at, and once the state was written or
+the files changed since, that it was so then.
+
 A root is read without terraform:
 
 - **Configuration is read for its shape** (`hcl`, private): blocks, labels and
