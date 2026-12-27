@@ -32,6 +32,7 @@ use overterm_platform::process::Processes;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -41,7 +42,7 @@ actions!(terminal, [Copy, Paste, SelectAll, Find]);
 mod binds;
 mod search;
 mod secure_input;
-pub use binds::performs;
+pub use binds::{binding, performs};
 
 /// How long the cursor is lit, and how long not.
 const BLINK: Duration = Duration::from_millis(600);
@@ -90,6 +91,8 @@ pub struct PaneStats {
     pub drawn_at: Option<Instant>,
 }
 
+type Can = Rc<dyn Fn(&Action, &App) -> bool>;
+
 /// A press held, selecting.
 struct Dragging {
     unit: Unit,
@@ -134,7 +137,9 @@ pub struct TerminalPane {
     modes: Modes,
     pointer: PointerShape,
     focused: bool,
+    /// Whether the window can be seen, and whether the pane is shown in it.
     visible: bool,
+    shown: bool,
     lit: bool,
     blinking: Option<Task<()>>,
     again: Option<(Instant, Task<()>)>,
@@ -164,6 +169,7 @@ pub struct TerminalPane {
     asking: bool,
     ended: bool,
     guard: secure_input::Guard,
+    can: Option<Can>,
     stats: PaneStats,
     _subscriptions: Vec<Subscription>,
     _listening: Task<()>,
@@ -260,6 +266,7 @@ impl TerminalPane {
             pointer: PointerShape::Text,
             focused: false,
             visible: window.is_visible(),
+            shown: true,
             lit: true,
             blinking: None,
             again: None,
@@ -280,6 +287,7 @@ impl TerminalPane {
             asking: false,
             ended: false,
             guard: secure_input::Guard::new(secure),
+            can: None,
             stats: PaneStats::default(),
             _subscriptions: subscriptions,
             _listening: listening,
@@ -288,6 +296,36 @@ impl TerminalPane {
             #[cfg(test)]
             asks: None,
         }
+    }
+
+    /// Whether the window shows it, which it does until told otherwise: what
+    /// isn't shown is read and never drawn.
+    pub fn set_shown(&mut self, shown: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.shown != shown {
+            self.shown = shown;
+            self.awaiting = false;
+            self.hush();
+            self.keep_time(cx);
+            // What came while nobody looked.
+            self.woken(window, cx);
+        }
+    }
+
+    fn is_seen(&self) -> bool {
+        self.visible && self.shown
+    }
+
+    /// Whether the shell runs something now. It looks at the system's
+    /// processes, on Windows at every one: not on the interface's thread.
+    pub fn runs_something(&self) -> impl Fn() -> bool + Send + use<> {
+        let session = self.session.as_ref().map(Session::runs_something);
+        move || session.as_ref().is_some_and(|runs| runs())
+    }
+
+    /// Asked before the app is, for a key that is the program's when there is
+    /// nothing to do it to (`performable`): one that goes to another tab.
+    pub fn set_can(&mut self, can: impl Fn(&Action, &App) -> bool + 'static) {
+        self.can = Some(Rc::new(can));
     }
 
     /// Output for a pane without a program.
@@ -378,7 +416,7 @@ impl TerminalPane {
         }
         // A hidden pane is read and never drawn; one that waits for its frame
         // takes the newest when that comes.
-        if !self.visible || self.awaiting {
+        if !self.is_seen() || self.awaiting {
             return;
         }
         let frame = self.terminal.frame();
@@ -389,7 +427,7 @@ impl TerminalPane {
     }
 
     fn redraw(&mut self, cx: &mut Context<Self>) {
-        self.awaiting = self.visible;
+        self.awaiting = self.is_seen();
         self.hush();
         cx.notify();
     }
@@ -398,7 +436,7 @@ impl TerminalPane {
     /// pane nobody sees.
     fn hush(&self) {
         if let Some(session) = &self.session {
-            session.hush(self.awaiting || !self.visible);
+            session.hush(self.awaiting || !self.is_seen());
         }
     }
 
@@ -1232,7 +1270,7 @@ impl TerminalPane {
         let blinks = self.frame.cursor.blinking
             && self.frame.cursor.at.is_some()
             && self.focused
-            && self.visible
+            && self.is_seen()
             && self.composing.is_empty();
         if !blinks {
             self.blinking = None;
@@ -1251,7 +1289,7 @@ impl TerminalPane {
                 }
             }));
         }
-        let at = self.frame.again_at.filter(|_| self.visible);
+        let at = self.frame.again_at.filter(|_| self.is_seen());
         if at != self.again.as_ref().map(|(at, _)| *at) {
             self.again = at.map(|at| {
                 let wait = at.saturating_duration_since(Instant::now());
