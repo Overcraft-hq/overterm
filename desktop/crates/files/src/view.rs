@@ -1,6 +1,7 @@
 //! The rows drawn, and what the pointer and the keys do to them.
 
 use std::ops::Range;
+use std::sync::atomic::Ordering::Relaxed;
 
 use gpui::accesskit::Role;
 use gpui::{
@@ -10,6 +11,7 @@ use gpui::{
 use gpui_base::Scrollbar;
 use overterm_window::{Icon, button, icon, panel_header, tip};
 
+use crate::moves::Copying;
 use crate::panel::FilesPanel;
 use crate::tree::Row;
 use crate::verbs::What;
@@ -60,6 +62,8 @@ impl FilesPanel {
             self.toggle(row, cx);
         } else if event.click_count() < 2 {
             self.open(&path, window, cx);
+        } else if event.click_count() == 2 {
+            self.open_elsewhere(&path, false, window, cx);
         }
         cx.notify();
     }
@@ -323,6 +327,39 @@ impl FilesPanel {
         )
     }
 
+    /// What is still being copied, each with a way to end it.
+    fn copies(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let theme = &self.theme;
+        let line = |at: usize, it: &Copying| {
+            let (stop, words) = (it.stop.clone(), format!("Copying “{}”…", it.name));
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(8.0))
+                .px(px(12.0))
+                .py(px(8.0))
+                .border_t_1()
+                .border_color(theme.border)
+                .text_size(px(11.0))
+                .text_color(theme.text2)
+                .child(div().flex_1().min_w_0().text_ellipsis_middle().child(words))
+                .child(
+                    div()
+                        .id(("stop", at))
+                        .role(Role::Button)
+                        .aria_label("Stop Copying")
+                        .cursor_pointer()
+                        .text_color(theme.accent_text)
+                        .child("Stop")
+                        .on_click(cx.listener(move |_, _, _, _| stop.store(true, Relaxed))),
+                )
+                .into_any_element()
+        };
+        let long = self.copying.iter().enumerate().filter(|(_, it)| it.is_long);
+        long.map(|(at, it)| line(at, it)).collect()
+    }
+
     fn list(&self, cx: &mut Context<Self>) -> AnyElement {
         let rows = self.tree.rows().len() + usize::from(self.new_line().is_some());
         let says = match self.tree.failure() {
@@ -390,6 +427,7 @@ impl Render for FilesPanel {
             .on_key_down(cx.listener(Self::key))
             .child(self.header(cx))
             .child(list)
+            .children(self.copies(cx))
             .children(self.note())
             .children(ring)
     }

@@ -106,12 +106,7 @@ impl FilesPanel {
             let last = self.window.upgrade().and_then(|it| it.read(cx).opener(cx));
             let elsewhere = |asks: bool| -> Does {
                 let path = row.path();
-                Box::new(move |it, window, cx| {
-                    let path = path.clone();
-                    it.ask(window, cx, move |it, window, cx| {
-                        it.open_elsewhere(&path, asks, window, cx);
-                    });
-                })
+                Box::new(move |it, window, cx| it.open_elsewhere(&path, asks, window, cx))
             };
             if let Some(last) = last {
                 entries.push(named(format!("Open in {last}").into(), elsewhere(false)).into());
@@ -159,8 +154,19 @@ impl FilesPanel {
             let relative = relative.to_string_lossy().into_owned();
             entries.push(copy("Copy Relative Path", relative).into());
         }
+        let real = path.clone();
+        entries.push(
+            line(
+                "Copy Real Path",
+                Box::new(move |it, window, cx| it.copy_real_path(real.clone(), window, cx)),
+            )
+            .into(),
+        );
         if row.is_some() {
             let what = What::Rename { path: path.clone() };
+            let twice = path.clone();
+            let duplicate =
+                line("Duplicate", Box::new(move |it, window, cx| it.duplicate(&twice, window, cx)));
             let rename = line(
                 "Rename…",
                 Box::new(move |it, window, cx| it.begin_naming(what.clone(), window, cx)),
@@ -172,6 +178,7 @@ impl FilesPanel {
             entries.extend([
                 Entry::Line,
                 rename.key(Some("F2".into())).into(),
+                duplicate.into(),
                 trash.key(Some(key("⌘⌫", "Delete").into())).into(),
             ]);
         }
@@ -187,6 +194,13 @@ impl FilesPanel {
         });
     }
 
+    /// In another program: the last one that the person chose, or one that he is asked
+    /// for.
+    pub fn open_elsewhere(&self, path: &Path, asks: bool, window: &Window, cx: &mut Context<Self>) {
+        let path = path.to_owned();
+        self.ask(window, cx, move |it, window, cx| it.open_elsewhere(&path, asks, window, cx));
+    }
+
     /// Types a path in the terminal in front, quoted as its shell wants it.
     pub fn insert(&self, path: &Path, window: &Window, cx: &mut Context<Self>) {
         let path = path.to_owned();
@@ -197,7 +211,7 @@ impl FilesPanel {
         });
     }
 
-    fn copy(&self, text: String, window: &Window, cx: &mut Context<Self>) {
+    pub fn copy(&self, text: String, window: &Window, cx: &mut Context<Self>) {
         self.ask(window, cx, move |it, _, cx| it.copy(text, cx));
     }
 

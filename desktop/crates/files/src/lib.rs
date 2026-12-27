@@ -7,6 +7,7 @@
 //! | `follow` | hearing that a folder has something else in it |
 //! | `panel` | the three together, while the panel is on screen |
 //! | `verbs` | the menu, and what is done to a file |
+//! | `moves` | a file beside itself once more |
 //! | `view` | the rows drawn, the pointer and the keys |
 //!
 //! Nothing is read on the interface's thread, and nothing at all while the
@@ -16,6 +17,7 @@
 
 mod disk;
 mod follow;
+mod moves;
 mod panel;
 #[cfg(test)]
 mod tests;

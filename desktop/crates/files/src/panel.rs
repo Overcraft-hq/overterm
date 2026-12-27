@@ -16,6 +16,7 @@ use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace}
 
 use crate::disk;
 use crate::follow::{Follower, News, Read, Way};
+use crate::moves::Copying;
 use crate::tree::Tree;
 use crate::verbs::Naming;
 
@@ -102,6 +103,7 @@ pub(crate) struct FilesPanel {
     /// What didn't work, until something else is done.
     pub failed: Option<String>,
     pub naming: Option<Naming>,
+    pub copying: Vec<Copying>,
     /// How often folders were read, and for how many a change was drawn.
     #[cfg(test)]
     pub reads: usize,
@@ -132,6 +134,7 @@ impl FilesPanel {
             deaf: None,
             failed: None,
             naming: None,
+            copying: Vec::new(),
             #[cfg(test)]
             reads: 0,
             #[cfg(test)]

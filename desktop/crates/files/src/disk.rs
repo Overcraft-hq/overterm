@@ -3,11 +3,12 @@
 
 use std::borrow::Cow;
 use std::cmp::{Ordering, Reverse};
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs::{self, DirEntry};
 use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use icu_normalizer::DecomposingNormalizerBorrowed;
 use overterm_platform::transfer::{self, TransferError};
@@ -200,6 +201,52 @@ fn are_one(one: &Path, two: &Path) -> bool {
     real(one).is_some_and(|it| real(two) == Some(it))
 }
 
+/// A copy beside it, under the first name that is free.
+pub fn duplicate(path: &Path, stop: &AtomicBool) -> Result<PathBuf, String> {
+    let is_folder = path.symlink_metadata().map_err(|error| reason(&error))?.is_dir();
+    for name in other_names(path.file_name().unwrap_or_default(), is_folder) {
+        let to = path.with_file_name(name);
+        match transfer::copy_to(path, &to, stop) {
+            Ok(()) => return Ok(to),
+            Err(TransferError::Taken) => {}
+            Err(error) => return Err(why(error, &to)),
+        }
+    }
+    Err("There are too many copies of it.".into())
+}
+
+/// `a copy.txt`, `a copy 2.txt`… of `a.txt`, and of `a copy.txt` too.
+fn other_names(name: &OsStr, is_folder: bool) -> impl Iterator<Item = OsString> {
+    let path = Path::new(name);
+    let ending = path.extension().filter(|_| !is_folder).map(ToOwned::to_owned);
+    let stem = if ending.is_some() { path.file_stem().unwrap_or(name) } else { name };
+    let stem = stem.to_str().and_then(before_copy).map_or(stem, OsStr::new).to_owned();
+    (1..10_000).map(move |number| {
+        let mut name = stem.clone();
+        name.push(" copy");
+        if number > 1 {
+            name.push(format!(" {number}"));
+        }
+        if let Some(ending) = &ending {
+            name.push(".");
+            name.push(ending);
+        }
+        name
+    })
+}
+
+/// `a` of `a copy` and of `a copy 2`.
+fn before_copy(stem: &str) -> Option<&str> {
+    let without = stem.trim_end_matches(|it: char| it.is_ascii_digit());
+    let numbered = without.strip_suffix(' ').filter(|_| without.len() < stem.len());
+    numbered.unwrap_or(stem).strip_suffix(" copy").filter(|it| !it.is_empty())
+}
+
+/// Where it is without the links on the way to it.
+pub fn real(path: &Path) -> Result<PathBuf, String> {
+    overterm_platform::real_path(path).map_err(|error| reason(&error))
+}
+
 /// Why something didn't come to `to`.
 fn why(error: TransferError, to: &Path) -> String {
     match error {
@@ -231,7 +278,7 @@ fn is_slash(char: char) -> bool {
     std::path::is_separator(char)
 }
 
-fn name_of(path: &Path) -> Cow<'_, str> {
+pub fn name_of(path: &Path) -> Cow<'_, str> {
     path.file_name().unwrap_or(path.as_os_str()).to_string_lossy()
 }
 

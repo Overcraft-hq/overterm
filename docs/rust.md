@@ -2034,7 +2034,13 @@ interface's thread, and what changes comes by the platform's watcher: on macOS
 and Windows the one that follows the whole checkout for everybody, on Linux one
 of the open folders only. Of a person's own folder only the open folders are
 followed everywhere. Git's marks have their place in a row (`Entry`) and aren't
-there yet; nor are dragging, Duplicate, Quick Look and Open With.
+there yet; nor are dragging and Quick Look.
+
+What is renamed, moved or copied takes nothing's place: the system is asked to do
+it only where there is nothing (`overterm_platform::transfer`), not asked first
+whether there is. A copy is a clone where the disk can (APFS), keeps links as
+links, says that it goes on after 0.4 s and can be stopped; what was copied until
+then stays, and the panel says that it isn't whole. Nothing of it deletes.
 
 ### What it costs
 
