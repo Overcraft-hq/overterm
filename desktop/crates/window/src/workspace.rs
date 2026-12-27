@@ -143,6 +143,8 @@ pub struct Workspace {
     pub(crate) corner: Option<Shown>,
     /// What is asked there, until somebody answers.
     pub(crate) asked: Option<Asked>,
+    /// What is asked over all of it.
+    pub(crate) confirming: Option<crate::confirming::Stands>,
     /// Where all below the strip was drawn.
     pub(crate) body: Area,
     /// Where the system last had the window.
@@ -265,6 +267,7 @@ impl Workspace {
             under: None,
             broadcast: None,
             switcher: None,
+            confirming: None,
             leading: None,
             is_leading: false,
             asking: false,
@@ -308,6 +311,9 @@ impl Workspace {
         self.theme = ChromeTheme::of_terminal(settings);
         for panel in &self.panels {
             panel.apply(&self.theme, cx);
+        }
+        if let Some(it) = &self.confirming {
+            it.view.update(cx, |it, cx| it.apply(&self.theme, cx));
         }
         cx.notify();
     }
@@ -1284,6 +1290,9 @@ impl Render for Workspace {
             .children(self.leads(window, cx))
             .children(self.switcher.as_ref().map(|it| it.0.clone()))
             .children(self.menu.as_ref().map(|it| it.0.clone()));
-        title_bar::framed(content, &theme, window)
+        let window = title_bar::framed(content, &theme, window);
+        // Beside it, not in it: what is pressed in a question goes nowhere else.
+        let Some(it) = &self.confirming else { return window };
+        div().size_full().child(window).child(it.view.clone()).into_any_element()
     }
 }

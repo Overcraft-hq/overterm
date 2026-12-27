@@ -8,6 +8,7 @@ mod attending;
 mod checkout;
 mod closing;
 mod commands;
+mod confirming;
 mod corner;
 mod dropping;
 mod free;
