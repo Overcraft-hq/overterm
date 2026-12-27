@@ -28,7 +28,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use overterm_kube_rows::ask::Ask;
-use overterm_kube_rows::kind::{Kind as Listed, escaped};
+use overterm_kube_rows::kind::Kind as Listed;
 use overterm_kube_rows::row::{Id, Row};
 use overterm_kube_rows::rows::Rows;
 use overterm_kube_rows::status::Status;
@@ -47,6 +47,8 @@ use crate::workload::Workload;
 const AT_ONCE: usize = 4;
 /// A request that nothing is heard of is given up.
 const OVERDUE: Duration = Duration::from_secs(90);
+/// What was read this long ago needn't be read again for a page that is opened.
+const FRESH: Duration = Duration::from_secs(15);
 /// How long the first lists of all kinds are waited for once one is there: one
 /// that a server can't give would hold up all the others.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -250,6 +252,13 @@ impl Reads {
         self.took(&key, object, at);
     }
 
+    /// An object as it was read just now, for whoever would ask for it again.
+    pub fn fresh(&self, key: &MemberKey, now: Now) -> Option<&Workload> {
+        let known = self.objects.get(key)?.known.as_deref()?;
+        let read = known.read.as_ref().filter(|read| now.since < read.at.since + FRESH)?;
+        known.is_still(read).then_some(&read.object)
+    }
+
     /// What is new, once.
     pub fn news(&mut self) -> News {
         let mut news = News::default();
@@ -351,8 +360,7 @@ impl Reads {
         };
         let first = waiting.min_by(|a, b| (order(a.0), a.2).cmp(&(order(b.0), b.2)))?;
         let ((turn, _), object) = (first.0, first.2.clone());
-        let (list, _) = self.lists.get(&object.kind)?;
-        let path = list.path(object.namespace.as_deref()) + "/" + &escaped(&object.name);
+        let path = object.path(&self.lists.get(&object.kind)?.0)?;
         let place = minute.take(&object, now.since)?;
         if turn >= Turn::NotOver {
             self.is_rests_turn = turn == Turn::NotOver;
@@ -378,7 +386,7 @@ impl Reads {
                 self.failures = 0;
                 let whole = Some(body).filter(|body| body.len() <= LONGEST);
                 match whole.and_then(|body| Workload::read(body).ok()?) {
-                    Some(object) if is_it(&object, &key) => self.took(&key, object, asked),
+                    Some(object) if key.is_of(&object) => self.took(&key, object, asked),
                     _ => self.denied(&key),
                 }
             }
@@ -439,6 +447,10 @@ impl Reads {
 
     fn took(&mut self, key: &MemberKey, object: Workload, at: Now) {
         let Some(known) = self.known(key) else { return };
+        if known.read.as_ref().is_some_and(|read| read.at.since > at.since) {
+            // Two asked for it, and the first to ask was answered last.
+            return;
+        }
         let mut read = Read { object, at, since: at.since };
         if let Some(before) = &known.read {
             let is_as_before = before.object.generation == read.object.generation
@@ -618,10 +630,6 @@ impl Known {
 /// Whether an object of `kind` is ever asked for by itself.
 fn is_ever_read(kind: &Kind) -> bool {
     kind.may_hide() || matches!(kind, Kind::CronJob | Kind::Autoscaler)
-}
-
-fn is_it(object: &Workload, key: &MemberKey) -> bool {
-    (&object.kind, &object.namespace, &object.name) == (&key.kind, &key.namespace, &key.name)
 }
 
 fn id(key: &MemberKey) -> Id<'_> {

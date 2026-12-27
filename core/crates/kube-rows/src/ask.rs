@@ -91,6 +91,12 @@ impl Listing {
         self.ask(&[("limit", Some(PAGE)), ("continue", next)])
     }
 
+    /// Its first `most` and no more, for what is only looked at and never kept: a
+    /// server that has no Tables is not to send whole objects for that.
+    pub fn first(&self, most: usize) -> Ask {
+        Ask { accept: ONLY_TABLE, ..self.ask(&[("limit", Some(&most.to_string()))]) }
+    }
+
     /// The changes since `version`. The server ends the watch after `seconds`,
     /// which is to differ from watch to watch: all ended at once, they would all
     /// begin again at once.

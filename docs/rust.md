@@ -1376,6 +1376,17 @@ is handed.
   kind of its is served is seen, that it "runs in another cluster" is read from
   that and the marks, and where only the label charts have too is there, neither
   is said.
+- **What is under an object its owners say** (`children`, `tree`), never a name that
+  begins alike. A pod has its own health and counts for nothing in the app's, as
+  in Argo CD; what carries a copy of an object's mark is shown under that object
+  and said to be no member.
+- **What a page shows is asked for once** (`opened`): the objects of one app, fifty
+  at most and four at a time, then what is under them, as rows. Nothing is
+  followed, and what couldn't be read is said beside what was. Each object it read
+  is given to the section, so the two say the same.
+- **What only an Application knows has its row all the same** (`about`), which says
+  where that is. Whether Argo CD will undo a change nobody here can tell, so it is
+  said that it may.
 
 Not here: who runs git, whose words are read in English (`LC_ALL=C`), and how any
 of it is drawn. The objects in the tests are made up, and git runs there in a folder
