@@ -1,0 +1,58 @@
+{"answer":{"tables":[["public","orders"]]},"input":{"caret":17,"catalog":"main","dialect":"postgres","statement":"SELECT * FROM orders"}}
+{"answer":{"tables":[["public","orders"]]},"input":{"caret":27,"catalog":"main","dialect":"postgres","statement":"SELECT * FROM public.orders"}}
+{"answer":{"tables":[["public","orders"]]},"input":{"caret":14,"catalog":"main","dialect":"postgres","statement":"SELECT * FROM public.orders"}}
+{"answer":{"tables":[["public","orders"]]},"input":{"caret":36,"catalog":"main","dialect":"postgres","statement":"SELECT o.total FROM orders o WHERE o.id = 1"}}
+{"answer":{"tables":[["public","orders"]]},"input":{"caret":12,"catalog":"main","dialect":"postgres","statement":"SELECT o.total FROM orders o"}}
+{"answer":{"tables":[["public","orders"]]},"input":{"caret":16,"catalog":"main","dialect":"postgres","statement":"SELECT orders.total FROM orders"}}
+{"answer":{"tables":[["public","orders"]]},"input":{"caret":22,"catalog":"main","dialect":"postgres","statement":"SELECT public.orders.total FROM public.orders"}}
+{"answer":{"tables":[["public","orders"]]},"input":{"caret":10,"catalog":"main","dialect":"postgres","statement":"SELECT total FROM orders"}}
+{"answer":{"nothing":"“id” is a column of order_items and orders: there is no telling which is meant."},"input":{"caret":8,"catalog":"main","dialect":"postgres","statement":"SELECT id FROM orders JOIN order_items ON true"}}
+{"answer":{"tables":[["public","order_items"]]},"input":{"caret":14,"catalog":"main","dialect":"postgres","statement":"SELECT order_id FROM orders JOIN order_items ON true"}}
+{"answer":{"nothing":"No table or column “nope” in what is read of this statement's tables."},"input":{"caret":11,"catalog":"main","dialect":"postgres","statement":"SELECT nope FROM orders"}}
+{"answer":{"tables":[["public","invoices"],["billing","invoices"]]},"input":{"caret":19,"catalog":"main","dialect":"postgres","statement":"SELECT * FROM invoices"}}
+{"answer":{"tables":[["billing","payments"]]},"input":{"caret":26,"catalog":"main","dialect":"postgres","statement":"SELECT * FROM billing.payments"}}
+{"answer":{"nothing":"No schema “nothere” on this connection."},"input":{"caret":23,"catalog":"main","dialect":"postgres","statement":"SELECT * FROM nothere.x"}}
+{"answer":{"nothing":"No table “Thing” in Odd."},"input":{"caret":22,"catalog":"main","dialect":"postgres","statement":"SELECT * FROM \"Odd\".Thing"}}
+{"answer":{"nothing":"No schema “Odd” on this connection."},"input":{"caret":20,"catalog":"main","dialect":"postgres","statement":"SELECT * FROM Odd.Thing"}}
+{"answer":{"tables":[["Odd","Thing"]]},"input":{"caret":20,"catalog":"main","dialect":"mysql","statement":"SELECT * FROM Odd.Thing"}}
+{"answer":{"read":"unread"},"input":{"caret":22,"catalog":"main","dialect":"postgres","statement":"SELECT * FROM unread.x"}}
+{"answer":{"nothing":"No table “users” in the schemas read. 1 other schema isn't read yet: open it in the Database panel."},"input":{"caret":16,"catalog":"main","dialect":"postgres","statement":"SELECT * FROM users"}}
+{"answer":{"tables":[["public","Users"]]},"input":{"caret":21,"catalog":"main","dialect":"postgres","statement":"SELECT * FROM \"Users\""}}
+{"answer":{"tables":[["public","Users"]]},"input":{"caret":16,"catalog":"main","dialect":"mysql","statement":"SELECT * FROM users"}}
+{"answer":{"nothing":"No table “nowhere” in the schemas read. 1 other schema isn't read yet: open it in the Database panel."},"input":{"caret":21,"catalog":"main","dialect":"postgres","statement":"SELECT * FROM nowhere"}}
+{"answer":{"read":"public"},"input":{"caret":21,"catalog":"unread","dialect":"postgres","statement":"SELECT * FROM nowhere"}}
+{"answer":{"nothing":"No schema of this connection has been read."},"input":{"caret":21,"catalog":"empty","dialect":"postgres","statement":"SELECT * FROM nowhere"}}
+{"answer":{"nothing":"“t” is this statement's own (WITH), not a table."},"input":{"caret":36,"catalog":"main","dialect":"postgres","statement":"WITH t AS (SELECT 1) SELECT * FROM t"}}
+{"answer":{"nothing":"“t” is this statement's own (WITH), not a table."},"input":{"caret":6,"catalog":"main","dialect":"postgres","statement":"WITH t AS (SELECT 1) SELECT * FROM t"}}
+{"answer":{"nothing":"“x” may come from a subquery or a WITH here: there is no telling its table."},"input":{"caret":29,"catalog":"main","dialect":"postgres","statement":"WITH t AS (SELECT 1) SELECT x FROM t"}}
+{"answer":{"nothing":"“s” is a subquery or a function's rows, not a table."},"input":{"caret":30,"catalog":"main","dialect":"postgres","statement":"SELECT s.x FROM (SELECT 1 x) s"}}
+{"answer":{"nothing":"“s” is a subquery or a function's rows, not a table."},"input":{"caret":8,"catalog":"main","dialect":"postgres","statement":"SELECT s.x FROM (SELECT 1 x) s"}}
+{"answer":{"nothing":"“g” is a subquery or a function's rows, not a table."},"input":{"caret":37,"catalog":"main","dialect":"postgres","statement":"SELECT * FROM generate_series(1, 3) g"}}
+{"answer":{"nothing":"“count” isn't a table's or a column's name here."},"input":{"caret":9,"catalog":"main","dialect":"postgres","statement":"SELECT count(*) FROM orders"}}
+{"answer":{"nothing":"“FROM” isn't a table's or a column's name here."},"input":{"caret":11,"catalog":"main","dialect":"postgres","statement":"SELECT * FROM orders"}}
+{"answer":{"nothing":"No table's name at the caret."},"input":{"caret":9,"catalog":"main","dialect":"postgres","statement":"SELECT 1 "}}
+{"answer":{"tables":[["public","orders"]]},"input":{"caret":15,"catalog":"main","dialect":"postgres","statement":"INSERT INTO orders VALUES (1)"}}
+{"answer":{"tables":[["public","orders"]]},"input":{"caret":20,"catalog":"main","dialect":"postgres","statement":"UPDATE orders SET total = 1"}}
+{"answer":{"tables":[["public","orders"]]},"input":{"caret":26,"catalog":"main","dialect":"postgres","statement":"DELETE FROM orders WHERE id = 1"}}
+{"answer":{"tables":[["public","order_items"]]},"input":{"caret":45,"catalog":"main","dialect":"postgres","statement":"SELECT * FROM orders a, order_items b WHERE b.id = 1"}}
+{"answer":{"tables":[["public","orders"]]},"input":{"caret":60,"catalog":"main","dialect":"postgres","statement":"SELECT * FROM orders o JOIN orders p ON o.id = p.id WHERE total > 1"}}
+{"answer":{"tables":[["public","orders"]]},"input":{"caret":26,"catalog":"main","dialect":"postgres","statement":"SELECT extract(year FROM orders) "}}
+{"answer":{"tables":[["public","orders"]]},"input":{"caret":39,"catalog":"main","dialect":"postgres","statement":"SELECT a FROM x UNION SELECT b FROM orders"}}
+{"answer":{"tables":[["public","orders"]]},"input":{"caret":17,"catalog":"main","dialect":"postgres","statement":"SELECT (SELECT total FROM orders) FROM invoices"}}
+{"answer":{"tables":[["HR","EMPLOYEES"]]},"input":{"caret":20,"catalog":"oracle","dialect":"oracle","statement":"SELECT * FROM employees"}}
+{"answer":{"tables":[["HR","EMPLOYEES"]]},"input":{"caret":25,"catalog":"oracle","dialect":"oracle","statement":"SELECT * FROM \"EMPLOYEES\""}}
+{"answer":{"nothing":"No table “mixed” in this connection's schemas."},"input":{"caret":19,"catalog":"oracle","dialect":"oracle","statement":"SELECT * FROM mixed"}}
+{"answer":{"tables":[["HR","EMPLOYEES"]]},"input":{"caret":23,"catalog":"oracle","dialect":"oracle","statement":"SELECT * FROM hr.employees"}}
+{"answer":{"tables":[["HR","EMPLOYEES"]]},"input":{"caret":10,"catalog":"oracle","dialect":"oracle","statement":"SELECT salary FROM employees"}}
+{"answer":{"tables":[["shop","orders"]]},"input":{"caret":17,"catalog":"mysql","dialect":"mysql","statement":"SELECT * FROM orders"}}
+{"answer":{"tables":[["shop","Orders"],["shop","orders"]]},"input":{"caret":17,"catalog":"mysql","dialect":"mysql","statement":"SELECT * FROM ORDERS"}}
+{"answer":{"nothing":"No table “orders” in Shop."},"input":{"caret":22,"catalog":"mysql","dialect":"mysql","statement":"SELECT * FROM Shop.orders"}}
+{"answer":{"tables":[["dataset","events"]]},"input":{"caret":38,"catalog":"bigquery","dialect":"bigquery","statement":"SELECT * FROM `project.dataset.events`"}}
+{"answer":{"tables":[["dataset","events"]]},"input":{"caret":26,"catalog":"bigquery","dialect":"bigquery","statement":"SELECT * FROM dataset.events"}}
+{"answer":{"tables":[["public","orders"]]},"input":{"caret":21,"catalog":"main","dialect":"postgres","statement":"CREATE INDEX i ON orders (id)"}}
+{"answer":{"nothing":"This statement can't be read for its names."},"input":{"caret":20,"catalog":"main","dialect":"postgres","statement":"SELECT 'unterminated"}}
+{"answer":{"tables":[["public","order_items"]]},"input":{"caret":73,"catalog":"main","dialect":"postgres","statement":"SELECT * FROM orders WHERE id = (SELECT order_id FROM order_items WHERE id = 1)"}}
+{"answer":{"tables":[["public","orders"]]},"input":{"caret":25,"catalog":"main","dialect":"postgres","statement":"SELECT * FROM orders AS o"}}
+{"answer":{"nothing":"“invoices” is in more than one schema: go to it first, then to its column."},"input":{"caret":59,"catalog":"main","dialect":"postgres","statement":"SELECT o.id FROM orders o JOIN invoices i ON true WHERE amount = 1"}}
+{"answer":{"nothing":"No schema “c” on this connection."},"input":{"caret":21,"catalog":"main","dialect":"postgres","statement":"SELECT * FROM a.b.c.d"}}
+{"answer":{"tables":[["public","orders"]]},"input":{"caret":30,"catalog":"main","dialect":"duckdb","statement":"SELECT * -- orders\nFROM orders"}}
