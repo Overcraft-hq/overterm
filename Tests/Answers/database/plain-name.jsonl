@@ -1,0 +1,17 @@
+{"answer":"id","input":{"name":"id"}}
+{"answer":"_x9","input":{"name":"_x9"}}
+{"answer":"Paid_At","input":{"name":"Paid_At"}}
+{"answer":"\"9lives\"","input":{"name":"9lives"}}
+{"answer":"\"a b\"","input":{"name":"a b"}}
+{"answer":"\"a\"\"b\"","input":{"name":"a\"b"}}
+{"answer":"\"\"","input":{"name":""}}
+{"answer":"\"é\"","input":{"name":"é"}}
+{"answer":"\"ctl x\"","input":{"name":"ctl\u0001x"}}
+{"answer":"\"tab\tx\"","input":{"name":"tab\tx"}}
+{"answer":"\"line\nx\"","input":{"name":"line\nx"}}
+{"answer":"\"zw x\"","input":{"name":"zw​x"}}
+{"answer":"\"bidi x\"","input":{"name":"bidi‮x"}}
+{"answer":"\"x \"","input":{"name":"x"}}
+{"answer":"\"xy\"","input":{"name":"xy"}}
+{"answer":"\"x.y\"","input":{"name":"x.y"}}
+{"answer":"A1_","input":{"name":"A1_"}}

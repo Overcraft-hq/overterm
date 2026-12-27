@@ -4570,6 +4570,7 @@ version = "0.0.0"
 name = "overterm-database"
 version = "0.0.0"
 dependencies = [
+ "icu_normalizer",
  "overterm-answers",
  "regex",
  "serde_json",
