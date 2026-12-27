@@ -364,3 +364,34 @@ proptest! {
         let _ = Lines::new(&Hidden::default()).read(&line).said();
     }
 }
+
+#[test]
+fn what_may_have_a_value_in_it_is_held_back() {
+    let read =
+        |line: serde_json::Value| Lines::new(&Hidden::default()).read(line.to_string().as_bytes());
+    let resource = json!({"addr": "acme_disk.a"});
+    let provision = |step: &str| {
+        json!({"type": format!("provision_{step}"), "hook": {"resource": resource,
+            "provisioner": "local-exec", "output": "acme-hunter2"}})
+    };
+    let diagnostic = |summary: &str, detail: &str| {
+        json!({"type": "diagnostic", "diagnostic": {"severity": "error", "summary": summary,
+            "detail": detail, "snippet": {"code": "key = \"acme-hunter2\""}}})
+    };
+    for (line, is_shown) in [
+        (provision("progress"), false),
+        (json!({"type": "log", "@message": "acme-hunter2"}), false),
+        (diagnostic("No room", "acme-hunter2 was refused"), true),
+    ] {
+        let (shown, is_whole) = read(line).held_back();
+        assert_eq!((shown.is_some(), is_whole), (is_shown, false));
+        assert!(!format!("{shown:?}").contains("hunter2"), "{shown:?}");
+    }
+    let start = json!({"type": "apply_start", "hook": {"resource": resource, "action": "create"}});
+    assert!(read(start).held_back().1);
+    // Who has a lock stands in an error's detail.
+    let lock =
+        "state blob is already locked\n\nLock Info:\n  ID:        abc\n  Who:       a@acme\n";
+    let (shown, is_whole) = read(diagnostic("Error acquiring the state lock", lock)).held_back();
+    assert!(is_whole && format!("{shown:?}").contains("a@acme"));
+}

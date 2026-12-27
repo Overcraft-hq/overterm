@@ -265,6 +265,29 @@ impl Read<'_, '_> {
 }
 
 impl Message {
+    /// What is left of it where nobody knows which values are secret, and whether that is
+    /// all of it: what becomes of which address, and an error by its summary. A program's
+    /// output and an error's detail have values in them, and so may what this doesn't read.
+    /// `None`: nothing is left.
+    pub fn held_back(self) -> (Option<Self>, bool) {
+        match self {
+            Self::Provision { output: Some(_), .. } | Self::Other { .. } | Self::Raw(_) => {
+                (None, false)
+            }
+            Self::Diagnostic(diagnostic) => {
+                // Who holds a lock is in the detail, and it has no value of a plan's.
+                let is_whole = (diagnostic.detail.is_empty() && diagnostic.code.is_none())
+                    || crate::lock::Lock::of(&diagnostic).is_some();
+                let shown = match is_whole {
+                    true => diagnostic,
+                    false => Diagnostic { detail: String::new(), code: None, ..diagnostic },
+                };
+                (Some(Self::Diagnostic(shown)), is_whole)
+            }
+            other => (Some(other), true),
+        }
+    }
+
     /// The line that a log has for it.
     pub fn said(&self) -> Cow<'_, str> {
         let said = match self {

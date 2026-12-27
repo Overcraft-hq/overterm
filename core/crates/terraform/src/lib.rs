@@ -20,7 +20,9 @@
 
 pub mod address;
 pub mod agent;
+pub mod apply;
 pub mod backend;
+pub mod closing;
 pub mod command;
 pub mod compare;
 pub mod config;
