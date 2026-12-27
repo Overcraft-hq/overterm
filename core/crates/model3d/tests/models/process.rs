@@ -2,54 +2,15 @@
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use overterm_model3d::process::{Bounds, Reader};
+use overterm_model3d::process::{BOUNDS, Bounds, Reader};
 use overterm_model3d::{Cancel, Kind, Limits, NoSiblings};
-#[cfg(windows)]
-use overterm_platform::process::Exit;
-use overterm_platform::process::warden::Guard;
-use overterm_platform::process::{Command, Confined, Environment, Processes, Run};
+use overterm_reader::test_support::{can_be_closed_off, has_no_way_out, processes};
 
 use crate::{fixtures, on_disk};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_overterm-model");
-
-fn processes() -> Processes {
-    Processes::new(Guard::Nobody).unwrap()
-}
-
-/// Windows closes a program off only with a container's profile in the registry
-/// of whoever runs this, for as long as the program runs. So what starts the
-/// reader runs there only where somebody has said that it may.
-fn can_be_closed_off() -> Option<Closing> {
-    if cfg!(windows) && std::env::var_os("OVERTERM_CONFINED_TESTS").is_none() {
-        eprintln!("skipped: OVERTERM_CONFINED_TESTS isn't set");
-        return None;
-    }
-    CLOSING.fetch_add(1, Ordering::SeqCst);
-    Some(Closing)
-}
-
-/// How many tests may have a reader now.
-static CLOSING: AtomicUsize = AtomicUsize::new(0);
-
-/// The last one waits until nothing is left of the profile, for it goes a
-/// moment after the last reader, and with this process nobody would do it.
-struct Closing;
-
-impl Drop for Closing {
-    fn drop(&mut self) {
-        let is_last = CLOSING.fetch_sub(1, Ordering::SeqCst) == 1;
-        let Some(folder) = std::env::var_os("LOCALAPPDATA").filter(|_| is_last) else { return };
-        let folder = Path::new(&folder).join("Packages").join("overterm.confined.isolated");
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while folder.exists() && CLOSING.load(Ordering::SeqCst) == 0 && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-    }
-}
 
 fn reader() -> Reader {
     Reader::new(processes(), PROGRAM)
@@ -133,7 +94,7 @@ fn memory_past_the_limit_ends_the_process_with_a_sentence() {
     let Some(_closing) = can_be_closed_off() else { return };
     let folder = tempfile::tempdir().unwrap();
     let file = stl(folder.path(), 200_000);
-    let bounds = Bounds { memory: 20 << 20, ..Bounds::default() };
+    let bounds = Bounds { memory: 20 << 20, ..BOUNDS };
     let small = reader().bounds(bounds);
     let error = small.file(&file, &Cancel::new()).unwrap_err();
     assert_eq!(
@@ -149,7 +110,7 @@ fn memory_past_the_limit_ends_the_process_with_a_sentence() {
 fn processor_time_past_the_limit_ends_the_process() {
     let folder = tempfile::tempdir().unwrap();
     let file = stl(folder.path(), 1_000_000);
-    let bounds = Bounds { processor: Duration::from_secs(1), ..Bounds::default() };
+    let bounds = Bounds { processor: Duration::from_secs(1), ..BOUNDS };
     let read = reader().bounds(bounds).file(&file, &Cancel::new());
     let error = read.map(|model| model.triangles()).unwrap_err();
     assert_eq!(
@@ -163,7 +124,7 @@ fn a_reader_that_is_late_or_not_wanted_is_ended() {
     let Some(_closing) = can_be_closed_off() else { return };
     let folder = tempfile::tempdir().unwrap();
     let file = stl(folder.path(), 100_000);
-    let bounds = Bounds { time: Duration::ZERO, ..Bounds::default() };
+    let bounds = Bounds { time: Duration::ZERO, ..BOUNDS };
     let hurried = reader().bounds(bounds);
     let error = hurried.file(&file, &Cancel::new()).unwrap_err();
     assert_eq!(error.sentence, "Reading this file took more than 0 seconds, so it was stopped.");
@@ -199,49 +160,27 @@ fn a_reader_that_fails_is_a_sentence() {
         "echo",
         "printf 'aaaaaaaaaaaaaaaaaa'",
     ] {
-        let error = read(script, Bounds::default());
+        let error = read(script, BOUNDS);
         assert_eq!((error.kind, &*error.sentence), (Kind::Reader, gave_up), "{script}");
     }
     // A model, it says, and then something else.
-    let error = read("printf '\\2\\0\\0\\0OT3D\\1\\0\\0\\0\\377\\377\\377'", Bounds::default());
+    let error = read("printf '\\2\\0\\0\\0OT3D\\1\\0\\0\\0\\377\\377\\377'", BOUNDS);
     assert_eq!(error.sentence, "The 3D reader's answer couldn't be read.");
     let half = Duration::from_millis(500);
     let started = Instant::now();
-    let error = read("exec sleep 100", Bounds { time: half, ..Bounds::default() });
+    let error = read("exec sleep 100", Bounds { time: half, ..BOUNDS });
     assert_eq!(error.sentence, "Reading this file took more than 0.5 seconds, so it was stopped.");
     assert!(started.elapsed() < Duration::from_secs(5));
 }
 
-/// What the reader can still do once it has closed itself off, tried by the
-/// program itself.
 #[test]
 fn the_process_has_no_way_out() {
     let Some(_closing) = can_be_closed_off() else { return };
-    let folder = tempfile::tempdir().unwrap();
-    std::fs::write(folder.path().join("file"), "in").unwrap();
-    // Without a `SystemRoot` Windows has no network for anybody.
-    let system = std::env::var_os("SystemRoot").unwrap_or_default();
-    for environment in [Environment::empty(), Environment::empty().with("SystemRoot", system)] {
-        let command = Command::new(PROGRAM, environment)
-            .arg("--check")
-            .arg(folder.path().as_os_str())
-            .confined(Confined { memory: 1 << 30, processor: Duration::from_secs(60) });
-        let finished = processes().run(Run::new(command), &Default::default()).unwrap();
-        let said = String::from_utf8(finished.stdout).unwrap();
-        assert_eq!(
-            said.lines().collect::<Vec<_>>(),
-            ["reading: refused", "writing: refused", "network: refused", "programs: refused"]
-        );
-        assert!(!folder.path().join("written").exists());
-    }
+    has_no_way_out(PROGRAM.as_ref(), tempfile::tempdir().unwrap().path(), &[]);
 }
 
-/// It can't close itself off there, so it reads nothing.
 #[cfg(windows)]
 #[test]
 fn a_reader_that_was_started_open_says_so() {
-    let command = Command::new(PROGRAM, Environment::empty()).arg("--check").arg("nowhere");
-    let finished = processes().run(Run::new(command), &Default::default()).unwrap();
-    assert_eq!(finished.exit, Exit::Code(1));
-    assert_eq!(finished.stdout.trim_ascii(), b"not closed");
+    overterm_reader::test_support::says_that_it_is_open(PROGRAM.as_ref());
 }

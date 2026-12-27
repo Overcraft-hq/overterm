@@ -37,7 +37,8 @@
 //!   parent is by then, and the system ends all of it when the app goes,
 //!   however it goes: there is no warden. Only a program that asks to be
 //!   apart as it starts another (`CREATE_BREAKAWAY_FROM_JOB`) leaves it, as a
-//!   daemon does elsewhere.
+//!   daemon does elsewhere. Git's bash asks that for all it starts: see
+//!   [`Pty::hang_up`].
 //! - **A window outlives the terminal it was opened from** ([`Pty::hang_up`]),
 //!   as elsewhere, but not an app that is killed: then the system does it all,
 //!   and it ends whatever is in the job.

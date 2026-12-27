@@ -22,11 +22,15 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/lsp` | the language servers: found, started, told of a text's edits, asked, ended |
 | `core/crates/vim` | Vim's keys over a text: what each one does, for the editor to do |
 | `core/crates/notes` | a vault of notes as Obsidian keeps one: its files, links, index, renames, search, bases, drawings |
+| `core/crates/kube-rows` | a cluster's lists and watches as rows: what to ask, reading, following, sorting, filtering |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
+| `desktop/crates/preview` | a file that isn't text, shown: 3D models and pictures |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
+| `core/crates/reader` | a file from anywhere, read by a program that closes itself off first: both halves of that |
 | `core/crates/model3d` | 3D files as meshes, materials and facts, read by a process of its own, `overterm-model` |
+| `core/crates/pictures` | pictures as pixels, still and moving, read by a process of its own, `overterm-picture` |
 | `rust-toolchain.toml` | Rust's version, for rustup and mise |
 | `mise.toml` | Zig's version (`ghostty-vt-sys` reads it here) and cargo-deny's |
 | `deny.toml` | which licences a dependency may have |
@@ -111,7 +115,15 @@ make rust         # the release build; CONFIG=debug the debug one
 make rust-clean   # this checkout's Rust builds
 ```
 
-Without `make` (Windows): `cargo run -p overterm-app`,
+`make rust-run FILE=<a file>` opens it in place of a terminal. The app has two
+more programs, which have to lie beside it: `overterm-model` reads 3D files and
+`overterm-picture` pictures. `make rust` and `make rust-run` build all three,
+`cargo run -p overterm-app` alone doesn't, and then such a file says that this
+build has no reader for it.
+
+Without `make` (Windows):
+`cargo build -p overterm-app -p overterm-model3d -p overterm-pictures --bins`,
+`cargo run -p overterm-app`,
 `cargo test --workspace`, `cargo clippy --workspace --all-targets`.
 
 A machine is set up once; a new clone or worktree then builds with no step of
@@ -350,6 +362,14 @@ what is otherwise there.
   console (`start cmd`) ends, window or not. **When the app is killed or
   crashes, windows end too**: only the system is left then, and it ends all
   that is in the job.
+- **Closing a tab can leave something running that Git's bash started**: that
+  bash has every program it starts leave the job. One in the tab's console ends
+  as that closes; a helper without a console stays. It isn't only for tabs with
+  Git's bash in them: an agent in a PowerShell tab may run its commands with
+  it, and a server it sent to the background may stay. Activity's list of what
+  was left behind is to find them, once it is there. A job that nobody may
+  leave isn't the answer: a program that asks to leave without looking whether
+  it may would not start at all, which is worse than one that stays.
 - **Heavy output is as fast as the console**, not as the pane:
   `cargo run --release -p overterm-terminal --example through` writes 16 MB
   through a pipe and through a terminal, and says how much of the time was
@@ -623,7 +643,8 @@ what a pane costs when its images are at their limit (on a Mac with
 `MallocLargeCache=0`: its malloc keeps large blocks that were freed, and they
 count as the app's until the system wants them), `editor` the editor with a
 file, a search and a conflict, and what a file of 50 MB and one of a single
-line cost. Each run says first how long the first text took from the program's
+line cost, `preview` a model and a drawing, and how models of up to 5 million
+triangles turn (it needs both readers built in release too). Each run says first how long the first text took from the program's
 start. It never sends a key or a click to the system. On Linux GPUI can't take
 the picture: the file
 `showing` names the screen that is up, for a picture taken from outside.
@@ -842,7 +863,8 @@ the interface; it is one type, `EditorPane`.
   line or a whole area, read-only, no line numbers. `EditorEvent` tells of
   changes and, for a line, of Return.
 
-Until there are tabs, `overterm-app <file>` opens a file in a window of its own.
+Until there are tabs, `overterm-app <file>` opens a file in a window of its own,
+in the editor or in a preview (below).
 
 What it doesn't do: replace, compare the two sides of a conflict, fold, a
 context menu, a middle click's paste on Linux, a file that isn't there yet, or
@@ -958,6 +980,66 @@ On an M1 Max in release, with 10,000 made-up notes of 1.5 KB and 70,000 links:
 `cargo run --release -p overterm-notes --example measure_notes` says them again, in a
 temporary folder. No test and no measurement opens a person's vault.
 
+## A cluster's lists
+
+`core/crates/kube-rows` (`overterm-kube-rows`) reads the API server's lists and
+watches, with no connection and no interface: asks are values, answers are
+bytes. `cargo doc -p overterm-kube-rows --open` has all of it; its front page
+follows a list from the ask to the screen. The Swift app decides what a list
+shows, `kubectl` how it says it.
+
+- **Rows are asked for, not objects.** The server makes the cells (`as=Table`),
+  a hundredth of the bytes. A Secret's list is never more than its rows, and
+  never the plain list a server without Tables would send, for that has the
+  values.
+- **A row is one block of bytes**: its name, its cells as they came, and of its
+  metadata only what is used. Of 10,000 rows 40 are drawn, so a cell's text is
+  made when it is asked for. Copying a row counts one reference.
+- **A row has a number while its object is in the list** (`Rows`). The order by
+  namespace and name is a list of those numbers, and so is every view: a change
+  moves a number, never a row. An object that is deleted and made again under
+  the same name is another row.
+- **There is one way to change.** One row, a namespace's list and a whole list
+  asked for again are all sorted changes laid over the order. So a list after a
+  lost watch says only what differs, and what is selected stays selected.
+- **What changed is written down**, the row's number and its cells, in a
+  journal that has an end. A view reads on from where it was, looks again only at
+  those rows, and says which came, went and moved, and which cells to draw
+  (`Drawn`). One that was away too long makes itself anew. That way any number of
+  views follow one list, none is told anything, and one nobody looks at costs
+  nothing.
+- **Ages are moments.** A row is sorted by when it was made and its age is said
+  when it is drawn, so no change is needed for time to go by, and an age never
+  goes back.
+- **The cluster's bytes are not to be trusted.** Rows, columns, labels, a cell
+  and an event each have a limit, and a list that was cut says so (`is_cut`).
+  Broken events end the watch, what came before them stands.
+- **Nothing is production by its name.** Whether something is well is read off
+  its cells; that it is production only a person says, and not here.
+- **What is left out**: `last-applied-configuration` and all other annotations
+  but Argo CD's mark, of which only that it is there is kept; `managedFields`;
+  the user and password in a Flux source's URL.
+
+Not here: the connection, when to ask again after a failure, which kinds a
+server has, and the masking of secrets, through which a cell goes before it is
+spoken, logged or given to an agent.
+
+On an M1 Max in release, 10,000 pods with 12 columns; the medians of five runs:
+
+| | |
+|---|---|
+| A list read, 1.7 MB | 5.0 to 5.2 ms; 2.3 MB kept |
+| The same with 11 KB of metadata an object, 107 MB | 161 to 167 ms; 3.0 MB kept |
+| The order, and a sorted and filtered view | 0.3 MB more |
+| One row changed: read, applied, the view right again | 15 µs |
+| A hundred rows changed | 0.42 ms |
+| The same list again, nothing changed | 3.2 ms |
+| All sorted; all filtered | 0.9 ms; 0.9 ms |
+| The text of 40 rows | 9 µs |
+
+`cargo run --release -p overterm-kube-rows --example measure_rows` says them again, in half
+a minute. The clusters in the tests are made up, and no test looks for a real one.
+
 ## 3D files (`overterm-model3d`)
 
 A file's bytes in; meshes, where each stands, colours, pictures, units and
@@ -1017,8 +1099,9 @@ the model back in a form of our own (`wire`), checked again number by number.
 A file beside the model, a texture or a USD layer, is asked for by name; the
 app answers from the model's own folder, never through a link that leads out.
 
-Before the process reads a byte of the file it closes itself off. This needs no
-privileges and no crate. On Windows nearly all of it is done as the process is
+Before the process reads a byte of the file it closes itself off
+(`core/crates/reader`, which every such program shares). This needs no
+privileges and no crate of others. On Windows nearly all of it is done as the process is
 started (`Command::confined`, in `overterm-platform`), and one that wasn't
 started so reads nothing:
 
@@ -1076,6 +1159,166 @@ On an M1 Max, in release, from the file to the model in the app:
 | An STL of 5 million (250 MB) | 640 ms | 470 MB | 93 MB, the model itself |
 
 The program is 3 MB.
+
+## Previews (`overterm-preview`)
+
+A file that isn't text, shown. `Preview::of` alone decides which files those
+are, by name and first 4 KB, and `PreviewPane` shows one as `EditorPane` shows a
+text. The app's `document.rs` holds the two for a file: one that is text as well
+(OBJ, STEP, a text STL, SVG) has a bar to choose, and ⇧⌘V or Ctrl+Shift+V; an
+SVG opens as text, the others as they look. Tables, PDF and office documents
+will each be a case in `kind.rs` and a view more.
+
+Its parts that know nothing of a window are tested as such: `model/camera.rs`,
+`model/facts.rs`, `model/viewing.rs` (what a person has chosen, and which part is under
+the pointer), `picture/place.rs` (fit, zoom, moving), `pointer.rs`. `surface.rs`
+is what both views draw with: something slow makes pictures on another thread,
+always of the newest view, and the interface's thread only shows the last one.
+Colours and controls are all in `look.rs`, to be replaced by the design system.
+
+### 3D models
+
+Drawn on the processor (`model/draw`), by all its cores: triangles with a depth
+of their own in tiles, then light, then lines. While it turns, one picture as
+fast as they come; 90 ms after it stands still, sixteen, each moved by less
+than a pixel, added up to smooth sides. Of more than a million triangles, and
+of a wireframe, a rough mesh made as the file is read (400 cells along the
+longest side) is drawn while it turns, as long as a cell is under 5 pixels.
+A machine that needs more than 24 ms for a picture gets a smaller one while it
+turns.
+
+It was measured against wgpu drawing off screen with four samples and reading
+back, 1600×1200 pixels, milliseconds for a picture while turning, half of them
+below the first number and 95 in 100 below the second (December 2026):
+
+| Triangles | M1 Max | with lines and grid | i7-6700 (2015, 4 cores) | with lines and grid | wgpu: M1 Max | wgpu: GTX 970 |
+|---|---|---|---|---|---|---|
+| 100,000 | 3.7, 4.6 | 4.9, 7.9 | 11, 12 | 18, 18 | 0.8 | 2.5 |
+| 1 million | 6.6, 17 | 7.7, 9.8 | 21, 22 | 28, 32 | 1.1 | 2.8 |
+| 5 million | 7.1, 11 | 8.4, 11 | 21, 22 | 27, 31 | 2.6 | 4.3 |
+
+wgpu is several times as fast and was not taken: ours is fast enough on a
+machine of 2015 without its card, gives the same picture on every system, is
+tested by its pixels on machines without a card, and needs no driver and no
+crate that isn't there. On macOS and Windows GPUI draws without wgpu, which
+would have been 92 crates and 10 MB more.
+`cargo run --release -p overterm-preview --example turn -- <files>` measures it
+again.
+
+In the app's own window, from the hand's move to the picture on the card
+(`OVERTERM_DIAGNOSE_ONLY=preview`; the Mac was busy with other builds, and the
+i7's screen shows 60 a second):
+
+| | M1 Max, 1600×1130 | i7-6700, 800×565 |
+|---|---|---|
+| An STL of 1 million there and at rest, from its file | 0.5 s | 0.7 s |
+| of 5 million | 1.1 s | 2.1 s |
+| Pictures a second while it turns, 1 and 5 million | 96, 103 | 59, 60 |
+| as a wireframe | 75, 69 | 56, 52 |
+| At rest again after it, 5 million | 0.4 s | 0.7 s |
+| The interface's thread, a frame | 1.3 ms | 0.7 ms |
+| The window held at most | 3 ms | 6 ms |
+
+### Pictures
+
+PNG, JPEG, GIF, WebP, BMP, TIFF, ICO and SVG, and on a Mac HEIC. GIF, WebP and
+PNG that move, play. Elsewhere HEIC is said not to be shown: no decoder of it
+has a licence we can ship.
+
+- **Limits**: a file of 100 MB, 150 million pixels, 1 GB for a decoder, one
+  picture decoded at a time, off the interface's thread. More than 4,096 pixels
+  a side are kept as 4,096 (the line below says the file's own size). A moving
+  one over 16 million pixels shows its first moment.
+- **As it is meant**: turned as EXIF says, its colours from its profile to sRGB,
+  a board behind what is transparent. Enlarged, its pixels have sharp sides.
+- **SVG** is drawn by resvg, with the system's fonts. Files it names
+  aren't read, nor drawings inside it. 500,000 elements with what `use` repeats,
+  5 million as often as they are drawn, ten seconds.
+  Its parts may name each other (`use`, clip paths, masks, patterns, markers,
+  filters), and usvg follows each name by a call: a row of a thousand, or a
+  circle of three in 300 letters, would end the app by filling the stack.
+  `svg/reach.rs` walks the same way first, style sheets included, and lets
+  through 1,000 elements in one another, what is named counted as sixteen, on a
+  stack ten times what that takes. None of 17,820 drawings in installed
+  programs and packages comes near it. With a new version of usvg its tests
+  draw the deepest of each kind.
+
+**Their process.** The app decodes none of them itself. `overterm_pictures::
+Reader` starts `overterm-picture`, closed off as `overterm-model` is (The
+process, above; the code is `core/crates/reader`'s for both), with 3 GB, and two
+minutes, an SVG ten seconds. It ends with the answer, at a person's stop and
+with the pane. It is a program of its own and not a task of `overterm-model`:
+neither has the other's decoders in it, nor what mistakes they may have.
+
+- **Words in an SVG**: a closed process opens no font. It asks the app, by
+  family and style or for a letter the font lacks; the app looks among the
+  installed ones as usvg would and hands the file in. On Linux it looks further:
+  "sans-serif" is there the name of a font that need not be installed. A font
+  may have 200 MB (macOS' emoji have 183), a drawing's together 400 MB, 2,000
+  questions; past that the drawing is without them. The process never learns a
+  path.
+- **What moves** is decoded in the process as it is played: one moment waits in
+  the app, one is made and one is on its way, never the whole. A picture that is
+  held, or in a hidden window, holds the process still. A moment that takes ten
+  seconds ends it, and the last one stays.
+- **HEIC** is macOS' own: ImageIO takes the file apart in the closed process and
+  gives the video in it to `com.apple.coremedia.videodecoder`, a service that
+  macOS closes off itself. That one name is let through, for HEIC alone, as in
+  the profiles of WebKit and Quick Look, and how many processors there are:
+  where that is refused, one with all of its colours (4:4:4) comes out empty.
+  The service's libraries have to be loaded before the process closes, so it
+  first reads a HEIC of ours, of 64 × 64 pixels. What ImageIO takes isn't seen by our allocator: every 20 ms a thread
+  holds all the process has against the limit. Where the service can't be
+  reached ImageIO gives an empty picture and no error; that is a sentence too.
+  The driver that ImageIO has scale and convert in hardware stays closed. The
+  system's software does it as well, but spreads the colours, which most such
+  files have at half the size, by repeating them: of 194 files that come with
+  macOS a value is 1 in 255 off on average, more only beside an edge between
+  two strong colours.
+
+From the file to its pixels in the app, in release:
+
+| | M1 Max | read by the app itself | i7-6700, Linux | read by the app itself |
+|---|---|---|---|---|
+| A PNG of 32 × 32 | 11 ms | 0.02 ms | 2 ms | 0.02 ms |
+| A PNG of 640 × 480 | 12 ms | 0.4 ms | 6 ms | 3 ms |
+| A photograph (JPEG) of 12 million pixels | 51 ms | 18 ms | 148 ms | 112 ms |
+| An SVG icon, drawn 2,048 wide | 18 ms | 1 ms | 36 ms | 18 ms |
+| An SVG with a letter only the emoji have | 92 ms, their font of 183 MB on its way | | 62 ms | |
+| A HEIC of 640 × 480, of 12 million pixels | 120 ms, 220 ms | | | |
+
+On a Mac most of the 11 ms is the sandbox being put on: less than one frame of
+a screen of 60. Of a HEIC's, 100 ms are the service's libraries.
+
+A moving picture of 1920 × 1080 holds 37 MB in its process for as long as it
+plays. The program has 6.5 MB. `cargo run --release -p overterm-pictures
+--example read -- <overterm-picture's full path> <times> <files>` measures.
+
+### What it doesn't do
+
+- What the Swift app does: two fingers' double tap to fit (GPUI doesn't tell
+  of it; a double click does). Its toolbar gives up its words where
+  it is narrow, ours scrolls.
+- As there: only the file itself is watched, not a texture or an `.mtl` beside
+  it. `watch.rs` has the watching, and is where the editor's shared watcher
+  belongs once there is one.
+
+### To try by hand in a preview
+
+`make rust-run FILE=<a file>`, on a Mac, on X11, on Wayland and on Windows.
+
+| Try | What should happen |
+|---|---|
+| Drag a model; drag with Shift or the right button; the wheel; two fingers; pinch; a double click | It turns, moves, comes nearer to the pointer; moves; zooms at the fingers; fits. It follows the hand, and gets smooth sides when it stands |
+| Let go of the button outside the window | It isn't dragged any more when the pointer comes back |
+| `0` `1` `2` `3` `F` `E` `W` `G` `O` `L`, arrows, Shift and arrows, `+` `-` | Views, fit, edges, wireframe, ground, perspective, parts; turned and moved by steps |
+| Click a part in the model, press its box, Option- or Alt-press it, right-click it in the list | Chosen in the list; hidden; shown alone; the menu stays inside the window |
+| Export the model again from a CAD program while it is open, and once with a damaged file | The new one from where you were looking; the old one stays, and a bar says why |
+| A file of some hundred megabytes, and Stop | The window stays quick, seconds are counted, and it stops at once |
+| A transparent PNG, a photograph from a telephone, a GIF, a screenshot of 5K | The board; upright; it plays, and Space holds it; sharp at 100% |
+| Pull the window onto a screen of another scale | Sharp there too |
+| Change the theme while one is open | Its ground and bars follow |
+| VoiceOver (Mac), Orca (Linux) | A model's name, size and from where it is seen; each control's name and whether it is on |
 
 ## Licences and advisories
 

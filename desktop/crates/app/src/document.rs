@@ -1,0 +1,309 @@
+//! A file in the window: its text in the editor, what it shows in a preview,
+//! or one of the two at a time where a file has both.
+
+use std::path::PathBuf;
+
+use gpui::{
+    AnyElement, App, Context, Entity, FocusHandle, Focusable, SharedString, Window, actions, div,
+    prelude::*,
+};
+use overterm_editor::{EditorEvent, EditorPane, Options};
+use overterm_platform::Platform;
+use overterm_platform::process::Processes;
+use overterm_preview::{Preview, PreviewPane, Readers, switch};
+use overterm_terminal::TerminalSettings;
+
+actions!(overterm, [SwitchView]);
+
+/// The name it has for the keyboard.
+pub const CONTEXT: &str = "OvertermDocument";
+
+/// The keys that turn from its text to its preview and back, and as a person
+/// reads them.
+pub const SWITCH: &str = if cfg!(target_os = "macos") { "cmd-shift-v" } else { "ctrl-shift-v" };
+const SWITCH_WORDS: &str = if cfg!(target_os = "macos") { "⇧⌘V" } else { "Ctrl+Shift+V" };
+
+pub struct Document {
+    file: PathBuf,
+    platform: Platform,
+    processes: Processes,
+    settings: TerminalSettings,
+    /// How it can be shown, when that isn't its text alone.
+    kind: Option<Preview>,
+    preview: Option<Entity<PreviewPane>>,
+    /// Once it was opened it stays, for what is written and undone in it.
+    editor: Option<Entity<EditorPane>>,
+    shows_text: bool,
+    focus: FocusHandle,
+}
+
+impl Document {
+    pub fn open(
+        file: PathBuf,
+        platform: Platform,
+        processes: Processes,
+        settings: TerminalSettings,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let path = file.clone();
+        let kind = cx.background_executor().spawn(async move { Preview::of_file(&path) });
+        cx.spawn_in(window, async move |document, cx| {
+            let kind = kind.await;
+            let _ = document.update_in(cx, |document, window, cx| {
+                document.kind = kind;
+                document.show(!kind.is_some_and(|kind| kind.is_first()), window, cx);
+            });
+        })
+        .detach();
+        Self {
+            file,
+            platform,
+            processes,
+            settings,
+            kind: None,
+            preview: None,
+            editor: None,
+            shows_text: false,
+            focus: cx.focus_handle(),
+        }
+    }
+
+    pub fn name(&self) -> SharedString {
+        self.file.file_name().unwrap_or(self.file.as_os_str()).to_string_lossy().into_owned().into()
+    }
+
+    pub fn editor(&self) -> Option<&Entity<EditorPane>> {
+        self.editor.as_ref()
+    }
+
+    #[cfg(feature = "diagnose")]
+    pub fn preview(&self) -> Option<&Entity<PreviewPane>> {
+        self.preview.as_ref()
+    }
+
+    pub fn set_settings(&mut self, settings: TerminalSettings, cx: &mut Context<Self>) {
+        self.settings = settings;
+        if let Some(editor) = &self.editor {
+            editor.update(cx, |editor, cx| editor.set_look(editor_look(&self.settings), cx));
+        }
+        if let Some(preview) = &self.preview {
+            preview.update(cx, |preview, cx| preview.set_look(preview_look(&self.settings), cx));
+        }
+        cx.notify();
+    }
+
+    fn show(&mut self, text: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let had_focus = self.focus_handle(cx).is_focused(window);
+        self.shows_text = text;
+        match self.kind {
+            _ if text => {
+                if self.editor.is_none() {
+                    self.open_editor(window, cx);
+                }
+            }
+            Some(kind) if self.preview.is_none() => self.open_preview(kind, window, cx),
+            _ => {}
+        }
+        if let Some(preview) = &self.preview {
+            preview.update(cx, |preview, cx| preview.set_hidden(text, cx));
+        }
+        if had_focus {
+            window.focus(&self.focus_handle(cx), cx);
+        }
+        cx.notify();
+    }
+
+    fn open_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let look = editor_look(&self.settings);
+        let editor = cx.new(|cx| {
+            let options = Options::default();
+            EditorPane::open(self.file.clone(), &self.platform, options, look, window, cx)
+        });
+        cx.subscribe_in(&editor, window, |document, _, event, window, cx| {
+            if let EditorEvent::Unsaved(is_unsaved) = event {
+                window.set_window_edited(*is_unsaved);
+                if let Some(preview) = &document.preview {
+                    preview.update(cx, |preview, cx| preview.set_unsaved(*is_unsaved, cx));
+                }
+            }
+        })
+        .detach();
+        self.editor = Some(editor);
+    }
+
+    fn open_preview(&mut self, kind: Preview, window: &mut Window, cx: &mut Context<Self>) {
+        let look = preview_look(&self.settings);
+        let readers = readers(&self.processes);
+        let is_unsaved = self.editor.as_ref().is_some_and(|editor| editor.read(cx).is_unsaved());
+        self.preview = Some(cx.new(|cx| {
+            let mut preview = PreviewPane::open(
+                self.file.clone(),
+                kind,
+                &self.platform,
+                readers,
+                look,
+                window,
+                cx,
+            );
+            preview.set_unsaved(is_unsaved, cx);
+            preview
+        }));
+    }
+
+    fn switch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.kind.is_some_and(|kind| kind.is_text) {
+            self.show(!self.shows_text, window, cx);
+        }
+    }
+
+    fn shown(&self) -> Option<AnyElement> {
+        match self.shows_text {
+            true => Some(self.editor.clone()?.into_any_element()),
+            false => Some(self.preview.clone()?.into_any_element()),
+        }
+    }
+}
+
+/// What reads files lies beside this program, wherever that is.
+fn readers(processes: &Processes) -> Readers {
+    let own = std::env::current_exe().unwrap_or_default();
+    Readers::in_folder(own.parent().unwrap_or(&own), processes)
+}
+
+/// The terminal's colours, until the app has a look of its own.
+fn colors(settings: &TerminalSettings) -> (gpui::Hsla, gpui::Hsla, [gpui::Hsla; 8]) {
+    let color = |r, g, b| gpui::Hsla::from(gpui::rgb(u32::from_be_bytes([0, r, g, b])));
+    let colors = &settings.colors;
+    let (behind, text) = (colors.background, colors.foreground);
+    let palette = std::array::from_fn(|index| {
+        let one = colors.palette[index];
+        color(one.r, one.g, one.b)
+    });
+    (color(behind.r, behind.g, behind.b), color(text.r, text.g, text.b), palette)
+}
+
+fn editor_look(settings: &TerminalSettings) -> overterm_editor::Look {
+    let (background, text, palette) = colors(settings);
+    overterm_editor::Look::of_terminal(background, text, palette)
+}
+
+fn preview_look(settings: &TerminalSettings) -> overterm_preview::Look {
+    let (background, text, palette) = colors(settings);
+    overterm_preview::Look::of_terminal(background, text, palette)
+}
+
+impl Focusable for Document {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        match (self.shows_text, &self.editor, &self.preview) {
+            (true, Some(editor), _) => editor.focus_handle(cx),
+            (false, _, Some(preview)) => preview.focus_handle(cx),
+            _ => self.focus.clone(),
+        }
+    }
+}
+
+impl Render for Document {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let shown = self.shown();
+        let has_both = self.kind.is_some_and(|kind| kind.is_text);
+        div()
+            .key_context(CONTEXT)
+            .when(shown.is_none(), |document| document.track_focus(&self.focus))
+            .on_action(cx.listener(|document, _: &SwitchView, window, cx| {
+                document.switch(window, cx);
+            }))
+            .size_full()
+            .flex()
+            .flex_col()
+            .when(has_both, |document| {
+                let look = preview_look(&self.settings);
+                let press = cx.listener(|document, text, window, cx| {
+                    if document.shows_text != *text {
+                        document.show(*text, window, cx);
+                    }
+                });
+                document.child(switch(&look, self.shows_text, SWITCH_WORDS, press))
+            })
+            .child(div().flex_1().min_h_0().children(shown))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{TestAppContext, VisualTestContext};
+    use overterm_terminal::Launch;
+
+    use super::*;
+
+    const DRAWING: &str = "<svg xmlns='http://www.w3.org/2000/svg' width='30' height='20'/>";
+
+    fn open(file: PathBuf, cx: &mut TestAppContext) -> (Entity<Document>, &mut VisualTestContext) {
+        // Reading a file is a thread's, which a test's clock doesn't know.
+        cx.executor().allow_parking();
+        let Launch { platform, processes, .. } = crate::isolated();
+        cx.update(|cx| {
+            overterm_editor::init(cx);
+            overterm_preview::bind_keys(cx);
+            cx.bind_keys([gpui::KeyBinding::new(SWITCH, SwitchView, Some(CONTEXT))]);
+        });
+        let window = cx.add_window(|window, cx| {
+            let settings = TerminalSettings::default();
+            Document::open(file, platform, processes, settings, window, cx)
+        });
+        let document = window.root(cx).unwrap();
+        let cx = VisualTestContext::from_window(window.into(), cx).into_mut();
+        cx.update(|window, cx| window.focus(&document.focus_handle(cx), cx));
+        cx.run_until_parked();
+        (document, cx)
+    }
+
+    fn is_shown(document: &Entity<Document>, cx: &mut VisualTestContext) -> (bool, bool, bool) {
+        document.read_with(cx, |document, _| {
+            (document.shows_text, document.editor.is_some(), document.preview.is_some())
+        })
+    }
+
+    #[gpui::test]
+    fn text_opens_in_the_editor_and_a_picture_does_not(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap();
+        let text = folder.path().join("a.rs");
+        std::fs::write(&text, "one\n").unwrap();
+        let (document, inside) = open(text, cx);
+        assert_eq!(is_shown(&document, inside), (true, true, false));
+        // There is nothing else to see of it.
+        inside.simulate_keystrokes(SWITCH);
+        assert_eq!(is_shown(&document, inside), (true, true, false));
+
+        let picture = folder.path().join("a.png");
+        std::fs::write(&picture, b"\x89PNG\r\n\x1a\n\0\0").unwrap();
+        let (document, inside) = open(picture, cx);
+        assert_eq!(is_shown(&document, inside), (false, false, true));
+        inside.simulate_keystrokes(SWITCH);
+        assert_eq!(is_shown(&document, inside), (false, false, true));
+    }
+
+    #[gpui::test]
+    fn a_drawing_is_its_text_and_its_picture_in_turns(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("a.svg");
+        std::fs::write(&file, DRAWING).unwrap();
+        let (document, cx) = open(file.clone(), cx);
+        assert_eq!(is_shown(&document, cx), (true, true, false));
+        cx.simulate_input("x");
+        cx.simulate_keystrokes(SWITCH);
+        assert_eq!(is_shown(&document, cx), (false, true, true));
+        let editor = document.read_with(cx, |document, _| document.editor.clone().unwrap());
+        assert!(editor.read_with(cx, |editor, _| editor.is_unsaved()));
+        // The keyboard went with it: a letter is no text there.
+        cx.simulate_input("y");
+        cx.simulate_keystrokes(SWITCH);
+        assert_eq!(is_shown(&document, cx), (true, true, true));
+        cx.simulate_input("z");
+        let save = if cfg!(target_os = "macos") { "cmd-s" } else { "ctrl-s" };
+        cx.simulate_keystrokes(save);
+        cx.run_until_parked();
+        let written = std::fs::read_to_string(&file).unwrap();
+        assert_eq!(written, format!("xz{DRAWING}"));
+    }
+}
