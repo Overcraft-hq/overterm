@@ -20,12 +20,16 @@
 //! shown as its Avro, Protobuf or JSON Schema reads it, and a `schema`
 //! column says how.
 //!
-//! Not here yet, each said when asked: GSSAPI and TAIL.
+//! TAIL follows a topic's new records as a log ([`tail`]), by offset as
+//! PEEK reads, nobody's position moved.
+//!
+//! Not here yet, said when asked: GSSAPI.
 
 pub mod compression;
 pub mod identity;
 pub mod oauth;
 pub mod schema;
+pub mod tail;
 
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
@@ -1583,7 +1587,9 @@ impl Session {
             }
             Command::Groups => self.groups(state).await,
             Command::Lag(group) => self.lag(state, &group).await,
-            Command::Tail { .. } => Err(not_yet("TAIL")),
+            Command::Tail { topic, partition, from } => {
+                self.tail_check(state, &topic, partition, from).await
+            }
             Command::Configs(name) => self.configs(state, &name).await,
             Command::CreateTopic(topic) => self.create_topic(state, &topic).await,
             Command::AlterTopic(name, changes) => self.alter_topic(state, &name, &changes).await,
