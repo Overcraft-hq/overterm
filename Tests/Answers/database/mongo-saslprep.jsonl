@@ -1,0 +1,8 @@
+{"answer":"plain","input":{"password":"plain"}}
+{"answer":"IX","input":{"password":"I­X"}}
+{"answer":"IX","input":{"password":"Ⅸ"}}
+{"answer":"a b","input":{"password":"a b"}}
+{"answer":"fi","input":{"password":"ﬁ️"}}
+{"answer":"é","input":{"password":"é"}}
+{"answer":"","input":{"password":"﻿"}}
+{"answer":" x","input":{"password":"　x"}}
