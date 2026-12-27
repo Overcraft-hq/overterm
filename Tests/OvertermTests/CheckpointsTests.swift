@@ -126,6 +126,44 @@ final class CheckpointsTests: XCTestCase {
         XCTAssertNil(read("a.txt"))
     }
 
+    /// Not in the checkpoint isn't made since: what was ignored then comes
+    /// into view when its line leaves `.gitignore`, and is the person's.
+    func testARestoreLeavesWhatWasIgnoredThen() async throws {
+        try write(".gitignore", "*.log\n.env\n/out/\n")
+        try write("sub/.gitignore", "local.*\n!local.keep\n")
+        try write(".env", "TOKEN=x\n")
+        try write("sub/local.json", "{}\n")
+        try write("out/big.bin", "big\n")
+        let good = taken(await checkpoints.take(at: repo, reason: .turnEnded, agent: "Codex"))
+        // The agent's turn: it ignores nothing any more, and makes files.
+        try FileManager.default.removeItem(at: repo.appendingPathComponent(".gitignore"))
+        try FileManager.default.removeItem(at: repo.appendingPathComponent("sub/.gitignore"))
+        try write("sub/local.keep", "made since\n")
+        try write("made.txt", "made since\n")
+        try write(":(top)odd.log", "made since, and ignored\n")
+
+        let result = await checkpoints.read(at: repo) { list, _ in list.first }
+        guard case .success(let reading) = result else { return XCTFail("\(result)") }
+        let stay: Set<String> = [".env", "sub/local.json", "out/big.bin", ":(top)odd.log"]
+        XCTAssertEqual(reading.left, stay)
+        let said = CheckpointRestorePlan.summary(reading.files, left: reading.left)
+        XCTAssertTrue(said.contains(".env — left: it was ignored then"), said)
+        XCTAssertTrue(said.contains("made.txt — removed"), said)
+
+        guard case .success(let plan) = await checkpoints.restore(good!, at: repo) else { return XCTFail("restore") }
+        XCTAssertEqual(Set(plan.left), stay)
+        XCTAssertEqual(plan.remove.sorted(), ["made.txt", "sub/local.keep"])
+        XCTAssertEqual(read(".env"), "TOKEN=x\n")
+        XCTAssertEqual(read("sub/local.json"), "{}\n")
+        XCTAssertEqual(read("out/big.bin"), "big\n")
+        XCTAssertEqual(read(".gitignore"), "*.log\n.env\n/out/\n")
+        XCTAssertNil(read("made.txt"))
+        XCTAssertNil(read("sub/local.keep"))
+        let store = try FileManager.default.contentsOfDirectory(atPath: checkpoints.base.path)
+        let inside = try FileManager.default.contentsOfDirectory(atPath: checkpoints.base.appendingPathComponent(store[0]).path)
+        XCTAssertFalse(inside.contains { $0.contains("rules") }, "\(inside)")
+    }
+
     func testSkippedWhileTheUsersGitRunsAndOverTheCap() async throws {
         try write(".git/index.lock", "")
         guard case .skipped(let why) = await checkpoints.take(at: repo, reason: .turnEnded, agent: nil) else { return XCTFail("taken") }

@@ -698,6 +698,9 @@ checkpointed (`TerminalWindowController+Checkpoints`, never waited for).
   as it is ("Before Restore", unless the newest already is it), writes back
   each file that differs (`checkout-index` from a scratch index of the
   checkpoint's tree) and removes those made since, and their empty folders.
+  A file that the checkpoint's own `.gitignore`s leave out wasn't made since:
+  it came into view as its line went (`CheckpointPlace.ignored`, `git
+  check-ignore` in a folder with only those files), so it stays, said.
   A folder where the checkpoint had a file stops it, said. HEAD, the index
   and the stashes are left alone: git status shows what it changed.
 - **The trial** (D-20's), on a synthetic checkout of 40,013 tracked files

@@ -33,7 +33,7 @@ package struct DiffPanelView: View {
     /// Commits whose message is shown.
     @State private var openCommits: Set<String> = []
     /// Restore… asked: the checkpoint and the files it changes back.
-    @State private var restoring: (checkpoint: Checkpoint, files: [ChangedFile])?
+    @State private var restoring: (checkpoint: Checkpoint, files: [ChangedFile], left: Set<String>)?
 
     package init(
         model: DiffModel, theme: ChromeTheme, onClose: @escaping () -> Void, onDetach: @escaping () -> Void, onOpen: @escaping (URL) -> Void, onReview: @escaping (DiffModel.Scope) -> Void = { _ in },
@@ -150,7 +150,7 @@ package struct DiffPanelView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(verbatim: Self.restoreMessage(restoring?.files ?? []))
+            Text(verbatim: Self.restoreMessage(restoring?.files ?? [], left: restoring?.left ?? []))
         }
     }
 
@@ -346,7 +346,7 @@ package struct DiffPanelView: View {
             .help("Compare with another checkpoint")
             .accessibilityIdentifier("changes.checkpointPicker")
             if !model.checkpointFiles.isEmpty {
-                Button("Restore…") { restoring = (picked, model.checkpointFiles) }
+                Button("Restore…") { restoring = (picked, model.checkpointFiles, model.checkpointLeft) }
                     .controlSize(.small)
                     .help("Put the checkout back as it was at this checkpoint — asked first; a checkpoint of how it is now is taken before")
                     .accessibilityIdentifier("changes.restoreCheckpoint")
@@ -355,8 +355,8 @@ package struct DiffPanelView: View {
     }
 
     /// The Restore question's text: what changes, and that it can be undone.
-    static func restoreMessage(_ files: [ChangedFile]) -> String {
-        CheckpointRestorePlan.summary(files)
+    static func restoreMessage(_ files: [ChangedFile], left: Set<String> = []) -> String {
+        CheckpointRestorePlan.summary(files, left: left)
             + "\n\nThe checkout as it is now is kept as a checkpoint first, so the checkpoint menu can undo this. Your index, commits and stashes are left alone."
     }
 

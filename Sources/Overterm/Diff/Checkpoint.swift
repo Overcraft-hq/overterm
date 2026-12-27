@@ -158,10 +158,20 @@ package enum CheckpointCap {
 package struct CheckpointRestorePlan: Equatable, Sendable {
     package var write: [String] = []
     package var remove: [String] = []
+    /// Not in the checkpoint and left all the same: its own ignore files
+    /// left them out, so they may have been there all along.
+    package var left: [String] = []
 
-    package init(write: [String] = [], remove: [String] = []) {
+    package init(write: [String] = [], remove: [String] = [], left: [String] = []) {
         self.write = write
         self.remove = remove
+        self.left = left
+    }
+
+    /// `paths` left where they are.
+    package mutating func leave(_ paths: Set<String>) {
+        left += remove.filter(paths.contains)
+        remove.removeAll(where: paths.contains)
     }
 
     /// From `git diff-tree --name-status --no-renames -z <now> <checkpoint>`.
@@ -175,11 +185,12 @@ package struct CheckpointRestorePlan: Equatable, Sendable {
 
     /// What the Restore question lists, from "Since Checkpoint"'s files
     /// (the checkpoint against now): each file and what happens to it, at
-    /// most `limit` lines and how many more.
-    package static func summary(_ files: [ChangedFile], limit: Int = 12) -> String {
+    /// most `limit` lines and how many more. `left`: those that stay.
+    package static func summary(_ files: [ChangedFile], left: Set<String> = [], limit: Int = 12) -> String {
         let lines = files.prefix(limit).map { file -> String in
             switch file.kind {
-            case .added, .untracked: "\(file.path) — removed"
+            case .added, .untracked:
+                left.contains(file.path) ? "\(file.path) — left: it was ignored then" : "\(file.path) — removed"
             case .deleted: "\(file.path) — brought back"
             case .renamed: "\(file.path) — back to \(file.originalPath ?? file.path)"
             default: "\(file.path) — changed back"
