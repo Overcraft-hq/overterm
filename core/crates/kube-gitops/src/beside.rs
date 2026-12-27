@@ -88,6 +88,19 @@ impl Marks {
         let beside = beside(read, rows, apps);
         if beside.is_empty() { Self::Nothing } else { Self::Beside(beside) }
     }
+
+    /// The apps of which only the marks say anything, whose objects are worth
+    /// asking for one by one; `None` for every one there is.
+    pub fn unsaid(&self) -> Option<BTreeSet<AppKey>> {
+        match self {
+            Self::Nothing => Some(BTreeSet::new()),
+            Self::Beside(beside) => {
+                let shown = beside.iter().filter(|(_, how)| **how != Beside::Unread);
+                Some(shown.map(|(app, _)| app.clone()).collect())
+            }
+            Self::All(_) => None,
+        }
+    }
 }
 
 fn beside(read: Option<&BTreeSet<String>>, rows: &[Id], apps: &Apps) -> BTreeMap<AppKey, Beside> {

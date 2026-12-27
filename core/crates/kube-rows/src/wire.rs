@@ -29,8 +29,15 @@ pub struct Now {
 
 /// One request of those who ask, by its number: no two of the same one are
 /// alike.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Request(pub(crate) u64);
+
+impl Request {
+    /// The one to come after this: for one who asks and isn't of this crate.
+    pub fn after(self) -> Self {
+        Self(self.0 + 1)
+    }
+}
 
 /// What whoever holds the connection is to do.
 #[derive(Clone, Debug, PartialEq, Eq)]
