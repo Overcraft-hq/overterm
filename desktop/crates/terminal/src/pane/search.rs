@@ -14,7 +14,7 @@ use gpui::{
     AnyElement, App, AppContext as _, Bounds, BoxShadow, Context, Entity, Focusable as _, Hsla,
     MouseButton, Pixels, SharedString, Subscription, Task, Window, div, point, prelude::*, px,
 };
-use overterm_field::{Field, FieldColors, FieldEvent};
+use overterm_field::{Field, FieldColors, FieldEvent, here};
 use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -60,7 +60,7 @@ impl TerminalPane {
     pub fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.search.is_none() {
             let field = cx.new(|cx| Field::new("Find", cx));
-            let events = cx.subscribe_in(&field, window, Self::field_said);
+            let events = here::subscribe(&field, window, cx, Self::field_said);
             self.search = Some(Search {
                 field,
                 text: String::new(),
@@ -81,7 +81,7 @@ impl TerminalPane {
     /// The bar is in this window from now on, with what is in it.
     pub(super) fn search_arrives(&mut self, window: &Window, cx: &mut Context<Self>) {
         if let Some(search) = &mut self.search {
-            search._events = cx.subscribe_in(&search.field, window, Self::field_said);
+            search._events = here::subscribe(&search.field, window, cx, Self::field_said);
         }
     }
 

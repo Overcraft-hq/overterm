@@ -1614,10 +1614,10 @@ what wasn't saved in it.
 - What a window shows about all of them is noted in one place, by each window
   itself: `Unsaved` in `files.rs`. A menu may read the other windows as it opens,
   which is no drawing ("Move Tab to Window").
-- A task or a listener that asks, closes, saves or opens goes by the window it
-  was begun in: `here::update` and `here::subscribe` in `overterm-field`. A pane
-  can go to another window, so it keeps its own and `enter_window` renews it: an
-  editor's tasks use `EditorPane::in_window`.
+- A task or a listener that needs its window goes by the one it was begun in:
+  `here::update`, `here::subscribe` and `here::observe` in `overterm-field`. A
+  pane can go to another window, so it keeps its own and `enter_window` renews
+  it: an editor's tasks use `EditorPane::in_window`.
 - `whoever_read_it_last` in the app's tests closes a window that another one has
   read last.
 

@@ -16,6 +16,7 @@ use gpui::{
     FontWeight, KeyDownEvent, Render, SharedString, Stateful, Subscription, Task, WeakEntity,
     Window, black, canvas, div, prelude::*, px,
 };
+use overterm_field::here;
 use overterm_layout::{Focus, Peek as Grid, PeekCard, Rect, SplitTree, Tab, TabId, found};
 use overterm_terminal::TerminalSketch;
 
@@ -381,10 +382,10 @@ impl Workspace {
         let view = cx.new(|cx| Peek::new(&this, was, Rc::clone(&area), cx));
         let focus = view.focus_handle(cx);
         let listening = [
-            cx.subscribe_in(&view, window, |this, _, _: &DismissEvent, window, cx| {
+            here::subscribe(&view, window, cx, |this, _, _: &DismissEvent, window, cx| {
                 this.end_peek(window, cx);
             }),
-            cx.subscribe_in(&view, window, |this, _, picked: &Picked, window, cx| {
+            here::subscribe(&view, window, cx, |this, _, picked: &Picked, window, cx| {
                 this.end_peek(window, cx);
                 match *picked {
                     Picked::Go(tab) => this.go_to(tab, window, cx),

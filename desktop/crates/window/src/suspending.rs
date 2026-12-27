@@ -8,6 +8,7 @@ use gpui::{
     AnyElement, Context, Entity, FontWeight, KeyDownEvent, Pixels, Point, PromptLevel, Window, div,
     prelude::*, px,
 };
+use overterm_field::here;
 use overterm_layout::{PaneId, Tab, TabId};
 use overterm_terminal::TerminalPane;
 
@@ -90,26 +91,23 @@ impl Workspace {
         let (ids, terminals): (Vec<PaneId>, Vec<_>) = panes.into_iter().unzip();
         self.set_suspension(&ids, Suspension::Coming, cx);
         let stopping = self.host.clone().suspend(terminals, cx);
-        // By this window's own handle, whatever else is drawn meanwhile.
         let work = cx.spawn_in(window, async move |this, cx| {
             let stopped = stopping.await;
             let now = match stopped {
                 Ok(()) => Suspension::There { typed: false },
                 Err(_) => Suspension::None,
             };
-            let _ = cx.update(|window, cx| {
-                let _ = this.update(cx, |this, cx| {
-                    this.set_suspension(&ids, now, cx);
-                    // The cover has the keyboard now, if the terminal had it.
-                    if this.front().is_some_and(|front| ids.contains(&front)) {
-                        this.focus_front(window, cx);
-                    }
-                });
-                stopped.err().map(|why| {
+            here::update(&this, cx, |this, window, cx| {
+                this.set_suspension(&ids, now, cx);
+                // The cover has the keyboard now, if the terminal had it.
+                if this.front().is_some_and(|front| ids.contains(&front)) {
+                    this.focus_front(window, cx);
+                }
+                if let Err(why) = stopped {
                     let says = format!("“{title}” isn’t suspended");
                     let told = window.prompt(PromptLevel::Info, &says, Some(&why), &["OK"], cx);
                     cx.background_executor().spawn(told).detach();
-                })
+                }
             });
         });
         work.detach();
@@ -172,10 +170,8 @@ impl Workspace {
             if answer.await.ok() != Some(0) {
                 return;
             }
-            let _ = cx.update(|window, cx| {
-                this.update(cx, |this, cx| {
-                    others.iter().for_each(|id| this.suspend(*id, window, cx));
-                })
+            here::update(&this, cx, |this, window, cx| {
+                others.iter().for_each(|id| this.suspend(*id, window, cx));
             });
         });
         asking.detach();

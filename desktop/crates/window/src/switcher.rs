@@ -6,7 +6,7 @@ use gpui::{
     FontWeight, KeyDownEvent, Pixels, Render, ScrollHandle, Stateful, Subscription, WeakEntity,
     Window, black, deferred, div, prelude::*, px,
 };
-use overterm_field::{Field, FieldEvent};
+use overterm_field::{Field, FieldEvent, here};
 use overterm_layout::{GroupId, Tab, TabId, Tabs};
 
 use crate::icons::{Icon, icon};
@@ -371,15 +371,15 @@ impl Workspace {
         self.color_field(&field, cx);
         let (this, theme) = (cx.entity(), self.theme);
         let switcher = cx.new(|cx| Switcher::new(&this, theme, field.clone(), here, cx));
-        cx.subscribe_in(&switcher, window, |this, _, _: &DismissEvent, window, cx| {
+        here::subscribe(&switcher, window, cx, |this, _, _: &DismissEvent, window, cx| {
             this.end_switcher(window, cx);
         })
         .detach();
-        cx.subscribe_in(&field, window, |this, field, event, _, cx| {
+        here::subscribe(&field, window, cx, |this, field, event, _, cx| {
             this.field_said(field, event, cx);
         })
         .detach();
-        let chosen = cx.subscribe_in(&switcher, window, |this, _, chosen, window, cx| {
+        let chosen = here::subscribe(&switcher, window, cx, |this, _, chosen, window, cx| {
             this.chose(chosen, window, cx);
         });
         window.focus(&switcher.focus_handle(cx), cx);

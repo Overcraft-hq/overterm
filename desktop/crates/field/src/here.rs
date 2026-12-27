@@ -6,8 +6,8 @@
 //! it is drawn is that window from then on: a question comes up in it, and what
 //! was to close the other closes this one, unasked.
 //!
-//! So nobody reads another window's things while drawing, and whoever asks,
-//! closes or saves goes by one of these two all the same.
+//! So nobody reads another window's things while drawing, and all that needs its
+//! window goes by one of these.
 
 use gpui::{AsyncWindowContext, Context, Entity, EventEmitter, Subscription, WeakEntity, Window};
 
@@ -34,6 +34,22 @@ pub fn subscribe<T: 'static, E: EventEmitter<Said>, Said: 'static>(
     app.subscribe(emitter, move |emitter, said, cx| {
         let _ = own.update(cx, |_, window, cx| {
             let _ = this.update(cx, |this, cx| hears(this, &emitter, said, window, cx));
+        });
+    })
+}
+
+/// As `observe_in`, in this window as long as it is there.
+pub fn observe<T: 'static, O: 'static>(
+    observed: &Entity<O>,
+    window: &Window,
+    cx: &mut Context<T>,
+    mut sees: impl FnMut(&mut T, &Entity<O>, &mut Window, &mut Context<T>) + 'static,
+) -> Subscription {
+    let (this, own) = (cx.weak_entity(), window.window_handle());
+    let app: &mut gpui::App = cx;
+    app.observe(observed, move |observed, cx| {
+        let _ = own.update(cx, |_, window, cx| {
+            let _ = this.update(cx, |this, cx| sees(this, &observed, window, cx));
         });
     })
 }

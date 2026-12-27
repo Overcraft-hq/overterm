@@ -219,7 +219,7 @@ impl FilesPanel {
         }
         let focus = field.focus_handle(cx);
         let listening = [
-            cx.subscribe_in(&field, window, |this, field, event, window, cx| match event {
+            here::subscribe(&field, window, cx, |this, field, event, window, cx| match event {
                 FieldEvent::Entered(_) => this.end_naming(window, cx),
                 FieldEvent::Escaped => this.leave_naming(window, cx),
                 event => {

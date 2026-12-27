@@ -28,7 +28,7 @@ use gpui::{
     RenderImage, ScrollDelta, ScrollEvent, Subscription, Task, Window, WindowVisibility, div,
     point, prelude::*, px,
 };
-use overterm_field::edit;
+use overterm_field::{edit, here};
 use overterm_platform::Platform;
 use overterm_platform::process::{ProcessId, Processes};
 use std::collections::HashMap;
@@ -676,7 +676,8 @@ impl TerminalPane {
         let answer = window.prompt(PromptLevel::Warning, question.title, detail, &answers, cx);
         cx.spawn_in(window, async move |pane, cx| {
             let allowed = answer.await == Ok(1);
-            let _ = pane.update_in(cx, |pane, window, cx| {
+            // It stays in this window as long as it asks.
+            here::update(&pane, cx, |pane, window, cx| {
                 pane.asking = false;
                 then(pane, allowed, window, cx);
             });

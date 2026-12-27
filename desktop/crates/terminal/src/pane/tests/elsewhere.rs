@@ -99,3 +99,42 @@ fn it_lets_go_of_the_mouse_and_of_what_is_composed(cx: &mut TestAppContext) {
     assert!(said.starts_with("\x1b[<0;") && said.ends_with('m'), "{said:?}");
     pane.update(&mut second, |pane, _| assert_eq!(pane.composing(), ""));
 }
+
+/// Another window read it as it was drawn, which GPUI takes for its window from
+/// then on. What follows an answer is done where it was asked all the same: a
+/// second question, for one.
+#[gpui::test]
+fn an_answer_is_for_the_window_that_asked(cx: &mut TestAppContext) {
+    let (pane, asked) = open(cx);
+    let own = asked.update(|window, _| window.window_handle());
+    let question = crate::questions::clipboard_write("vim", "some words");
+    let answered = Arc::new(Mutex::new(None));
+    let told = Arc::clone(&answered);
+    asked.update(|window, cx| {
+        pane.update(cx, |pane, cx| {
+            pane.question(&question, window, cx, move |_, allowed, window, _| {
+                *told.lock().unwrap() = Some((allowed, window.window_handle()));
+            });
+        });
+    });
+    let mut cx = asked.cx.clone();
+    let reads = pane.clone();
+    let other = cx.add_window(move |_, _| Reads(reads));
+    cx.run_until_parked();
+    let found =
+        cx.update(|cx| cx.with_window(pane.entity_id(), |window, _| window.window_handle()));
+    assert_eq!(found, Some(other.into()), "GPUI goes by that no more: is this needed?");
+    cx.simulate_prompt_answer(question.allow);
+    cx.run_until_parked();
+    assert_eq!(*answered.lock().unwrap(), Some((true, own)));
+}
+
+/// It only looks.
+struct Reads(Pane);
+
+impl Render for Reads {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let _ = self.0.read(cx).is_asking();
+        div()
+    }
+}

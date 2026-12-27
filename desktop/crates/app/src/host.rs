@@ -322,7 +322,7 @@ pub fn workspace(
             takes.put_into(&mut workspace, window, cx);
         }
     }
-    cx.observe_in(configuration, window, |workspace, configuration, window, cx| {
+    here::observe(configuration, window, cx, |workspace, configuration, window, cx| {
         let settings = configuration.read(cx).settings().clone();
         workspace.apply(&settings, window, cx);
     })

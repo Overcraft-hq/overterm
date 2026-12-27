@@ -7,7 +7,7 @@ use gpui::{
     AnyElement, Context, Entity, Focusable as _, FontWeight, IntoElement, Pixels, SharedString,
     Subscription, Window, div, prelude::*, px,
 };
-use overterm_field::{Field, FieldEvent};
+use overterm_field::{Field, FieldEvent, here};
 use overterm_layout::{Group, GroupId, Mark, Tab};
 
 use crate::card::tip;
@@ -72,7 +72,7 @@ impl Workspace {
         let field = cx.new(|cx| Field::new("Type a line for every tab in the group", cx));
         self.color_field(&field, cx);
         let listening =
-            cx.subscribe_in(&field, window, |this, field, event, window, cx| match event {
+            here::subscribe(&field, window, cx, |this, field, event, window, cx| match event {
                 FieldEvent::Entered(_) => this.send_line(cx),
                 FieldEvent::Escaped => this.end_broadcast(window, cx),
                 event => this.field_said(field, event, cx),

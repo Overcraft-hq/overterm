@@ -990,7 +990,7 @@ impl Workspace {
         }
         let focus = field.focus_handle(cx);
         let listening = [
-            cx.subscribe_in(&field, window, |this, field, event, window, cx| match event {
+            here::subscribe(&field, window, cx, |this, field, event, window, cx| match event {
                 FieldEvent::Entered(_) | FieldEvent::Escaped => {
                     // With it goes what else is asked of a new island.
                     this.under = None;
@@ -1092,7 +1092,7 @@ impl Workspace {
         let before = window.focused(cx);
         let menu = cx.new(|cx| Menu::new(entries, at, theme, window, cx));
         let listening =
-            cx.subscribe_in(&menu, window, move |this, menu, _: &DismissEvent, window, cx| {
+            here::subscribe(&menu, window, cx, move |this, menu, _: &DismissEvent, window, cx| {
                 let had = menu.focus_handle(cx).is_focused(window);
                 this.menu = None;
                 match &before {
