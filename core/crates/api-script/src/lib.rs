@@ -21,6 +21,7 @@ pub mod grpc;
 pub mod identity;
 pub mod mcp;
 pub mod mcp_sign_in;
+pub mod protoc;
 pub mod runner;
 pub mod websocket;
 
