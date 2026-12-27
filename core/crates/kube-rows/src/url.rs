@@ -2,24 +2,27 @@
 
 use std::borrow::Cow;
 
-/// `url` without its whole userinfo: `https://user:token@host/x` is
-/// `https://host/x`, whatever the scheme. A userinfo has no `/`, `?` or `#`
-/// (RFC 3986), so the host ends at the first of them, and all is cut up to the
-/// last `@` before it: a password with an `@` of its own goes too. The short
-/// form of ssh (`git@host:org/repo`) names a user, never a secret, and stays.
+/// `url`, all of which is one address, without its whole userinfo:
+/// `https://user:token@host/x` is `https://host/x`, whatever the scheme and
+/// whatever stands before it. A userinfo has no `/`, `?` or `#` (RFC 3986), so
+/// the host ends at the first of them, and all is cut up to the last `@` before
+/// it: a password with an `@` or a space of its own goes too. The short form of
+/// ssh (`git@host:org/repo`) names a user, never a secret, and stays.
 pub fn without_userinfo(url: &str) -> Cow<'_, str> {
-    let Some((scheme, rest)) = url.split_once("://") else { return Cow::Borrowed(url) };
-    let known =
-        scheme.starts_with(|c: char| c.is_ascii_alphabetic()) && scheme.bytes().all(in_scheme);
-    let host = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
+    let Some((before, rest)) = url.split_once("://") else { return Cow::Borrowed(url) };
+    let host = &rest[..rest.find(AFTER_HOST).unwrap_or(rest.len())];
     match host.rfind('@') {
-        Some(at) if known => Cow::Owned(format!("{scheme}://{}", &rest[at + 1..])),
-        _ => Cow::Borrowed(url),
+        Some(at) => Cow::Owned(format!("{before}://{}", &rest[at + 1..])),
+        None => Cow::Borrowed(url),
     }
 }
 
 /// A text without the userinfo of any address in it: a message may name
 /// several, and a token needs no `:`. An `@` later in a path stays.
+///
+/// An address ends at a space, unless what is before the space can be no host:
+/// then it is a password with a space in it, which is what a program complains
+/// of that couldn't read the address. The tests say what is still left.
 pub fn without_credentials(text: &str) -> Cow<'_, str> {
     if !text.contains("://") || !text.contains('@') {
         return Cow::Borrowed(text);
@@ -35,9 +38,9 @@ pub fn without_credentials(text: &str) -> Cow<'_, str> {
             continue;
         }
         let rest = &text[from..];
-        let userinfo = &rest[..rest
-            .find(|c: char| matches!(c, '/' | '?' | '#') || c.is_whitespace())
-            .unwrap_or(rest.len())];
+        let whole = &rest[..rest.find(AFTER_HOST).unwrap_or(rest.len())];
+        let word = whole.split(char::is_whitespace).next().unwrap_or(whole);
+        let userinfo = if word.contains('@') || may_be_host(word) { word } else { whole };
         if let Some(at) = userinfo.rfind('@') {
             out.push_str(&text[taken..from]);
             from += at + 1;
@@ -49,6 +52,14 @@ pub fn without_credentials(text: &str) -> Cow<'_, str> {
     }
     out.push_str(&text[taken..]);
     Cow::Owned(out)
+}
+
+const AFTER_HOST: [char; 3] = ['/', '?', '#'];
+
+/// Whether `word` may be a host, with a port or without: a port has no letters.
+fn may_be_host(word: &str) -> bool {
+    let port = word.split_once(':').map_or("", |(_, port)| port);
+    word.starts_with('[') || !port.contains(char::is_alphabetic)
 }
 
 fn in_scheme(byte: u8) -> bool {
@@ -69,7 +80,7 @@ mod tests {
             ("oci://robot:s3cr3t@h.example/charts", "oci://h.example/charts"),
             ("git@h.example:org/repo", "git@h.example:org/repo"),
             ("https://h.example/users/jane@h.example", "https://h.example/users/jane@h.example"),
-            ("not a://url@x", "not a://url@x"),
+            ("see a://url@x", "see a://x"),
             ("", ""),
         ] {
             assert_eq!(without_userinfo(url), without);
@@ -94,6 +105,11 @@ mod tests {
             ("https://ü:ö@h", "https://h"),
             ("https://", "https://"),
             ("a@b", "a@b"),
+            // A port, and a host in brackets, are no password.
+            ("https://h.example:8080 for jane@x", "https://h.example:8080 for jane@x"),
+            ("\"https://h.example:8080\": ask jane@x", "\"https://h.example:8080\": ask jane@x"),
+            ("https://h.example: ask jane@x", "https://h.example: ask jane@x"),
+            ("https://[fd00::1]:8080 for jane@x", "https://[fd00::1]:8080 for jane@x"),
         ] {
             assert_eq!(without_credentials(text), without);
         }
