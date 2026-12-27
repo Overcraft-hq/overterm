@@ -736,6 +736,10 @@ Cores without an interface, and what people see over them.
   8 MB, or ten seconds, a text stays plain.
 - **`Tree::highlights`** says what is in some lines, the languages inside them
   too, and `paint` makes one style a place of it.
+- **`Tree::symbols`** says what is defined in the text, for where no language
+  server does: by Helix's queries, and for the languages those know nothing of
+  by the grammars' own. That is Go, TypeScript, JavaScript, Python, Ruby, PHP,
+  Rust, Swift, Java, C++ and Lua.
 
 On an M1 Max, in release:
 
@@ -745,6 +749,7 @@ On an M1 Max, in release:
 | A key in it, and all its matches of a word | 1 µs, 15 ms |
 | 5 MB of Swift parsed, and again after a key | 760 ms, 73 ms, neither on the interface's thread |
 | 80 lines' highlights | 0.6 ms |
+| All 114,000 functions of 4 MB of Rust found | 370 ms, on another thread |
 
 ### The language servers (`overterm-lsp`)
 
