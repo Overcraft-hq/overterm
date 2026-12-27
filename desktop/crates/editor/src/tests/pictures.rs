@@ -498,6 +498,14 @@ fn what_is_known_is_seen() {
     until(&mut stage, |pane| pane.signature().is_some());
     let both = boxes(&stage.picture("signature-and-completion"), &look);
     assert!(matches!(both[..], [(_, end), (top, _)] if end < 0.46 && top > 0.45), "{both:?}");
+
+    stage.update(|pane, window, cx| {
+        pane.select(&[at..at], cx);
+        pane.rename_symbol(&crate::RenameSymbol, window, cx);
+    });
+    stage.settle();
+    let field = boxes(&stage.picture("rename"), &look);
+    assert!(matches!(field[..], [(top, end)] if top > 0.45 && end < 0.65), "{field:?}");
 }
 
 /// Keys as a person presses them; only plain letters.

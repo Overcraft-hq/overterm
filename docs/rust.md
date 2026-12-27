@@ -857,6 +857,15 @@ the interface; it is one type, `EditorPane`.
     place to that pane's `go_to`. ⇧⌘O, or Ctrl-Shift-O, lists the symbols.
     What was asked is let go when the caret or the text moves on, and what
     found nothing, or takes long, is said at the foot.
+  - F2 gives what the caret is on another name (`renaming.rs`), which the Swift
+    app can't. In this file alone it is an edit like any other. If it is in more,
+    all of it is made ready, and what will change in which file is said and
+    asked, with the files that keep the old name and why. Then a file open in a
+    pane changes there, in any window, and any other is written, if it is still
+    as it was read.
+  - Format Document (`formatting.rs`: Option- or Alt-Shift-F, Ctrl-Shift-I on
+    Linux) is one undo step. `Options::format_on_save` does it before each save,
+    which waits 3 s for it and then writes the text as it is, and says so.
   - What is shown at a place of the text (`popup.rs`) lies over everything, on
     the side of the line that has room, inside the window whatever its size,
     and never has the keyboard: a list's keys are taken before the text's
@@ -871,7 +880,8 @@ the interface; it is one type, `EditorPane`.
 
 Until there are tabs, `overterm-app <file>` opens a file in a window of its own;
 until there are settings, `OVERTERM_EDITOR="vimMode completions=false"` has them,
-by their names in the Swift app's `settings.json`: `languageServers` too.
+by their names in the Swift app's `settings.json`: `languageServers` and
+`formatOnSave` too.
 
 What it doesn't do: replace, compare the two sides of a conflict, fold without
 Vim's keys, go back to where one was, list a file's symbols without a language
@@ -946,6 +956,7 @@ Wayland.
 | The same, and `Ctrl-F`, `Ctrl-D`, `Ctrl-[` on Linux and Windows; `Ctrl-C` with a word selected by the mouse | A page, half a page, Esc; the word is copied |
 | `:%s/e/E/g` in 50 MB of source, and keys right after it; again, and Esc | The foot says it works; the keys come after it; Esc leaves the text as it was |
 | In a project with its language server: the pointer on a name; ⌘ (Ctrl) held over it, and a click; into the box that is shown, and out | What it is after half a second; it is underlined and the click goes there, into another window if need be; the box stays while the pointer is in it |
+| There, F2 on a name that other files have too, one of them open in another window with something unsaved | What will change is listed before anything does; the window's text changes with one undo, the rest are written |
 | VoiceOver (Mac), Orca (Linux) | It says the file's name and that it is a text; reads by letter, word and line as the caret moves, and what is selected; in the find bar the count |
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |

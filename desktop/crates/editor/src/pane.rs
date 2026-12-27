@@ -28,6 +28,7 @@ use crate::input::{Composing, Typing};
 use crate::keys;
 use crate::look::Look;
 use crate::picker::Picker;
+use crate::renaming::Renaming;
 use crate::search::Search;
 use crate::servers::{Service, Serving};
 use crate::signature::Signing;
@@ -79,6 +80,8 @@ pub struct Options {
     /// Whether what a word may become is offered as one types; asked for, it
     /// is in any case.
     pub completions: bool,
+    /// By the language server, before the text is written.
+    pub format_on_save: bool,
 }
 
 impl Default for Options {
@@ -96,6 +99,7 @@ impl Default for Options {
             vim: None,
             servers: None,
             completions: true,
+            format_on_save: false,
         }
     }
 }
@@ -166,6 +170,9 @@ pub struct EditorPane {
     pub(crate) pointer: Pointer,
     /// What the call takes that is being typed.
     pub(crate) signing: Option<Signing>,
+    /// The field for another name.
+    pub(crate) renaming: Option<Renaming>,
+    pub(crate) formatting: Option<Task<()>>,
     /// What the server was asked last: where something is.
     pub(crate) asking: Option<Task<()>>,
     /// For the foot, until the person goes on.
@@ -237,6 +244,7 @@ impl EditorPane {
         let home = platform.folders().path(Folder::Home).to_owned();
         pane.watchers = Some((platform.watchers().clone(), home));
         pane.opening = Some(path.clone());
+        Self::is_known(cx);
         let language = pane.options.language;
         let read = cx.background_executor().spawn(async move {
             Document::open(path).map(|document| Read::of(document, language))
@@ -328,6 +336,8 @@ impl EditorPane {
             hover: None,
             pointer: Pointer::default(),
             signing: None,
+            renaming: None,
+            formatting: None,
             asking: None,
             said: None,
             popups: Vec::new(),
@@ -672,6 +682,8 @@ impl EditorPane {
             .on_action(cx.listener(Self::show_hover))
             .on_action(cx.listener(Self::find_definition))
             .on_action(cx.listener(Self::find_references))
+            .on_action(cx.listener(Self::rename_symbol))
+            .on_action(cx.listener(Self::format_document))
             .on_action(cx.listener(Self::tab))
             .on_action(cx.listener(Self::back_tab))
             .on_action(cx.listener(Self::escape))
@@ -748,7 +760,8 @@ impl Render for EditorPane {
                     None => area
                         .child(self.text_area(cx))
                         .children(self.find_bar(cx))
-                        .children(self.picker_box(cx)),
+                        .children(self.picker_box(cx))
+                        .children(self.rename_box(cx)),
                 }
             }))
             .children(self.foot(cx))

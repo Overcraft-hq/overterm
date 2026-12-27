@@ -35,7 +35,7 @@ struct Found {
 }
 
 /// The nearest folder above with a `.git`.
-fn top(path: &Path) -> Option<&Path> {
+pub(crate) fn top(path: &Path) -> Option<&Path> {
     path.ancestors().skip(1).take(64).find(|above| above.join(".git").symlink_metadata().is_ok())
 }
 
@@ -130,7 +130,11 @@ impl EditorPane {
     }
 
     pub(crate) fn say_fault(&mut self, fault: &Fault, cx: &mut Context<Self>) {
-        let words = match fault {
+        self.say(self.fault_words(fault), cx);
+    }
+
+    pub(crate) fn fault_words(&self, fault: &Fault) -> String {
+        match fault {
             // Why there is none is known.
             Fault::NoServer => self.server_words().map_or_else(
                 || "No language server is there for this file".to_owned(),
@@ -143,8 +147,7 @@ impl EditorPane {
                 let first = chars.next().map(|first| first.to_uppercase().to_string());
                 first.unwrap_or_default() + chars.as_str()
             }
-        };
-        self.say(words, cx);
+        }
     }
 
     /// The person went on, or the text did: what was asked is of no use.

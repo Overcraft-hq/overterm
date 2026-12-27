@@ -27,6 +27,7 @@ mod editing;
 mod filling;
 mod folding;
 mod foot;
+mod formatting;
 mod hover;
 mod input;
 mod keys;
@@ -38,6 +39,7 @@ mod places;
 mod popup;
 mod problems;
 mod prose;
+mod renaming;
 mod search;
 mod servers;
 mod signature;
@@ -46,9 +48,10 @@ mod tests;
 mod vim;
 
 pub use keys::{
-    Command, CopyLinesDown, CopyLinesUp, DeleteLines, Find, FindNext, FindPrevious,
-    InsertLineAbove, InsertLineBelow, JoinLines, ListProblems, MoveLinesDown, MoveLinesUp,
-    NextProblem, Place, PreviousProblem, Save, SelectAllMatches, SelectNextMatch, ToggleComment,
+    Command, Complete, CopyLinesDown, CopyLinesUp, DeleteLines, Find, FindNext, FindPrevious,
+    FindReferences, FormatDocument, GoToDefinition, GoToSymbol, InsertLineAbove, InsertLineBelow,
+    JoinLines, ListProblems, MoveLinesDown, MoveLinesUp, NextProblem, Place, PreviousProblem,
+    RenameSymbol, Save, SelectAllMatches, SelectNextMatch, ShowHover, ShowSignature, ToggleComment,
     ToggleWrap, bind_keys,
 };
 pub use look::{Look, SyntaxColors};

@@ -53,6 +53,7 @@ fn options(asked: &str, servers: &Arc<Servers>) -> Options {
         relative_line_numbers: is_on("relativeLineNumbers", false),
         servers: is_on("languageServers", true).then(|| Serving::new(servers.clone())),
         completions: is_on("completions", true),
+        format_on_save: is_on("formatOnSave", false),
         ..Options::default()
     }
 }
@@ -267,13 +268,13 @@ mod tests {
         let options = |asked: &str| {
             let one = options(asked, &servers);
             let (vim, servers) = (one.vim.is_some(), one.servers.is_some());
-            [vim, one.relative_line_numbers, servers, one.completions]
+            [vim, one.relative_line_numbers, servers, one.completions, one.format_on_save]
         };
-        assert_eq!(options(""), [false, false, true, true]);
-        assert_eq!(options("relativeLineNumbers vimMode"), [true, true, true, true]);
-        assert_eq!(options("vimMode languageServers=false"), [true, false, false, true]);
-        let asked = "vimMode vimMode=false languageServers=true completions=false";
-        assert_eq!(options(asked), [false, false, true, false]);
+        assert_eq!(options(""), [false, false, true, true, false]);
+        assert_eq!(options("relativeLineNumbers vimMode"), [true, true, true, true, false]);
+        assert_eq!(options("vimMode languageServers=false"), [true, false, false, true, false]);
+        let asked = "vimMode vimMode=false languageServers=true completions=false formatOnSave";
+        assert_eq!(options(asked), [false, false, true, false, true]);
     }
 
     fn open(file: PathBuf, cx: &mut TestAppContext) -> AnyWindowHandle {

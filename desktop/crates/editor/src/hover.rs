@@ -233,14 +233,22 @@ impl EditorPane {
         self.hover_at_caret(cx);
     }
 
-    /// Of the word the caret is in, or right after.
     pub(crate) fn hover_at_caret(&mut self, cx: &mut Context<Self>) {
+        self.hover_at(self.letter_at_caret(cx), true, cx);
+    }
+
+    /// The word the caret is in, or right after.
+    pub(crate) fn word_at_caret(&self, cx: &App) -> Selection {
+        word_at(self.text(), self.letter_at_caret(cx))
+    }
+
+    fn letter_at_caret(&self, cx: &App) -> usize {
         let caret = self.standing(cx)[0].0.start;
         let text = self.text();
         let is_a_name = |at: usize| at < text.len() && is_name(text.char(at));
         let before = position::letter_before(text, caret);
         let is_after = !is_a_name(caret) && before < caret && is_a_name(before);
-        self.hover_at(if is_after { before } else { caret }, true, cx);
+        if is_after { before } else { caret }
     }
 
     fn hover_at(&mut self, letter: usize, by_key: bool, cx: &mut Context<Self>) {
