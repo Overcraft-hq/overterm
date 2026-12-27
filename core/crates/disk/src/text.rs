@@ -68,6 +68,11 @@ pub fn change(bytes: i64) -> String {
     format!("{}{}", if bytes < 0 { "−" } else { "+" }, size(bytes.unsigned_abs()))
 }
 
+/// `≥ 4.9 GB` where that is only what was seen.
+pub fn at_least(bytes: u64, is_at_least: bool) -> String {
+    if is_at_least { format!("≥ {}", size(bytes)) } else { size(bytes) }
+}
+
 /// `frees about 4.9 GB`, only where it is more than a twentieth from the size.
 /// `None` too when it isn't known.
 pub fn frees(frees: Option<u64>, of: u64) -> Option<String> {

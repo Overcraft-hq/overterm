@@ -196,6 +196,15 @@ impl Figures {
         }
     }
 
+    /// `5.2 GB · frees about 4.9 GB · 12,034 files`.
+    pub fn said(&self) -> String {
+        let mut said = text::at_least(self.size, self.is_partial);
+        if let Some(frees) = text::frees(self.frees, self.size).filter(|_| !self.is_partial) {
+            said.push_str(&format!(" · {frees}"));
+        }
+        format!("{said} · {}", text::count(self.files, "file", "files"))
+    }
+
     pub fn of_class(&self, class: Class) -> u64 {
         self.by_class.get(&class).copied().unwrap_or(0)
     }
@@ -238,6 +247,16 @@ mod tests {
         assert!(!one.is_idle(None, now), "one that wasn't read isn't said to be idle");
         one.tabs.push("a".to_owned());
         assert!(!one.is_idle(Some(&old), now));
+    }
+
+    #[test]
+    fn a_checkout_in_one_line() {
+        let mut one = Figures { files: 12_034, ..figures(5_200_000_000, Some(4_900_000_000)) };
+        assert_eq!(one.said(), "5.2 GB · frees about 4.9 GB · 12,034 files");
+        one.frees = Some(5_150_000_000);
+        assert_eq!(one.said(), "5.2 GB · 12,034 files");
+        (one.is_partial, one.frees, one.files) = (true, Some(1), 1);
+        assert_eq!(one.said(), "≥ 5.2 GB · 1 file");
     }
 
     #[test]

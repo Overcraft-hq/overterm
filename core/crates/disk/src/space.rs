@@ -63,6 +63,14 @@ pub struct Volume {
     pub patient: Option<u64>,
 }
 
+impl Volume {
+    /// `Macintosh HD: 40 GB available of 994 GB`.
+    pub fn said(&self) -> String {
+        let name = self.name.as_deref().map(|name| format!("{}: ", text::shown(name)));
+        name.unwrap_or_default() + &self.space.said()
+    }
+}
+
 /// When room is low: `disk.lowSpaceGB`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Line {
@@ -214,6 +222,7 @@ mod tests {
         assert_eq!(space.said(), "42.1 GB available of 494.4 GB, about 3 GB of it purgeable");
         space.plain = Some(41_500_000_000);
         assert_eq!(space.said(), "42.1 GB available of 494.4 GB");
+        assert_eq!(volume(1, 8 * GB).said(), "Data: 8 GB available of 500 GB");
         assert!((volume(1, 8 * GB).space.used_share() - 0.984).abs() < 1e-9);
         assert_eq!(Space::default().used_share(), 0.0);
     }

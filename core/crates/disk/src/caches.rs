@@ -150,7 +150,7 @@ impl Row {
         }
         let Some(size) = self.size else { return "—".to_owned() };
         let is_least = self.is_partial || self.unreadable > 0;
-        let mut words = if is_least { "≥ " } else { "" }.to_owned() + &text::size(size);
+        let mut words = text::at_least(size, is_least);
         if self.unreadable > 0 {
             let folders = text::count(self.unreadable, "folder", "folders");
             words.push_str(&format!(" ({folders} not readable)"));

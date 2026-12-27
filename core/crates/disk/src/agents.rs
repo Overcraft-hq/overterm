@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use crate::caches::{Cache, Clean, entries};
 use crate::checkout::{Checkout, made_by};
 use crate::system::{Files, Kind};
+use crate::text;
 
 pub const NONE: &str = "No agent’s transcripts or worktrees here.";
 pub const CLAUDE_KEEPS: &str =
@@ -101,6 +102,35 @@ pub fn catalog(files: &dyn Files, kept: &Kept, known: &[Checkout]) -> Vec<Cache>
     rows
 }
 
+/// What agents have of one checkout, for Tab Info.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Theirs {
+    /// There is a [`project_folder`] for it.
+    pub has_transcripts: bool,
+    /// Its size and whether that is only what was seen; `None`: not read yet.
+    pub transcripts: Option<(u64, bool)>,
+    /// So many worktrees of its repository were made by an agent.
+    pub worktrees: u64,
+    pub worktrees_size: Option<(u64, bool)>,
+}
+
+impl Theirs {
+    /// None when they have nothing here.
+    pub fn lines(&self) -> Vec<String> {
+        let sum = |(size, is_at_least)| text::at_least(size, is_at_least);
+        let transcripts = self.has_transcripts.then(|| {
+            let size = self.transcripts.map_or_else(|| "measuring…".to_owned(), sum);
+            format!("Claude’s transcripts for this checkout: {size}")
+        });
+        let worktrees = (self.worktrees > 0).then(|| {
+            let count = text::count(self.worktrees, "worktree", "worktrees");
+            let size = self.worktrees_size.map(|size| format!(", {}", sum(size)));
+            format!("Made by an agent: {count}{}", size.unwrap_or_default())
+        });
+        transcripts.into_iter().chain(worktrees).collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,5 +190,20 @@ mod tests {
         assert!(rows.iter().all(|row| !row.clean.cleans()));
         assert_eq!(rows[6].note, "a tab is open in it");
         assert!(catalog(&disk, &Kept::default(), &[]).is_empty());
+    }
+
+    #[test]
+    fn tab_info_says_what_agents_have_of_a_checkout() {
+        let mut theirs = Theirs {
+            has_transcripts: true,
+            worktrees: 3,
+            worktrees_size: Some((11_000_000_000, false)),
+            ..Theirs::default()
+        };
+        let measuring = "Claude’s transcripts for this checkout: measuring…";
+        assert_eq!(theirs.lines(), [measuring, "Made by an agent: 3 worktrees, 11 GB"]);
+        theirs.transcripts = Some((410_000_000, true));
+        assert_eq!(theirs.lines()[0], "Claude’s transcripts for this checkout: ≥ 410 MB");
+        assert!(Theirs::default().lines().is_empty());
     }
 }
