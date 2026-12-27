@@ -175,6 +175,13 @@ impl Checkout {
 
     /// What git answers; None when there is none here.
     pub fn git(&self, words: &[&str]) -> Option<String> {
+        let done = self.try_git(words)?;
+        assert!(done.status.success(), "{done:?}");
+        Some(String::from_utf8(done.stdout).unwrap())
+    }
+
+    /// For what git has to say no to.
+    pub fn try_git(&self, words: &[&str]) -> Option<std::process::Output> {
         let environment = self.platform.environment();
         let git = overterm_platform::process::find_program("git", &environment)?;
         let done = std::process::Command::new(git)
@@ -185,8 +192,7 @@ impl Checkout {
             .current_dir(self.folder.path())
             .output()
             .unwrap();
-        assert!(done.status.success(), "{done:?}");
-        Some(String::from_utf8(done.stdout).unwrap())
+        Some(done)
     }
 
     pub fn file(&self, name: &str) -> PathBuf {

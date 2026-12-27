@@ -308,6 +308,47 @@ fn what_is_folded() {
     }
 }
 
+/// A conflict and a broken one; and where there is little room.
+#[test]
+fn what_a_merge_left() {
+    let sides = "\
+        <<<<<<< HEAD\n        let mut words = Vec::new();\n||||||| 1f2e3d4\n        \
+        let mut words = String::new();\n=======\n        \
+        let mut words = String::with_capacity(80);\n>>>>>>> feature/longer-greetings\n";
+    let text = SAMPLE.replacen("        let mut words = String::new();\n", sides, 1);
+    let text = format!("{}<<<<<<< HEAD\n}}\n", text.strip_suffix("}\n").unwrap());
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("greeting.rs");
+    std::fs::write(&file, &text).unwrap();
+    let platform = Platform::isolated(super::APP).unwrap();
+    for (look, name) in looks() {
+        for (width, wide) in [(760., "wide"), (330., "narrow")] {
+            let Some(mut stage) = Stage::new((width, 460.), |window, cx| {
+                let file = file.clone();
+                EditorPane::open(file, &platform, rust(), look.clone(), window, cx)
+            }) else {
+                return;
+            };
+            while stage.update(|pane, _, _| !pane.merging.is_read()) {
+                std::thread::sleep(std::time::Duration::from_millis(2));
+                stage.settle();
+            }
+            stage.settle();
+            let picture = stage.picture(&format!("merge-{wide}-{name}"));
+            let over = |color: Hsla| look.background.blend(color);
+            let shades =
+                [look.added.opacity(0.14), look.caution.opacity(0.1), look.note.opacity(0.14)];
+            for shade in shades {
+                assert!(count(&picture, over(shade)) > 1_500, "{shade:?} is nowhere");
+            }
+            stage.update(|pane, _, cx| pane.select(&[text.len()..text.len()], cx));
+            stage.settle();
+            let picture = stage.picture(&format!("merge-broken-{wide}-{name}"));
+            assert!(count(&picture, over(look.error.opacity(0.16))) > 1_500);
+        }
+    }
+}
+
 #[test]
 fn found_and_composed_and_asked() {
     let look = Look::default();

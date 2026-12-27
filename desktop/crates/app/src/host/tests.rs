@@ -1,5 +1,6 @@
+use ghostty_config::{Binding, Keybinds};
 use gpui::{AnyWindowHandle, Keystroke, TestAppContext, VisualTestContext};
-use overterm_editor::{EditorPane, VimMemory};
+use overterm_editor::{Command, EditorPane, VimMemory};
 use overterm_lsp::{Encoding, Location, Position, Range};
 
 use super::*;
@@ -174,6 +175,79 @@ fn the_window_and_the_editor_share_no_key(cx: &mut TestAppContext) {
     });
 }
 
+/// The keys that the window does something with because they are Ghostty's, and
+/// that the editor has as well. **In a file they are the editor's**, by these
+/// names; in every other tab, and in the sidebar, Ghostty's. On a Mac it is so in
+/// the Swift app. A new one is added here and to docs/rust.md, Keys, or gets
+/// another key.
+const THE_EDITORS_ON_A_MAC: &[(&str, &str)] = &[
+    ("cmd-enter", "editor.insertLineBelow"),
+    ("cmd-shift-enter", "editor.insertLineAbove"),
+    ("cmd-]", "editor.indent"),
+    ("cmd-[", "editor.outdent"),
+    ("cmd-d", "editor.selectNext"),
+];
+const THE_EDITORS_ON_WINDOWS: &[(&str, &str)] = &[
+    ("ctrl-enter", "editor.insertLineBelow"),
+    ("ctrl-shift-enter", "editor.insertLineAbove"),
+    ("ctrl-alt-up", "editor.addCaretAbove"),
+    ("ctrl-alt-down", "editor.addCaretBelow"),
+    ("ctrl-shift-o", "editor.goToSymbol"),
+    ("ctrl-shift-left", "editor.selectWordLeft"),
+    ("ctrl-shift-right", "editor.selectWordRight"),
+];
+const THE_EDITORS_ON_LINUX: &[(&str, &str)] = &[
+    ("ctrl-enter", "editor.insertLineBelow"),
+    ("ctrl-shift-enter", "editor.insertLineAbove"),
+    ("ctrl-shift-o", "editor.goToSymbol"),
+    ("ctrl-shift-left", "editor.selectWordLeft"),
+    ("ctrl-shift-right", "editor.selectWordRight"),
+];
+
+/// Ghostty's own on Windows and Linux: read here on a Mac too, so that what is
+/// wrong there is seen where most of this is written.
+const GHOSTTYS_ELSEWHERE: &str =
+    include_str!("../../../../../core/crates/ghostty-config/src/keybinds-other.txt");
+
+/// What Ghostty 1.4 calls the key that is `name` to GPUI (`input/key.zig`, and
+/// the older names it still takes).
+fn ghosttys(name: &str) -> &str {
+    match name {
+        "pageup" => "page_up",
+        "pagedown" => "page_down",
+        "menu" => "context_menu",
+        name => name,
+    }
+}
+
+#[test]
+fn a_key_of_ghosttys_that_the_editor_has_is_named() {
+    let has = |theirs: &Keybinds, key: &'static str| {
+        let Keystroke { modifiers: held, key, .. } = pressed(&Keystroke::parse(key).unwrap());
+        let signs = [(held.control, "ctrl+"), (held.alt, "alt+"), (held.shift, "shift+")];
+        let signs = signs.into_iter().chain([(held.platform, "super+")]);
+        let held: String = signs.filter(|(is_held, _)| *is_held).map(|(_, sign)| sign).collect();
+        let own = Keybinds::of(&[&format!("{held}{}=ignore", ghosttys(&key))]);
+        let performs = |it: &Binding| it.actions.iter().all(overterm_window::performs);
+        own.iter().any(|own| theirs.iter().any(|it| it.trigger == own.trigger && performs(it)))
+    };
+    let both = |theirs: &Keybinds, keys: fn(&Command) -> &'static [&'static str]| {
+        let all = Command::all().iter().flat_map(|it| keys(it).iter().map(|key| (*key, it.id)));
+        all.filter(|(key, _)| !key.contains(' ') && has(theirs, key)).collect::<Vec<_>>()
+    };
+    let elsewhere = Keybinds::of(&GHOSTTYS_ELSEWHERE.lines().skip(1).collect::<Vec<_>>());
+    assert!(has(&elsewhere, "ctrl-pagedown") && !has(&elsewhere, "menu"));
+    assert_eq!(both(&elsewhere, |it| it.windows), THE_EDITORS_ON_WINDOWS);
+    assert_eq!(both(&elsewhere, |it| it.linux), THE_EDITORS_ON_LINUX);
+    let here = TerminalSettings::keys();
+    if cfg!(target_os = "macos") {
+        assert!(has(&here, "cmd-w"));
+        assert_eq!(both(&here, |it| it.macos), THE_EDITORS_ON_A_MAC);
+    } else {
+        assert_eq!(here, elsewhere, "the app has keys of its own there, which are to be looked at");
+    }
+}
+
 /// Back is where one was, over tabs: also over windows, and when the tab has
 /// been closed since.
 #[gpui::test]
@@ -200,7 +274,7 @@ fn back_is_in_another_tab(cx: &mut TestAppContext) {
     };
     let press = |window: WindowHandle<Workspace>, is_back: bool, cx: &mut TestAppContext| {
         let command = if is_back { "editor.goBack" } else { "editor.goForward" };
-        let key = overterm_editor::Command::named(command).unwrap().keys()[0];
+        let key = Command::named(command).unwrap().keys()[0];
         VisualTestContext::from_window(window.into(), cx).simulate_keystrokes(key);
         cx.run_until_parked();
     };

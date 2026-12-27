@@ -28,7 +28,7 @@ fn open<'a>(
     (pane, cx)
 }
 
-fn dispatch(id: &str, cx: &mut VisualTestContext) {
+pub(super) fn dispatch(id: &str, cx: &mut VisualTestContext) {
     let action = Command::named(id).unwrap().action();
     cx.update(|window, cx| window.dispatch_action(action, cx));
     cx.run_until_parked();
@@ -55,7 +55,7 @@ fn wait_for_old(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> (Vec<S
     old(pane, cx).unwrap()
 }
 
-fn said(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Option<String> {
+pub(super) fn said(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Option<String> {
     pane.read_with(cx, |pane, _| pane.said.as_ref().map(ToString::to_string))
 }
 
@@ -63,11 +63,11 @@ fn row(pane: &Entity<EditorPane>, line: usize, cx: &mut VisualTestContext) -> Bo
     pane.read_with(cx, |pane, cx| pane.view.read(cx).row_bounds(line).unwrap())
 }
 
-fn text(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> String {
+pub(super) fn text(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> String {
     pane.read_with(cx, |pane, _| pane.text().to_string())
 }
 
-fn press(button: &'static str, cx: &mut VisualTestContext) {
+pub(super) fn press(button: &'static str, cx: &mut VisualTestContext) {
     let at = cx.debug_bounds(button).unwrap_or_else(|| panic!("no {button}"));
     cx.simulate_click(at.center(), Modifiers::none());
     cx.run_until_parked();
