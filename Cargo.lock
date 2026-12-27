@@ -5252,6 +5252,7 @@ dependencies = [
  "getrandom 0.4.4",
  "overterm-database",
  "overterm-database-tls",
+ "overterm-dnssd",
  "overterm-platform",
  "tempfile",
  "tokio",
@@ -5337,6 +5338,13 @@ dependencies = [
  "toml 1.2.3+spec-1.1.0",
  "unicode-segmentation",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "overterm-dnssd"
+version = "0.0.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
