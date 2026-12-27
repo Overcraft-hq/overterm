@@ -2030,8 +2030,10 @@ written a plan file all the same.
 | an apply | in a session of its own | the same | in no job, with a console nobody sees |
 
 *Built are* the plan's and the init's lines, their turns, their stream, their end and
-the plan's file (`long`, `turns`, `heard`, `ending`, `plan_file`). *Still to come are*
-`show` and the apply, whose folder is none of the plans' and outlives the app with it.
+the plan's file, what is in a plan (`long`, `turns`, `heard`, `ending`, `plan_file`,
+`show`), and what is kept of all runs until the app ends (`session`): the last plans of a
+root, its last test, what a person has read of its state. *Still to come is* the apply,
+whose folder is none of the plans' and outlives the app with it.
 
 **What it says is read as it comes.** The thread that reads terraform's stream makes
 messages of it; who shows them takes all there are and asks again when it has drawn

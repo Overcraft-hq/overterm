@@ -48,6 +48,10 @@ fn main() {
         io::stdin().read_to_string(&mut input).unwrap();
         note("input", &format!("{input:?}"));
     }
+    // `show` is given a plan, by a path or as a descriptor.
+    if let Some(plan) = arguments.last().filter(|last| name == "show" && !last.starts_with('-')) {
+        note("plan", &format!("{:?}", fs::read_to_string(plan).unwrap()));
+    }
     write_down(here, &call);
 
     let said = |of: &str| fs::read(here.join(format!("{name}.{of}")));

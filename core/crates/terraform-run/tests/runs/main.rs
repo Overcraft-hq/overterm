@@ -3,6 +3,7 @@
 
 mod desk;
 mod long;
+mod session;
 mod short;
 mod state;
 mod testing;
