@@ -6,6 +6,16 @@ version ([SemVer](https://semver.org)): a commit that changes the app bumps it
 `Scripts/bump-version.sh`, which adds the line here. The commit that brings a
 version is tagged `v<version>`.
 
+## 2.0.6 — 2026-12-27
+
+- Checkpoints: Restore keeps a file that was ignored when the checkpoint was made, such as `.env`; it was taken for a new one and removed. Old checkpoints free their space, those from before this version too
+- Tasks, checkpoints and agent containers of a checkout on a disk that isn't connected are kept; they were forgotten, and the containers removed from Docker
+- Files of Overterm's own that can't be read (tasks, presets, MCP servers, Kubernetes bindings, Terraform roots, agent containers…) are set aside and said, never taken for empty and written over
+- Terraform: an apply that couldn't save its state said "state saved" after a Stop, and deleted the only copy where Terraform could only print it; it says where the state is and how to push it now, and nothing more is applied while `errored.tfstate` lies in the root
+- Terraform: a `-target` plan of an older Terraform, which doesn't say that it is partial, could be applied to production as a whole one
+- Agents: Codex starts again in the "asks first" and "auto" permission modes, which its newer versions refused; after a restart no two agents in one folder go on with the same conversation, you pick
+- Agents: Gemini isn't started when Overterm can't write down what it is denied; the pane says so and offers to try again. Your own `--settings` for Claude Code is used as it is
+
 ## 2.0.5 — 2026-12-27
 
 - Agents: Deny, given in the Inbox, Tab Peek, the overview or a notification, could allow what it refused: the choice was typed as a paste, which Codex's list drops, and the Return after it took the marked Yes. An answer is one key press now, a Return never reaches a question you haven't seen, and a reply in words isn't sent into a dialog that takes keys
