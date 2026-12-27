@@ -15,7 +15,6 @@ use overterm_layout::{Rect, corner};
 use crate::card::button;
 use crate::corner::deaf;
 use crate::icons::{Icon, icon};
-use crate::splits::rect;
 use crate::theme::{color, status};
 use crate::workspace::Workspace;
 
