@@ -35,6 +35,7 @@ use crate::files::{Unsaved, note_unsaved};
 use crate::groups::Under;
 use crate::info::Info;
 use crate::keys::{self, AskPanel, CONTEXT, ShowPanel};
+use crate::laid::Over;
 use crate::menu::{Entry, Menu};
 use crate::pane::{Content, Host, Item, Pane, Running, SETTLED};
 use crate::panel::{Front, Panel};
@@ -126,6 +127,7 @@ pub struct Workspace {
     /// One line for every tab of an island, while it is typed.
     pub(crate) broadcast: Option<Broadcast>,
     pub(crate) switcher: Option<(Entity<Switcher>, Subscription)>,
+    pub(crate) over: Option<Over>,
     /// The first of two keys was pressed, and the second is being thought of.
     leading: Option<Task<()>>,
     pub(crate) is_leading: bool,
@@ -267,6 +269,7 @@ impl Workspace {
             under: None,
             broadcast: None,
             switcher: None,
+            over: None,
             confirming: None,
             leading: None,
             is_leading: false,
@@ -571,7 +574,7 @@ impl Workspace {
 
     /// To a tab wherever it is: its island opened, or back from the shelf.
     pub fn go_to(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
-        self.switcher = None;
+        (self.switcher, self.over) = (None, None);
         self.tabs.reveal(id);
         // Also when it was the selected one, behind a page.
         self.set_page(None, window, cx);
@@ -1299,6 +1302,7 @@ impl Render for Workspace {
             .children(self.line_held(cx))
             .children(self.leads(window, cx))
             .children(self.switcher.as_ref().map(|it| it.0.clone()))
+            .children(self.over.as_ref().map(|it| it.view.clone()))
             .children(self.menu.as_ref().map(|it| it.0.clone()));
         let window = title_bar::framed(content, &theme, window);
         // Beside it, not in it: what is pressed in a question goes nowhere else.
