@@ -160,7 +160,12 @@ fn what_the_person_set_up_works_as_before(cx: &mut TestAppContext) {
         assert_eq!(ended(&one).map(|(code, _)| code), Some(5), "{shell}: {one:?}");
         until(&pane, cx, |pane| pane.text().contains("\n$ was 5"));
         run(&pane, "echo \"login $LOGIN\"; env | grep -c OVERTERM_", cx);
-        until(&pane, cx, |pane| pane.text().contains("\nlogin read\n0\n"));
+        // macOS's bash says between the two, now and then, that it could not give
+        // a program a group of its own ("child setpgid").
+        until(&pane, cx, |pane| {
+            let text = pane.text();
+            text.contains("\nlogin read\n") && text.contains("\n0\n")
+        });
         if is_zsh {
             run(&pane, "echo \"at ${ZDOTDIR#$HOME}\"", cx);
             until(&pane, cx, |pane| pane.text().contains("\nat /there"));
