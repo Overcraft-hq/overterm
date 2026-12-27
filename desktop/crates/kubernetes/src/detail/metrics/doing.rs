@@ -193,6 +193,10 @@ impl Page {
         if !self.is_charting() || self.charting.is_paused {
             return;
         }
+        // Without their lines the charts above are short: what is on the screen then won't be.
+        if is_seen && self.awaits_first(cx) {
+            return;
+        }
         let Some(charts) = self.charts_mut() else { return };
         if charts.on_screen.contains(&later) == is_seen {
             return;

@@ -163,6 +163,8 @@ pub struct Shown {
     pub sought: Sought,
     /// The newest errors are listed.
     pub has_errors: bool,
+    /// The newest line stands at the top, and there new ones are followed.
+    pub is_newest_first: bool,
 }
 
 /// The lines that are let through, made anew only when there are others.
@@ -196,17 +198,42 @@ impl Default for Picked {
 }
 
 /// What is common to both at the front, after `gone` of the old, and at the end.
-fn changed(old: &[Row], new: &[Row]) -> (usize, Range<usize>, usize) {
-    let first = new.first().map(|it| it.id);
-    let gone = old.iter().position(|it| Some(it.id) == first).unwrap_or(0);
+fn changed(old: &[u64], new: &[u64]) -> (usize, Range<usize>, usize) {
+    let gone = old.iter().position(|it| Some(it) == new.first()).unwrap_or(0);
     let old = &old[gone..];
-    let same = old.iter().zip(new).take_while(|(a, b)| a.id == b.id).count();
+    let same = old.iter().zip(new).take_while(|(a, b)| a == b).count();
     let left = old[same..].iter().rev().zip(new[same..].iter().rev());
-    let end = left.take_while(|(a, b)| a.id == b.id).count();
+    let end = left.take_while(|(a, b)| a == b).count();
     (gone, same..old.len() - end, new.len() - end - same)
 }
 
+/// Which rows go, and how many come in their place, one change after the other.
+fn changes(old: &[Row], new: &[Row], is_newest_first: bool) -> [(Range<usize>, usize); 2] {
+    let ids = |rows: &[Row]| {
+        let mut ids: Vec<_> = rows.iter().map(|it| it.id).collect();
+        if is_newest_first {
+            ids.reverse();
+        }
+        ids
+    };
+    let count = old.len();
+    let (gone, old, new) = changed(&ids(old), &ids(new));
+    if !is_newest_first {
+        return [(0..gone, 0), (old, new)];
+    }
+    let left = count - gone;
+    [(left..count, 0), (left - old.end..left - old.start, new)]
+}
+
 impl Picked {
+    fn is_newest_first(&self) -> bool {
+        self.of.as_ref().is_some_and(|it| it.1.is_newest_first)
+    }
+
+    fn is_at_top(&self) -> bool {
+        self.sideways.0.borrow().base_handle.offset().y >= px(0.0)
+    }
+
     /// Stays at the end for whoever is there, and at the same line for whoever reads above.
     pub fn turn(&mut self, feed: &LogFeed, begun: u64, shown: &Shown) {
         let ids = feed.ids();
@@ -220,31 +247,36 @@ impl Picked {
             self.takes = Takes::new(&shown.sought);
         }
         let is_others = self.of.as_ref().is_none_or(|it| it.0.0 != begun);
-        let is_at_end = self.sideways.is_scrolled_to_end().unwrap_or(true);
+        let (is_first, was_first) = (shown.is_newest_first, self.is_newest_first());
+        let is_turned = is_first != was_first;
+        let is_at_end = is_turned || self.is_at_end(false);
+        let is_followed = is_turned || self.is_at_end(true);
         let top = self.rows.get(self.sideways.logical_scroll_top_index()).map(|it| it.id);
         let place = self.wrapped.logical_scroll_top();
         let wrapped_top = self.rows.get(place.item_ix).map(|it| it.id);
         let zone = TimeZone::system();
         let lines = feed.ids().iter().zip(feed.lines());
         let lines = lines.filter(|(_, line)| self.takes.takes(line));
-        let rows: Vec<_> = lines.map(|(id, line)| Row::new(*id, line, &zone)).collect();
+        let mut rows: Vec<_> = lines.map(|(id, line)| Row::new(*id, line, &zone)).collect();
+        if is_first {
+            rows.reverse();
+        }
         self.widest = text::widest(rows.iter().map(|it| it.text.len() + it.source.len()));
         let at = |id: Option<u64>| rows.iter().position(|it| Some(it.id) == id);
         if is_at_end {
-            self.sideways.scroll_to_bottom();
+            self.show_newest(is_first, false);
         } else if let Some(at) = at(top) {
             self.sideways.scroll_to_item_strict(at, ScrollStrategy::Top);
         }
-        let is_followed = self.wrapped.is_following_tail();
-        if is_others {
+        if is_others || is_turned {
             self.wrapped.reset(rows.len());
         } else {
-            let (gone, old, new) = changed(&self.rows, &rows);
-            self.wrapped.splice(0..gone, 0);
-            self.wrapped.splice(old, new);
+            for (old, new) in changes(&self.rows, &rows, is_first) {
+                self.wrapped.splice(old, new);
+            }
         }
         if is_followed || is_others {
-            self.wrapped.set_follow_mode(FollowMode::Tail);
+            self.show_newest(is_first, true);
         } else if let Some(at) = at(wrapped_top) {
             self.wrapped.scroll_to(ListOffset { item_ix: at, ..place });
         }
@@ -256,15 +288,34 @@ impl Picked {
     }
 
     pub fn is_at_end(&self, wraps: bool) -> bool {
-        match wraps {
-            true => self.wrapped.is_following_tail(),
-            false => self.sideways.is_scrolled_to_end().unwrap_or(true),
+        match (self.is_newest_first(), wraps) {
+            (true, true) => {
+                let top = self.wrapped.logical_scroll_top();
+                top.item_ix == 0 && top.offset_in_item <= px(0.0)
+            }
+            (true, false) => self.is_at_top(),
+            (false, true) => self.wrapped.is_following_tail(),
+            (false, false) => self.sideways.is_scrolled_to_end().unwrap_or(true),
         }
     }
 
-    pub fn to_the_end(&self) {
-        self.sideways.scroll_to_bottom();
-        self.wrapped.set_follow_mode(FollowMode::Tail);
+    /// To where the newest line is, and those that come are followed there.
+    pub fn to_the_newest(&self) {
+        let is_first = self.is_newest_first();
+        self.show_newest(is_first, false);
+        self.show_newest(is_first, true);
+    }
+
+    fn show_newest(&self, is_first: bool, wraps: bool) {
+        match (is_first, wraps) {
+            (true, true) => {
+                self.wrapped.set_follow_mode(FollowMode::Normal);
+                self.wrapped.scroll_to(ListOffset::default());
+            }
+            (true, false) => self.sideways.scroll_to_item_strict(0, ScrollStrategy::Top),
+            (false, true) => self.wrapped.set_follow_mode(FollowMode::Tail),
+            (false, false) => self.sideways.scroll_to_bottom(),
+        }
     }
 
     #[cfg(test)]
@@ -443,23 +494,57 @@ mod tests {
         picked.turn(&other, 1, &all);
         assert_eq!(picked.texts(), ["x", "y"]);
         let sought = Sought { words: "y".into(), ..Sought::default() };
-        picked.turn(&other, 1, &Shown { sought, has_errors: true });
+        picked.turn(&other, 1, &Shown { sought, has_errors: true, ..Shown::default() });
         assert_eq!((picked.texts(), picked.errors.len()), (vec!["y".to_owned()], 0));
         assert_eq!(picked.wrapped.item_count(), 1);
     }
 
     #[test]
     fn only_the_lines_that_are_others_are_measured_again() {
-        let rows = |ids: &[u64]| {
-            let row = |id: &u64| Row::new(*id, &LogLine::new(None, None, ""), &TimeZone::UTC);
-            ids.iter().map(row).collect::<Vec<_>>()
-        };
-        let of = |old: &[u64], new: &[u64]| changed(&rows(old), &rows(new));
+        let of = changed;
         assert_eq!(of(&[1, 2, 3], &[2, 3, 4, 5]), (1, 2..2, 2));
         assert_eq!(of(&[1, 2, 3], &[1, 9, 2, 3]), (0, 1..1, 1));
         assert_eq!(of(&[1, 2, 3], &[]), (0, 0..3, 0));
         assert_eq!(of(&[], &[1]), (0, 0..0, 1));
         assert_eq!(of(&[1, 2], &[1, 2]), (0, 2..2, 0));
         assert_eq!(of(&[5, 6], &[1, 2, 5, 6]), (0, 0..0, 2));
+        let row = |id: &u64| Row::new(*id, &LogLine::new(None, None, ""), &TimeZone::UTC);
+        let rows = |ids: &[u64]| ids.iter().map(row).collect::<Vec<_>>();
+        let of = changes(&rows(&[3, 2, 1]), &rows(&[5, 4, 3, 2]), true);
+        assert_eq!(of, [(2..3, 0), (0..0, 2)], "the oldest goes, the new ones are on top");
+        let of = changes(&rows(&[3, 2, 1]), &rows(&[3, 9, 2, 1]), true);
+        assert_eq!(of, [(3..3, 0), (1..1, 1)]);
+    }
+
+    #[test]
+    fn the_newest_may_be_on_top() {
+        let line = |second: u8, words: &str| {
+            LogLine::new(Some(&format!("2026-10-27T10:00:0{second}Z")), None, words)
+        };
+        let (mut feed, mut picked) = (LogFeed::new(), Picked::default());
+        feed.append(vec![line(1, "a"), line(2, "b")]);
+        picked.turn(&feed, 0, &Shown::default());
+        let first = Shown { is_newest_first: true, ..Shown::default() };
+        picked.turn(&feed, 0, &first);
+        assert_eq!(picked.texts(), ["b", "a"]);
+        assert!(picked.is_at_end(true) && !picked.wrapped.is_following_tail());
+        feed.append(vec![line(3, "c")]);
+        picked.turn(&feed, 0, &first);
+        assert_eq!(
+            (picked.texts(), picked.wrapped.item_count()),
+            (vec!["c", "b", "a"].into_iter().map(str::to_owned).collect(), 3)
+        );
+        assert!(picked.is_at_end(true), "whoever is at the top sees it");
+        // Who reads further down stays at the same line.
+        picked.wrapped.scroll_to(ListOffset { item_ix: 1, offset_in_item: px(0.0) });
+        feed.append(vec![line(4, "d")]);
+        picked.turn(&feed, 0, &first);
+        assert_eq!(picked.wrapped.logical_scroll_top().item_ix, 2);
+        assert!(!picked.is_at_end(true));
+        picked.to_the_newest();
+        assert!(picked.is_at_end(true));
+        picked.turn(&feed, 0, &Shown::default());
+        assert_eq!(picked.texts(), ["a", "b", "c", "d"]);
+        assert!(picked.wrapped.is_following_tail());
     }
 }

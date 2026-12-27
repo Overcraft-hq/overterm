@@ -94,6 +94,13 @@ pub struct Report {
 }
 
 impl Report {
+    /// How many of Argo CD's and Flux's objects failed, and how many drifted or are stuck.
+    pub fn deploys(&self) -> (usize, usize) {
+        let count = |is: fn(&Finding) -> bool| self.findings.iter().filter(|it| is(it)).count();
+        let failed = count(|it| it.check == Check::SyncFailed || it.is_flux_failing);
+        (failed, count(|it| it.check == Check::Drifted))
+    }
+
     pub fn count(&self, severity: Severity) -> usize {
         self.findings.iter().filter(|it| it.check.severity() == severity).count()
     }

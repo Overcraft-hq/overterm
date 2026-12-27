@@ -1,6 +1,7 @@
 //! One object beside the list: what is asked for it, and only while it is looked at.
 
 use overterm_kube_detail::detail::Logs;
+use overterm_kube_detail::object::Link;
 use overterm_kube_detail::tab::Tab;
 use overterm_kube_fake::Reply;
 use serde_json::{Value, json};
@@ -374,4 +375,18 @@ fn a_tab_that_a_kind_doesnt_have_is_said(cx: &mut TestAppContext) {
     stage.types("l");
     assert_eq!(stage.says(), "A Namespace has no Logs here.");
     assert_eq!(stage.opened(), None);
+}
+
+#[gpui::test]
+fn an_object_that_is_named_offers_what_there_is_of_it(cx: &mut TestAppContext) {
+    let mut stage = Stage::spoken(cx);
+    let link = |kind: &str, name: &str| Link {
+        version: "v1".into(),
+        kind: kind.into(),
+        namespace: Some("shop".into()),
+        name: name.into(),
+    };
+    let count = |it: &mut Stage, link| it.update(|it, _, cx| it.link_menu(&link, cx).len());
+    assert_eq!(count(&mut stage, link("Pod", "cart-7f9")), 6, "its four tabs, a line, its name");
+    assert_eq!(count(&mut stage, link("Till", "one")), 1, "nobody serves it: its name");
 }

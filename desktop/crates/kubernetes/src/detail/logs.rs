@@ -44,6 +44,7 @@ pub struct LogLook {
     pub has_times: bool,
     pub wraps: bool,
     pub has_errors: bool,
+    pub is_newest_first: bool,
     pub filters: Entity<Field>,
 }
 
@@ -57,6 +58,7 @@ impl LogLook {
             has_times: true,
             wraps: true,
             has_errors: false,
+            is_newest_first: false,
             filters,
         }
     }
@@ -68,7 +70,8 @@ impl LogLook {
             is_marked: self.is_marked,
             least: self.least,
         };
-        Shown { sought, has_errors: self.has_errors }
+        let (has_errors, is_newest_first) = (self.has_errors, self.is_newest_first);
+        Shown { sought, has_errors, is_newest_first }
     }
 }
 
@@ -463,10 +466,11 @@ impl Page {
                 cx.notify();
             }))
         });
+        let to = if self.log.is_newest_first { "To the Newest" } else { "To the End" };
         let end = (!is_at_end).then(|| {
-            push("To the End", false, &theme).h(px(22.0)).on_click(cx.listener(|this, _, _, cx| {
+            push(to, false, &theme).h(px(22.0)).on_click(cx.listener(|this, _, _, cx| {
                 if let Some(opened) = this.opened_detail() {
-                    opened.picked.to_the_end();
+                    opened.picked.to_the_newest();
                 }
                 cx.notify();
             }))
@@ -481,6 +485,11 @@ impl Page {
                     this.log.wraps = !this.log.wraps;
                     cx.notify();
                 });
+                let first = this.log.is_newest_first;
+                let first = Self::entry("Newest First", first, cx, |this, cx| {
+                    this.log.is_newest_first = !this.log.is_newest_first;
+                    cx.notify();
+                });
                 let clear = Self::entry("Clear", false, cx, Self::clear_log);
                 let copy = Self::entry("Copy Lines", false, cx, |this, cx| {
                     let text = this.log_text(cx);
@@ -488,7 +497,8 @@ impl Page {
                     this.say("Copied.", cx);
                 });
                 let save = Self::entry("Save As…", false, cx, Self::save_log);
-                this.choose(vec![wraps, times, Entry::Line, copy, save, clear], event, window, cx);
+                let all = vec![wraps, times, first, Entry::Line, copy, save, clear];
+                this.choose(all, event, window, cx);
             },
         ));
         let turns = |words: &'static str, id: &'static str, is_on: bool, help: &'static str| {

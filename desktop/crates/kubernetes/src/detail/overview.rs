@@ -2,7 +2,8 @@
 
 use gpui::accesskit::Role;
 use gpui::{
-    AnyElement, Context, Div, FontWeight, Hsla, MouseButton, SharedString, div, prelude::*, px,
+    AnyElement, Context, Div, FontWeight, Hsla, MouseButton, MouseDownEvent, SharedString, div,
+    prelude::*, px,
 };
 use overterm_kube_detail::gitops::Header;
 use overterm_kube_detail::object::Link;
@@ -12,6 +13,7 @@ use overterm_kube_detail::tree::{Health, Node, Relation, Tree};
 use overterm_kube_rows::health;
 use overterm_window::{ChromeTheme, Entry, Icon, MenuItem, button, color, status};
 
+use super::Tab;
 use super::view::caption;
 use crate::clusters::wall;
 use crate::page::Page;
@@ -67,8 +69,10 @@ impl Page {
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<Div> {
         let id: SharedString = id.into();
+        let (name, asked) = (id.to_string(), link.clone());
         div()
             .id(id)
+            .debug_selector(move || name)
             .role(Role::Link)
             .aria_label(words.clone())
             .min_w_0()
@@ -76,7 +80,39 @@ impl Page {
             .text_color(self.theme.accent_text)
             .underline()
             .on_click(cx.listener(move |this, _, _, cx| this.follow_link(&link, cx)))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    let entries = this.link_menu(&asked, cx);
+                    this.open_menu(entries, event.position, cx);
+                }),
+            )
             .child(words)
+    }
+
+    /// What can be done with an object that another one names.
+    pub fn link_menu(&self, link: &Link, cx: &mut Context<Self>) -> Vec<Entry> {
+        let place = self.looks.as_ref().and_then(|it| it.place_of_link(link));
+        let tabs = [Tab::Overview, Tab::Logs, Tab::Events, Tab::Yaml];
+        let offered = |tab: &Tab| place.as_ref().is_some_and(|it| Tab::of(it).any(|it| it == *tab));
+        let opens = tabs.into_iter().filter(offered).map(|tab| {
+            let (link, label) = (link.clone(), format!("Open Its {}", tab.title()));
+            Self::entry(label, false, cx, move |this, cx| {
+                this.tab = tab;
+                this.follow_link(&link, cx);
+            })
+        });
+        let mut entries: Vec<_> = opens.collect();
+        if !entries.is_empty() {
+            entries.push(Entry::Line);
+        }
+        let name = link.name.clone();
+        entries.push(Self::entry("Copy Name", false, cx, move |this, cx| {
+            this.copy(name.clone(), cx);
+            this.say("Copied.", cx);
+        }));
+        entries
     }
 
     /// One thing that is said, with a menu to copy it.

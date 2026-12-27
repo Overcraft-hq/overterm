@@ -586,6 +586,19 @@ impl Page {
         Some(all)
     }
 
+    /// Whether the charts that always show were asked for, and nothing was said yet.
+    fn awaits_first(&self, cx: &gpui::App) -> bool {
+        let stand = self.stand_of_charts(cx);
+        let first = stand.and_then(|it| self.asked_now(it)).and_then(|it| it.into_iter().next());
+        let reads = self.looks.as_ref().and_then(|it| it.numbers.read(cx).reads());
+        let (Some(first), Some(reads)) = (first, reads) else { return false };
+        reads.read(|it| {
+            let is_silent =
+                it.reading(&first).is_none_or(|it| it.at.is_none() && it.problem.is_none());
+            is_silent && it.why_not().is_none()
+        })
+    }
+
     /// The queries that weren't answered, and what is to be said of how it stands.
     fn chart_troubles(&self, cx: &gpui::App) -> Troubles {
         let mut troubles = Troubles::default();
