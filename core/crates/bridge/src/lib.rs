@@ -61,7 +61,10 @@ mod trial;
 #[cfg(test)]
 mod tests;
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
+
+use overterm_masking::{MASK, names, tokens};
+use regex::Regex;
 
 pub use approvals::{AnswerError, Kind, NoYes, Question, Reply, Request, Why, Yes};
 pub use asker::Who;
@@ -76,11 +79,24 @@ pub use tool::{Answer, Call, Does, Plan, Tool, ToolError, UNASKED};
 pub use trial::Trial;
 
 /// The one way a text takes to an agent: no credential in it that can be told
-/// for one, and no address that signs in.
+/// for one, and no address that signs in. Of an address the user stays, as in
+/// Swift: without it an agent would take it for another.
 fn mask(text: &str) -> String {
+    /// What is left of a password with an `@` of its own once it is masked to
+    /// the first, and what stands alone before a web address's host: a token.
+    static LEFT: LazyLock<[Regex; 2]> = LazyLock::new(|| {
+        let rest = format!(r"(://[^:/?#@\s]*:{MASK}@)[^/?#\s]*@");
+        [&rest, r"(?i)(\bhttps?://)[^:/?#@\s]+@"].map(|it| Regex::new(it).expect("a pattern"))
+    });
     let text = overterm_masking::scrub(text);
-    let (text, _) = overterm_masking::tokens::mask_tokens(&text);
-    overterm_masking::url::without_credentials(&text).into_owned()
+    let (text, _) = tokens::mask_tokens(&text);
+    let text = names::mask_urls(&text);
+    if !text.contains("://") {
+        return text;
+    }
+    let [rest, alone] = &*LEFT;
+    let text = rest.replace_all(&text, "${1}");
+    alone.replace_all(&text, format!("${{1}}{MASK}@")).into_owned()
 }
 
 /// What a panic left behind is still what it was: every change is whole before

@@ -1,6 +1,7 @@
 //! The bridge as an agent has it: over a real connection, with a window and
 //! features of the tests' own.
 
+mod answers;
 mod asking;
 mod protocol;
 mod registry;

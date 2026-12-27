@@ -4530,6 +4530,7 @@ dependencies = [
  "overterm-masking",
  "overterm-net",
  "overterm-settings",
+ "regex",
  "serde_json",
  "tempfile",
  "tokio",

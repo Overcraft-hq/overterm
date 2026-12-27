@@ -42,6 +42,11 @@ impl Trial {
         Ok(Self(core))
     }
 
+    #[cfg(test)]
+    pub(crate) fn core(&self) -> &Arc<Core> {
+        &self.0
+    }
+
     /// The text of the answer, or that of its error.
     pub fn call(&self, tool: &str, arguments: Value) -> Result<String, String> {
         let said = self.answer(tool, arguments);

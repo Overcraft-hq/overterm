@@ -92,6 +92,14 @@ fn no_secret_leaves_by_an_answer() {
         assert!(!said.contains(secret) && !said.contains("made-up-pw"), "{said}");
         assert!(said.contains(overterm_masking::MASK), "{said}");
     }
+    let address = |given: &str, expected: &str| assert_eq!(crate::mask(given), expected);
+    let mask = overterm_masking::MASK;
+    address("postgres://app@db.example/shop", "postgres://app@db.example/shop");
+    address("ssh://git@h.example/x and a@b.example", "ssh://git@h.example/x and a@b.example");
+    address("redis://:made-up@h.example", &format!("redis://:{mask}@h.example"));
+    address("https://me:p@ss@h.example/x@y", &format!("https://me:{mask}@h.example/x@y"));
+    address("at https://made-up@h.example/", &format!("at https://{mask}@h.example/"));
+    address("http://localhost:3000/a@b", "http://localhost:3000/a@b");
     let image = says(|_| Ok(Answer::image("aGVsbG8=".into(), "image/png")));
     assert!(image.contains(r#""data":"aGVsbG8=""#), "{image}");
 }

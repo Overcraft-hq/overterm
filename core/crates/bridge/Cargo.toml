@@ -21,6 +21,7 @@ hyper-util = { workspace = true, features = ["tokio"] }
 overterm-masking = { path = "../masking" }
 overterm-net = { path = "../net" }
 overterm-settings = { path = "../settings" }
+regex.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "sync", "time"] }

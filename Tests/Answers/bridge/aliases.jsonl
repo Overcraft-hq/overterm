@@ -1,0 +1,15 @@
+{"answer":{},"input":{"arguments":{},"properties":[]}}
+{"answer":{"contains":"error"},"input":{"arguments":{"grep":"error"},"properties":["contains"]}}
+{"answer":{"contains":"error"},"input":{"arguments":{"filter":"error"},"properties":["contains","limit"]}}
+{"answer":{"contains":"a"},"input":{"arguments":{"filter":"b","grep":"a"},"properties":["contains"]}}
+{"answer":{"contains":"own"},"input":{"arguments":{"contains":"own","grep":"other"},"properties":["contains"]}}
+{"answer":{"grep":"a"},"input":{"arguments":{"grep":"a"},"properties":["grep","filter"]}}
+{"answer":{"grep":"a"},"input":{"arguments":{"grep":"a"},"properties":["name"]}}
+{"answer":{"limit":20},"input":{"arguments":{"tail":20},"properties":["limit"]}}
+{"answer":{"limit":5},"input":{"arguments":{"limit":5,"tail":20},"properties":["limit"]}}
+{"answer":{"tail":5},"input":{"arguments":{"limit":5},"properties":["tail"]}}
+{"answer":{"max_chars":100},"input":{"arguments":{"max_bytes":100},"properties":["max_chars"]}}
+{"answer":{"max_body_chars":1},"input":{"arguments":{"max_bytes":2,"max_chars":1},"properties":["max_body_chars"]}}
+{"answer":{"sql":"select 1"},"input":{"arguments":{"statement":"select 1"},"properties":["sql","connection"]}}
+{"answer":{"sql":null},"input":{"arguments":{"statement":null},"properties":["sql"]}}
+{"answer":{"Grep":"y","name":"x"},"input":{"arguments":{"Grep":"y","name":"x"},"properties":["contains","name"]}}
