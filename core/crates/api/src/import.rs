@@ -296,16 +296,22 @@ pub fn parse_json(text: &str) -> Option<Json> {
 
 /// `printf`'s `%.17g`, as `JSONSerialization` writes a double.
 fn g17(value: f64) -> String {
+    gn(value, 17)
+}
+
+/// `printf`'s `%.<precision>g`.
+pub fn gn(value: f64, precision: usize) -> String {
     if value == 0.0 {
         return "0".into();
     }
-    let scientific = format!("{value:.16e}");
+    let precision = precision.max(1);
+    let scientific = format!("{value:.*e}", precision - 1);
     let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
     let exponent: i32 = exponent.parse().unwrap_or(0);
     let negative = mantissa.starts_with('-');
     let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
     let sign = if negative { "-" } else { "" };
-    if !(-4..17).contains(&exponent) {
+    if exponent < -4 || exponent >= precision as i32 {
         let rest = digits[1..].trim_end_matches('0');
         let point = if rest.is_empty() { String::new() } else { format!(".{rest}") };
         let exponent_sign = if exponent < 0 { '-' } else { '+' };
@@ -563,6 +569,13 @@ impl Json {
             Json::Null => String::new(),
             other => compact_json(other),
         }
+    }
+}
+
+impl Json {
+    /// On one line, keys as they came.
+    pub fn compact(&self) -> String {
+        compact_json(self)
     }
 }
 
