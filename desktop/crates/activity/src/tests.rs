@@ -38,7 +38,9 @@ use crate::side::bars;
 mod pictures;
 
 mod closer;
+mod earlier;
 mod errands;
+mod left;
 mod left_behind;
 mod links;
 mod switcher;

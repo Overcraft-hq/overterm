@@ -17,6 +17,69 @@ fn waits_a_while() {
     std::thread::sleep(Duration::from_secs(30));
 }
 
+/// As an agent: it begins another program, and ends once it is told to.
+#[cfg(unix)]
+#[test]
+#[ignore = "another test starts it"]
+fn begins_another_and_waits_for_a_line() {
+    use std::process::{Command, Stdio};
+    let mut another = Command::new(std::env::current_exe().unwrap());
+    another.args(["--exact", "host::tests::info::waits_a_while", "--ignored"]);
+    another.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    // It ends by itself, after this one.
+    drop(another.spawn().unwrap());
+    eprintln!("it is there");
+    std::io::stdin().read_line(&mut String::new()).unwrap();
+}
+
+/// The whole way: a real program with an agent's name ends in a pane, and what it began
+/// is said on its tab with nobody looking at any page.
+#[cfg(unix)]
+#[gpui::test]
+fn what_an_agent_leaves_is_said_on_its_tab(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let mut editing = cx.update(Editing::isolated);
+    editing.launch.shell = Some("/bin/sh".into());
+    cx.update(|cx| editing.says_what_was_left(cx));
+    let window = cx.add_window(|window, cx| workspace(&editing, First::Terminal(None), window, cx));
+    cx.run_until_parked();
+    window.update(cx, |_, window, _| window.activate_window()).unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let agent = folder.path().join("claude");
+    std::os::unix::fs::symlink(std::env::current_exe().unwrap(), &agent).unwrap();
+    // As a shell with its marks says it.
+    let line = format!(
+        "printf '\\033]133;C;cmdline_url=claude\\007'; '{}' --exact --nocapture --ignored \
+         host::tests::info::begins_another_and_waits_for_a_line; printf '\\033]133;D;0\\007'",
+        agent.display()
+    );
+    let mut inside = VisualTestContext::from_window(window.into(), cx);
+    inside.simulate_input(&line);
+    inside.simulate_keystrokes("enter");
+    let text = |cx: &mut TestAppContext| {
+        let text = |it: &mut Workspace, _: &mut Window, cx: &mut Context<Workspace>| {
+            it.front_terminal().unwrap().read(cx).text()
+        };
+        window.update(cx, text).unwrap()
+    };
+    until(cx, "it runs", |cx| text(cx).contains("it is there"));
+    let readings = editing.panes.read_with(cx, |it, _| it.readings().clone());
+    until(cx, "it was read", |cx| {
+        let latest = readings.read_with(cx, |it, _| it.sampler().latest());
+        latest.is_some_and(|it| it.panes.iter().any(|it| it.agent.is_some()))
+    });
+    VisualTestContext::from_window(window.into(), cx).simulate_keystrokes("enter");
+    until(cx, "it is said", |cx| {
+        let said = |it: &mut Workspace, _: &mut Window, _: &mut Context<Workspace>| {
+            let tab = it.tabs().selected_id()?;
+            Some(format!("{:?}", it.attention(tab)?))
+        };
+        let said = window.update(cx, said).unwrap();
+        said.is_some_and(|it| it.contains("Claude finished — left"))
+    });
+}
+
 #[gpui::test]
 fn what_runs_in_a_tab_is_found(cx: &mut TestAppContext) {
     cx.executor().allow_parking();

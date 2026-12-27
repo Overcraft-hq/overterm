@@ -44,6 +44,17 @@ impl Inbox {
         let workspace = cx.weak_entity();
         Self(cx.new(|cx| List::new(workspace, cx)))
     }
+
+    /// The same, where the cards of what an agent left running have a button that
+    /// does this, in the window that the list is in.
+    pub fn showing(
+        left_behind: impl Fn(TabId, &mut Window, &mut App) + 'static,
+        cx: &mut Context<Workspace>,
+    ) -> Self {
+        let this = Self::new(cx);
+        this.0.update(cx, |it, _| it.left_behind = Some(Rc::new(left_behind)));
+        this
+    }
 }
 
 impl Panel for Inbox {
@@ -128,6 +139,8 @@ impl Beside {
     }
 }
 
+type Shows = Rc<dyn Fn(TabId, &mut Window, &mut App)>;
+
 pub(crate) struct List {
     pub workspace: WeakEntity<Workspace>,
     /// Its own, since it was last on screen.
@@ -144,6 +157,8 @@ pub(crate) struct List {
     reading: Option<Task<()>>,
     /// Something changed while the tabs were read.
     is_due: bool,
+    /// Shows what the agents of a tab left running.
+    pub left_behind: Option<Shows>,
 }
 
 impl List {
@@ -160,6 +175,7 @@ impl List {
             following: HashMap::new(),
             reading: None,
             is_due: false,
+            left_behind: None,
         }
     }
 

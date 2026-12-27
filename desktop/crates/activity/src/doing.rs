@@ -166,6 +166,20 @@ impl ActivityPage {
         self.run(window, cx, async move |run| run.act_on_all(errand, aims, told).await);
     }
 
+    /// These, which an earlier run left.
+    pub(crate) fn stop_these(
+        &mut self,
+        all: Vec<(Aim, String)>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let names = all.iter().map(|(aim, name)| (aim.id, name.clone())).collect();
+        let aims = all.into_iter().map(|it| it.0).collect();
+        let told = Told { names, ..Told::default() };
+        let errand = Errand::Stop(Pick::Bulk);
+        self.run(window, cx, async move |run| run.act_on_all(errand, aims, told).await);
+    }
+
     /// All that was certainly left behind where that one is listed.
     fn stop_certain(&mut self, id: Id, window: &Window, cx: &mut Context<Self>) {
         let Some((census, row)) = self.census().cloned().zip(self.row(id).cloned()) else {

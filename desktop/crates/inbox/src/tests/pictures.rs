@@ -45,7 +45,11 @@ fn picture(dark: bool) {
         std::mem::swap(&mut colors.background, &mut colors.foreground);
     }
     let theme = ChromeTheme::of_terminal(&settings);
-    let host = Rc::new(Scripted { settings: settings.clone(), list: Default::default() });
+    let host = Rc::new(Scripted {
+        settings: settings.clone(),
+        list: Default::default(),
+        shown: Default::default(),
+    });
     let made = host.clone();
     let opened = cx.open_window(size(px(1_240.), px(760.)), |window, cx| {
         window.activate_window();

@@ -83,6 +83,7 @@ pub(super) struct Desk {
     pub computer: Computer,
     pub hands: Made,
     pub holding: Entity<crate::Holding>,
+    pub reads: Reads,
     sent: Vec<Done>,
     rested: Rested,
 }
@@ -137,7 +138,7 @@ fn desk_over(
     cx: &mut TestAppContext,
 ) -> Desk {
     let reads = cx.update(|cx| reads(readings.clone(), hands.clone(), cx));
-    let holding = reads.holding.clone();
+    let (holding, same) = (reads.holding.clone(), reads.clone());
     // As the app does.
     cx.update(|cx| {
         let tells = move |holding: Entity<crate::Holding>, cx: &mut gpui::App| {
@@ -160,7 +161,8 @@ fn desk_over(
         window.activate_window();
     });
     let page = host.page.borrow().clone().unwrap();
-    Desk { cx, window, page, computer, hands, holding, sent: Vec::new(), rested }
+    let reads = same;
+    Desk { cx, window, page, computer, hands, holding, reads, sent: Vec::new(), rested }
 }
 
 impl Desk {

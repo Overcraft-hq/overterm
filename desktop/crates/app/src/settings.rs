@@ -339,6 +339,13 @@ impl Settings {
         }
     }
 
+    /// What is minded of the agents that end.
+    pub fn minds(&self) -> overterm_activity_page::Minds {
+        let looks = self.is_on("activity.enabled");
+        let tells = looks && self.is_on("activity.leftBehindNotice");
+        overterm_activity_page::Minds { looks, tells }
+    }
+
     /// What goes over the person's Ghostty configuration: what they set here of
     /// what it has too.
     pub fn over_ghostty(&self) -> Vec<(String, String)> {

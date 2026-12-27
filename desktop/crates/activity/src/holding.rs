@@ -3,17 +3,17 @@
 //! background from here, which the person said to keep, and what the panes and
 //! the agents that are gone left. One for the app, whether a page shows or not.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use gpui::Context;
+use gpui::{Context, EventEmitter};
 use jiff::Timestamp;
 use overterm_activity::context::{self, Pane, Tab};
 use overterm_activity::held::Held;
 use overterm_activity::kept::{Record, Records};
-use overterm_activity::left_behind::Ledger;
+use overterm_activity::left_behind::{AgentRun, Item, Ledger};
 use overterm_activity::process::Id;
 use overterm_activity::sampler::Sampler;
 use overterm_activity::signal::Aim;
@@ -34,11 +34,19 @@ pub struct Holding {
     /// The person quits and wants these stopped still.
     pub(crate) stays: HashSet<Id>,
     ledger: Ledger,
+    /// What the person said what to do with, of what an earlier run left or
+    /// stopped, and as this one ended: nobody is asked twice.
+    answered: BTreeSet<Id>,
+    /// Of what is held, that which an earlier run stopped.
+    earlier: BTreeSet<Id>,
     /// The last reading that the ledger has.
     last: u64,
     /// A test may have none.
     file: Option<Filed>,
 }
+
+/// An agent that ran in a pane has ended by the last reading.
+impl EventEmitter<AgentRun> for Holding {}
 
 struct Filed {
     records: Arc<Mutex<Records>>,
@@ -77,6 +85,11 @@ impl Holding {
     pub fn open(platform: &Platform) -> Self {
         let folder = platform.folders().path(Folder::Support);
         Self { file: Some(Filed::open(folder.join(FILE))), ..Self::default() }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn over(path: PathBuf) -> Self {
+        Self { file: Some(Filed::open(path)), ..Self::default() }
     }
 
     pub(crate) fn asked(&mut self, id: Id) {
@@ -118,22 +131,25 @@ impl Holding {
 
     fn record(&self) -> Record {
         let kept = self.ledger.kept().iter().copied().collect();
-        Record { kept, stopped: self.held.stopped().into_iter().collect() }
+        let stopped = self.held.stopped().into_iter().collect();
+        Record { kept, stopped, answered: self.answered.clone() }
     }
 
     /// Takes a reading, whoever wanted it: which agents ended with it, what went
     /// on by itself or ended and so isn't held any more.
     pub fn reads(&mut self, snapshot: &Snapshot, cx: &mut Context<Self>) {
-        self.changes(cx, |it| {
+        let ended = self.changes(cx, |it| {
             if snapshot.demand.everything {
                 it.restore(snapshot);
                 it.held.observe(&snapshot.table, snapshot.now.clock);
             }
             if snapshot.number > it.last {
                 it.last = snapshot.number;
-                let _ended = it.ledger.observe(snapshot, Sampler::EVERY);
+                return it.ledger.observe(snapshot, Sampler::EVERY);
             }
+            Vec::new()
         });
+        ended.into_iter().for_each(|it| cx.emit(it));
     }
 
     /// Of what an earlier run wrote, what is so still. What that one stopped is
@@ -143,15 +159,60 @@ impl Holding {
         let Some(file) = self.file.as_mut().filter(|it| !it.is_restored) else { return };
         // It is being written: at the next reading, then.
         let Ok(mut records) = file.records.try_lock() else { return };
-        let Record { kept, stopped } = records.restore(&snapshot.table);
+        let Record { kept, stopped, answered } = records.restore(&snapshot.table);
         drop(records);
         file.is_restored = true;
         self.ledger.keep(kept);
+        self.answered.extend(answered);
+        self.earlier.clone_from(&stopped);
         for id in stopped {
             let path = snapshot.program(id).and_then(|it| it.path.clone());
             let one = (Aim::new(id, path), snapshot.name(id).to_owned());
             self.held.suspended(vec![one], snapshot.now.clock);
         }
+    }
+
+    /// Whether what an earlier run wrote was looked at.
+    pub(crate) fn is_restored(&self) -> bool {
+        self.file.as_ref().is_none_or(|it| it.is_restored)
+    }
+
+    /// What an earlier run stopped and nobody has let go on since, nor said what
+    /// to do with: with its name.
+    pub(crate) fn still_stopped(&self) -> Vec<(Id, String)> {
+        let of_earlier = |it: &(Aim, String)| self.earlier.contains(&it.0.id);
+        let all = self.members().into_iter().filter(of_earlier);
+        let all = all.map(|(aim, name)| (aim.id, name));
+        all.filter(|it| !self.answered.contains(&it.0)).collect()
+    }
+
+    /// Whether somebody was asked about it, or is.
+    pub(crate) fn is_known(&self, id: Id) -> bool {
+        self.answered.contains(&id) || self.earlier.contains(&id)
+    }
+
+    pub(crate) fn answer(&mut self, ids: impl IntoIterator<Item = Id>) {
+        self.answered.extend(ids);
+    }
+
+    /// What an agent left, once that has settled.
+    pub(crate) fn settled(
+        &mut self,
+        run: &AgentRun,
+        snapshot: &Snapshot,
+        context: &context::Context,
+    ) -> Vec<Item> {
+        self.ledger.settled(run, snapshot, context)
+    }
+
+    /// How many of those run still that the agents of a tab left.
+    pub(crate) fn left_in(&self, tab: context::TabId, snapshot: &Snapshot) -> usize {
+        self.ledger.count(tab, Some(snapshot))
+    }
+
+    /// A command that ended in that pane may have been its agent.
+    pub(crate) fn may_have_ended(&self, tag: &str) -> bool {
+        self.ledger.may_have_ended(tag)
     }
 
     /// The person wants it: it isn't left behind, for as long as it runs.
@@ -173,6 +234,8 @@ impl Holding {
 
     /// The app is gone in a moment: written at once.
     pub(crate) fn quits(&mut self) {
+        // He was asked about these just now.
+        self.answered.extend(&self.stays);
         let mut now = self.record();
         now.stopped.retain(|it| self.stays.contains(it));
         if let Some(file) = &self.file {

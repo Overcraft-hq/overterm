@@ -12,6 +12,7 @@ ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
 gpui.workspace = true
 jiff.workspace = true
 overterm-activity = { path = "../../../core/crates/activity" }
+overterm-agents = { path = "../../../core/crates/agents" }
 overterm-chart = { path = "../../../core/crates/chart" }
 overterm-chart-view = { path = "../chart-view" }
 overterm-field = { path = "../field" }

@@ -3,6 +3,7 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui::{App, Entity};
 use overterm_editor::{Files, Opener, Options, Others, Servers, Serving, VimMemory};
@@ -21,6 +22,10 @@ use crate::panes::Panes;
 use crate::session::Keeper;
 use crate::settings::Settings;
 use crate::terraform::Terraforms;
+
+/// What an earlier run left is asked about so long after the start, once the shells of
+/// the windows are there.
+const LAUNCHED: Duration = Duration::from_secs(10);
 
 /// The file the program was started with.
 pub fn asked() -> Option<PathBuf> {
@@ -64,6 +69,25 @@ pub struct Editing {
 }
 
 impl Editing {
+    /// What an agent leaves running is said on its tab from now on, and what an earlier
+    /// run of the app left is asked about. Once, as the app starts.
+    pub fn says_what_was_left(&self, cx: &mut App) {
+        let (settings, told) = (self.settings.clone(), self.told.clone());
+        let tells = move |left: overterm_activity_page::LeftRunning, cx: &mut App| {
+            // Another mark is heard of as every one is.
+            if !left.is_marked {
+                told.update(cx, |it, cx| it.more(left.tab, cx));
+            }
+        };
+        self.reads.tells_what_agents_left(move |cx| settings.read(cx).minds(), tells, cx);
+        // One that runs apart from the person's app isn't the next run of his.
+        if !self.launch.platform.is_isolated() {
+            let settings = self.settings.clone();
+            let is_on = move |cx: &App| settings.read(cx).minds().looks;
+            self.reads.asks_about_an_earlier_run(LAUNCHED, is_on, cx);
+        }
+    }
+
     pub fn new(
         launch: Launch,
         settings: Entity<Settings>,

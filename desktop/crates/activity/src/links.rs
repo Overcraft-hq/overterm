@@ -20,6 +20,8 @@ use crate::panel::ACTIVITY;
 pub enum Link {
     /// What runs in it.
     Tab(TabId),
+    /// What its agents and its closed panes left.
+    LeftBehind(TabId),
     /// With the tab that it was seen in.
     Process(Id, Option<TabId>),
     Port {
@@ -40,11 +42,20 @@ pub(crate) fn on_page(
     cx: &mut App,
     does: impl FnOnce(&mut ActivityPage, &mut Context<ActivityPage>) + 'static,
 ) {
+    with_page(window, cx, |page, _, cx| does(page, cx));
+}
+
+/// The same, for what asks something over the window.
+pub(crate) fn with_page(
+    window: &mut Window,
+    cx: &mut App,
+    does: impl FnOnce(&mut ActivityPage, &mut Window, &mut Context<ActivityPage>) + 'static,
+) {
     window.defer(cx, move |window, cx| {
         let Some(workspace) = window.root::<Workspace>().flatten() else { return };
         let view = workspace.update(cx, |it, cx| it.show_page(ACTIVITY.id, window, cx));
         if let Some(page) = view.and_then(|it| it.downcast::<ActivityPage>().ok()) {
-            page.update(cx, does);
+            page.update(cx, |page, cx| does(page, window, cx));
         }
     });
 }
@@ -71,6 +82,7 @@ impl ActivityPage {
         let of_tab = |tab: Option<TabId>| tab.map_or(Scope::Computer, Scope::Tab);
         let (section, scope) = match link {
             Link::Tab(tab) => (Section::Processes, Scope::Tab(tab)),
+            Link::LeftBehind(tab) => (Section::LeftBehind, Scope::Tab(tab)),
             Link::Process(_, tab) => (Section::Processes, of_tab(tab)),
             // Beside the others of its checkout.
             Link::Port { tab, .. } => {
@@ -83,7 +95,7 @@ impl ActivityPage {
         self.set_filter("", cx);
         self.set_scope(scope, cx);
         match link {
-            Link::Tab(_) => return,
+            Link::Tab(_) | Link::LeftBehind(_) => return,
             Link::Process(id, _) => self.reveal_after(id, after, cx),
             Link::Port { port, protocol, tab } => {
                 self.wanted = Some(Wanted { port, protocol, tab, after });

@@ -3621,6 +3621,19 @@ has it.
 - **Stop All Certain** takes those of one checkout that are certain, never one
   that was kept, chose to outlive its terminal or is only probably left. The
   question names each with its ports and why it is there.
+- **What an earlier run left is asked about once** (`earlier.rs`), in the window's
+  corner, ten seconds after the start and never of a run apart: first what
+  Activity stopped and nobody let go on, then what the run before left. What was
+  answered is written down beside what is kept; one that was set aside ("Later")
+  is asked about at the next start. "Stop N…" only leads to the question that
+  names them, which reads them again before and after the yes. A question of
+  somebody else's in the corner is waited for, not pushed out.
+- **What an agent leaves running is said on its tab** (`left.rs`), and in the
+  Inbox, which leads to Left Behind. A pane is read when a command begins and when
+  one ends where an agent ran; two seconds later what stayed is left behind. It is
+  said, with `activity.leftBehindNotice`, and nothing is done to it.
+- **Rows are in the order of their start**, as the table is: one is found by its
+  `Id` (`Census::row`), never by its number alone.
 - **A tab whose checkout nobody can tell** is in a group that says so, not among
   those that are in none.
 - **It is as it was left** (`remembering.rs`): section, grouping, tree, each

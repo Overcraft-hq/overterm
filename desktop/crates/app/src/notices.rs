@@ -239,6 +239,12 @@ impl Told {
         shown.unwrap_or(Shown::Nothing)
     }
 
+    /// Something more was said of a tab whose mark is what it was, so that no look at
+    /// the windows finds it.
+    pub fn more(&mut self, tab: TabId, cx: &mut Context<Self>) {
+        self.tell(tab, None, cx);
+    }
+
     fn does(&mut self, orders: Vec<Order>, cx: &mut Context<Self>) {
         for order in orders {
             match order {

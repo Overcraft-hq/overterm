@@ -11,6 +11,8 @@
 //! | `doing` | a verb from the key to its end: asked, read again, sent, watched |
 //! | `hands` | what a process is changed with, one for the app |
 //! | `holding` | what was stopped or kept from here, and what the closed panes left; its file |
+//! | `earlier` | what an earlier run left or stopped: asked about once, as the app starts |
+//! | `left` | what an agent that ended left running: said on its tab |
 //! | `links` | from another view to a tab, a process or a port here |
 //! | `switcher` | the ports and the busiest processes over any tab, to go to one |
 //! | `keys` | every key of its own, what each does, and why it can't |
@@ -22,10 +24,12 @@
 mod closer;
 mod detail;
 mod doing;
+mod earlier;
 mod hands;
 mod head;
 mod holding;
 mod keys;
+mod left;
 mod links;
 mod making;
 mod page;
@@ -42,6 +46,7 @@ mod verbs;
 
 pub use hands::Hands;
 pub use holding::Holding;
+pub use left::{LeftRunning, Minds};
 pub use links::{Link, show};
 pub use page::Wishes;
 pub use panel::{ACTIVITY, Activity};

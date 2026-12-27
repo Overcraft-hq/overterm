@@ -74,7 +74,9 @@ impl Host for Editing {
         };
         if let Some(tag) = tag {
             self.agents.update(cx, |it, cx| it.runs(&pane, tag.clone(), cx));
-            self.panes.update(cx, |it, cx| it.enter(&pane, tag, cx));
+            self.panes.update(cx, |it, cx| it.enter(&pane, tag.clone(), cx));
+            let settings = self.settings.clone();
+            self.reads.follows(&pane, tag, move |cx| settings.read(cx).minds(), cx);
         }
         Ok(pane)
     }
@@ -140,7 +142,12 @@ impl Host for Editing {
         let settings = self.settings.clone();
         let wishes = move |cx: &App| settings.read(cx).activity();
         let activity = Activity::new(reads, wishes, window, cx);
-        vec![Rc::new(files), Rc::new(TabList::new(cx)), Rc::new(Inbox::new(cx)), Rc::new(activity)]
+        let left_behind = |tab: overterm_layout::TabId, window: &mut Window, cx: &mut App| {
+            let tab = overterm_activity::context::TabId(tab.number());
+            overterm_activity_page::show(Link::LeftBehind(tab), window, cx);
+        };
+        let inbox = Inbox::showing(left_behind, cx);
+        vec![Rc::new(files), Rc::new(TabList::new(cx)), Rc::new(inbox), Rc::new(activity)]
     }
 
     fn says_of(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Says {
