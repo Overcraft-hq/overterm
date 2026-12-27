@@ -17,7 +17,10 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+mod printed;
 pub mod url;
+
+pub use printed::scrub_printed;
 
 /// What stands where a credential was. Always as long, so it doesn't say how
 /// long that was.
