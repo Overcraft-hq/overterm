@@ -55,6 +55,13 @@ impl Snapshot {
         Self { at: scan.at, sizes }
     }
 
+    /// How much a folder changed since. `path`: from the scan's own folder on.
+    /// `None`: it isn't in here, new or too small then or too deep.
+    pub fn change(&self, path: &Path, size: u64) -> Option<i64> {
+        let names: Vec<_> = path.iter().map(|name| name.to_string_lossy()).collect();
+        self.sizes.get(&names.join("/")).map(|before| delta(size, *before))
+    }
+
     fn json(&self) -> Value {
         json!({"date": files::time(self.at), "sizes": self.sizes})
     }
@@ -154,6 +161,19 @@ pub struct History {
 impl History {
     pub fn baseline(&self, now: Timestamp) -> Option<&Snapshot> {
         baseline(&self.snapshots, |one| one.at, now)
+    }
+
+    /// What changed since the scan that this one is compared with; and this one
+    /// is kept for the next. `None`: it didn't see all, or it is the first.
+    pub fn compare(&mut self, scan: &Scan) -> Option<(Snapshot, Vec<Change>)> {
+        // Shown again, it isn't compared with itself.
+        self.snapshots.retain(|one| one.at != scan.at);
+        let before = self.baseline(scan.at).filter(|_| !scan.is_partial).cloned();
+        self.add(scan);
+        before.map(|before| {
+            let changes = changes(scan, &before);
+            (before, changes)
+        })
     }
 
     /// A scan that didn't see all is no measure for the next one.
@@ -310,6 +330,24 @@ mod tests {
         // The person's own path isn't in the name.
         let name = file(Path::new(""), Path::new("/w/shop"));
         assert!(!name.to_str().unwrap().contains("shop"));
+    }
+
+    #[test]
+    fn a_scan_is_compared_with_the_one_before_and_kept_for_the_next() {
+        let mut history = History::default();
+        let mut one = scan("/w", folder("w", G, vec![folder("a", G, vec![])]));
+        one.at = at("2026-12-20T10:00:00Z");
+        assert_eq!(history.compare(&one), None, "the first");
+        assert_eq!(history.compare(&one), None, "the same again");
+        one.at = at("2026-12-20T11:00:00Z");
+        one.root.folders[0].size = 2 * G;
+        let (before, changes) = history.compare(&one).unwrap();
+        assert_eq!((before.at, changes.len()), (at("2026-12-20T10:00:00Z"), 1));
+        assert_eq!(before.change(Path::new("a"), 3), Some(3 - G.cast_signed()));
+        assert_eq!(before.change(Path::new("a/b"), 3), None);
+        one.is_partial = true;
+        one.at = at("2026-12-20T12:00:00Z");
+        assert_eq!((history.compare(&one), history.snapshots.len()), (None, 2));
     }
 
     #[test]

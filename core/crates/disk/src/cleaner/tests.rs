@@ -110,6 +110,24 @@ fn what_was_agreed_to_goes_to_the_trash_and_nothing_else() {
 }
 
 #[test]
+fn a_row_says_at_once_why_it_isnt_offered() {
+    let desk = Desk::new(shop());
+    desk.shop.write("vendor/lib/.git");
+    desk.shop.write("vendor/lib/dist/x");
+    let why = |path: &str, class, is_forever| {
+        let item = desk.listed(path, class);
+        desk.cleaner.refusal(&item, &desk.source, &desk.known, is_forever)
+    };
+    assert_eq!(why("dist", Class::Build, false), None);
+    assert_eq!(why("dist", Class::Build, true), None);
+    assert_eq!(why("node_modules", Class::Dependencies, false), None);
+    assert!(why("node_modules", Class::Dependencies, true).is_some(), "only build output");
+    assert!(why("src", Class::Source, false).is_some());
+    let nested = why("vendor/lib/dist", Class::Build, false).unwrap();
+    assert!(nested.contains("inside “lib”, a git repository"), "{nested}");
+}
+
+#[test]
 fn nothing_goes_where_nobody_agreed_to_it_yet() {
     for (os, is_on) in [(Os::Mac, true), (Os::Linux, false), (Os::Windows, false)] {
         assert_eq!(is_approved(os), is_on);

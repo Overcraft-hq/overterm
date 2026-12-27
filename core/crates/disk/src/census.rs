@@ -61,7 +61,12 @@ pub struct Reading {
 }
 
 impl Reading {
-    fn new(mut scan: Scan, classes: Classes, how: How, took: (Duration, Duration)) -> Self {
+    pub(crate) fn new(
+        mut scan: Scan,
+        classes: Classes,
+        how: How,
+        took: (Duration, Duration),
+    ) -> Self {
         classes.lay_over(&mut scan);
         let report = how.checkout.is_some().then(|| report(&scan, &classes));
         let mut folders = 0;

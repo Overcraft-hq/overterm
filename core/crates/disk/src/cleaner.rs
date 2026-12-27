@@ -167,6 +167,22 @@ impl Cleaner {
         (!self.is_on).then(|| format!("Overterm doesn’t clean up on {} yet.", self.os.name()))
     }
 
+    /// Why a row isn't offered to be moved, or deleted for good: what doesn't
+    /// change while it is shown. Quick, and no permission: Git, what runs in it
+    /// and what it is now are asked when the question is.
+    pub fn refusal(
+        &self,
+        item: &Item,
+        source: &Source,
+        known: &Known,
+        is_forever: bool,
+    ) -> Option<String> {
+        let policy = Policy { os: self.os, known, source };
+        let facts = Facts::read(&Computer, &item.path, &known.home);
+        let refusal = if is_forever { Policy::delete_refusal } else { Policy::refusal };
+        self.is_off().or_else(|| refusal(&policy, item, &facts))
+    }
+
     /// Looks at each again and puts the question about those that may go, in
     /// `words`' words: it is given them with where they are, and what is left
     /// out.

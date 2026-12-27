@@ -23,6 +23,7 @@ pub mod question;
 pub mod reclaim;
 pub mod report;
 pub mod review;
+pub mod rows;
 pub mod rules;
 pub mod shared;
 pub mod simulators;
