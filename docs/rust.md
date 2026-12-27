@@ -1811,8 +1811,9 @@ card says what is `overterm_agents::inbox`, the list and the view are
 
 ### What the app says of a pane
 
-`Host::says_of` gives a word for a pane's bar, with all of it over the word, and
-a line for the pane in the card under its tab. The window asks as it is drawn,
+`Host::says_of` gives words for a pane's bar, with all of each over it, and
+a line for the pane in the card under its tab. A word about which something can be
+done is a button (`WordIs::Pressed`), and `Host::word_pressed` does it. The window asks as it is drawn,
 so the app says what it has at hand and reads nothing; when that is another, it
 calls `cx.notify()` on the window's `Workspace`, which draws both anew. The line
 is one, cut at its end. It may be an agent's own: whoever hands it on says so in
@@ -1924,7 +1925,13 @@ the app depends on it.
 - **`Settings::marks` tells "not read" from "nothing marked"**
   (`kubernetes.contexts`, `terraform.roots`, `terraform.productionPattern`,
   `terraform.productionAccounts`). Nothing is production but by them, so a tool
-  that may change something goes by `Marks::Read` alone.
+  that may change something goes by `Marks::Read` alone. A mark that nobody
+  understands (a pattern that is no regular expression, an account of eleven
+  digits) is "not read" too, for the person meant something by it, and the
+  window says which. It stays so until the person sets it in the app
+  (`Settings::set`) or keeps what somebody else has put there, though the setting
+  held nothing by it: the app remembers it beside what is confirmed, over a
+  restart.
 - **At once, in what is open**: the editor's (`EditorPane::prefer`: the text, its
   folds, the caret and what can be undone stay) and those over Ghostty's
   configuration. Of `appearance.*` and `terminal.*` that is what the pane does;
@@ -2006,7 +2013,8 @@ has that isn't here yet is passed over, and a pane that is a file is ours.
 - A tab closed a while ago opens again the same way, with its panes and texts,
   which are only in memory.
 
-Still to be built: the agents' conversations taken up again, and of a pane's secrets:
+Agents go on with their conversations: The agents' bridge. Still to be built, of a pane's
+secrets:
 
 - Terraform run by a script, noticed among the processes.
 - The other commands whose answer is a secret, by the same rule as Terraform's
@@ -2093,6 +2101,14 @@ from a shell, from Emacs or from Vim. Not used, and why:
 - Ctrl+Shift+U (a character by its number, IBus) and Ctrl+Shift with a digit
   (another keyboard layout, on Windows).
 
+**A key with a sign on it is on the keyboard in use** (`overterm_field::keyboard`): Ctrl,
+Shift and `[` is the key that has `[`, or the one in its place. A Mac and Windows tell GPUI
+which one that is. On Linux GPUI only hears the sign that came, `'` for a Turkish Shift+2,
+so there the keyboard's table is read, by the name that the system has for it, from the
+files the system has it from (libxkbcommon). It is read again when the person turns to
+another keyboard. One that isn't in the system's list is taken for American. On a French
+one a digit's key gives the digit only with Shift: Ctrl+Shift+2 is that key there.
+
 There are more panels and group commands on a Mac than letters are left. They
 have **two leading keys**, and after them the letter that the Mac has with ⌥⌘
 and ⌃⌘: Ctrl+Shift+X for a panel or a page, Ctrl+Shift+G for the groups. After
@@ -2102,6 +2118,7 @@ takes it back; any other key goes to the program, the first one before it.
 | | Mac | Linux, Windows | |
 |---|---|---|---|
 | New tab | ⌘T | Ctrl+Shift+T | Ghostty's |
+| New Claude tab, Codex tab, opencode tab | ⌥⌘C, ⌥⌘X, ⌥⌘O | Ctrl+Shift+X, then C, X; none | ours |
 | Close the pane, or the tab | ⌘W | Ctrl+Shift+W | Ghostty's; it closes the tab there |
 | Next, previous tab | ⇧⌘], ⇧⌘[ | Ctrl+Tab, Ctrl+Shift+Tab; Ctrl+Page Down, Ctrl+Page Up | Ghostty's |
 | Tab 1 to 8, the last | ⌘1 … ⌘9 | Alt+1 … Alt+9 | Ghostty's |
@@ -2198,6 +2215,7 @@ it.
 | | Hide Overterm; Hide Others | ⌘H; ⌥⌘H | always | the window's button; the system's |
 | | Quit Overterm | ⌘Q G | always | Ctrl+Shift+Q |
 | File | New Window; New Tab | ⌘N G; ⌘T G | always, with no window too; in a window | the same keys with Ctrl+Shift, the strip's + and its menu |
+| | New Claude Tab; New Codex Tab; New opencode Tab; New pi Tab; New Gemini Tab | ⌥⌘C; ⌥⌘X; ⌥⌘O | in a window | the strip's menu |
 | | Pin / Unpin Tab; Mute / Unmute Tab; Mark Tab as Unread | | a tab is there; the last: it isn't marked | the tab's menu |
 | | Suspend / Resume Tab | | a terminal is in the tab; not on Windows | the tab's menu |
 | | Save | ⌘S | the file isn't saved, or a save formats it | Ctrl+S |
@@ -2289,6 +2307,8 @@ Mac by hand.
 | Run… on a file in a folder of a workspace, in the files' panel and in the editor; a letter; Return on one, and Return again in the terminal; on Windows too | The nearest `package.json` first, with the program that its lock file means; the letter goes to the next that begins so; the line stands at a prompt in that folder and runs with the second Return |
 | Run… with a terminal beside the file, at its prompt in the file's folder; again with a letter typed there; again with an agent in it, and with one that was begun by `exec`; on Windows in PowerShell, cmd and Git's bash | Into that terminal the first time; into a new tab the other times, and the terminal beside it is as it was |
 | Claude Code in two tabs, each asked to run something that needs a yes; ⌘I; read, Return; ⌫ on the other; then one whose command is longer than twelve lines; and one answered in its tab with the Inbox open | Each answer arrives once, and the agent does what was chosen; the long one takes no Return before all of it was read; the card of the one answered elsewhere goes within two seconds; the keyboard is the tab's after the last |
+| Claude Code in two tabs of one folder, each asked something else, and Codex in a third; quit, start, look at each; then `/clear` in one, ask it something, and quit half a minute later | Each has its own conversation again, Codex its folder's last; nothing starts before its tab is looked at; after `/clear` the new one comes back |
+| A new tab for an agent that isn't installed | The window asks first; Open the Tab Anyway opens it, and the shell says that it knows no such program |
 | VoiceOver on, and a notice comes in the corner | It is read, and the keyboard stays where it was. GPUI has no word for a region that speaks by itself: if it isn't read, that is why |
 
 
@@ -3963,9 +3983,73 @@ tab) and a question with a few answers (`ask_user`), both from `core/crates/agen
 and both behind `agents.coordination`. A switch holds at once, also for the agents that
 run; one that somebody else turned in the file holds once the person has kept it.
 `agents.alwaysAllowedTools` is read, though no tool here offers "always" yet.
-Terraform's tools (`core/crates/terraform-agents`) follow when the app reads what the
-person marked as production. An agent finds the bridge only if it is started with it
-(`overterm_agents::start`), which no command of the app does yet.
+Terraform's tools (`core/crates/terraform-agents`) are behind `terraform.enabled` and
+`terraform.agentAccess`, and off while the app doesn't know what the person marked as
+production (`agents/roots.rs`): an agent that calls one reads that. They and the editor's
+help have one `Runs` and one `Session`. *Not as in a terminal*: terraform has the app's own
+environment and not the login shell's, so what only the person's shell sets, `AWS_PROFILE`
+say, an agent's plan hasn't got. The question says which profile it is, or that none is
+set. An agent finds the bridge only if it is started with it.
+
+**An agent is started in one place** (`agents/starts.rs`), a new one as one that goes on
+with a conversation, so that nobody who starts one can forget what it is to be refused.
+`Host::new_agent` opens a shell, and that is given the agent's line as if the person had
+typed it: with his `PATH` and his aliases, in the folder that his files went to, and the
+shell is there again when the agent has ended.
+
+- **The checkout is read anew each time** for roots that are marked as production, off the
+  interface's thread. If the marks can't be read, Terraform's writes are refused; if
+  nothing is marked, they aren't. A guard is off only where the person's value is `false`.
+- **It is typed only once the shell waits for a line** (`TerminalPane::waits_for_a_line`).
+  A line has some 9,000 characters with every rule, and while a shell reads its files the
+  terminal keeps 1,024 of them on macOS, 4,096 on Linux. If the settings, the marks or the
+  shell's folder are others by then, the line is made anew.
+- **It isn't typed at all** after 20 seconds, behind something that the person typed, into
+  a shell that nobody here writes for (all but zsh, bash, fish and PowerShell), or where
+  one of its files can't be written. The pane's bar says "Claude Code wasn't started", why
+  is over the word, and a press on it tries again.
+- **What can't be refused is said** in the bar for as long as the agent runs: Codex and pi
+  know no way to refuse one command, "terraform writes not guarded".
+
+In zsh with oh-my-zsh's paste helpers 9,000 characters take 1.6 seconds, in zsh as it is
+0.1. The shells' scripts tell the pane at most 1,900 bytes of a command: the terminal
+leaves out a mark of more than 2,048, and the tab would never say that Claude runs in
+it. Not as Swift has it: Swift doesn't wait for the shell. fish and PowerShell are
+written for by their manuals and not tried.
+
+**A program that isn't there is said before its tab is opened** (`agents/looking.rs`,
+`overterm_agents::finder`): the window asks in its corner whether to open the tab anyhow.
+It is looked for on the `PATH` that the person's own shell says, which is asked once as
+the app starts, in the background and ten seconds at most (`login_environment`), and
+again after an agent wasn't found. For Claude Code its installers' folders count too, as
+an alias may lead there. No agent is run for it.
+
+- As long as that isn't known, the tab opens as before, and so it does when a folder
+  doesn't answer within 0.3 seconds. It isn't known in an isolated run, where the
+  configuration has a `command` in the shell's place, and when the shell doesn't say.
+- A folder that macOS guards (Desktop, Documents, Downloads, iCloud Drive) isn't looked
+  into, or the system would ask the person. With one of them in the `PATH` nothing is
+  said to be missing.
+
+**Agents go on where they were** (`agents/returning.rs`) when the app is opened again, if
+`general.restoreTabs` is on: by the same one place, so with the guard read anew. The
+session has each pane's agent (`paneAgents`, as the Swift app's file has it).
+
+- **What runs is read among the processes** (`Panes::agents`), when another program was
+  begun in a pane, every half minute, for `/clear` turns to another conversation in the
+  same process, and once more as the app quits. One that has ended isn't started.
+- **Each gets its own conversation** (`overterm_agents::start::restored`). Claude Code's is
+  known, from what it writes about itself while it runs. Of Codex, pi and Gemini CLI it
+  isn't, and it is the folder's last one; where two of a kind were in one folder the
+  person picks, if the agent has a list for that. One that was asked nothing begins anew.
+- **It starts when its tab is first looked at**, as the shells do. If the app is quit
+  before, it is still to go on the next time.
+- **A conversation that is gone is said** in the bar, "Claude Code didn't go on", and a
+  press there starts a new one: when its folder isn't there any more, and when the agent
+  ends within 15 seconds with a failure. For what it said itself one looks into the
+  terminal.
+- A tab that is closed and opened again has a shell alone, as in the Swift app. Taking the
+  Swift app's tabs over takes no agents: they go on there.
 
 ## The notices
 

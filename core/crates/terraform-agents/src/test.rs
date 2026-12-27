@@ -57,7 +57,7 @@ pub(crate) fn planned(agents: &Arc<Agents>, call: &Call) -> Result<Plan, ToolErr
     let files = files.join(", ");
     let question = match reaches.is_empty() {
         true => None,
-        false => Some(question(&at, &reaches, &files, foreign.as_ref())?),
+        false => Some(question(&at, &reaches, &files, foreign.as_ref(), &agents.credentials())?),
     };
     let agents = agents.clone();
     let run = move |call: &Call| {
@@ -85,6 +85,7 @@ fn question(
     reaches: &BTreeSet<Reach>,
     files: &str,
     foreign: Option<&Foreign>,
+    credentials: &str,
 ) -> Result<Question, ToolError> {
     const SAID: usize = 20;
     let root = at.name();
@@ -103,11 +104,11 @@ fn question(
              it sets it to false ({why})."
         )));
     }
-    let mut detail = "terraform test then creates real infrastructure with your credentials, and \
-                      runs what its code runs on this computer. It takes away what it has made, \
-                      unless that fails. When Overterm quits it goes on without it.\n\nWhat the \
-                      tests do besides looking at the code:"
-        .to_owned();
+    let mut detail = format!(
+        "terraform test then creates real infrastructure with {credentials}, and runs what its \
+         code runs on this computer. It takes away what it has made, unless that fails. When \
+         Overterm quits it goes on without it.\n\nWhat the tests do besides looking at the code:"
+    );
     for reach in reaches.iter().take(SAID) {
         detail.push_str(&format!("\n• {reach}"));
     }

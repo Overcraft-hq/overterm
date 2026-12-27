@@ -263,6 +263,10 @@ pub struct PaneSlice {
     pub tab: TabId,
     /// What was started in it, while it runs.
     pub root: Option<Id>,
+    /// Whether it is known what was started in it, running or not. Until then
+    /// its shell is among the `tagged` with all that is below it, and none of
+    /// them is known to have left anything.
+    pub is_known: bool,
     /// Everything below the root, each followed by its own.
     pub tree: Vec<Id>,
     /// What carries the pane's tag outside its tree, with everything below:

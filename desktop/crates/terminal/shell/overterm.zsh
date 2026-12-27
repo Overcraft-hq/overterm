@@ -26,6 +26,15 @@ _overterm_url() {
   REPLY=${REPLY//[[:cntrl:]]/}
 }
 
+# The terminal leaves out a mark of more than 2,048 bytes, and with it the start
+# of the command: its line is cut, not in the middle of a %20.
+_overterm_cut() {
+  setopt local_options no_multibyte
+  REPLY=${REPLY[1,1900]}
+  [[ $REPLY[-2] == % ]] && REPLY=${REPLY[1,-3]}
+  REPLY=${REPLY%\%}
+}
+
 # The first at a prompt, for the exit code. The last part takes the keyboard
 # back from a program that asked for keys in Kitty's way and died.
 _overterm_ended() {
@@ -76,7 +85,8 @@ _overterm_started() {
   emulate -L zsh
   local command=${1:-$3} REPLY said
   _overterm_running=1
-  _overterm_url ${command[1,4096]}
+  _overterm_url ${command[1,1900]}
+  _overterm_cut
   said=$'\e]133;C;cmdline_url='$REPLY$'\a'
   [[ ,$_overterm_features, == *,cursor* ]] && said+=$'\e[0 q'
   [[ ,$_overterm_features, == *,title,* ]] && said+=$'\e]2;'${(V)command[1,256]}$'\a'

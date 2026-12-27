@@ -3,12 +3,14 @@
 
 use ghostty_config::{Action, CopyFormat};
 use gpui::{App, Context, Pixels, Point, Window, point, px};
+use overterm_agents::card::Agent;
 use overterm_field::edit;
 use overterm_layout::{Goes, Mark, Tab, TabId, grace_words};
 
 use crate::commands::{
-    Close, MarkUnread, MuteTab, NewTab, NewWindow, NextAttention, PinTab, ReopenTab, SuspendTab,
-    TabInfo, ToggleSidebar, command, command_of,
+    Close, MarkUnread, MuteTab, NewClaudeTab, NewCodexTab, NewGeminiTab, NewOpencodeTab, NewPiTab,
+    NewTab, NewWindow, NextAttention, PinTab, ReopenTab, SuspendTab, TabInfo, ToggleSidebar,
+    command, command_of,
 };
 use crate::keys;
 use crate::keys::ShowPanel;
@@ -228,7 +230,15 @@ impl Workspace {
         let other = self.line_for::<NewWindow>(false, cx, |it, window, cx| {
             it.perform(&Action::NewWindow, window, cx);
         });
-        let mut entries = vec![new.into(), again.into(), Entry::Line, other.into()];
+        let mut entries = vec![new.into(), Entry::Line];
+        entries.extend([
+            self.agent_line::<NewClaudeTab>(Agent::Claude, cx),
+            self.agent_line::<NewCodexTab>(Agent::Codex, cx),
+            self.agent_line::<NewOpencodeTab>(Agent::Opencode, cx),
+            self.agent_line::<NewPiTab>(Agent::Pi, cx),
+            self.agent_line::<NewGeminiTab>(Agent::Gemini, cx),
+        ]);
+        entries.extend([Entry::Line, again.into(), Entry::Line, other.into()]);
         let shelf = self.shelf(cx);
         if !shelf.is_empty() {
             entries.push(Entry::Line);
@@ -240,6 +250,13 @@ impl Workspace {
             entries.extend([Entry::Line, line.into()]);
         }
         self.open_menu(entries, at, window, cx);
+    }
+
+    fn agent_line<A: gpui::Action>(&self, agent: Agent, cx: &Context<Self>) -> Entry {
+        let does = move |it: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+            it.new_agent_tab(agent, window, cx);
+        };
+        self.line_for::<A>(false, cx, does).into()
     }
 
     /// The tabs that want you, the longest waiting first.

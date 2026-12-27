@@ -1,7 +1,8 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use ghostty_config::{Action, CloseTab};
 use gpui::{Focusable as _, TestAppContext, point, px};
+use overterm_agents::card::Agent;
 use overterm_layout::{TabColor, TabId};
 
 use super::support::{Stage, note};
@@ -439,4 +440,32 @@ fn what_is_told_of_a_tab(cx: &mut TestAppContext) {
     assert_eq!(stage.selected(), "tab 2");
     stage.click(point(px(700.0), px(500.0)));
     assert!(!is_there(&mut stage));
+}
+
+/// By a key, or a line of what the + has. It works in the folder that the person is in.
+#[gpui::test]
+fn an_agent_has_a_tab_beside_the_one_it_came_from(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let ids = stage.ids();
+    stage.update(|it, window, cx| it.go_to(ids[0], window, cx));
+    stage.feed(ids[0], "\x1b]7;file:///tmp/shop\x07");
+    let (claude, codex) = match cfg!(target_os = "macos") {
+        true => ("alt-cmd-c", "alt-cmd-x"),
+        false => ("ctrl-shift-x c", "ctrl-shift-x x"),
+    };
+    stage.cx.simulate_keystrokes(claude);
+    let shop = || Some(PathBuf::from("/tmp/shop"));
+    assert_eq!(stage.host.agents.take(), [(Agent::Claude, shop())]);
+    let now = stage.ids();
+    assert_eq!((now[0], now[2]), (ids[0], ids[1]));
+    assert_eq!(stage.read(|it, _| it.tabs().selected_id()), Some(now[1]));
+    stage.cx.simulate_keystrokes(codex);
+    stage.update(|it, window, cx| it.new_menu(point(px(500.0), px(40.0)), window, cx));
+    let agents = ["Claude", "Codex", "opencode", "pi", "Gemini"];
+    let lines = agents.map(|it| format!("New {it} Tab"));
+    assert_eq!(stage.menu()[2..7], lines);
+    stage.choose("New Gemini Tab");
+    let asked = stage.host.agents.take().into_iter().map(|it| it.0);
+    assert_eq!(asked.collect::<Vec<_>>(), [Agent::Codex, Agent::Gemini]);
+    assert_eq!(stage.ids().len(), 5);
 }

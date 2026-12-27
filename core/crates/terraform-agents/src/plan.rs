@@ -125,10 +125,7 @@ impl Agents {
     ) -> Question {
         const SAID: usize = 20;
         let root = at.name();
-        let with = match &self.profile {
-            Some(profile) => format!("AWS_PROFILE {}", escaped(profile)),
-            None => "your default credentials".to_owned(),
-        };
+        let with = self.credentials();
         let mut detail = match is_drift {
             true => format!(
                 "A drift check of {root} is a plan that only looks (-refresh-only). To accept what \

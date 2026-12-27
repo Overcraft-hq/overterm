@@ -13,6 +13,7 @@
 //!   first. [`logs`]: whose log is whose.
 //! - [`conversations`]: those that can be picked up again in a checkout, found by their
 //!   words, and which of them a tab has.
+//! - [`finder`]: whether an agent's program is where a shell finds it.
 //! - [`hooks`]: what Claude Code says of itself while it runs.
 //! - [`queue::Queue`]: the prompts that wait for a pane's agent.
 //! - [`told`]: what an agent tells the person and the other agents by itself.
@@ -32,6 +33,7 @@ pub mod attention;
 pub mod card;
 pub mod conversations;
 pub mod denials;
+pub mod finder;
 pub mod guards;
 pub mod hooks;
 pub mod inbox;

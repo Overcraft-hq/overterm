@@ -45,6 +45,17 @@ _overterm_url() {
   _overterm_reply=${_overterm_reply//[[:cntrl:]]/}
 }
 
+# The terminal leaves out a mark of more than 2,048 bytes, and with it the start
+# of the command: its line is cut, not in the middle of a %20.
+_overterm_cut() {
+  local LC_ALL=C
+  _overterm_reply=${_overterm_reply:0:1900}
+  case $_overterm_reply in
+    *%) _overterm_reply=${_overterm_reply%?} ;;
+    *%?) _overterm_reply=${_overterm_reply%??} ;;
+  esac
+}
+
 # The folder as a part of a URL, in _overterm_reply.
 _overterm_here() { _overterm_url "$PWD"; }
 
@@ -132,7 +143,8 @@ _overterm_started() {
   local _overterm_reply _overterm_number command=
   _overterm_last
   [ "$_overterm_number" = "$_overterm_history" ] || command=$_overterm_reply
-  _overterm_url "${command:0:4096}"
+  _overterm_url "${command:0:1900}"
+  _overterm_cut
   builtin printf '\e]133;C;cmdline_url=%s\a' "$_overterm_reply"
   case ,$_overterm_features, in *,cursor*) builtin printf '\e[0 q' ;; esac
   case ,$_overterm_features, in *,title,*)

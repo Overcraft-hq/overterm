@@ -59,7 +59,9 @@ pub use peek::{Peek, PeekCard};
 pub use placement::{Opening, Placement, placement};
 pub use screens::{Screen, WindowPlace};
 pub use scrollback::{is_blank, trimmed};
-pub use session::{FilePlace, Moment, SavedGroup, SavedPane, SavedPanes, SavedTab, Session};
+pub use session::{
+    FilePlace, Moment, SavedAgent, SavedGroup, SavedPane, SavedPanes, SavedTab, Session,
+};
 pub use sidebar::{NARROWEST, Sidebar};
 pub use splits::{Axis, Direction, Divider, Focus, Rect, SplitTree};
 pub use switcher::found;

@@ -77,11 +77,28 @@ pub const REVEAL: &str = if cfg!(target_os = "macos") {
 /// What the app says of a terminal, beside what the window knows of it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Says {
-    /// A word in the pane's bar, and all of it for who rests on that.
-    pub bar: Option<(SharedString, SharedString)>,
+    /// Words in the pane's bar.
+    pub bar: Vec<Word>,
     /// A line of the pane's in the card under its tab. Where an agent has said
     /// it, whoever hands it on says that in it.
     pub card: Option<SharedString>,
+}
+
+/// A word in a pane's bar.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Word {
+    pub word: SharedString,
+    /// All of it, for who rests on it.
+    pub says: SharedString,
+    pub is: WordIs,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WordIs {
+    #[default]
+    Quiet,
+    /// A press on it does something about what it says: [`Host::word_pressed`].
+    Pressed,
 }
 
 /// What a person sets about tabs.
@@ -113,6 +130,24 @@ pub trait Host: 'static {
         window: &mut Window,
         cx: &mut App,
     ) -> Result<Entity<TerminalPane>, String>;
+
+    /// One in which an agent is started, as a shell before that and after it. Where it
+    /// isn't started after all the pane's bar says so ([`Says`]).
+    fn new_agent(
+        &self,
+        agent: overterm_agents::card::Agent,
+        _directory: Option<PathBuf>,
+        _: &mut Window,
+        _: &mut App,
+    ) -> Result<Entity<TerminalPane>, String> {
+        Err(format!("There is no way to start {} here.", agent.product()))
+    }
+
+    /// Whether the person's shell doesn't find this agent's program. `None` where that
+    /// can't be told: then its tab is opened, and the shell says it.
+    fn is_missing(&self, _: overterm_agents::card::Agent, _: &mut App) -> Option<Task<bool>> {
+        None
+    }
 
     /// Whether something runs in one. It is asked of the system, so not where
     /// the window is drawn.
@@ -159,6 +194,9 @@ pub trait Host: 'static {
     fn says_of(&self, _: &Entity<TerminalPane>, _: &App) -> Says {
         Says::default()
     }
+
+    /// That word in a terminal's bar was pressed.
+    fn word_pressed(&self, _: &Entity<TerminalPane>, _: &Word, _: &mut App) {}
 
     /// What a panel under a tab tells of it: made as the panel opens, and gone
     /// with it. None where the app has nothing to tell.
@@ -226,6 +264,12 @@ pub(crate) enum Content {
     Item(Rc<dyn Item>),
     /// A terminal that could not be made, said in its place.
     Failure(SharedString),
+}
+
+impl Content {
+    pub fn of(opened: Result<Entity<TerminalPane>, String>) -> Self {
+        opened.map_or_else(|error| Self::Failure(error.into()), Self::Terminal)
+    }
 }
 
 /// A command that runs now, by the shell's word.

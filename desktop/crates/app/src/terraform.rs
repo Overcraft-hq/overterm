@@ -179,6 +179,8 @@ struct Shown {
 
 pub struct Terraforms {
     runs: Runs,
+    /// The app's one, for all that plans or applies.
+    session: Session,
     processes: Processes,
     environment: Environment,
     home: PathBuf,
@@ -210,8 +212,15 @@ impl Terraforms {
     ) -> Entity<Self> {
         let platform = &launch.platform;
         let (processes, environment) = (launch.processes.clone(), platform.environment());
-        // The editor's help neither plans nor applies: nothing else has to know of its runs.
-        let runs = Runs::new(platform, &processes, &environment, &Session::default());
+        let session = Session::default();
+        let runs = Runs::new(platform, &processes, &environment, &session);
+        let left = runs.clone();
+        let clears = async move {
+            if let Err(error) = left.clear_plans() {
+                eprintln!("overterm: plans of an earlier run are still there: {error}");
+            }
+        };
+        cx.background_executor().spawn(clears).detach();
         let home = platform.folders().path(Folder::Home).to_owned();
         // terraform-ls runs the one that is run here.
         servers.set_terraform(program(settings.read(cx)));
@@ -224,6 +233,7 @@ impl Terraforms {
         .detach();
         cx.new(|_| Self {
             runs,
+            session,
             processes,
             environment,
             home,
@@ -234,6 +244,16 @@ impl Terraforms {
             scopes: HashMap::new(),
             panes: Vec::new(),
         })
+    }
+
+    /// What runs terraform, for everything in the app that does.
+    pub fn runs(&self) -> &Runs {
+        &self.runs
+    }
+
+    /// The app's plans, and who is at which state.
+    pub fn session(&self) -> &Session {
+        &self.session
     }
 
     /// For the options of every pane.
@@ -678,7 +698,7 @@ fn plain(file: &Path) -> PathBuf {
 }
 
 /// The person's setting for which program it is.
-fn program(settings: &Settings) -> Option<PathBuf> {
+pub fn program(settings: &Settings) -> Option<PathBuf> {
     let path = settings.value("terraform.path")?;
     Some(path.as_str()?.trim()).filter(|it| !it.is_empty()).map(PathBuf::from)
 }

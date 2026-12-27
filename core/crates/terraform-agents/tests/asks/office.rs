@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use overterm_bridge::{Feature, Question, Reply, Trial};
 use overterm_git::program::Git;
 use overterm_platform::process::{Cancel, Environment};
-use overterm_terraform::marked::Marked;
+use overterm_terraform::marked::{Marked, States};
 use overterm_terraform_agents::{About, Agents, Guards, Host, Mark, Marks};
 use overterm_terraform_run::Runs;
 use overterm_terraform_run::session::{Place, Session};
@@ -30,6 +30,8 @@ pub struct App {
     workspaces: Mutex<HashMap<String, String>>,
     /// All of them, as the settings have them, in place of those.
     marked: Mutex<Option<Marked>>,
+    /// The states that those have made production.
+    states: Mutex<States>,
     changes: AtomicU64,
     has_not_read: AtomicBool,
 }
@@ -41,7 +43,9 @@ impl Host for App {
 
     fn mark(&self, root: &About<'_>) -> Mark {
         if let Some(marked) = &*self.marked.lock().unwrap() {
-            return marked.mark(root);
+            let mut states = self.states.lock().unwrap();
+            states.learn(marked, root);
+            return marked.mark(&About { states: &states.under(marked), ..*root });
         }
         let mark = self.marks.lock().unwrap().get(root.root).copied().unwrap_or_default();
         let only = self.workspaces.lock().unwrap().get(root.root).cloned();
@@ -129,6 +133,11 @@ impl Office {
     /// Whether the app has read what the person said.
     pub fn has_read_marks(&self, has_read: bool) {
         self.app.has_not_read.store(!has_read, Ordering::Relaxed);
+    }
+
+    /// Which states a mark has made production is known for one run of the app.
+    pub fn starts_again(&self) {
+        *self.app.states.lock().unwrap() = States::default();
     }
 
     pub fn mark(&self, root: &str, mark: Mark) {

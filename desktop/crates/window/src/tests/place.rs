@@ -8,7 +8,7 @@ use crate::{Where, options};
 
 fn place(stage: &mut Stage) -> WindowPlace {
     stage.cx.run_until_parked();
-    stage.read(|it, cx| it.session(|_| None, cx).window.unwrap())
+    stage.read(|it, cx| it.session(|_| None, |_| None, cx).window.unwrap())
 }
 
 fn opened(place: &Where, stage: &mut Stage) -> WindowOptions {

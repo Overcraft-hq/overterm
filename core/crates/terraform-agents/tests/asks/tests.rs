@@ -46,7 +46,11 @@ fn one_that_makes_real_things_is_asked_about_each_time() {
         assert!(question.critical);
         has(
             &question.detail,
-            &["real infrastructure", "• the provider aws isn't mocked", "Files: net.tftest.hcl"],
+            &[
+                "real infrastructure with AWS_PROFILE acme-dev",
+                "• the provider aws isn't mocked",
+                "Files: net.tftest.hcl",
+            ],
         );
     }
     let call = &office.desk.calls()[0];

@@ -182,6 +182,8 @@ pub struct TerminalPane {
     owed: f32,
     pictures: HashMap<Name, Option<Arc<RenderImage>>>,
     asking: bool,
+    /// How often something was typed into it.
+    typed: u64,
     ended: bool,
     guard: secure_input::Guard,
     can: Option<Can>,
@@ -296,6 +298,7 @@ impl TerminalPane {
             owed: 0.0,
             pictures: HashMap::new(),
             asking: false,
+            typed: 0,
             ended: false,
             guard: secure_input::Guard::new(secure),
             can: None,
@@ -349,6 +352,32 @@ impl TerminalPane {
     pub fn runs_something(&self) -> impl Fn() -> bool + Send + use<> {
         let session = self.session.as_ref().map(Session::runs_something);
         move || session.as_ref().is_some_and(|runs| runs())
+    }
+
+    /// Whether the shell waits for a line, so that one of any length can be put in: it
+    /// shows its prompt, or takes a paste as one, and nothing else runs. Never for a
+    /// shell that says neither. Something may be typed there already, which
+    /// [`is_free`](Self::is_free) knows where a shell marks its prompts. As
+    /// [`runs_something`](Self::runs_something), not on the interface's thread.
+    pub fn waits_for_a_line(&self) -> impl FnOnce() -> bool + Send + use<> {
+        let shows = self.terminal.with(|terminal| {
+            let modes = terminal.modes();
+            !modes.alternate_screen && (terminal.is_at_prompt() || modes.bracketed_paste)
+        });
+        let shows = shows && !self.asking;
+        let reads = self.session.as_ref().map(Session::reads_letters);
+        move || shows && reads.is_some_and(|reads| reads())
+    }
+
+    /// Whether the shell is at a prompt by a mark of its own, whatever is typed there.
+    pub fn marks_prompts(&self) -> bool {
+        self.terminal.with(|terminal| terminal.is_at_prompt())
+    }
+
+    /// Another number than before when something was typed into it since, by the person
+    /// or from inside the app.
+    pub fn typed_into(&self) -> u64 {
+        self.typed
     }
 
     /// Whether a line can be put in for the shell: it waits at its prompt, by its own
@@ -742,6 +771,7 @@ impl TerminalPane {
         if bytes.is_empty() {
             return;
         }
+        self.typed += 1;
         self.write(bytes);
         self.link = None;
         self.rest();

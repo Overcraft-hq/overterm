@@ -152,40 +152,56 @@ fn a_key_is_one_however_it_is_written() {
     assert_ne!(of("ctrl-shift-g"), of("ctrl-g"));
 }
 
+/// As the system calls them, on Linux.
+const KEYBOARDS: [&str; 8] = [
+    "English (US)",
+    "Turkish",
+    "Turkish (F)",
+    "German",
+    "French",
+    "Spanish",
+    "Italian",
+    "English (UK)",
+];
+
 /// The window's own keys are nothing else's in a file: the editor is nearer to
 /// the keyboard, and would have them. Of its own that are two, one after the
 /// other, several begin alike, but none is where another begins.
 #[gpui::test]
 fn the_window_and_the_editor_share_no_key(cx: &mut TestAppContext) {
-    cx.update(|cx| {
-        cx.clear_key_bindings();
-        overterm_window::bind_keys(&overterm_terminal::TerminalSettings::keys(), &PANELS, cx);
-        overterm_editor::bind_keys(cx);
-        let keys = cx.key_bindings();
-        let keys = keys.borrow();
-        let of = |it: &gpui::KeyBinding| {
-            let keys = it.keystrokes().iter().map(|key| pressed(key.inner()));
-            (keys.collect::<Vec<_>>(), it.action().name())
-        };
-        // Those that a menu shows and nobody can press, and what a key does
-        // that has nothing to do, are no keys of their own.
-        let is_real = |it: &&gpui::KeyBinding| {
-            let place = it.predicate().map(|it| format!("{it:?}")).unwrap_or_default();
-            !place.contains("OvertermNowhere") && it.action().name() != "window::Nevermind"
-        };
-        let all: Vec<_> = keys.bindings().filter(is_real).map(of).collect();
-        let is_own = |name: &str| name.starts_with("window::");
-        let own: Vec<_> = all.iter().filter(|(_, name)| is_own(name)).collect();
-        assert!(own.len() > 3);
-        for (keys, name) in own {
-            let clash = all.iter().filter(|(its, other)| {
-                let begins = its.starts_with(keys) || keys.starts_with(its);
-                begins || (!is_own(other) && its.first() == keys.first())
-            });
-            let clash: Vec<_> = clash.map(|(_, name)| name).collect();
-            assert_eq!(clash, [name], "{keys:?}");
-        }
-    });
+    // Elsewhere than on Linux GPUI finds the place itself.
+    for keyboard in KEYBOARDS {
+        cx.update(|cx| {
+            overterm_field::keyboard::learn_named(keyboard, cx);
+            cx.clear_key_bindings();
+            overterm_window::bind_keys(&overterm_terminal::TerminalSettings::keys(), &PANELS, cx);
+            overterm_editor::bind_keys(cx);
+            let keys = cx.key_bindings();
+            let keys = keys.borrow();
+            let of = |it: &gpui::KeyBinding| {
+                let keys = it.keystrokes().iter().map(|key| pressed(key.inner()));
+                (keys.collect::<Vec<_>>(), it.action().name())
+            };
+            // Those that a menu shows and nobody can press, and what a key does
+            // that has nothing to do, are no keys of their own.
+            let is_real = |it: &&gpui::KeyBinding| {
+                let place = it.predicate().map(|it| format!("{it:?}")).unwrap_or_default();
+                !place.contains("OvertermNowhere") && it.action().name() != "window::Nevermind"
+            };
+            let all: Vec<_> = keys.bindings().filter(is_real).map(of).collect();
+            let is_own = |name: &str| name.starts_with("window::");
+            let own: Vec<_> = all.iter().filter(|(_, name)| is_own(name)).collect();
+            assert!(own.len() > 3);
+            for (keys, name) in own {
+                let clash = all.iter().filter(|(its, other)| {
+                    let begins = its.starts_with(keys) || keys.starts_with(its);
+                    begins || (!is_own(other) && its.first() == keys.first())
+                });
+                let clash: Vec<_> = clash.map(|(_, name)| name).collect();
+                assert_eq!(clash, [name], "{keyboard}: {keys:?}");
+            }
+        });
+    }
 }
 
 /// The keys that the window does something with because they are Ghostty's, and

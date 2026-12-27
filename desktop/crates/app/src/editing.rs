@@ -82,7 +82,6 @@ impl Editing {
         let kept = Kept::open(&launch.platform);
         let options = options(servers, &terraforms, &kept);
         let options = Options { files: Some(files), shares_selection, ..options };
-        let session = Keeper::open(&launch.platform, &settings, cx);
         let panes = Panes::new(&launch.platform, cx);
         let logs = logs(&launch.platform);
         #[cfg(target_os = "macos")]
@@ -91,7 +90,8 @@ impl Editing {
             Glance::new(&launch.platform, &settings, &readings, cx)
         };
         let told = Told::new(&launch.platform, &settings, cx);
-        let agents = Agents::new(&launch.platform, &settings, cx);
+        let agents = Agents::new(&launch, &settings, &terraforms, cx);
+        let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
         Self {
             launch,
@@ -144,7 +144,6 @@ impl Editing {
         let nothing = overterm_platform::process::Environment::empty();
         let servers = Servers::new(&launch.platform, launch.processes.clone(), nothing);
         let kept = Kept::open(&launch.platform);
-        let session = Keeper::open(&launch.platform, &settings, cx);
         let panes = Panes::new(&launch.platform, cx);
         let servers = Arc::new(servers);
         let terraform = known::terraform(&launch, &settings, cx);
@@ -157,7 +156,8 @@ impl Editing {
             Glance::new(&launch.platform, &settings, &readings, cx)
         };
         let told = Told::new(&launch.platform, &settings, cx);
-        let agents = Agents::new(&launch.platform, &settings, cx);
+        let agents = Agents::new(&launch, &settings, &terraforms, cx);
+        let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let checkouts = None;
         Self {
             launch,

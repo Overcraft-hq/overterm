@@ -39,7 +39,7 @@ use overterm_git::program::Git;
 use overterm_platform::process::{Environment, Processes};
 use overterm_platform::{Folder, Platform};
 pub use overterm_terraform::marked::{About, Files, Mark};
-use overterm_terraform::said::cut;
+use overterm_terraform::said::{cut, escaped};
 use overterm_terraform_run::Runs;
 use overterm_terraform_run::session::Session;
 use serde_json::{Value, json};
@@ -117,6 +117,10 @@ impl Agents {
         }
     }
 
+    fn credentials(&self) -> String {
+        credentials(self.profile.as_deref())
+    }
+
     fn agreed(&self) -> MutexGuard<'_, Vec<plan::Agreed>> {
         self.agreed.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -189,6 +193,17 @@ fn profile(environment: &Environment) -> Option<String> {
     (!name.is_empty()).then(|| name.into_owned())
 }
 
+/// The same for a question. The app isn't started by the person's shell, so what only that
+/// sets is missing, and they would expect it.
+fn credentials(profile: Option<&str>) -> String {
+    match profile {
+        Some(profile) => format!("AWS_PROFILE {}", escaped(profile)),
+        None => "your default credentials (no AWS_PROFILE is set for Overterm; one that only \
+                 your shell sets isn't used)"
+            .to_owned(),
+    }
+}
+
 type Asked = fn(&Agents, &Call) -> Result<String, ToolError>;
 
 /// An answer isn't longer than an agent can take.
@@ -255,3 +270,14 @@ const LIST: &str = "A root's state: the addresses of every object in it, grouped
 const SHOW: &str = "One object of a root's state, masked: its attributes as the state has them, every value Terraform marks sensitive — or that looks like a secret — masked. Not on production roots.";
 const OUTPUTS: &str = "A root's outputs from its state: name, type and value — a sensitive output only said to be one, its value never given.";
 const TEST: &str = "Runs terraform test in a root of your checkout and answers each run's status and each failure at its file and line. Test files whose every provider is mocked (mock_provider) run at once, without credentials; a test with a real provider creates real infrastructure, so the person is asked every time (never on production; on a remote root only where terraform.roots sets it writable).";
+
+#[cfg(test)]
+mod tests {
+    use super::credentials;
+
+    #[test]
+    fn a_question_says_whose_credentials_a_run_has() {
+        assert_eq!(credentials(Some("acme-dev")), "AWS_PROFILE acme-dev");
+        assert!(credentials(None).contains("no AWS_PROFILE is set for Overterm"));
+    }
+}

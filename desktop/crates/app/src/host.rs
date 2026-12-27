@@ -13,18 +13,20 @@ use gpui::{
     FocusHandle, Focusable as _, Pixels, SharedString, Subscription, Task, Window, WindowHandle,
     WindowOptions,
 };
+use overterm_activity::agent::Agent;
+use overterm_agents::start::Conversation;
 use overterm_editor::{EditorEvent, Target};
 use overterm_field::here;
 use overterm_files::{FILES, Files};
 use overterm_inbox::{INBOX, Inbox};
 use overterm_info::{Seen, TabInfo};
-use overterm_layout::{Aside, FilePlace, Opening, Session, Sidebar, TabId};
+use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Sidebar, TabId};
 use overterm_platform::Folder;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_terraform_view::{PLAN, Plans, ROOTS, Roots};
 use overterm_window::{
-    About, Host, Item, Panel, Says, TAB_LIST, TabList, Takes, TellCheckout, Where, Wishes,
-    Workspace,
+    About, Host, Item, Left, Panel, Recalled, Says, TAB_LIST, TabList, Takes, TellCheckout, Where,
+    Wishes, Word, Workspace,
 };
 
 use crate::NAME;
@@ -33,6 +35,7 @@ use crate::document::Document;
 use crate::editing::Editing;
 use crate::notices::Told;
 use crate::panes::Panes;
+use crate::session::Keeper;
 use crate::settings::{Changed, Settings};
 use crate::terraform::Pressed;
 
@@ -72,6 +75,22 @@ impl Host for Editing {
             self.panes.update(cx, |it, cx| it.enter(&pane, tag, cx));
         }
         Ok(pane)
+    }
+
+    fn new_agent(
+        &self,
+        agent: Agent,
+        directory: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Result<Entity<TerminalPane>, String> {
+        let pane = self.terminal(directory, window, cx)?;
+        self.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, cx));
+        Ok(pane)
+    }
+
+    fn is_missing(&self, agent: Agent, cx: &mut App) -> Option<Task<bool>> {
+        self.agents.update(cx, |it, cx| it.is_missing(agent, cx))
     }
 
     fn file(&self, file: &Path, window: &mut Window, cx: &mut Context<Workspace>) -> Rc<dyn Item> {
@@ -129,6 +148,10 @@ impl Host for Editing {
 
     fn says_of(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Says {
         self.agents.read(cx).says_of(terminal)
+    }
+
+    fn word_pressed(&self, terminal: &Entity<TerminalPane>, _: &Word, cx: &mut App) {
+        self.agents.update(cx, |it, cx| it.start_again(terminal, cx));
     }
 
     fn can_suspend(&self) -> bool {
@@ -403,6 +426,19 @@ pub enum First {
     Taken(Takes),
 }
 
+/// What the last run left, for a window that is opened of it.
+struct Before(Entity<Keeper>);
+
+impl Left for Before {
+    fn recalled(&mut self, pane: PaneId, name: &str, cx: &mut App) -> Option<Recalled> {
+        self.0.update(cx, |left, cx| left.recall(pane, name, cx))
+    }
+
+    fn goes_on(&mut self, pane: &Entity<TerminalPane>, agent: &SavedAgent, cx: &mut App) {
+        self.0.update(cx, |left, cx| left.goes_on(pane, agent, cx));
+    }
+}
+
 /// A window of the last time: what is in it, and where it is opened.
 pub fn again(session: Session) -> (First, Where) {
     let place = session.window.clone().map(Where::There).unwrap_or_default();
@@ -441,11 +477,7 @@ pub fn workspace(
             workspace.open_file(&file, window, cx);
         }
         First::Session(session) => {
-            let left = editing.session.clone();
-            let recalled = |pane, name: &str, cx: &mut App| {
-                left.update(cx, |left, cx| left.recall(pane, name, cx))
-            };
-            workspace.restore(&session, recalled, window, cx);
+            workspace.restore(&session, Before(editing.session.clone()), window, cx);
         }
         First::Taken(takes) => {
             takes.put_into(&mut workspace, window, cx);
