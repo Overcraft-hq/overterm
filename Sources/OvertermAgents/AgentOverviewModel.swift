@@ -314,7 +314,11 @@ package final class AgentOverviewModel: ObservableObject {
         if let note = card.activity.note, card.activity.mark == .waiting || card.activity.mark == .failed { parts.append(oneLine(note)) }
         if card.activity.mark == .waiting, let since = card.activity.waitingSince { parts.append(TabActivity.waited(since: since, now: now)) }
         if let prompt = card.prompt {
-            parts.append("It asks: \(oneLine(prompt.question)); answers " + prompt.choices.map(\.label).joined(separator: ", "))
+            let about = prompt.shown(4)
+            let lines = about.lines.filter { !$0.isEmpty }.joined(separator: " / ") + (AgentPrompt.rest(more: about.more, beginsAbove: prompt.beginsAbove).map { " \($0)" } ?? "")
+            parts.append(
+                "It asks: \(oneLine(prompt.shownQuestion))" + (lines.isEmpty ? "" : ", about \(oneLine(lines, limit: 400))") + "; answers "
+                    + prompt.choices.map(\.shown).joined(separator: ", "))
         }
         if let status = card.status { parts.append(status.shown(now: now)) }
         var place: [String] = []

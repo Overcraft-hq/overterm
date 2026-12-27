@@ -394,6 +394,11 @@ final class KubeHealthTests: XCTestCase {
         XCTAssertEqual(KubeHealth.object(kept[0]).first?.sentence, "Failed: ComparisonError: rpc error: fetching https://git.acme.example/acme/shop.git failed")
     }
 
+    private static let printedByGo = [
+        ("it failed: Object: map[apiVersion:v1 data:map[pin:hunter22] kind:Secret]", "it failed: Object: map[apiVersion:v1 … manifest omitted"),
+        (#"it failed: &{map["apiVersion":"v1" "data":map["pin":"hunter22"] "kind":"Secret"]}"#, "it failed: &{map[ … manifest omitted"),
+    ]
+
     func testAMessageIsCutAtItsFirstManifestLineAndAURLLosesItsUserinfo() {
         XCTAssertEqual(KubeHealth.cutAtManifest("sync failed"), "sync failed")
         XCTAssertEqual(KubeHealth.cutAtManifest("error:\n- apiVersion: v1\n  kind: Secret"), "error: … manifest omitted", "a list's item")
@@ -411,12 +416,60 @@ final class KubeHealthTests: XCTestCase {
         for said in [#"no matches for kind "Shop" in version "acme.example/v1""#, "bad metadata: x", "the data: none", "a -- b", "", "güncellendi: 3 👍🏽"] {
             XCTAssertEqual(KubeHealth.cutAtManifest(said), said)
         }
+        // As Go prints an object: on one line, and no quote need be in it.
+        for (quoted, left) in Self.printedByGo {
+            XCTAssertEqual(KubeHealth.cutAtManifest(quoted), left)
+            XCTAssertEqual(KubeTableReader.row([.text("web"), .text(quoted)], columns: [KubeColumn(name: "Name"), KubeColumn(name: "Status")], namespace: nil)?.cells[1], .text(left))
+        }
+        for said in ["Secret.data of type map[string][]uint8", "map[data:map[] kind:Shop]", "of mydata:map[a:b]"] {
+            XCTAssertEqual(KubeHealth.cutAtManifest(said), said)
+        }
         XCTAssertEqual(GitRemoteURL.stripUserinfo(inText: "https://bot:tok@git.acme.example/x"), "https://git.acme.example/x")
         XCTAssertEqual(GitRemoteURL.stripUserinfo(inText: "a https://tok@h/x and oci://u:p@r/c"), "a https://h/x and oci://r/c", "a token with no colon, and every URL")
         XCTAssertEqual(GitRemoteURL.stripUserinfo(inText: "http://api:8080/users/jane@example.com"), "http://api:8080/users/jane@example.com", "an @ in the path")
         XCTAssertEqual(GitRemoteURL.stripUserinfo(inText: "git@git.acme.example:acme/shop"), "git@git.acme.example:acme/shop", "scp form: a user, no secret")
     }
 
+
+    /// A message loses a few words at worst; a cell is there to be read, and
+    /// may hold anything.
+    func testACellIsCutOnlyWhereItSurelyQuotesAManifest() {
+        let omitted = "… manifest omitted"
+        for (quoted, left) in [
+            ("\napiVersion: v1\nkind: Secret\nstringData:\n  pin: hunter22", ""), ("\n  apiVersion: v1\n  kind: Secret\n  data:\n    pin: hunter22", ""),
+            ("\r\napiVersion: v1\r\nstringData:\r\n  pin: hunter22", ""), ("\u{2028}data:\u{2028}  pin: hunter22", ""),
+            ("\u{85}kind: Secret\u{85}stringData: |\u{85}  pin: hunter22", ""), ("\n---\nkind: Secret\nstringData:\n  pin: hunter22", ""),
+            ("\n- apiVersion: v1\n  stringData: {pin: hunter22}", ""), ("\nstringData: {pin: hunter22}", ""),
+            ("\nmetadata:\n  annotations: {pin: hunter22}", ""), ("\nkind: Secret\nstringData: # its pin\n  pin: hunter22", ""),
+            ("\nstringData: \t\n  pin: hunter22", ""), (#"\napiVersion: v1\nstringData:\n  pin: hunter22"#, ""),
+            (#" \r\n  data:\r\n    pin: hunter22"#, ""), (#" \r  binaryData:\r    pin: hunter22"#, ""),
+            ("\n{\"stringData\":{\"pin\":\"hunter22\"}}\nto:", ""), (#" {"apiVersion":"v1","data":{"pin":"hunter22"},"kind":"Secret"}"#, ""),
+            (#" {"spec":1, "stringData" : { "pin":"hunter22"}}"#, #" {"spec":1,"#), (#" "{\"data\":{\"pin\":\"hunter22\"}}""#, " \""),
+            (#" &{map["apiVersion":"v1" "data":map["pin":"hunter22"]]}"#, " &{map["),
+            (" map[apiVersion:v1 data:map[pin:hunter22] kind:Secret]", " map[apiVersion:v1"),
+            (#" error found in #10 byte of ...|{"pin":"hunter22"},"kind|..., bigger"#, ""), (" error found in #9 byte of ...|=hunter22|...", ""),
+        ] {
+            for before in ["", "it failed"] {
+                let cell = before + quoted
+                let kept = before + left
+                let cut = kept.isEmpty ? omitted : kept.trimmingCharacters(in: .whitespaces) + " " + omitted
+                XCTAssertEqual(KubeHealth.cellCutAtManifest(cell), cut, cell)
+                XCTAssertEqual(KubeHealth.cutAtManifest(cell), cut, "a message, too: \(cell)")
+            }
+        }
+        XCTAssertEqual(KubeHealth.cellCutAtManifest("kind: Shop\n---\ndata: 3 keys"), omitted, "two fields, whatever is between them")
+        for cell in [
+            "data: 3 keys", "kind:x", "kind: Secret", "data:", "data: {}", "metadata: ok, kind: ok", "kind: Role\nkind: ClusterRole", "ready\ndata: 3 keys",
+            "---", "--- \nnone", "4 (2m ago)", "registry.acme.example:5000/acme/data:1.2", "kinds: 3, data: 7",
+            #"{"apiVersion":"apps/v1","kind":"Deployment","name":"web"}"#, #"{"data":[{"secretKey":"pin"}],"metadata":{}}"#, #"{"data":"3 keys"}"#,
+            "map[data:map[] kind:Shop]", "Secret.data of type map[string][]uint8", "https://acme.example/kind:\n/data", "",
+        ] {
+            XCTAssertNil(KubeHealth.cellCutAtManifest(cell), cell)
+        }
+        for message in ["kind: Secret", "metadata: x", "---", "data:"] {
+            XCTAssertEqual(KubeHealth.cutAtManifest(message), omitted, "a message's one field is enough")
+        }
+    }
 
     // MARK: What needs another object
 

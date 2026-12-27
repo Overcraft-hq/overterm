@@ -391,7 +391,9 @@ package struct TabInfoView: View {
     package nonisolated static func claudeDollars(_ usage: ClaudeUsage) -> Double? {
         guard let model = usage.model else { return nil }
         return ModelPricing.cost(
-            UsageTokens(input: usage.input, output: usage.output, cacheRead: usage.cacheRead, cacheWrite5m: usage.cacheWrite), model: model)
+            UsageTokens(
+                input: usage.input, output: usage.output, cacheRead: usage.cacheRead, cacheWrite5m: usage.cacheWrite - usage.cacheWrite1h,
+                cacheWrite1h: usage.cacheWrite1h), model: model)
     }
 
     /// The Claude session's lines under its numbers: replies and tokens, the

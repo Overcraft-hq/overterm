@@ -34,8 +34,8 @@ extension TerminalWindowController {
         guard let prompt = answers.prompt else { return note }
         let pane = tab.askingTerminal
         let scrub = { (text: String) in self.paneTextLeaving(text, of: pane, in: tab) }
-        let preview = prompt.preview.isEmpty ? [] : scrub(prompt.preview.joined(separator: "\n")).components(separatedBy: "\n")
-        return NotificationAnswers.body(question: scrub(prompt.question), preview: preview, note: note)
+        let preview = prompt.shownPreview.isEmpty ? [] : scrub(prompt.shownPreview.joined(separator: "\n")).components(separatedBy: "\n")
+        return NotificationAnswers.body(question: scrub(prompt.shownQuestion), preview: preview, beginsAbove: prompt.beginsAbove, note: note)
     }
 
     /// A press on a tab's notification: Open (or the notification itself)

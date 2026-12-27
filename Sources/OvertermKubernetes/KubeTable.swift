@@ -277,13 +277,14 @@ package enum KubeTableReader {
         marks: Bool = false
     ) -> KubeRow? {
         var cells = cells
+        let nameIndex = KubeColumn.nameIndex(in: columns)
         // A Kustomization's Status column is its Ready message, which quotes
-        // what couldn't be applied: a Secret too.
-        for index in cells.indices {
-            if case .text(let text) = cells[index], KubeHealth.mayQuoteManifest(text) { cells[index] = .text(KubeHealth.cutAtManifest(text)) }
+        // what couldn't be applied: a Secret too. Never the name: what is
+        // left of one is another object's.
+        for index in cells.indices where index != nameIndex {
+            if case .text(let text) = cells[index], let cut = KubeHealth.cellCutAtManifest(text) { cells[index] = .text(cut) }
         }
         if let kind, KubeGitOps.isFluxSource(kind) { cells = withoutCredentials(cells, columns: columns) }
-        let nameIndex = KubeColumn.nameIndex(in: columns)
         guard nameIndex < cells.count else { return nil }
         let name = cells[nameIndex].text
         guard !name.isEmpty else { return nil }
