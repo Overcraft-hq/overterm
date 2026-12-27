@@ -1,4 +1,5 @@
-//! Which repository an address names, however it is written.
+//! Which repository an address names, however it is written. It belongs to git
+//! and not to a cluster, and goes there once there is a crate for it.
 
 use std::fmt;
 use std::hash::{Hash, Hasher};
