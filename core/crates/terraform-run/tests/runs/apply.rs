@@ -1480,9 +1480,14 @@ fn a_state_file_that_may_be_cut_is_put_aside_first() {
         office.desk.says("apply.exit", "1");
         let said = ended(&office.applied()).end.unwrap().left_behind.unwrap();
         assert!(is_in_the_way(&office, &office.desk.checkout()).is_some());
-        let file =
-            office.desk.checkout().canonicalize().unwrap().join("envs/dev/terraform.tfstate");
+        // As a person reads and copies it, by the system's own rules alone.
+        let folder = office.desk.checkout().canonicalize().unwrap().join("envs").join("dev");
+        let folder = folder.to_str().unwrap();
+        let folder = folder.strip_prefix(r"\\?\").unwrap_or(folder);
+        let file = std::path::Path::new(folder).join("terraform.tfstate");
         let file = file.display();
+        let names = said.matches(folder).count();
+        assert!(names > 1 && names == said.matches("acme").count(), "{folder}: {said}");
         assert!(said.contains(&format!("{file} was cut short too: move it aside")), "{said}");
         assert_eq!(said.contains(&format!("{file}.backup")), has_backup, "{said}");
     }
