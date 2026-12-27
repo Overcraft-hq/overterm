@@ -241,6 +241,7 @@ impl Drivers {
                     database: connection.database.clone(),
                     ssl_mode: connection.ssl_mode,
                     server_name: server_name.map(str::to_owned),
+                    read_only: connection.read_only,
                 },
                 self.runtime.clone(),
             )),
