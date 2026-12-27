@@ -70,6 +70,13 @@ impl Told {
         self.diagnostics.iter().filter(|it| it.severity == Severity::Error)
     }
 
+    /// Whether nothing else went wrong but that the lock wasn't released: whatever fails
+    /// before that has an error of its own.
+    pub(crate) fn is_only_locked(&self) -> bool {
+        let is_all = !self.is_cut && self.more == 0;
+        is_all && self.errors().map(|it| it.own).eq([Some(Own::NotReleased)])
+    }
+
     /// Whether the folder isn't set up.
     pub fn asks_for_init(&self) -> bool {
         self.diagnostics.iter().any(Diagnostic::asks_for_init)

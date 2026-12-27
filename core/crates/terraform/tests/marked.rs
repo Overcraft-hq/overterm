@@ -84,6 +84,35 @@ fn a_name_makes_nothing_production() {
     }
 }
 
+/// A forgotten mark is news to one who marks roots, and to nobody else.
+#[test]
+fn one_who_marks_nothing_isnt_told_that_this_one_isnt_marked() {
+    let files = root("");
+    let words = |marked: &Marked| marked.judge(&about("envs/dev", &files)).words();
+    assert_eq!(words(&Marked::new([], " ", ["  ".to_owned()], [])), None);
+    // Nor of a file that can't be read, which is nothing of a mark's.
+    let half = root("resource {");
+    let nothing = Marked::default().judge(&about("envs/dev", &half));
+    assert!(nothing.words().is_none() && !nothing.mark().is_production);
+
+    let unmarked = Some("not marked as production".to_owned());
+    let set = |set| Marked::new([("envs/other".to_owned(), set)], "", [], []);
+    // What a file would say matters only to a mark that goes by it.
+    for (marked, goes_by_files) in [
+        (by_path("envs/prod"), false),
+        (set(Set { is_writable: Some(false), ..Set::default() }), false),
+        (by_pattern(), true),
+        (Marked::new([], "", ["123456789012".to_owned()], []), true),
+        (Marked::new([], "", [], ["acme-prod".to_owned()]), true),
+    ] {
+        assert_eq!(words(&marked), unmarked);
+        let half = marked.judge(&about("envs/dev", &half));
+        assert_eq!(half.mark().is_not_known, goes_by_files);
+    }
+    let odd = Marked::new([], "prod(?!uct)", [], []);
+    assert!(words(&odd).unwrap().starts_with("may be production"));
+}
+
 #[test]
 fn the_persons_pattern_is_looked_for_in_all_that_a_root_names() {
     let marked = by_pattern();

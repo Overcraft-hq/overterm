@@ -110,6 +110,8 @@ pub struct ApplyEnd {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ApplyHow {
     Applied,
+    /// All of it, and the state is saved. Terraform couldn't release the state's lock.
+    StillLocked,
     /// With the first of its errors.
     Failed(String),
     /// It was asked to, and has ended in its own time.
@@ -641,6 +643,11 @@ impl ApplyRun {
         let said_beside = last_error(&kept.errors(), hidden);
         let counts = self.read(|now| now.progress.counts.clone());
         let how = match outcome {
+            Some(Outcome::Ended(code))
+                if told.is_only_locked() && (was_behind || code == Exit::Code(1)) =>
+            {
+                ApplyHow::StillLocked
+            }
             // The code is another's, and its last words are its own.
             Some(Outcome::Ended(_)) if was_behind => match counts {
                 Some(_) => ApplyHow::Applied,
@@ -679,7 +686,7 @@ impl ApplyRun {
             }
         };
         let unsaved = match how {
-            ApplyHow::Applied | ApplyHow::NeverBegan(_) => None,
+            ApplyHow::Applied | ApplyHow::StillLocked | ApplyHow::NeverBegan(_) => None,
             // One that was told of already may be half mended.
             _ => match kept.state() {
                 State::Unsaved(unsaved) => Some(unsaved),
@@ -782,6 +789,12 @@ impl ApplyHow {
                             lock, and you can look at it there.";
         let (said, then) = match self {
             Self::Applied | Self::NeverBegan(_) | Self::Failed(_) => return None,
+            Self::StillLocked => (
+                "It was applied and the state is saved. Terraform couldn't release the state's \
+                 lock."
+                    .to_owned(),
+                LOCK,
+            ),
             Self::Stopped if was_cut_off => (
                 "It was cut off: what it was making may be there and in no state, and the state \
                  may be locked in your name."
@@ -983,6 +996,7 @@ impl fmt::Display for ApplyHow {
     fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Self::Applied => out.write_str("applied"),
+            Self::StillLocked => out.write_str("applied, and its state may still be locked"),
             Self::Failed(why) => write!(out, "failed: {why}"),
             Self::Stopped => out.write_str("stopped"),
             Self::NeverBegan(why) => write!(out, "it never began: {why}"),

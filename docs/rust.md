@@ -1927,8 +1927,10 @@ the app depends on it.
   that may change something goes by `Marks::Read` alone. A mark that nobody
   understands (a pattern that is no regular expression, an account of eleven
   digits) is "not read" too, for the person meant something by it, and the
-  window says which. *Not asked about* is such a pattern or list taken out of the
-  file by somebody else: it held nothing, so nothing seems to change.
+  window says which. It stays so until the person sets it in the app
+  (`Settings::set`) or keeps what somebody else has put there, though the setting
+  held nothing by it: the app remembers it beside what is confirmed, over a
+  restart.
 - **At once, in what is open**: the editor's (`EditorPane::prefer`: the text, its
   folds, the caret and what can be undone stay) and those over Ghostty's
   configuration. Of `appearance.*` and `terminal.*` that is what the pane does;
@@ -3174,7 +3176,8 @@ what they answered, and looks at everything again. No agent has a tool for eithe
   leaves it in `errored.tfstate` in the root's folder then, and says itself that another
   apply forks the state. Where it can't write that file, it prints the whole state, and
   that is the only copy there is. So what was printed counts for more than the file, and
-  either is believed only when it is a whole state: a disk that is full leaves a piece.
+  either is believed only when it is a whole state: a disk that is full leaves a piece. That
+  is said to be broken, and that nobody is to push it or to delete it yet.
   What terraform has said may be cut short on such a disk too. Where it failed and gave no
   reason, or a line is broken, the state *may* be unsaved, and it is said like that, never
   passed over. So it is where nobody knows how terraform ended and its last words, which
@@ -3186,6 +3189,10 @@ what they answered, and looks at everything again. No agent has a tool for eithe
   apply goes on for everybody else. The words are Terraform's own, by its source at 1.17.3,
   and are told before anything in them is masked. *Not seen* is an `errored.tfstate` that a
   terminal has left in another worktree.
+- **The way back was gone with the real one**, as a person is told it. The state of a `local`
+  backend is a file on the same full disk, and is cut as well: Terraform pushes nothing into
+  what it can't read, so that file is put aside first. `http` has no workspaces, and
+  `workspace select default` fails there.
 - **A file that no apply has claimed is given no command**, and no workspace is named for
   it: an empty one takes any state that is pushed to it, and its next plan manages or
   destroys what isn't its own. An apply claims it only where terraform said that this state
@@ -3226,13 +3233,21 @@ it does last, once the state is saved. 0 alone may be a script's that never wait
 terraform, or a full disk has cut the words short: then how it ended is *not known*. So it
 is where there is no exit code, for the launcher or terraform was killed or the computer
 restarted, and after a crash, by any code but 0 and 1. That is never said as "failed" or as
-"went well". 1 is a failure that terraform has said. The person hears that the state may
-still be locked, and to plan again, for then terraform names the lock. On a full disk the launcher can't write the
-code down. An app that has started it sees the code that the launcher ends with itself; the
+"went well". 1 is a failure that terraform has said, but for one: it lets go of the state's
+lock last, and where that is its only error, the plan was applied and the state is saved
+(`ApplyHow::StillLocked`). The person hears that the state may
+still be locked, and to plan again, for then terraform names the lock. On a full disk the
+launcher can't write the code down. An app that has started it sees the code that the launcher ends with itself; the
 next app doesn't know, and on Windows no app, where a killed launcher may end with any code.
 That it never began is said only where the launcher hadn't written down that it was about
 to start it, or where an interrupt ended it before it had said a word: terraform hears
 interrupts before it says anything.
+
+That the summary comes once the state is saved, and never where it isn't, is asked of the
+real one by `tests/runs/real.rs`: `OVERTERM_TF_TESTS=1 cargo test -p overterm-terraform-run
+--test runs real::`, with `OVERTERM_TF_TEST_TERRAFORM` or Homebrew's. It fetches no provider
+and reaches nothing but a server of its own, which is slow to save or refuses to. Held so by
+Terraform 1.17.3; *not tried* are OpenTofu, and a backend but `local` and `http`.
 
 **What was started may not be terraform**: a script of the same name that starts it and
 waits dies of the interrupt that terraform still tidies up after. The launcher finds the
@@ -3898,7 +3913,8 @@ Terraform's tools (`core/crates/terraform-agents`) are behind `terraform.enabled
 production (`agents/roots.rs`): an agent that calls one reads that. They and the editor's
 help have one `Runs` and one `Session`. *Not as in a terminal*: terraform has the app's own
 environment and not the login shell's, so what only the person's shell sets, `AWS_PROFILE`
-say, an agent's plan hasn't got. An agent finds the bridge only if it is started with it.
+say, an agent's plan hasn't got. The question says which profile it is, or that none is
+set. An agent finds the bridge only if it is started with it.
 
 **An agent is started in one place** (`agents/starts.rs`), a new one as one that goes on
 with a conversation, so that nobody who starts one can forget what it is to be refused.
