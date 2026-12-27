@@ -7,8 +7,8 @@
 //! These objects have secrets in odd places: values given to a chart, parameters,
 //! patches, whole manifests quoted in an error. So what is read is a list of
 //! fields, all of them in `wire`, and what isn't on it is passed over before it
-//! is ever held. A message is cut where a manifest begins, and an address loses
-//! what signs in to it.
+//! is ever held. A message is cut where a manifest begins, an address loses
+//! what signs in to it, and characters that nobody sees are kept of nothing.
 //!
 //! A cluster's text is data. What ends as an argument for git is a type that only
 //! a checked text becomes: [`git::Commit`], [`git::Ref`], [`path::Inside`].
@@ -26,6 +26,7 @@ pub mod message;
 pub mod object;
 pub mod owner;
 pub mod path;
+mod plain;
 mod read;
 pub mod repository;
 pub mod revision;

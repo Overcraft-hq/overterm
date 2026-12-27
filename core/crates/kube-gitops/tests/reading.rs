@@ -338,6 +338,45 @@ fn what_fluxs_objects_say_in_other_ways() {
     assert_eq!(unsaid.condition("Ready").unwrap().status, "Unknown");
 }
 
+/// A mark that turns the direction shows a name's end as its beginning, and one of
+/// no width makes two names look the same.
+#[test]
+fn nothing_is_kept_that_is_not_seen() {
+    let status = json!({
+        "sync": { "status": "OutOfSync", "revision": "\u{2066}main\u{2069}" },
+        "conditions": [{
+            "type": "ComparisonError", "status": "True", "lastTransitionTime": ago(5),
+            "message": "one\u{1b}[31m\n\ttwo\u{202e} pass\u{200b}word=hunter22",
+        }],
+    });
+    let spec = json!({
+        "source": {
+            "repoURL": "https://git.acme.example/ac\u{200b}me/shop.git\n",
+            "path": "deploy/\u{202e}prod", "targetRevision": "ma\u{0}in",
+        },
+        "destination": { "name": "a\u{e000}cme\tprod" },
+    });
+    let whole = application("acme-shop", spec, status);
+    let object = application_with(whole["spec"].clone(), whole["status"].clone());
+    let source = &object.sources[0];
+    assert_eq!(source.path.as_deref(), Some("deploy/prod"));
+    assert_eq!(object.destination.as_ref().unwrap().elsewhere.as_deref(), Some("acme prod"));
+    assert!(object.conditions[0].message.as_ref().unwrap().starts_with("one[31m\n two password="));
+    let seen = everything(&whole);
+    assert!(seen.contains("https://git.acme.example/acme/shop.git\""), "{seen}");
+    for unseen in ["\\u{", "\\0", "\\t", "hunter22"] {
+        assert!(!seen.contains(unseen), "{unseen} in {seen}");
+    }
+    // Argo CD reads its mark as it is written, and the second is none.
+    let parent = |name: &str| {
+        let mark = format!("acme-apps:argoproj.io/Application:argocd/{name}");
+        let marked = json!({ "annotations": { "argocd.argoproj.io/tracking-id": mark } });
+        read(&with_metadata(whole.clone(), marked)).parent.map(|parent| parent.name)
+    };
+    assert_eq!(parent("acme-shop").as_deref(), Some("acme-apps"));
+    assert_eq!(parent("acme-sh\u{200b}op"), None);
+}
+
 #[test]
 fn who_changed_an_object_last() {
     let entry = |manager: &str, since, fields: Value| json!({ "manager": manager, "time": ago(since), "fieldsV1": { "f:spec": fields } });
