@@ -4660,6 +4660,7 @@ dependencies = [
  "overterm-logs",
  "overterm-masking",
  "overterm-net",
+ "overterm-platform",
  "regex",
  "serde",
  "serde_json",

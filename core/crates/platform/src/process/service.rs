@@ -299,6 +299,14 @@ impl<K: Eq + Hash, V: Pooled> Pool<K, V> {
         Ok(value)
     }
 
+    /// The one for `key` if it is open, without opening one. One that is just
+    /// opening is waited for.
+    pub fn existing(&self, key: &K) -> Option<Arc<V>> {
+        let place = lock(&self.0).get(key).cloned()?;
+        let kept = lock(&place);
+        kept.as_ref().filter(|value| value.is_open()).cloned()
+    }
+
     /// Closes the one for `key`, whoever still holds it. One that is just
     /// opening is waited for.
     pub fn close(&self, key: &K) {

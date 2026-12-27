@@ -375,9 +375,13 @@ impl Transport {
             }
             Address::Unix(path) => unix(path, upgrades).await,
             Address::Found(finder) => {
-                let path = finder().map_err(|error| {
-                    Error::Unreachable(format!("couldn't find the socket: {error}"))
-                })?;
+                // A finder may block (an ssh forward opening): never on the
+                // runtime's own threads.
+                let finder = finder.clone();
+                let path = tokio::task::spawn_blocking(move || finder())
+                    .await
+                    .map_err(|_| Error::Unreachable("couldn't find the socket".to_owned()))?
+                    .map_err(|error| Error::Unreachable(error.to_string()))?;
                 unix(&path, upgrades).await
             }
         }
