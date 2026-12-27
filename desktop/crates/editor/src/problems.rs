@@ -92,6 +92,9 @@ impl EditorPane {
         };
         if let Some(&place) = place {
             self.go(vec![(place..place, false)], cx);
+            // What it is, said there; once it is known that the caret went.
+            self.looked_at(cx);
+            self.hover_at_caret(cx);
         }
     }
 
@@ -207,7 +210,7 @@ fn parts(text: &Rope, place: &Selection) -> Vec<Selection> {
 
 /// Where a part of a line is on the screen, and how wide: a piece for each
 /// row it is wrapped to.
-fn rows(
+pub(crate) fn rows(
     view: &EditorState,
     text: &Rope,
     part: &Selection,

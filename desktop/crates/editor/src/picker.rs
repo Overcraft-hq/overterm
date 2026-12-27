@@ -2,21 +2,24 @@
 //! problems, references, symbols. It has the keyboard while it is there, and
 //! gives it back to the text.
 
+use std::cmp::Reverse;
 use std::ops::Range;
 
 use gpui::{
-    AnyElement, AppContext as _, BoxShadow, Context, Entity, Focusable as _, FontWeight,
+    AnyElement, App, AppContext as _, BoxShadow, Context, Entity, Focusable as _, FontWeight,
     HighlightStyle, Hsla, MouseButton, Role, ScrollStrategy, SharedString, StyledText,
-    Subscription, UniformListScrollHandle, Window, div, point, prelude::*, px, uniform_list,
+    Subscription, Task, UniformListScrollHandle, Window, div, point, prelude::*, px, uniform_list,
 };
 use gpui_base::input::{
     Enter, Escape, Input, InputAccessibility, InputEditorStyle, InputEvent, InputState, MoveDown,
     MovePageDown, MovePageUp, MoveUp,
 };
+use overterm_lsp::Location;
 use overterm_text::{Selection, Splice};
 
-use crate::bridge::moved;
+use crate::bridge::{Since, moved};
 use crate::look::Look;
+use crate::matching::Matcher;
 use crate::pane::EditorPane;
 
 /// As many are seen at once.
@@ -28,6 +31,8 @@ const ROW: f32 = 26.;
 pub(crate) enum Order {
     /// Those that have what is typed, as they were.
     AsGiven,
+    /// Those whose text what is typed may stand for, the likeliest first.
+    Ranked,
 }
 
 pub(crate) struct Row {
@@ -44,6 +49,8 @@ pub(crate) struct Row {
 pub(crate) enum Goes {
     /// Selects this in the text.
     Here(Selection),
+    /// Into another file, which the owner opens.
+    There(Location),
 }
 
 /// A row that is shown, and the letters of it that were typed.
@@ -62,6 +69,9 @@ pub(crate) struct Picker {
     shown: Vec<Shown>,
     chosen: usize,
     scroll: UniformListScrollHandle,
+    /// The rows are still to come; and what was done to the text since they
+    /// were asked for.
+    waiting: Option<(Since, Task<()>)>,
     _events: Subscription,
 }
 
@@ -77,9 +87,36 @@ impl Picker {
                     .map(|(row, _)| Shown { row, letters: Vec::new() })
                     .collect()
             }
+            Order::Ranked if typed.is_empty() => {
+                all.map(|(row, _)| Shown { row, letters: Vec::new() }).collect()
+            }
+            Order::Ranked => {
+                let mut matcher = Matcher::new(typed);
+                let mut found: Vec<_> = all
+                    .filter_map(|(row, one)| {
+                        let (score, letters) = matcher.matched(&one.text)?;
+                        Some((score, Shown { row, letters }))
+                    })
+                    .collect();
+                found.sort_by_key(|(score, _)| Reverse(*score));
+                found.into_iter().map(|(_, shown)| shown).collect()
+            }
         };
         self.chosen = 0;
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+    }
+
+    /// Its rows come later, with [`fill`](Self::fill).
+    pub fn wait(&mut self, asking: Task<()>) {
+        self.waiting = Some((Since::default(), asking));
+    }
+
+    pub fn fill(&mut self, rows: impl FnOnce(&Since) -> Vec<Row>, empty: &'static str, cx: &App) {
+        let (since, _asked) = self.waiting.take().unzip();
+        self.rows = rows(&since.unwrap_or_default());
+        self.empty = empty.into();
+        let typed = self.field.read(cx).text().to_string();
+        self.filter(&typed);
     }
 
     fn go(&mut self, by: isize, turns: bool) {
@@ -184,6 +221,7 @@ impl EditorPane {
             shown: Vec::new(),
             chosen: 0,
             scroll: UniformListScrollHandle::new(),
+            waiting: None,
             _events: events,
         };
         picker.filter("");
@@ -206,17 +244,20 @@ impl EditorPane {
         let Some(shown) = picker.shown.get(picker.chosen) else { return };
         let goes = picker.rows[shown.row].goes.clone();
         self.close_picker(window, cx);
-        match goes {
-            Goes::Here(place) => self.go(vec![(place, false)], cx),
-        }
+        self.go_as(goes, cx);
     }
 
     /// The text changed while a list of its places is open.
     pub(crate) fn picker_follows(&mut self, splices: &[Splice]) {
-        for row in self.picker.iter_mut().flat_map(|picker| &mut picker.rows) {
-            let Goes::Here(place) = &mut row.goes;
-            let start = moved(splices, place.start, false);
-            *place = start..moved(splices, place.end, true).max(start);
+        let Some(picker) = &mut self.picker else { return };
+        if let Some((since, _)) = &mut picker.waiting {
+            since.push(splices);
+        }
+        for row in &mut picker.rows {
+            if let Goes::Here(place) = &mut row.goes {
+                let start = moved(splices, place.start, false);
+                *place = start..moved(splices, place.end, true).max(start);
+            }
         }
     }
 
@@ -350,14 +391,16 @@ impl EditorPane {
                     }
                     pane.pick(window, cx);
                 }))
-                .child(
-                    div()
-                        .flex_none()
-                        .w(px(60.))
-                        .truncate()
-                        .text_color((row.color)(look))
-                        .child(row.badge.clone()),
-                )
+                .when(!row.badge.is_empty(), |all| {
+                    all.child(
+                        div()
+                            .flex_none()
+                            .w(px(60.))
+                            .truncate()
+                            .text_color((row.color)(look))
+                            .child(row.badge.clone()),
+                    )
+                })
                 .child(
                     div()
                         .flex_1()

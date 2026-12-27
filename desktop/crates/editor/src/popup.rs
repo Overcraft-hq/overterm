@@ -18,26 +18,42 @@ const EDGE: Pixels = px(4.);
 const NARROW: Pixels = px(200.);
 
 /// Made once it is known how large it may be.
-type Child = Box<dyn FnOnce(Size<Pixels>) -> AnyElement>;
+pub(crate) type Child = Box<dyn FnOnce(Size<Pixels>) -> AnyElement>;
 
-pub(crate) fn child(element: impl Styled + IntoElement + 'static) -> Child {
-    Box::new(|most| element.max_w(most.width).max_h(most.height).into_any_element())
+/// An element that is no larger than this, nor than there is room for.
+pub(crate) fn child(
+    element: impl Styled + IntoElement + 'static,
+    (width, height): (f32, f32),
+) -> Child {
+    Box::new(move |most| {
+        let element = element.max_w(most.width.min(px(width)));
+        element.max_h(most.height.min(px(height))).into_any_element()
+    })
 }
 
 pub(crate) struct Popup {
     /// The part of a line it is about, in the window.
     at: Bounds<Pixels>,
+    above: bool,
     /// How far its left edge is before the place's.
     before: Pixels,
     child: Option<Child>,
     /// What goes beside it where there is room.
     beside: Option<Child>,
+    /// What goes on the other side of the line where there is room.
+    opposite: Option<Child>,
 }
 
 impl Popup {
     pub fn new(at: Bounds<Pixels>, child: Child) -> Self {
-        let before = px(0.);
-        Self { at, before, child: Some(child), beside: None }
+        let (before, child) = (px(0.), Some(child));
+        Self { at, above: false, before, child, beside: None, opposite: None }
+    }
+
+    /// Over its line, if there is room.
+    pub fn above(mut self) -> Self {
+        self.above = true;
+        self
     }
 
     pub fn before(mut self, before: Pixels) -> Self {
@@ -47,6 +63,11 @@ impl Popup {
 
     pub fn beside(mut self, child: Option<Child>) -> Self {
         self.beside = child;
+        self
+    }
+
+    pub fn opposite(mut self, child: Option<Child>) -> Self {
+        self.opposite = child;
         self
     }
 
@@ -108,7 +129,9 @@ impl Element for Popup {
             return Vec::new();
         };
         let (mut main, its) = measured(child, size(width, height), window, cx);
-        let is_above = its.height > under && over > under;
+        let (first, second) = if self.above { (over, under) } else { (under, over) };
+        let fits = its.height <= first || (its.height > second && first >= second);
+        let is_above = fits == self.above;
         let top = if is_above { self.at.top() - GAP - its.height } else { self.at.bottom() + GAP };
         let left = (self.at.left() - self.before).min(all.width - EDGE - its.width).max(EDGE);
         main.prepaint_at(point(left, top), window, cx);
@@ -125,6 +148,19 @@ impl Element for Popup {
             let y = if is_above { top + its.height - size.height } else { top };
             beside.prepaint_at(point(x, y), window, cx);
             shown.push(beside);
+        }
+
+        let room = if is_above { under } else { over };
+        if let Some(child) = self.opposite.take().filter(|_| room > px(0.)) {
+            let (mut other, its) = measured(child, size(width, height), window, cx);
+            // Cut, it would say half of what it is.
+            if its.height <= room {
+                let left = self.at.left().min(all.width - EDGE - its.width).max(EDGE);
+                let over = self.at.top() - GAP - its.height;
+                let top = if is_above { self.at.bottom() + GAP } else { over };
+                other.prepaint_at(point(left, top), window, cx);
+                shown.push(other);
+            }
         }
         shown
     }
@@ -174,7 +210,17 @@ impl EditorPane {
     /// All that is shown over the text; at each frame.
     pub(crate) fn popups(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         self.popups.clear();
-        self.completion_popup(cx).into_iter().collect()
+        let list = self.completion_popup(cx);
+        let hints = self.signature_box(cx);
+        let main = match (list, hints) {
+            (Some(list), hints) => Some(list.opposite(hints.map(|(_, hints)| hints))),
+            (None, Some((caret, hints))) => {
+                self.pin(caret, cx).map(|at| Popup::new(at, hints).above())
+            }
+            (None, None) => None,
+        };
+        let shown = [main, self.hover_popup(cx)].into_iter().flatten();
+        shown.map(Popup::shown).collect()
     }
 
     /// The place's line, for something to be shown at it.

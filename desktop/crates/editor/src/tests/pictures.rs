@@ -11,11 +11,13 @@ use gpui::{
     size,
 };
 use image::RgbaImage;
-use overterm_lsp::{Completion, Diagnostic, Severity};
+use overterm_lsp::{Completion, Diagnostic, Severity, Status};
 use overterm_syntax::Language;
 use overterm_text::{Rope, position};
+use serde_json::json;
 
 use super::Shown;
+use super::serving::Bench;
 use crate::{EditorPane, Look, Options, Shape};
 
 pub(crate) struct Stage {
@@ -408,6 +410,94 @@ fn completions_are_seen() {
     list(SAMPLE.find("name: &").unwrap(), &mut stage);
     let small = stage.picture("completion-small");
     assert!(height(&small).is_some(), "no list in a small window");
+}
+
+/// The heights where something in the look's raised colour is, as parts of the
+/// picture's.
+fn boxes(picture: &RgbaImage, look: &Look) -> Vec<(f32, f32)> {
+    let is_raised = is_color(look.raised);
+    let rows = picture.rows().enumerate();
+    let rows = rows.filter(|(_, row)| row.clone().filter(|one| is_raised(one)).count() > 150);
+    let mut boxes: Vec<(usize, usize)> = Vec::new();
+    for (row, _) in rows {
+        match boxes.last_mut() {
+            Some((_, last)) if row - *last < 24 => *last = row,
+            _ => boxes.push((row, row)),
+        }
+    }
+    let part = |row: usize| row as f32 / picture.height() as f32;
+    boxes.into_iter().map(|(from, to)| (part(from), part(to))).collect()
+}
+
+/// What a word is under it, what a call takes over it, and a list and a call
+/// at once, each on a side of the line.
+#[test]
+fn what_is_known_is_seen() {
+    let (look, all) = (Look::default(), completions());
+    let bench = Bench::answering(|_| {
+        json!({
+            "textDocument/hover": {"contents": all[0].documentation.as_deref().unwrap()},
+            "textDocument/signatureHelp": {
+                "signatures": [{"label": "fn new()"}, {
+                    "label": "fn new(name: &str, times: usize) -> String",
+                    "documentation": "A greeting. It says how good it is to see `name`.",
+                    "parameters": [
+                        {"label": "name: &str"},
+                        {"label": "times: usize", "documentation": "How often, **once** at least."},
+                    ],
+                }],
+                "activeSignature": 1,
+                "activeParameter": 1,
+            },
+        })
+    });
+    bench.serve("rust", &["answers=FILEanswers"]);
+    let (path, platform) = (bench.write("a.rs", SAMPLE), bench.platform.clone());
+    let Some(mut stage) = Stage::new((900., 480.), |window, cx| {
+        EditorPane::open(path, &platform, bench.options(), look.clone(), window, cx)
+    }) else {
+        return;
+    };
+    let begun = std::time::Instant::now();
+    let until = |stage: &mut Stage, is_so: fn(&EditorPane) -> bool| {
+        while !stage.update(|pane, _, _| is_so(pane)) {
+            assert!(begun.elapsed().as_secs() < 20);
+            stage.cx.run_until_parked();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        stage.settle();
+    };
+    until(&mut stage, |pane| {
+        pane.service.server.as_ref().is_some_and(|server| server.status() == Status::Running)
+    });
+    // The eleventh line, of the 22 there is room for.
+    let at = SAMPLE.find("String::new").unwrap();
+    stage.update(|pane, _, cx| {
+        pane.pretend(vec![problem(SAMPLE, "String::new", Severity::Error)]);
+        pane.select(&[at..at], cx);
+    });
+    stage.settle();
+    stage.update(|pane, _, cx| pane.hover_at_caret(cx));
+    until(&mut stage, |pane| pane.hovered().is_some_and(|text| text.contains("Panics")));
+    let known = boxes(&stage.picture("hover"), &look);
+    assert!(matches!(known[..], [(top, _)] if top > 0.45), "{known:?}: not under its line");
+
+    let place = at + "String::new(".len();
+    stage.update(|pane, _, cx| pane.select(&[place..place], cx));
+    stage.settle();
+    stage.update(|pane, _, cx| pane.signature_hears("(", cx));
+    until(&mut stage, |pane| pane.signature().is_some());
+    let call = boxes(&stage.picture("signature"), &look);
+    assert!(matches!(call[..], [(_, end)] if end < 0.46), "{call:?}: not over its line");
+
+    stage.update(|pane, window, cx| {
+        pane.type_text(None, "wo", window, cx);
+        pane.type_text(None, "r", window, cx);
+        pane.offer(all, cx);
+    });
+    until(&mut stage, |pane| pane.signature().is_some());
+    let both = boxes(&stage.picture("signature-and-completion"), &look);
+    assert!(matches!(both[..], [(_, end), (top, _)] if end < 0.46 && top > 0.45), "{both:?}");
 }
 
 /// Keys as a person presses them; only plain letters.

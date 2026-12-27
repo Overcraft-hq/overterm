@@ -32,6 +32,11 @@ actions!(
         PreviousProblem,
         ListProblems,
         Complete,
+        ShowSignature,
+        ShowHover,
+        GoToDefinition,
+        FindReferences,
+        GoToSymbol,
     ]
 );
 
@@ -159,6 +164,11 @@ const ALL: &[Command] = commands![
     "editor.previousProblem", "Previous Problem", Text, PreviousProblem, ["shift-f8"], ["shift-f8"], ["shift-f8"];
     "editor.problems", "Problems in File…", Editor, ListProblems, ["cmd-shift-m"], ["ctrl-shift-m"], ["ctrl-shift-m"];
     "editor.complete", "Show Completions", Text, Complete, ["ctrl-space"], ["ctrl-space"], ["ctrl-space"];
+    "editor.parameterHints", "Show Parameter Hints", Text, ShowSignature, [], ["ctrl-shift-space"], ["ctrl-shift-space"];
+    "editor.showHover", "Show Hover", Text, ShowHover, ["alt-f1"], ["ctrl-f1"], ["ctrl-f1"];
+    "editor.goToDefinition", "Go to Definition", Text, GoToDefinition, ["f12"], ["f12"], ["f12"];
+    "editor.findReferences", "Find All References", Text, FindReferences, ["shift-f12"], ["shift-f12"], ["shift-f12"];
+    "editor.goToSymbol", "Go to Symbol in File…", Editor, GoToSymbol, ["cmd-shift-o"], ["ctrl-shift-o"], ["ctrl-shift-o"];
 
     "editor.newLine", "New Line", Field, Enter { secondary: false, shift: false }, ["enter"], ["enter"], ["enter"];
     "editor.newLineShifted", "New Line", Field, Enter { secondary: false, shift: true }, ["shift-enter"], ["shift-enter"], ["shift-enter"];

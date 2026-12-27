@@ -56,6 +56,26 @@ impl Bench {
         bench
     }
 
+    /// One that gives what is made for its checkout, by the method.
+    pub fn answering(make: impl FnOnce(&Self) -> Value) -> Self {
+        let bench = Self::new(&["answers=FILEanswers"]);
+        fs::write(bench.folder.path().join("answers"), make(&bench).to_string()).unwrap();
+        bench
+    }
+
+    /// A file of the checkout as the protocol names it.
+    pub fn uri(&self, name: &str) -> String {
+        let path = self.folder.path().join("repo").join(name);
+        let path = path.display().to_string().replace('\\', "/");
+        let slash = if path.starts_with('/') { "" } else { "/" };
+        let sign = |byte: u8| match byte {
+            b'/' | b'-' | b'.' | b'_' | b':' => char::from(byte).to_string(),
+            _ if byte.is_ascii_alphanumeric() => char::from(byte).to_string(),
+            _ => format!("%{byte:02X}"),
+        };
+        format!("file://{slash}{}", path.bytes().map(sign).collect::<String>())
+    }
+
     pub fn serve(&self, language: &str, arguments: &[&str]) {
         let here = format!("{}{}", self.folder.path().display(), std::path::MAIN_SEPARATOR);
         let plays = ["--exact", "tests::serving::plays_the_server", "--ignored", "--nocapture"];

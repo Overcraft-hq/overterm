@@ -27,17 +27,20 @@ mod editing;
 mod filling;
 mod folding;
 mod foot;
+mod hover;
 mod input;
 mod keys;
 mod look;
 mod matching;
 mod pane;
 mod picker;
+mod places;
 mod popup;
 mod problems;
 mod prose;
 mod search;
 mod servers;
+mod signature;
 #[cfg(test)]
 mod tests;
 mod vim;
@@ -49,7 +52,7 @@ pub use keys::{
     ToggleWrap, bind_keys,
 };
 pub use look::{Look, SyntaxColors};
-pub use overterm_lsp::Servers;
+pub use overterm_lsp::{Location, Servers};
 pub use overterm_vim::{Memory as VimMemory, Mode as VimMode};
 pub use pane::{EditorEvent, EditorPane, Options, Shape, Wraps};
 pub use servers::{Permission, Serving};

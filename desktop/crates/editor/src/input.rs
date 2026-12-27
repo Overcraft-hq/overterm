@@ -227,6 +227,7 @@ impl EditorPane {
         };
         self.edit(edit, Kind::Typing, window, cx);
         self.completion_hears(typed, cx);
+        self.signature_hears(typed, cx);
     }
 
     /// An input method's text so far, in the place of what it had before.

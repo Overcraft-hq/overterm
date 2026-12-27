@@ -11,6 +11,7 @@ mod fake;
 mod filling;
 mod finding;
 mod following;
+mod going;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod measure;
 #[cfg(any(target_os = "macos", target_os = "linux"))]

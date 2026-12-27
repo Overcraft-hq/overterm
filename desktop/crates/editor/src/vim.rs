@@ -397,6 +397,10 @@ impl EditorPane {
         }
         let Some(vim) = &mut self.vim else { return false };
         let mode = vim.engine.mode();
+        if matches!(&keys_of(event, mode)[..], [key] if ends(key)) {
+            // For Vim it is Esc all the same.
+            (self.hover, self.signing) = (None, None);
+        }
         if is_dead(event) {
             vim.after_dead = true;
             return false;

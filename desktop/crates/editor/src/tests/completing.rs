@@ -18,14 +18,11 @@ fn list(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Vec<String> {
 
 /// A server that gives these, whatever it is asked about.
 fn answering(completion: &Value) -> Bench {
-    let bench = Bench::new(&["answers=FILEanswers"]);
-    let answers = json!({"textDocument/completion": completion});
-    std::fs::write(bench.folder.path().join("answers"), answers.to_string()).unwrap();
-    bench
+    Bench::answering(|_| json!({"textDocument/completion": completion}))
 }
 
 /// `|` in `marked` is the caret.
-fn put(pane: &Entity<EditorPane>, marked: &str, cx: &mut VisualTestContext) {
+pub(super) fn put(pane: &Entity<EditorPane>, marked: &str, cx: &mut VisualTestContext) {
     let caret = marked.find('|').unwrap();
     let text = marked.replacen('|', "", 1);
     cx.update(|window, cx| pane.update(cx, |pane, cx| pane.set_text(text, window, cx)));

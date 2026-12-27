@@ -2,11 +2,13 @@
 //! there are tabs to open it in.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui::{AnyWindowHandle, App, Context, Entity, Focusable as _, Hsla, Window, prelude::*, rgb};
-use overterm_editor::{EditorEvent, EditorPane, Look, Options, Servers, Serving, VimMemory};
+use overterm_editor::{
+    EditorEvent, EditorPane, Location, Look, Options, Servers, Serving, VimMemory,
+};
 use overterm_platform::Platform;
 use overterm_terminal::TerminalSettings;
 
@@ -92,7 +94,8 @@ impl Workspace {
             }
             may
         });
-        cx.subscribe_in(&editor, window, |_, editor, event, window, cx| match event {
+        let all = editing.clone();
+        cx.subscribe_in(&editor, window, move |_, editor, event, window, cx| match event {
             EditorEvent::Unsaved(is_unsaved) => window.set_window_edited(*is_unsaved),
             EditorEvent::SaveAll => {
                 editor.update(cx, |editor, cx| editor.save(window, cx)).detach();
@@ -101,6 +104,10 @@ impl Workspace {
             // app there is, closing always asks.
             EditorEvent::Close { .. } => window.defer(cx, close),
             EditorEvent::CloseAll { .. } => cx.defer(quit),
+            EditorEvent::GoTo(location) => {
+                let (location, all) = (location.clone(), all.clone());
+                cx.defer(move |cx| go_to(location, all, cx));
+            }
             _ => {}
         })
         .detach();
@@ -130,6 +137,41 @@ fn editor(window: &Window, cx: &App) -> Option<Entity<EditorPane>> {
 
 fn is_unsaved(window: &Window, cx: &App) -> bool {
     editor(window, cx).is_some_and(|editor| editor.read(cx).is_unsaved())
+}
+
+/// A place in another file: in the window that has it, or in one of its own.
+fn go_to(location: Location, editing: Editing, cx: &mut App) {
+    // A server may know the file by another name than the person gave.
+    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    let file = real(&location.path);
+    for window in cx.windows() {
+        let is_there = window.update(cx, |_, window, cx| {
+            let editor = editor(window, cx)?;
+            editor.read(cx).file().filter(|one| real(one) == file)?;
+            window.activate_window();
+            editor.update(cx, |editor, cx| editor.go_to(&location, cx));
+            Some(())
+        });
+        if let Ok(Some(())) = is_there {
+            return;
+        }
+    }
+    let window = cx.open_window(crate::window_options(cx), move |window, cx| {
+        crate::appearance::true_colors(window);
+        cx.new(|cx| {
+            let workspace = Workspace::editing(location.path.clone(), &editing, window, cx);
+            if let Some(editor) = &workspace.editor {
+                editor.update(cx, |editor, cx| editor.go_to(&location, cx));
+            }
+            workspace
+        })
+    });
+    cx.spawn(async move |_| {
+        if let Err(error) = window.await {
+            eprintln!("overterm: no window could be opened: {error:#}");
+        }
+    })
+    .detach();
 }
 
 /// Closes the window, having asked about what is unsaved in it.
@@ -246,6 +288,45 @@ mod tests {
         });
         cx.run_until_parked();
         window.into()
+    }
+
+    /// A file is in one window, whoever goes there.
+    #[gpui::test]
+    fn a_place_in_another_file_has_its_window(cx: &mut TestAppContext) {
+        use overterm_lsp::{Encoding, Position, Range};
+
+        let folder = tempfile::tempdir().unwrap();
+        let other = folder.path().join("b.rs");
+        std::fs::write(folder.path().join("a.rs"), "one\n").unwrap();
+        std::fs::write(&other, "one\nfn two() {}\n").unwrap();
+        let window = open(folder.path().join("a.rs"), cx);
+        let place = |character| Position { line: 1, character };
+        let range = Range { start: place(3), end: place(6) };
+        let location = Location { path: other, range, encoding: Encoding::default() };
+        let go = |cx: &mut TestAppContext| {
+            let from = cx.update_window(window, |_, window, cx| editor(window, cx).unwrap());
+            let there = EditorEvent::GoTo(location.clone());
+            from.unwrap().update(cx, |_, cx| cx.emit(there));
+            cx.run_until_parked();
+            assert_eq!(cx.windows().len(), 2);
+            let new = cx.windows().into_iter().find(|one| *one != window).unwrap();
+            cx.update_window(new, |_, window, cx| editor(window, cx).unwrap()).unwrap()
+        };
+        let is_there = |new: &Entity<EditorPane>, cx: &mut TestAppContext| {
+            let selected = new.read_with(cx, |editor, cx| editor.selections(cx));
+            assert_eq!(selected.first(), Some(&(7..10)));
+        };
+        let new = go(cx);
+        let begun = std::time::Instant::now();
+        while new.read_with(cx, |editor, _| editor.is_reading()) {
+            assert!(begun.elapsed().as_secs() < 20);
+            cx.run_until_parked();
+        }
+        is_there(&new, cx);
+        let start = 0..0;
+        new.update(cx, |editor, cx| editor.select(&[start], cx));
+        assert_eq!(go(cx), new);
+        is_there(&new, cx);
     }
 
     #[gpui::test]

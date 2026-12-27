@@ -845,6 +845,18 @@ the interface; it is one type, `EditorPane`.
     first stop. With several carets there is none.
   - An answer is about the text that was asked about. What was typed since is
     kept with it (`bridge::Since`), and carries its places along.
+  - What is known of a word (`hover.rs`) is shown when the pointer rests on it,
+    with Show Hover (Option-F1 on a Mac, Ctrl-F1 elsewhere) and with F8: what is
+    wrong there, then what the server says. It goes with the next key.
+  - What a call takes (`signature.rs`) is over the caret while its arguments are
+    typed, the current one marked; the server is asked with every letter, and
+    says when the call is over.
+  - F12, or a click with ⌘ (Ctrl elsewhere) held, goes to a definition, and
+    Shift-F12 lists the references (`places.rs`). A place in another file is an
+    event for the app, `EditorEvent::GoTo`: it opens the file and gives the
+    place to that pane's `go_to`. ⇧⌘O, or Ctrl-Shift-O, lists the symbols.
+    What was asked is let go when the caret or the text moves on, and what
+    found nothing, or takes long, is said at the foot.
   - What is shown at a place of the text (`popup.rs`) lies over everything, on
     the side of the line that has room, inside the window whatever its size,
     and never has the keyboard: a list's keys are taken before the text's
@@ -862,10 +874,11 @@ until there are settings, `OVERTERM_EDITOR="vimMode completions=false"` has them
 by their names in the Swift app's `settings.json`: `languageServers` too.
 
 What it doesn't do: replace, compare the two sides of a conflict, fold without
-Vim's keys, a context menu, a middle click's paste on Linux, a file that isn't there yet, or
-letting assistive programs change the text (they read it, and type as a
-keyboard does). A line over 10,000 bytes has no colours, and a text with one
-is never wrapped: at 5 MB in one line a key took 160 ms wrapped. Several carets
+Vim's keys, go back to where one was, list a file's symbols without a language
+server, a context menu, a middle click's paste on Linux, a file that isn't there
+yet, or letting assistive programs change the text (they read it, and type as a
+keyboard does). A line over 10,000 bytes has no colours, and a text with one is
+never wrapped: at 5 MB in one line a key took 160 ms wrapped. Several carets
 work as the view has them (Option- or Alt-click, one above or below, the next
 occurrence).
 
@@ -932,6 +945,7 @@ Wayland.
 | The same with Japanese or Chinese on: `dw` in normal mode, then `i` and a word | The letters are commands where the method lets them through, else what it puts together is at the foot and not in the text; after `i` it composes at the caret |
 | The same, and `Ctrl-F`, `Ctrl-D`, `Ctrl-[` on Linux and Windows; `Ctrl-C` with a word selected by the mouse | A page, half a page, Esc; the word is copied |
 | `:%s/e/E/g` in 50 MB of source, and keys right after it; again, and Esc | The foot says it works; the keys come after it; Esc leaves the text as it was |
+| In a project with its language server: the pointer on a name; ⌘ (Ctrl) held over it, and a click; into the box that is shown, and out | What it is after half a second; it is underlined and the click goes there, into another window if need be; the box stays while the pointer is in it |
 | VoiceOver (Mac), Orca (Linux) | It says the file's name and that it is a text; reads by letter, word and line as the caret moves, and what is selected; in the find bar the count |
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |

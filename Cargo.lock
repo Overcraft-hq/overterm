@@ -4141,6 +4141,7 @@ dependencies = [
  "objc2-quartz-core 0.3.2",
  "overterm-editor",
  "overterm-fonts",
+ "overterm-lsp",
  "overterm-platform",
  "overterm-terminal",
  "raw-window-handle",

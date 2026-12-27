@@ -49,6 +49,7 @@ windows = { workspace = true, features = ["Win32_System_ProcessStatus", "Win32_S
 [dev-dependencies]
 ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
 gpui = { workspace = true, features = ["test-support"] }
+overterm-lsp = { path = "../../../core/crates/lsp" }
 tempfile.workspace = true
 
 [lints]

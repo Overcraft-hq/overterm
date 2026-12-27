@@ -1,6 +1,7 @@
-//! The line at the pane's foot: Vim's last one, the problem the caret is on,
-//! how many there are, and how it stands with the language server. A pane
-//! with neither Vim's keys nor a server for its file has none.
+//! The line at the pane's foot: Vim's last one, what came of a question, the
+//! problem the caret is on, how many there are, and how it stands with the
+//! language server. A pane with neither Vim's keys nor a server for its file
+//! has none until there is something to say.
 
 use gpui::{AnyElement, Context, Role, SharedString, div, prelude::*, px};
 
@@ -10,13 +11,15 @@ use crate::problems;
 impl EditorPane {
     pub(crate) fn foot(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (look, vim, server) = (&self.look, self.last_line(), self.server_words());
-        if vim.is_none() && server.is_none() {
+        let said = self.said.as_ref();
+        if vim.is_none() && server.is_none() && said.is_none() {
             return None;
         }
         // What Vim says, or is typed to it, has the place to itself.
         let is_free = vim.as_ref().is_none_or(|vim| vim.is_mode);
         let caret = self.view.read(cx).cursor();
-        let problem = self.problem_at(caret).filter(|_| is_free);
+        let said = said.filter(|_| is_free);
+        let problem = self.problem_at(caret).filter(|_| is_free && said.is_none());
         let count = self.problem_count();
 
         let line = vim.as_ref().map(|vim| {
@@ -53,7 +56,17 @@ impl EditorPane {
                 .text_color(problems::color(problem.severity, look))
                 .child(words)
         });
-        let is_filled = !is_free || problem.is_some();
+        let said = said.map(|words| {
+            div()
+                .id("said")
+                .role(Role::Status)
+                .aria_label(words.clone())
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .child(words.clone())
+        });
+        let is_filled = !is_free || problem.is_some() || said.is_some();
         let pending = vim.as_ref().map(|vim| vim.pending.clone());
         let count = count.map(|count| {
             self.button("problems", count.clone(), "Problems in File")
@@ -85,6 +98,7 @@ impl EditorPane {
                 .text_size(px(12.))
                 .line_height(px(18.))
                 .children(line)
+                .children(said)
                 .children(problem)
                 .when(!is_filled, |foot| foot.child(div().flex_1()))
                 .children(pending.map(|keys| {

@@ -13,6 +13,8 @@ use crate::look::Look;
 
 /// More of it nobody reads there.
 const MOST: usize = 20_000;
+/// So many letters are a few lines.
+const SHORT: usize = 240;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Block {
@@ -25,6 +27,31 @@ pub(crate) struct Prose {
     pub text: String,
     code: Vec<Range<usize>>,
     strong: Vec<Range<usize>>,
+}
+
+impl Block {
+    pub fn text(&self) -> &str {
+        match self {
+            Self::Code(text) => text,
+            Self::Prose(prose) => &prose.text,
+        }
+    }
+}
+
+/// The first thing it says that isn't code, in a few lines.
+pub(crate) fn in_short(markdown: &str) -> Option<Block> {
+    let mut prose = blocks(markdown).into_iter().find_map(|block| match block {
+        Block::Prose(prose) => Some(prose),
+        Block::Code(_) => None,
+    })?;
+    if let Some((end, _)) = prose.text.char_indices().nth(SHORT) {
+        prose.text.truncate(end);
+        prose.text.push('…');
+        let is_whole = |range: &Range<usize>| range.end <= end;
+        prose.code.retain(is_whole);
+        prose.strong.retain(is_whole);
+    }
+    Some(Block::Prose(prose))
 }
 
 /// The blocks of a text.

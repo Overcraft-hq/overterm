@@ -216,9 +216,9 @@ impl EditorPane {
         self.options.completions = as_one_types;
     }
 
-    /// The caret where a word can be completed: the only one, in a text that
-    /// is typed into.
-    fn completed_at(&self, cx: &App) -> Option<usize> {
+    /// The caret where something is typed: the only one, in a text that is
+    /// written to.
+    pub(crate) fn typed_at(&self, cx: &App) -> Option<usize> {
         if self.is_line() || !self.can_edit() || !self.types() || self.composing.is_some() {
             return None;
         }
@@ -230,7 +230,7 @@ impl EditorPane {
 
     /// `text` was typed, and is in the text.
     pub(crate) fn completion_hears(&mut self, text: &str, cx: &mut Context<Self>) {
-        let Some(caret) = self.completed_at(cx) else { return self.dismiss_completion(cx) };
+        let Some(caret) = self.typed_at(cx) else { return self.dismiss_completion(cx) };
         if self.completed_word(cx).is_some() {
             // What an incomplete list has is for the shorter word.
             if self.completing.as_ref().is_some_and(|completing| completing.is_incomplete) {
@@ -268,7 +268,7 @@ impl EditorPane {
     /// already stays until the answer comes.
     fn complete(&mut self, by_hand: bool, typed: Option<char>, cx: &mut Context<Self>) {
         let start = |caret| Some((name_start(self.text(), caret)?, caret));
-        let Some((anchor, caret)) = self.completed_at(cx).and_then(start) else { return };
+        let Some((anchor, caret)) = self.typed_at(cx).and_then(start) else { return };
         let kept = self.completing.take().filter(|completing| completing.anchor == anchor);
         let mut completing = kept.unwrap_or_else(|| {
             let text = self.text().clone();
@@ -308,6 +308,7 @@ impl EditorPane {
                 reading: ScrollHandle::new(),
             }
         });
+        self.hover = None;
         completing.is_open |= by_hand;
         completing.is_ranked = false;
         completing.asking = self.service.server.as_ref().map(|server| {
@@ -373,7 +374,7 @@ impl EditorPane {
     /// What is typed of the word there is a list for; None when the caret has
     /// left it.
     fn completed_word(&self, cx: &App) -> Option<String> {
-        let (anchor, caret) = (self.completing.as_ref()?.anchor, self.completed_at(cx)?);
+        let (anchor, caret) = (self.completing.as_ref()?.anchor, self.typed_at(cx)?);
         if !(anchor..=anchor + 4 * LONGEST_QUERY).contains(&caret) {
             return None;
         }
@@ -399,7 +400,7 @@ impl EditorPane {
         let Some(completing) = self.completing.take() else { return };
         cx.notify();
         let Some(shown) = completing.shown.get(completing.chosen) else { return };
-        let Some(caret) = self.completed_at(cx) else { return };
+        let Some(caret) = self.typed_at(cx) else { return };
         let item = completing.item(shown);
         let place = match &item.replaces {
             // The server's, of the text it was asked about: what was typed
@@ -493,16 +494,23 @@ impl EditorPane {
         }
     }
 
-    pub(crate) fn completion_escape(&mut self, _: &Escape, _: &mut Window, cx: &mut Context<Self>) {
+    /// The last that came goes first.
+    pub(crate) fn escape_popups(&mut self, _: &Escape, _: &mut Window, cx: &mut Context<Self>) {
         if self.completes(cx) {
-            cx.stop_propagation();
             self.dismiss_completion(cx);
+        } else if self.hover.is_some() {
+            self.leave_hover(cx);
+        } else if self.signing.is_some() {
+            self.dismiss_signature(cx);
+        } else {
+            return;
         }
+        cx.stop_propagation();
     }
 
     // What is seen
 
-    pub(crate) fn completion_popup(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(crate) fn completion_popup(&mut self, cx: &mut Context<Self>) -> Option<Popup> {
         if !self.completes(cx) {
             return None;
         }
@@ -560,21 +568,19 @@ impl EditorPane {
             );
         let about = item.documentation.as_deref().map(prose::blocks).unwrap_or_default();
         let beside = (!about.is_empty()).then(|| {
-            child(
-                raised(look)
-                    .id("documentation")
-                    .w(px(380.))
-                    .max_h(px(300.))
-                    .overflow_y_scroll()
-                    .track_scroll(&completing.reading)
-                    .rounded(px(6.))
-                    .px(px(10.))
-                    .py(px(8.))
-                    .child(prose::drawn(&about, look)),
-            )
+            let about = raised(look)
+                .id("documentation")
+                .w(px(380.))
+                .overflow_y_scroll()
+                .track_scroll(&completing.reading)
+                .rounded(px(6.))
+                .px(px(10.))
+                .py(px(8.))
+                .child(prose::drawn(&about, look));
+            child(about, (380., 300.))
         });
         // The words are under the word.
-        Some(Popup::new(at, child(list)).before(px(44.)).beside(beside).shown())
+        Some(Popup::new(at, child(list, (WIDE, f32::MAX))).before(px(44.)).beside(beside))
     }
 
     fn completion_row(&self, index: usize, cx: &mut Context<Self>) -> Option<AnyElement> {

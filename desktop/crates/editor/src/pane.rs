@@ -11,6 +11,7 @@ use gpui_base::input::{
     Editor, EditorState, InputAccessibility, InputEditorStyle, MoveToEnd, SelectAll, SelectToEnd,
     TabSize,
 };
+use overterm_lsp::Location;
 use overterm_platform::watch::Watchers;
 use overterm_platform::{Folder, Platform};
 use overterm_syntax::Language;
@@ -22,12 +23,14 @@ use crate::colors::{Colors, LONG_LINE};
 use crate::completion::Completing;
 use crate::disk::Disk;
 use crate::filling::{Filling, Going, PIECE};
+use crate::hover::{Hover, Pointer};
 use crate::input::{Composing, Typing};
 use crate::keys;
 use crate::look::Look;
 use crate::picker::Picker;
 use crate::search::Search;
 use crate::servers::{Service, Serving};
+use crate::signature::Signing;
 use crate::vim::{Modal, Relative};
 
 /// How much room it takes.
@@ -127,7 +130,13 @@ pub enum EditorEvent {
     CloseAll {
         discard: bool,
     },
+    /// A definition or a reference is in another file: open that, and give
+    /// this to its [`go_to`](EditorPane::go_to).
+    GoTo(Location),
 }
+
+/// Places in a text that isn't here yet.
+type AskedFor = Box<dyn FnOnce(&Rope) -> Vec<Selection>>;
 
 pub(crate) enum Stage {
     /// The file is being read.
@@ -152,6 +161,15 @@ pub struct EditorPane {
     pub(crate) service: Service,
     /// What the word at the caret may become.
     pub(crate) completing: Option<Completing>,
+    /// What is known of the word that is pointed at.
+    pub(crate) hover: Option<Hover>,
+    pub(crate) pointer: Pointer,
+    /// What the call takes that is being typed.
+    pub(crate) signing: Option<Signing>,
+    /// What the server was asked last: where something is.
+    pub(crate) asking: Option<Task<()>>,
+    /// For the foot, until the person goes on.
+    pub(crate) said: Option<SharedString>,
     /// The places something is shown at, and where they were when it was.
     pub(crate) popups: Vec<(usize, Option<Bounds<Pixels>>)>,
     pub(crate) disk: Disk,
@@ -173,7 +191,7 @@ pub struct EditorPane {
     /// The file, until the document has it.
     opening: Option<PathBuf>,
     /// What is to be selected when it is read.
-    asked_for: Vec<Selection>,
+    asked_for: Option<AskedFor>,
     was_unsaved: bool,
     _subscriptions: Vec<Subscription>,
 }
@@ -284,7 +302,11 @@ impl EditorPane {
         let focus = view.focus_handle(cx);
         let subscriptions = vec![
             cx.observe(&view, |pane, _, cx| pane.looked_at(cx)),
-            cx.on_blur(&focus, window, |pane, _, cx| pane.dismiss_completion(cx)),
+            cx.on_blur(&focus, window, |pane, _, cx| {
+                pane.dismiss_completion(cx);
+                pane.dismiss_signature(cx);
+                pane.leave_hover(cx);
+            }),
             cx.observe_window_activation(window, |pane, window, cx| {
                 if window.is_window_active() {
                     pane.look_at_file(window, cx);
@@ -303,6 +325,11 @@ impl EditorPane {
             picker: None,
             service: Service::default(),
             completing: None,
+            hover: None,
+            pointer: Pointer::default(),
+            signing: None,
+            asking: None,
+            said: None,
             popups: Vec::new(),
             disk: Disk::default(),
             composing: None,
@@ -316,7 +343,7 @@ impl EditorPane {
             filling: None,
             piece: PIECE,
             opening: None,
-            asked_for: Vec::new(),
+            asked_for: None,
             was_unsaved: false,
             _subscriptions: subscriptions,
         };
@@ -358,7 +385,7 @@ impl EditorPane {
         self.colors.reset(read.language, &text);
         self.set_wraps(self.wants_wrap(read.language), window, cx);
         self.reset_vim(cx);
-        let asked_for = std::mem::take(&mut self.asked_for);
+        let asked_for = self.asked_for.take().map_or(Vec::new(), |of| of(self.text()));
         let places = self.valid(&asked_for);
         self.fill(Going { places, scrolled: None }, window, cx);
         self.seen = self.places(cx);
@@ -427,10 +454,19 @@ impl EditorPane {
     /// Selects these, the first of them the active one, and goes there; when
     /// the file isn't read yet, once it is.
     pub fn select(&mut self, selections: &[Selection], cx: &mut Context<Self>) {
+        let selections = selections.to_vec();
+        self.go_when_read(move |_| selections, cx);
+    }
+
+    pub(crate) fn go_when_read(
+        &mut self,
+        places: impl FnOnce(&Rope) -> Vec<Selection> + 'static,
+        cx: &mut Context<Self>,
+    ) {
         if self.is_reading() {
-            self.asked_for = selections.to_vec();
+            self.asked_for = Some(Box::new(places));
         } else {
-            self.go(self.valid(selections), cx);
+            self.go(self.valid(&places(self.text())), cx);
         }
     }
 
@@ -578,13 +614,19 @@ impl EditorPane {
                 }
                 Self::see(&pane, window, cx);
                 Self::paint_problems(&pane, window, cx);
+                Self::paint_link(&pane, window, cx);
                 Self::paint_cursors(&pane, window, cx);
                 Self::mind_popups(&pane, window, cx);
             },
         );
         div()
+            .id("text")
             .key_context(keys::TEXT)
             .size_full()
+            .on_mouse_move(cx.listener(Self::pointer_moves))
+            .on_hover(cx.listener(Self::pointer_enters))
+            .capture_any_mouse_down(cx.listener(Self::pointer_presses))
+            .on_modifiers_changed(cx.listener(Self::modifiers_change))
             .when(typing, |area| {
                 area.on_action(cx.listener(Self::undo))
                     .on_action(cx.listener(Self::redo))
@@ -624,8 +666,12 @@ impl EditorPane {
             .capture_action(cx.listener(Self::completion_down))
             .capture_action(cx.listener(Self::completion_enter))
             .capture_action(cx.listener(Self::completion_tab))
-            .capture_action(cx.listener(Self::completion_escape))
+            .capture_action(cx.listener(Self::escape_popups))
             .on_action(cx.listener(Self::show_completions))
+            .on_action(cx.listener(Self::show_signature))
+            .on_action(cx.listener(Self::show_hover))
+            .on_action(cx.listener(Self::find_definition))
+            .on_action(cx.listener(Self::find_references))
             .on_action(cx.listener(Self::tab))
             .on_action(cx.listener(Self::back_tab))
             .on_action(cx.listener(Self::escape))
@@ -685,7 +731,8 @@ impl Render for EditorPane {
             }))
             .on_action(cx.listener(|pane, _: &keys::ListProblems, window, cx| {
                 pane.list_problems(window, cx);
-            }));
+            }))
+            .on_action(cx.listener(Self::list_symbols));
         if self.is_line() {
             return pane.h(self.line_height()).child(self.text_area(cx)).into_any_element();
         }

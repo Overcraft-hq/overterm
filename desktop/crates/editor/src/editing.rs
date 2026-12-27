@@ -92,6 +92,9 @@ impl EditorPane {
             self.server_follows(splices, &text);
             self.picker_follows(splices);
             self.completion_follows(splices);
+            self.signature_follows(splices);
+            self.go_on();
+            self.hover_goes();
             self.search_followed(splices, cx);
             cx.emit(EditorEvent::Changed);
         }
@@ -179,6 +182,7 @@ impl EditorPane {
             // At the text's edge there is nothing to take out.
             edit.changes.iter().any(|change| !change.range.is_empty()).then_some(edit)
         });
+        self.signature_hears("", cx);
     }
 
     fn select_occurrences(&mut self, found: Option<Occurrences>, cx: &mut Context<Self>) {
@@ -211,9 +215,13 @@ impl EditorPane {
             self.document.buffer_mut().end_step();
             self.vim_looks(cx);
             self.completion_looks(cx);
+            self.signature_looks(cx);
+            self.leave_hover(cx);
             cx.emit(EditorEvent::Selected);
             // The foot says what is wrong where the caret is.
-            if self.options.relative_line_numbers || !self.service.problems.is_empty() {
+            let said = self.said.is_some();
+            self.go_on();
+            if self.options.relative_line_numbers || !self.service.problems.is_empty() || said {
                 cx.notify();
             }
         }
