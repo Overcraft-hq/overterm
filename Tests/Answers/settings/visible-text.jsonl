@@ -1,0 +1,13 @@
+{"answer":"plain","input":{"text":"plain"}}
+{"answer":"a\\u{202E}b","input":{"text":"a‮b"}}
+{"answer":"tab\there","input":{"text":"tab\there"}}
+{"answer":"five ⟨5 spaces⟩ spaces","input":{"text":"five     spaces"}}
+{"answer":" ⟨5 blank characters, 5 line breaks⟩ ","input":{"text":"\n\n\n\n\n"}}
+{"answer":"zero\\u{200B}width","input":{"text":"zero​width"}}
+{"answer":"bell\\u{7}","input":{"text":"bell\u0007"}}
+{"answer":"é🙂","input":{"text":"é🙂"}}
+{"answer":"a\\u{2028}b","input":{"text":"a b"}}
+{"answer":"","input":{"text":""}}
+{"answer":" ⟨6 blank characters, 1 line breaks⟩ x","input":{"text":"  \t\n  x"}}
+{"answer":"\\u{FEFF}bom","input":{"text":"﻿bom"}}
+{"answer":"soft\\u{AD}hyphen","input":{"text":"soft­hyphen"}}

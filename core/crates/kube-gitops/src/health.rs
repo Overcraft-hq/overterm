@@ -85,6 +85,12 @@ impl Kind {
         }
     }
 
+    /// `Deployments`.
+    pub fn plural(&self) -> String {
+        let name = self.name();
+        format!("{name}{}", if name.ends_with('s') { "es" } else { "s" })
+    }
+
     /// As it is counted: `2 Deploy`.
     pub fn short(&self) -> &str {
         match self {

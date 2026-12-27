@@ -4368,6 +4368,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-answers"
+version = "0.0.0"
+dependencies = [
+ "overterm-command-line",
+ "overterm-masking",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-app"
 version = "0.0.0"
 dependencies = [
@@ -4639,6 +4649,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-settings"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "regex",
+ "serde_json",
+]
+
+[[package]]
 name = "overterm-syntax"
 version = "0.0.0"
 dependencies = [
@@ -4719,6 +4738,18 @@ dependencies = [
  "fontdb 0.24.0",
  "overterm-reader",
  "skrifa 0.44.0",
+]
+
+[[package]]
+name = "overterm-usage"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "memchr",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

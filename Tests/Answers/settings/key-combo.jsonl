@@ -1,0 +1,28 @@
+{"answer":{"display":"⇧⌘D","ghostty":"shift+super+d","hasKeyCode":true,"refusedAsHotKey":false,"text":"shift+cmd+d"},"input":{"text":"cmd+shift+d"}}
+{"answer":{"display":"⇧⌘D","ghostty":"shift+super+d","hasKeyCode":true,"refusedAsHotKey":false,"text":"shift+cmd+d"},"input":{"text":"CMD+Shift+D"}}
+{"answer":{"display":"⌃⌥←","ghostty":"ctrl+alt+arrow_left","hasKeyCode":true,"refusedAsHotKey":false,"text":"ctrl+alt+left"},"input":{"text":"  ctrl+alt+left "}}
+{"answer":{"display":"⌘=","ghostty":"super+=","hasKeyCode":true,"refusedAsHotKey":false,"text":"cmd+="},"input":{"text":"cmd+="}}
+{"answer":{"display":"⌘+","ghostty":"super++","hasKeyCode":false,"refusedAsHotKey":false,"text":"cmd++"},"input":{"text":"cmd++"}}
+{"answer":{"display":"⇧⌘+","ghostty":"shift+super++","hasKeyCode":false,"refusedAsHotKey":false,"text":"shift+cmd++"},"input":{"text":"cmd+shift++"}}
+{"answer":null,"input":{"text":"+"}}
+{"answer":{"display":"⌥Space","ghostty":"alt+space","hasKeyCode":true,"refusedAsHotKey":false,"text":"alt+space"},"input":{"text":"alt+space"}}
+{"answer":{"display":"⌘K","ghostty":"super+k","hasKeyCode":true,"refusedAsHotKey":false,"text":"cmd+k"},"input":{"text":"super+k"}}
+{"answer":{"display":"⌥X","ghostty":"alt+x","hasKeyCode":true,"refusedAsHotKey":false,"text":"alt+x"},"input":{"text":"opt+option+x"}}
+{"answer":{"display":"⌃F5","ghostty":"ctrl+f5","hasKeyCode":true,"refusedAsHotKey":false,"text":"ctrl+f5"},"input":{"text":"control+f5"}}
+{"answer":{"display":"F12","ghostty":"f12","hasKeyCode":true,"refusedAsHotKey":false,"text":"f12"},"input":{"text":"f12"}}
+{"answer":null,"input":{"text":"cmd+f13"}}
+{"answer":null,"input":{"text":"cmd+"}}
+{"answer":null,"input":{"text":""}}
+{"answer":null,"input":{"text":"cmd+shift"}}
+{"answer":null,"input":{"text":"hyper+k"}}
+{"answer":{"display":"⌘↩","ghostty":"super+enter","hasKeyCode":true,"refusedAsHotKey":false,"text":"cmd+enter"},"input":{"text":"cmd+enter"}}
+{"answer":{"display":"⌘Page Up","ghostty":"super+page_up","hasKeyCode":true,"refusedAsHotKey":false,"text":"cmd+pageup"},"input":{"text":"cmd+pageup"}}
+{"answer":{"display":"⌃`","ghostty":"ctrl+`","hasKeyCode":true,"refusedAsHotKey":false,"text":"ctrl+`"},"input":{"text":"ctrl+`"}}
+{"answer":{"display":"⌘\\","ghostty":"super+\\","hasKeyCode":true,"refusedAsHotKey":false,"text":"cmd+\\"},"input":{"text":"cmd+\\"}}
+{"answer":{"display":"⌘Ö","ghostty":"super+ö","hasKeyCode":false,"refusedAsHotKey":false,"text":"cmd+ö"},"input":{"text":"cmd+ö"}}
+{"answer":null,"input":{"text":"cmd+ab"}}
+{"answer":{"display":"⇧⇥","ghostty":"shift+tab","hasKeyCode":true,"refusedAsHotKey":false,"text":"shift+tab"},"input":{"text":"shift+tab"}}
+{"answer":{"display":"⌘⎋","ghostty":"super+escape","hasKeyCode":true,"refusedAsHotKey":false,"text":"cmd+escape"},"input":{"text":"cmd+escape"}}
+{"answer":{"display":"⌘C","ghostty":"super+c","hasKeyCode":true,"refusedAsHotKey":true,"text":"cmd+c"},"input":{"text":"cmd+c"}}
+{"answer":{"display":"⌘Space","ghostty":"super+space","hasKeyCode":true,"refusedAsHotKey":true,"text":"cmd+space"},"input":{"text":"cmd+space"}}
+{"answer":{"display":"⌥⌘C","ghostty":"alt+super+c","hasKeyCode":true,"refusedAsHotKey":false,"text":"alt+cmd+c"},"input":{"text":"alt+cmd+c"}}

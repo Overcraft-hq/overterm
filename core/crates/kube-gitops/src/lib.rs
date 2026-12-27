@@ -1,8 +1,9 @@
 //! What Argo CD and Flux say of what they deploy: their objects as a cluster has
 //! them, how each is, and where it comes from.
 //!
-//! Nothing is asked for here and no program is run. An answer comes in as bytes
-//! and the time as a number, and what comes out says what a page shows.
+//! No request leaves from here and no program is run: what is to be asked for is
+//! handed out. An answer comes in as bytes and the time as a number, and what
+//! comes out says what a page shows.
 //!
 //! These objects have secrets in odd places: values given to a chart, parameters,
 //! patches, whole manifests quoted in an error. So what is read is a list of
@@ -30,23 +31,43 @@
 //! - [`apps`], [`app`]: the apps they make together, and how each is.
 //! - [`beside`]: whether any of that is needed, and which app has no Application
 //!   here.
+//! - [`lists`], [`reading`]: in which lists the marks are looked for, and what of
+//!   them couldn't be read.
+//! - [`reads`], [`minute`]: which objects are asked for one by one, and when.
+//!
+//! And as a page has it:
+//!
+//! - [`section`]: all of it as rows; [`filter`], [`groups`]: some of them, put
+//!   together by what they have in common.
+//! - [`above`], [`hover`]: what is said over them, and of each at length.
+//! - [`command`]: the line that asks Argo CD's or Flux's own program.
 
+pub mod above;
 pub mod app;
 pub mod apps;
 pub mod beside;
+pub mod command;
 pub mod detail;
+pub mod filter;
 pub mod git;
+pub mod groups;
 pub mod health;
+pub mod hover;
 pub mod ladder;
+pub mod lists;
 pub mod marked;
 pub mod message;
+pub mod minute;
 pub mod object;
 pub mod owner;
 pub mod path;
 mod plain;
 mod read;
+pub mod reading;
+pub mod reads;
 pub mod repository;
 pub mod revision;
+pub mod section;
 pub mod source;
 pub mod summary;
 pub mod time;

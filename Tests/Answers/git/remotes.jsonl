@@ -1,0 +1,3 @@
+{"answer":[{"host":"github.com","name":"origin","url":"https://github.com/acme/web.git"},{"host":"github.com","name":"upstream","url":"git@github.com:acme/web.git"},{"host":"mirror.acme.test","name":"mirror","url":"ssh://mirror.acme.test/web"}],"input":{"output":"origin\thttps://user:token@github.com/acme/web.git (fetch)\norigin\thttps://user:token@github.com/acme/web.git (push)\nupstream\tgit@github.com:acme/web.git (fetch)\nupstream\tgit@github.com:acme/web.git (push)\nmirror\tssh://git@mirror.acme.test/web (push)\n"}}
+{"answer":[],"input":{"output":""}}
+{"answer":[],"input":{"output":"lonely\n"}}

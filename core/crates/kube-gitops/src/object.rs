@@ -21,6 +21,15 @@ pub enum Tool {
     Flux,
 }
 
+impl fmt::Display for Tool {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(match self {
+            Self::ArgoCd => "Argo CD",
+            Self::Flux => "Flux",
+        })
+    }
+}
+
 /// The kinds that are read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Role {

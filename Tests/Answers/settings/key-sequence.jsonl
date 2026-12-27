@@ -1,0 +1,11 @@
+{"answer":{"display":"⌘J D","refusal":null,"text":"cmd+j d"},"input":{"text":"cmd+j d"}}
+{"answer":{"display":"⌘K ⌘S","refusal":null,"text":"cmd+k cmd+s"},"input":{"text":"cmd+k cmd+s"}}
+{"answer":{"display":"⌃X ⌃S","refusal":null,"text":"ctrl+x ctrl+s"},"input":{"text":"ctrl+x  ctrl+s"}}
+{"answer":{"display":"J D","refusal":"its first key needs Command, Control or Option","text":"j d"},"input":{"text":"j d"}}
+{"answer":{"display":"F5 X","refusal":null,"text":"f5 x"},"input":{"text":"f5 x"}}
+{"answer":{"display":"⌘J ⎋","refusal":"Esc gives a held key up, so it can't be the second","text":"cmd+j escape"},"input":{"text":"cmd+j escape"}}
+{"answer":null,"input":{"text":"cmd+j"}}
+{"answer":null,"input":{"text":"cmd+j d e"}}
+{"answer":null,"input":{"text":""}}
+{"answer":null,"input":{"text":"cmd+j nope"}}
+{"answer":{"display":"⌥G ⇧⇥","refusal":null,"text":"alt+g shift+tab"},"input":{"text":"alt+g shift+tab"}}

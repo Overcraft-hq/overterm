@@ -54,7 +54,13 @@ impl Scope {
     /// What is asked for a list of `kind`: a list in each namespace, or one
     /// across the cluster (`None`).
     pub fn reads(&self, kind: &Kind) -> Vec<Option<&str>> {
-        if !kind.namespaced || self.is_all() || self.is_kept_from_all(kind) {
+        self.reads_by(kind, ONE_BY_ONE)
+    }
+
+    /// The same where no more than `most` are to be open for it, for other lists
+    /// want theirs too ([`share`](crate::slots::share)).
+    pub fn reads_by(&self, kind: &Kind, most: usize) -> Vec<Option<&str>> {
+        if !kind.namespaced || self.is_all() || self.0.len() > most.min(ONE_BY_ONE) {
             return vec![None];
         }
         self.names().map(Some).collect()
@@ -161,6 +167,13 @@ mod tests {
                 && of(11).is_kept_from_all(&pods)
                 && !of(11).is_kept_from_all(&nodes)
         );
+        // Where several lists share what may be open.
+        let names = Some(["acme-api", "shop"].map(Some).to_vec());
+        assert_eq!(
+            (Some(several.reads_by(&pods, 2)), several.reads_by(&pods, 1)),
+            (names, vec![None])
+        );
+        assert_eq!(of(11).reads_by(&pods, 20), [None]);
         let refused = Status::of_answer(403, None, br#"{"message":"pods is forbidden"}"#);
         assert_eq!(
             TooMany { picked: 11, refused }.to_string(),
