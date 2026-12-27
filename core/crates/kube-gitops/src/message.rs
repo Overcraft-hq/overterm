@@ -10,6 +10,8 @@ use std::sync::LazyLock;
 use overterm_masking::excerpt;
 use regex::Regex;
 
+use crate::plain::plain_lines;
+
 /// The most characters where a message is read whole.
 pub const WHOLE: usize = 4_096;
 /// The most characters of one line of a list.
@@ -17,7 +19,8 @@ pub const LINE: usize = 300;
 
 /// What may be kept of `text`, at most [`WHOLE`].
 pub(crate) fn kept(text: &str) -> String {
-    excerpt(&without_manifest(text), WHOLE)
+    // First of all, or a mark of no width would hide a word that is looked for.
+    excerpt(&without_manifest(&plain_lines(text)), WHOLE)
 }
 
 /// `text`, a message that was read, as one line of at most [`LINE`].
@@ -71,6 +74,8 @@ mod tests {
             "\n- apiVersion: v1\n  stringData: {pw: s3cr3t-sentinel}",
             "\nmetadata:\n  annotations: {pw: s3cr3t-sentinel}",
             "\r\n  data:\r\n    pw: s3cr3t-sentinel",
+            "\u{2028}  data:\u{2028}    pw: s3cr3t-sentinel",
+            "\n  da\u{200b}ta:\n    pw: s3cr3t-sentinel",
             r"\napiVersion: v1\nstringData:\n  pw: s3cr3t-sentinel",
             r#" {"apiVersion":"v1","data":{"pw":"s3cr3t-sentinel"}}"#,
             r#" "{\"data\":{\"pw\":\"s3cr3t-sentinel\"}}""#,
@@ -82,6 +87,7 @@ mod tests {
             assert!(!kept.contains("s3cr3t"), "{kept}");
         }
         assert_eq!(kept("kind: Secret"), "… manifest omitted");
+        assert!(!kept("pass\u{200b}word=hunter22").contains("hunter22"), "it is seen as one word");
         for text in ["no matches for kind \"Shop\"", "bad metadata: x", "the data: none", "a -- b"]
         {
             assert_eq!(kept(text), text);

@@ -24,12 +24,15 @@ pub(crate) struct Picture {
     /// To be played.
     pub moves: Option<Moves>,
     pub note: Option<String>,
+    /// The first page of a document, which has more.
+    pub is_page: bool,
 }
 
 /// Takes a while for a large one: not on the interface's thread.
 impl From<Decoded> for Picture {
     fn from(decoded: Decoded) -> Self {
         let Decoded { bitmap, size, bytes, moves, note } = decoded;
-        Self { pixels: Arc::new(Pixels::of(bitmap)), size, bytes, moves, note }
+        let pixels = Arc::new(Pixels::of(bitmap));
+        Self { pixels, size, bytes, moves, note, is_page: false }
     }
 }

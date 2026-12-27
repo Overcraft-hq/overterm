@@ -44,6 +44,13 @@ actions!(
         SelectAll,
         Copy,
         Leave,
+        FitWidth,
+        Find,
+        FindNext,
+        FindPrevious,
+        GoToPage,
+        OpenOutside,
+        Reveal,
     ]
 );
 
@@ -51,6 +58,11 @@ actions!(
 pub(crate) const MODEL: &str = "OvertermModel";
 pub(crate) const PICTURE: &str = "OvertermPicture";
 pub(crate) const TABLE: &str = "OvertermTable";
+pub(crate) const PAGES: &str = "OvertermPages";
+/// The pages and what is around them: the bar to find words with.
+pub(crate) const DOCUMENT: &str = "OvertermDocument";
+/// What only another app shows whole.
+pub(crate) const OFFICE: &str = "OvertermOffice";
 
 pub struct Command {
     pub id: &'static str,
@@ -150,6 +162,30 @@ const ALL: &[Command] = commands![
     "table.selectAll", "Select All", TABLE, SelectAll, ["secondary-a"];
     "table.copy", "Copy", TABLE, Copy, ["secondary-c"];
     "table.leave", "Select Nothing", TABLE, Leave, ["escape"];
+
+    "pages.fitWidth", "Fit Width", PAGES, FitWidth, ["w"];
+    "pages.fit", "Fit Page", PAGES, Fit, ["f"];
+    "pages.actualSize", "Actual Size", PAGES, ActualSize, ["1"];
+    "pages.zoomIn", "Zoom In", PAGES, ZoomIn, ["=", "+"];
+    "pages.zoomOut", "Zoom Out", PAGES, ZoomOut, ["-", "_"];
+    "pages.up", "Move Up", PAGES, MoveUp, ["up"];
+    "pages.down", "Move Down", PAGES, MoveDown, ["down"];
+    "pages.left", "Move Left, or to the Page Before", PAGES, MoveLeft, ["left"];
+    "pages.right", "Move Right, or to the Next Page", PAGES, MoveRight, ["right"];
+    "pages.pageUp", "Page Up", PAGES, PageUp, ["pageup", "shift-space"];
+    "pages.pageDown", "Page Down", PAGES, PageDown, ["pagedown", "space"];
+    "pages.first", "First Page", PAGES, GoToStart, ["home", "secondary-up"];
+    "pages.last", "Last Page", PAGES, GoToEnd, ["end", "secondary-down"];
+    "pages.goTo", "Go to Page", DOCUMENT, GoToPage, ["secondary-alt-g"];
+    "pages.selectAll", "Select All", PAGES, SelectAll, ["secondary-a"];
+    "pages.copy", "Copy", PAGES, Copy, ["secondary-c"];
+    "pages.find", "Find", DOCUMENT, Find, ["secondary-f"];
+    "pages.findNext", "Find Next", DOCUMENT, FindNext, ["secondary-g"];
+    "pages.findPrevious", "Find Previous", DOCUMENT, FindPrevious, ["secondary-shift-g"];
+    "pages.leave", "Select Nothing", DOCUMENT, Leave, ["escape"];
+
+    "office.open", "Open in Its Own App", OFFICE, OpenOutside, ["o"];
+    "office.reveal", "Show Where It Is", OFFICE, Reveal, ["r"];
 ];
 
 #[cfg(test)]

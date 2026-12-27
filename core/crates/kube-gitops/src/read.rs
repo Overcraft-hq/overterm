@@ -5,6 +5,7 @@
 //! test holds them to a list somebody went through. A value of another shape is
 //! left out, as if its key were not there.
 
+use std::borrow::Cow;
 use std::marker::PhantomData;
 
 use overterm_kube_rows::json::{Given, Key, Take, skip, text, whole};
@@ -14,6 +15,7 @@ use serde::Deserialize;
 use serde::de::{DeserializeSeed, Deserializer, MapAccess, SeqAccess};
 use serde_json::value::RawValue;
 
+use crate::plain::plain;
 use crate::{message, time as spans};
 
 /// What can be made of a value; `None` where it has another shape.
@@ -121,6 +123,15 @@ pub(crate) fn pass_over<'de, A: MapAccess<'de>>(object: &mut A) -> Result<(), A:
 /// The longest name, path or revision: one that is longer is none, for the start
 /// of it would be another.
 const LONGEST: usize = 4 * 1024;
+
+/// `text` as it may be shown, if it is a name's or an address's length.
+fn word(text: &str) -> Option<Cow<'_, str>> {
+    let text = match plain(text) {
+        Cow::Borrowed(text) => Cow::Borrowed(text.trim()),
+        Cow::Owned(text) => Cow::Owned(text.trim().to_owned()),
+    };
+    (!text.is_empty() && text.len() <= LONGEST).then_some(text)
+}
 /// How many entries of a list are kept. No object has so many sources,
 /// conditions or dependencies; one that says it has is hostile.
 const MOST: usize = 256;
@@ -137,10 +148,7 @@ fn of_text<'de, T, D: Deserializer<'de>>(
 /// A name, a word, a path. An address in it loses its password.
 impl Field for String {
     fn read<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Self>, D::Error> {
-        of_text(value, |text| {
-            let is_one = !text.is_empty() && text.len() <= LONGEST;
-            is_one.then(|| url::without_credentials(text).into_owned())
-        })
+        of_text(value, |text| Some(url::without_credentials(&word(text)?).into_owned()))
     }
 }
 
@@ -152,14 +160,23 @@ pub(crate) struct Address(pub(crate) String);
 impl Field for Address {
     fn read<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Self>, D::Error> {
         of_text(value, |text| {
-            if text.is_empty() || text.len() > LONGEST {
-                return None;
-            }
-            let address = url::without_userinfo(text);
+            let text = word(text)?;
+            let address = url::without_userinfo(&text);
             let (place, query) =
                 address.split_at(address.find(['?', '#']).unwrap_or(address.len()));
             Some(Self(format!("{place}{}", scrub(query))))
         })
+    }
+}
+
+/// A text that somebody else reads, and that is worth nothing where they can't:
+/// as it is written, for what isn't seen in it makes it another.
+#[derive(Debug, Default)]
+pub(crate) struct Verbatim(pub(crate) String);
+
+impl Field for Verbatim {
+    fn read<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Self>, D::Error> {
+        of_text(value, |text| (text.len() <= LONGEST).then(|| Self(text.to_owned())))
     }
 }
 

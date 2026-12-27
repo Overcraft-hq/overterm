@@ -8,6 +8,7 @@ use gpui::{
     AnyView, App, ClickEvent, Context, Div, ElementId, FontWeight, Hsla, MouseButton, Role,
     SharedString, Stateful, Toggled, Window, div, prelude::*, px, rgb,
 };
+use gpui_base::input::InputEditorStyle;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Look {
@@ -21,6 +22,8 @@ pub struct Look {
     pub selection: Hsla,
     /// Behind what a person should know of.
     pub warning: Hsla,
+    /// Behind what was looked for, and behind the one of it somebody is at.
+    pub found: [Hsla; 2],
     /// X, Y and Z, as every CAD program has them: red, green and blue.
     pub axes: [Hsla; 3],
 }
@@ -39,6 +42,8 @@ impl Look {
             raised: over(text, 0.05),
             selection: over(blue, 0.3),
             warning: over(yellow, 0.22),
+            // On white paper, whatever the terminal's colours are.
+            found: [gpui::hsla(0.14, 1.0, 0.5, 0.4), gpui::hsla(0.08, 1.0, 0.5, 0.55)],
             axes: [red, green, blue],
         }
     }
@@ -80,6 +85,18 @@ pub(crate) fn toolbar(look: &Look, label: &'static str) -> Stateful<Div> {
         .bg(look.raised)
         .text_size(px(12.))
         .line_height(px(18.))
+}
+
+/// In a field somebody writes in.
+pub(crate) fn field_style(look: &Look) -> InputEditorStyle {
+    InputEditorStyle {
+        foreground: look.text,
+        muted_foreground: look.dim,
+        background: look.raised,
+        selection: look.selection,
+        caret: look.text,
+        ..Default::default()
+    }
 }
 
 /// Between two groups of controls.
