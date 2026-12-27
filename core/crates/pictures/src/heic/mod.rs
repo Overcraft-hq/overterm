@@ -7,13 +7,9 @@
 #![allow(unsafe_code, reason = "ImageIO's calls are the system's")]
 
 use objc2_core_foundation::{
-    CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint, CGRect,
-    CGSize,
+    CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType,
 };
-use objc2_core_graphics::{
-    CGBitmapContextCreate, CGColorSpace, CGContext, CGImage, CGImageAlphaInfo,
-    CGImageByteOrderInfo, kCGColorSpaceSRGB,
-};
+use objc2_core_graphics::CGImage;
 use objc2_image_io::{
     CGImageSource, kCGImagePropertyOrientation, kCGImagePropertyPixelHeight,
     kCGImagePropertyPixelWidth, kCGImageSourceCreateThumbnailFromImageAlways,
@@ -21,7 +17,6 @@ use objc2_image_io::{
     kCGImageSourceThumbnailMaxPixelSize,
 };
 
-use crate::bitmap::Bitmap;
 use crate::decode::{DAMAGED, Picture, Result, SIDE, check_size};
 
 /// Loads all that reading one needs, by reading one: ours, of 64 × 64 pixels.
@@ -65,7 +60,7 @@ pub(crate) fn read(bytes: &[u8]) -> Result<Picture> {
         _ => (width, height),
     };
     let image = shown(&source, index, width.max(height).min(SIDE)).ok_or_else(damaged)?;
-    let bitmap = in_screen_colors(&image).ok_or_else(damaged)?;
+    let bitmap = crate::core_graphics::pixels(&image).ok_or_else(damaged)?;
     // Where the decoder can't be reached, the image is there and empty.
     if bitmap.rgba.iter().all(|pixel| pixel[3] == 0) {
         return Err(damaged());
@@ -91,25 +86,4 @@ fn shown(source: &CGImageSource, index: usize, side: u32) -> Option<CFRetained<C
     let options = CFDictionary::from_slices(&names, &[yes, yes, no, (*side).as_ref()]);
     // SAFETY: each of the options has the type its name asks for.
     unsafe { source.thumbnail_at_index(index, Some(options.as_ref())) }
-}
-
-fn in_screen_colors(image: &CGImage) -> Option<Bitmap> {
-    let (width, height) = (CGImage::width(Some(image)), CGImage::height(Some(image)));
-    if width == 0 || height == 0 || width.max(height) > SIDE as usize {
-        return None;
-    }
-    let mut rgba = vec![[0; 4]; width * height];
-    // SAFETY: a name the library keeps for as long as the program runs.
-    let colors = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }))?;
-    let form = CGImageAlphaInfo::PremultipliedLast.0 | CGImageByteOrderInfo::Order32Big.0;
-    // SAFETY: the pixels are as many as it says, of four bytes each, and
-    // outlive the context, which is dropped with this function's end.
-    let context = unsafe {
-        let pixels = rgba.as_mut_ptr().cast();
-        CGBitmapContextCreate(pixels, width, height, 8, width * 4, Some(&colors), form)
-    }?;
-    let whole = CGRect::new(CGPoint::ZERO, CGSize::new(width as f64, height as f64));
-    CGContext::draw_image(Some(&context), whole, Some(image));
-    drop(context);
-    Some(Bitmap::new(width, height, rgba))
 }

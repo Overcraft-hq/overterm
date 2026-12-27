@@ -4204,6 +4204,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-quick-look-thumbnailing"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ac8e00da1ca87ffe3ea8d20981026f013df91072a140432f0f88da9a356d9b3c"
+dependencies = [
+ "bitflags 2.13.2",
+ "block2 0.6.2",
+ "objc2 0.6.5",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation 0.3.2",
+]
+
+[[package]]
 name = "objc2-security"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4617,12 +4631,17 @@ dependencies = [
 name = "overterm-preview"
 version = "0.0.0"
 dependencies = [
+ "block2 0.6.2",
  "futures",
  "gpui",
  "gpui-base",
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
  "image",
+ "objc2 0.6.5",
+ "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
+ "objc2-quick-look-thumbnailing",
  "overterm-fonts",
  "overterm-model3d",
  "overterm-pages",
@@ -4688,6 +4707,21 @@ dependencies = [
  "unicode-properties",
  "unicode-segmentation",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "overterm-terraform"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "overterm-command-line",
+ "overterm-masking",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml 1.2.3+spec-1.1.0",
+ "unicode-segmentation",
 ]
 
 [[package]]

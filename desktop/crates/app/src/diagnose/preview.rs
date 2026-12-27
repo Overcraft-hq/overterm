@@ -28,6 +28,9 @@ v 20 10 10\nv 40 10 10\nv 40 10 30\nv 20 10 30\nv 20 40 10\nv 40 40 10\nv 40 40 
 f 9 10 11 12\nf 13 16 15 14\nf 9 13 14 10\nf 10 14 15 11\nf 11 15 16 12\nf 12 16 13 9
 ";
 
+/// A heading and twelve lines.
+const LETTER: &[u8] = include_bytes!("../../../preview/src/tests/letter.docx");
+
 const DRAWING: &str = "\
 <svg xmlns='http://www.w3.org/2000/svg' width='480' height='320'>
   <rect x='40' y='40' width='400' height='240' rx='28' fill='#2f6f8f'/>
@@ -87,6 +90,16 @@ impl Diagnosis {
         shown.keys("p a g e space 2 enter", cx);
         shown.rest(cx).await?;
         self.editor_picture(&shown, "preview-document-found", cx).await?;
+        shown.close(cx);
+
+        let letter = write("letter.docx", LETTER)?;
+        let shown = self.edit(&letter, (800., 640.), WindowKind::Normal, cx).await?;
+        let is_there = shown.rest(cx).await;
+        // Elsewhere there is a sentence, which is what is to be seen.
+        if cfg!(target_os = "macos") {
+            is_there?;
+        }
+        self.editor_picture(&shown, "preview-office", cx).await?;
         shown.close(cx);
 
         let mut report = String::new();
