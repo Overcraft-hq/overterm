@@ -17,6 +17,7 @@ pub mod format;
 mod json;
 pub mod mongo;
 pub mod number;
+pub mod observability;
 pub mod parameters;
 pub mod redis;
 pub mod result;
