@@ -146,6 +146,10 @@ fn a_window_is_called_what_is_in_front(cx: &mut TestAppContext) {
     stage.title(first, "make");
     stage.cx.run_until_parked();
     assert_eq!(stage.cx.window_title().as_deref(), Some("make"));
+    stage.update(|it, window, cx| it.begin_rename(first, window, cx));
+    stage.cx.simulate_input("mine");
+    stage.cx.simulate_keystrokes("enter");
+    assert_eq!(stage.cx.window_title().as_deref(), Some("mine"));
 }
 
 /// By the names that the Swift app gave them, which people's
