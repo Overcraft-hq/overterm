@@ -20,6 +20,7 @@ pub mod image_reference;
 pub mod models;
 pub mod platform;
 pub mod runtime;
+pub mod scout;
 pub mod stats;
 pub mod tar;
 pub mod testcontainers;
