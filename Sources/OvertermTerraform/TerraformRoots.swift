@@ -242,19 +242,19 @@ package struct TerraformRootFacts: Equatable, Sendable {
 
     package var backend: TerraformConfigFacts.Backend { TerraformStateIdentity.effective(config: config.backend, record: initRecord) }
 
-    /// The root's config files' texts, bounded.
-    package static func configTexts(in root: URL, names: [String]? = nil) -> [String] {
+    /// The root's config files, by name, bounded.
+    package static func configFiles(in root: URL, names: [String]? = nil) -> [(name: String, text: String)] {
         let manager = FileManager.default
         let listed = names ?? ((try? manager.contentsOfDirectory(atPath: root.path)) ?? [])
-        var texts: [String] = []
+        var files: [(name: String, text: String)] = []
         for name in listed.sorted().prefix(TerraformRootGuess.maxFilesPerFolder) where name.hasSuffix(".tf") || name.hasSuffix(".tofu") {
             let url = root.appendingPathComponent(name)
             guard let size = (try? manager.attributesOfItem(atPath: url.path)[.size] as? Int), size <= TerraformRootGuess.maxBytesPerFile,
                 let text = try? String(contentsOf: url, encoding: .utf8)
             else { continue }
-            texts.append(text)
+            files.append((name, text))
         }
-        return texts
+        return files
     }
 
     /// A small file's text, or nil (never one past 256 KB, never a non-file).
@@ -268,7 +268,7 @@ package struct TerraformRootFacts: Equatable, Sendable {
     /// files: never above it, and never past `/` (CLAUDE.md).
     package static func read(root: URL, checkout: URL, config: TerraformConfigFacts? = nil) -> TerraformRootFacts {
         var facts = TerraformRootFacts()
-        facts.config = config ?? TerraformConfigFacts.read(configTexts(in: root))
+        facts.config = config ?? TerraformConfigFacts.read(configFiles(in: root))
         let data = root.appendingPathComponent(".terraform", isDirectory: true)
         if let text = smallFile(data.appendingPathComponent("environment")).map({ String(decoding: $0, as: UTF8.self) }) {
             let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -390,7 +390,7 @@ package struct TerraformRootFacts: Equatable, Sendable {
         }
         // The record is what terraform reads; the HCL only before init.
         if facts.initRecord == nil {
-            facts.config.backend = TerraformConfigFacts.read(configTexts(in: root, names: Array(names))).backend
+            facts.config.backend = TerraformConfigFacts.read(configFiles(in: root, names: Array(names))).backend
         }
         identityLock.withLock {
             if identityCache.count > 2_000 { identityCache = [:] }

@@ -689,6 +689,7 @@ final class TerraformCloseGuardTests: XCTestCase {
         for guarded in [
             "terraform apply", "terraform destroy", "terraform import a.b id", "terraform state rm a.b", "terraform state mv a b", "terraform force-unlock 1",
             "terraform workspace delete acme", "terraform -chdir=envs/prod apply -auto-approve", "terragrunt run --all apply", "terraform init -migrate-state",
+            "terragrunt --working-dir envs/prod apply", "terragrunt state rm a.b", "terragrunt stack run destroy", "terragrunt apply-all",
         ] {
             XCTAssertTrue(TerraformCloseGuard.isGuarded(line(guarded)), guarded)
         }

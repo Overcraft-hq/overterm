@@ -76,7 +76,6 @@ package enum TerraformStreamRun {
     }
 
     package static let batchInterval: UInt64 = 120_000_000
-    package static let maxPending = 4 << 20
     /// The plan file's bound (`terraform.maxPlanBytes`): what `show` reads too.
     package static let maxPlanBytes = 64 << 20
 
@@ -107,7 +106,7 @@ package enum TerraformStreamRun {
         started(pid)
         let errReader = PipeReader(err, limit: TerraformRun.stderrLimit)
         let fd = out.fileHandleForReading.fileDescriptor
-        var pending = Data()
+        var lines = TerraformUILines()
         var messages: [TerraformUIMessage] = []
         var flushed = DispatchTime.now().uptimeNanoseconds
         var buffer = [UInt8](repeating: 0, count: 1 << 16)
@@ -115,16 +114,7 @@ package enum TerraformStreamRun {
             let got = buffer.withUnsafeMutableBytes { read(fd, $0.baseAddress, $0.count) }
             if got < 0, errno == EINTR { continue }
             guard got > 0 else { break }
-            pending.append(contentsOf: buffer[0..<got])
-            while let newline = pending.firstIndex(of: 0x0A) {
-                let line = pending[pending.startIndex..<newline]
-                messages.append(TerraformUIMessage.decode(String(decoding: line, as: UTF8.self)))
-                pending.removeSubrange(pending.startIndex...newline)
-            }
-            if pending.count > maxPending {
-                messages.append(.raw("(a line too long to keep)"))
-                pending.removeAll()
-            }
+            messages += lines.take(buffer[0..<got])
             let now = DispatchTime.now().uptimeNanoseconds
             if now - flushed >= batchInterval, !messages.isEmpty {
                 batch(messages)
@@ -132,7 +122,7 @@ package enum TerraformStreamRun {
                 flushed = now
             }
         }
-        if !pending.isEmpty { messages.append(TerraformUIMessage.decode(String(decoding: pending, as: UTF8.self))) }
+        messages += lines.finish()
         if !messages.isEmpty { batch(messages) }
         try? out.fileHandleForReading.close()
         var raw: Int32 = 0

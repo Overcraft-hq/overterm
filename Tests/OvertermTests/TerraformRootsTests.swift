@@ -50,6 +50,81 @@ final class TerraformConfigFactsTests: XCTestCase {
         XCTAssertEqual(facts.requiredVersion, ">= 1.5, < 2.0")
     }
 
+    private static let backend = "terraform {\n  backend \"s3\" {\n    bucket = \"acme\"\n  }\n}\n"
+
+    /// Files as Windows writes them: a heredoc ends at its marker, and a
+    /// byte order mark is no part of the first word.
+    func testWindowsFilesAreReadWhole() {
+        let heredoc = "locals {\n  a = <<EOT\nhi\n  EOT\n}\n" + Self.backend
+        for text in [heredoc, "\u{FEFF}" + Self.backend, "\u{FEFF}" + heredoc] {
+            for text in [text, text.replacingOccurrences(of: "\n", with: "\r\n")] {
+                let facts = TerraformConfigFacts.read([text])
+                XCTAssertEqual(facts.backend, .init(type: "s3", settings: ["bucket": "acme"]), String(reflecting: text))
+            }
+        }
+    }
+
+    /// An override's backend and version stand in place of the others',
+    /// whatever its name sorts before; other files' versions all hold.
+    func testOverridesAreReadLast() {
+        let gcs = "terraform {\n  required_version = \"~> 1.9\"\n  backend \"gcs\" {\n    bucket = \"globex\"\n  }\n}\n"
+        for name in ["a_override.tf", "override.tf", "override.tofu"] {
+            let facts = TerraformConfigFacts.read([
+                (name, gcs), ("main.tf", Self.backend), ("x.tf", "terraform {\n  required_version = \">= 1.5\"\n}\n"),
+                ("y.tf", "terraform {\n  required_version = \"< 1.8\"\n}\n"),
+            ])
+            XCTAssertEqual(facts.backend, .init(type: "gcs", settings: ["bucket": "globex"]), name)
+            XCTAssertEqual(facts.requiredVersion, "~> 1.9", name)
+        }
+        let both = TerraformConfigFacts.read([
+            ("a.tf", "terraform {\n  required_version = \">= 1.5\"\n}\n"), ("b.tf", "terraform {\n  required_version = \"< 1.8\"\n}\n"),
+            ("override.tf", "locals {}\n"),
+        ])
+        XCTAssertEqual(both.requiredVersion, ">= 1.5, < 1.8")
+        XCTAssertEqual(TerraformVersion("1.4.0")?.satisfies(both.requiredVersion ?? ""), false, "the first file's holds too")
+        XCTAssertFalse(TerraformConfigFacts.isOverride("overrides.tf"))
+        XCTAssertFalse(TerraformConfigFacts.isOverride("myoverride.tf"))
+    }
+
+    /// The same from a folder on disk, as the panel reads a root.
+    func testARootsOverrideOnDisk() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-tf-override-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try "terraform {\n  backend \"gcs\" {}\n}\n".write(to: root.appendingPathComponent("backend_override.tf"), atomically: true, encoding: .utf8)
+        try ("\u{FEFF}" + Self.backend).write(to: root.appendingPathComponent("main.tf"), atomically: true, encoding: .utf8)
+        XCTAssertEqual(TerraformRootFacts.read(root: root, checkout: root).config.backend?.type, "gcs")
+        try FileManager.default.removeItem(at: root.appendingPathComponent("backend_override.tf"))
+        XCTAssertEqual(TerraformRootFacts.read(root: root, checkout: root).config.backend?.type, "s3", "past its byte order mark")
+    }
+
+    /// Who signs in to a module's source, and what its query gives but its
+    /// version, are never kept: the source is shown before an init, in a
+    /// plan's risks and in a pull request's comment.
+    func testAModulesSourceKeepsNoCredential() {
+        func source(_ written: String) -> String? {
+            TerraformConfigFacts.read(["module \"a\" {\n  source = \"\(written)\"\n}\n"]).moduleSources.first
+        }
+        XCTAssertEqual(source("git::https://acme:HUNTER2@git.acme.test/net.git//vpc?ref=v1.2.0"), "git::https://git.acme.test/net.git//vpc?ref=v1.2.0")
+        XCTAssertEqual(source("https://HUNTER2@acme.test/net.zip"), "https://acme.test/net.zip")
+        XCTAssertEqual(
+            source("git::ssh://git.acme.test/net.git?sshkey=HUNTER2&ref=main&depth=1"), "git::ssh://git.acme.test/net.git?sshkey=••••••&ref=main&depth=1")
+        XCTAssertEqual(
+            source("s3::https://s3.acme.test/b/net.zip?aws_access_key_id=HUNTER2&aws_access_key_secret=HUNTER2"),
+            "s3::https://s3.acme.test/b/net.zip?aws_access_key_id=••••••&aws_access_key_secret=••••••")
+        for plain in ["../modules/net", "acme/net/aws", "git@github.com:acme/net.git?ref=v1", "git::https://git.acme.test/net.git"] {
+            XCTAssertEqual(source(plain), plain)
+        }
+
+        let text = "module \"a\" {\n  source = \"git::https://acme:HUNTER2@git.acme.test/net.git?ref=main\"\n  version = \"1\"\n}\n"
+        let facts = TerraformConfigFacts.read([text])
+        let items = TerraformInitPlan.items(config: facts, lockProviders: nil)
+        XCTAssertEqual(items.first?.version, "1")
+        XCTAssertEqual(items.first?.flag, "a branch ref (main): it changes under the same lock file")
+        let shown = [String(reflecting: items), String(reflecting: TerraformRunRisks.risks(config: facts, lockProviders: nil)), String(reflecting: facts)]
+        for text in shown { XCTAssertFalse(text.contains("HUNTER2"), text) }
+    }
+
     func testProvidersTypesCommandsAndStates() {
         let text = """
             terraform {
@@ -453,6 +528,19 @@ final class TerraformVersionTests: XCTestCase {
         XCTAssertTrue(TerraformVersion("1.9")! < TerraformVersion("1.10")!)
     }
 
+    /// Terraform holds a constraint against the numbers alone, and takes no
+    /// constraint that names a pre-release.
+    func testAPrereleaseIsItsRelease() throws {
+        let candidate = try XCTUnwrap(TerraformVersion("1.10.0-rc1"))
+        XCTAssertEqual(candidate.satisfies(">= 1.10"), true)
+        XCTAssertEqual(candidate.satisfies("~> 1.10.0"), true)
+        XCTAssertEqual(candidate.satisfies("< 1.10"), false)
+        XCTAssertNil(TerraformVersionPins(required: ">= 1.10").mismatch(candidate))
+        XCTAssertNil(candidate.satisfies("= 1.10.0-rc1"))
+        XCTAssertTrue(TerraformVersion("1.10.0-alpha.9")! < TerraformVersion("1.10.0-alpha.10")!)
+        XCTAssertTrue(TerraformVersion("1.10.0-alpha20260101")! < TerraformVersion("1.10.0-rc1")!)
+    }
+
     func testPinsAndThePill() {
         XCTAssertEqual(v.matchesPin("1.17"), true)
         XCTAssertEqual(v.matchesPin("1.9.0"), false)
@@ -508,9 +596,76 @@ final class TerraformCommandLineTests: XCTestCase {
         XCTAssertNil(TerraformCommandLine.parse("make apply", probable: false))
     }
 
+    /// Terragrunt's own words and flags stand before the command, and a
+    /// flag may be set where it isn't seen at first.
+    func testWritesBehindOtherWords() {
+        for (line, operation) in [
+            ("terragrunt --working-dir envs/prod apply", "apply"), ("terragrunt --terragrunt-working-dir envs/prod apply", "apply"),
+            ("terragrunt --a-flag-nobody-listed envs/prod apply", "apply"), ("terragrunt state rm a.b", "state rm"),
+            ("terragrunt run state rm a.b", "run state rm"), ("terragrunt run --all import a b", "run --all import"),
+            ("terragrunt run --all -- state push x", "run --all state push"), ("terragrunt run-all taint a.b", "run-all taint"),
+            ("terragrunt stack run apply", "stack run apply"), ("terragrunt graph destroy", "graph destroy"), ("terragrunt backend migrate a b", "backend migrate"),
+            ("terragrunt exec -- terraform apply", "apply"), ("terragrunt exec --working-dir envs/prod -- env A=b tofu destroy", "destroy"),
+            ("terraform env delete old", "workspace delete"), ("terraform init -migrate-state=true", "init"), ("terraform init --force-copy=1", "init"),
+            ("TF_CLI_ARGS_init=-migrate-state terraform init", "init"), ("TF_CLI_ARGS='-no-color -auto-approve' terraform plan", "plan"),
+            ("terraform $ACTION", "$ACTION"), ("terragrunt run --all $ACTION", "run --all $ACTION"), ("terraform -chdir=envs/prod \"${ACTION}\"", "${ACTION}"),
+            ("terraform state `cat verb` a.b", "state `cat"),
+            ("terraform >log apply", "apply"), ("terraform apply>log", "apply"),
+        ] {
+            let read = TerraformCommandLine.parse(line, probable: false)
+            XCTAssertEqual(read?.operation, operation, line)
+            XCTAssertEqual(read?.isWrite, true, line)
+        }
+    }
+
+    /// And none of that makes a write of what only reads.
+    func testReadsStayReads() {
+        for line in [
+            "terraform plan", "terraform plan -out=apply.tfplan", "terraform -chdir=envs/apply plan", "terraform plan -var action=apply", "terraform plan -auto-approve=false",
+            "terraform plan -auto-approve=0", "terraform init -migrate-state=false", "terraform init -backend-config=prod.hcl", "terraform validate",
+            "terraform fmt -check", "terraform state list", "terraform state show a.b", "terraform output -json db", "terraform workspace select $ENV",
+            "terraform plan > apply", "terraform plan>apply.txt", "terraform providers > providers.txt", "terraform show 2>/dev/null", "terraform state list >$OUT",
+            "terragrunt plan", "terragrunt --working-dir apply plan", "terragrunt --a-flag-nobody-listed $X plan", "terragrunt run --all plan", "terragrunt run-all validate",
+            "terragrunt stack generate",
+            "terragrunt find --queue-include-dir test", "terragrunt hcl fmt", "terragrunt exec -- terraform plan", "terragrunt state list", "terragrunt run --all output",
+            "TF_CLI_ARGS_apply=-auto-approve terraform plan", "terraform", "terragrunt run", "terraform -help",
+        ] {
+            XCTAssertEqual(TerraformCommandLine.parse(line, probable: false)?.isWrite, false, line)
+        }
+    }
+
+    /// Where it runs, and the files it names; never a setting's value.
+    func testWhereACommandRunsAndWhatItNames() {
+        XCTAssertEqual(TerraformCommandLine.parse("terragrunt --working-dir envs/prod apply")?.chdir, "envs/prod")
+        XCTAssertEqual(TerraformCommandLine.parse("terragrunt --terragrunt-working-dir=envs/prod run-all apply")?.chdir, "envs/prod")
+        XCTAssertEqual(TerraformCommandLine.parse("TF_WORKSPACE=prod terragrunt exec --working-dir envs/prod -- terraform apply")?.chdir, "envs/prod")
+        XCTAssertEqual(TerraformCommandLine.parse("TF_WORKSPACE=prod terragrunt exec -- terraform apply")?.workspace, "prod")
+        XCTAssertEqual(TerraformCommandLine.parse("terraform plan -var-file=<(sops -d prod.enc.tfvars)")?.varFiles, [])
+        XCTAssertEqual(TerraformCommandLine.parse("terraform plan -var-file $FILE")?.varFiles, [])
+        // `=` and an accent after it are one `Character`.
+        let accented = TerraformCommandLine.parse("terraform init -backend-config=token=\u{301}acme-hunter2")
+        XCTAssertEqual(accented?.backendConfigFiles, [])
+        XCTAssertFalse(String(reflecting: accented).contains("hunter2"))
+        XCTAssertEqual(TerraformCommandLine.parse(arguments: ["terraform", "init", "-backend-config", "token=\u{301}acme-hunter2"])?.backendConfigFiles, [])
+    }
+
+    /// `make`'s target: no flag's value, and never a setting's.
+    func testTheTargetOfAMake() {
+        for line in [
+            "make -C envs/prod apply", "make TOKEN=acme-hunter2 apply", "make TOKEN=\u{301}acme-hunter2 apply", "make -j 4 -f Makefile.tf apply",
+            "just --set token acme-hunter2 apply", "task -d envs/prod apply",
+        ] {
+            let read = TerraformCommandLine.parse(line)
+            XCTAssertEqual(read?.operation, "apply", line)
+            XCTAssertEqual(read?.probably, true, line)
+        }
+        XCTAssertNil(TerraformCommandLine.parse("make TOKEN=acme-hunter2")?.operation)
+    }
+
     func testWhatAProcessSays() {
         XCTAssertEqual(TerraformCommandLine.parse(arguments: ["/opt/homebrew/bin/terraform", "apply", "-input=false"])?.operation, "apply")
         XCTAssertEqual(TerraformCommandLine.parse(arguments: ["/bin/bash", "-p", "/tmp/acme/bin/terraform", "console"])?.operation, "console")
+        XCTAssertEqual(TerraformCommandLine.parse(arguments: ["/bin/bash", "-o", "pipefail", "/tmp/acme/bin/terraform", "apply"])?.operation, "apply")
         XCTAssertNil(TerraformCommandLine.parse(arguments: ["/bin/bash", "/tmp/acme/build.sh"]))
         XCTAssertNil(TerraformCommandLine.parse(arguments: ["/usr/bin/git", "status"]))
     }

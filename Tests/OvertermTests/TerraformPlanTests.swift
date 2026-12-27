@@ -170,6 +170,25 @@ final class TerraformLockTests: XCTestCase {
         XCTAssertFalse(lock.isThisMac(user: "acme", host: "initech-mac"))
     }
 
+    /// Windows' line ends, a second `ID:` in what `Info` says, an ID with
+    /// `=` in it, and one that a narrow terminal put on the next line.
+    func testTheIDIsTheLocksOwn() throws {
+        func parse(_ detail: String) -> TerraformLockInfo? { TerraformLockInfo.parse(summary: "Error acquiring the state lock", detail: detail) }
+        XCTAssertEqual(parse(Self.local.replacingOccurrences(of: "\n", with: "\r\n")), parse(Self.local))
+        XCTAssertNotNil(parse(Self.local))
+        let two = try XCTUnwrap(parse("Lock Info:\n  ID:        acme-1\n  Who:       ci@globex\n  Info:      see\n  ID: acme-2\n  Who: nobody\n"))
+        XCTAssertEqual(two.id, "acme-1", "what force-unlock is given")
+        XCTAssertEqual(two.who, "ci@globex")
+        let refused = "Error message: HTTP remote state already locked:"
+        XCTAssertEqual(parse(refused + " ID=a=b c")?.id, "a=b")
+        for wrapped in ["\nID=ab", "\r\nID=ab", " ID=ab"] {
+            XCTAssertEqual(parse(refused + wrapped)?.id, "ab", String(reflecting: wrapped))
+            XCTAssertEqual(parse(refused + wrapped)?.http, true)
+        }
+        let text = "\u{2502} Error: Error acquiring the state lock\r\n\u{2502}\r\n\u{2502} Lock Info:\r\n\u{2502}   ID:        acme-3\r\n"
+        XCTAssertEqual(TerraformLockInfo.parse(text: text)?.id, "acme-3")
+    }
+
     func testTheHTTPVariant() throws {
         let detail =
             "Error message: HTTP remote state already locked: ID=8a3c1e52-acme-0000-0000-0000000f00d5\nLock Info:\n  ID:        8a3c1e52-acme-0000-0000-0000000f00d5\n  Path:      \n  Operation: OperationTypeApply\n  Who:       ci@globex-runner-7\n  Version:   1.17.1\n  Created:   2026-11-08 09:00:00 +0000 UTC\n  Info:      \n"

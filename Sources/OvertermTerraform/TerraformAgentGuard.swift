@@ -53,9 +53,9 @@ package enum TerraformAgentGuard {
     /// `state` is every state command (`rm`, `mv`, `push`; `list` and
     /// `show` too — the agent's reads go through `tf_` tools); `refresh`
     /// writes state with no prompt; `test` with real providers creates and
-    /// destroys real infrastructure (2.9).
+    /// destroys real infrastructure (2.9); `env` is what `workspace` was called.
     package static let deniedOperations = [
-        "apply", "destroy", "import", "taint", "untaint", "force-unlock", "state", "workspace delete", "refresh", "test", "apply-all", "destroy-all",
+        "apply", "destroy", "import", "taint", "untaint", "force-unlock", "state", "workspace delete", "env delete", "refresh", "test", "apply-all", "destroy-all",
     ]
     /// Flags that write wherever they are: `init -migrate-state` and
     /// `-force-copy` move state to a new backend.
