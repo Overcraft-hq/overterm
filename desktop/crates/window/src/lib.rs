@@ -29,6 +29,7 @@
 //! | `theme` | the colours of all of it, made of the terminal's two |
 //! | `card`, `icons` | a card, a button, words over one; the pictures |
 
+mod asking;
 mod bars;
 mod card;
 mod checkout;
@@ -66,6 +67,7 @@ mod workspace;
 #[cfg(test)]
 mod tests;
 
+pub use asking::Question;
 pub use card::{button, tip};
 pub use checkout::{Checkout, TellCheckout};
 pub use closing::{quit, windows};

@@ -22,6 +22,7 @@ use overterm_layout::{
 use overterm_platform::is_this_machine;
 use overterm_terminal::{PaneEvent, TerminalPane, TerminalSettings};
 
+use crate::asking::Asked;
 use crate::bars::Broadcast;
 use crate::card::{GAP, card, keeps_keyboard};
 use crate::checkout::{Checkout, Followed};
@@ -130,6 +131,8 @@ pub struct Workspace {
     pub(crate) info: Option<Info>,
     /// What is said in the corner.
     pub(crate) corner: Option<Shown>,
+    /// What is asked there, until somebody answers.
+    pub(crate) asked: Option<Asked>,
     /// Where all below the strip was drawn.
     pub(crate) body: Area,
     /// Where the system last had the window.
@@ -254,6 +257,7 @@ impl Workspace {
             peek: None,
             info: None,
             corner: None,
+            asked: None,
             body: Area::default(),
             place: None,
             clipboard: isolated.then_some(None),
@@ -1199,6 +1203,7 @@ impl Render for Workspace {
             .text_color(theme.text)
             .child(strip)
             .child(body)
+            .children(self.asked_shown(cx))
             .children(self.corner_shown(cx))
             .children(self.dropping_shown(cx))
             .children(self.edge_held(cx))

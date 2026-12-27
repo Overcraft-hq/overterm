@@ -105,7 +105,7 @@ impl Workspace {
     }
 
     /// Where somebody types, of all that is in front.
-    fn typing_places(&self, cx: &gpui::App) -> Vec<Rect> {
+    pub(crate) fn typing_places(&self, cx: &gpui::App) -> Vec<Rect> {
         let mut all = Vec::new();
         if self.page.is_none()
             && let Some(tab) = self.tabs.selected()
@@ -139,7 +139,8 @@ impl Workspace {
     ) -> Option<impl IntoElement + use<>> {
         let area = rect(self.body.get());
         self.corner.as_ref()?;
-        let typed = self.typing_places(cx);
+        let mut typed = self.typing_places(cx);
+        typed.extend(self.asked.as_ref().and_then(|it| it.place()));
         let shown = self.corner.as_mut()?;
         let place = corner(area, crate::splits::BAR.into(), [WIDE, HIGH], &typed, shown.place);
         shown.place = Some(place);
@@ -214,7 +215,7 @@ impl Workspace {
 
 /// A press on it is no press on what lies under it, and takes the keyboard from
 /// nobody.
-fn deaf(notice: gpui::Stateful<Div>) -> gpui::Stateful<Div> {
+pub(crate) fn deaf(notice: gpui::Stateful<Div>) -> gpui::Stateful<Div> {
     [MouseButton::Left, MouseButton::Right, MouseButton::Middle].into_iter().fold(
         notice,
         |notice, button| {
