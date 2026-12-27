@@ -156,7 +156,6 @@ impl List {
         };
         let id = group.id;
         let square = div().flex_none().size(px(7.0)).rounded(px(2.0));
-        let folded = group.is_collapsed().then(|| icon(Icon::MORE, px(8.0), theme.text3));
         div()
             .id(("island", id.number()))
             .role(Role::Heading)
@@ -173,7 +172,6 @@ impl List {
             .text_color(theme.text2)
             .child(square.bg(color(group.color.rgb())))
             .child(div().min_w_0().truncate().child(group.name.clone()))
-            .children(folded)
             .on_mouse_down(MouseButton::Right, self.menu(Part::Group(id), cx))
             .into_any_element()
     }

@@ -1149,7 +1149,7 @@ with it, `island` how it looks.
   keyboard mirrored: a line is sent to each with Return, as pasted text and the
   key. Files and the tabs that ask something are left out, and the bar says so.
 - The list of tabs is a panel (`TAB_LIST`), after Files. It reads the window
-  only while it is on screen.
+  only while it is on screen. It has every tab, those of a folded group too.
 
 ### The files beside it (`overterm-files`)
 
