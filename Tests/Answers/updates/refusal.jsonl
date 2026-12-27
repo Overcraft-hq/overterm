@@ -1,0 +1,8 @@
+{"answer":null,"input":{"check":"matched","name":"Overterm-1.7.0.dmg"}}
+{"answer":null,"input":{"check":"matched","name":"a b.dmg"}}
+{"answer":null,"input":{"check":"unpublished","name":"Overterm-1.7.0.dmg"}}
+{"answer":null,"input":{"check":"unpublished","name":"a b.dmg"}}
+{"answer":"Overterm-1.7.0.dmg's SHA-256 isn't the one the release publishes, so it was removed, not opened. Try again, or download it from the release page.","input":{"check":"mismatched","name":"Overterm-1.7.0.dmg"}}
+{"answer":"a b.dmg's SHA-256 isn't the one the release publishes, so it was removed, not opened. Try again, or download it from the release page.","input":{"check":"mismatched","name":"a b.dmg"}}
+{"answer":"Overterm-1.7.0.dmg couldn't be read to check its SHA-256, so it was removed, not opened.","input":{"check":"unreadable","name":"Overterm-1.7.0.dmg"}}
+{"answer":"a b.dmg couldn't be read to check its SHA-256, so it was removed, not opened.","input":{"check":"unreadable","name":"a b.dmg"}}
