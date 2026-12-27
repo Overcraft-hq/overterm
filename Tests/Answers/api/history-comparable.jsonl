@@ -1,0 +1,5 @@
+{"answer":{"comparable":"200 OK\nContent-Type: application/json\nX-A: 1\n\n{\n  \"b\": 1,\n  \"a\": [\n    1,\n    2\n  ]\n}","cut":false,"statusText":"OK"},"input":{"body":"{\"b\": 1, \"a\": [1, 2]}","headers":[["Content-Type","application/json"],["X-A","1"]],"status":200}}
+{"answer":{"comparable":"404 Not Found\n\nnot found","cut":false,"statusText":"Not Found"},"input":{"body":"not found","headers":[],"status":404}}
+{"answer":{"comparable":"Error: The request timed out.\n\n","cut":false,"statusText":""},"input":{"error":"The request timed out."}}
+{"answer":{"comparable":"Error: no response\n\n","cut":false,"statusText":""},"input":{}}
+{"answer":{"comparable":"299 Success\nx: y\n\n","cut":false,"statusText":"Success"},"input":{"body":"","headers":[["x","y"]],"status":299}}

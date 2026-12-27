@@ -1,0 +1,20 @@
+{"answer":[],"input":{"text":""}}
+{"answer":[{"comment":null,"name":"build","phony":false}],"input":{"text":"build:\n\techo\n"}}
+{"answer":[{"comment":"Build the app","name":"build","phony":true},{"comment":null,"name":"test","phony":true},{"comment":null,"name":"clean","phony":true},{"comment":null,"name":"lint","phony":true},{"comment":null,"name":"ci","phony":false}],"input":{"text":"# A comment\nBIN := overterm\nVERSION ?= $(shell cat VERSION)\nCFLAGS += -O2\nexport PATH := $(PWD)/bin:$(PATH)\ninclude common.mk\n-include local.mk\n\n.PHONY: build test clean lint\n.DEFAULT_GOAL := build\n\nbuild: deps ## Build the app\n\tswift build\n\ntest: build\n\tswift test\n\n$(BIN): main.o\n\tcc -o $@ $^\n\n%.o: %.c\n\tcc -c $<\n\n.c.o:\n\tcc -c $<\n\nclean lint:\n\trm -rf .build\n\nbuild/out.txt: build\n\ttouch $@\n\nindex.html: page.md\n\tpandoc $< > $@\n\ntest: VERBOSE = 1\n\ndefine HELP\nfake: not a rule\nendef\n\nifeq ($(CI),true)\nci: test\nendif\n"}}
+{"answer":[{"comment":null,"name":"all","phony":false},{"comment":null,"name":"release.zip","phony":true}],"input":{"text":"SOURCES = a.c \\\n  b.c\nall:: one \\\n  two\nrelease.zip: all\n.PHONY: release.zip\n"}}
+{"answer":[{"comment":null,"name":"a","phony":false},{"comment":"doc # more","name":"b","phony":false},{"comment":"x","name":"c","phony":false}],"input":{"text":"a: ##   \nb: ## doc # more\nc:##x\n"}}
+{"answer":[{"comment":null,"name":"yes","phony":false}],"input":{"text":"override define X\nno: rule\nendef\nyes:\n"}}
+{"answer":[{"comment":null,"name":"shown","phony":false}],"input":{"text":"export define Y\nhidden:\nendef\nshown:\n"}}
+{"answer":[{"comment":null,"name":"out","phony":false}],"input":{"text":"define A\ndefine B\nin: b\nendef\nstill: a\nendef\nout:\n"}}
+{"answer":[{"comment":null,"name":"v","phony":false},{"comment":null,"name":"w","phony":false},{"comment":null,"name":"x","phony":false}],"input":{"text":"t: export X = 1\nu: override Y := 2\nv: a b = c\nw: ; echo a=b\nx: $(A=B)\n"}}
+{"answer":[{"comment":null,"name":"a\\#b","phony":false},{"comment":null,"name":"d","phony":false}],"input":{"text":"a\\#b: c\nd: e\n"}}
+{"answer":[{"comment":null,"name":"dup","phony":false}],"input":{"text":"dup: one\ndup: two ## second\n"}}
+{"answer":[{"comment":null,"name":"indented","phony":false}],"input":{"text":"  indented: yes\n"}}
+{"answer":[{"comment":null,"name":"win","phony":false}],"input":{"text":"win:\r\n\techo\r\nwin2: \\\r\n  x\r\n"}}
+{"answer":[],"input":{"text":"p(q): r\ns=t: u\n"}}
+{"answer":[{"comment":null,"name":"z","phony":false}],"input":{"text":"${X}: y\nz: ${W:a=b}\n"}}
+{"answer":[{"comment":null,"name":"trail","phony":false}],"input":{"text":"trail: \\"}}
+{"answer":[{"comment":null,"name":"v","phony":false}],"input":{"text":"v :: w\n"}}
+{"answer":[{"comment":null,"name":"café","phony":false}],"input":{"text":"café: x\n"}}
+{"answer":[{"comment":null,"name":"a","phony":true},{"comment":null,"name":"b","phony":false},{"comment":null,"name":"c","phony":false}],"input":{"text":"a b c: d\n.PHONY: a\n"}}
+{"answer":[{"comment":null,"name":"x","phony":false}],"input":{"text":"\t\nx:\n"}}

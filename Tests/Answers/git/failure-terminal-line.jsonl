@@ -1,0 +1,6 @@
+{"answer":"git push origin feat/a","input":{"arguments":["push","origin","feat/a"]}}
+{"answer":"git commit -m 'it'\\''s done'","input":{"arguments":["commit","-m","it's done"]}}
+{"answer":"git push 'a b' çay","input":{"arguments":["push","a b","çay"]}}
+{"answer":"git $'x\\x09y' $'a\\x1Bb'","input":{"arguments":["x\ty","a\u001bb"]}}
+{"answer":"git ''","input":{"arguments":[""]}}
+{"answer":"git --force-with-lease=main:refs/remotes/origin/main user@host:%x+y,z","input":{"arguments":["--force-with-lease=main:refs/remotes/origin/main","user@host:%x+y,z"]}}

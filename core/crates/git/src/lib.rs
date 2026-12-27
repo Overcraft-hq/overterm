@@ -1,20 +1,30 @@
 //! What git prints, read as the Swift app reads it (`GitStatus`,
 //! `UnifiedDiff`, `Worktree`, `CommitLog`, `Refs`, `Stashes`, `GitRemoteURL`,
 //! `GraphLayout`; Overgit's `CommitShow`, `LineBlame`, `CommitSearch`,
-//! `BranchLog`, `GitInProgress`, `BranchTracking`, `OvergitRewrite`; a
-//! merge's conflicts), and the person's own `git`, run ([`program`]). Git keeps
-//! its credentials; a remote's address is never shown with any.
+//! `BranchLog`, `GitInProgress`, `BranchTracking`, `OvergitRewrite`,
+//! `BranchTree`; `DiffPatch`, `WorktreeStatus`, `GitFailure`, `PushRemote`,
+//! `ContainerWorktrees`, `OvergitHistoryEdit`, `OvergitUndo`, `ReflogEntry`;
+//! a merge's conflicts and the three-pane resolver's sides), and the person's own `git`,
+//! run ([`program`]). Git keeps its credentials; a remote's address is never
+//! shown with any.
 //! `Tests/Answers/git` holds every reader to Swift's answers
 //! (docs/rust-answers.md), and a garbled output only ever reads as less.
 
 pub mod blame;
 pub mod branch_log;
+pub mod branch_tree;
 pub mod conflict;
+pub mod conflict_sides;
+pub mod container;
 pub mod diff;
+pub mod diff_patch;
+pub mod failure;
 pub mod graph;
+pub mod history;
 pub mod log;
 pub mod order;
 pub mod program;
+pub mod push_remote;
 pub mod refs;
 pub mod remote;
 pub mod search;
@@ -23,6 +33,7 @@ pub mod stash;
 pub mod state;
 pub mod status;
 pub mod worktree;
+pub mod worktree_status;
 
 /// `text` parsed as a whole number as Foundation's `Int(_:)` does: an
 /// optional sign and ASCII digits, nothing else.

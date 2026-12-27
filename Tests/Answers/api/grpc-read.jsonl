@@ -1,0 +1,9 @@
+{"answer":{"messages":["0801"]},"input":{"chunks":["0000000002","0801"],"encoding":null}}
+{"answer":{"messages":["0801",""]},"input":{"chunks":["00000000020801000000000000"],"encoding":null}}
+{"answer":{"messages":["08"]},"input":{"chunks":["00","0000","0001","08","00000000"],"encoding":null}}
+{"answer":{"messages":["68656c6c6f"]},"input":{"chunks":["01000000191f8b0800000000000003cb48cdc9c9070086a6103605000000"],"encoding":"gzip"}}
+{"answer":{"messages":["68656c6c6f"]},"input":{"chunks":["01000000191f8b0800000000000003cb48cdc9c9070086a6103605000000"],"encoding":" GZIP "}}
+{"answer":{"error":"The server marked a message compressed without saying how."},"input":{"chunks":["0100000001ff"],"encoding":null}}
+{"answer":{"error":"The server marked a message compressed without saying how."},"input":{"chunks":["0100000001ff"],"encoding":"identity"}}
+{"answer":{"error":"The server compressed a message with snappy, which Overterm doesn't read — only gzip."},"input":{"chunks":["0100000001ff"],"encoding":"snappy"}}
+{"answer":{"error":"The server's gzip message can't be read."},"input":{"chunks":["0100000003000102"],"encoding":"gzip"}}

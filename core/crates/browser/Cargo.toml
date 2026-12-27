@@ -1,0 +1,17 @@
+[package]
+name = "overterm-browser"
+description = "The browser column's rules, apart from any web view: its row of chrome, which links it takes, what agents may reach and what extensions are granted"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# A tool's arguments are described as JSON Schema.
+serde_json.workspace = true
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }
