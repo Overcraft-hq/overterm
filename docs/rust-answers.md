@@ -19,10 +19,13 @@ fails until Rust answers the same — so a fix in Swift is not forgotten in Rust
 |---|---|---|---|
 | `shell-line` | `ShellCommandLine`, `ShellWord`, `ShellPaths.shellQuoted` | `overterm-command-line` | `lines`, `assignments`, `quoted` |
 | `masking` | `Secrets`, `GitRemoteURL`'s userinfo — one rule with the Rust side, no difference written | `overterm-masking`, every file | `scrub`, `secret-names`, `url-without-userinfo`, `text-without-userinfo`, `mask-url`, `mask-tokens`, `mask-arguments`, `mask-arguments-scripts` |
+| `bridge` | `BrowserMCP`, `BrowserBridge`, `MCPArgumentAliases`, `MCPAsker`, `AgentToolGate`, `MCPApprovals` | `overterm-bridge`; `tools` is for each feature's test too | `tools`, `offered`, `aliases`, `route`, `addresses`, `protocol`, `initialize`, `event`, `asker`, `acting-question`, `no-yes` |
 | `git` | `GitStatus`, `UnifiedDiff`, `Worktree`, `CommitLog`, `Refs`, `Stashes`, `GitRemoteURL`, `GraphLayout` | `overterm-git` (and `masking`'s two address files, exactly) | `status-porcelain`, `name-status`, `numstat`, `unified-diff`, `hunk-starts`, `worktrees`, `commit-log`, `decorations`, `branches`, `track`, `tags`, `remotes`, `stashes`, `remote-address`, `graph` |
 | `http` | `HTTPResponse` | `overterm-net` | `header`, `error-message` |
 | `cli` | `OvertermCLI` (against a bridge of the test's own) | `overterm-cli` | `runs` |
+| `api` | `BruFile`, its request extension | `overterm-api` | `bru-read`, `bru-edit`, `bru-request`, `bru-request-edit`, `bru-new`; `APIVariables`, `APIRequestPlan`: `variables`, `variables-map`, `plan-pieces`, `plan` |
 | `settings` | `SettingsJSON`, `SettingsSchema`, `SettingValue`, `Settings`, `KeyCombo`, `KeyCommands`, `Keybindings` | `overterm-settings` | `read`, `edit-in-place`, `schema`, `problems`, `values`, `key-combo`, `store`, `visible-text`, `commands`, `key-sequence`, `keybindings` |
+| `database` | `SQLText`, `SQLScanner`, `SQLDialect` | `overterm-database` | `sql-text`, `statement-at`, `completion-context`, `scanner`, `dialect` |
 | `logs` | `LogLine` (a JSON line's fields as Foundation prints them), `LogLine.lines(of:)`, `LogFeed`, `LogErrors`, `LogFileLinks`, `LogLinkPlace`, `FileLink.split` | `overterm-logs` | `parse`, `lines-of`, `level-of`, `inline-level`, `strip-ansi`, `sortable`, `seconds`, `merged`, `trimmed`, `feed`, `errors-recent`, `pin`, `time-of-day`, `pin-text`, `file-tokens`, `file-token-at`, `file-mapped`, `file-candidates`, `file-allowed`, `file-normalized`, `file-matching-tail`, `link-place`, `file-link-split` |
 
 ## Adding an area

@@ -1,0 +1,11 @@
+{"answer":"Asked through MCP by Claude in the tab “api”","input":{"agent":"Claude","checkout":null,"command":false,"tab":"api"}}
+{"answer":"Asked through MCP by Claude in the tab “api”","input":{"agent":"Claude","checkout":"api","command":false,"tab":"api"}}
+{"answer":"Asked through MCP by Codex in the tab “api” (web)","input":{"agent":"Codex","checkout":"web","command":false,"tab":"api"}}
+{"answer":"Asked through MCP by an agent in the tab “api” (web)","input":{"agent":null,"checkout":"web","command":false,"tab":"api"}}
+{"answer":"Asked through the overterm command by Claude in the tab “api”","input":{"agent":"Claude","checkout":null,"command":true,"tab":"api"}}
+{"answer":"Asked through MCP by a pane that is no longer open","input":{"agent":null,"checkout":null,"command":false,"tab":null}}
+{"answer":"Asked through the overterm command by a pane that is no longer open","input":{"agent":"Claude","checkout":"web","command":true,"tab":null}}
+{"answer":"Asked through MCP by Claude in the tab “”","input":{"agent":"Claude","checkout":"","command":false,"tab":""}}
+{"answer":"Asked through MCP by Claude in the tab “a b c” (d e)","input":{"agent":"Claude","checkout":"d\r\ne","command":false,"tab":"a\nb\tc"}}
+{"answer":"Asked through MCP by Claude in the tab “safe\\u{202E}evil\\u{200B}” (x ⟨8 spaces⟩ y)","input":{"agent":"Claude","checkout":"x        y","command":false,"tab":"safe‮evil​"}}
+{"answer":"Asked through MCP by Gemini CLI in the tab ““quoted”” (two  spaces)","input":{"agent":"Gemini CLI","checkout":"two  spaces","command":false,"tab":"“quoted”"}}
