@@ -1050,8 +1050,10 @@ fn leaves_behind(name: &str, exit: &str) -> (Office, ApplyRun) {
     office.desk.says("behind.hears", "");
     let run = office.applied();
     office.desk.waits("behind");
-    // Longer than it takes to look what runs.
+    // Longer than it takes to look what runs. Whatever the one behind has inherited, a plan
+    // that is open for one: the launcher doesn't wait for it, and tells who was left.
     std::thread::sleep(Duration::from_millis(1_200));
+    assert!(!office.launcher().is_running(), "it waits for something: {:?}", office.names());
     (office, run)
 }
 
@@ -1092,6 +1094,7 @@ fn a_terraform_behind_a_script_that_has_ended_holds_its_state() {
         assert_eq!(end.how, ApplyHow::NotKnown(Unsaid::NotWrittenDown), "{name} {exit}");
         assert_eq!(end.unsaved, Some(Unsaved::NotKnown(None)));
         assert!(office.session.going().0.is_empty());
+        assert!(!office.has_a_copy(), "terraform had the plan open until now");
         assert!(is_in_the_way(&office, &office.desk.checkout()).is_some());
     }
 }

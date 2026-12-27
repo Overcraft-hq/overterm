@@ -118,9 +118,16 @@ pub(super) fn launch(mut arguments: impl Iterator<Item = OsString>) -> i32 {
     let open = (number != 0).then(|| unsafe { owned(HANDLE(number as *mut _)) });
     let (outcome, left) = run(&PathBuf::from(program), arguments, open, &file, &helpers);
     if !copy.is_empty() {
-        // Nobody has it open any more. If somebody has, it is for who empties
-        // the run's folder.
-        let _ = crate::sealed::remove(Path::new(&copy));
+        let copy = Path::new(&copy);
+        // Nobody has it open any more but what looks at each new file for a
+        // moment. Unless somebody was left: it may have inherited the
+        // program's handle, and goes on for as long as it likes. Nobody is to
+        // wait for that before they are told that it is there. The copy is for
+        // who empties the run's folder then.
+        let _ = match left.is_empty() {
+            true => crate::sealed::remove(copy),
+            false => std::fs::remove_file(copy),
+        };
     }
     // Nobody is there to be told that it can't be written. An app that is still there
     // sees the code.
