@@ -9,6 +9,7 @@
 //! | [`secrets`] | passwords and keys | the login keychain | the Secret Service | the Credential Manager |
 //! | [`sealed`] | a file that is read as it was looked at | an open file without a name | the same | a file and copies nobody else can change |
 //! | [`kept`] | Overterm's own small files, whole and this user's alone | the same everywhere | | |
+//! | [`transfer`] | moving and copying over nothing | `renameatx_np`, a clone | `renameat2` | `MoveFileExW` |
 //! | [`trash`] | deleting | `NSFileManager` | the freedesktop specification | `IFileOperation` |
 //! | [`secure_input`] | what is typed kept from other programs | Secure Event Input | nothing | nothing |
 //! | [`wsl`] | a Linux beside Windows | nothing | nothing | text only so far |
@@ -36,9 +37,11 @@ pub mod openers;
 mod platform;
 mod private;
 pub mod process;
+mod real;
 pub mod sealed;
 pub mod secrets;
 pub mod secure_input;
+pub mod transfer;
 pub mod trash;
 pub mod watch;
 #[cfg(windows)]
@@ -52,3 +55,4 @@ pub use folders::{App, Folder, Folders};
 pub use machine::is_this_machine;
 pub use platform::{ISOLATED, Platform};
 pub use private::is_ours_alone;
+pub use real::real_path;
