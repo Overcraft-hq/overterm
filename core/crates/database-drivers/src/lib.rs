@@ -73,8 +73,8 @@ pub struct Drivers {
     pub gcloud: Option<Gcloud>,
     /// BigQuery's address: [`bigquery::API`], or a test's server.
     pub bigquery_api: String,
-    /// What answers `mongodb+srv://`'s DNS: [`overterm_database_mongo::dns::SystemDns`],
-    /// or a test's.
+    /// What answers `mongodb+srv://`'s DNS: [`overterm_database_mongo::dns::system`]
+    /// (dnssd on macOS, else `/etc/resolv.conf`'s servers), or a test's.
     pub dns: Arc<dyn Resolver>,
 }
 
