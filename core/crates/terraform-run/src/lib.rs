@@ -56,4 +56,4 @@ pub use run::{Error, Files, Refused, Runs, Terraform};
 pub use state::{Contents, ContentsForAgent};
 pub use test::Test;
 pub use turns::{Does, Who};
-pub use unlock::{Held, NotUnlocked, Other, Running};
+pub use unlock::{Held, Look, NotUnlocked};

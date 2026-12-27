@@ -7,7 +7,8 @@ use std::task::{Context, Waker};
 use futures::executor::block_on;
 use overterm_terraform::command;
 use overterm_terraform::lock::Lock;
-use overterm_terraform_run::{Ask, Does, Held, NotUnlocked, Other, Refused, Terraform};
+use overterm_terraform::running::{Process, Running, Selects};
+use overterm_terraform_run::{Ask, Does, Held, NotUnlocked, Refused, Terraform};
 
 use crate::desk::{Desk, SECRET, eventually};
 use crate::long::File;
@@ -38,14 +39,18 @@ fn lock() -> Lock {
     Lock::in_text(&held("a-1")).unwrap()
 }
 
-fn nobody() -> Option<Vec<Other>> {
-    Some(Vec::new())
+fn nobody() -> Option<Running> {
+    Some(Running::default())
+}
+
+fn only(own: Process) -> Option<Running> {
+    Some(Running { own: vec![own], ..Running::default() })
 }
 
 fn look(
     desk: &Desk,
     terraform: &Terraform,
-    running: impl Fn() -> Option<Vec<Other>> + Send + Sync,
+    running: impl Fn() -> Option<Running> + Send + Sync,
 ) -> Result<Held, NotUnlocked> {
     block_on(terraform.held(&desk.open(), &desk.read("envs/dev"), &lock(), &running))
 }
@@ -54,10 +59,10 @@ fn lines(desk: &Desk) -> Vec<String> {
     desk.calls().iter().map(|call| call.all("argument").join(" ")).collect()
 }
 
-fn other(line: &str, folder: Option<PathBuf>) -> Other {
+fn other(line: &str, folder: Option<PathBuf>) -> Process {
     let words: Vec<String> = line.split(' ').map(str::to_owned).collect();
     let command = command::of_process(&words).unwrap();
-    Other { process: 4242, command, folder, workspace: None }
+    Process { number: 4242, command, folder, selects: Some(Selects::default()) }
 }
 
 #[test]
@@ -174,7 +179,7 @@ fn nothing_goes_while_a_terraform_here_may_have_it() {
         ("bash /work/bin/terraform something-new", folder("envs/dev")),
     ] {
         let other = other(line, folder);
-        let refused = look(&desk, &terraform, || Some(vec![other.clone()])).unwrap_err();
+        let refused = look(&desk, &terraform, || only(other.clone())).unwrap_err();
         assert!(matches!(&refused, NotUnlocked::Theirs(it) if **it == other), "{line}: {refused}");
         assert!(refused.to_string().contains("(process 4242)"), "{refused}");
     }
@@ -188,13 +193,13 @@ fn nothing_goes_while_a_terraform_here_may_have_it() {
         ("terraform apply", folder("envs/mine")),
         ("terragrunt apply", folder("envs")),
     ] {
-        let held = look(&desk, &terraform, || Some(vec![other(line, folder.clone())])).unwrap();
+        let held = look(&desk, &terraform, || only(other(line, folder.clone()))).unwrap();
         assert!(held.unsure().is_empty(), "{line}");
     }
     // Its variable takes it to another workspace, and so to another state.
-    let live =
-        Other { workspace: Some("x".into()), ..other("terraform apply", folder("envs/copy")) };
-    let held = look(&desk, &terraform, || Some(vec![live.clone()])).unwrap();
+    let selects = Selects { workspace: Some("x".to_owned()), data_dir: None };
+    let live = Process { selects: Some(selects), ..other("terraform apply", folder("envs/copy")) };
+    let held = look(&desk, &terraform, || only(live.clone())).unwrap();
     assert!(held.unsure().is_empty());
 
     let unseen = look(&desk, &terraform, || None).unwrap_err();
@@ -212,9 +217,33 @@ fn what_cant_be_told_of_a_terraform_is_said() {
     desk.has("envs/large/main.tf", &"#".repeat(300 << 10));
     for path in ["envs/copy", "envs/worked-out", "envs/large", "envs/gone"] {
         let one = other("terraform apply", Some(desk.checkout().join(path)));
-        let held = look(&desk, &terraform, || Some(vec![one.clone()])).unwrap();
+        let held = look(&desk, &terraform, || only(one.clone())).unwrap();
         assert_eq!(held.unsure(), [one], "{path}");
+        let said = held.not_known().unwrap();
+        assert!(said.contains("Which state it is on can't be known"), "{said}");
     }
+    // What its init wrote down is in another folder than `.terraform`.
+    desk.has("envs/else/main.tf", &S3.replace("net.tfstate", "db.tfstate"));
+    let selects = Selects { workspace: None, data_dir: Some("/work/data".to_owned()) };
+    let apply = other("terraform apply", Some(desk.checkout().join("envs/else")));
+    let one = Process { selects: Some(selects), ..apply };
+    let held = look(&desk, &terraform, || only(one.clone())).unwrap();
+    assert_eq!(held.unsure(), [one]);
+}
+
+#[test]
+fn another_users_are_told_of_and_nobody_is_said_to_have_none() {
+    let desk = desk();
+    let terraform = desk.terraform();
+    assert_eq!(look(&desk, &terraform, nobody).unwrap().not_known(), None);
+    let of = |count: u32| {
+        let running = Running { of_others: (1..=count).collect(), ..Running::default() };
+        let held = look(&desk, &terraform, || Some(running.clone())).unwrap();
+        assert_eq!(held.of_others().len(), count as usize);
+        held.not_known().unwrap()
+    };
+    assert!(of(1).starts_with("A terraform of another user's") && of(1).contains("may be the one"));
+    assert!(of(2).starts_with("2 terraforms of other users'"));
 }
 
 #[test]
@@ -223,9 +252,13 @@ fn one_that_nobody_can_place_is_told_of() {
     let terraform = desk.terraform();
     let root = desk.read("envs/dev");
     let lost = other("terraform apply", None);
-    let running = || Some(vec![lost.clone()]);
+    let running = || only(lost.clone());
     let held = look(&desk, &terraform, running).unwrap();
     assert_eq!(held.unsure(), std::slice::from_ref(&lost));
+    let said = held.not_known().unwrap();
+    let expected = "terraform apply (process 4242) runs on this computer. Where it works can't be \
+                    known here, so it may be the one that has the lock.";
+    assert_eq!(said, expected);
     block_on(held.unlock(&root, &running)).unwrap();
 
     // One that came after the person was asked.
@@ -234,7 +267,7 @@ fn one_that_nobody_can_place_is_told_of() {
     assert!(matches!(refused, NotUnlocked::Theirs(_)), "{refused}");
     // And one that is known to be here by now.
     let held = look(&desk, &terraform, nobody).unwrap();
-    let here = || Some(vec![other("terraform apply", Some(desk.folder()))]);
+    let here = || only(other("terraform apply", Some(desk.folder())));
     let refused = block_on(held.unlock(&root, &here)).unwrap_err();
     assert!(matches!(refused, NotUnlocked::Theirs(_)), "{refused}");
     let unlocks = lines(&desk).into_iter().filter(|line| line.starts_with("force"));

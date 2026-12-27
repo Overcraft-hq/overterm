@@ -9,9 +9,9 @@ use std::time::Duration;
 use overterm_masking::MASK;
 use overterm_platform::process::{Command, Exit, Finished, Keep, Run, Signal, Stopped};
 use overterm_terraform::backend::{Backend, Identity};
-use overterm_terraform::command;
 use overterm_terraform::disk::{Checkout, Root, root_at};
 use overterm_terraform::lock::Lock;
+use overterm_terraform::running::{Process, Running};
 use overterm_terraform::said::escaped;
 
 use crate::environment::Purpose;
@@ -39,21 +39,10 @@ const UNLOCK: [&str; 3] = ["force-unlock", "-force", "-no-color"];
 const TIME: Duration = Duration::from_secs(120);
 const GRACE: Duration = Duration::from_secs(60);
 
-/// A terraform of this user's that runs on this computer, whoever started it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Other {
-    pub process: u32,
-    /// What it was started with ([`command::of_process`]).
-    pub command: command::Command,
-    /// Where it works, `None` where the system doesn't tell.
-    pub folder: Option<PathBuf>,
-    /// `TF_WORKSPACE` of its environment, where that can be read.
-    pub workspace: Option<String>,
-}
-
-/// Looks which there are now, those in Overterm's own terminals too. `None` where that
-/// can't be known. It is asked anew each time that it matters.
-pub type Running<'r> = &'r (dyn Fn() -> Option<Vec<Other>> + Send + Sync);
+/// Looks which terraforms run now, those in Overterm's own terminals too
+/// (`overterm-activity` does). `None` where that can't be known. It is asked anew each
+/// time that it matters.
+pub type Look<'l> = &'l (dyn Fn() -> Option<Running> + Send + Sync);
 
 /// A lock that still holds the state, as a moment ago: what the person is asked about.
 #[derive(Debug)]
@@ -63,7 +52,8 @@ pub struct Held {
     lock: Lock,
     backend: Backend,
     workspace: String,
-    unsure: Vec<Other>,
+    unsure: Vec<Process>,
+    of_others: Vec<u32>,
 }
 
 impl Terraform {
@@ -77,19 +67,19 @@ impl Terraform {
         checkout: &Checkout,
         root: &Root,
         lock: &Lock,
-        running: Running<'_>,
+        look: Look<'_>,
     ) -> Result<Held, NotUnlocked> {
-        let (held, _) = self.look(checkout, root, lock, running).await?;
+        let (held, _) = self.look_at(checkout, root, lock, look).await?;
         Ok(held)
     }
 
     /// Everything that is looked at, before the question and again after it.
-    async fn look(
+    async fn look_at(
         &self,
         checkout: &Checkout,
         root: &Root,
         lock: &Lock,
-        running: Running<'_>,
+        look: Look<'_>,
     ) -> Result<(Held, Arc<Place>), NotUnlocked> {
         let backend = root.backend().ok_or(NotUnlocked::Unread)?;
         if is_hcp(&backend) {
@@ -116,7 +106,8 @@ impl Terraform {
         let (its, of) = (backend.clone(), workspace.clone());
         let here = Here { backend: its, workspace: of, identity, folder, path };
         let mut unsure = Vec::new();
-        for other in running().ok_or(NotUnlocked::Unseen)? {
+        let Running { own, of_others } = look().ok_or(NotUnlocked::Unseen)?;
+        for other in own {
             match here.is_on(&other, &self.runs().places.home) {
                 Some(true) => return Err(NotUnlocked::Theirs(Box::new(other))),
                 Some(false) => {}
@@ -127,7 +118,7 @@ impl Terraform {
         let ended = self.run_whole(PROBE.map(Into::into).into(), &workspace, &place).await;
         let lock = still(lock, ended, self.time(TIME))?;
         let (terraform, checkout) = (self.clone(), checkout.clone());
-        Ok((Held { terraform, checkout, lock, backend, workspace, unsure }, place))
+        Ok((Held { terraform, checkout, lock, backend, workspace, unsure, of_others }, place))
     }
 
     /// To its end or its time, whoever still waits for it: it takes a lock, or takes one
@@ -171,21 +162,58 @@ impl Held {
     }
 
     /// Those that run on this computer and may hold it, for nobody can say which state
-    /// they are on. The person is told of them.
-    pub fn unsure(&self) -> &[Other] {
+    /// they are on.
+    pub fn unsure(&self) -> &[Process] {
         &self.unsure
+    }
+
+    /// Another user's terraforms on this computer, by their numbers. What they are on
+    /// isn't looked at.
+    pub fn of_others(&self) -> &[u32] {
+        &self.of_others
+    }
+
+    /// What the person is told of them before they say yes: that it can't be known, which
+    /// isn't that nobody has the lock. `None` where there are none.
+    pub fn not_known(&self) -> Option<String> {
+        let mut said = Vec::new();
+        for other in &self.unsure {
+            // Windows tells nobody where a program works.
+            let what = match place(other) {
+                Some(_) => "Which state it is on",
+                None => "Where it works",
+            };
+            said.push(format!(
+                "{} runs on this computer. {what} can't be known here, so it may be the one that \
+                 has the lock.",
+                name(other)
+            ));
+        }
+        match self.of_others.len() {
+            0 => {}
+            1 => said.push(
+                "A terraform of another user's runs on this computer. What it is on isn't looked \
+                 at, so it may be the one that has the lock."
+                    .to_owned(),
+            ),
+            more => said.push(format!(
+                "{more} terraforms of other users' run on this computer. What they are on isn't \
+                 looked at, so one of them may have the lock."
+            )),
+        }
+        (!said.is_empty()).then(|| said.join(" "))
     }
 
     /// Takes the lock away, now that the person has said so. Everything is looked at once
     /// more, `root` as this folder says it now. Begun, it isn't stopped by whoever waits
     /// no longer.
-    pub async fn unlock(self, root: &Root, running: Running<'_>) -> Result<(), NotUnlocked> {
-        let Self { terraform, checkout, lock, backend, workspace, unsure } = self;
+    pub async fn unlock(self, root: &Root, look: Look<'_>) -> Result<(), NotUnlocked> {
+        let Self { terraform, checkout, lock, backend, workspace, unsure, .. } = self;
         if root.backend().as_ref() != Some(&backend) || root.workspace.name() != Some(&workspace) {
             return Err(NotUnlocked::Moved);
         }
-        let (now, place) = terraform.look(&checkout, root, &lock, running).await?;
-        let is_told = |other: &Other| unsure.iter().any(|told| told.process == other.process);
+        let (now, place) = terraform.look_at(&checkout, root, &lock, look).await?;
+        let is_told = |other: &Process| unsure.iter().any(|told| told.number == other.number);
         if let Some(other) = now.unsure.into_iter().find(|other| !is_told(other)) {
             return Err(NotUnlocked::Theirs(Box::new(other)));
         }
@@ -248,27 +276,41 @@ struct Here {
     path: PathBuf,
 }
 
+/// The folder that it is about, as far as anybody can say.
+fn place(process: &Process) -> Option<PathBuf> {
+    let folder = match (&process.folder, &process.command.folder) {
+        (Some(folder), Some(inner)) => folder.join(inner),
+        (Some(folder), None) => folder.clone(),
+        (None, Some(inner)) => PathBuf::from(inner),
+        (None, None) => return None,
+    };
+    folder.is_absolute().then(|| real(folder))
+}
+
+/// `terraform apply (process 4242)`.
+fn name(process: &Process) -> String {
+    let Process { number, command, .. } = process;
+    let operation = command.operation.as_deref().map(|it| format!(" {}", escaped(it)));
+    format!("{}{} (process {number})", escaped(&command.tool), operation.unwrap_or_default())
+}
+
 impl Here {
     /// Whether `other` may hold this state's lock, `None` where nobody can say.
-    fn is_on(&self, other: &Other, home: &Path) -> Option<bool> {
+    fn is_on(&self, other: &Process, home: &Path) -> Option<bool> {
         if !other.command.may_lock() {
             return Some(false);
         }
-        let folder = match (&other.folder, &other.command.folder) {
-            (Some(folder), Some(inner)) => folder.join(inner),
-            (Some(folder), None) => folder.clone(),
-            (None, Some(inner)) => PathBuf::from(inner),
-            (None, None) => return None,
-        };
-        if !folder.is_absolute() {
-            return None;
-        }
-        let folder = real(folder);
+        let folder = place(other)?;
         // The same root in another worktree: its state is this one more often than not.
         let is_twin = !self.path.as_os_str().is_empty() && folder.ends_with(&self.path);
         let is_above = other.command.is_everywhere && self.folder.starts_with(&folder);
         if folder == self.folder || is_twin || is_above {
             return Some(true);
+        }
+        let selects = other.selects.as_ref();
+        if selects.is_some_and(|it| it.data_dir.is_some()) {
+            // What its init wrote down is elsewhere.
+            return None;
         }
         let root = root_at(&folder, home)?;
         let backend = root.backend()?;
@@ -279,7 +321,7 @@ impl Here {
             let its = backend.identity(workspace, &folder)?;
             Some(*self.identity.as_ref()? == its)
         };
-        match other.workspace.as_deref().or(other.command.workspace.as_deref()) {
+        match selects.and_then(|it| it.workspace.as_deref()) {
             Some(named) => is_same(named),
             // The one that is selected there now needn't be the one that it began with.
             None => match is_same(root.workspace.name()?)? {
@@ -305,7 +347,7 @@ pub enum NotUnlocked {
     /// Overterm's own run has the state's turn, and so the lock.
     Ours(Who),
     /// It may hold it.
-    Theirs(Box<Other>),
+    Theirs(Box<Process>),
     /// Nobody can say what runs here.
     Unseen,
     /// There is none any more.
@@ -347,18 +389,11 @@ impl fmt::Display for NotUnlocked {
                  finish, or stop it",
                 who.does
             ),
-            Self::Theirs(other) => {
-                let Other { process, command, .. } = &**other;
-                write!(out, "{}", escaped(&command.tool))?;
-                if let Some(operation) = &command.operation {
-                    write!(out, " {}", escaped(operation))?;
-                }
-                write!(
-                    out,
-                    " (process {process}) runs on this computer and may have the lock: let it \
-                     finish, or stop it there"
-                )
-            }
+            Self::Theirs(other) => write!(
+                out,
+                "{} runs on this computer and may have the lock: let it finish, or stop it there",
+                name(other)
+            ),
             Self::Unseen => out.write_str(
                 "what runs on this computer can't be told, and a terraform here may have the lock",
             ),

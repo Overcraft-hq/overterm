@@ -1772,12 +1772,16 @@ Neither command is stopped by whoever waits no longer. A `force-unlock` that did
 by itself says that the lock may be gone or not.
 
 *The app's:* to offer it only for a lock that a plan named, to a person and never to an
-agent, to have the root's name typed, and to list what runs (`Running`). A list that
-can't be had refuses. A terraform of which nobody can say what state it is on is in
-`Held::unsure`, for the person to be told of: its settings have to be worked out, or the
-system doesn't tell its folder, as Windows never does. `overterm-activity` has the list
-but doesn't read `TF_WORKSPACE` yet. One of another user's, in a container or on another
-computer isn't seen: `Lock::who` says more there.
+agent, to have the root's name typed, and to say what isn't known (`Held::not_known`)
+before that. A terraform of which nobody can say what state it is on doesn't refuse, but
+is told of: its settings have to be worked out, or the system doesn't tell its folder, as
+Windows never does. The sentence says that it can't be known, not that nobody has the lock.
+
+Which terraforms run is read by `overterm-activity` (`terraform::running`), when it is
+asked and past the sampler; a list that can't be had refuses. Of this user's it reads the
+folder, the words that name a place before the rest is masked, and of the environment two
+names and no other: `TF_WORKSPACE` and `TF_DATA_DIR`. Another user's aren't read, which is
+said too. One in a container or on another computer isn't seen: `Lock::who` says more there.
 
 *Later:* the empty home is a second one beside that which `lsp` gives terraform-ls. One
 for both is enough.
