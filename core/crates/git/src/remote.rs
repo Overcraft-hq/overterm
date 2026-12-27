@@ -157,10 +157,12 @@ fn is_scheme(text: &str) -> bool {
 /// `https://host/x`, whatever the scheme. The authority ends at the first
 /// `/`, `?` or `#`, and is cut at its last `@`. The scp form names a user,
 /// never a secret, and stays as written; so does anything without `://`.
+/// What doesn't start with a scheme is a text: [`strip_userinfo`].
 pub fn without_userinfo(url: &str) -> String {
     let Some(at) = url.find("://") else { return url.to_owned() };
-    if !is_scheme(&url[..at]) {
-        return url.to_owned();
+    // What isn't one address from its start, `1https://…`, is a text.
+    if !is_scheme(url[..at].trim_start_matches(char::is_whitespace)) {
+        return strip_userinfo(url);
     }
     let rest = &url[at + 3..];
     let authority = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
