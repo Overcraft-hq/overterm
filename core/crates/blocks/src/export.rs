@@ -1,6 +1,9 @@
 //! A pane's whole output, read in the editor or saved to a file (Swift's
 //! `PaneOutputExport`): what goes out, scrubbed where the caller says, and
-//! refused where the pane printed Terraform's secrets.
+//! refused where the pane printed Terraform's secrets; and the file it is
+//! saved to.
+
+use unicode_segmentation::UnicodeSegmentation;
 
 /// Whether a pane's output goes out, and as what.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,4 +37,52 @@ pub fn trimmed(text: &str) -> String {
         lines.pop();
     }
     if lines.is_empty() { String::new() } else { lines.join("\n") + "\n" }
+}
+
+/// "output-web-20261201-1405.txt": the pane's title as a file name, and when
+/// (the computer's own time, as the caller reads it).
+///
+/// As the Swift app does it: each scalar that isn't a letter, a mark, a digit,
+/// `-`, `_` or `.` becomes `-`; a run of `-` (a whole character each, so not
+/// one a mark sits on) becomes one; `-` and `.` go from both ends, scalar by
+/// scalar; and 40 characters are kept.
+pub fn file_name(title: &str, at: jiff::civil::DateTime) -> String {
+    let replaced: String = title.chars().map(|c| if is_allowed(c) { c } else { '-' }).collect();
+    let mut name = String::new();
+    let mut after_dash = false;
+    for grapheme in replaced.graphemes(true) {
+        let dash = grapheme == "-";
+        if !(dash && after_dash) {
+            name.push_str(grapheme);
+        }
+        after_dash = dash;
+    }
+    let mut name: String = name.trim_matches(['-', '.']).to_owned();
+    if name.graphemes(true).count() > 40 {
+        name = name.graphemes(true).take(40).collect();
+    }
+    let when = at.strftime("%Y%m%d-%H%M");
+    if name.is_empty() { format!("output-{when}.txt") } else { format!("output-{name}-{when}.txt") }
+}
+
+/// Foundation's `CharacterSet.alphanumerics` (letters, marks, digits) and
+/// `-_.`. Rust's alphanumerics leave out most combining marks; those of the
+/// blocks people write are added.
+fn is_allowed(c: char) -> bool {
+    c.is_alphanumeric()
+        || matches!(c, '-' | '_' | '.')
+        || matches!(
+            c,
+            '\u{300}'..='\u{36F}'
+                | '\u{483}'..='\u{489}'
+                | '\u{591}'..='\u{5BD}'
+                | '\u{610}'..='\u{61A}'
+                | '\u{64B}'..='\u{65F}'
+                | '\u{1AB0}'..='\u{1AFF}'
+                | '\u{1DC0}'..='\u{1DFF}'
+                | '\u{20D0}'..='\u{20FF}'
+                | '\u{3099}'..='\u{309A}'
+                | '\u{FE00}'..='\u{FE0F}'
+                | '\u{FE20}'..='\u{FE2F}'
+        )
 }
