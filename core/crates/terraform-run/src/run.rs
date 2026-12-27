@@ -466,9 +466,11 @@ mod tests {
         for odd in [r"\\?\C:\acme\envs\dev", r"\\?\C:\acme\envs/dev", r"C:\acme\envs/dev"] {
             assert_eq!(plainly(odd), r"C:\acme\envs\dev");
         }
-        for same in [r"C:\acme", r"\\?\UNC\globex\acme", r"\\globex\acme"] {
+        for same in [r"C:\acme", r"\\?\UNC\globex\acme", r"\\globex\acme\dev"] {
             assert_eq!(plainly(same), same);
         }
+        // A share's root is written as a drive's is.
+        assert_eq!(plainly(r"\\globex\acme"), r"\\globex\acme\");
     }
 
     #[test]
