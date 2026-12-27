@@ -7,6 +7,7 @@
 //! Each reader answers as the Swift app's does, case for case: the shared
 //! answers in `Tests/Answers/docker` hold both to it (docs/rust-answers.md).
 
+pub mod builds;
 pub mod bytes;
 pub mod commands;
 pub mod compose;
@@ -19,5 +20,7 @@ pub mod image_reference;
 pub mod models;
 pub mod platform;
 pub mod runtime;
+pub mod scout;
 pub mod stats;
+pub mod tar;
 pub mod testcontainers;

@@ -10,6 +10,8 @@
 //! | keep a tunnel or a proxy open | [`Service::start`], in a [`Pool`] |
 //! | open a terminal | [`Processes::open_pty`] → [`Pty`] |
 //! | start what must outlive the app | [`Processes::hold_detached`] → [`Held::release`] |
+//! | the same, and learn how it ended even when the app was gone by then | [`Processes::hold_launched`], [`Outcome`] |
+//! | find that again in the app's next run | [`Held::id`], kept in a file, and [`Processes::signal_session`] |
 //!
 //! # What is promised
 //!
@@ -39,6 +41,9 @@
 //!   apart as it starts another (`CREATE_BREAKAWAY_FROM_JOB`) leaves it, as a
 //!   daemon does elsewhere. Git's bash asks that for all it starts: see
 //!   [`Pty::hang_up`].
+//! - **Whoever started the app may have it in a job of theirs**, and what is
+//!   to outlive the app then has to be let out of that:
+//!   [`Held::outlives_the_app`] says whether it was.
 //! - **A window outlives the terminal it was opened from** ([`Pty::hang_up`]),
 //!   as elsewhere, but not an app that is killed: then the system does it all,
 //!   and it ends whatever is in the job.
@@ -62,7 +67,8 @@
 //!   for the C runtime's rules; `cmd.exe` has others (`Command::raw`), which
 //!   are kept to when a `.cmd` or `.bat` is started. For those that npm and its
 //!   like make it isn't needed: [`Shim`].
-//! - No numbered descriptors, and no name other than the program's path.
+//! - No numbered descriptors, and no name other than the program's path. A
+//!   child can be given a file to keep open (`Command::keeps_open`).
 //! - **A program can't close itself off** from the person's files and from the
 //!   network, as one can elsewhere: it is started so ([`Command::confined`]).
 //! - A child gets no variable but its own here too, and many programs fail
@@ -71,6 +77,8 @@
 mod cancel;
 mod command;
 mod id;
+mod insist;
+mod outcome;
 mod run;
 mod runner;
 mod service;
@@ -93,6 +101,8 @@ use std::path::PathBuf;
 pub use cancel::Cancel;
 pub use command::{Command, Confined, Environment, Stream, find_program};
 pub use id::{NotAProcessId, ProcessId};
+pub use insist::{Insist, Pressed};
+pub use outcome::Outcome;
 pub use run::{Finished, Keep, Leftovers, Run, Stopped};
 pub use runner::{Runner, Running};
 pub use service::{Pool, Pooled, Ready, Service, ServiceError, ServiceStart};
@@ -132,7 +142,8 @@ pub enum Exit {
     Code(i32),
     /// Ended by this signal, by its system's number.
     Signal(i32),
-    /// It is gone, and something else in this process collected its end.
+    /// It is gone, and something else in this process collected its end; or it
+    /// was let go, and has yet to end.
     Unknown,
 }
 

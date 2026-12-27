@@ -20,7 +20,7 @@ use windows::Win32::System::Threading::{
 use windows::core::PWSTR;
 
 use super::job::KILLED;
-use crate::process::{ProcessId, Signal};
+use crate::process::ProcessId;
 use crate::win32::{owned, raw, wait_for};
 
 /// When a process started, in the system's own count.
@@ -144,14 +144,18 @@ impl ProcessId {
         found
     }
 
-    /// Ends each of [`session`](Self::session)'s processes, for
-    /// [`Signal::Kill`]. No other can be sent to a program that an earlier run
-    /// of the app started, and the answer is then `false`, as it is when none
+    /// Its process, whose number is nobody else's for as long as this is open.
+    /// `None` when it has ended.
+    pub(super) fn open(&self) -> Option<OwnedHandle> {
+        let process = open(self.pid, PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE)?;
+        let is_it = started(raw(&process)) == Some(self.start)
+            && wait_for(&[raw(&process)], Some(Duration::ZERO)).is_none();
+        is_it.then_some(process)
+    }
+
+    /// Kills each of [`session`](Self::session)'s processes. `false` when none
     /// is left.
-    pub fn signal_session(&self, signal: Signal) -> bool {
-        if signal != Signal::Kill {
-            return false;
-        }
+    pub fn kill_session(&self) -> bool {
         let mut any = false;
         for id in self.session() {
             let rights = PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION;

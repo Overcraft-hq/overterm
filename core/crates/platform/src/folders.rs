@@ -13,10 +13,10 @@
 //! On macOS settings and support are one folder because the Swift app's are:
 //! its `settings.json` lies beside its `session.json`.
 
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::private;
 use crate::process::Environment;
 
 /// An app, by the names its things are kept under.
@@ -84,13 +84,14 @@ impl Folders {
     }
 
     /// The folder, made if it isn't there, for this user's eyes alone. One in
-    /// a place that others write to (`/tmp`) is refused when it isn't ours or
-    /// is a link: someone else may have put it there first.
+    /// a place that others may write to (`/tmp`, `%TEMP%` where that is
+    /// `C:\Temp`) is refused when it isn't ours, others may read it or it is a
+    /// link: someone else may have put it there first.
     pub fn make(&self, folder: Folder) -> io::Result<PathBuf> {
         let path = self.path(folder);
-        make_private(path)?;
+        private::make(path)?;
         if matches!(folder, Folder::Temporary | Folder::Runtime) {
-            check_ours(path)?;
+            private::check(path)?;
         }
         Ok(path.to_owned())
     }
@@ -146,7 +147,7 @@ impl Folders {
         let config = named("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
         let data = named("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share"));
         let cache = named("XDG_CACHE_HOME").unwrap_or_else(|| home.join(".cache"));
-        let user_dirs = fs::read_to_string(config.join("user-dirs.dirs")).unwrap_or_default();
+        let user_dirs = std::fs::read_to_string(config.join("user-dirs.dirs")).unwrap_or_default();
         Self {
             settings: config.join(app.folder),
             support: data.join(app.folder),
@@ -199,39 +200,10 @@ fn downloads(user_dirs: &str, home: &Path) -> Option<PathBuf> {
     (path.is_absolute() && path != home).then_some(path)
 }
 
-/// Makes `path` and what is missing above it, for this user alone.
-pub(crate) fn make_private(path: &Path) -> io::Result<()> {
-    let mut builder = fs::DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    builder.create(path)
-}
-
-#[cfg(unix)]
-fn check_ours(path: &Path) -> io::Result<()> {
-    use std::os::unix::fs::MetadataExt;
-    let facts = fs::symlink_metadata(path)?;
-    if !facts.is_dir()
-        || facts.uid() != rustix::process::getuid().as_raw()
-        || facts.mode() & 0o077 != 0
-    {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            format!("{} is not this user's own private folder", path.display()),
-        ));
-    }
-    Ok(())
-}
-
-/// The profile's temporary folder is the user's own already.
-#[cfg(windows)]
-fn check_ours(_path: &Path) -> io::Result<()> {
-    Ok(())
-}
-
 #[cfg(all(test, unix))]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     #[cfg(target_os = "macos")]

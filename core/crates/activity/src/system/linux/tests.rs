@@ -67,7 +67,7 @@ fn a_program_is_named_by_its_file_and_not_by_its_thread() {
     assert_eq!(process.short_name, "a-title-of-its-");
     let identity = linux.identity(process.id);
     assert!(identity.name.is_none() && identity.path.is_some_and(|path| path.starts_with("/")));
-    let read = linux.arguments(process.id, Wants { command: true, markers: false });
+    let read = linux.arguments(process.id, Wants { command: true, ..Wants::default() });
     let command = Command::masked(read.command.unwrap(), None, &Bullets);
     assert!(command.text().ends_with("read line"), "{}", command.text());
 }

@@ -4,6 +4,9 @@
 use std::cmp::Ordering;
 use std::fmt;
 
+use serde::Deserialize;
+
+use crate::read::Error;
 use crate::said;
 
 /// `1.17.1`, or `1.18.0-rc1`.
@@ -94,6 +97,16 @@ impl Ord for Version {
         };
         self.numbers.cmp(&other.numbers).then_with(before)
     }
+}
+
+/// The version of the program that `version -json` was asked of.
+pub fn answered(json: &[u8]) -> Result<Version, Error> {
+    #[derive(Deserialize)]
+    struct Answer {
+        terraform_version: Option<String>,
+    }
+    let answer: Answer = serde_json::from_slice(json)?;
+    answer.terraform_version.and_then(|it| Version::parse(&it)).ok_or(Error::Part("version"))
 }
 
 /// `alpha.9` is older than `alpha.10`.
@@ -299,6 +312,17 @@ mod tests {
             assert_eq!(terraform("mise.toml", none), None, "{none}");
         }
         assert_eq!(terraform(".terraform-version", &"1".repeat(100)), None);
+    }
+
+    #[test]
+    fn a_program_says_which_it_is() {
+        let answer = r#"{"terraform_version":"1.10.0-rc1","platform":"linux_amd64",
+            "provider_selections":{},"terraform_outdated":true}"#;
+        assert_eq!(answered(answer.as_bytes()).unwrap(), version("1.10.0-rc1"));
+        for none in ["Terraform v1.9.0", "{}", r#"{"terraform_version":"acme-hunter2"}"#, ""] {
+            let error = answered(none.as_bytes()).unwrap_err();
+            assert!(!format!("{error} {error:?}").contains("hunter2"), "{none}");
+        }
     }
 
     #[test]

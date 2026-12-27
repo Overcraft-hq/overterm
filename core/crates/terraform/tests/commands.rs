@@ -1,6 +1,6 @@
 //! What a line or a process would have Terraform do.
 
-use overterm_terraform::command::{Command, command, commands, of_process};
+use overterm_terraform::command::{Command, command, commands, may_be, of_process};
 use proptest::prelude::*;
 
 fn one(line: &str) -> Command {
@@ -91,7 +91,18 @@ fn a_write_is_never_taken_for_a_read() {
         "terraform state `cat verb` a.b",
         "terraform \"$@\"",
         "terragrunt $ACTION",
+        "terragrunt run --all $ACTION",
+        "terragrunt --flag-of-tomorrow $ENV run --all destroy",
         "for at in a b; do terraform -chdir=$at apply; done",
+        "terraform >log apply",
+        "terraform apply>log",
+        "terraform $ACTION>log",
+        // Behind what runs it.
+        "/usr/bin/time -l terraform apply",
+        "eval 'terraform apply'",
+        "chamber exec acme -- terraform apply",
+        r"find . -name main.tf -execdir terraform apply \;",
+        "terraform \\\n  -chdir=envs/live \\\n  apply",
     ] {
         assert!(commands(line).iter().any(Command::is_write), "{line}: {:?}", commands(line));
     }
@@ -117,6 +128,22 @@ fn a_write_is_never_taken_for_a_read() {
         "terragrunt run --all --config destroy plan",
         "terragrunt exec -- ls apply",
         "terraform",
+        // Where the output goes is no word of the command's.
+        "terraform plan>out.txt",
+        "terraform plan > apply",
+        "terraform providers > providers.txt",
+        "terraform providers 2>&1",
+        "terraform providers >& log",
+        "terraform plan 2> >(tee apply)",
+        "terraform state list >$OUT",
+        "terraform workspace list 2>/dev/null",
+        "terragrunt --flag-of-tomorrow $ENV plan",
+        "terragrunt find test",
+        "terragrunt find --queue-include-dir test",
+        "terragrunt scaffold acme destroy",
+        "terragrunt stack generate",
+        "TF_CLI_ARGS_apply=-auto-approve terraform plan",
+        "terraform -help",
     ] {
         assert!(!commands(line).iter().any(Command::is_write), "{line}: {:?}", commands(line));
     }
@@ -147,6 +174,38 @@ fn what_prints_secrets() {
 }
 
 #[test]
+fn what_may_have_a_lock() {
+    for line in [
+        "terraform plan",
+        "terraform apply saved",
+        "tofu console",
+        "terraform init -migrate-state",
+        "terraform state rm a.b",
+        "terraform workspace new live",
+        "terraform force-unlock a",
+        "terraform $COMMAND",
+        "terraform of-tomorrow",
+        "terragrunt run --all plan",
+        "terragrunt exec -- terraform refresh",
+        "make apply",
+    ] {
+        assert!(command(line).unwrap().may_lock(), "{line}");
+    }
+    for line in [
+        "terraform",
+        "terraform -version",
+        "terraform validate -json",
+        "terraform fmt -check",
+        "terraform state list",
+        "terraform show -json",
+        "terraform workspace select live",
+        "terragrunt output",
+    ] {
+        assert!(!command(line).unwrap().may_lock(), "{line}: {:?}", command(line));
+    }
+}
+
+#[test]
 fn where_it_runs() {
     let folder = |line| one(line).folder;
     assert_eq!(folder("terragrunt --working-dir envs/live plan").as_deref(), Some("envs/live"));
@@ -163,6 +222,7 @@ fn where_it_runs() {
         "terraform -chdir=\"$ROOT/net\" plan",
         "terraform plan -var-file=$ENV.tfvars",
         "terraform plan -var-file=<(sops -d acme.enc)",
+        "terraform plan -var-file <(sops -d acme.enc)",
         "TF_CLI_ARGS=$MORE terraform plan",
     ] {
         let plan = one(line);
@@ -208,6 +268,9 @@ fn what_probably_runs_it() {
     assert_eq!(make.said(), "make apply");
     assert!(command("./deploy-live.sh").unwrap().is_probable);
     assert!(command("deploy.ps1 destroy").unwrap().is_write());
+    for line in ["just --set token acme-hunter2 apply", "task -d envs/live apply>log"] {
+        assert_eq!(command(line).unwrap().operation.as_deref(), Some("apply"), "{line}");
+    }
     assert!(!command("make $TARGET").unwrap().is_write());
     let short = command("tf -chdir=envs/dev state rm a.b").unwrap();
     assert!(short.is_probable && short.is_write());
@@ -224,6 +287,11 @@ fn what_a_process_says() {
     let apply = Some("terraform apply".to_owned());
     assert_eq!(said("/opt/homebrew/bin/terraform apply -input=false"), apply);
     assert_eq!(said("/bin/bash -p /work/acme/bin/terraform apply"), apply, "a version manager");
+    assert_eq!(said("bash +O extglob /work/acme/bin/terraform apply"), apply);
+    assert_eq!(said(r"C:\tools\Terraform.exe apply -input=false"), apply, "as Windows starts it");
+    assert_eq!(said(r"C:\Git\bin\bash.exe C:\mise\shims\terraform apply"), apply);
+    assert!(may_be("terraform.exe") && may_be("tofu") && may_be("zsh"));
+    assert!(!may_be("terraform-provider-acme_v5") && !may_be("vim") && !may_be(""));
     assert_eq!(said("bash -eu -o pipefail +x /work/acme/bin/terraform apply"), apply);
     for line in [
         "bash -o",

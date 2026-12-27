@@ -1,0 +1,8 @@
+{"answer":{"letter":"C","level":null,"word":"Critical"},"input":{"word":"CRITICAL"}}
+{"answer":{"letter":"H","level":null,"word":"High"},"input":{"word":" high "}}
+{"answer":{"letter":"M","level":null,"word":"Medium"},"input":{"word":"Moderate"}}
+{"answer":{"letter":"L","level":null,"word":"Low"},"input":{"word":"negligible"}}
+{"answer":{"letter":"L","level":null,"word":"Low"},"input":{"word":"low"}}
+{"answer":{"letter":"?","level":null,"word":"Unspecified"},"input":{"word":"weird"}}
+{"answer":{"letter":"?","level":null,"word":"Unspecified"},"input":{"word":null}}
+{"answer":{"letter":"?","level":null,"word":"Unspecified"},"input":{"word":"UNSPECIFIED"}}

@@ -7,6 +7,7 @@ use std::time::Duration;
 
 #[cfg(windows)]
 use super::windows::line::Word;
+use crate::sealed::Lent;
 
 /// A child's whole environment. Nothing is inherited without saying so
 /// ([`Platform::environment`](crate::Platform::environment)): what reaches a child is a decision, since an
@@ -163,6 +164,10 @@ pub struct Command {
     pub(crate) stderr: Stream,
     #[cfg(windows)]
     pub(crate) confined: Option<Confined>,
+    #[cfg(windows)]
+    pub(crate) kept: Vec<std::os::windows::io::OwnedHandle>,
+    #[cfg(windows)]
+    pub(crate) lent: Option<Lent>,
     #[cfg(unix)]
     pub(crate) descriptors: Vec<(i32, std::os::fd::OwnedFd)>,
 }
@@ -181,6 +186,10 @@ impl Command {
             stderr: Stream::Null,
             #[cfg(windows)]
             confined: None,
+            #[cfg(windows)]
+            kept: Vec::new(),
+            #[cfg(windows)]
+            lent: None,
             #[cfg(unix)]
             descriptors: Vec::new(),
         }
@@ -276,12 +285,41 @@ impl Command {
 
     /// Hands the child an open descriptor under `number` (3 or more), as
     /// `/dev/fd/<number>`. Every other one of this process's is closed in
-    /// the child. Windows has no numbered descriptors: there a handle will be
-    /// named on the command line instead.
+    /// the child. Windows has no numbered descriptors: there a program can be
+    /// given a file to keep open (`keeps_open`), and is told of it by its name.
     #[cfg(unix)]
     #[must_use]
     pub fn descriptor(mut self, number: i32, descriptor: impl Into<std::os::fd::OwnedFd>) -> Self {
         self.descriptors.push((number, descriptor.into()));
+        self
+    }
+
+    /// Gives it a [`Sealed`](crate::sealed::Sealed) file, whose
+    /// [`name`](Lent::name) is among its arguments. Descriptor 3 is that file's
+    /// on macOS and Linux; on Windows the copy is deleted once the program has
+    /// ended and what stands for it is dropped, a [`Child`](super::Child) or a
+    /// run. One for each program.
+    #[must_use]
+    pub fn reading(mut self, lent: Lent) -> Self {
+        #[cfg(unix)]
+        self.descriptors.push((crate::sealed::NUMBER, lent.0.0.into()));
+        #[cfg(windows)]
+        {
+            self.lent = Some(lent);
+        }
+        self
+    }
+
+    /// Has the child keep `file` open for as long as it runs, however the app
+    /// goes. Nobody tells it of that; it is for what the file's other users
+    /// may do meanwhile, which is what this handle was opened to share: one
+    /// that shares only the reading lets nobody change, rename or delete the
+    /// file. Not for one in a terminal, which has the terminal and nothing
+    /// else, nor for a confined one.
+    #[cfg(windows)]
+    #[must_use]
+    pub fn keeps_open(mut self, file: impl Into<std::os::windows::io::OwnedHandle>) -> Self {
+        self.kept.push(file.into());
         self
     }
 

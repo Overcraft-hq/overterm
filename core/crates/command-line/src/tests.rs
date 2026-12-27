@@ -191,6 +191,77 @@ fn strings_inside_strings_are_read_only_so_deep() {
     assert_eq!(tools(&line), Vec::<String>::new());
 }
 
+fn lines(commands: Vec<Command>) -> Vec<String> {
+    let words = |it: Command| [vec![it.tool], it.arguments].concat().join(" ");
+    commands.into_iter().map(words).collect()
+}
+
+/// A shell reads bytes: an accent after a quote or a separator is the next word's.
+#[test]
+fn a_mark_swallows_no_quote_and_no_separator() {
+    for line in ["echo \"\u{301}a\"; terraform apply", "echo '\u{301}a'; terraform apply"] {
+        assert_eq!(lines(commands(line)), ["echo \u{301}a", "terraform apply"]);
+    }
+    assert_eq!(
+        lines(commands("terraform plan;\u{301} terraform apply")),
+        ["terraform plan", "\u{301} terraform apply"],
+        "a command of that name"
+    );
+    assert_eq!(assignment("TOKEN=\u{301}acme"), Some(set("TOKEN", "\u{301}acme")));
+}
+
+#[test]
+fn a_line_goes_on_after_a_backslash() {
+    let line = "terraform \\\n  -chdir=envs/prod \\\n  app\\\nly";
+    assert_eq!(first(line).arguments, ["-chdir=envs/prod", "apply"]);
+    assert_eq!(words("a \"b\\\nc\" d\\"), ["a", "bc", "d"]);
+}
+
+#[test]
+fn a_wrapper_by_its_path() {
+    for line in [
+        "/usr/bin/env terraform apply",
+        "/usr/bin/sudo -u root terraform apply",
+        "/usr/bin/time -l terraform apply",
+        "/opt/acme/bin/aws-vault exec acme -- terraform apply",
+    ] {
+        assert_eq!(lines(commands(line)), ["terraform apply"], "{line}");
+    }
+    assert_eq!(first("/usr/bin/env kubectl get pods").wrappers, ["env"]);
+}
+
+#[test]
+fn what_else_runs_a_command() {
+    let read = |line| lines(commands(line));
+    assert_eq!(read("eval 'cd envs/prod && terraform apply'"), ["cd envs/prod", "terraform apply"]);
+    assert_eq!(read("eval \"$(direnv hook zsh)\""), ["direnv hook zsh"], "none is named $");
+    assert_eq!(read("eval $(terraform output)"), ["terraform output"]);
+    assert_eq!(read("chamber exec acme net -- terraform apply"), ["terraform apply"]);
+    assert_eq!(read("chamber list acme"), ["chamber list acme"]);
+    assert_eq!(read("find . -name '*.tf'"), ["find . -name *.tf"]);
+    let line = r"find . -execdir terraform fmt \; -exec terraform apply {} + -print";
+    assert_eq!(read(line)[1..], ["terraform fmt", "terraform apply {}"]);
+    let line = r"sudo find . -exec sh -c 'cd {} && terraform apply' \;";
+    assert_eq!(read(line)[1..], ["cd {}", "terraform apply"]);
+    assert_eq!(commands(line)[2].wrappers, ["sudo", "find", "sh"]);
+    for line in ["find . -exec", r"find . -exec \;", "find -exec find -exec find"] {
+        assert_eq!(first(line).tool, "find", "{line}");
+    }
+}
+
+/// zsh's `INTERACTIVE_COMMENTS` is off: what follows a `#` at its prompt runs.
+#[test]
+fn a_comment_is_one_only_where_a_shell_reads_it() {
+    let line = "terraform plan # ; terraform apply";
+    assert_eq!(lines(commands(line)), ["terraform plan #", "terraform apply"]);
+    assert_eq!(lines(commands_in_script(line)), ["terraform plan"]);
+    assert_eq!(lines(commands(&format!("bash -c '{line}'"))), ["terraform plan"]);
+    let same = lines(commands(&format!("eval '{line}'")));
+    assert_eq!(same, ["terraform plan #", "terraform apply"], "eval's is this shell's");
+    let script = "# Apply it.\nterraform plan a#b '#c' # ; ls\nterraform apply";
+    assert_eq!(lines(commands_in_script(script)), ["terraform plan a#b #c", "terraform apply"]);
+}
+
 #[test]
 fn a_windows_program_is_its_name() {
     assert_eq!(first("node.exe server.js").tool, "node");

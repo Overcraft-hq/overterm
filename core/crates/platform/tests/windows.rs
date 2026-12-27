@@ -3,22 +3,33 @@
 //! None of the machine's own programs is needed but `cmd.exe`.
 #![cfg(windows)]
 
-use std::fs;
+mod console;
+
+use std::fs::{self, File};
 use std::io::{BufRead, Read, Write};
+use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use console::shown;
 use overterm_platform::process::warden::Guard;
 use overterm_platform::process::{
-    Cancel, Command, Confined, Environment, Exit, Finished, Keep, Leftovers, ProcessError,
-    ProcessId, Processes, PtyReader, PtySize, Ready, Run, Runner, Service, ServiceError,
-    ServiceStart, Signal, Stopped, Stream, find_program,
+    Cancel, Command, Confined, Environment, Exit, Finished, Insist, Keep, Leftovers, Outcome,
+    Pressed, ProcessError, ProcessId, Processes, PtyReader, PtySize, Ready, Run, Runner, Service,
+    ServiceError, ServiceStart, Signal, Stopped, Stream, find_program,
 };
-use windows::Win32::Foundation::{FILETIME, HANDLE};
+use windows::Win32::Foundation::{ERROR_SHARING_VIOLATION, FILETIME, HANDLE};
+use windows::Win32::Storage::FileSystem::FILE_SHARE_READ;
+use windows::Win32::System::JobObjects::{
+    AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_BREAKAWAY_OK,
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+    JobObjectExtendedLimitInformation, SetInformationJobObject,
+};
 use windows::Win32::System::Threading::{
     GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    PROCESS_TERMINATE, TerminateProcess,
 };
 
 const HELPER: &str = env!("CARGO_BIN_EXE_overterm-platform-helper");
@@ -312,6 +323,23 @@ fn what_cannot_be_asked_is_killed_at_once() {
     assert!(started.elapsed() < Duration::from_secs(5));
 }
 
+#[test]
+fn who_insists_on_what_cannot_be_asked_ends_it_at_once() {
+    let folder = Desk::new();
+    let (nobody, insist) = (Processes::new(Guard::Nobody).unwrap(), Insist::new());
+    let command = helper(&["asked", "pid", "4"]).directory(folder.path());
+    let run = Run::new(command)
+        .stopped_by(Signal::Interrupt, Duration::from_secs(60))
+        .insisted_by(&insist, Duration::from_secs(60));
+    let running = Runner::new(&nobody, 1).run(run);
+    let id = written(folder.path(), "pid");
+    let pressed = Instant::now();
+    assert_eq!(insist.press(), Pressed::Heard);
+    let done = running.wait().unwrap();
+    assert_eq!((done.stopped, done.exit), (Some(Stopped::Cancelled), KILLED));
+    assert!(!id.is_running() && pressed.elapsed() < Duration::from_secs(5));
+}
+
 /// One that writes, or holds a lock, is never left half done.
 #[test]
 fn an_uncancellable_run_goes_to_its_end() {
@@ -341,7 +369,7 @@ fn what_it_leaves_behind_is_swept_or_left_as_asked() {
     let left = written(folder.path(), "left");
     std::thread::sleep(Duration::from_millis(100));
     assert!(left.is_running());
-    assert!(left.signal_session(Signal::Kill));
+    assert!(left.kill_session());
     eventually("ended", || !left.is_running());
 }
 
@@ -366,7 +394,7 @@ fn a_listener_that_panics_leaves_nothing_running() {
 fn no_handle_leaks() {
     use windows::Win32::Foundation::{HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation};
     let folder = Desk::new();
-    let file = fs::File::create(folder.path().join("open")).unwrap();
+    let file = File::create(folder.path().join("open")).unwrap();
     // Inheritable, as a library may leave one.
     #[allow(unsafe_code, reason = "making a leak to look for")]
     // SAFETY: the handle is open.
@@ -380,6 +408,37 @@ fn no_handle_leaks() {
     .unwrap();
     let number = (file.as_raw_handle() as usize).to_string();
     assert_eq!(text(&run(Run::new(helper(&["handle", &number]))).stdout), "false");
+}
+
+/// Whatever becomes of the app: only the child has it open here.
+#[test]
+fn a_file_a_child_keeps_open_is_nobodys_to_change() {
+    let folder = Desk::new();
+    let file = folder.path().join("file");
+    fs::write(&file, "as it is").unwrap();
+    let open = File::options().read(true).share_mode(FILE_SHARE_READ.0).open(&file).unwrap();
+    let processes = processes();
+    let command = helper(&["wait", "pid", "1000"]).directory(folder.path()).keeps_open(open);
+    let child = processes.spawn(command).unwrap();
+    written(folder.path(), "pid");
+    for refused in [
+        fs::write(&file, "another"),
+        fs::remove_file(&file),
+        fs::rename(&file, folder.path().join("elsewhere")),
+    ] {
+        assert_eq!(refused.unwrap_err().raw_os_error(), Some(ERROR_SHARING_VIOLATION.0 as i32));
+    }
+    assert_eq!(fs::read_to_string(&file).unwrap(), "as it is");
+    child.signal(Signal::Kill).unwrap();
+    child.wait();
+    eventually("free again", || fs::write(&file, "another").is_ok());
+
+    let kept = || helper(&["say", "", "", "0"]).keeps_open(File::open(&file).unwrap());
+    let refused = processes.open_pty(kept(), PtySize::cells(24, 80));
+    assert!(matches!(refused, Err(ProcessError::Refused(_))));
+    let bounds = Confined { memory: 1 << 30, processor: Duration::from_secs(60) };
+    let refused = processes.spawn(kept().confined(bounds));
+    assert!(matches!(refused, Err(ProcessError::Refused(_))));
 }
 
 // Children
@@ -557,6 +616,8 @@ fn a_confined_program_is_killed_when_it_is_closed_and_nothing_else_than_a_child(
     let size = PtySize::cells(24, 80);
     assert!(matches!(processes.open_pty(command(), size), Err(ProcessError::Refused(_))));
     assert!(matches!(processes.hold_detached(command()), Err(ProcessError::Refused(_))));
+    let run = processes.run(Run::new(command()).let_go_when_quitting(), &Cancel::new());
+    assert!(matches!(run, Err(ProcessError::Refused(_))));
 }
 
 const FAMILY: [&str; 4] = ["family", "orphan", "stubborn", "console"];
@@ -580,7 +641,7 @@ fn what_it_started_ends_with_it() {
     eventually("let go of", || processes.running().is_empty());
     // It asked to be apart, as a daemon does.
     assert!(away.is_running());
-    away.signal_session(Signal::Kill);
+    away.kill_session();
 }
 
 #[test]
@@ -679,14 +740,246 @@ fn a_held_one_runs_only_when_let_go_and_is_found_again_by_its_id() {
     assert!(found.is_running(), "quitting leaves it");
     assert_eq!(found.session()[0], found);
     assert!(found.program().is_some_and(|program| program == Path::new(HELPER)));
-    assert!(!found.signal_session(Signal::Terminate), "only its own run can ask it");
-    assert!(found.signal_session(Signal::Kill));
+    assert!(found.kill_session());
     eventually("ended", || !found.is_running());
     assert_eq!((found.session(), found.program()), (vec![], None));
 
     let missing = Command::new(r"C:\nonexistent\x.exe", environment());
     let missing = self::processes().hold_detached(missing);
     assert!(matches!(missing, Err(ProcessError::Start { .. })));
+}
+
+/// As the app's next run asks it: by the id it finds in a file.
+#[test]
+fn one_an_earlier_run_started_can_be_interrupted() {
+    let folder = Desk::new();
+    let first = processes();
+    let out = folder.path().join("out");
+    let command = helper(&["asked", "asked", "6"])
+        .directory(folder.path())
+        .stdout(Stream::File(File::create(&out).unwrap()));
+    let kept = first.hold_detached(command).unwrap().release().unwrap().id().to_string();
+    written(folder.path(), "asked");
+    first.shutdown(Duration::from_millis(100));
+    drop(first);
+
+    let next = processes();
+    let found: ProcessId = kept.parse().unwrap();
+    assert!(next.signal_session(&found, Signal::Suspend).is_err());
+    assert!(next.signal_session(&found, Signal::HangUp).is_err());
+    let another = ProcessId::current();
+    let another = format!("{}.{}.0", found.pid(), another.to_string().split('.').nth(1).unwrap());
+    let another: ProcessId = another.parse().unwrap();
+    assert!(
+        !next.signal_session(&another, Signal::Interrupt).unwrap(),
+        "its number, another start"
+    );
+    assert!(found.is_running());
+    assert!(next.signal_session(&found, Signal::Interrupt).unwrap());
+    eventually("ended", || !found.is_running());
+    assert_eq!(fs::read_to_string(&out).unwrap().trim(), "break", "it was asked, and once");
+    for signal in [Signal::Interrupt, Signal::Kill] {
+        assert!(!next.signal_session(&found, signal).unwrap(), "none is left");
+    }
+}
+
+/// A job that somebody else has around the app, which ends all that is in it.
+#[allow(unsafe_code, reason = "making a job and putting a program in it")]
+fn around(app: &std::process::Child, lets_out: bool) -> OwnedHandle {
+    let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if lets_out {
+        limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+    }
+    // SAFETY: the new handle is nobody else's, the structure is the one its
+    // class is of, with its size, and the program's handle is open.
+    unsafe {
+        let job = CreateJobObjectW(None, None).unwrap();
+        let owned = OwnedHandle::from_raw_handle(job.0);
+        let (class, size) = (JobObjectExtendedLimitInformation, size_of_val(&limits) as u32);
+        SetInformationJobObject(job, class, (&raw const limits).cast(), size).unwrap();
+        AssignProcessToJobObject(job, HANDLE(app.as_raw_handle())).unwrap();
+        owned
+    }
+}
+
+#[test]
+fn one_that_cannot_leave_a_job_around_the_app_ends_with_it_and_says_so() {
+    let folder = Desk::new();
+    // These tests may run in one themselves.
+    let leaves_ours = processes().hold_detached(helper(&["folder"])).unwrap().outlives_the_app();
+    for (name, lets_out) in [("kept", false), ("away", true)] {
+        let mut app = std::process::Command::new(HELPER)
+            .args(["detaches", name])
+            .current_dir(folder.path())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .map(App)
+            .unwrap();
+        let job = around(&app.0, lets_out);
+        fs::write(folder.path().join(format!("{name}-go")), "").unwrap();
+        let mut said = String::new();
+        std::io::BufReader::new(app.0.stdout.take().unwrap()).read_line(&mut said).unwrap();
+        assert_eq!(said.trim(), (lets_out && leaves_ours).to_string(), "{name}");
+        let detached = written(folder.path(), name);
+        drop(job);
+        app.0.wait().unwrap();
+        if lets_out {
+            std::thread::sleep(Duration::from_millis(300));
+            assert!(detached.is_running());
+            detached.kill_session();
+        }
+        eventually(&format!("{name} ends"), || !detached.is_running());
+    }
+}
+
+// Launched
+
+/// The app as people have it, made for windows and without a console, and as it
+/// is built to be worked on.
+fn launching(folder: &Path) -> [Processes; 2] {
+    let app = windowed(folder);
+    [Guard::Program(app), Guard::Program(HELPER.into())].map(|guard| Processes::new(guard).unwrap())
+}
+
+#[test]
+fn a_launched_program_has_all_that_is_its_own_and_its_end_is_written_down() {
+    let folder = Desk::new();
+    for (count, processes) in launching(folder.path()).iter().enumerate() {
+        let at = |name: &str| folder.path().join(format!("{count}-{name}"));
+        let stream = |name: &str| Stream::File(File::create(at(name)).unwrap());
+        let command = helper(&["say", "two words", "", "3"])
+            .directory(folder.path())
+            .stdout(stream("out"))
+            .stderr(stream("err"));
+        let held = processes.hold_launched(command, &at("outcome")).unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(Outcome::read(&at("outcome")).unwrap(), None);
+        assert_eq!(held.release().unwrap().wait(), Exit::Code(3));
+        let outcome = Outcome::read(&at("outcome")).unwrap();
+        assert_eq!(outcome, Some(Outcome::Ended(Exit::Code(3))));
+        assert_eq!(fs::read_to_string(at("out")).unwrap(), "two words");
+        assert_eq!(fs::read_to_string(at("err")).unwrap(), "");
+        let again = processes.hold_launched(helper(&["folder"]), &at("outcome"));
+        assert!(matches!(again, Err(ProcessError::Refused(_))));
+
+        let command = Command::new(HELPER, environment().with("MINE", "a variable"));
+        let command = command.arg("environment").stdout(stream("variables"));
+        processes.hold_launched(command, &at("second")).unwrap().release().unwrap().wait();
+        let variables = fs::read_to_string(at("variables")).unwrap();
+        let mut names: Vec<_> =
+            variables.lines().filter_map(|line| line.split('=').next()).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["MINE", "PATH", "SystemRoot"]);
+    }
+}
+
+/// By its own run and by the next.
+#[test]
+fn a_launcher_passes_the_interrupt_on_and_waits_for_the_program() {
+    let folder = Desk::new();
+    for (count, processes) in launching(folder.path()).into_iter().enumerate() {
+        for by_the_next in [false, true] {
+            let name = |what: &str| format!("{count}-{by_the_next}-{what}");
+            let at = |what: &str| folder.path().join(name(what));
+            let command = helper(&["asked", &name("program"), "7"])
+                .directory(folder.path())
+                .stdout(Stream::File(File::create(at("out")).unwrap()));
+            let launched =
+                processes.hold_launched(command, &at("outcome")).unwrap().release().unwrap();
+            let id: ProcessId = launched.id().to_string().parse().unwrap();
+            let program = written(folder.path(), &name("program"));
+            assert!(id.session().contains(&program));
+            if by_the_next {
+                drop(launched);
+                assert!(self::processes().signal_session(&id, Signal::Interrupt).unwrap());
+            } else {
+                launched.signal(Signal::Interrupt).unwrap();
+            }
+            eventually("it ends", || !id.is_running());
+            let outcome = Outcome::read(&at("outcome")).unwrap();
+            assert_eq!(outcome, Some(Outcome::Ended(Exit::Code(7))));
+            assert_eq!(fs::read_to_string(at("out")).unwrap().trim(), "break", "once");
+            assert!(!self::processes().signal_session(&id, Signal::Interrupt).unwrap());
+        }
+    }
+}
+
+#[test]
+fn an_interrupt_before_the_start_lets_nothing_start() {
+    let folder = Desk::new();
+    let [processes, _] = launching(folder.path());
+    let outcome = folder.path().join("outcome");
+    let command = helper(&["wait", "ran", "0"]).directory(folder.path());
+    let held = processes.hold_launched(command, &outcome).unwrap();
+    assert!(processes.signal_session(&held.id(), Signal::Interrupt).unwrap());
+    held.release().unwrap().wait();
+    assert_eq!(Outcome::read(&outcome).unwrap(), Some(Outcome::Interrupted));
+    assert!(!folder.path().join("ran").exists());
+}
+
+#[test]
+fn what_a_launched_program_leaves_ends_before_its_outcome_is_there() {
+    let folder = Desk::new();
+    let [processes, _] = launching(folder.path());
+    let outcome = folder.path().join("outcome");
+    let command = helper(&["leave", "left"]).directory(folder.path());
+    let held = processes.hold_launched(command, &outcome).unwrap();
+    let launched = held.release().unwrap();
+    eventually("an outcome", || outcome.exists());
+    assert_eq!(named(folder.path(), "left"), None);
+    assert!(folder.path().join("left").exists());
+    assert_eq!(launched.wait(), Exit::Code(0));
+}
+
+#[test]
+fn a_launched_program_outlives_its_launcher() {
+    let folder = Desk::new();
+    let [processes, _] = launching(folder.path());
+    let outcome = folder.path().join("outcome");
+    let command = helper(&["wait", "program", "1000"]).directory(folder.path());
+    let launched = processes.hold_launched(command, &outcome).unwrap().release().unwrap();
+    let program = written(folder.path(), "program");
+    end_alone(launched.id());
+    assert_eq!(launched.wait(), KILLED);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(program.is_running());
+    assert_eq!(Outcome::read(&outcome).unwrap(), None);
+    program.kill_session();
+}
+
+/// As a person does in the Task Manager: not what it started.
+#[allow(unsafe_code, reason = "ending one process")]
+fn end_alone(id: ProcessId) {
+    // SAFETY: the handle is new and closed here, and nothing is asked of it
+    // that it wasn't opened for.
+    unsafe {
+        let process = OpenProcess(PROCESS_TERMINATE, false, id.pid()).unwrap();
+        let process = OwnedHandle::from_raw_handle(process.0);
+        TerminateProcess(HANDLE(process.as_raw_handle()), 137).unwrap();
+    }
+}
+
+#[test]
+fn a_launched_program_that_cannot_start_is_told_before_or_in_the_outcome() {
+    let folder = Desk::new();
+    let [processes, _] = launching(folder.path());
+    let outcome = folder.path().join("outcome");
+    let launch = |command| processes.hold_launched(command, &outcome).map(|_| ());
+    let missing = launch(Command::new(r"C:\nonexistent\x.exe", environment()));
+    assert!(matches!(missing, Err(ProcessError::Start { .. })));
+    let raw = launch(helper(&["say"]).raw("two words"));
+    assert!(matches!(raw, Err(ProcessError::Refused(_))));
+    let nobody = Processes::new(Guard::Nobody).unwrap();
+    let nobody = nobody.hold_launched(helper(&["folder"]), &outcome).map(|_| ());
+    assert!(matches!(nobody, Err(ProcessError::Refused(_))));
+
+    let plain = folder.path().join("plain.exe");
+    fs::write(&plain, "").unwrap();
+    let command = Command::new(plain, environment());
+    processes.hold_launched(command, &outcome).unwrap().release().unwrap().wait();
+    let outcome = Outcome::read(&outcome).unwrap();
+    assert!(matches!(outcome, Some(Outcome::NotStarted(error)) if error != 0), "{outcome:?}");
 }
 
 // Services and the runner
@@ -745,17 +1038,20 @@ fn a_program_is_found_by_its_name_in_any_case_of_path() {
 
 // Terminals
 
-/// Reads until `word` was written.
+/// Reads until `word` is there to be seen, and gives what is.
 #[track_caller]
 fn read_until(reader: &mut impl Read, word: &str) -> String {
     let mut said = Vec::new();
     let mut buffer = [0; 1024];
-    while !String::from_utf8_lossy(&said).contains(word) {
+    loop {
+        let text = shown(&said);
+        if text.contains(word) {
+            return text;
+        }
         let count = reader.read(&mut buffer).unwrap();
-        assert!(count > 0, "ended before {word:?}: {}", String::from_utf8_lossy(&said));
+        assert!(count > 0, "ended before {word:?}: {:?}", String::from_utf8_lossy(&said));
         said.extend(&buffer[..count]);
     }
-    String::from_utf8_lossy(&said).into_owned()
 }
 
 /// To the end, on a thread of its own.
@@ -817,7 +1113,7 @@ fn what_is_elsewhere_is_not_in_front() {
     assert_eq!(written(folder.path(), "shell"), pty.id());
     let front = written(folder.path(), "front");
     assert_eq!(pty.foreground(), Some(front.pid()));
-    front.signal_session(Signal::Kill);
+    front.kill_session();
     eventually("it ended", || !front.is_running());
     assert_eq!(pty.foreground(), Some(pty.id().pid()));
     drop(pty);
@@ -847,7 +1143,7 @@ fn a_shell_that_only_starts_another_is_not_behind_it() {
         assert_ne!(shell, pty.id());
         let front = written(folder.path(), "front");
         assert_eq!(pty.foreground(), Some(front.pid()));
-        front.signal_session(Signal::Kill);
+        front.kill_session();
         eventually("it ended", || !front.is_running());
         let expected = if is_one { pty.id() } else { shell };
         assert_eq!(pty.foreground(), Some(expected.pid()));
@@ -879,7 +1175,7 @@ fn hanging_up_ends_the_shell_what_it_started_and_whoever_waits() {
     }
     eventually("let go of", || processes.running().is_empty());
     assert!(away.is_running());
-    away.signal_session(Signal::Kill);
+    away.kill_session();
 }
 
 /// This crate's helper as a program made for windows, which is one word of
@@ -941,7 +1237,7 @@ impl Stays {
 
 impl Drop for Stays {
     fn drop(&mut self) {
-        self.id.signal_session(Signal::Kill);
+        self.id.kill_session();
     }
 }
 
@@ -1044,8 +1340,8 @@ fn a_terminal_ends_with_the_last_program_in_it() {
     let left = written(folder.path(), "left");
     std::thread::sleep(Duration::from_millis(200));
     assert!(left.is_running() && !reads.is_finished());
-    left.signal_session(Signal::Kill);
-    assert!(String::from_utf8_lossy(&reads.join().unwrap()).contains("out"));
+    left.kill_session();
+    assert!(shown(&reads.join().unwrap()).contains("out"));
 }
 
 #[test]
@@ -1113,7 +1409,7 @@ fn a_killed_app_leaves_nothing_but_the_detached() {
     std::thread::sleep(Duration::from_millis(300));
     for one in stays {
         assert!(one.is_running());
-        one.signal_session(Signal::Kill);
+        one.kill_session();
     }
     assert!(!folder.path().join("held-ran").exists(), "what was held never ran");
 }
