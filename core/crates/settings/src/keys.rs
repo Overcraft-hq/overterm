@@ -181,3 +181,42 @@ pub const REFUSED_HOT_KEYS: &[&str] = &[
 pub fn refuses_hot_key(combo: &KeyCombo) -> bool {
     REFUSED_HOT_KEYS.contains(&combo.text().as_str())
 }
+
+/// Two keys, one after the other (`cmd+j d`): the first taken from the
+/// terminal and held, the second done (Swift's `KeySequence`).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct KeySequence {
+    pub first: KeyCombo,
+    pub second: KeyCombo,
+}
+
+impl KeySequence {
+    /// Exactly two keys with space between; else `None`.
+    pub fn parse(text: &str) -> Option<KeySequence> {
+        let steps: Vec<&str> = text.split_whitespace().collect();
+        let [first, second] = steps.as_slice() else { return None };
+        Some(KeySequence { first: KeyCombo::parse(first)?, second: KeyCombo::parse(second)? })
+    }
+
+    pub fn text(&self) -> String {
+        format!("{} {}", self.first.text(), self.second.text())
+    }
+
+    pub fn display(&self) -> String {
+        format!("{} {}", self.first.display(), self.second.display())
+    }
+
+    /// Why it can't be bound whatever else is; `None` when it can. The first
+    /// key is taken from the terminal, so it has ⌘, ⌃ or ⌥ (or is an F key);
+    /// Esc is how a held one is given up.
+    pub fn refusal(&self) -> Option<&'static str> {
+        let function_key = self.first.key.starts_with('f') && self.first.key.chars().count() > 1;
+        if !self.first.command && !self.first.control && !self.first.option && !function_key {
+            return Some("its first key needs Command, Control or Option");
+        }
+        if self.second.key == "escape" {
+            return Some("Esc gives a held key up, so it can't be the second");
+        }
+        None
+    }
+}

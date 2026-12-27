@@ -406,3 +406,153 @@ mod store {
             .check(|input| json!(visible::displayed(text(input, "text"))));
     }
 }
+
+mod keybindings {
+    use std::collections::HashMap;
+
+    use overterm_answers::text;
+    use overterm_settings::keybindings::{COMMANDS, KeyFile, Keybindings, command};
+    use overterm_settings::keys::{KeyCombo, KeySequence};
+    use serde_json::{Map, Value as Json, json};
+
+    struct Memory(Option<String>);
+
+    impl KeyFile for Memory {
+        fn read(&self) -> Option<String> {
+            self.0.clone()
+        }
+        fn write(&mut self, text: &str) -> bool {
+            self.0 = Some(text.to_owned());
+            true
+        }
+    }
+
+    #[test]
+    fn every_command() {
+        let answers = overterm_answers::load("settings", "commands");
+        assert_eq!(answers.cases().len(), COMMANDS.len(), "as many commands as Swift has");
+        answers.check(|input| {
+            let Some(command) = command(text(input, "id")) else { return Json::Null };
+            json!({
+                "title": command.title,
+                "group": command.group,
+                "key": command.key,
+                "ghostty": command.ghostty,
+                "menu": command.menu,
+                "editor": command.editor,
+                "browser": command.browser,
+            })
+        });
+    }
+
+    #[test]
+    fn two_step_keys() {
+        overterm_answers::load("settings", "key-sequence").check(|input| match KeySequence::parse(text(input, "text")) {
+            None => Json::Null,
+            Some(sequence) => json!({"text": sequence.text(), "display": sequence.display(), "refusal": sequence.refusal()}),
+        });
+    }
+
+    fn snapshot(keys: &Keybindings<Memory>) -> Json {
+        let mut changed = Map::new();
+        let mut conflicts = Map::new();
+        for command in COMMANDS {
+            if keys.is_changed(command) {
+                changed
+                    .insert(command.id.into(), json!(keys.key_for(command).map(|key| key.text())));
+            }
+            let clashes: Vec<&str> = keys.conflicts(command).iter().map(|other| other.id).collect();
+            if !clashes.is_empty() {
+                conflicts.insert(command.id.into(), json!(clashes));
+            }
+        }
+        let mut defaults = Map::new();
+        for command in COMMANDS.iter().filter(|command| command.ghostty.is_some()) {
+            defaults
+                .insert(command.id.into(), json!(keys.default_key(command).map(|key| key.text())));
+        }
+        let sequences: Vec<Json> = keys
+            .sequences()
+            .into_iter()
+            .map(|it| json!([it.sequence.text(), it.command]))
+            .collect();
+        json!({
+            "problems": keys.problems(),
+            "file": keys.file().0,
+            "changed": changed,
+            "conflicts": conflicts,
+            "defaults": defaults,
+            "ghosttyLines": keys.ghostty_lines(),
+            "sequences": sequences,
+        })
+    }
+
+    /// The words after "until it does:" are Foundation's own: taken out of both.
+    fn without_readers_words(value: Json) -> Json {
+        const PARSE: &str =
+            "keybindings.json doesn't parse, so the shortcuts stay as they were until it does: ";
+        match value {
+            Json::String(text) if text.starts_with(PARSE) => json!(format!("{PARSE}…")),
+            Json::Array(items) => {
+                Json::Array(items.into_iter().map(without_readers_words).collect())
+            }
+            Json::Object(object) => Json::Object(
+                object
+                    .into_iter()
+                    .map(|(key, value)| (key, without_readers_words(value)))
+                    .collect(),
+            ),
+            other => other,
+        }
+    }
+
+    #[test]
+    fn the_files_answers() {
+        overterm_answers::load("settings", "keybindings").check_normalized(
+            without_readers_words,
+            |input| {
+                let defaults: HashMap<String, String> = input["ghosttyDefaults"]
+                    .as_object()
+                    .expect("defaults")
+                    .iter()
+                    .map(|(action, key)| (action.clone(), key.as_str().expect("a key").to_owned()))
+                    .collect();
+                let file = Memory(input["file"].as_str().map(str::to_owned));
+                let mut keys = Keybindings::load(file, move |action| {
+                    defaults.get(action).and_then(|key| KeyCombo::parse(key))
+                });
+                let mut snapshots = vec![snapshot(&keys)];
+                for step in input["steps"].as_array().expect("steps") {
+                    if let Some(text) = step.get("save").and_then(Json::as_str) {
+                        keys.save(text);
+                    } else if let Some(id) = step.get("set").and_then(Json::as_str) {
+                        let key = step["key"].as_str().and_then(KeyCombo::parse);
+                        keys.set(command(id).expect("a command"), key.as_ref());
+                    } else if let Some(id) = step.get("reassign").and_then(Json::as_str) {
+                        let key =
+                            KeyCombo::parse(step["key"].as_str().expect("a key")).expect("a key");
+                        let from: Vec<_> = overterm_answers::texts(step, "from")
+                            .iter()
+                            .filter_map(|id| command(id))
+                            .collect();
+                        keys.reassign(command(id).expect("a command"), &key, &from);
+                    } else if let Some(id) = step.get("reset").and_then(Json::as_str) {
+                        keys.reset(command(id).expect("a command"));
+                    } else if step.get("resetAll").is_some() {
+                        keys.reset_all();
+                    }
+                    snapshots.push(snapshot(&keys));
+                }
+                Json::Array(snapshots)
+            },
+        );
+    }
+
+    #[test]
+    fn a_garbled_file_is_still_read() {
+        overterm_answers::load("settings", "keybindings").survives("file", 128, |text| {
+            let keys = Keybindings::load(Memory(Some(text.to_owned())), |_| None);
+            (keys.ghostty_lines(), keys.sequences().len())
+        });
+    }
+}
