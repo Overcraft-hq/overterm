@@ -139,12 +139,25 @@ pub fn file(folders: &Folders) -> PathBuf {
 }
 
 /// The key a checkout is kept by: its real path, or its path as written
-/// where it isn't there.
+/// where it isn't there. Spelled alike on every system — `/` between the
+/// parts, and on Windows without the `\\?\` its real path is given with
+/// (`C:/work/shop`) — so the file reads the same wherever it is.
 pub fn key(checkout: &Path) -> String {
-    fs::canonicalize(checkout)
-        .unwrap_or_else(|_| standardized(checkout))
-        .to_string_lossy()
-        .into_owned()
+    let path = fs::canonicalize(checkout).unwrap_or_else(|_| standardized(checkout));
+    let text = path.to_string_lossy();
+    if cfg!(windows) { windows_key(&text) } else { text.into_owned() }
+}
+
+/// A Windows path as a key: `/` between the parts, a verbatim path's
+/// `\\?\` left out (`\\?\UNC\server\share` as `//server/share`).
+fn windows_key(text: &str) -> String {
+    let slashed = text.replace('\\', "/");
+    match slashed.strip_prefix("//?/") {
+        Some(rest) => {
+            rest.strip_prefix("UNC/").map_or_else(|| rest.to_owned(), |it| format!("//{it}"))
+        }
+        None => slashed,
+    }
 }
 
 fn standardized(path: &Path) -> PathBuf {
@@ -378,6 +391,23 @@ fn private_new(path: &Path) -> io::Result<File> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_windows_checkout_is_kept_by_its_path_with_slashes() {
+        assert_eq!(windows_key(r"\\?\C:\work\shop"), "C:/work/shop");
+        assert_eq!(windows_key(r"\\?\UNC\server\share\shop"), "//server/share/shop");
+        assert_eq!(windows_key(r"D:\x"), "D:/x");
+        assert_eq!(windows_key(r"\repo\shop"), "/repo/shop");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_real_checkout_on_windows_is_kept_with_its_drive() {
+        let folder = std::env::temp_dir();
+        let key = key(&folder);
+        assert!(!key.contains('\\') && !key.starts_with("//?/"), "{key}");
+        assert_eq!(key.as_bytes().get(1), Some(&b':'), "{key}");
+    }
 
     /// As `JSONDecoder`'s `.iso8601` took them on macOS 27.
     #[test]
