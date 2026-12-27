@@ -1,0 +1,1 @@
+{"input":{"cells":["shop"," 2 / 2 ",2,2],"columns":["Name","Ready","Up-to-date","Available"],"group":"apps","kind":"Deployment","resource":"deployments"},"rust":{"status":"Available","tone":"good","wrong":false},"why":"The spaces say nothing, as they don't where its health is read off the same cell."}
