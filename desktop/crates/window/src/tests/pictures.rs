@@ -19,7 +19,7 @@ use overterm_terminal::TerminalSettings;
 use super::support::{Scripted, note, settings};
 use crate::strip::Part;
 use crate::theme::{ChromeTheme, color, status};
-use crate::{Checkout, Corner, LINES, Recalled, TAB_LIST, Workspace};
+use crate::{Checkout, Corner, Entry, LINES, MenuItem, Recalled, TAB_LIST, Workspace};
 
 pub(crate) struct Shot {
     pub cx: HeadlessAppContext,
@@ -244,6 +244,42 @@ fn a_menu_over_the_window() {
         let whole = Bounds::new(gpui::point(px(0.), px(0.)), size(px(900.), px(560.)));
         let accent = ChromeTheme::of_terminal(&settings(dark)).accent;
         assert!(count(&picture, whole, 900.0, accent) > 1000, "nothing in the menu is chosen");
+    }
+}
+
+/// Longer than the window is high: it scrolls to what is chosen, and one inside it is
+/// still seen whole beside it.
+#[test]
+fn a_menu_that_is_long() {
+    for dark in [true, false] {
+        let Some(mut shot) = Shot::new((900.0, 360.0), dark) else { return };
+        shot.tab(PROMPT);
+        let line = |it: usize| {
+            let detail = "vite build --mode production && node scripts/after-the-build.mjs --all";
+            let detail = (it % 3 > 0).then(|| detail[..it * 2 + 10].to_owned().into());
+            MenuItem::new(format!("build:{it}"), |_, _| {}).detail(detail).into()
+        };
+        let mut entries: Vec<Entry> = vec![MenuItem::path("web/package.json").into()];
+        entries.extend((0..30).map(line));
+        entries.push(MenuItem::open("More", (0..4).map(line).collect()).into());
+        shot.update(|it, window, cx| {
+            it.open_menu(entries, gpui::point(px(120.), px(200.)), window, cx);
+        });
+        // The scrolling takes a frame.
+        shot.draw();
+        shot.cx
+            .update_window(shot.handle, |_, window, cx| {
+                for key in ["up", "enter", "down"] {
+                    window.dispatch_keystroke(gpui::Keystroke::parse(key).unwrap(), cx);
+                }
+            })
+            .unwrap();
+        shot.draw();
+        let picture = shot.picture(if dark { "long-menu-dark" } else { "long-menu-light" });
+        let accent = ChromeTheme::of_terminal(&settings(dark)).accent;
+        let half = |x: f32| Bounds::new(gpui::point(px(x), px(0.)), size(px(380.), px(360.)));
+        assert!(count(&picture, half(120.), 900.0, accent) > 1000, "its last line is chosen");
+        assert!(count(&picture, half(520.), 900.0, accent) > 1000, "and one beside it");
     }
 }
 
