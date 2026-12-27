@@ -1,0 +1,6 @@
+{"answer":"not_found: Object Not Found","input":{"data":"{\"error\": \"not_found\", \"reason\": \"Object Not Found\"}","status":404}}
+{"answer":"same","input":{"data":"{\"error\": \"same\", \"reason\": \"same\"}","status":400}}
+{"answer":"m","input":{"data":"{\"message\": \"m\"}","status":500}}
+{"answer":"plain text","input":{"data":"plain text\n","status":502}}
+{"answer":"RabbitMQ answered 503.","input":{"data":"","status":503}}
+{"answer":"{\"reason\": \"\"}","input":{"data":"{\"reason\": \"\"}","status":400}}

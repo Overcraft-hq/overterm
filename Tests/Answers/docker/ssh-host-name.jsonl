@@ -1,0 +1,7 @@
+{"answer":"build.internal","input":{"config":"user ci\nhostname build.internal\nport 22\n"}}
+{"answer":null,"input":{"config":"hostname \nport 22"}}
+{"answer":null,"input":{"config":"port 22\n"}}
+{"answer":null,"input":{"config":""}}
+{"answer":"10.0.0.5","input":{"config":"hostname  10.0.0.5  \r\nhostname other\n"}}
+{"answer":null,"input":{"config":"  hostname indented\n"}}
+{"answer":"y","input":{"config":"hostnames x\nhostname y"}}

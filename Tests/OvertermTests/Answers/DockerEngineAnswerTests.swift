@@ -83,6 +83,39 @@ final class DockerEngineAnswerTests: XCTestCase {
         SharedAnswers.check("docker", "ssh-refusal", stderrs.map { SharedAnswers.Case(["stderr": $0], orNull(DockerSSHForward.refusal(in: $0))) })
     }
 
+    /// What the forward's ssh is told, and what is read of what ssh says:
+    /// the engine's socket on the host, the host's real name.
+    func testSSHForward() {
+        let saved = DockerSSHForward.testOptions
+        DockerSSHForward.testOptions = []
+        defer { DockerSSHForward.testOptions = saved }
+        let targets = ["ssh://dev@build.example", "ssh://build.example:2222/run/docker.sock", "ssh://[fe80::1]:22", "ssh://ci@[::1]:2200"]
+        SharedAnswers.check(
+            "docker", "ssh-arguments",
+            targets.compactMap { url in
+                DockerSSHTarget.parse(url).map { target in
+                    SharedAnswers.Case(
+                        ["url": url, "local": "/tmp/ot-docker-1-a-k.sock", "remote": "/var/run/docker.sock"],
+                        [
+                            "forward": DockerSSHForward.arguments(target, localSocket: "/tmp/ot-docker-1-a-k.sock", remoteSocket: "/var/run/docker.sock"),
+                            "socketQuery": DockerSSHForward.socketQuery(target),
+                        ])
+                }
+            })
+        let outputs = [
+            "unix:///var/run/docker.sock\n", "unix:///run/user/1000/docker.sock", "tcp://127.0.0.1:2375\n", "unix://", "", "\n\n",
+            "Warning: x\nunix:///home/ci/.docker/run/docker.sock  \n", "  unix:///a b.sock\r\n", "npipe:////./pipe/docker_engine",
+        ]
+        SharedAnswers.check(
+            "docker", "ssh-remote-socket", outputs.map { SharedAnswers.Case(["output": $0], orNull(DockerSSHForward.remoteSocket(fromOutput: $0))) })
+        let configs = [
+            "user ci\nhostname build.internal\nport 22\n", "hostname \nport 22", "port 22\n", "", "hostname  10.0.0.5  \r\nhostname other\n",
+            "  hostname indented\n", "hostnames x\nhostname y",
+        ]
+        SharedAnswers.check(
+            "docker", "ssh-host-name", configs.map { SharedAnswers.Case(["config": $0], orNull(DockerSSHForward.hostName(fromConfig: $0))) })
+    }
+
     func testRuntimes() {
         let cases: [(String, String?, String?)] = [
             ("unix:///Users/x/.docker/run/docker.sock", nil, nil), ("unix:///var/run/docker.sock", nil, "Docker Desktop"),

@@ -1,0 +1,5 @@
+{"answer":["compose","-p","shop","-f","/w/shop/compose.yaml"],"input":{"configFiles":["/w/shop/compose.yaml"],"files":null,"name":"shop"}}
+{"answer":["compose","-p","shop","-f","/w/shop/compose.yaml","-f","/w/shop/my override.yaml"],"input":{"configFiles":["/w/shop/compose.yaml","/w/shop/my override.yaml"],"files":null,"name":"shop"}}
+{"answer":["compose","-p","api","-f","/w/api/compose.yaml"],"input":{"configFiles":["/w/api/compose.yaml","/gone/override.yaml"],"files":["/w/api/compose.yaml"],"name":"api"}}
+{"answer":["compose","-p","empty"],"input":{"configFiles":[],"files":null,"name":"empty"}}
+{"answer":["compose","-p","given"],"input":{"configFiles":["/a.yaml"],"files":[],"name":"given"}}

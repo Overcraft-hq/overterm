@@ -1,0 +1,10 @@
+{"answer":"req.setHeader('X-Test', 'yes');","input":{"script":"pm.request.headers.add({key: 'X-Test', value: 'yes'});"}}
+{"answer":"req.setHeader(header.key, header.value);","input":{"script":"pm.request.headers.add(header);"}}
+{"answer":"req.setHeader(a, b.c);","input":{"script":"pm.request.headers.upsert({ key : a , value : b.c });"}}
+{"answer":"expect(res.getStatus()).to.equal(201);","input":{"script":"pm.response.to.have.status( 201 );"}}
+{"answer":"expect(res.getStatus()).to.be.within(200, 299);","input":{"script":"pm.response.to.be.ok;"}}
+{"answer":"pm.response.to.be.okay;","input":{"script":"pm.response.to.be.okay;"}}
+{"answer":"bru.getVar('x'); bru.setVar('y', 1); JSON.stringify(res.getBody()); res.getStatus();","input":{"script":"pm.collectionVariables.get('x'); pm.globals.set('y', 1); pm.response.text(); pm.response.code;"}}
+{"answer":"res.getResponseTime() > 200 && res.getHeader('X')","input":{"script":"pm.response.responseTime > 200 && pm.response.headers.get('X')"}}
+{"answer":"expect(1).to.eql(1); bru.getEnvVar('a');","input":{"script":"pm.expect(1).to.eql(1); postman.getEnvironmentVariable('a');"}}
+{"answer":"req.setHeader($x.key, $x.value)","input":{"script":"pm.request.headers.add($x)"}}

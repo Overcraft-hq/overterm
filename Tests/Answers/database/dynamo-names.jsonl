@@ -1,0 +1,4 @@
+{"answer":{"browse":"SELECT * FROM \"orders\"","quote":"\"orders\""},"input":{"name":"orders"}}
+{"answer":{"browse":"SELECT * FROM \"a\"\"b\"","quote":"\"a\"\"b\""},"input":{"name":"a\"b"}}
+{"answer":{"browse":"SELECT * FROM \"\"","quote":"\"\""},"input":{"name":""}}
+{"answer":{"browse":"SELECT * FROM \"é\"","quote":"\"é\""},"input":{"name":"é"}}

@@ -1,0 +1,4 @@
+{"answer":3,"input":{"commitTimes":[10,20,30],"created":15,"dirtyTimes":[25]}}
+{"answer":0,"input":{"commitTimes":[],"created":0,"dirtyTimes":[]}}
+{"answer":1,"input":{"commitTimes":[5],"created":10,"dirtyTimes":[9223372036854775807]}}
+{"answer":0,"input":{"commitTimes":[10],"created":10,"dirtyTimes":[10]}}

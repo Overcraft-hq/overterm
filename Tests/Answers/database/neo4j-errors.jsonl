@@ -1,0 +1,7 @@
+{"answer":"Neo4j refused the user or password (bad).","input":{"code":"Neo.ClientError.Security.Unauthorized","message":"bad"}}
+{"answer":"Neo4j refused the user or password (slow).","input":{"code":"Neo.ClientError.Security.AuthenticationRateLimit","message":"slow"}}
+{"answer":"The password has expired — Neo4j asks for a new one before anything runs (change it in Neo4j Browser or cypher-shell).","input":{"code":"Neo.ClientError.Security.CredentialsExpired","message":"x"}}
+{"answer":"No such database: shop","input":{"code":"Neo.ClientError.Database.DatabaseNotFound","message":"shop"}}
+{"answer":"This connection only reads: write","input":{"code":"Neo.ClientError.Statement.AccessMode","message":"write"}}
+{"answer":"This connection only reads: no","input":{"code":"Neo.ClientError.Security.Forbidden","message":"no"}}
+{"answer":"said","input":{"code":"Other","message":"said"}}

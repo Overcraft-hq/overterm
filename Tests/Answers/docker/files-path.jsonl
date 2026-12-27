@@ -1,0 +1,8 @@
+{"answer":{"crumbs":[["/","/"]],"parent":"/"},"input":{"path":"/"}}
+{"answer":{"crumbs":[["/","/"]],"parent":"/"},"input":{"path":""}}
+{"answer":{"crumbs":[["/","/"],["etc","/etc"]],"parent":"/"},"input":{"path":"/etc"}}
+{"answer":{"crumbs":[["/","/"],["etc","/etc"],["nginx","/etc/nginx"]],"parent":"/etc"},"input":{"path":"/etc/nginx"}}
+{"answer":{"crumbs":[["/","/"],["etc","/etc"],["nginx","/etc/nginx"]],"parent":"/etc"},"input":{"path":"/etc/nginx/"}}
+{"answer":{"crumbs":[["/","/"],["etc","/etc"]],"parent":"/"},"input":{"path":"etc"}}
+{"answer":{"crumbs":[["/","/"]],"parent":"/"},"input":{"path":"//"}}
+{"answer":{"crumbs":[["/","/"],["a","/a"],["b","/a/b"]],"parent":"/a/"},"input":{"path":"/a//b"}}
