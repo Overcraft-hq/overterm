@@ -1167,9 +1167,11 @@ neither has the other's decoders in it, nor what mistakes they may have.
 
 - **Words in an SVG**: a closed process opens no font. It asks the app, by
   family and style or for a letter the font lacks; the app looks among the
-  installed ones as usvg would and hands the file in. A font may have 200 MB
-  (macOS' emoji have 183), a drawing's together 400 MB, 2,000 questions; past
-  that the drawing is without them. The process never learns a path.
+  installed ones as usvg would and hands the file in. On Linux it looks further:
+  "sans-serif" is there the name of a font that need not be installed. A font
+  may have 200 MB (macOS' emoji have 183), a drawing's together 400 MB, 2,000
+  questions; past that the drawing is without them. The process never learns a
+  path.
 - **What moves** is decoded in the process as it is played: one moment waits in
   the app, one is made and one is on its way, never the whole. A picture that is
   held, or in a hidden window, holds the process still. A moment that takes ten
@@ -1197,7 +1199,7 @@ From the file to its pixels in the app, in release:
 | A PNG of 640 × 480 | 12 ms | 0.4 ms | 6 ms | 3 ms |
 | A photograph (JPEG) of 12 million pixels | 51 ms | 18 ms | 148 ms | 112 ms |
 | An SVG icon, drawn 2,048 wide | 18 ms | 1 ms | 36 ms | 18 ms |
-| An SVG with a letter only the emoji have | 92 ms, their font of 183 MB on its way | | | |
+| An SVG with a letter only the emoji have | 92 ms, their font of 183 MB on its way | | 62 ms | |
 | A HEIC of 640 × 480, of 12 million pixels | 120 ms, 220 ms | | | |
 
 On a Mac most of the 11 ms is the sandbox being put on: less than one frame of

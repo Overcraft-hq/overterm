@@ -71,22 +71,13 @@ impl Installed {
     fn find(&self, wanted: &Wanted) -> Option<ID> {
         match wanted {
             Wanted::Named { families, weight, stretch, style } => {
-                let mut names: Vec<fontdb::Family> = families
-                    .iter()
-                    .map(|family| match family {
-                        Family::Name(name) => fontdb::Family::Name(name),
-                        Family::Generic(number) => match number {
-                            1 => fontdb::Family::SansSerif,
-                            2 => fontdb::Family::Cursive,
-                            3 => fontdb::Family::Fantasy,
-                            4 => fontdb::Family::Monospace,
-                            _ => fontdb::Family::Serif,
-                        },
-                    })
-                    .collect();
+                let mut names = Vec::new();
+                for family in families {
+                    names.extend(asked_for(family));
+                }
                 // One there always is, or nearly.
-                names.push(fontdb::Family::Serif);
-                FONTS.query(&fontdb::Query {
+                names.extend(asked_for(&Family::Generic(0)));
+                let found = FONTS.query(&fontdb::Query {
                     families: &names,
                     weight: fontdb::Weight(u16::try_from(*weight).unwrap_or(400)),
                     stretch: STRETCHES[(*stretch as usize).clamp(1, 9) - 1],
@@ -95,7 +86,9 @@ impl Installed {
                         2 => fontdb::Style::Oblique,
                         _ => fontdb::Style::Normal,
                     },
-                })
+                });
+                // What letters it lacks are asked for next.
+                found.or_else(|| FONTS.faces().next().map(|info| info.id))
             }
             Wanted::With { letter, but } => {
                 let but: Vec<ID> = but.iter().filter_map(|face| self.id(*face)).collect();
@@ -113,6 +106,39 @@ impl Installed {
         };
         FONTS.faces().find(is_it).map(|info| info.id)
     }
+}
+
+/// `family`, and what is meant where that isn't installed. `fontdb` takes a
+/// general one's name from fontconfig's files, the last that is said there,
+/// and doesn't look whether there is such a font: on Ubuntu there is none.
+fn asked_for(family: &Family) -> impl Iterator<Item = fontdb::Family<'_>> {
+    const SERIF: &[&str] = &["Noto Serif", "DejaVu Serif", "Liberation Serif"];
+    const SANS: &[&str] =
+        &["Noto Sans", "DejaVu Sans", "Liberation Sans", "Adwaita Sans", "Ubuntu Sans"];
+    const MONOSPACE: &[&str] =
+        &["DejaVu Sans Mono", "Noto Sans Mono", "Liberation Mono", "Adwaita Mono"];
+    let (first, instead) = match family {
+        // As wide as the one they stand for, letter by letter.
+        Family::Name(name) => (
+            fontdb::Family::Name(name),
+            match &*name.to_ascii_lowercase() {
+                "arial" | "helvetica" | "helvetica neue" => {
+                    &["Arial", "Liberation Sans", "Nimbus Sans"][..]
+                }
+                "times" | "times new roman" => {
+                    &["Times New Roman", "Liberation Serif", "Nimbus Roman"]
+                }
+                "courier" | "courier new" => &["Courier New", "Liberation Mono", "Nimbus Mono PS"],
+                _ => &[],
+            },
+        ),
+        Family::Generic(1) => (fontdb::Family::SansSerif, SANS),
+        Family::Generic(2) => (fontdb::Family::Cursive, SANS),
+        Family::Generic(3) => (fontdb::Family::Fantasy, SANS),
+        Family::Generic(4) => (fontdb::Family::Monospace, MONOSPACE),
+        Family::Generic(_) => (fontdb::Family::Serif, SERIF),
+    };
+    std::iter::once(first).chain(instead.iter().map(|name| fontdb::Family::Name(name)))
 }
 
 fn say(what: u32, file: usize, index: u32, to: &mut dyn io::Write) -> io::Result<()> {
@@ -145,5 +171,31 @@ fn file(source: &Source) -> Option<&PathBuf> {
     match source {
         Source::File(path) | Source::SharedFile(path, _) => Some(path),
         Source::Binary(_) => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whatever the computer has and the drawing asks for.
+    #[test]
+    fn there_is_a_font_where_there_are_any() {
+        let families = [
+            Family::Generic(0),
+            Family::Generic(1),
+            Family::Generic(2),
+            Family::Generic(3),
+            Family::Generic(4),
+            Family::Name("Helvetica".into()),
+            Family::Name("No Such Font".into()),
+        ];
+        for family in families {
+            let wanted =
+                Wanted::Named { families: vec![family.clone()], weight: 400, stretch: 5, style: 0 };
+            let found = Installed::default().find(&wanted).and_then(place);
+            assert_eq!(found.is_some(), !FONTS.is_empty(), "{family:?}");
+            eprintln!("{family:?}: {found:?}");
+        }
     }
 }
