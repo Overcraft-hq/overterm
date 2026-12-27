@@ -34,6 +34,7 @@ pub mod names;
 pub mod plan;
 mod read;
 pub mod roots;
+pub mod running;
 pub mod said;
 pub mod state;
 pub mod stream;

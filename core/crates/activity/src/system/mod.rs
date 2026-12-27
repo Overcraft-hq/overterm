@@ -19,6 +19,8 @@ use std::collections::HashMap;
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
 use std::sync::Arc;
 
+use overterm_terraform::running::Selects;
+
 use crate::command::RawArguments;
 use crate::meters::{Counters, SleepHold};
 use crate::origin::Markers;
@@ -183,6 +185,8 @@ pub enum Holds {
 pub struct Wants {
     pub command: bool,
     pub markers: bool,
+    /// [`terraform::NAMES`](crate::terraform::NAMES).
+    pub terraform: bool,
 }
 
 /// What a process was started with. `None` is what couldn't be read.
@@ -190,6 +194,7 @@ pub struct Wants {
 pub struct Arguments {
     pub command: Option<RawArguments>,
     pub markers: Option<Markers>,
+    pub terraform: Option<Selects>,
 }
 
 #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]

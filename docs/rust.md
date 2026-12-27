@@ -1923,7 +1923,10 @@ what. The Swift app decides what is shown and asked.
   nothing to the system's first processes, to Overterm, to another user's, or to
   one that runs another program than the person was shown.
 - **A command line leaves through a `Masker`**, which the app passes in, or not
-  at all: `RawArguments` prints nothing and is wiped.
+  at all: `RawArguments` prints nothing and is wiped. What is taken of it before is
+  named: which agent it is, what a write does, which places a terraform is about.
+- **Of an environment six names are read** (`origin::NAMES`, `terraform::NAMES`), and
+  nothing says that it has another.
 - **What isn't known is said so**, and never 0: `Option`, "Unread", "Unknown".
 - **What a process may be asked is a table** (`policy`), what the person is asked
   is another (`question`); each case of them is a test. Kill always asks.

@@ -4457,6 +4457,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-foundation 0.3.2",
  "overterm-platform",
+ "overterm-terraform",
  "rustix",
  "serde_json",
  "tempfile",

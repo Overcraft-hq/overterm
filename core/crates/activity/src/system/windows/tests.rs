@@ -23,7 +23,7 @@ fn waits() -> Program {
     program
 }
 
-const BOTH: Wants = Wants { command: true, markers: true };
+const EVERY: Wants = Wants { command: true, markers: true, terraform: true };
 
 #[test]
 fn the_list_has_this_process_as_it_is() {
@@ -47,15 +47,17 @@ fn the_list_has_this_process_as_it_is() {
 #[test]
 fn a_childs_words_and_marks_are_read_and_no_other_entry() {
     let windows = Windows::new();
-    let mut child =
-        Own::start(waits().env("OVERTERM_TAB_ID", "pane-7").env("OVERTERM_MCP_TOKEN", "s3cret"));
+    let mut waits = waits();
+    waits.env("OVERTERM_TAB_ID", "pane-7").env("OVERTERM_MCP_TOKEN", "s3cret");
+    let mut child = Own::start(waits.env("TF_WORKSPACE", "live").env("TF_TOKEN_acme", "s3cret"));
     child.says(5);
     let process = child.process(&windows);
     assert_eq!(process.parent, std::process::id());
-    let read = windows.arguments(process.id, BOTH);
+    let read = windows.arguments(process.id, EVERY);
     let command = Command::masked(read.command.unwrap(), None, &Bullets);
     assert!(command.text().ends_with("echo ready& set /p line="), "{}", command.text());
     assert_eq!(read.markers.unwrap().tab.as_deref(), Some("pane-7"));
+    assert_eq!(read.terraform.unwrap().workspace.as_deref(), Some("live"));
     let path = windows.identity(process.id).path.unwrap().to_lowercase();
     assert!(path.ends_with(r"\cmd.exe"), "{path}");
 }
@@ -180,7 +182,7 @@ fn what_gits_shell_left_of_its_own_kind_doesnt_say_whose_it_is() {
     assert!(eventually(|| left().is_some()), "{}", told());
     let process = left().unwrap();
     assert!(process.is_own(User::ME));
-    assert_eq!(windows.arguments(process.id, BOTH).markers, None, "{}", told());
+    assert_eq!(windows.arguments(process.id, EVERY).markers, None, "{}", told());
     end(&windows, process.id);
     assert!(eventually(|| left().is_none()));
 }

@@ -1,6 +1,6 @@
 //! What a line or a process would have Terraform do.
 
-use overterm_terraform::command::{Command, command, commands, of_process};
+use overterm_terraform::command::{Command, command, commands, may_be, of_process};
 use proptest::prelude::*;
 
 fn one(line: &str) -> Command {
@@ -288,6 +288,10 @@ fn what_a_process_says() {
     assert_eq!(said("/opt/homebrew/bin/terraform apply -input=false"), apply);
     assert_eq!(said("/bin/bash -p /work/acme/bin/terraform apply"), apply, "a version manager");
     assert_eq!(said("bash +O extglob /work/acme/bin/terraform apply"), apply);
+    assert_eq!(said(r"C:\tools\Terraform.exe apply -input=false"), apply, "as Windows starts it");
+    assert_eq!(said(r"C:\Git\bin\bash.exe C:\mise\shims\terraform apply"), apply);
+    assert!(may_be("terraform.exe") && may_be("tofu") && may_be("zsh"));
+    assert!(!may_be("terraform-provider-acme_v5") && !may_be("vim") && !may_be(""));
     assert_eq!(said("bash -eu -o pipefail +x /work/acme/bin/terraform apply"), apply);
     for line in [
         "bash -o",

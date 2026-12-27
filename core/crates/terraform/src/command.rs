@@ -191,15 +191,27 @@ fn split(line: &str) -> Vec<shell::Command> {
     all
 }
 
+/// The shells that a script is written for.
+const SHELLS: [&str; 5] = ["bash", "dash", "ksh", "sh", "zsh"];
+
+/// Whether a program of this name may be one of Terraform's, which its arguments then
+/// tell ([`of_process`]): a version manager's stand-in is a script, and runs as its shell.
+pub fn may_be(program: &str) -> bool {
+    file_name(program).is_some_and(|name| TOOLS.contains(&&*name) || SHELLS.contains(&&*name))
+}
+
+/// As a process's first word names its program: with its folder or without, Windows' way
+/// too, and where a disk makes no difference of them in capitals.
+fn file_name(program: &str) -> Option<String> {
+    let name = program.rsplit(['/', '\\']).next()?;
+    Some(shell::command(&[name.to_owned()])?.tool.to_lowercase())
+}
+
 /// What a process was started with, its own name first: `terraform apply`, or a shell
 /// that runs a script of the name (`bash /…/terraform plan`).
 pub fn of_process(arguments: &[String]) -> Option<Command> {
-    /// The shells that a script is written for.
-    const SHELLS: [&str; 5] = ["bash", "dash", "ksh", "sh", "zsh"];
-    // The name alone: the arguments of a process went through no shell again.
-    let tool = |word: &String| Some(shell::command(std::slice::from_ref(word))?.tool);
     let (first, mut rest) = arguments.split_first()?;
-    let mut name = tool(first)?;
+    let mut name = file_name(first)?;
     if SHELLS.contains(&&*name) {
         /// Their options that have the next word.
         const VALUED: [&str; 6] = ["+O", "+o", "-O", "-o", "--init-file", "--rcfile"];
@@ -212,7 +224,7 @@ pub fn of_process(arguments: &[String]) -> Option<Command> {
                 break;
             }
         }
-        name = tool(script)?;
+        name = file_name(script)?;
     }
     TOOLS.contains(&&*name).then(|| Command::read(&name, rest))
 }
