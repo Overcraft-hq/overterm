@@ -100,10 +100,13 @@ package struct KubePaneWarning: Equatable, Sendable {
     /// plain kubectl (ERA-N6, `AgentPolicyProfile.productionClusterWrites`):
     /// its pin's, else the files' current context; nil while the files
     /// aren't read and some context is marked production. A lost pin reaches
-    /// nothing; no current context, none.
+    /// nothing; no current context, none. `notRead`: a context's class that
+    /// nobody could understand (`Settings.marksNotRead`), which may be the
+    /// one reached: yes, whatever the rest says.
     package static func reachesProduction(
-        pin: KubeTerminalPin?, lost: Bool, ambient: KubeContextList?, settings: [String: KubeContextSettings]
+        pin: KubeTerminalPin?, lost: Bool, ambient: KubeContextList?, settings: [String: KubeContextSettings], notRead: Bool = false
     ) -> Bool? {
+        if notRead, !lost { return true }
         // Nothing is marked: nothing to reach, whatever the files say.
         guard !lost, settings.values.contains(where: { $0.contextClass == .production }) else { return false }
         if pin == nil {

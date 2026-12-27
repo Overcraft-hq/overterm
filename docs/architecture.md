@@ -3559,7 +3559,8 @@ agent's kubectl reaches one — `KubePaneWarning.reachesProduction`: the
 tab's pin (New Task's, a restored or saved-layout pane's), else with
 Kubernetes on the plain kubectl's files' current context
 (`KubeAmbientContexts`), classed as the page classes it. With no context
-marked production it is never applied; with one, files not read yet count
+marked production it is never applied, unless a context's class couldn't
+be understood (Marks not understood): then always; with one, files not read yet count
 as production (the safe side, as Terraform's guard) and are read for the
 next launch, and New Task waits for them (`readOnce`). `agentCommand`
 adds `AgentPolicy.denials` to the same `AgentDenials` — the Gemini file is
