@@ -276,6 +276,11 @@ fn unescaped(text: &[u8]) -> OsString {
     OsString::from_vec(plain)
 }
 
+/// Linux gives each thread a priority of its own.
+pub fn quiet() {
+    let _ = rustix::process::setpriority_process(None, 10);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -24,6 +24,9 @@ use windows::Win32::Storage::FileSystem::{
     GetFileInformationByHandleEx, GetFinalPathNameByHandleW, GetVolumeInformationByHandleW,
     GetVolumeInformationW, GetVolumePathNameW, MOVE_FILE_FLAGS, MoveFileExW,
 };
+use windows::Win32::System::Threading::{
+    GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
+};
 use windows::core::PCWSTR;
 
 use super::listing::{self, Shape};
@@ -324,4 +327,10 @@ pub fn volume(path: &Path) -> io::Result<Volume> {
         space: Space { available, total, plain: None },
         patient: None,
     })
+}
+
+/// This thread gives way to the others.
+pub fn quiet() {
+    // SAFETY: the handle is a constant that means the calling thread.
+    let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
 }

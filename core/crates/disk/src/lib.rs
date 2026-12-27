@@ -1,6 +1,7 @@
 //! What the disk holds, with no interface.
 
 pub mod caches;
+pub mod census;
 pub mod checkout;
 pub mod checkouts;
 pub mod classify;

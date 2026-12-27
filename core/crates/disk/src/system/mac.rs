@@ -365,3 +365,10 @@ pub fn volume(path: &Path) -> io::Result<Volume> {
         patient: number(patient).filter(|bytes| *bytes > 0),
     })
 }
+
+/// Of the lowest priority but one: what the person waits for goes first, on the
+/// processor and on the disk.
+pub fn quiet() {
+    // SAFETY: it changes nothing but the calling thread's priority.
+    unsafe { libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_UTILITY, 0) };
+}

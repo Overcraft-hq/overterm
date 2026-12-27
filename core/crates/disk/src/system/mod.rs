@@ -191,6 +191,11 @@ pub trait Files: Send + Sync {
     fn volume(&self, path: &Path) -> io::Result<Volume>;
 }
 
+/// This thread's work can wait: it gives way to what the person does.
+pub(crate) fn quiet() {
+    here::quiet();
+}
+
 /// The computer's own.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Computer;
