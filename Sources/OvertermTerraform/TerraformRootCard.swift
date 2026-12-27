@@ -130,7 +130,7 @@ package struct TerraformRootCard: Equatable, Sendable, Identifiable {
         let signals = signals(path: path, facts: facts, workspace: workspace, varFiles: varFiles, awsProfile: awsProfile, terragruntTree: terragruntTree)
         let verdict = TerraformClassifier.classify(
             signals, backend: backend, lockProviders: facts.lockProviders,
-            identities: backends(of: facts).compactMap { TerraformStateIdentity.of(backend: $0, workspace: workspace, root: folder) },
+            identities: backends(of: facts).compactMap { state(in: $0, of: facts, workspace: workspace, root: folder) },
             productionIdentities: productionIdentities,
             set: TerraformRootSettings.entry(for: path, in: settings.roots)?.rootClass, pattern: settings.regex,
             accounts: settings.accounts, kubeContexts: settings.kubeContexts)
@@ -143,6 +143,14 @@ package struct TerraformRootCard: Equatable, Sendable, Identifiable {
         var backends = [facts.backend]
         if let config = facts.config.backend, config != facts.backend { backends.append(config) }
         return backends
+    }
+
+    /// The state `backend` has, its store unknown where no init has said one
+    /// and the files don't: `init` may be given it by `-backend-config`.
+    private static func state(in backend: TerraformConfigFacts.Backend, of facts: TerraformRootFacts, workspace: String, root: URL) -> TerraformStateIdentity? {
+        var identity = TerraformStateIdentity.of(backend: backend, workspace: workspace, root: root)
+        if facts.initRecord == nil, backend.settings["endpoint"] == nil { identity?.server = nil }
+        return identity
     }
 
     /// The states to remember as production, each with its mark: production
@@ -158,8 +166,11 @@ package struct TerraformRootCard: Equatable, Sendable, Identifiable {
         path: String, folder: URL, facts: TerraformRootFacts, workspace: String, varFiles: [String], terragruntTree: Bool,
         settings: TerraformClassSettings
     ) -> [TerraformMarkedIdentity] {
-        backends(of: facts).compactMap { backend in
-            guard let identity = TerraformStateIdentity.of(backend: backend, workspace: workspace, root: folder) else { return nil }
+        let now = state(in: facts.backend, of: facts, workspace: workspace, root: folder)
+        return backends(of: facts).compactMap { backend in
+            guard let identity = state(in: backend, of: facts, workspace: workspace, root: folder) else { return nil }
+            // The files leave out the store that `init` was given: that is no other state.
+            if backend != facts.backend, backend.settings["endpoint"] == nil, identity != now, identity.ofAnyStore == now?.ofAnyStore { return nil }
             var signals = signals(path: path, facts: facts, workspace: workspace, varFiles: varFiles, awsProfile: nil, terragruntTree: terragruntTree)
             signals.backends = [backend]
             let verdict = TerraformClassifier.classify(

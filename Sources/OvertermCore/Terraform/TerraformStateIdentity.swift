@@ -11,8 +11,40 @@ package struct TerraformStateIdentity: Hashable, Codable, Sendable, CustomString
     package var backend: String
     /// The location, as one string per backend: `acme-tfstate/env:/acme-stage/net.tfstate`.
     package var location: String
+    /// Of an `s3`: whose bucket it is, a store's own address as `location`
+    /// begins with it, `""` for Amazon's. Nil where nobody knows: 2.0.6 and
+    /// older wrote no store down, and before an init the files may not say
+    /// one that `-backend-config` will.
+    package var server: String?
+
+    package init(product: String, backend: String, location: String, server: String? = nil) {
+        self.product = product
+        self.backend = backend
+        self.location = location
+        self.server = server
+    }
 
     package var description: String { "\(product) \(backend) \(location)" }
+
+    /// The same without its store, as 2.0.6 and older wrote it down.
+    package var ofAnyStore: TerraformStateIdentity {
+        var any = self
+        any.server = nil
+        if let server, !server.isEmpty, location.hasPrefix(server + "/") { any.location = String(location.dropFirst(server.count + 1)) }
+        return any
+    }
+
+    /// Whether it is, or may be, one of `states`: where either's store
+    /// isn't known, the same bucket and key are enough.
+    package func isAmong(_ states: Set<TerraformStateIdentity>) -> Bool {
+        if states.contains(self) { return true }
+        guard backend == "s3" else { return false }
+        guard server != nil else { return states.contains { $0.backend == "s3" && $0.ofAnyStore == self } }
+        // By this version's location too: an older one that wrote the file again left out whose it is.
+        var unsaid = self
+        unsaid.server = nil
+        return states.contains(ofAnyStore) || states.contains(unsaid)
+    }
 
     /// The identity of `backend` for `workspace`, `root` being the
     /// root's absolute folder (a local backend's state is a file in it).
@@ -30,8 +62,10 @@ package struct TerraformStateIdentity: Hashable, Codable, Sendable, CustomString
         case "s3":
             guard let bucket = settings["bucket"], let key = settings["key"] else { return nil }
             let prefix = settings["workspace_key_prefix"] ?? "env:"
-            let server = settings["endpoint"].flatMap(ownServer).map { $0 + "/" } ?? ""
-            return make(server + bucket + "/" + (isDefault ? key : "\(prefix)/\(workspace)/\(key)"))
+            let server = settings["endpoint"].flatMap(ownServer) ?? ""
+            var identity = make((server.isEmpty ? "" : server + "/") + bucket + "/" + (isDefault ? key : "\(prefix)/\(workspace)/\(key)"))
+            identity.server = server
+            return identity
         case "gcs":
             guard let bucket = settings["bucket"] else { return nil }
             let prefix = settings["prefix"].map { $0.hasSuffix("/") ? String($0.dropLast()) : $0 } ?? ""

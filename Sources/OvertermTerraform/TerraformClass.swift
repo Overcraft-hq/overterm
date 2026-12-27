@@ -284,7 +284,7 @@ package enum TerraformClassifier {
         if set == .production {
             return Verdict(rootClass: .production, reason: "set by hand in terraform.roots", mark: TerraformMark(.root, signals.path))
         }
-        if let identity = identities.first(where: productionIdentities.contains) {
+        if let identity = identities.first(where: { $0.isAmong(productionIdentities) }) {
             return Verdict(rootClass: .production, reason: "its state is one you marked production in another root or worktree (\(identity.backend))")
         }
         let whyNot = notLocal(config: signals.config, backend: backend, lockProviders: lockProviders, rootPath: signals.path)

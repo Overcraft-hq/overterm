@@ -808,13 +808,24 @@ package final class TerraformApplyRun: ObservableObject, Identifiable {
         }
     }
 
+    /// What a detached apply holds. 2.0.6 and older wrote an S3-like
+    /// store's state without the store: the root says which it is.
+    package static func key(of marker: TerraformApplyMarker) -> String {
+        let root = URL(fileURLWithPath: marker.checkout).appendingPathComponent(marker.root)
+        guard let identity = marker.identity else { return root.standardizedFileURL.path }
+        guard marker.backend == nil || marker.backend == "s3",
+            let now = TerraformStateIdentity.of(backend: TerraformRootFacts.readIdentity(root: root).backend, workspace: marker.workspace, root: root),
+            now.ofAnyStore.description == identity
+        else { return identity }
+        return now.description
+    }
+
     /// An apply found running after Overterm last quit (or its record lost):
     /// followed again from its files' start.
     package static func reattach(folder: URL, marker: TerraformApplyMarker) -> TerraformApplyRun {
-        let key = marker.identity ?? URL(fileURLWithPath: marker.checkout).appendingPathComponent(marker.root).standardizedFileURL.path
         // Masked as before the crash: the plan's values, as its folder keeps them.
         let run = TerraformApplyRun(
-            marker: marker, folder: folder, plan: nil, identity: nil, key: key, reattached: true, child: nil, mask: TerraformValueMask.read(folder))
+            marker: marker, folder: folder, plan: nil, identity: nil, key: key(of: marker), reattached: true, child: nil, mask: TerraformValueMask.read(folder))
         run.log.append(
             "An apply in \(marker.name) has been running since \(TerraformPlanRun.clock(marker.at)), started before Overterm last quit: followed again.")
         run.follow()

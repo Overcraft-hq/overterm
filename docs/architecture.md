@@ -15209,7 +15209,10 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
     forgotten. Production by `AWS_PROFILE` alone follows whoever exported
     it, so it is shown (the panel's note) and never kept. What an earlier
     version remembered (`productionIdentities`) was guessed from names, so
-    it is not read and goes at the next save. A root set remote by hand is
+    it is not read and goes at the next save. Of an S3-like store's state
+    2.0.6 and older wrote no store down: such a one holds for every store
+    with that bucket and key, until its mark is read again with one
+    (`TerraformStateIdentity.server`, `isAmong`). A root set remote by hand is
     remote; then local by the strict
     rule (a local backend inside the checkout, no provisioner,
     `local_command`, `external` or `http`, no other state read, only
