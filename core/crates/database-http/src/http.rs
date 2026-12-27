@@ -3,15 +3,18 @@
 //! says, the certificate checked only on Verify Full —, a path with its query
 //! escaped, and a failure to reach the server said in plain words.
 
+use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use base64::Engine;
 use overterm_database::connection::{Connection, Kind, SslMode};
 use overterm_database::result::DatabaseError;
+use overterm_database::s3::{self, Signer, Url};
 use overterm_database_tls::Trust;
-use overterm_net::{Address, Cancel, Error, Limits, Net, Request, Response, Transport};
+use overterm_net::{Address, Cancel, Error, Limits, Net, Request, Response, Stream, Transport};
 use serde_json::Value;
+use zeroize::Zeroizing;
 
 /// How a connection's requests go out.
 pub struct Http {
@@ -20,9 +23,77 @@ pub struct Http {
     /// `host:port`, for what is said.
     place: String,
     host: String,
+    port: u16,
+    tls: bool,
+    /// What the requests' `Host` says: what SigV4 signs.
+    host_header: String,
     /// The connection's base path, `/base` or nothing.
     base: String,
     cancel: Mutex<Cancel>,
+}
+
+/// An AWS profile's keys, as the app resolved them (the person's
+/// `~/.aws/credentials`, or the AWS CLI for one without a key there): never
+/// read here.
+#[derive(Clone)]
+pub struct AwsCredentials {
+    pub access_key: String,
+    pub secret_key: Zeroizing<String>,
+    pub session_token: Option<Zeroizing<String>>,
+    /// The profile's region, when it names one.
+    pub region: Option<String>,
+}
+
+impl std::fmt::Debug for AwsCredentials {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AwsCredentials").field("region", &self.region).finish_non_exhaustive()
+    }
+}
+
+impl AwsCredentials {
+    /// The headers that sign `request` (its body already in it) for `service`
+    /// in `region`, as SigV4 has them; `host_header` what its Host says.
+    pub fn signed(
+        &self,
+        request: Request,
+        host_header: &str,
+        tls: bool,
+        region: &str,
+        service: &str,
+    ) -> Request {
+        let mut signer = Signer::new(self.access_key.clone(), self.secret_key.as_str(), region);
+        signer.service = service.to_owned();
+        signer.session_token = self.session_token.as_ref().map(|it| it.as_str().to_owned());
+        let (route, query) = match request.path.split_once('?') {
+            Some((route, query)) => (route.to_owned(), Some(query.to_owned())),
+            None => (request.path.clone(), None),
+        };
+        let (host, port) = split_host(host_header);
+        let url = Url {
+            scheme: if tls { "https" } else { "http" }.into(),
+            host,
+            port,
+            path: route,
+            query,
+        };
+        let mut headers = BTreeMap::new();
+        for (name, value) in &request.headers {
+            if name.eq_ignore_ascii_case("content-type")
+                || name.to_lowercase().starts_with("x-amz-")
+            {
+                headers.insert(name.to_lowercase(), value.clone());
+            }
+        }
+        let method = request.method.as_str().to_owned();
+        let payload = s3::sha256(&request.body);
+        let signed = signer.sign(&method, &url, &headers, &payload, jiff::Timestamp::now());
+        let mut request = request;
+        request.headers.retain(|(name, _)| !headers.contains_key(&name.to_lowercase()));
+        for (name, value) in signed {
+            request = request.header(name, value);
+        }
+        request
+    }
 }
 
 /// Where a connection's server is: its TLS, host and port.
@@ -84,6 +155,7 @@ impl Http {
         } else {
             Address::Tcp { host: place.host.clone(), port: place.port }
         };
+        let host_header_text = host_header.clone();
         let transport =
             net.transport(address, host_header).limits(Limits { body: 64 << 20, timeout });
         let base = connection.base_path.trim_matches(|it| it == '/' || it == ' ');
@@ -92,6 +164,9 @@ impl Http {
             kind: connection.kind,
             place: format!("{}:{}", place.host, place.port),
             host: place.host,
+            port: place.port,
+            tls: place.tls,
+            host_header: host_header_text,
             base: if base.is_empty() { String::new() } else { format!("/{base}") },
             cancel: Mutex::new(Cancel::new()),
         })
@@ -113,8 +188,13 @@ impl Http {
         if user.is_empty() && password.is_empty() {
             return None;
         }
+        Some(Http::basic_always(user, password))
+    }
+
+    /// Basic auth, even with neither: `Basic Og==`.
+    pub fn basic_always(user: &str, password: &str) -> String {
         let pair = format!("{user}:{password}");
-        Some(format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(pair)))
+        format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(pair))
     }
 
     /// The request sent; a failure to reach the server said as one. Any
@@ -122,6 +202,29 @@ impl Http {
     pub async fn send(&self, request: Request) -> Result<Response, DatabaseError> {
         let cancel = self.cancel.lock().unwrap_or_else(PoisonError::into_inner).clone();
         self.transport.send(request, &cancel).await.map_err(|error| self.unreachable(&error))
+    }
+
+    /// The answer read as it comes, until `cancel` or the end; its status
+    /// any.
+    pub async fn stream(&self, request: Request, cancel: &Cancel) -> Result<Stream, DatabaseError> {
+        self.transport.stream(request, cancel).await.map_err(|error| self.unreachable(&error))
+    }
+
+    /// What the requests' `Host` says.
+    pub fn host_header(&self) -> &str {
+        &self.host_header
+    }
+
+    pub fn host(&self) -> &str {
+        &self.host
+    }
+
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+
+    pub fn tls(&self) -> bool {
+        self.tls
     }
 
     /// Stops what is in flight; what is sent after goes out again.
@@ -163,6 +266,18 @@ impl Http {
     /// its text.
     pub fn said(&self, response: &Response) -> String {
         said(&response.body, response.status, self.kind)
+    }
+}
+
+/// A `Host` header's name and port: `db:9200`, `[::1]:9200`, `db`.
+fn split_host(header: &str) -> (String, Option<u16>) {
+    if let Some(rest) = header.strip_prefix('[') {
+        let (host, port) = rest.split_once(']').unwrap_or((rest, ""));
+        return (host.to_owned(), port.strip_prefix(':').and_then(|it| it.parse().ok()));
+    }
+    match header.split_once(':') {
+        Some((host, port)) => (host.to_owned(), port.parse().ok()),
+        None => (header.to_owned(), None),
     }
 }
 
