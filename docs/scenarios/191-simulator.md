@@ -2,21 +2,23 @@
 
 Issue-tracker #191 (Bahattin). 2 scenarios, 95 checks. How to read and change this file: [README](README.md).
 
-Sorted: kept 95 · kept (window) 0 · unit 0 · unit, to write 0 · dropped 0
+Sorted: kept 85 · kept (window) 0 · unit 10 · unit, to write 0 · dropped 0
 
 ## `simulator` — 75 checks
 
 | Part (Swift) | Checks | Sorted | Where, or why |
 |---|---|---|---|
 | `simulatorScenario` (E2ERunner) | 23 | kept | the phone and the globe sharing the browser's column, the device picked and its screen live, nothing read while it is off: `simulator::simulator`. The Rust app has no simulator yet: no crate reads simctl or a device's screen, so the area's scenario asks it once built. |
-| `simulatorAppVerbChecks` (E2ERunner+SimulatorUX) | 5 | kept | Device ▸ Open URL, Install, Launch, Terminate as simctl lines, a refusal in simctl's words: `simulator::simulator` |
+| `simulatorAppVerbChecks` (E2ERunner+SimulatorUX): the menu's items, Terminate naming the app launched last, the refusal in the note line | 3 | kept | Device ▸ Open URL, Install, Launch, Terminate, a refusal in simctl's words: `simulator::simulator` |
+| `simulatorAppVerbChecks` (E2ERunner+SimulatorUX): an address typed bare, the simctl lines | 2 | unit | `overterm-simulator tests/answers.rs::the_verbs` (`openable-url`, `verbs`) |
 | `simulatorBootChecks` (E2ERunner+SimulatorUX) | 3 | kept | a boot under way and a refused boot said in the pane: `simulator::simulator` |
 | `simulatorCameraChecks` (E2ERunner+PaneScreenshots) | 1 | kept | the camera lit while the screen shows: `simulator::simulator` |
 | `simulatorDeviceMenuChecks` (E2ERunner+SimulatorUX) | 6 | kept | the screen named to VoiceOver, Device ▸'s items following whether it takes input: `simulator::simulator` |
 | `simulatorMaskChecks` (E2ERunner+PaneScreenshots) | 9 | kept | the picture's secrets boxed where OCR read them, ⌥-click unmasked, no picture kept where OCR can't read: `simulator::simulator` |
 | `simulatorPickChecks` (E2ERunner+SimulatorUX) | 3 | kept | a booted device picked, remembered, still shown after the list is read again: `simulator::simulator` |
 | `simulatorPresentationChecks` (E2ERunner+SimulatorUX) | 5 | kept | presenting shuts the column with the simulator and brings the simulator back after: `simulator::simulator` |
-| `simulatorSettingChecks` (E2ERunner+SimulatorUX) | 16 | kept | Device ▸'s settings as simctl lines, Push… and its .apns files, Erase's typed name, Shut Down asked: `simulator::simulator` |
+| `simulatorSettingChecks` (E2ERunner+SimulatorUX): the menu, what it says, Erase's typed name, Shut Down asked, the ticks | 12 | kept | Device ▸'s settings, Erase's typed name, Shut Down asked: `simulator::simulator` |
+| `simulatorSettingChecks` (E2ERunner+SimulatorUX): the twelve sizes, each setting one simctl line, the checkout's .apns files, a push's line | 4 | unit | `overterm-simulator tests/answers.rs::the_settings` (`settings`, `words`), `tests/push.rs::the_search_is_bounded_and_never_the_home_folder` |
 | `shotChecks` (E2ERunner+PaneScreenshots) | 4 | kept | the camera's picture as a PNG in the run's folder, on the clipboard, small in the pane's corner: `simulator::simulator` |
 
 <details><summary>The checks</summary>
@@ -38,7 +40,8 @@ Sorted: kept 95 · kept (window) 0 · unit 0 · unit, to write 0 · dropped 0
 
 | Part (Swift) | Checks | Sorted | Where, or why |
 |---|---|---|---|
-| `simulatorAgentScenario` (E2ERunner+SimulatorAgent) | 20 | kept | the sim_ tools offered and refused as the column's simulator allows, Ask Agent's sheet with its device and screenshot: `simulator::simulator_agent` |
+| `simulatorAgentScenario` (E2ERunner+SimulatorAgent): the tools offered, the screenshot, tap and type reaching a live simulator, the setting, Ask Agent's sheet | 16 | kept | the sim_ tools offered as the column's simulator allows, Ask Agent's sheet with its device and screenshot: `simulator::simulator_agent` |
+| `simulatorAgentScenario` (E2ERunner+SimulatorAgent): sim_launch's line, a file: address refused, a device not booted said, sim_tap refused while not live | 4 | unit | `overterm-simulator tests/answers.rs::the_calls` (`calls`) |
 
 <details><summary>The checks</summary>
 

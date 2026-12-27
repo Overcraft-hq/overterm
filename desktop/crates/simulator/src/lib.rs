@@ -18,7 +18,9 @@
 //!   input; [`hid`]: the numbers SimulatorKit's message builders are given;
 //! - [`mirror`]: the screenshots' fallback, and what the pane says;
 //! - [`tools`]: the agents' `sim_` tools as the bridge lists them, and their
-//!   calls over a `simctl` and a pane handed in.
+//!   calls over a `simctl` and a pane handed in;
+//! - [`simctl`]: `xcrun simctl` run through `overterm-platform`, bounded in
+//!   time, its screenshots written to a folder of the run's own and deleted.
 //!
 //! Every answer that Swift gives is held to it (`Tests/Answers/simulator`).
 //! The Disk page's rows of simulators are `overterm-disk`'s (`simulators`).
@@ -30,6 +32,7 @@ pub mod list;
 pub mod mirror;
 pub mod push;
 pub mod setting;
+pub mod simctl;
 pub mod tools;
 pub mod verbs;
 
