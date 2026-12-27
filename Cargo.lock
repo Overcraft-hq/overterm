@@ -4398,6 +4398,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-window"
+version = "0.0.0"
+dependencies = [
+ "ghostty-config",
+ "ghostty-vt",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-layout",
+ "overterm-platform",
+ "overterm-terminal",
+]
+
+[[package]]
 name = "overterm-workspace-rules"
 version = "0.0.0"
 dependencies = [
