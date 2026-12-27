@@ -51,6 +51,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/pictures` | pictures as pixels, still and moving, read by a process of its own, `overterm-picture` |
 | `core/crates/pages` | a PDF's pages as pixels and their words, by a process of its own, `overterm-page` |
 | `core/crates/typefaces` | the computer's fonts, looked up for a process that can open none |
+| `core/crates/chart` | a chart over time up to where it is drawn: its lines as points at a size, ticks, what is under the pointer, its values as CSV |
 | `core/crates/table` | the rows of a CSV, TSV or JSON Lines file of any size, read where they are looked at |
 | `rust-toolchain.toml` | Rust's version, for rustup and mise |
 | `mise.toml` | Zig's version (`ghostty-vt-sys` reads it here) and cargo-deny's |
@@ -1928,6 +1929,33 @@ is handed.
 Not here: who runs git, whose words are read in English (`LC_ALL=C`), and how any
 of it is drawn. The objects in the tests are made up, and git runs there in a folder
 of its own with nobody's configuration.
+
+## Charts over time (`overterm-chart`)
+
+`core/crates/chart` is what every chart of a page is made of: a cluster's, what runs on the
+computer, a query's result. A `Chart` is what is shown (series over a window of time, in one
+unit, what they are held against, the moments that are marked); a `Plot` is where all of it
+is at a size, in points on the screen. It knows of no page and draws nothing.
+
+**Who may draw with it**: any page, through one drawing that they share, so that a chart
+looks and answers the same everywhere. That drawing belongs with the window's shared parts
+and not to a page; it needs no number but those of the `Plot`. The colours are its own: a
+series has a place in the legend, which stays its own whatever is hidden, a level has dashes
+as well, for a colour alone tells nothing to some, and a marker has a tone.
+
+- **A gap is never nought.** Where nothing was measured there is no line, the pointer finds
+  nothing there, and the cell of the CSV is empty. A value that isn't a number is a gap too.
+- **A peak is seen.** Where there are more points than pixels each column keeps its lowest
+  and its highest.
+- **A sum is said only of what is one thing.** Lines that each have a limit of their own
+  aren't added up, and no part of a limit is said of them.
+- **What ended isn't said as now.** The sentence for who can't see a chart gives the last
+  value its time where the window goes on after it.
+- **At most fifty moments are marked**, the newest, and how many there were before them is
+  known (`earlier`).
+- **A name is somebody else's text.** In the CSV one that begins like a formula is made text,
+  as in the other lists that can be copied.
+- The caller says what a clock on the wall shows (`Zone`); the CSV's times are UTC.
 
 ## What a cluster uses
 

@@ -4571,6 +4571,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-chart"
+version = "0.0.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
 name = "overterm-cli"
 version = "0.0.0"
 dependencies = [
