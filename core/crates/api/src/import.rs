@@ -478,9 +478,22 @@ fn write_json(out: &mut String, value: &Json, indent: usize) {
 /// Written as the importers write JSON again: indented by two, keys
 /// sorted, `"key": value`.
 pub fn pretty_json(value: &Json) -> String {
+    if !is_valid(value) {
+        // JSONSerialization refuses a NaN or an infinity (from YAML).
+        return String::new();
+    }
     let mut out = String::new();
     write_json(&mut out, value, 0);
     out.replace("\" : ", "\": ")
+}
+
+fn is_valid(value: &Json) -> bool {
+    match value {
+        Json::Float(it) => it.is_finite(),
+        Json::Array(items) => items.iter().all(is_valid),
+        Json::Object(entries) => entries.iter().all(|(_, it)| is_valid(it)),
+        _ => true,
+    }
 }
 
 /// The text indented when it is JSON, else as it was.
