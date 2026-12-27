@@ -25,6 +25,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/masking` | what must not be read in a text somebody else wrote: credentials, an address's password |
 | `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
+| `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
@@ -1297,6 +1298,86 @@ Not here: when an object is read by itself because its cells may hide something;
 who runs git, whose words are read in English (`LC_ALL=C`); and the page's own
 sentences. The objects in the tests are made up, and git runs there in a folder of
 its own with nobody's configuration.
+
+## Terraform
+
+`core/crates/terraform` (`overterm-terraform`) reads what Terraform and its files
+say. It runs nothing and asks nobody, and takes bytes: only `disk` opens files.
+
+- **A plan and a state hold every secret in the clear**, so what is read of them
+  is named (`plan::wire`, `state`), and a test puts a key nobody named into every
+  object. What Terraform marks sensitive is never kept, whole parts of it neither:
+  where a map is marked, the names in it aren't said to change. A mark that
+  doesn't fit its value marks all of it.
+- **A value that is marked in one place is masked in every other** (`hidden`): what
+  a resource gives back of its input, an address, a key. It is looked for before
+  anything else changes the text, as it is and as it stands in JSON. Marks are
+  taken from every part, also from those that are never shown: a data source's are
+  in the state before the plan, and nowhere else. One shorter than four bytes is
+  masked only where it is the whole value.
+- **By its name too** (`names`), by two lists. A person must see that `key_name` or
+  `kms_key_id` changes; an agent is kept from both. What an agent gets is a type,
+  `agent::ForAgent`, and the texts for one take no other.
+- **What would be destroyed is never left out quietly.** Changes that can't be read
+  refuse the whole plan; an action nobody knows is the first of the risky ones; a
+  part that says less is named in `Plan::not_understood`.
+- **An error quotes nothing**, and no type that holds a value before it is masked
+  has a `Debug`.
+
+A replacement that forgets the old object instead of destroying it (`create` and
+`forget`, in either order) counts as one to add and one to forget. That follows the
+CLI's own words, "must be replaced, but the existing object will not be destroyed"
+(1.17.3); no plan with one, made by a real Terraform, was read yet.
+
+A root is read without terraform:
+
+- **Configuration is read for its shape** (`hcl`, private): blocks, labels and
+  literal values, over bytes. An expression is passed over, never worked out. What
+  is taken of a backend is a list of names (`backend::SETTINGS`), and an address
+  loses who signs in and what is asked.
+- **What wasn't read is said.** A file that is too large, one past the bounds or a
+  link out of the checkout is in `Config::unread` or `Root::unread`, and
+  `Root::backend` is then `None` where such a file may name one: a root whose
+  backend nobody saw is not one with a local state.
+- **`disk` stays inside the checkout**, after links; it takes no folder that the
+  person's home is in or is, doesn't open a state, and passes over what isn't a
+  plain file. `Checkout::walk` is for a repository that git can't list.
+- **What `init` wrote down counts before the configuration**, which may have changed
+  since: that record is what terraform goes by.
+- **Nothing is production by its name.** A folder or an account called `prod` says
+  nothing here; the person's mark does, and it is the app's.
+
+What a pane runs is read from its line, or from a process's arguments (`command`,
+over `overterm-command-line`): which command of Terraform's, in which folder and
+workspace, with which files. Two rules:
+
+- **What the shell works out first is nobody's name.** `$ENV`, `<(…)` and the like
+  are left out and `Command::is_unsettled` is set; where the command itself is one,
+  it counts as a write.
+- **A setting is no file.** `-var=…` and `-backend-config=password=…` are left where
+  they stand, and `make TOKEN=… apply` has the target `apply`.
+
+What terraform says as it goes is read a line at a time (`stream::Lines`), what
+`validate` finds whole (`diagnostic::Validation`), and who holds a lock from
+Terraform's own words (`lock::Lock`):
+
+- **A line that can't be read is only counted.** The stream of a terraform that was
+  killed ends inside a line, and what the line has beside the wanted (the values in a
+  snippet, an object's ID) would stand there in the clear.
+- **What a program prints comes line by line**, so of a marked value of several lines
+  each is looked for by itself. A text is cut after it is masked: half a value isn't
+  found.
+- **The counts and the list of changes are the plan's**; a stream leaves out what
+  doesn't change. The block that `query` makes of what it found isn't read yet.
+- **A column is a character as a person counts them**, as HCL has it, and
+  `Diagnostic::range_in` never leaves the text nor ends inside a letter.
+- A lock's `ID` is masked like any text. Where it holds a mask it is no ID to unlock.
+
+What isn't found in a plan: a value nobody marks and no name tells of, and a marked
+one that was encoded or cut on its way (base64, a line of a key). Whoever reads the
+bytes bounds how many there are. `cargo test --release -p overterm-terraform --test large
+-- --ignored --nocapture` measures: a plan of 2,000 changed resources, 10 MB, is
+read in 0.23 s on an M-series Mac.
 
 ## What runs on the computer
 

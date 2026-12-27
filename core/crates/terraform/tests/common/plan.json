@@ -1,0 +1,36 @@
+{
+  "format_version": "1.2", "terraform_version": "1.17.1", "applyable": true, "complete": true, "errored": false,
+  "variables": {"acme_name": {"value": "acme-two"}, "acme_db_password": {"value": "acme-hunter2-SECRET"}},
+  "planned_values": {"root_module": {"resources": [{"values": {"input": {"db": "acme-hunter2-SECRET"}}}]}},
+  "resource_drift": [{"address": "local_file.acme_config", "mode": "managed", "type": "local_file", "name": "acme_config", "provider_name": "registry.terraform.io/hashicorp/local",
+    "change": {"actions": ["delete"], "before": {"content": "x"}, "after": null, "before_sensitive": {}, "after_sensitive": false}}],
+  "resource_changes": [
+    {"address": "terraform_data.acme", "mode": "managed", "type": "terraform_data", "name": "acme", "provider_name": "terraform.io/builtin/terraform",
+     "action_reason": "replace_because_cannot_update",
+     "change": {"actions": ["delete", "create"], "replace_paths": [["triggers_replace"]],
+       "before": {"id": "acme-id", "triggers_replace": "acme-one", "input": {"db": "acme-hunter2-SECRET", "password": "tok-acme-123", "name": "acme-one"}, "output": {"db": "acme-hunter2-SECRET", "password": "tok-acme-123", "name": "acme-one"}},
+       "after": {"triggers_replace": "acme-two", "input": {"db": "acme-hunter2-SECRET", "password": "tok-acme-123", "name": "acme-two"}},
+       "after_unknown": {"id": true, "output": true},
+       "before_sensitive": {"input": {"db": true}, "output": {}}, "after_sensitive": {"input": {"db": true}}}},
+    {"address": "aws_s3_bucket.acme_logs[\"a\"]", "mode": "managed", "type": "aws_s3_bucket", "name": "acme_logs", "index": "a", "provider_name": "registry.terraform.io/hashicorp/aws",
+     "change": {"actions": ["update"], "before": {"tags": {"deployed_at": "1"}, "key_name": "acme"}, "after": {"tags": {"deployed_at": "2"}, "key_name": "acme"}, "after_unknown": {}, "before_sensitive": {}, "after_sensitive": {}}},
+    {"address": "aws_s3_bucket.acme_logs[\"b\"]", "mode": "managed", "type": "aws_s3_bucket", "name": "acme_logs", "index": "b", "provider_name": "registry.terraform.io/hashicorp/aws",
+     "change": {"actions": ["update"], "before": {"tags": {"deployed_at": "1"}}, "after": {"tags": {"deployed_at": "2"}}, "after_unknown": {}, "before_sensitive": {}, "after_sensitive": {}}},
+    {"address": "random_id.acme_imported", "mode": "managed", "type": "random_id", "name": "acme_imported", "provider_name": "registry.terraform.io/hashicorp/random",
+     "change": {"actions": ["no-op"], "importing": {"id": "p-9hUg"}, "before": {}, "after": {}}},
+    {"address": "module.globex_worker.terraform_data.w", "previous_address": "module.globex_app.terraform_data.w", "module_address": "module.globex_worker", "mode": "managed", "type": "terraform_data", "name": "w", "provider_name": "terraform.io/builtin/terraform",
+     "change": {"actions": ["no-op"], "before": {}, "after": {}}},
+    {"address": "random_password.acme_db", "mode": "managed", "type": "random_password", "name": "acme_db", "provider_name": "registry.terraform.io/hashicorp/random",
+     "change": {"actions": ["delete"], "before": {"result": "globex-BKPW"}, "after": null, "before_sensitive": {"result": true}, "after_sensitive": false}}
+  ],
+  "output_changes": {"acme_db": {"actions": ["update"], "before": "acme-hunter2-SECRET", "after": "acme-hunter2-SECRET", "before_sensitive": true, "after_sensitive": true}},
+  "prior_state": {"format_version": "1.0", "terraform_version": "1.17.1", "values": {"outputs": {"acme_db": {"value": "acme-hunter2-SECRET", "sensitive": true}}}},
+  "configuration": {"root_module": {
+    "variables": {"acme_name": {}, "acme_db_password": {"sensitive": true, "default": "acme-hunter2-SECRET"}},
+    "resources": [{"address": "terraform_data.acme", "expressions": {"triggers_replace": {"references": ["var.acme_name"]}, "input": {"constant_value": {"password": "tok-acme-123"}}}}]}},
+  "relevant_attributes": [{"resource": "terraform_data.acme", "attribute": ["input", "db"]}],
+  "checks": [{"address": {"to_display": "check.acme"}, "status": "fail", "instances": [{"problems": [{"message": "acme-hunter2-SECRET"}]}]}],
+  "action_invocations": [{"address": "action.local_command.acme", "type": "local_command", "config_values": {"command": "echo tok-acme-123"}, "config_sensitive": {"command": true}}],
+  "acme_future_key": {"secret": "acme-hunter2-SECRET"},
+  "timestamp": "2026-11-12T11:00:00Z"
+}
