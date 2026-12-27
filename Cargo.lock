@@ -4722,6 +4722,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-usage"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "memchr",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-vim"
 version = "0.0.0"
 dependencies = [

@@ -28,6 +28,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
+| `core/crates/usage` | what the agents used and what is left, from the files that Claude Code and Codex write themselves |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
@@ -1590,6 +1591,62 @@ should see that
 - once cleaning is switched on: a folder that was moved is in the Recycle Bin and
   comes back from there to where it was; one with an open file in it stays, and
   says why.
+
+## What the agents used
+
+`core/crates/usage` (`overterm-usage`) reads what Claude Code and Codex write
+down themselves, with no interface: every reply with its time, model, tokens,
+session and folder, and the limits that they were last told of. It asks no
+network and writes nothing. `cargo doc -p overterm-usage --open` has all of it.
+
+- **A log is read from its end** (`scan`), until eight replies in a row are older
+  than what is asked for: one line with a wrong clock doesn't end it. What was
+  read is remembered in 40 bytes a reply. A file that has grown is read from where
+  it ended, an older time from where the reading stopped. There is no bound on a
+  file's length; a line of more than 32 MB is passed over and counted
+  (`Work::skipped`).
+- **A file is known by what is in it.** Before it is read on, the kilobyte before
+  the end of what is known is compared: one that was replaced, or made shorter
+  and written on, is read anew. A line without its end is none yet.
+- **A reply counts once.** Claude Code writes a line for each of its parts, and
+  has it again in a session that was forked or set aside. Codex says its last
+  count again whenever its limits change, and begins a fork with its parent's
+  lines, dated to that moment.
+- **Agents that a session started belong to it**, in their own files as they are.
+- **A limit has no percentage without a time** (`Meter::state(now)`): once its
+  window has begun anew it says "rolled over". Its age is always known, or said to
+  be "more than" when only the file has one.
+- **Limits are read as they come**: a window or an allowance that nobody has heard
+  of is shown under its own name. Two accounts of Claude's stand beside each other;
+  one in two folders is one, with its newest figures.
+- **What couldn't be read is said** (`Missing`): files, those that Codex has
+  compressed, and that it was told to stop.
+
+| | |
+|---|---|
+| Claude Code | `~/.claude`, on Windows `%USERPROFILE%\.claude`; `CLAUDE_CONFIG_DIR`; and the folders `~/.claude-…` and `~/.claude.…` that have transcripts, one for each account |
+| its state | `~/.claude.json`; inside the folder when the variable is set |
+| Codex | `~/.codex` on every system; `CODEX_HOME` |
+
+An agent inside a distribution of WSL writes into that one's home. `Places::and`
+takes it beside the computer's own; finding it is the app's.
+
+600 MB made up for it in 600 logs over 30 days, two thirds of them Claude's, with
+116,000 replies; in release, on an M1 Max with APFS and on a Core i7-6700 of 2015
+with ext4, from the system's memory:
+
+| | M1 Max | Linux |
+|---|---|---|
+| A day, for the first time: 20 MB in 21 logs | 0.015 s | 0.03 s |
+| 30 days, for the first time: all of it | 0.32 s | 0.8 s |
+| 30 days, one log has grown by nine lines | 9 ms | 18 ms |
+| A day again | 3 ms | 4 ms |
+| Codex's limits | 1 ms | 1 ms |
+| A log of 5 GB, nearly all of it one line; and when it has grown | 0.6 s, 0.2 ms | 0.45 s, 0.1 ms |
+
+It held 5 MB then and took 17 MB at most on the way; with the 5 GB, 34 MB.
+`cargo run --release -p overterm-usage --example measure_usage` says them again,
+`… long` the last row. Neither it nor a test opens anybody's own logs.
 
 ## 3D files (`overterm-model3d`)
 
