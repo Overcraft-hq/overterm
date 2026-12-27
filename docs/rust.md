@@ -36,7 +36,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/layout` | what a window holds and by which rules: tabs, their order and islands, panes, the sidebar |
 | `desktop/crates/window` | the app's window: the strip in the title bar, the sidebar, panes, menus, keys |
 | `desktop/crates/files` | the sidebar's files: a checkout as a tree, kept as the disk has it |
-| `desktop/crates/field` | one line to type in |
+| `desktop/crates/field` | one line to type in; Undo, Copy and their like, one set for all that has the keyboard |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
 | `core/crates/reader` | a file from anywhere, read by a program that closes itself off first: both halves of that |
@@ -128,6 +128,9 @@ make rust-licenses # the licence texts the app shows; CHECK=1 only checks
 make rust         # the release build; CONFIG=debug the debug one
 make rust-clean   # this checkout's Rust builds
 ```
+
+About says the commit the app was built from: git's for the folder it is built
+in, or what `OVERTERM_COMMIT` says where there is no git, else "unknown".
 
 `make rust-run FILE=<a file>` opens it in place of a terminal. The app has
 three more programs, which have to lie beside it: `overterm-model` reads 3D
@@ -1428,11 +1431,14 @@ takes it back; any other key goes to the program, the first one before it.
 | The pane alone, and back | ⇧⌘↩ | Ctrl+Shift+Enter | Ghostty's |
 | A pane's size | ⌃⌘ and an arrow; ⌃⌘= all the same | Ctrl+Shift+Super and an arrow | Ghostty's |
 | New window | ⌘N | Ctrl+Shift+N | Ghostty's |
+| The window minimized; the app hidden, the others | ⌘M; ⌘H, ⌥⌘H | — | ours; the system's elsewhere |
+| Every unsaved file saved | ⌥⌘S | — | ours |
 | Close the window | ⇧⌘W | Alt+F4 | Ghostty's |
 | Quit | ⌘Q | Ctrl+Shift+Q | Ghostty's |
 | Sidebar shown, hidden | ⌘B | Ctrl+Shift+B | ours |
 | The keyboard to the sidebar, and back | ⌃⌥⌘1, ⌃⌥⌘2 | Ctrl+Shift+S, and the same again | ours |
 | Next, previous column | F6, ⇧F6 | — | programs have F6 there |
+| In a line that is typed in: undo, redo | ⌘Z, ⇧⌘Z | Ctrl+Z, Ctrl+Y | ours; a word is a step |
 | Files: open, close or go in and out of a folder | →, ← | the same | ours |
 | Files: its path into the terminal | ⌥↩ | Alt+Enter | ours |
 | Files: another name | F2 | F2 | ours |
@@ -1457,6 +1463,101 @@ Left free: Ctrl+Shift with Z, but for the editor, which has Redo there. None of
 these is a key of the editor's, which is nearer to the keyboard and would have
 it. With Shift the systems tell of the other sign on a key: Ctrl+Shift+[ is
 `ctrl-{`, and on Linux it needs a keyboard that has one there.
+
+A key whose command can't be done now does nothing. It isn't typed into the
+terminal, where a program that asked for every key would hear of it.
+
+### The Mac's bar of menus
+
+**Every command is in one table** (`commands` in `overterm-window`): its name,
+which is the Swift app's in `keybindings.json`, its words, its key, when it can
+be done and how. The bar, the menus of a tab, a group and a pane, the rail and
+what is said over a button read it, so a key the person changed is changed in
+all of them. Those that whatever has the keyboard does, Undo, Copy, Save and
+their like, are `edit` in `overterm-field`: the editor, a terminal, a preview
+and a line of text each answer them. `menu_bar` in `app` only says what is
+where.
+
+A line is grey unless something in the window in front answers its command, and
+each answers only what it can do at that moment. A new command is a line of the
+table, and one of the bar if it belongs there; it needs an action of its own,
+since a Mac asks by the action.
+
+Below, "a file" is a tab with one in front, and "when" is when the line isn't
+grey. Keys without a mark are ours, G is Ghostty's or what the person has for
+it.
+
+| Menu | Line | Key | When | Linux, Windows |
+|---|---|---|---|---|
+| Overterm | About Overterm | | always | **nowhere** |
+| | Hide Overterm; Hide Others | ⌘H; ⌥⌘H | always | the window's button; the system's |
+| | Quit Overterm | ⌘Q G | always | Ctrl+Shift+Q |
+| File | New Window; New Tab | ⌘N G; ⌘T G | always, with no window too; in a window | the same keys with Ctrl+Shift, the strip's + and its menu |
+| | Pin / Unpin Tab; Mute / Unmute Tab; Mark Tab as Unread | | a tab is there; the last: it isn't marked | the tab's menu |
+| | Save | ⌘S | the file isn't saved | Ctrl+S |
+| | Save All | ⌥⌘S | any file in any window isn't | **nowhere** |
+| | Close; Reopen Closed Tab; Close Window | ⌘W G; ⇧⌘T; ⇧⌘W G | a tab is there; one was closed; always | Ctrl+Shift+W; Ctrl+Shift+R; Alt+F4 |
+| Edit | Undo; Redo; Cut | ⌘Z; ⇧⌘Z; ⌘X | there is something to undo, to cut; never a terminal's | Ctrl+Z, Ctrl+Y, Ctrl+X |
+| | Copy | ⌘C G | something is selected | Ctrl+C; in a terminal Ctrl+Shift+C |
+| | Paste; Select All; Find… | ⌘V G; ⌘A G; ⌘F G | the text can be changed; always; there is something to search | Ctrl and the letter; in a terminal with Shift |
+| View | Next Failure or Tab That Needs You | ⌥⌘↓ | one does | Ctrl+Shift+Y |
+| | Toggle Sidebar; Files; Tab List | ⌘B | always | Ctrl+Shift+B; the rail |
+| Groups | Go to Group 1 … 9 | ⌃⌘1 … ⌃⌘9 | there is one at that place | Ctrl+Shift+G, 1 … 9 |
+| | Group Selected Tabs; Group Switcher; Focus on This Group; Stash Group; Broadcast Input to Group… | ⌃⌘N; ⌃⌘G; ⌃⌘F; ⌃⌘S; ⌃⌘B | a tab is there; a group; the tab is in one | Ctrl+Shift+G, then N, G, F, S, B |
+| Panes | Split Right; Split Down; Split Best Fit | ⌘D G; ⇧⌘D G; | a tab is there | Ctrl+Shift+O; Ctrl+Shift+E; the pane's menu |
+| | Next Pane; Previous Pane; Zoom Pane; Equalize Panes | ⌘] G; ⌘[ G; ⇧⌘↩ G; ⌃⌘= G | the tab is split | as Ghostty has them; the pane's menu |
+| | Swap with Next Pane; Rotate Split; Move Pane to New Tab | | the tab is split | the pane's menu |
+| | Rename Pane… | | a pane is in front | the pane's menu |
+| Columns | Focus the Sidebar; Focus the Tab | ⌃⌥⌘1; ⌃⌥⌘2 | always; a tab is there | Ctrl+Shift+S, and again |
+| | Next Column; Previous Column | F6; ⇧F6 | the sidebar is open | the same Ctrl+Shift+S: there are two |
+| Window | Minimize; Zoom | ⌘M; | not in full screen; always | the window's buttons |
+| | Show Next Tab; Show Previous Tab | ⇧⌘] G; ⇧⌘[ G | there are two | Ctrl+Tab, Ctrl+Shift+Tab |
+| | Back to the Last Tab or Pane; Forward to the Next Tab or Pane | ⌃⌘[; ⌃⌘] | there is one to go to | Ctrl+Shift+[; Ctrl+Shift+] |
+| Help | Overterm on GitHub | | always | **nowhere** |
+
+Groups, Panes and Columns are in View. The Swift app has "Focus the Terminal"
+where a file has a column of its own; here it has a tab, and is what is in
+front. Minimize and Zoom are the system's own words, and Zoom isn't in the Swift
+app's menu.
+
+Linux and Windows have no such bar: Swift's app is not on them, and the window
+has no place for one yet. What can be done there is in the last column. **Three
+can't be reached there**: About, Overterm on GitHub, and Save All, for
+which no key is free there (Keys). They wait for the command palette, or for a
+menu of the window's own.
+
+What GPUI's menus can't do on a Mac, and what comes of it:
+
+- **A line has one wording.** The bar is made once and again when the
+  configuration changes, not as it opens, so it says "Pin / Unpin Tab" where the
+  tab's own menu says which. No check marks for the same reason.
+- No line that another replaces while ⌥ is held (Close, Close All).
+- No Services: GPUI gives the system a line where it wants a menu, which it then
+  doesn't fill. The Swift app has none either.
+- No "Bring All to Front": there is no call for it. The windows themselves are
+  listed by the system under Window.
+- Nothing is said over a line, and none has a picture.
+- A key of two, one after the other, isn't shown.
+
+### To try by hand in the window
+
+The menus are the system's own and no test sees them drawn or pressed: what is
+in them, what is grey and what each does is tested through GPUI, the rest on a
+Mac by hand.
+
+| Try | What should happen |
+|---|---|
+| Open each menu of the bar with a terminal in front, then with a file, then with the keyboard in the sidebar's list | The lines of the table above with their keys, grey where the table says so. Undo is grey over a terminal and not over a file that was changed |
+| About Overterm | The system's panel with the app's picture, the version and the commit |
+| ⌘H, then a click on the Dock's icon; ⌥⌘H; ⌘M, then the Dock's icon; ⌘Q | Hidden and back with the keyboard where it was; the others hidden; into the Dock and out; asked as closing always is |
+| ⌘` with two windows; the list at the foot of Window | The other window; each window by the title of its tab in front |
+| View, Enter Full Screen, which the system adds; then ⌃⌘F | Full screen and back by the menu. ⌃⌘F is this group alone, as in the Swift app |
+| Help, and "pane" typed in its field | The system finds the lines that have the word and points to them |
+| Select text in a file, then Edit, Copy, Cut, Undo; the same in the field of a new name for a group, and in a terminal | Each does it to what has the keyboard, and to nothing else |
+| `keybind = cmd+e=start_search` in the Ghostty configuration, saved while the app is open | Find… shows ⌘E |
+| ⇧⌘T with no tab closed before, in `vim` | Nothing in vim; the system may beep |
+| Every window minimized, then File, New Window | A new window |
+
 
 ## The notes
 

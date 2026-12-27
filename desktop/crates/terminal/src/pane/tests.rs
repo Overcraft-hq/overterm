@@ -356,6 +356,30 @@ fn text_that_could_run_is_pasted_only_when_allowed(cx: &mut TestAppContext) {
     assert_eq!(written(&pane, cx), "\x1b[200~rm this\nand that\x1b[201~");
 }
 
+/// A menu's Copy is grey until something is selected, and again when it isn't.
+#[gpui::test]
+fn copy_is_there_for_what_is_selected(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    feed(&pane, "one two", cx);
+    let can = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            let all: [&dyn gpui::Action; 4] =
+                [&edit::Copy, &edit::Paste, &edit::SelectAll, &edit::Cut];
+            all.map(|it| window.is_action_available(it, cx))
+        })
+    };
+    assert_eq!(can(cx), [false, true, true, false]);
+    drag(&pane, (0, 0), (3, 0), cx);
+    assert_eq!(can(cx), [true, true, true, false]);
+    cx.dispatch_action(edit::Copy);
+    let copied = pane.update(cx, |pane, cx| pane.clipboards.read(Clipboard::Standard, cx));
+    assert_eq!(copied.as_deref(), Some("one"));
+    let at = cell(&pane, 5, 0, cx);
+    cx.simulate_click(at, gpui::Modifiers::none());
+    assert_eq!(can(cx), [false, true, true, false]);
+}
+
 #[gpui::test]
 fn a_program_reads_the_clipboard_only_when_allowed(cx: &mut TestAppContext) {
     let (pane, cx) = open(cx);

@@ -58,6 +58,10 @@ fn clipboard(cx: &mut VisualTestContext) -> String {
     }
 }
 
+fn can_copy(cx: &mut VisualTestContext) -> bool {
+    cx.update(|window, cx| window.is_action_available(&overterm_field::edit::Copy, cx))
+}
+
 fn click(cx: &mut VisualTestContext, at: Point<Pixels>, modifiers: Modifiers) {
     cx.simulate_click(at, modifiers);
     cx.run_until_parked();
@@ -76,6 +80,7 @@ fn a_long_table_is_gone_through_with_keys(cx: &mut TestAppContext) {
 
     cx.simulate_keystrokes("down down down");
     assert_eq!(settle(&pane, cx).chosen, [2..3]);
+    assert!(can_copy(cx));
     cx.simulate_keystrokes("end");
     let last = settle(&pane, cx);
     assert_eq!((last.rows.end, &last.chosen[..]), (50_000, &[49_999..50_000][..]));
@@ -90,6 +95,7 @@ fn a_long_table_is_gone_through_with_keys(cx: &mut TestAppContext) {
     assert_eq!((all.rows.start, &all.chosen[..]), (0, &[0..50_000][..]));
     cx.simulate_keystrokes("escape");
     assert!(seen(&pane, cx).chosen.is_empty());
+    assert!(!can_copy(cx), "there is nothing to copy");
     cx.simulate_keystrokes("home secondary-a secondary-c");
     settle(&pane, cx);
     let copied = clipboard(cx);
