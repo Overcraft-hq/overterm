@@ -3527,6 +3527,11 @@ interface. It asks neither git nor an agent; what is learnt elsewhere is noted.
   and before a worktree goes), `ports` and `presets`. A command that came with the
   repository would be somebody else's. Files are copied (`copy`) only out of the
   repository and only into the worktree, whatever links are there, and over nothing.
+- **Its dependencies are cloned** (`overterm_disk::clone`), never copied: `node_modules`
+  and the like share what is on the disk with the checkout's own until one changes.
+  Only what a rule names dependencies and Git ignores on both sides; one file that
+  can't be cloned, and none of that folder is there. APFS, Btrfs and XFS can. On
+  Windows nothing is cloned yet, not on a Dev Drive either.
 - **A block of ports** (`ports`) lies where no system takes one for a connection by
   itself: from 42000, and on Linux, which begins with that at 32768, from 20000.
 - **An agent's idea is never taken for the person's** (`is_an_agents`), also when the
