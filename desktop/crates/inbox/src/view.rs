@@ -2,23 +2,20 @@
 
 use gpui::accesskit::Role;
 use gpui::{
-    AnyElement, Context, Div, Font, FontFeatures, FontWeight, Hsla, KeyDownEvent, MouseButton,
-    MouseDownEvent, Render, SharedString, Stateful, Window, canvas, div, font, prelude::*, px,
+    AnyElement, Context, Div, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent, Render,
+    SharedString, Window, div, prelude::*, px,
 };
 use overterm_agents::attention::Mark;
 use overterm_agents::inbox::{Answer, Card, Key, Offer};
 use overterm_agents::question::Question;
 use overterm_layout::TabId;
-use overterm_window::{ChromeTheme, Icon, button, color, icon, panel_header, push, status, tip};
+use overterm_window::{
+    ChromeTheme, Icon, about, button, choice, color, icon, panel_header, plain, push, status, tip,
+};
 
 use crate::list::{Beside, FIRST, INBOX, List};
 
 const KEYS: &str = "J K move · ↩ the marked one · A always · ⌫ no · X dismiss";
-
-/// Each sign as it was written: `->` is no arrow to who has to read a command.
-fn plain() -> Font {
-    Font { features: FontFeatures::disable_ligatures(), ..font(overterm_fonts::TEXT) }
-}
 
 fn small(theme: &ChromeTheme) -> Div {
     div().text_size(px(11.0)).text_color(theme.text3)
@@ -184,34 +181,9 @@ impl List {
         let above = question
             .begins_above
             .then(|| small(theme).child("It begins above what its screen shows"));
-        let lines = all[..shown].iter().enumerate().map(|(at, line)| {
-            let (sight, this) = (beside.sight.clone(), cx.weak_entity());
-            // Whoever may take a yes has had each of them in sight.
-            let seen = canvas(
-                move |bounds, window, cx| {
-                    let mask = window.content_mask().bounds;
-                    let from_to = |it: gpui::Bounds<gpui::Pixels>| {
-                        (f32::from(it.top()), f32::from(it.bottom()))
-                    };
-                    if sight.borrow_mut().see(at, from_to(bounds), from_to(mask)) {
-                        cx.defer(move |cx| drop(this.update(cx, |_, cx| cx.notify())));
-                    }
-                },
-                |_, (), _, _| (),
-            );
-            // A change has the number of its line before the sign.
-            let sign = line.trim_start_matches(|it: char| it.is_ascii_digit() || it == ' ');
-            let ink = match sign.chars().next() {
-                Some('+') => theme.green_text,
-                Some('-') => color(status::FAILED),
-                _ => theme.text2,
-            };
-            let text = if line.is_empty() { " ".to_owned() } else { line.clone() };
-            // Whole, over as many rows as it takes: a command that is cut hides
-            // what is allowed with it.
-            div().relative().text_color(ink).child(text).child(seen.absolute().inset_0())
-        });
-        let lines: Vec<Div> = lines.collect();
+        let this = cx.weak_entity();
+        let news = move |cx: &mut gpui::App| drop(this.update(cx, |_, cx| cx.notify()));
+        let lines = about(question, shown, &beside.sight, theme, news).text_size(px(11.5));
         let more = (all.len() > shown).then(|| {
             let count = all.len() - shown;
             let words =
@@ -228,7 +200,6 @@ impl List {
                 .child(words)
                 .on_click(cx.listener(move |this, _, _, cx| this.open(tab, cx)))
         });
-        let lines = div().font(plain()).text_size(px(11.5)).children(lines);
         let block = div().p(px(8.0)).rounded(px(6.0)).bg(theme.term);
         let block = block.children(above).child(lines).children(more);
         Some(block.into_any_element())
@@ -273,45 +244,6 @@ impl List {
             .on_click(cx.listener(move |this, _, _, cx| this.go(tab, cx)));
         div().flex().justify_end().gap(px(6.0)).children(dismiss).child(open)
     }
-}
-
-fn choice(
-    it: &overterm_agents::question::Choice,
-    key: Option<&'static str>,
-    can: bool,
-    theme: &ChromeTheme,
-) -> Stateful<Div> {
-    let (hovered, ring) = (theme.row_hovered, theme.accent);
-    let is_first = it.is_marked && can;
-    let ink: Hsla = match (can, is_first) {
-        (false, _) => theme.text3,
-        (_, true) => gpui::white(),
-        _ => theme.text,
-    };
-    let key = key.map(|key| div().flex_none().opacity(0.7).child(key));
-    div()
-        .id(("choice", usize::from(it.number)))
-        .role(Role::Button)
-        .aria_label(match can {
-            true => it.label.clone(),
-            false => format!("{}, not to be taken yet", it.label),
-        })
-        .tab_index(0)
-        .flex()
-        .gap(px(8.0))
-        .px(px(10.0))
-        .py(px(5.0))
-        .rounded(px(6.0))
-        .border_1()
-        .border_color(gpui::transparent_black())
-        .focus_visible(move |style| style.border_color(ring))
-        .bg(if is_first { theme.accent } else { theme.icon })
-        .when(can && !is_first, |it| it.hover(move |style| style.bg(hovered)))
-        .text_color(ink)
-        .child(div().flex_none().child(format!("{}.", it.number)))
-        // All of it: what is cut may say what is allowed.
-        .child(div().flex_1().min_w_0().child(it.label.clone()))
-        .children(key)
 }
 
 impl Render for List {

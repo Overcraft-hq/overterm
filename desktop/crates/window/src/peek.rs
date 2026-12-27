@@ -6,6 +6,8 @@
 //! are looked at no tab is drawn for itself, and none hears that its room is
 //! another: ten times a second it is looked whether one shows something else.
 
+mod answers;
+
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -19,6 +21,8 @@ use gpui::{
 use overterm_field::here;
 use overterm_layout::{Focus, Peek as Grid, PeekCard, Rect, SplitTree, Tab, TabId, found};
 use overterm_terminal::TerminalSketch;
+
+use answers::Questions;
 
 use crate::card::{RADIUS, button, card};
 use crate::icons::{Icon, icon};
@@ -47,6 +51,7 @@ pub(crate) struct Peek {
     query: String,
     /// The room there is, once drawn.
     area: Area,
+    questions: Questions,
     _looking: Task<()>,
     _observing: Subscription,
 }
@@ -81,12 +86,14 @@ impl Peek {
             at,
             query: String::new(),
             area,
+            questions: Questions::default(),
             _looking: looking,
             _observing: cx.observe(workspace, |_, _, cx| cx.notify()),
         }
     }
 
     pub(crate) fn look(&mut self, cx: &mut Context<Self>) {
+        self.read_questions(cx);
         let Some(workspace) = self.workspace.upgrade() else { return };
         let it = workspace.read(cx);
         let tabs = it.tabs.drawn().into_iter().filter_map(|id| it.tabs.get(id));
@@ -298,6 +305,7 @@ impl Peek {
             .child(card(&theme, theme.term, shown).size_full())
             .when(!is_found, |it| it.child(over().bg(black().opacity(0.55))))
             .child(over().border_color(edge).border(if is_at { px(2.0) } else { px(1.0) }))
+            .children(self.answers(id, place.size, &theme, cx).filter(|_| is_found))
             .on_click(cx.listener(move |_, _, _, cx| {
                 cx.stop_propagation();
                 cx.emit(Picked::Go(id));

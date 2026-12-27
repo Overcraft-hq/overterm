@@ -1,5 +1,7 @@
 //! Every tab at once.
 
+use std::time::Duration;
+
 use gpui::{Entity, TestAppContext, point, px, size};
 use overterm_layout::{Direction, TabId};
 
@@ -136,4 +138,59 @@ fn nothing_is_resized(cx: &mut TestAppContext) {
     // Then the one in front has the room that there is now.
     stage.cx.simulate_keystrokes("escape");
     assert_ne!(sizes(&mut stage)[2], before[2]);
+}
+
+/// Answered over the picture of its tab, where all of what it asks can be read.
+#[gpui::test]
+fn an_agent_is_answered_there(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let tab = stage.ids()[0];
+    stage.feed(tab, "\x1b]133;C;cmdline_url=codex\x07");
+    stage.cx.executor().advance_clock(Duration::from_secs(1));
+    let ask = |lines: usize, stage: &mut Stage| {
+        let command: String = (1..lines).map(|it| format!("  echo {it}\r\n")).collect();
+        stage.feed(
+            tab,
+            &format!(
+                "\x1b[2J\x1b[HWould you like to run the following command?\r\n\r\n  $ make test\r\n\
+                 {command}\r\n› 1. Yes, proceed (y)\r\n  2. No, and tell Codex what to do \
+                 differently (esc)\r\n\r\n  Press enter to confirm or esc to cancel\
+                 \x1b]9;Codex asks\x07"
+            ),
+        );
+    };
+    let pass = |stage: &mut Stage| {
+        for _ in 0..10 {
+            stage.cx.executor().advance_clock(Duration::from_millis(100));
+            stage.cx.run_until_parked();
+        }
+    };
+    let press = |number: u8, stage: &mut Stage| {
+        let name: &'static str = format!("peek choice {} {number}", tab.number()).leak();
+        let at = stage.cx.debug_bounds(name).unwrap_or_else(|| panic!("no {name}")).center();
+        stage.click(at);
+        pass(stage);
+    };
+    let written = |stage: &mut Stage| {
+        let pane = stage.pane(tab);
+        stage.cx.update(|_, cx| String::from_utf8(pane.read(cx).written()).unwrap())
+    };
+    // More than there is room for: a no alone.
+    ask(14, &mut stage);
+    stage.update(|it, window, cx| it.toggle_peek(window, cx));
+    pass(&mut stage);
+    press(1, &mut stage);
+    assert_eq!(written(&mut stage), "");
+    assert!(stage.read(|it, _| it.peek.is_some()), "a press there goes nowhere");
+    press(2, &mut stage);
+    assert_eq!(written(&mut stage), "2");
+    ask(1, &mut stage);
+    pass(&mut stage);
+    press(1, &mut stage);
+    assert_eq!(written(&mut stage), "2\r");
+    // It works: nothing is asked there any more.
+    stage.feed(tab, "\x1b[2J\x1b[H\x1b]9;4;3;0\x07");
+    pass(&mut stage);
+    let name: &'static str = format!("peek choice {} 1", tab.number()).leak();
+    assert_eq!(stage.cx.debug_bounds(name), None);
 }

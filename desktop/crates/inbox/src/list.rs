@@ -18,11 +18,9 @@ use overterm_agents::screen::Screen;
 use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_layout::{PaneId, TabId};
 use overterm_window::{
-    About, Answered, ChromeTheme, Front, Icon, Panel, Stands, Waits, Workspace, go_to_tab,
+    About, Answered, ChromeTheme, Front, Icon, Panel, Sight, Stands, Waits, Workspace, go_to_tab,
     may_take, waits, window_of, windows,
 };
-
-use crate::sight::Sight;
 
 /// How often the screens of those that wait are looked at: a question may be
 /// answered in its tab, and the next one opens with no word of it.

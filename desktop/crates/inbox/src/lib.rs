@@ -5,7 +5,6 @@
 //! | Module | What |
 //! |---|---|
 //! | `list` | the cards, kept as the tabs are while the list is on screen, and what is done with one |
-//! | `sight` | how much of what a question is about has been before the person |
 //! | `view` | the cards drawn, the pointer and the keys |
 //!
 //! Which card says what, and in which order, is `overterm_agents::inbox`; an
@@ -13,7 +12,6 @@
 //! the list isn't on screen.
 
 mod list;
-mod sight;
 #[cfg(test)]
 mod tests;
 mod view;
