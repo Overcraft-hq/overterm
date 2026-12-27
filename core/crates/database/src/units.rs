@@ -36,3 +36,32 @@ pub(crate) fn is_space_char(c: char) -> bool {
 pub(crate) fn trim_space(text: &str) -> &str {
     text.trim_matches(is_space_char)
 }
+
+/// A line end as Foundation counts one.
+pub(crate) fn is_line_end(unit: u16) -> bool {
+    matches!(unit, 0x0A | 0x0D | 0x85 | 0x2028 | 0x2029)
+}
+
+/// Foundation's `lineRange(for:)` at `at`: the line's start, and its end past
+/// its line end (`\r\n` one).
+pub(crate) fn line_range(units: &[u16], at: usize) -> std::ops::Range<usize> {
+    let mut start = at.min(units.len());
+    if start > 0 && start < units.len() && units[start] == 0x0A && units[start - 1] == 0x0D {
+        start -= 1;
+    }
+    while start > 0 && !is_line_end(units[start - 1]) {
+        start -= 1;
+    }
+    let mut end = at.min(units.len());
+    while end < units.len() && !is_line_end(units[end]) {
+        end += 1;
+    }
+    if end < units.len() {
+        end += if units[end] == 0x0D && end + 1 < units.len() && units[end + 1] == 0x0A {
+            2
+        } else {
+            1
+        };
+    }
+    start..end
+}
