@@ -11,7 +11,7 @@ use crate::url;
 use crate::variables::Variables;
 
 /// What goes out.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Plan {
     pub method: String,
     pub url: String,

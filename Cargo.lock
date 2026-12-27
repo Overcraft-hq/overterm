@@ -4827,6 +4827,7 @@ dependencies = [
  "boa_engine",
  "overterm-answers",
  "overterm-api",
+ "overterm-net",
  "serde_json",
 ]
 

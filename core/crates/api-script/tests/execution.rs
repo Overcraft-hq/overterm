@@ -80,6 +80,7 @@ impl Sender for StandIn {
             body: format!(r#"{{"url":"{}"}}"#, plan.url).into_bytes(),
             duration: 3.0,
             url: Some(plan.url.clone()),
+            ..ScriptResponse::default()
         })
     }
 }
