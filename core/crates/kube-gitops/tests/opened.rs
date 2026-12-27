@@ -513,6 +513,9 @@ fn what_could_not_be_read_is_said() {
     assert_eq!(said(404, &status("no")), "gone since its row was read");
     assert_eq!(said(500, &status("etcd is\n\u{202e}away")), "etcd is away");
     assert_eq!(said(200, &labelled("Deployment", "acme-other")), "its answer can't be read");
+    let mut elsewhere = labelled("Deployment", "acme-cart");
+    elsewhere["metadata"]["namespace"] = "acme-web".into();
+    assert_eq!(said(200, &elsewhere), "its answer can't be read");
     assert_eq!(said(200, &status("no")), "its answer can't be read");
     let mut long = labelled("Deployment", "acme-cart");
     long["metadata"]["annotations"] = json!({ "a": "x".repeat(8 * 1024 * 1024) });

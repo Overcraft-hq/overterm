@@ -58,6 +58,7 @@ mod tests {
             ("1a2b3c4", Some("1a2b3c4")),
             ("main-1a2b3c4", Some("1a2b3c4")),
             ("v1.2.0-SHA_1A2B3C4", Some("1a2b3c4")),
+            ("4.12.0-rc.1a2b3c4", Some("1a2b3c4")),
             (whole, Some(whole)),
             ("4.12.0", None),
             ("latest", None),
