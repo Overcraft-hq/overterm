@@ -6,10 +6,9 @@ use std::time::Duration;
 
 use futures::executor::block_on;
 use overterm_platform::process::ProcessId;
-use overterm_terraform::disk::{Checkout, Root};
+use overterm_terraform::disk::Root;
 use overterm_terraform_run::{
-    Ask, Asked, Does, Error, Going, Out, Outcome, Plan, Planned, Refused, Runs, Terraform, Waiting,
-    Who,
+    Ask, Does, Error, Going, Out, Outcome, Plan, Planned, Refused, Runs, Terraform, Waiting, Who,
 };
 
 use crate::desk::{Desk, SECRET, eventually};
@@ -48,21 +47,6 @@ impl Drop for File {
     }
 }
 
-/// A root of the checkout with this for its configuration.
-fn root(desk: &Desk, folder: &str, config: &str) -> Root {
-    fs::create_dir_all(desk.checkout().join(folder)).unwrap();
-    fs::write(desk.checkout().join(folder).join("main.tf"), config).unwrap();
-    read(desk, folder)
-}
-
-fn read(desk: &Desk, folder: &str) -> Root {
-    Checkout::open(&desk.checkout(), &desk.home()).unwrap().root(folder).unwrap()
-}
-
-fn find(desk: &Desk, runs: &Runs, folder: &str) -> Terraform {
-    block_on(runs.find(&desk.checkout().join(folder), Asked::default())).unwrap()
-}
-
 fn line_up(
     desk: &Desk,
     terraform: &Terraform,
@@ -73,7 +57,7 @@ fn line_up(
 
 /// A plan of `envs/dev` on its way.
 fn plan(desk: &Desk) -> Going<Plan<File>> {
-    let root = root(desk, "envs/dev", S3);
+    let root = desk.root("envs/dev", S3);
     block_on(line_up(desk, &desk.terraform(), &root).unwrap())
 }
 
@@ -142,7 +126,7 @@ fn a_plan_has_the_persons_variables_its_line_and_its_workspace() {
 #[test]
 fn an_init_says_how_far_it_is_and_fails_with_its_first_error() {
     let desk = Desk::new();
-    let root = root(&desk, "envs/dev", S3);
+    let root = desk.root("envs/dev", S3);
     let init = || block_on(block_on(desk.terraform().init(&root)).unwrap());
     desk.says(
         "init.stdout",
@@ -194,12 +178,12 @@ fn two_folders_with_one_state_go_one_after_the_other() {
     let desk = Desk::new();
     let elsewhere = S3.replace("net", "dns");
     let roots = [("envs/dev", S3), ("other/dev", S3), ("envs/dns", &*elsewhere)];
-    let roots = roots.map(|(folder, config)| (folder, root(&desk, folder, config)));
+    let roots = roots.map(|(folder, config)| (folder, desk.root(folder, config)));
     let runs = desk.runs(&["bin"]);
     desk.says("plan.then", "");
     let [first, mut second, third] = roots
         .each_ref()
-        .map(|(folder, root)| line_up(&desk, &find(&desk, &runs, folder), root).unwrap());
+        .map(|(folder, root)| line_up(&desk, &desk.find(&runs, folder), root).unwrap());
     let first = block_on(first);
     let running = process(&desk, 0);
     // Another state's doesn't wait.
@@ -226,12 +210,12 @@ fn inits_with_one_cache_go_one_after_the_other() {
     let desk = Desk::new();
     let dns = S3.replace("net", "dns");
     let roots = [("envs/dev", S3), ("envs/dns", &*dns)];
-    let roots = roots.map(|(folder, config)| (folder, root(&desk, folder, config)));
+    let roots = roots.map(|(folder, config)| (folder, desk.root(folder, config)));
     fs::create_dir_all(desk.checkout().join("providers")).unwrap();
     // From each root another path, and one folder.
     let environment = desk.environment(&["bin"]).with("TF_PLUGIN_CACHE_DIR", "../../providers");
     let runs = Runs::new(&desk.platform, &desk.processes, &environment);
-    let [net, dns] = roots.each_ref().map(|(folder, _)| find(&desk, &runs, folder));
+    let [net, dns] = roots.each_ref().map(|(folder, _)| desk.find(&runs, folder));
     let first = block_on(net.init(&roots[0].1)).unwrap();
     let mut second = block_on(dns.init(&roots[1].1)).unwrap();
     let plan = line_up(&desk, &net, &roots[0].1).unwrap();
@@ -246,7 +230,7 @@ fn inits_with_one_cache_go_one_after_the_other() {
     assert_eq!(desk.calls()[0].one("TF_PLUGIN_CACHE_DIR"), "../../providers");
 
     let without = desk.runs(&["bin"]);
-    let [net, dns] = roots.each_ref().map(|(folder, _)| find(&desk, &without, folder));
+    let [net, dns] = roots.each_ref().map(|(folder, _)| desk.find(&without, folder));
     let first = block_on(net.init(&roots[0].1)).unwrap();
     assert!(is_ready(&mut block_on(dns.init(&roots[1].1)).unwrap()).is_some(), "none is shared");
     drop(first);
@@ -255,7 +239,7 @@ fn inits_with_one_cache_go_one_after_the_other() {
 #[test]
 fn one_that_waits_no_longer_is_never_started() {
     let desk = Desk::new();
-    let root = root(&desk, "envs/dev", S3);
+    let root = desk.root("envs/dev", S3);
     let terraform = desk.terraform();
     let waiting = line_up(&desk, &terraform, &root).unwrap();
     let mut next = line_up(&desk, &terraform, &root).unwrap();
@@ -335,7 +319,7 @@ fn the_app_ends() {
 fn a_root_that_is_not_ours_to_run_is_refused() {
     let desk = Desk::new();
     let refused = |config: &str| {
-        let root = root(&desk, "envs/dev", config);
+        let root = desk.root("envs/dev", config);
         line_up(&desk, &desk.terraform(), &root).unwrap_err()
     };
     for block in ["cloud", "backend \"remote\""] {
@@ -354,13 +338,13 @@ fn a_root_that_is_not_ours_to_run_is_refused() {
 fn a_workspace_that_is_gone_is_not_made_again() {
     let desk = Desk::new();
     let selected = |name: &str, config: &str| {
-        root(&desk, "envs/dev", config);
+        desk.root("envs/dev", config);
         fs::create_dir_all(desk.folder().join(".terraform")).unwrap();
         fs::write(desk.folder().join(".terraform/environment"), name).unwrap();
-        let root = read(&desk, "envs/dev");
+        let root = desk.read("envs/dev");
         line_up(&desk, &desk.terraform(), &root)
     };
-    desk.says("workspace.stdout", "  default\n* acme-live\n\n");
+    desk.says("workspace-list.stdout", "  default\n* acme-live\n\n");
     assert!(matches!(selected("gone", S3), Err(Refused::NoWorkspace(name)) if name == "gone"));
     assert!(matches!(selected("a b", S3), Err(Refused::OddWorkspace)));
     assert_eq!(desk.calls().len(), 1);
@@ -371,8 +355,8 @@ fn a_workspace_that_is_gone_is_not_made_again() {
     assert!(!calls[1].all("variable").contains(&"TF_WORKSPACE"));
     assert_eq!(calls[2].one("TF_WORKSPACE"), "acme-live");
 
-    desk.says("workspace.exit", "1");
-    desk.says("workspace.stderr", "Error: Backend initialization required, please run init\n");
+    desk.says("workspace-list.exit", "1");
+    desk.says("workspace-list.stderr", "Error: Backend initialization required, please run init\n");
     let refused = selected("acme-live", S3).unwrap_err();
     assert!(matches!(refused, Refused::Unlisted(_)));
     assert!(refused.to_string().contains("Backend initialization required"), "{refused}");

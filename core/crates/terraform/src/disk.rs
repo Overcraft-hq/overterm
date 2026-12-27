@@ -6,6 +6,7 @@
 use std::collections::VecDeque;
 use std::fs;
 use std::io::{ErrorKind, Read as _};
+use std::path::Component::Normal;
 use std::path::{Path, PathBuf};
 
 use crate::backend::{self, Backend, DEFAULT, without_dots};
@@ -319,6 +320,53 @@ impl Checkout {
         let Some(workspace) = root.workspace.name() else { return };
         let state = backend.local_state(workspace, folder);
         root.has_local_state = self.inside(&state).ok().map(|state| state.is_some());
+    }
+
+    /// Whether the state of `root`, which is in `folder`, is a file of this checkout, or
+    /// will be one. Whoever works here may write what says where it is (a setting, what
+    /// `init` wrote down, a link), and an agent is shown no other file by it.
+    pub fn keeps_state(&self, root: &Root, folder: &Path) -> bool {
+        let backend = root.backend().filter(|it| it.kind == "local" && it.unsaid.is_empty());
+        let (Some(backend), Some(workspace), Ok(folder)) =
+            (backend, root.workspace.name(), folder.canonicalize())
+        else {
+            return false;
+        };
+        let is_path = |name| {
+            // An address loses who signs in to it, and so would a path that looks like one.
+            backend.setting(name).is_none_or(|path| !path.starts_with('~') && !path.contains("://"))
+        };
+        let places = [
+            backend.local_file(DEFAULT, &folder),
+            backend.local_workspaces(&folder),
+            backend.local_file(workspace, &folder),
+        ];
+        is_path("path") && is_path("workspace_dir") && places.iter().all(|it| self.leads_inside(it))
+    }
+
+    /// Whether the system finds `path` in the checkout, or nothing at all there. It goes
+    /// link by link: `there/..` is not always where `there` is.
+    fn leads_inside(&self, path: &Path) -> bool {
+        if !without_dots(path).starts_with(&self.top) {
+            return false;
+        }
+        for one in path.ancestors() {
+            match one.canonicalize() {
+                Ok(real) => {
+                    let rest = path.strip_prefix(one).unwrap_or(path);
+                    let is_below = rest.components().all(|part| matches!(part, Normal(_)));
+                    return is_below && real.starts_with(&self.top);
+                }
+                // A link that leads nowhere yet isn't nothing.
+                Err(error) if error.kind() == ErrorKind::NotFound => {
+                    if one.symlink_metadata().is_ok() {
+                        return false;
+                    }
+                }
+                Err(_) => return false,
+            }
+        }
+        false
     }
 
     /// Where `path` is on the disk, `None` where there is nothing. Not asked of the

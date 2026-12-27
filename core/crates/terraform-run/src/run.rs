@@ -12,7 +12,7 @@ use overterm_platform::process::{
 };
 use overterm_platform::{Folder, Platform};
 use overterm_terraform::diagnostic::Validation;
-use overterm_terraform::disk::{Checkout, is_workspace};
+use overterm_terraform::disk::{Checkout, Root, is_workspace};
 use overterm_terraform::said::escaped;
 use overterm_terraform::version::{self, Version};
 
@@ -28,7 +28,7 @@ const GRACE: Duration = Duration::from_secs(2);
 /// starts its providers each time.
 const AT_ONCE: usize = 4;
 /// Of the long ones, on threads of their own: a plan may wait ten minutes for a cloud,
-/// and nobody's text is formatted meanwhile.
+/// and nobody's text would be formatted meanwhile.
 const LONG_AT_ONCE: usize = 8;
 
 /// What starts terraform, one for the app. Clones are the same one.
@@ -114,14 +114,19 @@ impl Terraform {
         &self.runs
     }
 
-    pub(crate) fn environment(&self, purpose: Purpose, folder: &Path) -> Environment {
-        environment::of(purpose, &self.runs.environment, folder, &self.runs.scratch)
+    pub(crate) fn environment(
+        &self,
+        purpose: Purpose,
+        workspace: Option<&str>,
+        folder: &Path,
+    ) -> Environment {
+        environment::of(purpose, workspace, &self.runs.environment, folder, &self.runs.scratch)
     }
 
     /// `text` as `terraform fmt` has it. No file is read and none written.
     pub async fn format(&self, text: &str) -> Result<String, Error> {
         let line = Line::Format;
-        let ended = self.run(line, &self.folder, Some(text.as_bytes().to_vec())).await?;
+        let ended = self.run_in(&self.folder, line, None, Some(text.as_bytes().to_vec())).await?;
         match ended.exit {
             Exit::Code(0) => {
                 String::from_utf8(ended.stdout).map_err(|_| Error::Unreadable(line.name()))
@@ -138,7 +143,7 @@ impl Terraform {
             Files::OfTheFolder => (&*self.folder, false),
         };
         let line = Line::CheckFormat { below };
-        let ended = self.run(line, folder, None).await?;
+        let ended = self.run_in(folder, line, None, None).await?;
         let listed = String::from_utf8_lossy(&ended.stdout);
         let listed: Vec<String> =
             listed.lines().filter(|name| !name.is_empty()).map(str::to_owned).collect();
@@ -154,7 +159,7 @@ impl Terraform {
     /// somebody else's.
     pub async fn validate(&self) -> Result<Validation, Error> {
         let line = Line::Validate;
-        let ended = self.run(line, &self.folder, None).await?;
+        let ended = self.run(line, None).await?;
         // It ends with 1 where something is wrong, and says what all the same.
         match Validation::read(&ended.stdout) {
             Ok(validation) => Ok(validation),
@@ -165,7 +170,7 @@ impl Terraform {
 
     pub async fn version(&self) -> Result<Version, Error> {
         let line = Line::Version;
-        let ended = self.run(line, &self.folder, None).await?;
+        let ended = self.run(line, None).await?;
         match ended.exit {
             Exit::Code(0) => {
                 version::answered(&ended.stdout).map_err(|error| Error::Answer(line.name(), error))
@@ -178,7 +183,7 @@ impl Terraform {
     /// credentials.
     pub async fn workspaces(&self) -> Result<Vec<String>, Error> {
         let line = Line::Workspaces;
-        let ended = self.run(line, &self.folder, None).await?;
+        let ended = self.run(line, None).await?;
         if !ended.exit.succeeded() {
             return Err(failed(line, &ended));
         }
@@ -188,15 +193,36 @@ impl Terraform {
         Ok(names.filter(|name| is_workspace(name)).map(str::to_owned).collect())
     }
 
-    async fn run(
+    /// The workspace that `root` has selected, if a run may go there.
+    pub(crate) async fn workspace<'r>(&self, root: &'r Root) -> Result<&'r str, Refused> {
+        if root.has_changed_since_init() {
+            return Err(Refused::BackendChanged);
+        }
+        let workspace = root.workspace.name().ok_or(Refused::OddWorkspace)?;
+        // Terraform makes one that isn't there.
+        if root.workspace.is_named() && !root.local_workspaces.iter().any(|it| it == workspace) {
+            let there = self.workspaces().await.map_err(Refused::Unlisted)?;
+            if !there.iter().any(|there| there == workspace) {
+                return Err(Refused::NoWorkspace(workspace.to_owned()));
+            }
+        }
+        Ok(workspace)
+    }
+
+    pub(crate) async fn run(&self, line: Line, workspace: Option<&str>) -> Result<Finished, Error> {
+        self.run_in(&self.folder, line, workspace, None).await
+    }
+
+    async fn run_in(
         &self,
-        line: Line,
         folder: &Path,
+        line: Line,
+        workspace: Option<&str>,
         input: Option<Vec<u8>>,
     ) -> Result<Finished, Error> {
         let runs = &self.runs;
         runs.scratch.make().map_err(Error::Scratch)?;
-        let environment = self.environment(line.purpose(), folder);
+        let environment = self.environment(line.purpose(), workspace, folder);
         let command = Command::new(&self.program, environment)
             .args(line.arguments().iter().copied())
             .directory(folder);
@@ -208,7 +234,8 @@ impl Terraform {
         if let Some(input) = input {
             run = run.input(input);
         }
-        let ended = runs.runner.run(run).await.map_err(Error::Start)?;
+        let runner = if line.asks_the_backend() { &runs.long } else { &runs.runner };
+        let ended = runner.run(run).await.map_err(Error::Start)?;
         match ended.stopped {
             Some(Stopped::TimedOut) => Err(Error::TimedOut(line.name(), time)),
             Some(_) => Err(Error::Stopped),
@@ -265,11 +292,13 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// Why a plan or an init isn't even lined up.
+/// Why something isn't even begun.
 #[derive(Debug)]
 pub enum Refused {
     /// HCP Terraform does it, on its own computers.
     RunsElsewhere,
+    /// An agent asks for a state that is no file of its checkout.
+    NotForAgents,
     BackendChanged,
     /// What is selected in the folder is no workspace's name.
     OddWorkspace,
@@ -285,6 +314,10 @@ impl fmt::Display for Refused {
     fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Self::RunsElsewhere => out.write_str("HCP Terraform runs this root: plan it there"),
+            Self::NotForAgents => out.write_str(
+                "an agent reads only a state that is a file in its checkout: this one is the \
+                 person's to open",
+            ),
             Self::BackendChanged => out.write_str(
                 "the backend has changed since init: run it in a terminal, with -migrate-state or \
                  -reconfigure as you mean it",
@@ -292,7 +325,7 @@ impl fmt::Display for Refused {
             Self::OddWorkspace => out.write_str("what is selected here is no workspace's name"),
             Self::NoWorkspace(name) => write!(
                 out,
-                "there is no workspace {name}: a plan would make it, and everything in it"
+                "there is no workspace {name}: terraform would make it, and a plan everything in it"
             ),
             Self::Unlisted(error) => write!(out, "the workspaces can't be listed: {error}"),
             Self::Address(address) => write!(out, "no resource's address: {}", escaped(address)),
@@ -306,7 +339,7 @@ impl fmt::Display for Refused {
 
 impl std::error::Error for Refused {}
 
-fn failed(line: Line, ended: &Finished) -> Error {
+pub(crate) fn failed(line: Line, ended: &Finished) -> Error {
     let (at, said) = first_error(&String::from_utf8_lossy(&ended.stderr));
     Error::Failed { command: line.name(), exit: ended.exit, line: at, said }
 }

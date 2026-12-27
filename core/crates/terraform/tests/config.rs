@@ -76,6 +76,7 @@ resource "aws_db_instance" "acme" {{
             ("use_lockfile", "true")
         ]
     );
+    assert_eq!(read.unsaid, ["dynamodb_table"], "it is there, and has to be worked out");
     assert_eq!(config.required_version.as_deref(), Some(">= 1.5, < 2.0"));
     assert_eq!(config.providers[0].settings["profile"], "acme-net");
     assert_eq!(
@@ -444,6 +445,8 @@ fn a_state_is_the_same_wherever_it_is_read_from() {
         "backend \"s3\" {\n bucket = \"b\"\n key = \"\"\n}",
         "backend \"pg\" {\n conn_str = \"postgres://u:p@h/db\"\n schema_name = \"s\"\n}",
         "cloud {\n organization = \"o\"\n}",
+        "backend \"local\" {\n path = var.state\n}",
+        "backend \"s3\" {\n bucket = \"b\"\n key = \"k\"\n workspace_key_prefix = local.p\n}",
         "state_store \"aws_s3\" {\n bucket = \"b\"\n key = \"k\"\n}",
     ] {
         assert_eq!(at(unsaid, DEFAULT), None, "{unsaid}");

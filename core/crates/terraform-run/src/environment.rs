@@ -9,21 +9,17 @@ use crate::scratch::Scratch;
 
 /// What terraform is run for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Purpose<'a> {
-    /// To say something of the configuration: `fmt`, `validate`, `version`. It gets
-    /// what a program needs to run at all, a home of ours with nothing in it, and
-    /// settings by which nothing is downloaded.
+pub enum Purpose {
+    /// To say something of what is in the folder: `fmt`, `validate`, `version`, and for
+    /// an agent a state that is a file there. It gets what a program needs to run at all,
+    /// a home of ours with nothing in it, and settings by which nothing is downloaded.
     ///
     /// This list says what stays. One of what goes would always miss a credential, and
     /// `validate` starts every provider of a checkout that may be anybody's.
     Reading,
     /// To ask the backend and the clouds, as in the person's terminal: with their
     /// credentials, passed on unread, and without what is in [`changes_unseen`].
-    Reaching {
-        /// The one that was found to be there. Without one, that which is selected in
-        /// the folder.
-        workspace: Option<&'a str>,
-    },
+    Reaching,
 }
 
 /// What a program needs to run at all: where programs are, which letters and which
@@ -104,9 +100,11 @@ pub fn changes_unseen(name: &str) -> bool {
         || matches!(&*name, "TF_REATTACH_PROVIDERS" | "TF_WORKSPACE" | "TF_DATA_DIR")
 }
 
-/// `base` is the login shell's, `folder` where terraform runs.
+/// `workspace` is one that was found to be there; without one it is that which is selected
+/// in `folder`, where terraform runs. `base` is the login shell's.
 pub(crate) fn of(
     purpose: Purpose,
+    workspace: Option<&str>,
     base: &Environment,
     folder: &Path,
     scratch: &Scratch,
@@ -135,12 +133,12 @@ pub(crate) fn of(
                 environment.set(name, scratch.home());
             }
         }
-        Purpose::Reaching { workspace } => {
+        Purpose::Reaching => {
             environment.retain(|name, _| !changes_unseen(&name.to_string_lossy()));
-            if let Some(workspace) = workspace {
-                environment.set("TF_WORKSPACE", workspace);
-            }
         }
+    }
+    if let Some(workspace) = workspace {
+        environment.set("TF_WORKSPACE", workspace);
     }
     // No call home, no question, and no advice on what to type next.
     environment.set("CHECKPOINT_DISABLE", "1");
@@ -275,7 +273,7 @@ mod tests {
     #[test]
     fn what_reads_has_nothing_to_reach_anybody_with() {
         let base = hostile();
-        let environment = of(Purpose::Reading, &base, &root(), &scratch());
+        let environment = of(Purpose::Reading, None, &base, &root(), &scratch());
         let mut expected = BTreeSet::from(
             [
                 "CHECKPOINT_DISABLE",
@@ -315,7 +313,7 @@ mod tests {
     #[test]
     fn what_reaches_the_clouds_has_the_persons_but_what_nobody_would_see() {
         let base = hostile();
-        let with = |workspace| of(Purpose::Reaching { workspace }, &base, &root(), &scratch());
+        let with = |workspace| of(Purpose::Reaching, workspace, &base, &root(), &scratch());
         let selected = with(None);
         for name in THEIRS {
             assert_eq!(selected.get(name), base.get(name), "{name}");

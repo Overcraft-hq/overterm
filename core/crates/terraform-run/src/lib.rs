@@ -9,6 +9,8 @@
 //!   reads the configuration has no credential and no home that holds one, though
 //!   `validate` starts the providers. What changes a command unseen
 //!   (`TF_CLI_ARGS_apply`) or logs values (`TF_LOG`) reaches none.
+//! - **An agent reads only a state that is a file of its checkout** ([`ContentsForAgent`]),
+//!   without a credential, and gets less of it than a person.
 //! - **A run ends**: by itself, or when nobody waits for it any more; one that only
 //!   reads also at its time. It is asked with an interrupt, on which terraform gives its
 //!   lock back. What it says is read to a bound.
@@ -30,6 +32,7 @@ mod line;
 mod long;
 mod run;
 mod scratch;
+mod state;
 mod turns;
 
 pub use ask::{Ask, Patience, Scope};
@@ -37,4 +40,5 @@ pub use find::{Asked, NotFound};
 pub use heard::{Heard, Told};
 pub use long::{Ended, Going, Init, Out, Outcome, Plan, Planned, Waiting, Work};
 pub use run::{Error, Files, Refused, Runs, Terraform};
+pub use state::{Contents, ContentsForAgent};
 pub use turns::{Does, Who};

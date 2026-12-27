@@ -387,20 +387,97 @@ fn no_link_leads_out_of_the_checkout() {
 
 #[test]
 fn a_state_elsewhere_is_not_looked_for() {
-    let local = |path: &str| {
-        format!("terraform {{\n  backend \"local\" {{\n    path = \"{path}\"\n  }}\n}}\n")
-    };
     let made = Made::new(&[
-        ("in/main.tf", &local("../acme.tfstate")),
+        ("in/main.tf", &local_backend("path = \"../acme.tfstate\"")),
         ("acme.tfstate", ""),
-        ("out/main.tf", &local("../../home/acme.tfstate")),
-        ("share/main.tf", &local("//acme.test/share/acme.tfstate")),
+        ("out/main.tf", &local_backend("path = \"../../home/acme.tfstate\"")),
+        ("share/main.tf", &local_backend("path = \"//acme.test/share/acme.tfstate\"")),
     ]);
     made.write("home/acme.tfstate", "");
     let state = |path| made.open().root(path).unwrap().has_local_state;
     assert_eq!(state("in"), Some(true));
     assert_eq!(state("out"), None);
     assert_eq!(state("share"), None);
+}
+
+/// Whether an agent may be shown the state of the root in `net`, by what stands there.
+fn keeps_state(made: &Made) -> bool {
+    let checkout = made.open();
+    checkout.keeps_state(&checkout.root("net").unwrap(), &made.path("repo/net"))
+}
+
+fn local_backend(settings: &str) -> String {
+    format!("terraform {{\n  backend \"local\" {{\n    {settings}\n  }}\n}}\n")
+}
+
+#[test]
+fn a_state_of_the_checkouts_is_a_file_of_it() {
+    let made = Made::new(&[("net/main.tf", "")]);
+    assert!(keeps_state(&made), "the usual one, though there is none yet");
+    let long = format!("path = \"/{}acme.tfstate\"", "./".repeat(600));
+    for (settings, is_kept) in [
+        ("path = \"../states/net.tfstate\"", true),
+        ("workspace_dir = \"states\"", true),
+        ("path = \"../../home/acme.tfstate\"", false),
+        ("path = \"/acme.tfstate\"", false),
+        ("path = \"~/acme.tfstate\"", false),
+        ("path = \"//acme.test/share/acme.tfstate\"", false),
+        ("workspace_dir = \"../../home\"", false),
+        // What can't be told: terraform may go somewhere else than is read here.
+        ("path = var.state", false),
+        ("path = \"${var.folder}/acme.tfstate\"", false),
+        ("path = \"\"", false),
+        ("path = \"a://b@/../../../../home/acme.tfstate\"", false),
+        (&long, false),
+    ] {
+        made.write("repo/net/main.tf", &local_backend(settings));
+        assert_eq!(keeps_state(&made), is_kept, "{settings}");
+    }
+
+    // What `init` wrote down is what terraform goes by.
+    let written = |backend: &str| {
+        let json = format!("{{\"version\":3,\"backend\":{backend}}}");
+        made.write("repo/net/.terraform/terraform.tfstate", &json);
+        keeps_state(&made)
+    };
+    made.write("repo/net/main.tf", "");
+    assert!(written(r#"{"type":"local","config":{"path":null,"workspace_dir":null}}"#));
+    assert!(!written(r#"{"type":"local","config":{"path":"/acme.tfstate"}}"#));
+    assert!(!written(r#"{"type":"local","config":{"path":["acme.tfstate"]}}"#));
+    assert!(!written(r#"{"type":"s3","config":{"bucket":"acme","key":"net"}}"#));
+    assert!(!written("7"));
+    assert!(written("null"));
+    made.write("repo/net/.terraform/environment", "a/b");
+    assert!(!keeps_state(&made));
+    made.write("repo/net/.terraform/environment", "live");
+    assert!(keeps_state(&made));
+    made.write("repo/net/big.tf", &" ".repeat(300 << 10));
+    assert!(!keeps_state(&made), "it may name another backend");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_out_of_the_checkout_leads_to_no_state_of_it() {
+    use std::os::unix::fs::symlink;
+
+    let made = Made::new(&[("net/main.tf", ""), ("states/net.tfstate", "")]);
+    made.write("home/acme/acme.tfstate", "");
+    let is_kept_by = |to: &str, at: &str| {
+        let at = made.path(at);
+        symlink(made.path(to), &at).unwrap();
+        let is_kept = keeps_state(&made);
+        fs::remove_file(at).unwrap();
+        is_kept
+    };
+    assert!(is_kept_by("repo/states/net.tfstate", "repo/net/terraform.tfstate"));
+    assert!(!is_kept_by("home/acme/acme.tfstate", "repo/net/terraform.tfstate"));
+    assert!(!is_kept_by("home/later.tfstate", "repo/net/terraform.tfstate"), "not there yet");
+    assert!(!is_kept_by("home/acme", "repo/net/terraform.tfstate.d"));
+    // The system goes to `~/acme` first, and from there up. As it is written the path is
+    // `repo/net/acme/acme.tfstate`.
+    made.write("repo/net/main.tf", &local_backend("path = \"there/../acme/acme.tfstate\""));
+    made.write("repo/net/acme/acme.tfstate", "");
+    assert!(!is_kept_by("home/acme", "repo/net/there"));
 }
 
 #[test]

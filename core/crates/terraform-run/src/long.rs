@@ -122,23 +122,11 @@ impl Terraform {
         if backend.as_ref().is_some_and(|it| matches!(&*it.kind, "cloud" | "remote")) {
             return Err(Refused::RunsElsewhere);
         }
-        if root.has_changed_since_init() {
-            return Err(Refused::BackendChanged);
-        }
-        let workspace = root.workspace.name().ok_or(Refused::OddWorkspace)?;
-        let is_named = root.workspace.is_named();
-        // Terraform makes one that isn't there, and then plans everything anew in it.
-        if is_named && !root.local_workspaces.iter().any(|there| there == workspace) {
-            let there = self.workspaces().await.map_err(Refused::Unlisted)?;
-            if !there.iter().any(|there| there == workspace) {
-                return Err(Refused::NoWorkspace(workspace.to_owned()));
-            }
-        }
-
+        let workspace = self.workspace(root).await?;
         // Nobody may choose another while it waits. Before the first init there is none.
-        let workspace_said = (is_named || W::DOES == Does::Plan).then_some(workspace);
-        let purpose = Purpose::Reaching { workspace: workspace_said };
-        let environment = self.environment(purpose, self.folder());
+        let is_said = root.workspace.is_named() || W::DOES == Does::Plan;
+        let environment =
+            self.environment(Purpose::Reaching, is_said.then_some(workspace), self.folder());
         let cache = (W::DOES == Does::Init).then(|| cache(&environment, self.folder())).flatten();
         let command =
             Command::new(self.program(), environment).args(arguments).directory(self.folder());

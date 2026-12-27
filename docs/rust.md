@@ -1435,7 +1435,7 @@ read in 0.23 s on an M-series Mac.
 
 `core/crates/terraform-run` starts terraform, and nothing else in Overterm does: what
 only reads (`fmt` of a text, `fmt -check`, `validate`, `version`), the list of
-workspaces, an init and a plan. The apply is still to come.
+workspaces, what is in a state, an init and a plan. The apply is still to come.
 
 - **There is a function for each command line, and none that takes one** (`line`,
   `ask`). `-auto-approve`, `-lock=false` or a variable's value can't be said. What a
@@ -1458,6 +1458,18 @@ workspaces, an init and a plan. The apply is still to come.
   error.
 - **Who waits for a run holds it**: let go of, it gets an interrupt, and two seconds
   later its end.
+- **A state is read through terraform** (`state`), which alone knows how to sign in to
+  where it is: `state list`, which starts no provider and answers at once, then `show
+  -json`, which is masked as it is read. No lock is taken. Not where the backend changed
+  since init, nor in a workspace that is gone: terraform makes one that isn't there, for
+  a look as for a plan.
+- **An agent reads only a state that is a file of its checkout**
+  (`Checkout::keeps_state`), and has no credential for it. To reach any other is to use
+  what the backend's settings hold, a password too, and what they say the agent may have
+  written. So the path is gone link by link, as the system goes it, and a setting that
+  can't be told is no file of the checkout. The values start its providers outside
+  whatever keeps the agent in: **whoever calls asks git first** whether the lock file is
+  the one that was committed.
 
 *Later:* the empty home is a second one beside that which `lsp` gives terraform-ls. One
 for both is enough.

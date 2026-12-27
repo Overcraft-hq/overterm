@@ -24,6 +24,11 @@ pub(crate) enum Line {
     Version,
     /// Asks the backend which workspaces it has. It takes no lock.
     Workspaces,
+    /// Names what is in the state. It takes no lock and starts no provider.
+    Addresses(Purpose),
+    /// The whole state, every secret in it in the clear. It takes no lock, and starts the
+    /// providers to ask them what their values mean.
+    State(Purpose),
 }
 
 impl Line {
@@ -37,6 +42,8 @@ impl Line {
             Self::Validate => &["validate", "-json", "-no-color"],
             Self::Version => &["version", "-json"],
             Self::Workspaces => &["workspace", "list"],
+            Self::Addresses(_) => &["state", "list", "-no-color"],
+            Self::State(_) => &["show", "-json", "-no-color"],
         }
     }
 
@@ -47,23 +54,32 @@ impl Line {
             Self::Validate => "terraform validate",
             Self::Version => "terraform version",
             Self::Workspaces => "terraform workspace list",
+            Self::Addresses(_) => "terraform state list",
+            Self::State(_) => "terraform show",
         }
     }
 
-    pub(crate) fn purpose(self) -> Purpose<'static> {
+    pub(crate) fn purpose(self) -> Purpose {
         match self {
             Self::Format | Self::CheckFormat { .. } | Self::Validate | Self::Version => {
                 Purpose::Reading
             }
-            Self::Workspaces => Purpose::Reaching { workspace: None },
+            Self::Workspaces => Purpose::Reaching,
+            Self::Addresses(purpose) | Self::State(purpose) => purpose,
         }
+    }
+
+    /// Whether it may wait for a cloud, and so isn't in line with what somebody types.
+    pub(crate) fn asks_the_backend(self) -> bool {
+        matches!(self, Self::Workspaces | Self::Addresses(_) | Self::State(_))
     }
 
     pub(crate) fn time(self) -> Duration {
         Duration::from_secs(match self {
             Self::Version => 15,
             Self::Format | Self::CheckFormat { .. } | Self::Validate => 30,
-            Self::Workspaces => 60,
+            Self::Workspaces | Self::Addresses(_) => 60,
+            Self::State(_) => 300,
         })
     }
 
@@ -74,6 +90,8 @@ impl Line {
             Self::CheckFormat { .. } | Self::Workspaces => 1 << 20,
             Self::Validate => 8 << 20,
             Self::Version => 64 << 10,
+            Self::Addresses(_) => 16 << 20,
+            Self::State(_) => 64 << 20,
         }
     }
 }
@@ -92,6 +110,8 @@ mod tests {
             (Line::Validate, "validate -json -no-color"),
             (Line::Version, "version -json"),
             (Line::Workspaces, "workspace list"),
+            (Line::Addresses(Purpose::Reading), "state list -no-color"),
+            (Line::State(Purpose::Reading), "show -json -no-color"),
         ];
         for (line, words) in every {
             assert_eq!(line.arguments().join(" "), words);

@@ -8,6 +8,7 @@ use futures::executor::block_on;
 use overterm_platform::process::warden::Guard;
 use overterm_platform::process::{Environment, Processes};
 use overterm_platform::{App, Folder, Platform};
+use overterm_terraform::disk::{Checkout, Root};
 use overterm_terraform_run::{Asked, Runs, Terraform};
 
 pub const STAND_IN: &str = env!("CARGO_BIN_EXE_overterm-terraform-stand-in");
@@ -89,6 +90,32 @@ impl Desk {
 
     pub fn terraform(&self) -> Terraform {
         block_on(self.runs(&["bin"]).find(&self.folder(), Asked::default())).unwrap()
+    }
+
+    /// The terraform of a folder of the checkout.
+    pub fn find(&self, runs: &Runs, folder: &str) -> Terraform {
+        block_on(runs.find(&self.checkout().join(folder), Asked::default())).unwrap()
+    }
+
+    pub fn open(&self) -> Checkout {
+        Checkout::open(&self.checkout(), &self.home()).unwrap()
+    }
+
+    /// A root of the checkout with this for its configuration.
+    pub fn root(&self, folder: &str, config: &str) -> Root {
+        self.has(&format!("{folder}/main.tf"), config);
+        self.read(folder)
+    }
+
+    pub fn read(&self, folder: &str) -> Root {
+        self.open().root(folder).unwrap()
+    }
+
+    /// Writes a file of the checkout.
+    pub fn has(&self, path: &str, text: &str) {
+        let path = self.checkout().join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
     }
 
     pub fn calls(&self) -> Vec<Call> {

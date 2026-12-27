@@ -1,6 +1,6 @@
 //! What the tests have for a terraform. It writes down how it was started, and does what
-//! the files beside it say for its first argument, whatever it is asked. Not part of any
-//! app.
+//! the files beside it say for its command, whatever else it is asked: `state-list` is
+//! `terraform state list`'s. Not part of any app.
 //!
 //! - `plan.stdout`, `plan.stderr`, `plan.exit`: what it says, and its exit code.
 //! - `plan.out`: goes where `-out=` tells.
@@ -28,7 +28,8 @@ fn main() {
     let program = std::env::current_exe().unwrap();
     let here = program.parent().unwrap();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let name = arguments.first().map_or("nothing", String::as_str);
+    let words = arguments.iter().map(String::as_str).take_while(|word| !word.starts_with('-'));
+    let name = words.collect::<Vec<_>>().join("-");
 
     let mut call = String::new();
     let mut note = |what: &str, value: &str| call.push_str(&format!("{what} {value}\n"));

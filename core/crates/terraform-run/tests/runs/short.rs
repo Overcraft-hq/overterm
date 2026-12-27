@@ -225,7 +225,7 @@ fn a_version_manager_is_asked_which_it_stands_for() {
 
     desk.program("bin", "mise");
     assert_eq!(found(&desk, &["bin"], is_pinned), Ok(own.clone()), "mise has none");
-    desk.says("which.stdout", format!("{}\n", pinned.display()));
+    desk.says("which-terraform.stdout", format!("{}\n", pinned.display()));
     assert_eq!(found(&desk, &["bin"], is_pinned), Ok(pinned.clone()));
     assert_eq!(found(&desk, &["bin"], Asked::default()), Ok(own.clone()), "nobody asks for one");
     let call = desk.calls().pop().unwrap();
@@ -243,7 +243,7 @@ fn a_version_manager_is_asked_which_it_stands_for() {
     let setting = Asked { setting: Some(&shim), is_pinned: false };
     assert_eq!(found(&desk, &["bin"], setting), Ok(pinned));
     for nothing in ["", "terraform", "/nowhere/terraform", "acme-hunter2 is no path"] {
-        desk.says("which.stdout", nothing);
+        desk.says("which-terraform.stdout", nothing);
         assert_eq!(found(&desk, &[".asdf/shims", "bin"], Asked::default()), Ok(own.clone()));
         assert_eq!(found(&desk, &["bin"], setting), Err(NotFound::Setting(shim.clone())));
     }
@@ -257,6 +257,6 @@ fn mises_stand_ins_are_links_to_itself() {
     let pinned = desk.program("versions/1.9.3", "terraform");
     fs::create_dir_all(desk.home().join("data/shims")).unwrap();
     std::os::unix::fs::symlink(mise, desk.home().join("data/shims/terraform")).unwrap();
-    desk.says("which.stdout", pinned.to_str().unwrap());
+    desk.says("which-terraform.stdout", pinned.to_str().unwrap());
     assert_eq!(found(&desk, &["data/shims", "bin"], Asked::default()), Ok(pinned));
 }
