@@ -179,6 +179,39 @@ fn another_program_in_the_same_process_is_read_anew() {
     assert_eq!(snapshot.name(id), "acme-server");
 }
 
+/// Looked at in the moment it takes the place of a program that the system
+/// protects, it is protected as that one was. That doesn't last.
+#[test]
+fn what_had_only_just_begun_is_asked_once_more() {
+    let (computer, context) = one_pane(Os::Mac);
+    let nohup = computer.add(Program::new(1_300, 1, "nohup").system());
+    let mut readings = Readings::of(&computer);
+    readings.everything(&context);
+    let server = || Program::new(1_300, 1, "acme-server").tag("pane-a");
+    let mut protected = server();
+    protected.signing = Some(crate::process::Signing { system: true, restricted: true });
+    computer.add(protected);
+    let tagged = |readings: &mut Readings| readings.everything(&context).panes[0].tagged.clone();
+    assert_eq!(tagged(&mut readings), []);
+    computer.add(server());
+    // Not at every reading: most that say nothing never will.
+    computer.advance(Duration::from_secs(1));
+    assert_eq!(tagged(&mut readings), []);
+    computer.advance(Duration::from_secs(1));
+    assert_eq!(tagged(&mut readings), [nohup]);
+    // One that goes on saying nothing is asked only that once.
+    let mut other = Program::new(1_400, 1, "guarded");
+    // As the next reading comes.
+    other.process.id.start = readings.everything(&context).now.clock + 2_000_000;
+    other.signing = Some(crate::process::Signing { system: true, restricted: true });
+    computer.add(other);
+    let cost = |readings: &mut Readings| {
+        computer.advance(Duration::from_secs(2));
+        readings.everything(&context).cost.programs
+    };
+    assert_eq!([(); 4].map(|()| cost(&mut readings)), [1, 1, 0, 0]);
+}
+
 #[test]
 fn a_crowd_is_read_over_several_readings_the_panes_first() {
     let (computer, context) = one_pane(Os::Mac);
