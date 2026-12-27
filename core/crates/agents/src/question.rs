@@ -113,6 +113,18 @@ impl Question {
         self.deny().is_some()
     }
 
+    /// Whether the choice may be taken by somebody who had so many lines of
+    /// [`about`](Self::about) before him: nobody allows what he wasn't shown. A no may
+    /// always be said. Anything else may be a yes, and takes all of the lines and where
+    /// they begin. What Terraform is asked to write is answered in its pane alone.
+    pub fn may_take(&self, number: u8, lines_shown: usize) -> bool {
+        let Some(choice) = self.choices.iter().find(|it| it.number == number) else {
+            return false;
+        };
+        let is_all_shown = !self.begins_above && lines_shown >= self.about.len();
+        self.terraform.is_none() && (choice.is_no() || is_all_shown)
+    }
+
     /// Whether `other` asks the same about the same, whichever choice is marked.
     pub fn is(&self, other: &Self) -> bool {
         self.identity == other.identity
