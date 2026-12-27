@@ -27,3 +27,5 @@ pub use error::Error;
 /// A request's method: `Method::POST`.
 pub use http::Method;
 pub use response::{HttpError, Response};
+/// What [`Address::TlsWith`] checks a certificate by.
+pub use rustls::ClientConfig as TlsConfig;
