@@ -9,6 +9,7 @@ pub(crate) struct Grammar {
     function: unsafe extern "C" fn() -> *const (),
     pub highlights: &'static str,
     pub injections: &'static str,
+    pub tags: &'static str,
 }
 
 include!(concat!(env!("OUT_DIR"), "/grammars.rs"));
