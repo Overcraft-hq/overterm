@@ -7,7 +7,8 @@
 //! - `upstream/<project>`: the texts of crates published without one, from
 //!   their repository, or a note that there is none;
 //! - `pinned/<part>`: what isn't a crate — Ghostty's terminal core and what is
-//!   linked into it, the languages' own libraries — good for one pin.
+//!   linked into it, the languages' own libraries, DuckDB's release library —
+//!   good for one pin.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
@@ -331,6 +332,9 @@ fn upstream(folder: &Path) -> Result<Vec<Upstream>, String> {
     Ok(projects)
 }
 
+/// The groups a pinned part may name (`group`), the first when it names none.
+const PINNED_GROUPS: [&str; 2] = ["Terminal and runtime", "Database"];
+
 /// What isn't a crate, each good while its pin stands where it was read.
 fn pinned(root: &Path, folder: &Path, problems: &mut Vec<String>) -> Result<Vec<Item>, String> {
     let mut items = Vec::new();
@@ -350,8 +354,14 @@ fn pinned(root: &Path, folder: &Path, problems: &mut Vec<String>) -> Result<Vec<
                 "{file} has moved past {pin}: bring core/crates/licenses/pinned/{name} up to it"
             ));
         }
+        let group = match field("group") {
+            Err(_) => PINNED_GROUPS[0],
+            Ok(named) => PINNED_GROUPS.into_iter().find(|it| *it == named).ok_or_else(|| {
+                format!("pinned/{name}/source.toml: group {named:?} isn't one of {PINNED_GROUPS:?}")
+            })?,
+        };
         items.push(Item {
-            group: "Terminal and runtime",
+            group,
             name: field("name")?,
             version: field("version")?,
             license: field("license")?,
@@ -446,6 +456,18 @@ mod tests {
         for name in ["copying.rs", "license.toml", "licensed.txt", "ftlzw.c", "README.md"] {
             assert!(!is_text_name(name), "{name}");
         }
+    }
+
+    #[test]
+    fn a_pinned_part_names_its_group_or_is_the_runtimes() {
+        let crate_folder = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let root = crate_folder.join("../../..");
+        let mut problems = Vec::new();
+        let items = pinned(&root, &crate_folder.join("pinned"), &mut problems).unwrap();
+        assert_eq!(problems, Vec::<String>::new());
+        let group = |name: &str| items.iter().find(|it| it.name == name).map(|it| it.group);
+        assert_eq!(group("DuckDB"), Some("Database"));
+        assert_eq!(group("Zig's standard library and runtime"), Some("Terminal and runtime"));
     }
 
     #[test]

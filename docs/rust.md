@@ -292,11 +292,57 @@ library the crate builds all the same, says so in a warning, and its driver
 says so when it connects; its tests skip. `OVERTERM_DUCKDB_REQUIRED=1` makes
 that a failure, as CI and a release build have it. build.rs links a hard link
 to the library (else a copy) in its OUT_DIR, which Cargo puts on the loader's
-path for every test and `cargo run`; a shipped app carries the library beside
-it (still to do, with the packaging).
+path for every test and `cargo run`. Nothing puts it there for a shipped app:
+that is the packaging's, below.
 
 To bump DuckDB: the script's version and its five digests, from the release's
-page.
+page, and `core/crates/licenses/pinned/duckdb` (its version, pin and
+LICENSE; `make rust-licenses CHECK=1` refuses the old pin).
+
+#### What the packaging must do for DuckDB
+
+No packager exists on `rust` yet (Stage 4: macOS's bundle, Linux's AppImage
+and .deb, #166; Windows' installer, #168), and `overterm-app` doesn't depend
+on the database drivers yet. When it does, the library is linked by name and
+found by the loader at run time, never from the build machine's folder. Each
+packager then has to do the following.
+
+- **Build with `OVERTERM_DUCKDB_REQUIRED=1`.** A release without the library
+  builds otherwise, and its DuckDB kind only says so when it connects.
+- **macOS.** The release's `libduckdb.dylib` is universal (x86_64, arm64).
+  Its install name is `@rpath/libduckdb.dylib`, and it links only
+  `libc++` and `libSystem`.
+  - Copy it to `Overterm.app/Contents/Frameworks/libduckdb.dylib`, thinned
+    to the app's architectures with `lipo` if the app isn't universal.
+  - Give the binary an rpath `@executable_path/../Frameworks`. Either
+    `overterm-app`'s own build.rs prints
+    `cargo::rustc-link-arg-bins=-Wl,-rpath,@executable_path/../Frameworks`
+    (a dependency's build script can't add link arguments to the binary,
+    so `database-duckdb`'s can't do it), or the packager runs
+    `install_name_tool -add_rpath` before signing.
+  - Sign the dylib again with the app's identity, before the app.
+    DuckDB's own signature (hardened runtime, their team) fails the hardened
+    runtime's library validation in an app signed by another team. Any
+    `strip` or `lipo` happens before signing.
+  - Check: `otool -l` on the binary shows the `LC_RPATH`, and the bundle opens
+    a DuckDB connection with `DYLD_*` unset.
+- **Linux.**
+  - Ship `libduckdb.so` in the package's own library folder: the AppImage's
+    `usr/lib`, or the .deb's `/usr/lib/overterm`. Never the system's
+    `/usr/lib`, where it could clash with a distribution's DuckDB.
+  - Link the binary with a RUNPATH to that folder relative to itself
+    (`-Wl,-rpath,$ORIGIN/../lib`, or wherever the package puts it beside
+    the binary).
+  - Check with `readelf -d` that the binary's `NEEDED` names `libduckdb.so`
+    and its `RUNPATH` is there.
+  - `LD_LIBRARY_PATH` must not be what finds it.
+- **Windows.** Ship `duckdb.dll` beside `overterm.exe`: the loader searches
+  the executable's own folder first. `duckdb.lib` is only the import library
+  for linking, and doesn't ship.
+- **The licence.** DuckDB's MIT text is on the Acknowledgements page already.
+  `core/crates/licenses/pinned/duckdb`, pinned to the script's
+  `DUCKDB_VERSION`, puts it in `target/licenses`, the folder the packager
+  ships, for all three systems.
 
 ## Ten minutes by hand
 
@@ -3576,7 +3622,8 @@ Swift app's fields (`group`, `name`, `version`, `license`, `url`), with
 It holds the crates in `overterm-app` for `deny.toml`'s targets, not those that
 only run in a build or a test (build scripts', procedural macros'), then
 Ghostty's terminal core, what is linked into it, the fonts, tree-sitter's
-grammars and Helix's queries, and Zig's and Rust's own libraries.
+grammars and Helix's queries, Zig's and Rust's own libraries, and DuckDB's
+release library.
 
 **The list isn't checked in.** It is made from `Cargo.lock` and the crates' own
 sources, so it can't fall behind and two people can't conflict over it: a
@@ -3591,7 +3638,9 @@ and CI fails (`make rust-licenses CHECK=1`) when one is missing or out of date:
   pass and a new series is looked at. Where the authors gave no text, `note`
   says so. A line whose crate is gone or has its own text now is refused.
 - `pinned/<part>`: what isn't a crate. `pin` is a line that has to stand in
-  `pin_file`: a new Ghostty, Zig or Rust asks for its texts to be looked at.
+  `pin_file`: a new Ghostty, Zig, Rust or DuckDB asks for its texts to be
+  looked at. `group` names its group ("Database" for DuckDB), else it is
+  "Terminal and runtime".
 
 cargo-about was tried in its place (0.9.3). For a crate without a text it fills
 in a blank one ("Copyright (c) <year> <copyright holders>"), it shows one

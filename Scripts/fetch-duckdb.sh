@@ -27,7 +27,8 @@
 #
 # To bump: DUCKDB_VERSION and DUCKDB_SHA256 (the release's
 # duckdb-shared-libs-osx-universal.tar.gz digest, on its release page), the
-# other systems' digests beside it, then Scripts/fetch-licenses.sh.
+# other systems' digests beside it, then Scripts/fetch-licenses.sh and
+# core/crates/licenses/pinned/duckdb (its version, pin and LICENSE).
 set -euo pipefail
 
 DUCKDB_VERSION="2.0.1"
