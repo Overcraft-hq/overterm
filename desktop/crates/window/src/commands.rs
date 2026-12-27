@@ -26,6 +26,8 @@ actions!(
         NewOpencodeTab,
         NewPiTab,
         NewGeminiTab,
+        /// A worktree with a branch of its own, and an agent in it.
+        NewTask,
         PinTab,
         MuteTab,
         MarkUnread,
@@ -277,6 +279,13 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
             .on("alt-cmd-o", None),
         new_agent!(NewPiTab, Pi, "tabs.newPi", "New pi Tab"),
         new_agent!(NewGeminiTab, Gemini, "tabs.newGemini", "New Gemini Tab"),
+        own::<NewTask>(
+            "tasks.new",
+            "New Task…",
+            |it, _, _| !it.has_sheet(),
+            |it, window, cx| it.host.clone().new_task(it, window, cx),
+        )
+        .on("cmd-shift-n", Some("ctrl-shift-x n")),
         own::<PinTab>("tabs.pin", "Pin / Unpin Tab", is_there, |it, window, cx| {
             if let Some((id, pinned)) = it.tabs.selected().map(|it| (it.id, it.is_pinned())) {
                 it.set_pinned(id, !pinned, window, cx);

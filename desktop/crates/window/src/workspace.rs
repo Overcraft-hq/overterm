@@ -28,7 +28,7 @@ use overterm_terminal::{PaneEvent, TerminalPane, TerminalSettings};
 use crate::asking::{Asked, Question};
 use crate::bars::Broadcast;
 use crate::card::{GAP, card, keeps_keyboard};
-use crate::checkout::{Checkout, Followed};
+use crate::checkout::{Checkout, Follows};
 use crate::corner::Shown;
 use crate::dropping::Dropping;
 use crate::files::{Unsaved, note_unsaved};
@@ -40,6 +40,7 @@ use crate::pane::{Content, Host, Item, Pane, Running, SETTLED};
 use crate::panel::{Front, Panel};
 use crate::peek::Peeking;
 use crate::session::Closed;
+use crate::sheet::Sheet;
 use crate::sidebar::Edge;
 use crate::splits::{Area, Held};
 use crate::strip::{Places, Strip};
@@ -116,9 +117,9 @@ pub struct Workspace {
     pub(crate) strip: Entity<Strip>,
     /// Where it drew the tabs.
     pub(crate) places: Places,
-    /// What was last heard of the tabs that were in front.
-    pub(crate) checkouts: HashMap<TabId, Checkout>,
-    pub(crate) followed: Option<Followed>,
+    /// What was last heard of each tab; none in a tab that is in no checkout.
+    pub(crate) checkouts: HashMap<TabId, Option<Checkout>>,
+    pub(crate) followed: Follows,
     menu: Option<(Entity<Menu>, Subscription)>,
     pub(crate) renaming: Option<Renaming>,
     /// What stands under an island's chip.
@@ -145,6 +146,8 @@ pub struct Workspace {
     pub(crate) asked: Option<Asked>,
     /// What is asked over all of it.
     pub(crate) confirming: Option<crate::confirming::Stands>,
+    /// What is filled in over all of it.
+    pub(crate) sheet: Option<Sheet>,
     /// Where all below the strip was drawn.
     pub(crate) body: Area,
     /// Where the system last had the window.
@@ -261,7 +264,7 @@ impl Workspace {
             strip,
             places,
             checkouts: HashMap::new(),
-            followed: None,
+            followed: Follows::new(),
             menu: None,
             renaming: None,
             under: None,
@@ -277,6 +280,7 @@ impl Workspace {
             info: None,
             corner: None,
             asked: None,
+            sheet: None,
             body: Area::default(),
             place: None,
             clipboard: isolated.then_some(None),
@@ -617,7 +621,7 @@ impl Workspace {
         }
         self.tell_unsaved(window, cx);
         self.tell_panels(window, cx);
-        self.follow_checkout(cx);
+        self.follow_checkouts(cx);
         cx.notify();
     }
 
@@ -846,6 +850,9 @@ impl Workspace {
             tab.directory.clone_from(&pane.directory);
             if self.tabs.selected_id() == Some(id) {
                 self.settle(window, cx);
+            } else {
+                // One at the back may have gone to another folder.
+                self.follow_checkouts(cx);
             }
             cx.notify();
         }
@@ -1066,6 +1073,11 @@ impl Workspace {
     pub(crate) fn name_of(&self, what: impl Into<Named>) -> Option<&Entity<Field>> {
         let what = what.into();
         self.renaming.as_ref().filter(|it| it.what == what).map(|it| &it.field)
+    }
+
+    /// A tab that the app opened for something is called by its name.
+    pub fn name_tab(&mut self, id: TabId, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.change(id, |tab| tab.custom_title = Some(name.to_owned()), window, cx);
     }
 
     pub fn color_field(&self, field: &Entity<Field>, cx: &mut Context<Self>) {
@@ -1290,9 +1302,13 @@ impl Render for Workspace {
             .children(self.leads(window, cx))
             .children(self.switcher.as_ref().map(|it| it.0.clone()))
             .children(self.menu.as_ref().map(|it| it.0.clone()));
-        let window = title_bar::framed(content, &theme, window);
-        // Beside it, not in it: what is pressed in a question goes nowhere else.
-        let Some(it) = &self.confirming else { return window };
-        div().size_full().child(window).child(it.view.clone()).into_any_element()
+        let window_is = title_bar::framed(content, &theme, window);
+        // Beside it, not in it: what is pressed in a sheet or a question goes nowhere else.
+        let sheet = self.sheet_shown(window, cx).map(IntoElement::into_any_element);
+        let question = self.confirming.as_ref().map(|it| it.view.clone().into_any_element());
+        if sheet.is_none() && question.is_none() {
+            return window_is;
+        }
+        div().size_full().child(window_is).children(sheet).children(question).into_any_element()
     }
 }

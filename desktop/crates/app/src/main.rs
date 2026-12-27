@@ -24,6 +24,7 @@ mod runnables;
 mod session;
 mod settings;
 mod taking;
+mod tasks;
 mod terraform;
 
 use config::Configuration;

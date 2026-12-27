@@ -13,6 +13,9 @@ workspace = true
 jiff.workspace = true
 # Which agents there are.
 overterm-activity = { path = "../activity" }
+# The dependencies of a new worktree.
+overterm-disk = { path = "../disk" }
+overterm-git = { path = "../git" }
 # What a tab has to say.
 overterm-layout = { path = "../layout" }
 # Its file is this user's alone, and whole.

@@ -147,7 +147,18 @@ impl Git {
         answer(arguments, ended)
     }
 
-    /// The same, on `runner`'s threads: a future for the interface to await.
+    /// What changes the repository, or reaches a server: for as long as it takes.
+    pub fn work(
+        &self,
+        directory: &Path,
+        arguments: &[&str],
+        cancel: &Cancel,
+    ) -> Result<Output, GitError> {
+        let ended = self.processes.run(self.read(directory, arguments).timeout(None), cancel);
+        answer(arguments, ended)
+    }
+
+    /// The same as [`run`](Self::run), on `runner`'s threads: a future for the interface to await.
     pub fn start(&self, runner: &Runner, directory: &Path, arguments: &[&str]) -> Running {
         runner.run(self.read(directory, arguments))
     }

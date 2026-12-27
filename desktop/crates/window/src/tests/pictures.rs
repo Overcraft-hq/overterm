@@ -602,8 +602,9 @@ fn the_selected_tabs_branch() {
             });
             shot.update(|it, window, cx| {
                 for id in ids {
-                    let checkout = Checkout { top: top.clone(), branch: Some(branch.into()) };
-                    it.checkouts.insert(id, checkout);
+                    let branch = Some(branch.into());
+                    let checkout = Checkout { top: top.clone(), branch, repository: None };
+                    it.checkouts.insert(id, Some(checkout));
                 }
                 it.go_to(ids[0], window, cx);
             });

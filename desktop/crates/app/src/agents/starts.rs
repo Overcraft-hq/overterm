@@ -26,7 +26,7 @@ use overterm_activity::agent::Agent;
 use overterm_activity::system;
 use overterm_agents::guards::{self, Kind};
 use overterm_agents::hooks;
-use overterm_agents::isolation::{Asked, Isolation, Lack, NotIsolated};
+use overterm_agents::isolation::{self, Asked, Isolation, Lack, NotIsolated};
 use overterm_agents::start::{
     Conversation, NoConversation, NoWords, NotStarted, Start, Tools, words,
 };
@@ -418,6 +418,39 @@ impl Agents {
         let isolated = is_isolated.then(|| Isolated::by(SANDBOX));
         let wanted = Wanted { conversation, isolated, ..Wanted::new(agent) };
         self.begin(pane, wanted, false, cx);
+    }
+
+    /// Whether the agent that was asked for in a pane has been typed there, or has ended
+    /// since. Until then its shell isn't ready, or the person hasn't said what to do.
+    pub fn is_started(&self, pane: &Entity<TerminalPane>) -> bool {
+        let started = self.started.get(&pane.entity_id());
+        started.is_none_or(|it| matches!(it.stands, Stands::Runs(_)))
+    }
+
+    /// Why each agent can't be isolated on this computer, before one is asked for. Not for
+    /// the interface's thread: it looks for programs.
+    pub fn isolations(
+        &self,
+        cx: &App,
+    ) -> impl FnOnce() -> Vec<(Agent, Option<NotIsolated>)> + Send + use<> {
+        let settings = self.settings.read(cx);
+        let own = Agent::ALL.map(|agent| {
+            let key = format!("agents.{}Arguments", agent.command());
+            let own = settings.value(&key).as_ref().and_then(Value::as_str).map(str::to_owned);
+            (agent, own.unwrap_or_default())
+        });
+        let starts = self.starts.clone();
+        move || {
+            let refused = own.into_iter().map(|(agent, own)| {
+                // Those that can't be read are said as it is started.
+                let own =
+                    words(&own, cfg!(windows), |name| starts.variable(name).map(str::to_owned));
+                let lacks = walls::lacks(agent, &starts.environment);
+                let own = own.unwrap_or_default();
+                (agent, isolation::refused(agent, walls::SYSTEM, lacks, &own))
+            });
+            refused.collect()
+        }
     }
 
     /// The word that says that it wasn't started was pressed.

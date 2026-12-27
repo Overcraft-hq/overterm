@@ -4619,6 +4619,8 @@ dependencies = [
  "overterm-preview",
  "overterm-runnables",
  "overterm-settings",
+ "overterm-tasks",
+ "overterm-tasks-view",
  "overterm-terminal",
  "overterm-terraform",
  "overterm-terraform-agents",
@@ -5395,10 +5397,32 @@ dependencies = [
  "jiff 1.1.1",
  "overterm-activity",
  "overterm-answers",
+ "overterm-disk",
+ "overterm-git",
  "overterm-layout",
  "overterm-platform",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "overterm-tasks-view"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "overterm-activity",
+ "overterm-agents",
+ "overterm-disk",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-git",
+ "overterm-platform",
+ "overterm-tasks",
+ "overterm-window",
 ]
 
 [[package]]
@@ -5568,6 +5592,7 @@ dependencies = [
  "overterm-settings",
  "overterm-terminal",
  "overterm-terraform",
+ "serde",
 ]
 
 [[package]]

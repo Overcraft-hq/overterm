@@ -154,6 +154,18 @@ pub fn offered(agent: Agent) -> Result<(), &'static str> {
     }
 }
 
+/// Why `agent` can't be isolated on this computer, before one is started. `his` are the
+/// person's own words for it. What only a checkout says is found out at the start.
+pub fn refused(
+    agent: Agent,
+    system: System,
+    lacks: Option<Lack>,
+    his: &[String],
+) -> Option<NotIsolated> {
+    let walls = Walls { repository: None, credentials: &[], others: &[], has_ports: false };
+    of(&Asked { walls, system, lacks, anyway: false }, agent, &[], his).err()
+}
+
 /// Whether somebody saw there, once, that a credential and another worktree are refused
 /// to its commands. Until then nothing says that an agent is isolated. Codex's are held
 /// by `tests/isolation.rs`, which asks the real one wherever `OVERTERM_CODEX` names it.

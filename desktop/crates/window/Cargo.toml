@@ -20,6 +20,7 @@ overterm-platform = { path = "../../../core/crates/platform" }
 overterm-terminal = { path = "../terminal" }
 # Which of its commands print what is kept nowhere.
 overterm-terraform = { path = "../../../core/crates/terraform" }
+serde.workspace = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }

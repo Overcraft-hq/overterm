@@ -9,10 +9,11 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use ghostty_config::Action;
+use ghostty_vt::{Key, Modifiers};
 use gpui::{
-    AnyView, AnyWindowHandle, App, AppContext as _, AsyncApp, AsyncWindowContext, Bounds, Context,
-    Entity, EntityId, FocusHandle, Focusable as _, Pixels, SharedString, Subscription, Task,
-    WeakEntity, Window, WindowHandle, WindowOptions,
+    AnyView, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Context, Entity, EntityId,
+    FocusHandle, Focusable as _, Pixels, SharedString, Subscription, Task, WeakEntity, Window,
+    WindowHandle, WindowOptions,
 };
 use overterm_activity::agent::Agent;
 use overterm_agents::start::Conversation;
@@ -88,6 +89,10 @@ impl Host for Editing {
         let pane = self.terminal(directory, window, cx)?;
         self.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, false, cx));
         Ok(pane)
+    }
+
+    fn new_task(&self, workspace: &Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+        crate::tasks::ask(self, workspace, window, cx);
     }
 
     fn is_missing(&self, agent: Agent, cx: &mut App) -> Option<Task<bool>> {
@@ -326,7 +331,7 @@ pub fn type_in<Line: AsRef<str> + 'static>(
     workspace.open_terminal(Some(folder), Opening::Here, after, window, cx);
     let Some(terminal) = workspace.front_terminal().map(Entity::downgrade) else { return };
     cx.spawn_in(window, async move |this, cx| {
-        let Some(why) = types(&terminal, line.as_ref(), cx).await else { return };
+        let Some(Err(why)) = types(&terminal, line.as_ref(), false, cx).await else { return };
         here::update(&this, cx, |workspace, window, cx| {
             let words = format!("“{}” wasn’t typed: {why}", line.as_ref());
             let corner = Corner { title: "Terminal".into(), words: words.into(), open: None };
@@ -336,39 +341,47 @@ pub fn type_in<Line: AsRef<str> + 'static>(
     .detach();
 }
 
-/// Types it, or says why not. None too where the terminal is gone.
-async fn types(
+/// Types it, and Return where it `runs`, or says why not. What is told is whether the shell
+/// marks its prompts, as it was before Return: a fast one has left it by the time that
+/// anybody asks after. None: the terminal is gone.
+pub async fn types(
     terminal: &WeakEntity<TerminalPane>,
     line: &str,
-    cx: &mut AsyncWindowContext,
-) -> Option<String> {
+    runs: bool,
+    cx: &mut AsyncApp,
+) -> Option<Result<bool, String>> {
     let typed = terminal.read_with(cx, |it, _| it.typed_into()).ok()?;
     let begun = Instant::now();
     loop {
         let waits = terminal.read_with(cx, |it, _| {
             let (says_so, prints) = (it.says_when_it_waits(), it.prints() > 0);
-            let (waits, runs) = (it.waits_for_a_line(), it.runs_something());
+            let (waits, runs_one) = (it.waits_for_a_line(), it.runs_something());
             // Of one that never says so this is all there is to go by.
-            move || waits() || (!says_so && prints && !runs())
+            move || waits() || (!says_so && prints && !runs_one())
         });
         // It looks at the system's processes.
         let waits =
             cx.background_executor().spawn(async move { waits.ok().map(|it| it()) }).await?;
         let is_typed = terminal.update(cx, |it, cx| {
-            let is_untouched = it.typed_into() == typed;
+            let (is_untouched, marks) = (it.typed_into() == typed, it.marks_prompts());
             if waits && is_untouched {
                 it.paste_text(line, cx);
+                if runs {
+                    it.press(Key::Enter, Modifiers::NONE, cx);
+                }
             }
-            is_untouched.then_some(waits)
+            is_untouched.then_some(waits.then_some(marks))
         });
         match is_typed.ok()? {
-            Some(true) => return None,
-            None => return Some("something else was typed there first".into()),
-            Some(false) if begun.elapsed() > PATIENCE => {
+            Some(Some(marks)) => return Some(Ok(marks)),
+            None => return Some(Err("something else was typed there first".into())),
+            Some(None) if begun.elapsed() > PATIENCE => {
                 let seconds = PATIENCE.as_secs();
-                return Some(format!("the shell didn’t wait for a line within {seconds} seconds"));
+                return Some(Err(format!(
+                    "the shell didn’t wait for a line within {seconds} seconds"
+                )));
             }
-            Some(false) => cx.background_executor().timer(MOMENT).await,
+            Some(None) => cx.background_executor().timer(MOMENT).await,
         }
     }
 }

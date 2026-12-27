@@ -6,11 +6,12 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::{App, AppContext as _, Context, Entity, EntityId, Subscription, Task};
+use jiff::{SignedDuration, Timestamp};
 use overterm_activity::agent::Agent;
-use overterm_activity::context::{self, Tab, Title};
+use overterm_activity::context::{self, Tab, Title, Unknown};
 use overterm_activity::origin::{Run, RunKind};
 use overterm_activity::pane_set::PaneSet;
 use overterm_activity::process::Id;
@@ -43,6 +44,8 @@ type Roots = Vec<(EntityId, (ProcessId, Id))>;
 /// The tabs and terminals of some windows, as they are at a moment.
 pub struct Open {
     tabs: Vec<Tab>,
+    /// Since when the agents of some of them wait for the person.
+    waiting: Vec<(context::TabId, Instant)>,
     panes: Vec<(context::TabId, EntityId, Option<ProcessId>)>,
 }
 
@@ -50,15 +53,31 @@ impl Open {
     /// Of these windows: one that is at its own work, closing say, is read by nobody
     /// else, and hands itself over.
     pub fn of(windows: &[&Workspace], cx: &App) -> Self {
-        let tab = |it: &overterm_layout::Tab| {
-            Tab::new(context::TabId(it.id.number()), Title::masked(it.title(), &Mask))
-        };
-        let tabs = windows.iter().flat_map(|it| it.tabs().iter()).map(tab).collect();
+        let (mut tabs, mut waiting) = (Vec::new(), Vec::new());
+        for (window, tab) in
+            windows.iter().flat_map(|it| it.tabs().iter().map(move |tab| (it, tab)))
+        {
+            let id = context::TabId(tab.id.number());
+            let (checkout, stands) = (window.checkout(tab), window.standing(tab.id));
+            waiting.extend(stands.waiting.map(|since| (id, since)));
+            tabs.push(Tab {
+                checkout: checkout.map(|it| it.top.to_string_lossy().into_owned()),
+                branch: checkout.and_then(|it| it.branch.clone()),
+                repository: checkout.and_then(|it| it.repository.clone()),
+                agent: stands.agent,
+                unknown: Unknown {
+                    checkout: !window.knows_checkout(tab),
+                    agent: !stands.knows_agent,
+                    waiting: !stands.knows_waiting,
+                },
+                ..Tab::new(id, Title::masked(tab.title(), &Mask))
+            });
+        }
         let panes = windows
             .iter()
             .flat_map(|it| it.terminals())
             .map(|(tab, it)| (context::TabId(tab.number()), it.entity_id(), it.read(cx).root()));
-        Self { tabs, panes: panes.collect() }
+        Self { tabs, waiting, panes: panes.collect() }
     }
 }
 
@@ -75,6 +94,8 @@ pub struct Panes {
     signals: Arc<Signals>,
     /// What was stopped in each, the shell first.
     stopped: HashMap<EntityId, Vec<Aim>>,
+    /// The time of day of each wait, reckoned once: else it is another at every telling.
+    waits: HashMap<(context::TabId, Instant), Timestamp>,
     /// A reading may be the first after a pane was opened: what is known of
     /// them is told again after each. While nobody looks there is none.
     _telling: Subscription,
@@ -101,6 +122,7 @@ impl Panes {
             roots: HashMap::new(),
             signals: Arc::new(signals),
             stopped: HashMap::new(),
+            waits: HashMap::new(),
             _telling: cx.observe(&readings, |this: &mut Self, _, cx| this.tell(cx)),
             readings,
         })
@@ -152,6 +174,21 @@ impl Panes {
         let mut known = context::Context::new(std::process::id());
         known.run = self.run;
         known.tabs = open.tabs;
+        self.waits.retain(|wait, _| open.waiting.contains(wait));
+        let (now, today) = (cx.background_executor().now(), Timestamp::now());
+        for wait in open.waiting {
+            let since = *self.waits.entry(wait).or_insert_with(|| {
+                let ago = SignedDuration::try_from(now.saturating_duration_since(wait.1));
+                ago.ok().and_then(|ago| today.checked_sub(ago).ok()).unwrap_or(today)
+            });
+            if let Some(tab) = known.tabs.iter_mut().find(|it| it.id == wait.0) {
+                tab.waiting = Some(since);
+            }
+        }
+        known.checkouts = known.tabs.iter().filter_map(|it| it.checkout.clone()).collect();
+        known.checkouts.sort();
+        known.checkouts.dedup();
+        known.stopped = self.stopped.values().flatten().map(|it| it.id).collect();
         for (tab, pane, program) in open.panes {
             let Some(tag) = self.tags.get(&pane).cloned() else { continue };
             let root = program.and_then(|it| self.root(pane, it, cx));
@@ -197,8 +234,11 @@ impl Panes {
             .map_err(|error| error.to_string())?;
             let stop = async move { stop(&tags, &sampler, &signals) };
             let stopped = cx.background_executor().spawn(stop).await?;
-            this.update(cx, |this, _| this.stopped.extend(panes.into_iter().zip(stopped)))
-                .map_err(|error| error.to_string())
+            this.update(cx, |this, cx| {
+                this.stopped.extend(panes.into_iter().zip(stopped));
+                this.tell(cx);
+            })
+            .map_err(|error| error.to_string())
         })
     }
 

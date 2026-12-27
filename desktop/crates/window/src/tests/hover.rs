@@ -127,7 +127,12 @@ fn each_pane_with_what_runs_and_where(cx: &mut TestAppContext) {
         |stage: &Stage| stage.host.asked.borrow().iter().map(|it| it.0.clone()).collect::<Vec<_>>();
     assert_eq!(asked(&stage), vec![shop.clone()]);
     let tell = stage.host.asked.borrow()[0].1.clone();
-    tell.unbounded_send(Some(Checkout { top: shop, branch: Some("fix/cart".into()) })).unwrap();
+    tell.unbounded_send(Some(Checkout {
+        repository: Some("shop".into()),
+        top: shop,
+        branch: Some("fix/cart".into()),
+    }))
+    .unwrap();
     stage.cx.run_until_parked();
     let branches: Vec<_> =
         card(&mut stage).unwrap().panes.into_iter().map(|it| it.branch).collect();

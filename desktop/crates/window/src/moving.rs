@@ -29,7 +29,7 @@ pub struct Takes {
 struct Carried {
     moving: Moving,
     panes: Vec<(PaneId, Pane)>,
-    checkouts: HashMap<TabId, Checkout>,
+    checkouts: HashMap<TabId, Option<Checkout>>,
     attention: HashMap<TabId, Attention>,
     /// Of a window that goes with its last tab: what was closed in it can still
     /// be opened again.

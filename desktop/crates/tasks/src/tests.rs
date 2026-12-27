@@ -1,0 +1,278 @@
+//! What is asked in the sheet, and what comes of it: with git, in a repository of the
+//! test's own.
+
+use std::cell::RefCell;
+use std::fs;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use gpui::{Modifiers, TestAppContext, VisualTestContext, px, size};
+use overterm_platform::process::warden::Guard;
+use overterm_platform::process::{Cancel, Processes};
+use overterm_platform::{App, Folder, Platform};
+use overterm_window::Tone;
+
+use super::*;
+
+const APP: App = App { id: "overterm.test.new", name: "Test", folder: "test-new" };
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod pictures;
+
+fn theme(is_dark: bool) -> ChromeTheme {
+    let (ground, text) = (Tone(0.086, 0.09, 0.102), Tone(0.922, 0.922, 0.941));
+    if is_dark { ChromeTheme::of(ground, text) } else { ChromeTheme::of(Tone::WHITE, ground) }
+}
+
+/// A repository with one commit, and what the sheet is offered of it.
+struct Shop {
+    _platform: Platform,
+    top: PathBuf,
+    git: Git,
+}
+
+impl Shop {
+    fn new() -> Self {
+        let platform = Platform::isolated(APP).unwrap();
+        let home = platform.folders().path(Folder::Home).to_owned();
+        #[cfg(unix)]
+        let home = home.canonicalize().unwrap();
+        let top = home.join("shop");
+        fs::create_dir(&top).unwrap();
+        let mut environment = platform.environment();
+        environment.set("GIT_CONFIG_NOSYSTEM", "1");
+        for who in ["AUTHOR", "COMMITTER"] {
+            environment.set(format!("GIT_{who}_NAME"), "Somebody");
+            environment.set(format!("GIT_{who}_EMAIL"), "somebody@example.test");
+        }
+        let processes = Processes::new(Guard::Nobody).unwrap();
+        let git = Git::new(&processes, &environment).unwrap();
+        let shop = Self { _platform: platform, top, git };
+        shop.run(&["init", "-q", "-b", "main"]);
+        shop.run(&["commit", "-q", "--allow-empty", "-m", "first"]);
+        shop.run(&["branch", "release/2"]);
+        shop
+    }
+
+    fn run(&self, arguments: &[&str]) {
+        self.git.run(&self.top, arguments, &Cancel::new()).unwrap();
+    }
+
+    fn offer(&self) -> Offer {
+        let refused = |why: &str| Some(NotIsolated { why: why.into(), help: None });
+        Offer {
+            repository: self.top.clone(),
+            base: "main".into(),
+            location: Location::Beside,
+            setup: Setup { command: "npm ci".into(), ..Setup::default() },
+            clones: true,
+            agents: vec![(Agent::Claude, refused("nobody has tried it")), (Agent::Codex, None)],
+            agent: Some(Agent::Claude),
+            git: self.git.clone(),
+            disk: None,
+        }
+    }
+}
+
+struct Stage<'a> {
+    shop: Shop,
+    sheet: Entity<NewTask>,
+    said: Rc<RefCell<Vec<TaskEvent>>>,
+    cx: &'a mut VisualTestContext,
+}
+
+impl<'a> Stage<'a> {
+    fn new(cx: &'a mut TestAppContext) -> Self {
+        Self::with(|_| (), cx)
+    }
+
+    fn with(change: fn(&mut Offer), cx: &'a mut TestAppContext) -> Self {
+        cx.executor().allow_parking();
+        let shop = Shop::new();
+        let mut offer = shop.offer();
+        change(&mut offer);
+        let (sheet, cx) = cx.add_window_view(|window, cx| {
+            let sheet = NewTask::new(offer, theme(true), cx);
+            sheet.focus_handle(cx).focus(window, cx);
+            sheet
+        });
+        cx.simulate_resize(size(px(700.0), px(900.0)));
+        cx.update(|window, _| window.activate_window());
+        let said = Rc::<RefCell<Vec<TaskEvent>>>::default();
+        let hears = said.clone();
+        cx.update(|_, cx| {
+            let hear =
+                move |_, event: &TaskEvent, _: &mut _| hears.borrow_mut().push(event.clone());
+            cx.subscribe(&sheet, hear).detach();
+        });
+        let mut stage = Self { shop, sheet, said, cx };
+        stage.until("git has said what there is", |it| {
+            it.branches.is_some() && it.resolves.is_some()
+        });
+        stage
+    }
+
+    fn until(&mut self, what: &str, is_so: impl Fn(&NewTask) -> bool) {
+        let begun = Instant::now();
+        while !self.sheet.read_with(self.cx, |it, _| is_so(it)) {
+            assert!(begun.elapsed() < Duration::from_secs(30), "never: {what}");
+            std::thread::sleep(Duration::from_millis(5));
+            self.cx.executor().advance_clock(Duration::from_millis(50));
+            self.cx.run_until_parked();
+        }
+        self.cx.run_until_parked();
+    }
+
+    fn clicks(&mut self, what: &'static str) {
+        let at = self.cx.debug_bounds(what).unwrap_or_else(|| panic!("no {what}")).center();
+        self.cx.simulate_click(at, Modifiers::none());
+        self.cx.run_until_parked();
+    }
+
+    fn lacks(&mut self) -> Option<String> {
+        self.sheet.read_with(self.cx, |it, cx| it.lacks(cx))
+    }
+
+    /// What was asked for and what was made of it.
+    fn made(&mut self) -> (Made, Request) {
+        self.until("it is made", |it| it.is_made || it.error.is_some());
+        assert_eq!(self.sheet.read_with(self.cx, |it, _| it.error.clone()), None);
+        let said = self.said.borrow().last().cloned();
+        let Some(TaskEvent::Made(made)) = said else { panic!("{said:?}") };
+        *made
+    }
+}
+
+#[gpui::test]
+fn what_is_typed_is_what_is_made(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    assert_eq!(stage.lacks().unwrap(), "The task has no branch yet");
+    stage.cx.simulate_input("feat/cart");
+    assert_eq!(stage.lacks(), None);
+    // To From, over the button beside it to the agents: the keys go all the way.
+    stage.clicks("text");
+    stage.cx.simulate_input("Fix the cart");
+    stage.clicks("copy");
+    stage.cx.simulate_input("notes.txt");
+    assert!(stage.cx.debug_bounds("what runs").is_some(), "the setup is in sight before it runs");
+    stage.clicks("create");
+    let (made, request) = stage.made();
+    assert!(made.worktree.ends_with("shop-wt-feat-cart") && made.is_new_branch);
+    assert!(made.lacks().unwrap().starts_with("notes.txt wasn’t copied"));
+    let setup =
+        Setup { copy: vec!["notes.txt".into()], command: "npm ci".into(), ..Setup::default() };
+    let expected = Request {
+        repository: stage.shop.top.clone(),
+        base: "main".into(),
+        agent: Some(Agent::Claude),
+        is_isolated: false,
+        text: "Fix the cart".into(),
+        setup,
+    };
+    assert_eq!(request, expected);
+}
+
+/// Return in the branch's field is enough, and a second one makes nothing twice.
+#[gpui::test]
+fn return_makes_it_once(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.cx.simulate_keystrokes("enter");
+    assert!(stage.said.borrow().is_empty(), "there is no branch yet");
+    stage.cx.simulate_input("fix/one");
+    stage.cx.simulate_keystrokes("enter enter escape");
+    stage.made();
+    stage.cx.simulate_keystrokes("enter escape");
+    stage.cx.run_until_parked();
+    assert_eq!(stage.said.borrow().len(), 1);
+}
+
+#[gpui::test]
+fn what_is_wrong_is_said_while_it_is_typed(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.cx.simulate_input("a b");
+    assert!(stage.lacks().unwrap().starts_with("No spaces in a branch name"));
+    stage.cx.simulate_keystrokes("backspace backspace backspace");
+    stage.cx.simulate_input("fix/x");
+    // The Tab key goes from one field to the next.
+    stage.cx.simulate_keystrokes("tab");
+    stage.cx.simulate_input("x");
+    stage.until("git doesn’t know it", |it| it.resolves == Some(false));
+    assert!(stage.lacks().unwrap().contains("is called “"));
+    stage.clicks("branches");
+    let base = |stage: &mut Stage| {
+        stage.sheet.read_with(stage.cx, |it, cx| it.base.read(cx).text().to_owned())
+    };
+    let typed = base(&mut stage);
+    assert_ne!(typed, "main", "the key came to it");
+    // The list has those that have it in their names: none, until it is another.
+    assert!(stage.cx.debug_bounds("branch release/2").is_none());
+    stage.cx.simulate_keystrokes("shift-tab");
+    stage.sheet.update(stage.cx, |it, cx| it.begin_at("main", cx));
+    stage.clicks("branches");
+    stage.clicks("branch release/2");
+    assert_eq!(base(&mut stage), "release/2");
+    stage.until("git knows it", |it| it.resolves == Some(true));
+    assert_eq!(stage.lacks(), None);
+    stage.clicks("command");
+    stage.sheet.update(stage.cx, |it, cx| {
+        it.copy.update(cx, |it, cx| it.set_text("../secrets", cx));
+    });
+    assert!(stage.lacks().unwrap().starts_with("../secrets can’t be copied"));
+}
+
+/// The way of isolating is offered only where it holds, and one that was ticked for another
+/// agent isn't asked for.
+#[gpui::test]
+fn only_an_agent_that_can_be_is_isolated(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    assert!(stage.cx.debug_bounds("isolation").is_none(), "it says why not instead");
+    stage.clicks("start Codex");
+    stage.clicks("isolation");
+    stage.clicks("start Claude");
+    stage.cx.simulate_input("fix/iso");
+    stage.clicks("start Codex");
+    let is_ticked = stage.sheet.read_with(stage.cx, |it, _| it.is_isolated);
+    assert!(is_ticked, "it is as it was left");
+    stage.clicks("branch");
+    stage.sheet.update(stage.cx, |it, cx| {
+        it.branch.update(cx, |it, cx| it.set_text("fix/iso", cx));
+        it.text.update(cx, |it, cx| it.set_text("never seen", cx));
+    });
+    stage.clicks("create");
+    assert!(stage.made().1.is_isolated);
+    let mut stage = Stage::new(stage.cx);
+    stage.sheet.update(stage.cx, |it, cx| {
+        it.is_isolated = true;
+        it.branch.update(cx, |it, cx| it.set_text("fix/shell", cx));
+        it.text.update(cx, |it, cx| it.set_text("never seen", cx));
+    });
+    stage.clicks("start Shell only");
+    stage.clicks("create");
+    let request = stage.made().1;
+    assert_eq!((request.agent, request.is_isolated, request.text.as_str()), (None, false, ""));
+}
+
+#[gpui::test]
+fn what_went_wrong_is_said_there_and_can_be_mended(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    fs::create_dir(stage.shop.top.with_file_name("shop-wt-fix-cart")).unwrap();
+    stage.cx.simulate_input("fix/cart");
+    stage.clicks("create");
+    stage.until("it says why not", |it| it.error.is_some());
+    assert!(stage.cx.debug_bounds("error").is_some());
+    assert!(stage.said.borrow().is_empty());
+    stage.clicks("branch");
+    stage.cx.simulate_input("2");
+    assert_eq!(stage.sheet.read_with(stage.cx, |it, _| it.error.clone()), None);
+    stage.clicks("create");
+    assert!(stage.made().0.worktree.ends_with("shop-wt-fix-cart2"));
+}
+
+#[gpui::test]
+fn it_goes_by_escape_and_by_its_button(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    stage.cx.simulate_keystrokes("escape");
+    assert!(matches!(stage.said.borrow()[..], [TaskEvent::Closed]));
+    stage.clicks("cancel");
+    assert_eq!(stage.said.borrow().len(), 2);
+}
