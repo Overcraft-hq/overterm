@@ -174,10 +174,10 @@ const ALL: &[Command] = commands![
     "editor.goToDefinition", "Go to Definition", Text, GoToDefinition, ["f12"], ["f12"], ["f12"];
     "editor.findReferences", "Find All References", Text, FindReferences, ["shift-f12"], ["shift-f12"], ["shift-f12"];
     "editor.renameSymbol", "Rename Symbol…", Text, RenameSymbol, ["f2"], ["f2"], ["f2"];
-    "editor.formatDocument", "Format Document", Text, FormatDocument, ["shift-alt-f"], ["ctrl-shift-i"], ["shift-alt-f"];
+    "editor.formatDocument", "Format Document", Text, FormatDocument, ["shift-alt-f"], ["shift-alt-f"], ["ctrl-shift-i"];
     "editor.goBack", "Go Back", Editor, GoBack, ["ctrl--"], ["alt-left"], ["alt-left", "ctrl-alt--"];
     // With Shift the key gives another sign, and is known by that.
-    "editor.goForward", "Go Forward", Editor, GoForward, ["ctrl-_"], ["alt-right"], ["alt-right", "ctrl-shift--"];
+    "editor.goForward", "Go Forward", Editor, GoForward, ["ctrl-_"], ["alt-right"], ["alt-right", "ctrl-_"];
     "editor.restartServer", "Restart Language Server", Editor, RestartServer, [], [], [];
     "editor.goToSymbol", "Go to Symbol in File…", Editor, GoToSymbol, ["cmd-shift-o"], ["ctrl-shift-o"], ["ctrl-shift-o"];
 
@@ -236,6 +236,27 @@ mod tests {
             }
             bind_keys(cx);
         });
+    }
+
+    /// Two columns that are easily taken for one another.
+    #[test]
+    fn linux_differs_from_windows_where_vs_code_does() {
+        let differ = ALL.iter().filter(|one| one.windows != one.linux);
+        let differ: Vec<_> =
+            differ.map(|one| (one.id, one.windows.join(" "), one.linux.join(" "))).collect();
+        let differ: Vec<_> = differ.iter().map(|(id, of, on)| (*id, &**of, &**on)).collect();
+        assert_eq!(
+            differ,
+            [
+                ("editor.duplicateLineUp", "shift-alt-up", "ctrl-shift-alt-up"),
+                ("editor.duplicateLineDown", "shift-alt-down", "ctrl-shift-alt-down"),
+                ("editor.addCaretAbove", "ctrl-alt-up", "shift-alt-up"),
+                ("editor.addCaretBelow", "ctrl-alt-down", "shift-alt-down"),
+                ("editor.formatDocument", "shift-alt-f", "ctrl-shift-i"),
+                ("editor.goBack", "alt-left", "alt-left ctrl-alt--"),
+                ("editor.goForward", "alt-right", "alt-right ctrl-_"),
+            ]
+        );
     }
 
     #[test]

@@ -114,3 +114,23 @@ pub(crate) fn select(
     pane.update(cx, |pane, cx| pane.select(places, cx));
     cx.run_until_parked();
 }
+
+/// Takes it all back, a step with each `undo`. One that does nothing is a
+/// failure, not a test without an end.
+#[track_caller]
+pub(crate) fn take_all_back(
+    pane: &Entity<EditorPane>,
+    cx: &mut VisualTestContext,
+    mut undo: impl FnMut(&mut VisualTestContext),
+) {
+    let left = |cx: &mut VisualTestContext| {
+        pane.read_with(cx, |pane, _| {
+            let buffer = pane.document.buffer();
+            buffer.can_undo().then(|| buffer.version())
+        })
+    };
+    while let Some(version) = left(cx) {
+        undo(cx);
+        assert_ne!(left(cx), Some(version), "an undo did nothing");
+    }
+}

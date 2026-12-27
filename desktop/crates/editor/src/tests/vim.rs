@@ -16,7 +16,7 @@ use proptest::prelude::*;
 use proptest::sample::{Index, select as select_of};
 use serde_json::Value;
 
-use super::{APP, of_file, of_text, select};
+use super::{APP, of_file, of_text, select, take_all_back};
 use crate::{Command, EditorEvent, EditorPane, Look, Options, Place, VimMemory, VimMode};
 use model::read;
 
@@ -110,14 +110,20 @@ fn cases(json: &str, cx: &mut TestAppContext) {
             press(text(case, "keys"), cx);
             count += 1;
             let mut after = text(case, "after").to_owned();
+            let mut copied = case["copied"].as_str();
             if text(case, "keys").contains("a(d<esc>") {
                 // Typed in insert mode, a bracket brings its other half.
                 after = after.replace("(|d)", "(|d))");
             }
+            if text(case, "keys") == "vl<c-c>x" && !cfg!(target_os = "macos") {
+                // There `^C` copies what is selected and, like `y`, goes to
+                // where that begins; on a Mac it only leaves visual mode.
+                (after, copied) = ("|bc def".to_owned(), Some("a"));
+            }
             let shown = shown(&pane, cx);
             let clipboard = cx.read_from_clipboard().and_then(|item| item.text());
             let clipboard = clipboard.unwrap_or_default();
-            let is_copied = case["copied"].as_str().is_none_or(|copied| copied == clipboard);
+            let is_copied = copied.is_none_or(|copied| copied == clipboard);
             if shown != after || !is_copied {
                 wrong.push(format!("{}: {case}, got {shown:?}, {clipboard:?}", group["name"]));
             }
@@ -455,6 +461,14 @@ fn undo_is_one_history(cx: &mut TestAppContext) {
     assert!(pane.read_with(cx, |pane, _| pane.document.buffer().is_edited()));
     press("9u", cx);
     assert!(pane.read_with(cx, |pane, _| !pane.document.buffer().is_edited()));
+    // And with Vim's keys off, after they were on.
+    cx.update(|window, cx| pane.update(cx, |pane, cx| pane.set_vim(None, window, cx)));
+    let text = |cx: &mut VisualTestContext| pane.read_with(cx, |pane, _| pane.text().to_string());
+    let before = text(cx);
+    cx.simulate_input("y");
+    assert_ne!(text(cx), before);
+    cx.simulate_keystrokes(undo);
+    assert_eq!(text(cx), before);
 }
 
 #[gpui::test]
@@ -717,6 +731,9 @@ fn step() -> impl Strategy<Value = Step> {
 }
 
 fn take(step: &Step, pane: &Entity<EditorPane>, cx: &mut VisualTestContext) {
+    // Where Vim has no use for it, in insert mode say, `^F` opens the find bar
+    // (not on a Mac), which takes the keyboard. Each step is the text's.
+    cx.update(|window, cx| pane.update(cx, |pane, cx| pane.take_keyboard(window, cx)));
     match step {
         Step::Keys(keys) => press(keys, cx),
         Step::Command(id) => dispatch(id, cx),
@@ -817,10 +834,10 @@ proptest! {
                 agree(&pane, cx, step);
             }
             cx.update(|window, cx| pane.update(cx, |pane, cx| pane.set_vim(None, window, cx)));
-            while pane.read_with(cx, |pane, _| pane.document.buffer().can_undo()) {
+            take_all_back(&pane, cx, |cx| {
                 take(&Step::Undo, &pane, cx);
                 agree(&pane, cx, &Step::Undo);
-            }
+            });
             pane.read_with(cx, |pane, _| assert_eq!(*pane.text(), first.as_str()));
         }
         cx.quit();
