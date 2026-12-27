@@ -5,12 +5,10 @@ use std::future::poll_fn;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::{Poll, Waker};
 
-use overterm_terraform::diagnostic::{Diagnostic, Severity};
+use overterm_terraform::diagnostic::{Diagnostic, Own, Severity};
 use overterm_terraform::hidden::Hidden;
 use overterm_terraform::lock::Lock;
-use overterm_terraform::stream::{
-    Counts, LOST, Lines, Message, Tally, TestMessage, UNSAVED, UNSAVED_IN_A_FILE,
-};
+use overterm_terraform::stream::{Counts, Lines, Message, Tally, TestMessage};
 
 use crate::turns::Place;
 
@@ -20,8 +18,6 @@ const LONGEST_LINE: usize = 1 << 20;
 const WAITING: usize = 16 << 20;
 /// So many errors are kept for the end, and so many warnings.
 const DIAGNOSTICS: usize = 100;
-/// Of Terraform's own warning.
-const OVERRIDES: &str = "rovider development overrides";
 /// So many addresses of what tests left, and so many of their files.
 const LEFT: usize = 2_000;
 
@@ -31,14 +27,6 @@ pub struct Heard {
     pub messages: Vec<Message>,
     /// Older ones that are gone: nobody asked for a long time.
     pub missed: usize,
-}
-
-/// Where a state is that isn't where it belongs, the worst last.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Written {
-    InAFile,
-    InWords,
-    Nowhere,
 }
 
 /// What is kept of all that a run said, for its end.
@@ -60,8 +48,19 @@ pub struct Told {
     /// It has warned that a provider is another than the lock file has
     /// (`dev_overrides`).
     pub has_overrides: bool,
-    /// Where terraform has put a state that it couldn't save.
-    pub(crate) unsaved: Option<Written>,
+    /// What it has said of the state that it couldn't save: the state isn't where it
+    /// belongs, no file could be made for it, nor could it be printed.
+    pub(crate) is_unsaved: bool,
+    pub(crate) is_in_no_file: bool,
+    pub(crate) is_lost: bool,
+    /// Why it has failed. That it couldn't save the state right after an interrupt is no
+    /// reason: it tries again.
+    pub(crate) has_said_why: bool,
+    /// It has said anything at all.
+    pub(crate) has_begun: bool,
+    /// Something is missing from what it said: a line without its end or broken in the
+    /// middle, as on a full disk.
+    pub(crate) is_cut: bool,
     /// So many lines were held back, whole or in part ([`Ears::holding_back`]).
     pub held_back: usize,
 }
@@ -95,13 +94,13 @@ impl Told {
                 if self.lock.is_none() {
                     self.lock = Lock::of(diagnostic);
                 }
-                self.has_overrides |= diagnostic.summary.contains(OVERRIDES);
-                self.unsaved = self.unsaved.max(match &*diagnostic.summary {
-                    UNSAVED => Some(Written::InAFile),
-                    UNSAVED_IN_A_FILE => Some(Written::InWords),
-                    LOST => Some(Written::Nowhere),
-                    _ => None,
-                });
+                let own = diagnostic.own;
+                self.has_overrides |= own == Some(Own::Overrides);
+                self.is_unsaved |= own.is_some_and(Own::is_unsaved);
+                self.is_in_no_file |= own == Some(Own::NotInAFile);
+                self.is_lost |= own == Some(Own::Lost);
+                self.has_said_why |=
+                    diagnostic.severity == Severity::Error && own != Some(Own::NotSavedAtOnce);
                 let of_its_kind =
                     self.diagnostics.iter().filter(|it| it.severity == diagnostic.severity);
                 match of_its_kind.count() < DIAGNOSTICS {
@@ -203,6 +202,7 @@ impl Ears {
     }
 
     pub(crate) fn hear(&mut self, bytes: &[u8]) {
+        self.board.notes().told.has_begun |= !bytes.is_empty();
         let mut said = Vec::new();
         let mut pieces = bytes.split(|byte| *byte == b'\n');
         let last = pieces.next_back().unwrap_or_default();
@@ -231,7 +231,14 @@ impl Ears {
             return Some((0, Message::Unread(dropped)));
         }
         let is_empty = line.trim_ascii().is_empty();
-        (!is_empty).then(|| (line.len(), self.lines.read(&line)))
+        (!is_empty).then(|| {
+            let message = self.lines.read(&line);
+            // No longer line than is read, and none of JSON's.
+            if matches!(message, Message::Unread(_)) {
+                self.board.notes().told.is_cut = true;
+            }
+            (line.len(), message)
+        })
     }
 
     fn post(&self, said: Vec<(usize, Message)>) {
@@ -267,9 +274,21 @@ impl Ears {
     }
 }
 
+impl Ears {
+    /// The end, for who has something to do before the state is free: that is once what this
+    /// returns is dropped.
+    pub(crate) fn end(mut self) -> Option<Place> {
+        self.place.take()
+    }
+}
+
 impl Drop for Ears {
     fn drop(&mut self) {
-        // One without an end: terraform was killed in the middle of it.
+        // One without an end: terraform was killed in the middle of it, or the disk was
+        // full.
+        if !self.rest.is_empty() {
+            self.board.notes().told.is_cut = true;
+        }
         let last = self.line();
         self.post(last.into_iter().collect());
         // Whoever hears of the end finds the state free.

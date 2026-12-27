@@ -27,7 +27,7 @@ use super::line::Word;
 use super::script::Start;
 use super::spawn::{How, Plan, Started};
 use super::warden::press;
-use crate::process::outcome::is_helper;
+use crate::process::outcome::Rest;
 use crate::process::{Began, Command, Environment, Exit, Outcome, ProcessError, ProcessId, Stream};
 use crate::sealed::Lent;
 use crate::win32::{Event, inheritable, owned, raw, wait_for};
@@ -164,22 +164,40 @@ fn run(
         }
     }
     let exit = code(raw(&started.process));
-    let left = end_helpers(&job, helpers);
-    (Outcome::Ended(exit.map_or(Exit::Unknown, |code| Exit::Code(code.cast_signed()))), left)
+    let outcome = Outcome::Ended(exit.map_or(Exit::Unknown, |code| Exit::Code(code.cast_signed())));
+    end_the_rest(outcome, &job, file, program, helpers)
 }
 
-/// Ends the helpers that the program left behind, and says what else it did.
-fn end_helpers(job: &Job, helpers: &str) -> Vec<ProcessId> {
+/// Ends the helpers that the program left behind, and says what else it did. Where the
+/// program itself is still there, for only something before it has ended, that is waited
+/// for, and how it ends nobody can know.
+fn end_the_rest(
+    mut outcome: Outcome,
+    job: &Job,
+    file: &Path,
+    program: &Path,
+    helpers: &str,
+) -> (Outcome, Vec<ProcessId>) {
     if helpers.is_empty() {
         let _ = job.terminate();
     }
-    let until = Instant::now() + MOST;
+    let mut until = Instant::now() + MOST;
     loop {
         let rest = job.listed().pids.into_iter().filter_map(ProcessId::of);
-        let (ours, others): (Vec<_>, Vec<_>) = rest.partition(|id| is_helper(id, helpers));
+        let rest = rest.filter(|id| !id.is_a_consoles_host()).collect();
+        let Rest { program, helpers: ours, others } = Rest::of(rest, program, helpers);
+        if let Some(id) = program {
+            outcome = Outcome::Ended(Exit::Unknown);
+            let _ = Began::As(id).write(file);
+            while id.is_running() {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            until = Instant::now() + MOST;
+            continue;
+        }
         let is_done = if helpers.is_empty() { job.is_empty() } else { ours.is_empty() };
         if is_done || Instant::now() > until {
-            return others;
+            return (outcome, others);
         }
         for id in ours {
             id.kill();

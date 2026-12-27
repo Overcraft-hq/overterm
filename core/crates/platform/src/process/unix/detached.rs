@@ -8,7 +8,6 @@ use super::launcher;
 use super::leader::Leader;
 use super::processes::Inner;
 use super::spawn::{Hold, Plan, collect_failed, exec_error, start_error};
-use crate::process::outcome::is_helper;
 use crate::process::{Command, Exit, ProcessError, ProcessId, Signal};
 
 /// A detached program that hasn't started yet: a process that waits. Dropped,
@@ -174,13 +173,12 @@ impl ProcessId {
     /// Kills each of [`session`](Self::session)'s processes. `false` when none
     /// is left.
     pub fn kill_session(&self) -> bool {
-        self.kill_helpers("")
+        self.signal_session(Signal::Kill).unwrap_or(false)
     }
 
-    /// Of those the ones whose program's name begins so.
-    pub fn kill_helpers(&self, names: &str) -> bool {
-        let ours = self.session().into_iter().filter(|id| is_helper(id, names));
-        ours.fold(false, |any, id| any | id.signal(Signal::Kill).unwrap_or(false))
+    /// Kills this process alone. `false` when it has ended, or can't be.
+    pub fn kill(&self) -> bool {
+        self.signal(Signal::Kill).unwrap_or(false)
     }
 
     /// Each while it is still that process.

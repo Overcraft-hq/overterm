@@ -90,6 +90,10 @@ fn main() {
         let mut shell = std::process::Command::new("/bin/sh");
         panic!("{}", shell.args(["-c", &script, "sh"]).args(&arguments).exec());
     }
+    // As terraform does, before it says anything (main.go and commands.go of 1.17.3).
+    if said("hears").is_ok() {
+        interrupts::hear();
+    }
     let answer = said("stdout").unwrap_or_else(|_| input.into_bytes());
     io::stdout().write_all(&answer).unwrap();
     io::stdout().flush().unwrap();
@@ -105,9 +109,6 @@ fn main() {
     }
     if let Ok(more) = said("then") {
         let beside = |of: &str| here.join(format!("{name}.{of}"));
-        if said("hears").is_ok() {
-            interrupts::hear();
-        }
         fs::write(beside("ready"), "").unwrap();
         let mut heard = 0;
         const STEP: Duration = Duration::from_millis(5);

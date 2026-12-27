@@ -19,6 +19,67 @@ fn is_same(one: &str, other: &str) -> bool {
     !first(one).is_empty() && first(one) == first(other)
 }
 
+/// A computer, for what is kept in a home that two of them may share: a process's
+/// number means nothing on another one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Machine {
+    /// What the system calls it for itself, the same for good.
+    pub id: String,
+    /// What people call it. It may change.
+    pub name: String,
+}
+
+/// This one. `None` where the system doesn't say.
+pub fn this_machine() -> Option<Machine> {
+    static ID: OnceLock<Option<String>> = OnceLock::new();
+    let id = ID.get_or_init(id).as_deref()?.trim();
+    let name = own_name().unwrap_or_default();
+    (!id.is_empty()).then(|| Machine { id: id.to_owned(), name })
+}
+
+#[cfg(target_os = "linux")]
+fn id() -> Option<String> {
+    std::fs::read_to_string("/etc/machine-id").ok()
+}
+
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code, reason = "gethostuuid")]
+fn id() -> Option<String> {
+    unsafe extern "C" {
+        /// Of `<unistd.h>`.
+        fn gethostuuid(id: *mut u8, wait: *const libc::timespec) -> libc::c_int;
+    }
+    let mut id = [0_u8; 16];
+    let wait = libc::timespec { tv_sec: 1, tv_nsec: 0 };
+    // SAFETY: it writes 16 bytes, and reads the time that it may take.
+    let failed = unsafe { gethostuuid(id.as_mut_ptr(), &raw const wait) };
+    (failed == 0).then(|| id.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+#[cfg(windows)]
+#[allow(unsafe_code, reason = "the registry has no safe wrapper")]
+fn id() -> Option<String> {
+    use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
+    use windows::core::w;
+    let mut text = [0_u16; 64];
+    let mut size = size_of_val(&text) as u32;
+    // SAFETY: both names are ended by a zero, and the buffer is as large as is said.
+    let asked = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            w!(r"SOFTWARE\Microsoft\Cryptography"),
+            w!("MachineGuid"),
+            RRF_RT_REG_SZ,
+            None,
+            Some(text.as_mut_ptr().cast()),
+            Some(&raw mut size),
+        )
+    };
+    asked.ok().ok()?;
+    let units = text.split(|unit| *unit == 0).next()?;
+    Some(String::from_utf16_lossy(units))
+}
+
 /// This run of the computer, by a name that is another after each restart. What was kept
 /// with the name of an earlier one ended with that. `None` where it can't be told: then
 /// nothing follows from it.
@@ -81,6 +142,15 @@ mod tests {
         assert!(is_same("desk", "desk.example.org"));
         assert!(!is_same("desk2", "desk"));
         assert!(!is_same("", ""));
+    }
+
+    #[test]
+    fn this_machine_has_a_name_of_its_own() {
+        let one = this_machine().unwrap();
+        assert!(one.id.len() >= 32 && one.id.contains(|letter| letter != '0'), "{one:?}");
+        assert!(is_this_machine(&one.name));
+        assert_eq!(this_machine().unwrap(), one);
+        assert_eq!(id().unwrap().trim(), one.id);
     }
 
     #[test]

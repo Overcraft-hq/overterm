@@ -24,13 +24,15 @@ const S3: &str =
     "terraform {\n  backend \"s3\" {\n    bucket = \"acme\"\n    key = \"net.tfstate\"\n  }\n}\n";
 const LOCK: &str = "provider \"registry.terraform.io/acme/acme\" {\n  version = \"1.0.0\"\n}\n";
 const SAVED: &str = "PK\u{3}\u{4}the plan";
+/// As terraform saves one: with a lineage, a serial and an end.
+const STATE: &str =
+    r#"{"version":4,"serial":7,"lineage":"0b1c-acme","resources":[{"secret":"acme-hunter2"}]}"#;
 const LONG: Duration = Duration::from_secs(20);
 const NONE: Mark = Mark { is_production: false, is_writable: None };
 const PRODUCTION: Mark = Mark { is_production: true, is_writable: None };
 
 const STARTS: &str =
     r#"{"type":"apply_start","hook":{"resource":{"addr":"acme_disk.a"},"action":"create"}}"#;
-const ONE: &str = "terraform apply ended with 1";
 const DONE: &str = r#"{"type":"apply_complete","hook":{"resource":{"addr":"acme_disk.a"},"action":"create","elapsed_seconds":2}}"#;
 const SUMMARY: &str =
     r#"{"type":"change_summary","changes":{"add":1,"change":0,"remove":0,"operation":"apply"}}"#;
@@ -154,11 +156,11 @@ impl Office {
         }
     }
 
-    /// The next app, with what it finds.
+    /// The next app, with what it finds at its start.
     fn found(&self) -> (Session, Vec<ApplyRun>) {
         let session = Session::default();
         let runs = self.desk.runs_of(&["bin"], &session);
-        session.find_applies(&runs, |_| {}).unwrap();
+        drop(session.find_applies(&runs, |_| {}).unwrap());
         let found = session.applies();
         (session, found)
     }
@@ -202,6 +204,23 @@ fn set_up(desk: &Desk, changes: &[(&str, Value)]) {
     desk.says("show.stdout", plan_json(changes));
     desk.says("version.stdout", r#"{"terraform_version":"1.17.1"}"#);
     desk.says("apply.stdout", format!("{STARTS}\n{DONE}\n{SUMMARY}\n"));
+}
+
+fn error(summary: &str) -> String {
+    let detail = "Running \"terraform apply\" again at this point will create a forked state";
+    let said = json!({"type": "diagnostic", "diagnostic": {"severity": "error",
+        "summary": summary, "detail": detail}});
+    format!("{said}\n")
+}
+
+/// What terraform says at its end when it was asked to stop.
+fn halted() -> String {
+    error("execution halted")
+}
+
+/// The state, which couldn't be saved anywhere else.
+fn dump(state: &str) -> String {
+    format!("{{\"@message\":\"Emergency state dump\",\"type\":\"log\",\"state\":{state}}}\n")
 }
 
 fn unmarked() -> Mark {
@@ -376,11 +395,15 @@ fn what_isnt_as_it_was_wants_another_plan() {
         // The same path, and another program by its size.
         (
             |it| {
-                let program = it.desk.program("bin", "terraform");
-                let mut bytes = fs::read(&program).unwrap();
-                bytes.extend([0; 16]);
-                fs::remove_file(&program).unwrap();
-                fs::write(&program, bytes).unwrap();
+                // By another name first, as whoever installs one does. The one that is there
+                // may be a link to what was built.
+                let program = it.desk.terraform().program().to_owned();
+                let new = program.with_extension("new");
+                fs::copy(&program, &new).unwrap();
+                let mut file = fs::File::options().append(true).open(&new).unwrap();
+                std::io::Write::write_all(&mut file, &[0; 16]).unwrap();
+                drop(file);
+                fs::rename(new, program).unwrap();
             },
             |it| *it == Moved::Program,
         ),
@@ -533,7 +556,9 @@ fn it_is_followed_line_by_line() {
     });
     assert_eq!(office.has_a_copy(), cfg!(windows));
     let (applies, tests) = office.session.going();
-    assert_eq!((&*applies[0].root, applies[0].outlives_the_app), (ROOT, true));
+    // On a computer that starts all of this in a job it may not.
+    let outlives = office.desk.processes.can_outlive_the_app();
+    assert_eq!((&*applies[0].root, applies[0].outlives_the_app), (ROOT, outlives));
     assert!(tests.is_empty());
     run.seen();
     assert!(!office.names().is_empty(), "it isn't over");
@@ -547,7 +572,7 @@ fn it_is_followed_line_by_line() {
 #[test]
 fn a_stop_is_remembered_by_whoever_comes_after() {
     let office = Office::new();
-    office.waits("", "1");
+    office.waits(&halted(), "1");
     let run = office.applied();
     office.desk.waits("apply");
     assert!(run.cut_off().is_none(), "nobody has stopped it");
@@ -564,7 +589,11 @@ fn a_stop_is_remembered_by_whoever_comes_after() {
     for run in [&run, &found[0]] {
         assert_eq!(how(run), ApplyHow::Stopped);
     }
-    let in_no_state = |run: &ApplyRun| ended(run).end.unwrap().left_behind.unwrap();
+    let in_no_state = |run: &ApplyRun| {
+        let end = ended(run).end.unwrap();
+        assert_eq!(end.unsaved, None);
+        end.left_behind.unwrap()
+    };
     assert!(in_no_state(&found[0]).contains("in no state"));
     assert!(matches!(run.stop(), Stop::Over));
     // And by the one after that, who hasn't done it.
@@ -577,7 +606,7 @@ fn a_stop_is_remembered_by_whoever_comes_after() {
 #[test]
 fn one_stop_is_one_interrupt_of_an_apply_that_was_found() {
     let office = Office::new();
-    office.waits("", "1");
+    office.waits(&halted(), "1");
     let run = office.applied();
     office.desk.waits("apply");
     office.leaves();
@@ -585,7 +614,8 @@ fn one_stop_is_one_interrupt_of_an_apply_that_was_found() {
     assert!(matches!(found[0].stop(), Stop::Asked));
     assert_eq!(office.desk.heard("apply", 1), 1);
     office.go();
-    assert_eq!((how(&run), how(&found[0])), (ApplyHow::Failed(ONE.to_owned()), ApplyHow::Stopped));
+    let halted = ApplyHow::Failed("execution halted".to_owned());
+    assert_eq!((how(&run), how(&found[0])), (halted, ApplyHow::Stopped));
 }
 
 /// Pressed as its launcher is about to start it: terraform hears it, or never does a thing.
@@ -593,7 +623,7 @@ fn one_stop_is_one_interrupt_of_an_apply_that_was_found() {
 fn a_stop_in_the_first_moments_isnt_lost() {
     for at_once in [true, false, false, false, false, false] {
         let office = Office::new();
-        office.waits("", "1");
+        office.waits(&halted(), "1");
         let run = office.applied();
         let is_starting = || {
             let began = office.names().into_iter().find(|name| name.ends_with(".began"));
@@ -710,8 +740,10 @@ fn two_apps_dont_apply_at_one_state() {
     let other = office.desk.app();
     office.desk.waits("apply");
     let refused = office.asks_as(NONE).unwrap_err();
-    let NotApplied::Elsewhere(place) = &refused else { panic!("{refused:?}") };
-    assert_eq!(place, "envs/dev of acme");
+    let NotApplied::Elsewhere(elsewhere) = &refused else { panic!("{refused:?}") };
+    assert_eq!(elsewhere.place, "envs/dev of acme");
+    assert!(!elsewhere.is_ours && elsewhere.is_sure && elsewhere.machine.is_none());
+    assert!(refused.to_string().starts_with("another Overterm is applying at this state, in envs"));
     // Nor by a yes to a question that was asked before.
     let refused = office.applies(&ready, Yes::default()).unwrap_err();
     assert!(matches!(refused, NotApplied::Elsewhere(_)), "{refused:?}");
@@ -719,7 +751,8 @@ fn two_apps_dont_apply_at_one_state() {
 
     // It quits, and what it leaves is followed here though nobody asks again.
     let (told, tells) = std::sync::mpsc::channel();
-    office.session.find_applies(&office.runs, move |run| _ = told.send(run)).unwrap();
+    let finding = office.session.find_applies(&office.runs, move |run| _ = told.send(run));
+    let _finding = finding.unwrap();
     assert!(office.session.applies().is_empty());
     other.quits();
     let found = tells.recv_timeout(LONG).unwrap();
@@ -752,6 +785,108 @@ fn of_two_apps_that_come_at_the_same_moment_not_both_apply() {
     office.desk.waits("apply");
     assert_eq!(office.count(), 1);
     office.go();
+}
+
+/// It had none when this one looked, and nobody plans or applies here meanwhile.
+#[test]
+fn an_apply_that_another_app_begins_later_is_found_when_that_ends() {
+    let office = Office::new();
+    let (told, tells) = std::sync::mpsc::channel();
+    let finding = office.session.find_applies(&office.runs, move |run| _ = told.send(run));
+    let _finding = finding.unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    office.waits(&format!("{SUMMARY}\n"), "0");
+    let other = office.desk.app();
+    office.desk.waits("apply");
+    std::thread::sleep(Duration::from_millis(700));
+    assert!(office.session.applies().is_empty(), "it is the other's");
+    other.dies();
+    let found = tells.recv_timeout(LONG).unwrap();
+    office.go();
+    assert_eq!(how(&found), ApplyHow::Applied);
+}
+
+/// Another worktree has the same root, and the settings don't say where its state is.
+#[test]
+fn a_state_that_the_settings_dont_tell_is_probably_the_twins() {
+    const PG: &str = "terraform {\n  backend \"pg\" {}\n}\n";
+    let office = Office::new();
+    office.desk.root(ROOT, PG);
+    let twin = office.desk.checkout().with_file_name("acme-2");
+    fs::create_dir_all(twin.join(ROOT)).unwrap();
+    fs::write(twin.join(ROOT).join("main.tf"), PG).unwrap();
+    let replan = |office: Office| {
+        let (desk, runs, session) = (&office.desk, &office.runs, &office.session);
+        let plan = planned(desk, runs, session, &Ask::default(), NONE);
+        assert!(matches!(plan.wait(LONG), PlanNow::Planned(_)));
+        Office { plan, ..office }
+    };
+    let office = replan(office);
+    let lines = office.ready().question().lines.clone();
+    assert!(lines.iter().any(|line| line.contains("another worktree")), "{lines:?}");
+
+    office.waits(&format!("{SUMMARY}\n"), "0");
+    let run = office.applied();
+    office.desk.waits("apply");
+    let checkout = Checkout::open(&twin, &office.desk.home()).unwrap();
+    let terraform = {
+        let folder = checkout.top().join(ROOT);
+        block_on(office.runs.find(&folder, overterm_terraform_run::Asked::default())).unwrap()
+    };
+    let (top, workspace) = (checkout.top().to_owned(), "default".to_owned());
+    let place = Place { checkout: top, root: ROOT.to_owned(), workspace };
+    let root = checkout.root(ROOT).unwrap();
+    let ask = Ask::default();
+    let plan = block_on(office.session.plan(&terraform, &root, place, NONE, &ask)).unwrap();
+    assert!(matches!(plan.wait(LONG), PlanNow::Planned(_)), "it is in no line with the other");
+    let now = now(&checkout, &unmarked);
+    let refused = block_on(office.session.ready(&terraform, &plan, &now)).unwrap_err();
+    let NotApplied::Elsewhere(elsewhere) = &refused else { panic!("{refused:?}") };
+    assert!(elsewhere.is_ours && !elsewhere.is_sure);
+    assert!(refused.to_string().contains("probably this state, in envs/dev of acme:"), "{refused}");
+    office.go();
+    how(&run);
+    let ready = block_on(office.session.ready(&terraform, &plan, &now)).unwrap();
+    assert_eq!(ready.question().title, "Apply this plan to envs/dev?");
+}
+
+#[test]
+fn what_cannot_be_read_of_another_apply_blocks() {
+    let office = Office::new();
+    fs::create_dir_all(office.kept()).unwrap();
+    let odd = office.kept().join("abc@4711.1.0.json");
+    fs::write(&odd, "no JSON").unwrap();
+    let refused = office.asks_as(NONE).unwrap_err();
+    assert!(matches!(refused, NotApplied::Unseen(_)), "{refused:?}");
+    assert!(refused.to_string().contains("abc@4711.1.0.json"), "{refused}");
+    fs::remove_file(odd).unwrap();
+    office.ready();
+}
+
+/// A home that two computers share: the number of a process there says nothing here.
+#[test]
+fn an_apply_of_another_computer_blocks_with_its_name() {
+    let office = Office::new();
+    let ready = office.ready();
+    how(&office.applied());
+    office.change_marker(|marker| {
+        marker["machine"] = json!("another");
+        marker["machine_name"] = json!("acme-desk");
+    });
+    for name in office.names().iter().filter(|name| !name.ends_with(".json")) {
+        fs::remove_file(office.kept().join(name)).unwrap();
+    }
+    office.leaves();
+    let (session, found) = office.found();
+    assert!(found.is_empty() && office.names().len() == 1);
+    let runs = office.desk.runs_of(&["bin"], &session);
+    let plan = planned(&office.desk, &runs, &session, &Ask::default(), NONE);
+    plan.wait(LONG);
+    let terraform = office.desk.find(&runs, ROOT);
+    let now = now(&office.checkout, &unmarked);
+    let refused = block_on(session.ready(&terraform, &plan, &now)).unwrap_err();
+    assert!(refused.to_string().contains("on the computer acme-desk"), "{refused}");
+    drop(ready);
 }
 
 // Its launcher
@@ -816,84 +951,253 @@ fn what_it_leaves_running_is_named_and_goes_on() {
 
 // A state that couldn't be saved
 
-fn diagnostic(summary: &str) -> Value {
-    json!({"type": "diagnostic", "diagnostic": {"severity": "error", "summary": summary,
-        "detail": "Running \"terraform apply\" again at this point will create a forked state"}})
+/// Planned anew by a session of its own, there: `None` where nothing is in the way.
+fn refusal(office: &Office, checkout: &std::path::Path) -> Option<NotApplied> {
+    let session = Session::default();
+    let runs = office.desk.runs_of(&["bin"], &session);
+    let checkout = Checkout::open(checkout, &office.desk.home()).unwrap();
+    let asked = overterm_terraform_run::Asked::default();
+    let terraform = block_on(runs.find(&checkout.top().join(ROOT), asked)).unwrap();
+    let (top, workspace) = (checkout.top().to_owned(), "default".to_owned());
+    let place = Place { checkout: top, root: ROOT.to_owned(), workspace };
+    let root = checkout.root(ROOT).unwrap();
+    let ask = Ask::default();
+    let plan = block_on(session.plan(&terraform, &root, place, NONE, &ask)).unwrap();
+    assert!(matches!(plan.wait(LONG), PlanNow::Planned(_)), "{:?}", plan.now());
+    let now = now(&checkout, &unmarked);
+    block_on(session.ready(&terraform, &plan, &now)).err()
+}
+
+/// What is said of a state there that isn't saved.
+fn is_in_the_way(office: &Office, checkout: &std::path::Path) -> Option<String> {
+    match refusal(office, checkout) {
+        None => None,
+        Some(NotApplied::Unsaved(way)) => Some(way),
+        Some(other) => panic!("{other:?}"),
+    }
+}
+
+/// Another worktree of the same repository, with the same state.
+fn twin(office: &Office) -> PathBuf {
+    let twin = office.desk.checkout().with_file_name("acme-2");
+    fs::create_dir_all(twin.join(ROOT)).unwrap();
+    fs::write(twin.join(ROOT).join("main.tf"), S3).unwrap();
+    twin
+}
+
+/// Its state isn't saved, whichever way that is: nobody plans or applies there before the
+/// person has said that it is, and nothing of it is thrown away.
+#[track_caller]
+fn is_unsaved(office: &Office, run: &ApplyRun) -> (Unsaved, String) {
+    let now = ended(run);
+    assert!(!format!("{now:?}").contains(SECRET));
+    let end = now.end.unwrap();
+    let is_noted = office.names().iter().any(|name| name.ends_with(".state"));
+    assert!(is_noted, "every Overterm sees it by the time that the end is told");
+    let said = end.left_behind.unwrap();
+    assert!(said.contains("“terraform workspace select default”"), "{said}");
+    assert!(!said.to_lowercase().contains("plan again"), "{said}");
+    assert!(!said.contains("Plan it again"), "{said}");
+    assert!(said.contains("workspace default"), "{said}");
+    let before = office.names();
+    run.seen();
+    assert_eq!(office.names(), before, "it is still needed");
+    for checkout in [office.desk.checkout(), twin(office)] {
+        assert!(is_in_the_way(office, &checkout).is_some(), "{checkout:?}");
+    }
+    (end.unsaved.expect("it isn't saved"), said)
 }
 
 #[test]
-fn a_state_that_wasnt_saved_is_said_first_and_nothing_is_applied_before_it_is() {
+fn a_state_in_a_file_is_said_first_after_a_stop_too() {
     let office = Office::new();
-    office.waits(&format!("{}\n", diagnostic("Failed to persist state to backend")), "1");
+    let said =
+        [halted(), error("Failed to save state"), error("Failed to persist state to backend")];
+    office.waits(&said.concat(), "1");
     let run = office.applied();
     office.desk.waits("apply");
-    // After a Stop too, where it would only say that it has ended early.
     assert!(matches!(run.stop(), Stop::Asked));
-    office.desk.has("envs/dev/errored.tfstate", "{}");
+    office.desk.has("envs/dev/errored.tfstate", STATE);
     office.go();
-    let end = ended(&run).end.unwrap();
-    assert_eq!(end.how, ApplyHow::Stopped);
+    assert_eq!(how(&run), ApplyHow::Stopped);
+    let (unsaved, said) = is_unsaved(&office, &run);
     let file = office.desk.folder().join("errored.tfstate");
-    let Some(Unsaved::File(found)) = &end.unsaved else { panic!("{:?}", end.unsaved) };
+    let Unsaved::File(found) = unsaved else { panic!("{unsaved:?}") };
     assert_eq!(found.canonicalize().unwrap(), file.canonicalize().unwrap());
-    let said = end.left_behind.unwrap();
-    assert!(said.contains("“terraform state push errored.tfstate”"), "{said}");
-    assert!(!said.contains("Plan it again"), "{said}");
+    let push =
+        "“terraform workspace select default” and then “terraform state push errored.tfstate”";
+    assert!(said.contains(push), "{said}");
+    // Pushed and deleted, and still to be said.
+    fs::remove_file(&file).unwrap();
+    assert!(is_in_the_way(&office, &twin(&office)).is_some());
+    run.state_was_saved();
+    assert!(office.names().is_empty());
+    for checkout in [office.desk.checkout(), twin(&office)] {
+        assert_eq!(is_in_the_way(&office, &checkout), None);
+    }
+}
 
-    let other = planned(&office.desk, &office.runs, &office.session, &Ask::default(), NONE);
-    other.wait(LONG);
-    let office = Office { plan: other, ..office };
-    let refused = office.asks_as(NONE).unwrap_err();
-    assert!(matches!(refused, NotApplied::Unsaved { unsaved: Unsaved::File(_), .. }));
-    assert!(refused.to_string().contains("state push errored.tfstate"));
-    fs::remove_file(file).unwrap();
+/// One that somebody's terminal has left: nobody has written that down, and it is seen in
+/// its own folder.
+#[test]
+fn a_file_that_lies_there_blocks_whoever_has_left_it() {
+    let office = Office::new();
+    for (state, words) in
+        [(STATE, "It is in errored.tfstate"), ("{\"version\":4,", "don't push it")]
+    {
+        office.desk.has("envs/dev/errored.tfstate", state);
+        let refused = office.asks_as(NONE).unwrap_err();
+        assert!(matches!(refused, NotApplied::Unsaved(_)));
+        assert!(refused.to_string().contains(words), "{refused}");
+    }
+    fs::remove_file(office.desk.folder().join("errored.tfstate")).unwrap();
     office.ready();
 }
 
-/// Terraform couldn't write the file either: then what it says is the only copy there is.
+/// The checkout's disk is full: terraform makes the file, can't fill it, and prints the
+/// state. What it has printed is the only copy there is.
 #[test]
-fn a_state_that_only_stands_in_its_words_isnt_thrown_away() {
-    let office = Office::new();
-    let dump = json!({"@message": "Emergency state dump", "type": "log",
-        "state": {"version": 4, "secret": SECRET}});
-    let said = [
-        dump,
-        diagnostic("Failed to save state"),
-        diagnostic("Failed to create local state file"),
-        diagnostic("Failed to persist state to backend"),
-    ];
-    let said: String = said.iter().map(|line| format!("{line}\n")).collect();
-    office.desk.says("apply.stdout", said);
-    office.desk.says("apply.exit", "1");
-    let run = office.applied();
-    assert!(!format!("{:?}", ended(&run)).contains(SECRET));
-    let has_it = |run: &ApplyRun| {
-        let end = ended(run).end.unwrap();
-        let Some(Unsaved::Said(path)) = end.unsaved else { panic!("{:?}", end.unsaved) };
-        assert!(fs::read_to_string(&path).unwrap().contains(SECRET));
-        run.seen();
-        assert!(path.exists(), "it is nowhere else");
-        path
-    };
-    let path = has_it(&run);
-    assert!(path.starts_with(office.kept()), "the other folder may be emptied: {path:?}");
-    for folder in office.streams() {
-        fs::remove_dir_all(folder).unwrap();
+fn a_state_that_was_printed_counts_for_more_than_a_piece_of_a_file() {
+    for piece in [None, Some(""), Some(&STATE[..40])] {
+        let office = Office::new();
+        let said = [
+            dump(STATE),
+            halted(),
+            error("Failed to save state"),
+            error("Failed to create local state file"),
+            error("Failed to persist state to backend"),
+        ];
+        office.waits(&said.concat(), "1");
+        let run = office.applied();
+        office.desk.waits("apply");
+        if let Some(piece) = piece {
+            office.desk.has("envs/dev/errored.tfstate", piece);
+        }
+        office.go();
+        let (unsaved, said) = is_unsaved(&office, &run);
+        let Unsaved::Said(path) = unsaved else { panic!("{piece:?}: {unsaved:?}") };
+        assert!(said.contains("Emergency state dump") && !said.contains(SECRET), "{said}");
+        assert!(path.starts_with(office.kept()), "the other folder may be emptied: {path:?}");
+        assert!(fs::read_to_string(&path).unwrap().contains(STATE));
+
+        // The next app has it too.
+        for folder in office.streams() {
+            fs::remove_dir_all(folder).unwrap();
+        }
+        office.leaves();
+        let (_session, found) = office.found();
+        let (again, _) = is_unsaved(&office, &found[0]);
+        assert_eq!(again, Unsaved::Said(path.clone()));
+        assert!(path.exists());
+        found[0].state_was_saved();
+        assert!(!path.exists() && office.names().is_empty());
     }
-    // The next app has it too, and applies nothing there.
-    office.leaves();
-    let (session, found) = office.found();
-    has_it(&found[0]);
-    let runs = office.desk.runs_of(&["bin"], &session);
-    let plan = planned(&office.desk, &runs, &session, &Ask::default(), NONE);
-    plan.wait(LONG);
-    let terraform = office.desk.find(&runs, ROOT);
+}
+
+#[test]
+fn what_is_missing_from_its_words_may_have_been_about_the_state() {
+    let whole = halted();
+    let not_at_once = error("Error saving current state");
+    let cut = error("Failed to save state");
+    for (what, said) in [
+        ("it ends without a word", String::new()),
+        ("it only couldn't save it at once", not_at_once),
+        ("cut in a line", format!("{whole}{}", &cut[..30])),
+        ("cut, and more came", format!("{whole}{}{whole}", &cut[..30])),
+        ("half a state", format!("{}\n{whole}", &dump(STATE)[..90])),
+        ("it says so, and no file is there", format!("{whole}{cut}")),
+        ("it says that there is a file", error("Failed to persist state to backend")),
+    ] {
+        let office = Office::new();
+        office.desk.says("apply.stdout", format!("{STARTS}\n{said}"));
+        office.desk.says("apply.exit", "1");
+        let run = office.applied();
+        assert!(matches!(how(&run), ApplyHow::Failed(_)), "{what}");
+        let (unsaved, said) = is_unsaved(&office, &run);
+        assert_eq!(unsaved, Unsaved::NotKnown(None), "{what}");
+        assert!(said.contains("may not have saved the state"), "{what}: {said}");
+    }
+    let office = Office::new();
+    office.desk.says("apply.stdout", format!("{STARTS}\n{}", error("Failed to serialize state")));
+    office.desk.says("apply.exit", "1");
+    let (unsaved, _) = is_unsaved(&office, &office.applied());
+    assert_eq!(unsaved, Unsaved::Lost);
+}
+
+/// It says that it has written the file, and what lies there has no end.
+#[test]
+fn a_piece_of_a_file_is_no_state() {
+    let office = Office::new();
+    let said = [error("Failed to save state"), error("Failed to persist state to backend")];
+    office.waits(&said.concat(), "1");
+    let run = office.applied();
+    office.desk.waits("apply");
+    office.desk.has("envs/dev/errored.tfstate", &STATE[..40]);
+    office.go();
+    how(&run);
+    let (unsaved, said) = is_unsaved(&office, &run);
+    assert!(matches!(unsaved, Unsaved::NotKnown(Some(_))), "{unsaved:?}");
+    assert!(said.contains("isn't a whole state: don't push it"), "{said}");
+}
+
+/// It ends at the interrupt itself, as something does that isn't terraform. What it has said
+/// by then says that it had begun.
+#[test]
+fn one_that_had_spoken_has_begun() {
+    let office = Office::new();
+    office.waits("", "0");
+    fs::remove_file(office.desk.bin().join("apply.hears")).unwrap();
+    let run = office.applied();
+    office.desk.waits("apply");
+    assert!(matches!(run.stop(), Stop::Asked));
+    let end = ended(&run).end.unwrap();
+    assert_eq!(end.how, ApplyHow::NotKnown(Unsaid::Killed));
+    assert!(end.left_behind.unwrap().contains("may be there and in no state"));
+}
+
+/// Its launcher can't put the outcome where something else lies, and ends with terraform's
+/// code all the same.
+#[test]
+fn an_outcome_that_isnt_a_file_is_not_known() {
+    let office = Office::new();
+    office.waits(SUMMARY, "0");
+    let run = office.applied();
+    office.desk.waits("apply");
+    let marker = office.names().into_iter().find(|name| name.ends_with(".json")).unwrap();
+    let name = marker.split_once('@').unwrap().0;
+    fs::create_dir(office.kept().join(format!("{name}.outcome"))).unwrap();
+    office.go();
+    assert_eq!(how(&run), ApplyHow::NotKnown(Unsaid::NotWrittenDown));
+}
+
+#[test]
+fn a_failure_that_has_said_why_is_no_unsaved_state() {
+    let office = Office::new();
+    office.desk.says("apply.stdout", format!("{STARTS}\n{}", error("No room")));
+    office.desk.says("apply.exit", "1");
+    let end = ended(&office.applied()).end.unwrap();
+    assert_eq!((end.how, end.unsaved), (ApplyHow::Failed("No room".to_owned()), None));
+    assert_eq!(is_in_the_way(&office, &twin(&office)), None);
+}
+
+#[test]
+fn another_workspace_of_the_folder_is_another_state() {
+    let office = Office::new();
+    office.waits(&format!("{SUMMARY}\n"), "0");
+    let run = office.applied();
+    office.desk.waits("apply");
+    office.desk.says("workspace-list.stdout", "  default\n* eu\n");
+    office.desk.has("envs/dev/.terraform/environment", "eu");
+    let terraform = office.desk.find(&office.runs, ROOT);
+    let place = Place { workspace: "eu".to_owned(), ..office.plan.place().clone() };
+    let root = office.desk.read(ROOT);
+    let ask = Ask::default();
+    let plan = block_on(office.session.plan(&terraform, &root, place, NONE, &ask)).unwrap();
+    assert!(matches!(plan.wait(LONG), PlanNow::Planned(_)), "{:?}", plan.now());
     let now = now(&office.checkout, &unmarked);
-    let refused = block_on(session.ready(&terraform, &plan, &now)).unwrap_err();
-    assert!(matches!(refused, NotApplied::Unsaved { unsaved: Unsaved::Said(_), .. }));
-    found[0].state_was_saved();
-    assert!(!path.exists() && office.names().is_empty());
-    block_on(session.ready(&terraform, &plan, &now)).unwrap();
+    block_on(office.session.ready(&terraform, &plan, &now)).unwrap();
+    office.go();
+    how(&run);
 }
 
 #[test]
@@ -919,7 +1223,9 @@ fn what_it_says_beside_its_stream_is_masked_from_a_lines_beginning() {
     office.desk.says("apply.stdout", "");
     office.desk.says("apply.exit", "1");
     let now = ended(&office.applied());
-    assert_eq!(now.end.as_ref().unwrap().how, ApplyHow::Failed("Unknown flag".to_owned()));
+    let end = now.end.as_ref().unwrap();
+    assert_eq!(end.how, ApplyHow::Failed("Unknown flag".to_owned()));
+    assert_eq!(end.unsaved, None, "it had no stream yet, and said why beside it");
     assert!(!format!("{now:?}").contains("hunter2"));
 
     // Without an error of terraform's it is the first line, and not half of one.
@@ -957,6 +1263,8 @@ mod unix {
     use overterm_platform::sealed::SealedError;
 
     use super::*;
+
+    const ONE: &str = "terraform apply ended with 1";
 
     impl Office {
         /// Terraform says that it is at it, and does `script` after that.
@@ -1018,7 +1326,7 @@ mod unix {
     #[test]
     fn a_terraform_without_its_launcher_hears_a_stop() {
         let office = Office::new();
-        office.waits("", "1");
+        office.waits(&halted(), "1");
         let run = office.applied();
         office.desk.waits("apply");
         office.kill_launcher();
@@ -1052,6 +1360,175 @@ mod unix {
         office.desk.says("plan-go", "");
         waits.wait(LONG);
         assert!(matches!(office.asks_as(NONE), Err(NotApplied::Old(Old::State))));
+    }
+
+    /// A script by the name of terraform that starts it and doesn't become it. The interrupt
+    /// ends the script, and terraform goes on for as long as it takes.
+    #[test]
+    fn a_script_before_terraform_that_an_interrupt_ends_isnt_its_end() {
+        let office = Office::new();
+        let real = office.desk.program("real", "terraform");
+        let beside = |of: &str, text: &str| {
+            fs::write(real.with_file_name(format!("apply-real.{of}")), text).unwrap();
+        };
+        beside("stdout", &format!("{STARTS}\n"));
+        beside("then", &format!("{DONE}\n{SUMMARY}\n"));
+        beside("hears", "");
+        office.desk.does("apply", &format!("'{}' apply real & wait", real.display()));
+        let run = office.applied();
+        let is_there = |of: &str| real.with_file_name(format!("apply-real.{of}")).exists();
+        eventually("it can hear", || is_there("ready"));
+        assert!(matches!(run.stop(), Stop::Asked));
+        eventually("it is heard", || is_there("heard"));
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(!run.is_over(), "terraform still tidies");
+        beside("go", "");
+        let now = ended(&run);
+        assert_eq!(now.progress.rows[0].state, State::Done);
+        assert_eq!(now.end.unwrap().how, ApplyHow::NotKnown(Unsaid::NotWrittenDown));
+    }
+
+    /// The disk is full: an app that comes after wouldn't know of it, and its first Stop
+    /// would be the second.
+    #[test]
+    fn a_stop_that_cannot_be_written_down_is_asked_about_first() {
+        let office = Office::new();
+        office.waits(&halted(), "1");
+        let run = office.applied();
+        office.desk.waits("apply");
+        let set = |mode| fs::set_permissions(office.kept(), fs::Permissions::from_mode(mode));
+        set(0o500).unwrap();
+        assert!(matches!(run.stop(), Stop::NotNoted(_)));
+        assert!(!run.was_stopped() && run.cut_off().is_none());
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!office.has("apply.heard"), "nothing was sent");
+        assert!(matches!(run.stop_unnoted(), Stop::Asked));
+        assert_eq!(office.desk.heard("apply", 1), 1);
+        assert!(matches!(run.stop(), Stop::WasAsked));
+        set(0o700).unwrap();
+        office.go();
+        assert_eq!(how(&run), ApplyHow::Stopped);
+    }
+
+    /// Its launcher was killed before it could write down which process terraform is.
+    #[test]
+    fn a_terraform_that_nobody_has_named_hears_a_stop() {
+        let office = Office::new();
+        office.waits(&halted(), "1");
+        let run = office.applied();
+        office.desk.waits("apply");
+        office.kill_launcher();
+        let began = office.names().into_iter().find(|name| name.ends_with(".began")).unwrap();
+        fs::write(office.kept().join(began), "starting\n").unwrap();
+        assert!(matches!(run.stop(), Stop::Asked));
+        assert_eq!(office.desk.heard("apply", 1), 1);
+        office.go();
+        assert_eq!(how(&run), ApplyHow::NotKnown(Unsaid::NotWrittenDown));
+    }
+
+    /// The disk is full as it ends. Another Overterm sees that it has ended and not what has
+    /// become of its state: to that it goes on.
+    #[test]
+    fn a_state_that_cannot_be_written_down_counts_as_not_looked_at() {
+        let office = Office::new();
+        office.waits(&error("Failed to save state"), "1");
+        let run = office.applied();
+        office.desk.waits("apply");
+        let set = |mode| fs::set_permissions(office.kept(), fs::Permissions::from_mode(mode));
+        set(0o500).unwrap();
+        office.go();
+        assert_eq!(ended(&run).end.unwrap().unsaved, Some(Unsaved::NotKnown(None)));
+        set(0o700).unwrap();
+        assert!(!office.names().iter().any(|name| name.ends_with(".state")));
+
+        // Somebody else's, who still runs.
+        let marker = office.names().into_iter().find(|name| name.ends_with(".json")).unwrap();
+        let other = ProcessId::of(std::os::unix::process::parent_id()).unwrap();
+        let its = format!("{}@{other}.json", marker.split_once('@').unwrap().0);
+        fs::rename(office.kept().join(&marker), office.kept().join(&its)).unwrap();
+        let refused = refusal(&office, &twin(&office)).unwrap();
+        assert!(matches!(refused, NotApplied::Elsewhere(_)), "{refused:?}");
+
+        // Its own app writes it down as soon as it can, and then every one says what it is.
+        fs::rename(office.kept().join(its), office.kept().join(marker)).unwrap();
+        let ask = Ask::default();
+        let plan = planned(&office.desk, &office.runs, &office.session, &ask, NONE);
+        plan.wait(LONG);
+        let terraform = office.desk.find(&office.runs, ROOT);
+        let now = now(&office.checkout, &unmarked);
+        let refused = block_on(office.session.ready(&terraform, &plan, &now)).unwrap_err();
+        assert!(matches!(refused, NotApplied::Unsaved(_)), "{refused:?}");
+        assert!(office.names().iter().any(|name| name.ends_with(".state")));
+    }
+
+    /// A provisioner has left something that has one of its own.
+    #[test]
+    fn a_provider_that_still_serves_somebody_is_left() {
+        let office = Office::new();
+        let provider = office.desk.program("bin", "terraform-provider-acme_v1");
+        let beside = |of: &str| office.desk.bin().join(of);
+        let script = format!(
+            "cd '{}'; ( '{}' --sleeps & echo $! > provider.part; \
+             /bin/mv provider.part provider; wait ) & \
+             wait_for go",
+            office.desk.bin().display(),
+            provider.display(),
+        );
+        office.desk.does("apply", &script);
+        let run = office.applied();
+        eventually("it is there", || beside("provider").exists());
+        let provider = fs::read_to_string(beside("provider")).unwrap();
+        let provider = ProcessId::of(provider.trim().parse().unwrap()).unwrap();
+        office.kill_launcher();
+        std::thread::sleep(Duration::from_millis(1500));
+        fs::write(beside("go"), "").unwrap();
+        ended(&run);
+        std::thread::sleep(Duration::from_millis(200));
+        let is_left = provider.is_running();
+        // This test's own.
+        provider.parent().unwrap().kill();
+        provider.kill();
+        assert!(is_left);
+    }
+
+    /// Whoever comes after sees what they are by the time that terraform is gone.
+    #[test]
+    fn providers_of_a_terraform_without_a_launcher_end_with_it() {
+        let office = Office::new();
+        let provider = office.desk.program("bin", "terraform-provider-acme_v1");
+        office.waits(SUMMARY, "0");
+        office.desk.says("apply.leaves", "terraform-provider-acme_v1");
+        let run = office.applied();
+        office.desk.waits("apply");
+        let listed = || {
+            let all = office.launcher().session();
+            let is_it = |id: &ProcessId| {
+                id.program().is_some_and(|program| program.file_name() == provider.file_name())
+            };
+            all.into_iter().find(is_it)
+        };
+        eventually("it is there", || listed().is_some());
+        let provider = listed().unwrap();
+        office.kill_launcher();
+        std::thread::sleep(Duration::from_millis(1500));
+        assert!(provider.is_running() && !run.is_over());
+        office.go();
+        how(&run);
+        eventually("it ends", || !provider.is_running());
+    }
+
+    #[test]
+    fn an_outcome_that_cannot_be_read_is_none_that_is_known() {
+        let office = Office::new();
+        office.waits(SUMMARY, "0");
+        let run = office.applied();
+        office.desk.waits("apply");
+        office.kill_launcher();
+        let marker = office.names().into_iter().find(|name| name.ends_with(".json")).unwrap();
+        let name = marker.split_once('@').unwrap().0;
+        fs::write(office.kept().join(format!("{name}.outcome")), "code 0").unwrap();
+        office.go();
+        assert_eq!(how(&run), ApplyHow::NotKnown(Unsaid::NotWrittenDown));
     }
 
     #[test]

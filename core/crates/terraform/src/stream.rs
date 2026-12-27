@@ -14,7 +14,7 @@ use std::borrow::Cow;
 use serde_json::value::RawValue;
 
 pub use self::test_run::{Status, Tally, TestMessage};
-use crate::diagnostic::{Diagnostic, Severity};
+use crate::diagnostic::{Diagnostic, Own, Severity};
 use crate::hidden::Hidden;
 use crate::json::Json;
 use crate::read::Reader;
@@ -28,27 +28,6 @@ const LONGEST_NAME: usize = 1024;
 
 /// In place of an error's words that aren't shown.
 pub const HELD_BACK: &str = "(not shown: it may have a secret in it)";
-
-/// Terraform couldn't write the state where it belongs, and wrote it to `errored.tfstate`
-/// in the folder it ran in. So it says it (internal/backend/local/backend_apply.go of
-/// 1.17.3, and OpenTofu's of 1.10.0 alike).
-pub const UNSAVED: &str = "Failed to persist state to backend";
-/// Nor that file: then the state stands in what it has said, and nowhere else.
-pub const UNSAVED_IN_A_FILE: &str = "Failed to create local state file";
-/// Nor even that.
-pub const LOST: &str = "Failed to serialize state";
-
-/// Summaries of terraform's own, by its source. They are the same each time.
-const OWN: [&str; 8] = [
-    "Error saving current state",
-    "Failed to save state",
-    LOST,
-    UNSAVED,
-    UNSAVED_IN_A_FILE,
-    "Provider development overrides are in effect",
-    "Saved plan does not match the given state",
-    "Saved plan is stale",
-];
 
 /// How far a thing that takes a while has come.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -304,9 +283,7 @@ impl Message {
                 if crate::lock::Lock::of(&diagnostic).is_some() {
                     return (Some(Self::Diagnostic(diagnostic)), true);
                 }
-                let is_terraforms = OWN.contains(&&*diagnostic.summary);
-                let summary = if is_terraforms { &diagnostic.summary } else { HELD_BACK };
-                let summary = summary.to_owned();
+                let summary = diagnostic.own.map_or(HELD_BACK, Own::text).to_owned();
                 let shown = Diagnostic { summary, detail: String::new(), code: None, ..diagnostic };
                 (Some(Self::Diagnostic(shown)), false)
             }

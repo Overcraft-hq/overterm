@@ -96,7 +96,8 @@ mod tests {
         let desk = tempfile::tempdir().unwrap();
         let program = desk.path().join("terraform");
         fs::write(&program, "one").unwrap();
-        let home = desk.path().join("home");
+        // Not in it: a folder that has the home in it isn't looked at.
+        let home = tempfile::tempdir().unwrap().path().to_owned();
         let ground = Ground { program: program.clone(), folder: desk.path().to_owned(), home };
         let lock = desk.path().join(LOCK_FILE);
         let none = ground.now();

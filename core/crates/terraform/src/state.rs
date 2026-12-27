@@ -16,6 +16,46 @@ use crate::read::{Gathered, Reader, is_known_format};
 use crate::said;
 use crate::value::Value;
 
+/// Whether `json` is a whole state as terraform saves one: it has its lineage and its serial,
+/// and an end. Nothing else of it is looked at, and nothing kept.
+pub fn is_whole(json: impl std::io::Read) -> bool {
+    let saved = serde_json::from_reader::<_, Saved>(std::io::BufReader::new(json));
+    saved.is_ok_and(|saved| saved.is_one())
+}
+
+#[derive(Deserialize)]
+struct Saved {
+    version: u64,
+    #[serde(rename = "serial")]
+    _serial: u64,
+    lineage: String,
+}
+
+impl Saved {
+    fn is_one(&self) -> bool {
+        self.version > 0 && !self.lineage.is_empty()
+    }
+}
+
+/// Whether a line of `apply -json` is the state itself, all of it: terraform prints it where
+/// it can save it nowhere. `None` for any other line.
+pub fn is_printed(line: &[u8]) -> Option<bool> {
+    /// Of internal/command/views/json_view.go.
+    const DUMP: &str = "Emergency state dump";
+    #[derive(Deserialize)]
+    struct Line {
+        #[serde(rename = "@message")]
+        message: String,
+        state: Saved,
+    }
+    let is_one = line.windows(DUMP.len()).any(|part| part == DUMP.as_bytes());
+    let whole = || {
+        let line = serde_json::from_slice::<Line>(line.trim_ascii());
+        line.is_ok_and(|line| line.message == DUMP && line.state.is_one())
+    };
+    is_one.then(whole)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct State {
     pub terraform_version: Option<String>,

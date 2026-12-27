@@ -25,6 +25,7 @@ use std::io;
 use std::os::fd::{AsRawFd, OwnedFd, RawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::ptr;
+use std::time::{Duration, Instant};
 
 use rustix::process::Pid;
 
@@ -190,6 +191,14 @@ impl Plan {
         register: Option<(RawFd, Record)>,
         hold: bool,
     ) -> io::Result<(Pid, Option<Hold>)> {
+        while_busy(|| self.fork_once(register, hold))
+    }
+
+    fn fork_once(
+        &self,
+        register: Option<(RawFd, Record)>,
+        hold: bool,
+    ) -> io::Result<(Pid, Option<Hold>)> {
         let above = self.descriptors.iter().map(|(number, _)| *number).max().unwrap_or(2) + 1;
         let (failed, child_failed) = io::pipe()?;
         let child_failed = lifted(child_failed.into(), above)?;
@@ -341,6 +350,23 @@ pub(crate) fn exec_error(mut failed: File) -> io::Result<()> {
         Ok(()) => Err(io::Error::from_raw_os_error(i32::from_ne_bytes(code))),
         Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => Ok(()),
         Err(error) => Err(error),
+    }
+}
+
+/// Tries a start again while its program is open for writing somewhere, for which Linux
+/// starts none: it is being installed at this moment, or a child that was forked while it
+/// was has it open until it becomes its own program.
+pub(super) fn while_busy<T>(mut start: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let until = Instant::now() + Duration::from_secs(1);
+    loop {
+        match start() {
+            Err(error)
+                if error.kind() == io::ErrorKind::ExecutableFileBusy && Instant::now() < until =>
+            {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            done => return done,
+        }
     }
 }
 

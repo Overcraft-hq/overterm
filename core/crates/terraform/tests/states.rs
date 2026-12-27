@@ -164,3 +164,29 @@ fn a_list_of_addresses() {
     let expected = "State of envs/dev: 2 resources.\n\nroot module:\n  terraform_data.acme_api\n… 1 more left out";
     assert_eq!(said, expected);
 }
+
+#[test]
+fn a_state_is_whole_when_it_has_an_end() {
+    use overterm_terraform::state::{is_printed, is_whole};
+    let state = r#"{"version": 4, "terraform_version": "1.17.3", "serial": 7,
+        "lineage": "0b1c", "outputs": {}, "resources": [{"a": [1, {"b": "}"}]}]}"#;
+    assert!(is_whole(state.as_bytes()));
+    assert!(is_whole(format!("{state}\n").as_bytes()));
+    for end in [0, 1, 40, state.len() - 1] {
+        assert!(!is_whole(&state.as_bytes()[..end]), "{end}");
+    }
+    for no_state in ["{}", r#"{"version":4,"serial":1,"lineage":""}"#, r#"{"serial":1}"#, "[]"] {
+        assert!(!is_whole(no_state.as_bytes()), "{no_state}");
+    }
+    assert!(!is_whole(format!("{state}{state}").as_bytes()));
+
+    let line = |state: &str| {
+        let state = state.replace('\n', " ");
+        format!("{{\"@message\":\"Emergency state dump\",\"type\":\"log\",\"state\":{state}}}\n")
+    };
+    let whole = line(state);
+    assert_eq!(is_printed(whole.as_bytes()), Some(true));
+    assert_eq!(is_printed(&whole.as_bytes()[..whole.len() - 9]), Some(false), "the disk was full");
+    assert_eq!(is_printed(line("{}").as_bytes()), Some(false));
+    assert_eq!(is_printed(br#"{"@message":"Releasing state lock"}"#), None);
+}

@@ -9,11 +9,10 @@
 //! second when they have been told what that does. That it was interrupted is written down
 //! before it is, for the app that comes after this one: its first would be the second.
 
-use std::collections::BTreeSet;
 use std::fmt;
 use std::fs::File;
 use std::io::{self, BufRead as _, BufReader, Read as _, Seek as _, SeekFrom};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, PoisonError, mpsc};
 use std::thread;
@@ -23,17 +22,20 @@ use futures::FutureExt as _;
 use overterm_platform::process::{
     Began, Detached, Exit, Held, Outcome, ProcessError, ProcessId, Processes, Signal,
 };
-use overterm_platform::this_boot;
+use overterm_platform::watch::{Detail, Watch, Watcher};
+use overterm_platform::{Folder, this_boot};
 use overterm_terraform::closing::Ours;
+use overterm_terraform::diagnostic::Own;
 use overterm_terraform::hidden::Hidden;
 use overterm_terraform::lock::Lock;
 use overterm_terraform::said::escaped;
 use overterm_terraform::stream::{Counts, HELD_BACK, Lines};
 
 use super::NotApplied;
-use super::kept::{Kept, Life, Marker, PROVIDERS};
+use super::kept::{Kept, Life, Marker, State, applies, is_provider};
 use super::progress::Progress;
-use crate::heard::{Board, Ears, Told, Written};
+use super::unsaved::Unsaved;
+use crate::heard::{Board, Ears, Told};
 use crate::run::{Runs, first_error};
 use crate::session::{Place, Session, Shown, Watched};
 use crate::turns::{Does, Place as Turn, Shared, Who};
@@ -42,8 +44,10 @@ use crate::turns::{Does, Place as Turn, Shared, Who};
 const PAUSE: Duration = Duration::from_millis(100);
 /// How often what runs is, once its launcher is gone.
 const SLOW: Duration = Duration::from_millis(500);
-/// How often another app is looked for that has applies, while there is one.
+/// How often it is looked whether another app that has applies still runs.
 const OTHERS: Duration = Duration::from_secs(2);
+/// How often there are any, where the system can't watch the folder.
+const UNWATCHED: Duration = Duration::from_secs(30);
 /// Within so long its launcher has started terraform, or something is wrong with it.
 const BEGINS: Duration = Duration::from_secs(5);
 /// Of its errors only the end is read.
@@ -51,8 +55,6 @@ const ERRORS: u64 = 16 << 10;
 /// So many lines are read again of what was held back, each no longer than this.
 const LINES: usize = 5_000;
 const LONGEST_LINE: u64 = 1 << 20;
-/// Terraform writes this one in the folder it runs in, when it can't save a state.
-const ERRORED: &str = "errored.tfstate";
 
 /// Clones are the same one. It is followed on a thread of its own, whoever has it.
 #[derive(Clone)]
@@ -123,19 +125,6 @@ pub enum Unsaid {
     NotWrittenDown,
 }
 
-/// Where a state is that terraform couldn't save. It has every secret of the state's in the
-/// clear.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Unsaved {
-    /// In `errored.tfstate`, in the root's folder.
-    File(PathBuf),
-    /// Terraform couldn't write even that. The state stands in what it has said, and that is
-    /// kept here until the person has [saved it](ApplyRun::state_was_saved).
-    Said(PathBuf),
-    /// Nowhere.
-    Lost,
-}
-
 /// What became of a person's Stop.
 #[derive(Debug)]
 pub enum Stop {
@@ -148,38 +137,11 @@ pub enum Stop {
     /// Nobody heard it: on Windows only the logon it was started in can ask it. Then it is
     /// as though nobody had pressed.
     NotHeard(Option<io::Error>),
-}
-
-impl Unsaved {
-    /// What terraform has left in the root's `folder`.
-    pub(super) fn in_folder(folder: &Path) -> Option<Self> {
-        let file = folder.join(ERRORED);
-        file.symlink_metadata().is_ok().then_some(Self::File(file))
-    }
-
-    /// What to do about it. The ways are terraform's own.
-    pub fn way(&self, tool: &str) -> String {
-        let tool = escaped(tool);
-        match self {
-            Self::File(_) => format!(
-                "Terraform couldn't save the state. It is in {ERRORED}, in the root's folder, \
-                 and nowhere else. Run “{tool} state push {ERRORED}” there and delete the file: \
-                 another plan or apply before that forks the state. Every secret of the state is \
-                 in the file."
-            ),
-            Self::Said(path) => format!(
-                "Terraform couldn't save the state, nor write it to a file. It stands in what \
-                 terraform has said, and nowhere else: in {}, on the line with “Emergency state \
-                 dump”. Save what is under “state” there, from the first {{ to the last }}, as \
-                 {ERRORED} in the root's folder, and run “{tool} state push {ERRORED}”. Another \
-                 plan or apply before that forks the state. Every secret of the state is in it.",
-                path.display()
-            ),
-            Self::Lost => "Terraform couldn't save the state anywhere. What it has made is there \
-                           and in no state: it has to be imported, one by one."
-                .to_owned(),
-        }
-    }
+    /// Nothing was sent, for it can't be written down that it is: the disk is full, say. An
+    /// Overterm that is started after this one wouldn't know of it, and its first Stop would
+    /// be terraform's second, at which it gives up. The person is asked whether to stop it
+    /// [all the same](ApplyRun::stop_unnoted).
+    NotNoted(io::Error),
 }
 
 impl ApplyRun {
@@ -294,33 +256,30 @@ impl ApplyRun {
         }
     }
 
-    /// Whether the only copy of its state is in what it has said.
-    fn holds_the_state(&self) -> bool {
-        self.read(|now| {
-            let unsaved = now.end.as_ref().and_then(|end| end.unsaved.as_ref());
-            matches!(unsaved, Some(Unsaved::Said(_)))
-        })
-    }
-
-    pub(super) fn unsaved_at(&self, state: &Shared) -> Option<Unsaved> {
-        let is_it = self.0.state == *state && self.holds_the_state();
-        is_it.then(|| self.read(|now| now.end.as_ref()?.unsaved.clone())).flatten()
-    }
-
     /// The person has read how it ended, so nothing of it is kept any more. Until then each
-    /// run of the app tells them. Nothing happens while it runs, and while the only copy of
-    /// a state is in it: that is for [`state_was_saved`](Self::state_was_saved).
+    /// run of the app tells them. Nothing happens while it runs, nor while its
+    /// [state isn't saved](Unsaved): that is for [`state_was_saved`](Self::state_was_saved).
     pub fn seen(&self) {
-        if self.is_over() && !self.holds_the_state() {
+        let is_unsaved = |end: &ApplyEnd| end.unsaved.is_some();
+        if self.read(|now| now.end.as_ref().is_some_and(|end| !is_unsaved(end))) {
             self.let_go();
         }
     }
 
-    /// The person says that they have saved the state that [`Unsaved::Said`] is. What it is
-    /// in is deleted.
+    /// The person says that its state is where it belongs by now, or that they have seen to
+    /// it. From here on its state may be applied to again, and what was kept of it is
+    /// deleted.
     pub fn state_was_saved(&self) {
         if self.is_over() {
             self.let_go();
+        }
+    }
+
+    /// Writes down once more what has become of its state, where that couldn't be.
+    pub(super) fn note_state(&self) {
+        let unsaved = self.read(|now| now.end.as_ref().map(|end| end.unsaved.clone()));
+        if let Some(unsaved) = unsaved {
+            let _ = self.0.kept.note_state(unsaved.as_ref());
         }
     }
 
@@ -341,9 +300,25 @@ impl ApplyRun {
         if self.is_over() {
             return Stop::Over;
         }
-        // On a full disk it is remembered here alone.
-        let is_first = self.0.kept.note_interrupt(false).unwrap_or(true);
-        if self.0.was_stopped.swap(true, Ordering::AcqRel) || !is_first {
+        if self.was_stopped() {
+            return Stop::WasAsked;
+        }
+        match self.0.kept.note_interrupt(false) {
+            Ok(true) => self.stop_unnoted(),
+            Ok(false) => {
+                self.0.was_stopped.store(true, Ordering::Release);
+                Stop::WasAsked
+            }
+            Err(error) => Stop::NotNoted(error),
+        }
+    }
+
+    /// The same for a person who has read what [`Stop::NotNoted`] means.
+    pub fn stop_unnoted(&self) -> Stop {
+        if self.is_over() {
+            return Stop::Over;
+        }
+        if self.0.was_stopped.swap(true, Ordering::AcqRel) {
             return Stop::WasAsked;
         }
         let stop = self.interrupt();
@@ -404,11 +379,20 @@ impl ApplyRun {
         let deadline = Instant::now() + BEGINS;
         loop {
             let began = Began::read(&self.0.kept.outcome());
+            if !self.launcher_runs() {
+                // Killed: whatever is left of its session hears it.
+                let rest = self.0.launcher.session();
+                return match began {
+                    Ok(Began::No) => false,
+                    // Not another's, which has the launcher's number by now.
+                    Ok(Began::As(terraform)) => rest.contains(&terraform),
+                    Ok(Began::Starting) | Err(_) => !rest.is_empty(),
+                };
+            }
             match began {
                 Ok(Began::As(_)) => return true,
                 // It couldn't be written down any further, or read, and has begun by now.
                 _ if Instant::now() > deadline => return !matches!(began, Ok(Began::No)),
-                _ if !self.launcher_runs() => return false,
                 _ => thread::sleep(Duration::from_millis(10)),
             }
         }
@@ -424,6 +408,7 @@ impl ApplyRun {
         };
         let mut file = File::open(self.0.kept.out()).ok();
         let mut buffer = vec![0; 64 << 10];
+        let mut providers = Vec::new();
         let mut is_over = false;
         loop {
             match file.as_mut().map_or(Ok(0), |file| file.read(&mut buffer)) {
@@ -443,20 +428,38 @@ impl ApplyRun {
             }
             match self.0.kept.life(&self.0.launcher, self.launcher_runs()) {
                 Life::Launched => self.pause(),
-                Life::Alone => thread::sleep(SLOW),
+                Life::Alone => {
+                    self.note_providers(&mut providers);
+                    thread::sleep(SLOW);
+                }
                 Life::Over => is_over = true,
             }
         }
+        let is_gone = file.is_none();
         // Whoever hears of the end may delete it.
         drop(file);
-        // Providers of a terraform that is gone, whose launcher was killed: nobody ends them
-        // any more.
-        self.0.launcher.kill_helpers(PROVIDERS);
+        // Those of a terraform whose launcher was killed: nobody else ends them. They were
+        // seen while it ran, each by its number and its start. One whose parent goes on is
+        // of use to that.
+        let rest = self.0.launcher.session();
+        for provider in providers {
+            // An orphan is given to a process of the system's. Not on Windows, where it has
+            // no parent any more.
+            let is_left = |parent: &ProcessId| cfg!(windows) || rest.contains(parent);
+            if !provider.parent().is_some_and(|parent| is_left(&parent)) {
+                provider.kill();
+            }
+        }
         // Before the state is free: whoever gets the turn next is to know of it.
         self.0.session.wrote(&self.0.place, Some(self.0.state.clone()));
-        drop(ears);
+        let turn = ears.end();
         self.tell(&board);
-        let end = self.end(&board.told(), hidden);
+        let mut told = board.told();
+        told.is_cut |= is_gone;
+        let end = self.end(&told, hidden);
+        // Not before it is known what has become of the state. Whoever hears of the end finds
+        // it free.
+        drop(turn);
         self.0.now.change(|now| now.end = Some(end));
     }
 
@@ -469,6 +472,20 @@ impl ApplyRun {
         // Lines of which nothing is shown bring no message.
         let held_back = board.held_back();
         self.0.now.change(|now| now.progress.held_back = held_back);
+    }
+
+    /// Which providers a terraform has whose launcher is gone.
+    fn note_providers(&self, providers: &mut Vec<ProcessId>) {
+        let mut all = self.0.launcher.session();
+        if let Ok(Began::As(terraform)) = Began::read(&self.0.kept.outcome()) {
+            // Windows knows nobody's session but by whose children they are.
+            all.extend(terraform.session());
+        }
+        for one in all.into_iter().filter(is_provider) {
+            if !providers.contains(&one) {
+                providers.push(one);
+            }
+        }
     }
 
     fn launcher_runs(&self) -> bool {
@@ -485,15 +502,21 @@ impl ApplyRun {
         }
     }
 
-    /// How terraform ended, as its launcher wrote it down. On a full disk it couldn't, and
-    /// an app that is its parent sees the code that it ended with itself. Not on Windows:
-    /// what is killed there ends with whatever code its killer likes.
+    /// How terraform ended, as its launcher wrote it down. `None`: nobody knows.
     fn outcome(&self) -> Option<Outcome> {
-        if let Ok(Some(outcome)) = Outcome::read(&self.0.kept.outcome()) {
-            return Some(outcome);
-        }
-        match self.0.own.get()?.exit()? {
-            Exit::Code(code @ 0..=1) if cfg!(unix) => Some(Outcome::Ended(Exit::Code(code))),
+        let file = self.0.kept.outcome();
+        match (Outcome::read(&file), Began::read(&file)) {
+            (Ok(Some(outcome)), _) => Some(outcome),
+            // Written before terraform is started, or it isn't. So whatever the launcher
+            // ended with, that was all.
+            (Ok(None), Ok(Began::No)) => Some(Outcome::Interrupted),
+            // On a full disk it couldn't write it down, and an app that is its parent sees
+            // the code that it ended with itself. Not on Windows: what is killed there ends
+            // with whatever code its killer likes.
+            (Ok(None), Ok(_)) if cfg!(unix) => match self.0.own.get()?.exit()? {
+                Exit::Code(code @ 0..=1) => Some(Outcome::Ended(Exit::Code(code))),
+                _ => None,
+            },
             _ => None,
         }
     }
@@ -508,28 +531,31 @@ impl ApplyRun {
         let kept = &self.0.kept;
         // A launcher that was killed leaves it.
         let _ = kept.plan_is_in_use();
-        let stopped_early = || "it was stopped before it had begun".to_owned();
-        let how = match self.outcome() {
+        let outcome = self.outcome();
+        let said_beside = last_error(&kept.errors(), hidden);
+        let how = match outcome {
             Some(Outcome::Ended(Exit::Code(0))) => ApplyHow::Applied,
             Some(Outcome::Ended(Exit::Code(1))) if self.was_stopped() => ApplyHow::Stopped,
-            Some(Outcome::Ended(Exit::Code(1))) => ApplyHow::Failed(self.why(told, hidden)),
-            // Terraform hears interrupts from its first moments on, before it looks at
-            // anything. One that ends it came before those.
-            Some(Outcome::Ended(INTERRUPTED)) if self.was_stopped() => {
-                ApplyHow::NeverBegan(stopped_early())
+            Some(Outcome::Ended(Exit::Code(1))) => {
+                ApplyHow::Failed(why(told, said_beside.as_deref()))
             }
-            Some(Outcome::Ended(Exit::Code(code))) => ApplyHow::NotKnown(Unsaid::Crashed(code)),
-            Some(Outcome::Ended(Exit::Signal(_) | Exit::Unknown)) => {
+            // Terraform hears interrupts from its first moments on, before it looks at
+            // anything. One that ends it came before those, unless it has said something:
+            // then it was a script before it that died, or somebody has killed it.
+            Some(Outcome::Ended(INTERRUPTED)) if self.was_stopped() && !told.has_begun => {
+                ApplyHow::NeverBegan("it was stopped before it had begun".to_owned())
+            }
+            Some(Outcome::Ended(INTERRUPTED | Exit::Signal(_))) => {
                 ApplyHow::NotKnown(Unsaid::Killed)
             }
+            Some(Outcome::Ended(Exit::Code(code))) => ApplyHow::NotKnown(Unsaid::Crashed(code)),
             Some(Outcome::NotStarted(error)) => {
                 ApplyHow::NeverBegan(io::Error::from_raw_os_error(error).to_string())
             }
-            Some(Outcome::Interrupted) => ApplyHow::NeverBegan(stopped_early()),
-            None if matches!(Began::read(&kept.outcome()), Ok(Began::No)) => {
-                ApplyHow::NeverBegan("Overterm ended before it had started terraform".to_owned())
-            }
-            None => {
+            Some(Outcome::Interrupted) => ApplyHow::NeverBegan(
+                "its launcher had ended before it had started terraform".to_owned(),
+            ),
+            Some(Outcome::Ended(Exit::Unknown)) | None => {
                 let boots = self.0.marker.boot.as_ref().zip(this_boot());
                 ApplyHow::NotKnown(match boots {
                     Some((then, now)) if *then != now => Unsaid::Restarted,
@@ -538,38 +564,37 @@ impl ApplyRun {
             }
         };
         let counts = self.read(|now| now.progress.counts.clone());
-        let unsaved = Unsaved::in_folder(&self.0.marker.folder).or(match told.unsaved {
-            // Where it can't be put aside it is where it was.
-            Some(Written::InWords) => {
-                Some(Unsaved::Said(kept.put_aside().unwrap_or_else(|_| kept.out())))
-            }
-            Some(Written::Nowhere) => Some(Unsaved::Lost),
-            Some(Written::InAFile) | None => None,
-        });
+        let unsaved = match how {
+            ApplyHow::Applied | ApplyHow::NeverBegan(_) => None,
+            // One that was told of already may be half mended.
+            _ => match kept.state() {
+                State::Unsaved(unsaved) => Some(unsaved),
+                State::Saved => None,
+                State::NotLooked => {
+                    let has_failed = matches!(how, ApplyHow::Failed(_) | ApplyHow::Stopped);
+                    let has_said = said_beside.is_some();
+                    Unsaved::find(kept, &self.0.marker.folder, told, has_failed, has_said)
+                }
+            },
+        };
+        // On a full disk it can't, and to others this one goes on.
+        let _ = kept.note_state(unsaved.as_ref());
         let left = Outcome::left(&kept.outcome()).unwrap_or_default();
         let still_running: Vec<String> = left.iter().filter_map(name).collect();
         let was_cut_off = self.0.was_cut_off.load(Ordering::Acquire);
-        let mut said: Vec<String> = Vec::new();
-        said.extend(how.leaves(counts.is_some(), was_cut_off));
-        said.extend(match &unsaved {
-            Some(unsaved) => Some(unsaved.way(&self.0.marker.tool)),
-            None => how.wants_another_plan(was_cut_off).then(|| AGAIN.to_owned()),
-        });
+        let said = how.leaves(counts.is_some(), was_cut_off, unsaved.is_some());
+        let mut said: Vec<String> = said.into_iter().collect();
+        if let Some(unsaved) = &unsaved {
+            said.push(unsaved.way(self.0.marker.belongs()));
+            said.push(
+                "Overterm applies nothing to this state until you say that it is saved.".into(),
+            );
+        }
         if !still_running.is_empty() {
             said.push(format!("It has left running: {}.", still_running.join(", ")));
         }
         let left_behind = (!said.is_empty()).then(|| said.join(" "));
         ApplyEnd { how, counts, lock: told.lock.clone(), unsaved, still_running, left_behind }
-    }
-
-    /// The first of terraform's own words for it.
-    fn why(&self, told: &Told, hidden: Option<&Hidden>) -> String {
-        let said = told.errors().next().map(|error| error.summary.clone());
-        match said.or_else(|| last_error(&self.0.kept.errors(), hidden?)) {
-            Some(said) if said == HELD_BACK => format!("terraform says why {HELD_BACK}"),
-            Some(said) => said,
-            None => "terraform apply ended with 1".to_owned(),
-        }
     }
 
     /// What a person is told before they see [all that it said](Self::all_it_said).
@@ -599,25 +624,42 @@ impl ApplyRun {
     }
 }
 
-const AGAIN: &str = "Plan it again: if the state is still locked, terraform names the lock, and \
-                     you can look at it there.";
+/// The first of terraform's own words for it.
+fn why(told: &Told, beside: Option<&str>) -> String {
+    let mut errors = told.errors().filter(|error| error.own != Some(Own::NotSavedAtOnce));
+    match errors.next().map(|error| &*error.summary).or(beside) {
+        Some(HELD_BACK) => format!("terraform says why {HELD_BACK}"),
+        Some(said) => said.to_owned(),
+        None => "terraform apply ended with 1".to_owned(),
+    }
+}
 
 impl ApplyHow {
-    fn leaves(&self, has_counts: bool, was_cut_off: bool) -> Option<String> {
-        let said = match self {
+    /// What the person has to know of it. To plan again is good advice only where the state
+    /// is where it belongs.
+    fn leaves(&self, has_counts: bool, was_cut_off: bool, is_unsaved: bool) -> Option<String> {
+        const LOCK: &str = "Plan it again: if the state is still locked, terraform names the \
+                            lock, and you can look at it there.";
+        let (said, then) = match self {
             Self::NeverBegan(_) | Self::Failed(_) => return None,
             Self::Applied if has_counts => return None,
-            Self::Applied => {
+            Self::Applied => (
                 "It went well. What it did isn't in what it has said, which ends before that."
-            }
-            Self::Stopped if was_cut_off => {
+                    .to_owned(),
+                "",
+            ),
+            Self::Stopped if was_cut_off => (
                 "It was cut off: what it was making may be there and in no state, and the state \
                  may be locked in your name."
-            }
-            Self::Stopped => {
+                    .to_owned(),
+                LOCK,
+            ),
+            Self::Stopped => (
                 "It has ended early. What it had done stays done, and what it was at may be \
-                 marked as tainted: plan again to see what is left."
-            }
+                 marked as tainted."
+                    .to_owned(),
+                "Plan again to see what is left.",
+            ),
             Self::NotKnown(why) => {
                 let why = match why {
                     Unsaid::Restarted => {
@@ -629,17 +671,14 @@ impl ApplyHow {
                     }
                     Unsaid::NotWrittenDown => "It has ended, and nobody wrote down how.".to_owned(),
                 };
-                return Some(format!(
+                let said = format!(
                     "{why} What it was making may be there and in no state, and the state may \
                      still be locked."
-                ));
+                );
+                (said, LOCK)
             }
         };
-        Some(said.to_owned())
-    }
-
-    fn wants_another_plan(&self, was_cut_off: bool) -> bool {
-        matches!(self, Self::NotKnown(_)) || (*self == Self::Stopped && was_cut_off)
+        Some(if is_unsaved || then.is_empty() { said } else { format!("{said} {then}") })
     }
 }
 
@@ -651,8 +690,8 @@ fn name(process: &ProcessId) -> Option<String> {
 }
 
 /// What it has said beside its stream: that it doesn't know a flag, or a version manager's
-/// words.
-fn last_error(path: &Path, hidden: &Hidden) -> Option<String> {
+/// words. Without the values that are secret only that there is something.
+fn last_error(path: &Path, hidden: Option<&Hidden>) -> Option<String> {
     let mut file = File::open(path).ok()?;
     let start = file.metadata().ok()?.len().saturating_sub(ERRORS);
     file.seek(SeekFrom::Start(start)).ok()?;
@@ -662,94 +701,120 @@ fn last_error(path: &Path, hidden: &Hidden) -> Option<String> {
     // What it begins in the middle of may be the end of a value, which nobody knows by
     // that.
     let whole = if start == 0 { &*said } else { said.split_once('\n')?.1 };
-    first_error(&hidden.by_line().redact(whole)).1
+    match hidden {
+        Some(hidden) => first_error(&hidden.by_line().redact(whole)).1,
+        None => (!whole.trim().is_empty()).then(|| HELD_BACK.to_owned()),
+    }
 }
 
 /// Told of each apply that is found.
 pub(crate) type OnFound = Arc<dyn Fn(ApplyRun) + Send + Sync>;
 
+/// Looks for the applies of others [until it is dropped](Session::find_applies). What was
+/// found is followed on.
+#[must_use = "it looks for them until it is dropped"]
+#[derive(Debug)]
+pub struct Finding {
+    tell: mpsc::Sender<Look>,
+    thread: Option<thread::JoinHandle<()>>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Look {
+    Again,
+    Stop,
+}
+
+impl Drop for Finding {
+    /// Once this returns nothing more is taken over.
+    fn drop(&mut self) {
+        let _ = self.tell.send(Look::Stop);
+        // It may be dropped by who is told.
+        let thread = self.thread.take().filter(|it| it.thread().id() != thread::current().id());
+        let _ = thread.map(thread::JoinHandle::join);
+    }
+}
+
 impl Session {
     /// Looks for the applies that another run of the app has started and whose end nobody has
     /// seen, and follows them from now on. `on_found` is told of each, on some thread: now,
-    /// and also later, for an Overterm that still runs keeps its own until it ends. For the
-    /// app's start, on a thread of its own. A plan and an apply look again by themselves.
+    /// and later, until what this returns is dropped. An Overterm beside it keeps its own
+    /// until it ends. For the app's start, on a thread of its own. A plan and an apply look
+    /// again by themselves.
     pub fn find_applies(
         &self,
         runs: &Runs,
         on_found: impl Fn(ApplyRun) + Send + Sync + 'static,
-    ) -> io::Result<()> {
+    ) -> io::Result<Finding> {
         self.all().on_found = Some(Arc::new(on_found));
-        self.find_again(runs)
-    }
-
-    pub(crate) fn find_again(&self, runs: &Runs) -> io::Result<()> {
-        self.take_over(runs)?;
-        let others = Kept::going(&runs.folders, None)?;
-        let mut all = self.all();
-        if !others.has_another_app || std::mem::replace(&mut all.is_waiting, true) {
-            return Ok(());
-        }
-        drop(all);
-        // Until none of theirs is left that could become ours.
+        runs.folders.make(Folder::Support)?;
+        let folder = applies(&runs.folders);
+        std::fs::create_dir_all(&folder)?;
+        // Told when another app writes one down, and asks for nothing until then.
+        let (tell, told) = mpsc::channel();
+        let tells = tell.clone();
+        let watch = Watch::new(folder, Detail::Folders);
+        let watcher = Watcher::start(watch, move |_| _ = tells.send(Look::Again));
+        // Before what is there is taken over: an app that ends in between is looked at once
+        // more.
+        let has_another = |runs: &Runs| Kept::has_another_app(&runs.folders).unwrap_or(true);
+        let mut is_another = has_another(runs);
+        self.find_again(runs)?;
         let (session, runs) = (self.clone(), runs.clone());
-        let wait = move || {
-            while Kept::going(&runs.folders, None).is_ok_and(|others| others.has_another_app) {
-                thread::sleep(OTHERS);
-                let _ = session.take_over(&runs);
+        let look = move || {
+            loop {
+                // Nobody tells that an app has ended, nor of anything without a watcher.
+                let heard = match (&watcher, is_another) {
+                    (Ok(_), false) => told.recv().ok(),
+                    (Ok(_), true) => told.recv_timeout(OTHERS).ok(),
+                    (Err(_), _) => told.recv_timeout(UNWATCHED).ok(),
+                };
+                // Many are told of one after the other.
+                if heard.into_iter().chain(told.try_iter()).any(|look| look == Look::Stop) {
+                    return;
+                }
+                is_another = has_another(&runs);
+                let _ = session.find_again(&runs);
             }
-            session.all().is_waiting = false;
         };
-        let thread = thread::Builder::new().name("terraform applies".to_owned()).spawn(wait);
-        if thread.is_err() {
-            self.all().is_waiting = false;
-        }
-        thread.map(|_| ())
+        let thread = thread::Builder::new().name("terraform applies".to_owned()).spawn(look)?;
+        Ok(Finding { tell, thread: Some(thread) })
     }
 
-    fn take_over(&self, runs: &Runs) -> io::Result<()> {
-        // One after the other: two would both follow what they find.
-        let _alone = self.finding().lock().unwrap_or_else(PoisonError::into_inner);
-        let followed = self.all().followed.clone();
-        for (kept, marker) in Kept::take_over(&runs.folders, &followed)? {
-            let Ok(launcher) = marker.launcher.parse() else { continue };
-            let folder = marker.folder.clone();
-            let progress = Progress::of(None);
-            let run = ApplyRun::of(self, runs, &kept, marker, launcher, progress, true);
-            let who = Who { does: Does::Apply, folder };
-            // Whoever plans that state from now on waits for it.
-            let turn = runs.turns.line_up(vec![run.0.state.clone()], who);
-            let own = run.clone();
-            let thread = thread::Builder::new().name("terraform apply".to_owned());
-            // One without a thread is found the next time.
-            if thread.spawn(move || own.follow(None, turn)).is_err() {
-                continue;
-            }
-            let on_found = {
+    /// Takes over what an app has left that is gone.
+    pub(crate) fn find_again(&self, runs: &Runs) -> io::Result<()> {
+        let mut found = Vec::new();
+        {
+            // One after the other: two would both follow what they find.
+            let _alone = self.finding().lock().unwrap_or_else(PoisonError::into_inner);
+            let followed = self.all().followed.clone();
+            for (kept, marker) in Kept::take_over(&runs.folders, &followed)? {
+                let Ok(launcher) = marker.launcher.parse() else { continue };
+                let folder = marker.folder.clone();
+                let progress = Progress::of(None);
+                let run = ApplyRun::of(self, runs, &kept, marker, launcher, progress, true);
+                let who = Who { does: Does::Apply, folder };
+                // Whoever plans that state from now on waits for it.
+                let turn = runs.turns.line_up(vec![run.0.state.clone()], who);
+                let own = run.clone();
+                let thread = thread::Builder::new().name("terraform apply".to_owned());
+                // One without a thread is found the next time.
+                if thread.spawn(move || own.follow(None, turn)).is_err() {
+                    continue;
+                }
                 let mut all = self.all();
                 all.followed.insert(kept.name().to_owned());
                 all.applies.push(run.clone());
-                all.on_found.clone()
-            };
-            if let Some(on_found) = on_found {
-                on_found(run);
+                found.push(run);
             }
+        }
+        // It may ask for anything here, this too.
+        let on_found = self.all().on_found.clone();
+        if let Some(on_found) = on_found {
+            found.into_iter().for_each(|run| on_found(run));
         }
         Ok(())
     }
-}
-
-/// Of applies that are written down, those whose state is `marker`'s, by where they are.
-pub(super) fn beside(others: &[Marker], marker: &Marker) -> Option<String> {
-    let same = others.iter().filter(|other| other.is_at_the_state_of(marker));
-    let place = |other: &Marker| {
-        let checkout = other.checkout.file_name().unwrap_or_default().to_string_lossy();
-        match &*other.root {
-            "" => checkout.into_owned(),
-            root => format!("{root} of {checkout}"),
-        }
-    };
-    let places: BTreeSet<String> = same.map(place).collect();
-    (!places.is_empty()).then(|| places.into_iter().collect::<Vec<_>>().join(", "))
 }
 
 impl From<ProcessError> for NotApplied {

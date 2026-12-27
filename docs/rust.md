@@ -144,7 +144,10 @@ a file below is open, as `tests/sealed.rs` tries on GitHub's machine.
   program and then which process it is (`Began`), hears an interrupt and goes on
   waiting, ends the program's helpers, deletes its copy on Windows and writes how
   it ended to a file (`Outcome`), whole or not at all. Helpers are known by how
-  their names begin; what else the program leaves goes on, and is named there.
+  their names begin, and one whose parent goes on is left to it; what else the program
+  leaves goes on, and is named there, but for the hosts that Windows starts for its
+  consoles. Where a script of the program's name has ended and the program goes on, that
+  is waited for.
 - **The app's next run** asks `ProcessId::is_running` first and reads the
   `Outcome` after. Neither: the launcher was killed, the computer went down or the
   disk was full, and how it ended nobody knows. An app that is still there sees the
@@ -160,6 +163,8 @@ a file below is open, as `tests/sealed.rs` tries on GitHub's machine.
   clock says it, for with its fast start the system goes on after a shutdown. There it
   is the event that Windows writes each time a computer is turned on, but for one that
   only comes out of hibernation. Where the log has none, it isn't known.
+- **On another computer** its number says nothing. `this_machine` names this one, by the
+  id that the system has for itself, for what is kept in a home that two may share.
 - On Windows the app has no console, nor has its launcher: an interrupt goes to it
   by an event with a name of this logon's own, and it presses Ctrl-Break for the
   program alone. From another logon (ssh, another desktop) it isn't heard.
@@ -2214,15 +2219,26 @@ what they answered, and looks at everything again. No agent has a tool for eithe
   looked at with everything else, and again after an apply has written itself down and
   before it is let go, so of two that come at the same moment not both go on. For
   somebody else's lock it waits ten seconds, and the question says so. *Not seen* is an
-  Overterm with folders of its own, as the one that is worked on has. Where the settings
-  don't say which state a root has, only the same folder counts as the same state.
+  Overterm with folders of its own, as the one that is worked on has. A marker that can't
+  be read blocks, for nobody can say whose state it is about. A home may be shared by two
+  computers: the marker names its own, by the system's id, no other one takes it over, and
+  it blocks with that computer's name until its outcome is there.
+- **Where the settings don't say which state a root has** (`pg`, `consul`, `oss`), the same
+  folder has the same one, and the same root in another worktree probably has. The question
+  says so. It refuses only while an apply runs there.
 - **Nothing is applied while the last state couldn't be saved** (`Unsaved`). Terraform
   leaves it in `errored.tfstate` in the root's folder then, and says itself that another
-  apply forks the state. It is looked for when an apply ends, also one that was stopped,
-  and before the next. Where terraform can't write that file either, it prints the whole
-  state, and that is the only copy there is: Overterm keeps it among what it remembers
-  until the person says that they have saved it. The words are Terraform's own, by its
-  source at 1.17.3.
+  apply forks the state. Where it can't write that file, it prints the whole state, and
+  that is the only copy there is. So what was printed counts for more than the file, and
+  either is believed only when it is a whole state: a disk that is full leaves a piece.
+  What terraform has said may be cut short on such a disk too. Where it failed and gave no
+  reason, or a line is broken, the state *may* be unsaved, and it is said like that, never
+  passed over. All of this blocks the state itself, from every folder and for every
+  Overterm, until the person says that it is saved (`ApplyRun::state_was_saved`). What has
+  become of a state is written beside the marker as the apply ends, and until it is, the
+  apply goes on for everybody else. The words are Terraform's own, by its source at 1.17.3,
+  and are told before anything in them is masked. *Not seen* is an `errored.tfstate` that a
+  terminal has left in another worktree.
 - **An apply never waits for its turn**: by then the plan would be old. What waits behind
   one, a plan, has heard that the state was written before it starts
   (`Progress::was_overtaken`).
@@ -2246,8 +2262,10 @@ the temporary folder may be empty after a restart. The streams are in the tempor
 **The marker's name has the app in it** (`<apply>@<app>.json`). To take an apply over from
 an app that is gone is to rename its marker, and of two that try one can. An Overterm that
 runs keeps its own; when it ends, whoever is there takes them over, and doesn't have to be
-started for it (`Session::find_applies`). All of it is deleted once the person has seen how
-it ended (`ApplyRun::seen`); until then every start tells them.
+started for it (`Session::find_applies`, for as long as the app keeps what that returns).
+The folder of the markers is watched for that, and looked at every two seconds only while
+another app has some. All of it is deleted once the person has seen how it ended
+(`ApplyRun::seen`); until then every start tells them.
 
 The app that started it and the next one follow it alike, by reading the file as it
 grows. **The exit code says how it ended, and nothing else does.** Where it was 0 and
@@ -2259,14 +2277,25 @@ as "failed" or as "went well". The person hears that the state may still be lock
 plan again, for then terraform names the lock. On a full disk the launcher can't write the
 code down. An app that has started it sees the code that the launcher ends with itself; the
 next app doesn't know, and on Windows no app, where a killed launcher may end with any code.
+That it never began is said only where the launcher hadn't written down that it was about
+to start it, or where an interrupt ended it before it had said a word: terraform hears
+interrupts before it says anything.
+
+**What was started may not be terraform**: a script of the same name that starts it and
+waits dies of the interrupt that terraform still tidies up after. The launcher finds the
+real one by its name and waits for it. How that ends nobody can know. *Not seen* is that
+script's terraform once the launcher was killed too.
 
 **What it leaves running goes on**, and is named at the end: a tunnel or a server that a
-provisioner has started on purpose. Only terraform's providers end with it.
+provisioner has started on purpose. Only terraform's providers end with it, and of those
+not one whose parent goes on. Where the launcher was killed, whoever follows the apply ends
+the providers that it has seen while terraform ran, each by its number and its start.
 
 **An apply is never killed.** A stop is one interrupt. That it was sent is written down
 before it is, or the first press in the next app would be the second one. In an apply's
 first moments a stop waits until the launcher has written down which process terraform
-is: before that it would be lost. A second is `ApplyRun::cut_off`, after its words, and is
+is: before that it would be lost. Where it can't be written down, as on a full disk,
+nothing is sent and the person is asked (`Stop::NotNoted`). A second is `ApplyRun::cut_off`, after its words, and is
 written down as well.
 
 **An apply found again** has lost the plan's marked values, so what may hold one is held

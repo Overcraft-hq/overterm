@@ -10,6 +10,7 @@ fn main() {
         ["launch", folder] => return launch(folder.as_ref()),
         ["plan"] => return plan(),
         ["quit", folder] => return quit(folder.as_ref()),
+        ["starts", program, go] => return starts(program, go.as_ref()),
         ["read-later", path, go] => {
             while !std::path::Path::new(go).exists() {
                 std::thread::sleep(std::time::Duration::from_millis(5));
@@ -38,6 +39,20 @@ fn read(path: &str) {
         );
     }
     std::io::copy(&mut how.open(path).unwrap(), &mut std::io::stdout()).unwrap();
+}
+
+/// Has a program of its own, and leaves it when there is the file `go`. On Unix no
+/// interrupt ends either.
+#[allow(clippy::zombie_processes, reason = "leaving it is the point")]
+fn starts(program: &str, go: &std::path::Path) {
+    #[cfg(unix)]
+    unix::ignore_interrupts();
+    let child =
+        std::process::Command::new(program).args(["read-later", "none", "never"]).spawn().unwrap();
+    std::fs::write("started", child.id().to_string()).unwrap();
+    while !go.exists() {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
 }
 
 /// Has a file as the app has a plan, until it is killed.
@@ -169,6 +184,13 @@ mod unix {
         let count: extern "C" fn(libc::c_int) = count;
         // SAFETY: the handler does nothing but count.
         unsafe { libc::signal(libc::SIGINT, count as libc::sighandler_t) };
+    }
+
+    /// And what this starts does too.
+    #[allow(unsafe_code, reason = "ignoring a signal")]
+    pub fn ignore_interrupts() {
+        // SAFETY: nothing of this program's is called by it.
+        unsafe { libc::signal(libc::SIGINT, libc::SIG_IGN) };
     }
 
     /// Every descriptor this program was started with.

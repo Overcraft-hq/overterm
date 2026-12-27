@@ -72,8 +72,6 @@ pub(crate) struct All {
     /// The names of all that this follows, or is about to start.
     pub(crate) followed: HashSet<String>,
     pub(crate) on_found: Option<OnFound>,
-    /// Another app has some, and a thread waits for its end.
-    pub(crate) is_waiting: bool,
     plans: VecDeque<PlanRun>,
     /// The last of each root.
     tests: Vec<TestRun>,

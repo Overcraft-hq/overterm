@@ -52,8 +52,8 @@ mod turns;
 mod unlock;
 
 pub use apply::{
-    ApplyEnd, ApplyHow, ApplyNow, ApplyRun, Moved, NotApplied, Now, Old, Progress, Ready, Row,
-    State, Stop, Unsaid, Unsaved, Yes,
+    ApplyEnd, ApplyHow, ApplyNow, ApplyRun, Elsewhere, Finding, Moved, NotApplied, Now, Old,
+    Progress, Ready, Row, State, Stop, Unsaid, Unsaved, Unseen, Yes,
 };
 pub use ask::{Ask, Patience, Scope};
 pub use basis::Part;

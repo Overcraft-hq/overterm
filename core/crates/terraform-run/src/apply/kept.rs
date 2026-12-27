@@ -9,22 +9,28 @@
 //! the first: no value, no variable, not even a variable's name. What it says may have
 //! one, so its folder is this user's alone. *One case is other*: where terraform could save
 //! a state nowhere, it is in what it has said, and that is kept among the first until the
-//! person has saved it.
+//! person has saved it. That a state isn't saved stands beside the marker too, for every
+//! Overterm to see.
 //!
 //! **The marker's name says whose it is**: `<apply>@<app>.json`. To take one over from an
 //! app that is gone is to rename it, and of two that try only one can.
+//!
+//! **A home may be shared by two computers.** A process's number means nothing on another one,
+//! so a marker names its computer, and nobody else takes it over. Whether such an apply goes
+//! on isn't known before its outcome is there.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use overterm_platform::process::{Began, Outcome, ProcessId};
-use overterm_platform::{Folder, Folders};
+use overterm_platform::process::{Began, Exit, Outcome, ProcessId};
+use overterm_platform::{Folder, Folders, this_machine};
 use overterm_terraform::backend::Identity;
 use serde::{Deserialize, Serialize};
 
+use super::unsaved::{Belongs, Unsaved};
 use crate::long::real;
 
 /// The folder of all applies, in both places.
@@ -32,8 +38,15 @@ const APPLIES: &str = "terraform-applies";
 /// How old a file is that no marker has, before it is deleted.
 const STRAY: Duration = Duration::from_secs(60 * 60);
 /// What lies beside a marker, by how the names end.
-const BESIDE: [&str; 5] =
-    [".outcome", ".outcome.began", ".interrupted", ".interrupted-again", ".said"];
+const BESIDE: [&str; 7] = [
+    ".outcome",
+    ".outcome.began",
+    ".interrupted",
+    ".interrupted-again",
+    ".said",
+    ".said-part",
+    ".state",
+];
 
 /// How the names of its providers' programs begin. They are nothing without terraform.
 pub(crate) const PROVIDERS: &str = "terraform-provider-";
@@ -44,6 +57,9 @@ pub(crate) struct Marker {
     pub(crate) launcher: String,
     /// Which run of the computer it is in, where the system says so.
     pub(crate) boot: Option<String>,
+    /// Which computer that is, and what people call it.
+    pub(crate) machine: Option<String>,
+    pub(crate) machine_name: Option<String>,
     pub(crate) checkout: PathBuf,
     pub(crate) root: String,
     pub(crate) workspace: String,
@@ -70,16 +86,44 @@ impl Marker {
         SystemTime::UNIX_EPOCH + Duration::from_secs(self.began)
     }
 
-    /// Whether it may write the state that `other` does: the same one by what the settings
-    /// say, or the same folder's.
-    pub(crate) fn is_at_the_state_of(&self, other: &Self) -> bool {
-        let is_same = self.identity().is_some_and(|its| Some(its) == other.identity());
-        is_same || real(self.folder.clone()) == real(other.folder.clone())
+    /// Whether it writes the state that `other` does.
+    pub(crate) fn state_against(&self, other: &Self) -> Same {
+        if let (Some(one), Some(other)) = (self.identity(), other.identity()) {
+            return if one == other { Same::Yes } else { Same::No };
+        }
+        // The settings of one don't say it. Another workspace is another state.
+        if self.workspace != other.workspace {
+            return Same::No;
+        }
+        if real(self.folder.clone()) == real(other.folder.clone()) {
+            return Same::Yes;
+        }
+        // The same root in another worktree has the same state more often than not.
+        let is_twin = !self.root.is_empty() && self.root == other.root;
+        if is_twin { Same::Probably } else { Same::No }
+    }
+
+    /// The other computer that it is on, by its name.
+    fn elsewhere(&self) -> Option<String> {
+        let (its, this) = (self.machine.as_ref()?, this_machine()?);
+        let name = || self.machine_name.clone().unwrap_or_else(|| "another computer".to_owned());
+        (*its != this.id).then(name)
+    }
+
+    pub(crate) fn belongs(&self) -> Belongs<'_> {
+        Belongs { tool: &self.tool, folder: &self.folder, workspace: &self.workspace }
     }
 
     fn launcher(&self) -> Option<ProcessId> {
         self.launcher.parse().ok()
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Same {
+    Yes,
+    Probably,
+    No,
 }
 
 /// How an apply stands, by what runs and what is written down.
@@ -113,7 +157,8 @@ impl Kept {
     /// Places for a new one, and the folder of what it says.
     pub(crate) fn make(folders: &Folders) -> io::Result<Self> {
         let app = own()?;
-        let folder = folders.make(Folder::Support)?.join(APPLIES);
+        folders.make(Folder::Support)?;
+        let folder = applies(folders);
         let all = folders.make(Folder::Temporary)?.join(APPLIES);
         fs::create_dir_all(&folder)?;
         fs::create_dir_all(&all)?;
@@ -171,11 +216,7 @@ impl Kept {
 
     /// There whole or not at all, also when the computer goes down.
     pub(crate) fn write(&self, marker: &Marker) -> io::Result<()> {
-        let mut file = tempfile::Builder::new().prefix(".marker-").tempfile_in(&self.folder)?;
-        file.write_all(&serde_json::to_vec(marker)?)?;
-        file.as_file().sync_all()?;
-        file.persist(self.marker()).map_err(|error| error.error)?;
-        Ok(())
+        write_whole(&self.folder, &self.marker(), &serde_json::to_vec(marker)?)
     }
 
     /// Writes down that it is interrupted, before it is; `is_again` for the second time.
@@ -236,6 +277,35 @@ impl Kept {
             })
     }
 
+    /// Writes down what has become of its state, for every Overterm to see. Nothing where its
+    /// outcome says that already.
+    pub(crate) fn note_state(&self, unsaved: Option<&Unsaved>) -> io::Result<()> {
+        if self.state() != State::NotLooked {
+            return Ok(());
+        }
+        write_whole(&self.folder, &self.beside(".state"), &serde_json::to_vec(&unsaved)?)
+    }
+
+    /// What has become of its state, once it is over.
+    pub(crate) fn state(&self) -> State {
+        let read = match fs::read(self.beside(".state")) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+            read => Some(read.ok().and_then(|json| serde_json::from_slice(&json).ok())),
+        };
+        match read {
+            Some(Some(None)) => State::Saved,
+            Some(Some(Some(unsaved))) => State::Unsaved(unsaved),
+            // It says something, and not what.
+            Some(None) => State::Unsaved(Unsaved::NotKnown(None)),
+            None => match (Outcome::read(&self.outcome()), Began::read(&self.outcome())) {
+                (Ok(Some(Outcome::Ended(Exit::Code(0)))), _)
+                | (Ok(Some(Outcome::NotStarted(_) | Outcome::Interrupted)), _)
+                | (Ok(None), Ok(Began::No)) => State::Saved,
+                _ => State::NotLooked,
+            },
+        }
+    }
+
     /// Puts what it has said among what the app remembers: the system may empty the other
     /// folder, and the only copy of a state is in it.
     pub(crate) fn put_aside(&self) -> io::Result<PathBuf> {
@@ -263,33 +333,25 @@ impl Kept {
 
     /// Those whose app is gone, taken over, each with its marker; and those of this app that
     /// nobody follows, by `followed`. Then what is nobody's any more is deleted. An Overterm
-    /// that runs keeps its own. One that can't be read or had is left as it is, for the next
-    /// time.
+    /// that runs keeps its own, and so does another computer. One that can't be read or had
+    /// is left as it is, for the next time.
     pub(crate) fn take_over(
         folders: &Folders,
         followed: &HashSet<String>,
     ) -> io::Result<Vec<(Self, Marker)>> {
-        let folder = folders.path(Folder::Support).join(APPLIES);
+        let folder = applies(folders);
         let own = own()?;
         // Where that isn't ours, somebody else has laid it there: nothing in it is read.
         let all = folders.make(Folder::Temporary).ok().map(|all| all.join(APPLIES));
         let mut found = Vec::new();
         for file in names(&folder)? {
             let Some((name, app)) = parts(&file) else { continue };
-            let is_kept = match app == own {
-                true => followed.contains(name),
-                false => runs(app),
-            };
-            let Some(marker) = (!is_kept).then(|| read(&folder.join(&file))).flatten() else {
+            let Ok(Some(marker)) = read(&folder.join(&file)) else { continue };
+            let is_kept = if app == own { followed.contains(name) } else { runs(app) };
+            if is_kept || marker.elsewhere().is_some() {
                 continue;
-            };
-            let streams = all.as_deref().and_then(|all| streams(all, name));
-            let kept = Self {
-                name: name.to_owned(),
-                app: own.clone(),
-                streams: streams.unwrap_or_else(|| folder.join(format!("{name}.gone"))),
-                folder: folder.clone(),
-            };
+            }
+            let kept = Self::at(&folder, all.as_deref(), name, &own);
             // Somebody else was faster where that fails.
             if app == own || fs::rename(folder.join(&file), kept.marker()).is_ok() {
                 found.push((kept, marker));
@@ -299,39 +361,117 @@ impl Kept {
         Ok(found)
     }
 
-    /// The markers of all applies whose terraform runs, whoever's they are, but for the one
-    /// called `except`; and whether another app that runs has any marker at all.
-    pub(crate) fn going(folders: &Folders, except: Option<&str>) -> io::Result<Others> {
-        let folder = folders.path(Folder::Support).join(APPLIES);
-        let all = folders.path(Folder::Temporary).join(APPLIES);
-        let own = own()?;
-        let mut others = Others::default();
-        for file in names(&folder)? {
-            let Some((name, app)) = parts(&file).filter(|(name, _)| Some(*name) != except) else {
-                continue;
-            };
-            others.has_another_app |= app != own && runs(app);
-            let Some(marker) = read(&folder.join(&file)) else { continue };
-            let Some(launcher) = marker.launcher() else { continue };
-            let streams = all.join(format!("{app}-{name}"));
-            let kept = Self {
-                folder: folder.clone(),
-                name: name.to_owned(),
-                app: app.to_owned(),
-                streams,
-            };
-            if kept.life(&launcher, launcher.is_running()) != Life::Over {
-                others.going.push(marker);
-            }
+    fn at(folder: &Path, all: Option<&Path>, name: &str, app: &str) -> Self {
+        let streams = all.and_then(|all| streams(all, name));
+        Self {
+            name: name.to_owned(),
+            app: app.to_owned(),
+            streams: streams.unwrap_or_else(|| folder.join(format!("{name}.gone"))),
+            folder: folder.to_owned(),
         }
-        Ok(others)
+    }
+
+    /// All that are written down, whoever's they are, but for the one called `except`.
+    pub(crate) fn others(folders: &Folders, except: Option<&str>) -> Result<Vec<Other>, Unseen> {
+        /// One that is taken over in this moment has the one name or the other.
+        const TIMES: usize = 20;
+        let folder = applies(folders);
+        let own = own().map_err(Unseen::Folder)?;
+        let all = folders.path(Folder::Temporary).join(APPLIES);
+        let markers = || {
+            let names = names(&folder).map_err(Unseen::Folder)?;
+            let markers = names.into_iter().filter(|name| parts(name).is_some());
+            Ok(markers.collect::<BTreeSet<String>>())
+        };
+        let mut missing = folder.clone();
+        for _ in 0..TIMES {
+            let listed = markers()?;
+            let mut others = Vec::new();
+            let mut is_whole = true;
+            for file in &listed {
+                let Some((name, app)) = parts(file).filter(|(name, _)| Some(*name) != except)
+                else {
+                    continue;
+                };
+                let path = folder.join(file);
+                match read(&path) {
+                    Ok(Some(marker)) => {
+                        let kept = Self::at(&folder, Some(&all), name, app);
+                        others.push(kept.seen_by_another(marker, app == own));
+                    }
+                    Ok(None) => (missing, is_whole) = (path, false),
+                    Err(_) => return Err(Unseen::Marker(path)),
+                }
+            }
+            if is_whole && markers()? == listed {
+                return Ok(others);
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        Err(Unseen::Marker(missing))
+    }
+
+    fn seen_by_another(&self, marker: Marker, is_ours: bool) -> Other {
+        let machine = marker.elsewhere();
+        let has_ended = match (&machine, marker.launcher()) {
+            // Its outcome is all that can be seen from here.
+            (Some(_), _) | (_, None) => {
+                Outcome::read(&self.outcome()).is_ok_and(|outcome| outcome.is_some())
+            }
+            (None, Some(launcher)) => self.life(&launcher, launcher.is_running()) == Life::Over,
+        };
+        let (goes_on, unsaved) = match self.state() {
+            _ if !has_ended => (true, None),
+            // Whoever follows it is about to look, or couldn't write down what it saw.
+            State::NotLooked => (true, None),
+            State::Saved => (false, None),
+            State::Unsaved(unsaved) => (false, Some(unsaved)),
+        };
+        Other { marker, is_ours, machine, goes_on, unsaved }
+    }
+
+    /// Whether an Overterm beside this one runs that has any.
+    pub(crate) fn has_another_app(folders: &Folders) -> io::Result<bool> {
+        let own = own()?;
+        let names = names(&applies(folders))?;
+        Ok(names.iter().filter_map(|name| parts(name)).any(|(_, app)| app != own && runs(app)))
     }
 }
 
-#[derive(Debug, Default)]
-pub(crate) struct Others {
-    pub(crate) going: Vec<Marker>,
-    pub(crate) has_another_app: bool,
+/// The folder of the markers. It needn't be there.
+pub(crate) fn applies(folders: &Folders) -> PathBuf {
+    folders.path(Folder::Support).join(APPLIES)
+}
+
+/// What has become of an apply's state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum State {
+    /// Nobody has looked yet.
+    NotLooked,
+    /// It is where it belongs, or the apply hasn't touched it.
+    Saved,
+    Unsaved(Unsaved),
+}
+
+/// An apply that is written down.
+#[derive(Debug)]
+pub(crate) struct Other {
+    pub(crate) marker: Marker,
+    /// Of this app.
+    pub(crate) is_ours: bool,
+    /// The other computer that it is on.
+    pub(crate) machine: Option<String>,
+    /// Or nobody can say that it doesn't.
+    pub(crate) goes_on: bool,
+    pub(crate) unsaved: Option<Unsaved>,
+}
+
+/// Why nobody can say which applies there are.
+#[derive(Debug)]
+pub enum Unseen {
+    Folder(io::Error),
+    /// This marker can't be read.
+    Marker(PathBuf),
 }
 
 pub(crate) fn is_provider(process: &ProcessId) -> bool {
@@ -353,6 +493,18 @@ fn parts(file: &str) -> Option<(&str, &str)> {
     file.strip_suffix(".json")?.split_once('@')
 }
 
+/// There whole or not at all.
+fn write_whole(folder: &Path, path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut file = tempfile::Builder::new().prefix(".marker-").tempfile_in(folder)?;
+    file.write_all(bytes)?;
+    file.as_file().sync_all()?;
+    file.persist(path).map_err(|error| error.error)?;
+    // Its name is the folder's. Windows keeps a journal of those.
+    #[cfg(unix)]
+    File::open(folder)?.sync_all()?;
+    Ok(())
+}
+
 fn runs(app: &str) -> bool {
     app.parse::<ProcessId>().is_ok_and(|app| app.is_running())
 }
@@ -363,8 +515,12 @@ fn streams(all: &Path, name: &str) -> Option<PathBuf> {
     names(all).ok()?.into_iter().find(|it| it.ends_with(&ending)).map(|it| all.join(it))
 }
 
-fn read(path: &Path) -> Option<Marker> {
-    serde_json::from_slice(&fs::read(path).ok()?).ok()
+/// `Ok(None)` where it is gone.
+fn read(path: &Path) -> io::Result<Option<Marker>> {
+    match fs::read(path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        json => Ok(Some(serde_json::from_slice(&json?)?)),
+    }
 }
 
 /// None where there is no folder.
@@ -418,6 +574,8 @@ mod tests {
         Marker {
             launcher: "4711.1.0".to_owned(),
             boot: None,
+            machine: this_machine().map(|this| this.id),
+            machine_name: None,
             checkout: "/acme".into(),
             root: "envs/dev".to_owned(),
             workspace: "default".to_owned(),
@@ -485,18 +643,23 @@ mod tests {
         fs::write(&marker, "no JSON").unwrap();
         let (gone, stray) = left(folders, "def");
         fs::remove_file(&gone).unwrap();
-        let outcome = gone.with_file_name("def.outcome");
-        fs::write(&outcome, "code 0\n").unwrap();
+        // The last is a state that the disk had no room for.
+        let beside = ["def.outcome", "def.state", "def.said", "def.said-part"];
+        let beside = beside.map(|name| gone.with_file_name(name));
+        beside.iter().for_each(|file| fs::write(file, "code 0\n").unwrap());
         // One that can't be read is in no other's way.
         left(folders, "ghi");
         assert_eq!(take_over(folders, &[]).len(), 1);
         assert!(marker.exists() && streams.exists(), "nobody can say what it is");
         assert!(!stray.exists());
-        assert!(outcome.exists(), "its marker may be on its way to another name");
+        let are_there = || beside.each_ref().map(|file| file.exists());
+        assert_eq!(are_there(), [true; 4], "its marker may be on its way to another name");
         let long_ago = SystemTime::now() - 2 * STRAY;
-        File::options().write(true).open(&outcome).unwrap().set_modified(long_ago).unwrap();
+        for file in &beside {
+            File::options().write(true).open(file).unwrap().set_modified(long_ago).unwrap();
+        }
         take_over(folders, &[]);
-        assert!(!outcome.exists());
+        assert_eq!(are_there(), [false; 4]);
     }
 
     #[cfg(unix)]
@@ -536,21 +699,102 @@ mod tests {
     fn two_applies_at_one_state_are_told_by_the_state_or_by_the_folder() {
         let one = marker();
         let elsewhere = Marker { folder: "/acme-2/envs/dev".into(), ..marker() };
-        assert!(one.is_at_the_state_of(&elsewhere));
+        assert_eq!(one.state_against(&elsewhere), Same::Yes);
+        let other = Marker {
+            folder: "/acme/envs/prod".into(),
+            location: Some("acme/prod.tfstate".to_owned()),
+            ..marker()
+        };
+        assert_eq!(one.state_against(&other), Same::No);
+
+        // A backend that says nothing of where its state is.
         let unsaid = |folder: &str| Marker {
             folder: folder.into(),
             backend: None,
             location: None,
             ..marker()
         };
-        assert!(one.is_at_the_state_of(&unsaid("/acme/envs/dev")));
-        assert!(!one.is_at_the_state_of(&unsaid("/acme-2/envs/dev")));
-        assert!(!unsaid("/a").is_at_the_state_of(&unsaid("/b")));
-        let other = Marker {
-            folder: "/acme/envs/prod".into(),
-            location: Some("acme/prod.tfstate".to_owned()),
+        let here = unsaid("/acme/envs/dev");
+        assert_eq!(one.state_against(&here), Same::Yes);
+        assert_eq!(unsaid("/acme-2/envs/dev").state_against(&here), Same::Probably);
+        let another = Marker { root: "envs/eu".to_owned(), ..unsaid("/acme-2/envs/eu") };
+        assert_eq!(another.state_against(&here), Same::No);
+        let workspace = Marker { workspace: "eu".to_owned(), ..unsaid("/acme/envs/dev") };
+        assert_eq!(workspace.state_against(&here), Same::No, "another state of the same folder");
+        let top = |folder: &str| Marker { root: String::new(), ..unsaid(folder) };
+        assert_eq!(top("/a").state_against(&top("/b")), Same::No, "every checkout has a top");
+    }
+
+    /// A home that two computers share.
+    #[test]
+    fn another_computers_is_left_alone_and_counts() {
+        let desk = tempfile::tempdir().unwrap();
+        let platform = Platform::isolated_in(App::OVERTERM, desk.path()).unwrap();
+        let folders = platform.folders();
+        let (path, _) = left(folders, "abc");
+        let its = Marker {
+            machine: Some("another".to_owned()),
+            machine_name: Some("acme-desk".to_owned()),
             ..marker()
         };
-        assert!(!one.is_at_the_state_of(&other));
+        fs::write(&path, serde_json::to_vec(&its).unwrap()).unwrap();
+        assert!(take_over(folders, &[]).is_empty() && path.exists());
+        let [other] = &Kept::others(folders, None).unwrap()[..] else { panic!("one") };
+        assert_eq!((other.machine.as_deref(), other.goes_on), (Some("acme-desk"), true));
+        // One that has failed counts until it is said what has become of its state.
+        fs::write(path.with_file_name("abc.outcome"), "code 1\n").unwrap();
+        assert!(Kept::others(folders, None).unwrap()[0].goes_on);
+        fs::write(path.with_file_name("abc.state"), "null").unwrap();
+        let [other] = &Kept::others(folders, None).unwrap()[..] else { panic!("one") };
+        assert!(!other.goes_on && other.unsaved.is_none());
+        fs::write(path.with_file_name("abc.state"), "\"Lost\"").unwrap();
+        let [other] = &Kept::others(folders, None).unwrap()[..] else { panic!("one") };
+        assert_eq!((other.goes_on, &other.unsaved), (false, &Some(Unsaved::Lost)));
+        fs::write(path.with_file_name("abc.state"), "").unwrap();
+        let [other] = &Kept::others(folders, None).unwrap()[..] else { panic!("one") };
+        assert_eq!(other.unsaved, Some(Unsaved::NotKnown(None)), "it blocks");
+
+        fs::remove_file(path.with_file_name("abc.state")).unwrap();
+        fs::write(path.with_file_name("abc.outcome"), "code 0\n").unwrap();
+        assert!(!Kept::others(folders, None).unwrap()[0].goes_on);
+    }
+
+    #[test]
+    fn one_that_cant_be_read_isnt_none() {
+        let desk = tempfile::tempdir().unwrap();
+        let platform = Platform::isolated_in(App::OVERTERM, desk.path()).unwrap();
+        let folders = platform.folders();
+        assert!(Kept::others(folders, None).unwrap().is_empty(), "there is no folder yet");
+        let (path, _) = left(folders, "abc");
+        fs::write(&path, "no JSON").unwrap();
+        let Err(Unseen::Marker(unread)) = Kept::others(folders, None) else { panic!("it blocks") };
+        assert_eq!(unread, path);
+    }
+
+    /// Renamed again and again, as by apps that take it over from each other.
+    #[test]
+    fn one_that_is_taken_over_at_the_moment_isnt_missed() {
+        let desk = tempfile::tempdir().unwrap();
+        let platform = Platform::isolated_in(App::OVERTERM, desk.path()).unwrap();
+        let folders = platform.folders();
+        let (path, _) = left(folders, "abc");
+        let other = path.with_file_name("abc@4712.1.0.json");
+        let is_done = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                while !is_done.load(std::sync::atomic::Ordering::Relaxed) {
+                    for (from, to) in [(&path, &other), (&other, &path)] {
+                        // Windows renames no file while somebody reads it.
+                        while fs::rename(from, to).is_err() {}
+                        std::thread::sleep(Duration::from_millis(2));
+                    }
+                }
+            });
+            for _ in 0..200 {
+                // Seen, or said that it can't be.
+                assert!(Kept::others(folders, None).map_or(true, |others| others.len() == 1));
+            }
+            is_done.store(true, std::sync::atomic::Ordering::Relaxed);
+        });
     }
 }

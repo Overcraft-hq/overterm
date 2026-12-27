@@ -18,6 +18,7 @@
 mod kept;
 mod progress;
 mod run;
+mod unsaved;
 
 use std::fmt;
 use std::io;
@@ -25,17 +26,19 @@ use std::time::{Duration, SystemTime};
 
 use overterm_platform::process::{Command, Environment, Held, ProcessError, Stream};
 use overterm_platform::sealed::SealedError;
-use overterm_platform::this_boot;
+use overterm_platform::{this_boot, this_machine};
 use overterm_terraform::apply::{Beside, Mark, Place, Planned, Purpose, Question, Unfit, unfit};
 use overterm_terraform::disk::{Checkout, Root};
 use overterm_terraform::risks::Risk;
 use overterm_terraform::said::escaped;
 use overterm_terraform::version::Version;
 
-use self::kept::{Kept, Marker, PROVIDERS};
+pub use self::kept::Unseen;
+use self::kept::{Kept, Marker, Other, PROVIDERS, Same};
 pub use self::progress::{Progress, Row, State};
 pub(crate) use self::run::OnFound;
-pub use self::run::{ApplyEnd, ApplyHow, ApplyNow, ApplyRun, Stop, Unsaid, Unsaved};
+pub use self::run::{ApplyEnd, ApplyHow, ApplyNow, ApplyRun, Finding, Stop, Unsaid};
+pub use self::unsaved::Unsaved;
 use crate::ask::{APPLY, Scope};
 use crate::basis::Part;
 use crate::environment;
@@ -87,13 +90,13 @@ pub enum NotApplied {
     IsProductionNow,
     /// They have marked it otherwise at this very moment.
     MarkChanged,
-    /// Terraform couldn't save this state before, so what it says isn't what is there.
-    Unsaved {
-        unsaved: Unsaved,
-        tool: String,
-    },
-    /// Another Overterm applies at this state, there.
-    Elsewhere(String),
+    /// Terraform couldn't save this state before, or may not have, so it doesn't say what is
+    /// there. With what to do about it.
+    Unsaved(String),
+    /// Another apply is at this state.
+    Elsewhere(Elsewhere),
+    /// Nobody can say whether there is one.
+    Unseen(Unseen),
     /// The plan isn't there: it isn't done, has failed, or was applied.
     NoPlan,
     Old(Old),
@@ -112,6 +115,18 @@ pub enum NotApplied {
     /// What was typed isn't the name.
     OtherName,
     NotAgreed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Elsewhere {
+    /// `envs/dev of acme`.
+    pub place: String,
+    /// This Overterm's own.
+    pub is_ours: bool,
+    /// The computer that it is on, where that is another one.
+    pub machine: Option<String>,
+    /// Or only probably at the same state: its settings don't say where that is.
+    pub is_sure: bool,
 }
 
 /// Why a plan may be of something else than is there.
@@ -166,7 +181,6 @@ impl Session {
         let _ = self.find_again(terraform.runs());
         // Its place in the line is given up again: the person may take their time.
         turn(terraform, plan)?;
-        is_free(terraform, &marker(terraform, plan, Mark::default(), None), None)?;
         let (session, terraform, plan) = (self.clone(), terraform.clone(), plan.clone());
         let look = look(&session, &terraform, &plan, now).await?;
         Ok(Ready { session, terraform, plan, question: look.question })
@@ -183,17 +197,53 @@ fn turn(terraform: &Terraform, plan: &PlanRun) -> Result<Turn, NotApplied> {
     }
 }
 
-/// Whether no apply of another Overterm's is at the state. Those of this one have a turn.
+/// Whether no other apply is at the state of `own`, nor one there that couldn't save it; and
+/// what may be so. Those of this app have a turn, and count all the same: that is only known
+/// here.
 fn is_free(
+    session: &Session,
     terraform: &Terraform,
-    marker: &Marker,
+    own: &Marker,
     except: Option<&Kept>,
-) -> Result<(), NotApplied> {
+) -> Result<Vec<String>, NotApplied> {
+    session.applies().iter().for_each(ApplyRun::note_state);
     let except = except.map(Kept::name);
-    let others = Kept::going(&terraform.runs().folders, except).map_err(NotApplied::Kept)?;
-    match run::beside(&others.going, marker) {
-        Some(place) => Err(NotApplied::Elsewhere(place)),
-        None => Ok(()),
+    let others = Kept::others(&terraform.runs().folders, except).map_err(NotApplied::Unseen)?;
+    let mut unsure = Vec::new();
+    if own.identity().is_none() {
+        unsure.push(
+            "The settings don't say where the state is. An apply of the same root in another \
+             worktree may be at this one."
+                .to_owned(),
+        );
+    }
+    for other in others {
+        let same = other.marker.state_against(own);
+        if same == Same::No {
+            continue;
+        }
+        let place = place(&other.marker);
+        if other.goes_on {
+            let Other { is_ours, machine, .. } = other;
+            let is_sure = same == Same::Yes;
+            return Err(NotApplied::Elsewhere(Elsewhere { place, is_ours, machine, is_sure }));
+        }
+        let Some(unsaved) = other.unsaved else { continue };
+        let way = unsaved.way(other.marker.belongs());
+        if same == Same::Yes {
+            return Err(NotApplied::Unsaved(format!("{way} It was applied in {place}.")));
+        }
+        unsure.push(format!("In {place} a state isn't saved, and it may be this one."));
+    }
+    Ok(unsure)
+}
+
+/// `envs/dev of acme`.
+fn place(marker: &Marker) -> String {
+    let checkout = marker.checkout.file_name().unwrap_or_default().to_string_lossy();
+    match &*marker.root {
+        "" => checkout.into_owned(),
+        root => format!("{root} of {checkout}"),
     }
 }
 
@@ -205,10 +255,13 @@ fn marker(terraform: &Terraform, plan: &PlanRun, mark: Mark, held: Option<&Held>
         Shared::Folder(_) | Shared::Cache(_) => None,
     };
     let place = plan.place();
+    let machine = this_machine();
     let since_1970 = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
     Marker {
         launcher: held.map(|held| held.id().to_string()).unwrap_or_default(),
         boot: this_boot(),
+        machine: machine.as_ref().map(|this| this.id.clone()),
+        machine_name: machine.map(|this| this.name).filter(|name| !name.is_empty()),
         checkout: place.checkout.clone(),
         root: place.root.clone(),
         workspace: before.workspace.clone(),
@@ -325,9 +378,11 @@ fn settle(
     if session.is_behind(plan, &shown) {
         return old(Old::State);
     }
-    let unsaved = session.applies().iter().find_map(|run| run.unsaved_at(&before.state));
-    if let Some(unsaved) = Unsaved::in_folder(terraform.folder()).or(unsaved) {
-        return Err(NotApplied::Unsaved { unsaved, tool: terraform.tool() });
+    // Whoever's they are, and wherever.
+    let own = marker(terraform, plan, Mark::default(), None);
+    let unsure = is_free(session, terraform, &own, None)?;
+    if let Some(unsaved) = Unsaved::in_folder(terraform.folder()) {
+        return Err(NotApplied::Unsaved(unsaved.way(own.belongs())));
     }
 
     let can_outlive = terraform.runs().processes.can_outlive_the_app();
@@ -355,7 +410,7 @@ fn settle(
         risks,
         account: account(&environment),
         command: line(terraform),
-        notes: notes(can_outlive),
+        notes: unsure.into_iter().chain(notes(can_outlive)).collect(),
     };
     let question = Question::of(&planned, &place, beside);
     Ok(Look { question, environment, can_outlive, mark })
@@ -476,7 +531,7 @@ impl Ready {
         let marker = marker(&self.terraform, &self.plan, look.mark, Some(&held));
         kept.write(&marker).map_err(NotApplied::Kept)?;
         // Of two apps that come here at once each sees the other's by now.
-        is_free(&self.terraform, &marker, Some(kept))?;
+        is_free(&self.session, &self.terraform, &marker, Some(kept))?;
         if (now.mark)() != look.mark {
             return Err(NotApplied::MarkChanged);
         }
@@ -502,11 +557,16 @@ impl fmt::Display for NotApplied {
             Self::MarkChanged => {
                 out.write_str("you have marked this root otherwise since you were asked")
             }
-            Self::Unsaved { unsaved, tool } => out.write_str(&unsaved.way(tool)),
-            Self::Elsewhere(place) => write!(
+            Self::Unsaved(way) => out.write_str(way),
+            Self::Elsewhere(elsewhere) => write!(out, "{elsewhere}"),
+            Self::Unseen(Unseen::Folder(error)) => {
+                write!(out, "nobody can say which other applies there are: {error}")
+            }
+            Self::Unseen(Unseen::Marker(path)) => write!(
                 out,
-                "another Overterm is applying at this state, in {}: wait for its end",
-                escaped(place)
+                "there is another apply, and what was written down of it can't be read, so it \
+                 may be at this state: {}. Delete that file once you are sure that it has ended",
+                escaped(&path.display().to_string())
             ),
             Self::NoPlan => out.write_str("there is no plan any more: plan again"),
             Self::Old(old) => write!(out, "{old}: plan again"),
@@ -530,6 +590,23 @@ impl fmt::Display for NotApplied {
 }
 
 impl std::error::Error for NotApplied {}
+
+impl fmt::Display for Elsewhere {
+    fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
+        let Self { place, is_ours, machine, is_sure } = self;
+        let who = if *is_ours { "Overterm" } else { "another Overterm" };
+        let state = if *is_sure { "this state" } else { "what is probably this state" };
+        write!(out, "{who} is applying at {state}, in {}", escaped(place))?;
+        match machine {
+            Some(machine) => write!(
+                out,
+                " on the computer {}, or was when that was last seen: look there",
+                escaped(machine)
+            ),
+            None => out.write_str(": wait for its end"),
+        }
+    }
+}
 
 impl fmt::Display for Old {
     fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {

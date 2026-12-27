@@ -13,9 +13,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use super::spawn::LEFT_WAITING;
-use crate::process::outcome::is_helper;
-use crate::process::{Began, Command, Exit, Outcome, ProcessId, Signal};
+use super::spawn::{LEFT_WAITING, while_busy};
+use crate::process::outcome::Rest;
+use crate::process::{Began, Command, Exit, Outcome, ProcessId};
 
 pub(super) const ARGUMENT: &str = "--overterm-launch";
 
@@ -58,9 +58,9 @@ pub(super) fn launch(mut arguments: impl Iterator<Item = OsString>) -> i32 {
     } else {
         run(&arg0, &program, arguments, &file).unwrap_or_else(not_started)
     };
-    let left = match outcome {
-        Outcome::Ended(_) => end_helpers(&helpers),
-        Outcome::NotStarted(_) | Outcome::Interrupted => Vec::new(),
+    let (outcome, left) = match outcome {
+        Outcome::Ended(_) => end_the_rest(outcome, &file, Path::new(&program), &helpers),
+        Outcome::NotStarted(_) | Outcome::Interrupted => (outcome, Vec::new()),
     };
     // Nobody is there to be told that it can't be written. An app that is still there
     // sees the code.
@@ -79,7 +79,9 @@ fn run(
     // right now is lost: sent on it might be heard twice, and at the second
     // Terraform gives up without tidying. So whoever sends one waits until it is
     // written down that the program is there.
-    let mut program = std::process::Command::new(program).arg0(arg0).args(arguments).spawn()?;
+    let mut command = std::process::Command::new(program);
+    command.arg0(arg0).args(arguments);
+    let mut program = while_busy(|| command.spawn())?;
     if let Some(id) = ProcessId::of(program.id()) {
         let _ = Began::As(id).write(file);
     }
@@ -90,21 +92,35 @@ fn run(
 }
 
 /// Ends the helpers that the program left behind, wherever their parents are, and
-/// says what else it did.
-fn end_helpers(helpers: &str) -> Vec<ProcessId> {
+/// says what else it did. Where the program itself is still there, for only something
+/// before it has ended, that is waited for, and how it ends nobody can know.
+fn end_the_rest(
+    mut outcome: Outcome,
+    file: &Path,
+    program: &Path,
+    helpers: &str,
+) -> (Outcome, Vec<ProcessId>) {
     let this = ProcessId::current();
-    let until = Instant::now() + MOST;
+    let mut until = Instant::now() + MOST;
     loop {
         // Each time those it hasn't seen yet, too.
         let mut rest = this.session();
         rest.retain(|id| *id != this);
-        let (ours, others): (Vec<_>, Vec<_>) =
-            rest.into_iter().partition(|id| is_helper(id, helpers));
-        if ours.is_empty() || Instant::now() > until {
-            return others;
+        let Rest { program, helpers, others } = Rest::of(rest, program, helpers);
+        if let Some(id) = program {
+            outcome = Outcome::Ended(Exit::Unknown);
+            let _ = Began::As(id).write(file);
+            while id.is_running() {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            until = Instant::now() + MOST;
+            continue;
         }
-        for id in ours {
-            let _ = id.signal(Signal::Kill);
+        if helpers.is_empty() || Instant::now() > until {
+            return (outcome, others);
+        }
+        for id in helpers {
+            id.kill();
         }
         std::thread::sleep(Duration::from_millis(5));
     }

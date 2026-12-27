@@ -141,6 +141,10 @@ fn write(file: &Path, text: &str) -> io::Result<()> {
     part.write_all(text.as_bytes())?;
     part.as_file().sync_all()?;
     part.persist(file)?;
+    // Its name is the folder's, which is written by itself. Windows opens no folder to
+    // write it, and keeps a journal of its names.
+    #[cfg(unix)]
+    std::fs::File::open(folder)?.sync_all()?;
     Ok(())
 }
 
@@ -148,13 +152,39 @@ fn odd(what: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, what)
 }
 
-/// Whether what runs is one of the program's helpers, by how their names begin.
-/// Nobody knows of one that isn't this user's any more: then it is none.
-pub(crate) fn is_helper(id: &ProcessId, helpers: &str) -> bool {
-    helpers.is_empty()
-        || id.program().is_some_and(|program| {
-            program.file_name().is_some_and(|name| name.to_string_lossy().starts_with(helpers))
-        })
+/// What a program that has ended left behind, `rest`, by what becomes of it.
+pub(crate) struct Rest {
+    /// The program itself. What was started was something before it that didn't wait: a
+    /// script by the same name, which an interrupt has ended.
+    pub(crate) program: Option<ProcessId>,
+    /// Its helpers that serve nobody any more.
+    pub(crate) helpers: Vec<ProcessId>,
+    pub(crate) others: Vec<ProcessId>,
+}
+
+impl Rest {
+    /// `helpers` is how the names of those begin, `""` for whatever there is.
+    pub(crate) fn of(rest: Vec<ProcessId>, program: &Path, helpers: &str) -> Self {
+        let name = |id: &ProcessId| {
+            let program = id.program()?;
+            Some(program.file_name()?.to_string_lossy().into_owned())
+        };
+        if helpers.is_empty() {
+            return Self { program: None, helpers: rest, others: Vec::new() };
+        }
+        let own = program.file_name().map(|name| name.to_string_lossy());
+        let is_program = |id: &&ProcessId| own.is_some() && name(id).as_deref() == own.as_deref();
+        if let Some(program) = rest.iter().find(is_program).copied() {
+            return Self { program: Some(program), helpers: Vec::new(), others: Vec::new() };
+        }
+        let is_helper = |id: &ProcessId| {
+            // One whose parent goes on is of use to that.
+            let parent = id.parent().filter(|parent| rest.contains(parent));
+            parent.is_none() && name(id).is_some_and(|name| name.starts_with(helpers))
+        };
+        let (helpers, others) = rest.iter().copied().partition(is_helper);
+        Self { program: None, helpers, others }
+    }
 }
 
 /// What the launcher could only say in the file is said before it is started.
