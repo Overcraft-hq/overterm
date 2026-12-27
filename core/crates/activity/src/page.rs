@@ -115,8 +115,9 @@ impl Census {
     }
 
     pub fn row(&self, id: Id) -> Option<&Arc<Row>> {
-        let at = self.rows.binary_search_by_key(&id.pid, |row| row.id().pid).ok()?;
-        self.rows.get(at).filter(|row| row.id() == id)
+        // Oldest first, as the table has them: a number may have come round again.
+        let at = self.rows.binary_search_by_key(&id, |row| row.id()).ok()?;
+        self.rows.get(at)
     }
 
     /// A process as a verb sees it.

@@ -643,7 +643,33 @@ fn a_real_child_is_stopped(cx: &mut TestAppContext) {
     it.cx.simulate_keystrokes(OPENS);
     it.until(|it| it.read(|it| !it.items().is_empty()));
     it.page.update(&mut it.cx, |it, cx| it.reveal(id, cx));
-    it.until(|it| it.read(|it| it.chosen() == [id]));
+    it.until(|it| {
+        // It was said of one that ran: what each side has of it then.
+        if it.said().is_some_and(|it| it.starts_with("It has ended")) {
+            let system = overterm_activity::system::here();
+            let (now, listed) = (system.process(id.pid), system.processes());
+            let listed = listed.map(|all| {
+                let same = all.iter().filter(|it| it.process.id.pid == id.pid);
+                (all.len(), same.map(|it| it.process.id).collect::<Vec<_>>())
+            });
+            let showed = it.read(|it| {
+                let census = it.census().unwrap();
+                let near = |it: &Id| it.pid == id.pid || it.start.abs_diff(id.start) < 2_000_000;
+                let near: Vec<Id> = census.rows.iter().map(|it| it.id()).filter(near).collect();
+                let snapshot = &census.snapshot;
+                (snapshot.number, snapshot.now.clock, census.rows.len(), near)
+            });
+            panic!(
+                "led by {id:?}; the reading (number, clock, rows, those with its pid or begun \
+                 with it): {showed:?}; the child's own end: {:?}; the system has now {:?}, and \
+                 lists (all, with its pid) {listed:?}; still the program it was: {}",
+                child.0.try_wait(),
+                now.map(|it| (it.id, it.status, it.short_name)),
+                overterm_platform::process::ProcessId::of(id.pid) == Some(program),
+            );
+        }
+        it.read(|it| it.chosen() == [id])
+    });
     it.cx.simulate_keystrokes("k");
     assert!(it.question().contains("sleep"), "{}", it.question());
     assert!(child.0.try_wait().unwrap().is_none());

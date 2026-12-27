@@ -8,7 +8,7 @@ use crate::context::{Pane, Tab, TabId, Title};
 use crate::ended::{Ending, Finished, Parent};
 use crate::list::{Group, Outside};
 use crate::made::{Bullets, Computer, Program, Readings, one_pane, udp};
-use crate::process::{Os, Status};
+use crate::process::{Id, Os, Status};
 use crate::snapshot::Demand;
 
 pub(crate) const WEB: TabId = TabId(1);
@@ -488,6 +488,24 @@ fn a_new_process_is_marked_and_an_ended_one_shown_once_more() {
     shown.computer.advance(Duration::from_secs(1));
     assert!(shown.next().gone.is_empty());
     assert!(!is_new(shown.census.as_ref().unwrap(), 1_102));
+}
+
+/// The rows are oldest first, which is by number only until the numbers come round.
+#[test]
+fn every_row_is_found_once_the_numbers_have_come_round() {
+    let mut shown = Shown::new(small());
+    for (at, pid) in [90_000, 99_998, 150, 151, 40, 700].into_iter().enumerate() {
+        let mut late = Program::new(pid, 1, "acme-late");
+        late.process.id.start = 3_600_000_000 + at as u64;
+        shown.computer.add(late);
+    }
+    shown.computer.advance(Duration::from_secs(3_700));
+    let census = shown.next();
+    for row in &census.rows {
+        assert_eq!(census.row(row.id()).map(|it| it.id()), Some(row.id()));
+    }
+    let another = Id::new(150, 7);
+    assert!(census.row(another).is_none());
 }
 
 #[test]
