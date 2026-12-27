@@ -3872,7 +3872,8 @@ read but the agents' own logs. Settings ▸ General ▸ Usage ▸ Notify when a
 limit is nearly used (`general.usageWarnAt`, off by default): `UsageAlert`
 (pure) picks the windows past it from the meters as read — never one whose
 reset has passed, nor one with no reset to tell — once a window (by its
-reset, `UsageModel.alerted`, app-wide), and the notice says how old the
+reset, ten minutes either way: an agent works it out anew each time —
+`UsageModel.alerted`, app-wide), and the notice says how old the
 figures are (`AttentionNotifier.notifyUsage`, under Notifications'
 switch).
 
