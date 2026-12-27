@@ -8,7 +8,8 @@ use overterm_platform::process::ProcessId;
 use overterm_terraform::disk::Checkout;
 use overterm_terraform_run::{Asked, Error, Files, NotFound, Runs};
 
-use crate::desk::{Desk, SECRET, STAND_IN, eventually};
+use crate::STAND_IN;
+use crate::desk::{Desk, SECRET, eventually};
 
 #[test]
 fn each_has_its_line_its_folder_and_no_credential() {

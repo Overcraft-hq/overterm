@@ -29,6 +29,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
 | `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
 | `core/crates/terraform-run` | what starts terraform: which program, with which variables, and the few command lines there are |
+| `core/crates/terraform-agents` | what an agent may ask of Terraform, as the bridge's tools |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
 | `core/crates/docker` | the Docker engine as Overterm speaks to it: found as the CLI finds it, reached over `overterm-net`, a fake engine of the tests' own; its answers, its log and JSON streams, archives, builds, Scout's reports, image names, stats, platforms, the lists' filter, Testcontainers' runs, Compose's projects — its files read, never written; what a resource page's state shares, `page-state.md` |
@@ -2088,8 +2089,10 @@ written a plan file all the same.
 | an apply | in a session of its own | the same | in no job, with a console nobody sees |
 
 *Built are* the plan's and the init's lines, their turns, their stream, their end and
-the plan's file (`long`, `turns`, `heard`, `ending`, `plan_file`). *Still to come are*
-`show` and the apply, whose folder is none of the plans' and outlives the app with it.
+the plan's file, what is in a plan (`long`, `turns`, `heard`, `ending`, `plan_file`,
+`show`), and what is kept of all runs until the app ends (`session`): the last plans of a
+root, its last test, what a person has read of its state. *Still to come is* the apply,
+whose folder is none of the plans' and outlives the app with it.
 
 **What it says is read as it comes.** The thread that reads terraform's stream makes
 messages of it; who shows them takes all there are and asks again when it has drawn
@@ -2189,6 +2192,49 @@ own, which masks what looks like a secret. It is for a person's press: no agent,
 and no log may use it.
 
 *Not known:* what becomes of an apply when the person logs out.
+
+### What an agent may ask (`overterm-terraform-agents`)
+
+`core/crates/terraform-agents` has Terraform's tools for the bridge, fourteen, with the
+names, words and arguments that Swift's have (`Tests/Answers/bridge/tools.jsonl`). It asks
+the app for three things (`Host`): the checkout of a pane, what the person has marked, and
+the terraform they have set.
+
+- **Production is what the person has marked**, and an agent neither plans it, nor checks
+  its drift, nor makes real things there. It may read a plan that the person has made.
+- **A plan is asked about the first time**, for a root, its workspace and its backend, and
+  again once the code runs or reaches more than was agreed to (`Checkout::risks`): a
+  program that is started, an address, another root's state, a provider, a file that
+  couldn't be read. The modules that init put there count. What is there is read again
+  after the yes, for an agent may write while the person reads. *Between that reading and
+  terraform's own* lies a moment that nobody can close.
+- **No word of a line is the agent's.** It names a root, a file or an address. A path leads
+  only down from the checkout's top (`Checkout::open_file`, `named_folder`), and an address
+  is looked for in what was read.
+- **Providers start for an agent without a credential**, and only by the lock file that was
+  committed. That is told by its bytes against `HEAD`: git can be told to say nothing of a
+  file that has changed. An agent may commit a lock file of its own, so where it isn't the
+  base branch's, now or where this branch began, a person is asked once for that root and
+  for what stands in it: which version is another, which provider is new, or that the
+  hashes are others. A plan and a test with real providers have it in their own question.
+  With no other branch to compare with it is asked as well. *Not noticed* is an agent that
+  moves the base branch too, `origin/main` in this repository.
+- **A plan that an agent has saved** is copied and then read, so that it is the file that
+  was looked at.
+- **A state** answers from what the person has read in the last fifteen minutes. The agent's
+  own reading takes a state that is a file of the checkout and no other, and an object of a
+  production root isn't shown.
+- **A test with real providers is asked about each time**, runs on a root whose state is
+  elsewhere only where the person has said that it may be written to, and never on
+  production. One that is mocked runs at once.
+- **What it reads** is written from `agent::ForAgent` alone, and the bridge masks it once
+  more. A run is told only to an agent of the same checkout, and a plan is compared only
+  with those of the same repository's worktrees.
+
+*Not as in Swift:* a question doesn't say whether the commits are the person's own;
+`tf_plan_resource` names what forces a replacement but doesn't follow it to the line of a
+variable's file; `tf_why` has no lines of a log and knows of no init, since the session
+keeps neither.
 
 ## What runs on the computer
 

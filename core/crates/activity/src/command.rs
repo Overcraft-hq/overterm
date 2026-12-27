@@ -125,7 +125,7 @@ impl Command {
         // taken for a key, and the id after a flag for its password.
         let agent = Agent::of_arguments(&raw.words);
         let resumes = agent.and_then(|agent| agent.resumed(&raw.words));
-        let write = program.and_then(|program| Write::of(program, raw.words.get(1..)?));
+        let write = program.and_then(|program| Write::of(program, &raw));
         let words = masker.words(&raw.words);
         let mut text = masker.text(&words.join(" "));
         if raw.cut {
@@ -194,9 +194,6 @@ impl Command {
 
 // What a command does.
 
-/// Terraform and those that are it by another name.
-pub const TERRAFORM: [&str; 3] = ["terraform", "tofu", "terragrunt"];
-
 fn program_name(program: &str) -> &str {
     program.strip_suffix(".exe").unwrap_or(program)
 }
@@ -204,86 +201,19 @@ fn program_name(program: &str) -> &str {
 /// `program` is terraform: until its command line says what it does, it
 /// counts as writing.
 pub fn is_terraform(program: &str) -> bool {
-    TERRAFORM.contains(&program_name(program))
+    terraform::TOOLS.contains(&program_name(program))
 }
 
 impl Write {
-    fn of(program: &str, arguments: &[String]) -> Option<Self> {
+    fn of(program: &str, raw: &RawArguments) -> Option<Self> {
         let program = program_name(program);
         if is_terraform(program) {
-            return terraform_write(program, arguments).map(Self::Terraform);
+            // Whatever its first word says, it is what the system calls it.
+            let command = raw.terraform(program)?;
+            return command.is_write().then(|| Self::Terraform(command.said()));
         }
-        release_write(program, arguments).map(Self::Release)
+        release_write(program, raw.words.get(1..)?).map(Self::Release)
     }
-}
-
-/// `state rm`, `run --all apply`.
-fn terraform_operation(program: &str, arguments: &[String]) -> Option<String> {
-    let mut words: Vec<&str> = Vec::new();
-    let mut arguments = arguments.iter().map(String::as_str);
-    while let Some(word) = arguments.next() {
-        // These take a file, `=` or not.
-        if matches!(word, "-var-file" | "--var-file" | "-backend-config" | "--backend-config") {
-            arguments.next();
-            continue;
-        }
-        words.push(word);
-    }
-    let all = words.iter().any(|word| matches!(*word, "--all" | "-a"));
-    let mut plain = words.iter().filter(|word| !word.starts_with('-'));
-    let first = *plain.next()?;
-    let second = plain.next().map(|word| format!(" {word}")).unwrap_or_default();
-    Some(match (program, first) {
-        ("terragrunt", "run") if all => format!("run --all{second}"),
-        ("terragrunt", "run" | "run-all") => format!("{first}{second}"),
-        ("terraform" | "tofu", "state" | "workspace" | "providers") => format!("{first}{second}"),
-        _ => first.to_owned(),
-    })
-}
-
-/// What changes infrastructure, its state or the workspaces. `refresh` writes
-/// the state unasked, and `test` makes and destroys real things.
-fn terraform_write(program: &str, arguments: &[String]) -> Option<String> {
-    let forced = arguments
-        .iter()
-        .filter_map(|word| word.strip_prefix("--").or(word.strip_prefix('-')))
-        .any(|flag| match flag.split_once('=') {
-            Some((name, value)) => name == "auto-approve" && value != "false",
-            None => matches!(flag, "auto-approve" | "migrate-state" | "force-copy"),
-        });
-    let operation = terraform_operation(program, arguments);
-    let writes = operation.as_deref().is_some_and(|operation| {
-        let first = operation.split(' ').next().unwrap_or(operation);
-        matches!(
-            first,
-            "apply"
-                | "destroy"
-                | "import"
-                | "taint"
-                | "untaint"
-                | "force-unlock"
-                | "apply-all"
-                | "destroy-all"
-                | "refresh"
-                | "test"
-        ) || matches!(
-            operation,
-            "state rm"
-                | "state mv"
-                | "state push"
-                | "state replace-provider"
-                | "workspace delete"
-                | "run apply"
-                | "run destroy"
-        ) || ["run --all apply", "run --all destroy", "run-all apply", "run-all destroy"]
-            .iter()
-            .any(|start| operation.starts_with(start))
-            || operation.ends_with(" refresh")
-    });
-    (forced || writes).then(|| match operation {
-        Some(operation) => format!("{program} {operation}"),
-        None => program.to_owned(),
-    })
 }
 
 /// Its operation is the first word that is neither a flag nor what a flag
@@ -557,8 +487,10 @@ mod tests {
             ("terraform refresh", Some("terraform refresh")),
             ("terragrunt run --all apply", Some("terragrunt run --all apply")),
             ("terragrunt run --all plan", None),
-            ("terragrunt run-all destroy", Some("terragrunt run-all destroy")),
-            ("terragrunt run apply", Some("terragrunt run apply")),
+            // Two ways to write what is the same to Terragrunt.
+            ("terragrunt run-all destroy", Some("terragrunt run --all destroy")),
+            ("terragrunt run apply", Some("terragrunt apply")),
+            ("terraform -chdir=infra apply -var token=s3cret", Some("terraform apply")),
             ("terraform", None),
         ] {
             let tool = line.split(' ').next().unwrap();
