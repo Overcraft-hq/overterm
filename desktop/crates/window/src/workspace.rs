@@ -16,8 +16,8 @@ use gpui::{
 };
 use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_layout::{
-    Event, GroupId, History, Listening, Opening, PaneId, Place, Placement, Recent, Sidebar, Tab,
-    TabId, Tabs, Tile, WindowPlace,
+    Aside, Event, GroupId, History, Listening, Opening, PaneId, Place, Placement, Recent, Sidebar,
+    Tab, TabId, Tabs, Tile, WindowPlace,
 };
 use overterm_platform::is_this_machine;
 use overterm_terminal::{PaneEvent, TerminalPane, TerminalSettings};
@@ -36,6 +36,7 @@ use crate::pane::{Content, Host, Item, Pane, Running, SETTLED};
 use crate::panel::{Front, Panel};
 use crate::peek::Peeking;
 use crate::session::Closed;
+use crate::sidebar::Edge;
 use crate::splits::{Area, Held};
 use crate::strip::{Places, Strip};
 use crate::switcher::Switcher;
@@ -96,8 +97,10 @@ pub struct Workspace {
     pub(crate) page: Option<&'static str>,
     /// What each panel on screen was last told is in front.
     pub(crate) told: HashMap<&'static str, Front>,
-    /// While the sidebar's edge is held: the pointer's place, less the width.
-    pub(crate) resizing: Option<f32>,
+    /// What stands at the right.
+    pub(crate) aside: Aside,
+    /// While the sidebar's edge is held, or that of what is at the right.
+    pub(crate) resizing: Option<Edge>,
     /// Where the panes of the tab in front are drawn.
     pub(crate) area: Area,
     /// The line between two of them that is held.
@@ -225,6 +228,7 @@ impl Workspace {
             sidebar: host.sidebar(cx),
             page: None,
             told: HashMap::new(),
+            aside: host.aside(cx),
             resizing: None,
             area: Area::default(),
             held: None,
@@ -1177,7 +1181,8 @@ impl Render for Workspace {
         let whole = gpui::canvas(move |bounds, _, _| drawn.set(bounds), |_, (), _, _| ());
         let body = keeps_keyboard(div()).relative().flex().flex_1().min_h_0().p(GAP).gap(GAP);
         let body = body.child(whole.absolute().inset(GAP));
-        let body = body.children(column).children(self.body(cx));
+        let aside = self.aside_shown(window, cx);
+        let body = body.children(column).children(self.body(cx)).children(aside);
         let strip = self
             .strip
             .clone()
@@ -1199,7 +1204,7 @@ impl Render for Workspace {
             .text_color(theme.text)
             .child(strip)
             .child(body)
-            .children(self.corner_shown(cx))
+            .children(self.corner_shown(window, cx))
             .children(self.dropping_shown(cx))
             .children(self.edge_held(cx))
             .children(self.line_held(cx))

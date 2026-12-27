@@ -12,7 +12,7 @@ use gpui::{
 };
 use overterm_layout::{Rect, corner};
 
-use crate::card::button;
+use crate::card::{GAP, button};
 use crate::icons::{Icon, icon};
 use crate::splits::rect;
 use crate::theme::{color, status};
@@ -147,10 +147,15 @@ impl Workspace {
 
     pub(crate) fn corner_shown(
         &mut self,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
-        let area = rect(self.body.get());
         self.corner.as_ref()?;
+        let mut area = rect(self.body.get());
+        // Not over a view at the right, which has buttons there.
+        if let Some((_, lies)) = self.aside_lies(window, cx) {
+            area.width -= lies.width + f32::from(GAP);
+        }
         let typed = self.typing_places(cx);
         let shown = self.corner.as_mut()?;
         let place = corner(area, crate::splits::BAR.into(), [WIDE, HIGH], &typed, shown.place);

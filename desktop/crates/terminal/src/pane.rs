@@ -443,6 +443,14 @@ impl TerminalPane {
         self.size
     }
 
+    /// How wide a pane of so many columns is, in this one's letters. None
+    /// before it was drawn.
+    pub fn width_of(&self, columns: u16) -> Option<Pixels> {
+        let metrics = self.inks.as_ref()?.metrics;
+        let Padding { left, right, .. } = self.settings.padding;
+        Some(px(f32::from(columns) * metrics.width / metrics.scale + left + right))
+    }
+
     /// How many lines it holds, the screen's among them.
     pub fn lines(&self) -> u64 {
         self.frame.scroll.total

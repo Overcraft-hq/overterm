@@ -9,6 +9,7 @@
 //! in ([`Frames`]) by whoever drew it.
 
 mod activity;
+mod aside;
 mod closing;
 mod color;
 mod corner;
@@ -37,6 +38,7 @@ mod tile;
 mod tests;
 
 pub use activity::{Activity, Event, Listening, Mark};
+pub use aside::{Aside, Lies};
 pub use closing::{Closing, GRACE, Recent, close_words, ending_words, grace_words, hidden_words};
 pub use color::{Rgb, TabColor, Tint};
 pub use corner::corner;

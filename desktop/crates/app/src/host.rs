@@ -16,7 +16,7 @@ use overterm_editor::{EditorEvent, Target};
 use overterm_field::here;
 use overterm_files::{FILES, Files};
 use overterm_info::{Seen, TabInfo};
-use overterm_layout::{Opening, Session, Sidebar, TabId};
+use overterm_layout::{Aside, Opening, Session, Sidebar, TabId};
 use overterm_platform::Folder;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{
@@ -129,8 +129,17 @@ impl Host for Editing {
 
     fn keep_sidebar(&self, sidebar: &Sidebar, cx: &mut App) {
         if self.kept.keep_sidebar(sidebar) {
-            let kept = self.kept.clone();
-            cx.background_executor().spawn(async move { kept.write() }).detach();
+            self.write_kept(cx);
+        }
+    }
+
+    fn aside(&self, _: &App) -> Aside {
+        self.kept.aside()
+    }
+
+    fn keep_aside(&self, aside: &Aside, cx: &mut App) {
+        if self.kept.keep_aside(aside) {
+            self.write_kept(cx);
         }
     }
 

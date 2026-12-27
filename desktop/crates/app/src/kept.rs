@@ -1,13 +1,14 @@
-//! How the person left the app's windows, in a file of its own: the sidebar,
-//! so far. A file that can't be read, or says what can't be, is as none: it is
+//! How the person left the app's windows, in a file of its own: the sidebar and
+//! what stood at the right. A file that can't be read, or says what can't be, is as none: it is
 //! only how things looked.
 
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{self, Write as _};
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use overterm_layout::Sidebar;
+use overterm_layout::{Aside, Sidebar};
 use overterm_platform::{Folder, Platform};
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +18,15 @@ const FILE: &str = "window.json";
 #[serde(default, rename_all = "camelCase")]
 struct Words {
     sidebar: Column,
+    right: Right,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Right {
+    /// The last of them was on screen.
+    stands: Vec<String>,
+    widths: BTreeMap<String, f32>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -80,6 +90,21 @@ impl Kept {
         is_new
     }
 
+    pub fn aside(&self) -> Aside {
+        let Right { stands, widths } = lock(&self.words).right.clone();
+        Aside { stands, wanted: widths }
+    }
+
+    /// True when it has to be written.
+    pub fn keep_aside(&self, aside: &Aside) -> bool {
+        let Aside { stands, wanted } = aside.clone();
+        let right = Right { stands, widths: wanted };
+        let mut words = lock(&self.words);
+        let is_new = words.right != right;
+        words.right = right;
+        is_new
+    }
+
     /// Writes what is known now. It blocks.
     pub fn write(&self) {
         let _writing = lock(&self.writing);
@@ -121,8 +146,16 @@ mod tests {
         sidebar.show("files");
         assert!(kept.keep_sidebar(&sidebar));
         assert!(!kept.clone().keep_sidebar(&sidebar));
+        let mut aside = Aside::default();
+        assert_eq!(kept.aside(), aside);
+        aside.show("changes");
+        aside.show("inbox");
+        aside.wanted.insert("inbox".into(), 500.0);
+        assert!(kept.keep_aside(&aside));
+        assert!(!kept.keep_aside(&aside));
         kept.write();
-        assert_eq!(Kept::open(&platform).sidebar(), sidebar);
+        let again = Kept::open(&platform);
+        assert_eq!((again.sidebar(), again.aside()), (sidebar, aside));
     }
 
     #[test]
