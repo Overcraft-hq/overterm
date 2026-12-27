@@ -64,6 +64,11 @@ impl Reading {
         Self { scope: scope.clone(), parts: looked.iter().map(part).collect() }
     }
 
+    /// Which are looked at.
+    pub fn kinds(&self) -> impl Iterator<Item = &Kind> {
+        self.parts.iter().map(|part| &part.kind)
+    }
+
     fn workloads(&self) -> impl Iterator<Item = &Part> {
         self.parts.iter().filter(|part| part.kind.may_hide())
     }
@@ -173,7 +178,7 @@ impl Part {
 }
 
 /// `a, b or c`.
-fn listed(names: impl Iterator<Item = String>, last_by: &str) -> String {
+pub(crate) fn listed(names: impl Iterator<Item = String>, last_by: &str) -> String {
     let mut names: Vec<_> = names.collect();
     let last = names.pop().unwrap_or_default();
     if names.is_empty() { last } else { format!("{} {last_by} {last}", names.join(", ")) }

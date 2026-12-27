@@ -1307,10 +1307,22 @@ is handed.
 - **That there is none is said only where all was read** (`lists`, `reading`).
   What was refused, cut or never answered is named, and a count is then "at
   least".
+- **A row of the page says all it says by itself** (`section`): the objects, those
+  of which only a list's cells came yet, and the apps that marks tell of, in one
+  order. What its list no longer has is gone, unless the list was cut. An object
+  that wasn't read is said to be so, and one of which nobody can tell whether it
+  deploys into the scope is kept apart, not left out.
+- **What heads a group is seen though a filter hides it** (`groups`): of ten things
+  that wait for one source, that source is what to look at. A word a filter doesn't
+  know is said (`filter`), and holds of everything.
+- **Where Argo CD is, is said only as far as somebody looked** (`above`): that no
+  kind of its is served is seen, that it "runs in another cluster" is read from
+  that and the marks, and where only the label charts have too is there, neither
+  is said.
 
-Not here: who runs git, whose words are read in English (`LC_ALL=C`); and the
-page's own sentences. The objects in the tests are made up, and git runs there in
-a folder of its own with nobody's configuration.
+Not here: who runs git, whose words are read in English (`LC_ALL=C`), and how any
+of it is drawn. The objects in the tests are made up, and git runs there in a folder
+of its own with nobody's configuration.
 
 ## Terraform
 
