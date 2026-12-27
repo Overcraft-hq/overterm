@@ -1,0 +1,13 @@
+{"answer":{"name":"Go","state":"success","url":"https://ci.example/1","workflow":null},"input":{"output":"{\"name\":\"Go\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\",\"detailsUrl\":\"https://ci.example/1\"}"}}
+{"answer":{"name":"Go","state":"failure","url":null,"workflow":null},"input":{"output":"{\"name\":\"Go\",\"status\":\"COMPLETED\",\"conclusion\":\"CANCELLED\"}"}}
+{"answer":{"name":"Go","state":"failure","url":null,"workflow":null},"input":{"output":"{\"name\":\"Go\",\"status\":\"COMPLETED\",\"conclusion\":\"ACTION_REQUIRED\"}"}}
+{"answer":{"name":"Go","state":"pending","url":null,"workflow":null},"input":{"output":"{\"name\":\"Go\",\"status\":\"WAITING\",\"conclusion\":\"\"}"}}
+{"answer":{"name":"Go","state":"pending","url":null,"workflow":null},"input":{"output":"{\"name\":\"Go\",\"status\":\"COMPLETED\",\"conclusion\":\"\"}"}}
+{"answer":{"name":"Go","state":"success","url":null,"workflow":null},"input":{"output":"{\"name\":\"Go\",\"status\":\"COMPLETED\",\"conclusion\":\"\",\"state\":\"SUCCESS\"}"}}
+{"answer":{"name":"deploy","state":"pending","url":"https://ci.example/9","workflow":null},"input":{"output":"{\"context\":\"deploy\",\"state\":\"PENDING\",\"targetUrl\":\"https://ci.example/9\"}"}}
+{"answer":{"name":"deploy","state":"failure","url":null,"workflow":null},"input":{"output":"{\"context\":\"deploy\",\"state\":\"ERROR\"}"}}
+{"answer":{"name":"deploy","state":"failure","url":null,"workflow":null},"input":{"output":"{\"context\":\"deploy\",\"state\":\"success\"}"}}
+{"answer":{"name":"check","state":"pending","url":null,"workflow":null},"input":{"output":"{}"}}
+{"answer":{"name":"A","state":"pending","url":"https://d.example","workflow":"Build"},"input":{"output":"{\"name\":\"A\",\"context\":\"B\",\"detailsUrl\":\"https://d.example\",\"targetUrl\":\"https://t.example\",\"workflowName\":\"Build\"}"}}
+{"answer":null,"input":{"output":"{\"name\":5}"}}
+{"answer":null,"input":{"output":"[]"}}

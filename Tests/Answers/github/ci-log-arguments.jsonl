@@ -1,0 +1,2 @@
+{"answer":{"log":["run","view","7","--job","70","--log-failed"],"workflowPath":["api","repos/{owner}/{repo}/actions/runs/7","--jq",".path"]},"input":{"job":70,"run":7}}
+{"answer":{"log":["run","view","7","--log-failed"],"workflowPath":["api","repos/{owner}/{repo}/actions/runs/7","--jq",".path"]},"input":{"job":null,"run":7}}
