@@ -143,6 +143,7 @@ extension TerminalWindowController {
                 facts.versionNow = TerraformCLI.version(of: binary, in: root)
             }
             let now = TerraformRootFacts.read(root: root, checkout: checkout)
+            facts.statePlace = TerraformUnsavedState.Place(now.backend, workspace: record.workspace, root: root)
             // The class from what the root says now (5.1), as a card decides it.
             if let classing, let inputs {
                 facts.classNow =

@@ -18,6 +18,30 @@ package enum TerraformUnsavedState: Equatable, Sendable {
     /// where an `errored.tfstate` lies there that isn't a whole state.
     case notFound(piece: Bool)
 
+    /// Where the state belongs that wasn't saved, for what to do about it.
+    package struct Place: Equatable, Sendable {
+        /// The `http` backend has no workspaces, and refuses to select even `default`.
+        package var hasWorkspaces = true
+        /// The file that is the state, a local backend's: on the disk that
+        /// had no room for `errored.tfstate` it may be cut short too, and
+        /// terraform pushes nothing into a state it can't read.
+        package var stateFile: String?
+
+        package init(hasWorkspaces: Bool = true, stateFile: String? = nil) {
+            self.hasWorkspaces = hasWorkspaces
+            self.stateFile = stateFile
+        }
+
+        package init(_ backend: TerraformConfigFacts.Backend, workspace: String, root: URL) {
+            hasWorkspaces = backend.type != "http"
+            stateFile = backend.type == "local" ? TerraformStateIdentity.localStatePath(backend: backend, workspace: workspace, root: root).path : nil
+        }
+
+        fileprivate func isCut(_ tool: String) -> String {
+            stateFile.map { " If \(tool) can't read the state that is there, \($0) was cut short too: move it aside first, and delete nothing." } ?? ""
+        }
+    }
+
     package static let name = "errored.tfstate"
     /// Of its diagnostics, in the order it says them.
     package static let notSaved = "Failed to save state"
@@ -59,28 +83,30 @@ package enum TerraformUnsavedState: Equatable, Sendable {
     }
 
     /// Why nothing is applied while it lies there.
-    package func refusal(tool: String, workspace: String) -> String {
+    package func refusal(tool: String, workspace: String, place: Place = Place()) -> String {
         self == .file
-            ? "Terraform couldn't save this root's state: it is in \(Self.name), in the root's folder, and nowhere else. Run \(push(tool, workspace)) there and delete the file, then plan again — another apply before that forks the state."
-            : "An \(Self.name) lies in the root's folder that isn't a whole state: don't push it. Terraform couldn't save the state there, so what it made may be in none. Compare \u{201C}\(tool) state list\u{201D} with what is there, import what is missing and delete the file, then plan again."
+            ? "Terraform couldn't save this root's state: it is in \(Self.name), in the root's folder, and nowhere else. Run \(push(tool, workspace, place)) there and delete the file once that went well, then plan again — another apply before that forks the state.\(place.isCut(tool))"
+            : "An \(Self.name) lies in the root's folder that isn't a whole state: don't push it. Terraform couldn't save the state there, so what it made may be in none. Compare \u{201C}\(tool) state list\u{201D} with what is there, import what is missing and delete the file only after that, then plan again."
     }
 
     /// What an ended apply says of it, in place of "state saved".
-    package func sentence(applied: Int, tool: String, workspace: String) -> String {
+    package func sentence(applied: Int, tool: String, workspace: String, place: Place = Place()) -> String {
         switch self {
         case .file:
-            "State NOT saved — \(applied) applied. It is in \(Self.name), in the root's folder, and nowhere else: run \(push(tool, workspace)) there before planning or applying again, which would fork the state. Every secret of the state is in that file."
+            "State NOT saved — \(applied) applied. It is in \(Self.name), in the root's folder, and nowhere else: run \(push(tool, workspace, place)) there before planning or applying again, which would fork the state.\(place.isCut(tool)) Every secret of the state is in that file."
         case .printed(let url):
-            "State NOT saved — \(applied) applied. Terraform couldn't write \(Self.name) either: the state is only in what it printed, kept at \(url.path) (the line with \u{201C}\(Self.dump)\u{201D}). Save what is under \u{201C}state\u{201D} there as \(Self.name) in the root's folder and run \(push(tool, workspace)) before planning or applying again. Every secret of the state is in it."
+            "State NOT saved — \(applied) applied. Terraform couldn't write \(Self.name) either: the state is only in what it printed, kept at \(url.path) (the line with \u{201C}\(Self.dump)\u{201D}). Save what is under \u{201C}state\u{201D} there as \(Self.name) in the root's folder and run \(push(tool, workspace, place)) before planning or applying again.\(place.isCut(tool)) Every secret of the state is in it."
         case .lost:
             "State NOT saved anywhere — \(applied) applied: what was made is there and in no state, to be imported one by one."
         case .notFound(let piece):
-            "State NOT saved — \(applied) applied. Terraform says so, and the state isn't to be found: \(piece ? "the \(Self.name) in the root's folder isn't a whole one, don't push it" : "there is no \(Self.name) in the root's folder"). What was made may be in no state: compare \u{201C}\(tool) state list\u{201D} with what is there, and import what is missing."
+            "State NOT saved — \(applied) applied. Terraform says so, and the state isn't to be found: \(piece ? "the \(Self.name) in the root's folder isn't a whole one, don't push it" : "there is no \(Self.name) in the root's folder"). What was made may be in no state: compare \u{201C}\(tool) state list\u{201D} with what is there, and import what is missing.\(place.isCut(tool))"
         }
     }
 
-    private func push(_ tool: String, _ workspace: String) -> String {
-        "\u{201C}\(tool) workspace select \(workspace)\u{201D} and then \u{201C}\(tool) state push \(Self.name)\u{201D}"
+    private func push(_ tool: String, _ workspace: String, _ place: Place) -> String {
+        // Another may be selected by now, and an empty one takes any state.
+        (place.hasWorkspaces ? "\u{201C}\(tool) workspace select \(workspace)\u{201D} and then " : "")
+            + "\u{201C}\(tool) state push \(Self.name)\u{201D}"
     }
 
     /// What an apply that didn't end well has left. `printed`: its stdout
