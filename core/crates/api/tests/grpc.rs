@@ -54,18 +54,26 @@ fn to_value(json: &Json) -> Value {
 
 const HOME: &str = "/home-of-the-test";
 
+/// A path with `/` between its parts, as Swift wrote them: on Windows the
+/// plan's paths are Windows' own, `\` and all, and rightly so — they are
+/// opened there.
+fn slashed(path: &Path) -> String {
+    let text = path.display().to_string();
+    if cfg!(windows) { text.replace('\\', "/") } else { text }
+}
+
 fn shown(path: Option<&PathBuf>, root: &Path) -> Value {
     let Some(path) = path else { return Value::Null };
     if let Ok(rest) = path.strip_prefix(root) {
-        return json!(format!("<root>/{}", rest.display()));
+        return json!(format!("<root>/{}", slashed(rest)));
     }
     if let Ok(rest) = path.strip_prefix(root.parent().unwrap()) {
-        return json!(format!("<above>/{}", rest.display()));
+        return json!(format!("<above>/{}", slashed(rest)));
     }
     if let Ok(rest) = path.strip_prefix(HOME) {
-        return json!(format!("<home>/{}", rest.display()));
+        return json!(format!("<home>/{}", slashed(rest)));
     }
-    json!(path.display().to_string())
+    json!(slashed(path))
 }
 
 #[test]

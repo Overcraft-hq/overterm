@@ -9,8 +9,11 @@ use overterm_answers::load;
 use overterm_api::discovery::{self, SPEC_PATHS, Source};
 use serde_json::{Value, json};
 
+/// Inside the checkout, its parts joined by `/` as Swift wrote them: which
+/// separator a system prints is no part of what was found.
 fn relative(path: &Path, root: &Path) -> String {
-    path.strip_prefix(root).unwrap().display().to_string()
+    let inside = path.strip_prefix(root).unwrap();
+    inside.components().map(|it| it.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")
 }
 
 #[test]

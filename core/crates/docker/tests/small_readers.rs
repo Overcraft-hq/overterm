@@ -164,6 +164,9 @@ fn folders() {
             Path::new("/support"),
             text(input, "folder"),
         );
-        json!(copy.to_string_lossy())
+        // A local path: on Windows its own `\` between the parts, which is
+        // right there; Swift wrote `/`.
+        let copy = copy.to_string_lossy();
+        json!(if cfg!(windows) { copy.replace('\\', "/") } else { copy.into_owned() })
     });
 }

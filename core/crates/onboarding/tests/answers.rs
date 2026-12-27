@@ -86,10 +86,11 @@ fn a_fresh_install() {
         let files: Vec<PathBuf> = texts(input, "files").into_iter().map(PathBuf::from).collect();
         let contents = input["contents"].as_object().expect("contents");
         json!(fresh_install::ghostty_sets_theme(&files, Path::new(HOME), |path| {
-            contents
-                .get(path.to_string_lossy().as_ref())
-                .and_then(Value::as_str)
-                .map(str::to_string)
+            // The files Swift named, by `/`: on Windows the paths asked for
+            // are Windows' own, `\` between the parts.
+            let path = path.to_string_lossy();
+            let path = if cfg!(windows) { path.replace('\\', "/") } else { path.into_owned() };
+            contents.get(&path).and_then(Value::as_str).map(str::to_string)
         }))
     });
 }
