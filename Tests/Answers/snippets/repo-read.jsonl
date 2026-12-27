@@ -1,0 +1,20 @@
+{"answer":"missing","input":{"layout":"none","text":"{\n  \"snippets\": [\n    {\n      \"name\": \"Lint\",\n      \"command\": \"swiftlint --strict\"\n    }\n  ]\n}\n"}}
+{"answer":"missing","input":{"layout":"folder","text":"{\n  \"snippets\": [\n    {\n      \"name\": \"Lint\",\n      \"command\": \"swiftlint --strict\"\n    }\n  ]\n}\n"}}
+{"answer":{"contents":{"skipped":[],"snippets":[]}},"input":{"layout":"file","text":""}}
+{"answer":{"contents":{"skipped":[],"snippets":[]}},"input":{"layout":"file","text":"{\"snippets\": []}"}}
+{"answer":{"broken":"the JSON parser's"},"input":{"layout":"file","text":"{ broken"}}
+{"answer":{"broken":"The file must hold one object: { \"snippets\": [ … ] }."},"input":{"layout":"file","text":"[]"}}
+{"answer":{"contents":{"skipped":[],"snippets":[{"command":"swiftlint --strict","description":null,"group":null,"name":"Lint"}]}},"input":{"layout":"file","text":"{\n  \"snippets\": [\n    {\n      \"name\": \"Lint\",\n      \"command\": \"swiftlint --strict\"\n    }\n  ]\n}\n"}}
+{"answer":{"contents":{"skipped":[],"snippets":[{"command":"echo a","description":null,"group":null,"name":"a"}]}},"input":{"layout":"file","text":"{\n  \"snippets\": [\n    { \"name\": \"a\", \"command\": \"echo a\" }\n  ]\n}\n"}}
+{"answer":{"contents":{"skipped":[],"snippets":[]}},"input":{"layout":"file-0600","text":""}}
+{"answer":{"contents":{"skipped":[],"snippets":[]}},"input":{"layout":"file-0600","text":"{\"snippets\": []}"}}
+{"answer":{"broken":"the JSON parser's"},"input":{"layout":"file-0600","text":"{ broken"}}
+{"answer":{"broken":"The file must hold one object: { \"snippets\": [ … ] }."},"input":{"layout":"file-0600","text":"[]"}}
+{"answer":{"contents":{"skipped":[],"snippets":[{"command":"swiftlint --strict","description":null,"group":null,"name":"Lint"}]}},"input":{"layout":"file-0600","text":"{\n  \"snippets\": [\n    {\n      \"name\": \"Lint\",\n      \"command\": \"swiftlint --strict\"\n    }\n  ]\n}\n"}}
+{"answer":{"contents":{"skipped":[],"snippets":[{"command":"echo a","description":null,"group":null,"name":"a"}]}},"input":{"layout":"file-0600","text":"{\n  \"snippets\": [\n    { \"name\": \"a\", \"command\": \"echo a\" }\n  ]\n}\n"}}
+{"answer":{"refused":".overterm is a link or not a folder: it isn't read."},"input":{"layout":"folder-link","text":"{\n  \"snippets\": [\n    {\n      \"name\": \"Lint\",\n      \"command\": \"swiftlint --strict\"\n    }\n  ]\n}\n"}}
+{"answer":{"refused":".overterm/snippets.json is a link: it isn't read."},"input":{"layout":"file-link","text":"{\n  \"snippets\": [\n    {\n      \"name\": \"Lint\",\n      \"command\": \"swiftlint --strict\"\n    }\n  ]\n}\n"}}
+{"answer":{"refused":".overterm is a link or not a folder: it isn't read."},"input":{"layout":"folder-is-file","text":"{\n  \"snippets\": [\n    {\n      \"name\": \"Lint\",\n      \"command\": \"swiftlint --strict\"\n    }\n  ]\n}\n"}}
+{"answer":{"refused":".overterm/snippets.json isn't a plain file: it isn't read."},"input":{"layout":"file-is-folder","text":"{\n  \"snippets\": [\n    {\n      \"name\": \"Lint\",\n      \"command\": \"swiftlint --strict\"\n    }\n  ]\n}\n"}}
+{"answer":{"refused":".overterm/snippets.json is larger than 256 KB: it isn't read."},"input":{"layout":"large","text":"{\n  \"snippets\": [\n    {\n      \"name\": \"Lint\",\n      \"command\": \"swiftlint --strict\"\n    }\n  ]\n}\n"}}
+{"answer":{"contents":{"skipped":[],"snippets":[{"command":"swiftlint --strict","description":null,"group":null,"name":"Lint"}]}},"input":{"layout":"exact","text":"{\n  \"snippets\": [\n    {\n      \"name\": \"Lint\",\n      \"command\": \"swiftlint --strict\"\n    }\n  ]\n}\n"}}
