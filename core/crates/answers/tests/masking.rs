@@ -27,3 +27,9 @@ fn a_garbled_address_is_still_read() {
     overterm_answers::load("masking", "mask-tokens")
         .survives("text", 64, |it| overterm_masking::scrub(it).into_owned());
 }
+
+#[test]
+fn credentials_in_text() {
+    overterm_answers::load("masking", "scrub")
+        .check(|input| json!(overterm_masking::scrub(overterm_answers::text(input, "text"))));
+}

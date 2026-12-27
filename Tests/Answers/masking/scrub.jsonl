@@ -1,0 +1,82 @@
+{"answer":"a •••••• b","input":{"text":"a eyJhbGciOiJmYWtlIn0.eyJzdWIiOiJmYWtlIn0.ZmFrZS1zaWduYXR1cmU b"}}
+{"answer":"\"ghp_••••••\"","input":{"text":"\"ghp_FakeGithubToken1234567890abcdefghij\""}}
+{"answer":"xoxb-•••••• and xoxb-••••••","input":{"text":"xoxb-1234-5678-fakeSlackToken and xoxb-1234-5678-fakeSlackToken"}}
+{"answer":"Authorization: Bearer ••••••","input":{"text":"Authorization: Bearer abc.def-fake"}}
+{"answer":"authorization: Basic ••••••","input":{"text":"authorization: Basic aHVudGVyMjI="}}
+{"answer":"id ••••••.","input":{"text":"id AKIAIOSFODNN7EXAMPLE."}}
+{"answer":"ya29.•••••• x","input":{"text":"ya29.a0AfFakeFake x"}}
+{"answer":"value •••••• in a line","input":{"text":"value Ab3dEfGhIjKlMnOpQrStUvWxYz012345+/AbCdEfGhIjKlMn== in a line"}}
+{"answer":"value=••••••","input":{"text":"value=Ab3dEfGhIjKlMnOpQrStUvWxYz012345+/AbCdEfGhIjKlMn=="}}
+{"answer":"••••••next, ••••••••••••","input":{"text":"Ab3dEfGhIjKlMnOpQrStUvWxYz012345+/AbCdEfGhIjKlMn==next, Ab3dEfGhIjKlMnOpQrStUvWxYz012345+/AbCdEfGhIjKlMn==Ab3dEfGhIjKlMnOpQrStUvWxYz012345+/AbCdEfGhIjKlMn=="}}
+{"answer":"-----BEGIN EC PRIVATE KEY----- •••••• -----END EC PRIVATE KEY----- x","input":{"text":"-----BEGIN EC PRIVATE KEY-----\nMHcFake\nFake\n-----END EC PRIVATE KEY----- x"}}
+{"answer":"-----BEGIN EC PRIVATE KEY----- •••••• ","input":{"text":"-----BEGIN EC PRIVATE KEY-----\nMHcFake\nFake\n"}}
+{"answer":"back at http://localhost:8000/?code=••••••&state=x","input":{"text":"back at http://localhost:8000/?code=hunter22&state=x"}}
+{"answer":"password: \"••••••\"","input":{"text":"password: \"correct horse battery\""}}
+{"answer":"{\"password\":\"••••••\",\"user\":\"jane\"}","input":{"text":"{\"password\":\"p@ss w0rd\",\"user\":\"jane\"}"}}
+{"answer":"{\"client_secret\": \"••••••\", \"n\": 1}","input":{"text":"{\"client_secret\": \"a \\\"quoted\\\" word\", \"n\": 1}"}}
+{"answer":"passphrase='••••••' next","input":{"text":"passphrase='two words here' next"}}
+{"answer":"DB_PASS=\"••••••\"","input":{"text":"DB_PASS=\"x y z\""}}
+{"answer":"password=•••••• rest","input":{"text":"password=hunter22 rest"}}
+{"answer":"password: '••••••' # db","input":{"text":"password: 'it''s a secret' # db"}}
+{"answer":"password: \"••••••\"","input":{"text":"password: \"correct horse"}}
+{"answer":"password: \"••••••\"\nnext: 1","input":{"text":"password: \"correct horse\nnext: 1"}}
+{"answer":"client-key-data: ••••••","input":{"text":"client-key-data: LS0tFake"}}
+{"answer":"certificate-authority-data: ••••••","input":{"text":"certificate-authority-data: LS0tFake"}}
+{"answer":"id-token: •••••• refresh-token=••••••","input":{"text":"id-token: a refresh-token=b"}}
+{"answer":"idToken: ••••••, accessToken: ••••••","input":{"text":"idToken: a, accessToken: b"}}
+{"answer":"aws_secret_access_key = ••••••","input":{"text":"aws_secret_access_key = a"}}
+{"answer":"SecretAccessKey: ••••••","input":{"text":"SecretAccessKey: a"}}
+{"answer":"export API_TOKEN: •••••• db.pass=••••••&api_key=••••••","input":{"text":"export API_TOKEN: x db.pass=y&api_key=z"}}
+{"answer":"token: \t••••••\nnext: 1","input":{"text":"token: \tabc-fake\nnext: 1"}}
+{"answer":"bad: {\\\"token\\\":\\\"••••••\\\"}","input":{"text":"bad: {\\\"token\\\":\\\"hunter22\\\"}"}}
+{"answer":"https://b.example/o?X-Amz-Signature=••••••&X-Amz-Security-Token=••••••","input":{"text":"https://b.example/o?X-Amz-Signature=0a1b2c&X-Amz-Security-Token=x%2Fy"}}
+{"answer":"invalid: \"{\\\"password\\\":\\\"••••••\\\",\\\"user\\\":\\\"jane\\\"}\"","input":{"text":"invalid: \"{\\\"password\\\":\\\"p@ss w0rd\\\",\\\"user\\\":\\\"jane\\\"}\""}}
+{"answer":"{\\\"a\\\":{\\\"token\\\": \\\"••••••\\\", \\\"n\\\":1}}","input":{"text":"{\\\"a\\\":{\\\"token\\\": \\\"q\\\\\\\"x y\\\", \\\"n\\\":1}}"}}
+{"answer":"{\\\\\\\"api_key\\\\\\\":\\\\\\\"••••••\\\\\\\",\\\\\\\"b\\\\\\\":2}","input":{"text":"{\\\\\\\"api_key\\\\\\\":\\\\\\\"one two\\\\\\\",\\\\\\\"b\\\\\\\":2}"}}
+{"answer":"{\\\"pwd\\\":••••••,\\\"n\\\":1}","input":{"text":"{\\\"pwd\\\":123456,\\\"n\\\":1}"}}
+{"answer":"{\\\"password\\\":\\\"••••••\\\"} (sign in again)","input":{"text":"{\\\"password\\\":\\\"abc\\\\\\\\\\\"} (sign in again)"}}
+{"answer":"{\\\"password\\\":\\\"••••••\\\",\\\"n\\\":1}","input":{"text":"{\\\"password\\\":\\\"a b\\\\\\\\\\\\\\\\\\\",\\\"n\\\":1}"}}
+{"answer":"{\\\"password\\\":\\\"••••••\\\",\\\"n\\\":1}","input":{"text":"{\\\"password\\\":\\\"a\\\\\\\\\\\\\\\"b c\\\",\\\"n\\\":1}"}}
+{"answer":"{\\\"password\\\":\\\"••••••","input":{"text":"{\\\"password\\\":\\\"p@ss w0"}}
+{"answer":"password: \"••••••\"","input":{"text":"password: \"correct horse bat"}}
+{"answer":"passphrase='••••••'\nnext: 1","input":{"text":"passphrase='two words he\nnext: 1"}}
+{"answer":"{\\\"bypass\\\":\\\"no word\\\",\\\"name\\\":\\\"web\\\"}","input":{"text":"{\\\"bypass\\\":\\\"no word\\\",\\\"name\\\":\\\"web\\\"}"}}
+{"answer":"key: x\n-----BEGIN PRIVATE KEY----- •••••• ","input":{"text":"key: x\n-----BEGIN PRIVATE KEY-----\nMIIB short\nlines of it"}}
+{"answer":"","input":{"text":""}}
+{"answer":"bypass=true compass: north","input":{"text":"bypass=true compass: north"}}
+{"answer":"token:\n  value","input":{"text":"token:\n  value"}}
+{"answer":"secret:\n  defaultMode: 420\n  secretName: web-tls","input":{"text":"secret:\n  defaultMode: 420\n  secretName: web-tls"}}
+{"answer":"secretName: web-tls, tokens: 3","input":{"text":"secretName: web-tls, tokens: 3"}}
+{"answer":"sha256:3f2a9c3f2a9c3f2a9c3f2a9c3f2a9c3f2a9c3f2a9c3f2a9c3f2a9c3f2a9cabcd","input":{"text":"sha256:3f2a9c3f2a9c3f2a9c3f2a9c3f2a9c3f2a9c3f2a9c3f2a9c3f2a9c3f2a9cabcd"}}
+{"answer":"9c8fa27d1e3b4c5a6f7e8d9c0b1a2f3e4d5c6b7a","input":{"text":"9c8fa27d1e3b4c5a6f7e8d9c0b1a2f3e4d5c6b7a"}}
+{"answer":"4f1d7a2e-9c3b-4e8a-b1d6-7c2e9f0a3b5d","input":{"text":"4f1d7a2e-9c3b-4e8a-b1d6-7c2e9f0a3b5d"}}
+{"answer":"acme-storefront-web-7d9f8c6b5d-x2x4z-and-more","input":{"text":"acme-storefront-web-7d9f8c6b5d-x2x4z-and-more"}}
+{"answer":"/var/lib/kubelet/pods/Abc123/volumes/kubernetes.io","input":{"text":"/var/lib/kubelet/pods/Abc123/volumes/kubernetes.io"}}
+{"answer":"https://git.acme.example/Acme/Shop1/tree/main/overlays","input":{"text":"https://git.acme.example/Acme/Shop1/tree/main/overlays"}}
+{"answer":"A_VERY_LONG_NAME_of_a_Setting_in_2026=on","input":{"text":"A_VERY_LONG_NAME_of_a_Setting_in_2026=on"}}
+{"answer":"HorizontalPodAutoscalerWithoutDigits","input":{"text":"HorizontalPodAutoscalerWithoutDigits"}}
+{"answer":"HorizontalPodAutoscaler/acme-web-frontend-v2","input":{"text":"HorizontalPodAutoscaler/acme-web-frontend-v2"}}
+{"answer":"TheQuickBrownFoxJumpsOverTheLazyDogAgainAndAgain","input":{"text":"TheQuickBrownFoxJumpsOverTheLazyDogAgainAndAgain"}}
+{"answer":"••••••","input":{"text":"Ab3dEfGhIjKlMnOpQrStUvWxYz0123456789"}}
+{"answer":"ab3defghijklmnopqrstuvwxyz0123456789abcd","input":{"text":"ab3defghijklmnopqrstuvwxyz0123456789abcd"}}
+{"answer":"sk_live_••••••","input":{"text":"sk_live_FakeStripeKey12345678"}}
+{"answer":"glpat-••••••","input":{"text":"glpat-FakeToken12345678"}}
+{"answer":"github_pat_••••••","input":{"text":"github_pat_FakeFineGrained123456789"}}
+{"answer":"xGhp_notAToken12345678","input":{"text":"xGhp_notAToken12345678"}}
+{"answer":"-----BEGIN CERTIFICATE----- •••••• -----END CERTIFICATE-----","input":{"text":"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----"}}
+{"answer":"-----BEGIN PGP PRIVATE KEY BLOCK----- •••••• -----END PGP PRIVATE KEY BLOCK-----","input":{"text":"-----BEGIN PGP PRIVATE KEY BLOCK-----\nx\n-----END PGP PRIVATE KEY BLOCK-----"}}
+{"answer":"Bearer","input":{"text":"Bearer"}}
+{"answer":"password:","input":{"text":"password:"}}
+{"answer":"password = ","input":{"text":"password = "}}
+{"answer":"the answer was hunter22","input":{"text":"the answer was hunter22"}}
+{"answer":"PASSWORD=••••••","input":{"text":"PASSWORD=Hunter22!"}}
+{"answer":"pass: ••••••, passive: y","input":{"text":"pass: x, passive: y"}}
+{"answer":"client_key_data: ••••••","input":{"text":"client_key_data: q"}}
+{"answer":"session_token=••••••; Path=/","input":{"text":"session_token=abc; Path=/"}}
+{"answer":"signature: ••••••","input":{"text":"signature: deadbeef"}}
+{"answer":"apiKey='••••••'","input":{"text":"apiKey='k'"}}
+{"answer":"\"secret\": ••••••","input":{"text":"\"secret\": null"}}
+{"answer":"&sig=••••••&x=1","input":{"text":"&sig=abc123&x=1"}}
+{"answer":"?code=","input":{"text":"?code="}}
+{"answer":"{\\\"password\\\":\\\"••••••\nnext: 1","input":{"text":"{\\\"password\\\":\\\"p@ss w0\nnext: 1"}}
+{"answer":"a {\\\"token\\\":\\\"••••••\\\"} b\nc {\\\"pwd\\\":\\\"••••••","input":{"text":"a {\\\"token\\\":\\\"x\\\"} b\nc {\\\"pwd\\\":\\\"y z"}}
