@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use gpui::{Context, EventEmitter};
 use jiff::Timestamp;
 use overterm_activity::context::{self, Pane, Tab};
+use overterm_activity::ended::{Ended, Finished};
 use overterm_activity::held::Held;
 use overterm_activity::kept::{Record, Records};
 use overterm_activity::left_behind::{AgentRun, Item, Ledger};
@@ -23,6 +24,17 @@ use overterm_platform::{Folder, Platform};
 
 /// The app people have now has it by this name too, in a folder of its own.
 const FILE: &str = "activity-identities.json";
+
+/// The commands that each open pane has finished, by its tag.
+pub(crate) type Commands = HashMap<Arc<str>, Vec<Finished>>;
+/// What was sent to a process last from here, and when.
+pub(crate) type Sent = HashMap<Id, (String, Timestamp)>;
+
+/// As long as one that ended is listed.
+fn is_recent(at: Timestamp) -> bool {
+    let age = Timestamp::now().duration_since(at);
+    Duration::try_from(age).is_ok_and(|it| it < Ended::KEPT_FOR)
+}
 
 /// It notifies whoever observes it when the person kept another process.
 #[derive(Default)]
@@ -39,6 +51,8 @@ pub struct Holding {
     answered: BTreeSet<Id>,
     /// Of what is held, that which an earlier run stopped.
     earlier: BTreeSet<Id>,
+    finished: Commands,
+    sent: Sent,
     /// The last reading that the ledger has.
     last: u64,
     /// A test may have none.
@@ -99,6 +113,31 @@ impl Holding {
 
     pub(crate) fn was_asked(&self, id: Id) -> bool {
         self.asked.get(&id).is_some_and(|at| at.elapsed() < Self::RECENT)
+    }
+
+    /// These were sent it a moment ago: should they end, that is how.
+    /// `at`: just before, since they may be gone right after.
+    pub(crate) fn sent(&mut self, ids: impl IntoIterator<Item = Id>, what: &str, at: Timestamp) {
+        self.sent.retain(|_, it| is_recent(it.1));
+        self.sent.extend(ids.into_iter().map(|id| (id, (what.to_owned(), at))));
+    }
+
+    /// A pane whose shell may say how its commands end.
+    pub(crate) fn entered(&mut self, tag: Arc<str>) {
+        self.finished.entry(tag).or_default();
+    }
+
+    pub(crate) fn finished(&mut self, tag: &str, code: i32, ran: Duration) {
+        let Some(all) = self.finished.get_mut(tag) else { return };
+        let at = Timestamp::now();
+        let began = at.checked_sub(ran).unwrap_or(at);
+        all.retain(|it| is_recent(it.at));
+        all.push(Finished { code, began, at });
+    }
+
+    /// What tells how one ended.
+    pub(crate) fn endings(&self) -> (Commands, Sent) {
+        (self.finished.clone(), self.sent.clone())
     }
 
     /// Everything that is stopped from here, a tree's parents first.
@@ -225,6 +264,7 @@ impl Holding {
     pub fn retire(&mut self, pane: &Pane, tab: Tab) {
         let was = context::Context { tabs: vec![tab], ..context::Context::default() };
         self.ledger.retire(pane, &was, Timestamp::now());
+        self.finished.remove(&*pane.tag);
     }
 
     /// Its part of what a reading has to know.

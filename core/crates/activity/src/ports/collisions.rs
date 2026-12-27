@@ -1,7 +1,7 @@
 //! A port that two programs have in a way that surprises: which one answers
 //! depends on how it is asked.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::IpAddr;
 
 use crate::ports::{PortKind, PortOwner, PortRow};
@@ -41,7 +41,9 @@ pub(crate) fn find(rows: &[PortRow]) -> HashMap<String, Vec<(Collision, String)>
     }
     for said in found.values_mut() {
         said.sort_by_key(|(kind, _)| *kind);
-        said.dedup();
+        // Of two alike there may be another between them.
+        let mut seen = HashSet::new();
+        said.retain(|one| seen.insert(one.clone()));
     }
     found
 }
@@ -238,6 +240,23 @@ mod tests {
                         and acme-api (main)";
         let expected = vec![(Collision::SharedPort, sentence.to_owned())];
         assert_eq!(said(&[&one, &two]), [expected.clone(), expected]);
+    }
+
+    #[test]
+    fn a_sentence_is_said_once_whatever_is_between() {
+        let wild = row(32, "acme-lan", 3000, "0.0.0.0", V4, 20, None);
+        let one = row(33, "acme-api", 3000, "127.0.0.1", V4, 21, None);
+        let between = row(34, "acme-web", 3000, "127.0.0.2", V4, 22, None);
+        let alike = row(35, "acme-api", 3000, "127.0.0.3", V4, 23, None);
+        let found = said(&[&wild, &one, &between, &alike]);
+        let said: Vec<&str> = found[0].iter().map(|it| it.1.as_str()).collect();
+        assert_eq!(
+            said,
+            [
+                "local clients reach acme-api; the LAN reaches this one",
+                "local clients reach acme-web; the LAN reaches this one",
+            ]
+        );
     }
 
     #[test]

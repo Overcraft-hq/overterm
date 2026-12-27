@@ -11,6 +11,7 @@ use gpui::{
 use overterm_activity::beside::Sources;
 use overterm_activity::column::Sort;
 use overterm_activity::context::TabId;
+use overterm_activity::ended::Ended;
 use overterm_activity::list::{Fold, Folds, Grouping, Item, Scope};
 use overterm_activity::page::{Census, Page, Section, View};
 use overterm_activity::ports::{PortRow, expected};
@@ -23,7 +24,7 @@ use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_resource_list::{self as resource_list, Bar, Listing};
 use overterm_window::{ChromeTheme, Workspace};
 
-use crate::closer::{Closer, Named, offers_of};
+use crate::closer::{Closer, Named, of_ended, offers_of};
 use crate::detail::{Drawn, Files};
 use crate::keys::NOTHING_CHOSEN;
 use crate::links::Wanted;
@@ -68,7 +69,7 @@ pub(crate) struct ActivityPage {
     pub window: WeakEntity<Workspace>,
     pub wishes: Rc<dyn Fn(&App) -> Wishes>,
     /// Where something is told of that nobody would see on the page.
-    own: AnyWindowHandle,
+    pub own: AnyWindowHandle,
     pub every: Duration,
     pub theme: ChromeTheme,
     pub focus: FocusHandle,
@@ -121,6 +122,10 @@ pub(crate) struct ActivityPage {
     snapshot: Option<Arc<Snapshot>>,
     /// The last that was made: the next goes on from it.
     census: Option<Arc<Census>>,
+    /// Of the time that the page was looked at before.
+    ended_before: Arc<[Ended]>,
+    pub chosen_ended: Option<Id>,
+    pub folds_ended: bool,
     pub shown: Option<Made>,
     /// The order is held, and this comes when it isn't any more.
     waiting: Option<Made>,
@@ -139,7 +144,7 @@ pub(crate) struct ActivityPage {
     pub wanted: Option<Wanted>,
     /// How it is remembered now.
     pub looks: Looks,
-    _hearing: [Subscription; 3],
+    _hearing: [Subscription; 4],
 }
 
 impl ActivityPage {
@@ -155,6 +160,7 @@ impl ActivityPage {
             cx.observe(&reads.readings, |this, _, cx| this.read(cx)),
             here::subscribe(&filter, window, cx, Self::filter_said),
             cx.observe_self(Self::remember),
+            cx.observe(&reads.watching, |_, _, cx| cx.notify()),
         ];
         let part = |section| Part {
             listing: columns(section),
@@ -203,6 +209,9 @@ impl ActivityPage {
             asking: None,
             snapshot: None,
             census: None,
+            ended_before: Arc::default(),
+            chosen_ended: None,
+            folds_ended: false,
             shown: None,
             waiting: None,
             releasing: None,
@@ -251,7 +260,10 @@ impl ActivityPage {
             (self.done, self.watching) = (None, None);
             (self.shows_keys, self.bar) = (false, None);
             (self.is_due, self.is_asked, self.reveal) = (false, false, None);
-            self.wanted = None;
+            (self.wanted, self.chosen_ended) = (None, None);
+            if let Some(census) = &self.census {
+                self.ended_before = census.ended.as_slice().into();
+            }
             (self.making, self.releasing) = (None, None);
             (self.files, self.reading_files) = (None, None);
             let charts = [&mut self.charts, &mut self.under, &mut self.computer];
@@ -386,6 +398,8 @@ impl ActivityPage {
             context: self.reads.readings.read(cx).sampler().context(),
             known: self.reads.known(cx),
             before: self.census.clone(),
+            ended: self.ended_before.clone(),
+            endings: self.reads.holding.read(cx).endings(),
             view: self.view(),
             section: self.section,
             sources: self.reads.sources.clone(),
@@ -406,7 +420,7 @@ impl ActivityPage {
                     this.lead(cx);
                 }
                 if wants_port {
-                    this.lead_to_port();
+                    this.lead_to_port(cx);
                     this.look_closely(None, cx);
                 }
                 if std::mem::take(&mut this.is_due) {
@@ -501,7 +515,8 @@ impl ActivityPage {
         self.closer = self.closer.take().or(before.filter(is_it));
         let new = id(&self.closer);
         let of = |of: fn(&Closer) -> &Vec<Named>| self.closer.as_ref().map(of).cloned();
-        let (own, under) = (of(|it| &it.charts), of(|it| &it.under));
+        let ended = || Some(of_ended(self.chosen_ended()?.process.id, &self.census()?.snapshot));
+        let (own, under) = (of(|it| &it.charts).or_else(ended), of(|it| &it.under));
         let (charts, below) = (std::mem::take(&mut self.charts), std::mem::take(&mut self.under));
         self.charts = self.drawn(charts, &own.unwrap_or_default(), false, cx);
         self.under = self.drawn(below, &under.unwrap_or_default(), false, cx);
@@ -515,6 +530,11 @@ impl ActivityPage {
     }
 
     pub fn chose_another(&mut self, cx: &mut Context<Self>) {
+        (self.said, self.wanted, self.chosen_ended) = (None, None, None);
+        self.look_closely(None, cx);
+    }
+
+    pub fn chose_ended(&mut self, cx: &mut Context<Self>) {
         (self.said, self.wanted) = (None, None);
         self.look_closely(None, cx);
     }
@@ -641,6 +661,7 @@ impl ActivityPage {
         let listing = &mut self.part_mut().listing;
         listing.chosen.one(name);
         listing.show(at);
+        self.chosen_ended = None;
         self.look_closely(None, cx);
     }
 
@@ -870,7 +891,7 @@ impl Render for ActivityPage {
         let list = resource_list::list(self, "activity", Some(empty), window, cx);
         let beside = self.beside(cx);
         let list = resource_list::with_detail(self, detail, list, beside, &theme, cx);
-        let status = self.status(cx);
+        let (ended, status) = (self.ended_list(cx), self.status(cx));
         let body = div()
             .flex()
             .flex_col()
@@ -880,6 +901,9 @@ impl Render for ActivityPage {
             .child(self.head(cx))
             .child(line().h(px(1.0)).w_full())
             .child(div().flex_1().min_h_0().child(list))
+            .children(
+                ended.map(|it| div().flex_none().border_t_1().border_color(theme.border).child(it)),
+            )
             .children(status.map(|it| {
                 div().flex_none().w_full().border_t_1().border_color(theme.border).child(it)
             }));

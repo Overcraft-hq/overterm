@@ -156,6 +156,8 @@ impl Switcher {
             context: sampler.context(),
             known: self.reads.known(cx),
             before: None,
+            ended: Default::default(),
+            endings: Default::default(),
             view: View::default(),
             section: Section::Listening,
             sources: self.reads.sources.clone(),

@@ -10,7 +10,7 @@ use overterm_activity::process::User;
 use overterm_activity::signal::Signal;
 use overterm_terminal::TerminalSettings;
 use overterm_window::commands::SplitRight;
-use overterm_window::{Host, Item, Panel, Runs, Takes};
+use overterm_window::{Entry, Host, Item, Panel, Runs, Says, Takes, Word};
 
 use super::*;
 use crate::{ACTIVITY, Activity};
@@ -74,6 +74,23 @@ impl Host for Scripted {
     }
 
     fn perform(&self, _: &Action, _: &Workspace, _: &mut gpui::App) {}
+
+    fn says_of(&self, terminal: &Entity<TerminalPane>, cx: &gpui::App) -> Says {
+        Says { bar: self.reads.port_words(terminal, cx), card: None }
+    }
+
+    fn word_pressed(&self, terminal: &Entity<TerminalPane>, word: &Word, cx: &mut gpui::App) {
+        self.reads.open_port(terminal, word, cx);
+    }
+
+    fn word_lines(
+        &self,
+        terminal: &Entity<TerminalPane>,
+        word: &Word,
+        cx: &gpui::App,
+    ) -> Vec<Entry> {
+        self.reads.port_lines(terminal, word, true, cx)
+    }
 }
 
 pub(super) struct Desk {
@@ -166,6 +183,7 @@ fn desk_over(
 }
 
 impl Desk {
+    #[track_caller]
     pub fn until(&mut self, mut is_so: impl FnMut(&mut Self) -> bool) {
         let begun = std::time::Instant::now();
         while !is_so(self) {

@@ -217,15 +217,16 @@ fn it_leads_to_what_is_behind_it(cx: &mut TestAppContext) {
         })
     });
     until(cx, |cx| view.read_with(cx, |it, _| it.runs().is_some_and(|it| !it.ports.is_empty())));
-    // The tab's; a port's Open, Copy and Show.
-    for steps in [1, 3] {
+    // The tab's; a port's Open, Copy, Show and Free.
+    for steps in [1, 3, 1] {
         for _ in 0..steps {
             cx.update(|window, cx| window.focus_next(cx));
         }
         cx.simulate_keystrokes("enter");
         cx.simulate_event(KeyUpEvent { keystroke: Keystroke::parse("enter").unwrap() });
     }
-    assert_eq!(*led.borrow(), [Shown::Tab, Shown::Port(5_173, Protocol::Tcp)]);
+    let [shows, frees] = [Shown::Port, Shown::Free].map(|of| of(5_173, Protocol::Tcp));
+    assert_eq!(*led.borrow(), [Shown::Tab, shows, frees]);
 }
 
 /// Two Claude Codes in one folder, each with its own conversation; a Codex; and

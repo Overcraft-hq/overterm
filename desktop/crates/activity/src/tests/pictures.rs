@@ -7,14 +7,18 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{Entity, HeadlessAppContext, Rgba, WeakEntity, prelude::*, px, size};
+use overterm_activity::made::Computer;
 use overterm_activity::meters::{Core, Counters};
 use overterm_activity::page::Section;
 use overterm_activity::sampler::Sampler;
+use overterm_activity::sockets::Protocol;
+use overterm_activity::watch::Wait;
 use overterm_info::Readings;
 
 use super::{Made, computer, counters, reads, theme};
 use crate::page::{ActivityPage, Wishes};
 use crate::switcher::Switcher;
+use crate::typed::{Asked, Typed};
 
 #[cfg(target_os = "macos")]
 fn headless() -> Option<HeadlessAppContext> {
@@ -40,6 +44,14 @@ fn draw(
     name: &str,
     dark: bool,
     does: impl Fn(&mut ActivityPage, &mut gpui::Window, &mut gpui::Context<ActivityPage>),
+) {
+    draw_of(name, dark, |_, page, window, cx| does(page, window, cx));
+}
+
+fn draw_of(
+    name: &str,
+    dark: bool,
+    does: impl Fn(&Computer, &mut ActivityPage, &mut gpui::Window, &mut gpui::Context<ActivityPage>),
 ) {
     let Some(mut cx) = headless() else {
         eprintln!("no pictures: nothing here can draw");
@@ -72,8 +84,10 @@ fn draw(
     let mut ticks = 0;
     loop {
         // Some work, so that there is a rate.
-        computer.work(1_102, Duration::from_millis(4));
-        computer.work(1_202, Duration::from_millis(1));
+        if !(is_done && name == "ended") {
+            computer.work(1_102, Duration::from_millis(4));
+            computer.work(1_202, Duration::from_millis(1));
+        }
         computer.advance(Duration::from_millis(5));
         ticks += 1;
         let core = |busy| Core { busy: busy * ticks, all: 100 * ticks };
@@ -88,7 +102,7 @@ fn draw(
         assert!(begun.elapsed() < Duration::from_secs(20), "no rate");
         if has_rates && !is_done {
             cx.update_window(window.into(), |_, window, cx| {
-                page.update(cx, |it, cx| does(it, window, cx));
+                page.update(cx, |it, cx| does(&computer, it, window, cx));
             })
             .unwrap();
             is_done = true;
@@ -129,6 +143,20 @@ fn the_processes() {
         draw("processes", dark, |page, _, cx| {
             let id = page.census_id(1_102);
             page.reveal(id, cx);
+        });
+    }
+}
+
+/// What ended is under the list, and one of it beside it.
+#[test]
+fn what_ended() {
+    for dark in [true, false] {
+        draw_of("ended", dark, |computer, page, _, cx| {
+            let id = page.census_id(1_102);
+            [1_202, 1_201, 1_102].into_iter().for_each(|pid| computer.remove(pid));
+            page.choose_ended(id, cx);
+            let wait = Wait::Listens { port: 3_000, protocol: Protocol::Tcp, opens: true };
+            page.wait_for(wait, None, cx);
         });
     }
 }
@@ -223,4 +251,37 @@ fn the_switcher() {
     }
     keep(&mut cx, window.into(), "switcher", true);
     drop(kept);
+}
+
+/// What is typed over the window, and why it wasn't taken.
+#[test]
+fn what_is_typed() {
+    let Some(mut cx) = headless() else {
+        eprintln!("no pictures: nothing here can draw");
+        return;
+    };
+    cx.update(|cx| {
+        overterm_fonts::register(|fonts| cx.text_system().add_fonts(fonts)).unwrap();
+    });
+    let opened = cx.open_window(size(px(760.), px(480.)), |window, cx| {
+        cx.new(|cx| {
+            let takes = Rc::new(|_: String, _: &mut gpui::App| {
+                gpui::Task::ready(Err("It needs a name.".to_owned()))
+            });
+            let asked = Asked {
+                title: "Save This Filter",
+                about: "“name:node” in Processes, kept by that name.".into(),
+                hint: "Name",
+                text: "name:node".into(),
+                does: "Save",
+            };
+            Typed::new(asked, WeakEntity::new_invalid(), theme(true), takes, window, cx)
+        })
+    });
+    let window = opened.unwrap();
+    keep(&mut cx, window.into(), "typed", true);
+    let view = window.root(&mut cx).unwrap();
+    cx.update(|cx| view.update(cx, |it, cx| it.take(cx)));
+    cx.run_until_parked();
+    keep(&mut cx, window.into(), "typed-not", true);
 }

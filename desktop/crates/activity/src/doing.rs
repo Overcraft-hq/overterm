@@ -10,11 +10,14 @@ use std::time::Duration;
 use futures::channel::oneshot;
 use ghostty_vt::{Key, Modifiers};
 use gpui::{App, AsyncApp, AsyncWindowContext, Context, PromptLevel, WeakEntity, Window};
+use jiff::Timestamp;
 use overterm_activity::context::Context as Known;
 use overterm_activity::owner::Owners;
 use overterm_activity::policy::{Action, Policy, Route, Rule, Verb};
-use overterm_activity::port_free::{self, Freeing, Stopped, Stopping, interrupt_refusal};
-use overterm_activity::ports::{self, AIR_PLAY_SETTINGS, Plan, PortRow, Step as Frees, holders};
+use overterm_activity::port_free::{self, Freeing, Reading, Stopped, Stopping, interrupt_refusal};
+use overterm_activity::ports::{
+    self, AIR_PLAY_SETTINGS, Listening, Plan, PortRow, Step as Frees, holders,
+};
 use overterm_activity::process::{Id, Os};
 use overterm_activity::question::{Closes, Question, Questions, TYPED_ABOVE, quoted, scope};
 use overterm_activity::row::Row;
@@ -25,7 +28,7 @@ use overterm_activity::snapshot::{Demand, Snapshot};
 use overterm_activity::sockets::Protocol;
 use overterm_activity::subject::{Known as Held, Subject};
 use overterm_activity::text::{count, displayed, folder_name};
-use overterm_window::Confirmation;
+use overterm_window::{Confirmation, Shade};
 
 use crate::hands::{Place, place_of};
 use crate::holding::Holding;
@@ -218,6 +221,17 @@ impl ActivityPage {
         self.run(window, cx, async move |run| run.free(row).await);
     }
 
+    /// The same from the bar of a pane, for what that pane runs alone.
+    pub(crate) fn free_in_pane(
+        &mut self,
+        tag: Arc<str>,
+        port: Listening,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.run(window, cx, async move |run| run.free_in_pane(&tag, &port).await);
+    }
+
     /// Everything that was stopped from here goes on.
     pub(crate) fn resume_all(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.run(window, cx, async move |run| run.resume_all().await);
@@ -230,7 +244,11 @@ impl ActivityPage {
         does: impl AsyncFnOnce(&mut Run) -> Done + 'static,
     ) {
         if std::mem::replace(&mut self.is_acting, true) {
-            return self.refuse("One is being asked about already", cx);
+            const ONE: &str = "One is being asked about already";
+            return match self.is_shown {
+                true => self.refuse(ONE, cx),
+                false => self.tell("It wasn’t done".to_owned(), ONE.to_owned(), cx),
+            };
         }
         let reads = self.reads.clone();
         // To its end even where the page goes away meanwhile: what was stopped has
@@ -264,7 +282,7 @@ impl ActivityPage {
     }
 
     /// What became of it, for a moment.
-    fn say(&mut self, words: String, cx: &mut Context<Self>) {
+    pub(crate) fn say(&mut self, words: String, cx: &mut Context<Self>) {
         self.done = Some(words);
         self.watching = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SAID).await;
@@ -281,6 +299,14 @@ impl ActivityPage {
     fn watch(&mut self, watched: Watched, sent: u64, cx: &mut Context<Self>) {
         let sampler = self.reads.readings.read(cx).sampler().clone();
         self.done = Some(watched.begins());
+        // The panes that have it say so too.
+        let pills = self.reads.pills.clone();
+        let port = watched.port();
+        if let Some(port) = port {
+            let looks = LOOKS_EVERY * Stopped::LOOKS;
+            let words = watched.begins();
+            pills.update(cx, |it, cx| it.frees(port, words, Shade::Waits, looks, cx));
+        }
         self.watching = Some(cx.spawn(async move |this, cx| {
             let watched = Arc::new(watched);
             for look in 1..=Stopped::LOOKS {
@@ -291,6 +317,13 @@ impl ActivityPage {
                     watched.now(&snapshot, sent, look == Stopped::LOOKS)
                 });
                 if let Some((said, went_well)) = seen.await {
+                    if let Some(port) = port {
+                        let shade = if went_well { Shade::Good } else { Shade::Waits };
+                        let words = said.clone();
+                        pills.update(cx, |it, cx| {
+                            it.frees(port, words, shade, Duration::ZERO, cx);
+                        });
+                    }
                     let _ = this.update(cx, |this, cx| {
                         if !this.is_shown && !went_well {
                             this.tell("It was asked to stop".to_owned(), said.clone(), cx);
@@ -319,6 +352,13 @@ impl Watched {
             parent: subject.parent.map_or(0, |it| it.pid),
             ports: subject.listening.clone(),
         })
+    }
+
+    fn port(&self) -> Option<(u16, Protocol)> {
+        match self {
+            Self::Process(_) => None,
+            Self::Port { port, protocol, .. } => Some((*port, *protocol)),
+        }
     }
 
     fn begins(&self) -> String {
@@ -591,6 +631,7 @@ impl Run {
         let (aim, id) = (asked.aim.clone(), asked.aim.id);
         // Before anything is sent: who starts later came after it.
         let sent = now.snapshot.now.clock;
+        let at = Timestamp::now();
         let questions = now.questions();
         let refused = |answer: &Answer| match questions.answer(answer, id.pid) {
             Some(why) => Err(No::told(NOT_SENT, why)),
@@ -600,10 +641,12 @@ impl Run {
         match rule {
             Rule::Allowed { action: Action::InterruptPane, .. } => {
                 self.type_interrupt(now, asked, subject)?;
+                self.holding(|it| it.sent([id], "Ctrl-C", at));
             }
             Rule::Allowed { action: Action::Signal(signal), .. } => {
                 let signal = *signal;
                 refused(&self.send(move |it| it.send(signal, &aim)).await)?;
+                self.holding(|it| it.sent([id], &format!("SIG{}", signal.name()), at));
                 asks_to_stop = matches!(signal, Signal::Terminate | Signal::Interrupt);
                 let may_live_on = matches!(
                     signal,
@@ -618,11 +661,13 @@ impl Run {
             Rule::Allowed { action: action @ (Action::QuitApp | Action::ForceQuitApp), .. } => {
                 let force = *action == Action::ForceQuitApp;
                 refused(&self.send(move |it| it.quit(&aim, force)).await)?;
+                self.holding(|it| it.sent([id], if force { "Force Quit" } else { "Quit" }, at));
                 asks_to_stop = !force;
             }
             Rule::Allowed { action: Action::SignalTree(signal), .. } => {
                 let (signal, aims) = (*signal, Subject::tree_to_send(asked, subject));
                 let answers = self.send(move |it| it.send_to_each(signal, &aims)).await;
+                self.note_sent(&answers, signal, at);
                 let left = unsent(&answers, &questions);
                 if !left.is_empty() {
                     let went = answers.len() - left.len();
@@ -636,6 +681,7 @@ impl Run {
             Rule::Allowed { action: Action::SignalGroup(signal), .. } => {
                 let signal = *signal;
                 let shown: HashSet<Id> = asked.group_members.iter().map(|it| it.aim.id).collect();
+                let shown_in_group = shown.clone();
                 // Its providers are part of the change, whoever joined.
                 let is_write = asked.target.is_terraform() && signal == Signal::Interrupt;
                 let answer = self.send(move |it| match is_write {
@@ -643,6 +689,8 @@ impl Run {
                     false => it.send_to_group(signal, &aim, &shown),
                 });
                 refused(&answer.await)?;
+                let all = shown_in_group.into_iter().chain([id]);
+                self.holding(|it| it.sent(all, &format!("SIG{}", signal.name()), at));
             }
             Rule::Route { route: Route::ClosePane, .. } => {
                 let gone = || No::told("Not closed", "Its pane is gone.");
@@ -661,6 +709,13 @@ impl Run {
         let watched = port.unwrap_or_else(|| Watched::of(asked));
         let _ = self.page.update(&mut self.cx, |it, cx| it.watch(watched, sent, cx));
         Ok(None)
+    }
+
+    /// Those that it reached end by it, should they end.
+    fn note_sent(&mut self, answers: &[(Aim, Answer)], signal: Signal, at: Timestamp) {
+        let went = answers.iter().filter(|it| it.1.was_sent()).map(|it| it.0.id);
+        let went: Vec<Id> = went.collect();
+        self.holding(|it| it.sent(went, &format!("SIG{}", signal.name()), at));
     }
 
     /// Ctrl-C as a key of the pane, as long as that is the one's still.
@@ -897,7 +952,7 @@ impl Run {
         let (now, checked) = self.check(errand, asked.send.clone()).await?;
         let Checked { send, refused } = asked.at_button(checked);
         let total = send.len() + refused.len();
-        let signal = errand.signal(os);
+        let (signal, at) = (errand.signal(os), Timestamp::now());
         let answers = self.send(move |it| match errand {
             // Each alone: a tree is suspended by its own verb.
             Errand::Suspend => {
@@ -906,6 +961,9 @@ impl Run {
             _ => it.send_to_each(signal, &send),
         });
         let answers: Vec<(Aim, Answer)> = answers.await;
+        if errand != Errand::Suspend {
+            self.note_sent(&answers, signal, at);
+        }
         let sent: Vec<&Aim> = answers.iter().filter(|it| it.1.was_sent()).map(|it| &it.0).collect();
         let clock = now.snapshot.now.clock;
         self.holding(|it| {
@@ -1002,6 +1060,55 @@ impl Run {
         self.perform(&again.rule, &now, &asked.subject, &again.subject, Some(watched)).await
     }
 
+    /// By the rule for a pane's bar: what isn't that pane's any more, or was
+    /// made to outlive it, isn't freed from there.
+    async fn free_in_pane(&mut self, tag: &str, listed: &Listening) -> Done {
+        const NOT: &str = "Not freed";
+        let (port, id) = (listed.port, listed.holder);
+        let read = |now: &Now| {
+            // Who has the keyboard there is in the reading.
+            port_free::read(id, tag, &now.snapshot, &now.context, &now.held, None)
+        };
+        let now = self.now().await?;
+        let name = displayed(&listed.process);
+        let asked = match read(&now) {
+            Reading::Holder(it) => it,
+            Reading::Ended { now } => {
+                let whose = now.map(|it| format!("Its pid is “{}”’s now: ", displayed(&it)));
+                let why = format!("{}nothing was asked, nothing sent.", whose.unwrap_or_default());
+                return Err(No::told(&format!("“{name}” on :{port} has ended"), sentence(&why)));
+            }
+            Reading::Elsewhere => {
+                let why = format!(
+                    "What holds :{port} isn’t this pane’s now: nothing was asked, nothing sent."
+                );
+                return Err(No::told(&format!("“{name}” no longer runs in this pane"), why));
+            }
+        };
+        let refused = |why: &str| {
+            let (title, detail) = port_free::refusal(why, port);
+            No::Told(title, detail)
+        };
+        let rule = asked.rule(now.policy());
+        if let Some(why) = refusal(&rule) {
+            return Err(refused(&why));
+        }
+        let place = self.place(&asked.subject);
+        let closes = now.closes(&asked.subject, place.as_ref());
+        let scope = Some(now.scope(&asked.subject));
+        let question = asked.question(&rule, port, &now.questions(), scope, closes);
+        self.ask(question.ok_or_else(|| refused(ELSEWHERE))?, true).await?;
+        let now = self.now().await?;
+        let again = read(&now);
+        if let Some(why) = asked.changed(&rule, &again, port, now.policy()) {
+            return Err(No::told(NOT, why));
+        }
+        let Reading::Holder(again) = again else { return Err(No::Asked) };
+        let write = asked.holds.is_some().then(|| asked.subject.name.clone());
+        let watched = Watched::Port { port, protocol: listed.protocol, freed: id, write };
+        self.perform(&rule, &now, &asked.subject, &again.subject, Some(watched)).await
+    }
+
     /// What frees it is typed where the person sees it, or lies in the system's
     /// settings.
     async fn by_a_command(&mut self, step: &Frees, row: &PortRow, now: &Now) -> Done {
@@ -1023,6 +1130,12 @@ impl Run {
         });
         Ok(None)
     }
+}
+
+/// It begins as one does.
+fn sentence(words: &str) -> String {
+    let mut rest = words.chars();
+    rest.next().map_or_else(String::new, |first| first.to_uppercase().chain(rest).collect())
 }
 
 /// Whom it didn't reach, a line each.

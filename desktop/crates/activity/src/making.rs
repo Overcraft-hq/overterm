@@ -4,10 +4,12 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use jiff::tz::TimeZone;
 use overterm_activity::beside::Sources;
 use overterm_activity::context::Context;
+use overterm_activity::ended::Ended;
 use overterm_activity::list::{Fold, Item, Name};
 use overterm_activity::page::{Beside, Census, Page, Section, View};
 use overterm_activity::ports::{Others, PortFold, expected};
@@ -15,6 +17,7 @@ use overterm_activity::snapshot::Snapshot;
 use overterm_activity::subject::Known;
 
 use crate::closer::{Closer, Named, of_the_computer};
+use crate::holding::{Commands, Sent};
 
 /// What a row is told by.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -60,6 +63,10 @@ pub(crate) struct Job {
     /// Who stopped what, and what runs in the background.
     pub known: Known,
     pub before: Option<Arc<Census>>,
+    /// What had ended when the page was looked at last, for a first census.
+    pub ended: Arc<[Ended]>,
+    /// What tells how one ended.
+    pub endings: (Commands, Sent),
     pub view: View,
     pub section: Section,
     pub sources: Arc<Sources>,
@@ -70,8 +77,8 @@ pub(crate) struct Job {
 
 impl Job {
     pub fn make(self) -> Fresh {
-        let Self { snapshot, context, known, before, view, section, sources, others, chosen } =
-            self;
+        let Self { snapshot, context, known, before, ended, endings, .. } = self;
+        let Self { view, section, sources, others, chosen, .. } = self;
         // The person sorted, folded or filtered: the rows are the same.
         let is_same = |it: &Arc<Census>| {
             Arc::ptr_eq(&it.snapshot, &snapshot)
@@ -84,7 +91,14 @@ impl Job {
             Some(it) if is_same(&it) => it,
             before => {
                 let zone = TimeZone::system();
-                Arc::new(Census::new(snapshot, context, Arc::new(known), zone, before.as_deref()))
+                let known = Arc::new(known);
+                let mut census = Census::new(snapshot, context, known, zone, before.as_deref());
+                if before.is_none() {
+                    census.ended = still_listed(&ended, &census);
+                }
+                let (finished, sent) = endings;
+                census.settle(|tag| finished.get(tag).cloned(), &sent);
+                Arc::new(census)
             }
         };
         let snapshot = &census.snapshot;
@@ -101,6 +115,15 @@ impl Job {
         let made = Made { census, page: Arc::new(page), section, places, others };
         Fresh { made, closer, computer }
     }
+}
+
+fn still_listed(ended: &[Ended], census: &Census) -> Vec<Ended> {
+    let now = census.snapshot.now.wall;
+    let is_listed = |it: &&Ended| {
+        let age = Duration::try_from(now.duration_since(it.at));
+        age.is_ok_and(|it| it < Ended::KEPT_FOR)
+    };
+    ended.iter().filter(is_listed).cloned().collect()
 }
 
 pub(crate) fn items(page: &Page, section: Section) -> &[Item] {

@@ -3,7 +3,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::Entity;
+use gpui::{App, AppContext as _, Entity};
 use overterm_activity::beside::Sources;
 use overterm_activity::open::OpenFiles;
 use overterm_activity::system;
@@ -11,8 +11,11 @@ use overterm_info::Readings;
 use overterm_platform::Platform;
 use overterm_platform::process::Processes;
 
+use crate::filters::Filters;
 use crate::hands::Hands;
 use crate::holding::Holding;
+use crate::pills::Pills;
+use crate::watching::Watching;
 
 /// One for the app: every window's page has the same.
 #[derive(Clone)]
@@ -24,6 +27,9 @@ pub struct Reads {
     pub(crate) files: OpenFiles,
     pub(crate) hands: Rc<dyn Hands>,
     pub(crate) holding: Entity<Holding>,
+    pub(crate) filters: Entity<Filters>,
+    pub(crate) watching: Entity<Watching>,
+    pub(crate) pills: Entity<Pills>,
     /// A test's app, which opens and runs nothing of the system's.
     pub(crate) is_isolated: bool,
 }
@@ -35,10 +41,14 @@ impl Reads {
         holding: Entity<Holding>,
         platform: &Platform,
         processes: &Processes,
+        cx: &mut App,
     ) -> Self {
         let sources = Arc::new(Sources::new(platform, processes));
         let files = OpenFiles::new(system::here());
         let is_isolated = platform.is_isolated();
-        Self { readings, sources, files, hands: Rc::new(hands), holding, is_isolated }
+        let filters = cx.new(|cx| Filters::open(platform, cx));
+        let (hands, watching) = (Rc::new(hands), cx.new(|_| Watching::default()));
+        let pills = cx.new(|cx| Pills::new(readings.clone(), cx));
+        Self { readings, sources, files, hands, holding, filters, watching, pills, is_isolated }
     }
 }

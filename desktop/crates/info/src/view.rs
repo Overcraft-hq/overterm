@@ -62,6 +62,8 @@ pub enum Shown {
     Tab,
     Process(Id),
     Port(u16, Protocol),
+    /// The same, to be let go of. It is asked about first.
+    Free(u16, Protocol),
 }
 
 type Shows = Rc<dyn Fn(Shown, &mut Window, &mut App)>;
@@ -329,7 +331,11 @@ impl TabInfo {
                 let says = format!("Show :{} in Activity", it.port);
                 push(("show", at), "Show", theme).tooltip(tip(says, theme)).on_click(leads)
             });
-            port(at, it, theme).children(shows)
+            let frees = self.leads(Shown::Free(it.port, it.protocol)).map(|leads| {
+                let says = format!("Free :{}, once you were asked", it.port);
+                push(("free", at), "Free…", theme).tooltip(tip(says, theme)).on_click(leads)
+            });
+            port(at, it, theme).children(shows).children(frees)
         });
         Some(section().child(heading("Listening", theme)).children(rows))
     }

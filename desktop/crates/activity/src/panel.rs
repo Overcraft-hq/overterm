@@ -9,6 +9,7 @@ use overterm_window::{About, ChromeTheme, Front, Icon, Panel, PanelCommand, Stan
 use crate::links;
 use crate::page::{ActivityPage, Wishes};
 use crate::reads::Reads;
+use crate::watching::WaitsFor;
 
 pub static ACTIVITY: About = About {
     id: "activity",
@@ -24,12 +25,18 @@ pub static ACTIVITY: About = About {
         },
         PanelCommand { id: LISTENING, title: "Activity: Listening", key: None },
         PanelCommand { id: FREE, title: "Free a Port…", key: None },
+        PanelCommand { id: LISTENS, title: "Tell Me When a Port Listens…", key: None },
+        PanelCommand { id: OPENS, title: "Open a Port When It Listens…", key: None },
+        PanelCommand { id: FREES, title: "Tell Me When a Port Is Free…", key: None },
     ],
 };
 
 const SWITCH: &str = "activity.switch";
 const FREE: &str = "activity.freePort";
 const LISTENING: &str = "activity.listening";
+const LISTENS: &str = "activity.watchListens";
+const OPENS: &str = "activity.watchOpens";
+const FREES: &str = "activity.watchFrees";
 
 pub struct Activity(pub(crate) Entity<ActivityPage>);
 
@@ -74,7 +81,15 @@ impl Panel for Activity {
         match command {
             LISTENING => links::on_page(window, cx, |page, cx| page.go(Section::Listening, cx)),
             SWITCH | FREE => self.0.update(cx, |it, cx| it.switch(command == FREE, window, cx)),
-            _ => {}
+            _ => {
+                let what = match command {
+                    LISTENS => WaitsFor::Listens,
+                    OPENS => WaitsFor::Opens,
+                    FREES => WaitsFor::Frees,
+                    _ => return,
+                };
+                self.0.update(cx, |it, cx| it.wait_for_a_port(what, window, cx));
+            }
         }
     }
 }

@@ -194,7 +194,8 @@ impl ActivityPage {
             cx.stop_propagation();
             return cx.notify();
         }
-        if is_escape && self.shows_detail && self.closer.is_some() {
+        let has_detail = self.closer.is_some() || self.chosen_ended().is_some();
+        if is_escape && self.shows_detail && has_detail {
             self.show_detail(false, cx);
             return cx.stop_propagation();
         }
@@ -367,6 +368,10 @@ impl ActivityPage {
         let Some(tab) = self.row(id).and_then(|it| it.shown_tab()) else {
             return self.refuse(NO_TAB, cx);
         };
+        self.go_to_this_tab(tab, cx);
+    }
+
+    pub(crate) fn go_to_this_tab(&mut self, tab: TabId, cx: &mut Context<Self>) {
         let page = cx.entity().downgrade();
         // It may be in another window, and this one can't be read while it is at
         // work.

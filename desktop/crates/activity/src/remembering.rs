@@ -25,13 +25,20 @@ struct Order {
     section: usize,
     grouping: Grouping,
     is_tree: bool,
+    folds_ended: bool,
     /// Of each section.
     all_tabs: [bool; 3],
 }
 
 impl Default for Order {
     fn default() -> Self {
-        Self { section: 0, grouping: Grouping::default(), is_tree: true, all_tabs: [false; 3] }
+        Self {
+            section: 0,
+            grouping: Grouping::default(),
+            is_tree: true,
+            folds_ended: false,
+            all_tabs: [false; 3],
+        }
     }
 }
 
@@ -70,6 +77,7 @@ impl ActivityPage {
             section: self.section as usize,
             grouping: self.grouping,
             is_tree: self.is_tree,
+            folds_ended: self.folds_ended,
             all_tabs: [0, 1, 2].map(|at| self.parts[at].scope == Scope::AllTabs),
         };
         let list = |at: usize| {
@@ -102,9 +110,10 @@ impl ActivityPage {
     }
 
     pub(crate) fn recall(&mut self, cx: &App) {
-        let Order { section, grouping, is_tree, all_tabs } = kept(ARRANGED, cx).unwrap_or_default();
+        let Order { section, grouping, is_tree, folds_ended, all_tabs } =
+            kept(ARRANGED, cx).unwrap_or_default();
         self.section = Section::ALL.get(section).copied().unwrap_or(self.section);
-        (self.grouping, self.is_tree) = (grouping, is_tree);
+        (self.grouping, self.is_tree, self.folds_ended) = (grouping, is_tree, folds_ended);
         for (at, part) in self.parts.iter_mut().enumerate() {
             if all_tabs[at] {
                 part.scope = Scope::AllTabs;

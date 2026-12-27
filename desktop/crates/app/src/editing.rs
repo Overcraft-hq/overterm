@@ -78,21 +78,25 @@ pub struct Editing {
 }
 
 impl Editing {
-    /// What an agent leaves running is said on its tab from now on, and what an earlier
-    /// run of the app left is asked about. Once, as the app starts.
-    pub fn says_what_was_left(&self, cx: &mut App) {
-        let (settings, told) = (self.settings.clone(), self.told.clone());
-        let tells = move |left: overterm_activity_page::LeftRunning, cx: &mut App| {
+    /// What an agent leaves running, and what the person waits for, is said on its tab
+    /// from now on; what an earlier run of the app left is asked about. Once, as the app
+    /// starts.
+    pub fn says_what_happens(&self, cx: &mut App) {
+        let told = self.told.clone();
+        let tells = move |said: overterm_activity_page::Said, cx: &mut App| {
             // Another mark is heard of as every one is.
-            if !left.is_marked {
-                told.update(cx, |it, cx| it.more(left.tab, cx));
+            if !said.is_marked {
+                told.update(cx, |it, cx| it.more(said.tab, cx));
             }
         };
-        self.reads.tells_what_agents_left(move |cx| settings.read(cx).minds(), tells, cx);
+        let settings = self.settings.clone();
+        let minds = move |cx: &App| settings.read(cx).minds();
+        let settings = self.settings.clone();
+        let is_on = move |cx: &App| settings.read(cx).minds().looks;
+        self.reads.tells_what_agents_left(minds, tells.clone(), cx);
+        self.reads.tells_what_came_true(is_on.clone(), tells, cx);
         // One that runs apart from the person's app isn't the next run of his.
         if !self.launch.platform.is_isolated() {
-            let settings = self.settings.clone();
-            let is_on = move |cx: &App| settings.read(cx).minds().looks;
             self.reads.asks_about_an_earlier_run(LAUNCHED, is_on, cx);
         }
     }
@@ -121,7 +125,7 @@ impl Editing {
         let (platform, processes) = (&launch.platform, &launch.processes);
         let holding = panes.read(cx).holding().clone();
         let reads =
-            overterm_activity_page::Reads::new(readings, hands, holding, platform, processes);
+            overterm_activity_page::Reads::new(readings, hands, holding, platform, processes, cx);
         #[cfg(target_os = "macos")]
         let glance = {
             let readings = panes.read(cx).readings().clone();
@@ -200,7 +204,7 @@ impl Editing {
         let (platform, processes) = (&launch.platform, &launch.processes);
         let holding = panes.read(cx).holding().clone();
         let reads =
-            overterm_activity_page::Reads::new(readings, hands, holding, platform, processes);
+            overterm_activity_page::Reads::new(readings, hands, holding, platform, processes, cx);
         #[cfg(target_os = "macos")]
         let glance = {
             let readings = panes.read(cx).readings().clone();

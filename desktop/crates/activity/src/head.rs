@@ -146,6 +146,7 @@ impl ActivityPage {
             .children(tree)
             .child(everyone)
             .child(self.filter_box())
+            .child(self.filters_button(cx))
             .child(pause)
             .child(keys)
     }
@@ -246,7 +247,13 @@ impl ActivityPage {
             None => "Reading…".to_owned(),
             Some(_) => {
                 let part = self.part();
-                why_empty(self.section, &part.filter, &part.scope, self.everyone)
+                let is_below = self.section == Section::Processes && !self.ended().is_empty();
+                if is_below && !part.filter.trim().is_empty() {
+                    let filter = part.filter.trim();
+                    format!("Nothing that runs matches “{filter}”: what ended is below.")
+                } else {
+                    why_empty(self.section, &part.filter, &part.scope, self.everyone)
+                }
             }
         };
         div()
@@ -290,6 +297,24 @@ impl ActivityPage {
                     .child(format!("{held} suspended here — Resume All"))
                     .tooltip(tip(help, theme))
                     .on_click(resume)
+                    .into_any_element(),
+            );
+        }
+        let watching = self.reads.watching.read(cx).all();
+        if !watching.is_empty() {
+            let all: Vec<_> = watching.iter().map(|it| it.wait.said()).collect();
+            let help = format!(
+                "Waiting for {} — looked at every 5 s while Activity shows, every 15 s while not. \
+                 Press to stop one",
+                all.join("; ")
+            );
+            let words = div().id("watching").role(Role::Button).flex_none();
+            said.push(
+                words
+                    .text_color(theme.text2)
+                    .child(format!("watching {}", watching.len()))
+                    .tooltip(tip(help, theme))
+                    .on_click(cx.listener(Self::watches_menu))
                     .into_any_element(),
             );
         }

@@ -89,7 +89,7 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
     let editing = Editing::new(launch, settings, configuration, servers, cx);
     terraform::asks_before_a_close(&editing.terraforms, &editing.panes, cx);
     editing.reads.asks_before_a_quit(cx);
-    editing.says_what_was_left(cx);
+    editing.says_what_happens(cx);
     let shell = editing.launch.own_shell(editing.configuration.read(cx).settings());
     if let Some(shell) = shell.filter(|_| !editing.launch.platform.is_isolated()) {
         editing.agents.update(cx, |it, cx| it.asks_the_shell(shell, cx));
