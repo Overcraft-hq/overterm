@@ -358,9 +358,9 @@ pub fn parse(answer: &Map<String, Value>, limit: usize) -> QueryResult {
     if let Some(bytes) = answer
         .get("totalBytesProcessed")
         .and_then(Value::as_str)
-        .and_then(|it| it.parse::<u64>().ok())
+        .and_then(|it| it.parse::<i64>().ok())
     {
-        notes.push(format!("{} processed", byte_count(bytes)));
+        notes.push(format!("{} processed", overterm_database::byte_count::file(bytes)));
     }
     if answer.get("cacheHit").and_then(Value::as_bool) == Some(true) {
         notes.push("from cache".to_owned());
@@ -404,35 +404,6 @@ pub fn value(v: Option<&Value>, kind: &str) -> Option<String> {
         },
         other => text(Some(other)),
     }
-}
-
-/// Bytes as macOS' `ByteCountFormatter` says a file's: `1.5 MB`, `512 bytes`.
-pub fn byte_count(count: u64) -> String {
-    let bytes = u128::from(count);
-    if bytes == 1 {
-        return "1 byte".into();
-    }
-    if bytes < 1000 {
-        return format!("{bytes} bytes");
-    }
-    const NAMES: [(&str, u32); 6] =
-        [("KB", 0), ("MB", 1), ("GB", 2), ("TB", 2), ("PB", 2), ("EB", 2)];
-    let mut unit = 1000_u128;
-    for (at, (name, digits)) in NAMES.into_iter().enumerate() {
-        let parts = 10_u128.pow(digits);
-        // Halves go up, and what rounds to a thousand is one of the next.
-        let amount = (bytes * parts * 2 + unit) / (unit * 2);
-        if amount < 1_000 * parts || at == NAMES.len() - 1 {
-            let (whole, rest) = (amount / parts, amount % parts);
-            if rest == 0 {
-                return format!("{whole} {name}");
-            }
-            let rest = format!("{rest:0width$}", width = digits as usize);
-            return format!("{whole}.{} {name}", rest.trim_end_matches('0'));
-        }
-        unit *= 1000;
-    }
-    unreachable!("the last unit takes what is left")
 }
 
 impl Driver for BigQuery {
