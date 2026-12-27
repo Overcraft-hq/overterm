@@ -20,6 +20,7 @@ use crate::notices::Told;
 use crate::panes::Panes;
 use crate::session::Keeper;
 use crate::settings::Settings;
+use crate::tasks::Began;
 use crate::terraform::Terraforms;
 
 /// The file the program was started with.
@@ -55,6 +56,7 @@ pub struct Editing {
     pub panes: Entity<Panes>,
     pub told: Entity<Told>,
     pub agents: Entity<Agents>,
+    pub began: Began,
     /// Of the agents, for whoever tells what they used.
     pub logs: Logs,
     #[cfg(target_os = "macos")]
@@ -87,6 +89,7 @@ impl Editing {
         };
         let told = Told::new(&launch.platform, &settings, cx);
         let agents = Agents::new(&launch, &settings, &terraforms, cx);
+        let began = Began::new(&launch.platform);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
         Self {
@@ -102,6 +105,7 @@ impl Editing {
             panes,
             told,
             agents,
+            began,
             logs,
             #[cfg(target_os = "macos")]
             glance,
@@ -152,6 +156,7 @@ impl Editing {
         };
         let told = Told::new(&launch.platform, &settings, cx);
         let agents = Agents::new(&launch, &settings, &terraforms, cx);
+        let began = Began::new(&launch.platform);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let checkouts = None;
         Self {
@@ -167,6 +172,7 @@ impl Editing {
             panes,
             told,
             agents,
+            began,
             logs,
             #[cfg(target_os = "macos")]
             glance,

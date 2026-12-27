@@ -174,6 +174,12 @@ impl Field {
         }
     }
 
+    /// The Tab key stops at it.
+    pub fn stops(mut self) -> Self {
+        self.focus = self.focus.tab_index(0).tab_stop(true);
+        self
+    }
+
     pub fn text(&self) -> &str {
         &self.line.text
     }

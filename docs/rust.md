@@ -67,6 +67,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/notify` | what the system tells the person of a tab that needs him: which notice, its words and buttons, until when, on each system |
 | `desktop/crates/field` | one line to type in; Undo, Copy and their like, one set for all that has the keyboard |
 | `desktop/crates/ask` | what an agent asks the person, as a card over its pane: what is an answer and what is none |
+| `desktop/crates/tasks` | New Task's sheet: what is asked, what is said while it is typed, the worktree made |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders, Overterm's own small files |
 | `core/crates/reader` | a file from anywhere, read by a program that closes itself off first: both halves of that |
@@ -1764,6 +1765,13 @@ It leaves the keyboard where that is: what the person types meanwhile is the
 program's, never an answer. Someone who goes into it, with Tab or a press on a
 field, is back in the pane when it goes.
 
+### A question over the window
+
+`Workspace::show_sheet` lays a view over all of a window, for what is asked before there is
+a tab for it; `hide_sheet` takes it away. One a window, the newest. Nothing behind it hears
+a key or a press, a command of the window's neither, and a tab that comes to the front
+meanwhile doesn't take the keyboard from it. After it the keyboard is where it was.
+
 ### What a tab has to tell the person
 
 A mark on a tab may be its terminal's word (a bell, a notice, a command that
@@ -2139,6 +2147,7 @@ takes it back; any other key goes to the program, the first one before it.
 |---|---|---|---|
 | New tab | ⌘T | Ctrl+Shift+T | Ghostty's |
 | New Claude tab, Codex tab, opencode tab | ⌥⌘C, ⌥⌘X, ⌥⌘O | Ctrl+Shift+X, then C, X; none | ours |
+| New task | ⇧⌘N | Ctrl+Shift+X, then N | ours |
 | Close the pane, or the tab | ⌘W | Ctrl+Shift+W | Ghostty's; it closes the tab there |
 | Next, previous tab | ⇧⌘], ⇧⌘[ | Ctrl+Tab, Ctrl+Shift+Tab; Ctrl+Page Down, Ctrl+Page Up | Ghostty's |
 | Tab 1 to 8, the last | ⌘1 … ⌘9 | Alt+1 … Alt+9 | Ghostty's |
@@ -2237,6 +2246,7 @@ it.
 | | Quit Overterm | ⌘Q G | always | Ctrl+Shift+Q |
 | File | New Window; New Tab | ⌘N G; ⌘T G | always, with no window too; in a window | the same keys with Ctrl+Shift, the strip's + and its menu |
 | | New Claude Tab; New Codex Tab; New opencode Tab; New pi Tab; New Gemini Tab | ⌥⌘C; ⌥⌘X; ⌥⌘O | in a window | the strip's menu |
+| | New Task… | ⇧⌘N | in a window | Ctrl+Shift+X, then N; the menu of the strip's + |
 | | Pin / Unpin Tab; Mute / Unmute Tab; Mark Tab as Unread | | a tab is there; the last: it isn't marked | the tab's menu |
 | | Suspend / Resume Tab | | a terminal is in the tab; not on Windows | the tab's menu |
 | | Save | ⌘S | the file isn't saved, or a save formats it | Ctrl+S |
@@ -3805,6 +3815,35 @@ interface. It asks neither git nor an agent; what is learnt elsewhere is noted.
   file says it in a way that this version can't read; the same goes for an archived
   one, which has no worktree on purpose.
 
+### New Task
+
+⇧⌘N, over the repository of the tab in front (`desktop/crates/app/src/tasks.rs`): a branch,
+its worktree, a tab in it and an agent at work there. The sheet is `desktop/crates/tasks`
+(the crate `overterm-tasks-view`), its rules are `overterm_tasks::{fields, making, words}`.
+
+- **A name is checked while it is typed**, by git's own rules (`branch_problem`), and Create
+  waits for it. A branch that is there is taken as it is, and From is not asked then. What
+  From names is asked of git, off the main thread. That it is behind is said "as of the
+  last fetch", and nothing is fetched until somebody presses Fetch.
+- **The command that will run is in sight before it runs**: it is the person's own, kept for
+  the repository in `task-setups.json`, never one that came with the repository.
+- **`making::make` is the worktree, then the setup's files, then the dependencies cloned.**
+  What can be refused is refused before the first of them. A step that fails says what is
+  there by then, the branch and the folder, and leaves it: nothing is deleted by itself. A
+  file or a folder that didn't come in stops nothing and is named.
+- **One step waits for the one before.** The setup's command is typed once the shell waits
+  for a line. The agent is started by `Agents::start`, as every other is, after the command
+  ended with 0; ended otherwise, or in a shell that doesn't say when one is over, the window
+  asks first.
+- **What the agent is to do goes to the agent alone** (`words::Waits`, `Workspace::reply`):
+  once its screen has stood still and asks nothing. Whether a new folder is trusted is the
+  person's to say, however long that takes. Where he typed something else first, or it isn't
+  ready within a minute, it isn't sent, and the window offers to copy it.
+- The setup is `agents.newTaskAgent`, `agents.worktreeLocation` and
+  `agents.cloneDependencies` in the settings.
+- **Not there yet**: ports, a Compose stack or a cluster of its own, presets and layouts, the
+  board, several tasks at once, agents compared, and more than one line of words.
+
 ## The checkpoints
 
 `core/crates/checkpoints` (`overterm-checkpoints`) keeps a checkout as it was when an
@@ -3888,8 +3927,9 @@ one way in which an agent is started, so one that comes back is no exception.
   `isolation`, as the Swift app's, and the next start is refused again.
 - The bar says "Not isolated", or "Isolated", until the agent has ended, and the agent of
   that pane alone is told it isn't, among its tools' instructions (`Host::told`).
-- Nothing in the window asks for one that is isolated yet: that comes with New Task. A
-  session's file may.
+- New Task asks for one that is isolated, and a session's file may. Which agents can be is
+  asked before (`isolation::refused`, by the same rules): the others have the reason there
+  instead of a tick.
 
 ## The agents' bridge
 

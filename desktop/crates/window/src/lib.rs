@@ -26,6 +26,7 @@
 //! | `over` | what somebody lays over a pane to ask something |
 //! | `suspending` | a tab whose programs are stopped, and what lies over it |
 //! | `answering` | the one way by which an agent is answered from outside its pane |
+//! | `sheet` | a view of the app's over the whole window, to fill something in |
 //! | `asked` | a question of an agent's drawn outside its pane, and how much of it was in sight |
 //! | `attending` | what a tab has to tell the person, by all who say something of it |
 //! | `wanted` | the tabs of all windows that want the person, and going to one |
@@ -71,6 +72,7 @@ mod place;
 mod popover;
 mod quitting;
 mod session;
+mod sheet;
 mod sidebar;
 mod splits;
 mod strip;
@@ -104,7 +106,7 @@ pub use moving::Takes;
 pub use pane::{Host, Item, REVEAL, Runs, Says, Wishes, Word, WordIs};
 pub use panel::{About, Front, Panel, Stands};
 pub use place::{Where, options};
-pub use popover::push;
+pub use popover::{push, tick};
 pub use quitting::{quit, quit_when_done, quits_when_done};
 pub use session::{LINES, Left, Recalled};
 pub use sidebar::panel_header;

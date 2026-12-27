@@ -40,6 +40,7 @@ use crate::pane::{Content, Host, Item, Pane, Running, SETTLED};
 use crate::panel::{Front, Panel};
 use crate::peek::Peeking;
 use crate::session::Closed;
+use crate::sheet::Sheet;
 use crate::sidebar::Edge;
 use crate::splits::{Area, Held};
 use crate::strip::{Places, Strip};
@@ -143,6 +144,8 @@ pub struct Workspace {
     pub(crate) corner: Option<Shown>,
     /// What is asked there, until somebody answers.
     pub(crate) asked: Option<Asked>,
+    /// What is filled in over all of it.
+    pub(crate) sheet: Option<Sheet>,
     /// Where all below the strip was drawn.
     pub(crate) body: Area,
     /// Where the system last had the window.
@@ -274,6 +277,7 @@ impl Workspace {
             info: None,
             corner: None,
             asked: None,
+            sheet: None,
             body: Area::default(),
             place: None,
             clipboard: isolated.then_some(None),
@@ -1065,6 +1069,11 @@ impl Workspace {
         self.renaming.as_ref().filter(|it| it.what == what).map(|it| &it.field)
     }
 
+    /// A tab that the app opened for something is called by its name.
+    pub fn name_tab(&mut self, id: TabId, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.change(id, |tab| tab.custom_title = Some(name.to_owned()), window, cx);
+    }
+
     pub fn color_field(&self, field: &Entity<Field>, cx: &mut Context<Self>) {
         let theme = self.theme;
         field.update(cx, |field, _| {
@@ -1287,6 +1296,11 @@ impl Render for Workspace {
             .children(self.leads(window, cx))
             .children(self.switcher.as_ref().map(|it| it.0.clone()))
             .children(self.menu.as_ref().map(|it| it.0.clone()));
-        title_bar::framed(content, &theme, window)
+        let window_is = title_bar::framed(content, &theme, window);
+        // Beside it, not in it: what is pressed in a sheet goes nowhere else.
+        match self.sheet_shown(window, cx) {
+            Some(sheet) => div().size_full().child(window_is).child(sheet).into_any_element(),
+            None => window_is,
+        }
     }
 }
