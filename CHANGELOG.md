@@ -23,6 +23,13 @@ version is tagged `v<version>`.
 - Terraform: more of what is secret is masked in a plan and a state — what only the state before it marks, a value inside a JSON text, a Kubernetes Secret in a manifest, and names such as `ssh_private_key`
 - Kubernetes: an Argo CD app read from its marks isn't Healthy when nothing could be told of its only workload
 - Kubernetes: a Secret that Flux or Argo CD couldn't apply, quoted in their error, is left out wherever that error is shown and in every answer to an agent — conditions, events and lists had it whole
+- Terraform and Kubernetes: a command is seen, and its pane marked, behind a wrapper's full path (`/usr/bin/env`, `/usr/bin/time -l`), in `eval`, `chamber exec` and `find -exec`, over several lines that end in a backslash, and after a quoted text that begins with a combining accent
+- Terraform: more commands count as writes, for a pane's mark, an agent's ask and the question at closing — Terragrunt's behind its own words and flags (`run state rm`, `--working-dir envs/prod apply`, `exec -- terraform apply`), `env delete`, `init -migrate-state=true`, and one the shell works out (`terraform $ACTION`); `make TOKEN=… apply` no longer shows the token
+- Terraform: an agent asking to run several lines, `terraform apply` one of them, is marked as asking for a write
+- Terraform: an apply's log hides more of what is secret — a line cut off as terraform was stopped, a value at the end of a long text, and a key that a provisioner prints line by line
+- Terraform: a root's backend is found in a file with Windows line ends or a byte order mark, and an override file's is the one that counts — the root looked local, or on another backend; every `required_version` counts, not the last alone
+- Terraform: a folder that doesn't validate is never said to be valid because a diagnostic couldn't be read, and a lock's ID is the one Terraform names, whatever its Info says
+- Terraform: a password, a token or a key in a module's source isn't shown before an init, in a plan's risks or in a pull request's comment; a release candidate (`1.10.0-rc1`) is no mismatch with `>= 1.10`
 
 ## 2.0.3 — 2026-12-26
 

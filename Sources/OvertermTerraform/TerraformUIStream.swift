@@ -4,7 +4,9 @@ import Foundation
 /// -json`; analysis 4.15): `@level`, `@message`, `type`, `ui` "1.3". A
 /// minor bump adds fields; an unknown major refuses ("this Terraform's
 /// output is a version Overterm doesn't read"); a line that isn't JSON
-/// (a panic) is kept as raw text. What is kept is named here — a
+/// (a panic) is kept as raw text, and one that begins as JSON and can't be
+/// read — cut off as terraform was killed, or too long — only counted:
+/// nobody can say what of it is a value. What is kept is named here — a
 /// diagnostic through `TerraformValidation`'s allow-list (never a
 /// snippet's values), every string scrubbed; the rest of a line is
 /// dropped as it is read. The resource list and the counts never come
@@ -47,16 +49,20 @@ package enum TerraformUIMessage: Equatable, Sendable {
     }
 
     package static let supportedMajor = "1"
-    /// A line past this is kept cut: a stream is an agent's or a cloud's, of any size.
+    /// A text past this is kept cut: a stream is an agent's or a cloud's, of
+    /// any size. Masked before it is cut: half a secret is one nobody finds.
     package static let maxLine = 64 << 10
 
     package static func decode(_ line: String, scrub: (String) -> String = TerraformPlan.scrub) -> TerraformUIMessage {
         let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.hasPrefix("{"), trimmed.utf8.count <= maxLine * 16,
-            let object = try? JSONSerialization.jsonObject(with: Data(trimmed.utf8)) as? [String: Any]
-        else { return .raw(scrub(String(trimmed.prefix(maxLine)))) }
+        let size = trimmed.utf8.count
+        guard size <= maxLine * 16 else { return .raw("(a line of \(size) bytes, too long to read)") }
+        guard trimmed.hasPrefix("{") else { return .raw(String(scrub(trimmed).prefix(maxLine))) }
+        guard let object = try? JSONSerialization.jsonObject(with: Data(trimmed.utf8)) as? [String: Any] else {
+            return .raw("(a line of \(size) bytes that can't be read)")
+        }
         let type = object["type"] as? String ?? ""
-        let text = scrub(String((object["@message"] as? String ?? "").prefix(maxLine)))
+        let text = String(scrub(object["@message"] as? String ?? "").prefix(maxLine))
         func address(_ key: String) -> String? {
             ((object[key] as? [String: Any])?["resource"] as? [String: Any])?["addr"] as? String
         }
@@ -68,7 +74,7 @@ package enum TerraformUIMessage: Equatable, Sendable {
         case "version":
             let ui = object["ui"] as? String ?? ""
             guard ui.split(separator: ".").first.map(String.init) == supportedMajor else { return .unknownMajor(scrub(ui)) }
-            return .version(terraform: scrub(object["terraform"] as? String ?? "?"), ui: scrub(ui))
+            return .version(terraform: scrub(object["terraform"] as? String ?? object["tofu"] as? String ?? "?"), ui: scrub(ui))
         case "planned_change":
             let change = object["change"] as? [String: Any]
             return .plannedChange(address: scrub(address("change") ?? "?"), action: scrub(change?["action"] as? String ?? "?"))
@@ -92,7 +98,7 @@ package enum TerraformUIMessage: Equatable, Sendable {
                 }
             return .provision(
                 address: scrub(address("hook") ?? "?"), provisioner: scrub(hook?["provisioner"] as? String ?? "?"), step: step,
-                output: (hook?["output"] as? String).map { scrub(String($0.prefix(4_096))) })
+                output: (hook?["output"] as? String).map { String(scrub($0).prefix(4_096)) })
         case "refresh_start", "refresh_complete":
             return .refresh(address: scrub(address("hook") ?? "?"), done: type == "refresh_complete")
         case "change_summary":
@@ -141,6 +147,45 @@ package enum TerraformUIMessage: Equatable, Sendable {
         case .unknownMajor(let ui): "This Terraform's output is a version Overterm doesn't read (ui \(ui)): run it in a terminal."
         }
     }
+}
+
+/// A stream's bytes, as they come, to its lines, each decoded. Of a line
+/// too long to keep nothing is shown: not its end either, which would read
+/// as a text of its own.
+package struct TerraformUILines {
+    /// Bytes of a line not ended yet.
+    package static let maxPending = 4 << 20
+
+    private var pending = Data()
+    /// In a line given up, until it ends.
+    private var skipping = false
+    private let scrub: (String) -> String
+
+    package init(scrub: @escaping (String) -> String = TerraformPlan.scrub) { self.scrub = scrub }
+
+    package mutating func take(_ bytes: some Sequence<UInt8>) -> [TerraformUIMessage] {
+        var messages: [TerraformUIMessage] = []
+        pending.append(contentsOf: bytes)
+        while let newline = pending.firstIndex(of: 0x0A) {
+            if !skipping { messages.append(decode(pending[pending.startIndex..<newline])) }
+            skipping = false
+            pending.removeSubrange(pending.startIndex...newline)
+        }
+        if pending.count > Self.maxPending {
+            if !skipping { messages.append(.raw("(a line too long to keep)")) }
+            skipping = true
+            pending.removeAll()
+        }
+        return messages
+    }
+
+    /// What is left at the stream's end: a last line without its newline.
+    package mutating func finish() -> [TerraformUIMessage] {
+        defer { pending.removeAll() }
+        return pending.isEmpty || skipping ? [] : [decode(pending)]
+    }
+
+    private func decode(_ line: Data) -> TerraformUIMessage { TerraformUIMessage.decode(String(decoding: line, as: UTF8.self), scrub: scrub) }
 }
 
 extension TerraformUIMessage {
