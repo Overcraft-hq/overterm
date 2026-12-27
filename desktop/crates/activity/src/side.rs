@@ -267,6 +267,7 @@ impl ActivityPage {
                     .children(drawn.collect::<Vec<_>>())
             }))
             .child(words)
+            .children(self.computer.iter().map(|it| self.small_chart(it)))
             .children(figures)
             .children(tasks)
             .children(energy)

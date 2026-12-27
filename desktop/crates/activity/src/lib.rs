@@ -5,17 +5,22 @@
 //! |---|---|
 //! | `panel` | the page as a window has it |
 //! | `page` | what it shows and what the person made of it; when it reads |
+//! | `reads` | what the computer is read with, one for the app |
 //! | `making` | a reading made into rows, away from the interface |
 //! | `keys` | every key of its own, what each does, and why it can't |
 //! | `rows` | the lists: their columns, a row, a cell |
+//! | `closer`, `detail` | the chosen row: what is made of it, with its charts, and how it is drawn |
 //! | `side` | the sections, the busiest, the computer's figures |
 //! | `head` | over the list and under it: the filter, how it is arranged, what is to be said |
 
+mod closer;
+mod detail;
 mod head;
 mod keys;
 mod making;
 mod page;
 mod panel;
+mod reads;
 mod rows;
 mod side;
 #[cfg(test)]
@@ -23,3 +28,4 @@ mod tests;
 
 pub use page::Wishes;
 pub use panel::{ACTIVITY, Activity};
+pub use reads::Reads;

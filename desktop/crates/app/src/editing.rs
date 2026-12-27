@@ -53,6 +53,8 @@ pub struct Editing {
     pub kept: Kept,
     pub session: Entity<Keeper>,
     pub panes: Entity<Panes>,
+    /// For every window's page of what runs.
+    pub reads: overterm_activity_page::Reads,
     pub told: Entity<Told>,
     pub agents: Entity<Agents>,
     /// Of the agents, for whoever tells what they used.
@@ -80,6 +82,9 @@ impl Editing {
         let session = Keeper::open(&launch.platform, &settings, cx);
         let panes = Panes::new(&launch.platform, cx);
         let logs = logs(&launch.platform);
+        let readings = panes.read(cx).readings().clone();
+        let reads =
+            overterm_activity_page::Reads::new(readings, &launch.platform, &launch.processes);
         #[cfg(target_os = "macos")]
         let glance = {
             let readings = panes.read(cx).readings().clone();
@@ -99,6 +104,7 @@ impl Editing {
             kept,
             session,
             panes,
+            reads,
             told,
             agents,
             logs,
@@ -144,6 +150,9 @@ impl Editing {
         let terraforms = Terraforms::new(&launch, &settings, &servers, cx);
         let (options, memory) = (options(&servers, &terraforms, &kept), VimMemory::default());
         let logs = logs(&launch.platform);
+        let readings = panes.read(cx).readings().clone();
+        let reads =
+            overterm_activity_page::Reads::new(readings, &launch.platform, &launch.processes);
         #[cfg(target_os = "macos")]
         let glance = {
             let readings = panes.read(cx).readings().clone();
@@ -163,6 +172,7 @@ impl Editing {
             kept,
             session,
             panes,
+            reads,
             told,
             agents,
             logs,

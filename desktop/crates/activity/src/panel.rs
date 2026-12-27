@@ -3,10 +3,10 @@
 use std::rc::Rc;
 
 use gpui::{AnyView, App, Context, Entity, FocusHandle, Window, prelude::*};
-use overterm_info::Readings;
 use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
 
 use crate::page::{ActivityPage, Wishes};
+use crate::reads::Reads;
 
 pub static ACTIVITY: About = About {
     id: "activity",
@@ -21,13 +21,13 @@ pub struct Activity(pub(crate) Entity<ActivityPage>);
 impl Activity {
     /// `wishes` is asked whenever the page comes on screen.
     pub fn new(
-        readings: Entity<Readings>,
+        reads: Reads,
         wishes: impl Fn(&App) -> Wishes + 'static,
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) -> Self {
         let workspace = cx.weak_entity();
-        Self(cx.new(|cx| ActivityPage::new(readings, workspace, Rc::new(wishes), window, cx)))
+        Self(cx.new(|cx| ActivityPage::new(reads, workspace, Rc::new(wishes), window, cx)))
     }
 }
 

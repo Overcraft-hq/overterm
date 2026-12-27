@@ -12,7 +12,7 @@ use overterm_activity::page::Section;
 use overterm_activity::sampler::Sampler;
 use overterm_info::Readings;
 
-use super::{computer, counters, theme};
+use super::{computer, counters, reads, theme};
 use crate::page::{ActivityPage, Wishes};
 
 #[cfg(target_os = "macos")]
@@ -50,17 +50,14 @@ fn draw(
     });
     let (computer, context) = computer();
     let readings = cx.update(|cx| Readings::made(cx, |wake| Sampler::made(&computer, wake)));
-    let opened = cx.open_window(size(px(1_240.), px(700.)), |window, cx| {
+    let opened = cx.open_window(size(px(1_240.), px(860.)), |window, cx| {
         readings.read(cx).sampler().set_context(context);
         cx.new(|cx| {
-            let wishes = |_: &gpui::App| Wishes {
-                is_on: true,
-                everyone: true,
-                every: Duration::from_secs(1),
-            };
+            let wishes =
+                |_: &gpui::App| Wishes { every: Duration::from_secs(1), ..Wishes::default() };
             let nowhere = WeakEntity::new_invalid();
-            let readings = readings.clone();
-            let mut page = ActivityPage::new(readings, nowhere, Rc::new(wishes), window, cx);
+            let reads = reads(readings.clone());
+            let mut page = ActivityPage::new(reads, nowhere, Rc::new(wishes), window, cx);
             page.apply(&theme(dark), cx);
             page.set_shown(true, cx);
             page
@@ -124,6 +121,25 @@ fn the_processes() {
             page.reveal(id, cx);
         });
     }
+}
+
+/// An agent, whose charts are also of all that is under it.
+#[test]
+fn an_agent() {
+    draw("agent", true, |page, cx| {
+        let id = page.census_id(1_201);
+        page.reveal(id, cx);
+    });
+}
+
+#[test]
+fn a_port() {
+    draw("port", true, |page, cx| {
+        page.go(Section::Listening, cx);
+        let id = page.page().unwrap().ports[1].id.as_str().into();
+        page.part_mut().listing.chosen.one(crate::making::At::Port(id));
+        page.chose_another(cx);
+    });
 }
 
 #[test]

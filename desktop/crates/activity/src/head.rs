@@ -329,8 +329,8 @@ impl ActivityPage {
                 count => format!(" {} more connections aren’t listed.", thousands(count)),
             };
             let others = self
-                .others()
-                .sentence()
+                .made()
+                .and_then(|it| it.others.sentence())
                 .unwrap_or_else(|| "Other users’ listeners aren’t read".to_owned());
             let what = if self.connections { "listeners and connections" } else { "listeners" };
             let note = format!("Your processes’ {what}. {others}.{dropped}");

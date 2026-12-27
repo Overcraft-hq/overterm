@@ -14,16 +14,22 @@ use overterm_activity::page::{Section, Summary, thousands};
 use overterm_activity::process::{Id, Os};
 use overterm_activity::sampler::Sampler;
 use overterm_info::Readings;
+use overterm_platform::process::Processes;
+use overterm_platform::process::warden::Guard;
+use overterm_platform::{App, Platform};
 use overterm_window::{ChromeTheme, Tone};
 
 use crate::head::{counts, why_empty};
 use crate::keys::KEYS;
 use crate::making::At;
 use crate::page::{ActivityPage, Wishes};
+use crate::reads::Reads;
 use crate::side::bars;
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
+
+mod closer;
 
 pub fn theme(dark: bool) -> ChromeTheme {
     let (ground, text) = (Tone(0.086, 0.09, 0.102), Tone(0.922, 0.922, 0.941));
@@ -86,6 +92,12 @@ pub fn computer() -> (Computer, Context) {
     (computer, context)
 }
 
+/// With nothing of the person's: no other program is asked.
+pub fn reads(readings: Entity<Readings>) -> Reads {
+    let platform = Platform::isolated(App::PREVIEW).unwrap();
+    Reads::new(readings, &platform, &Processes::new(Guard::Nobody).unwrap())
+}
+
 struct Stage<'a> {
     page: Entity<ActivityPage>,
     readings: Entity<Readings>,
@@ -99,13 +111,10 @@ fn open(cx: &mut TestAppContext) -> Stage<'_> {
     cx.executor().allow_parking();
     let readings = cx.update(|cx| Readings::made(cx, |wake| Sampler::made(&computer, wake)));
     readings.read_with(cx, |it, _| it.sampler().set_context(context));
-    let reads = readings.clone();
+    let reads = reads(readings.clone());
     let (page, cx) = cx.add_window_view(|window, cx| {
-        let wishes = |_: &gpui::App| Wishes {
-            is_on: true,
-            everyone: true,
-            every: Duration::from_millis(250),
-        };
+        let wishes =
+            |_: &gpui::App| Wishes { every: Duration::from_millis(250), ..Wishes::default() };
         let nowhere = WeakEntity::new_invalid();
         let mut page = ActivityPage::new(reads, nowhere, Rc::new(wishes), window, cx);
         page.apply(&theme(true), cx);
@@ -158,7 +167,7 @@ impl Stage<'_> {
             let at = it.items().iter().find(|it| self::name(it) == name).expect(name);
             let name = At::Item(at.name());
             it.part_mut().listing.chosen.one(name);
-            cx.notify();
+            it.chose_another(cx);
         });
     }
 
@@ -390,7 +399,7 @@ fn it_is_off(cx: &mut TestAppContext) {
     let (computer, _) = computer();
     cx.executor().allow_parking();
     let readings = cx.update(|cx| Readings::made(cx, |wake| Sampler::made(&computer, wake)));
-    let reads = readings.clone();
+    let reads = reads(readings.clone());
     let (page, cx) = cx.add_window_view(|window, cx| {
         let off = |_: &gpui::App| Wishes { is_on: false, ..Wishes::default() };
         ActivityPage::new(reads, WeakEntity::new_invalid(), Rc::new(off), window, cx)

@@ -6,12 +6,15 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use jiff::tz::TimeZone;
+use overterm_activity::beside::Sources;
 use overterm_activity::context::Context;
 use overterm_activity::list::{Fold, Item, Name};
 use overterm_activity::page::{Beside, Census, Page, Section, View};
-use overterm_activity::ports::PortFold;
+use overterm_activity::ports::{Others, PortFold, expected};
 use overterm_activity::snapshot::Snapshot;
 use overterm_activity::subject::Known;
+
+use crate::closer::{Closer, Named, of_the_computer};
 
 /// What a row is told by.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -38,6 +41,16 @@ pub(crate) struct Made {
     /// Which list `places` is of, and where each of its rows is.
     pub section: Section,
     pub places: Arc<HashMap<At, usize>>,
+    /// What is known of others' listeners.
+    pub others: Others,
+}
+
+/// All that a reading brings.
+pub(crate) struct Fresh {
+    pub made: Made,
+    /// The chosen row, as it was when the work began.
+    pub closer: Option<Closer>,
+    pub computer: Vec<Named>,
 }
 
 pub(crate) struct Job {
@@ -46,12 +59,15 @@ pub(crate) struct Job {
     pub before: Option<Arc<Census>>,
     pub view: View,
     pub section: Section,
-    pub beside: Arc<Beside>,
+    pub sources: Arc<Sources>,
+    /// The person wants to see what others listen on.
+    pub others: bool,
+    pub chosen: Option<At>,
 }
 
 impl Job {
-    pub fn make(self) -> Made {
-        let Self { snapshot, context, before, view, section, beside } = self;
+    pub fn make(self) -> Fresh {
+        let Self { snapshot, context, before, view, section, sources, others, chosen } = self;
         // The person sorted, folded or filtered: the rows are the same.
         let is_same =
             |it: &Arc<Census>| Arc::ptr_eq(&it.snapshot, &snapshot) && it.context == context;
@@ -67,9 +83,19 @@ impl Job {
                 Arc::new(Census::new(snapshot, context, known, zone, before.as_deref()))
             }
         };
+        let snapshot = &census.snapshot;
+        let beside = Beside {
+            containers: Vec::new(),
+            launchd: sources.launchd(),
+            others: sources.others(others, &expected(snapshot, None)),
+        };
+        let computer = of_the_computer(snapshot);
         let page = Page::new(&census, &view, &beside);
+        let closer = chosen.and_then(|it| Closer::of(&it, &census, &page));
         let places = Arc::new(places(&page, section));
-        Made { census, page: Arc::new(page), section, places }
+        let others = beside.others;
+        let made = Made { census, page: Arc::new(page), section, places, others };
+        Fresh { made, closer, computer }
     }
 }
 

@@ -9,10 +9,12 @@ use overterm_activity::column::Column;
 use overterm_activity::filter::WORDS;
 use overterm_activity::list::Grouping;
 use overterm_activity::page::Section;
+use overterm_activity::process::Id;
 use overterm_field::edit;
 use overterm_resource_list::{self as resource_list, Sort, typed};
 use overterm_window::{Icon, button, go_to_tab};
 
+use crate::closer::Closer;
 use crate::page::ActivityPage;
 use crate::rows::Col;
 
@@ -32,6 +34,8 @@ pub(crate) enum Does {
     Connections,
     Sort(Column),
     Invert,
+    Open,
+    Files,
 }
 
 pub(crate) struct Key {
@@ -49,8 +53,9 @@ const fn key(group: &'static str, sign: &'static str, does: Does, title: &'stati
 const SECTIONS: &str = "Sections";
 const NAVIGATION: &str = "Navigation";
 const LIST: &str = "The list";
+const ROW: &str = "The row";
 
-pub(crate) const KEYS: [Key; 19] = [
+pub(crate) const KEYS: [Key; 21] = [
     key(SECTIONS, "1", Does::Show(Section::Processes), "Processes"),
     key(SECTIONS, "2", Does::Show(Section::Listening), "Listening"),
     key(
@@ -67,6 +72,8 @@ pub(crate) const KEYS: [Key; 19] = [
         "Filter — name:node|bun cpu:>50 mem:>1g age:<5m port:3000 is:agent -user:root",
     ),
     key(NAVIGATION, "?", Does::Keys, "These keys"),
+    key(ROW, "o", Does::Open, "Open its address in the browser"),
+    key(ROW, "l", Does::Files, "What it has open: files and sockets, in its detail"),
     key(LIST, "t", Does::Tree, "Tree or flat"),
     key(LIST, "G", Does::Group, "Group by checkout, tab, agent, app, user or none"),
     key(LIST, "[", Does::Narrower, "Narrower: all tabs, the checkout, the tab"),
@@ -95,12 +102,20 @@ const OF_THE_LIST: [(&str, &str); 4] = [
     ("↑ ↓", "To another row"),
 ];
 
+/// What every list's keys do to a row here.
+const OF_THE_ROW: [(&str, &str); 3] = [
+    ("↩", "Its detail"),
+    ("Space", "The detail beside the list, or not"),
+    ("Esc", "Close the detail"),
+];
+
 const NOTE: &str = "t, F, Z, u and the sorts P M T N I are htop’s letters, kept on purpose: the one \
                     place a page’s letters differ from Docker’s and Kubernetes’, since they are the \
                     keys people here already know.";
 
 pub(crate) const NOTHING_CHOSEN: &str = "Select a row first";
 pub(crate) const SEVERAL_CHOSEN: &str = "Select one row: it acts on one";
+pub(crate) const NO_PROCESS: &str = "It is no process of its own";
 pub(crate) const NO_TAB: &str = "It runs in no tab";
 
 /// `every 2 s`.
@@ -124,6 +139,10 @@ impl ActivityPage {
             cx.stop_propagation();
             return cx.notify();
         }
+        if is_escape && self.shows_detail && self.closer.is_some() {
+            self.show_detail(false, cx);
+            return cx.stop_propagation();
+        }
         let own = typed(event).and_then(|sign| KEYS.iter().find(|it| it.sign == sign));
         if let Some(own) = own {
             self.said = None;
@@ -140,6 +159,8 @@ impl ActivityPage {
         match does {
             Does::Show(section) => self.go(section, cx),
             Does::GoTo => self.go_to(window, cx),
+            Does::Open => self.open_url(cx),
+            Does::Files => self.turn_files(cx),
             Does::Filter => {
                 window.focus(&gpui::Focusable::focus_handle(&self.filter, cx), cx);
                 self.filter.update(cx, |field, cx| field.select_all(cx));
@@ -208,12 +229,36 @@ impl ActivityPage {
         let chosen = self.chosen();
         let Some(id) = chosen.first().copied() else {
             let is_none = self.part().listing.chosen.is_empty();
-            let why = if is_none { NOTHING_CHOSEN } else { "It is no process of its own" };
+            let why = if is_none { NOTHING_CHOSEN } else { NO_PROCESS };
             return self.refuse(why, cx);
         };
         if self.section == Section::Listening {
             return self.reveal(id, cx);
         }
+        self.go_to_tab_of(id, window, cx);
+    }
+
+    /// The tab of the process that is looked at closely.
+    pub(crate) fn go_to_its_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(id) = self.closer.as_ref().and_then(Closer::id) {
+            self.go_to_tab_of(id, window, cx);
+        }
+    }
+
+    fn turn_files(&mut self, cx: &mut Context<Self>) {
+        let process = self.closer.as_ref().and_then(|it| it.process.as_ref());
+        let is_own = process.map(|it| it.row.is_own);
+        match is_own {
+            _ if self.part().listing.chosen.is_empty() => self.refuse(NOTHING_CHOSEN, cx),
+            None if self.part().listing.chosen.len() > 1 => self.refuse(SEVERAL_CHOSEN, cx),
+            None => self.refuse(NO_PROCESS, cx),
+            Some(false) => self.refuse("Another user’s: its open files aren’t read", cx),
+            Some(true) if self.files.is_some() && self.shows_detail => self.files = None,
+            Some(true) => self.show_files(cx),
+        }
+    }
+
+    fn go_to_tab_of(&mut self, id: Id, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.row(id).and_then(|it| it.shown_tab()) else {
             return self.refuse(NO_TAB, cx);
         };
@@ -263,9 +308,13 @@ impl ActivityPage {
             all.iter()
                 .flat_map(|group| {
                     let keys = KEYS.iter().filter(|it| it.group == *group);
-                    let more = OF_THE_LIST.iter().filter(|_| *group == LIST);
+                    let more = match *group {
+                        LIST => &OF_THE_LIST[..],
+                        ROW => &OF_THE_ROW,
+                        _ => &[],
+                    };
                     let keys = keys.map(|it| line(it.sign, it.title));
-                    let more = more.map(|(sign, title)| line(sign, title));
+                    let more = more.iter().map(|(sign, title)| line(sign, title));
                     std::iter::once(heading(group)).chain(keys).chain(more).collect::<Vec<_>>()
                 })
                 .collect::<Vec<_>>()
@@ -299,7 +348,7 @@ impl ActivityPage {
         let body = div()
             .flex()
             .gap(px(24.0))
-            .child(column().children(groups(&[SECTIONS, NAVIGATION, LIST])))
+            .child(column().children(groups(&[SECTIONS, NAVIGATION, ROW, LIST])))
             .child(column().child(heading("Words of the filter")).children(words));
         let card = div()
             .id("keys")

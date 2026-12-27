@@ -129,10 +129,10 @@ impl Host for Editing {
 
     fn panels(&self, window: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         let files = Files::new(self.launch.platform.clone(), cx);
-        let readings = self.panes.read(cx).readings().clone();
+        let reads = self.reads.clone();
         let settings = self.settings.clone();
         let wishes = move |cx: &App| settings.read(cx).activity();
-        let activity = Activity::new(readings, wishes, window, cx);
+        let activity = Activity::new(reads, wishes, window, cx);
         vec![Rc::new(files), Rc::new(TabList::new(cx)), Rc::new(Inbox::new(cx)), Rc::new(activity)]
     }
 

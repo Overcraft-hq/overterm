@@ -162,7 +162,7 @@ pub struct PortRow {
 }
 
 impl PortRow {
-    pub(crate) fn new(kind: PortKind, id: String) -> Self {
+    pub fn new(kind: PortKind, id: String) -> Self {
         Self {
             id,
             kind,

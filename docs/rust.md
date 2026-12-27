@@ -3515,6 +3515,14 @@ has it.
 - **Led to a process** (`reveal`), nothing hides it: the filter goes, the scope
   widens where it must, what is above it unfolds.
 - **What a system can't tell is a dash** or a sentence, never a zero.
+- **One row is looked at closely** (`Closer`): of a process its command, where
+  it belongs and why, its tree, ports, files and the last quarter of an hour;
+  of a port who has it, or a sentence that says how far that is known. It is
+  made with the rows; only that process is read at `Level::Focus`, and only
+  while the detail shows. Its open files are read when asked for, once.
+- **What others listen on is asked while Listening shows** (`Reads::sources`,
+  one for the app): on a Mac a program of the system's, every ten seconds, and
+  never with `activity.otherListeners` off.
 
 ### To compare by hand on Windows
 

@@ -4532,10 +4532,12 @@ dependencies = [
  "jiff 1.1.1",
  "overterm-activity",
  "overterm-chart",
+ "overterm-chart-view",
  "overterm-field",
  "overterm-fonts",
  "overterm-info",
  "overterm-layout",
+ "overterm-platform",
  "overterm-resource-list",
  "overterm-window",
 ]

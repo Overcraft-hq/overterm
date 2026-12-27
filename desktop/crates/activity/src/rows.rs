@@ -453,8 +453,23 @@ impl Lists for ActivityPage {
         self.ask(cx);
     }
 
-    fn chose(&mut self, _: &mut Window, _: &mut Context<Self>) {
-        self.said = None;
+    fn chose(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.chose_another(cx);
+    }
+
+    fn opened(&mut self, at: usize, _: &mut Window, cx: &mut Context<Self>) {
+        match self.name(at) {
+            // Nothing more is to be said of a heading than what is in it.
+            Some(At::Item(Name::Fold(fold))) if !matches!(fold, Fold::Process(_)) => {
+                let is_open = self.look(at, cx).is_open;
+                self.folded(at, is_open == Some(false), cx);
+            }
+            _ => self.show_detail(true, cx),
+        }
+    }
+
+    fn peeked(&mut self, _: usize, _: &mut Window, cx: &mut Context<Self>) {
+        self.show_detail(!self.shows_detail, cx);
     }
 
     fn folded(&mut self, at: usize, is_open: bool, cx: &mut Context<Self>) {

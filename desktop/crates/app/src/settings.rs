@@ -328,6 +328,7 @@ impl Settings {
         overterm_activity_page::Wishes {
             is_on: self.is_on("activity.enabled"),
             everyone: self.is_on("activity.everyone"),
+            others: self.is_on("activity.otherListeners"),
             every: Duration::from_secs(every),
         }
     }

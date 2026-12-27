@@ -8,21 +8,26 @@ use gpui::{
     App, Context, Entity, FocusHandle, Render, Subscription, Task, WeakEntity, Window, div,
     prelude::*, px,
 };
+use overterm_activity::beside::Sources;
 use overterm_activity::column::Sort;
 use overterm_activity::context::TabId;
 use overterm_activity::list::{Fold, Folds, Grouping, Item, Scope};
-use overterm_activity::page::{Beside, Census, Page, Section, View};
-use overterm_activity::ports::Others;
-use overterm_activity::process::{Id, Os};
+use overterm_activity::page::{Census, Page, Section, View};
+use overterm_activity::ports::expected;
+use overterm_activity::process::Id;
 use overterm_activity::row::Row;
 use overterm_activity::sampler::Want;
-use overterm_activity::snapshot::{Demand, Snapshot};
+use overterm_activity::snapshot::{Demand, Level, Snapshot};
+use overterm_chart_view::Pointer;
 use overterm_field::{Field, FieldColors, FieldEvent, here};
-use overterm_info::Readings;
 use overterm_resource_list::{self as resource_list, Listing};
 use overterm_window::{ChromeTheme, Workspace};
 
-use crate::making::{At, Job, Made};
+use crate::closer::{Closer, Named};
+use crate::detail::{Drawn, Files};
+use crate::keys::NOTHING_CHOSEN;
+use crate::making::{At, Fresh, Job, Made};
+use crate::reads::Reads;
 use crate::rows::{Col, columns};
 
 /// What the person set for the page.
@@ -32,13 +37,15 @@ pub struct Wishes {
     pub is_on: bool,
     /// Other users' processes too, until the page is told otherwise.
     pub everyone: bool,
+    /// What others listen on too, where the system has to be asked for it.
+    pub others: bool,
     /// Between two readings while the page shows.
     pub every: Duration,
 }
 
 impl Default for Wishes {
     fn default() -> Self {
-        Self { is_on: true, everyone: true, every: Duration::from_secs(2) }
+        Self { is_on: true, everyone: true, others: true, every: Duration::from_secs(2) }
     }
 }
 
@@ -54,7 +61,7 @@ pub(crate) struct Part {
 }
 
 pub(crate) struct ActivityPage {
-    readings: Entity<Readings>,
+    reads: Reads,
     pub window: WeakEntity<Workspace>,
     wishes: Rc<dyn Fn(&App) -> Wishes>,
     pub every: Duration,
@@ -76,6 +83,7 @@ pub(crate) struct ActivityPage {
     /// The person's word on it, which the settings don't change.
     has_said_everyone: bool,
     pub connections: bool,
+    asks_others: bool,
     folds: Folds,
     /// The chosen row stays in sight wherever it moves.
     pub follows: bool,
@@ -83,8 +91,20 @@ pub(crate) struct ActivityPage {
     pub said: Option<String>,
     pub shows_keys: bool,
 
-    /// What is known of ports by asking others.
-    beside: Arc<Beside>,
+    pub shows_detail: bool,
+    pub detail: resource_list::Detail,
+    pub closer: Option<Closer>,
+    pub charts: Vec<Drawn>,
+    pub under: Vec<Drawn>,
+    /// The computer's own, in the side.
+    pub computer: Vec<Drawn>,
+    pub pointer: Entity<Pointer>,
+    /// The chosen process's, once the person asked for them.
+    pub files: Option<Files>,
+    reading_files: Option<Task<()>>,
+    /// Asks what others listen on, again and again.
+    asking: Option<Task<()>>,
+
     snapshot: Option<Arc<Snapshot>>,
     /// The last that was made: the next goes on from it.
     census: Option<Arc<Census>>,
@@ -111,7 +131,7 @@ struct Reveal {
 
 impl ActivityPage {
     pub fn new(
-        readings: Entity<Readings>,
+        reads: Reads,
         workspace: WeakEntity<Workspace>,
         wishes: Rc<dyn Fn(&App) -> Wishes>,
         window: &mut Window,
@@ -119,7 +139,7 @@ impl ActivityPage {
     ) -> Self {
         let filter = cx.new(|cx| Field::new("Filter  /", cx));
         let hearing = [
-            cx.observe(&readings, |this, _, cx| this.read(cx)),
+            cx.observe(&reads.readings, |this, _, cx| this.read(cx)),
             here::subscribe(&filter, window, cx, Self::filter_said),
         ];
         let part = |section| Part {
@@ -127,9 +147,9 @@ impl ActivityPage {
             scope: Scope::default(),
             filter: String::new(),
         };
-        let Wishes { is_on, everyone, every } = Wishes::default();
+        let Wishes { is_on, everyone, others, every } = Wishes::default();
         Self {
-            readings,
+            reads,
             window: workspace,
             wishes,
             every,
@@ -147,11 +167,21 @@ impl ActivityPage {
             everyone,
             has_said_everyone: false,
             connections: false,
+            asks_others: others,
             folds: Folds::new(),
             follows: false,
             said: None,
             shows_keys: false,
-            beside: Arc::new(Beside { others: others(Os::HERE), ..Beside::default() }),
+            shows_detail: true,
+            detail: resource_list::Detail::default(),
+            closer: None,
+            charts: Vec::new(),
+            under: Vec::new(),
+            computer: Vec::new(),
+            pointer: cx.new(|_| Pointer::default()),
+            files: None,
+            reading_files: None,
+            asking: None,
             snapshot: None,
             census: None,
             shown: None,
@@ -170,6 +200,9 @@ impl ActivityPage {
         let selection = theme.accent.opacity(0.4);
         let colors = FieldColors { text: theme.text, dim: theme.text3, selection };
         self.filter.update(cx, |field, _| field.colors = colors);
+        for drawn in self.charts.iter().chain(&self.under).chain(&self.computer) {
+            drawn.view.update(cx, |it, cx| it.apply(theme, cx));
+        }
         cx.notify();
     }
 
@@ -182,6 +215,7 @@ impl ActivityPage {
         if is_shown {
             let wishes = (self.wishes)(cx);
             (self.is_on, self.every) = (wishes.is_on, wishes.every);
+            self.asks_others = wishes.others;
             if !self.has_said_everyone {
                 self.everyone = wishes.everyone;
             }
@@ -190,22 +224,71 @@ impl ActivityPage {
             self.shows_keys = false;
             (self.is_due, self.is_asked, self.reveal) = (false, false, None);
             (self.making, self.releasing) = (None, None);
+            (self.files, self.reading_files) = (None, None);
+            let charts = [&mut self.charts, &mut self.under, &mut self.computer];
+            charts.into_iter().for_each(Vec::clear);
             let all = (self.shown.take(), self.waiting.take(), self.census.take());
-            let all = (all, self.snapshot.take());
+            let all = (all, self.snapshot.take(), self.closer.take());
             cx.background_executor().spawn(async move { drop(all) }).detach();
         }
         self.look(cx);
         cx.notify();
     }
 
+    /// Every process, and of the one looked at closely its folder and all its
+    /// sockets.
+    fn demand(&self) -> Demand {
+        let mut demand = Demand::everything();
+        let id = self.closer.as_ref().filter(|_| self.shows_detail).and_then(Closer::id);
+        demand.add(&Level::Focus(id.into_iter().collect()));
+        demand
+    }
+
+    /// While the ports are in sight, what others listen on is asked again and
+    /// again: each time costs a program of the system's.
+    fn ask_others(&mut self, cx: &mut Context<Self>) {
+        let is_wanted = self.section == Section::Listening && self.asks_others;
+        if !is_wanted || !self.reads.sources.can_ask_others() {
+            self.asking = None;
+            return;
+        }
+        if self.asking.is_some() {
+            return;
+        }
+        let sources = self.reads.sources.clone();
+        self.asking = Some(cx.spawn(async move |this, cx| {
+            loop {
+                let snapshot = this.read_with(cx, |this, _| this.snapshot.clone());
+                let Ok(snapshot) = snapshot else { return };
+                let Some(snapshot) = snapshot else {
+                    // The first reading isn't there yet.
+                    cx.background_executor().timer(WATCHES).await;
+                    continue;
+                };
+                let sources = sources.clone();
+                let ask = move || sources.ask_others(&expected(&snapshot, None));
+                cx.background_executor().spawn(async move { drop(ask()) }).await;
+                if this.update(cx, |this, cx| this.make(cx)).is_err() {
+                    return;
+                }
+                cx.background_executor().timer(Sources::EVERY).await;
+            }
+        }));
+    }
+
     /// Wants readings, or no more.
     fn look(&mut self, cx: &mut Context<Self>) {
         if !self.is_shown || self.is_paused || !self.is_on {
-            self.want = None;
+            (self.want, self.asking) = (None, None);
             return;
         }
-        let sampler = self.readings.read(cx).sampler().clone();
-        self.want = Some(sampler.want(Demand::everything(), self.every));
+        self.ask_others(cx);
+        let sampler = self.reads.readings.read(cx).sampler().clone();
+        let demand = self.demand();
+        match &self.want {
+            Some(want) => want.change(demand, self.every),
+            None => self.want = Some(sampler.want(demand, self.every)),
+        }
         // Somebody else may have asked for the same a moment ago.
         if sampler.latest().is_some_and(|it| sampler.age(&it) < self.every) {
             self.read(cx);
@@ -216,7 +299,7 @@ impl ActivityPage {
         if self.want.is_none() {
             return;
         }
-        let Some(snapshot) = self.readings.read(cx).sampler().latest() else { return };
+        let Some(snapshot) = self.reads.readings.read(cx).sampler().latest() else { return };
         // One made for somebody else says too little.
         let is_known = self.snapshot.as_ref().is_some_and(|it| it.number == snapshot.number);
         if !is_known && snapshot.demand.covers(&Demand::everything()) {
@@ -270,18 +353,24 @@ impl ActivityPage {
         let leads = self.reveal.is_some();
         let job = Job {
             snapshot,
-            context: self.readings.read(cx).sampler().context(),
+            context: self.reads.readings.read(cx).sampler().context(),
             before: self.census.clone(),
             view: self.view(),
             section: self.section,
-            beside: self.beside.clone(),
+            sources: self.reads.sources.clone(),
+            others: self.asks_others,
+            chosen: self.part().listing.chosen.single().cloned(),
         };
         let made = cx.background_executor().spawn(async move { job.make() });
         self.making = Some(cx.spawn(async move |this, cx| {
             let made = made.await;
             let _ = this.update(cx, |this, cx| {
                 this.making = None;
+                let Fresh { made, closer, computer } = made;
                 this.land(made, is_asked, cx);
+                let before = std::mem::take(&mut this.computer);
+                this.computer = this.drawn(before, &computer, true, cx);
+                this.look_closely(closer, cx);
                 if leads {
                     this.lead(cx);
                 }
@@ -330,7 +419,7 @@ impl ActivityPage {
                     this.releasing = None;
                     if let Some(next) = this.waiting.take() {
                         this.show(next);
-                        cx.notify();
+                        this.look_closely(None, cx);
                     }
                     true
                 });
@@ -357,6 +446,82 @@ impl ActivityPage {
 
     pub fn is_held(&self) -> bool {
         self.waiting.is_some()
+    }
+
+    // The chosen row.
+
+    /// What was made of the chosen row is shown, if it is still the chosen one;
+    /// else it is made now, of what is shown.
+    fn look_closely(&mut self, fresh: Option<Closer>, cx: &mut Context<Self>) {
+        let chosen = self.part().listing.chosen.single().cloned();
+        let before = self.closer.take();
+        let is_it = |it: &Closer| Some(&it.at) == chosen.as_ref();
+        let id = |it: &Option<Closer>| it.as_ref().and_then(Closer::id);
+        let old = id(&before);
+        self.closer = fresh.filter(is_it).or_else(|| {
+            let (at, made) = chosen.as_ref().zip(self.made())?;
+            Closer::of(at, &made.census, &made.page)
+        });
+        // One that ended a moment ago is there until its row goes.
+        self.closer = self.closer.take().or(before.filter(is_it));
+        let new = id(&self.closer);
+        let of = |of: fn(&Closer) -> &Vec<Named>| self.closer.as_ref().map(of).cloned();
+        let (own, under) = (of(|it| &it.charts), of(|it| &it.under));
+        let (charts, below) = (std::mem::take(&mut self.charts), std::mem::take(&mut self.under));
+        self.charts = self.drawn(charts, &own.unwrap_or_default(), false, cx);
+        self.under = self.drawn(below, &under.unwrap_or_default(), false, cx);
+        if old != new {
+            if self.files.take().is_some() && new.is_some() {
+                self.read_files(cx);
+            }
+            self.look(cx);
+        }
+        cx.notify();
+    }
+
+    pub fn chose_another(&mut self, cx: &mut Context<Self>) {
+        self.said = None;
+        self.look_closely(None, cx);
+    }
+
+    pub fn show_detail(&mut self, is_shown: bool, cx: &mut Context<Self>) {
+        self.shows_detail = is_shown;
+        self.look(cx);
+        cx.notify();
+    }
+
+    /// Read when somebody asks, and of the next one that is chosen too.
+    pub fn show_files(&mut self, cx: &mut Context<Self>) {
+        self.shows_detail = true;
+        self.read_files(cx);
+        self.look(cx);
+        cx.notify();
+    }
+
+    fn read_files(&mut self, cx: &mut Context<Self>) {
+        let process = self.closer.as_ref().and_then(|it| it.process.as_ref());
+        let Some(id) = process.filter(|it| it.row.is_own).map(|it| it.row.id()) else {
+            self.files = Some(Files::Gone);
+            return;
+        };
+        self.files = Some(Files::Reading);
+        let files = self.reads.files.clone();
+        let read = cx.background_executor().spawn(async move { files.read(id) });
+        self.reading_files = Some(cx.spawn(async move |this, cx| {
+            let read = read.await;
+            let _ = this.update(cx, |this, cx| {
+                this.files = Some(read.map_or(Files::Gone, Files::Read));
+                cx.notify();
+            });
+        }));
+    }
+
+    pub fn open_url(&mut self, cx: &mut Context<Self>) {
+        match self.closer.as_ref().and_then(Closer::url) {
+            Some(url) => cx.open_url(url),
+            None if self.part().listing.chosen.is_empty() => self.refuse(NOTHING_CHOSEN, cx),
+            None => self.refuse("It has no one address to open in a browser", cx),
+        }
     }
 
     // Being led to a row.
@@ -411,7 +576,7 @@ impl ActivityPage {
         let listing = &mut self.part_mut().listing;
         listing.chosen.one(name);
         listing.show(at);
-        cx.notify();
+        self.look_closely(None, cx);
     }
 
     // What there is.
@@ -469,6 +634,7 @@ impl ActivityPage {
             self.said = None;
             let filter = self.part().filter.clone();
             self.filter.update(cx, |field, cx| field.set_text(&filter, cx));
+            self.look(cx);
             self.ask(cx);
         }
     }
@@ -578,10 +744,6 @@ impl ActivityPage {
         })
     }
 
-    pub fn others(&self) -> &Others {
-        &self.beside.others
-    }
-
     /// What a key or a line of the menu can't do now, and why.
     pub fn refuse(&mut self, why: impl Into<String>, cx: &mut Context<Self>) {
         self.said = Some(why.into());
@@ -602,13 +764,8 @@ impl ActivityPage {
     }
 }
 
-/// Of whom Linux and Windows tell with everything else, and macOS doesn't.
-fn others(os: Os) -> Others {
-    match os {
-        Os::Mac => Others::Off,
-        Os::Linux => Others::Known { with_process: false },
-        Os::Windows => Others::Known { with_process: true },
-    }
+fn detail(page: &mut ActivityPage) -> &mut resource_list::Detail {
+    &mut page.detail
 }
 
 impl Render for ActivityPage {
@@ -617,6 +774,8 @@ impl Render for ActivityPage {
         let line = || div().flex_none().bg(theme.border);
         let empty = self.empty();
         let list = resource_list::list(self, "activity", Some(empty), window, cx);
+        let beside = self.beside(cx);
+        let list = resource_list::with_detail(self, detail, list, beside, &theme, cx);
         let status = self.status(cx);
         let body = div()
             .flex()
