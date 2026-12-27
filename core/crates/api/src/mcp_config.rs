@@ -163,8 +163,14 @@ pub fn discover(
         && let Some(object) = parse_json(&text).filter(Json::is_object)
     {
         if let Some(directory) = &directory {
-            let project =
-                object.get("projects").filter(|it| it.is_object()).and_then(|it| it.get(directory));
+            // Claude Code on Windows names a checkout with `/` between its
+            // parts (`C:/work/shop`); Windows' own spelling is asked too.
+            let projects = object.get("projects").filter(|it| it.is_object());
+            let project = projects.and_then(|it| {
+                it.get(directory).or_else(|| {
+                    cfg!(windows).then(|| it.get(&directory.replace('\\', "/"))).flatten()
+                })
+            });
             if let Some(servers) =
                 project.and_then(|it| it.get("mcpServers")).filter(|it| it.is_object())
             {

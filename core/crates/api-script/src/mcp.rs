@@ -154,6 +154,7 @@ impl Root {
         }
         let path = standardized.as_path();
         let text = path.to_string_lossy();
+        let text = if cfg!(windows) { windows_url_path(&text) } else { text.into_owned() };
         let mut uri = String::from("file://");
         for byte in text.bytes() {
             let allowed = byte.is_ascii_alphanumeric() || b"!$&'()*+,-./:;=@_~".contains(&byte);
@@ -181,6 +182,21 @@ impl Root {
         }
         Value::Object(out)
     }
+}
+
+/// A Windows path as a file URL's path, the one a server on Windows reads
+/// back: `/` between the parts, a drive after a slash (`C:\work` →
+/// `/C:/work`, so `file:///C:/work/`), a share as `//server/share`, and the
+/// `\\?\` of a verbatim path left out.
+fn windows_url_path(text: &str) -> String {
+    let slashed = text.replace('\\', "/");
+    let slashed = match slashed.strip_prefix("//?/") {
+        Some(rest) => {
+            rest.strip_prefix("UNC/").map_or_else(|| rest.to_owned(), |it| format!("//{it}"))
+        }
+        None => slashed,
+    };
+    if slashed.as_bytes().get(1) == Some(&b':') { format!("/{slashed}") } else { slashed }
 }
 
 /// What the server did that isn't a reply: a request of its own, the end of
@@ -1479,6 +1495,22 @@ mod tests {
         assert_eq!(root.uri, "file:///tmp/a%20b/%C3%A7/");
         assert_eq!(root.json(), json!({"uri": "file:///tmp/a%20b/%C3%A7/", "name": "ç"}));
         assert_eq!(Root { uri: "x".into(), name: Some(String::new()) }.json(), json!({"uri": "x"}));
+    }
+
+    #[test]
+    fn a_windows_folder_is_a_file_url_a_server_there_reads() {
+        assert_eq!(windows_url_path(r"C:\work\a b"), "/C:/work/a b");
+        assert_eq!(windows_url_path(r"\\?\D:\x"), "/D:/x");
+        assert_eq!(windows_url_path(r"\\server\share\x"), "//server/share/x");
+        assert_eq!(windows_url_path(r"\\?\UNC\server\share"), "//server/share");
+        assert_eq!(windows_url_path(r"\tmp\b"), "/tmp/b");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_folder_on_a_drive_is_a_url_of_three_slashes() {
+        let root = Root::folder(Path::new(r"C:\work\a b\..\shop"));
+        assert_eq!(root.json(), json!({"uri": "file:///C:/work/shop/", "name": "shop"}));
     }
 
     #[test]

@@ -14,7 +14,9 @@ pub struct EnvironmentSecrets {
 }
 
 /// A path as `URL.standardizedFileURL.path` gives it: `.` and `..` worked
-/// out, no trailing slash, links not followed.
+/// out, no trailing slash, links not followed — and `/` between its parts
+/// on Windows too (`C:/work/shop`), since it names a secret's item and a
+/// target of `bru run`, never a file opened.
 pub fn standardized(path: &Path) -> String {
     let mut out = PathBuf::new();
     for component in path.components() {
@@ -26,7 +28,8 @@ pub fn standardized(path: &Path) -> String {
             other => out.push(other.as_os_str()),
         }
     }
-    out.to_string_lossy().into_owned()
+    let text = out.to_string_lossy();
+    if cfg!(windows) { text.replace('\\', "/") } else { text.into_owned() }
 }
 
 impl EnvironmentSecrets {
@@ -83,5 +86,11 @@ mod tests {
         store.set(Some(""), Path::new("/work/shop/bruno"), "Local", "token");
         assert_eq!(store.value(Path::new("/work/shop/bruno"), "Local", "token"), None);
         assert!(memory.names().is_empty());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn on_windows_a_collection_is_named_with_slashes() {
+        assert_eq!(standardized(Path::new(r"C:\work\shop\.\api\..\bruno\")), "C:/work/shop/bruno");
     }
 }

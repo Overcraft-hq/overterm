@@ -54,14 +54,15 @@ fn servers_the_agents_configs_name() {
         let checkout = scratch.path().join("checkout");
         fs::create_dir_all(&checkout).expect("a checkout");
         let checkout_path = checkout.to_string_lossy().into_owned();
+        // The checkout as Claude Code names it in `.claude.json`: on Windows
+        // with `/` between its parts — which also keeps the JSON free of `\`.
+        let claude_key =
+            if cfg!(windows) { checkout_path.replace('\\', "/") } else { checkout_path.clone() };
         for (path, text) in input["files"].as_object().expect("files") {
             let file = scratch.path().join(path);
             fs::create_dir_all(file.parent().expect("a folder")).expect("a folder");
-            fs::write(
-                &file,
-                text.as_str().unwrap_or_default().replace("$CHECKOUT", &checkout_path),
-            )
-            .expect("written");
+            fs::write(&file, text.as_str().unwrap_or_default().replace("$CHECKOUT", &claude_key))
+                .expect("written");
         }
         let mut environment = environment();
         if input["xdg"].as_bool() == Some(true) {
