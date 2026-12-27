@@ -129,7 +129,7 @@ fn nothing_is_resized(cx: &mut TestAppContext) {
     stage.feed(ids[0], "printed meanwhile\r\n");
     let is_other = |stage: &mut Stage| stage.cx.update(|_, cx| back.read(cx).is_other());
     assert!(is_other(&mut stage));
-    stage.cx.executor().advance_clock(std::time::Duration::from_millis(150));
+    stage.cx.executor().advance_clock(crate::peek::LOOKS);
     stage.cx.run_until_parked();
     assert!(!is_other(&mut stage), "it isn't drawn");
     stage.cx.simulate_resize(size(px(700.0), px(500.0)));
@@ -193,4 +193,39 @@ fn an_agent_is_answered_there(cx: &mut TestAppContext) {
     pass(&mut stage);
     let name: &'static str = format!("peek choice {} 1", tab.number()).leak();
     assert_eq!(stage.cx.debug_bounds(name), None);
+}
+
+/// A card's picture is made anew when its own screen changed, and no other's is
+/// for that.
+#[gpui::test]
+fn only_what_changed_is_drawn_anew(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 4);
+    let ids = stage.ids();
+    let panes: Vec<_> = ids.iter().map(|it| stage.pane_id(*it)).collect();
+    stage.update(|it, window, cx| it.toggle_peek(window, cx));
+    let drawn = |stage: &mut Stage| -> Vec<usize> {
+        stage.cx.executor().advance_clock(crate::peek::LOOKS);
+        stage.cx.run_until_parked();
+        stage.read(|it, cx| {
+            let peek = it.peek.as_ref().unwrap().view.read(cx);
+            panes.iter().map(|it| peek.pictures.drawn(*it, cx)).collect()
+        })
+    };
+    let before = drawn(&mut stage);
+    assert_eq!(drawn(&mut stage), before, "nothing was printed");
+    for round in 1..=3 {
+        for line in 0..10 {
+            stage.feed(ids[2], &format!("line {line}\r\n"));
+        }
+        let mut expected = before.clone();
+        expected[2] += round;
+        assert_eq!(drawn(&mut stage), expected);
+    }
+    // The cards are, when one of them has another name. Their pictures aren't.
+    let last = drawn(&mut stage);
+    stage.update(|it, window, cx| {
+        it.tabs.get_mut(ids[0]).unwrap().custom_title = Some("server".into());
+        it.settle(window, cx);
+    });
+    assert_eq!(drawn(&mut stage), last);
 }

@@ -1136,8 +1136,9 @@ impl Workspace {
     fn body(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let place = |card: gpui::Div| card.flex_1().min_w_0().h_full().into_any_element();
         if let Some(peek) = &self.peek {
-            let whole = gpui::StyleRefinement::default().size_full();
-            let view = peek.view.clone().cached(whole);
+            // Not kept as the others are: when a view that is kept is drawn anew,
+            // GPUI draws all in it anew, and its cards' pictures are kept one by one.
+            let view = div().size_full().child(peek.view.clone());
             return Some(place(card(&self.theme, self.theme.win, view)));
         }
         if let Some(page) = self.shown_page() {

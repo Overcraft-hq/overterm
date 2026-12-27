@@ -150,15 +150,27 @@ fn measure_every_tab_at_once() {
         let begun = Instant::now();
         shot.draw();
         println!("  the first time: {:.1} ms", begun.elapsed().as_secs_f64() * 1000.0);
-        let mut printed = Vec::new();
+        let peek = shot.update(|it, _, _| it.peek.as_ref().unwrap().view.clone());
+        // As the app does it: what is kept of the cards stays, and a test's
+        // window draws before `run_until_parked` is back.
+        let look = |shot: &mut Shot| {
+            let begun = Instant::now();
+            shot.cx.update(|cx| peek.update(cx, |it, cx| it.look(cx)));
+            shot.cx.run_until_parked();
+            begun.elapsed()
+        };
+        look(&mut shot);
+        let (mut one, mut all) = (Vec::new(), Vec::new());
         for round in 0..ROUNDS / 3 {
             shot.feed(ids[round % tabs], &screenful(round));
-            let begun = Instant::now();
-            shot.draw();
-            printed.push(begun.elapsed());
+            one.push(look(&mut shot));
         }
-        say("after a screenful in one of them", printed);
-        let peek = shot.update(|it, _, _| it.peek.as_ref().unwrap().view.clone());
+        for round in 0..ROUNDS / 3 {
+            ids.iter().for_each(|it| shot.feed(*it, &screenful(round)));
+            all.push(look(&mut shot));
+        }
+        say("after a screenful in one of them", one);
+        say("after one in each", all);
         let looks = (0..ROUNDS).map(|_| {
             let begun = Instant::now();
             shot.cx.update(|cx| peek.update(cx, |it, cx| it.look(cx)));
