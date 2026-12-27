@@ -1,0 +1,5 @@
+{"answer":{"appearance":"dark","contentSize":"large","contrast":true,"increaseContrast":"enabled","isDark":true,"size":"large"},"input":{"appearance":"dark\n","contentSize":"large","increaseContrast":"enabled"}}
+{"answer":{"appearance":"light","contentSize":"accessibility-medium","contrast":false,"increaseContrast":"disabled","isDark":false,"size":"accessibility-medium"},"input":{"appearance":"light","contentSize":"accessibility-medium\n","increaseContrast":"disabled"}}
+{"answer":{"appearance":"unknown","contentSize":"huge","contrast":null,"increaseContrast":"maybe","isDark":null,"size":null},"input":{"appearance":"unknown","contentSize":"huge","increaseContrast":"maybe"}}
+{"answer":{"appearance":null,"contentSize":null,"contrast":null,"increaseContrast":null,"isDark":null,"size":null},"input":{"appearance":null,"contentSize":null,"increaseContrast":null}}
+{"answer":{"appearance":null,"contentSize":"extra-small","contrast":null,"increaseContrast":"unsupported","isDark":null,"size":"extra-small"},"input":{"appearance":"","contentSize":"extra-small","increaseContrast":"unsupported"}}
