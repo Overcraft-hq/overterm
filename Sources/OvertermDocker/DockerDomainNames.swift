@@ -218,7 +218,7 @@ package final class DockerDomainNameStore {
     /// The claims of folders that are gone (a worktree removed): once a
     /// launch, as `ComposePortStore.prune`.
     package func prune() {
-        let kept = claims.filter { FileManager.default.fileExists(atPath: $0.key) }
+        let kept = claims.filter { !GoneFolder.isGone($0.key) }
         guard kept != claims else { return }
         claims = kept
         save()

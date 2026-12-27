@@ -184,7 +184,7 @@ package enum AgentContainers {
     }
 
     /// The containers whose worktree is gone (Finish Task, Archive Task,
-    /// Clean Up, a removal): each stopped and removed, its record and
+    /// Clean Up, a removal; not one on a disk that isn't connected): each stopped and removed, its record and
     /// folder with it. With no engine, or one that refuses, the record
     /// still goes — the worktree is gone — and the container's name is
     /// returned to be said. Returns (removed, left on the engine).
@@ -194,7 +194,7 @@ package enum AgentContainers {
     ) async -> (removed: [String], left: [String]) {
         var removed: [String] = []
         var left: [String] = []
-        for record in store.load() where !FileManager.default.fileExists(atPath: record.worktree) {
+        for record in store.load() where GoneFolder.isGone(record.worktree) {
             do {
                 guard let engine else { throw AgentContainerError("Docker isn't answering.") }
                 await stop(record, on: engine)
@@ -427,7 +427,7 @@ extension AgentContainers {
         // they name isn't known, so none is taken for a leftover.
         guard !UnreadableFile.isAnyAside(of: store.file) else { return removed }
         guard let listed = try? await engine.containers(all: true) else { return removed }
-        for container in leftovers(listed, records: store.load(), owner: owner, worktreeExists: { FileManager.default.fileExists(atPath: $0) }) {
+        for container in leftovers(listed, records: store.load(), owner: owner, worktreeExists: { !GoneFolder.isGone($0) }) {
             do {
                 try await engine.remove(agentContainer: container.Id)
                 if let agent = container.labels[AgentEgressSpec.label] {

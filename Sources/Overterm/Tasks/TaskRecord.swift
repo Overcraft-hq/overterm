@@ -293,9 +293,10 @@ package final class TaskRecords: ObservableObject {
         save(records.filter { $0.worktree != record.worktree && $0.worktree != worktree } + [restored])
     }
 
-    /// The records whose worktree is gone from disk, forgotten — but an
-    /// archived one, whose worktree is gone on purpose.
-    package func pruneGone(exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) {
+    /// The records whose worktree was deleted, forgotten — but an archived
+    /// one, whose worktree is gone on purpose, and one on a disk that isn't
+    /// connected (`GoneFolder`).
+    package func pruneGone(exists: (String) -> Bool = { !GoneFolder.isGone($0) }) {
         let kept = records.filter { $0.isArchived || exists($0.worktree) }
         if kept.count != records.count { save(kept) }
     }

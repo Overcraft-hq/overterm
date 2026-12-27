@@ -459,7 +459,8 @@ package struct CheckpointPlace: Sendable {
         for store in stores where store.pathExtension == "git" {
             guard let named = try? String(contentsOf: store.appendingPathComponent(worktreeFile), encoding: .utf8) else { continue }
             let path = named.trimmingCharacters(in: .newlines)
-            guard !path.isEmpty, !files.fileExists(atPath: path) else { continue }
+            // One on a disk that isn't connected is there again with it.
+            guard !path.isEmpty, GoneFolder.isGone(path) else { continue }
             try? files.removeItem(at: store)
         }
     }

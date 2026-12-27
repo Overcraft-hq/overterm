@@ -196,6 +196,20 @@ final class CheckpointsTests: XCTestCase {
         XCTAssertEqual(left.count, 1)
     }
 
+    /// A checkout on a disk that isn't connected keeps its checkpoints.
+    func testACheckoutOutOfReachIsNotGone() async throws {
+        _ = taken(await checkpoints.take(at: repo, reason: .turnEnded, agent: nil))
+        let base = checkpoints.base
+        let store = base.appendingPathComponent(try FileManager.default.contentsOfDirectory(atPath: base.path)[0])
+        let named = store.appendingPathComponent(CheckpointPlace.worktreeFile)
+        try "/Volumes/ot-\(UUID().uuidString)/shop\n".write(to: named, atomically: true, encoding: .utf8)
+        CheckpointPlace.removeGone(in: base)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.path))
+        try "\(scratch.path)/deleted\n".write(to: named, atomically: true, encoding: .utf8)
+        CheckpointPlace.removeGone(in: base)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.path))
+    }
+
     func testOldOnesAreLetGo() async throws {
         checkpoints.keep = 2
         for index in 0..<4 {

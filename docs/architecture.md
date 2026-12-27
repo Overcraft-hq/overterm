@@ -686,7 +686,10 @@ checkpointed (`TerminalWindowController+Checkpoints`, never waited for).
   after which git may prune an unreachable object of the user's that a
   checkpoint borrows. A store goes with its worktree: after the window
   removes one, and at launch for any whose folder is gone
-  (`Checkpoints.pruneGone`, by the store's `overterm-worktree` file).
+  (`Checkpoints.pruneGone`, by the store's `overterm-worktree` file). Gone is
+  a folder that was deleted (`GoneFolder`): one on a disk that isn't
+  connected keeps its store, as it does its task, its port block, its
+  stack's ports and names, and its agent's container.
 - **Since Checkpoint**, the pane's third scope: the checkout as it is now
   made a tree in the store, `diff-tree -M` against the checkpoint's
   (`Checkpoints.read`), read only while it shows. It starts on the newest
