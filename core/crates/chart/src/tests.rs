@@ -288,3 +288,24 @@ proptest! {
         chart.within(Window { start: start.saturating_add(1), end });
     }
 }
+
+#[test]
+fn a_dot_is_on_its_line() {
+    let mut chart = chart(vec![line("a", &[0.2, 0.2]), line("b", &[0.1, f64::NAN, 0.1])]);
+    let apart = plot(&chart);
+    let dots = |plot: &Plot, at| -> Vec<_> { plot.dots(at).into_iter().map(|it| it.0).collect() };
+    assert_eq!(dots(&apart, minutes(0)), [0, 1]);
+    assert_eq!(apart.dots(minutes(0))[1].1, apart.y(0.1));
+    assert_eq!(dots(&apart, minutes(9)), [0; 0]);
+    chart.is_stacked = true;
+    let stacked = plot(&chart);
+    assert_eq!(stacked.dots(minutes(0))[1].1, stacked.y(0.2 + 0.1));
+}
+
+#[test]
+fn a_bare_chart_is_all_lines() {
+    let chart = chart(vec![line("a", &[1.0; 11])]);
+    let plot = Plot::bare(&chart, (100.0, 44.0), &Hidden::default(), Zone::UTC);
+    assert_eq!([plot.left, plot.top, plot.right, plot.bottom], [0.0, 1.0, 100.0, 44.0]);
+    assert_eq!(plot.lines[0].strokes[0][0], [0.0, 1.0]);
+}
