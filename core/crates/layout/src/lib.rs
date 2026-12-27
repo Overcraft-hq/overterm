@@ -31,7 +31,7 @@ pub use dragging::{Frames, Span};
 pub use groups::{Group, Piece};
 pub use history::{History, Place};
 pub use ids::{GroupId, PaneId, TabId};
-pub use name::{custom_title, shortened};
+pub use name::{PanePlace, PaneTitle, custom_title, shortened};
 pub use placement::{Opening, Placement, placement};
 pub use splits::{Axis, Direction, Divider, Focus, Rect, SplitTree};
 pub use tabs::{Tab, Tabs};

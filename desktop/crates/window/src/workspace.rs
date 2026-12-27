@@ -14,7 +14,8 @@ use gpui::{
 };
 use overterm_field::{Field, FieldColors, FieldEvent};
 use overterm_layout::{
-    Event, History, Listening, Opening, PaneId, Place, Placement, Recent, Tab, TabId, Tabs, Tile,
+    Event, History, Listening, Opening, PaneId, PaneTitle, Place, Placement, Recent, Tab, TabId,
+    Tabs, Tile,
 };
 use overterm_platform::is_this_machine;
 use overterm_terminal::{PaneEvent, TerminalPane, TerminalSettings};
@@ -46,6 +47,7 @@ pub struct Workspace {
     history: History,
     /// The selected tab as the window last showed it.
     front: Option<TabId>,
+    home: Option<PathBuf>,
     strip: Entity<Strip>,
     /// Where it drew the tabs.
     pub(crate) places: Places,
@@ -123,6 +125,7 @@ impl Workspace {
             cx.on_focus_lost(window, |this, window, cx| this.focus_front(window, cx)),
         ];
         Self {
+            home: host.home(),
             host,
             theme: ChromeTheme::of_terminal(&settings),
             settings,
@@ -760,9 +763,10 @@ impl Workspace {
     // Drawing.
 
     /// The bar over a pane: what it is, and where.
-    fn bar(&self, pane: &Pane, cx: &App) -> impl IntoElement + use<> {
+    fn bar(&self, tab: &Tab, pane: &Pane, cx: &App) -> impl IntoElement + use<> {
         let theme = &self.theme;
-        let (name, folder) = pane.words(cx);
+        let given = tab.custom_title.as_deref().filter(|_| !tab.is_split());
+        let PaneTitle { name, folder } = pane.words(given, self.home.as_deref(), cx);
         div()
             .flex()
             .flex_none()
@@ -780,7 +784,7 @@ impl Workspace {
                     .text_color(theme.text)
                     .child(name),
             )
-            .child(div().flex_none().text_color(theme.text3).child(folder))
+            .children(folder.map(|it| div().flex_none().text_color(theme.text3).child(it)))
     }
 
     fn body(&self, cx: &App) -> Option<impl IntoElement + use<>> {
@@ -802,7 +806,7 @@ impl Workspace {
             .size_full()
             .flex()
             .flex_col()
-            .child(self.bar(pane, cx))
+            .child(self.bar(tab, pane, cx))
             .child(div().flex_1().min_h_0().child(content));
         Some(card(&self.theme, self.theme.term, column).flex_1().min_w_0().h_full())
     }

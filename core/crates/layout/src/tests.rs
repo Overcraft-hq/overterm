@@ -4,6 +4,7 @@
 mod activity;
 mod closing;
 mod groups;
+mod names;
 mod random;
 mod splits;
 mod tabs;

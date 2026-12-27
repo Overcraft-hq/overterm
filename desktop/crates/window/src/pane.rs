@@ -9,7 +9,8 @@ use std::time::Duration;
 use ghostty_config::Action;
 use gpui::{AnyView, App, Context, Entity, FocusHandle, Focusable as _, SharedString};
 use gpui::{Subscription, Task, Window};
-use overterm_layout::{Agent, Kind, Program, Tile};
+use overterm_layout::{Agent, Kind, PanePlace, PaneTitle, Program, Tile};
+use overterm_platform::is_this_machine;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
 use crate::Workspace;
@@ -54,6 +55,11 @@ pub trait Host: 'static {
     }
 
     fn file(&self, file: &Path, window: &mut Window, cx: &mut Context<Workspace>) -> Rc<dyn Item>;
+
+    /// The person's own folder, called `~` where one is named.
+    fn home(&self) -> Option<PathBuf> {
+        None
+    }
 
     /// Of what a key asks, what is the whole app's: another window, quitting,
     /// reading the configuration again. `asked` is the window it was asked in,
@@ -136,21 +142,20 @@ impl Pane {
         Tile::of(agent, Program::of(command), Kind::of(agent, command, false))
     }
 
-    /// What its bar says: what it is, and the folder it is in.
-    pub fn words(&self, cx: &App) -> (SharedString, SharedString) {
-        let folder = |path: Option<&Path>| -> SharedString {
-            let name = path.and_then(|it| it.file_name().or(Some(it.as_os_str())));
-            name.map(|it| it.to_string_lossy().into_owned()).unwrap_or_default().into()
-        };
+    /// What its bar says: what it is, and the folder it is in. `name` is one
+    /// given to it by hand.
+    pub fn words(&self, name: Option<&str>, home: Option<&Path>, cx: &App) -> PaneTitle {
         if let Some(item) = self.item() {
-            return (item.name(cx), folder(item.file(cx).parent()));
+            let file = item.file(cx);
+            let folder = file.parent().and_then(|it| it.file_name());
+            return PaneTitle {
+                name: name.map_or_else(|| item.name(cx).to_string(), Into::into),
+                folder: folder.map(|it| it.to_string_lossy().into_owned()),
+            };
         }
-        let place = folder(self.directory.as_deref());
-        let title = overterm_layout::shortened(&self.title);
-        if title.is_empty() || title == place.as_ref() {
-            let name = if place.is_empty() { "Terminal".into() } else { place };
-            return (name, SharedString::default());
-        }
-        (title.to_owned().into(), place)
+        let program = self.terminal().and_then(|it| it.read(cx).program());
+        let shell = program.unwrap_or("Terminal");
+        let place = PanePlace { directory: self.directory.as_deref(), home, shell };
+        PaneTitle::new(name, &self.title, place, is_this_machine)
     }
 }

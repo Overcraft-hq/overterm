@@ -33,8 +33,8 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 actions!(terminal, [Copy, Paste, SelectAll, Find]);
@@ -134,6 +134,8 @@ pub struct TerminalPane {
     wanted: Size,
     resizing: Option<Task<()>>,
     title: String,
+    /// What it was started with, once it is.
+    program: Arc<OnceLock<String>>,
     modes: Modes,
     pointer: PointerShape,
     focused: bool,
@@ -262,6 +264,7 @@ impl TerminalPane {
             wanted: Size::default(),
             resizing: None,
             title: String::new(),
+            program: Arc::default(),
             modes: Modes::default(),
             pointer: PointerShape::Text,
             focused: false,
@@ -337,6 +340,11 @@ impl TerminalPane {
 
     pub fn title(&self) -> &str {
         &self.title
+    }
+
+    /// What it was started with, by name: `zsh`. None before that.
+    pub fn program(&self) -> Option<&str> {
+        self.program.get().map(String::as_str)
     }
 
     pub fn stats(&self) -> PaneStats {
@@ -1326,8 +1334,15 @@ impl TerminalPane {
                 let first = !started.swap(true, Ordering::Relaxed);
                 let initial = self.settings.initial_command.as_ref().filter(|_| first);
                 let asked = initial.or(self.settings.command.as_ref()).cloned();
+                let program = self.program.clone();
                 let command = move || {
-                    shell::login_shell(&platform, shell, asked.as_ref(), directory, integration)
+                    let asked = asked.as_ref();
+                    let command =
+                        shell::login_shell(&platform, shell, asked, directory, integration)?;
+                    if let Some(name) = command.program().file_stem() {
+                        let _ = program.set(name.to_string_lossy().into_owned());
+                    }
+                    Ok(command)
                 };
                 let terminal = self.terminal.clone();
                 self.session = Some(Session::start(terminal, processes, self.size, command, wake));

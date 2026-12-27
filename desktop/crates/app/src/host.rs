@@ -12,6 +12,7 @@ use gpui::{
 };
 use overterm_editor::{EditorEvent, Location};
 use overterm_layout::Opening;
+use overterm_platform::Folder;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{Host, Item, Workspace};
 
@@ -55,6 +56,10 @@ impl Host for Editing {
         })
         .detach();
         Rc::new(OpenFile(document))
+    }
+
+    fn home(&self) -> Option<PathBuf> {
+        Some(self.launch.platform.folders().path(Folder::Home).to_owned())
     }
 
     fn perform(&self, action: &Action, asked: &Workspace, cx: &mut App) {
