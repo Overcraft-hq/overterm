@@ -4786,6 +4786,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-foundation"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-git"
 version = "0.0.0"
 dependencies = [
@@ -5028,12 +5037,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-saved-layouts"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "overterm-foundation",
+ "overterm-git",
+ "overterm-platform",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-settings"
 version = "0.0.0"
 dependencies = [
  "overterm-answers",
  "regex",
  "serde_json",
+]
+
+[[package]]
+name = "overterm-snippets"
+version = "0.0.0"
+dependencies = [
+ "icu_normalizer",
+ "overterm-answers",
+ "overterm-foundation",
+ "overterm-platform",
+ "serde_json",
+ "tempfile",
+ "unicode-segmentation",
 ]
 
 [[package]]
