@@ -84,6 +84,24 @@ final class KubeTableTests: XCTestCase {
         XCTAssertEqual(embedded.rows.first?.id.description, "ns/p")
     }
 
+    /// A custom resource's own column called Namespace (the one it acts on)
+    /// named the row: its detail, and a delete, went to another object.
+    func testACustomResourcesNamespaceColumnIsntWhereItIs() throws {
+        let columns: [[String: Any]] = [["name": "Name", "format": "name"], ["name": "Namespace"]]
+        let across = try KubeTableReader.read(
+            json([
+                "kind": "Table", "columnDefinitions": columns,
+                "rows": [["cells": ["copy", "target"], "object": ["kind": "PartialObjectMetadata", "metadata": ["name": "copy", "namespace": "home"]]]],
+            ]), namespace: nil)
+        XCTAssertEqual(across.rows.first?.id.description, "home/copy")
+        XCTAssertEqual(across.rows.first?.cells.last, .text("target"), "the column still says its own")
+        let one: [String: Any] = ["kind": "Table", "columnDefinitions": columns, "rows": [["cells": ["copy", "target"]]]]
+        XCTAssertEqual(try KubeTableReader.read(json(one), namespace: "home").rows.first?.id.description, "home/copy")
+        let cluster = KubeResourceKind(
+            group: "acme.example", version: "v1", resource: "copies", kind: "Copy", singular: "copy", namespaced: false, verbs: ["list"])
+        XCTAssertNil(try KubeTableReader.read(json(one), namespace: nil, kind: cluster).rows.first?.id.namespace, "a cluster-wide kind is in none")
+    }
+
     /// An object's cell is its JSON, where an escaped slash hid a URL.
     func testAnObjectsCellLosesItsURLsCredentials() {
         let cell = KubeCell(json: ["url": "https://bot:tok@git.acme.example/x"])
