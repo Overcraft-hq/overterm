@@ -55,6 +55,24 @@ final class ClaudeUsageTests: XCTestCase {
         XCTAssertEqual(usage.lastActivity.map { $0.timeIntervalSince(usage.started!) }, 120)
     }
 
+    /// A cache kept for an hour costs more to write than one kept for five
+    /// minutes: $10 and $6.25 a million for Opus 4.8.
+    func testACacheKeptForAnHourIsPricedAsOne() throws {
+        let text =
+            #"{"type":"assistant","timestamp":"2026-09-23T10:00:00.000Z","message":{"id":"msg_1","model":"claude-opus-4-8","usage":{"input_tokens":0,"cache_creation_input_tokens":1000000,"cache_read_input_tokens":0,"output_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":400000,"ephemeral_1h_input_tokens":600000}}}}"#
+            + "\n"
+        try text.write(to: file, atomically: true, encoding: .utf8)
+        let usage = try XCTUnwrap(ClaudeUsageReader().usage(of: file))
+        XCTAssertEqual([usage.cacheWrite, usage.cacheWrite1h, usage.total], [1_000_000, 600_000, 1_000_000])
+        XCTAssertEqual(TabInfoView.claudeDollars(usage) ?? 0, 8.5, accuracy: 1e-9)
+        let line = try XCTUnwrap(Array(text.utf8).withUnsafeBytes { ClaudeUsageSource.line($0) })
+        XCTAssertEqual(ModelPricing.cost(line.tokens, model: "claude-opus-4-8") ?? 0, 8.5, accuracy: 1e-9, "the usage pane says the same")
+
+        // An older transcript has only their sum: the cheaper of the two.
+        try self.line("msg_1", input: 0, output: 0, write: 1_000_000, at: "2026-09-23T10:00:00.000Z").write(to: file, atomically: true, encoding: .utf8)
+        XCTAssertEqual(TabInfoView.claudeDollars(try XCTUnwrap(ClaudeUsageReader().usage(of: file))) ?? 0, 6.25, accuracy: 1e-9)
+    }
+
     func testReadsOnlyWhatWasAppendedAndSkipsAPartialLine() throws {
         try line("a", input: 1, output: 1, at: "2026-09-23T10:00:00.000Z").write(to: file, atomically: true, encoding: .utf8)
         let reader = ClaudeUsageReader()
