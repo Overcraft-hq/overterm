@@ -67,6 +67,8 @@ pub struct Reply {
     pub status: u16,
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
+    /// Sent without a length, the connection held open this long after it.
+    pub hold: Option<std::time::Duration>,
 }
 
 impl Reply {
@@ -75,11 +77,17 @@ impl Reply {
             status,
             headers: vec![("Content-Type".into(), "application/json".into())],
             body: body.into().into_bytes(),
+            hold: None,
         }
     }
 
+    /// The body, then the connection held open for `hold`: a stream.
+    pub fn held(status: u16, body: impl Into<String>, hold: std::time::Duration) -> Reply {
+        Reply { hold: Some(hold), ..Reply::text(status, body) }
+    }
+
     pub fn text(status: u16, body: impl Into<String>) -> Reply {
-        Reply { status, headers: Vec::new(), body: body.into().into_bytes() }
+        Reply { status, headers: Vec::new(), body: body.into().into_bytes(), hold: None }
     }
 
     #[must_use]
@@ -141,17 +149,22 @@ impl Fake {
                     };
                     kept.lock().unwrap().push(asked.clone());
                     let reply = handler(&asked);
-                    let mut head = format!(
-                        "HTTP/1.1 {} X\r\nContent-Length: {}\r\nConnection: close\r\n",
-                        reply.status,
-                        reply.body.len()
-                    );
+                    let length = match reply.hold {
+                        Some(_) => String::new(),
+                        None => format!("Content-Length: {}\r\n", reply.body.len()),
+                    };
+                    let mut head =
+                        format!("HTTP/1.1 {} X\r\n{length}Connection: close\r\n", reply.status);
                     for (name, value) in &reply.headers {
                         head.push_str(&format!("{name}: {value}\r\n"));
                     }
                     head.push_str("\r\n");
                     let _ = stream.write_all(head.as_bytes());
                     let _ = stream.write_all(&reply.body);
+                    let _ = stream.flush();
+                    if let Some(hold) = reply.hold {
+                        std::thread::sleep(hold);
+                    }
                 });
             }
         });

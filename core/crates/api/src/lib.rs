@@ -4,6 +4,7 @@
 
 pub mod bru;
 pub mod collection;
+pub mod cookies;
 pub mod curl;
 pub mod example;
 pub mod graphql;
@@ -21,4 +22,5 @@ pub mod response;
 pub mod secrets;
 pub mod url;
 pub mod variables;
+pub mod websocket;
 pub mod yaml;

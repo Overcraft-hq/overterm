@@ -4837,9 +4837,13 @@ name = "overterm-api-script"
 version = "0.0.0"
 dependencies = [
  "boa_engine",
+ "getrandom 0.4.4",
  "overterm-answers",
  "overterm-api",
+ "overterm-database-tls",
+ "overterm-net",
  "serde_json",
+ "sha1",
 ]
 
 [[package]]
@@ -5025,10 +5029,14 @@ dependencies = [
  "base64 0.22.1",
  "futures",
  "getrandom 0.4.4",
+ "jiff 1.1.1",
  "overterm-database",
  "overterm-database-tls",
  "overterm-net",
+ "overterm-platform",
+ "ring",
  "serde_json",
+ "tempfile",
  "zeroize",
 ]
 
@@ -5200,6 +5208,7 @@ dependencies = [
  "overterm-command-line",
  "overterm-masking",
  "overterm-platform",
+ "overterm-text",
  "serde_json",
  "tempfile",
  "unicode-segmentation",

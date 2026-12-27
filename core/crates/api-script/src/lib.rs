@@ -15,7 +15,10 @@ use overterm_api::bru::Pair;
 use overterm_api::import::{Json, parse_json, parse_json_fragment};
 use overterm_api::protobuf::{base64, from_base64};
 
+pub mod client;
 pub mod execution;
+pub mod runner;
+pub mod websocket;
 
 /// The prelude, as the Swift app's `APIScriptPrelude` has it.
 pub const PRELUDE: &str = include_str!("prelude.js");
@@ -70,6 +73,16 @@ pub struct ScriptResponse {
     pub body: Vec<u8>,
     pub duration: f64,
     pub url: Option<String>,
+    /// An event stream's events as they came; `None` for any other body.
+    pub events: Option<Vec<overterm_api::response::StreamEvent>>,
+    /// Milliseconds from the request leaving to its first event.
+    pub first_event: Option<f64>,
+    /// Why a stream ended before the server closed it.
+    pub stream_end: Option<String>,
+    /// The `Cookie` header the client added from the collection's cookies.
+    pub sent_cookie: Option<String>,
+    /// How many redirects were followed.
+    pub redirects: usize,
 }
 
 /// What the runtime hands a script about the world around it.

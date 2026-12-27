@@ -9,6 +9,10 @@ publish.workspace = true
 [dependencies]
 boa_engine = { version = "0.22", default-features = false }
 overterm-api = { path = "../api" }
+overterm-database-tls = { path = "../database-tls" }
+overterm-net = { path = "../net" }
+getrandom.workspace = true
+sha1.workspace = true
 
 [lints]
 workspace = true

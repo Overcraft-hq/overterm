@@ -1,0 +1,6 @@
+{"answer":42,"input":{"output":"https://github.com/acme/shop/pull/42\n"}}
+{"answer":7,"input":{"output":"Creating pull request\nhttps://github.com/acme/shop/pull/7 \nWarning: x"}}
+{"answer":null,"input":{"output":"no url"}}
+{"answer":null,"input":{"output":"/pull/abc"}}
+{"answer":2,"input":{"output":"a/pull/1\nb/pull/2\n"}}
+{"answer":null,"input":{"output":""}}

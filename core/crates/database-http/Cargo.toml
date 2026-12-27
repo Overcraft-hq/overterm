@@ -14,9 +14,14 @@ base64.workspace = true
 overterm-database = { path = "../database" }
 overterm-database-tls = { path = "../database-tls" }
 overterm-net = { path = "../net" }
+overterm-platform = { path = "../platform" }
+# A service account's JWT, signed RS256: the ring rustls already builds.
+ring = "0.17"
 serde_json.workspace = true
 getrandom.workspace = true
+jiff.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
 futures = { workspace = true, features = ["executor"] }
+tempfile.workspace = true
