@@ -1,0 +1,8 @@
+{"answer":true,"input":{"name":"a","target":"../x"}}
+{"answer":false,"input":{"name":"d/a","target":"../x"}}
+{"answer":true,"input":{"name":"d/a","target":"../../x"}}
+{"answer":false,"input":{"name":"a","target":"/etc/passwd"}}
+{"answer":false,"input":{"name":"a","target":"./x"}}
+{"answer":false,"input":{"name":"d/a","target":"x/../../y"}}
+{"answer":false,"input":{"name":"./c","target":"a/./../b"}}
+{"answer":false,"input":{"name":"a","target":""}}
