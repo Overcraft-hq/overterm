@@ -2,14 +2,15 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::time::Duration;
 
-use super::closed;
+use crate::closed::{self, Way};
 
 /// Closes this process off as the reader is, tries to get out, and says of
 /// each way whether it is `refused` or `open`. `folder` holds a file called
-/// `file`. On Windows it is to be started closed off, as the reader is.
-pub(super) fn run(folder: &Path) -> ! {
+/// `file`; `way` is what stays open. On Windows it is to be started closed
+/// off, as the reader is.
+pub(crate) fn run(folder: &Path, way: Way) -> ! {
     let program = std::env::current_exe().unwrap_or_default();
-    if closed::close(1 << 30, 60).is_err() {
+    if closed::close(1 << 30, 60, way).is_err() {
         println!("not closed");
         std::process::exit(1);
     }

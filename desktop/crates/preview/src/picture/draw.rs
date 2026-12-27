@@ -157,12 +157,13 @@ mod tests {
     const GROUND: [u8; 3] = [1, 2, 3];
 
     fn shown(size: (u32, u32), pixel: impl Fn(u32, u32) -> [u8; 4]) -> Shown {
-        let bytes: Vec<u8> = (0..size.1)
+        let rgba = (0..size.1)
             .flat_map(|y| (0..size.0).map(move |x| (x, y)))
-            .flat_map(|(x, y)| pixel(x, y))
+            .map(|(x, y)| pixel(x, y))
             .collect();
+        let (width, height) = (size.0 as usize, size.1 as usize);
         Shown {
-            pixels: Arc::new(Pixels::new(size.0 as usize, size.1 as usize, &bytes)),
+            pixels: Arc::new(Pixels::of(overterm_pictures::Bitmap { width, height, rgba })),
             place: Place::new(size),
             ground: GROUND,
             board: [[40; 3], [60; 3]],

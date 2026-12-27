@@ -10,12 +10,32 @@ pub enum Coding {
     Tiff,
     Bmp,
     Ico,
-    /// Known, and not read: nothing free of patents and in Rust does.
+    /// Read on macOS alone, by its own decoder: no other has a licence we can
+    /// ship.
     Heic,
     Svg,
 }
 
 impl Coding {
+    /// For the way to the process that reads.
+    pub(crate) const ALL: [Self; 9] = [
+        Self::Png,
+        Self::Jpeg,
+        Self::Gif,
+        Self::Webp,
+        Self::Tiff,
+        Self::Bmp,
+        Self::Ico,
+        Self::Heic,
+        Self::Svg,
+    ];
+
+    /// Why none of these is shown on this system.
+    pub(crate) fn refused(self) -> Option<&'static str> {
+        (self == Self::Heic && !cfg!(target_os = "macos"))
+            .then_some("Overterm can't show HEIC pictures here yet.")
+    }
+
     /// By the first bytes if they say so, whatever the file is called; by the
     /// name (its extension, in small letters) if they don't, but for text:
     /// that is no picture, except the one that is.
