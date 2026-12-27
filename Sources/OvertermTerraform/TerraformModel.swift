@@ -537,6 +537,11 @@ package final class TerraformPlanRun: ObservableObject, Identifiable {
             guard await waitTurn(cacheKey, registry: registry) else { return }
         }
         defer { if let cacheKey { registry.release(cacheKey) } }
+        // What was asked about is what runs: it may have waited for its turn for minutes.
+        let settings = TerraformEnvironment.settingsFile(in: environment)
+        if let why = await TerraformCarriedProviders.shared.refusal(card.name, root, kind == .plan ? .run(settings: settings) : .initialize(settings: settings)) {
+            return refuse(why)
+        }
         guard !stopping else { return finish(.stopped) }
         // The lock file is the root's, whatever the workspace: a lock-file write
         // never runs beside another run of the root, nor one beside it (TF-G5).

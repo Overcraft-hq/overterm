@@ -15403,9 +15403,11 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
     terraform's to open; the root is resolved again before and after the
     run, its answer dropped if it moved. `show -json` starts the root's
     providers for their schemas, so it runs only where validate would
-    (`providersRefusal`: the lock file committed and unchanged from HEAD,
-    no provider missing from it, every module installed) — never a binary
-    an agent put in `.terraform/providers` with a lock file to match. The
+    (`providers`: the lock file committed and unchanged from HEAD,
+    no provider missing from it, every module installed — `lockRefusal` —,
+    and a yes of the person's to providers that came with the repository) —
+    never a binary an agent put in `.terraform/providers` with a lock file
+    to match. The
     bridge serves whenever any agent tool is on, Terraform's alone
     included (`BrowserBridge.wanted(in:)`). Every tool runs in `TerraformEnvironment
     .Purpose.agentRead` (no credential, a scratch HOME): they run outside
@@ -15469,6 +15471,30 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   `terraform.path` the terraform Overterm runs, as far as it is known
   without waiting (`TerraformCLI.knownBinary`; `warm` asks the login
   shell when a Terraform file opens — `launchOptions`).
+  - **Providers that came with the repository** (`TerraformCarried`). A
+    provider is a program, and a repository can bring one with a lock file
+    to match. What git tracks counts, wherever it is found: under the root's
+    `.terraform`; behind any link in it, link after link (an init leaves one
+    to a provider it took from a folder: a committed `terraform.d/plugins`,
+    a `filesystem_mirror` inside the checkout); in the root's
+    `terraform.d/plugins` once there was an init, which takes them from
+    there; and, for the runs that get the person's variables, the file that
+    `TF_CLI_CONFIG_FILE` or `TERRAFORM_CONFIG` names, which can name any
+    program (`dev_overrides`). `Scope` says what is to start them. What git
+    or the disk can't answer is asked about (`isUnsure`), never passed over.
+    A yes is one for whatever starts them and for that content alone — path,
+    git's entry, size and time of each file (`TerraformCarriedProviders`,
+    memory only) —, asked by Plan, Init, Test, Query, State, Validate, and
+    for an agent by `tf_plan`, `tf_drift`, `tf_test`, `tf_validate`,
+    `tf_plan_summary` of a saved plan and the state's values. The first four
+    name them in every question they ask. Each run looks again just before
+    it starts and is refused when the content is another by then
+    (`refusal`); an apply is, too (`TerraformApplyFacts.carriedNow`).
+    terraform-ls waits for a yes, and one that runs is ended when such a
+    file comes or changes (`settle`, over a `DirectoryWatcher` of the
+    checkout and git's index), until the person says yes at Validate. Not
+    seen: a packed provider of a `filesystem_mirror` in the checkout, of
+    which an init leaves a copy and no link.
   - **Runs** (`TerraformRun.short`): a `ProcessGroup` child, cwd the
     folder (never `-chdir`), stdin from a pipe written off the thread
     (`F_SETNOSIGPIPE`), output bounded (1 MB, stderr 64 KB), 30 s then
@@ -16037,7 +16063,7 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   backend's only (initialising any other uses what its init record holds,
   `-backend-config` credentials in clear, spike 4: refused, the person
   asked to open State — `agentReadRefusal`), in `agentRead`, and `show
-  -json` only where `providersRefusal` lets the root's providers start.
+  -json` only where `providers` lets the root's start.
   A read is kept by its task (`begin`): the card's State, its menu's and
   Read Again show a read of the same root still going instead of
   starting another, and one that gives way in the slot, or whose slot is
@@ -16109,7 +16135,8 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   Agents' `tf_test` (`TerraformMCP+Test`): its `file` resolved inside
   the checkout; a mocked test at once — the providers (root, modules,
   the tests' mocks) start for their schemas, so only where
-  `providersRefusal` lets them unless the builtin alone is named —, a real one asked in the
+  `lockRefusal` lets them unless the builtin alone is named, and asked
+  about where they came with the repository —, a real one asked in the
   window every call and never on production; the answer waits for the
   run (`testWait`), or says it still runs. Scenario `terraform`'s
   `terraformDriftAndTestB2d`: a test file's runs listed with one failure

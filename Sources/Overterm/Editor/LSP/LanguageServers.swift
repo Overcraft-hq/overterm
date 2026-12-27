@@ -198,11 +198,12 @@ package final class LanguageServers {
             case .starting, .running:
                 return server
             case .dead, .idle, .stopped:
+                // Asked first: one that has to wait hasn't failed again.
+                guard Self.mayStart(spec, root: root) else { return nil }
                 guard fail(spec) else {
                     servers[key] = nil
                     return nil
                 }
-                guard Self.mayStart(spec, root: root) else { return nil }
                 do {
                     Self.prepareLaunch(spec)
                     try server.restart()
@@ -305,6 +306,15 @@ package final class LanguageServers {
         let command = discovery.command(for: spec)
         commands[spec.id] = command
         return command
+    }
+
+    /// Ends a spec's server at a root at once, with no word to it: what it
+    /// would do next is what it is stopped for. `languageServerStopped` tells
+    /// the editors, for whom it is as if there had been none.
+    package func stop(_ id: String, root: URL) {
+        guard let server = servers.removeValue(forKey: "\(id)\u{0}\(root.path)") else { return }
+        server.end()
+        NotificationCenter.default.post(name: .languageServerStopped, object: server)
     }
 
     /// Ends every server (shutdown, exit, killed after 2 s), all at once.

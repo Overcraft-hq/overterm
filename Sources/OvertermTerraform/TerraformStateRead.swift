@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 
@@ -66,6 +67,8 @@ package final class TerraformStateRead: ObservableObject, Identifiable {
     @Published package var keyboard = 0
     /// The task `begin` started: cancelled by `stop`.
     package private(set) var task: Task<Void, Never>?
+    /// Where a person's is asked about the providers that it starts.
+    package weak var window: NSWindow?
     /// Stopped: whatever is still on its way is dropped.
     package private(set) var stopped = false
 
@@ -185,6 +188,9 @@ package final class TerraformStateRead: ObservableObject, Identifiable {
             return refuse(why)
         }
         let environment = self.environment(base: base, workspace: pinned, root: root, scratch: scratch)
+        // The values are read with the providers' schemas, which starts them.
+        if values, let why = await carriedRefusal(root, environment: environment) { return refuse(why) }
+        guard !stopped else { return }
         phase = .listing
         let listing: TerraformRun.Result
         do {
@@ -225,6 +231,22 @@ package final class TerraformStateRead: ObservableObject, Identifiable {
             guard !stopped else { return }
             blocks = found
         }
+    }
+
+    /// Why the providers that came with the repository may not be started
+    /// for it: the person is asked, once for what is there. An agent's was
+    /// asked about before (`TerraformMCP.providers`).
+    private func carriedRefusal(_ root: URL, environment: [String: String]) async -> String? {
+        let providers = TerraformCarriedProviders.shared
+        let scope: TerraformCarried.Scope = reader == .agent ? .root : .run(settings: TerraformEnvironment.settingsFile(in: environment))
+        if reader == .person, let carried = await providers.notAgreed(root, scope) {
+            let detail = "Reading the values of \(card.name)'s state starts its providers with your credentials. " + carried.sentence
+            guard await providers.ask(carried, detail: detail, over: window) else {
+                return "Its providers came with the repository, and reading the state's values starts them: nothing was run."
+            }
+            providers.agree(carried)
+        }
+        return await providers.refusal(card.name, root, scope)
     }
 
     /// The state read: its own addresses (a deposed object listed once), done at `date`.

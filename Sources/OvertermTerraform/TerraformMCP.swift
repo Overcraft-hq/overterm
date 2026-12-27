@@ -268,30 +268,65 @@ package enum TerraformMCP {
     }
 
     /// Why `root`'s providers may not be started (5.9, 5.10): what
-    /// `validateRefusal` says, its lock file read against git. A tool that
-    /// starts providers — validate, `show -json` of a plan — runs outside
-    /// the agent's sandbox: only the providers a committed, unchanged lock
-    /// file pins, never a binary an agent put in `.terraform/providers`
-    /// with a lock file to match — nor one that the repository carries,
-    /// lock file and all, until the person has said yes to it in the editor
-    /// (`TerraformCarried`). Nil: they may start.
+    /// `lockRefusal` says, or that the repository carries them, lock file and
+    /// all, and nobody has said yes to them (`TerraformCarried`). Asks
+    /// nobody. Nil: they may start.
     package static func providersRefusal(root: URL, checkout: URL) async -> String? {
+        if let why = await lockRefusal(root: root, checkout: checkout) { return why }
+        let isCarried = await TerraformCarriedProviders.shared.notAgreed(root) != nil
+        return isCarried ? "its providers came with the repository, not from an init (Validate in the editor asks about them)" : nil
+    }
+
+    /// Whether an agent's tool may start `root`'s providers.
+    package enum Providers: Equatable, Sendable {
+        case mayStart
+        /// `lockRefusal`'s words: an init is what it takes.
+        case needsInit(String)
+        /// They came with the repository, and the person didn't say yes to them.
+        case notAgreed
+    }
+
+    /// The same for an agent's tool, which asks the person about those that
+    /// came with the repository: once for each content, one yes for whatever
+    /// starts them.
+    package static func providers(root: URL, checkout: URL) async -> Providers {
+        let carriedProviders = TerraformCarriedProviders.shared
+        // What is put there while the question stands is asked about, too: so often, then no.
+        for _ in 0..<3 {
+            if let why = await lockRefusal(root: root, checkout: checkout) { return .needsInit(why) }
+            guard let carried = await carriedProviders.notAgreed(root) else { return .mayStart }
+            let agent = await MCPAsker.current() ?? "An agent"
+            guard await carriedProviders.askForAgent(carried, root: relative(root, to: checkout), by: agent) else { return .notAgreed }
+            carriedProviders.agree(carried)
+        }
+        return .notAgreed
+    }
+
+    package static let notAgreed =
+        "its providers came with the repository, and the person didn't say yes to starting them, or didn't answer in Overterm in time: nothing was run."
+
+    /// Why an init has to come first: what `validateRefusal` says, the lock
+    /// file read against git. A tool that starts providers — validate, `show
+    /// -json` of a plan — runs outside the agent's sandbox: only the
+    /// providers a committed, unchanged lock file pins, never a binary an
+    /// agent put in `.terraform/providers` with a lock file to match.
+    package static func lockRefusal(root: URL, checkout: URL) async -> String? {
         let name = relative(root, to: checkout)
         let facts = await TerraformPanelModel.blocking { TerraformRootFacts.read(root: root, checkout: checkout) }
         let lockPath = name == "." ? ".terraform.lock.hcl" : name + "/.terraform.lock.hcl"
         let tracked = ((try? await Git.run(["ls-files", "--", lockPath], in: checkout)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let status = (try? await Git.run(["status", "--porcelain", "--", lockPath], in: checkout)) ?? "?"
         let clean = !tracked.isEmpty && status.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        if let why = validateRefusal(root: root, checkout: checkout, facts: facts, lockFileClean: clean) { return why }
-        let isCarried = await TerraformCarriedProviders.shared.notAgreed(root) != nil
-        return isCarried ? "its providers came with the repository, not from an init (Validate in the editor asks about them)" : nil
+        return validateRefusal(root: root, checkout: checkout, facts: facts, lockFileClean: clean)
     }
 
     package static func validate(_ arguments: [String: Any], in checkout: URL) async throws -> String {
         let root = try await root(arguments, in: checkout, tool: "tf_validate")
         let name = relative(root, to: checkout)
-        if let why = await providersRefusal(root: root, checkout: checkout) {
-            return "\(name) needs init: \(why). Ask the person to run terraform init there — no tool runs it."
+        switch await providers(root: root, checkout: checkout) {
+        case .mayStart: break
+        case .needsInit(let why): return "\(name) needs init: \(why). Ask the person to run terraform init there — no tool runs it."
+        case .notAgreed: return "\(name): \(notAgreed)"
         }
         switch await TerraformEditorModel.run(TerraformCommands.validate, purpose: .agentRead, in: root) {
         case .failure(let failure): return "\(name): \(failure.description)."
@@ -530,8 +565,11 @@ package enum TerraformMCP {
         let opened = try TerraformMCPPath.openPlan(file, limit: maxPlanBytes, inside: topPath)
         defer { close(opened) }
         // `show -json` starts the root's providers for their schemas.
-        if let why = await providersRefusal(root: root, checkout: top) {
+        switch await providers(root: root, checkout: top) {
+        case .mayStart: break
+        case .needsInit(let why):
             return "\(path): not read — \(relative(root, to: top)) \(why), and reading a plan starts its providers. Ask the person to run terraform init there; no tool runs it."
+        case .notAgreed: return "\(path): not read — reading a plan starts the providers of \(relative(root, to: top)), and \(notAgreed)"
         }
         let settings = TerraformClassSettings.current
         let identities = TerraformRootStore.shared.productionIdentities

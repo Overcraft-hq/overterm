@@ -298,16 +298,23 @@ extension TerminalWindowController {
         let agentAllowed = agent != nil && !TerraformPlanGate.agentAsks(approved: registry.agentAllowed[agentKey], risks: all)
         // The profile the run uses: the environment it is built from (never in an isolated run's).
         let profile = AppEnvironment.guardsTerraform ? nil : ShellEnvironment.known()?["AWS_PROFILE"].flatMap { $0.isEmpty ? nil : $0 }
-        if !agentAllowed,
+        // What came with the repository and would be started: asked once for each content, whoever plans.
+        let providers = TerraformCarriedProviders.shared
+        let ownSettings = await TerraformPanelModel.blocking { TerraformEnvironment.settingsFile() }
+        let carried = await providers.read(card.folder, .run(settings: ownSettings))
+        let carriedIsNew = carried.map { !providers.isAgreed($0) } ?? false
+        if !agentAllowed || carriedIsNew,
             let question = TerraformPlanGate.question(
                 root: card.name, workspace: card.workspace, rootClass: card.rootClass, profile: profile,
                 firstOnProduction: firstOnProduction, authoredByPerson: authored, newRisks: fresh, allRisks: all, agent: agent,
-                reviewing: review?.reviewing, unreadModules: review?.unreadModules ?? 0, drift: mode.isRefreshOnly)
+                reviewing: review?.reviewing, unreadModules: review?.unreadModules ?? 0, drift: mode.isRefreshOnly,
+                carried: carried?.sentence, carriedIsNew: carriedIsNew)
         {
             let scope = "\(card.rootClass.title.uppercased()) · \(card.name) · workspace \(card.workspace) · \(card.backendSummary)"
-            let confirmation = WriteConfirmation(
+            var confirmation = WriteConfirmation(
                 title: question.title, scope: scope, production: question.production, detail: question.detail, button: question.button,
                 critical: question.production)
+            confirmation.returnCancels = carriedIsNew
             if let recorder = terraformPlanQuestionRecorder {
                 guard recorder(question) else { return nil }
             } else if agent != nil {
@@ -317,6 +324,7 @@ extension TerminalWindowController {
                 guard await confirmation.ask(on: window) != nil else { return nil }
             }
         }
+        if let carried { providers.agree(carried) }
         if card.isProduction { registry.productionPlanned.insert(key) }
         if agent != nil { registry.agentAllowed[agentKey, default: []].formUnion(all) }
         let run = TerraformPlanRun(
@@ -402,6 +410,8 @@ extension TerminalWindowController {
                     + (item.flag.map { "\n   ⚠ \($0)" } ?? "")
             }.joined(separator: "\n")
             detail += "\n\nWith -lockfile=readonly: the lock file is never rewritten. Providers are programs that run with your credentials."
+            let carried = await Self.terraformInitCarries(card)
+            if let carried { detail += "\n\n" + Self.terraformInitCarried(carried) }
             let question = TerraformPlanGate.Question(title: "Init \(card.name)?", detail: detail, button: "Init", production: card.isProduction)
             if let recorder = self.terraformPlanQuestionRecorder {
                 guard recorder(question) else { return }
@@ -411,6 +421,7 @@ extension TerminalWindowController {
                     button: "Init")
                 guard await confirmation.ask(on: self.window) != nil else { return }
             }
+            if let carried { TerraformCarriedProviders.shared.agree(carried) }
             var cache: String?
             if store.pluginCache == true, !AppEnvironment.terraformUserConfiguresCLI(shell: shell) {
                 let folder = AppEnvironment.terraformCacheDirectory
@@ -440,7 +451,9 @@ extension TerminalWindowController {
             let locked = await TerraformPanelModel.blocking { TerraformPlanRun.lockVersions(root.appendingPathComponent(".terraform.lock.hcl")) }
             guard let self else { return }
             let items = TerraformInitPlan.items(config: card.facts.config, lockProviders: card.facts.lockProviders)
-            let question = TerraformProviderUpgrade.question(write, root: card.name, production: card.isProduction, items: items, locked: locked)
+            var question = TerraformProviderUpgrade.question(write, root: card.name, production: card.isProduction, items: items, locked: locked)
+            let carried = await Self.terraformInitCarries(card)
+            if let carried { question.detail += "\n\n" + Self.terraformInitCarried(carried) }
             if let recorder = self.terraformPlanQuestionRecorder {
                 guard recorder(question) else { return }
             } else {
@@ -449,6 +462,7 @@ extension TerminalWindowController {
                     button: question.button)
                 guard await confirmation.ask(on: self.window) != nil else { return }
             }
+            if let carried { TerraformCarriedProviders.shared.agree(carried) }
             let shell = ShellEnvironment.known() ?? [:]
             var cache: String?
             if TerraformRootStore.shared.pluginCache == true, !AppEnvironment.terraformUserConfiguresCLI(shell: shell) {
@@ -463,6 +477,17 @@ extension TerminalWindowController {
             await run.start(settingPath: Settings.shared.terraformPath)
             self.terraformPanel.refresh()
         }
+    }
+
+    /// What of the repository's own is there for an init of `card`'s root, or was before it.
+    private static func terraformInitCarries(_ card: TerraformRootCard) async -> TerraformCarried? {
+        let settings = await TerraformPanelModel.blocking { TerraformEnvironment.settingsFile() }
+        return await TerraformCarriedProviders.shared.read(card.folder, .initialize(settings: settings))
+    }
+
+    /// Said of an init, which starts none of them itself.
+    private static func terraformInitCarried(_ carried: TerraformCarried) -> String {
+        carried.sentence + " A plan, a test or validate then starts them: this is a yes to those, too."
     }
 
     private func askPluginCache(worktrees: Int) async -> Bool {

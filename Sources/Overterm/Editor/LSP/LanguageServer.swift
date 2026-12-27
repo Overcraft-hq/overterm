@@ -340,6 +340,25 @@ package final class LanguageServer: @unchecked Sendable {
         failAll(LanguageServerError.notRunning)
     }
 
+    /// Its process told to end, now, and killed if it hasn't in a second.
+    /// Doesn't wait.
+    package func end() {
+        let (state, process, exited) = lock.withLock { (_state, self.process, self.exited) }
+        guard state == .starting || state == .running, let process else { return }
+        lock.withLock {
+            _state = .stopped
+            watched.removeAll()
+        }
+        watchersChanged()
+        process.terminate()
+        let after: @Sendable () -> Void = {
+            // Its number is another's once it is gone.
+            if exited.wait(timeout: .now() + 1) == .timedOut, process.isRunning { kill(process.processIdentifier, SIGKILL) }
+        }
+        DispatchQueue.global().async(execute: after)
+        failAll(LanguageServerError.notRunning)
+    }
+
     private func initialize(_ generation: Int) {
         let rootURI = LSP.uri(for: root)
         var params: [String: JSONValue] = [

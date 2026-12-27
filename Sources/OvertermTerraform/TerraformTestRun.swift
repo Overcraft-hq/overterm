@@ -148,6 +148,12 @@ package final class TerraformTestRun: ObservableObject, Identifiable {
         package var binary: URL?
         package var base: [String: String]?
         package var scratch: TerraformGuards.Scratch?
+
+        /// Whether it starts any provider: a mocked one too, for its schema.
+        /// What wasn't read whole may.
+        package var startsProviders: Bool { !read.complete || !read.providerNames.subtracting(TerraformTestFiles.builtin).isEmpty }
+        /// With whose settings it does: the person's variables are a real one's alone.
+        package var scope: TerraformCarried.Scope { read.mocking.isMocked ? .root : .run(settings: base.flatMap(TerraformEnvironment.settingsFile(in:))) }
     }
 
     /// Reads what `prepare` says, for `card`'s root. `binary`: a test's.
@@ -251,7 +257,9 @@ package final class TerraformTestRun: ObservableObject, Identifiable {
     /// twice; an agent's starts no provider a committed, unchanged lock
     /// file doesn't pin (5.9, 5.10: every name its tests and modules
     /// start, mocked ones too); then `gate`, `ask` answering a question
-    /// (false: declined, a failure with no message). `show` puts the run
+    /// (false: declined, a failure with no message) — a mocked one's too
+    /// where it starts a provider of the repository's own that nobody said
+    /// yes to (`TerraformCarried`). `show` puts the run
     /// in the window's slot.
     package static func begin(
         card: TerraformRootCard, checkout: URL, file: String?, agent: String?, writable: Bool, settingPath: String, binary: URL? = nil,
@@ -272,17 +280,34 @@ package final class TerraformTestRun: ObservableObject, Identifiable {
         let prepared = await prepare(card: card, checkout: checkout, file: file, settingPath: settingPath, binary: binary)
         let gate = gate(prepared, card: card, file: file, agent: agent, writable: writable, settings: .current)
         if case .refused(let why) = gate { return .failure(TerraformReadFailure(message: why)) }
-        if agent != nil, !prepared.read.complete || !prepared.read.providerNames.subtracting(TerraformTestFiles.builtin).isEmpty,
-            let why = await TerraformMCP.providersRefusal(root: card.folder, checkout: checkout)
-        {
+        if agent != nil, prepared.startsProviders, let why = await TerraformMCP.lockRefusal(root: card.folder, checkout: checkout) {
             return .failure(TerraformReadFailure(message: "needs init: \(why). Ask the person to run terraform init there — no tool runs it."))
         }
-        if case .ask(let question) = gate, !(await ask(question)) { return .failure(TerraformReadFailure(message: "")) }
+        let providers = TerraformCarriedProviders.shared
+        let carried = prepared.startsProviders ? await providers.read(card.folder, prepared.scope) : nil
+        if case .ask(var question) = gate {
+            if let carried { question.detail = carried.sentence + "\n" + question.detail }
+            guard await ask(question) else { return .failure(TerraformReadFailure(message: "")) }
+        } else if let carried, !providers.isAgreed(carried) {
+            guard await ask(question(carried, card: card, agent: agent)) else { return .failure(TerraformReadFailure(message: "")) }
+        }
+        if let carried { providers.agree(carried) }
         let run = TerraformTestRun(checkout: checkout, card: card, file: file, agent: agent, mocking: prepared.read.mocking)
         results.add(run)
         show(run)
         Task { @MainActor in await run.start(prepared, results: results) }
         return .success(run)
+    }
+
+    /// What a test asks about when all of it is mocked, and what it starts came with the repository.
+    private static func question(_ carried: TerraformCarried, card: TerraformRootCard, agent: String?) -> TerraformPlanGate.Question {
+        var lines = [
+            "Every provider is mocked, but terraform test starts them all the same, for their schemas: without your credentials, but as you.", carried.sentence,
+        ]
+        if let agent { lines.append("Asked by \(agent), through MCP.") }
+        return TerraformPlanGate.Question(
+            title: "Run \(card.name)'s tests with providers that came with the repository?", detail: lines.joined(separator: "\n"), button: "Run Tests",
+            production: card.isProduction)
     }
 
     // MARK: The run
@@ -303,6 +328,8 @@ package final class TerraformTestRun: ObservableObject, Identifiable {
         // Real providers: the user's, which the person was asked about.
         let purpose: TerraformEnvironment.Purpose = prepared.read.mocking.isMocked ? .validate : .run(workspace: nil, pluginCache: nil)
         let environment = TerraformEnvironment.build(base: base, purpose: purpose, root: root, scratch: scratch)
+        if prepared.startsProviders, let why = await TerraformCarriedProviders.shared.refusal(card.name, root, prepared.scope) { return refuse(why) }
+        guard !stopping else { return end(.stopped, results: results) }
         phase = .running
         append(["terraform " + arguments.joined(separator: " ") + (prepared.read.mocking.isMocked ? "  (every provider mocked: no credentials)" : "")])
         let outcome = await Self.stream(binary, arguments, in: root, environment: environment, run: self)

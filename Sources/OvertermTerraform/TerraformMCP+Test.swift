@@ -7,7 +7,7 @@ import Foundation
 /// provider is mocked and whose code runs no command run at once, without
 /// credentials (the providers — the root's, its modules', the tests'
 /// mocks — start for their schemas, so only where a committed, unchanged
-/// lock file pins them — `providersRefusal` — unless only the builtin one
+/// lock file pins them — `lockRefusal` — unless only the builtin one
 /// is named). A real provider, or a provisioner, creates real
 /// infrastructure or runs a command: asked in the window every call,
 /// never on production. The run shows in the window's
