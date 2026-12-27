@@ -11,7 +11,7 @@ use crate::url;
 /// The server's refusal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Status {
-    /// HTTP's: 403, 404, 410, 429…
+    /// HTTP's: 403, 404, 410, 429…; 0 where nothing answered.
     pub code: u16,
     /// `Expired`, `Forbidden`, `NotFound`…
     pub reason: Option<String>,
@@ -51,6 +51,12 @@ impl Status {
         Self { retry_after: retry_after.and_then(|text| text.trim().parse().ok()), ..fields.read() }
     }
 
+    /// Nothing answered, or what did made no sense; `why`, in words.
+    pub fn unanswered(why: &str) -> Self {
+        let message = url::without_credentials(json::cut(why.trim(), 400)).into_owned();
+        Self { code: 0, reason: None, message, causes: Vec::new(), retry_after: None }
+    }
+
     /// The resource version, or the place of a next page, is too old: the list
     /// has to be asked for again.
     pub fn is_gone(&self) -> bool {
@@ -61,9 +67,10 @@ impl Status {
         self.code == 403
     }
 
-    /// The server is busy or failing for now: worth asking again.
+    /// The server is busy or failing for now, or there is no way to it: worth
+    /// asking again.
     pub fn is_passing(&self) -> bool {
-        self.code == 429 || (500..600).contains(&self.code)
+        matches!(self.code, 0 | 408 | 429 | 500..600)
     }
 }
 

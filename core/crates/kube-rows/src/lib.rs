@@ -1,5 +1,6 @@
 //! A cluster's lists as rows: what is asked of the API server, what it answers,
-//! and what is made of the answers. No connection, no thread, no clock.
+//! and what is made of the answers. No connection, no thread, no clock, no
+//! chance: what time it is, and a seed, are handed in.
 //!
 //! A list as it comes together:
 //!
@@ -11,10 +12,13 @@
 //! 3. [`list::List`] puts them together: several namespaces as one list, one
 //!    that refuses left out and said. In it are the [`rows::Rows`], which know
 //!    what changed.
-//! 4. [`view::View`] is the rows as they are shown, sorted and held to a
+//! 4. [`follow::Follow`] keeps such a list as its server has it: what to ask next
+//!    and when, after an answer, after a failure and after nothing. It speaks
+//!    with whoever holds the connection in the words of [`wire`].
+//! 5. [`view::View`] is the rows as they are shown, sorted and held to a
 //!    [`filter::Filter`]; each time it is brought up to date it says what whoever
 //!    draws has to do. [`selectors`] is the part of a filter the server answers.
-//! 5. [`shown`] says which columns there are and how a person left them;
+//! 6. [`shown`] says which columns there are and how a person left them;
 //!    [`rows::Listed::text`] makes a cell's text when it is drawn.
 //!
 //! Beside them: [`health`], what a row's cells say of how it is; [`time`], ages
@@ -29,6 +33,7 @@
 pub mod ask;
 pub mod export;
 pub mod filter;
+pub mod follow;
 pub mod health;
 mod json;
 pub mod kind;
@@ -45,3 +50,4 @@ pub mod time;
 pub mod url;
 pub mod view;
 pub mod watch;
+pub mod wire;
