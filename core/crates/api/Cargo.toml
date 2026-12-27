@@ -12,6 +12,8 @@ overterm-settings = { path = "../settings" }
 jiff.workspace = true
 serde_json.workspace = true
 regex.workspace = true
+saphyr-parser.workspace = true
+sha2.workspace = true
 
 [lints]
 workspace = true

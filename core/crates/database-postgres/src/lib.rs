@@ -6,8 +6,10 @@
 //! The protocol is spoken here over `postgres-protocol`'s messages: the row
 //! description's type of each column is wanted (a client library's simple
 //! query drops it), and the ready-for-query status says whether a transaction
-//! is open. TLS comes once rustls is shared in the workspace (see `wire`).
+//! is open. TLS is rustls: Prefer and Require encrypt without checking whose
+//! certificate it is, as libpq does; Verify Full checks it and the host's name.
 
+mod tls;
 mod wire;
 
 use std::future::Future;

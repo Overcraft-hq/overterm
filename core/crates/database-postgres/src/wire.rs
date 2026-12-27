@@ -12,10 +12,12 @@ use postgres_protocol::authentication::md5_hash;
 use postgres_protocol::authentication::sasl::{ChannelBinding, SCRAM_SHA_256, ScramSha256};
 use postgres_protocol::message::backend::Message;
 use postgres_protocol::message::frontend;
+use rustls::pki_types::ServerName;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
+use tokio_rustls::TlsConnector;
 
-use crate::PostgresConfig;
+use crate::{PostgresConfig, tls};
 
 /// What the server said when it refused, by its fields.
 #[derive(Clone, Debug, Default)]
@@ -88,16 +90,34 @@ impl Connection {
         Ok(connection)
     }
 
-    /// The socket. TLS waits for rustls to be shared in the workspace: Prefer
-    /// goes on in plain text, as libpq does where TLS isn't to be had; Require
-    /// and Verify Full are refused rather than sent in the clear.
-    async fn secured(tcp: TcpStream, config: &PostgresConfig) -> Result<Box<dyn Socket>, Failure> {
-        match config.ssl_mode {
-            SslMode::Disable | SslMode::Prefer => Ok(Box::new(tcp)),
-            SslMode::Require | SslMode::VerifyFull => {
-                Err(Failure::Io("This build of Overterm can't speak TLS to PostgreSQL yet: set TLS to Prefer or Disable to connect in plain text.".into()))
+    /// The socket, TLS as the mode says.
+    async fn secured(
+        mut tcp: TcpStream,
+        config: &PostgresConfig,
+    ) -> Result<Box<dyn Socket>, Failure> {
+        let Some(tls) = tls::config(config.ssl_mode, &config.ca_file).map_err(Failure::Io)? else {
+            return Ok(Box::new(tcp));
+        };
+        let mut request = BytesMut::new();
+        frontend::ssl_request(&mut request);
+        tcp.write_all(&request).await.map_err(io)?;
+        let mut answer = [0u8; 1];
+        tcp.read_exact(&mut answer).await.map_err(io)?;
+        if answer[0] != b'S' {
+            if config.ssl_mode == SslMode::Prefer {
+                return Ok(Box::new(tcp));
             }
+            return Err(Failure::Io(
+                "The server doesn't speak TLS: turn TLS off for it, or set it to Prefer.".into(),
+            ));
         }
+        let name = config.server_name.clone().unwrap_or_else(|| config.host.trim().to_string());
+        let name = ServerName::try_from(name).map_err(|error| Failure::Io(format!("{error}")))?;
+        let secured = TlsConnector::from(tls)
+            .connect(name, tcp)
+            .await
+            .map_err(|error| Failure::Io(format!("TLS failed: {error}")))?;
+        Ok(Box::new(secured))
     }
 
     async fn send(&mut self, message: &BytesMut) -> Result<(), Failure> {

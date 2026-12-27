@@ -1,0 +1,5 @@
+{"answer":"db.getSiblingDB(\"shop\").orders.find({}).limit(50)","input":{"collection":"orders","database":"shop"}}
+{"answer":"db.getSiblingDB(\"shop\").getCollection(\"my coll\").find({}).limit(50)","input":{"collection":"my coll","database":"shop"}}
+{"answer":"db.getSiblingDB(\"d\\\"b\").getCollection(\"a.b\").find({}).limit(50)","input":{"collection":"a.b","database":"d\"b"}}
+{"answer":"db.getSiblingDB(\"y\").$x.find({}).limit(50)","input":{"collection":"$x","database":"y"}}
+{"answer":"db.getSiblingDB(\"z\").getCollection(\"1a\").find({}).limit(50)","input":{"collection":"1a","database":"z"}}

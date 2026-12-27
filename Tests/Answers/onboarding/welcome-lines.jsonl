@@ -1,0 +1,12 @@
+{"answer":"Files","input":"files"}
+{"answer":"Overgit","input":"git"}
+{"answer":"Your agents' conversations, to pick back up","input":"sessions"}
+{"answer":"Commands you keep, typed in with a key","input":"snippets"}
+{"answer":"Requests in Bruno's files, gRPC and GraphQL","input":"api"}
+{"answer":"Your Obsidian vault beside the terminal","input":"notes"}
+{"answer":"Postgres, MySQL, Redis, MongoDB, Kafka and more","input":"database"}
+{"answer":"Containers, images and Compose stacks","input":"docker"}
+{"answer":"Clusters, pods, logs and port-forwards","input":"kubernetes"}
+{"answer":"Plans and applies, production guarded","input":"terraform"}
+{"answer":"Every page this window can show, its servers and pinned addresses","input":"browser"}
+{"answer":"Every tab down a column, with its branch, pull request and ports","input":"tabs"}
