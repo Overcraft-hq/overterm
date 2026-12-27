@@ -14,7 +14,8 @@
 //! - **A run ends**: by itself, or when nobody waits for it any more; one that only
 //!   reads also at its time. It is asked with one interrupt, on which terraform gives its
 //!   lock back and takes away what a test made. A long one has all the time it takes for
-//!   that ([`Stopper`]). What it says is read to a bound.
+//!   that, unless a person cuts it off ([`Stopper`]), and what holds a lock goes on when
+//!   the app quits. What it says is read to a bound.
 //! - **One plan or init for a state at a time** ([`Waiting`]), whichever folder it is
 //!   in, one init for a plugin cache, and one test for a folder. The state is free when
 //!   terraform is gone, and its exit code alone says how it ended ([`Outcome`]).
@@ -31,6 +32,7 @@
 //! What terraform says is read by `overterm-terraform`.
 
 mod ask;
+mod ending;
 pub mod environment;
 mod find;
 mod heard;
@@ -45,9 +47,10 @@ mod turns;
 mod unlock;
 
 pub use ask::{Ask, Patience, Scope};
+pub use ending::{Ending, Holds, Stopper};
 pub use find::{Asked, NotFound};
-pub use heard::{Ending, Heard, Told};
-pub use long::{Ended, Going, Init, Out, Outcome, Plan, Planned, Stopper, Waiting, Work};
+pub use heard::{Heard, Told};
+pub use long::{Ended, Going, Init, Out, Outcome, Plan, Planned, Waiting, Work};
 pub use plan_file::{PlanFile, SealedPlan};
 pub use run::{Error, Files, Refused, Runs, Terraform};
 pub use state::{Contents, ContentsForAgent};

@@ -14,6 +14,12 @@ use overterm_terraform_run::{Asked, Runs, Terraform};
 pub const STAND_IN: &str = env!("CARGO_BIN_EXE_overterm-terraform-stand-in");
 pub const SECRET: &str = "acme-hunter2";
 
+/// For a script that has to wait: until there is this file, and no longer than half a
+/// minute. One that is let go outlives a test that fails.
+#[cfg(unix)]
+const WAIT_FOR: &str = "wait_for() { n=0; while [ ! -e \"$1\" ] && [ $n -lt 1500 ]; do \
+                            n=$((n+1)); /bin/sleep 0.02; done; }; ";
+
 /// A computer of the test's own, with a checkout and a stand-in in `~/bin`.
 pub struct Desk {
     pub platform: Platform,
@@ -67,6 +73,13 @@ impl Desk {
     /// What `~/bin/terraform` says to `file`'s command.
     pub fn says(&self, file: &str, text: impl AsRef<[u8]>) {
         fs::write(self.bin().join(file), text).unwrap();
+    }
+
+    /// A script in the place of `command`, which runs beside what is said here.
+    #[cfg(unix)]
+    pub fn does(&self, command: &str, script: &str) {
+        let script = format!("cd '{}'; {WAIT_FOR}{script}", self.bin().display());
+        self.says(&format!("{command}.sh"), script);
     }
 
     /// A shell's, with what no terraform here may have.

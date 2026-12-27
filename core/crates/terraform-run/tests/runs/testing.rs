@@ -2,6 +2,8 @@ use std::collections::BTreeSet;
 use std::path::{MAIN_SEPARATOR_STR, Path};
 
 use futures::executor::block_on;
+#[cfg(unix)]
+use overterm_platform::process::Pressed;
 use overterm_platform::process::ProcessId;
 use overterm_terraform::testing::Reach;
 use overterm_terraform_run::{Does, Going, Outcome, Refused, Test, Who};
@@ -167,12 +169,11 @@ fn one_that_cleans_up_can_be_watched() {
     desk.says("begun", said("starting"));
     desk.says("cleaning", format!("{}{LEFT}", said("teardown")));
     desk.says("ended", format!("{}{PASSED}", said("complete")));
-    let script = format!(
-        "cd '{}'; trap '/bin/cat cleaning; echo x >> asked; ends=1' INT; /bin/cat begun; \
-         while [ -z \"$ends\" ] || [ ! -e go ]; do /bin/sleep 0.02; done; /bin/cat ended; exit 1",
-        bin.display()
+    desk.does(
+        "test",
+        "trap '/bin/cat cleaning; echo x >> asked' INT; /bin/cat begun; wait_for asked; \
+         wait_for go; /bin/cat ended; exit 1",
     );
-    desk.says("test.sh", script);
     let going = test(&desk, None, &[aws()]).unwrap();
     block_on(going.next()).unwrap();
     let stopper = going.stopper();
@@ -199,6 +200,7 @@ fn one_that_cleans_up_can_be_watched() {
     assert_eq!(std::fs::read_to_string(bin.join("asked")).unwrap(), "x\n");
     assert!(matches!(ended.outcome, Outcome::Stopped), "{ended:?}");
     assert!(!ended.was_cut_off && ended.told.unfinished.is_empty());
+    assert_eq!(ended.left_behind, None);
     assert_eq!(ended.told.left, ["aws_s3_bucket.acme"]);
 }
 
@@ -206,15 +208,14 @@ fn one_that_cleans_up_can_be_watched() {
 #[test]
 fn one_nobody_waits_for_is_still_seen() {
     let desk = desk(MOCKED);
-    let script = "trap 'ends=1' INT; echo ready; \
-                  while [ -z \"$ends\" ] || [ ! -e BIN/go ]; do /bin/sleep 0.02; done";
-    desk.says("test.sh", script.replace("BIN", &format!("'{}'", desk.bin().display())));
+    desk.does("test", "trap 'echo x > asked' INT; echo ready; wait_for asked; wait_for go");
     let going = test(&desk, None, &[]).unwrap();
     block_on(going.next()).unwrap();
     let stopper = going.stopper();
     drop(going);
     std::thread::sleep(std::time::Duration::from_millis(100));
-    assert!(stopper.ending().is_some(), "it was asked to end");
+    let ending = stopper.ending().expect("it was asked to end");
+    assert!(ending.if_cut_off().ends_with("leaves nothing behind."), "{}", ending.if_cut_off());
     desk.says("go", "");
     eventually("it ends", || stopper.ending().is_none());
 }
@@ -228,6 +229,66 @@ fn a_file_without_an_end_is_told() {
     let ended = block_on(test(&desk, None, &[aws()]).unwrap().ended()).unwrap();
     assert!(ended.was_cut_off);
     assert_eq!(ended.told.unfinished, ["tests/net.tftest.hcl"]);
+}
+
+/// At the second interrupt terraform says what is still there, and takes nothing away.
+#[cfg(unix)]
+#[test]
+fn a_person_may_cut_it_off_and_is_told_what_is_left() {
+    let desk = desk(REAL);
+    desk.says("begun", FILE.replace("PROGRESS", "starting"));
+    let left = "{\"type\":\"test_interrupt\",\"test_interrupt\":{\"state\":\
+                [{\"instance\":\"aws_eks_cluster.acme\"}],\"planned\":[\"aws_vpc.acme\"]}}\n";
+    desk.says("left", left);
+    desk.does(
+        "test",
+        "trap 'if [ -e once ]; then /bin/cat left; exit 1; fi; echo x > once' INT; \
+         /bin/cat begun; wait_for go",
+    );
+    let going = test(&desk, None, &[aws()]).unwrap();
+    block_on(going.next()).unwrap();
+    let stopper = going.stopper();
+    going.stop();
+    let ending = stopper.ending().unwrap();
+    let asked = ending.if_cut_off();
+    assert!(
+        asked.contains("no state knows of it. Not done with: tests/net.tftest.hcl."),
+        "{asked}"
+    );
+    eventually("it heard", || desk.bin().join("once").exists());
+    assert_eq!(stopper.cut_off(), Some(Pressed::Heard));
+    let ended = block_on(going.ended()).unwrap();
+    assert!(matches!(ended.outcome, Outcome::Stopped) && ended.was_cut_off, "{ended:?}");
+    assert_eq!(ended.told.left, ["aws_eks_cluster.acme", "aws_vpc.acme"]);
+    let left = ended.left_behind.unwrap();
+    assert!(
+        left.ends_with("Still there or half made: aws_eks_cluster.acme, aws_vpc.acme."),
+        "{left}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn one_with_real_things_goes_on_without_the_app_and_a_mocked_one_doesnt() {
+    for (code, agreed) in [(REAL, vec![aws()]), (MOCKED, vec![])] {
+        let desk = desk(code);
+        desk.does("test", "trap '' INT; echo ready; wait_for go");
+        let going = test(&desk, None, &agreed).unwrap();
+        block_on(going.next()).unwrap();
+        let process = ProcessId::of(desk.calls()[0].one("process").parse().unwrap()).unwrap();
+        desk.processes.shutdown(std::time::Duration::from_millis(100));
+        let ended = block_on(going.ended()).unwrap();
+        assert_eq!(process.is_running(), !agreed.is_empty());
+        if agreed.is_empty() {
+            assert!(matches!(ended.outcome, Outcome::Stopped), "{ended:?}");
+            assert_eq!(ended.left_behind, None, "it had made nothing");
+        } else {
+            assert!(matches!(ended.outcome, Outcome::LetGo), "{ended:?}");
+            assert!(ended.left_behind.unwrap().contains("may yet take away"));
+        }
+        desk.says("go", "");
+        eventually("it ends", || !process.is_running());
+    }
 }
 
 #[test]

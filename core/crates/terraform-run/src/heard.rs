@@ -4,7 +4,6 @@ use std::collections::VecDeque;
 use std::future::poll_fn;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::{Poll, Waker};
-use std::time::Instant;
 
 use overterm_terraform::diagnostic::{Diagnostic, Severity};
 use overterm_terraform::hidden::Hidden;
@@ -46,17 +45,6 @@ pub struct Told {
     pub left: Vec<String>,
     /// Test files that were begun and not ended. What they made may still be there.
     pub unfinished: Vec<String>,
-}
-
-/// A run that was asked to end, and hasn't yet.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Ending {
-    pub since: Instant,
-    /// Test files whose things terraform may still be taking away: which of them are
-    /// there it doesn't say before its end.
-    pub unfinished: Vec<String>,
-    /// What it has given up on, by address.
-    pub left: Vec<String>,
 }
 
 impl Told {
@@ -141,12 +129,12 @@ impl Board {
         .await
     }
 
-    /// Of a run that was asked to end `since` then. `None` once it has.
-    pub(crate) fn ending(&self, since: Instant) -> Option<Ending> {
+    /// The test files that aren't done and what they left, as far as it is known.
+    /// `None` once the run is over.
+    pub(crate) fn left(&self) -> Option<(Vec<String>, Vec<String>)> {
         let notes = self.notes();
         let Told { unfinished, left, .. } = &notes.told;
-        let ending = || Ending { since, unfinished: unfinished.clone(), left: left.clone() };
-        (!notes.is_over).then(ending)
+        (!notes.is_over).then(|| (unfinished.clone(), left.clone()))
     }
 
     /// After the end.

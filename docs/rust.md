@@ -1801,9 +1801,9 @@ written a plan file all the same.
 | given to `show` and `apply` | as descriptor 3, `/dev/fd/3` | the same | the path of a copy that nobody can change |
 | an apply | in a session of its own | the same | in no job, with a console nobody sees |
 
-*Built are* the plan's and the init's lines, their turns, their stream and their end
-(`long`, `turns`, `heard`). *Still to come are* the plan file, for which there is only
-the trait `Out`, the end of the app, `show`, and the apply.
+*Built are* the plan's and the init's lines, their turns, their stream, their end and
+the plan's file (`long`, `turns`, `heard`, `ending`, `plan_file`). *Still to come are*
+`show` and the apply, whose folder is none of the plans' and outlives the app with it.
 
 **What it says is read as it comes.** The thread that reads terraform's stream makes
 messages of it; who shows them takes all there are and asks again when it has drawn
@@ -1855,19 +1855,26 @@ interrupt would do just that, so a stop sends none, however often a person press
 terraform has given up on, also after nobody waits for the run any more.
 `Ended::was_cut_off` says when it didn't end by itself.
 
-So a run ends by itself, by the person, or let go when the app quits. *Still to come are*
-the last two, for which the platform's part is on its way:
+**A person may cut it off** (`Stopper::cut_off`), which nothing does before it was
+stopped: that would be the first interrupt. `Ending::if_cut_off` is what they read
+before: that the state stays locked in their name, or that what the tests made stays and
+costs money, and which files aren't done. Then terraform has its second interrupt, says
+what is still there (`Told::left`), and is killed if it hasn't ended twenty seconds
+later. After a kill nobody has that list.
 
-- *The person ends it:* a press of its own, asked for. It sends the second interrupt, on
-  which terraform gives up and names what is still there, and kills it some time later.
-- *Until then* one that hangs at its end keeps its state's turn, and a quit kills it.
+So a run ends for its caller in one of three ways: by itself, cut off by the person, or
+let go. `Ended::left_behind` says of the last two what they leave, in words for the person.
 
 What becomes of a run with the app:
 
-- *The app quits:* a plan gets its interrupt and has what the quit has. Then it is let
-  go, not killed: it has been told, and ends by itself. A lock left in the person's name
-  costs more than a program that lives a little longer. Its run folder goes before the
-  app does, so that a plan written after that finds no place.
+- *The app quits:* a plan, and a test with real things, get their interrupt and have what
+  the quit has. Then they are let go, not killed (`Outcome::LetGo`): terraform still runs
+  and may yet give its lock back. An init and a mocked test are ended, for nobody would
+  miss what they leave. *The app's:* to ask before it quits while a real test runs.
+- *Its plan* has no place to go to: the run's folder goes before the app does. Where it
+  couldn't, or terraform was writing at that moment, the plan stays, every secret in the
+  clear, until the app starts again (`Runs::clear_plans`) or makes its next plan. A
+  folder has the name of the app that made it, and one that still runs keeps its own.
 - *The app crashes:* it is interrupted and two seconds later ended, on Windows at once.
   **The state may then stay locked in the person's own name.**
 

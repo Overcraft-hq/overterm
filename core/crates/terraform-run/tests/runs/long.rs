@@ -5,6 +5,8 @@ use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use futures::executor::block_on;
+#[cfg(unix)]
+use overterm_platform::process::Pressed;
 use overterm_platform::process::ProcessId;
 use overterm_terraform::disk::Root;
 use overterm_terraform_run::{
@@ -269,13 +271,13 @@ fn it_is_interrupted_once_and_may_still_have_its_plan() {
     let desk = Desk::new();
     let script = |exit: &str| {
         let bin = desk.bin();
-        let script = format!(
-            "trap 'echo x >> \"{0}/asked\"; ends=1' INT; echo ready; \
-             while [ -z \"$ends\" ]; do /bin/sleep 0.02; done; /bin/sleep 0.3; \
-             echo plan > \"{0}/the plan\"; exit {exit}",
-            bin.display()
+        desk.does(
+            "plan",
+            &format!(
+                "trap 'echo x >> asked' INT; echo ready; wait_for asked; /bin/sleep 0.3; \
+                 echo plan > 'the plan'; exit {exit}"
+            ),
         );
-        desk.says("plan.sh", script);
         let going = plan(&desk);
         block_on(going.next()).unwrap();
         for _ in 0..3 {
@@ -298,21 +300,108 @@ fn one_that_is_killed_was_cut_off() {
     let desk = Desk::new();
     desk.says("plan.sh", "kill -9 $$");
     let ended = block_on(plan(&desk).ended()).unwrap();
-    assert!(ended.was_cut_off);
+    assert!(ended.was_cut_off && ended.left_behind.unwrap().contains("may still be locked"));
     let Outcome::Failed(why) = ended.outcome else { panic!() };
     assert_eq!(why, "terraform plan failed (ended by signal 9)");
 }
 
+/// Windows asks nobody without a program of the app's own, which these tests have none of.
 #[test]
 fn the_app_ends() {
     let desk = Desk::new();
-    desk.says("plan.hangs", "");
+    desk.says("plan.then", "");
     let going = plan(&desk);
-    process(&desk, 0);
-    desk.processes.shutdown(Duration::from_secs(5));
-    assert!(matches!(block_on(going.ended()).unwrap().outcome, Outcome::Stopped));
+    let running = process(&desk, 0);
+    desk.processes.shutdown(Duration::from_millis(500));
+    let ended = block_on(going.ended()).unwrap();
+    match cfg!(windows) {
+        true => assert!(matches!(ended.outcome, Outcome::LetGo), "{ended:?}"),
+        false => assert!(matches!(ended.outcome, Outcome::Stopped), "{ended:?}"),
+    }
     let error = block_on(plan(&desk).ended()).unwrap_err();
     assert!(matches!(error, Error::Start(_)), "{error}");
+    desk.says("plan.go", "");
+    eventually("it ends", || !running.is_running());
+}
+
+/// Killed, it would leave the lock in the person's name.
+#[cfg(unix)]
+#[test]
+fn a_plan_that_takes_its_time_goes_on_without_the_app() {
+    let desk = Desk::new();
+    let terraform = desk.terraform();
+    let runs = desk.runs(&["bin"]);
+    let (root, file) = (desk.root("envs/dev", S3), runs.plan_file().unwrap());
+    let written = file.path().to_owned();
+    // What goes wrong is said to nobody: the shell would end at that.
+    let script = format!(
+        "trap 'echo x >> asked' INT; echo ready; wait_for go; \
+         {{ echo {SECRET} > '{}'; }} 2> /dev/null; echo x > done",
+        written.display()
+    );
+    desk.does("plan", &script);
+    let going =
+        block_on(async { terraform.plan(&root, &Ask::default(), file).await.unwrap().await });
+    block_on(going.next()).unwrap();
+    let running = process(&desk, 0);
+    let stopper = going.stopper();
+    desk.processes.shutdown(Duration::from_millis(300));
+    let ended = block_on(going.ended()).unwrap();
+    assert!(matches!(ended.outcome, Outcome::LetGo), "{ended:?}");
+    assert!(!ended.was_cut_off);
+    let left = ended.left_behind.unwrap();
+    assert!(left.contains("still runs") && left.contains("may yet give"), "{left}");
+    assert_eq!((stopper.ending(), stopper.cut_off()), (None, Some(Pressed::LetGo)));
+    assert!(running.is_running());
+
+    // Its plan has no place to go to any more.
+    desk.says("go", "");
+    eventually("it ends", || !running.is_running());
+    let bin = desk.bin();
+    assert_eq!(fs::read_to_string(bin.join("asked")).unwrap(), "x\n");
+    assert!(bin.join("done").exists() && !written.parent().unwrap().exists());
+}
+
+/// An init has no lock, and what it has downloaded can be downloaded again.
+#[cfg(unix)]
+#[test]
+fn an_init_ends_with_the_app() {
+    let desk = Desk::new();
+    desk.does("init", "trap '' INT; echo ready; wait_for go");
+    let root = desk.root("envs/dev", S3);
+    let terraform = desk.terraform();
+    let going = block_on(async { terraform.init(&root).await.unwrap().await });
+    block_on(going.next()).unwrap();
+    let running = process(&desk, 0);
+    desk.processes.shutdown(Duration::from_millis(100));
+    let ended = block_on(going.ended()).unwrap();
+    assert!(matches!(ended.outcome, Outcome::Stopped) && !running.is_running(), "{ended:?}");
+    assert!(ended.was_cut_off && ended.left_behind.unwrap().contains("Init again"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_plan_is_cut_off_only_by_a_person_who_has_stopped_it() {
+    let desk = Desk::new();
+    let twice = "trap 'echo x >> asked; [ -e once ] && exit 1; echo x > once' INT; \
+                 echo ready; wait_for go";
+    desk.does("plan", twice);
+    let going = plan(&desk);
+    block_on(going.next()).unwrap();
+    let stopper = going.stopper();
+    assert_eq!(stopper.cut_off(), None, "nobody has stopped it");
+    going.stop();
+    going.stop();
+    let ending = stopper.ending().unwrap();
+    assert!(ending.if_cut_off().contains("locked in your name"), "{}", ending.if_cut_off());
+    eventually("it heard", || desk.bin().join("once").exists());
+    assert_eq!(stopper.cut_off(), Some(Pressed::Heard));
+    let ended = block_on(going.ended()).unwrap();
+    assert!(matches!(ended.outcome, Outcome::Stopped), "{ended:?}");
+    // By its exit code it ended by itself.
+    assert!(ended.was_cut_off && ended.left_behind.unwrap().contains("may still be locked"));
+    assert_eq!(stopper.cut_off(), Some(Pressed::Over));
+    assert_eq!(fs::read_to_string(desk.bin().join("asked")).unwrap(), "x\nx\n");
 }
 
 #[test]

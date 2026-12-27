@@ -5,28 +5,21 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll};
-use std::time::{Duration, Instant};
 
 use overterm_platform::process::{
-    Cancel, Command, Environment, Exit, Finished, Keep, ProcessError, Run, Runner, Running, Signal,
+    Command, Environment, Exit, Finished, Insist, ProcessError, Runner, Running, Stopped,
 };
 use overterm_terraform::backend::Backend;
 use overterm_terraform::disk::Root;
 use overterm_terraform::hidden::Hidden;
 
 use crate::ask::{Ask, INIT};
+use crate::ending::{Early, Ending, Holds, Stopper, left_behind};
 use crate::environment::Purpose;
-use crate::heard::{Board, Ears, Ending, Heard, Told};
+use crate::heard::{Board, Ears, Heard, Told};
 use crate::run::{Error, Refused, Terraform, first_error};
 use crate::turns::{Does, Place, Shared, Who};
-
-/// How long a terraform has that was asked to end: as long as it lives. It waits for what
-/// it is at, gives its lock back and takes away what a test made, which can take longer
-/// than anybody would guess. Cut off, it leaves a lock, or things that cost money and that
-/// no state knows. The platform wants a number, so a hundred years.
-pub(crate) const NO_LIMIT: Duration = Duration::from_secs(100 * 365 * 24 * 60 * 60);
 
 /// Where a plan is written: a file that isn't there yet, in a folder of this user's
 /// alone.
@@ -136,17 +129,14 @@ impl Terraform {
         let cache = is_init.then(|| cache(&environment, self.folder())).flatten();
         let command =
             Command::new(self.program(), environment).args(arguments).directory(self.folder());
-        let run = Run::new(command)
-            .timeout(None)
-            .stopped_by(Signal::Interrupt, NO_LIMIT)
-            .keep_stdout(Keep::First(0));
         let identity = backend.and_then(|it| it.identity(workspace, self.folder()));
         let own = (is_init || identity.is_none()).then(|| self.own());
         let shares = [identity.map(Shared::State), own, cache].into_iter().flatten().collect();
         let who = Who { does: W::DOES, folder: self.folder().to_owned() };
         let place = self.runs().turns.line_up(shares, who);
         let runner = self.runs().long.clone();
-        Ok(Waiting(Some(Ready { runner, run, work, place })))
+        let holds = if is_init { Holds::Folder } else { Holds::Lock };
+        Ok(Waiting(Some(Ready { runner, command, holds, work, place })))
     }
 
     /// What `init` keeps in this folder.
@@ -180,7 +170,8 @@ pub struct Waiting<W>(Option<Ready<W>>);
 
 pub(crate) struct Ready<W> {
     pub(crate) runner: Runner,
-    pub(crate) run: Run,
+    pub(crate) command: Command,
+    pub(crate) holds: Holds,
     pub(crate) work: W,
     pub(crate) place: Place,
 }
@@ -188,11 +179,13 @@ pub(crate) struct Ready<W> {
 impl<W> Ready<W> {
     /// Once it has the turn.
     pub(crate) fn start(self) -> Going<W> {
-        let Self { runner, run, work, place } = self;
+        let Self { runner, command, holds, work, place } = self;
+        let insist = Insist::new();
+        let run = holds.run(command, &insist);
         let board = Board::default();
         let mut ears = Ears::new(&board, &Hidden::default(), place);
         let running = runner.run(run.on_stdout(move |bytes| ears.hear(bytes)));
-        let stopper = Stopper { cancel: running.canceller(), board, since: Arc::default() };
+        let stopper = Stopper::new(running.canceller(), insist, board, holds);
         Going { running, stopper: StopsWhenDropped(stopper), work }
     }
 }
@@ -217,31 +210,6 @@ impl<W: Work> Future for Waiting<W> {
     }
 }
 
-/// Asks a run to end and sees how far it is with that, for who doesn't have it: a button,
-/// or a list of what still goes. It works after the run was dropped too. Clones are the
-/// same one.
-#[derive(Clone)]
-pub struct Stopper {
-    cancel: Cancel,
-    board: Board,
-    since: Arc<OnceLock<Instant>>,
-}
-
-impl Stopper {
-    /// Asks terraform to end, once however often it is pressed: a second interrupt
-    /// makes it leave its lock behind, and what a test made. It ends in its own time,
-    /// however long that is.
-    pub fn stop(&self) {
-        self.since.get_or_init(Instant::now);
-        self.cancel.cancel();
-    }
-
-    /// `None` before it was asked to, and when it has ended.
-    pub fn ending(&self) -> Option<Ending> {
-        self.board.ending(*self.since.get()?)
-    }
-}
-
 struct StopsWhenDropped(Stopper);
 
 impl Drop for StopsWhenDropped {
@@ -263,7 +231,7 @@ impl<W: Work> Going<W> {
     /// Waits for terraform to say something; `None` when it is over. All there is comes
     /// at once, so who draws it asks again when it has.
     pub async fn next(&self) -> Option<Heard> {
-        self.stopper.0.board.next().await
+        self.stopper.0.board().next().await
     }
 
     /// [`Stopper::stop`].
@@ -283,15 +251,16 @@ impl<W: Work> Going<W> {
     /// Waits for its end. It may take the plan out of its file, so not on the
     /// interface's thread.
     pub async fn ended(self) -> Result<Ended<W::Done>, Error> {
-        let Self { running, stopper, work } = self;
-        let board = &stopper.0.board;
+        let Self { running, stopper: StopsWhenDropped(ref stopper), work } = self;
+        let board = stopper.board();
         while board.next().await.is_some() {}
         let told = board.told();
         match running.await {
-            Ok(ended) => Ok(Ended::of(ended, work, told)),
+            Ok(ended) => Ok(Ended::of(ended, work, told, stopper)),
             // Before it had begun.
             Err(ProcessError::Cancelled) => {
-                Ok(Ended { outcome: Outcome::Stopped, told, was_cut_off: false })
+                let outcome = Outcome::Stopped;
+                Ok(Ended { outcome, told, was_cut_off: false, left_behind: None })
             }
             Err(error) => Err(Error::Start(error)),
         }
@@ -303,9 +272,11 @@ impl<W: Work> Going<W> {
 pub struct Ended<T> {
     pub outcome: Outcome<T>,
     pub told: Told,
-    /// It didn't end by itself. A state it had locked may be so still, in the person's own
-    /// name, and what a test had made may still be there.
+    /// It didn't end by itself, or a person cut it off.
     pub was_cut_off: bool,
+    /// What that leaves, in words for the person: a lock in their own name, what a test
+    /// had made. Also of one that was let go.
+    pub left_behind: Option<String>,
 }
 
 /// The exit code says which, and nothing else does.
@@ -316,13 +287,18 @@ pub enum Outcome<T> {
     Lost(io::Error),
     /// As it was asked to. One that was done all the same is done.
     Stopped,
+    /// The app quits, and it runs still: it was asked to end, and does so in its own time.
+    /// Its plan is nobody's.
+    LetGo,
     /// With the first of its errors.
     Failed(String),
 }
 
 impl<T> Ended<T> {
-    fn of<W: Work<Done = T>>(ended: Finished, work: W, told: Told) -> Self {
+    fn of<W: Work<Done = T>>(ended: Finished, work: W, told: Told, stopper: &Stopper) -> Self {
+        let is_let_go = ended.stopped == Some(Stopped::LetGo);
         let outcome = match work.done(ended.exit, &told) {
+            _ if is_let_go => Outcome::LetGo,
             Some(Ok(done)) => Outcome::Done(done),
             Some(Err(error)) => Outcome::Lost(error),
             None if ended.stopped.is_some() => Outcome::Stopped,
@@ -330,7 +306,16 @@ impl<T> Ended<T> {
         };
         // Terraform's own codes. A panic has another, and so has one that was killed.
         let has_ended = matches!(ended.exit, Exit::Code(0..=2)) && told.unfinished.is_empty();
-        Self { outcome, told, was_cut_off: !has_ended }
+        // It came too late for one that was done.
+        let is_cut_off =
+            stopper.is_cut_off() && !matches!(outcome, Outcome::Done(_) | Outcome::Lost(_));
+        let was_cut_off = is_cut_off || !(has_ended || is_let_go);
+        let early = match was_cut_off {
+            true => Some(Early::CutOff),
+            false => is_let_go.then_some(Early::LetGo),
+        };
+        let left_behind = early.and_then(|early| left_behind(early, stopper.holds(), &told));
+        Self { outcome, told, was_cut_off, left_behind }
     }
 }
 
@@ -349,12 +334,6 @@ fn why<W: Work>(ended: &Finished, told: &Told) -> String {
 impl<W> fmt::Debug for Waiting<W> {
     fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
         write!(out, "Waiting(behind: {:?})", self.behind())
-    }
-}
-
-impl fmt::Debug for Stopper {
-    fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
-        write!(out, "Stopper(ending: {:?})", self.ending())
     }
 }
 

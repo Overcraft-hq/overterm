@@ -6,15 +6,16 @@ use std::ffi::OsString;
 use std::io;
 use std::path::MAIN_SEPARATOR_STR;
 
-use overterm_platform::process::{Command, Exit, Keep, Run, Signal};
+use overterm_platform::process::{Command, Exit};
 use overterm_terraform::disk::{Checkout, Root};
 use overterm_terraform::stream::Status;
 use overterm_terraform::testing::Reach;
 
 use crate::ask::TEST;
+use crate::ending::Holds;
 use crate::environment::Purpose;
 use crate::heard::Told;
-use crate::long::{Going, NO_LIMIT, Ready, Work, is_hcp, sealed};
+use crate::long::{Going, Ready, Work, is_hcp, sealed};
 use crate::run::{Refused, Terraform};
 use crate::turns::{Does, Who};
 
@@ -78,10 +79,9 @@ impl Terraform {
         let environment = self.environment(purpose, None, self.folder());
         let command =
             Command::new(self.program(), environment).args(arguments).directory(self.folder());
-        let run = Run::new(command)
-            .timeout(None)
-            .stopped_by(Signal::Interrupt, NO_LIMIT)
-            .keep_stdout(Keep::First(0));
-        Ok(Ready { runner: self.runs().long.clone(), run, work: Test(()), place }.start())
+        // Mocked, it has made nothing that anybody would miss.
+        let holds = if reaches.is_empty() { Holds::Nothing } else { Holds::Things };
+        let runner = self.runs().long.clone();
+        Ok(Ready { runner, command, holds, work: Test(()), place }.start())
     }
 }
