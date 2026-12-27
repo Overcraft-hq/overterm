@@ -41,7 +41,7 @@ const ARGUMENTS: usize = 24 << 10;
 
 /// What says which repository Git works in, rather than the folder it runs in.
 /// An app that was started from a hook has the hook's.
-const REPOSITORY: [&str; 16] = [
+const REPOSITORY: [&str; 20] = [
     "GIT_ALTERNATE_OBJECT_DIRECTORIES",
     "GIT_COMMON_DIR",
     "GIT_CONFIG",
@@ -58,7 +58,16 @@ const REPOSITORY: [&str; 16] = [
     "GIT_REPLACE_REF_BASE",
     "GIT_SHALLOW_FILE",
     "GIT_WORK_TREE",
+    // And what makes a path of ours something else than we wrote.
+    "GIT_LITERAL_PATHSPECS",
+    "GIT_GLOB_PATHSPECS",
+    "GIT_NOGLOB_PATHSPECS",
+    "GIT_ICASE_PATHSPECS",
 ];
+
+/// Before a folder's name it makes it a path, whatever is in it. Where the disk
+/// takes `Dist` for `dist`, Git may track one and the folder be the other.
+const A_PATH: &str = if cfg!(target_os = "linux") { ":(literal)" } else { ":(literal,icase)" };
 
 impl Program {
     /// `None`: there is no `git` in the environment's `PATH`.
@@ -91,13 +100,25 @@ fn names(written: &[u8]) -> impl Iterator<Item = String> + '_ {
     names.map(|name| String::from_utf8_lossy(name).into_owned())
 }
 
+/// Whether Git's `file` lies in `folder`, or is it: a submodule is listed as
+/// the folder itself.
+fn is_in(file: &str, folder: &str) -> bool {
+    let Some((start, rest)) = file.split_at_checked(folder.len()) else { return false };
+    let is_it = if cfg!(target_os = "linux") {
+        start == folder
+    } else {
+        start.eq_ignore_ascii_case(folder)
+    };
+    is_it && (rest.is_empty() || rest.starts_with('/'))
+}
+
 /// As many at a time as a command line takes.
 fn batches(folders: &[String]) -> impl Iterator<Item = &[String]> {
     let mut rest = folders;
     std::iter::from_fn(move || {
         let mut length = 0;
         let fits = |folder: &&String| {
-            length += folder.len() + 3;
+            length += folder.len() + A_PATH.len() + 3;
             length <= ARGUMENTS
         };
         let count = rest.iter().take_while(fits).count().max(1).min(rest.len());
@@ -115,37 +136,39 @@ impl Git for Program {
     }
 
     fn tracks_in(&self, checkout: &Path, folders: &[String]) -> Option<HashSet<String>> {
+        let ask = |folders: &[String], keep| {
+            let command = self.command(checkout, &["ls-files", "-z", "--"]);
+            let folders = folders.iter().map(|folder| format!("{A_PATH}{folder}"));
+            self.run(Run::new(command.args(folders)).keep_stdout(keep))
+        };
         let mut found = HashSet::new();
         for batch in batches(folders) {
-            let ask = |folders: &[String], keep| {
-                // A path is a path, whatever is in it.
-                let command =
-                    self.command(checkout, &["--literal-pathspecs", "ls-files", "-z", "--"]);
-                self.run(Run::new(command.args(folders)).keep_stdout(keep))
-            };
-            let ended = ask(batch, Keep::FirstThenStop(TRACKED))?;
-            if ended.stdout_cut {
-                // Something of them is tracked, and much: one file each will do.
-                for folder in batch {
-                    let ended = ask(std::slice::from_ref(folder), Keep::FirstThenStop(1))?;
-                    if !ended.stdout.is_empty() {
-                        found.insert(folder.clone());
-                    } else if !ended.succeeded() {
-                        return None;
-                    }
+            let mut is_clear = false;
+            if batch.len() > 1 {
+                let ended = ask(batch, Keep::FirstThenStop(TRACKED))?;
+                if !ended.stdout_cut && !ended.succeeded() {
+                    return None;
                 }
+                is_clear = !ended.stdout_cut;
+                for file in names(&ended.stdout).filter(|_| !ended.stdout_cut) {
+                    let its: Vec<&String> =
+                        batch.iter().filter(|folder| is_in(&file, folder)).collect();
+                    is_clear &= !its.is_empty();
+                    found.extend(its.into_iter().cloned());
+                }
+            }
+            if is_clear {
                 continue;
             }
-            if !ended.succeeded() {
-                return None;
-            }
-            for file in names(&ended.stdout) {
-                let is_in = |folder: &&String| {
-                    // A submodule is listed as the folder itself.
-                    file.strip_prefix(folder.as_str())
-                        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-                };
-                found.extend(batch.iter().filter(is_in).cloned());
+            // Much is tracked in them, or Git writes one of them differently from
+            // the disk. Of one alone any answer is about it.
+            for folder in batch {
+                let ended = ask(std::slice::from_ref(folder), Keep::FirstThenStop(1))?;
+                if !ended.stdout.is_empty() {
+                    found.insert(folder.clone());
+                } else if !ended.succeeded() {
+                    return None;
+                }
             }
         }
         Some(found)
@@ -219,6 +242,21 @@ pub mod tests {
             &self.path
         }
 
+        /// Another path to it, as a tab may have it: through a link, on Windows
+        /// in other capitals.
+        pub fn other_path(&self) -> PathBuf {
+            #[cfg(windows)]
+            let other = PathBuf::from(self.path().to_string_lossy().to_uppercase());
+            #[cfg(unix)]
+            let other = {
+                let home = self.platform.folders().path(Folder::Home);
+                std::os::unix::fs::symlink(home.join("code"), home.join("way")).unwrap();
+                home.join("way/shop")
+            };
+            assert_ne!(other, self.path());
+            other
+        }
+
         pub fn asked(&self) -> &Program {
             &self.git
         }
@@ -256,6 +294,36 @@ pub mod tests {
         assert_eq!(git.ignores(one.path(), &list(&["src"])), Some(HashSet::new()));
     }
 
+    /// Git goes on tracking `Dist` when the folder is called `dist` since, on a
+    /// disk that takes one for the other.
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn a_folder_that_git_writes_differently_is_tracked_all_the_same() {
+        let one = Repository::new(&["Dist/a", "web/Out/a", "src/a"]);
+        for (from, to) in [("Dist", "dist"), ("web/Out", "web/out")] {
+            std::fs::rename(one.path().join(from), one.path().join("between")).unwrap();
+            std::fs::rename(one.path().join("between"), one.path().join(to)).unwrap();
+        }
+        let tracks = |names: &[&str]| one.asked().tracks_in(one.path(), &list(names));
+        assert_eq!(tracks(&["dist"]), Some(set(&["dist"])));
+        let all = ["dist", "web/out", "src", "other"];
+        assert_eq!(tracks(&all), Some(set(&["dist", "web/out", "src"])));
+    }
+
+    /// The Finder writes `ü` as two characters, and Git as one.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn nor_does_it_matter_how_a_letter_is_put_together() {
+        let one = Repository::new(&["src/a"]);
+        one.write("bu\u{308}ro/dist/a");
+        one.commit();
+        let asked = list(&["bu\u{308}ro/dist", "src"]);
+        assert_eq!(
+            one.asked().tracks_in(one.path(), &asked),
+            Some(set(&["bu\u{308}ro/dist", "src"]))
+        );
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_name_is_never_a_pattern() {
@@ -280,7 +348,7 @@ pub mod tests {
         let folders: Vec<String> = (0..1_000).map(|at| format!("{at:0100}")).collect();
         let sizes: Vec<usize> = batches(&folders).map(<[String]>::len).collect();
         assert_eq!(sizes.iter().sum::<usize>(), 1_000);
-        assert!(sizes.iter().all(|size| size * 103 <= ARGUMENTS), "{sizes:?}");
+        assert!(sizes.iter().all(|size| size * (103 + A_PATH.len()) <= ARGUMENTS), "{sizes:?}");
         // One that is longer than all of it is asked alone.
         assert_eq!(batches(&["x".repeat(ARGUMENTS), "y".to_owned()]).count(), 2);
         assert_eq!(batches(&[]).count(), 0);
