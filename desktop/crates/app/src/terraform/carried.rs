@@ -87,7 +87,9 @@ pub fn carried(
         // As git has it, and as it is now: somebody may have written over it.
         let now = (about.len(), about.modified().ok());
         files.insert(format!("{} {of_git} {now:?}", file.display()));
-        let place = PathBuf::from(folder.file_name().unwrap_or_default()).join(inside);
+        // Git's separators aren't Windows' own.
+        let mut place = PathBuf::from(folder.file_name().unwrap_or_default());
+        place.extend(inside.split('/'));
         places.insert(escaped(&place.to_string_lossy()).into_owned());
     }
     (!files.is_empty()).then_some(Carried { files, is_unsure: false, places })
