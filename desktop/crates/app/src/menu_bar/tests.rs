@@ -261,6 +261,7 @@ fn whoever_does_it_says_when(cx: &mut TestAppContext) {
     let all = known.into_iter().chain(groups).chain(panes).chain(window).chain(steps).chain(begun);
     let mut all: Vec<String> = all.map(str::to_owned).chain(numbered).collect();
     let mut grey = grey;
-    (all.sort(), grey.sort());
+    all.sort();
+    grey.sort();
     assert_eq!(grey, all);
 }
