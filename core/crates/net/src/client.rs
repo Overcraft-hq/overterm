@@ -373,6 +373,25 @@ impl Transport {
                     .map_err(|error| Error::Broken(format!("TLS with {host} failed: {error}")))?;
                 handshake(tls, upgrades).await
             }
+            Address::TlsWith { host, port, name, config } => {
+                let mut config = config.clone();
+                if config.alpn_protocols.is_empty() {
+                    Arc::make_mut(&mut config).alpn_protocols = vec![b"http/1.1".to_vec()];
+                }
+                let stream = tokio::net::TcpStream::connect((host.as_str(), *port)).await.map_err(
+                    |error| Error::Unreachable(format!("couldn't reach {host}:{port}: {error}")),
+                )?;
+                let _ = stream.set_nodelay(true);
+                let server =
+                    rustls::pki_types::ServerName::try_from(name.clone()).map_err(|error| {
+                        Error::Broken(format!("{name} can't be a TLS server's name: {error}"))
+                    })?;
+                let tls = tokio_rustls::TlsConnector::from(config)
+                    .connect(server, stream)
+                    .await
+                    .map_err(|error| Error::Broken(format!("TLS with {host} failed: {error}")))?;
+                handshake(tls, upgrades).await
+            }
             Address::Unix(path) => unix(path, upgrades).await,
             Address::Found(finder) => {
                 // A finder may block (an ssh forward opening): never on the

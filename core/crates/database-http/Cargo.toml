@@ -1,0 +1,22 @@
+[package]
+name = "overterm-database-http"
+description = "The database kinds reached over HTTP: ClickHouse, InfluxDB, Neo4j and the rest, each a driver over overterm-net"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+overterm-database = { path = "../database" }
+overterm-database-tls = { path = "../database-tls" }
+overterm-net = { path = "../net" }
+serde_json.workspace = true
+getrandom.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+futures = { workspace = true, features = ["executor"] }
