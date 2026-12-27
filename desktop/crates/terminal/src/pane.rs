@@ -758,6 +758,22 @@ impl TerminalPane {
         self.typed(bytes, cx);
     }
 
+    /// A digit's key pressed from inside the app. Typed as text it would be a
+    /// paste to some programs.
+    pub fn press_digit(&mut self, digit: u8, cx: &mut Context<Self>) {
+        let Some(char) = char::from_digit(digit.into(), 10) else { return };
+        let text = char.to_string();
+        let stroke = Stroke {
+            key: keys::printed(char),
+            plain: text.clone(),
+            text,
+            unshifted: Some(char),
+            ..Stroke::default()
+        };
+        let bytes = self.encode(&stroke, KeyAction::Press);
+        self.typed(bytes, cx);
+    }
+
     /// A line put in from inside the app: whole, where the program takes a
     /// paste so. An agent reads letters and a Return that come at once as a
     /// text of two lines.

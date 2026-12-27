@@ -22,6 +22,7 @@
 //! | `checkout` | the branch the tab in front is on |
 //! | `over` | what somebody lays over a pane to ask something |
 //! | `suspending` | a tab whose programs are stopped, and what lies over it |
+//! | `answering` | the one way by which an agent is answered from outside its pane |
 //! | `attending` | what a tab has to tell the person, by all who say something of it |
 //! | `wanted` | the tabs of all windows that want the person, and going to one |
 //! | `peek` | every tab at once, each as it is now, to go to one |
@@ -33,6 +34,7 @@
 //! | `theme` | the colours of all of it, made of the terminal's two |
 //! | `card`, `icons` | a card, a button, words over one; the pictures |
 
+mod answering;
 mod aside;
 mod attending;
 mod bars;
@@ -74,6 +76,7 @@ mod workspace;
 #[cfg(test)]
 mod tests;
 
+pub use answering::{Answered, may_take};
 pub use card::{button, tip};
 pub use checkout::{Checkout, TellCheckout};
 pub use closing::{quit, window_of, windows};

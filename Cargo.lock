@@ -4577,6 +4577,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
  "overterm-activity",
+ "overterm-agents",
  "overterm-disk",
  "overterm-editor",
  "overterm-field",

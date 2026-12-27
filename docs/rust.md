@@ -1652,6 +1652,27 @@ tab, which knows whose word is the most urgent and when it is over (`attending`)
   (`TerminalPane::shows`), read on a thread that doesn't draw, and only when
   something was printed since. No program is started for it and no file read.
 
+### An answer from outside the pane
+
+`Workspace::answer` and `Workspace::reply` are the one way by which an agent is
+answered from anywhere but its pane (`answering`). A key allows what stands on
+the screen at that moment, whatever the person has read, so
+
+- the screen is read anew as the key is to be pressed, and nothing is pressed
+  unless the very same question stands there;
+- what follows a key is decided on the screen that comes after it
+  (`overterm_agents::answer`): an agent opens the next question the moment the
+  first is answered, and one Return would allow that;
+- **nobody allows what he wasn't shown** (`may_take`): a choice that may be a yes
+  is taken only by somebody who had every line of what it is about before him,
+  and none where it isn't on the screen how that begins. A no always is;
+- one answer goes at a time, only to a pane that an agent runs in, and none to a
+  suspended one.
+
+What came of it is always said (`Answered::says`), by whoever gave the answer. It
+goes on where the pane goes to another window meanwhile. `host/tests/answers.rs`
+has a made-up agent in a real shell that writes down every key it gets.
+
 ### What the app says of a pane
 
 `Host::says_of` gives a word for a pane's bar, with all of it over the word, and
