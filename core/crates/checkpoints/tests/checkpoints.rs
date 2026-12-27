@@ -119,14 +119,16 @@ impl Bench {
         stores.next().unwrap().unwrap().path()
     }
 
-    /// Every file there is but git's own, with what is in it or where it leads.
+    /// Every file there is but git's own, by its name as git has it, with what is in it or
+    /// where it leads.
     fn all(&self) -> BTreeMap<String, String> {
         let mut all = BTreeMap::new();
         let mut folders = vec![self.path.clone()];
         while let Some(folder) = folders.pop() {
             for one in fs::read_dir(folder).unwrap().map(Result::unwrap) {
                 let (path, kind) = (one.path(), one.file_type().unwrap());
-                let name = path.strip_prefix(&self.path).unwrap().to_str().unwrap().to_owned();
+                let name = path.strip_prefix(&self.path).unwrap().to_str().unwrap();
+                let name = name.replace(std::path::MAIN_SEPARATOR, "/");
                 if name == ".git" {
                 } else if kind.is_dir() {
                     folders.push(path);
