@@ -14,7 +14,7 @@ use overterm_database::result::DatabaseError;
 use overterm_database_mysql::wire::{
     self, Reader, capability, put_lenenc, read_packet, write_packet,
 };
-use overterm_database_mysql::{MySqlConfig, MySqlDriver};
+use overterm_database_mysql::{MySqlConfig, MySqlDriver, monitor};
 use tokio::net::{TcpListener, TcpStream};
 use zeroize::Zeroizing;
 
@@ -251,7 +251,31 @@ async fn serve(mut socket: TcpStream, behaviour: Behaviour) {
             "UPDATE t SET note = 'y'" => {
                 send(&mut socket, &mut sequence, &ok_packet(3, status, 0)).await
             }
-            "SET SESSION TRANSACTION READ ONLY" | "KILL QUERY 42" => {
+            monitor::STATUS_SQL => {
+                let rows: Vec<_> =
+                    [("Uptime", "75"), ("Threads_connected", "3"), ("Questions", "900")]
+                        .iter()
+                        .map(|(name, value)| vec![Some(*name), Some(*value)])
+                        .collect();
+                let columns = [("Variable_name", 0xfd), ("Value", 0xfd)];
+                result_set(&mut socket, &mut sequence, &behaviour, &columns, &rows).await
+            }
+            monitor::VARIABLES_SQL => {
+                let columns = [("version", 0xfd), ("max_connections", 8), ("read_only", 8)];
+                let rows = [vec![Some("8.4.3"), Some("151"), Some("0")]];
+                result_set(&mut socket, &mut sequence, &behaviour, &columns, &rows).await
+            }
+            monitor::SLOW_SETTINGS_SQL => {
+                let columns = [("ps", 8), ("output", 0xfd), ("slow", 8)];
+                let rows = [vec![Some("0"), Some("FILE"), Some("0")]];
+                result_set(&mut socket, &mut sequence, &behaviour, &columns, &rows).await
+            }
+            monitor::DATABASE_SIZES_SQL => {
+                let columns = [("name", 0xfd), ("bytes", 8)];
+                let rows = [vec![Some("shop"), Some("16384")], vec![Some("empty"), Some("0")]];
+                result_set(&mut socket, &mut sequence, &behaviour, &columns, &rows).await
+            }
+            "SET SESSION TRANSACTION READ ONLY" | "KILL QUERY 42" | "KILL 7" => {
                 send(&mut socket, &mut sequence, &ok_packet(0, status, 0)).await
             }
             "CALL two()" => {
@@ -498,4 +522,65 @@ fn the_full_sign_in_on_a_plain_socket_encrypts_the_password_to_the_servers_key()
     let plain = std::fs::read(folder.path().join("plain.bin")).expect("decrypted");
     let undone: Vec<u8> = plain.iter().enumerate().map(|(at, b)| b ^ SEED[at % 20]).collect();
     assert_eq!(undone, b"otpass\0");
+}
+
+/// The Server page through the stand-in: the overview from SHOW GLOBAL
+/// STATUS and the variables (no replica: its statement refused); slow
+/// queries said off with performance_schema's fix; sizes with what couldn't
+/// be read noted; KILL sent, never for this connection's own thread nor on
+/// a read-only connection.
+#[test]
+fn the_server_page() {
+    use overterm_database::monitoring::{MonitorPart, Monitored};
+    let behaviour = native();
+    let seen = behaviour.seen.clone();
+    let standin = Standin::start(behaviour);
+    let driver = standin.driver(standin.config());
+    block_on(driver.connect()).expect("connected");
+    let page = driver.monitoring().expect("MySQL has a page");
+    assert_eq!(page.parts().len(), 5);
+    assert_eq!(page.parts()[3], MonitorPart::Locks);
+
+    let overview = block_on(page.overview()).unwrap();
+    let facts: Vec<_> =
+        overview.facts.iter().map(|it| (it.title.as_str(), it.value.as_str())).collect();
+    assert_eq!(
+        facts,
+        [
+            ("Version", "8.4.3"),
+            ("Uptime", "1 min 15 s"),
+            ("Connections", "3 / 151"),
+            ("Running", "—"),
+            ("Queries", "900"),
+            ("Row lock waits", "—")
+        ]
+    );
+    assert!(seen.lock().unwrap().contains(&monitor::REPLICA_SQL.to_string()));
+
+    let Monitored::Unavailable(gap) = block_on(page.slow_queries()).unwrap() else { panic!() };
+    assert_eq!(gap, monitor::performance_schema_off(false), "the greeting says MySQL");
+
+    let Monitored::Value(sizes) = block_on(page.sizes()).unwrap() else { panic!() };
+    assert_eq!(sizes.databases.len(), 2);
+    assert_eq!(sizes.databases[0].size(), "16 KB");
+    assert!(sizes.notes[0].starts_with("Tables: You have an error"));
+    assert_eq!(sizes.notes.last().map(String::as_str), Some(monitor::MYSQL_SIZES_NOTE));
+
+    block_on(page.stop_session("7", true)).expect("killed");
+    assert_eq!(seen.lock().unwrap().last().map(String::as_str), Some("KILL 7"));
+    assert_eq!(
+        block_on(page.stop_session("42", false)).unwrap_err().to_string(),
+        "That is this connection's own session."
+    );
+    let stops = page.session_stops(&Default::default()).unwrap();
+    assert_eq!(stops[0].command, "KILL QUERY ");
+
+    let mut config = standin.config();
+    config.read_only = true;
+    let reader = standin.driver(config);
+    block_on(reader.connect()).expect("connected");
+    let before = seen.lock().unwrap().len();
+    let refused = block_on(reader.monitoring().unwrap().stop_session("7", true));
+    assert!(matches!(refused, Err(DatabaseError::ReadOnly(_))));
+    assert_eq!(seen.lock().unwrap().len(), before);
 }
