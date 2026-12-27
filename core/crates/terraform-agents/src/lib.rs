@@ -86,6 +86,8 @@ pub struct Agents {
     profile: Option<String>,
     agreed: Mutex<Vec<plan::Agreed>>,
     known: Mutex<HashSet<base::Known>>,
+    /// The providers of a repository that a person has agreed to.
+    carried: Mutex<HashSet<String>>,
 }
 
 impl Agents {
@@ -108,6 +110,7 @@ impl Agents {
             profile: profile(environment),
             agreed: Mutex::default(),
             known: Mutex::default(),
+            carried: Mutex::default(),
         }
     }
 
@@ -117,6 +120,10 @@ impl Agents {
 
     fn known(&self) -> MutexGuard<'_, HashSet<base::Known>> {
         self.known.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn carried(&self) -> MutexGuard<'_, HashSet<String>> {
+        self.carried.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The tools. `on` is the setting that gives them to agents.

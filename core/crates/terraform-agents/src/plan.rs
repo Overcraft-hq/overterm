@@ -16,6 +16,7 @@ use overterm_terraform_run::session::{Failure, Place, PlanNow, PlanRun};
 use overterm_terraform_run::{Ask, Old, Patience, Scope};
 
 use crate::Agents;
+use crate::base::Foreign;
 use crate::look::diagnosed;
 use crate::places::{At, Here, argument, name, not_ours};
 
@@ -69,8 +70,8 @@ impl Agents {
             if foreign.is_none() && before.as_ref().is_some_and(|it| risks.is_subset(it)) {
                 return self.go(call, &here, &at, place, scope);
             }
-            let lock = foreign.as_ref().map(|foreign| &*foreign.said);
-            call.ask(self.question(&at, &risks, before.as_ref(), lock, is_drift))?;
+            let starts = foreign.as_ref().map(Foreign::said);
+            call.ask(self.question(&at, &risks, before.as_ref(), starts, is_drift))?;
             if let Some(foreign) = foreign {
                 self.agree(&at, foreign);
             }
@@ -119,7 +120,7 @@ impl Agents {
         at: &At,
         risks: &BTreeSet<Risk>,
         before: Option<&BTreeSet<Risk>>,
-        lock: Option<&str>,
+        starts: Option<String>,
         is_drift: bool,
     ) -> Question {
         const SAID: usize = 20;
@@ -164,8 +165,8 @@ impl Agents {
                 detail.push_str(&list(title, new));
             }
         }
-        if let Some(lock) = lock {
-            detail.push_str(&format!("\n\n{lock} The agent may have written it."));
+        if let Some(starts) = starts {
+            detail.push_str(&format!("\n\n{starts}"));
         }
         let (title, button) = match is_drift {
             true => (format!("Let the agent check {root}'s drift?"), "Check Drift"),

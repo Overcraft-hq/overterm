@@ -3013,10 +3013,11 @@ formats a text and has something against it.
   lines among a server's problems, until the text is another. How the folder stands is
   at the editor's foot; a press there goes to the first thing that is wrong, in
   whichever file, or validates again.
-- **Providers that came with the repository aren't started unasked** (`carried`).
+- **Providers that came with the repository aren't started unasked** (`carried` in
+  `overterm-terraform`).
   Validate starts the programs in `.terraform`; a save is a person's word for those
   that their own init fetched. Where git tracks anything of that folder, by whatever
-  name the disk takes for the same, or doesn't answer, a save only says so at the foot.
+  name the disk takes for the same, in a submodule too, or doesn't answer, a save only says so at the foot.
   The command asks, once for what is there: another file, or one written over, is asked
   about again. Their yes is kept until the app quits. Without a repository nobody
   brought them.
@@ -3339,7 +3340,9 @@ the terraform they have set.
   base branch's, now or where this branch began, a person is asked once for that root and
   for what stands in it: which version is another, which provider is new, or that the
   hashes are others. A plan and a test with real providers have it in their own question.
-  With no other branch to compare with it is asked as well. *Not noticed* is an agent that
+  With no other branch to compare with it is asked as well. **Programs that the
+  repository itself brings**, a `.terraform` that git tracks, are named in the same
+  questions, whatever the lock file says of them. *Not noticed* is an agent that
   moves the base branch too, `origin/main` in this repository.
 - **A plan that an agent has saved** is copied and then read, so that it is the file that
   was looked at.

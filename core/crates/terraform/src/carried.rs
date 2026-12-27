@@ -1,13 +1,12 @@
-//! Whether what an init puts into a folder came with its repository instead. Validate
-//! and terraform-ls start the programs that are there: an init of the person's fetched
+//! Whether what an init puts into a folder came with its repository instead. Validate, a
+//! plan and terraform-ls start the programs that are there: an init of the person's fetched
 //! those, but a repository can carry a `.terraform` of its own, with any program in it.
 
 use std::collections::{BTreeSet, HashSet};
+use std::fmt;
 use std::path::{Path, PathBuf};
 
-use overterm_git::program::Git;
-use overterm_platform::process::{Cancel, Environment, Processes};
-use overterm_terraform::said::escaped;
+use crate::said::escaped;
 
 /// So many places are named.
 const NAMED: usize = 3;
@@ -30,33 +29,61 @@ impl Carried {
         self.files.iter().all(|it| agreed.contains(it))
     }
 
-    /// In a question.
+    /// In a question that has said already what they are.
     pub fn said(&self) -> String {
         if self.is_unsure {
             return "and git can’t say whether they are the repository’s own".into();
         }
+        let whose = match self.files.len() {
+            1 => "1 file there is the repository’s own".to_owned(),
+            count => format!("{count} files there are the repository’s own"),
+        };
+        format!("in {}, and {whose}", self.named())
+    }
+
+    fn named(&self) -> String {
         let named: Vec<&str> = self.places.iter().map(String::as_str).take(NAMED).collect();
         let more = match self.places.len().saturating_sub(NAMED) {
             0 => String::new(),
             more => format!(" and {more} more"),
         };
-        let whose = match self.files.len() {
-            1 => "1 file there is the repository’s own".to_owned(),
-            count => format!("{count} files there are the repository’s own"),
-        };
-        format!("in {}{more}, and {whose}", named.join(", "))
+        format!("{}{more}", named.join(", "))
     }
 }
 
-/// Of a folder alone, which is all that validate starts something of, or of a checkout
-/// with every folder in it, as terraform-ls does. None: there is nothing to start, or
-/// an init here put it there; where there is no repository nobody can have carried it.
-/// It waits for git.
+/// A sentence of its own, in a question about something that starts them.
+impl fmt::Display for Carried {
+    fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
+        if self.is_unsure {
+            let words =
+                "Git can’t say whether the providers in .terraform came with the repository";
+            return write!(out, "{words}: they may be any program.");
+        }
+        let files = match self.files.len() {
+            1 => "1 file".to_owned(),
+            count => format!("{count} files"),
+        };
+        write!(
+            out,
+            "It starts providers that came with the repository, not by an init: {files} in {}. \
+             They may be any program.",
+            self.named()
+        )
+    }
+}
+
+/// Of a folder alone, which is all that a plan or a validate starts something of, or of a
+/// checkout with every folder in it, as terraform-ls does. None: there is nothing to
+/// start, or an init here put it there; where there is no repository nobody can have
+/// carried it.
+///
+/// `git` answers what is asked of it in a folder, or `None` where it doesn't, or not with
+/// all of it. It waits for that. No variable that changes what a path means to git may
+/// reach it.
 pub fn carried(
     folder: &Path,
     is_whole: bool,
-    processes: &Processes,
-    environment: &Environment,
+    git: impl Fn(&Path, &[&str]) -> Option<String>,
 ) -> Option<Carried> {
     if !is_whole && folder.join(".terraform").symlink_metadata().is_err() {
         return None;
@@ -68,29 +95,43 @@ pub fn carried(
         return None;
     }
     // By whatever name the disk takes for the same: some see no difference between
-    // capitals, and Windows none in a dot at the end.
+    // capitals, and Windows none in a dot at the end. A submodule comes with the
+    // repository too.
     let name = if is_whole { ":(icase)*.terraform*" } else { ":(icase).terraform*" };
-    let words = ["ls-files", "--stage", "-z", "--", name];
-    let git = Git::new(processes, environment);
-    let listed = git.and_then(|git| git.run(&folder, &words, &Cancel::default()).ok());
-    let Some(listed) = listed.filter(|it| !it.cut) else {
+    let staged = ["ls-files", "--recurse-submodules", "--stage", "-z", "--", name];
+    let listed = git(&folder, &staged).map(|it| entries(&it, true));
+    // A git before 2.36 has no `--stage` for submodules.
+    let names = ["ls-files", "--recurse-submodules", "-z", "--", name];
+    let listed = listed.or_else(|| git(&folder, &names).map(|it| entries(&it, false)));
+    let Some(listed) = listed else {
         let files = [format!("{} can't be told", folder.display())].into();
         return Some(Carried { files, is_unsure: true, places: BTreeSet::new() });
     };
     let (mut files, mut places) = (BTreeSet::new(), BTreeSet::new());
-    for entry in listed.text.split('\0') {
-        let Some((of_git, path)) = entry.split_once('\t') else { continue };
-        let Some(inside) = inside(path) else { continue };
-        let file = folder.join(path);
+    for (of_git, path) in listed {
+        let Some(inside) = inside(&path) else { continue };
+        let file = folder.join(&path);
         // One that isn't on the disk starts nothing.
         let Ok(about) = file.symlink_metadata() else { continue };
         // As git has it, and as it is now: somebody may have written over it.
         let now = (about.len(), about.modified().ok());
         files.insert(format!("{} {of_git} {now:?}", file.display()));
-        let place = PathBuf::from(folder.file_name().unwrap_or_default()).join(inside);
+        // Git's separators aren't Windows' own.
+        let mut place = PathBuf::from(folder.file_name().unwrap_or_default());
+        place.extend(inside.split('/'));
         places.insert(escaped(&place.to_string_lossy()).into_owned());
     }
     (!files.is_empty()).then_some(Carried { files, is_unsure: false, places })
+}
+
+/// What git has of each file, where it says so, and its path.
+fn entries(listed: &str, is_staged: bool) -> Vec<(String, String)> {
+    let entries = listed.split('\0').filter(|it| !it.is_empty());
+    let read = |entry: &str| {
+        let (of_git, path) = if is_staged { entry.split_once('\t')? } else { ("", entry) };
+        Some((of_git.to_owned(), path.to_owned()))
+    };
+    entries.filter_map(read).collect()
 }
 
 /// The part of a path up to its `.terraform`: a folder, or a link or another repository

@@ -115,7 +115,7 @@ fn question(
         detail.push_str(&format!("\n• and {more} more"));
     }
     if let Some(foreign) = foreign {
-        detail.push_str(&format!("\n\n{} The agent may have written it.", foreign.said));
+        detail.push_str(&format!("\n\n{}", foreign.said()));
     }
     detail.push_str(&format!("\n\nFiles: {files}"));
     let title = format!("Run {root}'s tests with real providers?");
@@ -145,7 +145,7 @@ fn run(
         }
         if agents.foreign(call, here, &at).is_some() {
             return Err(ToolError::refused(format!(
-                "The lock file of {} has changed since the person was asked: nothing was run.",
+                "What starts in {} has changed since the person was asked: nothing was run.",
                 at.name()
             )));
         }
