@@ -305,6 +305,8 @@ fn a_server_that_takes_its_time(cx: &mut TestAppContext) {
     assert_eq!(said(&pane, cx), None);
     wait(500, cx);
     assert_eq!(said(&pane, cx).as_deref(), Some("Asking the language server…"));
+    // One that isn't sent yet has nothing to be taken back.
+    until("asked", cx, |_| bench.told("textDocument/definition") == 1);
     cx.simulate_keystrokes("right");
     assert_eq!(said(&pane, cx), None);
     until("taken back", cx, |_| bench.told("$/cancelRequest") == 1);
