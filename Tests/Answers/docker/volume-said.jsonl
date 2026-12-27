@@ -1,0 +1,12 @@
+{"answer":"No such folder: /x","input":{"message":"No such folder: /volume/x"}}
+{"answer":"No such folder: /","input":{"message":"No such folder: /volume"}}
+{"answer":"cp: can't stat '/a b': No such file","input":{"message":"cp: can't stat '/volume/a b': No such file"}}
+{"answer":"/x and /","input":{"message":"/volume/x and /volume"}}
+{"answer":"/volumes/x","input":{"message":"/volumes/x"}}
+{"answer":"(/)","input":{"message":"(/volume)"}}
+{"answer":"path=/y","input":{"message":"path=/volume/y"}}
+{"answer":"/volume.bak","input":{"message":"/volume.bak"}}
+{"answer":"/volume-2","input":{"message":"/volume-2"}}
+{"answer":"nothing","input":{"message":"nothing"}}
+{"answer":"/.","input":{"message":"/volume."}}
+{"answer":"\"/\"","input":{"message":"\"/volume\""}}

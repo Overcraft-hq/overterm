@@ -1,0 +1,8 @@
+{"answer":{"isTheFiles":true,"problem":"service \"web\" refers to undefined volume data: invalid compose project"},"input":{"status":1,"stderr":"service \"web\" refers to undefined volume data: invalid compose project\n"}}
+{"answer":{"isTheFiles":false,"problem":"docker compose config didn't answer in time."},"input":{"status":-1,"stderr":"env timed out after 15 s"}}
+{"answer":{"isTheFiles":false,"problem":"env: docker: No such file"},"input":{"status":127,"stderr":"env: docker: No such file"}}
+{"answer":{"isTheFiles":false,"problem":"docker compose config failed (126)."},"input":{"status":126,"stderr":""}}
+{"answer":{"isTheFiles":true,"problem":"validating /w/compose.yaml: services.web.ports must be a list"},"input":{"status":14,"stderr":"time=\"2026-01-01\" level=warning msg=\"version is obsolete\"\nvalidating /w/compose.yaml: services.web.ports must be a list"}}
+{"answer":{"isTheFiles":true,"problem":"docker compose config failed (1)."},"input":{"status":1,"stderr":""}}
+{"answer":{"isTheFiles":true,"problem":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"},"input":{"status":2,"stderr":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}
+{"answer":{"isTheFiles":false,"problem":"fine"},"input":{"status":0,"stderr":"fine"}}

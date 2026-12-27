@@ -1,0 +1,4 @@
+{"answer":["debug","dev"],"input":{"output":"dev\ndebug\n"}}
+{"answer":[],"input":{"output":""}}
+{"answer":["dev","prod"],"input":{"output":"  dev  \n\ndev\r\nprod"}}
+{"answer":["a","b","c"],"input":{"output":"b\na\nc\na"}}
