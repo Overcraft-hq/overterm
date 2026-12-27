@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use gpui::{AppContext as _, TestAppContext};
+use gpui::TestAppContext;
 use image::{Rgba, RgbaImage};
 
 use super::{open, program, until};
@@ -131,6 +131,8 @@ fn a_model_is_read_by_the_program_beside_the_app(cx: &mut TestAppContext) {
 #[cfg(unix)]
 #[gpui::test]
 fn reading_is_stopped_by_the_person_and_with_the_pane(cx: &mut TestAppContext) {
+    use gpui::AppContext as _;
+
     cx.executor().allow_parking();
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("a.stl");
