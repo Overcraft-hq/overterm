@@ -12,6 +12,8 @@ workspace = true
 [dependencies]
 # An address typed for `openurl` is read as Foundation reads it.
 overterm-browser = { path = "../../../core/crates/browser" }
+# simctl and xcode-select are run through it, as every program is.
+overterm-platform = { path = "../../../core/crates/platform" }
 # simctl's JSON; a tool's arguments and its schema.
 serde_json.workspace = true
 # Lengths and characters as Swift counts them: what a person sees as one.
@@ -19,3 +21,4 @@ unicode-segmentation.workspace = true
 
 [dev-dependencies]
 overterm-answers = { path = "../../../core/crates/answers" }
+tempfile.workspace = true

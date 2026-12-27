@@ -5964,7 +5964,9 @@ version = "0.0.0"
 dependencies = [
  "overterm-answers",
  "overterm-browser",
+ "overterm-platform",
  "serde_json",
+ "tempfile",
  "unicode-segmentation",
 ]
 
