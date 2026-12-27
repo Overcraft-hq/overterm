@@ -1,0 +1,11 @@
+{"answer":[[0,11],[12,11]],"input":{"text":"db.a.find()\ndb.b.find()"}}
+{"answer":[[0,39],[41,11]],"input":{"text":"db.a.find({\n  x: 1\n})\n  .sort({ y: 1 })\n\ndb.c.drop()"}}
+{"answer":[[8,11],[21,11]],"input":{"text":"// note\ndb.a.find(); db.b.find() /* c */\n"}}
+{"answer":[[0,44]],"input":{"text":"db.a.find({ s: 'a;b', r: /x;\\/y/, t: `\nq` })"}}
+{"answer":[],"input":{"text":"  ;  "}}
+{"answer":[],"input":{"text":""}}
+{"answer":[[0,25]],"input":{"text":"db.a.find({ s: \"open\nnext"}}
+{"answer":[[0,16],[17,4]],"input":{"text":"db.a.find(x / 2)\ndb.b"}}
+{"answer":[],"input":{"text":"/* open"}}
+{"answer":[[0,24]],"input":{"text":"db.a.find({ r: /[/]x/ })"}}
+{"answer":[[0,15],[16,8]],"input":{"text":"db.a.find(\"\\\"\")\nshow dbs"}}

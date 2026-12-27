@@ -1,0 +1,52 @@
+{"answer":{"end":true,"shell":"{ \"a\": 1, \"b\": \"two\", \"c.d\": [true, false, null], \"$set\": { \"x\": -2.5 } }","type":"object"},"input":{"text":"{ a: 1, 'b': \"two\", \"c.d\": [true, false, null], $set: { x: -2.5 } }"}}
+{"answer":{"end":true,"shell":"[1, 2000, 31, -16, 300.0, 0.5, 7, NumberLong(\"2147483648\"), NumberLong(\"-2147483649\")]","type":"array"},"input":{"text":"[1, 2_000, 0x1F, -0x10, 3e2, .5, +7, 2147483648, -2147483649]"}}
+{"answer":{"end":true,"shell":"{ \"s\": \"it's\", \"t\": \"tab\\tnew\\nline\", \"u\": \"é😀😀\", \"x\": \"A\", \"z\": \"\\u0000\", \"c\": \"ab\" }","type":"object"},"input":{"text":"{ s: 'it\\'s', t: \"tab\\tnew\\nline\", u: \"\\u00e9\\u{1F600}\\ud83d\\ude00\", x: \"\\x41\", z: \"\\0\", c: \"a\\\nb\" }"}}
+{"answer":{"end":true,"shell":"\"multi\\nline\"","type":"string"},"input":{"text":"`multi\nline`"}}
+{"answer":{"error":"A template's ${…} runs JavaScript, which the console doesn't near “${x}`”"},"input":{"text":"`${x}`"}}
+{"answer":{"end":true,"shell":"{ \"r\": /a\\/b[\\/]c/gi, \"r2\": /x/ }","type":"object"},"input":{"text":"{ r: /a\\/b[/]c/gi, r2: /x/ }"}}
+{"answer":{"end":true,"shell":"{ \"id\": ObjectId(\"507f1f77bcf86cd799439011\"), \"d\": ISODate(\"2026-01-02T03:04:05.678Z\") }","type":"object"},"input":{"text":"{ id: ObjectId('507f1f77bcf86cd799439011'), d: ISODate('2026-01-02T03:04:05.678Z') }"}}
+{"answer":{"end":true,"shell":"{ \"d1\": ISODate(\"2026-01-02T00:00:00.000Z\"), \"d2\": ISODate(\"2026-01-02T03:04:05.000Z\"), \"d3\": ISODate(\"2023-11-14T22:13:20.000Z\"), \"d4\": ISODate(\"2026-01-02T00:04:05.000Z\") }","type":"object"},"input":{"text":"{ d1: new Date('2026-01-02'), d2: ISODate('2026-01-02 03:04:05'), d3: Date(1700000000000), d4: ISODate('2026-01-02T03:04:05+03:00') }"}}
+{"answer":{"end":true,"shell":"{ \"l\": NumberLong(\"9007199254740993\"), \"l2\": NumberLong(\"5\"), \"i\": 7, \"dd\": 2.0, \"dec\": NumberDecimal(\"1.50\"), \"dec2\": NumberDecimal(\"-0.001\") }","type":"object"},"input":{"text":"{ l: NumberLong('9007199254740993'), l2: NumberLong(5), i: NumberInt(7), dd: Double(2), dec: NumberDecimal('1.50'), dec2: Decimal128(\"-0.001\") }"}}
+{"answer":{"end":true,"shell":"{ \"u\": UUID(\"123e4567-e89b-12d3-a456-426614174000\"), \"u2\": UUID(\"123e4567-e89b-12d3-a456-426614174000\"), \"b\": BinData(0, \"AQID\") }","type":"object"},"input":{"text":"{ u: UUID('123e4567-e89b-12d3-a456-426614174000'), u2: UUID('123e4567e89b12d3a456426614174000'), b: BinData(0, 'AQID') }"}}
+{"answer":{"end":true,"shell":"{ \"t\": Timestamp({ t: 5, i: 6 }), \"t2\": Timestamp({ t: 7, i: 8 }), \"t3\": Timestamp({ t: 0, i: 0 }), \"min\": MinKey(), \"max\": MaxKey(), \"re\": /a+/i, \"code\": Code(\"x()\") }","type":"object"},"input":{"text":"{ t: Timestamp({ t: 5, i: 6 }), t2: Timestamp(7, 8), t3: Timestamp(), min: MinKey(), max: MaxKey, re: RegExp('a+', 'i'), code: Code('x()') }"}}
+{"answer":{"end":true,"shell":"{ \"inf\": Infinity, \"ninf\": -Infinity, \"pinf\": Infinity, \"nan\": NaN, \"undef\": undefined }","type":"object"},"input":{"text":"{ inf: Infinity, ninf: -Infinity, pinf: +Infinity, nan: NaN, undef: undefined }"}}
+{"answer":{"end":true,"shell":"ObjectId(\"507f1f77bcf86cd799439011\")","type":"objectId"},"input":{"text":"{ \"$oid\": \"507f1f77bcf86cd799439011\" }"}}
+{"answer":{"end":true,"shell":"[ISODate(\"2026-01-02T03:04:05.000Z\"), ISODate(\"2023-11-14T22:13:20.000Z\"), ISODate(\"2023-11-14T22:13:20.000Z\"), { \"$date\": \"bad\" }]","type":"array"},"input":{"text":"[{ \"$date\": \"2026-01-02T03:04:05Z\" }, { \"$date\": { \"$numberLong\": \"1700000000000\" } }, { \"$date\": 1700000000000 }, { \"$date\": \"bad\" }]"}}
+{"answer":{"end":true,"shell":"[NumberLong(\"12\"), 7, Infinity, -Infinity, NaN, 1.5, NumberDecimal(\"2.50\")]","type":"array"},"input":{"text":"[{ \"$numberLong\": \"12\" }, { \"$numberInt\": \"7\" }, { \"$numberDouble\": \"Infinity\" }, { \"$numberDouble\": \"-Infinity\" }, { \"$numberDouble\": \"NaN\" }, { \"$numberDouble\": \"1.5\" }, { \"$numberDecimal\": \"2.50\" }]"}}
+{"answer":{"end":true,"shell":"[BinData(4, \"AQID\"), BinData(128, \"AQID\"), UUID(\"123e4567-e89b-12d3-a456-426614174000\")]","type":"array"},"input":{"text":"[{ \"$binary\": { \"base64\": \"AQID\", \"subType\": \"04\" } }, { \"$binary\": \"AQID\", \"$type\": \"80\" }, { \"$uuid\": \"123e4567-e89b-12d3-a456-426614174000\" }]"}}
+{"answer":{"end":true,"shell":"[/^a/i, Timestamp({ t: 1, i: 2 }), MinKey(), MaxKey(), undefined, \"s\", Code(\"c\"), { \"$other\": 1 }, { \"$oid\": \"bad\" }]","type":"array"},"input":{"text":"[{ \"$regularExpression\": { \"pattern\": \"^a\", \"options\": \"i\" } }, { \"$timestamp\": { \"t\": 1, \"i\": 2 } }, { \"$minKey\": 1 }, { \"$maxKey\": 1 }, { \"$undefined\": true }, { \"$symbol\": \"s\" }, { \"$code\": \"c\" }, { \"$other\": 1 }, { \"$oid\": \"bad\" }]"}}
+{"answer":{"end":true,"shell":"{ \"a\": 1, \"b\": 2 }","type":"object"},"input":{"text":"{ a: 1, // comment\n b: /* block */ 2 }"}}
+{"answer":{"end":true,"shell":"{ \"1\": \"one\", \"2.5\": \"x\" }","type":"object"},"input":{"text":"{ 1: 'one', 2.5: 'x' }"}}
+{"answer":{"error":"Expected a field name at the end"},"input":{"text":"{ a: 1,"}}
+{"answer":{"error":"Expected “:” near “1 }”"},"input":{"text":"{ a 1 }"}}
+{"answer":{"error":"Expected “]” near “2]”"},"input":{"text":"[1 2]"}}
+{"answer":{"error":"A string that doesn't end at the end"},"input":{"text":"'unterminated"}}
+{"answer":{"error":"A string that doesn't end on its line near “\nbreak'”"},"input":{"text":"'line\nbreak'"}}
+{"answer":{"error":"A regular expression that doesn't end at the end"},"input":{"text":"/open"}}
+{"answer":{"error":"A regular expression that doesn't end on its line near “\nb/”"},"input":{"text":"/a\nb/"}}
+{"answer":{"error":"“foo” isn't a value — variables aren't supported, write the value itself"},"input":{"text":"foo"}}
+{"answer":{"error":"foo() isn't something the console knows — it reads values, it doesn't run JavaScript"},"input":{"text":"foo()"}}
+{"answer":{"error":"Expected a name after new at the end"},"input":{"text":"new"}}
+{"answer":{"error":"ObjectId takes 24 hex digits: “xyz” isn't"},"input":{"text":"ObjectId('xyz')"}}
+{"answer":{"error":"ISODate can't read “nope” as a time"},"input":{"text":"ISODate('nope')"}}
+{"answer":{"error":"ISODate takes a time as text or milliseconds"},"input":{"text":"ISODate({})"}}
+{"answer":{"error":"NumberLong takes a whole number"},"input":{"text":"NumberLong('x')"}}
+{"answer":{"error":"NumberInt takes a 32-bit whole number"},"input":{"text":"NumberInt(4294967296)"}}
+{"answer":{"error":"Double takes a number"},"input":{"text":"Double()"}}
+{"answer":{"end":true,"shell":"NumberDecimal(\"1\")","type":"decimal"},"input":{"text":"NumberDecimal(1)"}}
+{"answer":{"error":"UUID can't read “nope”"},"input":{"text":"UUID('nope')"}}
+{"answer":{"error":"BinData takes a subtype and base64: BinData(0, \"AQID\")"},"input":{"text":"BinData(0)"}}
+{"answer":{"error":"RegExp takes a pattern"},"input":{"text":"RegExp()"}}
+{"answer":{"end":true,"shell":"Code(\"1\")","type":"javascript"},"input":{"text":"Code(1)"}}
+{"answer":{"error":"Expected a number at the end"},"input":{"text":"-x"}}
+{"answer":{"error":"A bad hex number near “ZZ”"},"input":{"text":"0xZZ"}}
+{"answer":{"error":"A bad number at the end"},"input":{"text":"1e"}}
+{"answer":{"error":"A bad \\u escape near “12\"”"},"input":{"text":"\"\\u12\""}}
+{"answer":{"error":"A bad \\u{…} escape near “{110000}\"”"},"input":{"text":"\"\\u{110000}\""}}
+{"answer":{"error":"A bad \\x escape near “Z\"”"},"input":{"text":"\"\\xZ\""}}
+{"answer":{"error":"Expected a value near “١٢ }”"},"input":{"text":"{ a: ١٢ }"}}
+{"answer":{"end":true,"shell":"{ \"٣\": 1 }","type":"object"},"input":{"text":"{ ٣: 1 }"}}
+{"answer":{"error":"ObjectId takes 24 hex digits: “5” isn't"},"input":{"text":"ObjectId(5)"}}
+{"answer":{"end":true,"shell":"ISODate(\"2017-07-14T02:40:00.000Z\")","type":"date"},"input":{"text":"Date(1.5e12)"}}
+{"answer":{"error":"NumberLong takes a whole number"},"input":{"text":"NumberLong(1e20)"}}
+{"answer":{"end":false,"shell":"{ \"k\": \"v\" }","type":"object"},"input":{"text":"{ k: 'v' } trailing"}}
