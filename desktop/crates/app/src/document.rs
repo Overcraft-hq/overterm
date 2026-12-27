@@ -108,10 +108,20 @@ impl Document {
         if let Some(preview) = &self.preview {
             preview.update(cx, |preview, cx| preview.set_hidden(text, cx));
         }
+        self.tell_unsaved(cx);
         if had_focus {
             window.focus(&self.focus_handle(cx), cx);
         }
         cx.notify();
+    }
+
+    /// The preview shows what is written and not saved, or says that it doesn't.
+    /// Hidden, it needn't know of every letter.
+    fn tell_unsaved(&self, cx: &mut Context<Self>) {
+        let Some(preview) = self.preview.as_ref().filter(|_| !self.shows_text) else { return };
+        let editor = self.editor.as_ref().map(|editor| editor.read(cx));
+        let text = editor.filter(|editor| editor.is_unsaved()).map(|editor| editor.text().clone());
+        preview.update(cx, |preview, cx| preview.set_unsaved(text.as_ref(), cx));
     }
 
     fn open_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -123,9 +133,7 @@ impl Document {
         cx.subscribe_in(&editor, window, |document, _, event, window, cx| {
             if let EditorEvent::Unsaved(is_unsaved) = event {
                 window.set_window_edited(*is_unsaved);
-                if let Some(preview) = &document.preview {
-                    preview.update(cx, |preview, cx| preview.set_unsaved(*is_unsaved, cx));
-                }
+                document.tell_unsaved(cx);
             }
         })
         .detach();
@@ -135,20 +143,11 @@ impl Document {
     fn open_preview(&mut self, kind: Preview, window: &mut Window, cx: &mut Context<Self>) {
         let look = preview_look(&self.settings);
         let readers = readers(&self.processes);
-        let is_unsaved = self.editor.as_ref().is_some_and(|editor| editor.read(cx).is_unsaved());
-        self.preview = Some(cx.new(|cx| {
-            let mut preview = PreviewPane::open(
-                self.file.clone(),
-                kind,
-                &self.platform,
-                readers,
-                look,
-                window,
-                cx,
-            );
-            preview.set_unsaved(is_unsaved, cx);
-            preview
-        }));
+        let file = self.file.clone();
+        self.preview =
+            Some(cx.new(|cx| {
+                PreviewPane::open(file, kind, &self.platform, readers, look, window, cx)
+            }));
     }
 
     fn switch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -305,5 +304,41 @@ mod tests {
         cx.run_until_parked();
         let written = std::fs::read_to_string(&file).unwrap();
         assert_eq!(written, format!("xz{DRAWING}"));
+    }
+    #[gpui::test]
+    fn a_table_is_of_the_text_as_it_is_by_now(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("a.csv");
+        std::fs::write(&file, "a,b\n1,2\n").unwrap();
+        let (document, cx) = open(file.clone(), cx);
+        assert_eq!(is_shown(&document, cx), (false, false, true));
+        let has_rows = |cx: &mut VisualTestContext, rows: u64| {
+            for _ in 0..2000 {
+                let preview = document.read_with(cx, |document, _| document.preview.clone());
+                if preview.unwrap().read_with(cx, |preview, cx| preview.rows(cx)) == Some(rows) {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                cx.executor().advance_clock(std::time::Duration::from_millis(50));
+                cx.run_until_parked();
+            }
+            panic!("never {rows} rows");
+        };
+        has_rows(cx, 1);
+        cx.simulate_keystrokes(SWITCH);
+        assert_eq!(is_shown(&document, cx), (true, true, true));
+        // Above the names, so that those are a row now.
+        cx.simulate_input("c,d");
+        cx.simulate_keystrokes("enter");
+        cx.simulate_keystrokes(SWITCH);
+        has_rows(cx, 2);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "a,b\n1,2\n");
+        cx.simulate_keystrokes(SWITCH);
+        let undo = if cfg!(target_os = "macos") { "cmd-z" } else { "ctrl-z" };
+        for _ in 0..8 {
+            cx.simulate_keystrokes(undo);
+        }
+        cx.simulate_keystrokes(SWITCH);
+        has_rows(cx, 1);
     }
 }

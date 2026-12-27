@@ -4,6 +4,7 @@ mod files;
 mod hands;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
+mod tables;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -80,6 +81,7 @@ fn open<'a>(
 ) -> (Entity<PreviewPane>, &'a mut VisualTestContext) {
     // Reading a file is a thread's, which a test's clock doesn't know.
     cx.executor().allow_parking();
+    cx.update(gpui_base::init);
     cx.update(crate::bind_keys);
     let cx = cx.add_empty_window();
     let pane = cx.update(|window, cx| {
