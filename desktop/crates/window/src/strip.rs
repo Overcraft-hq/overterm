@@ -273,6 +273,12 @@ impl Strip {
         .size_0()
     }
 
+    /// Whether the empty space is held, for the window to be moved by.
+    #[cfg(all(test, not(windows)))]
+    pub fn moves_window(&self) -> bool {
+        self.space != Space::default()
+    }
+
     /// The part of the bar the tabs are seen in.
     #[cfg(test)]
     pub fn seen(&self) -> Bounds<Pixels> {
@@ -398,6 +404,17 @@ impl Strip {
             .child(more.on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
                 this.tell(cx, |it, cx| it.new_menu(event.position(), window, cx));
             })))
+    }
+
+    /// All the app's menus, where the system has no bar for them.
+    fn menus(&self, it: &Workspace, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        if it.host.menus().is_empty() {
+            return None;
+        }
+        let menus = button("menus", Icon::MENU, px(28.0), "Menu", &it.theme).mr(px(6.0));
+        Some(menus.on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+            this.tell(cx, |it, cx| it.menus_menu(event.position(), window, cx));
+        })))
     }
 
     /// Tabs that want you, counted: those scrolled out of the strip say
@@ -742,6 +759,7 @@ impl Render for Strip {
             .child(self.new_tab(it, cx))
             .children(self.closing(it, cx))
             .children(self.attention(it, cx))
+            .children(self.menus(it, cx))
             .children(buttons(End::Right))
             .children(self.ghost(it, cx))
             .child(self.listen(cx));

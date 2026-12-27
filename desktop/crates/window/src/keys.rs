@@ -156,18 +156,35 @@ pub(crate) fn words_of_panel(about: &'static About, cx: &App) -> Option<String> 
     panel_key(about).map(|key| words(&trigger(key)))
 }
 
+/// The key any other action is on: the first that was bound, as a Mac's bar has
+/// it.
+pub(crate) fn words_bound(action: &dyn gpui::Action, cx: &App) -> Option<String> {
+    let keys = cx.key_bindings();
+    let keys = keys.borrow();
+    let one = |it: &gpui::KeybindingKeystroke| {
+        let Keystroke { modifiers: held, key, .. } = it.inner();
+        let (shift, control, alt, command) = (held.shift, held.control, held.alt, held.platform);
+        let modifiers = Modifiers { shift, control, alt, command };
+        said(modifiers, if key.chars().count() == 1 { key.to_uppercase() } else { physical(key) })
+    };
+    let own = keys.bindings_for_action(action).next()?.keystrokes().iter();
+    Some(own.map(one).collect::<Vec<_>>().join(" "))
+}
+
 fn is_bound(action: &dyn gpui::Action, cx: &App) -> Option<()> {
     cx.key_bindings().borrow().bindings_for_action(action).next().map(|_| ())
 }
 
 fn words(trigger: &Trigger) -> String {
-    let Trigger { key, modifiers } = trigger;
-    let Modifiers { shift, control, alt, command } = *modifiers;
-    let named = match key {
-        BoundKey::Char(char) => char.to_uppercase().collect(),
-        BoundKey::Physical(key) => physical(key.name()),
-        BoundKey::Any => return String::new(),
-    };
+    match &trigger.key {
+        BoundKey::Char(char) => said(trigger.modifiers, char.to_uppercase().collect()),
+        BoundKey::Physical(key) => said(trigger.modifiers, physical(key.name())),
+        BoundKey::Any => String::new(),
+    }
+}
+
+fn said(modifiers: Modifiers, named: String) -> String {
+    let Modifiers { shift, control, alt, command } = modifiers;
     if cfg!(target_os = "macos") {
         let held = [(control, "⌃"), (alt, "⌥"), (shift, "⇧"), (command, "⌘")];
         let held: String = held.iter().filter(|it| it.0).map(|it| it.1).collect();

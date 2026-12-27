@@ -59,11 +59,13 @@ fn key_of(name: &str, cx: &App) -> Option<String> {
 #[gpui::test]
 fn no_line_is_there_twice(cx: &mut TestAppContext) {
     cx.update(|cx| bind(&[], cx));
+    // A Mac has two more, to hide apps.
+    let count = if cfg!(target_os = "macos") { 63 } else { 61 };
     let mut names: Vec<String> = lines().into_iter().map(|it| it.0).collect();
-    assert_eq!(names.len(), 63);
+    assert_eq!(names.len(), count);
     names.sort();
     names.dedup();
-    assert_eq!(names.len(), 63);
+    assert_eq!(names.len(), count);
     let all = lines();
     for (at, (name, action)) in all.iter().enumerate() {
         assert!(all[..at].iter().all(|it| !it.1.partial_eq(&**action)), "{name}");
@@ -268,4 +270,17 @@ fn whoever_does_it_says_when(cx: &mut TestAppContext) {
     all.sort();
     grey.sort();
     assert_eq!(grey, all);
+}
+
+/// Where the system has no panel for it, in a question of the window's.
+#[cfg(not(target_os = "macos"))]
+#[gpui::test]
+fn about_says_the_version(cx: &mut TestAppContext) {
+    let stage = Stage::new(cx);
+    stage.choose("About Overterm", cx);
+    let (title, words) = cx.pending_prompt().unwrap();
+    assert_eq!(title, NAME);
+    assert!(words.starts_with(&format!("Version {} (", VERSION.trim())), "{words}");
+    cx.simulate_prompt_answer("OK");
+    assert!(!cx.has_pending_prompt());
 }

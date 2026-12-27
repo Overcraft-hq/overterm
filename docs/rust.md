@@ -1557,11 +1557,12 @@ and a test in the app (`THE_EDITORS_IN_A_FILE`) fails for one that isn't named:
 A key whose command can't be done now does nothing. It isn't typed into the
 terminal, where a program that asked for every key would hear of it.
 
-### The Mac's bar of menus
+### The menus: a Mac's bar, and ≡ elsewhere
 
 **Every command is in one table** (`commands` in `overterm-window`): its name,
 which is the Swift app's in `keybindings.json`, its words, its key, when it can
-be done and how. The bar, the menus of a tab, a group and a pane, the rail and
+be done and how. On Linux and Windows **≡ at the strip's end** has the same
+menus as one (`Host::menus`), without the two lines that hide apps. The bar, the menus of a tab, a group and a pane, the rail and
 what is said over a button read it, so a key the person changed is changed in
 all of them. Those that whatever has the keyboard does, Undo, Copy, Save and
 their like, are `edit` in `overterm-field`: the editor, a terminal, a preview
@@ -1577,15 +1578,15 @@ Below, "a file" is a tab with one in front, and "when" is when the line isn't
 grey. Keys without a mark are ours, G is Ghostty's or what the person has for
 it.
 
-| Menu | Line | Key | When | Linux, Windows |
+| Menu | Line | Key | When | Linux, Windows, besides ≡ |
 |---|---|---|---|---|
-| Overterm | About Overterm | | always | **nowhere** |
+| Overterm | About Overterm | | always | — |
 | | Hide Overterm; Hide Others | ⌘H; ⌥⌘H | always | the window's button; the system's |
 | | Quit Overterm | ⌘Q G | always | Ctrl+Shift+Q |
 | File | New Window; New Tab | ⌘N G; ⌘T G | always, with no window too; in a window | the same keys with Ctrl+Shift, the strip's + and its menu |
 | | Pin / Unpin Tab; Mute / Unmute Tab; Mark Tab as Unread | | a tab is there; the last: it isn't marked | the tab's menu |
 | | Save | ⌘S | the file isn't saved | Ctrl+S |
-| | Save All | ⌥⌘S | any file in any window isn't | **nowhere** |
+| | Save All | ⌥⌘S | any file in any window isn't | — |
 | | Close; Reopen Closed Tab; Close Window | ⌘W G; ⇧⌘T; ⇧⌘W G | a tab is there; one was closed; always | Ctrl+Shift+W; Ctrl+Shift+R; Alt+F4 |
 | Edit | Undo; Redo; Cut | ⌘Z; ⇧⌘Z; ⌘X | there is something to undo, to cut; never a terminal's | Ctrl+Z, Ctrl+Y, Ctrl+X |
 | | Copy | ⌘C G | something is selected | Ctrl+C; in a terminal Ctrl+Shift+C |
@@ -1604,18 +1605,20 @@ it.
 | | Show Next Tab; Show Previous Tab | ⇧⌘] G; ⇧⌘[ G | there are two | Ctrl+Tab, Ctrl+Shift+Tab |
 | | Back to the Last Tab or Pane; Forward to the Next Tab or Pane | ⌃⌘[; ⌃⌘] | there is one to go to | Ctrl+Shift+[; Ctrl+Shift+] |
 | | Move Tab to New Window; Move Group to New Window | | there are other tabs too, and nothing in it holds it | the tab's menu; the group's |
-| Help | Overterm on GitHub | | always | **nowhere** |
+| Help | Overterm on GitHub | | always | — |
 
 Groups, Panes and Columns are in View. The Swift app has "Focus the Terminal"
 where a file has a column of its own; here it has a tab, and is what is in
 front. Minimize and Zoom are the system's own words, and Zoom isn't in the Swift
 app's menu.
 
-Linux and Windows have no such bar: Swift's app is not on them, and the window
-has no place for one yet. What can be done there is in the last column. **Three
-can't be reached there**: About, Overterm on GitHub, and Save All, for
-which no key is free there (Keys). They wait for the command palette, or for a
-menu of the window's own.
+In ≡ each line has the key that it is on now, for whatever has the keyboard: a
+terminal's Copy is Ghostty's, a file's Ctrl+C. The empty space beside it still
+moves the window. Three commands are there alone: About, which is a
+question of the window's with the version in it, Overterm on GitHub, and Save
+All, for which no key is free there (Keys). **≡ itself has no key**: F10 and Alt,
+which open menus there, are the programs' in a terminal. That waits for the
+command palette.
 
 What GPUI's menus can't do on a Mac, and what comes of it:
 

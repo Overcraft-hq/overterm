@@ -63,6 +63,11 @@ impl Host for Editing {
         vec![Rc::new(files), Rc::new(TabList::new(cx))]
     }
 
+    fn menus(&self) -> Vec<gpui::Menu> {
+        // A Mac has a bar for them.
+        if cfg!(target_os = "macos") { Vec::new() } else { crate::menu_bar::menus() }
+    }
+
     fn sidebar(&self, _: &App) -> Sidebar {
         self.kept.sidebar()
     }

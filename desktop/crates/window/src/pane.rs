@@ -91,6 +91,12 @@ pub trait Host: 'static {
         Task::ready(())
     }
 
+    /// The app's menus, for a system that has no bar of its own for them: the
+    /// strip has a button then that opens them as one.
+    fn menus(&self) -> Vec<gpui::Menu> {
+        Vec::new()
+    }
+
     /// The panels of a new window, in the rail's order, and the pages.
     fn panels(&self, _: &mut Window, _: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         Vec::new()

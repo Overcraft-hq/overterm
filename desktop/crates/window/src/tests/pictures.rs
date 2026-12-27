@@ -246,6 +246,30 @@ fn a_menu_over_the_window() {
     }
 }
 
+/// Elsewhere than on a Mac: at the strip's end, and its lists to the left.
+#[test]
+fn the_menus_at_the_strips_end() {
+    for dark in [true, false] {
+        let host = Scripted::colored(dark);
+        host.menus.set(super::commands::menus);
+        let Some(mut shot) = Shot::with(host, (900.0, 480.0), dark) else { return };
+        shot.tab(PROMPT);
+        shot.update(|it, window, cx| {
+            it.menus_menu(gpui::point(px(880.0), px(34.0)), window, cx);
+        });
+        let press = |window: &mut Window, cx: &mut App| {
+            for key in ["down", "down", "down", "enter", "up", "enter"] {
+                window.dispatch_keystroke(gpui::Keystroke::parse(key).unwrap(), cx);
+            }
+        };
+        shot.cx.update_window(shot.handle, |_, window, cx| press(window, cx)).unwrap();
+        let picture = shot.picture(if dark { "menus-dark" } else { "menus-light" });
+        let left = Bounds::new(gpui::point(px(0.), px(0.)), size(px(650.), px(480.)));
+        let accent = ChromeTheme::of_terminal(&settings(dark)).accent;
+        assert!(count(&picture, left, 900.0, accent) > 2000, "no list opened to the left");
+    }
+}
+
 /// Under the pane's bar, and under the find bar while that is open.
 #[test]
 fn a_notice_in_the_corner() {

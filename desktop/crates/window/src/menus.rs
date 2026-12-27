@@ -1,15 +1,17 @@
 //! The menus of the strip: a tab's, what the + offers, the tabs that want you,
 //! the tabs closed a moment ago.
 
-use ghostty_config::Action;
+use ghostty_config::{Action, CopyFormat};
 use gpui::{App, Context, Pixels, Point, Window, point, px};
+use overterm_field::edit;
 use overterm_layout::{Goes, Mark, Tab, TabId, grace_words};
 
 use crate::commands::{
     Close, MarkUnread, MuteTab, NewTab, NewWindow, NextAttention, PinTab, ReopenTab, ToggleSidebar,
-    command,
+    command, command_of,
 };
 use crate::keys;
+use crate::keys::ShowPanel;
 use crate::menu::{Entry, MenuItem};
 use crate::pane::{Pane, REVEAL};
 use crate::theme::{color, status};
@@ -109,6 +111,56 @@ impl Workspace {
             entries.push(line.enabled(any).into());
         }
         entries
+    }
+
+    /// All the app's menus as one, each line with its key, and grey where it
+    /// can't be done now: as a Mac's bar has them.
+    pub(crate) fn menus_menu(
+        &mut self,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let menus = self.host.menus().into_iter();
+        let entries = menus.map(|it| self.menu_of(it, window, cx).into()).collect();
+        self.open_menu(entries, at, window, cx);
+    }
+
+    fn menu_of(&self, menu: gpui::Menu, window: &Window, cx: &App) -> MenuItem {
+        let entry = |it: gpui::MenuItem| match it {
+            gpui::MenuItem::Separator => Some(Entry::Line),
+            gpui::MenuItem::Submenu(menu) => Some(self.menu_of(menu, window, cx).into()),
+            gpui::MenuItem::SystemMenu(_) => None,
+            gpui::MenuItem::Action { name, action, .. } => {
+                let (can, key) =
+                    (window.is_action_available(&*action, cx), self.key_on(&*action, cx));
+                // The keyboard is back where it was by then.
+                let run = move |window: &mut Window, cx: &mut App| {
+                    window.dispatch_action(action.boxed_clone(), cx);
+                };
+                Some(MenuItem::new(name, run).key(key).enabled(can).into())
+            }
+        };
+        MenuItem::open(menu.name, menu.items.into_iter().filter_map(entry).collect())
+    }
+
+    /// The key an action is on, for what has the keyboard: a terminal's Copy is
+    /// Ghostty's to say.
+    fn key_on(&self, action: &dyn gpui::Action, cx: &App) -> Option<String> {
+        if let Some(command) = command_of(action) {
+            return command.key(&self.settings.keybinds, cx);
+        }
+        if let Some(ShowPanel(id)) = action.as_any().downcast_ref() {
+            let panel = self.panels.iter().map(|it| it.about()).find(|it| it.id == *id)?;
+            return keys::words_of_panel(panel, cx);
+        }
+        let front = self.front().and_then(|it| self.panes.get(&it));
+        if front.is_some_and(|it| it.terminal().is_some())
+            && let Some(ghostty) = ghosttys(action)
+        {
+            return keys::words_of(&ghostty, &self.settings.keybinds);
+        }
+        keys::words_bound(action, cx)
     }
 
     /// Where a tab is: its folder, or the file it shows.
@@ -232,4 +284,21 @@ impl Workspace {
         }
         self.open_menu(entries, at, window, cx);
     }
+}
+
+/// What a terminal does of what a menu's Edit asks.
+fn ghosttys(action: &dyn gpui::Action) -> Option<Action> {
+    let is = action.as_any();
+    let one = if is.is::<edit::Copy>() {
+        Action::Copy(CopyFormat::Mixed)
+    } else if is.is::<edit::Paste>() {
+        Action::Paste
+    } else if is.is::<edit::SelectAll>() {
+        Action::SelectAll
+    } else if is.is::<edit::Find>() {
+        Action::StartSearch
+    } else {
+        return None;
+    };
+    Some(one)
 }

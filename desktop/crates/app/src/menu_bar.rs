@@ -1,5 +1,5 @@
-//! The bar of menus at the top of a Mac's screen: which commands are in it, and
-//! where. Their words, their keys and whether they can be done now are the
+//! The bar of menus at the top of a Mac's screen, and the one menu that a window
+//! has of them elsewhere: which commands are in it, and where. Their words, their keys and whether they can be done now are the
 //! commands' own, wherever those are; nothing is said here a second time.
 
 #![cfg_attr(target_os = "macos", allow(unsafe_code, reason = "the system's panel about the app"))]
@@ -15,6 +15,7 @@ use crate::{NAME, Quit};
 
 actions!(overterm, [About, Hide, HideOthers, Website]);
 
+const MAC: bool = cfg!(target_os = "macos");
 const WEBSITE: &str = "https://github.com/Overcraft-hq/overterm";
 
 /// Of the app people have now: this one has no number of its own yet.
@@ -23,9 +24,12 @@ const COMMIT: &str = env!("OVERTERM_COMMIT");
 
 /// The app's own, wherever the keyboard is, and with every window minimized.
 pub fn answer(isolated: bool, cx: &mut App) {
-    cx.on_action(|_: &About, _| about());
-    cx.on_action(|_: &Hide, cx| cx.hide());
-    cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
+    // The window it is asked in can't be reached until that is done.
+    cx.on_action(|_: &About, cx| cx.defer(about));
+    if MAC {
+        cx.on_action(|_: &Hide, cx| cx.hide());
+        cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
+    }
     cx.on_action(move |_: &Website, cx| {
         if !isolated {
             cx.open_url(WEBSITE);
@@ -33,13 +37,9 @@ pub fn answer(isolated: bool, cx: &mut App) {
     });
 }
 
-/// The keys only the bar has, and those it shows for others. Before the others
-/// are bound: of several on one command it shows the first.
-pub fn bind_keys(theirs: &Keybinds, cx: &mut App) {
-    let editor = |id| {
-        let command = overterm_editor::Command::named(id);
-        command.and_then(|it| it.keys().first()).map(|it| (*it).to_owned())
-    };
+/// The keys Edit shows. On a Mac a terminal's are those the person chose, and a
+/// file has the others; elsewhere the window says itself what a terminal has.
+fn edits(theirs: &Keybinds, cx: &App) -> Vec<KeyBinding> {
     let shown: [(Box<dyn gpui::Action>, &str, Option<Action>); 7] = [
         (Box::new(edit::Undo), "edit.undo", None),
         (Box::new(edit::Redo), "edit.redo", None),
@@ -49,12 +49,24 @@ pub fn bind_keys(theirs: &Keybinds, cx: &mut App) {
         (Box::new(edit::SelectAll), "edit.selectAll", Some(Action::SelectAll)),
         (Box::new(edit::Find), "edit.find", Some(Action::StartSearch)),
     ];
-    // A terminal's is the one the person chose; a file's is there without one.
+    let editor = |id| {
+        let command = overterm_editor::Command::named(id);
+        command.and_then(|it| it.keys().first()).map(|it| (*it).to_owned())
+    };
     let shown = shown.into_iter().filter_map(|(action, id, ghostty)| {
-        let key = ghostty.and_then(|it| written(&it, theirs)).or_else(|| editor(id))?;
-        Some(only_shown(&key, action, cx))
+        let terminal = ghostty.filter(|_| MAC).and_then(|it| written(&it, theirs));
+        Some(only_shown(&terminal.or_else(|| editor(id))?, action, cx))
     });
-    let mut all: Vec<_> = shown.collect();
+    shown.collect()
+}
+
+/// The keys only the menus have, and those they show for others. Before the
+/// others are bound: of several on one command the first is shown.
+pub fn bind_keys(theirs: &Keybinds, cx: &mut App) {
+    let mut all = edits(theirs, cx);
+    if !MAC {
+        return cx.bind_keys(all);
+    }
     let quit = written(&Action::Quit, theirs).map(|key| only_shown(&key, Box::new(Quit), cx));
     all.extend(quit);
     if is_free("cmd-h", theirs) {
@@ -78,16 +90,18 @@ fn known(name: &'static str, action: impl gpui::Action, system: OsAction) -> Men
     MenuItem::os_action(name, action, system)
 }
 
-pub fn menus() -> [Menu; 6] {
+pub fn menus() -> Vec<Menu> {
     let or = MenuItem::separator;
-    let app = Menu::new(NAME).items([
-        MenuItem::action(format!("About {NAME}"), About),
-        or(),
+    // Hiding an app is a Mac's.
+    let hides = [
         MenuItem::action(format!("Hide {NAME}"), Hide),
         MenuItem::action("Hide Others", HideOthers),
         or(),
-        MenuItem::action(format!("Quit {NAME}"), Quit),
-    ]);
+    ];
+    let app = [MenuItem::action(format!("About {NAME}"), About), or()].into_iter();
+    let app = app.chain(hides.into_iter().filter(|_| MAC));
+    let app = app.chain([MenuItem::action(format!("Quit {NAME}"), Quit)]);
+    let app = Menu::new(NAME).items(app);
     let file = Menu::new("File").items([
         line::<NewWindow>(),
         line::<NewTab>(),
@@ -171,12 +185,12 @@ pub fn menus() -> [Menu; 6] {
         line::<MoveGroupOut>(),
     ]);
     let help = Menu::new("Help").items([MenuItem::action("Overterm on GitHub", Website)]);
-    [app, file, edit, Menu::new("View").items(view), window, help]
+    vec![app, file, edit, Menu::new("View").items(view), window, help]
 }
 
 /// The system's own panel, as every app has it: `Version 2.1.0 (7e68283)`.
 #[cfg(target_os = "macos")]
-fn about() {
+fn about(_: &mut App) {
     use objc2::MainThreadMarker;
     use objc2::runtime::AnyObject;
     use objc2_app_kit::{
@@ -202,9 +216,15 @@ fn about() {
     };
 }
 
+/// The same words where the system has no panel for them.
 #[cfg(not(target_os = "macos"))]
-fn about() {
-    let _ = (VERSION, COMMIT);
+fn about(cx: &mut App) {
+    let words = format!("Version {} ({COMMIT})", VERSION.trim());
+    let Some(front) = cx.active_window() else { return };
+    let _ = front.update(cx, |_, window, cx| {
+        let said = window.prompt(gpui::PromptLevel::Info, NAME, Some(&words), &["OK"], cx);
+        cx.background_executor().spawn(said).detach();
+    });
 }
 
 #[cfg(test)]

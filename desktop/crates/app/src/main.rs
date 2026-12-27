@@ -114,9 +114,7 @@ fn bind_keys(configuration: &Entity<Configuration>, cx: &mut App) {
     let quits = configuration.quits();
     let keybinds = configuration.settings().keybinds.clone();
     cx.clear_key_bindings();
-    if cfg!(target_os = "macos") {
-        menu_bar::bind_keys(&keybinds, cx);
-    }
+    menu_bar::bind_keys(&keybinds, cx);
     overterm_window::bind_keys(&keybinds, &host::PANELS, cx);
     overterm_editor::bind_keys(cx);
     overterm_preview::bind_keys(cx);

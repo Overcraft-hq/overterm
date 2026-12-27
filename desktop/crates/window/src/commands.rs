@@ -170,6 +170,11 @@ pub fn command<A: gpui::Action>() -> &'static Command {
     all.find(|it| it.kind == TypeId::of::<A>()).expect("in the list")
 }
 
+/// The one an action of a menu is, if it is the window's.
+pub(crate) fn command_of(action: &dyn gpui::Action) -> Option<&'static Command> {
+    ALL.iter().find(|it| it.kind == action.as_any().type_id())
+}
+
 pub(crate) fn all() -> &'static [Command] {
     &ALL
 }

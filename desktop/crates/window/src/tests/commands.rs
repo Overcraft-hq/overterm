@@ -1,6 +1,6 @@
 //! What can be done now, and what a key does that can't.
 
-use gpui::TestAppContext;
+use gpui::{TestAppContext, actions};
 
 use super::support::{BOARDS, Scripted, Stage, note};
 use crate::commands::{self, *};
@@ -187,4 +187,97 @@ fn the_settings_have_our_commands() {
         ("window.zoom", "Zoom", None),
     ];
     assert_eq!(other, expected);
+}
+
+actions!(tests, [About]);
+
+/// Some of the app's, and one of its own.
+pub(super) fn menus() -> Vec<gpui::Menu> {
+    use gpui::{Menu, MenuItem};
+    use overterm_field::edit;
+    let action = |name: &'static str, action| MenuItem::Action {
+        name: name.into(),
+        action,
+        os_action: None,
+        checked: false,
+        disabled: false,
+    };
+    let of = |it: &'static Command| action(it.title, it.action());
+    let panes = Menu::new("Panes").items([of(command::<SplitRight>()), of(command::<ZoomPane>())]);
+    vec![
+        Menu::new("Overterm").items([MenuItem::action("About Overterm", About)]),
+        Menu::new("Edit").items([
+            MenuItem::action("Undo", edit::Undo),
+            MenuItem::action("Copy", edit::Copy),
+            MenuItem::action("Paste", edit::Paste),
+        ]),
+        Menu::new("View").items([
+            of(command::<ToggleSidebar>()),
+            MenuItem::separator(),
+            MenuItem::submenu(panes),
+        ]),
+    ]
+}
+
+/// Where the system has no bar for them, a button at the strip's end has the
+/// menus as one.
+#[gpui::test]
+fn the_menus_as_one(cx: &mut TestAppContext) {
+    let presses_the_end = |stage: &mut Stage| {
+        // The system's own buttons may be behind it.
+        let own = if cfg!(windows) { 138.0 } else { 0.0 };
+        let width = stage.cx.update(|window, _| window.viewport_size().width);
+        stage.click(gpui::point(width - gpui::px(own + 18.0), gpui::px(26.0)));
+        stage.menu()
+    };
+    // Without any the last button is another.
+    let mut stage = Stage::new(cx, 1);
+    assert_eq!(presses_the_end(&mut stage)[0], "New Tab");
+    let host = Scripted::colored(true);
+    host.menus.set(menus);
+    let mut stage = Stage::with(host, cx, 1);
+    let id = stage.ids()[0];
+    let heard = std::rc::Rc::new(std::cell::Cell::new(0));
+    let hears = heard.clone();
+    stage.cx.update(|_, cx| {
+        cx.on_action(move |_: &About, _| hears.set(hears.get() + 1));
+    });
+    let open = |stage: &mut Stage| {
+        assert_eq!(presses_the_end(stage), ["Overterm", "Edit", "View"]);
+    };
+    open(&mut stage);
+    stage.choose("Overterm");
+    stage.choose("About Overterm");
+    assert_eq!(heard.get(), 1, "the app hears of it");
+    // Beside it the window is still taken hold of; on it, it isn't. On Windows
+    // the system knows that by itself.
+    #[cfg(not(windows))]
+    for (left, moves) in [(18.0, false), (300.0, true)] {
+        let width = stage.cx.update(|window, _| window.viewport_size().width);
+        let at = gpui::point(width - gpui::px(left), gpui::px(26.0));
+        stage.press(at, 1);
+        assert_eq!(stage.read(|it, cx| it.strip.read(cx).moves_window()), moves, "{left}");
+        stage.release(at, 1);
+        stage.cx.simulate_keystrokes("escape");
+    }
+    // Grey where there is nothing to do it to, by what has the keyboard.
+    open(&mut stage);
+    stage.choose("Edit");
+    assert_eq!(stage.menu(), ["(Undo)", "(Copy)", "Paste"]);
+    let keys = stage.read(|it, cx| it.menu().unwrap().read(cx).keys());
+    let ghosttys = match cfg!(target_os = "macos") {
+        true => [None, Some("⌘C".to_owned()), Some("⌘V".to_owned())],
+        false => [None, Some("Ctrl+Shift+C".to_owned()), Some("Ctrl+Shift+V".to_owned())],
+    };
+    assert_eq!(keys, ghosttys);
+    stage.cx.write_to_clipboard(gpui::ClipboardItem::new_string("pasted".into()));
+    stage.cx.simulate_keystrokes("escape escape");
+    // A menu in a menu, and the keyboard is the terminal's again.
+    open(&mut stage);
+    stage.choose("View");
+    stage.choose("Panes");
+    assert_eq!(stage.menu(), ["Split Right", "(Zoom Pane)"]);
+    stage.choose("Split Right");
+    assert_eq!(stage.read(|it, _| it.tabs.get(id).unwrap().panes.leaves().len()), 2);
+    assert!(can(&mut stage).contains(&"splits.zoom"));
 }

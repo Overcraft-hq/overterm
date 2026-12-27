@@ -174,6 +174,8 @@ pub(crate) struct Scripted {
     pub asked: RefCell<Vec<(PathBuf, TellCheckout)>>,
     /// How many tabs the windows had that went.
     pub gone: RefCell<Vec<usize>>,
+    /// What the app has where the system has no bar for it.
+    pub menus: Cell<fn() -> Vec<gpui::Menu>>,
     /// What wants a window of its own.
     pub takes: RefCell<Vec<Takes>>,
 }
@@ -192,6 +194,7 @@ impl Scripted {
             revealed: RefCell::default(),
             asked: RefCell::default(),
             gone: RefCell::default(),
+            menus: Cell::new(Vec::new),
             takes: RefCell::default(),
         }
     }
@@ -246,6 +249,10 @@ impl Host for Scripted {
             false => board(about, cx),
         };
         self.boards.get().iter().map(panel).collect()
+    }
+
+    fn menus(&self) -> Vec<gpui::Menu> {
+        (self.menus.get())()
     }
 
     fn sidebar(&self, _: &App) -> Sidebar {
