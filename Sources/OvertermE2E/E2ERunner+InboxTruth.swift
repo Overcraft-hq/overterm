@@ -38,13 +38,7 @@ extension E2ERunner {
                 with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: app.window?.windowNumber ?? 0, context: nil,
                 characters: "\u{7f}", charactersIgnoringModifiers: "\u{7f}", isARepeat: false, keyCode: 51)
         else { return check("the Inbox's host takes keys", false) }
-        host.keyDown(with: delete)
-        check(
-            "⌫ types the Deny the card shows",
-            await eventually(8) {
-                let text = agent.terminal.visibleText ?? ""
-                return text.contains("command not found: 3") || text.contains("no such entry in dir stack")
-            }, String((agent.terminal.visibleText ?? "").suffix(80)).debugDescription)
+        await digitArrives("3", in: agent.terminal, "⌫ presses the Deny the card shows") { host.keyDown(with: delete) }
 
         // A failed command's entry, let go of from the list (AGT-U6).
         shell.activity.handle(.commandFinished(exitCode: 1, seconds: 30), visible: false)

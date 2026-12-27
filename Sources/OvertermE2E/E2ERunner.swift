@@ -2756,17 +2756,10 @@ package final class E2ERunner {
         check("deny found by its words", prompt.deny?.key == "3", prompt.deny?.key ?? "none")
         check("and the card names it", entry.headline.contains("wants to make this edit"), entry.headline)
 
-        // Answering types the number and Return into that pane.
-        app.answer(prompt.choices[0], in: entry.id)
-        check(
-            "answering types the choice into the agent",
-            // The shell under the fake agent answers `1`: not found in a
-            // plain zsh, a `cd -1` in oh-my-zsh (its alias). Either says it arrived.
-            await eventually(8) {
-                let text = agent.terminal.visibleText ?? ""
-                return text.contains("command not found: 1") || text.contains("no such entry in dir stack")
-            },
-            String((agent.terminal.visibleText ?? "").suffix(60)).debugDescription)
+        // Answering presses the choice's digit in that pane.
+        await digitArrives("2", in: agent.terminal, "answering presses the choice's digit in the agent") {
+            app.answer(prompt.choices[1], in: entry.id)
+        }
 
         // An answer that ends in a numbered list, then a notification: no
         // question, so no button that would type "1" into its prompt (AGT-G1).
@@ -2802,6 +2795,7 @@ package final class E2ERunner {
         await inboxReplyChecks(agent: agent, shell: shell)
         await notificationAnswerChecks(agent: agent, shell: shell, promptFile: out("prompt.txt"))
         await askingPane(agent, shell: shell)
+        await answerKeysChecks(agent: agent, shell: shell)
 
         app.toggleInbox(nil)
         check("⌘I closes it again", app.inboxItem?.isCollapsed == true)
@@ -2862,26 +2856,20 @@ package final class E2ERunner {
         }
         check("the card reads the asking pane's question", prompt.question == "Do you want to run this command?", prompt.question)
 
-        func arrived(_ pane: TerminalView) -> Int {
-            let text = pane.visibleText ?? ""
-            return text.components(separatedBy: "command not found: 1").count - 1 + text.components(separatedBy: "no such entry in dir stack").count - 1
-        }
-        let before = arrived(first)
-        app.answer(prompt.choices[0], in: entry.id)
-        check(
-            "the answer goes to the pane that asked",
-            await eventually(8) { arrived(second) == 1 }, String((second.visibleText ?? "").suffix(80)).debugDescription)
-        check("not the one with the keyboard", arrived(first) == before, String((first.visibleText ?? "").suffix(80)).debugDescription)
+        let before = first.visibleText
+        await digitArrives("2", in: second, "the answer goes to the pane that asked") { app.answer(prompt.choices[1], in: entry.id) }
+        check("not the one with the keyboard", first.visibleText == before, String((first.visibleText ?? "").suffix(80)).debugDescription)
 
         // The card is stale once its question has left the screen.
         second.insertText("clear")
         second.pressReturn()
         let gone = await eventually(8) { !(second.visibleText ?? "").contains("make deploy") }
         check("the question has left the screen", gone, String((second.visibleText ?? "").suffix(80)).debugDescription)
-        app.answer(prompt.choices[0], in: entry.id)
+        let empty = second.visibleText
+        app.answer(prompt.choices[1], in: entry.id)
         await pause(1)
         check(
-            "a card whose question has gone types nothing", arrived(second) == 0 && arrived(first) == before,
+            "a card whose question has gone types nothing", second.visibleText == empty && first.visibleText == before,
             String((second.visibleText ?? "").suffix(80)).debugDescription)
         await askingPaneReveal(agent, shell: shell, first: first, second: second)
     }
@@ -5817,13 +5805,9 @@ package final class E2ERunner {
             let card = app.overview.cards.first(where: { $0.id == agentTab.id })
         else { return check("a card to answer", false) }
         check("its choices are the screen's", prompt.choices.map(\.key) == ["1", "2"], "\(prompt.choices.map(\.key))")
-        app.answerOverviewCard(card, prompt.choices[0])
-        check(
-            "answering types the choice into the agent",
-            await eventually(8) {
-                let text = agentTab.terminal.visibleText ?? ""
-                return text.contains("command not found: 1") || text.contains("no such entry in dir stack")
-            }, String((agentTab.terminal.visibleText ?? "").suffix(60)).debugDescription)
+        await digitArrives("2", in: agentTab.terminal, "answering presses the choice's digit in the agent") {
+            app.answerOverviewCard(card, prompt.choices[1])
+        }
         check("and the overview stays open for the rest", app.overviewView?.isHidden == false)
 
         // 1–9: the nth card's tab.

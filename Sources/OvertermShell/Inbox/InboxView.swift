@@ -225,7 +225,7 @@ private struct InboxCard: View {
                 InboxReplyRow(
                     agent: agent, theme: theme, send: { actions.reply(entry.id, $0) },
                     open: { actions.open(entry.id) })
-            } else if entry.note != nil || entry.mark != .waiting {
+            } else if entry.note != nil || entry.mark != .waiting || entry.dialog {
                 HStack {
                     Spacer(minLength: 0)
                     if entry.asksWhy { button("Ask Why") { actions.askWhy(entry.id) } }

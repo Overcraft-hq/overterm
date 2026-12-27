@@ -1414,8 +1414,16 @@ over. The pane header says what is under the pointer instead.
 A column of everything waiting on you, to the right of the terminal. The
 marks in the strip say *which* tab wants you; the inbox puts the question
 in front of you — what the agent is asking, the diff or command it is
-about, and its own choices as buttons. Answering types the number and
-Return into that pane.
+about, and its own choices as buttons. Answering presses one key in that
+pane (`AgentPrompt.press`): Return for the choice the agent has marked,
+else the choice's digit — a key, never text: text is a bracketed paste,
+which Codex's list drops, and the Return that used to follow took the
+marked "Yes" for a Deny. A Return after the digit only when the same
+question is still there, read twice, with that choice marked now
+(`isMarked`): a list that took the digit may show its next question,
+which nobody has seen. A reply in words gets its Return once the words
+are on the pane's screen (`InboxModel.arrived`), and isn't offered at a
+dialog whose choices weren't read (`AgentPrompt.showsDialog`).
 
 It only ever offers choices it **read off that pane's screen**
 (`Inbox/AgentPrompt`, pure): the last run of numbered lines, the sentence
@@ -1427,7 +1435,7 @@ something different is the one mistake this must not make. "Deny" and
 A tab reaches the inbox only when `TabActivity` says it needs you; the
 inbox is the attention list, not a screen scraper — for an agent that
 sends no signal, the screen check (Agents) is what marks it. Gemini CLI
-takes the digit alone (`confirmsOnKey`); opencode's dialog, with no
+gets the digit alone, whichever is marked (`confirmsOnKey`); opencode's dialog, with no
 numbers, is said and never answered. It polls (1.5 s) only
 while it is open, because reading a question means reading the screen.
 

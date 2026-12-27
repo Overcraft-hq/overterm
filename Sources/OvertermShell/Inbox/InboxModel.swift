@@ -57,6 +57,9 @@ package final class InboxModel: ObservableObject {
         /// data, not read off the screen. The answers are still the
         /// screen's (`prompt`).
         package var hookTool: AgentHooks.Tool? = nil
+        /// The asking pane shows a dialog whose choices weren't read
+        /// (`AgentPrompt.showsDialog`): answered in its tab, never in words.
+        package var dialog = false
 
         /// What the card is called: the tab, and what it is asking for.
         package var headline: String {
@@ -69,7 +72,7 @@ package final class InboxModel: ObservableObject {
         package static func == (a: Entry, b: Entry) -> Bool {
             a.id == b.id && a.mark == b.mark && a.note == b.note && a.prompt == b.prompt && a.asksWhy == b.asksWhy && a.terraform == b.terraform
                 && a.leftBehind == b.leftBehind && a.disk == b.disk && a.ci == b.ci && a.approval == b.approval && a.goesOnItsOwn == b.goesOnItsOwn
-                && a.askingAgent == b.askingAgent && a.since == b.since && a.hookTool == b.hookTool
+                && a.askingAgent == b.askingAgent && a.since == b.since && a.hookTool == b.hookTool && a.dialog == b.dialog
         }
     }
 
@@ -99,6 +102,14 @@ package final class InboxModel: ObservableObject {
         let built = Self.ordered(wanting).map { tab in
             // CI's card says CI's words unless another mark is up over it.
             let ciSays = tab.ciFailure != nil && (tab.activity.fromCI || tab.activity.mark == .none)
+            // Read once a refresh, and only for a card that asks.
+            var text: String?
+            let prompt = Self.choices(
+                for: tab, asked: asked[tab.id] != nil,
+                screen: {
+                    text = screen(tab)
+                    return text
+                })
             return Entry(
                 id: tab.id, title: tab.title, group: group(tab), mark: ciSays ? .failed : tab.activity.mark,
                 note: ciSays ? tab.ciFailure?.note : tab.activity.note,
@@ -108,12 +119,13 @@ package final class InboxModel: ObservableObject {
                 // only a question with a choice marked is (AGT-G1): an
                 // answer ending in a numbered list gets Open Tab alone.
                 // An MCP write's card answers that, never the screen's choices.
-                prompt: Self.choices(for: tab, asked: asked[tab.id] != nil, screen: { screen(tab) }),
+                prompt: prompt,
                 // Since it began to wait, not since the list was read (AGT-U7).
                 since: tab.activity.mark == .waiting ? tab.activity.waitingSince ?? now : nil, asksWhy: !tab.kubeAlerts.isEmpty, terraform: tab.terraformAsk,
                 leftBehind: tab.activity.fromLeftBehind, disk: tab.activity.fromDisk, ci: tab.ciFailure, approval: asked[tab.id],
                 goesOnItsOwn: Self.goesOnItsOwn(tab.activity), askingAgent: Self.askingAgent(of: tab),
-                hookTool: Self.hookTool(for: tab, hook: hook(tab), asked: asked[tab.id] != nil))
+                hookTool: Self.hookTool(for: tab, hook: hook(tab), asked: asked[tab.id] != nil),
+                dialog: prompt == nil && text.map { AgentPrompt.showsDialog(in: $0) } == true)
         }
         if built != entries { entries = built }
         if highlighted == nil || !built.contains(where: { $0.id == highlighted }) { highlighted = built.first?.id }
@@ -189,11 +201,29 @@ package final class InboxModel: ObservableObject {
     }
 
     /// Whether a card takes a reply in words (AGT-N4): an agent waiting
-    /// with a question whose choices weren't read — opencode's, pi's, one
-    /// asked in prose —, never Terraform's ask, an MCP write's or CI's.
+    /// with a question that has no choices — pi's, one asked in prose —,
+    /// never Terraform's ask, an MCP write's or CI's, nor a dialog whose
+    /// choices weren't read (opencode's): it drops the words, and the
+    /// Return after them takes the choice it has marked.
     package nonisolated static func repliable(_ entry: Entry) -> Bool {
         entry.mark == .waiting && entry.prompt == nil && entry.terraform == nil && entry.approval == nil && entry.ci == nil
-            && entry.askingAgent != nil
+            && entry.askingAgent != nil && !entry.dialog
+    }
+
+    /// Whether `line`, typed into an agent, is on its screen now and wasn't
+    /// `before`: its last characters, whatever the box wraps, or the note a
+    /// long paste is folded into (`[Pasted text #1]`). Only then does a
+    /// Return send it — anywhere else it would answer something. Pure.
+    package nonisolated static func arrived(_ line: String, before: String, now: String) -> Bool {
+        func squeezed(_ text: String) -> String {
+            String(String.UnicodeScalarView(text.unicodeScalars.filter { !$0.properties.isWhitespace && !"│┃║".unicodeScalars.contains($0) }))
+        }
+        func count(_ part: String, in text: String) -> Int { text.components(separatedBy: part).count - 1 }
+        let before = squeezed(before)
+        let now = squeezed(now)
+        let end = String(squeezed(line).suffix(24))
+        guard !end.isEmpty else { return false }
+        return count(end, in: now) > count(end, in: before) || count("[Pasted", in: now) > count("[Pasted", in: before)
     }
 
     /// What a reply types: one line, its ends trimmed, no control

@@ -41,15 +41,10 @@ extension E2ERunner {
         check("a press for another question types nothing", !app.answerFromNotification(.choice("1"), tab: agent.id, asked: other))
         check("a choice the question doesn't offer types nothing", !app.answerFromNotification(.choice("7"), tab: agent.id, asked: asked))
 
-        // The button: typed into the agent's pane, as the Inbox's is.
-        check("a button answers the agent", app.answerFromNotification(.choice("1"), tab: agent.id, asked: asked))
-        check(
-            "typed into the pane that asks",
-            await eventually(8) {
-                let text = agent.terminal.visibleText ?? ""
-                return text.contains("command not found: 1") || text.contains("no such entry in dir stack")
-            },
-            String((agent.terminal.visibleText ?? "").suffix(60)).debugDescription)
+        // The button: pressed in the agent's pane, as the Inbox's is.
+        await digitArrives("2", in: agent.terminal, "pressed in the pane that asks") {
+            check("a button answers the agent", app.answerFromNotification(.choice("2"), tab: agent.id, asked: asked))
+        }
 
         // No question read: a reply in words, where the Inbox takes one.
         agent.terminal.insertText("clear")

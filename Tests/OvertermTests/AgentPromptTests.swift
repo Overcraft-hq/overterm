@@ -111,4 +111,65 @@ final class AgentPromptTests: XCTestCase {
         XCTAssertEqual(prompt.default?.key, "1")
         XCTAssertEqual(prompt.deny?.key, "2")
     }
+
+    // MARK: What answers
+
+    /// Codex's, as its list draws it, `marked` the choice under the mark.
+    private func codex(_ command: String = "make deploy", marked: Int = 1) -> String {
+        let labels = ["Yes, proceed (y)", "Yes, and don't ask again (p)", "No, and tell Codex what to do differently (esc)"]
+        let choices = labels.enumerated().map { "\($0.offset + 1 == marked ? "›" : " ") \($0.offset + 1). \($0.element)" }
+        return (["Would you like to run the following command?", "", "  $ \(command)", ""] + choices).joined(separator: "\n")
+    }
+
+    /// One key: Return for the marked choice, the digit for another — and
+    /// never a number of two digits, whose first takes another choice.
+    func testAnAnswerIsOneKey() throws {
+        let prompt = try XCTUnwrap(AgentPrompt.question(in: codex()))
+        XCTAssertEqual(prompt.press(for: try XCTUnwrap(prompt.default)), .confirm)
+        XCTAssertEqual(prompt.press(for: try XCTUnwrap(prompt.deny)), .digit(3))
+        let moved = try XCTUnwrap(AgentPrompt.question(in: codex(marked: 3)))
+        XCTAssertEqual(moved.press(for: try XCTUnwrap(moved.deny)), .confirm, "the No is the marked one")
+        XCTAssertEqual(moved.press(for: moved.choices[0]), .digit(1))
+
+        let gemini = "Allow execution of [npm]?\n● 1. Allow once\n  2. No, suggest changes (esc)"
+        let list = try XCTUnwrap(AgentPrompt.question(in: gemini))
+        XCTAssertEqual(list.choices.map { list.press(for: $0) }, [.digit(1), .digit(2)], "Gemini's list takes the digit, the marked one's too")
+
+        let many = AgentPrompt(question: "Which?", choices: (1...12).map { .init(key: "\($0)", label: "Option \($0)", isDefault: $0 == 11) }, preview: [])
+        XCTAssertEqual(many.press(for: many.choices[10]), .confirm)
+        XCTAssertNil(many.press(for: many.choices[11]), "1 alone would take the first")
+        let both = AgentPrompt(question: "Which?", choices: (1...2).map { .init(key: "\($0)", label: "Option \($0)", isDefault: true) }, preview: [])
+        XCTAssertEqual(both.press(for: both.choices[1]), .digit(2), "two marked: Return's choice isn't known")
+    }
+
+    /// Return after a digit only where the same question stands with that
+    /// choice marked now: anything else is answered, or is the next one.
+    func testAReturnAfterTheDigitOnlyWhereTheMarkMovedThere() throws {
+        let prompt = try XCTUnwrap(AgentPrompt.question(in: codex()))
+        let deny = try XCTUnwrap(prompt.deny)
+        XCTAssertTrue(prompt.isMarked(deny, on: codex(marked: 3)))
+        XCTAssertFalse(prompt.isMarked(deny, on: codex()), "not moved: the Return would say yes")
+        XCTAssertFalse(prompt.isMarked(deny, on: codex(marked: 2)))
+        XCTAssertFalse(prompt.isMarked(deny, on: codex("make destroy", marked: 3)), "the next approval")
+        XCTAssertFalse(prompt.isMarked(deny, on: "› Ask Codex to do anything"), "answered")
+        XCTAssertFalse(prompt.isMarked(deny, on: nil))
+        XCTAssertFalse(prompt.isMarked(try XCTUnwrap(prompt.default), on: codex()), "a marked one took Return already")
+    }
+
+    /// A dialog that takes keys, read or not: words typed there are lost.
+    func testADialogIsSeenEvenWhereItsChoicesCannotBeRead() {
+        XCTAssertTrue(AgentPrompt.showsDialog(in: codex()))
+        let wrapped = """
+            Would you like to run the following command?
+            › 1. Yes, proceed (y)
+              2. Yes, and don't ask again for commands that start with
+                 `make deploy` (p)
+              3. No, and tell Codex what to do differently (esc)
+            """
+        XCTAssertNil(AgentPrompt.question(in: wrapped), "its choices aren't one run of lines")
+        XCTAssertTrue(AgentPrompt.showsDialog(in: wrapped))
+        XCTAssertTrue(AgentPrompt.showsDialog(in: "△ Permission required\n  $ npm run migrate\n  Allow once   Allow always   Reject"))
+        XCTAssertFalse(AgentPrompt.showsDialog(in: "Three ways:\n1. One\n2. Two\n\n> "), "an answer's list")
+        XCTAssertFalse(AgentPrompt.showsDialog(in: "Which file should I start with?\n❯ 1. the parser"), "words being typed")
+    }
 }

@@ -85,13 +85,9 @@ extension E2ERunner {
         }
         check("the waiting card has its question's answers", prompt.choices.map(\.key) == ["1", "2"], "\(prompt.choices.map(\.key))")
         check("a card that asks nothing has none", app.peek.model.entries[tabs[0].id]?.prompt == nil)
-        app.peek.answer(prompt.choices[0], on: billing.id)
-        check(
-            "answering types the choice into the agent",
-            await eventually(8) {
-                let text = billing.terminal.visibleText ?? ""
-                return text.contains("command not found: 1") || text.contains("no such entry in dir stack")
-            }, String((billing.terminal.visibleText ?? "").suffix(60)).debugDescription)
+        await digitArrives("2", in: billing.terminal, "answering presses the choice's digit in the agent") {
+            app.peek.answer(prompt.choices[1], on: billing.id)
+        }
         check("the card offers it no more", app.peek.model.entries[billing.id]?.prompt == nil)
         check("and the peek stays open for the rest", app.peek.isOpen)
         key(53, "\u{1b}")

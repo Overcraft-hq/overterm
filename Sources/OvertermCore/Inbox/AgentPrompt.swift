@@ -6,9 +6,10 @@ import Foundation
 /// Claude Code, Codex and Gemini CLI ask the same shape of question — a
 /// sentence, then numbered choices, one of them marked (`❯`, Codex's `›`,
 /// Gemini's `●`, inside its round box: `│ ● 1. Allow once │`) — and take
-/// the number: Claude Code and Codex then Return, Gemini CLI on the digit
-/// alone (its list selects as soon as no longer number could follow —
-/// `confirmsOnKey`). opencode's dialog has no numbers and pi asks nothing:
+/// a digit's key, or Return for the marked one (`press(for:)`). Never a
+/// digit typed as text: `insertText` is a paste, which Codex's list drops,
+/// and a Return after it then took the marked "Yes" for a No.
+/// opencode's dialog has no numbers and pi asks nothing:
 /// no buttons for them (`AgentScreenCheck` still sees opencode's).
 /// The inbox needs that shape so it can offer the real choices rather than
 /// guessing: it only ever sends a number it actually read, so a prompt it
@@ -20,8 +21,8 @@ package struct AgentPrompt: Equatable {
         package let label: String
         /// The one the agent has highlighted, which Return would take.
         package let isDefault: Bool
-        /// Typing the key alone answers (Gemini CLI): no Return after it,
-        /// which would go to its prompt.
+        /// The key alone is known to answer (Gemini CLI), the marked choice
+        /// too: no Return, now or later, which would go to its prompt.
         package var confirmsOnKey = false
 
         package init(key: String, label: String, isDefault: Bool, confirmsOnKey: Bool = false) {
@@ -86,6 +87,45 @@ package struct AgentPrompt: Equatable {
     package static func approval(in text: String, window: Int = AgentScreenCheck.window) -> AgentPrompt? {
         guard let prompt = question(in: text, window: window), prompt.isApproval else { return nil }
         return prompt
+    }
+
+    /// What answering with a choice presses first.
+    package enum Press: Equatable {
+        /// It is the marked one: Return alone takes it.
+        case confirm
+        /// Its digit, as a key.
+        case digit(Int)
+    }
+
+    /// What answers this question with `choice`, one key: Return for the
+    /// marked choice, else its digit. Nil for a number of two digits that
+    /// isn't marked: its first digit alone would take another choice.
+    package func press(for choice: Choice) -> Press? {
+        if choice.isDefault, !choice.confirmsOnKey, choices.filter(\.isDefault).count == 1 { return .confirm }
+        guard choice.key.count == 1, let digit = Int(choice.key) else { return nil }
+        return .digit(digit)
+    }
+
+    /// Whether `screen` still asks this very question with `choice` marked
+    /// now, where another was: the agent's list moved to the digit pressed
+    /// and waits for Return. A list that took the digit shows no question,
+    /// or its next one — which a Return would answer unseen.
+    package func isMarked(_ choice: Choice, on screen: String?) -> Bool {
+        guard !choice.isDefault, !choice.confirmsOnKey, let screen, let now = Self.question(in: screen) else { return false }
+        return now.question == question && now.preview == preview && now.choices.map(\.key) == choices.map(\.key)
+            && now.choices.map(\.label) == choices.map(\.label) && now.choices.filter(\.isDefault).map(\.key) == [choice.key]
+    }
+
+    /// Whether `text`, a pane's screen, shows a dialog that takes keys, not
+    /// words: opencode's, or numbered choices, one marked as an agent marks
+    /// it, in a question that couldn't be read whole. Words typed there are
+    /// dropped, and the Return after them takes what is marked.
+    package static func showsDialog(in text: String, window: Int = AgentScreenCheck.window) -> Bool {
+        let lines = Array(text.components(separatedBy: "\n").suffix(window))
+        if AgentScreenCheck.opencodePermission(in: lines) != nil { return true }
+        let option = option()
+        let markers = lines.compactMap { unboxed($0).wholeMatch(of: option)?.output.marker }
+        return markers.count >= 2 && markers.contains { ["❯", "›", "●"].contains($0) }
     }
 
     /// `❯ 1. Yes` — the marker is optional, the number and the label are
