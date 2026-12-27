@@ -8,6 +8,7 @@
 //!   told to: [`Conflict`] is the question, [`Resolution`] the answer.
 //! - [`Finder`]: finding and replacing, on any thread, stopped when asked.
 //! - [`Fingerprint`]: which lines are other than they were.
+//! - [`MergeConflict`]: what a merge left for a person to choose from.
 //! - [`commands`]: what the editor's keys do to a text and its selections.
 //! - [`position`]: bytes, characters, UTF-16 and lines, each from the other.
 //!
@@ -26,6 +27,7 @@ mod file;
 mod find;
 mod indent;
 mod lines;
+mod merging;
 pub mod position;
 #[cfg(windows)]
 mod replace;
@@ -38,5 +40,8 @@ pub use file::{Disk, Encoding, Loaded, MAX_BYTES, OpenError, TextFile};
 pub use find::{Cancel, Finder, Found, Query};
 pub use indent::{IndentStyle, LineEnding};
 pub use lines::Line;
+pub use merging::{
+    MARK_SIZE, MergeConflict, Side, Sides, Taken, Unclear, has_mark, may_begin_conflict,
+};
 pub use ropey::Rope;
 pub use ropey::iter::Chunks;
