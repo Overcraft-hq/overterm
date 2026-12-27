@@ -1,0 +1,29 @@
+{"answer":[["a","1"],["b","x y"]],"input":{"formPairs":"a=1&b=x%20y"}}
+{"answer":[["a b","c d"]],"input":{"formPairs":"a+b=c+d"}}
+{"answer":[["x",""]],"input":{"formPairs":"&&x"}}
+{"answer":[["k",""]],"input":{"formPairs":"k="}}
+{"answer":[["k",""]],"input":{"formPairs":"k"}}
+{"answer":[["","v"]],"input":{"formPairs":"=v"}}
+{"answer":[["a","%ZZ"]],"input":{"formPairs":"a=%ZZ"}}
+{"answer":[["a","%E9"]],"input":{"formPairs":"a=%E9"}}
+{"answer":[["a","1=2"]],"input":{"formPairs":"a=1=2"}}
+{"answer":[["é","ü"]],"input":{"formPairs":"é=ü"}}
+{"answer":"/items","input":{"displayPath":"{{host}}/items?x=1"}}
+{"answer":"/items","input":{"displayPath":"https://h/items"}}
+{"answer":"/","input":{"displayPath":"https://h"}}
+{"answer":"/a","input":{"displayPath":"http://h/a#f"}}
+{"answer":"/plain","input":{"displayPath":"/plain"}}
+{"answer":"/","input":{"displayPath":""}}
+{"answer":"/","input":{"displayPath":"{{host}}"}}
+{"answer":"{{a}x","input":{"displayPath":"{{a}x"}}
+{"answer":"a","input":{"displayPath":"a?b"}}
+{"answer":[["b","1"],["c","&"],["d","=#"]],"input":{"queryPairs":"http://x/a?b=1&c=%26&d=%3D%23#f"}}
+{"answer":[["a",""]],"input":{"queryPairs":"x?&&a"}}
+{"answer":[],"input":{"queryPairs":"x"}}
+{"answer":[["a","b=c"]],"input":{"queryPairs":"x?a=b=c"}}
+{"answer":[["","v"],["k",""]],"input":{"queryPairs":"x?=v&k"}}
+{"answer":["id","post"],"input":{"pathParams":"{{h}}/users/:id/posts/:post"}}
+{"answer":["a"],"input":{"pathParams":"http://localhost:3000/:a/:a"}}
+{"answer":[],"input":{"pathParams":"/:x-y_z/:"}}
+{"answer":[],"input":{"pathParams":"http://h/:b%20c?q=:d"}}
+{"answer":["second"],"input":{"pathParams":":first/:second"}}
