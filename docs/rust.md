@@ -29,12 +29,14 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
-| `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables |
+| `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
 | `core/crates/reader` | a file from anywhere, read by a program that closes itself off first: both halves of that |
 | `core/crates/model3d` | 3D files as meshes, materials and facts, read by a process of its own, `overterm-model` |
 | `core/crates/pictures` | pictures as pixels, still and moving, read by a process of its own, `overterm-picture` |
+| `core/crates/pages` | a PDF's pages as pixels and their words, by a process of its own, `overterm-page` |
+| `core/crates/typefaces` | the computer's fonts, looked up for a process that can open none |
 | `core/crates/table` | the rows of a CSV, TSV or JSON Lines file of any size, read where they are looked at |
 | `rust-toolchain.toml` | Rust's version, for rustup and mise |
 | `mise.toml` | Zig's version (`ghostty-vt-sys` reads it here) and cargo-deny's |
@@ -120,14 +122,15 @@ make rust         # the release build; CONFIG=debug the debug one
 make rust-clean   # this checkout's Rust builds
 ```
 
-`make rust-run FILE=<a file>` opens it in place of a terminal. The app has two
-more programs, which have to lie beside it: `overterm-model` reads 3D files and
-`overterm-picture` pictures. `make rust` and `make rust-run` build all three,
+`make rust-run FILE=<a file>` opens it in place of a terminal. The app has
+three more programs, which have to lie beside it: `overterm-model` reads 3D
+files, `overterm-page` PDF and `overterm-picture` pictures. `make rust` and
+`make rust-run` build all four,
 `cargo run -p overterm-app` alone doesn't, and then such a file says that this
 build has no reader for it.
 
 Without `make` (Windows):
-`cargo build -p overterm-app -p overterm-model3d -p overterm-pictures --bins`,
+`cargo build -p overterm-app -p overterm-model3d -p overterm-pages -p overterm-pictures --bins`,
 `cargo run -p overterm-app`,
 `cargo test --workspace`, `cargo clippy --workspace --all-targets`.
 
@@ -649,9 +652,10 @@ what a pane costs when its images are at their limit (on a Mac with
 `MallocLargeCache=0`: its malloc keeps large blocks that were freed, and they
 count as the app's until the system wants them), `editor` the editor with a
 file, a search and a conflict, and what a file of 50 MB and one of a single
-line cost, `preview` a model and a drawing, and how models of up to 5 million
-triangles turn (it needs both readers built in release too). Each run says first how long the first text took from the program's
-start. It never sends a key or a click to the system. On Linux GPUI can't take
+line cost, `preview` a model, a drawing, a table and a PDF, how
+a long one of the last two scrolls, and how models of up to 5 million triangles
+turn (it needs the readers built in release too). Each run says first how long
+the first text took from the program's start. It never sends a key or a click to the system. On Linux GPUI can't take
 the picture: the file
 `showing` names the screen that is up, for a picture taken from outside.
 `measure` says which card drew, or that software did, whose numbers say nothing
@@ -1632,8 +1636,8 @@ A file shown other than as text. `Preview::of` alone decides which files those
 are, by name and first 4 KB, and `PreviewPane` shows one as `EditorPane` shows a
 text. The app's `document.rs` holds the two for a file: one that is text as well
 (OBJ, STEP, a text STL, SVG, a table) has a bar to choose, and ⇧⌘V or
-Ctrl+Shift+V; an SVG opens as text, the others as they look. PDF and office
-documents will each be a case in `kind.rs` and a view more.
+Ctrl+Shift+V; an SVG opens as text, the others as they look. Office documents
+will be a case in `kind.rs` and a view more.
 
 Its parts that know nothing of a window are tested as such: `model/camera.rs`,
 `model/facts.rs`, `model/viewing.rs` (what a person has chosen, and which part is under
@@ -1804,8 +1808,77 @@ app's window (`OVERTERM_DIAGNOSE_ONLY=preview`), 251 MB with 5 million rows are
 there after 33 ms and known after 0.44 s; scrolled by a line or by 10,000 the
 window is held 8 ms at most, and the app has 2 MB more than before.
 
+### PDF
+
+Page under page, white whatever the theme is: as wide as the pane, whole pages,
+or 10 % to 6400 %; a page by its number (⌥⌘G, Ctrl+Alt+G); words chosen by
+letter, word and line, across pages, and copied; ⌘F or Ctrl+F through all of the
+document, also over a line's end. The Swift app has PDFKit's view, which has the
+scrolling, zoom and copying; the number and the search are more. A file with a
+password asks for it and keeps it in memory for as long as it is open. No link
+is followed, no script or form runs, no file inside it is taken out, and
+nothing it names outside itself is read.
+
+**One renderer on all three systems**: [hayro](https://github.com/LaurenzV/hayro)
+(Apache-2.0 or MIT, Rust without `unsafe`, first released in July 2025).
+Beside macOS' own, Core Graphics and PDFKit, on an M1 Max in release:
+
+- **Opened**: of 1,643 PDFs that come with installed programs all but one,
+  which is cut short and which macOS doesn't open either. Their 2,757 pages were
+  all drawn. One file names a font it doesn't have (Chinese); the app hands in
+  an installed one, as for a drawing.
+- **Alike**: the mean difference of a page is under 5 of 255 on 2,548 of them.
+  Of the rest the largest are 12 pages of one red that is another red in macOS'
+  meaning of plain RGB, then icons of a few pixels, half a pixel elsewhere, and
+  hairlines, which hayro draws stronger.
+- **Not shown** in 31 files made to try one thing each: a marker or a frame that
+  the file describes without drawing it (PDFKit draws those, Core Graphics
+  doesn't); overprinting; and a symbol font that is named, not enclosed, comes
+  out as letters. CMYK is converted without a profile, a little other than
+  macOS does.
+- **Words**: 98.9 % of 599,742 are PDFKit's. What differs is mostly the order of
+  a page's head, and letters that are written as typed here: an Arabic or
+  Kangxi letter by its form there, so that it isn't found.
+
+| | hayro | its process | Core Graphics | |
+|---|---|---|---|---|
+| A page of those files | 0.2 ms half of them, 7 ms 95 in 100, 54 ms at most | | 0.2, 14, 358 ms | |
+| A scan of 300 dpi (60 pages, 107 MB) | 33–43 ms a page | 164 MB | 48–57 ms | 87 MB |
+| A scan of 600 dpi | 125–143 ms | 211 MB | 76–156 ms | 122 MB |
+| A scan of A0, 139 million pixels | 460 ms | 534 MB | 335 ms | 148 MB |
+| A drawing of 200,000 lines | 0.7 s | 338 MB | 0.8 s | 70 MB |
+| One of 2 million | 6.0 s | 3 GB | 5.8 s | 70 MB |
+
+So the bound is 4 GB, 20 seconds a page and ten minutes of the processor; a
+page that takes more is a sentence in its place, and a new process goes on with
+the others. 600,000 files damaged at random gave no panic; one took 13 seconds.
+Not chosen: PDFium, which is C++ and
+comes as a binary to download, MuPDF (AGPL) and Poppler (GPL).
+
+**Its process** is a third program, `overterm-page` (6.7 MB): what reads
+pictures has no PDF in it, nor what mistakes that may have, and one program for
+both would be about 1 MB less in all. It is closed off as the others are, but answers
+more than once: it holds the file for as long as somebody looks, and is asked
+for a page's part at a size, or its words. A minute without a question ends it;
+the next one starts it again, if the file is still the one it was.
+`cargo run --release -p overterm-pages --example pages` measures.
+
+**What is asked for**: first what is seen, then the words of those pages, then
+half a view more above and below, then what a search or a copy wants. A page is
+one picture up to 8 million pixels, tiles of 2,048 past that. Until the right
+ones come, those of another size stand there. While the size changes nothing is
+drawn anew until the hand has been still for 80 ms.
+
+In the app's window (`OVERTERM_DIAGNOSE_ONLY=preview`, M1 Max), 1,000 pages of
+text are there after 0.17 s and searched after 1.5 s; twelve scanned pages of
+300 dpi, 99 MB, are there after 0.2 s. Scrolled by lines or by pages the window
+is held 8 ms at most, and the app has some 100 MB more, its pictures of what is
+seen and near it.
+
 ### What it doesn't do
 
+- In a PDF: no list of its chapters, no pages side by side, nothing filled in or
+  marked, no link pressed. Letters that only a scan has aren't words.
 - In a table: columns aren't moved, and nothing in it is changed or searched,
   which the text beside it is for. A file that is rewritten every moment is gone
   through each time.
@@ -1833,9 +1906,12 @@ window is held 8 ms at most, and the app has 2 MB more than before.
 | Press a name three times; drag its right side; double-click that; right-click a name, a row | Up, down, as before; wider; as wide as what is in it; the menus stay inside the window |
 | A table of some hundred megabytes: the scroll bar to its middle, two fingers, the wheel | The rows are there at once, and stand still where they are let go |
 | Change a table's text, don't save, turn to Preview | The table has the change |
+| A PDF: two fingers, pinch, `W` `F` `1` `+` `-`, the arrows, Space, Home, End | It follows the hand, soft at first and sharp when it stands; pages by the arrows where nothing is beside them |
+| Drag over its words, past the pane's end too; two and three clicks; ⌘C; ⌘F and Return | Words, lines, across pages; what was copied reads as the page does; each match is brought into view |
+| A PDF with a password, a wrong one first | It asks, says so, opens; the keys go to the pages |
 | Pull the window onto a screen of another scale | Sharp there too |
 | Change the theme while one is open | Its ground and bars follow |
-| VoiceOver (Mac), Orca (Linux) | A table's name, its rows and columns, and which are chosen; a model's name, size and from where it is seen; each control's name and whether it is on |
+| VoiceOver (Mac), Orca (Linux) | A table's name, its rows and columns, and which are chosen; a PDF's pages with their numbers and words; a model's name, size and from where it is seen; each control's name and whether it is on |
 
 ## Licences and advisories
 
