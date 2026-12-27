@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use overterm_terraform::carried::{Carried, carried};
+use overterm_terraform::carried::{Carried, before_init, carried};
 
 struct Shop {
     _folder: tempfile::TempDir,
@@ -43,6 +43,30 @@ impl Shop {
         let path = self.top.join(path);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, "a program").unwrap();
+    }
+
+    fn says(&self, path: &str, text: &str) {
+        self.has(path);
+        std::fs::write(self.top.join(path), text).unwrap();
+    }
+
+    /// What a plan in `live` would start, with these settings.
+    fn by(&self, settings: &Path) -> Option<Carried> {
+        let git = |folder: &Path, words: &[&str]| self.git(folder, words);
+        carried(&self.top.join("live"), false, Some(settings), git)
+    }
+
+    /// And an init there.
+    fn init(&self, settings: Option<&Path>) -> Option<Carried> {
+        let git = |folder: &Path, words: &[&str]| self.git(folder, words);
+        before_init(&self.top.join("live"), settings, git)
+    }
+
+    /// Settings of the person's own, outside of the repository.
+    fn own(&self, text: &str) -> PathBuf {
+        let own = self.top.with_file_name("own.tfrc");
+        std::fs::write(&own, text).unwrap();
+        own
     }
 
     fn carried(&self, folder: &str, is_whole: bool) -> Option<Carried> {
@@ -168,7 +192,7 @@ fn a_link_is_what_it_leads_to() {
 #[test]
 fn the_repository_may_have_terraforms_own_settings() {
     let Some(shop) = Shop::new() else { return };
-    shop.has("live/dev.tfrc");
+    shop.says("live/dev.tfrc", "");
     let by = |settings: &Path| {
         let git = |folder: &Path, words: &[&str]| shop.git(folder, words);
         carried(&shop.top.join("live"), false, Some(settings), git)
@@ -189,4 +213,172 @@ fn the_repository_may_have_terraforms_own_settings() {
         );
         assert!(said.starts_with(&has), "{said}");
     }
+}
+
+/// Both are of the same files: what a person says yes to, once.
+fn same(one: Option<&Carried>, other: Option<&Carried>) -> bool {
+    one.map(|it| &it.files) == other.map(|it| &it.files)
+}
+
+/// It takes from there what a plan starts then, so that is when a person hears of it.
+#[test]
+fn an_init_is_asked_about_before_there_was_one() {
+    let Some(shop) = Shop::new() else { return };
+    shop.has("live/main.tf");
+    assert_eq!(shop.init(None), None);
+    shop.has("live/terraform.d/plugins/x/provider.zip");
+    assert_eq!(shop.init(None), None, "it is the person's own");
+    shop.does(&shop.top, &["add", "--force", "live"]);
+    let first = shop.init(None).expect("an init takes it from there");
+    assert!(first.to_string().contains("1 file in "), "{first}");
+    assert_eq!(shop.carried("live", false), None, "a plan starts nothing yet");
+    // One yes is for the plan after it, too.
+    shop.has("live/.terraform/providers/x/provider");
+    assert!(same(shop.carried("live", false).as_ref(), Some(&first)));
+    shop.says("live/terraform.d/plugins/x/provider.zip", "another program");
+    assert!(!same(shop.init(None).as_ref(), Some(&first)));
+}
+
+#[test]
+fn plugins_that_are_a_link_are_what_it_leads_to() {
+    for link in ["live/terraform.d", "live/terraform.d/plugins", "live/terraform.d/plugins/x"] {
+        let Some(shop) = Shop::new() else { return };
+        shop.has("live/main.tf");
+        shop.has("vendor/plugins/x/provider.zip");
+        if !links(&shop.top.join("vendor/plugins"), &shop.top.join(link)) {
+            return eprintln!("not run: no links here");
+        }
+        shop.does(&shop.top, &["add", "--force", "."]);
+        assert_eq!((shop.carried("live", false), shop.carried("", true)), (None, None), "{link}");
+        let first = shop.init(None).expect(link);
+        shop.has("live/.terraform/providers/x/provider");
+        assert!(same(shop.carried("live", false).as_ref(), Some(&first)), "{link}");
+        assert!(same(shop.carried("", true).as_ref(), Some(&first)), "{link}");
+        // The link says nothing of what is behind it.
+        shop.says("vendor/plugins/x/provider.zip", "another program");
+        for found in [shop.init(None), shop.carried("live", false), shop.carried("", true)] {
+            assert!(!same(Some(&found.expect(link)), Some(&first)), "{link}");
+        }
+    }
+}
+
+/// Such a link brings the whole repository with it.
+#[test]
+fn a_link_to_the_repositorys_top_can_be_told() {
+    let Some(shop) = Shop::new() else { return };
+    shop.has("live/main.tf");
+    shop.has("provider");
+    if !links(&shop.top, &shop.top.join(LEFT)) {
+        return eprintln!("not run: no links here");
+    }
+    shop.does(&shop.top, &["add", "--force", "live/main.tf", "provider"]);
+    let said = shop.carried("live", false).unwrap().to_string();
+    assert!(said.contains("2 files in shop."), "{said}");
+}
+
+/// A link among the settings is a file more, and no provider.
+#[test]
+fn settings_behind_a_link_are_counted_apart() {
+    let Some(shop) = Shop::new() else { return };
+    shop.has("live/.terraform/x/provider");
+    shop.says("dev.tfrc", "");
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink("../dev.tfrc", shop.top.join("live/dev.tfrc"));
+    #[cfg(windows)]
+    let made = std::os::windows::fs::symlink_file("../dev.tfrc", shop.top.join("live/dev.tfrc"));
+    if made.is_err() {
+        return eprintln!("not run: no links here");
+    }
+    shop.does(&shop.top, &["add", "--force", "."]);
+    let said = shop.by(Path::new("dev.tfrc")).unwrap().to_string();
+    assert!(said.contains("1 file in ") && said.contains("own settings"), "{said}");
+}
+
+/// Of the repository's settings and of the person's: the program is the repository's.
+#[test]
+fn a_program_that_settings_name_is_asked_about_again_once_it_is_another() {
+    let Some(shop) = Shop::new() else { return };
+    shop.has("live/main.tf");
+    shop.has("bin/terraform-provider-thing");
+    shop.has("bin/README.md");
+    shop.has("elsewhere/none");
+    // From where terraform runs, as it takes it.
+    let relative = r#"provider_installation { dev_overrides { "acme/thing" = "../bin" } }"#;
+    shop.says("live/dev.tfrc", relative);
+    let own = shop.own(relative);
+    assert_eq!((shop.by(&own), shop.by(Path::new("dev.tfrc"))), (None, None), "the person's own");
+    shop.does(&shop.top, &["add", "--force", "."]);
+    let before = [shop.by(&own).expect("own"), shop.by(Path::new("dev.tfrc")).expect("theirs")];
+    let program: PathBuf = ["shop", "bin", "terraform-provider-thing"].iter().collect();
+    for found in &before {
+        let has = format!("1 file in {}.", program.display());
+        assert!(found.to_string().contains(&has), "{found}");
+    }
+    assert_eq!((before[0].files.len(), before[1].files.len()), (1, 2));
+    assert!(same(shop.init(Some(&own)).as_ref(), Some(&before[0])));
+
+    shop.says("bin/README.md", "other words");
+    assert!(same(shop.by(&own).as_ref(), Some(&before[0])), "that is no program");
+    shop.says("bin/terraform-provider-thing", "another program");
+    assert!(!same(shop.by(&own).as_ref(), Some(&before[0])));
+    assert!(!same(shop.by(Path::new("dev.tfrc")).as_ref(), Some(&before[1])));
+    for others in ["elsewhere", "nowhere", "bin/README.md"] {
+        let own = shop.own(&relative.replace("bin", others));
+        assert_eq!(shop.by(&own), None, "{others}");
+    }
+}
+
+#[test]
+fn a_packed_provider_of_a_mirror_is_asked_about_again_once_it_is_another() {
+    const PACKED: &str =
+        "mirror/registry.terraform.io/acme/thing/terraform-provider-thing_1.0.0_any_any.zip";
+    const UNPACKED: &str = "mirror/registry.terraform.io/acme/other/1.0.0/any_any/LICENSE";
+    let Some(shop) = Shop::new() else { return };
+    shop.has("live/main.tf");
+    shop.has("mirror/README.md");
+    shop.has(PACKED);
+    shop.has(UNPACKED);
+    let text = |path: &str| {
+        let path = path.replace('\\', "\\\\");
+        format!(
+            "provider_installation {{\n  filesystem_mirror {{\n    path = \"{path}\"\n    include = [\"acme/*\"]\n  }}\n  direct {{}}\n}}\n"
+        )
+    };
+    let own = shop.own(&text("../mirror"));
+    assert_eq!(shop.init(Some(&own)), None, "the person's own");
+    shop.does(&shop.top, &["add", "--force", "."]);
+    assert_eq!(shop.by(&own), None, "nothing starts before an init");
+    let first = shop.init(Some(&own)).expect("an init takes it from there");
+    assert!(first.to_string().contains("2 files in "), "{first}");
+    shop.has("live/.terraform/providers/x/provider");
+    assert!(same(shop.by(&own).as_ref(), Some(&first)));
+    let full = shop.own(&text(&shop.top.join("mirror").to_string_lossy()));
+    assert!(same(shop.by(&full).as_ref(), Some(&first)));
+
+    shop.says("mirror/README.md", "other words");
+    assert!(same(shop.by(&own).as_ref(), Some(&first)), "that is no provider");
+    shop.says(PACKED, "another program");
+    assert!(!same(shop.by(&own).as_ref(), Some(&first)));
+}
+
+/// Nobody can say what they name, and it may be a program of the repository.
+#[test]
+fn settings_that_are_not_understood_are_asked_about() {
+    let Some(shop) = Shop::new() else { return };
+    shop.has("live/main.tf");
+    shop.does(&shop.top, &["add", "--force", "."]);
+    let own = shop.own("plugin_cache_dir = \"/cache\"\n");
+    assert_eq!(shop.by(&own), None);
+    let odd = "provider_installation { dev_overrides { \"acme/thing\" = \"${BIN}\" } }";
+    let own = shop.own(odd);
+    let first = shop.by(&own).expect("it may name anything");
+    assert!(first.to_string().contains("own.tfrc"), "{first}");
+    assert!(same(shop.by(&own).as_ref(), Some(&first)), "a yes is for good");
+    let own = shop.own(&format!("{odd} "));
+    assert!(!same(shop.by(&own).as_ref(), Some(&first)), "but of this file");
+    // The repository's own is so by itself, and by what it may name.
+    shop.says("live/dev.tfrc", odd);
+    shop.does(&shop.top, &["add", "--force", "."]);
+    let said = shop.by(Path::new("dev.tfrc")).unwrap().to_string();
+    assert!(said.contains("a file of the repository") && said.contains("can’t be told"), "{said}");
 }
