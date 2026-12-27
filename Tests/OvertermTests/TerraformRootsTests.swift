@@ -229,6 +229,47 @@ final class TerraformConfigFactsTests: XCTestCase {
 final class TerraformStateIdentityTests: XCTestCase {
     private let root = URL(fileURLWithPath: "/work/acme-infra/envs/dev")
 
+    /// Every server of its own has buckets of its own, `endpoint` before
+    /// Terraform 1.6 and `endpoints` since; Amazon's have one name each,
+    /// whichever of its addresses is asked.
+    func testAStoreThatIsNotAmazonsIsItsOwn() throws {
+        func backend(_ lines: String) throws -> TerraformConfigFacts.Backend {
+            let text = "terraform {\n  backend \"s3\" {\n    bucket = \"tf\"\n    key = \"net\"\n\(lines)\n  }\n}\n"
+            return try XCTUnwrap(TerraformConfigFacts.read([text]).backend)
+        }
+        func state(_ lines: String) throws -> String? {
+            TerraformStateIdentity.of(backend: try backend(lines), workspace: "default", root: root)?.location
+        }
+        for (lines, location) in [
+            ("", "tf/net"), ("region = \"eu-west-1\"", "tf/net"),
+            ("endpoint = \"https://minio.acme.test:9000/\"", "minio.acme.test:9000/tf/net"),
+            ("endpoints = { s3 = \"https://minio.acme.test:9000\" }", "minio.acme.test:9000/tf/net"),
+            ("endpoints = {\n  # s3 = \"https://old.acme.test\"\n  sts = \"https://sts.acme.test\"\n  \"s3\" : \"http://u:p@minio.globex.test:80\"\n}", "minio.globex.test/tf/net"),
+            ("endpoints = { sts = \"https://sts.acme.test\" }", "tf/net"),
+            ("endpoints = { s3 = \"https://s3.eu-west-1.amazonaws.com\" }", "tf/net"),
+        ] {
+            XCTAssertEqual(try state(lines), location, lines)
+        }
+        // As an init writes it down: what isn't set is null, and some versions have a list with one in it.
+        for endpoints in [#"{"dynamodb": null, "s3": "https://minio.acme.test:9000"}"#, #"[{"s3": "https://minio.acme.test:9000"}]"#] {
+            let json = #"{"backend": {"type": "s3", "config": {"bucket": "tf", "key": "net", "endpoint": null, "endpoints": \#(endpoints)}}}"#
+            let record = TerraformInitRecord.backend(from: Data(json.utf8))
+            XCTAssertEqual(record?.settings["endpoint"], "https://minio.acme.test:9000")
+            XCTAssertFalse(TerraformStateIdentity.changedSinceInit(config: try backend("endpoints = { s3 = \"https://minio.acme.test:9000\" }"), record: record))
+        }
+        let other = """
+            data "terraform_remote_state" "net" {
+              backend = "s3"
+              config = {
+                bucket    = "tf"
+                key       = "net"
+                endpoints = { s3 = "https://minio.acme.test" }
+              }
+            }
+            """
+        XCTAssertEqual(TerraformConfigFacts.read([other]).remoteStates.first?.settings["endpoint"], "https://minio.acme.test")
+    }
+
     private func backend(_ type: String, _ settings: [String: String]) -> TerraformConfigFacts.Backend {
         TerraformConfigFacts.Backend(type: type, settings: settings)
     }

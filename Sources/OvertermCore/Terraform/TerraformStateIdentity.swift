@@ -30,7 +30,8 @@ package struct TerraformStateIdentity: Hashable, Codable, Sendable, CustomString
         case "s3":
             guard let bucket = settings["bucket"], let key = settings["key"] else { return nil }
             let prefix = settings["workspace_key_prefix"] ?? "env:"
-            return make(bucket + "/" + (isDefault ? key : "\(prefix)/\(workspace)/\(key)"))
+            let server = settings["endpoint"].flatMap(ownServer).map { $0 + "/" } ?? ""
+            return make(server + bucket + "/" + (isDefault ? key : "\(prefix)/\(workspace)/\(key)"))
         case "gcs":
             guard let bucket = settings["bucket"] else { return nil }
             let prefix = settings["prefix"].map { $0.hasSuffix("/") ? String($0.dropLast()) : $0 } ?? ""
@@ -67,6 +68,16 @@ package struct TerraformStateIdentity: Hashable, Codable, Sendable, CustomString
         if workspace == "default" { return resolved(settings["path"] ?? "terraform.tfstate").standardizedFileURL }
         let folder = settings["workspace_dir"] ?? "terraform.tfstate.d"
         return resolved(folder).appendingPathComponent(workspace).appendingPathComponent("terraform.tfstate").standardizedFileURL
+    }
+
+    /// Whose buckets an `s3` means, where they aren't Amazon's: every
+    /// server has its own. Amazon's have one name each for all who use
+    /// them, whichever of its addresses is asked.
+    private static func ownServer(_ endpoint: String) -> String? {
+        guard let url = URL(string: endpoint.contains("://") ? endpoint : "http://" + endpoint), let host = url.host?.lowercased() else { return nil }
+        if [".amazonaws.com", ".amazonaws.com.cn", ".api.aws"].contains(where: host.hasSuffix) { return nil }
+        let port = url.port.flatMap { $0 == (url.scheme?.lowercased() == "https" ? 443 : 80) ? nil : ":\($0)" } ?? ""
+        return host + port + (url.path.hasSuffix("/") ? String(url.path.dropLast()) : url.path)
     }
 
     /// The backend as the root chip says it (6.2): `s3 · acme-tfstate/prod/network.tfstate · eu-west-1`,
