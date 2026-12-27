@@ -1,0 +1,33 @@
+{"answer":{"candidates":[["query",""],["mutation",""],["subscription",""],["fragment",""]],"place":"document","typed":""},"input":{"before":""}}
+{"answer":{"candidates":[["user","User"],["users","[User!]!"]],"place":{"field":"Query"},"typed":""},"input":{"before":"{ "}}
+{"answer":{"candidates":[["id","ID!"],["name","String"],["role","Role"],["posts","[Post!]!"]],"place":{"field":"User"},"typed":""},"input":{"before":"query Q { user(id: 1) { "}}
+{"answer":{"candidates":[["title","String"],["author","User"]],"place":{"field":"Post"},"typed":""},"input":{"before":"query { user(id: 1) { posts { "}}
+{"answer":{"candidates":[["id","ID!"],["name","String"],["role","Role"],["posts","[Post!]!"]],"place":{"field":"User"},"typed":""},"input":{"before":"query { user(id: 1) { posts { title } "}}
+{"answer":{"candidates":[["rename","User"]],"place":{"field":"Mutation"},"typed":""},"input":{"before":"mutation { "}}
+{"answer":{"candidates":[["id","ID!"]],"place":{"argument":["Query","user"]},"typed":""},"input":{"before":"{ user("}}
+{"answer":{"candidates":[["id","ID!"],["name","String"],["role","Role"],["posts","[Post!]!"]],"place":{"field":"User"},"typed":""},"input":{"before":"{ me: user(id: 2) { "}}
+{"answer":{"candidates":[["Query","object"],["Mutation","object"],["ID","scalar"],["Post","object"],["Role","enum"],["String","scalar"],["User","object"]],"place":"type","typed":""},"input":{"before":"query Q($id: "}}
+{"answer":{"candidates":[["Query","object"],["Mutation","object"],["ID","scalar"],["Post","object"],["Role","enum"],["String","scalar"],["User","object"]],"place":"type","typed":""},"input":{"before":"{ user { ... on "}}
+{"answer":{"candidates":[["id","ID!"],["name","String"],["role","Role"],["posts","[Post!]!"]],"place":{"field":"User"},"typed":""},"input":{"before":"{ user(id: \"a { b\") { "}}
+{"answer":{"candidates":[["user","User"],["users","[User!]!"]],"place":{"field":"Query"},"typed":""},"input":{"before":"# { \n{ "}}
+{"answer":{"candidates":[["name","String"]],"place":{"field":"User"},"typed":"na"},"input":{"before":"{ user(id: 1) { na"}}
+{"answer":{"candidates":[["user","User"],["users","[User!]!"]],"place":{"field":"Query"},"typed":"us"},"input":{"before":"{ us"}}
+{"answer":{"candidates":[["id","ID!"],["name","String!"]],"place":{"argument":["Mutation","rename"]},"typed":""},"input":{"before":"mutation { rename("}}
+{"answer":{"candidates":[["query",""]],"place":"document","typed":"que"},"input":{"before":"que"}}
+{"answer":{"candidates":[["ID","scalar"]],"place":"type","typed":"I"},"input":{"before":"query Q($id: I"}}
+{"answer":{"candidates":[["query",""],["mutation",""],["subscription",""],["fragment",""]],"place":"document","typed":""},"input":{"before":"subscription { "}}
+{"answer":{"candidates":[["id","ID!"],["name","String"],["role","Role"],["posts","[Post!]!"]],"place":{"field":"User"},"typed":""},"input":{"before":"{ user(id: \"\"\"x { \"\"\") { "}}
+{"answer":{"candidates":[["id","ID!"],["name","String"],["role","Role"],["posts","[Post!]!"]],"place":{"field":"User"},"typed":""},"input":{"before":"{ user(id: \"\\\" {\") { "}}
+{"answer":{"candidates":[],"place":{"argument":["User","posts"]},"typed":""},"input":{"before":"{ user { posts("}}
+{"answer":{"candidates":[["id","ID!"],["name","String"],["role","Role"],["posts","[Post!]!"]],"place":{"field":"User"},"typed":""},"input":{"before":"{ user(a: (1)) { "}}
+{"answer":{"candidates":[["query",""],["mutation",""],["subscription",""],["fragment",""]],"place":"document","typed":""},"input":{"before":"{ nope { "}}
+{"answer":{"candidates":[["query",""],["mutation",""],["subscription",""],["fragment",""]],"place":"document","typed":""},"input":{"before":"{ user { name } } "}}
+{"answer":{"candidates":[["user","User"],["users","[User!]!"]],"place":{"field":"Query"},"typed":""},"input":{"before":"}}} { "}}
+{"answer":{"candidates":[],"place":{"field":"User"},"typed":"__"},"input":{"before":"{ user { __"}}
+{"answer":{"candidates":[],"place":{"field":"Query"},"typed":"po"},"input":{"before":"fragment F on User { po"}}
+{"answer":{"candidates":[["id","ID!"]],"place":{"argument":["Query","user"]},"typed":""},"input":{"before":"{ user(id: 1, "}}
+{"answer":{"candidates":[["Query","object"],["Mutation","object"],["ID","scalar"],["Post","object"],["Role","enum"],["String","scalar"],["User","object"]],"place":"type","typed":""},"input":{"before":"query ($a: Int, $b: "}}
+{"answer":{"candidates":[["query",""],["mutation",""],["subscription",""],["fragment",""]],"place":"document","typed":""},"input":{"before":"{ üser { "}}
+{"answer":{"candidates":[["name","String"]],"place":{"field":"User"},"typed":"na"},"input":{"before":"{ user { id\n  na"}}
+{"answer":{"candidates":[["users","[User!]!"]],"place":{"field":"Query"},"typed":"user"},"input":{"before":"{ user"}}
+{"answer":{"candidates":[["user","User"],["users","[User!]!"]],"place":{"field":"Query"},"typed":"Us"},"input":{"before":"{ Us"}}
