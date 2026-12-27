@@ -451,8 +451,14 @@ fn namespaces_are_picked_and_remembered(cx: &mut TestAppContext) {
     let mut stage = Stage::shown(cx);
     assert_eq!(stage.asked("/namespaces?"), 0, "nobody has asked for them");
     stage.types("n");
+    // In the picker, which learns them a moment after the page has them.
     stage.until("they are listed", |it| {
-        it.update(|it, _, _| it.names().0 == ["payments", "shop", "tools"])
+        it.update(|it, _, _| match &it.over {
+            Some(Over::Picker { picker, .. }) => ["payments", "shop", "tools"]
+                .iter()
+                .all(|name| picker.results().iter().any(|item| item.title == *name)),
+            _ => false,
+        })
     });
     stage.types("pay");
     // Beside the one that is shown.

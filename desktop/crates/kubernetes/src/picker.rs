@@ -166,7 +166,9 @@ impl Picker {
     /// Takes what became known since, and leaves what the person did.
     pub fn learn(&mut self, known: Known) {
         let shown = Scope::of(&self.checked);
-        let chosen = self.selected().map(|item| item.choice);
+        // What was typed is first only while nothing else fits: the person chose nothing yet.
+        let is_first = |item: &Item| item.is_typed && self.index == 0;
+        let chosen = self.selected().filter(|item| !is_first(item)).map(|item| item.choice);
         let next =
             Self { query: std::mem::take(&mut self.query), ..Self::namespaces(known, &shown) };
         *self = next;
@@ -323,5 +325,11 @@ mod tests {
         picker.step(-1);
         picker.step(5);
         assert!(picker.selected().is_some());
+        // Whoever types before the list is there means what comes with it.
+        let mut picker = Picker::namespaces(Known::default(), &Scope::of(["shop"]));
+        picker.set_query("she");
+        assert!(picker.selected().unwrap().is_typed);
+        picker.learn(Known { listed: &more, ..Known::default() });
+        assert_eq!(picker.selected().unwrap().title, "shell");
     }
 }
