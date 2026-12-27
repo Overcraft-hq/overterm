@@ -22,9 +22,9 @@ use overterm_terraform::state::{Listed, State};
 use overterm_terraform::stream::Message;
 use overterm_terraform::testing::Reach;
 
-use crate::apply::ApplyRun;
+use crate::apply::{ApplyRun, Old};
 use crate::ask::{Ask, Scope};
-use crate::basis::Basis;
+use crate::basis::{Basis, Ground};
 use crate::ending::{Holds, Stopper};
 use crate::environment::Purpose;
 use crate::heard::Told;
@@ -264,6 +264,18 @@ impl Session {
         format!("{kind}-{}", all.began)
     }
 
+    /// Whether a plan that was made is of something else than is there now: other files, or
+    /// a state that was written since. How long ago it was made is for the caller to weigh.
+    pub fn old(&self, plan: &PlanRun) -> Option<Old> {
+        let PlanNow::Planned(shown) = plan.now() else { return None };
+        if self.is_behind(plan, &shown) {
+            return Some(Old::State);
+        }
+        let Made { basis, ground, .. } = &shown.made;
+        let is_same = basis.as_ref().is_some_and(|it| it.differs(&ground.now()).is_none());
+        (!is_same).then_some(Old::Files)
+    }
+
     /// The applies that Overterm has started or found, until each one's end was
     /// [seen](ApplyRun::seen).
     pub fn applies(&self) -> Vec<ApplyRun> {
@@ -385,6 +397,7 @@ impl Before {
 pub(crate) struct Made {
     /// `None` where that changed while it was made.
     pub(crate) basis: Option<Basis>,
+    ground: Ground,
     pub(crate) has_overrides: bool,
     /// When it had its turn, by the clock and by the session's writes.
     pub(crate) began: SystemTime,
@@ -501,6 +514,7 @@ impl PlanRun {
                         sealed: Mutex::new(Some(planned.plan)),
                         made: Made {
                             basis: planned.basis,
+                            ground: terraform.ground(),
                             has_overrides: ended.told.has_overrides,
                             began,
                             at,

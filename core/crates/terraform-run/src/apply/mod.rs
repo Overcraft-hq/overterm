@@ -106,7 +106,7 @@ pub enum NotApplied {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Old {
     Age(Duration),
-    /// A file of the root's or of its modules'.
+    /// A file of the root's or of its modules' has something else in it, came or went.
     Files,
     /// By an apply of Overterm's, or another command that it saw.
     State,
@@ -129,7 +129,7 @@ pub enum Moved {
     LockFile,
     /// By their names.
     Variables(Vec<String>),
-    /// The lock file or the program changed while it was made.
+    /// The lock file, the program or the code changed while it was made.
     Meanwhile,
 }
 
@@ -226,20 +226,17 @@ async fn look(
     if its.and_then(Version::parse).as_ref() != Some(&version) {
         return moved(Moved::Version { made: its.map(str::to_owned), now: version.to_string() });
     }
+    let old = |why| Err(NotApplied::Old(why));
     match basis.differs(&terraform.ground().now()) {
         Some(Part::LockFile) => return moved(Moved::LockFile),
         Some(Part::Program) => return moved(Moved::Program),
+        Some(Part::Files) => return old(Old::Files),
         None => {}
     }
-
-    let old = |why| Err(NotApplied::Old(why));
     // A clock that was set back says nothing of its age.
     match made.began.elapsed() {
         Ok(age) if age <= now.most_age => {}
         age => return old(Old::Age(age.unwrap_or_default())),
-    }
-    if now.checkout.last_written(terraform.folder()).is_none_or(|written| written > made.began) {
-        return old(Old::Files);
     }
     if session.is_behind(plan, &shown) {
         return old(Old::State);
@@ -476,7 +473,7 @@ impl fmt::Display for Moved {
                 }
             }
             Self::Meanwhile => {
-                out.write_str("the lock file or terraform changed while it was planned")
+                out.write_str("the code, the lock file or terraform changed while it was planned")
             }
         }
     }

@@ -302,9 +302,12 @@ fn an_old_plan_isnt_applied() {
     };
     let aged = office.asks(|now| now.most_age = Duration::ZERO);
     assert!(matches!(old(aged), Old::Age(_)));
-    std::thread::sleep(Duration::from_millis(20));
     office.desk.has("envs/dev/more.tf", "# more\n");
     assert_eq!(old(office.asks(|_| {})), Old::Files);
+    fs::remove_file(office.desk.folder().join("more.tf")).unwrap();
+    // By what is in it: written again as it was, it is what was planned.
+    office.desk.root(ROOT, S3);
+    office.ready();
 
     let office = Office::new();
     office.session.state_was_written(office.plan.place(), None);

@@ -158,7 +158,8 @@ impl Terraform {
     }
 
     pub(crate) fn ground(&self) -> Ground {
-        Ground { program: self.program().to_owned(), folder: self.folder().to_owned() }
+        let (program, folder) = (self.program().to_owned(), self.folder().to_owned());
+        Ground { program, folder, home: self.runs().places.home.clone() }
     }
 
     /// What a plan and an apply of `root` have to themselves: its state, or the folder where

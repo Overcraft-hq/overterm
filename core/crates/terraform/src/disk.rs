@@ -12,6 +12,8 @@ use std::path::Component::Normal;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use sha2::{Digest as _, Sha256};
+
 use crate::backend::{self, Backend, DEFAULT, without_dots};
 use crate::config::{
     Config, Installed, Locked, installed, is_as_written, is_config, is_tofu, locked,
@@ -32,6 +34,8 @@ const MOST_MODULES: usize = 400;
 /// How many of them a folder has, and what those of a checkout come to.
 const MOST_CONFIGS: usize = 120;
 const ALL_CONFIGS: u64 = 64 * KB * KB;
+/// What is summed of a plan's files, before only their dates count.
+const ALL_CONTENTS: u64 = 64 * KB * KB;
 /// The lock file, and what `init` wrote down.
 const RECORD: u64 = KB * KB;
 const MODULES: u64 = 4 * KB * KB;
@@ -201,16 +205,46 @@ fn names(folder: &Path) -> Option<Vec<OsString>> {
     entries.map(|entry| entry.ok().map(|entry| entry.file_name())).collect()
 }
 
-/// What the root in `folder` says, wherever that is: read as one of the checkout that the
-/// folder is in, or alone where it is in none.
-pub fn root_at(folder: &Path, home: &Path) -> Option<Root> {
+/// The checkout that `folder` is in, or the folder alone where it is in none; and where the
+/// folder really is.
+fn checkout_at(folder: &Path, home: &Path) -> Option<(Checkout, PathBuf)> {
     let folder = folder.canonicalize().ok()?;
     let top = folder.ancestors().find(|one| one.join(".git").exists());
     // A home may be a repository too, and none that is opened.
     let checkout = top.and_then(|top| Checkout::open(top, home));
     let checkout = checkout.or_else(|| Checkout::open(&folder, home))?;
+    Some((checkout, folder))
+}
+
+/// What the root in `folder` says, wherever that is.
+pub fn root_at(folder: &Path, home: &Path) -> Option<Root> {
+    let (checkout, folder) = checkout_at(folder, home)?;
     let path = folder.strip_prefix(checkout.top()).ok()?.to_str()?;
     checkout.root(path)
+}
+
+/// The files that a plan of a folder reads, by what is in them and not by when they were
+/// written: one that is moved in keeps its old date. It holds none of it, only sums.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Contents(BTreeMap<PathBuf, Held>);
+
+#[derive(Clone, PartialEq, Eq)]
+enum Held {
+    Sum([u8; 32]),
+    /// How large it is and when it was written, of what isn't opened.
+    Written(Option<(u64, SystemTime)>),
+}
+
+/// Those of the root in `folder`, wherever that is. `None` where it can't be looked at.
+pub fn contents_at(folder: &Path, home: &Path) -> Option<Contents> {
+    let (checkout, folder) = checkout_at(folder, home)?;
+    checkout.contents(&folder)
+}
+
+impl fmt::Debug for Contents {
+    fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
+        write!(out, "Contents({} files)", self.0.len())
+    }
 }
 
 impl Checkout {
@@ -400,18 +434,29 @@ impl Checkout {
         Ok(parts.collect::<Option<Vec<_>>>().ok_or(NotOurs::Missing)?.join("/"))
     }
 
-    /// When a file that a plan of `folder` reads was last written: code, values and the
-    /// lock file, those of its modules too.
-    pub fn last_written(&self, folder: &Path) -> Option<SystemTime> {
-        let folder = folder.canonicalize().ok().filter(|folder| folder.starts_with(&self.top))?;
+    /// What a plan of `folder` reads, as it is now: code, values and the lock file, those of
+    /// its modules too. *Not in it* is what the code itself reads by a path (`file()`, a
+    /// template).
+    fn contents(&self, folder: &Path) -> Option<Contents> {
         let modules = self.file(&folder.join(MANIFEST), MODULES).ok().flatten();
         let modules = modules.and_then(|json| installed(&json).ok()).unwrap_or_default();
         let folders = modules.into_iter().take(MOST_MODULES).map(|one| folder.join(one.folder));
-        let folders: BTreeSet<PathBuf> = folders.chain([folder.clone()]).collect();
+        let folders: BTreeSet<PathBuf> = folders.chain([folder.to_owned()]).collect();
         let files = folders.iter().filter_map(|folder| fs::read_dir(folder).ok()).flatten();
         let ours =
             files.flatten().filter(|file| is_terraforms(&file.file_name().to_string_lossy()));
-        ours.filter_map(|file| file.metadata().ok()?.modified().ok()).max()
+        let mut left = ALL_CONTENTS;
+        Some(Contents(ours.map(|file| (file.path(), self.held(&file.path(), &mut left))).collect()))
+    }
+
+    fn held(&self, path: &Path, left: &mut u64) -> Held {
+        if let Ok(Some(bytes)) = self.file(path, *left) {
+            *left -= bytes.len() as u64;
+            return Held::Sum(Sha256::digest(&bytes).into());
+        }
+        // Outside the checkout, where nothing is opened, or too large.
+        let about = path.metadata().ok();
+        Held::Written(about.and_then(|about| Some((about.len(), about.modified().ok()?))))
     }
 
     /// The code of every module that `init` put somewhere for `root`: terraform loads them

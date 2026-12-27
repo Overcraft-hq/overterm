@@ -1,10 +1,12 @@
-//! What a plan stands on beside its own file: the program that made it, and the lock file
-//! that names the providers. It is applied only while both are what they were.
+//! What a plan stands on beside its own file: the program that made it, the lock file that
+//! names the providers, and the code. It is applied only while all are what they were.
 
 use std::fs::{self, File};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
+
+use overterm_terraform::disk::{Contents, contents_at};
 
 const LOCK_FILE: &str = ".terraform.lock.hcl";
 /// Real ones have some hundred lines.
@@ -15,6 +17,7 @@ const LARGEST: u64 = 4 << 20;
 pub(crate) struct Ground {
     pub(crate) program: PathBuf,
     pub(crate) folder: PathBuf,
+    pub(crate) home: PathBuf,
 }
 
 /// As it was once.
@@ -24,6 +27,8 @@ pub struct Basis {
     /// How large the program is and when it was written, links followed. A version
     /// manager's stand-in stays the same whichever it starts, so the version is asked too.
     program: Option<(u64, SystemTime)>,
+    /// Of the root and its modules. `None` where they can't be looked at.
+    files: Option<Contents>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,6 +45,7 @@ enum LockFile {
 pub enum Part {
     LockFile,
     Program,
+    Files,
 }
 
 impl Ground {
@@ -48,6 +54,7 @@ impl Ground {
         Basis {
             lock: lock_file(&self.folder.join(LOCK_FILE)),
             program: program.and_then(|file| Some((file.len(), file.modified().ok()?))),
+            files: contents_at(&self.folder, &self.home),
         }
     }
 }
@@ -73,7 +80,10 @@ impl Basis {
         if self.lock != now.lock || self.lock == LockFile::Unread {
             return Some(Part::LockFile);
         }
-        (self.program.is_none() || self.program != now.program).then_some(Part::Program)
+        if self.program.is_none() || self.program != now.program {
+            return Some(Part::Program);
+        }
+        (self.files.is_none() || self.files != now.files).then_some(Part::Files)
     }
 }
 
@@ -82,11 +92,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_lock_file_that_comes_goes_or_changes_is_noticed() {
+    fn what_comes_goes_or_changes_is_noticed() {
         let desk = tempfile::tempdir().unwrap();
         let program = desk.path().join("terraform");
         fs::write(&program, "one").unwrap();
-        let ground = Ground { program: program.clone(), folder: desk.path().to_owned() };
+        let home = desk.path().join("home");
+        let ground = Ground { program: program.clone(), folder: desk.path().to_owned(), home };
         let lock = desk.path().join(LOCK_FILE);
         let none = ground.now();
         assert_eq!(none.differs(&ground.now()), None);
@@ -102,6 +113,11 @@ mod tests {
         let unread = ground.now();
         assert_eq!(unread.differs(&unread.clone()), Some(Part::LockFile));
         fs::remove_dir(&lock).unwrap();
+
+        fs::write(desk.path().join("main.tf"), "").unwrap();
+        assert_eq!(none.differs(&ground.now()), Some(Part::Files));
+        fs::remove_file(desk.path().join("main.tf")).unwrap();
+        assert_eq!(none.differs(&ground.now()), None);
 
         fs::write(&program, "another").unwrap();
         assert_eq!(none.differs(&ground.now()), Some(Part::Program));

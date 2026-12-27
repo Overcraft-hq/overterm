@@ -2179,14 +2179,19 @@ what they answered, and looks at everything again. No agent has a tool for eithe
   made with `dev_overrides`, or holds a part of the changes only and it is production.
 - *What has to be as it was* (`Moved`): the folder, the program by its size, time and
   version, the workspace, the backend, the lock file by its bytes, and every variable, of
-  which only the names are said. The lock file is compared before and after the plan too:
-  one that changed meanwhile, came or went leaves a plan that can be read and not applied.
+  which only the names are said. The lock file, the program and the code are compared
+  before and after the plan too: what changed meanwhile, came or went leaves a plan that
+  can be read and not applied.
   Swift looks into the plan's zip for it. That needs a reader of zips and says no more:
   terraform itself refuses a lock file that isn't the plan's.
-- *What makes it old* (`Old`): half an hour (the setting is the caller's), a file of the
-  root's or of its modules' that was written since, a state that was written since, by an
-  apply of ours or a command in a terminal that somebody has told of
-  (`Session::state_was_written`). Terraform sees the last by itself, and the others not.
+- *What makes it old* (`Old`): half an hour (the setting is the caller's), other files, and
+  a state that was written since, by an apply of ours or a command in a terminal that
+  somebody has told of (`Session::state_was_written`). Terraform sees the last by itself,
+  and the others not. The files are the root's and its modules', code and values, told by
+  what is in them (`Contents`): one that is moved in keeps an old date, and one that is
+  written again as it was is the same. *Not noticed* is a file that the code reads itself,
+  by `file()` or as a template; of what lies outside the checkout, or is beyond 64 MB,
+  only the size and the date count.
 - *The plan's own bytes* are compared last, as they are handed to terraform. A plan is
   applied once: whoever applies it takes it out of the session.
 - **A yes is to the words that were shown.** `Question` has all of them, and if the second

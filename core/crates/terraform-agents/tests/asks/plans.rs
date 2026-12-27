@@ -246,10 +246,19 @@ fn a_plan_of_older_files_is_said_to_be_one() {
     let office = office();
     let id = over(&office, &office.says("tf_plan", dev()));
     assert!(!office.says("tf_run_status", json!({"id": id})).contains("Stale"));
-    let file = std::fs::File::options().write(true).open(office.desk.folder().join("main.tf"));
+    let status = || office.says("tf_run_status", json!({"id": id}));
+    let path = office.desk.folder().join("main.tf");
     let later = std::time::SystemTime::now() + Duration::from_secs(5);
-    file.unwrap().set_modified(later).unwrap();
-    has(&office.says("tf_run_status", json!({"id": id})), &["Stale: its files have changed"]);
+    let file = std::fs::File::options().write(true).open(&path).unwrap();
+    file.set_modified(later).unwrap();
+    assert!(!status().contains("Stale"), "what is in it is the same");
+    let code = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, format!("{code}# more\n")).unwrap();
+    has(&status(), &["Stale: its files have changed"]);
+    std::fs::write(&path, code).unwrap();
+    let run = office.session.plan_called(&id).unwrap();
+    office.session.state_was_written(run.place(), None);
+    has(&status(), &["Stale: its state was written"]);
 }
 
 #[test]
