@@ -20,16 +20,19 @@
 //! | `panel`, `card` | the sidebar's panel, and how it is drawn |
 //! | `lines` | a plan as lines of one height |
 //! | `plan`, `page` | the place at the right, and how it is drawn |
+//! | `jobs`, `results` | an init, a validate and tests in the same place, and how they are drawn |
 //! | `asking` | its questions as the window asks them |
 
 mod asking;
 mod card;
+mod jobs;
 mod known;
 mod lines;
 mod page;
 mod panel;
 mod plan;
 mod reading;
+mod results;
 
 #[cfg(test)]
 mod tests;

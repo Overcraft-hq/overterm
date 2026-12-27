@@ -3036,8 +3036,8 @@ was started (`src/bin/overterm-terraform-stand-in.rs`).
 
 ### In the window (`overterm-terraform-view`)
 
-`desktop/crates/terraform` has a panel in the sidebar, the place at the right that a plan and
-its apply share, and the question over the window. What is true of a root, a plan or an apply
+`desktop/crates/terraform` has a panel in the sidebar, the place at the right that a plan, its
+apply, an init, a validate and tests share, and the question over the window. What is true of a root, a plan or an apply
 is said by the two crates above, in their words. Here it is read at the right time, off the
 thread that draws, and shown.
 
@@ -3075,9 +3075,23 @@ thread that draws, and shown.
   Return is a no where something goes, but in the field once the name is typed.
 - **An apply is shown until its end was seen**, also one of an app that is gone: the panel
   says that there is one, whichever checkout it is of.
-- *Typed and not run* are an init, a test, a validate, a list of the state and another
-  workspace: a terminal opens with the line. They have no view of their own yet, and quitting
-  doesn't ask about a plan or an apply that goes on: the apply goes on without the app.
+- **An init is asked about each time**, with all that it gets from elsewhere
+  (`Checkout::fetches`): the providers with the versions that are locked, and each module of
+  no folder here, those first that may be another the next time (a branch, no version, plain
+  HTTP). The modules of the checkout are followed, and what can't be read is said. It never
+  writes the lock file: where that is missing or lacks a provider, the question says that this
+  init won't go through and is one for a terminal. Files with the backend's settings are
+  chosen in the menu and given by name (`-backend-config=dev.tfbackend`); a setting itself
+  can't be, for it would stand in the list of processes. No root of HCP Terraform's has one
+  from here, nor one whose backend has changed since the last.
+- **A validate and mocked tests run at once**, without a credential, unless the repository
+  brings the providers. What is wrong is shown with its file and line. The editor's own
+  validate stays where the text is.
+- **A test that makes real things is asked about each time**, with what it reaches; on
+  production the root's name is typed, and where `terraform.roots` says that a root isn't
+  written to, none runs.
+- *Typed and not run* are a list of the state and another workspace: a terminal opens with
+  the line. An init that is on its way when the app quits ends with it, and nobody is told.
 
 ### In the editor
 

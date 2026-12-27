@@ -10,7 +10,7 @@ use crate::lines::Line;
 use crate::plan::Shows;
 
 /// `envs/dev` with its card open.
-fn ready(cx: &mut TestAppContext, marked: Marked, change: impl FnOnce(&Desk)) -> Option<Stage> {
+pub fn ready(cx: &mut TestAppContext, marked: Marked, change: impl FnOnce(&Desk)) -> Option<Stage> {
     let desk = Desk::with_terraform()?;
     change(&desk);
     let mut stage = stage(cx, desk, Some(marked));
@@ -19,20 +19,20 @@ fn ready(cx: &mut TestAppContext, marked: Marked, change: impl FnOnce(&Desk)) ->
 }
 
 #[track_caller]
-fn planned(stage: &mut Stage) {
+pub fn planned(stage: &mut Stage) {
     stage.until("it is planned", |it| {
         it.plans(|it, _, _| matches!(&it.shows, Shows::Plan(_, Some(_))))
     });
 }
 
 /// What the window asks.
-fn asks(stage: &mut Stage) -> Option<Confirmation> {
+pub fn asks(stage: &mut Stage) -> Option<Confirmation> {
     let window = stage.window.clone();
     stage.cx.update(|_, cx| window.read(cx).confirmation(cx).cloned())
 }
 
 #[track_caller]
-fn asked(stage: &mut Stage) -> Confirmation {
+pub fn asked(stage: &mut Stage) -> Confirmation {
     stage.until("it asks", |it| asks(it).is_some());
     asks(stage).unwrap()
 }

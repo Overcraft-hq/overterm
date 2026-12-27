@@ -11,8 +11,10 @@ use overterm_layout::Opening;
 use overterm_terminal::TerminalSettings;
 use overterm_window::Workspace;
 
+use super::jobs::{MOCKED, TESTED};
 use super::support::{Desk, Scripted, Views, production};
 use crate::ROOTS;
+use crate::jobs::Job;
 use crate::plan::Shows;
 
 #[cfg(target_os = "macos")]
@@ -42,6 +44,14 @@ fn picture(dark: bool) {
     let Some(desk) = Desk::with_terraform() else { return };
     desk.has("envs/dev/more.auto.tfvars", "size = 20\n");
     desk.has("examples/small/main.tf", "module \"net\" {\n  source = \"../../modules/net\"\n}\n");
+    desk.has("envs/dev/vpc.tf", "module \"vpc\" {\n  source = \"acme/vpc/acme\"\n}\n");
+    desk.has("envs/dev/tests/net.tftest.hcl", MOCKED);
+    desk.says(
+        "init.stdout",
+        "{\"@message\":\"- Installing acme/acme v1.0.0...\",\"type\":\"log\"}\n",
+    );
+    desk.says("test.stdout", TESTED);
+    desk.says("test.exit", "1");
     cx.allow_parking();
     cx.update(gpui_base::init);
     cx.update(|cx| overterm_fonts::register(|it| cx.text_system().add_fonts(it)).unwrap());
@@ -150,6 +160,33 @@ fn picture(dark: bool) {
     .unwrap();
     asks(&mut cx);
     shoot(&mut cx, "asks-to-apply");
+    cx.update_window(window.into(), |_, window, cx| {
+        window.dispatch_keystroke(gpui::Keystroke::parse("escape").unwrap(), cx);
+    })
+    .unwrap();
+    let run = |cx: &mut HeadlessAppContext, job: Job| {
+        cx.update_window(window.into(), |_, window, cx| {
+            roots.update(cx, |it, cx| it.run(job, window, cx));
+        })
+        .unwrap();
+    };
+    run(&mut cx, Job::Init);
+    asks(&mut cx);
+    shoot(&mut cx, "asks-to-init");
+    yes(&mut cx);
+    let over = |cx: &gpui::App| match &plans.read(cx).shows {
+        Shows::Init(run, _) => run.is_over(),
+        _ => false,
+    };
+    until(&mut cx, "an init", &over);
+    shoot(&mut cx, "init");
+    run(&mut cx, Job::Test(None));
+    let over = |cx: &gpui::App| match &plans.read(cx).shows {
+        Shows::Test(run, _) => run.is_over(),
+        _ => false,
+    };
+    until(&mut cx, "a test", &over);
+    shoot(&mut cx, "test");
 }
 
 #[test]

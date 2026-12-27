@@ -15,9 +15,10 @@ use gpui::{
 };
 use overterm_platform::watch::{Change, Following, Reach, Watchers};
 use overterm_platform::{Platform, checkout_of};
-use overterm_terraform_run::Scope;
+use overterm_terraform_run::{Scope, is_backends};
 use overterm_window::{About, ChromeTheme, Entry, Front, Icon, MenuItem, Panel, Stands, Workspace};
 
+use crate::jobs::{Job, Wanted};
 use crate::known::Terraform;
 use crate::plan::{PLAN, PlanView, Plans, Want};
 use crate::reading::{Opened, Overview, is_ours};
@@ -36,6 +37,9 @@ const TOGETHER: Duration = Duration::from_millis(300);
 /// takes, and never longer than that.
 const REST: u32 = 5;
 const MOST_REST: Duration = Duration::from_secs(10);
+
+/// So many test files are in the menu.
+const FILES: usize = 40;
 
 /// Puts a line in a new terminal in that folder, for the person to run.
 pub type TypeIn = Rc<dyn Fn(&mut Workspace, PathBuf, String, &mut Window, &mut Context<Workspace>)>;
@@ -121,7 +125,8 @@ pub(crate) struct RootsPanel {
     /// The root whose card is open.
     pub open: Option<String>,
     pub card: Option<Arc<Opened>>,
-    /// The files with values that the person has chosen, by checkout and root.
+    /// The files with values or with the backend's settings that the person has chosen, by
+    /// checkout and root.
     chosen: HashMap<(PathBuf, String), Vec<String>>,
     /// Examples are folded from the start, the others open.
     pub turned: Vec<Fold>,
@@ -366,12 +371,19 @@ impl RootsPanel {
         cx.notify();
     }
 
+    /// Those with values.
     fn files(&self, path: &str) -> Vec<String> {
-        let key = self.top.clone().map(|top| (top, path.to_owned()));
-        key.and_then(|key| self.chosen.get(&key).cloned()).unwrap_or_default()
+        self.chosen(path, |it| !is_backends(it))
     }
 
-    /// Takes a file with values for this root's runs, or no longer.
+    fn chosen(&self, path: &str, is_one: impl Fn(&str) -> bool) -> Vec<String> {
+        let key = self.top.clone().map(|top| (top, path.to_owned()));
+        let chosen = key.and_then(|key| self.chosen.get(&key));
+        chosen.into_iter().flatten().filter(|it| is_one(it)).cloned().collect()
+    }
+
+    /// Takes a file with values for this root's runs, or no longer, or one with settings for
+    /// its inits.
     pub fn choose(&mut self, path: &str, file: &str, cx: &mut Context<Self>) {
         let Some(top) = self.top.clone() else { return };
         let files = self.chosen.entry((top, path.to_owned())).or_default();
@@ -396,6 +408,23 @@ impl RootsPanel {
         let (path, files) = (card.path.clone(), self.files(&card.path));
         let want = Want { overview: overview.clone(), path, scope, files };
         self.plans.update(cx, |it, cx| it.start(want, false, window, cx));
+        self.ask(window, cx, |it, window, cx| it.show_aside(PLAN.id, window, cx));
+    }
+
+    /// Runs that in the root that is open, and shows it where its plans are.
+    pub fn run(&mut self, job: Job, window: &mut Window, cx: &mut Context<Self>) {
+        let (Seen::Is(overview), Some(card)) = (&self.seen, &self.card) else { return };
+        if self.cannot().is_some() {
+            return;
+        }
+        let wanted = Wanted {
+            overview: overview.clone(),
+            path: card.path.clone(),
+            files: self.files(&card.path),
+            settings: self.chosen(&card.path, is_backends),
+            job,
+        };
+        self.plans.update(cx, |it, cx| it.run(wanted, None, window, cx));
         self.ask(window, cx, |it, window, cx| it.show_aside(PLAN.id, window, cx));
     }
 
@@ -436,18 +465,42 @@ impl RootsPanel {
             let line = if line.is_empty() { String::new() } else { format!("{command} {line}") };
             self.typed(label, &folder, line, cx)
         };
+        let runs = |label: String, job: Job| {
+            let this = cx.weak_entity();
+            MenuItem::new(label, move |window, cx| {
+                let job = job.clone();
+                let _ = this.update(cx, |this, cx| this.run(job, window, cx));
+            })
+            .enabled(may)
+        };
+        let tests = match &card.tests[..] {
+            [] => runs("Test".into(), Job::Test(None)).enabled(false).detail(Some("none".into())),
+            [_] => runs("Test".into(), Job::Test(None)),
+            files => {
+                let one = |it: &String| Entry::Item(runs(it.clone(), Job::Test(Some(it.clone()))));
+                let all = Entry::Item(runs("All".into(), Job::Test(None)));
+                let more = files.iter().take(FILES).map(one);
+                MenuItem::open("Test", [all, Entry::Line].into_iter().chain(more).collect())
+            }
+        };
         let mut entries = vec![
             planned("Check Drift", Scope::Drift),
             planned("Plan Destroy…", Scope::Destroy),
             Entry::Line,
-            typed("Init…", "init"),
-            typed("Validate", "validate"),
-            typed("Test", "test"),
+            Entry::Item(runs("Init…".into(), Job::Init)),
+            Entry::Item(runs("Validate".into(), Job::Validate)),
+            Entry::Item(tests),
             typed("State", "state list"),
             typed("Terminal", ""),
         ];
-        if !card.values.is_empty() {
-            let chosen = self.files(&card.path);
+        // Each below what takes them, the last first.
+        let choices =
+            [(4, "Init With Settings", &card.backends), (2, "Plan With Values", &card.values)];
+        for (at, label, files) in choices {
+            if files.is_empty() {
+                continue;
+            }
+            let chosen = self.chosen(&card.path, |_| true);
             let one = |file: &String| {
                 let (this, path, name) = (cx.weak_entity(), card.path.clone(), file.clone());
                 let item = MenuItem::new(file.clone(), move |_, cx| {
@@ -455,8 +508,8 @@ impl RootsPanel {
                 });
                 Entry::Item(item.checked(chosen.contains(file)))
             };
-            let files = card.values.iter().map(one).collect();
-            entries.insert(2, Entry::Item(MenuItem::open("Plan With Values", files)));
+            let files = files.iter().map(one).collect();
+            entries.insert(at, Entry::Item(MenuItem::open(label, files)));
         }
         self.open_menu(entries, event.position(), window, cx);
     }

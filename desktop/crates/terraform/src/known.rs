@@ -182,10 +182,11 @@ impl Shared {
         (!said.cut).then_some(said.text)
     }
 
-    /// The providers that a plan of `folder` would start and the repository has brought,
-    /// where the person hasn't agreed to them.
-    pub fn carried(&self, folder: &Path) -> Option<Carried> {
-        let settings = environment::settings(&self.environment);
+    /// The providers that a run in `folder` would start and the repository has brought,
+    /// where the person hasn't agreed to them. What `reaches` something has the person's
+    /// variables, and so their settings.
+    pub fn carried(&self, folder: &Path, reaches: bool) -> Option<Carried> {
+        let settings = environment::settings(&self.environment).filter(|_| reaches);
         let git = |folder: &Path, asked: &[&str]| self.git(folder, asked);
         let found = carried::carried(folder, false, settings.as_deref(), git);
         found.filter(|it| !self.session.agreed().has(it))
