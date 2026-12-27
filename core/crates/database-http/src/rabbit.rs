@@ -13,12 +13,16 @@ use overterm_database::completion::{CatalogColumn, CatalogTable};
 use overterm_database::connection::Connection;
 use overterm_database::console::rabbit::{self, Command};
 use overterm_database::driver::{Answer, Driver};
+use overterm_database::monitoring::{
+    MonitorPart, Monitored, Monitoring, ServerOverview, Session, SessionStop, Sizes,
+};
 use overterm_database::result::{DatabaseError, QueryResult};
 use overterm_net::{Method, Net, Request};
 use serde_json::{Map, Value, json};
 use zeroize::Zeroizing;
 
 use crate::http::{Http, Place};
+use crate::rabbit_monitor;
 
 /// How many messages a PEEK reads unless told.
 pub const DEFAULT_PEEK: usize = 10;
@@ -305,6 +309,10 @@ impl RabbitMq {
 }
 
 impl Driver for RabbitMq {
+    fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+
     fn connect(&self) -> Answer<'_, ()> {
         Box::pin(async move { self.get("/api/overview").await.map(|_| ()) })
     }
@@ -386,5 +394,66 @@ impl Driver for RabbitMq {
             let bindings = self.get(&format!("/api/bindings/{}", rabbit::segment(schema))).await?;
             Ok(rabbit::binding_columns(&objects(&bindings)))
         })
+    }
+}
+
+/// The Server page from the management API (Swift's `RabbitMQDriver`
+/// monitoring): the overview and nodes, connections as sessions, queues by
+/// size. One closed is a DELETE, refused on a read-only connection.
+impl Monitoring for RabbitMq {
+    fn parts(&self) -> Vec<MonitorPart> {
+        vec![MonitorPart::Overview, MonitorPart::Activity, MonitorPart::Sizes]
+    }
+
+    fn overview(&self) -> Answer<'_, ServerOverview> {
+        Box::pin(async move {
+            let overview = self.get("/api/overview").await?;
+            let empty = Map::new();
+            // Only a user tagged monitoring or administrator reads the nodes.
+            let nodes =
+                self.get("/api/nodes").await.ok().filter(Value::is_array).map(|it| objects(&it));
+            Ok(rabbit_monitor::overview(overview.as_object().unwrap_or(&empty), nodes.as_deref()))
+        })
+    }
+
+    fn activity(&self) -> Answer<'_, Monitored<Vec<Session>>> {
+        Box::pin(async move {
+            let connections = self
+                .get("/api/connections?columns=name,user,vhost,peer_host,peer_port,client_properties,state,channels,connected_at,protocol,recv_oct_details,send_oct_details")
+                .await?;
+            let channels = self
+                .get("/api/channels?columns=connection_details,consumer_count,messages_unacknowledged")
+                .await
+                .map(|it| objects(&it))
+                .unwrap_or_default();
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0.0, |it| it.as_secs_f64());
+            Ok(Monitored::Value(rabbit_monitor::activity(&objects(&connections), &channels, now)))
+        })
+    }
+
+    fn sizes(&self) -> Answer<'_, Monitored<Sizes>> {
+        Box::pin(async move {
+            let queues = self
+                .get("/api/queues?columns=name,vhost,type,state,messages,messages_ready,messages_unacknowledged,message_bytes,consumers,message_stats")
+                .await?;
+            Ok(Monitored::Value(rabbit_monitor::sizes(&objects(&queues))))
+        })
+    }
+
+    fn stop_session<'a>(&'a self, session: &'a str, _terminate: bool) -> Answer<'a, ()> {
+        Box::pin(async move {
+            if self.config.read_only {
+                return Err(DatabaseError::ReadOnly("closing a connection".into()));
+            }
+            let path = format!("/api/connections/{}", rabbit::segment(session));
+            self.request(Method::DELETE, &path, None).await.map_err(Failure::said)?;
+            Ok(())
+        })
+    }
+
+    fn session_stops(&self, session: &Session) -> Option<Vec<SessionStop>> {
+        Some(rabbit_monitor::session_stops(session))
     }
 }

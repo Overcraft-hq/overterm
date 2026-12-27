@@ -23,5 +23,6 @@ jiff.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
+overterm-answers = { path = "../answers" }
 futures = { workspace = true, features = ["executor"] }
 tempfile.workspace = true
