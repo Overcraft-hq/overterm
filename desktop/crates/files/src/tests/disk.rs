@@ -109,6 +109,9 @@ fn something_new_takes_nothings_place() {
     for (name, why) in [
         ("there", "“there” is already there."),
         ("folder", "“folder” is already there."),
+        ("folder/x", "“x” is already there."),
+        ("there/x", "“there” isn't a folder."),
+        ("folder/x/y/z", "“x” isn't a folder."),
         ("  ", "A name, please."),
         ("../out", "The name can't leave this folder."),
         ("a/../../out", "The name can't leave this folder."),
@@ -117,7 +120,8 @@ fn something_new_takes_nothings_place() {
     ] {
         assert_eq!(made(name, false).unwrap_err(), why, "{name:?}");
     }
-    assert!(made("folder", true).is_err());
+    assert_eq!(made("folder", true).unwrap_err(), "“folder” is already there.");
+    assert_eq!(made("there/x", true).unwrap_err(), "“there” isn't a folder.");
 }
 
 #[test]
