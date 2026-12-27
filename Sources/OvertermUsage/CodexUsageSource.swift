@@ -50,6 +50,7 @@ package enum CodexUsageSource {
     private static let usedPercentKey = UsageBytes.key(#""used_percent":"#)
     private static let resetsKey = UsageBytes.key(#""resets_at":"#)
     private static let planKey = UsageBytes.key(#""plan_type":""#)
+    private static let limitIDKey = UsageBytes.key(#""limit_id":""#)
     private static let forkedKey = UsageBytes.key(#""forked_from_id":""#)
     private static let lastUsageKey = UsageBytes.key(#""last_token_usage":{"#)
     private static let totalUsageKey = UsageBytes.key(#""total_token_usage":{"#)
@@ -65,10 +66,12 @@ package enum CodexUsageSource {
     /// The limits the newest `token_count` carries. Which window is which
     /// is read off `window_minutes` — the fields are named "primary" and
     /// "secondary" and they swap: early in a session the primary is the
-    /// weekly one.
+    /// weekly one. Nil for limits that only one model has: they come in
+    /// lines of their own, under another `limit_id` than everybody's.
     package static func limits(in line: UnsafeRawBufferPointer) -> (meters: [UsageMeter], plan: String?)? {
         guard let at = UsageBytes.find(rateLimitsKey, in: line) else { return nil }
         let limits = UnsafeRawBufferPointer(rebasing: line[at...])
+        if let id = UsageBytes.string(after: limitIDKey, in: limits), !id.isEmpty, id != "codex" { return nil }
         var meters = [UsageMeter]()
         var from = 0
         // A window is written as its percentage, then its length, then its
@@ -104,24 +107,50 @@ package enum CodexUsageSource {
         }
     }
 
-    /// The newest rollout's last `token_count` — the freshest thing Codex
-    /// has written down about your quota.
-    package static func newestLimits() -> (meters: [UsageMeter], plan: String?, at: Date?)? {
-        for file in rollouts(limit: 8) {
-            guard let line = lastTokenCount(in: file) else { continue }
-            let found = line.withUnsafeBytes { limits(in: $0) }
-            guard let found, !found.meters.isEmpty else { continue }
-            let at = line.withUnsafeBytes { UsageBytes.timestamp(timestampKey, in: $0) }
-            return (found.meters, found.plan, at)
+    /// The limits written down last in the newest rollouts — the freshest
+    /// thing Codex has said about your quota. Of two sessions at once the
+    /// one that wrote last may only have talked: the lines' own times say
+    /// which limits are newer.
+    package static func newestLimits(in directory: URL = AppEnvironment.codexSessionsDirectory) -> (meters: [UsageMeter], plan: String?, at: Date?)? {
+        var newest: (meters: [UsageMeter], plan: String?, at: Date?)?
+        for file in rollouts(limit: 8, in: directory) {
+            // Nothing in a file is newer than its last writing (an hour for
+            // a disk with a clock of its own), and the rest are older still.
+            if let at = newest?.at, let written = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                written.addingTimeInterval(3600) < at
+            {
+                break
+            }
+            guard let found = lastLimits(in: file) else { continue }
+            if newest == nil || (found.at ?? .distantPast) > (newest?.at ?? .distantPast) { newest = found }
         }
-        return nil
+        return newest
     }
 
-    /// Walks back through a rollout until it finds a `token_count` line.
+    /// How many counts of a rollout are looked at for its limits: they are
+    /// in one of the last, or in none (paid by the token).
+    private static let limitCounts = 100
+
+    /// Walks back through a rollout to the last `token_count` with limits.
     /// They are not near the end of a long session's file — a rollout here
     /// reaches 65 MB — so the walk grows rather than taking a fixed tail.
-    package static func lastTokenCount(in file: URL) -> Data? {
-        lastLine(in: file) { UsageBytes.has(tokenCountKey, in: $0) }
+    /// What a fork copied is its parent's: old, and dated to the fork.
+    private static func lastLimits(in file: URL) -> (meters: [UsageMeter], plan: String?, at: Date?)? {
+        let copied = head(of: file).copiedUntil
+        var found: (meters: [UsageMeter], plan: String?, at: Date?)?
+        var counts = 0
+        _ = lastLine(in: file) { line in
+            guard UsageBytes.has(tokenCountKey, in: line) else { return false }
+            let at = UsageBytes.timestamp(timestampKey, in: line)
+            if let at, let copied, at <= copied { return true }
+            if let limits = limits(in: line), !limits.meters.isEmpty {
+                found = (limits.meters, limits.plan, at)
+                return true
+            }
+            counts += 1
+            return counts == limitCounts
+        }
+        return found
     }
 
     /// The last line of a rollout `matches` says yes to, walked back from

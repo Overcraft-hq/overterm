@@ -6,8 +6,8 @@ import XCTest
 @testable import OvertermUsage
 
 /// Codex's rollouts, read as whole files in a scratch sessions folder,
-/// never ~/.codex: what is said twice counts once, and a fork isn't charged
-/// with what its parent used.
+/// never ~/.codex: what is said twice counts once, a fork isn't charged
+/// with what its parent used, and the limits shown are everybody's newest.
 /// `core/crates/usage` says the same of these files.
 final class CodexRolloutUsageTests: XCTestCase {
     private var root: URL!
@@ -50,6 +50,10 @@ final class CodexRolloutUsageTests: XCTestCase {
         #"{"limit_id":"\#(id)","limit_name":\#(name),"primary":{"used_percent":\#(percent),"window_minutes":300,"resets_at":1792065600},"secondary":null,"plan_type":"plus"}"#
     }
 
+    private func limitsLine(id: String) -> String {
+        count("2026-10-15T09:00:05.000Z", total: (10, 0, 0, 1), last: (10, 0, 0, 1), limits: limits(10, id: id))
+    }
+
     @discardableResult
     private func rollout(_ id: String, written: String = "2026-10-15T10:30:00Z", _ lines: [String]) throws -> URL {
         let file = root.appendingPathComponent("rollout-2026-10-15T09-00-00-\(id).jsonl")
@@ -81,6 +85,7 @@ final class CodexRolloutUsageTests: XCTestCase {
         let spend = try spend()
         XCTAssertEqual(spend.tokens, UsageTokens(input: 1000, output: 100))
         XCTAssertEqual(spend.dollars ?? 0, 0.008, accuracy: 1e-9)
+        XCTAssertEqual(CodexUsageSource.newestLimits(in: root)?.meters.map(\.usedPercent), [11], "its limits are the newer ones")
     }
 
     /// Two turns that took the same are two: the running total tells.
@@ -132,18 +137,22 @@ final class CodexRolloutUsageTests: XCTestCase {
         let answer = count("2026-10-15T10:01:00.000Z", total: (3050, 0, 0, 305), last: (50, 0, 0, 5), limits: limits(12))
         let file = try rollout(second, forked + [answer])
         XCTAssertEqual(try spend().tokens, UsageTokens(input: 50, output: 5))
+        XCTAssertEqual(CodexUsageSource.newestLimits(in: root)?.meters.map(\.usedPercent), [12])
         XCTAssertEqual(CodexSessionUsage.read(file)?.tokens, UsageTokens(input: 50, output: 5), "Tab Info says the same")
     }
 
-    /// Forked and nothing asked yet: nothing used.
+    /// Forked and nothing asked yet: nothing used, and the parent's old
+    /// limits aren't today's.
     func testAForkThatAskedNothingUsedNothing() throws {
         let file = try rollout(second, forked)
         XCTAssertEqual(try spend().tokens.total, 0)
+        XCTAssertNil(CodexUsageSource.newestLimits(in: root))
         XCTAssertNil(CodexSessionUsage.read(file))
         // The limits changed, and the parent's last count is said again.
         let again = count("2026-10-15T10:00:30.000Z", total: (3000, 0, 0, 300), last: (2000, 0, 0, 200), limits: limits(13))
         try rollout(second, forked + [again])
         XCTAssertEqual(try spend().tokens.total, 0)
+        XCTAssertEqual(CodexUsageSource.newestLimits(in: root)?.meters.map(\.usedPercent), [13])
         XCTAssertEqual(CodexSessionUsage.read(file)?.tokens, UsageTokens())
     }
 
@@ -166,5 +175,39 @@ final class CodexRolloutUsageTests: XCTestCase {
         // 40 × $0.50 and 10 × $30, for a million.
         XCTAssertEqual(spend.dollars ?? 0, 0.000_62, accuracy: 1e-12)
         XCTAssertEqual(CodexSessionUsage.read(file)?.tokens, tokens)
+    }
+
+    // MARK: The limits
+
+    /// Two sessions at once: the one that wrote last only talked.
+    func testTheNewestLimitsAreNotTheNewestFiles() throws {
+        func lines(_ id: String, _ at: String, _ percent: Int) -> [String] {
+            [
+                meta("2026-10-15T09:00:00.000Z", id: id), context("2026-10-15T09:00:00.000Z"),
+                count(at, total: (10, 0, 0, 1), last: (10, 0, 0, 1), limits: limits(percent)),
+            ]
+        }
+        try rollout(first, written: "2026-10-15T09:10:00Z", lines(first, "2026-10-15T09:10:00.000Z", 50))
+        let said = #"{"timestamp":"2026-10-15T09:20:00.000Z","type":"event_msg","payload":{"type":"agent_message","message":"done"}}"#
+        try rollout(second, written: "2026-10-15T09:20:00Z", lines(second, "2026-10-15T09:05:00.000Z", 20) + [said])
+        let found = try XCTUnwrap(CodexUsageSource.newestLimits(in: root))
+        XCTAssertEqual(found.meters.map(\.usedPercent), [50])
+        XCTAssertEqual(found.at, UsageBytes.instant("2026-10-15T09:10:00Z"))
+    }
+
+    /// A limit that one model has comes in a line of its own.
+    func testOneModelsLimitIsNotEverybodys() throws {
+        try rollout(
+            first,
+            [
+                meta("2026-10-15T09:00:00.000Z", id: first), context("2026-10-15T09:00:00.000Z"),
+                count("2026-10-15T09:00:05.000Z", total: (10, 0, 0, 1), last: (10, 0, 0, 1), limits: limits(10)),
+                count(
+                    "2026-10-15T09:00:06.000Z", total: (10, 0, 0, 1), last: (10, 0, 0, 1),
+                    limits: limits(80, id: "codex_other", name: #""Another model""#)),
+            ])
+        XCTAssertEqual(CodexUsageSource.newestLimits(in: root)?.meters.map(\.usedPercent), [10])
+        XCTAssertEqual(try spend().tokens.total, 11)
+        XCTAssertNotNil(Array(limitsLine(id: "").utf8).withUnsafeBytes { CodexUsageSource.limits(in: $0) }, "without a name it is everybody's")
     }
 }

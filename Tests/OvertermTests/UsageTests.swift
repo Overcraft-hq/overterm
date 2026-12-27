@@ -545,15 +545,10 @@ final class UsageOnThisMacTests: XCTestCase {
 
     func testCodexsNewestRolloutStillParses() throws {
         try XCTSkipUnless(CodexUsageSource.isPresent(in: Self.codexSessions), "no ~/.codex/sessions")
-        // The newest that has one, as the pane reads them: Codex writes two
-        // rollouts at once, and only one of them carries the quota.
-        let rollouts = CodexUsageSource.rollouts(limit: 8, in: Self.codexSessions)
-        try XCTSkipUnless(!rollouts.isEmpty, "no rollouts")
-        // Read once each — never lazy.compactMap(…).first over files (CLAUDE.md).
-        var found: Data?
-        for file in rollouts where found == nil { found = CodexUsageSource.lastTokenCount(in: file) }
-        let line = try XCTUnwrap(found, "a token_count event in the newest rollouts")
-        let limits = try XCTUnwrap(line.withUnsafeBytes { CodexUsageSource.limits(in: $0) })
+        try XCTSkipUnless(!CodexUsageSource.rollouts(limit: 1, in: Self.codexSessions).isEmpty, "no rollouts")
+        // As the pane reads them: Codex writes two rollouts at once, and
+        // only one of them carries the quota.
+        let limits = try XCTUnwrap(CodexUsageSource.newestLimits(in: Self.codexSessions), "a token_count event in the newest rollouts")
         XCTAssertFalse(limits.meters.isEmpty)
     }
 }

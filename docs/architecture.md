@@ -3827,7 +3827,7 @@ their own numbers down.
 | | Where it comes from |
 |---|---|
 | Claude's windows | `~/.claude.json` → `cachedUsageUtilization`: `five_hour`, `seven_day`, and whatever code-named allowance is live beside them (one of them is a real $250). Claude Code caches the API's answer there and refreshes it only while it runs, so `fetchedAtMs` is shown as an age. The newer `limits` array wins when it is there. These are **account-wide** — the same file's breakdown counts chat and the desktop app — which is why the pane says "Claude", not "Claude Code". |
-| Codex's windows | the last `event_msg`/`token_count` in the newest `~/.codex/sessions/**/rollout-*.jsonl`: `rate_limits` with `used_percent`, `window_minutes` and `resets_at`, plus `plan_type`. Which window is which is read off the minutes — "primary" is the weekly one early in a session. |
+| Codex's windows | the `event_msg`/`token_count` written last in the newest `~/.codex/sessions/**/rollout-*.jsonl` — by the line's own time: of two sessions at once, the file written last may hold the older numbers —: `rate_limits` with `used_percent`, `window_minutes` and `resets_at`, plus `plan_type`. Which window is which is read off the minutes — "primary" is the weekly one early in a session. A line under another `limit_id` than `codex` holds what one model has left, and is passed over. |
 | What it cost | the tokens in those same logs, priced by `ModelPricing`: both companies' list prices as their pages said them on the day the file names. A model is found by its whole name (a date after it is ignored); any other is left unpriced, never priced as one like it. The two cache TTLs are apart, and so is a long request, which costs more as a whole past 100,000 or 272,000 input tokens: that is told a reply at a time (`UsageCharge`), before the hours are added up. |
 
 `UsageTailScanner` reads a log **backwards** in 256 KB steps and stops at the
@@ -3848,7 +3848,7 @@ own rates. Codex writes a session's last count again when its limits change,
 on another day too: the running total beside it is its id, and it counts
 when it was written first. And a forked session (`forked_from_id` in its
 first line) begins with its parent's lines, dated to the fork: what is
-dated within five seconds of it is the parent's, and Tab
+dated within five seconds of it is the parent's, for the limits too, and Tab
 Info takes the parent's total off the session's. The Rust crate
 (`core/crates/usage`) gives the same answers for the same files.
 
