@@ -327,6 +327,54 @@ fn a_prometheus_is_read_only_while_somebody_looks() {
     assert_eq!(opened, ["shop", "shop monitoring/prometheus:9090"], "each its own way");
 }
 
+#[test]
+fn its_usage_is_read_only_while_somebody_looks() {
+    use overterm_kube_metrics::asked::{Measured, Shown};
+    use overterm_kube_metrics::polls::Sample;
+    let (world, client) = acme_world();
+    let metrics = r#"{"kind":"PodMetricsList","apiVersion":"metrics.k8s.io/v1beta1","metadata":{},"items":[{"metadata":{"name":"cart","namespace":"shop"},"timestamp":"2026-01-01T00:00:00Z","window":"15s","containers":[{"name":"app","usage":{"cpu":"250m","memory":"64Mi"}}]}]}"#;
+    world.fake.says("/apis/metrics.k8s.io/v1beta1", Some(Reply::json(200, metrics)));
+    let (polls, runs) = client.metrics(|| {});
+    world.pool.spawn(runs).unwrap();
+    for _ in 0..20 {
+        world.hands.go(60);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(asked(&world, "metrics.k8s.io/v1beta1/"), 0);
+    let shown = Shown::Pods { namespaces: ["shop".into()].into(), labels: None };
+    polls.with(|polls, now| {
+        polls.measure(Measured::Yes, now);
+        polls.show(1, vec![shown.clone()], now);
+    });
+    until("the pods are read", || {
+        polls.read(|polls| {
+            matches!(&polls.readings(&shown)[0].sample, Some(Sample::Pods(pods)) if pods.len() == 1)
+        })
+    });
+    polls.with(|polls, now| polls.show(1, Vec::new(), now));
+    let so_far = asked(&world, "metrics.k8s.io/v1beta1/");
+    for _ in 0..20 {
+        world.hands.go(60);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(asked(&world, "metrics.k8s.io/v1beta1/"), so_far);
+}
+
+#[test]
+fn an_answer_longer_than_it_is_worth_is_given_up() {
+    let (world, client) = acme_world();
+    let long = format!(r#"{{"kind":"PodList","items":["{}"]}}"#, "a".repeat(4_000));
+    world.fake.says("/api/v1/namespaces/shop/pods", Some(Reply::json(200, long)));
+    let ask = || {
+        let path = "/api/v1/namespaces/shop/pods?limit=250".to_owned();
+        Ask { path, accept: "application/json" }
+    };
+    let short = futures::executor::block_on(client.get_at_most(1_000, ask()));
+    assert!(short.is_err());
+    let whole = futures::executor::block_on(client.get_at_most(8_000, ask()));
+    assert_eq!(whole.unwrap().code, 200);
+}
+
 /// A pod as its server has it, in a version of its own.
 fn cart(version: u32, phase: &str) -> String {
     format!(

@@ -2865,6 +2865,11 @@ cluster, kind and namespaces it looks at.
 - **A feed says only when it was emptied** (`LogFeed::revision`), so what is drawn of a log is
   kept by its lines' numbers. The end is followed by who is at the end; for others the line
   they read stays where it is.
+- **Metrics are read for the tab that shows them** (`numbers`, `detail::metrics`), once for a
+  cluster however many windows show it: metrics-server's samples, and Prometheus only where
+  the context's settings name one or say to look for it. What stands further down is asked
+  once it is on the screen, and a quarter of an hour without anybody there pauses all of it.
+  A workload's restarts and OOMKills are read of its first 250 pods; with more a note says so.
 - **It only reads.** No write, no shell, no port forward. Each of their keys, and each line
   of a row's menu, is there, greyed, and says why (`keys`). So does what isn't built yet.
 - **Production is what the person marked** in `kubernetes.contexts`, and nothing else is

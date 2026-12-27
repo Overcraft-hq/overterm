@@ -10,19 +10,20 @@
 
 use std::collections::HashSet;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use futures::StreamExt as _;
 use futures::channel::mpsc;
 use gpui::{
-    Context as Cx, Entity, FocusHandle, Focusable as _, Subscription, Task, WeakEntity, Window,
-    prelude::*,
+    AnyWindowHandle, Context as Cx, Entity, FocusHandle, Focusable as _, Pixels, Point,
+    Subscription, Task, WeakEntity, Window, prelude::*,
 };
 use overterm_field::{Field, FieldEvent, here};
 use overterm_kube::{Client, Context, Kept, Stand, seed};
 use overterm_kube_detail::object::Place;
 use overterm_kube_detail::tab::Tab;
 use overterm_kube_detail::visits::Visits;
+use overterm_kube_metrics::asked::Measured;
 use overterm_kube_rows::discovery::Discovery;
 use overterm_kube_rows::filter::Filter;
 use overterm_kube_rows::follow::{Follow, News};
@@ -37,14 +38,15 @@ use overterm_kube_rows::status::Status;
 use overterm_kube_rows::view::{Drawn, Sort, View};
 use overterm_kube_rows::wire::Occasion;
 use overterm_resource_list::{Detail, Listing, chosen_names, typed};
-use overterm_window::{ChromeTheme, Workspace};
+use overterm_window::{ChromeTheme, Entry, Workspace};
 
 use crate::catalog::{Catalog, Offered, Section};
 use crate::clusters::{Clusters, wall};
 use crate::command::{Command, Does, Named};
-use crate::detail::{LogLook, Opened};
+use crate::detail::{ChartLook, LogLook, Opened};
 use crate::keys;
 use crate::kubectl;
+use crate::numbers::{Numbers, Wanted};
 use crate::panel::Types;
 use crate::picker::{Choice, Known, Of, Picker};
 
@@ -83,6 +85,9 @@ pub struct Looks {
     pub scope: Scope,
     pub list: Option<Followed>,
     names: Option<Followed>,
+    /// What the cluster uses: the same for all windows that look at it.
+    pub numbers: Entity<Numbers>,
+    _numbers: Subscription,
     /// The object beside the list, and those before it.
     pub opened: Option<Opened>,
     pub visits: Visits<Place>,
@@ -120,6 +125,13 @@ pub struct Page {
     /// The sections of an overview that were unfolded, by their titles.
     pub unfolded: HashSet<String>,
     pub log: LogLook,
+    pub charting: ChartLook,
+    /// The container whose previous log was asked for from a chart.
+    pub previous: Option<String>,
+    /// When somebody did something in the window.
+    pub touched: Instant,
+    /// The window that it is in.
+    pub own: AnyWindowHandle,
     /// How wide the detail is.
     pub pane: Detail,
     tells: mpsc::UnboundedSender<()>,
@@ -150,6 +162,15 @@ impl Page {
         let finds = cx.new(|cx| Field::new("Find a kind", cx));
         let filters = cx.new(|cx| Field::new("Filter", cx));
         let log_filters = cx.new(|cx| Field::new("Filter the log", cx));
+        let own = cx.entity_id();
+        // A window that is closed asks for nothing more.
+        cx.on_release(move |this, cx| {
+            this.clusters.update(cx, |it, cx| it.show(own, false, cx));
+            if let Some(looks) = &this.looks {
+                looks.numbers.update(cx, |it, _| it.show(own, Wanted::default()));
+            }
+        })
+        .detach();
         let _hears = [
             cx.observe(&clusters, |this, _, cx| this.sync(cx)),
             here::subscribe(&finds, window, cx, Self::finds_said),
@@ -181,6 +202,10 @@ impl Page {
             tab: Tab::Overview,
             unfolded: HashSet::new(),
             log: LogLook::new(log_filters),
+            charting: ChartLook::default(),
+            previous: None,
+            touched: cx.background_executor().now(),
+            own: window.window_handle(),
             pane: Detail::default(),
             tells,
             _told,
@@ -226,6 +251,7 @@ impl Page {
         if self.view.filter().asks_age() {
             self.refresh(cx);
         }
+        self.charts_age(cx);
         cx.notify();
     }
 
@@ -242,6 +268,7 @@ impl Page {
         let context = clusters.contexts.first(self.wanted.as_deref(), last, pinned).cloned();
         let can = clusters.ways().is_some() && clusters.cannot.is_none();
         let Some(context) = context.filter(|_| can) else {
+            self.leave_numbers(cx);
             self.looks = None;
             return;
         };
@@ -268,6 +295,9 @@ impl Page {
         let scope = clusters.remembered.scope(&context.name).unwrap_or_else(begins);
         let generation = clusters.generation;
         let _runs = cx.background_executor().spawn(runs);
+        self.leave_numbers(cx);
+        let numbers = self.clusters.update(cx, |it, cx| it.numbers(&context, &client, cx));
+        let _numbers = cx.observe(&numbers, |this, _, cx| this.numbers_heard(cx));
         self.over = None;
         self.says = None;
         self.looks = Some(Looks {
@@ -282,11 +312,21 @@ impl Page {
             scope,
             list: None,
             names: None,
+            numbers,
+            _numbers,
             opened: None,
             visits: Visits::default(),
         });
         self.empty();
         cx.notify();
+    }
+
+    /// What it showed of the cluster before isn't asked for on its account any more.
+    fn leave_numbers(&mut self, cx: &mut Cx<Self>) {
+        let own = cx.entity_id();
+        if let Some(looks) = &self.looks {
+            looks.numbers.update(cx, |it, _| it.show(own, Wanted::default()));
+        }
     }
 
     pub fn tell(&self) -> impl Fn() + Send + Sync + 'static {
@@ -330,6 +370,8 @@ impl Page {
         });
         if is_new {
             looks.catalog = looks.discovery.as_ref().map(Catalog::new).unwrap_or_default();
+            let measured = looks.discovery.as_ref().map(Measured::of).unwrap_or_default();
+            looks.numbers.update(cx, |it, _| it.measure(measured));
             if let Some(discovery) = &looks.discovery {
                 // One that was typed before it was known what there is, or that only another
                 // cluster has.
@@ -607,6 +649,16 @@ impl Page {
         ways.zip(looks).map_or(Stand::Closed, |(ways, it)| ways.stand(&it.context.name))
     }
 
+    /// A menu at a place in the window, for one who hears of it without the window.
+    pub fn open_menu(&mut self, entries: Vec<Entry>, at: Point<Pixels>, cx: &mut Cx<Self>) {
+        let (own, workspace) = (self.own, self.window.clone());
+        cx.defer(move |cx| {
+            let _ = own.update(cx, |_, window, cx| {
+                let _ = workspace.update(cx, |it, cx| it.open_menu(entries, at, window, cx));
+            });
+        });
+    }
+
     pub fn say(&mut self, words: impl Into<String>, cx: &mut Cx<Self>) {
         self.says = Some(words.into());
         cx.notify();
@@ -720,6 +772,7 @@ impl Page {
         for field in fields.iter().chain(&over) {
             self.color(field, cx);
         }
+        self.color_charts(cx);
         cx.notify();
     }
 
@@ -977,6 +1030,9 @@ impl Page {
             "v" => self.open_tab(Tab::Events, cx),
             "h" => self.open_tab(Tab::History, cx),
             "x" => self.show_tree(cx),
+            "m" => self.open_tab(Tab::Metrics, cx),
+            "," => self.step_range(-1, cx),
+            "." => self.step_range(1, cx),
             "[" => self.go_back(cx),
             "]" => self.go_forward(cx),
             "{" => self.step_tab(-1, cx),
@@ -1012,6 +1068,7 @@ impl Page {
     }
 
     pub fn key_down(&mut self, event: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Cx<Self>) {
+        self.touched(cx);
         let key = &event.keystroke;
         let stops = |cx: &mut Cx<Self>| cx.stop_propagation();
         if !self.focus.is_focused(window) {
@@ -1021,8 +1078,8 @@ impl Page {
             "backspace" | "delete" => Some("⌫"),
             _ => typed(event),
         };
-        // First the detail goes, then what is chosen.
-        if key.key == "escape" && self.close_detail(window, cx) {
+        // First a closer look at the charts goes, then the detail, then what is chosen.
+        if key.key == "escape" && (self.leave_closer(cx) || self.close_detail(window, cx)) {
             return stops(cx);
         }
         // `m` is the list's, where it opens the menu of what is chosen; here it is the

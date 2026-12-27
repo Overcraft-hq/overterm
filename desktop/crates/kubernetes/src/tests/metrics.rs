@@ -1,0 +1,426 @@
+//! The Metrics tab against a made-up metrics-server and a made-up Prometheus: what is asked
+//! of them, and only while the charts are looked at.
+
+use std::sync::atomic::{AtomicI64, Ordering};
+
+use gpui::point;
+use overterm_chart::Window as Time;
+use overterm_kube::settings::{Metrics, SavedChart};
+use overterm_kube_detail::detail::Logs;
+use overterm_kube_detail::tab::Tab;
+use overterm_kube_fake::Reply;
+use overterm_kube_fake::api::{Group, version};
+use overterm_kube_prometheus::reads::When;
+use overterm_kube_prometheus::span::Range;
+use serde_json::{Value, json};
+
+use super::detail::speaks;
+use super::*;
+use crate::detail::metrics::span::{Has, Source};
+
+const MEASURED: &str = "/apis/metrics.k8s.io/v1beta1";
+const PROMETHEUS: &str = "/api/v1/namespaces/monitoring/services/prometheus:9090/proxy/api/v1/";
+const NODE: &str = "/api/v1/nodes/one";
+
+fn unescaped(text: &str) -> String {
+    let mut out = Vec::new();
+    let mut bytes = text.bytes();
+    while let Some(byte) = bytes.next() {
+        out.push(if byte == b'%' {
+            let digits = [bytes.next().unwrap(), bytes.next().unwrap()];
+            u8::from_str_radix(str::from_utf8(&digits).unwrap(), 16).unwrap()
+        } else {
+            byte
+        });
+    }
+    String::from_utf8(out).unwrap()
+}
+
+/// A time as Kubernetes writes it.
+fn stamp(at: i64) -> String {
+    let at = jiff::Timestamp::from_second(at).unwrap();
+    at.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
+/// metrics-server, whose every answer is a quarter of a minute newer than the one before.
+pub fn measures(fake: &Fake) {
+    let count = AtomicI64::new(0);
+    let began = clusters::wall() / 1_000 - 14 * 60;
+    fake.makes(MEASURED, move |path| {
+        let count = count.fetch_add(1, Ordering::Relaxed);
+        let at = stamp((began + count * 15).min(clusters::wall() / 1_000));
+        let wave = 60 + (count % 9) * 12;
+        let container = |name: &str, cpu: i64, memory: i64| {
+            json!({ "name": name, "usage": { "cpu": format!("{cpu}m"), "memory": format!("{memory}Mi") } })
+        };
+        let pod = |name: &str, more: i64| {
+            json!({ "metadata": { "name": name, "namespace": "shop" }, "timestamp": at,
+                "window": "15s", "containers": [
+                    container("app", wave + more, 120 + wave / 4), container("proxy", 6, 18)] })
+        };
+        let node = json!({ "metadata": { "name": "one" }, "timestamp": at, "window": "15s",
+            "usage": { "cpu": format!("{}m", 900 + wave), "memory": "5120Mi" } });
+        let path = path.split('?').next().unwrap();
+        let body = match path.rsplit('/').next().unwrap() {
+            "pods" => json!({ "items": [pod("cart-7f9", 0), pod("cart-8a1", 25)] }),
+            "nodes" => json!({ "items": [node] }),
+            "one" => node,
+            name => pod(name, 0),
+        };
+        Reply::json(200, body.to_string())
+    });
+}
+
+/// A Prometheus behind the API server, with what cAdvisor, kube-state-metrics and
+/// node-exporter have.
+pub fn queried(fake: &Fake) {
+    const NAMES: [&str; 11] = [
+        "container_cpu_usage_seconds_total",
+        "container_memory_working_set_bytes",
+        "container_network_receive_bytes_total",
+        "kube_pod_status_phase",
+        "kube_pod_container_resource_requests",
+        "kube_pod_owner",
+        "kube_replicaset_owner",
+        "node_uname_info",
+        "node_filesystem_avail_bytes",
+        "node_filesystem_size_bytes",
+        "node_network_receive_bytes_total",
+    ];
+    fake.makes(PROMETHEUS, |path| {
+        let (path, asked) = path.split_once('?').unwrap();
+        let of = |name: &str| {
+            let mut parts = asked.split('&').filter_map(|it| it.split_once('='));
+            parts.find(|it| it.0 == name).map(|it| unescaped(it.1))
+        };
+        let query = of("query").unwrap_or_default();
+        let data = if path.ends_with("_range") {
+            let number = |name| of(name).unwrap().parse::<i64>().unwrap();
+            let unit = |text: &str| {
+                let (count, unit) = text.split_at(text.len() - 1);
+                let seconds = [("s", 1), ("m", 60), ("h", 3_600)];
+                let seconds = seconds.iter().find(|it| it.0 == unit).unwrap().1;
+                count.parse::<i64>().unwrap() * seconds
+            };
+            let (start, end, step) = (number("start"), number("end"), unit(&of("step").unwrap()));
+            let is_bytes = query.contains("memory") || query.contains("filesystem");
+            let base = if is_bytes { 180_000_000.0 } else { 0.12 };
+            let values: Vec<_> = (0..=(end - start) / step)
+                .map(|at| {
+                    let wave = f64::from(i32::try_from(at % 40).unwrap()) / 80.0;
+                    json!([start + at * step, (base * (1.0 + wave)).to_string()])
+                })
+                .collect();
+            // Only what is asked for in parts says which part it is.
+            let named = query.split("\"overterm_s\",\"").skip(1);
+            let mut parts: Vec<_> = named.filter_map(|it| it.split('"').next()).collect();
+            if parts.is_empty() {
+                parts.push("");
+            }
+            let of = |part: &&str| {
+                let mut labels = json!({ "container": "app", "pod": "cart-7f9",
+                    "namespace": "shop", "node": "one", "mountpoint": "/", "device": "eth0" });
+                if !part.is_empty() {
+                    labels["overterm_s"] = json!(part);
+                }
+                json!({ "metric": labels, "values": values })
+            };
+            json!({ "resultType": "matrix", "result": parts.iter().map(of).collect::<Vec<_>>() })
+        } else {
+            let row = |labels: Value, value: &str| json!({ "metric": labels, "value": [1, value] });
+            let rows = if query.starts_with("count by (__name__)") {
+                NAMES.iter().map(|it| row(json!({ "__name__": it }), "100")).collect()
+            } else if query.contains("kube_node_info") {
+                vec![row(json!({ "overterm_s": "cadvisor", "job": "kubelet" }), "9")]
+            } else if query.starts_with("600 /") {
+                vec![row(json!({}), "30")]
+            } else {
+                vec![row(json!({ "pod": "cart-7f9" }), "1")]
+            };
+            json!({ "resultType": "vector", "result": rows })
+        };
+        Reply::json(200, json!({ "status": "success", "data": data }).to_string())
+    });
+}
+
+/// A node with one pod on it.
+pub fn node(fake: &Fake) {
+    let node = json!({ "kind": "Node", "apiVersion": "v1",
+        "metadata": { "name": "one", "uid": "n", "resourceVersion": "5",
+            "creationTimestamp": "2026-10-01T10:00:00Z" },
+        "status": { "capacity": { "cpu": "4", "memory": "16Gi", "pods": "58" },
+            "allocatable": { "cpu": "3920m", "memory": "15Gi", "pods": "58" } } });
+    fake.list("/api/v1/nodes", |it| it.put("", "one", "Ready"));
+    fake.says(NODE, Some(Reply::json(200, node.to_string())));
+}
+
+/// The small cluster with autoscalers and quotas, and a metrics-server or none.
+pub fn served(is_measured: bool) -> Api {
+    let mut api = shop();
+    api.group("").versions[0].resources.push(resource("resourcequotas", "ResourceQuota", &[]));
+    let scalers = resource("horizontalpodautoscalers", "HorizontalPodAutoscaler", &["hpa"]);
+    let versions = vec![version("v2", vec![scalers])];
+    api.groups.push(Group { name: "autoscaling", versions });
+    api.groups.retain(|it| is_measured || it.name != "metrics.k8s.io");
+    api
+}
+
+/// Who scales the Deployment there is.
+pub fn scaler(fake: &Fake) {
+    let path = "/apis/autoscaling/v2/namespaces/shop/horizontalpodautoscalers";
+    let scaler = json!({ "metadata": { "name": "cart-scaler", "namespace": "shop" },
+        "spec": { "scaleTargetRef": { "kind": "Deployment", "name": "cart" }, "minReplicas": 2,
+            "maxReplicas": 9 },
+        "status": { "currentReplicas": 3, "desiredReplicas": 3 } });
+    let list = json!({ "kind": "HorizontalPodAutoscalerList", "items": [scaler] });
+    fake.says(path, Some(Reply::json(200, list.to_string())));
+    fake.says(&format!("{path}/cart-scaler"), Some(Reply::json(200, scaler.to_string())));
+}
+
+pub fn with_prometheus() -> Options {
+    let query = "sum(rate(orders_total{namespace=\"$namespace\",pod=~\"$pods\"}[$interval]))";
+    let orders =
+        SavedChart { title: "Orders".into(), query: query.into(), unit: Some("perSecond".into()) };
+    let set = ContextSettings {
+        prometheus: Some("monitoring/prometheus:9090".into()),
+        charts: vec![orders],
+        ..Default::default()
+    };
+    let mut options = options();
+    options.contexts.insert("fake-dev".into(), set);
+    options
+}
+
+impl Stage {
+    fn charted(options: Options, is_measured: bool, cx: &mut TestAppContext) -> Self {
+        let mut stage = Self::with(options, cx);
+        stage.fake.serves(served(is_measured));
+        scaler(&stage.fake);
+        speaks(&stage.fake);
+        measures(&stage.fake);
+        queried(&stage.fake);
+        node(&stage.fake);
+        stage.toggle();
+        stage.until("its pods are there", |it| it.names().len() == 2);
+        stage
+    }
+
+    fn kind(&mut self, kind: &str, first: &str) {
+        self.types(":");
+        self.types(kind);
+        self.keys("enter");
+        self.until(kind, |it| it.names().first().is_some_and(|it| it == first));
+    }
+
+    /// The charts that have a line.
+    fn drawn(&mut self) -> Vec<String> {
+        self.update(|it, _, _| it.opened_detail().map(|it| it.drawn_panels()).unwrap_or_default())
+    }
+
+    /// What Prometheus was asked, as it was written.
+    fn queries(&self) -> Vec<String> {
+        let asked = self.fake.asked().into_iter().filter(|it| it.contains(PROMETHEUS));
+        asked.map(|it| unescaped(&it)).collect()
+    }
+
+    fn passes(&mut self, seconds: u64) {
+        for _ in 0..seconds {
+            self.cx.executor().advance_clock(Duration::from_secs(1));
+            self.cx.run_until_parked();
+        }
+        std::thread::sleep(Duration::from_millis(30));
+        self.cx.run_until_parked();
+    }
+}
+
+#[gpui::test]
+fn a_pods_charts_are_sampled_only_while_they_show(cx: &mut TestAppContext) {
+    let mut stage = Stage::charted(options(), true, cx);
+    assert_eq!(stage.asked(MEASURED), 0);
+    stage.keys("down");
+    stage.types("m");
+    stage.until("a line", |it| it.drawn().contains(&"Pod/shop/cart-7f9/cpu".to_owned()));
+    let drawn = stage.drawn();
+    for id in ["memory", "container/app/cpu", "container/proxy/memory"] {
+        assert!(drawn.iter().any(|it| it.ends_with(id)), "{id}: {drawn:?}");
+    }
+    assert!(stage.queries().is_empty(), "nobody said that there is a Prometheus");
+    let asked = stage.asked(MEASURED);
+    stage.passes(40);
+    let more = stage.asked(MEASURED);
+    assert!(more > asked && more <= asked + 4, "{asked} then {more}");
+    // Another tab, and then nobody at all.
+    stage.types("i");
+    let asked = stage.asked(MEASURED);
+    stage.passes(60);
+    assert_eq!(stage.asked(MEASURED), asked);
+    stage.types("m");
+    stage.until("it goes on", |it| it.asked(MEASURED) > asked);
+    stage.toggle();
+    let asked = stage.asked(MEASURED);
+    stage.passes(60);
+    assert_eq!(stage.asked(MEASURED), asked);
+    assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
+}
+
+#[gpui::test]
+fn without_anybody_there_it_stops(cx: &mut TestAppContext) {
+    let mut stage = Stage::charted(options(), true, cx);
+    stage.keys("down");
+    stage.types("m");
+    stage.until("a line", |it| !it.drawn().is_empty());
+    stage.passes(15 * 60 + 5);
+    assert!(stage.update(|it, _, _| it.charting.is_paused));
+    let asked = stage.asked(MEASURED);
+    stage.passes(60);
+    assert_eq!(stage.asked(MEASURED), asked);
+    stage.update(|it, _, cx| it.resume(cx));
+    stage.until("it goes on", |it| it.asked(MEASURED) > asked);
+}
+
+#[gpui::test]
+fn without_a_metrics_server_it_says_so(cx: &mut TestAppContext) {
+    let mut stage = Stage::charted(options(), false, cx);
+    stage.keys("down");
+    stage.types("m");
+    stage.until("the object", |it| {
+        it.update(|it, _, _| it.opened_detail().unwrap().kept.read(|it| it.object().is_some()))
+    });
+    stage.until("a sentence", |it| {
+        it.update(|it, _, cx| it.why_no_charts(cx)).contains("metrics.k8s.io")
+    });
+    assert_eq!(stage.asked(MEASURED), 0);
+}
+
+#[gpui::test]
+fn a_context_may_have_no_metrics(cx: &mut TestAppContext) {
+    let mut options = options();
+    let set = ContextSettings { metrics: Some(Metrics::Nothing), ..Default::default() };
+    options.contexts.insert("fake-dev".into(), set);
+    let mut stage = Stage::charted(options, true, cx);
+    stage.keys("down");
+    stage.types("m");
+    stage.passes(30);
+    assert_eq!(stage.asked(MEASURED) + stage.queries().len(), 0);
+    let why = stage.update(|it, _, cx| it.why_no_charts(cx));
+    assert_eq!(why, "Metrics are off for this context (its metrics setting is none).");
+}
+
+#[gpui::test]
+fn prometheus_is_asked_for_what_shows(cx: &mut TestAppContext) {
+    let mut stage = Stage::charted(with_prometheus(), false, cx);
+    stage.passes(20);
+    assert!(stage.queries().is_empty(), "no chart shows");
+    stage.keys("down");
+    stage.types("m");
+    stage.passes(30);
+    stage.until("a line", |it| it.drawn().iter().any(|it| it.ends_with("/cpu")));
+    let ranged = |it: &Stage| it.queries().iter().filter(|it| it.contains("query_range")).count();
+    let asked = ranged(&stage);
+    // Another range is another question.
+    stage.types(".");
+    stage.until("six hours", |it| ranged(it) > asked);
+    assert!(stage.update(|it, _, _| it.charting.range == Some(Range::SixHours)));
+    // A part of it is asked for by itself, and Esc goes back to all of it.
+    let now = clusters::wall();
+    let window = Time { start: now - 2 * 3_600_000, end: now - 3_600_000 };
+    let asked = ranged(&stage);
+    stage.update(|it, _, cx| it.zoomed(window, cx));
+    stage.until("the part", |it| ranged(it) > asked);
+    let when = stage.update(|it, _, cx| it.source_of_charts(cx)).when();
+    assert!(matches!(when, Some(When::Between { .. })), "{when:?}");
+    stage.keys("escape");
+    let when = stage.update(|it, _, cx| it.source_of_charts(cx)).when();
+    assert_eq!(when, Some(When::Last(Range::SixHours)));
+    assert!(stage.update(|it, _, _| it.opened_detail().is_some()));
+    let text = stage.update(|it, _, cx| it.queries_of("Pod/shop/cart-7f9/cpu", cx));
+    assert!(text.is_some_and(|it| it.contains("container_cpu_usage_seconds_total")));
+    assert!(stage.fake.requests().iter().all(|it| it.method == "GET"));
+}
+
+#[gpui::test]
+fn what_is_further_down_waits_until_it_is_on_the_screen(cx: &mut TestAppContext) {
+    let mut stage = Stage::charted(with_prometheus(), true, cx);
+    stage.kind("nodes", "one");
+    stage.keys("down");
+    stage.types("m");
+    stage.until("a line", |it| it.drawn().contains(&"Node/one/cpu".to_owned()));
+    stage.passes(20);
+    let of_disks =
+        |it: &Stage| it.queries().iter().any(|it| it.contains("node_filesystem_size_bytes{"));
+    assert!(!of_disks(&stage), "{:#?}", stage.queries());
+    stage.update(|it, _, cx| {
+        it.opened_detail().unwrap().scroll.set_offset(point(px(0.0), px(-5_000.0)));
+        cx.notify();
+    });
+    stage.until("its disks", |it| of_disks(it));
+}
+
+#[gpui::test]
+fn a_workloads_first_250_pods_are_marked(cx: &mut TestAppContext) {
+    let mut stage = Stage::charted(options(), true, cx);
+    let pod: Value = {
+        let ended = json!({ "reason": "OOMKilled", "exitCode": 137,
+            "finishedAt": stamp(clusters::wall() / 1_000 - 120) });
+        json!({ "metadata": { "name": "cart-7f9", "namespace": "shop", "uid": "p" },
+            "spec": { "containers": [{ "name": "app" }] },
+            "status": { "containerStatuses": [{ "name": "app", "restartCount": 2,
+                "lastState": { "terminated": ended } }] } })
+    };
+    let list = json!({ "kind": "PodList", "metadata": { "continue": "more" }, "items": [pod] });
+    let path = "/api/v1/namespaces/shop/pods?labelSelector=app%3Dcart&limit=250";
+    stage.fake.says(path, Some(Reply::json(200, list.to_string())));
+    stage.kind("deploy", "cart");
+    stage.keys("down");
+    stage.types("m");
+    stage.until("a line", |it| !it.drawn().is_empty());
+    let note = "More than 250 pods: restarts and OOMKills are marked for the first 250 read.";
+    stage.until("the note", |it| {
+        it.update(|it, _, _| it.opened_detail().unwrap().chart_notes().contains(&note.to_owned()))
+    });
+    assert_eq!(stage.asked("horizontalpodautoscalers?limit=250"), 1, "who scales it");
+    stage
+        .until("its scaler is followed", |it| it.asked("horizontalpodautoscalers/cart-scaler") > 0);
+    stage.passes(61);
+    stage.until("once a minute", |it| it.asked("pods?labelSelector=app%3Dcart&limit=250") == 2);
+    // What a mark is about opens from it: the log before that end.
+    let id = stage.update(|it, _, _| it.opened_detail().unwrap().mark_of_container("app"));
+    stage.update(|it, _, cx| it.open_marked(&id.unwrap(), cx));
+    stage.until("the log before", |it| {
+        it.update(|it, _, _| {
+            let opened = it.opened_detail().unwrap();
+            let is_previous =
+                opened.kept.read(|it| matches!(it.logs(), Logs::One(log) if log.is_previous));
+            it.tab == Tab::Logs && &*opened.place.name == "cart-7f9" && is_previous
+        })
+    });
+}
+
+#[gpui::test]
+fn a_workload_that_wont_show_its_pods_is_said_and_left(cx: &mut TestAppContext) {
+    let mut stage = Stage::charted(options(), true, cx);
+    let refusal = json!({ "kind": "Status", "code": 403, "reason": "Forbidden",
+        "message": "pods is forbidden" });
+    let path = "/api/v1/namespaces/shop/pods?labelSelector=app%3Dcart&limit=250";
+    stage.fake.says(path, Some(Reply::json(403, refusal.to_string())));
+    stage.kind("deploy", "cart");
+    stage.keys("down");
+    stage.types("m");
+    stage.until("the reason", |it| {
+        it.update(|it, _, _| {
+            let notes = it.opened_detail().unwrap().chart_notes();
+            notes.iter().any(|it| it.starts_with("Its pods' restarts couldn't be read: "))
+        })
+    });
+    let asked = stage.asked("pods?labelSelector=app%3Dcart&limit=250");
+    stage.passes(130);
+    assert_eq!(stage.asked("pods?labelSelector=app%3Dcart&limit=250"), asked);
+}
+
+#[test]
+fn what_there_is_decides_what_is_offered() {
+    let has = Has { samples: true, prometheus: false };
+    assert!(
+        !has.offers(Range::Week) && matches!(has.source(Range::Live, None), Source::Samples(_))
+    );
+}

@@ -1,5 +1,5 @@
 //! What is asked of one cluster: what it serves, lists that are followed, and the numbers
-//! of its Prometheus.
+//! of its metrics-server and of its Prometheus.
 //!
 //! Who asks says what and when ([`Cluster`], [`Follow`]) and has no connection;
 //! [`Ways`] has one and asks nothing by itself. [`Kept`] is the two together: it
@@ -17,6 +17,8 @@ use futures::stream::FuturesUnordered;
 use futures::task::AtomicWaker;
 use futures::{FutureExt, StreamExt};
 use overterm_kube_detail::detail::Detail;
+use overterm_kube_metrics::polls::Polls;
+use overterm_kube_prometheus::find::Search;
 use overterm_kube_prometheus::reads::Reads;
 use overterm_kube_prometheus::service::Service;
 use overterm_kube_rows::ask::Ask;
@@ -82,6 +84,36 @@ impl Asks for Reads {
 
     fn heard(&mut self, request: Request, heard: Heard, now: Now) {
         self.heard(request, heard, now);
+    }
+
+    fn wakes(&self) -> Option<Duration> {
+        self.wakes()
+    }
+}
+
+/// Nothing is asked before [`Polls::show`] says what somebody looks at.
+impl Asks for Polls {
+    fn next(&mut self, now: Now) -> Option<Step> {
+        self.next(now)
+    }
+
+    fn heard(&mut self, request: Request, heard: Heard, now: Now) {
+        self.heard(request, heard, now);
+    }
+
+    fn wakes(&self) -> Option<Duration> {
+        self.wakes()
+    }
+}
+
+/// It asks at once, and is over once it has found one or none.
+impl Asks for Search {
+    fn next(&mut self, now: Now) -> Option<Step> {
+        self.next(now)
+    }
+
+    fn heard(&mut self, request: Request, heard: Heard, _: Now) {
+        self.heard(request, heard);
     }
 
     fn wakes(&self) -> Option<Duration> {
@@ -173,6 +205,11 @@ impl<A> Kept<A> {
     pub fn read<R>(&self, read: impl FnOnce(&mut A) -> R) -> R {
         read(&mut self.asks.lock().unwrap_or_else(PoisonError::into_inner))
     }
+
+    /// The time as its answers are stamped with.
+    pub fn now(&self) -> Now {
+        self.clock.now()
+    }
 }
 
 impl Client {
@@ -215,6 +252,23 @@ impl Client {
         keep(&self.ways, &self.context, None, self.whose, detail, tells, None)
     }
 
+    /// What is used of the cluster, by its metrics-server, and what its objects say of
+    /// themselves: one for all that look at this cluster.
+    pub fn metrics(
+        &self,
+        tells: impl Fn() + Send + Sync + 'static,
+    ) -> (Kept<Polls>, impl Future<Output = ()> + Send + 'static) {
+        keep(&self.ways, &self.context, None, self.whose, Polls::default(), tells, None)
+    }
+
+    /// Looks for the cluster's Prometheus.
+    pub fn search(
+        &self,
+        tells: impl Fn() + Send + Sync + 'static,
+    ) -> (Kept<Search>, impl Future<Output = ()> + Send + 'static) {
+        keep(&self.ways, &self.context, None, self.whose, Search::default(), tells, None)
+    }
+
     /// Reads the cluster's Prometheus at `service`, by a proxy of its own, which is there
     /// from the first chart that is shown until some time after the last.
     pub fn prometheus(
@@ -232,6 +286,16 @@ impl Client {
         ask: Ask,
     ) -> impl Future<Output = Result<Answer, Unanswered>> + Send + 'static {
         self.ways.get(&self.context, self.whose, ask)
+    }
+
+    /// The same of what may be large and is worth only so many bytes: an answer that is
+    /// longer is given up as it comes.
+    pub fn get_at_most(
+        &self,
+        most: usize,
+        ask: Ask,
+    ) -> impl Future<Output = Result<Answer, Unanswered>> + Send + 'static {
+        self.ways.get_at_most(most, &self.context, self.whose, ask)
     }
 }
 

@@ -15,10 +15,10 @@ use std::time::{Duration, Instant, SystemTime};
 use futures::StreamExt as _;
 use futures::channel::mpsc;
 use futures::future::{BoxFuture, FutureExt as _};
-use gpui::{App, BackgroundExecutor, Context, Entity, EntityId, Task, prelude::*};
+use gpui::{App, BackgroundExecutor, Context, Entity, EntityId, Task, WeakEntity, prelude::*};
 use overterm_kube::settings::{ContextSettings, of_contexts};
 use overterm_kube::{
-    Clock, Contexts, Kubeconfigs, Kubectls, Limits, Opens, Reading, Unread, Way, Ways,
+    Client, Clock, Contexts, Kubeconfigs, Kubectls, Limits, Opens, Reading, Unread, Way, Ways,
 };
 use overterm_kube_prometheus::service::Service;
 use overterm_kube_rows::problem::Problem;
@@ -28,6 +28,7 @@ use overterm_platform::Platform;
 use overterm_platform::process::{Cancel, Environment, Processes};
 use overterm_settings::value::Value;
 
+use crate::numbers::Numbers;
 use crate::remembered::Remembered;
 
 /// `kubectl proxy` listens on a socket that only the person's own programs can open. The
@@ -142,6 +143,8 @@ pub struct Clusters {
     /// Why no cluster can be reached on this system, whatever its files say.
     pub cannot: Option<&'static str>,
     pub remembered: Remembered,
+    /// What each cluster uses, for as long as a page looks at it.
+    numbers: Vec<(overterm_kube::Context, u64, WeakEntity<Numbers>)>,
     shown: HashSet<EntityId>,
     reading: Option<Task<()>>,
     writing: Option<Task<()>>,
@@ -198,6 +201,7 @@ impl Clusters {
                 failed: None,
                 cannot: cfg!(windows).then_some(NOT_ON_WINDOWS),
                 remembered: Remembered::default(),
+                numbers: Vec::new(),
                 shown: HashSet::new(),
                 reading: None,
                 writing: None,
@@ -343,6 +347,27 @@ impl Clusters {
             cx.notify();
         }
         again
+    }
+
+    /// What `context` uses: the same for all who look at it. `client`: by which it is asked,
+    /// if nobody has yet.
+    pub fn numbers(
+        &mut self,
+        context: &overterm_kube::Context,
+        client: &Client,
+        cx: &mut Context<Self>,
+    ) -> Entity<Numbers> {
+        self.numbers.retain(|it| it.2.upgrade().is_some());
+        let generation = self.generation;
+        let is_its = |it: &&(overterm_kube::Context, u64, WeakEntity<Numbers>)| {
+            it.1 == generation && it.0.name == context.name && it.0.is_same_way(context)
+        };
+        if let Some(numbers) = self.numbers.iter().find(is_its).and_then(|it| it.2.upgrade()) {
+            return numbers;
+        }
+        let numbers = Numbers::new(client, cx);
+        self.numbers.push((context.clone(), generation, numbers.downgrade()));
+        numbers
     }
 
     /// A person asks for what failed to be tried again.

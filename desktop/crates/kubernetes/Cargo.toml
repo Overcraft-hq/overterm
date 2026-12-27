@@ -10,11 +10,15 @@ publish.workspace = true
 futures.workspace = true
 gpui.workspace = true
 jiff.workspace = true
+overterm-chart = { path = "../../../core/crates/chart" }
+overterm-chart-view = { path = "../chart-view" }
 overterm-command-line = { path = "../../../core/crates/command-line" }
 overterm-field = { path = "../field" }
 overterm-fonts = { path = "../fonts" }
 overterm-kube = { path = "../../../core/crates/kube" }
+overterm-kube-charts = { path = "../../../core/crates/kube-charts" }
 overterm-kube-detail = { path = "../../../core/crates/kube-detail" }
+overterm-kube-metrics = { path = "../../../core/crates/kube-metrics" }
 overterm-kube-prometheus = { path = "../../../core/crates/kube-prometheus" }
 overterm-kube-rows = { path = "../../../core/crates/kube-rows" }
 overterm-logs = { path = "../../../core/crates/logs" }

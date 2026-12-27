@@ -250,8 +250,20 @@ impl Detail {
     /// While the object itself shows, or what is read off it.
     fn is_followed(&self) -> bool {
         self.is_shown
-            && matches!(self.tab, Tab::Overview | Tab::Yaml)
+            && matches!(self.tab, Tab::Overview | Tab::Yaml | Tab::Metrics)
             && matches!(self.state, State::There)
+    }
+
+    /// Whether its history says more than who wrote it.
+    fn has_revisions(&self) -> bool {
+        let source = Source::of(&self.place);
+        matches!(source, Some(Source::ReplicaSets | Source::ControllerRevisions))
+    }
+
+    /// On the charts is marked what changed: a workload's history, which has its events in
+    /// it, and of anything else its events.
+    fn reads_events(&self) -> bool {
+        self.tab == Tab::Events || self.tab == Tab::Metrics && !self.has_revisions()
     }
 
     fn close(&mut self, is_it: impl Fn(&Job) -> bool) {
@@ -313,10 +325,7 @@ impl Detail {
         }
         // Of whom the events are its uid tells, which comes with the object.
         let is_known = !is_new;
-        if self.tab == Tab::Events
-            && is_known
-            && is_due(self.events.due)
-            && !self.is_out(&Job::Events)
+        if self.reads_events() && is_known && is_due(self.events.due) && !self.is_out(&Job::Events)
         {
             self.events.due = Some(now.since + EVENTS);
             self.wants.push_back((Job::Events, self.about(), false));
@@ -324,7 +333,7 @@ impl Detail {
         if self.tab == Tab::Overview {
             self.want_tree();
         }
-        if self.tab == Tab::History {
+        if self.tab == Tab::History || self.tab == Tab::Metrics && self.has_revisions() {
             self.want_history();
         }
         self.turn_logs(now);
@@ -422,7 +431,7 @@ impl Detail {
             return None;
         }
         let object = self.due.filter(|_| !self.is_out(&Job::Object));
-        let is_events = self.tab == Tab::Events && !self.is_out(&Job::Events);
+        let is_events = self.reads_events() && !self.is_out(&Job::Events);
         let events = self.events.due.filter(|_| is_events);
         let logs = match &self.logs {
             Logs::None => None,

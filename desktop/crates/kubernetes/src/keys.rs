@@ -5,7 +5,6 @@ pub const NO_WRITES: &str = "This version only reads: nothing in a cluster is ch
 const NO_TABS: &str = "This version opens no tab in a cluster: no shell, no attach, no kubectl.";
 const NO_FORWARDS: &str = "Port forwards aren't in this version yet.";
 const NO_PEEK: &str = "Quick look isn't in this version yet: ↩ opens the detail.";
-const NO_METRICS: &str = "Metrics aren't in this version yet.";
 const NO_AGENT: &str = "Asking an agent about an object isn't in this version yet.";
 const NO_COMPARE: &str = "Comparing objects isn't in this version yet.";
 const NO_GROUPS: &str = "Only GitOps is grouped, and it isn't in this version yet.";
@@ -43,11 +42,12 @@ pub const KEYS: &[Key] = &[
     key("i", "YAML: the object's"),
     key("v", "Events: what the cluster said of the object"),
     key("h", "History: a workload's changes, newest first"),
+    key("m", "Metrics: CPU and memory, and what changed"),
+    key(",", "The charts of a shorter time, . of a longer one"),
     key("x", "Dependency tree: what it owns, what it uses"),
     key("[", "Back to the object before, ] forward again"),
     key("{", "The detail's tab before, } the next"),
     key("Esc", "Close the detail"),
-    not("m", "Metrics: CPU and memory", NO_METRICS),
     not("a", "Ask an agent why", NO_AGENT),
     not("C", "Compare with… the same object elsewhere", NO_COMPARE),
     not("G", "GitOps: group by tool, source, owner or destination", NO_GROUPS),

@@ -3,6 +3,7 @@
 mod events;
 mod history;
 pub mod logs;
+pub mod metrics;
 mod overview;
 mod text;
 mod view;
@@ -26,6 +27,7 @@ use overterm_kube_rows::scope::Scope;
 use overterm_kube_rows::selectors::Selectors;
 
 pub use logs::LogLook;
+pub use metrics::ChartLook;
 
 use crate::kubectl;
 use crate::page::{Followed, Looks, Page};
@@ -41,6 +43,7 @@ pub struct Opened {
     pub picked: logs::Picked,
     /// The change of its history that is laid open, by its entry, and what is new in it.
     pub change: Option<(String, Vec<Line>)>,
+    pub charts: Option<metrics::Charts>,
     pub scroll: ScrollHandle,
     pub lines: UniformListScrollHandle,
     /// The tree is to be scrolled to, once it is drawn.
@@ -129,6 +132,7 @@ impl Page {
             yaml: None,
             picked: logs::Picked::default(),
             change: None,
+            charts: None,
             scroll: ScrollHandle::new(),
             lines: UniformListScrollHandle::new(),
             reveals_tree: false,
@@ -150,6 +154,7 @@ impl Page {
             });
         }
         self.follow_pods(cx);
+        self.chart_again(cx);
         cx.notify();
     }
 
@@ -206,6 +211,10 @@ impl Page {
                     });
                 }
             }
+        }
+        self.pick_previous(cx);
+        if self.tab == Tab::Metrics {
+            self.chart_again(cx);
         }
         cx.notify();
     }
@@ -285,6 +294,7 @@ impl Page {
         };
         looks.opened = None;
         looks.visits.leave();
+        self.chart_again(cx);
         window.focus(&self.focus, cx);
         cx.notify();
         true

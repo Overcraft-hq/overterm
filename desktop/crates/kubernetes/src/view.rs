@@ -806,6 +806,7 @@ impl Render for Page {
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(Self::over_key_down))
             .on_key_down(cx.listener(Self::key_down))
+            .on_mouse_move(cx.listener(|this, _, _, cx| this.touched(cx)))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, window, cx| {

@@ -9,6 +9,7 @@ mod detail;
 mod keys;
 mod kubectl;
 mod list;
+mod numbers;
 mod over;
 mod page;
 mod panel;

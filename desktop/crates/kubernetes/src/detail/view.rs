@@ -18,7 +18,6 @@ const NO_RUNS: &str = "A CronJob's runs aren't in this version yet: its Jobs are
 const NO_NETWORK: &str = "The network policies that reach it aren't in this version yet.";
 const NO_FILES: &str = "A container's files aren't in this version yet: reading them runs a \
      command in it, and this version runs none.";
-const NO_METRICS: &str = "Metrics aren't in this version yet.";
 const NO_CHANGES: &str = "A namespace's changes aren't in this version yet: a workload's are, in \
      its own History.";
 
@@ -227,7 +226,7 @@ impl Page {
             Tab::Runs => missing(NO_RUNS),
             Tab::Network => missing(NO_NETWORK),
             Tab::Files => missing(NO_FILES),
-            Tab::Metrics => missing(NO_METRICS),
+            Tab::Metrics => self.metrics_drawn(cx),
         }
     }
 

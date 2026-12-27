@@ -103,8 +103,7 @@ fn variable(name: &str, x: &Map<String, Value>, y: &Map<String, Value>) -> Optio
             let said = masked(name, &value);
             // Masked in part, what is left may be the same on both sides.
             let is_hidden = is_secret(name) || said.contains(MASK);
-            let said =
-                if is_hidden && is_changed { format!("{said} ({when})") } else { said.into() };
+            let said = if is_hidden && is_changed { format!("{said} ({when})") } else { said };
             of.insert("value".into(), said.into());
         }
         Value::Object(of)

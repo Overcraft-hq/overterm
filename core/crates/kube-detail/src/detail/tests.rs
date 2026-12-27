@@ -62,7 +62,7 @@ fn an_object_is_read_once_and_followed_while_it_shows() {
     assert_eq!(detail.object().unwrap().json()["spec"]["replicas"], 3);
 
     // Another tab needs no watch.
-    detail.look(Tab::Metrics, true);
+    detail.look(Tab::Files, true);
     assert_eq!(detail.next(now(5)), Some(Step::Close(watch[0].0)));
     assert!(asks(&mut detail, 90_000).is_empty() && detail.wakes().is_none());
     detail.look(Tab::Yaml, true);
@@ -75,6 +75,29 @@ fn an_object_is_read_once_and_followed_while_it_shows() {
     answers(&mut detail, again[0].0, 404, &json!({}), 101_001);
     assert_eq!((detail.state(), detail.object().is_some()), (&State::Gone, true));
     assert!(asks(&mut detail, 200_000).is_empty());
+}
+
+/// What changed is marked on the charts, and the object says what they are held against.
+#[test]
+fn for_the_charts_it_is_followed_with_what_changed() {
+    let mut detail = shown(place("apps", "deployments", "Deployment"), Tab::Metrics);
+    let first = asks(&mut detail, 0);
+    answers(&mut detail, first[0].0, 200, &deployment("5", 1), 1);
+    let then = asks(&mut detail, 2);
+    let has = |what: &str| then.iter().any(|it| it.1.contains(what));
+    assert!(has("fieldSelector=metadata.name%3Dweb&resourceVersion=5"), "{then:?}");
+    assert!(has("/replicasets?"), "{then:?}");
+
+    let mut detail = shown(place("", "pods", "Pod"), Tab::Metrics);
+    let first = asks(&mut detail, 0);
+    let pod = json!({ "kind": "Pod", "metadata": { "name": "web", "namespace": "shop",
+        "resourceVersion": "3" }, "spec": { "containers": [{ "name": "app" }] } });
+    let object = first.iter().find(|it| it.1.ends_with("/pods/web")).unwrap();
+    answers(&mut detail, object.0, 200, &pod, 1);
+    let mut then = asks(&mut detail, 2);
+    then.extend(first);
+    let has = |what: &str| then.iter().any(|it| it.1.contains(what));
+    assert!(has("/events?") && has("/pods?") && !has("/log?"), "{then:?}");
 }
 
 #[test]

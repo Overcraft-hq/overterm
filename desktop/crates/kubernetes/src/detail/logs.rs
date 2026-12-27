@@ -296,7 +296,7 @@ impl Page {
         let _ = self.window.update(cx, |it, cx| it.open_menu(entries, at, window, cx));
     }
 
-    fn entry(
+    pub fn entry(
         label: impl Into<SharedString>,
         is_chosen: bool,
         cx: &Context<Self>,
@@ -309,7 +309,7 @@ impl Page {
         item.checked(is_chosen).into()
     }
 
-    fn pick_container(&mut self, name: &str, is_previous: bool, cx: &mut Context<Self>) {
+    pub(super) fn pick_container(&mut self, name: &str, is_previous: bool, cx: &mut Context<Self>) {
         if let Some(opened) = self.opened_detail() {
             opened.kept.with(|it, _| {
                 if let Logs::One(log) = it.logs() {
@@ -325,7 +325,7 @@ impl Page {
         cx.notify();
     }
 
-    fn picks(
+    pub(super) fn picks(
         &self,
         id: &'static str,
         words: impl Into<SharedString>,

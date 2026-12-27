@@ -43,6 +43,15 @@ struct Drawn {
 
 impl Drawn {
     fn new(is_dark: bool, context: &str) -> Option<Self> {
+        Self::over(is_dark, context, options(), |_| {})
+    }
+
+    fn over(
+        is_dark: bool,
+        context: &str,
+        options: Options,
+        serves: impl Fn(&Fake),
+    ) -> Option<Self> {
         let mut cx = headless()?;
         cx.background_executor().allow_parking();
         cx.update(|cx| {
@@ -50,8 +59,9 @@ impl Drawn {
         });
         let fake = server();
         super::detail::speaks(&fake);
+        serves(&fake);
         fake.list("/api/v1/secrets", |it| it.put("shop", "db", "Opaque"));
-        let (clusters, _) = cx.update(|cx| made(&fake, options(), cx));
+        let (clusters, _) = cx.update(|cx| made(&fake, options, cx));
         let page = Rc::new(RefCell::new(None));
         let theirs = page.clone();
         let opened = cx.open_window(size(px(1_400.), px(860.)), move |window, cx| {
@@ -179,6 +189,48 @@ fn an_object() {
                 });
                 it.turn_change(&id, cx);
             });
+        }
+        drawn.keep(name);
+    }
+}
+
+/// Everything that charts are made of.
+fn measured(fake: &Fake) {
+    use super::metrics::{measures, node, queried, scaler, served};
+    fake.serves(served(true));
+    scaler(fake);
+    measures(fake);
+    queried(fake);
+    node(fake);
+}
+
+#[test]
+fn the_metrics() {
+    for (name, is_dark, kind, has_prometheus) in [
+        ("metrics-pod-live", true, "pods", false),
+        ("metrics-pod", false, "pods", true),
+        ("metrics-workload", true, "deployments.apps", true),
+        ("metrics-node", false, "nodes", true),
+    ] {
+        let options = if has_prometheus { super::metrics::with_prometheus() } else { options() };
+        let Some(mut drawn) = Drawn::over(is_dark, "fake-dev", options, measured) else { return };
+        drawn.update(|it, _, cx| it.show_kind(kind, cx));
+        drawn.until(|it, _| !it.view.is_empty());
+        drawn.update(|it, window, cx| {
+            it.tab = Tab::Metrics;
+            overterm_resource_list::Lists::pressed(it, 0, window, cx);
+        });
+        drawn.until(|it, _| !it.opened_detail().unwrap().drawn_panels().is_empty());
+        if has_prometheus {
+            drawn.update(|it, _, cx| it.pick_range(overterm_kube_prometheus::span::Range::Day, cx));
+            drawn.until(|it, _| it.opened_detail().unwrap().drawn_panels().len() > 1);
+        } else {
+            // Its samples come one by one, and no request may wait for longer than it does.
+            for _ in 0..240 {
+                drawn.cx.background_executor().advance_clock(Duration::from_secs(1));
+                drawn.cx.run_until_parked();
+                std::thread::sleep(Duration::from_millis(3));
+            }
         }
         drawn.keep(name);
     }

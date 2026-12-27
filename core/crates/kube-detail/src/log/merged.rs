@@ -127,7 +127,7 @@ impl Merged {
                 |it: &&mut Pod| it.containers.is_none() && !it.is_asked && it.problem.is_none();
             let mut new = self.pods.iter_mut();
             if let Some((name, pod)) =
-                new.find_map(|(name, mut pod)| is_new(&&mut pod).then_some((name, pod)))
+                new.find_map(|(name, pod)| is_new(&pod).then_some((name, pod)))
             {
                 pod.is_asked = true;
                 let place = Place::new(Kind::pods(), "Pod", Some(&self.namespace), name);
