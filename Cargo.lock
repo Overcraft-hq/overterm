@@ -4976,9 +4976,20 @@ dependencies = [
 name = "overterm-notify"
 version = "0.0.0"
 dependencies = [
+ "block2 0.6.2",
+ "futures",
+ "gpui",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "objc2-user-notifications",
  "overterm-agents",
  "overterm-layout",
  "overterm-settings",
+ "raw-window-handle",
+ "tempfile",
+ "windows 0.62.2",
+ "zbus 6.9.0",
 ]
 
 [[package]]

@@ -40,16 +40,26 @@
 //! [`Question::answer`]: overterm_agents::question::Question::answer
 
 mod about;
+mod badge;
+#[cfg(any(target_os = "linux", all(test, unix)))]
+mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
 mod notice;
 mod notices;
 mod settings;
+mod system;
+#[cfg(any(windows, test))]
+mod toasts;
 mod words;
 
 #[cfg(test)]
 mod tests;
 
 pub use about::{About, Place};
+pub use badge::Badge;
 pub use notice::{Button, InWindow, Notice, NoticeId, Order, Press, Pressed};
 pub use notices::Notices;
 pub use settings::{SAYS_WHAT, Settings, Sound};
+pub use system::{Desktop, Heard, Identity, Unable, desktop, nobody};
 pub use words::{News, Page};

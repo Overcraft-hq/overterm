@@ -10,7 +10,53 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+futures.workspace = true
+gpui.workspace = true
 # What an agent asks, and how what it shows may be read elsewhere.
 overterm-agents = { path = "../../../core/crates/agents" }
 overterm-layout = { path = "../../../core/crates/layout" }
 overterm-settings = { path = "../../../core/crates/settings" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2.workspace = true
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = ["NSApplication", "NSDockTile", "NSResponder"] }
+objc2-foundation = { workspace = true, features = ["NSArray", "NSBundle", "NSDictionary", "NSError", "NSObject", "NSSet", "NSString"] }
+# GPUI's own, for the notices that it shows.
+objc2-user-notifications = { version = "0.3", default-features = false, features = [
+    "std",
+    "block2",
+    "bitflags",
+    "UNNotification",
+    "UNNotificationAction",
+    "UNNotificationCategory",
+    "UNNotificationContent",
+    "UNNotificationRequest",
+    "UNNotificationResponse",
+    "UNNotificationSettings",
+    "UNNotificationSound",
+    "UNNotificationTrigger",
+    "UNUserNotificationCenter",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# What GPUI's own notices go through, with the same features.
+zbus = { version = "6", default-features = false, features = ["default-rt", "proxy"] }
+
+[target.'cfg(windows)'.dependencies]
+raw-window-handle.workspace = true
+windows = { workspace = true, features = [
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_Registry",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+
+# A desktop of the tests' own, which the Mac can have too.
+[target.'cfg(unix)'.dev-dependencies]
+tempfile.workspace = true
+zbus = { version = "6", default-features = false, features = ["default-rt", "p2p", "proxy", "service"] }

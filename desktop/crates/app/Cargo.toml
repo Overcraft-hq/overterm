@@ -54,7 +54,7 @@ objc2-app-kit = { workspace = true, features = ["NSApplication", "NSButton", "NS
 objc2-core-graphics = { workspace = true, features = ["CGColorSpace"] }
 objc2-foundation = { workspace = true, features = ["NSDictionary", "NSString", "NSUserDefaults", "NSValue"] }
 objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "objc2-core-graphics"] }
-raw-window-handle = "0.6"
+raw-window-handle.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # What the app uses of the machine, for `diagnose`.

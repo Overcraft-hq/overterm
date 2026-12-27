@@ -26,6 +26,8 @@ pub struct Settings {
     pub answers: bool,
     /// The window says it itself where it is in front.
     pub in_window: bool,
+    /// The app's picture says how many tabs need the person.
+    pub badge: bool,
     /// Off, a notice says that something needs the person and not what: it can be
     /// read on a locked screen.
     pub says_what: bool,
@@ -59,6 +61,7 @@ impl Settings {
             failed: is("notifications.failed"),
             answers: is("notifications.answers"),
             in_window: is("notifications.inApp"),
+            badge: is("notifications.dockBadge"),
             says_what: is(SAYS_WHAT),
             has_sound,
             waiting_sound: sound("notifications.soundWaiting"),

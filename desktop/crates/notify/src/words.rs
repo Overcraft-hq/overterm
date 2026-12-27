@@ -1,6 +1,6 @@
 //! What a notice says, and what it offers.
 
-use overterm_agents::attention::{Attention, Mark, Source};
+use overterm_agents::attention::{Activity, Attention, Mark, Source};
 use overterm_agents::card::Agent;
 use overterm_agents::question::{Asks, Question};
 use overterm_agents::shown;
@@ -47,6 +47,12 @@ impl<'a> News<'a> {
     pub fn of(tab: TabId, title: &'a str, attention: &'a Attention) -> Self {
         let (mark, from, words) = (attention.mark(), attention.from(), attention.words());
         Self { tab, title, mark, from, words, is_beside: false, group: None, agent: None }
+    }
+
+    /// What a tab's terminal says of it, where nobody else has a word.
+    pub fn by_terminal(tab: TabId, title: &'a str, activity: &'a Activity) -> Self {
+        let (mark, words) = (activity.mark(), activity.note());
+        Self { tab, title, mark, from: None, words, is_beside: false, group: None, agent: None }
     }
 
     /// What `Attention::tell` was told and said is news: the tab's mark, or
