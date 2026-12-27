@@ -1131,8 +1131,10 @@ the tests' one, and the app's `diagnose`
 #### Rules for whoever works on it
 
 - A command is a row in `keys.rs`: its name, its keys on each system, where it
-  works. One that takes the keyboard from the text is in `LEAVE_THE_TEXT` too
-  (`tests.rs`), or the random tests go on in another field.
+  works. The name is the one the Swift app has for it, which is in people's
+  `keybindings.json`; one that `core/crates/settings` doesn't have stands in
+  that file's test by name. One that takes the keyboard from the text is in
+  `LEAVE_THE_TEXT` too (`tests.rs`), or the random tests go on in another field.
 - An edit goes through `EditorPane::edit`, and what has to know of every edit is
   told in `followed`. Nobody writes to the view.
 - Whoever takes the person elsewhere calls `leave_place` first, and goes there

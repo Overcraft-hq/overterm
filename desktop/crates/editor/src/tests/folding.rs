@@ -246,7 +246,7 @@ fn who_goes_into_one_opens_it(cx: &mut TestAppContext) {
     assert_eq!(shown(&pane, cx), TEXT.replace("a() {", "a() {|"));
     // To a match, and with a whole line selected none is opened.
     fold_all(cx);
-    press("editor.find", cx);
+    press("edit.find", cx);
     cx.simulate_input("c");
     super::finding::settle(cx);
     assert_eq!(hidden(&pane, cx), [8]);

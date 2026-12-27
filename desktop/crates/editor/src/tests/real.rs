@@ -92,7 +92,7 @@ fn has_no_problem(pane: &Pane, cx: &mut VisualTestContext) -> bool {
 /// As it was opened.
 fn all_back(pane: &Pane, cx: &mut VisualTestContext) {
     cx.simulate_keystrokes("escape");
-    super::take_all_back(pane, cx, |cx| press("editor.undo", cx));
+    super::take_all_back(pane, cx, |cx| press("edit.undo", cx));
 }
 
 impl Case {
@@ -274,7 +274,7 @@ impl Case {
         let before = text(pane, cx);
         go(pane, "/* ", cx);
         cx.simulate_input("     ");
-        press("editor.formatDocument", cx);
+        press("editor.format", cx);
         let is_done = comes(cx, |cx| text(pane, cx) == before);
         eprintln!("    {:?}", text(pane, cx));
         is_done

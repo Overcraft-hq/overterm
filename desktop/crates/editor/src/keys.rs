@@ -212,14 +212,14 @@ macro_rules! commands {
 
 #[rustfmt::skip]
 const ALL: &[Command] = commands![
-    "editor.save", "Save", Editor, Save, ["cmd-s"], ["ctrl-s"], ["ctrl-s"];
-    "editor.undo", "Undo", Field, view::Undo, ["cmd-z"], ["ctrl-z"], ["ctrl-z"];
-    "editor.redo", "Redo", Field, view::Redo, ["cmd-shift-z"], ["ctrl-y", "ctrl-shift-z"], ["ctrl-y", "ctrl-shift-z"];
-    "editor.cut", "Cut", Field, view::Cut, ["cmd-x"], ["ctrl-x", "shift-delete"], ["ctrl-x", "shift-delete"];
-    "editor.copy", "Copy", Field, view::Copy, ["cmd-c"], ["ctrl-c", "ctrl-insert"], ["ctrl-c", "ctrl-insert"];
-    "editor.paste", "Paste", Field, view::Paste, ["cmd-v"], ["ctrl-v", "shift-insert"], ["ctrl-v", "shift-insert"];
-    "editor.selectEverything", "Select All", Field, view::SelectAll, ["cmd-a"], ["ctrl-a"], ["ctrl-a"];
-    "editor.find", "Find…", Editor, Find, ["cmd-f"], ["ctrl-f"], ["ctrl-f"];
+    "file.save", "Save", Editor, Save, ["cmd-s"], ["ctrl-s"], ["ctrl-s"];
+    "edit.undo", "Undo", Field, view::Undo, ["cmd-z"], ["ctrl-z"], ["ctrl-z"];
+    "edit.redo", "Redo", Field, view::Redo, ["cmd-shift-z"], ["ctrl-y", "ctrl-shift-z"], ["ctrl-y", "ctrl-shift-z"];
+    "edit.cut", "Cut", Field, view::Cut, ["cmd-x"], ["ctrl-x", "shift-delete"], ["ctrl-x", "shift-delete"];
+    "edit.copy", "Copy", Field, view::Copy, ["cmd-c"], ["ctrl-c", "ctrl-insert"], ["ctrl-c", "ctrl-insert"];
+    "edit.paste", "Paste", Field, view::Paste, ["cmd-v"], ["ctrl-v", "shift-insert"], ["ctrl-v", "shift-insert"];
+    "edit.selectAll", "Select All", Field, view::SelectAll, ["cmd-a"], ["ctrl-a"], ["ctrl-a"];
+    "edit.find", "Find…", Editor, Find, ["cmd-f"], ["ctrl-f"], ["ctrl-f"];
     "editor.findNext", "Find Next", Editor, FindNext, ["cmd-g", "f3"], ["f3"], ["f3"];
     "editor.findPrevious", "Find Previous", Editor, FindPrevious, ["cmd-shift-g", "shift-f3"], ["shift-f3"], ["shift-f3"];
     // On a Mac ⌥⌘F and ⇧⌘H are the app's.
@@ -263,7 +263,7 @@ const ALL: &[Command] = commands![
     "editor.goToDefinition", "Go to Definition", Text, GoToDefinition, ["f12"], ["f12"], ["f12"];
     "editor.findReferences", "Find All References", Text, FindReferences, ["shift-f12"], ["shift-f12"], ["shift-f12"];
     "editor.renameSymbol", "Rename Symbol…", Text, RenameSymbol, ["f2"], ["f2"], ["f2"];
-    "editor.formatDocument", "Format Document", Text, FormatDocument, ["shift-alt-f"], ["shift-alt-f"], ["ctrl-shift-i"];
+    "editor.format", "Format Document", Text, FormatDocument, ["shift-alt-f"], ["shift-alt-f"], ["ctrl-shift-i"];
     "editor.goBack", "Go Back", Editor, GoBack, ["ctrl--"], ["alt-left"], ["alt-left", "ctrl-alt--"];
     // With Shift the key gives another sign, and is known by that.
     "editor.goForward", "Go Forward", Editor, GoForward, ["ctrl-_"], ["alt-right"], ["alt-right", "ctrl-_"];
@@ -315,7 +315,7 @@ const ALL: &[Command] = commands![
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::{HashMap, HashSet};
+    use std::collections::{BTreeSet, HashMap, HashSet};
 
     #[gpui::test]
     fn every_key_can_be_bound(cx: &mut gpui::TestAppContext) {
@@ -364,11 +364,47 @@ mod tests {
                 ("editor.addCaretBelow", "ctrl-alt-down", "shift-alt-down"),
                 ("editor.fold", "ctrl-shift-[", "ctrl-shift-[ ctrl-{"),
                 ("editor.unfold", "ctrl-shift-]", "ctrl-shift-] ctrl-}"),
-                ("editor.formatDocument", "shift-alt-f", "ctrl-shift-i"),
+                ("editor.format", "shift-alt-f", "ctrl-shift-i"),
                 ("editor.goBack", "alt-left", "alt-left ctrl-alt--"),
                 ("editor.goForward", "alt-right", "alt-right ctrl-_"),
             ]
         );
+    }
+
+    /// What the settings have no command for, so that `keybindings.json` can't
+    /// name it. Whoever joins the two decides for each.
+    #[rustfmt::skip]
+    const NOT_IN_THE_SETTINGS: &[&str] = &[
+        "editor.findNext", "editor.findPrevious", "editor.replace", "editor.replaceAll",
+        "editor.addCaretAbove", "editor.addCaretBelow",
+        "editor.showOldLines",
+        "editor.renameSymbol", "editor.restartServer",
+        "editor.showMenu", "editor.characters",
+        // Keys that type, and that end something.
+        "editor.newLine", "editor.newLineShifted", "editor.tab", "editor.backTab", "editor.escape",
+        "editor.deleteBack", "editor.deleteForward",
+        "editor.deleteWordBack", "editor.deleteWordForward",
+        "editor.deleteToLineStart", "editor.deleteToLineEnd",
+        // Keys that move the caret, and select.
+        "editor.left", "editor.right", "editor.up", "editor.down",
+        "editor.wordLeft", "editor.wordRight", "editor.lineStart", "editor.lineEnd",
+        "editor.start", "editor.end", "editor.pageUp", "editor.pageDown",
+        "editor.selectLeft", "editor.selectRight", "editor.selectUp", "editor.selectDown",
+        "editor.selectWordLeft", "editor.selectWordRight",
+        "editor.selectToLineStart", "editor.selectToLineEnd",
+        "editor.selectToStart", "editor.selectToEnd",
+    ];
+
+    /// By the names that the Swift app gave them, which people's
+    /// `keybindings.json` have.
+    #[test]
+    fn the_settings_have_our_commands() {
+        let is_known = |id: &&str| overterm_settings::keybindings::command(id).is_some();
+        let unknown: BTreeSet<_> =
+            ALL.iter().map(|one| one.id).filter(|id| !is_known(id)).collect();
+        let expected: BTreeSet<_> = NOT_IN_THE_SETTINGS.iter().copied().collect();
+        let left: Vec<_> = unknown.symmetric_difference(&expected).collect();
+        assert!(left.is_empty(), "in one of the two lists alone: {left:?}");
     }
 
     #[test]

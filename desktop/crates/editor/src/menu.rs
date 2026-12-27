@@ -40,10 +40,10 @@ enum Item {
 }
 
 const TEXTS: &[Item] = &[
-    Item::Does("editor.cut", |pane, cx| pane.can_edit() && pane.has_selection(cx)),
-    Item::Does("editor.copy", EditorPane::has_selection),
-    Item::Does("editor.paste", |pane, _| pane.can_edit()),
-    Item::Does("editor.selectEverything", |_, _| true),
+    Item::Does("edit.cut", |pane, cx| pane.can_edit() && pane.has_selection(cx)),
+    Item::Does("edit.copy", EditorPane::has_selection),
+    Item::Does("edit.paste", |pane, _| pane.can_edit()),
+    Item::Does("edit.selectAll", |_, _| true),
 ];
 const FOLDING: &[Does] = &[
     ("editor.fold", |_, _| true),
@@ -64,7 +64,7 @@ const ALL: &[&[Item]] = &[
     ],
     &[
         Item::Does("editor.renameSymbol", |pane, _| pane.can_edit() && pane.has_server()),
-        Item::Does("editor.formatDocument", |pane, _| pane.can_edit() && pane.has_server()),
+        Item::Does("editor.format", |pane, _| pane.can_edit() && pane.has_server()),
         Item::Does("editor.toggleComment", |pane, _| {
             pane.can_edit() && pane.language().is_some_and(|language| language.comment.is_some())
         }),

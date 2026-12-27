@@ -4438,6 +4438,7 @@ dependencies = [
  "overterm-fonts",
  "overterm-lsp",
  "overterm-platform",
+ "overterm-settings",
  "overterm-syntax",
  "overterm-text",
  "overterm-vim",

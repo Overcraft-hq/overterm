@@ -334,7 +334,7 @@ fn what_is_selected_elsewhere_is_visual(cx: &mut TestAppContext) {
     select(&pane, &[10..10], cx);
     assert_eq!(shown(&pane, cx), "one  thre|e\n");
     // The pane's own commands go on, and Vim after them.
-    dispatch("editor.selectEverything", cx);
+    dispatch("edit.selectAll", cx);
     assert_eq!(mode(cx), Some(VimMode::Visual));
     press("U<esc>", cx);
     assert_eq!(pane.read_with(cx, |pane, _| pane.text().to_string()), "ONE  THREE\n");
@@ -449,8 +449,8 @@ fn undo_is_one_history(cx: &mut TestAppContext) {
     assert_eq!(shown(&pane, cx), "one |two three\n");
     press("u", cx);
     assert_eq!(said(&pane, cx), Some("Nothing to undo"));
-    dispatch("editor.selectEverything", cx);
-    dispatch("editor.selectEverything", cx);
+    dispatch("edit.selectAll", cx);
+    dispatch("edit.selectAll", cx);
     press("<c-r><esc>", cx);
     press("2<c-r>", cx);
     assert_eq!(pane.read_with(cx, |pane, _| pane.text().to_string()), "one xthree\n");
