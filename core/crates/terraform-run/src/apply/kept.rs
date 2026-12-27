@@ -115,7 +115,14 @@ impl Marker {
     }
 
     pub(crate) fn belongs(&self) -> Belongs<'_> {
-        Belongs { tool: &self.tool, folder: &self.folder, workspace: &self.workspace }
+        let is_of = |kind| self.backend.as_deref() == Some(kind);
+        Belongs {
+            tool: &self.tool,
+            folder: &self.folder,
+            workspace: &self.workspace,
+            has_workspaces: !is_of("http"),
+            state_file: self.location.as_deref().filter(|_| is_of("local")),
+        }
     }
 
     fn launcher(&self) -> Option<ProcessId> {

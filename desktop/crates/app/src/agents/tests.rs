@@ -16,6 +16,8 @@ use super::*;
 use crate::editing::Editing;
 use crate::host::{First, workspace};
 
+mod again;
+mod isolated;
 mod starting;
 
 /// What the agent of a pane has: its address and its key.

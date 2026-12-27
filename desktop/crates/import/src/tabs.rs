@@ -49,11 +49,13 @@ impl Tabs {
 }
 
 /// The names of what was printed: files in the shipped app's folder, by names
-/// that say nothing in this one.
+/// that say nothing in this one. And its agents, which go on there.
 fn forget(session: &mut Value) {
     match session {
         Value::Object(fields) => {
-            fields.retain(|name, _| name != "scrollback" && name != "scrollbackSavedAt");
+            fields.retain(|name, _| {
+                name != "scrollback" && name != "scrollbackSavedAt" && name != "paneAgents"
+            });
             fields.values_mut().for_each(forget);
         }
         Value::Array(all) => all.iter_mut().for_each(forget),

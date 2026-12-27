@@ -25,7 +25,9 @@ mod keys;
 mod making;
 mod page;
 mod panel;
+mod quitting;
 mod reads;
+mod remembering;
 mod rows;
 mod side;
 #[cfg(test)]

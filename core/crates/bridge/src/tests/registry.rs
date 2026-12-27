@@ -68,6 +68,23 @@ fn a_feature_that_is_off_or_withheld_is_not_spoken_of() {
     assert_eq!(trial.call("a_guess", json!({})), Err("There is none.".into()));
 }
 
+/// What is true of one pane's agent only that one is told, for as long as it is so.
+#[test]
+fn an_agent_is_told_what_is_so_of_it() {
+    let desk = Desk::new();
+    let says = |agent: &Agent| {
+        let said = agent.ask(1, "initialize", json!({})).json();
+        said["result"]["instructions"].as_str().unwrap().to_owned()
+    };
+    let before = says(&desk.one);
+    crate::lock(&desk.window.told).insert("one".into(), "Nothing holds you.".into());
+    let told = says(&desk.one);
+    assert!(told.starts_with(&before) && told.ends_with("Nothing holds you."), "{told}");
+    assert!(!says(&desk.two).contains("Nothing holds you."));
+    crate::lock(&desk.window.told).clear();
+    assert_eq!(says(&desk.one), before);
+}
+
 /// Whatever a feature forgot.
 /// Whether the app reads what the person marked as production is asked at every call:
 /// one that can't read the settings any more takes the tools away again.

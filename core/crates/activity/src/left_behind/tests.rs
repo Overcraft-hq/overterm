@@ -20,6 +20,7 @@ pub(crate) fn one_closed(os: Os) -> (Computer, Context) {
         title: Title::masked("api", &crate::made::Bullets),
         checkout: Some(CHECKOUT.to_owned()),
         agent: Some(Agent::Claude),
+        unknown: crate::context::Unknown::default(),
         closed: Timestamp::constant(1_700_000_000, 0),
     });
     (computer, context)

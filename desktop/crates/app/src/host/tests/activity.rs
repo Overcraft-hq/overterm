@@ -52,7 +52,8 @@ fn quitting_without_anything_held(cx: &mut TestAppContext) {
     std::fs::write(&file, "one\n").unwrap();
     let editing = cx.update(Editing::isolated);
     open_of(&editing, file, cx);
-    cx.update(|cx| crate::quitting::quit(&editing.reads, cx));
+    cx.update(|cx| editing.reads.asks_before_a_quit(cx));
+    cx.update(overterm_window::quit);
     cx.run_until_parked();
     assert!(!cx.has_pending_prompt());
 }

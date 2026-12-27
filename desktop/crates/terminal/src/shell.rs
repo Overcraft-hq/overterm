@@ -18,6 +18,16 @@ pub(crate) const TERM: &str = "xterm-ghostty";
 /// own (MIT, as all we use of it), compiled by its build.
 const TERMINFO: &[u8] = include_bytes!("../terminfo/xterm-ghostty");
 
+impl crate::Launch {
+    /// The shell that a pane starts, to ask it something. None where `settings` start
+    /// something else in its place.
+    pub fn own_shell(&self, settings: &crate::TerminalSettings) -> Option<PathBuf> {
+        let program = self.shell.as_deref().map(Path::as_os_str);
+        let is_own = program.is_some() || settings.command.is_none();
+        is_own.then(|| shell(program, &self.platform.environment()))
+    }
+}
+
 /// A login shell, as a person's terminal starts one, or what the configuration
 /// asks for in its place, unless it is `program` that is wanted. In
 /// `directory`, or at home. Blocks: it reads the disk.

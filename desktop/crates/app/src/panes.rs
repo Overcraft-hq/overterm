@@ -4,11 +4,14 @@
 //! reading of the computer has to know of the app is told from here.
 
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::{App, AppContext as _, Context, Entity, EntityId, Subscription, Task, Window};
-use overterm_activity::context::{self, Tab, Title};
+use jiff::{SignedDuration, Timestamp};
+use overterm_activity::agent::Agent;
+use overterm_activity::context::{self, Tab, Title, Unknown};
 use overterm_activity::origin::{Run, RunKind};
 use overterm_activity::pane_set::PaneSet;
 use overterm_activity::process::Id;
@@ -23,6 +26,61 @@ use overterm_platform::process::ProcessId;
 use overterm_terminal::TerminalPane;
 use overterm_window::Workspace;
 
+/// An agent that runs in a pane.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Running {
+    pub agent: Agent,
+    pub pid: u32,
+    /// In microseconds since 1970.
+    pub started: u64,
+    pub folder: PathBuf,
+    /// The conversation that its command line names.
+    pub resumes: Option<String>,
+}
+
+/// The programs that panes were started with.
+type Roots = Vec<(EntityId, (ProcessId, Id))>;
+
+/// The tabs and terminals of some windows, as they are at a moment.
+pub struct Open {
+    tabs: Vec<Tab>,
+    /// Since when the agents of some of them wait for the person.
+    waiting: Vec<(context::TabId, Instant)>,
+    panes: Vec<(context::TabId, EntityId, Option<ProcessId>)>,
+}
+
+impl Open {
+    /// Of these windows: one that is at its own work, closing say, is read by nobody
+    /// else, and hands itself over.
+    pub fn of(windows: &[&Workspace], cx: &App) -> Self {
+        let (mut tabs, mut waiting) = (Vec::new(), Vec::new());
+        for (window, tab) in
+            windows.iter().flat_map(|it| it.tabs().iter().map(move |tab| (it, tab)))
+        {
+            let id = context::TabId(tab.id.number());
+            let (checkout, stands) = (window.checkout(tab), window.standing(tab.id));
+            waiting.extend(stands.waiting.map(|since| (id, since)));
+            tabs.push(Tab {
+                checkout: checkout.map(|it| it.top.to_string_lossy().into_owned()),
+                branch: checkout.and_then(|it| it.branch.clone()),
+                repository: checkout.and_then(|it| it.repository.clone()),
+                agent: stands.agent,
+                unknown: Unknown {
+                    checkout: !window.knows_checkout(tab),
+                    agent: !stands.knows_agent,
+                    waiting: !stands.knows_waiting,
+                },
+                ..Tab::new(id, Title::masked(tab.title(), &Mask))
+            });
+        }
+        let panes = windows
+            .iter()
+            .flat_map(|it| it.terminals())
+            .map(|(tab, it)| (context::TabId(tab.number()), it.entity_id(), it.read(cx).root()));
+        Self { tabs, waiting, panes: panes.collect() }
+    }
+}
+
 pub struct Panes {
     run: Option<Run>,
     /// How many there have been.
@@ -36,6 +94,8 @@ pub struct Panes {
     signals: Arc<Signals>,
     /// What was stopped in each, the shell first.
     stopped: HashMap<EntityId, Vec<Aim>>,
+    /// The time of day of each wait, reckoned once: else it is another at every telling.
+    waits: HashMap<(context::TabId, Instant), Timestamp>,
     /// A reading may be the first after a pane was opened: what is known of
     /// them is told again after each. While nobody looks there is none.
     _telling: Subscription,
@@ -62,6 +122,7 @@ impl Panes {
             roots: HashMap::new(),
             signals: Arc::new(signals),
             stopped: HashMap::new(),
+            waits: HashMap::new(),
             _telling: cx.observe(&readings, |this: &mut Self, _, cx| this.tell(cx)),
             readings,
         })
@@ -103,28 +164,32 @@ impl Panes {
     /// Tells the sampler of every window's tabs and panes. Not from inside a
     /// window's own work, which can't be read then.
     pub fn tell(&mut self, cx: &mut Context<Self>) {
+        let windows = overterm_window::windows(cx);
+        let open: Vec<_> = windows.iter().filter_map(|it| it.read(cx).ok()).collect();
+        let open = Open::of(&open, cx);
+        self.tell_of(open, cx);
+    }
+
+    fn tell_of(&mut self, open: Open, cx: &mut Context<Self>) {
         let mut known = context::Context::new(std::process::id());
         known.run = self.run;
-        let windows = overterm_window::windows(cx);
-        let mut panes = Vec::new();
-        for window in windows {
-            let Ok(window) = window.read(cx) else { continue };
-            let tab = |it: &overterm_layout::Tab| {
-                let title = Title::masked(it.title(), &Mask);
-                let checkout = window.checkout(it);
-                Tab {
-                    checkout: checkout.map(|it| it.top.display().to_string()),
-                    branch: checkout.and_then(|it| it.branch.clone()),
-                    ..Tab::new(context::TabId(it.id.number()), title)
-                }
-            };
-            known.tabs.extend(window.tabs().iter().map(tab));
-            let terminals = window.terminals().map(|(tab, it)| {
-                (context::TabId(tab.number()), it.entity_id(), it.read(cx).root())
+        known.tabs = open.tabs;
+        self.waits.retain(|wait, _| open.waiting.contains(wait));
+        let (now, today) = (cx.background_executor().now(), Timestamp::now());
+        for wait in open.waiting {
+            let since = *self.waits.entry(wait).or_insert_with(|| {
+                let ago = SignedDuration::try_from(now.saturating_duration_since(wait.1));
+                ago.ok().and_then(|ago| today.checked_sub(ago).ok()).unwrap_or(today)
             });
-            panes.extend(terminals);
+            if let Some(tab) = known.tabs.iter_mut().find(|it| it.id == wait.0) {
+                tab.waiting = Some(since);
+            }
         }
-        for (tab, pane, program) in panes {
+        known.checkouts = known.tabs.iter().filter_map(|it| it.checkout.clone()).collect();
+        known.checkouts.sort();
+        known.checkouts.dedup();
+        known.stopped = self.stopped.values().flatten().map(|it| it.id).collect();
+        for (tab, pane, program) in open.panes {
             let Some(tag) = self.tags.get(&pane).cloned() else { continue };
             let root = program.and_then(|it| self.root(pane, it, cx));
             known.panes.push(context::Pane { tag, tab, root, terminal: None });
@@ -133,6 +198,11 @@ impl Panes {
         if *sampler.context() != known {
             sampler.set_context(known);
         }
+    }
+
+    /// The one way to send something to what runs in the panes.
+    pub fn signals(&self) -> &Arc<Signals> {
+        &self.signals
     }
 
     /// Stops all that runs in these terminals, read now: a program started a
@@ -164,8 +234,11 @@ impl Panes {
             .map_err(|error| error.to_string())?;
             let stop = async move { stop(&tags, &sampler, &signals) };
             let stopped = cx.background_executor().spawn(stop).await?;
-            this.update(cx, |this, _| this.stopped.extend(panes.into_iter().zip(stopped)))
-                .map_err(|error| error.to_string())
+            this.update(cx, |this, cx| {
+                this.stopped.extend(panes.into_iter().zip(stopped));
+                this.tell(cx);
+            })
+            .map_err(|error| error.to_string())
         })
     }
 
@@ -201,13 +274,64 @@ impl Panes {
         None
     }
 
-    pub fn tag(&self, pane: &Entity<TerminalPane>) -> Option<Arc<str>> {
-        self.tags.get(&pane.entity_id()).cloned()
+    /// Finds the programs that these panes were started with and that readings have no name
+    /// for yet, on a thread that may wait: for [`knows`](Self::knows).
+    pub fn unknown(&self, open: &Open) -> impl FnOnce() -> Roots + Send + use<> {
+        let programs =
+            open.panes.iter().filter_map(|(_, pane, program)| Some((*pane, (*program)?)));
+        let is_unknown = |it: &(EntityId, _)| !matches!(self.roots.get(&it.0), Some(Some(_)));
+        let programs: Vec<_> = programs.filter(is_unknown).collect();
+        move || {
+            let find = |(pane, program)| Some((pane, (program, system::id_of(program)?)));
+            programs.into_iter().filter_map(find).collect()
+        }
     }
 
-    /// What Suspend Tab stopped, in every window.
-    pub fn stopped(&self) -> HashSet<Id> {
-        self.stopped.values().flatten().map(|it| it.id).collect()
+    /// Takes them, and tells the sampler of these windows.
+    pub fn knows(&mut self, roots: Roots, open: Open, cx: &mut Context<Self>) {
+        let is_there = |it: &(EntityId, _)| self.tags.contains_key(&it.0);
+        let roots = roots.into_iter().filter(is_there).map(|(pane, root)| (pane, Some(root)));
+        self.roots.extend(roots);
+        self.tell_of(open, cx);
+    }
+
+    /// Finds the agent of each pane, on a thread that may wait: `None` where there is
+    /// none. A pane that this reading knows nothing of isn't among them.
+    pub fn agents(
+        &self,
+        cx: &App,
+    ) -> impl FnOnce() -> Vec<(EntityId, Option<Running>)> + Send + use<> {
+        let sampler = self.readings.read(cx).sampler().clone();
+        let tags: Vec<_> = self.tags.iter().map(|(id, tag)| (*id, tag.clone())).collect();
+        move || {
+            let demand = Demand::of(&[Level::Panes(None)]);
+            let Some(snapshot) = sampler.look_up(&demand, Duration::ZERO, |_| true) else {
+                return Vec::new();
+            };
+            let system = system::here();
+            let of = |(pane, tag): (EntityId, Arc<str>)| {
+                let slice = snapshot.pane(&tag)?;
+                let Some((id, agent)) = slice.agent else {
+                    let is_read = slice.root.is_some() && slice.waiting == 0;
+                    return is_read.then_some((pane, None));
+                };
+                let started = snapshot.wall_of(id).as_microsecond();
+                let command = snapshot.program(id).and_then(|it| it.command.as_ref());
+                let running = Running {
+                    agent,
+                    pid: id.pid,
+                    started: started.try_into().unwrap_or_default(),
+                    folder: system.folder(id)?.into(),
+                    resumes: command.and_then(|it| it.resumes()).map(str::to_owned),
+                };
+                Some((pane, Some(running)))
+            };
+            tags.into_iter().filter_map(of).collect()
+        }
+    }
+
+    pub fn tag(&self, pane: &Entity<TerminalPane>) -> Option<Arc<str>> {
+        self.tags.get(&pane.entity_id()).cloned()
     }
 
     #[cfg(test)]
@@ -226,10 +350,6 @@ impl overterm_activity_page::Hands for Hands {
 
     fn tag(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Option<Arc<str>> {
         self.0.read(cx).tag(terminal)
-    }
-
-    fn suspended(&self, cx: &App) -> HashSet<Id> {
-        self.0.read(cx).stopped()
     }
 
     fn type_in_new_tab(

@@ -4,6 +4,8 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use serde::{Deserialize, Serialize};
+
 use crate::agent::Agent;
 use crate::context::{Context, Forward, TabId};
 use crate::left_behind::Sign;
@@ -78,7 +80,8 @@ impl Scope {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Grouping {
     /// Checkouts, their tabs, and what is in none.
     #[default]
@@ -165,6 +168,8 @@ pub enum LeftIn {
     Checkout(Arc<str>),
     TestRun,
     EarlierRun,
+    /// Nobody could tell its tab's checkout, so it isn't said to be in none.
+    Unknown,
     Nowhere,
 }
 
@@ -173,11 +178,16 @@ impl LeftIn {
         let owner = row.owner.as_ref();
         let sign = owner.and_then(|owner| owner.left_behind.as_deref());
         let tab = || context.tab(owner?.tab?)?.checkout.as_deref();
+        let is_unknown = |sign: &Sign| {
+            let tab = owner.and_then(|owner| context.tab(owner.tab?));
+            tab.map_or_else(|| sign.is_unplaced(), |tab| tab.unknown.checkout)
+        };
         match (sign, sign.and_then(Sign::checkout).or_else(tab)) {
             (None, _) => Self::Nowhere,
             (_, Some(checkout)) => Self::Checkout(checkout.into()),
             (Some(Sign::TestRun), None) => Self::TestRun,
             (Some(sign), None) if sign.is_earlier_run() => Self::EarlierRun,
+            (Some(sign), None) if is_unknown(sign) => Self::Unknown,
             (Some(_), None) => Self::Nowhere,
         }
     }
@@ -187,6 +197,7 @@ impl LeftIn {
             Self::Checkout(path) => folder_name(path),
             Self::TestRun => "Left by a test run",
             Self::EarlierRun => "Left by an earlier Overterm",
+            Self::Unknown => "Checkout not known",
             Self::Nowhere => "Outside a checkout",
         }
     }
@@ -197,6 +208,8 @@ impl LeftIn {
 pub enum Fold {
     /// `None`: the tabs in no checkout.
     Checkout(Option<Arc<str>>),
+    /// The tabs of which nobody can tell whether they are in one.
+    UnknownCheckout,
     Tab(TabId),
     /// By its tag. Only a tab with several has them.
     Pane(Arc<str>),
@@ -508,17 +521,23 @@ impl Builder<'_> {
 
     fn by_checkout(&mut self, rows: &[Listed]) {
         let (tabs, rest) = self.by_tab(rows);
-        let checkout = |tab: TabId| self.context.tab(tab).and_then(|tab| tab.checkout.as_deref());
-        let mut checkouts: Vec<Option<&str>> = Vec::new();
+        // None: in none. The second: that isn't known.
+        let checkout = |tab: TabId| {
+            let tab = self.context.tab(tab);
+            let checkout = tab.and_then(|tab| tab.checkout.as_deref());
+            (checkout, checkout.is_none() && tab.is_some_and(|tab| tab.unknown.checkout))
+        };
+        let mut checkouts: Vec<(Option<&str>, bool)> = Vec::new();
         for (tab, _) in &tabs {
             if !checkouts.contains(&checkout(*tab)) {
                 checkouts.push(checkout(*tab));
             }
         }
         // The tabs in no checkout come after all that are in one.
-        checkouts.sort_by_key(|checkout| checkout.is_none());
-        for path in checkouts {
-            let tabs: Vec<_> = tabs.iter().filter(|(tab, _)| checkout(*tab) == path).collect();
+        checkouts.sort_by_key(|(checkout, is_unknown)| (checkout.is_none(), *is_unknown));
+        for (path, is_unknown) in checkouts {
+            let is_its = |tab: TabId| checkout(tab) == (path, is_unknown);
+            let tabs: Vec<_> = tabs.iter().filter(|(tab, _)| is_its(*tab)).collect();
             let rows: Vec<Listed> = tabs.iter().flat_map(|(_, rows)| rows).cloned().collect();
             let is_here = |one: &&&Container| {
                 let folder = one.folder.as_deref();
@@ -526,11 +545,13 @@ impl Builder<'_> {
             };
             let containers: Vec<&Container> =
                 self.containers.iter().filter(is_here).copied().collect();
-            let key = Fold::Checkout(path.map(Into::into));
-            let group = Group {
-                detail: self.checkout_detail(&rows, tabs.len()),
-                ..Group::new(key.clone(), self.checkout_title(path, tabs[0].0))
+            let (key, title) = if is_unknown {
+                (Fold::UnknownCheckout, "Tabs whose checkout isn’t known".to_owned())
+            } else {
+                (Fold::Checkout(path.map(Into::into)), self.checkout_title(path, tabs[0].0))
             };
+            let detail = self.checkout_detail(&rows, tabs.len());
+            let group = Group { detail, ..Group::new(key.clone(), title) };
             self.group(group, &rows, &containers, false, |list| {
                 for (tab, rows) in tabs {
                     list.tab(*tab, rows, 1, false);
@@ -762,7 +783,8 @@ impl Builder<'_> {
             LeftIn::Checkout(_) => (0, one.title().to_lowercase()),
             LeftIn::EarlierRun => (1, String::new()),
             LeftIn::TestRun => (2, String::new()),
-            LeftIn::Nowhere => (3, String::new()),
+            LeftIn::Unknown => (3, String::new()),
+            LeftIn::Nowhere => (4, String::new()),
         };
         groups.sort_by_key(|(one, _)| order(one));
         for (place, rows) in groups {

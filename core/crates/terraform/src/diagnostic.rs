@@ -53,6 +53,8 @@ pub struct Diagnostic {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Own {
     Locked,
+    /// It has let go of the lock last, and the state was saved before that.
+    NotReleased,
     /// Right after an interrupt it tries to save the state, and once more at its end.
     NotSavedAtOnce,
     /// The state isn't where it belongs, and a second one says what became of it.
@@ -70,8 +72,9 @@ pub enum Own {
 }
 
 impl Own {
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 10] = [
         Self::Locked,
+        Self::NotReleased,
         Self::NotSavedAtOnce,
         Self::NotSaved,
         Self::NotInTheBackend,
@@ -85,6 +88,7 @@ impl Own {
     pub fn text(self) -> &'static str {
         match self {
             Self::Locked => "Error acquiring the state lock",
+            Self::NotReleased => "Error releasing the state lock",
             Self::NotSavedAtOnce => "Error saving current state",
             Self::NotSaved => "Failed to save state",
             Self::NotInTheBackend => "Failed to persist state to backend",

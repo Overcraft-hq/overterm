@@ -154,6 +154,11 @@ impl Sign {
         }
     }
 
+    /// Nobody could tell which checkout its pane was in.
+    pub fn is_unplaced(&self) -> bool {
+        matches!(self, Self::ClosedPane(pane) if pane.unknown.checkout)
+    }
+
     pub fn tab(&self) -> Option<TabId> {
         match self {
             Self::ClosedPane(pane) => Some(pane.tab),
@@ -415,6 +420,7 @@ impl Ledger {
             title: tab.map(|tab| tab.title.clone()).unwrap_or_default(),
             checkout: tab.and_then(|tab| tab.checkout.clone()),
             agent: tab.and_then(|tab| tab.agent),
+            unknown: tab.map(|tab| tab.unknown).unwrap_or_default(),
             closed,
         });
         self.retired.drain(..self.retired.len().saturating_sub(Self::KEPT));

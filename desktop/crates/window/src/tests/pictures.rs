@@ -602,8 +602,9 @@ fn the_selected_tabs_branch() {
             });
             shot.update(|it, window, cx| {
                 for id in ids {
-                    let checkout = Checkout { top: top.clone(), branch: Some(branch.into()) };
-                    it.checkouts.insert(id, checkout);
+                    let branch = Some(branch.into());
+                    let checkout = Checkout { top: top.clone(), branch, repository: None };
+                    it.checkouts.insert(id, Some(checkout));
                 }
                 it.go_to(ids[0], window, cx);
             });
@@ -853,7 +854,7 @@ fn comes_back(dark: bool) {
         let name = |pane: PaneId| pane.number().to_string();
         let texts = it.shells().map(|(id, it)| (name(id), it.read(cx).printed(LINES)().unwrap()));
         let texts: HashMap<_, _> = texts.collect();
-        (it.session(|pane| Some(name(pane)), cx), texts)
+        (it.session(|pane| Some(name(pane)), |_| None, cx), texts)
     });
 
     let Some(mut shot) = Shot::new((width, height), dark) else { return };
@@ -886,4 +887,40 @@ fn what_comes_back_on_a_dark_theme() {
 #[test]
 fn what_comes_back_on_a_light_theme() {
     comes_back(false);
+}
+
+/// The app waits for its agents: the chip while they work, and while one asks.
+#[test]
+fn a_quit_that_waits() {
+    for dark in [true, false] {
+        let Some(mut shot) = Shot::new((900.0, 420.0), dark) else { return };
+        let works = shot.tab(PROMPT);
+        let asks = shot.tab(PROMPT);
+        shot.tab(PROMPT);
+        shot.runs(works, "claude");
+        shot.runs(asks, "codex");
+        shot.feed(works, "\x1b]9;4;3;0\x07");
+        shot.cx.update(crate::quit_when_done);
+        shot.cx.run_until_parked();
+        let shade = if dark { "dark" } else { "light" };
+        shot.picture(&format!("quitting-{shade}"));
+        let waits = |shot: &mut Shot| shot.cx.update(|cx| Workspace::waits_to_quit(cx).unwrap());
+        assert_eq!(waits(&mut shot).0, "Quits when 1 agent finishes");
+        shot.feed(works, "\x1b]9;4;0;0\x07");
+        shot.feed(asks, super::attending::ASKS);
+        for _ in 0..12 {
+            shot.cx.advance_clock(Duration::from_millis(500));
+            shot.cx.run_until_parked();
+        }
+        let (words, is_held) = waits(&mut shot);
+        assert!(is_held, "{words}");
+        shot.update(|it, window, cx| {
+            it.quitting_menu(gpui::point(px(560.0), px(40.0)), window, cx);
+        });
+        let picture = shot.picture(&format!("quitting-held-{shade}"));
+        let theme = shot.update(|it, _, _| it.theme);
+        let bar = Bounds::new(gpui::point(px(0.), px(0.)), size(px(900.0), px(44.0)));
+        assert!(count(&picture, bar, 900.0, theme.orange_text) > 20, "nothing says that it holds");
+        shot.cx.update(crate::quitting::stay);
+    }
 }

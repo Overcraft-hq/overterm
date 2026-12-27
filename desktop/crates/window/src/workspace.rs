@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
+use futures::future::{Either, select};
 use ghostty_config::{Action, CloseTab};
 use ghostty_vt::{CommandMark, CommandStep, Event as Said, Progress, StatusState};
 use gpui::{
@@ -24,10 +25,10 @@ use overterm_layout::{
 use overterm_platform::is_this_machine;
 use overterm_terminal::{PaneEvent, TerminalPane, TerminalSettings};
 
-use crate::asking::Asked;
+use crate::asking::{Asked, Question};
 use crate::bars::Broadcast;
 use crate::card::{GAP, card, keeps_keyboard};
-use crate::checkout::{Checkout, Followed};
+use crate::checkout::{Checkout, Follows};
 use crate::corner::Shown;
 use crate::dropping::Dropping;
 use crate::files::{Unsaved, note_unsaved};
@@ -115,9 +116,9 @@ pub struct Workspace {
     pub(crate) strip: Entity<Strip>,
     /// Where it drew the tabs.
     pub(crate) places: Places,
-    /// What was last heard of the tabs that were in front.
-    pub(crate) checkouts: HashMap<TabId, Checkout>,
-    pub(crate) followed: Option<Followed>,
+    /// What was last heard of each tab; none in a tab that is in no checkout.
+    pub(crate) checkouts: HashMap<TabId, Option<Checkout>>,
+    pub(crate) followed: Follows,
     menu: Option<(Entity<Menu>, Subscription)>,
     pub(crate) renaming: Option<Renaming>,
     /// What stands under an island's chip.
@@ -197,6 +198,9 @@ pub fn performs(action: &Action) -> bool {
     )
 }
 
+/// How long it is looked for an agent's program, before its tab is opened anyhow.
+const LOOKS: Duration = Duration::from_millis(300);
+
 impl Workspace {
     /// A window with nothing in it yet; `isolated` keeps it from the person's
     /// clipboard.
@@ -257,7 +261,7 @@ impl Workspace {
             strip,
             places,
             checkouts: HashMap::new(),
-            followed: None,
+            followed: Follows::new(),
             menu: None,
             renaming: None,
             under: None,
@@ -373,20 +377,59 @@ impl Workspace {
         self.open_terminal(directory, Opening::Here, after, window, cx)
     }
 
-    /// A tab with an agent in it, in the folder of the one in front.
-    pub fn new_agent_tab(
-        &mut self,
-        agent: Agent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> TabId {
+    /// A tab with an agent in it, in the folder of the one in front. Where its program
+    /// isn't found the person is asked first.
+    pub fn new_agent_tab(&mut self, agent: Agent, window: &mut Window, cx: &mut Context<Self>) {
         let after = self.tabs.selected_id();
         // Also where a new tab opens at home: an agent is for what is worked on here.
         let directory = self.directory().map(Path::to_owned);
+        let Some(missing) = self.host.clone().is_missing(agent, cx) else {
+            return self.open_agent_tab(agent, directory, after, window, cx);
+        };
+        let opening = cx.spawn_in(window, async move |this, cx| {
+            // A folder that doesn't answer holds no tab up.
+            let limit = cx.background_executor().timer(LOOKS);
+            let is_missing = match select(missing, limit).await {
+                Either::Left((is_missing, _)) => is_missing,
+                Either::Right(_) => false,
+            };
+            here::update(&this, cx, |this, window, cx| {
+                if !is_missing {
+                    return this.open_agent_tab(agent, directory, after, window, cx);
+                }
+                let question = Question {
+                    title: format!("{} isn’t on your PATH.", agent.product()).into(),
+                    words: "Overterm looked where a new tab’s shell looks.".into(),
+                    answers: vec!["Open the Tab Anyway".into(), "Cancel".into()],
+                };
+                let answered = move |this: &mut Self,
+                                     answer: Option<usize>,
+                                     window: &mut Window,
+                                     cx: &mut Context<Self>| {
+                    if answer == Some(0) {
+                        this.open_agent_tab(agent, directory, after, window, cx);
+                    }
+                };
+                this.ask_corner(question, answered, window, cx);
+            });
+        });
+        opening.detach();
+    }
+
+    fn open_agent_tab(
+        &mut self,
+        agent: Agent,
+        directory: Option<PathBuf>,
+        after: Option<TabId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // It may have been closed since.
+        let after = after.filter(|it| self.tabs.index(*it).is_some());
         let opened = self.host.clone().new_agent(agent, directory.clone(), window, cx);
         let pane = self.add_pane(Content::of(opened), directory.clone(), window, cx);
         let placement = self.tabs.placement(Opening::Here, after, directory.as_deref());
-        self.add_tab(Tab::new(pane, directory), placement, after, window, cx)
+        self.add_tab(Tab::new(pane, directory), placement, after, window, cx);
     }
 
     pub fn open_terminal(
@@ -574,7 +617,7 @@ impl Workspace {
         }
         self.tell_unsaved(window, cx);
         self.tell_panels(window, cx);
-        self.follow_checkout(cx);
+        self.follow_checkouts(cx);
         cx.notify();
     }
 
@@ -803,6 +846,9 @@ impl Workspace {
             tab.directory.clone_from(&pane.directory);
             if self.tabs.selected_id() == Some(id) {
                 self.settle(window, cx);
+            } else {
+                // One at the back may have gone to another folder.
+                self.follow_checkouts(cx);
             }
             cx.notify();
         }

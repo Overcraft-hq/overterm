@@ -26,9 +26,6 @@ pub trait Hands: 'static {
     /// The name that a terminal's programs carry.
     fn tag(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Option<Arc<str>>;
 
-    /// What Suspend Tab stopped, in every window.
-    fn suspended(&self, cx: &App) -> HashSet<Id>;
-
     /// A line typed into a new tab, in the person's own folder. `is_run`: with a
     /// Return after it; else that is the person's.
     fn type_in_new_tab(
@@ -48,8 +45,8 @@ pub struct Holding {
     /// When each was asked to stop. It was only just: Force Quit doesn't ask
     /// whether to try that first.
     asked: HashMap<Id, Instant>,
-    /// The person quits and wants them stopped still.
-    stays: bool,
+    /// The person quits and wants these stopped still.
+    pub(crate) stays: HashSet<Id>,
 }
 
 impl Holding {
@@ -101,7 +98,7 @@ impl crate::Reads {
         Known {
             stopped: held.stopped(),
             backgrounded: held.background(),
-            suspended: self.hands.suspended(cx),
+            suspended: self.readings.read(cx).sampler().context().stopped.clone(),
         }
     }
 
@@ -111,15 +108,16 @@ impl crate::Reads {
         self.holding.update(cx, |it, _| it.held.observe(&snapshot.table, clock));
     }
 
-    /// How many processes are stopped from the page.
-    pub fn held(&self, cx: &App) -> usize {
-        self.holding.read(cx).members().len()
-    }
-
-    /// Lets all of them go on, and says which couldn't be: with its number, its
-    /// name and why.
-    pub fn let_go(&self, cx: &mut App) -> Task<Vec<(u32, String, String)>> {
-        let (members, signals) = (self.holding.read(cx).members(), self.hands.signals(cx));
+    /// Lets those of them go on that are stopped from the page, and says which
+    /// couldn't be: with its number, its name and why.
+    pub(crate) fn let_go(
+        &self,
+        ids: &HashSet<Id>,
+        cx: &mut App,
+    ) -> Task<Vec<(u32, String, String)>> {
+        let mut members = self.holding.read(cx).members();
+        members.retain(|it| ids.contains(&it.0.id));
+        let signals = self.hands.signals(cx);
         let (holding, sampler) = (self.holding.clone(), self.readings.read(cx).sampler().clone());
         cx.spawn(async move |cx| {
             let aims: Vec<Aim> = members.iter().map(|it| it.0.clone()).collect();
@@ -139,18 +137,12 @@ impl crate::Reads {
         })
     }
 
-    /// The person quits and wants them stopped still.
-    pub fn leave_stopped(&self, leaves: bool, cx: &mut App) {
-        self.holding.update(cx, |it, _| it.stays = leaves);
-    }
-
-    /// The app is gone in a moment, and then nobody lets them go on. For a quit
-    /// that nobody was asked about: the last window was closed.
+    /// The app is gone in a moment, and then nobody lets them go on. Those that
+    /// the person was asked about and wants stopped stay so.
     pub fn quits(&self, cx: &mut App) {
         let holding = self.holding.read(cx);
-        if !holding.stays {
-            let members: Vec<Aim> = holding.members().into_iter().map(|it| it.0).collect();
-            self.hands.signals(cx).send_to_each(Signal::Continue, &members);
-        }
+        let members = holding.members().into_iter().map(|it| it.0);
+        let members: Vec<Aim> = members.filter(|it| !holding.stays.contains(&it.id)).collect();
+        self.hands.signals(cx).send_to_each(Signal::Continue, &members);
     }
 }

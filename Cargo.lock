@@ -4515,6 +4515,7 @@ dependencies = [
  "overterm-platform",
  "overterm-terraform",
  "rustix",
+ "serde",
  "serde_json",
  "tempfile",
  "windows 0.62.2",
@@ -4544,6 +4545,7 @@ dependencies = [
  "overterm-resource-list",
  "overterm-terminal",
  "overterm-window",
+ "serde",
 ]
 
 [[package]]
@@ -4650,6 +4652,7 @@ dependencies = [
  "overterm-terraform-agents",
  "overterm-terraform-run",
  "overterm-text",
+ "overterm-usage",
  "overterm-window",
  "raw-window-handle",
  "serde",
@@ -5358,6 +5361,7 @@ dependencies = [
  "image",
  "overterm-fonts",
  "overterm-window",
+ "serde",
 ]
 
 [[package]]
@@ -5592,6 +5596,7 @@ dependencies = [
  "overterm-settings",
  "overterm-terminal",
  "overterm-terraform",
+ "serde",
 ]
 
 [[package]]

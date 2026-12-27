@@ -21,13 +21,15 @@ use overterm_activity::text::size as bytes;
 use overterm_chart::strip::{Heat, strip};
 use overterm_resource_list::{self as resource_list, Cell, Listing, Lists, Look, Sort};
 use overterm_window::{ChromeTheme, Entry, MenuItem, color, status, tip};
+use serde::{Deserialize, Serialize};
 
 use crate::making::{At, items};
 use crate::page::ActivityPage;
 use crate::verbs::{self, Offer, Wish};
 
 /// A column of any of the lists.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) enum Col {
     Process(Column),
     Port(PortColumn),

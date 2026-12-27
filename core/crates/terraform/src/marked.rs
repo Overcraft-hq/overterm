@@ -115,6 +115,16 @@ pub enum Files<'a> {
     NoRoot,
 }
 
+/// All that is said of a root at one moment, for whoever acts on it and tells him why.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Judged {
+    pub answer: Answer,
+    /// Whether things may be made there, where he has said so either way.
+    pub is_writable: Option<bool>,
+    /// He marks roots at all, this one or others.
+    pub has_marks: bool,
+}
+
 /// Whether a root is production.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Answer {
@@ -267,20 +277,26 @@ impl Marked {
             || !self.contexts.is_empty()
     }
 
-    /// For whoever acts for the person. It asks the disk, as [`answer`](Self::answer) does.
-    pub fn mark(&self, root: &About<'_>) -> Mark {
+    /// It asks the disk whether a path of his is the root's, so not where a window is drawn.
+    pub fn judge(&self, root: &About<'_>) -> Judged {
         let by_path = self.by_path(root);
         let answer = self.answer_with(root, &by_path);
-        Mark {
-            is_production: !matches!(answer, Answer::NotMarked { .. }),
-            is_not_known: matches!(answer, Answer::NotKnown(_)),
-            is_writable: by_path.set.is_writable,
-        }
+        Judged { answer, is_writable: by_path.set.is_writable, has_marks: self.has_any() }
     }
 
-    /// It asks the disk whether a path of his is the root's, so not where a window is drawn.
+    /// Whether he has said anything of any root, by whatever means.
+    fn has_any(&self) -> bool {
+        self.misread().is_some() || self.goes_by_names() || !self.roots.is_empty()
+    }
+
+    /// For whoever acts for the person. It asks the disk, as [`judge`](Self::judge) does.
+    pub fn mark(&self, root: &About<'_>) -> Mark {
+        self.judge(root).mark()
+    }
+
+    /// The same.
     pub fn answer(&self, root: &About<'_>) -> Answer {
-        self.answer_with(root, &self.by_path(root))
+        self.judge(root).answer
     }
 
     fn answer_with(&self, root: &About<'_>, by_path: &ByPath<'_>) -> Answer {
@@ -454,6 +470,23 @@ impl Marked {
         // Any workspace may be called what the pattern has, and have a state of its own.
         let needs_one = matches!(self.pattern, Pattern::Is(_)) || !root.states.is_empty();
         (root.workspace.is_none() && needs_one).then_some(Unknown::Workspace)
+    }
+}
+
+impl Judged {
+    pub fn mark(&self) -> Mark {
+        Mark {
+            is_production: !matches!(self.answer, Answer::NotMarked { .. }),
+            is_not_known: matches!(self.answer, Answer::NotKnown(_)),
+            is_writable: self.is_writable,
+        }
+    }
+
+    /// The answer in words, for a person to read. That a root isn't marked is no news to one
+    /// who marks none, and to one who does it is: he may have forgotten this one.
+    pub fn words(&self) -> Option<String> {
+        let is_news = self.has_marks || !matches!(self.answer, Answer::NotMarked { .. });
+        is_news.then(|| self.answer.to_string())
     }
 }
 

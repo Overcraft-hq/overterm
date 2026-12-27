@@ -229,14 +229,25 @@ mod tests {
             let mut inside = VisualTestContext::from_window(window.into(), cx);
             inside.simulate_keystrokes("ctrl-u");
             until("taken back", cx, waits);
-            types("cat", cx);
+            types("echo asks; cat", cx);
             VisualTestContext::from_window(window.into(), cx).simulate_keystrokes("enter");
-            until("it runs", cx, |cx| !waits(cx));
-            let asks = text(cx);
+            // By the shell's and the system's word, not by how the screen ends: a loaded
+            // system may refuse the Mac's old bash a group for what it starts, which then
+            // runs all the same, and bash says so under its line.
+            until("it runs", cx, |cx| {
+                let has_it = window.update(cx, |it, _, cx| {
+                    let terminal = it.front_terminal().unwrap().read(cx);
+                    let runs = terminal.runs_something();
+                    runs()
+                });
+                has_it.unwrap() && !waits(cx) && text(cx).contains("\nasks")
+            });
+            let given = |cx: &mut TestAppContext| text(cx).matches("make all").count();
+            let before = given(cx);
             runs(cx);
             until("a third tab", cx, |cx| tabs(cx) == 3 && text(cx).ends_with("make all"));
             goes(0, cx);
-            assert_eq!(text(cx), asks, "{shell}: nobody gave it anything");
+            assert_eq!(given(cx), before, "{shell}: nobody gave it anything");
 
             // Back at the prompt, and in another folder.
             VisualTestContext::from_window(window.into(), cx).simulate_keystrokes("ctrl-d");
@@ -255,6 +266,47 @@ mod tests {
             goes(0, cx);
             assert!(!text(cx).ends_with("make all"), "{shell}: {}", text(cx));
             assert!(!folder.path().join("made").exists(), "{shell}");
+            window.update(cx, |_, window, _| window.remove_window()).unwrap();
+            cx.run_until_parked();
+        }
+    }
+
+    /// A new shell's own files may ask something, as oh-my-zsh does of its updates: the line
+    /// is no answer to that, and comes once there is a prompt.
+    #[gpui::test]
+    fn what_a_new_shell_asks_first_is_given_nothing(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(overterm_editor::init);
+        for shell in shells() {
+            let mut editing = cx.update(Editing::isolated);
+            editing.launch.shell = Some(shell.into());
+            let home = editing.launch.platform.folders().make(Folder::Home).unwrap();
+            let asks = "echo 'update now?'; IFS= read -r -t 2 it; echo \"heard <$it>\"\n";
+            for file in [".zshrc", ".profile"] {
+                std::fs::write(home.join(file), asks).unwrap();
+            }
+            let folder = tempfile::tempdir().unwrap();
+            let file = folder.path().join("Makefile");
+            std::fs::write(&file, "all:\n\ttouch made\n").unwrap();
+            let first = First::File(file.clone());
+            let window = cx.add_window(|window, cx| workspace(&editing, first, window, cx));
+            cx.run_until_parked();
+            window.update(cx, |it, window, cx| it.offer_runnables(&file, window, cx)).unwrap();
+            until("the menu", cx, |cx| {
+                window.update(cx, |it, _, cx| it.menu_labels(cx)).unwrap().is_some()
+            });
+            VisualTestContext::from_window(window.into(), cx).simulate_keystrokes("a enter");
+            let text = |cx: &mut TestAppContext| {
+                let text = |it: &Workspace, cx: &gpui::App| {
+                    Some(it.front_terminal()?.read(cx).text().trim_end().to_owned())
+                };
+                window.update(cx, |it, _, cx| text(it, cx)).unwrap().unwrap_or_default()
+            };
+            until("it asks", cx, |cx| text(cx).contains("update now?"));
+            until("typed", cx, |cx| text(cx).ends_with("make all"));
+            let text = text(cx);
+            assert!(text.contains("heard <>"), "{shell}: {text}");
+            assert_eq!(text.matches("make all").count(), 1, "{shell}: {text}");
             window.update(cx, |_, window, _| window.remove_window()).unwrap();
             cx.run_until_parked();
         }

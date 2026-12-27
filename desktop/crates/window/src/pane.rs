@@ -36,6 +36,11 @@ pub trait Item: 'static {
     /// The file it is of, opened once however often it is asked for.
     fn file(&self, cx: &App) -> PathBuf;
     fn is_unsaved(&self, cx: &App) -> bool;
+    /// Which text is unsaved in it, by a number that is another for another one. `None`:
+    /// nothing is.
+    fn unsaved(&self, cx: &App) -> Option<u64> {
+        self.is_unsaved(cx).then_some(0)
+    }
     /// Whether it may go, having asked about what is unsaved.
     fn may_close(&self, window: &mut Window, cx: &mut App) -> Task<bool>;
     fn save(&self, window: &mut Window, cx: &mut App);
@@ -141,6 +146,12 @@ pub trait Host: 'static {
         _: &mut App,
     ) -> Result<Entity<TerminalPane>, String> {
         Err(format!("There is no way to start {} here.", agent.product()))
+    }
+
+    /// Whether the person's shell doesn't find this agent's program. `None` where that
+    /// can't be told: then its tab is opened, and the shell says it.
+    fn is_missing(&self, _: overterm_agents::card::Agent, _: &mut App) -> Option<Task<bool>> {
+        None
     }
 
     /// Whether something runs in one. It is asked of the system, so not where

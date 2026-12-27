@@ -16,6 +16,7 @@
 //!   open, and those of the whole checkout: it isn't started either until then.
 
 mod carried;
+mod losses;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -37,6 +38,7 @@ use overterm_text::Rope;
 
 use crate::settings::{Changed, Settings};
 use carried::{Carried, carried};
+pub use losses::register as asks_before_a_close;
 
 const VALIDATE: &str = "terraform validate";
 

@@ -10,6 +10,8 @@
 //! | `workspace` | the window's tabs and panes, what their programs say, what a key asks |
 //! | `session` | a window as it is kept for the next time, and opened from that |
 //! | `closing` | the questions at closing, the half minute after it, a tab opened again |
+//! | `quitting` | the question at the app's end, which can wait until the agents have finished |
+//! | `losses` | what a close would take, by whoever knows of it, asked about in one place |
 //! | `pane` | what a pane shows, and what the app provides |
 //! | `files` | tabs of files that are renamed or deleted |
 //! | `panel`, `sidebar` | what a panel or a page says of itself; the rail and the column |
@@ -19,7 +21,8 @@
 //! | `groups`, `island` | what is done with an island of tabs; one drawn in the strip |
 //! | `popover`, `bars` | what is asked under an island's chip or a pinned tab; the bars of focus and broadcast |
 //! | `info`, `hover` | what the app tells of a tab, in a panel under it; the card under the pointer |
-//! | `checkout` | the branch the tab in front is on |
+//! | `checkout` | the checkout that each tab is in, and its branch |
+//! | `looks` | how the person left each page, for whichever window opens it next |
 //! | `over` | what somebody lays over a pane to ask something |
 //! | `suspending` | a tab whose programs are stopped, and what lies over it |
 //! | `answering` | the one way by which an agent is answered from outside its pane |
@@ -57,6 +60,8 @@ mod icons;
 mod info;
 mod island;
 mod keys;
+mod looks;
+mod losses;
 mod menu;
 mod menus;
 mod moving;
@@ -66,6 +71,7 @@ mod panel;
 mod peek;
 mod place;
 mod popover;
+mod quitting;
 mod session;
 mod sidebar;
 mod splits;
@@ -85,21 +91,25 @@ mod tests;
 pub use answering::Answered;
 pub use asked::{Sight, about, choice, plain};
 pub use asking::Question;
+pub use attending::Standing;
 pub use card::{button, tip};
 pub use checkout::{Checkout, TellCheckout};
-pub use closing::{quit, window_of, windows};
+pub use closing::{window_of, windows};
 pub use confirming::Confirmation;
 pub use corner::{Corner, CornerId};
 pub use files::{OpenFile, save_all};
 pub use icons::{Icon, icon};
 pub use keys::{ShowPanel, bind_keys, has, is_free, only_shown, words_of_both, written};
+pub use looks::{forget_look, keep_look, look, set_looks};
+pub use losses::{Asks, Closes, Ends, Going, Losing, Losses, Then, on_stay, would_lose};
 pub use menu::{Entry, MenuItem};
 pub use moving::Takes;
 pub use pane::{Host, Item, REVEAL, Runs, Says, Wishes, Word, WordIs};
 pub use panel::{About, Front, Panel, Stands};
 pub use place::{Where, options};
 pub use popover::push;
-pub use session::{LINES, Recalled};
+pub use quitting::{quit, quit_when_done, quits_when_done};
+pub use session::{LINES, Left, Recalled};
 pub use sidebar::panel_header;
 pub use tab_list::{TAB_LIST, TabList};
 pub use theme::{ChromeTheme, Tone, color, status};

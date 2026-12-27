@@ -9,10 +9,10 @@ publish.workspace = true
 [dependencies]
 overterm-command-line = { path = "../command-line" }
 serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
-serde_json.workspace = true
 
 [lints]
 workspace = true

@@ -15,12 +15,17 @@ use overterm_window::{Host, Item, Panel, Runs, Takes};
 use super::*;
 use crate::{ACTIVITY, Activity};
 
-const OPENS: &str = if cfg!(target_os = "macos") { "alt-cmd-a" } else { "ctrl-shift-x a" };
+pub(super) const OPENS: &str =
+    if cfg!(target_os = "macos") { "alt-cmd-a" } else { "ctrl-shift-x a" };
 
 struct Scripted {
     reads: Reads,
     page: RefCell<Option<Entity<ActivityPage>>>,
+    rested: Rested,
 }
+
+/// The terminals whose programs were stopped with their pane, and let go on (`false`).
+type Rested = Rc<RefCell<Vec<(EntityId, bool)>>>;
 
 impl Host for Scripted {
     fn open_with(&self, _: Takes, _: &Workspace, _: &mut gpui::App) {}
@@ -39,6 +44,23 @@ impl Host for Scripted {
         Box::new(|| false)
     }
 
+    fn can_suspend(&self) -> bool {
+        true
+    }
+
+    fn suspend(
+        &self,
+        panes: Vec<Entity<TerminalPane>>,
+        _: &mut gpui::App,
+    ) -> gpui::Task<Result<(), String>> {
+        self.rested.borrow_mut().extend(panes.iter().map(|it| (it.entity_id(), true)));
+        gpui::Task::ready(Ok(()))
+    }
+
+    fn resume(&self, panes: Vec<Entity<TerminalPane>>, _: &mut gpui::App) {
+        self.rested.borrow_mut().extend(panes.iter().map(|it| (it.entity_id(), false)));
+    }
+
     fn file(&self, _: &Path, _: &mut Window, _: &mut Within<Workspace>) -> Rc<dyn Item> {
         unreachable!("no file is opened here")
     }
@@ -54,18 +76,19 @@ impl Host for Scripted {
     fn perform(&self, _: &Action, _: &Workspace, _: &mut gpui::App) {}
 }
 
-struct Desk {
-    cx: VisualTestContext,
-    window: WindowHandle<Workspace>,
-    page: Entity<ActivityPage>,
-    computer: Computer,
-    hands: Made,
+pub(super) struct Desk {
+    pub cx: VisualTestContext,
+    pub window: WindowHandle<Workspace>,
+    pub page: Entity<ActivityPage>,
+    pub computer: Computer,
+    pub hands: Made,
     sent: Vec<Done>,
+    rested: Rested,
 }
 
 /// Two tabs, “web” with a server in the foreground and “prices” with an agent;
 /// a worker left behind and an app.
-fn desk(cx: &mut TestAppContext) -> Desk {
+pub(super) fn desk(cx: &mut TestAppContext) -> Desk {
     let (computer, mut context) = computer();
     // As a shell starts them: a group each, of which one has the keyboard.
     let settle = |pid, group, front| {
@@ -113,7 +136,8 @@ fn desk_over(
     cx: &mut TestAppContext,
 ) -> Desk {
     let reads = cx.update(|cx| reads(readings, hands.clone(), cx));
-    let host = Rc::new(Scripted { reads, page: RefCell::default() });
+    let rested = Rested::default();
+    let host = Rc::new(Scripted { reads, page: RefCell::default(), rested: rested.clone() });
     let made = host.clone();
     let window = cx.open_window(size(px(1_300.), px(800.)), |window, cx| {
         Workspace::new(made, TerminalSettings::default(), true, window, cx)
@@ -124,11 +148,11 @@ fn desk_over(
         window.activate_window();
     });
     let page = host.page.borrow().clone().unwrap();
-    Desk { cx, window, page, computer, hands, sent: Vec::new() }
+    Desk { cx, window, page, computer, hands, sent: Vec::new(), rested }
 }
 
 impl Desk {
-    fn until(&mut self, mut is_so: impl FnMut(&mut Self) -> bool) {
+    pub fn until(&mut self, mut is_so: impl FnMut(&mut Self) -> bool) {
         let begun = std::time::Instant::now();
         while !is_so(self) {
             let said = self.said();
@@ -138,26 +162,26 @@ impl Desk {
         }
     }
 
-    fn read<R>(&mut self, read: impl FnOnce(&ActivityPage) -> R) -> R {
+    pub fn read<R>(&mut self, read: impl FnOnce(&ActivityPage) -> R) -> R {
         self.page.read_with(&self.cx, |it, _| read(it))
     }
 
-    fn said(&mut self) -> Option<String> {
+    pub fn said(&mut self) -> Option<String> {
         self.read(|it| it.said.clone())
     }
 
-    fn done(&mut self) -> String {
+    pub fn done(&mut self) -> String {
         self.read(|it| it.done.clone()).unwrap_or_default()
     }
 
     /// The keys, with that process chosen.
-    fn press(&mut self, pid: u32, keys: &str) {
+    pub fn press(&mut self, pid: u32, keys: &str) {
         self.choose(&[pid]);
         self.cx.simulate_keystrokes(keys);
         self.cx.run_until_parked();
     }
 
-    fn choose(&mut self, pids: &[u32]) {
+    pub fn choose(&mut self, pids: &[u32]) {
         self.page.update(&mut self.cx, |it, cx| {
             let places = it.made().unwrap().places.clone();
             let of =
@@ -171,17 +195,17 @@ impl Desk {
         });
     }
 
-    fn asked(&mut self) -> Option<overterm_window::Confirmation> {
+    pub fn asked(&mut self) -> Option<overterm_window::Confirmation> {
         self.window.update(&mut self.cx, |it, _, cx| it.confirmation(cx).cloned()).unwrap()
     }
 
     /// What is asked, once it is.
-    fn question(&mut self) -> String {
+    pub fn question(&mut self) -> String {
         self.until(|it| it.asked().is_some());
         self.asked().unwrap().title.to_string()
     }
 
-    fn answer(&mut self, answer: &'static str) {
+    pub fn answer(&mut self, answer: &'static str) {
         self.cx.update(|window, _| window.refresh());
         self.cx.run_until_parked();
         let at = self.cx.debug_bounds(answer).unwrap_or_else(|| panic!("no {answer}")).center();
@@ -189,23 +213,23 @@ impl Desk {
         self.cx.run_until_parked();
     }
 
-    fn told(&mut self) -> (String, String) {
+    pub fn told(&mut self) -> (String, String) {
         self.until(|it| it.cx.has_pending_prompt());
         self.cx.pending_prompt().unwrap()
     }
 
     /// All that was done to a process, from the first on.
-    fn sent(&mut self) -> Vec<Done> {
+    pub fn sent(&mut self) -> Vec<Done> {
         self.sent.extend(self.computer.done());
         self.sent.clone()
     }
 
     /// Until nothing is being done any more.
-    fn rest(&mut self) {
+    pub fn rest(&mut self) {
         self.until(|it| !it.read(|it| it.is_acting));
     }
 
-    fn written(&mut self, tag: &str) -> String {
+    pub fn written(&mut self, tag: &str) -> String {
         let id = self.hands.tags.borrow().iter().find(|it| &**it.1 == tag).map(|it| *it.0).unwrap();
         let read = |it: &mut Workspace, _: &mut Window, cx: &mut Within<Workspace>| {
             let pane = it.terminals().find(|it| it.1.entity_id() == id).unwrap().1;
@@ -214,8 +238,29 @@ impl Desk {
         self.window.update(&mut self.cx, read).unwrap()
     }
 
-    fn tabs(&mut self) -> usize {
+    pub fn tabs(&mut self) -> usize {
         self.window.update(&mut self.cx, |it, _, _| it.tabs().iter().count()).unwrap()
+    }
+
+    /// The tags of the panes that were stopped and let go on, from the first on.
+    pub fn rested(&self) -> Vec<(String, bool)> {
+        let tags = self.hands.tags.borrow();
+        self.rested.borrow().iter().map(|(id, is)| (tags[id].to_string(), *is)).collect()
+    }
+
+    /// As a line of a process's menu does.
+    pub fn wish(&mut self, wish: crate::verbs::Wish, pid: u32) {
+        self.page.update_in(&mut self.cx, |it, window, cx| {
+            it.act(wish, it.census_id(pid), window, cx);
+        });
+    }
+
+    /// A program more, once the page knows it.
+    pub fn add(&mut self, program: Program) {
+        let pid = program.process.pid();
+        self.computer.add(program);
+        let has = |it: &ActivityPage| it.census().unwrap().rows.iter().any(|it| it.id().pid == pid);
+        self.until(|it| it.read(has));
     }
 }
 
@@ -593,37 +638,4 @@ fn a_real_child_is_stopped(cx: &mut TestAppContext) {
     it.answer("say yes");
     it.until(|_| child.0.try_wait().unwrap().is_some());
     assert_eq!(child.0.wait().unwrap().signal(), Some(15));
-}
-
-/// Once the app is gone nobody lets a stopped process go on.
-#[gpui::test]
-fn what_is_suspended_goes_on_as_the_app_quits(cx: &mut TestAppContext) {
-    let mut it = desk(cx);
-    it.press(1_300, "p");
-    it.until(|it| it.done().starts_with("Suspended") || it.asked().is_some());
-    if it.asked().is_some() {
-        it.answer("say yes");
-    }
-    it.rest();
-    it.computer.update(1_300, |it| *it = it.clone().stopped());
-    let reads = it.read(|it| it.reads.clone());
-    assert_eq!(it.cx.update(|_, cx| reads.held(cx)), 1);
-    let stops = Done::Sent(1_300, Signal::Stop);
-    // By the person's word it stays.
-    it.cx.update(|_, cx| {
-        reads.leave_stopped(true, cx);
-        reads.quits(cx);
-        reads.leave_stopped(false, cx);
-    });
-    assert_eq!(it.sent(), std::slice::from_ref(&stops));
-    let goes = it.cx.update(|_, cx| reads.let_go(cx));
-    let failed = Rc::new(RefCell::new(None));
-    let tells = failed.clone();
-    it.cx.update(|_, cx| {
-        cx.spawn(async move |_| drop(tells.replace(Some(goes.await)))).detach();
-    });
-    it.until(|_| failed.borrow().is_some());
-    assert_eq!(failed.take(), Some(vec![]));
-    assert_eq!(it.sent(), [stops, Done::Sent(1_300, Signal::Continue)]);
-    assert_eq!(it.cx.update(|_, cx| reads.held(cx)), 0);
 }

@@ -3,6 +3,8 @@
 
 use std::cmp::Ordering;
 
+use serde::{Deserialize, Serialize};
+
 use crate::ports::{PortKind, PortRow};
 use crate::process::Os;
 use crate::ring::Key;
@@ -14,7 +16,8 @@ use crate::text::{size, size_order};
 pub const MISSING: &str = "—";
 
 /// Of the processes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Column {
     Name,
     Pid,
@@ -254,7 +257,8 @@ pub fn time(nanoseconds: u64) -> String {
 }
 
 /// Of the ports.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum PortColumn {
     Port,
     Protocol,

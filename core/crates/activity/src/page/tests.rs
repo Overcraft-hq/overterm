@@ -557,6 +557,7 @@ fn what_was_left_behind_is_listed_by_checkout() {
         title: Title::masked("old", &Bullets),
         checkout: Some(checkout.to_owned()),
         agent: None,
+        unknown: crate::context::Unknown::default(),
         closed: jiff::Timestamp::UNIX_EPOCH,
     };
     shown.context.retired =
@@ -579,6 +580,35 @@ fn what_was_left_behind_is_listed_by_checkout() {
     // Those of a checkout are in its scope, wherever its tabs are.
     let view = View { scope: Scope::Checkout("/work/shop".into()), ..View::default() };
     assert_eq!(Page::new(census, &view, &Beside::default()).summary.left_behind, 2);
+}
+
+/// Not in a checkout, and nobody can tell: these are two things.
+#[test]
+fn what_isnt_known_of_a_checkout_is_said_as_that() {
+    let unknown = crate::context::Unknown { checkout: true, ..Default::default() };
+    let mut shown = Shown::new(busy());
+    let web = shown.context.tabs.iter_mut().find(|tab| tab.id == TabId(1)).unwrap();
+    (web.checkout, web.branch, web.repository, web.unknown) = (None, None, None, unknown);
+    let closed = |tag: &str, unknown| crate::context::Retired {
+        tag: tag.into(),
+        tab: TabId(9),
+        title: Title::masked("old", &Bullets),
+        checkout: None,
+        agent: None,
+        unknown,
+        closed: jiff::Timestamp::UNIX_EPOCH,
+    };
+    let known = crate::context::Unknown::default();
+    shown.context.retired = vec![closed("pane-x", unknown), closed("pane-y", known)];
+    shown.computer.add(Program::new(1_600, 1, "acme-left").tag("pane-x"));
+    shown.computer.add(Program::new(1_602, 1, "acme-other").tag("pane-y"));
+    let page = shown.page(&View::default());
+    let said = titles(&page.items);
+    let outside = said.iter().position(|it| *it == "Tabs outside a checkout").unwrap();
+    assert_eq!(said[outside + 1], "“notes”");
+    let beyond = said.iter().position(|it| *it == "Tabs whose checkout isn’t known").unwrap();
+    assert!(beyond > outside && said[beyond + 1] == "“web”", "{said:?}");
+    assert_eq!(titles(&page.left_behind), ["Checkout not known", "Outside a checkout"]);
 }
 
 #[test]

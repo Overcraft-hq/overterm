@@ -56,6 +56,7 @@ overterm-terraform-agents = { path = "../../../core/crates/terraform-agents" }
 overterm-terraform-run = { path = "../../../core/crates/terraform-run" }
 overterm-text = { path = "../../../core/crates/text" }
 overterm-terminal = { path = "../terminal" }
+overterm-usage = { path = "../../../core/crates/usage" }
 overterm-window = { path = "../window" }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true

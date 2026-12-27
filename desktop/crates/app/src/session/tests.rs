@@ -203,7 +203,13 @@ fn app(root: &TempDir, cx: &mut TestAppContext) -> Editing {
     editing.launch.platform = platform(root);
     editing.launch.shell = Some("/bin/sh".into());
     editing.settings = cx.update(|cx| Settings::open(&editing.launch.platform, cx));
-    editing.session = cx.update(|cx| Keeper::open(&editing.launch.platform, &editing.settings, cx));
+    editing.panes = cx.update(|cx| Panes::new(&editing.launch.platform, cx));
+    editing.agents =
+        cx.update(|cx| Agents::new(&editing.launch, &editing.settings, &editing.terraforms, cx));
+    editing.session = cx.update(|cx| {
+        let Editing { launch, settings, agents, panes, .. } = &editing;
+        Keeper::open(&launch.platform, settings, agents, panes, cx)
+    });
     editing
 }
 

@@ -2,10 +2,12 @@
 //! kept, and when, is the app's to know.
 
 use std::path::Path;
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
 
 use gpui::{App, Context, Entity, Window};
-use overterm_layout::{GroupId, PaneId, SavedPane, SavedTab, Session, Tab, TabId, trimmed};
+use overterm_layout::{
+    GroupId, PaneId, SavedAgent, SavedPane, SavedTab, Session, Tab, TabId, trimmed,
+};
 use overterm_terminal::TerminalPane;
 
 use crate::pane::{Content, Pane};
@@ -23,6 +25,21 @@ pub struct Recalled {
     pub note: String,
 }
 
+/// What the last time left besides the tabs.
+pub trait Left {
+    /// What a pane printed, by the name that the session has for it.
+    fn recalled(&mut self, pane: PaneId, name: &str, cx: &mut App) -> Option<Recalled>;
+
+    /// An agent ran in this pane: it goes on, if it does.
+    fn goes_on(&mut self, _: &Entity<TerminalPane>, _: &SavedAgent, _: &mut App) {}
+}
+
+impl<F: FnMut(PaneId, &str, &mut App) -> Option<Recalled>> Left for F {
+    fn recalled(&mut self, pane: PaneId, name: &str, cx: &mut App) -> Option<Recalled> {
+        self(pane, name, cx)
+    }
+}
+
 /// A tab that ended, as much of it as opens it again. Its panes' texts are
 /// themselves where a session has the names of files.
 #[derive(Debug)]
@@ -35,9 +52,16 @@ pub(crate) struct Closed {
 
 impl Workspace {
     /// The window as it is now. `scrollback` has the name of the file a pane's
-    /// text is in, where it is in one.
-    pub fn session(&self, scrollback: impl Fn(PaneId) -> Option<String>, cx: &App) -> Session {
-        let tabs = Session::of(&self.tabs, |id| self.saved(id, scrollback(id), cx));
+    /// text is in, where it is in one, and `agent` what is known of the agent in it.
+    pub fn session(
+        &self,
+        scrollback: impl Fn(PaneId) -> Option<String>,
+        agent: impl Fn(&Entity<TerminalPane>) -> Option<SavedAgent>,
+        cx: &App,
+    ) -> Session {
+        let agent = |id| agent(self.panes.get(&id)?.terminal()?);
+        let saved = |id| SavedPane { agent: agent(id), ..self.saved(id, scrollback(id), cx) };
+        let tabs = Session::of(&self.tabs, saved);
         Session { window: self.place().cloned(), ..tabs }
     }
 
@@ -49,7 +73,15 @@ impl Workspace {
             place: pane.item().and_then(|it| it.place(cx)),
             scrollback,
             name: pane.name.clone(),
+            // Of a tab that is closed and opened again it isn't started anew.
+            agent: None,
         }
+    }
+
+    /// The terminals, each with when what runs in it was begun: another moment is
+    /// another program.
+    pub fn runs_since(&self) -> impl Iterator<Item = (&Entity<TerminalPane>, Option<Instant>)> {
+        self.panes.values().filter_map(|it| Some((it.terminal()?, it.runs_since())))
     }
 
     /// The terminals whose text is kept.
@@ -71,19 +103,18 @@ impl Workspace {
         Closed { tab: saved, after, group: tab.group() }
     }
 
-    /// Opens a session's tabs, in a window that has none yet. `recalled` has
-    /// what a pane printed, by the name the session has for it.
+    /// Opens a session's tabs, in a window that has none yet.
     pub fn restore(
         &mut self,
         session: &Session,
-        mut recalled: impl FnMut(PaneId, &str, &mut App) -> Option<Recalled>,
+        mut left: impl Left,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         // The system may be a moment in having it there.
         self.place = session.window.clone().or(self.place.take());
         let mut tabs = std::mem::take(&mut self.tabs);
-        let made = |pane: SavedPane| self.open_pane(pane, &mut recalled, window, cx);
+        let made = |pane: SavedPane| self.open_pane(pane, &mut left, window, cx);
         session.open(&mut tabs, made, SystemTime::now());
         self.tabs = tabs;
         let focused: Vec<PaneId> = self.tabs.iter().map(|it| it.focused).collect();
@@ -111,7 +142,7 @@ impl Workspace {
     fn open_pane(
         &mut self,
         saved: SavedPane,
-        recalled: &mut impl FnMut(PaneId, &str, &mut App) -> Option<Recalled>,
+        left: &mut impl Left,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> PaneId {
@@ -128,10 +159,13 @@ impl Workspace {
             }
             None => self.new_pane(saved.directory, window, cx),
         };
-        let recalled = saved.scrollback.and_then(|it| recalled(id, &it, cx));
+        let recalled = saved.scrollback.and_then(|it| left.recalled(id, &it, cx));
         let terminal = self.panes.get(&id).and_then(Pane::terminal).cloned();
-        if let (Some(Recalled { text, note }), Some(terminal)) = (recalled, terminal) {
+        if let (Some(Recalled { text, note }), Some(terminal)) = (recalled, &terminal) {
             terminal.update(cx, |it, cx| it.recall(text, &note, window, cx));
+        }
+        if let (Some(agent), Some(terminal)) = (saved.agent, &terminal) {
+            left.goes_on(terminal, &agent, cx);
         }
         if let Some(pane) = self.panes.get_mut(&id) {
             pane.name = saved.name;

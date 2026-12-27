@@ -199,7 +199,7 @@ mod app {
     use overterm_platform::process::warden::Guard;
     use overterm_platform::{App, Folder, Platform};
     use overterm_terraform::disk::Checkout;
-    use overterm_terraform::marked::Mark;
+    use overterm_terraform::marked::{Answer, Judged, Mark};
     use overterm_terraform_run::session::{Place, PlanNow, Session};
     use overterm_terraform_run::{Ask, Asked, Now, Runs, Yes};
 
@@ -239,15 +239,20 @@ mod app {
             root: ROOT.to_owned(),
             workspace: "default".to_owned(),
         };
-        let mark = Mark::default;
+        let unmarked = || Judged {
+            answer: Answer::NotMarked { unseen: Vec::new() },
+            is_writable: None,
+            has_marks: false,
+        };
         let planned = checkout.root(ROOT).unwrap();
         let ask = Ask::default();
-        let plan = block_on(session.plan(&terraform, &planned, place, mark(), &ask)).unwrap();
+        let plan =
+            block_on(session.plan(&terraform, &planned, place, Mark::default(), &ask)).unwrap();
         let now = plan.wait(Duration::from_secs(20));
         assert!(matches!(now, PlanNow::Planned(_)), "{now:?}");
         let now = Now {
             checkout: &checkout,
-            mark: &mark,
+            judged: &unmarked,
             state_elsewhere: None,
             most_age: Now::MOST_AGE,
         };

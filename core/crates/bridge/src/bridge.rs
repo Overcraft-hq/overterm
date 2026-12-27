@@ -41,6 +41,12 @@ pub trait Host: Send + Sync {
         false
     }
 
+    /// A sentence for the agent of `pane` alone, after what every agent is told of the
+    /// tools. `None`: there is none.
+    fn told(&self, _pane: &str) -> Option<String> {
+        None
+    }
+
     /// What a hook of `pane`'s agent said, unread: at most a megabyte, from a
     /// program that has the pane's key.
     fn hook(&self, _pane: &str, _event: &[u8]) {}

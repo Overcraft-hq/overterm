@@ -27,7 +27,7 @@ mod tests;
 mod view;
 
 pub use chosen::Chosen;
-pub use columns::{Column, Columns, Kept, Sort};
+pub use columns::{Arranged, Column, Columns, Kept, Sort};
 pub use detail::{Detail, with_detail};
 pub use hold::{Hold, held};
 pub use keys::{below_lead, key, typed};
@@ -183,6 +183,22 @@ impl<K: Clone + Eq + Hash, C: Clone + Eq> Listing<K, C> {
         self.columns.set(columns);
         self.sort = self.sort.take().filter(|it| self.columns.find(&it.column).is_some());
         self.drag = None;
+    }
+
+    /// For who [remembers](overterm_window::keep_look) it. `None` while a column is
+    /// being dragged: that isn't how it will be.
+    pub fn arranged(&self) -> Option<Arranged<C>> {
+        let now = Arranged { columns: self.columns.kept().clone(), sort: self.sort.clone() };
+        self.drag.is_none().then_some(now)
+    }
+
+    /// As it was. A column that is sorted by stays as it comes where that one is gone.
+    pub fn arrange(&mut self, by: Arranged<C>) {
+        self.columns.restore(by.columns);
+        let sorts = |it: &Sort<C>| self.columns.find(&it.column).is_some_and(Column::sorts);
+        if let Some(sort) = by.sort.filter(sorts) {
+            self.sort = Some(sort);
+        }
     }
 
     /// Scrolls no further than it takes to see the row.

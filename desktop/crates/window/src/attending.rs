@@ -8,20 +8,35 @@
 //! no program and no file: the text is in memory. It is done while such an agent
 //! runs in a pane that nobody looks at, and only when that has printed something.
 
+use std::time::Instant;
+
 use gpui::{Context, Window};
 use overterm_agents::attention::{Attention, Event, Listening, Mark, Source};
+use overterm_agents::card::Agent;
 use overterm_agents::question::Asks;
 use overterm_agents::watch::{EVERY, is_read};
 use overterm_layout::{Activity, PaneId, TabId};
 
 use crate::pane::Pane;
+use crate::wanted::known;
 use crate::workspace::Workspace;
 
 /// What a pane's screen asked when it was read last.
 pub(crate) struct Looked {
     /// So much was printed by then.
     prints: u64,
-    asks: Asks,
+    pub asks: Asks,
+}
+
+/// The agent of a tab, the first of its panes'. What nobody can tell isn't given as none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Standing {
+    pub agent: Option<Agent>,
+    /// Else one may run there all the same.
+    pub knows_agent: bool,
+    /// Since when it waits for the person.
+    pub waiting: Option<Instant>,
+    pub knows_waiting: bool,
 }
 
 impl Workspace {
@@ -139,6 +154,20 @@ impl Workspace {
         self.attention.get(&tab)
     }
 
+    /// What is known of the agent in a tab, for who tells of it elsewhere.
+    pub fn standing(&self, tab: TabId) -> Standing {
+        let panes = self.tabs.get(tab).map(|it| it.panes.leaves()).unwrap_or_default();
+        let panes = panes.into_iter().filter_map(|it| self.panes.get(&it));
+        let terminals: Vec<&Pane> = panes.filter(|it| it.terminal().is_some()).collect();
+        let agent = terminals.iter().find_map(|it| it.agent()).map(known);
+        // A shell that doesn't say where it is doesn't say what it runs either.
+        let knows_agent = agent.is_some() || terminals.iter().all(|it| it.says_where);
+        let waiting = self.attention(tab).and_then(Attention::waiting_since);
+        let would_say = |it: &&Pane| it.agent().is_none() || it.gives_signs || it.looked.is_some();
+        let knows_waiting = waiting.is_some() || knows_agent && terminals.iter().all(would_say);
+        Standing { agent, knows_agent, waiting, knows_waiting }
+    }
+
     // Agents that give no sign.
 
     /// Looks at their screens, while there are such agents.
@@ -245,10 +274,10 @@ impl Workspace {
     }
 }
 
-type Read = Box<dyn FnOnce() -> Asks + Send>;
+pub(crate) type Read = Box<dyn FnOnce() -> Asks + Send>;
 
 /// What a screen asks, once somebody reads it.
-fn asks(
+pub(crate) fn asks(
     shows: impl FnOnce() -> (String, usize) + Send + 'static,
 ) -> impl FnOnce() -> Asks + Send + 'static {
     move || {
@@ -265,6 +294,6 @@ impl Pane {
     }
 }
 
-fn now(cx: &Context<Workspace>) -> std::time::Instant {
+fn now(cx: &Context<Workspace>) -> Instant {
     cx.background_executor().now()
 }

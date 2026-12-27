@@ -37,6 +37,7 @@ use crate::side::bars;
 mod pictures;
 
 mod closer;
+mod errands;
 mod verbs;
 
 pub fn theme(dark: bool) -> ChromeTheme {
@@ -128,10 +129,6 @@ impl Hands for Made {
 
     fn tag(&self, terminal: &Entity<TerminalPane>, _: &gpui::App) -> Option<Arc<str>> {
         self.tags.borrow().get(&terminal.entity_id()).cloned()
-    }
-
-    fn suspended(&self, _: &gpui::App) -> HashSet<Id> {
-        HashSet::new()
     }
 
     fn type_in_new_tab(

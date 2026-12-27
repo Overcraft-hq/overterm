@@ -28,6 +28,7 @@ use crate::detail::{Drawn, Files};
 use crate::keys::NOTHING_CHOSEN;
 use crate::making::{At, Fresh, Job, Made};
 use crate::reads::Reads;
+use crate::remembering::Looks;
 use crate::rows::{Col, columns};
 use crate::verbs::Offer;
 
@@ -77,7 +78,7 @@ pub(crate) struct ActivityPage {
     want: Option<Want>,
 
     pub section: Section,
-    parts: [Part; 3],
+    pub parts: [Part; 3],
     pub grouping: Grouping,
     pub is_tree: bool,
     pub everyone: bool,
@@ -124,16 +125,11 @@ pub(crate) struct ActivityPage {
     is_due: bool,
     /// What the person changed is shown at once, whatever is held.
     is_asked: bool,
-    reveal: Option<Reveal>,
-    _hearing: [Subscription; 2],
-}
-
-/// A process that the person was led to.
-#[derive(Clone, Copy)]
-struct Reveal {
-    id: Id,
-    /// What its group doesn't list for its length is unfolded, once.
-    is_second: bool,
+    /// A process that the person is led to.
+    reveal: Option<Id>,
+    /// How it is remembered now.
+    pub looks: Looks,
+    _hearing: [Subscription; 3],
 }
 
 impl ActivityPage {
@@ -148,6 +144,7 @@ impl ActivityPage {
         let hearing = [
             cx.observe(&reads.readings, |this, _, cx| this.read(cx)),
             here::subscribe(&filter, window, cx, Self::filter_said),
+            cx.observe_self(Self::remember),
         ];
         let part = |section| Part {
             listing: columns(section),
@@ -155,7 +152,7 @@ impl ActivityPage {
             filter: String::new(),
         };
         let Wishes { is_on, everyone, others, every } = Wishes::default();
-        Self {
+        let mut page = Self {
             reads,
             window: workspace,
             wishes,
@@ -201,8 +198,11 @@ impl ActivityPage {
             is_due: false,
             is_asked: false,
             reveal: None,
+            looks: Looks::default(),
             _hearing: hearing,
-        }
+        };
+        page.recall(cx);
+        page
     }
 
     pub fn apply(&mut self, theme: &ChromeTheme, cx: &mut Context<Self>) {
@@ -336,7 +336,7 @@ impl ActivityPage {
             folds: self.folds.clone(),
             everyone: self.everyone,
             connections: self.connections,
-            reveal: self.reveal.map(|it| it.id),
+            reveal: self.reveal,
             ..View::default()
         };
         if let Some(sort) = &part.listing.sort {
@@ -555,13 +555,13 @@ impl ActivityPage {
             self.folds.extend(above);
         }
         // Last: rows that were asked for before this don't lead to it.
-        self.reveal = Some(Reveal { id, is_second: false });
+        self.reveal = Some(id);
         self.ask(cx);
     }
 
     /// The row that was asked for is chosen, and what is around it stays open.
     fn lead(&mut self, cx: &mut Context<Self>) {
-        let Some(Reveal { id, is_second }) = self.reveal.take() else { return };
+        let Some(id) = self.reveal.take() else { return };
         let Some(made) = self.shown.clone().filter(|it| it.section == Section::Processes) else {
             return;
         };
@@ -569,13 +569,20 @@ impl ActivityPage {
         let items = &made.page.items;
         let Some(at) = made.places.get(&name).copied() else {
             let more = items.iter().filter(|it| matches!(it, Item::More { .. }));
-            let more: Vec<_> = more.filter_map(|it| Some((it.key()?, false))).collect();
-            if !is_second && !more.is_empty() && self.row(id).is_some() {
-                self.folds.extend(more);
-                self.reveal = Some(Reveal { id, is_second: true });
-                (self.is_asked, self.is_due) = (true, true);
-            } else {
+            let more = more.filter_map(|it| it.key());
+            // What a long group leaves out may have such a group in it again.
+            let more: Vec<_> = more
+                .filter(|it| self.folds.get(it) != Some(&false))
+                .map(|it| (it, false))
+                .collect();
+            if self.row(id).is_none() {
                 self.said = Some("It has ended.".into());
+            } else if more.is_empty() {
+                self.said = Some("The list doesn’t show it now.".into());
+            } else {
+                self.folds.extend(more);
+                self.reveal = Some(id);
+                (self.is_asked, self.is_due) = (true, true);
             }
             return;
         };
