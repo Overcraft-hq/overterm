@@ -147,9 +147,10 @@ impl EditorPane {
     /// The server has something new to say.
     fn hear(&mut self, cx: &mut Context<Self>) {
         let Some(server) = &self.service.server else { return };
-        self.service.problems = server.diagnostics();
         let is_new = !matches!(self.service.standing, Standing::Is(Status::Running));
+        self.service.problems = server.diagnostics();
         self.service.standing = Standing::Is(server.status());
+        self.hover_follows_problems(cx);
         if is_new && matches!(self.service.standing, Standing::Is(Status::Running)) {
             self.breadcrumb_asks(cx);
         }
