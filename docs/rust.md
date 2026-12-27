@@ -1269,12 +1269,17 @@ Still to be built: the window's place and size, a file's caret, the agents'
 conversations taken up again, and the text of a pane in which a script ran
 Terraform left out.
 
-Once the app reads its settings, these are the session's:
-`general.restoreTabs` (all of it, and nothing written when it is off),
-`general.restoreScrollback` (the texts, and those there are deleted when it is
-turned off) and `general.scrollbackLines` (`LINES`, 2,000 until then). Beside
-them `general.newTabDirectory`, `general.confirmClose` and `general.closeGrace`
-are the tabs'.
+Once the app reads its settings, these are the session's; until then it is as
+with their defaults, and nothing turns it off:
+
+- `general.restoreTabs`: off, nothing of the file is opened, and no text is
+  kept. The Swift app goes on writing the tabs then.
+- `general.restoreScrollback`: off, no text is kept, and those there are go.
+- `general.scrollbackLines`: how many of a pane's last lines are, a closed tab's
+  too (`LINES`, 2,000 until then).
+
+`general.newTabDirectory`, `general.confirmClose` and `general.closeGrace` are
+the tabs'.
 
 ### The files beside it (`overterm-files`)
 
