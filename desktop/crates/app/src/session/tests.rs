@@ -337,3 +337,45 @@ fn what_was_printed_comes_back(cx: &mut TestAppContext) {
     let text = shown(again, cx);
     assert!(text.contains("the second") && text.contains("restored from the last session"));
 }
+
+/// What quitting waits for, and a start.
+/// `cargo test --release -p overterm-app -- --ignored --nocapture measure`
+#[cfg(unix)]
+#[gpui::test]
+#[ignore = "run by hand, in release"]
+fn measure_twenty_shells(cx: &mut TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let editing = app(&root, cx);
+    let window = open(&editing, First::Terminal(None), cx);
+    let line = |line: usize| {
+        format!(
+            "\x1b[32mCompiling\x1b[0m a-crate-{line} v0.1.{line} \x1b[2m(/work/{line})\x1b[0m\r\n"
+        )
+    };
+    let text: String = (0..3000).map(line).collect();
+    let took = |what: &str, begun: std::time::Instant| {
+        println!("{what}: {:.1} ms", begun.elapsed().as_secs_f64() * 1000.0);
+    };
+    window
+        .update(cx, |it, window, cx| {
+            for _ in 1..20 {
+                it.new_tab(window, cx);
+            }
+            let shells: Vec<_> = it.shells().map(|it| it.1.clone()).collect();
+            assert_eq!(shells.len(), 20);
+            for shell in shells {
+                shell.update(cx, |it, cx| it.feed(text.as_bytes(), window, cx));
+            }
+        })
+        .unwrap();
+    cx.run_until_parked();
+    let begun = std::time::Instant::now();
+    quit(editing, cx);
+    took("quitting, with 20 shells that printed 2,000 lines", begun);
+    let begun = std::time::Instant::now();
+    let editing = app(&root, cx);
+    took("reading them", begun);
+    let begun = std::time::Instant::now();
+    assert_eq!(titles(reopened(&editing, cx)[0], cx).len(), 20);
+    took("opening them", begun);
+}
