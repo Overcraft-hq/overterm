@@ -64,6 +64,7 @@ impl Agents {
                     ),
                 });
             }
+            self.is_no_init_going(&here, &at)?;
             let risks = here.checkout.risks(&at.folder).ok_or_else(gone)?;
             let before = self.agreed_to(&place, &backend);
             let foreign = self.foreign(call, &here, &at, true);
