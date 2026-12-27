@@ -18,6 +18,7 @@ use overterm_api::protobuf::{base64, from_base64};
 pub mod client;
 pub mod execution;
 pub mod runner;
+pub mod websocket;
 
 /// The prelude, as the Swift app's `APIScriptPrelude` has it.
 pub const PRELUDE: &str = include_str!("prelude.js");

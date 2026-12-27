@@ -233,8 +233,8 @@ impl Transport {
         let (transport, cancel) = (self.clone(), cancel.clone());
         self.net.spawn(async move {
             let upgraded = transport.bounded(&cancel, transport.switch(request, &cancel)).await;
-            let io = match upgraded {
-                Ok(io) => io,
+            let (headers, io) = match upgraded {
+                Ok(upgraded) => upgraded,
                 Err(error) => {
                     let _ = answer.send(Err(error));
                     return;
@@ -272,16 +272,26 @@ impl Transport {
                 }
                 let _ = writer.shutdown().await;
             });
-            let _ = answer.send(Ok(Upgraded { incoming: received, outgoing, cancel }));
+            let _ = answer.send(Ok(Upgraded {
+                headers,
+                incoming: received,
+                outgoing,
+                cancel,
+                split: false,
+            }));
         });
         async move { answered.await.unwrap_or_else(|_| Err(stopped())) }
+    }
+
+    pub fn upgrade_blocking(&self, request: Request, cancel: &Cancel) -> Result<Upgraded, Error> {
+        futures::executor::block_on(self.upgrade(request, cancel))
     }
 
     async fn switch(
         &self,
         request: Request,
         cancel: &Cancel,
-    ) -> Result<TokioIo<hyper::upgrade::Upgraded>, Error> {
+    ) -> Result<(Vec<(String, String)>, TokioIo<hyper::upgrade::Upgraded>), Error> {
         let mut sender = self.connect(true).await?;
         if cancel.is_cancelled() {
             return Err(Error::Cancelled);
@@ -291,8 +301,15 @@ impl Transport {
         if status != 101 {
             return Err(Error::NotUpgraded { status });
         }
+        let headers = response
+            .headers()
+            .iter()
+            .map(|(name, value)| {
+                (name.as_str().to_owned(), String::from_utf8_lossy(value.as_bytes()).into_owned())
+            })
+            .collect();
         let upgraded = hyper::upgrade::on(response).await.map_err(broken)?;
-        Ok(TokioIo::new(upgraded))
+        Ok((headers, TokioIo::new(upgraded)))
     }
 
     /// `work`, given up at a cancel or at the timeout.
@@ -519,12 +536,75 @@ impl Drop for Stream {
 
 /// A connection switched to another protocol: bytes both ways. Dropped, it closes.
 pub struct Upgraded {
+    /// The `101`'s headers: what the server agreed to (a WebSocket's
+    /// `Sec-WebSocket-Accept` and subprotocol).
+    pub headers: Vec<(String, String)>,
     incoming: mpsc::Receiver<Result<Bytes, Error>>,
     outgoing: mpsc::Sender<Bytes>,
     cancel: Cancel,
+    /// Taken apart by `split`: its reader closes the connection now.
+    split: bool,
+}
+
+/// An upgraded connection's reading end. Dropped, the connection closes.
+pub struct UpgradedReader {
+    incoming: mpsc::Receiver<Result<Bytes, Error>>,
+    cancel: Cancel,
+}
+
+impl UpgradedReader {
+    /// What came in next; `None` once the other side closed.
+    pub async fn read(&mut self) -> Option<Result<Bytes, Error>> {
+        self.incoming.next().await
+    }
+
+    pub fn read_blocking(&mut self) -> Option<Result<Bytes, Error>> {
+        futures::executor::block_on(self.read())
+    }
+
+    /// Closes the connection, both ends.
+    pub fn close(&self) {
+        self.cancel.cancel();
+    }
+}
+
+impl Drop for UpgradedReader {
+    fn drop(&mut self) {
+        self.cancel.cancel();
+    }
+}
+
+/// An upgraded connection's writing end, for as many writers as need it.
+#[derive(Clone)]
+pub struct UpgradedWriter {
+    outgoing: mpsc::Sender<Bytes>,
+}
+
+impl UpgradedWriter {
+    /// Sends `bytes`, waiting while the connection is behind.
+    pub async fn write(&mut self, bytes: impl Into<Bytes>) -> Result<(), Error> {
+        self.outgoing
+            .send(bytes.into())
+            .await
+            .map_err(|_| Error::Broken("the connection is closed".to_owned()))
+    }
+
+    pub fn write_blocking(&mut self, bytes: impl Into<Bytes>) -> Result<(), Error> {
+        futures::executor::block_on(self.write(bytes))
+    }
 }
 
 impl Upgraded {
+    /// Its two ends, to read on one thread and write from others; the
+    /// connection closes when the reader goes.
+    pub fn split(mut self) -> (UpgradedReader, UpgradedWriter) {
+        let incoming = std::mem::replace(&mut self.incoming, mpsc::channel(1).1);
+        let reader = UpgradedReader { incoming, cancel: self.cancel.clone() };
+        let writer = UpgradedWriter { outgoing: self.outgoing.clone() };
+        self.split = true;
+        (reader, writer)
+    }
+
     /// What came in next; `None` once the other side closed.
     pub async fn read(&mut self) -> Option<Result<Bytes, Error>> {
         self.incoming.next().await
@@ -554,6 +634,8 @@ impl Upgraded {
 
 impl Drop for Upgraded {
     fn drop(&mut self) {
-        self.cancel.cancel();
+        if !self.split {
+            self.cancel.cancel();
+        }
     }
 }
