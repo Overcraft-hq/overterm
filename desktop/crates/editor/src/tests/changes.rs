@@ -10,7 +10,7 @@ use super::marks::{BEFORE, NAME, UNDO, commit, committed, idle, marks};
 use super::navigating::Checkout;
 use super::serving::until;
 use super::{select, shown};
-use crate::{Command, EditorPane, Options, Wraps};
+use crate::{Command, EditorPane, Options, VimMemory, Wraps};
 use overterm_vim::Fold;
 
 /// "+0..1 ~2..3 -4(2)"
@@ -291,6 +291,22 @@ fn by_the_keys(cx: &mut TestAppContext) {
     assert_eq!((old(&pane, cx), is_finding(cx)), (None, true));
     cx.simulate_keystrokes("escape");
     assert!(!is_finding(cx));
+}
+
+/// Vim's Esc ends what is Vim's first.
+#[gpui::test]
+fn with_vims_keys(cx: &mut TestAppContext) {
+    let Some(checkout) = committed(BEFORE) else { return };
+    let options = Options { vim: Some(VimMemory::default()), ..checkout.options() };
+    let (pane, cx) = open(&checkout, AFTER, options, cx);
+    let two = mark_at(&pane, 2, false, cx);
+    cx.simulate_click(two, Modifiers::none());
+    wait_for_old(&pane, cx);
+    cx.simulate_keystrokes("i x escape");
+    assert!(old(&pane, cx).is_some());
+    cx.simulate_keystrokes("escape");
+    assert_eq!(old(&pane, cx), None);
+    assert_eq!(text(&pane, cx), format!("x{AFTER}"));
 }
 
 /// All that was is seen when it is opened at the screen's end, and what was
