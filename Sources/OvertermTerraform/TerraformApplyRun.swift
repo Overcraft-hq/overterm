@@ -22,6 +22,8 @@ package struct TerraformApplyMarker: Codable, Equatable, Sendable {
     package var rootClass: String
     package var identity: String?
     package var at: Date
+    /// The program's name: `terraform`, `tofu`. None in an older marker.
+    package var tool: String?
 
     /// Now, to the second: what the marker keeps survives its JSON whole.
     package static var now: Date { Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down)) }
@@ -628,8 +630,18 @@ package final class TerraformApplyRun: ObservableObject, Identifiable {
         finished = Date()
         let done = rows.filter { $0.state == .done }.count
         let failed = rows.filter { $0.state == .errored }.count
+        // Terraform exits 1 where it couldn't save the state, and after a
+        // Stop just the same: that is said first.
+        let unsaved =
+            status == 0
+            ? nil
+            : TerraformUnsavedState.found(
+                root: rootFolder, diagnostics: diagnostics, printed: folder.appendingPathComponent(TerraformApplyMarker.stdout),
+                keep: AppEnvironment.terraformUnsavedDirectory)
         if status == 0, let summary {
             phase = .applied("Apply complete — \(summary.add) added, \(summary.change) changed, \(summary.remove) destroyed.")
+        } else if let unsaved {
+            phase = .failed(unsaved.sentence(applied: done, tool: marker.tool ?? "terraform", workspace: marker.workspace))
         } else if interrupts > 0 {
             phase = .stopped("Stopped: state saved, \(done) applied; running resources may be left tainted.")
         } else if let status {
@@ -640,7 +652,8 @@ package final class TerraformApplyRun: ObservableObject, Identifiable {
         } else {
             phase = .failed("The apply ended without saying how (its launcher was killed): \(done) applied. Plan again to see the state.")
         }
-        TerraformRunFolder.remove(folder)
+        // Where it couldn't be put aside, the only copy of a state stays there.
+        if unsaved != .printed(folder.appendingPathComponent(TerraformApplyMarker.stdout)) { TerraformRunFolder.remove(folder) }
         onEnd?(self)
     }
 
@@ -734,7 +747,7 @@ package final class TerraformApplyRun: ObservableObject, Identifiable {
         let mask = record.mask
         let base = TerraformApplyMarker(
             pid: 0, started: 0, executable: TerraformApplyLaunch.shell, checkout: checkout.standardizedFileURL.path, root: card.path, name: card.name,
-            workspace: record.workspace, rootClass: card.rootClass.rawValue, identity: identity?.description, at: TerraformApplyMarker.now)
+            workspace: record.workspace, rootClass: card.rootClass.rawValue, identity: identity?.description, at: TerraformApplyMarker.now, tool: binary.lastPathComponent)
         let spawned = await TerraformPanelModel.blocking { () -> Result<(URL, TerraformApplyMarker), TerraformReadFailure> in
             do {
                 let folder = try TerraformRunFolder.makeRun()
