@@ -4484,6 +4484,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "image",
+ "jiff 1.1.1",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-core-graphics",
@@ -4494,6 +4495,7 @@ dependencies = [
  "overterm-fonts",
  "overterm-layout",
  "overterm-lsp",
+ "overterm-masking",
  "overterm-platform",
  "overterm-preview",
  "overterm-terminal",
@@ -4630,6 +4632,8 @@ version = "0.0.0"
 dependencies = [
  "overterm-command-line",
  "proptest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -4931,6 +4935,7 @@ dependencies = [
  "overterm-layout",
  "overterm-platform",
  "overterm-terminal",
+ "overterm-terraform",
 ]
 
 [[package]]

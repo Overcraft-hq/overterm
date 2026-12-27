@@ -16,7 +16,7 @@ use crate::keys::{
 use crate::menu::{Entry, MenuItem};
 use crate::strip::Part;
 use crate::theme::color;
-use crate::workspace::Workspace;
+use crate::workspace::{Named, Workspace};
 
 /// What stands under an island's chip.
 pub(crate) enum Under {
@@ -182,7 +182,7 @@ impl Workspace {
             }
         };
         self.under = self.under.take().filter(stands);
-        if let Some(Part::Group(id)) = self.renaming.as_ref().map(|it| it.what)
+        if let Some(Named::Group(id)) = self.renaming.as_ref().map(|it| it.what)
             && self.tabs.group(id).is_none_or(Group::is_stashed)
         {
             self.end_rename(true, window, cx);
@@ -354,6 +354,13 @@ impl Workspace {
             }
             it.settle(window, cx);
         });
+        let restores = group.restores;
+        let restore = Self::line("Restore on Launch", cx, move |it, window, cx| {
+            if let Some(group) = it.tabs.group_mut(id) {
+                group.restores = !restores;
+            }
+            it.settle(window, cx);
+        });
         let fold = if group.is_collapsed() { "Expand Group" } else { "Collapse Group" };
         let fold = Self::line(fold, cx, move |it, window, cx| it.fold(id, window, cx));
         let new = Self::line("New Tab in Group", cx, move |it, window, cx| {
@@ -367,6 +374,7 @@ impl Workspace {
             rename.into(),
             settings.into(),
             MenuItem::open("Color", colors).into(),
+            restore.checked(restores).into(),
             Entry::Line,
             fold.into(),
             new.into(),

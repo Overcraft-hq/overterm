@@ -153,6 +153,8 @@ pub(crate) struct Scripted {
     /// What the panels were told, one after another.
     pub told: Rc<RefCell<Vec<String>>>,
     pub sidebar: RefCell<Sidebar>,
+    /// How many tabs the windows had that went.
+    pub gone: RefCell<Vec<usize>>,
 }
 
 impl Scripted {
@@ -166,6 +168,7 @@ impl Scripted {
             boards: Cell::new(&[]),
             told: Rc::default(),
             sidebar: RefCell::default(),
+            gone: RefCell::default(),
         }
     }
 }
@@ -220,6 +223,10 @@ impl Host for Scripted {
 
     fn keep_sidebar(&self, sidebar: &Sidebar, _: &mut App) {
         *self.sidebar.borrow_mut() = sidebar.clone();
+    }
+
+    fn window_goes(&self, window: &Workspace, _: &mut Context<Workspace>) {
+        self.gone.borrow_mut().push(window.tabs().iter().count());
     }
 
     fn perform(&self, action: &Action, _: &Workspace, _: &mut App) {

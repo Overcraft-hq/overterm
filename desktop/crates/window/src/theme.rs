@@ -108,6 +108,8 @@ pub struct ChromeTheme {
     pub term: Hsla,
     /// Around a card, and between its header and its body.
     pub border: Hsla,
+    /// Between two panes, on the terminal's ground.
+    pub divider: Hsla,
     /// What a card casts on the window; clear on a dark one, where the
     /// hairline is enough.
     pub card_shadow: Hsla,
@@ -170,6 +172,7 @@ impl ChromeTheme {
             card: card.alpha(1.0),
             term: background.alpha(1.0),
             border: veil(0.08),
+            divider: foreground.alpha(0.18),
             card_shadow: black.alpha(by(0.0, 0.10)),
             text: foreground.alpha(1.0),
             text2: text(0.62, 4.5),

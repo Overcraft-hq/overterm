@@ -2,6 +2,7 @@
 //! so far. A file that can't be read, or says what can't be, is as none: it is
 //! only how things looked.
 
+use std::fs::File;
 use std::io::{self, Write as _};
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -84,19 +85,24 @@ impl Kept {
         let _writing = lock(&self.writing);
         let words = lock(&self.words).clone();
         let folder = self.platform.folders().make(Folder::Support);
-        let written = folder.and_then(|folder| write(&folder.join(FILE), &words));
+        let written = folder.and_then(|folder| {
+            write(&folder.join(FILE), |file| {
+                serde_json::to_writer_pretty(&mut *file, &words)?;
+                file.write_all(b"\n")
+            })
+        });
         if let Err(error) = written {
             eprintln!("overterm: {FILE} couldn't be written: {error}");
         }
     }
 }
 
-/// The whole of it or nothing, whatever stops the app meanwhile.
-fn write(file: &Path, words: &Words) -> io::Result<()> {
-    let folder = file.parent().unwrap_or(file);
-    let mut new = tempfile::NamedTempFile::new_in(folder)?;
-    serde_json::to_writer_pretty(&mut new, words)?;
-    new.write_all(b"\n")?;
+/// The whole of a file or nothing of it, whatever stops the app or the machine
+/// meanwhile. Nobody else can read it.
+pub fn write(file: &Path, what: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
+    let mut new = tempfile::NamedTempFile::new_in(file.parent().unwrap_or(file))?;
+    what(new.as_file_mut())?;
+    new.as_file().sync_data()?;
     new.persist(file)?;
     Ok(())
 }

@@ -73,6 +73,9 @@ pub trait Host: 'static {
 
     fn keep_sidebar(&self, _: &Sidebar, _: &mut App) {}
 
+    /// A window is about to go, with the tabs it still has.
+    fn window_goes(&self, _: &Workspace, _: &mut Context<Workspace>) {}
+
     /// Of what a key asks, what is the whole app's: another window, quitting,
     /// reading the configuration again. `asked` is the window it was asked in,
     /// which can't be reached through the app meanwhile.
@@ -102,16 +105,32 @@ impl Running {
 
 pub(crate) struct Pane {
     pub content: Content,
+    /// Around all that is in it: a search bar's keyboard is the pane's too.
+    pub focus: FocusHandle,
+    /// The name a person gave it, over whatever runs there.
+    pub name: Option<String>,
     /// As its program last set it.
     pub title: String,
     pub directory: Option<PathBuf>,
     pub running: Option<Running>,
-    pub _listening: Option<Subscription>,
+    /// Terraform showed what it keeps secret here. A bare value can't be told
+    /// for one, so nothing of this pane is kept.
+    has_secrets: bool,
+    pub _listening: Vec<Subscription>,
 }
 
 impl Pane {
-    pub fn new(content: Content, directory: Option<PathBuf>) -> Self {
-        Self { content, title: String::new(), directory, running: None, _listening: None }
+    pub fn new(content: Content, directory: Option<PathBuf>, cx: &App) -> Self {
+        Self {
+            content,
+            focus: cx.focus_handle(),
+            name: None,
+            title: String::new(),
+            directory,
+            running: None,
+            has_secrets: false,
+            _listening: Vec::new(),
+        }
     }
 
     pub fn terminal(&self) -> Option<&Entity<TerminalPane>> {
@@ -128,12 +147,28 @@ impl Pane {
         }
     }
 
-    pub fn focus_handle(&self, cx: &App) -> Option<FocusHandle> {
+    /// What in it takes the keys.
+    pub fn focus_handle(&self, cx: &App) -> FocusHandle {
         match &self.content {
-            Content::Terminal(pane) => Some(pane.focus_handle(cx)),
-            Content::Item(item) => Some(item.focus_handle(cx)),
-            Content::Failure(_) => None,
+            Content::Terminal(pane) => pane.focus_handle(cx),
+            Content::Item(item) => item.focus_handle(cx),
+            Content::Failure(_) => self.focus.clone(),
         }
+    }
+
+    /// A command that begins here, as the shell or its title says it. True when
+    /// from now on the pane's text is kept nowhere.
+    pub fn begins(&mut self, line: &str) -> bool {
+        let shows = !self.has_secrets
+            && overterm_terraform::command::commands(line).iter().any(|it| it.prints_secrets());
+        self.has_secrets |= shows;
+        shows
+    }
+
+    /// Whether what was printed in it may come back with it. An agent keeps
+    /// what was said to it itself, and it isn't for another file.
+    pub fn keeps_text(&self) -> bool {
+        self.agent().is_none() && !self.has_secrets
     }
 
     fn command(&self) -> Option<&str> {

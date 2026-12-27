@@ -74,6 +74,16 @@ impl Icon {
     pub const SEARCH: Self =
         Self(line!("<circle cx='10.5' cy='10.5' r='6.5'/><path d='M15.5 15.5l5 5'/>"));
 
+    // A pane's bar.
+    pub const SPLIT_RIGHT: Self =
+        Self(line!("<rect x='3' y='5' width='18' height='14' rx='2.5'/><path d='M12 5v14'/>"));
+    pub const SPLIT_DOWN: Self =
+        Self(line!("<rect x='3' y='5' width='18' height='14' rx='2.5'/><path d='M3 12h18'/>"));
+    pub const ZOOM: Self =
+        Self(line!("<path d='M13.5 10.5L20 4M14.5 4H20v5.5M10.5 13.5L4 20M9.5 20H4v-5.5'/>"));
+    pub const UNZOOM: Self =
+        Self(line!("<path d='M20 4l-6.5 6.5M19 10.5h-5.5V5M4 20l6.5-6.5M5 13.5h5.5V19'/>"));
+
     pub const PLUS: Self = Self(line!("<path d='M12 4.5v15M4.5 12h15'/>"));
     pub const CLOSE: Self = Self(line!(bold "<path d='M6 6l12 12M18 6L6 18'/>"));
     pub const CHECK: Self = Self(line!(bold "<path d='M5 12.5l4.5 4.5L19 7.5'/>"));
@@ -224,6 +234,10 @@ mod tests {
             Icon::FOCUS,
             Icon::BROADCAST,
             Icon::SEARCH,
+            Icon::SPLIT_RIGHT,
+            Icon::SPLIT_DOWN,
+            Icon::ZOOM,
+            Icon::UNZOOM,
             Icon::PLUS,
             Icon::CLOSE,
             Icon::CHECK,

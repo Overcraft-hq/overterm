@@ -14,7 +14,7 @@ use crate::color::TabColor;
 use crate::groups::Group;
 use crate::ids::{GroupId, PaneId, TabId};
 use crate::name;
-use crate::splits::SplitTree;
+use crate::splits::{Direction, SplitTree};
 
 /// A tab: what is said of it in the strip, and its panes.
 #[derive(Clone, Debug)]
@@ -38,6 +38,8 @@ pub struct Tab {
     pub focused: PaneId,
     /// The one pane shown alone, full size.
     pub zoomed: Option<PaneId>,
+    /// The pane that last changed what the tab says of itself.
+    pub said_by: Option<PaneId>,
 }
 
 impl Tab {
@@ -60,6 +62,7 @@ impl Tab {
             panes: SplitTree::Leaf(pane),
             focused: pane,
             zoomed: None,
+            said_by: None,
         }
     }
 
@@ -79,6 +82,55 @@ impl Tab {
 
     pub fn is_split(&self) -> bool {
         matches!(self.panes, SplitTree::Split { .. })
+    }
+
+    /// The panes that are seen while the tab is: all of them, or the zoomed
+    /// one.
+    pub fn shown(&self) -> Vec<PaneId> {
+        self.zoomed.map_or_else(|| self.panes.leaves(), |it| vec![it])
+    }
+
+    /// The pane its mark is about: the one that raised it, else the one with
+    /// the keyboard.
+    pub fn told_by(&self) -> PaneId {
+        self.said_by.filter(|it| self.panes.contains(*it)).unwrap_or(self.focused)
+    }
+
+    /// The keyboard to one of its panes, which is seen from then on.
+    pub fn go_to(&mut self, pane: PaneId) {
+        if self.panes.contains(pane) {
+            self.focused = pane;
+            self.zoomed = self.zoomed.filter(|it| *it == pane);
+        }
+    }
+
+    /// A new pane beside one of its own, half each, with the keyboard.
+    pub fn split(&mut self, at: PaneId, new: PaneId, to: Direction) {
+        self.panes = self.panes.clone().inserting(new, at, to);
+        self.go_to(new);
+    }
+
+    /// One of its panes out of it, and the keyboard to the one that gets its
+    /// room. False for the last, with which the tab goes.
+    pub fn without(&mut self, pane: PaneId) -> bool {
+        let beside = self.panes.beside(pane);
+        let Some(rest) = self.panes.clone().removing(pane) else { return false };
+        self.panes = rest;
+        if self.focused == pane
+            && let Some(beside) = beside
+        {
+            self.focused = beside;
+        }
+        self.zoomed = self.zoomed.filter(|it| *it != pane && self.is_split());
+        true
+    }
+
+    /// A pane alone, or all of them again.
+    pub fn toggle_zoom(&mut self, pane: PaneId) {
+        let alone = self.is_split() && self.zoomed.is_none() && self.panes.contains(pane);
+        self.zoomed = None;
+        self.go_to(pane);
+        self.zoomed = alone.then_some(pane);
     }
 }
 

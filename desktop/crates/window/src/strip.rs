@@ -274,6 +274,12 @@ impl Strip {
         .size_0()
     }
 
+    /// The part of the bar the tabs are seen in.
+    #[cfg(test)]
+    pub fn seen(&self) -> Bounds<Pixels> {
+        self.scroll.bounds()
+    }
+
     /// Scrolls to the selected tab when it is another than before.
     fn reveal(&self, selected: Option<TabId>, cx: &Context<Self>) -> impl IntoElement + use<> {
         let (places, scroll, reveal) =

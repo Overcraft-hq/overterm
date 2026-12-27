@@ -44,6 +44,14 @@ impl Stage {
         self.read(|it, _| it.tabs.is_drawn(tab))
     }
 
+    /// And isn't scrolled out of the strip either.
+    pub fn is_seen(&mut self, tab: TabId) -> bool {
+        self.is_drawn(tab) && {
+            let name = self.name_of(tab);
+            self.read(|it, cx| it.strip.read(cx).seen().contains(&name))
+        }
+    }
+
     fn drag(&mut self, from: gpui::Point<Pixels>, to: gpui::Point<Pixels>) {
         self.press(from, 1);
         for step in 1_u8..=12 {
@@ -329,6 +337,7 @@ fn what_an_islands_menu_offers(cx: &mut TestAppContext) {
         "Rename Group…",
         "Group Settings…",
         "Color",
+        "Restore on Launch",
         "-",
         "Collapse Group",
         "New Tab in Group",

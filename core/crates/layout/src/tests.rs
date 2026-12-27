@@ -7,6 +7,7 @@ mod groups;
 mod list;
 mod names;
 mod random;
+mod session;
 mod sidebar;
 mod splits;
 mod switcher;

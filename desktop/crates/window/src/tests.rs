@@ -5,9 +5,13 @@ mod closing;
 mod islands;
 mod list;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
+mod measure;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
 mod random;
+mod session;
 mod sidebar;
+mod splits;
 mod strip;
 mod support;
 mod tabs;

@@ -149,6 +149,10 @@ impl Strip {
         // Either way it is an answer: it isn't asked any more.
         let takes = tick("takes", "New tabs opened from this group join it", None, takes, &theme)
             .on_click(change(|group, on| group.takes_new_tabs = Some(on), takes));
+        let restores = group.restores;
+        let words = "Restore the group's tabs and splits on launch";
+        let restores = tick("restores", words, None, restores, &theme)
+            .on_click(change(|group, on| group.restores = on, restores));
         let line = || div().h(px(1.0)).bg(theme.border);
         let done = push("Done", true, &theme).on_click(cx.listener(|this, _, window, cx| {
             this.tell(cx, |it, cx| {
@@ -168,6 +172,7 @@ impl Strip {
             .child(line())
             .children(bound)
             .child(takes)
+            .child(restores)
             .child(line())
             .child(div().flex().items_center().child(hint).child(done))
     }

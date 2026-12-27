@@ -138,3 +138,45 @@ fn best_fit_splits_the_longer_side() {
     assert_eq!(Direction::best_fit(800.0, 600.0), Direction::Right);
     assert_eq!(Direction::best_fit(400.0, 600.0), Direction::Down);
 }
+
+#[test]
+fn a_pane_that_goes_leaves_its_room_to_the_nearest() {
+    // a over b, beside c over d.
+    let tree = Tree::Leaf('a')
+        .inserting('c', 'a', Direction::Right)
+        .inserting('b', 'a', Direction::Down)
+        .inserting('d', 'c', Direction::Down);
+    let beside = ['a', 'b', 'c', 'd'].map(|it| tree.beside(it));
+    assert_eq!(beside, [Some('b'), Some('a'), Some('d'), Some('c')]);
+    let tree = tree.removing('d').unwrap();
+    assert_eq!(tree.beside('c'), Some('b'));
+    assert_eq!((tree.beside('x'), Tree::Leaf('a').beside('a')), (None, None));
+}
+
+#[test]
+fn the_keyboard_and_the_zoom_stay_with_what_is_there() {
+    let [a, b, c] = [(); 3].map(|()| PaneId::new());
+    let mut tab = Tab::new(a, None);
+    tab.toggle_zoom(a);
+    assert_eq!(tab.zoomed, None, "one pane is all there is");
+    tab.split(a, b, Direction::Right);
+    tab.toggle_zoom(b);
+    assert_eq!((tab.shown(), tab.focused), (vec![b], b));
+    // A new one is seen, and so is one gone to.
+    tab.split(b, c, Direction::Down);
+    assert_eq!((tab.shown(), tab.focused), (vec![a, b, c], c));
+    tab.toggle_zoom(c);
+    tab.go_to(a);
+    assert_eq!((tab.zoomed, tab.focused), (None, a));
+    tab.toggle_zoom(a);
+    assert!(tab.without(b));
+    assert_eq!(tab.zoomed, Some(a), "another one went");
+    tab.said_by = Some(c);
+    assert_eq!(tab.told_by(), c);
+    tab.toggle_zoom(c);
+    tab.toggle_zoom(c);
+    assert!(tab.without(c));
+    assert_eq!((tab.zoomed, tab.focused, tab.told_by()), (None, a, a));
+    assert!(!tab.without(a), "the last one is the tab");
+    assert_eq!(tab.shown(), [a]);
+}

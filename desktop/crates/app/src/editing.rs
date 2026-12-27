@@ -4,14 +4,13 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-#[cfg(test)]
-use gpui::App;
-use gpui::Entity;
+use gpui::{App, Entity};
 use overterm_editor::{Files, Options, Servers, Serving, VimMemory};
 use overterm_terminal::Launch;
 
 use crate::config::Configuration;
 use crate::kept::Kept;
+use crate::session::Keeper;
 
 /// The file the program was started with.
 pub fn asked() -> Option<PathBuf> {
@@ -36,6 +35,7 @@ pub struct Editing {
     /// was, all in it, are the same for all of them.
     pub options: Options,
     pub kept: Kept,
+    pub session: Entity<Keeper>,
 }
 
 impl Editing {
@@ -43,13 +43,15 @@ impl Editing {
         launch: Launch,
         configuration: Entity<Configuration>,
         servers: &Arc<Servers>,
+        cx: &mut App,
     ) -> Self {
         let asked = std::env::var("OVERTERM_EDITOR").unwrap_or_default();
         let environment = launch.platform.environment();
         let files = Files::new(&launch.platform, &launch.processes, environment);
         let options = Options { files: Some(files), ..options(&asked, servers) };
         let kept = Kept::open(&launch.platform);
-        Self { launch, configuration, options, kept }
+        let session = Keeper::open(&launch.platform, cx);
+        Self { launch, configuration, options, kept, session }
     }
 
     /// Nothing of the person's, and no server but one a test sets.
@@ -60,7 +62,8 @@ impl Editing {
         let nothing = overterm_platform::process::Environment::empty();
         let servers = Servers::new(&launch.platform, launch.processes.clone(), nothing);
         let kept = Kept::open(&launch.platform);
-        Self { launch, configuration, options: options("", &Arc::new(servers)), kept }
+        let session = Keeper::open(&launch.platform, cx);
+        Self { launch, configuration, options: options("", &Arc::new(servers)), kept, session }
     }
 }
 
