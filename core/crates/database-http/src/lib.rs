@@ -12,6 +12,7 @@ pub mod connect;
 pub mod dynamo;
 pub mod http;
 pub mod influx;
+pub mod influx_monitor;
 pub mod ksql;
 pub mod neo4j;
 pub mod observability;

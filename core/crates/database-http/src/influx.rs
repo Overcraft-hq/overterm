@@ -21,12 +21,17 @@ use overterm_database::completion::{CatalogColumn, CatalogTable};
 use overterm_database::connection::Connection;
 use overterm_database::console::influx::{self, Series, Version};
 use overterm_database::driver::{Answer, Driver};
+use overterm_database::monitoring::{
+    MonitorGap, MonitorPart, Monitored, Monitoring, ServerFact, ServerOverview, Session,
+    SessionStop, Sizes,
+};
 use overterm_database::result::{DatabaseError, QueryResult};
 use overterm_net::{Method, Net, Request, Response};
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
 use crate::http::{Http, Place, form, quoted};
+use crate::influx_monitor as page;
 
 pub struct InfluxDb {
     config: Connection,
@@ -334,6 +339,10 @@ impl InfluxDb {
 }
 
 impl Driver for InfluxDb {
+    fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+
     fn connect(&self) -> Answer<'_, ()> {
         Box::pin(async move {
             match self.resolved_version().await? {
@@ -499,5 +508,185 @@ impl Driver for InfluxDb {
                 }
             }
         })
+    }
+}
+
+impl InfluxDb {
+    /// An InfluxQL read's last series; a refusal for want of admin a gap.
+    async fn admin(&self, statement: &str) -> Result<Monitored<Vec<Series>>, DatabaseError> {
+        match self.influxql(statement, None, false).await {
+            Ok(mut results) => Ok(Monitored::Value(results.pop().unwrap_or_default())),
+            Err(error) => {
+                let message = error.to_string();
+                if !(message.contains("authoriz") || message.contains("admin privilege")) {
+                    return Err(error);
+                }
+                let user = &self.config.user;
+                Ok(Monitored::Unavailable(MonitorGap {
+                    reason: format!("{statement} needs an admin user: {message}"),
+                    fix: Some(if user.is_empty() {
+                        "GRANT ALL PRIVILEGES TO \"<user>\"".into()
+                    } else {
+                        format!("GRANT ALL PRIVILEGES TO {}", influx_name(user))
+                    }),
+                }))
+            }
+        }
+    }
+
+    async fn metrics(&self) -> Result<Vec<page::Sample>, DatabaseError> {
+        let data = self.send(Method::GET, "/metrics", &[], None, "text/plain").await?;
+        Ok(page::metrics(&String::from_utf8_lossy(&data)))
+    }
+}
+
+/// A user's name in InfluxQL: `"a \"b\""`.
+fn influx_name(text: &str) -> String {
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// InfluxDB's Server page, by version (Swift's `InfluxDBDriver` monitoring).
+/// Only 1.x lists its queries and kills one.
+impl Monitoring for InfluxDb {
+    fn parts(&self) -> Vec<MonitorPart> {
+        vec![MonitorPart::Overview, MonitorPart::Activity, MonitorPart::Sizes]
+    }
+
+    fn overview(&self) -> Answer<'_, ServerOverview> {
+        Box::pin(async move {
+            match self.resolved_version().await? {
+                Version::V1 => {
+                    let diagnostics = self.admin("SHOW DIAGNOSTICS").await?;
+                    let stats = self.admin("SHOW STATS").await?;
+                    let gap = match (&diagnostics, &stats) {
+                        (Monitored::Unavailable(gap), _) | (_, Monitored::Unavailable(gap)) => {
+                            Some(gap.reason.clone())
+                        }
+                        _ => None,
+                    };
+                    let values = |it: Monitored<Vec<Series>>| match it {
+                        Monitored::Value(series) => series,
+                        Monitored::Unavailable(_) => Vec::new(),
+                    };
+                    let mut overview = page::overview1(&values(diagnostics), &values(stats));
+                    overview.notes.extend(gap);
+                    Ok(overview)
+                }
+                Version::V2 => {
+                    let health = self
+                        .get("/health", &[])
+                        .await
+                        .ok()
+                        .and_then(|it| serde_json::from_slice::<Value>(&it).ok())
+                        .and_then(|it| it.as_object().cloned())
+                        .unwrap_or_default();
+                    let metrics = self.metrics().await.ok();
+                    let mut overview =
+                        page::overview2(&health, metrics.as_deref().unwrap_or_default());
+                    if metrics.is_none() {
+                        overview.notes.push(
+                            "/metrics didn't answer — it is off (metrics-disabled) or behind a proxy.".into(),
+                        );
+                    }
+                    Ok(overview)
+                }
+                Version::V3 => {
+                    let health = self
+                        .send(Method::GET, "/health", &[], None, "text/plain")
+                        .await
+                        .map_or_else(
+                            |_| "—".to_string(),
+                            |it| String::from_utf8_lossy(&it).trim().to_string(),
+                        );
+                    Ok(ServerOverview {
+                        facts: vec![ServerFact::new("InfluxDB", "3", Some(health))],
+                        notes: vec!["InfluxDB 3 lists neither its running queries nor its storage over HTTP; `influxdb3 show system` reads them from its own tables.".into()],
+                        measures: Vec::new(),
+                    })
+                }
+            }
+        })
+    }
+
+    fn activity(&self) -> Answer<'_, Monitored<Vec<Session>>> {
+        Box::pin(async move {
+            Ok(match self.resolved_version().await? {
+                Version::V1 => match self.admin("SHOW QUERIES").await? {
+                    Monitored::Value(series) => Monitored::Value(page::queries(&series)),
+                    Monitored::Unavailable(gap) => Monitored::Unavailable(gap),
+                },
+                Version::V2 => Monitored::gap(
+                    "InfluxDB 2 doesn't list the queries it is running — its /metrics counts them (Queries running, on the Overview).",
+                ),
+                Version::V3 => Monitored::gap(
+                    "InfluxDB 3 doesn't list its queries over HTTP — `influxdb3 show system table queries` does.",
+                ),
+            })
+        })
+    }
+
+    fn sizes(&self) -> Answer<'_, Monitored<Sizes>> {
+        Box::pin(async move {
+            match self.resolved_version().await? {
+                Version::V1 => Ok(match self.admin("SHOW STATS FOR 'shard'").await? {
+                    Monitored::Value(series) => Monitored::Value(page::shard_sizes(&series)),
+                    Monitored::Unavailable(gap) => Monitored::Unavailable(gap),
+                }),
+                Version::V2 => {
+                    let mut buckets = Vec::new();
+                    let mut offset = 0;
+                    loop {
+                        let at = offset.to_string();
+                        let query = [
+                            ("org", self.organization()),
+                            ("limit", "100"),
+                            ("offset", at.as_str()),
+                        ];
+                        let data = self.get("/api/v2/buckets", &query).await?;
+                        let answer: Value = serde_json::from_slice(&data).unwrap_or_default();
+                        let found: Vec<_> = answer
+                            .get("buckets")
+                            .and_then(Value::as_array)
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|it| it.as_object().cloned())
+                            .collect();
+                        let page_size = found.len();
+                        buckets.extend(found);
+                        if page_size < 100 || buckets.len() >= 5000 {
+                            break;
+                        }
+                        offset += 100;
+                    }
+                    let metrics = self.metrics().await.ok();
+                    Ok(Monitored::Value(page::bucket_sizes(&buckets, metrics.as_deref())))
+                }
+                Version::V3 => Ok(Monitored::gap("InfluxDB 3 doesn't say its storage over HTTP.")),
+            }
+        })
+    }
+
+    fn stop_session<'a>(&'a self, session: &'a str, _terminate: bool) -> Answer<'a, ()> {
+        Box::pin(async move {
+            if self.config.read_only {
+                return Err(DatabaseError::ReadOnly("KILL QUERY".into()));
+            }
+            if self.resolved_version().await? != Version::V1 {
+                return Err(DatabaseError::failed("Only InfluxDB 1 kills a query."));
+            }
+            let Ok(id) = session.parse::<i64>() else {
+                return Err(DatabaseError::failed(format!("{session} isn't a query's id.")));
+            };
+            if let Monitored::Value(series) = self.admin("SHOW QUERIES").await?
+                && page::queries(&series).iter().any(|it| it.id == session && it.is_own)
+            {
+                return Err(DatabaseError::failed("That is this page's own query."));
+            }
+            self.influxql(&format!("KILL QUERY {id}"), None, true).await.map(|_| ())
+        })
+    }
+
+    fn session_stops(&self, session: &Session) -> Option<Vec<SessionStop>> {
+        Some(page::session_stops(session))
     }
 }
