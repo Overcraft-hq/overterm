@@ -161,8 +161,17 @@ fn a_tab_is_suspended_and_goes_on(cx: &mut TestAppContext) {
     until(cx, "its shell goes on", |cx| !state(cx));
     until(cx, "the job goes on", |cx| text(cx) != before);
     // Control-C is the job's, which has the terminal: then the shell is there.
-    let mut inside = VisualTestContext::from_window(window.into(), cx);
-    inside.simulate_keystrokes("ctrl-c");
+    // A shell gives each program of its loop the terminal, and one that is pressed
+    // between two of them is nobody's: again, as a person does.
+    let mut looks = 0;
+    until(cx, "the shell has its prompt", |cx| {
+        let is_there = text(cx).trim_end().ends_with(['$', '#']);
+        if !is_there && looks % 20 == 0 {
+            VisualTestContext::from_window(window.into(), cx).simulate_keystrokes("ctrl-c");
+        }
+        looks += 1;
+        is_there
+    });
     types("echo the sh''ell; jobs", cx);
     until(cx, "the shell answers", |cx| text(cx).contains("the shell"));
     let after = text(cx);
