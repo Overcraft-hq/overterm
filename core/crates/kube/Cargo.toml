@@ -20,10 +20,7 @@ overterm-net = { path = "../net" }
 overterm-platform = { path = "../platform" }
 # What a person set for a context.
 overterm-settings = { path = "../settings" }
-# YAML as events, so that nothing of a kubeconfig is kept but what is asked for:
-# no tree of it is made. Pure Rust with no unsafe code, and it bounds how deep
-# a file may nest.
-saphyr-parser = "0.5"
+saphyr-parser.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]

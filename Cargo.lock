@@ -4780,6 +4780,7 @@ dependencies = [
  "overterm-masking",
  "proptest",
  "regex",
+ "saphyr-parser",
  "serde",
  "serde_json",
  "tempfile",

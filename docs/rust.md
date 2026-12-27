@@ -1902,6 +1902,27 @@ is handed.
 - **What only an Application knows has its row all the same** (`about`), which says
   where that is. Whether Argo CD will undo a change nobody here can tell, so it is
   said that it may.
+- **An object is read whole once, and again where its row says something new**
+  (`objects`): a cell is another, its `spec` was changed, which no cell says of a
+  Kustomization that somebody suspended, or anything at all of one that isn't well.
+  One that is well changes every few minutes only because Argo CD looked at it. Where
+  more than forty changed at once, for they deploy the same commit, their list is
+  read in pages in place of each of them. A tool whose own program isn't ready has
+  its states marked as maybe old, and none is another for that (`controllers`).
+- **What deploys a checkout is said with why** (`checkout`): the marks on a workload
+  that somebody bound to it, the repository and the path that an object names, or
+  the same image in the same namespace, which is only "probably". Where marks alone
+  tell of Argo CD's apps (`checkout::marked`), that the checkout's manifests name an
+  app's objects describes it and no more, for a copy of the repository does so too,
+  and a name or an image is a guess that is made only where nothing better was
+  found. That nothing was found is said with what was compared and what wasn't.
+- **A checkout's manifests are read for four words each** (`manifests`), those a
+  mark says too. No link is followed, a template is counted and not guessed at, and
+  files that git doesn't have aren't read.
+- **An agent is told what the page says** (`facts`, `brief`, `events`), in parts that a
+  person may leave out. Every message lost its secrets when it was read, and an
+  environment, a container's arguments and a ConfigMap are never read, so there is
+  nothing to take out at the end.
 
 Not here: who runs git, whose words are read in English (`LC_ALL=C`), and how any
 of it is drawn. The objects in the tests are made up, and git runs there in a folder
