@@ -15,6 +15,8 @@ use overterm_api::bru::Pair;
 use overterm_api::import::{Json, parse_json, parse_json_fragment};
 use overterm_api::protobuf::{base64, from_base64};
 
+pub mod execution;
+
 /// The prelude, as the Swift app's `APIScriptPrelude` has it.
 pub const PRELUDE: &str = include_str!("prelude.js");
 
