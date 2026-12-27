@@ -70,6 +70,10 @@ const ALL: &[&[Item]] = &[
         }),
         Item::Opens("Folding", FOLDING),
     ],
+    &[
+        Item::Does("editor.showOldLines", EditorPane::is_at_change),
+        Item::Does("editor.revertHunk", |pane, cx| pane.can_edit() && pane.is_at_change(cx)),
+    ],
     TEXTS,
 ];
 

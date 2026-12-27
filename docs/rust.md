@@ -1006,8 +1006,22 @@ the interface; it is one type, `EditorPane`.
   takes the marks away. Behind another tab nothing is asked nor compared. The
   lines are compared (`Fingerprint`, in the core) beside the interface 300 ms
   after the last key; until then the marks go along with the edits. What a line
-  ends with is no change. Clicking a mark does nothing yet: showing what was
-  there is the inline diff's.
+  ends with is no change.
+- **A press on a mark** (`change.rs`), or Show Old Lines at the caret, shows what
+  the lines were under what they are, in rows the text keeps free for them; those
+  of lines that are gone are where these were. A press again, Esc or × closes
+  them, and going to the next change with one open opens that one.
+  - Revert puts them back, as does Revert Hunk at the caret. It is one edit, taken
+    back by one undo; nothing is saved, and git is only read. The change is looked
+    for again in the text as it is, beside the interface, and when something is
+    typed meanwhile nothing is done.
+  - The commit's text is fetched when the first one is opened and let go when the
+    last is closed. A commit that has the file otherwise closes it.
+  - Up to 200 of the lines are shown, twelve rows at a time, in one colour. What
+    is put back and what Copy takes is all of them, with the line endings that the
+    text has (Copy: that the commit has).
+  - Unlike the Swift app it doesn't ask before it reverts, for the old lines are
+    seen, and by the command it takes only the change at the caret, never the next.
 - **Folding** (`folds.rs`) hides the lines under one that are further in than it
   (`folding.rs`); the line after them, a closing bracket's say, stays. ⌥⌘[ and
   ⌥⌘] fold and open what the caret is in, as in the Swift app; elsewhere they are
@@ -1039,14 +1053,14 @@ the interface; it is one type, `EditorPane`.
   along with the edits until then, and the caret's is looked up when it has
   rested for 60 ms: a key costs the same with it, in 7.9 MB with 12,900 symbols
   too.
-- **A right click**, Shift-F10 or the Menu key opens a menu (`menu.rs`) with what
-  can be done at the caret, which goes there first unless what is selected was
-  clicked. Its commands are those of `keys.rs`, by their names, with the keys
-  they have; what can't be done, for want of a language server say, is grey.
-  GPUI has no system menus, so it is drawn, and does what one does: arrows,
-  Return, a command's first letter, Esc, and a list of its own beside Folding,
-  which stays while the pointer goes over other rows to it. A line has only Cut, Copy, Paste and
-  Select All, and the fields over the text have none.
+- **A right click**, Shift-F10 or the Menu key opens a menu (`menu.rs`) with
+  what can be done at the caret, which goes there first unless what is selected
+  was clicked. Its commands are those of `keys.rs`, by their names, with the
+  keys they have; what can't be done, for want of a language server say, is
+  grey. GPUI has no system menus, so it is drawn, and does what one does:
+  arrows, Return, a command's first letter, Esc, and a list of its own beside
+  Folding, which stays while the pointer goes over other rows to it. A line has
+  only Cut, Copy, Paste and Select All, and the fields over the text have none.
 - **Go to File** (`files.rs`: ⌘P, or Ctrl-P) finds a file of the checkout by
   some letters of its name or its path, `name:12:4` at a line of it. `git
   ls-files` says which there are, each time, without those that are ignored and
@@ -1067,12 +1081,13 @@ the interface; it is one type, `EditorPane`.
 has them, by their names in the Swift app's `settings.json`: `languageServers`
 and `formatOnSave` too.
 
-What it doesn't do: show a change's old lines or take one back, compare the two
-sides of a conflict, list the blocks of a Terraform file, a middle click's paste on Linux, a file that isn't there yet, or letting
-assistive programs change the text (they read it, and type as a keyboard does).
-A line over 10,000 bytes has no colours, and a text with one is never wrapped:
-at 5 MB in one line a key took 160 ms wrapped. Several carets work as the view
-has them (Option- or Alt-click, one above or below, the next occurrence).
+What it doesn't do: compare the two sides of a conflict, list the blocks of a
+Terraform file, a middle click's paste on Linux, a file that isn't there yet, or
+letting assistive programs change the text (they read it, and type as a keyboard
+does). A line over 10,000 bytes has no colours, and a text with one is never
+wrapped: at 5 MB in one line a key took 160 ms wrapped. Several carets work as
+the view has them (Option- or Alt-click, one above or below, the next
+occurrence).
 
 On an M1 Max in release, milliseconds of the interface's thread, half of them
 below the first number and all below the second:
@@ -1173,6 +1188,7 @@ Wayland.
 | ⌥⇧⌘F (Ctrl-H) with three lines selected, "Sel", a word, Tab, another; Return a few times, then All; Esc and undo | Only those lines are tinted and searched; Return goes from one to the next; All is one undo step; with VoiceOver each field and button has its name, and the count is said |
 | ⌘F with the caret in the first line, for something at the right end of the first lines; Return and Shift-Return through them; ⌥⇧⌘F; Esc | No match is ever under the bar, nor under its second row; nothing jumps when the bar comes or goes |
 | A file of a repository changed here and there, then `git commit` in a terminal; Alt-F5 a few times before it | Green, yellow and red beside the numbers, as `git diff` has it; the foot says each one; the commit takes them away without a click |
+| There, a press on a mark of each colour; the wheel over many old lines and over few; Revert, undo, Copy; Esc; the same with lines wrapped, and in the last lines of the window | The old lines are under the new ones and nothing else jumps; many scroll by themselves, few with the text; one undo brings the change back; `git status` says what it said |
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |
 | Close the window, and quit, with something unsaved | It asks: save, don't save, cancel |

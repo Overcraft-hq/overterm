@@ -46,12 +46,12 @@ fn it_is_about_what_was_clicked(cx: &mut TestAppContext) {
     right_click(two, cx);
     assert_eq!(shown(&pane, cx), "fn one() {}\nfn t|wo() {}\n");
     let keys = if cfg!(target_os = "macos") {
-        ["F12", "⇧F12", "⇧⌘O", "F2", "⌥⇧F", "⌘/", "›", "⌘X", "⌘C", "⌘V", "⌘A"]
+        ["F12", "⇧F12", "⇧⌘O", "F2", "⌥⇧F", "⌘/", "›", "", "", "⌘X", "⌘C", "⌘V", "⌘A"]
     } else {
         let format = if cfg!(windows) { "Alt+Shift+F" } else { "Ctrl+Shift+I" };
         let (symbol, comment) = ("Ctrl+Shift+O", "Ctrl+/");
         let [cut, copy, paste, all] = ["Ctrl+X", "Ctrl+C", "Ctrl+V", "Ctrl+A"];
-        ["F12", "Shift+F12", symbol, "F2", format, comment, "›", cut, copy, paste, all]
+        ["F12", "Shift+F12", symbol, "F2", format, comment, "›", "", "", cut, copy, paste, all]
     };
     let titles = [
         ("Go to Definition", false),
@@ -61,6 +61,8 @@ fn it_is_about_what_was_clicked(cx: &mut TestAppContext) {
         ("Format Document", false),
         ("Toggle Line Comment", true),
         ("Folding", true),
+        ("Show Old Lines", false),
+        ("Revert Hunk", false),
         ("Cut", false),
         ("Copy", false),
         ("Paste", true),

@@ -353,28 +353,32 @@ fn found_and_composed_and_asked() {
     stage.picture("composing");
 }
 
-#[test]
-fn what_is_changed_since_the_last_commit() {
-    let Some(checkout) = Checkout::new() else { return };
+/// `SAMPLE` in a checkout whose last commit is another; None without git.
+fn changed_sample(look: Look) -> Option<(Checkout, Stage)> {
+    let checkout = Checkout::new()?;
     let file = checkout.file("greeting.rs");
     let others: Vec<_> = SAMPLE.lines().filter(|line| !line.contains("times")).collect();
     std::fs::write(&file, others.join("\n").replace("words", "word") + "\n").unwrap();
     checkout.git(&["add", "greeting.rs"]).unwrap();
     checkout.git(&["commit", "--quiet", "--message", "one"]).unwrap();
     std::fs::write(&file, SAMPLE.replace("#[derive(Debug, Clone)]\n", "")).unwrap();
-    let look = Look::default();
     let (platform, options) = (checkout.platform.clone(), checkout.options());
-    let Some(mut stage) = Stage::new((900., 480.), |window, cx| {
-        EditorPane::open(file, &platform, options, Look::default(), window, cx)
-    }) else {
-        return;
-    };
+    let mut stage = Stage::new((900., 480.), |window, cx| {
+        EditorPane::open(file, &platform, options, look, window, cx)
+    })?;
     let begun = std::time::Instant::now();
     while stage.update(|pane, _, _| pane.marks.changes.len() < 4) {
         assert!(begun.elapsed() < Duration::from_secs(20), "git never answered");
         stage.settle();
     }
     stage.settle();
+    Some((checkout, stage))
+}
+
+#[test]
+fn what_is_changed_since_the_last_commit() {
+    let look = Look::default();
+    let Some((_checkout, mut stage)) = changed_sample(look.clone()) else { return };
     let picture = stage.picture("marks");
     // In the strip alone: the letters have these colours too.
     let strip = |color| {
@@ -387,6 +391,34 @@ fn what_is_changed_since_the_last_commit() {
     assert!(strip(look.added) >= line, "no line is marked as added");
     assert!(strip(look.changed) >= 2 * line, "no line is marked as changed");
     assert!(strip(look.removed) >= 4, "nothing says that a line is gone");
+}
+
+/// The old lines of a change under what they are now, and of lines that are
+/// gone where they were.
+#[test]
+fn what_was_there_before() {
+    for (look, name) in looks() {
+        let Some((_checkout, mut stage)) = changed_sample(look.clone()) else { return };
+        let tint = look.background.blend(look.removed.opacity(0.1));
+        let before = count(&stage.picture("unopened"), tint);
+        let changes = stage.update(|pane, _, _| pane.marks.changes.clone());
+        let is_gone = |mark: &crate::marks::Mark| mark.place.is_empty();
+        let changed = changes.iter().position(|one| !is_gone(one) && !one.before.is_empty());
+        let gone = changes.iter().position(is_gone);
+        for (index, what) in [(changed.unwrap(), "changed"), (gone.unwrap(), "gone")] {
+            stage.update(|pane, _, cx| pane.open_change(index, cx));
+            let begun = std::time::Instant::now();
+            while stage
+                .update(|pane, _, _| pane.marks.opened.as_ref().is_some_and(|one| one.said().1 < 2))
+            {
+                assert!(begun.elapsed() < Duration::from_secs(20), "git never answered");
+                stage.settle();
+            }
+            stage.settle();
+            let opened = count(&stage.picture(&format!("old-{what}-{name}")), tint);
+            assert!(opened > before + 20_000, "{opened} after {before}");
+        }
+    }
 }
 
 #[test]

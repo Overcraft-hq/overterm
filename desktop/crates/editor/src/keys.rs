@@ -23,6 +23,8 @@ actions!(
         ReplaceAll,
         NextChange,
         PreviousChange,
+        ShowOldLines,
+        RevertHunk,
         InsertLineBelow,
         InsertLineAbove,
         ToggleComment,
@@ -225,6 +227,8 @@ const ALL: &[Command] = commands![
     "editor.replaceAll", "Replace All", Editor, ReplaceAll, ["cmd-alt-enter"], ["ctrl-alt-enter"], ["ctrl-alt-enter"];
     "editor.nextChange", "Next Change", Editor, NextChange, ["alt-f5"], ["alt-f5"], ["alt-f5"];
     "editor.previousChange", "Previous Change", Editor, PreviousChange, ["shift-alt-f5"], ["shift-alt-f5"], ["shift-alt-f5"];
+    "editor.showOldLines", "Show Old Lines", Text, ShowOldLines, [], [], [];
+    "editor.revertHunk", "Revert Hunk", Text, RevertHunk, [], [], [];
     "editor.toggleComment", "Toggle Line Comment", Text, ToggleComment, ["cmd-/"], ["ctrl-/"], ["ctrl-/"];
     "editor.moveLineUp", "Move Line Up", Text, MoveLinesUp, ["alt-up"], ["alt-up"], ["alt-up"];
     "editor.moveLineDown", "Move Line Down", Text, MoveLinesDown, ["alt-down"], ["alt-down"], ["alt-down"];

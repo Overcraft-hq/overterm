@@ -22,6 +22,7 @@
 mod aiming;
 mod breadcrumb;
 mod bridge;
+mod change;
 mod colors;
 mod completion;
 mod disk;

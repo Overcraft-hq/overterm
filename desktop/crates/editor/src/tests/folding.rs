@@ -64,15 +64,25 @@ fn go(pane: &Entity<EditorPane>, before: &str, cx: &mut VisualTestContext) {
 
 /// In the middle of a line's arrow, or where it would be.
 fn arrow_at(pane: &Entity<EditorPane>, line: usize, cx: &mut VisualTestContext) -> Point<Pixels> {
+    beside(pane, line, GutterColumn::FoldIcons, cx)
+}
+
+/// In the middle of what a line has in a column beside the text.
+pub(super) fn beside(
+    pane: &Entity<EditorPane>,
+    line: usize,
+    of: GutterColumn,
+    cx: &mut VisualTestContext,
+) -> Point<Pixels> {
     pane.read_with(cx, |pane, cx| {
         let view = pane.view.read(cx);
         let row = view.row_bounds(line).unwrap();
         let at = |x: usize| point(row.left() + px(x as f32), row.center().y);
-        let is_arrow = |at: &Point<Pixels>| {
+        let is_there = |at: &Point<Pixels>| {
             let area = view.hit_test(*at).map(|hit| hit.area);
-            matches!(area, Some(InputHitArea::Gutter { column: Some(GutterColumn::FoldIcons), .. }))
+            matches!(area, Some(InputHitArea::Gutter { column, .. }) if column == Some(of))
         };
-        let places: Vec<_> = (0..200).map(at).filter(is_arrow).collect();
+        let places: Vec<_> = (0..200).map(at).filter(is_there).collect();
         places[places.len() / 2]
     })
 }

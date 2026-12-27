@@ -101,7 +101,7 @@ impl EditorPane {
             self.go_on();
             self.hover_goes();
             self.search_followed(splices, cx);
-            self.marks_follow(splices);
+            self.marks_follow(splices, cx);
             cx.emit(EditorEvent::Changed);
         }
         self.tell_unsaved(cx);
@@ -527,7 +527,7 @@ impl EditorPane {
         let places = self.places(cx);
         if places.len() > 1 {
             self.view.update(cx, |view, cx| view.set_selections(vec![places[0].clone()], cx));
-        } else if !self.close_find(window, cx) {
+        } else if !self.close_change(cx) && !self.close_find(window, cx) {
             // Whoever this is a part of may have something to close.
             cx.propagate();
         }

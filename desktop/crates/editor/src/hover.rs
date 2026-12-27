@@ -184,7 +184,9 @@ impl EditorPane {
         if event.button != MouseButton::Left {
             return;
         }
-        if self.presses_arrow(event.position, window, cx) {
+        if self.presses_arrow(event.position, window, cx)
+            || self.presses_mark(event.position, window, cx)
+        {
             cx.stop_propagation();
             return;
         }

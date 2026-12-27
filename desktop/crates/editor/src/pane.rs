@@ -220,7 +220,7 @@ pub struct EditorPane {
     /// Whether the next match added is to be a whole word.
     pub(crate) whole_word: bool,
     pub(crate) has_long_lines: bool,
-    wraps: bool,
+    pub(crate) wraps: bool,
     /// Where the view was last told to go, until a frame has shown it.
     pub(crate) aim: Cell<Option<Aim>>,
     stage: Stage,
@@ -674,6 +674,11 @@ impl EditorPane {
         } else if let Some(aim) = this.missed(cx) {
             let pane = pane.clone();
             window.defer(cx, move |_, cx| pane.update(cx, |pane, cx| pane.aim_again(aim, cx)));
+        } else if let Some(rows) = this.lacks_change_rows() {
+            let pane = pane.clone();
+            window.defer(cx, move |_, cx| {
+                pane.update(cx, |pane, cx| pane.make_change_rows(rows, cx));
+            });
         }
         let this = pane.read(cx);
         let Some(seen) = this.seen(cx) else { return };
@@ -770,6 +775,7 @@ impl EditorPane {
                     .on_action(cx.listener(Self::copy_lines_down))
                     .on_action(cx.listener(Self::delete_lines))
                     .on_action(cx.listener(Self::join_lines))
+                    .on_action(cx.listener(Self::revert_hunk))
             })
             .when(!self.is_line(), |area| Self::fold_keys(area, cx))
             // The view would take what it has for all there is.
@@ -802,6 +808,7 @@ impl EditorPane {
             .on_action(cx.listener(Self::select_all_matches))
             .on_action(cx.listener(Self::next_problem))
             .on_action(cx.listener(Self::previous_problem))
+            .on_action(cx.listener(Self::show_old_lines))
             .on_action(cx.listener(|pane, _: &keys::ToggleWrap, window, cx| {
                 pane.set_wraps(!pane.wraps, window, cx);
             }))
@@ -814,6 +821,7 @@ impl EditorPane {
                 let line = position::line(self.text(), caret) + 1;
                 area.child(editor.with_line_number_renderer(Relative { line }))
             })
+            .children(self.change_box(cx))
             // After the view: the last to take the keyboard has it.
             .child(over.absolute().top_0().left_0().size_full())
             .children(popups)
