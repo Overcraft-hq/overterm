@@ -27,6 +27,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/preview` | a file that isn't text, shown: 3D models and pictures |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
+| `core/crates/reader` | a file from anywhere, read by a program that closes itself off first: both halves of that |
 | `core/crates/model3d` | 3D files as meshes, materials and facts, read by a process of its own, `overterm-model` |
 | `rust-toolchain.toml` | Rust's version, for rustup and mise |
 | `mise.toml` | Zig's version (`ghostty-vt-sys` reads it here) and cargo-deny's |
@@ -1010,8 +1011,9 @@ the model back in a form of our own (`wire`), checked again number by number.
 A file beside the model, a texture or a USD layer, is asked for by name; the
 app answers from the model's own folder, never through a link that leads out.
 
-Before the process reads a byte of the file it closes itself off. This needs no
-privileges and no crate. On Windows nearly all of it is done as the process is
+Before the process reads a byte of the file it closes itself off
+(`core/crates/reader`, which every such program shares). This needs no
+privileges and no crate of others. On Windows nearly all of it is done as the process is
 started (`Command::confined`, in `overterm-platform`), and one that wasn't
 started so reads nothing:
 
