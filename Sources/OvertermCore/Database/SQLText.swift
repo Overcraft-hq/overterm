@@ -188,7 +188,8 @@ package enum SQLText {
         while true {
             text = text.drop { $0.isWhitespace }
             if text.hasPrefix("--") || text.hasPrefix("#") {
-                text = text.drop { $0 != "\n" }
+                // A `\r\n` is one Character.
+                text = text.drop { !$0.isNewline }
             } else if text.hasPrefix("/*"), let close = text.range(of: "*/") {
                 text = text[close.upperBound...]
             } else {
@@ -240,6 +241,8 @@ package enum SQLText {
             if c == 0x2F, i + 1 < ns.length, ns.character(at: i + 1) == 0x2A {
                 let close = ns.range(of: "*/", options: [], range: NSRange(location: i + 2, length: ns.length - i - 2))
                 i = close.location == NSNotFound ? ns.length : NSMaxRange(close)
+                // `DELETE/**/FROM` is two words.
+                out += " "
                 continue
             }
             out += String(utf16CodeUnits: [c], count: 1)
@@ -334,18 +337,133 @@ package enum SQLText {
     ]
 }
 
+// MARK: What an agent may run unasked
+
 extension SQLText {
     /// Whether an agent's statement only reads, judged more strictly than
     /// a person's: a WITH that hides an INSERT, UPDATE, DELETE or MERGE,
-    /// and SELECT … INTO (a new table, in PostgreSQL), write. Text can't
-    /// see what a function does — a read-only connection is the database's
-    /// own guarantee.
+    /// an INTO (a new table, or a file), a PRAGMA that sets, and a second
+    /// statement write. Text can't see what a function does — a read-only
+    /// connection is the database's own guarantee.
     package static func agentReads(_ statement: String) -> Bool {
         guard onlyReads(statement) else { return false }
-        let upper = stripped(statement).uppercased()
-        let writes = #"\b(INSERT|UPDATE|DELETE|MERGE|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE|COPY|CALL)\b"#
+        let upper = agentText(statement)
+        guard isOne(upper) else { return false }
+        let writes = #"\b(INSERT|UPDATE|DELETE|MERGE|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE|COPY|CALL|INTO)\b"#
         if upper.range(of: writes, options: .regularExpression) != nil { return false }
-        if verb(of: statement) == "SELECT", upper.range(of: #"\bINTO\b"#, options: .regularExpression) != nil { return false }
+        switch verb(of: statement) {
+        // EXPLAIN ANALYZE runs what it explains.
+        case "EXPLAIN": return upper.range(of: #"\b(EXECUTE|REFRESH)\b"#, options: .regularExpression) == nil
+        case "PRAGMA": return pragmaReads(upper)
+        default: return true
+        }
+    }
+
+    /// What an agent's statement is judged by, upper-cased: itself without
+    /// its strings and comments where every engine finds those in the same
+    /// places, else all of it. A word in a string may then count as a
+    /// write, and is asked about; one that is run is never missed.
+    package static func agentText(_ statement: String) -> String {
+        (readsAlike(statement) ? stripped(statement) : statement).uppercased()
+    }
+
+    /// No `;` but at its end.
+    package static func isOne(_ text: String) -> Bool {
+        let end = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ";"))
+        return !text.trimmingCharacters(in: end).utf8.contains(UInt8(ascii: ";"))
+    }
+
+    /// Whether every engine finds this text's strings, names and comments in
+    /// the same places. A backslash ends no string in PostgreSQL and escapes
+    /// its quote in MySQL; `#`, `$tag$`, `[…]`, `/*!`, a comment in a
+    /// comment, a lone carriage return after `--`: each is read two ways, and
+    /// what is hidden from one engine another runs.
+    package static func readsAlike(_ statement: String) -> Bool {
+        let units = Array(statement.utf16)
+        let marks = Set("'\"`;\\#$".utf16)
+        func at(_ i: Int) -> UInt16 { i < units.count ? units[i] : 0 }
+        func startsComment(_ i: Int) -> Bool { at(i) == 0x2D && at(i + 1) == 0x2D || at(i) == 0x2F && at(i + 1) == 0x2A }
+        /// The next `close`, with nothing on the way that would mean something outside.
+        func plainEnd(from start: Int, close: UInt16) -> Int? {
+            var j = start
+            while j < units.count, units[j] != close {
+                if marks.contains(units[j]) || startsComment(j) { return nil }
+                j += 1
+            }
+            return j < units.count ? j : nil
+        }
+        var i = 0
+        while i < units.count {
+            let c = units[i]
+            switch c {
+            case 0x27, 0x22:  // ' "
+                // BigQuery's '''…''' holds single ones.
+                if at(i + 1) == c, at(i + 2) == c { return false }
+                var j = i + 1
+                while at(j) != c || at(j + 1) == c {
+                    if j >= units.count || units[j] == 0x5C { return false }
+                    j += units[j] == c ? 2 : 1
+                }
+                i = j + 1
+            case 0x60:  // `
+                guard let end = plainEnd(from: i + 1, close: c) else { return false }
+                i = end + 1
+            case 0x5B:  // [ — a name in SQLite, an array elsewhere
+                guard plainEnd(from: i + 1, close: 0x5D) != nil else { return false }
+                i += 1
+            case 0x2D where at(i + 1) == 0x2D:  // --
+                // `5--1` is a sum to MySQL.
+                if i + 2 < units.count, at(i + 2) > 0x20 { return false }
+                while i < units.count, units[i] != 0x0A {
+                    if units[i] == 0x0D, at(i + 1) != 0x0A { return false }
+                    i += 1
+                }
+            case 0x2F where at(i + 1) == 0x2A:  // /*
+                // MySQL runs what is in `/*! … */`, MariaDB in `/*M! … */`.
+                if at(i + 2) == 0x21 || at(i + 2) == 0x4D && at(i + 3) == 0x21 { return false }
+                i += 2
+                while at(i) != 0x2A || at(i + 1) != 0x2F {
+                    if i >= units.count || startsComment(i) && at(i) == 0x2F { return false }
+                    i += 1
+                }
+                i += 2
+            case 0x2F where at(i + 1) == 0x2F: return false  // a comment or a division
+            case 0x24:  // $ — `$tag$` opens a string, `$1` is a parameter
+                var j = i + 1
+                while j < units.count, isWord(units[j]) { j += 1 }
+                if at(j) == 0x24 { return false }
+                i = j
+            case 0, 0x23, 0x5C: return false  // # \
+            case 0x2018, 0x2019, 0x201C, 0x201D: return false  // ‘ ’ “ ” are quotes to ClickHouse
+            default: i += 1
+            }
+        }
         return true
+    }
+
+    private static func isWord(_ c: UInt16) -> Bool {
+        (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A) || c == 0x5F || c > 0x7F
+    }
+
+    /// SQLite's PRAGMAs that look something up: what stands in their
+    /// parentheses is what for. Any other sets it.
+    private static let lookups: Set<String> = [
+        "TABLE_INFO", "TABLE_XINFO", "TABLE_LIST", "INDEX_LIST", "INDEX_INFO", "INDEX_XINFO", "FOREIGN_KEY_LIST", "FOREIGN_KEY_CHECK",
+        "INTEGRITY_CHECK", "QUICK_CHECK",
+    ]
+    /// Those that do something by their name alone.
+    private static let acts: Set<String> = ["OPTIMIZE", "WAL_CHECKPOINT", "INCREMENTAL_VACUUM", "SHRINK_MEMORY"]
+
+    private static func pragmaReads(_ upper: String) -> Bool {
+        let pattern = #"^\s*PRAGMA\s+(?:\w+\s*\.\s*)?(\w+)\s*([=(]?)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return false }
+        let ns = upper as NSString
+        guard let match = regex.firstMatch(in: upper, range: NSRange(location: 0, length: ns.length)) else { return false }
+        let name = ns.substring(with: match.range(at: 1))
+        switch ns.substring(with: match.range(at: 2)) {
+        case "=": return false
+        case "(": return lookups.contains(name)
+        default: return !acts.contains(name)
+        }
     }
 }

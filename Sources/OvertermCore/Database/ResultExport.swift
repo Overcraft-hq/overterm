@@ -141,21 +141,30 @@ package enum ResultExport {
                 return isPlainNumber(value) ? value : "'" + value.replacingOccurrences(of: "'", with: "''", options: .literal) + "'"
             }
             let into = plainName(table)
-            let names = columns.enumerated().map { plainName($1.isEmpty ? String($0 + 1) : $1) }.joined(separator: ", ")
+            // A column with no name gets a number, one that no other has.
+            var used = Set(columns)
+            let names = columns.enumerated().map { index, name in
+                guard name.isEmpty else { return plainName(name) }
+                var number = index + 1
+                while !used.insert(String(number)).inserted { number += 1 }
+                return plainName(String(number))
+            }
+            .joined(separator: ", ")
             return rows.map { "INSERT INTO \(into) (\(names)) VALUES (\($0.map(literal).joined(separator: ", ")));" }.joined(separator: "\n")
         }
     }
 
     /// A name as SQL takes it where no connection says how: a file's header
     /// row holds anything, and what is copied goes into a console — nothing
-    /// in a name may be read as more than the name.
+    /// in a name may be read as more than the name. A line break is one of
+    /// its characters, as in a spreadsheet's heading of two lines.
     static func plainName(_ text: String) -> String {
         func isLetter(_ scalar: Unicode.Scalar) -> Bool { scalar == "_" || scalar.isASCII && scalar.properties.isAlphabetic }
         let scalars = text.unicodeScalars
         if let first = scalars.first, isLetter(first), scalars.allSatisfy({ isLetter($0) || ("0"..."9").contains($0) }) { return text }
-        let breaks = CharacterSet.controlCharacters.union(.newlines)
-        let line = String(String.UnicodeScalarView(scalars.map { breaks.contains($0) ? " " : $0 }))
-        return "\"" + line.replacingOccurrences(of: "\"", with: "\"\"", options: .literal) + "\""
+        let odd = CharacterSet.controlCharacters.subtracting(.newlines).subtracting(CharacterSet(charactersIn: "\t"))
+        let name = String(String.UnicodeScalarView(scalars.map { odd.contains($0) ? " " : $0 }))
+        return "\"" + name.replacingOccurrences(of: "\"", with: "\"\"", options: .literal) + "\""
     }
 
     /// Whether a value of no known type goes without quotes: digits as SQL

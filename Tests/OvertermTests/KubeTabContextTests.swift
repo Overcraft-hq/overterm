@@ -208,6 +208,21 @@ final class KubeTabContextTests: XCTestCase {
         watcher.stop()
     }
 
+    /// Written between its reading and its watching, a file is another one
+    /// by its stamp: in place, as `kubectl config` writes, or replaced.
+    func testAFilesStampTellsItWasWrittenAgain() throws {
+        let file = dir.appendingPathComponent("config")
+        XCTAssertNil(KubeconfigFileWatcher.stamp(file))
+        try "current-context: fake-dev\n".write(to: file, atomically: false, encoding: .utf8)
+        let first = try XCTUnwrap(KubeconfigFileWatcher.stamp(file))
+        XCTAssertEqual(KubeconfigFileWatcher.stamp(file), first)
+        try "current-context: fake-two\n".write(to: file, atomically: false, encoding: .utf8)
+        let second = try XCTUnwrap(KubeconfigFileWatcher.stamp(file))
+        XCTAssertNotEqual(second, first, "as long as before, written in place")
+        try "current-context: fake-two\n".write(to: file, atomically: true, encoding: .utf8)
+        XCTAssertNotEqual(KubeconfigFileWatcher.stamp(file), second, "replaced by one that says the same")
+    }
+
     /// A FIFO with no writer, or a device, named by `--kubeconfig` in any
     /// pane's title: never opened — opening one blocked the main thread
     /// for good. Each is asked off the main thread here, with a deadline.

@@ -125,10 +125,13 @@ extension GitRunTests {
     /// reaches git — a scenario's `git init` once set core.bare in
     /// Overterm's own .git that way.
     func testGitNeverInheritsARepositoryFromTheEnvironment() async throws {
-        let inherited = ["GIT_DIR": "/elsewhere/.git", "GIT_WORK_TREE": "/elsewhere", "GIT_INDEX_FILE": "/elsewhere/.git/index", "PATH": "/usr/bin", "GIT_CONFIG_GLOBAL": "/dev/null"]
+        let inherited = [
+            "GIT_DIR": "/elsewhere/.git", "GIT_WORK_TREE": "/elsewhere", "GIT_INDEX_FILE": "/elsewhere/.git/index", "GIT_LITERAL_PATHSPECS": "1", "PATH": "/usr/bin", "GIT_CONFIG_GLOBAL": "/dev/null",
+        ]
         let environment = Git.environment(from: inherited)
         XCTAssertNil(environment["GIT_DIR"])
         XCTAssertNil(environment["GIT_WORK_TREE"])
+        XCTAssertNil(environment["GIT_LITERAL_PATHSPECS"], "a path given to git means what it says")
         XCTAssertNil(environment["GIT_INDEX_FILE"])
         XCTAssertEqual(environment["PATH"], "/usr/bin")
         XCTAssertEqual(environment["GIT_CONFIG_GLOBAL"], "/dev/null", "not a repository's: kept")

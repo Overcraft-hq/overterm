@@ -71,8 +71,11 @@ package enum KsqlText: KindConsoleText {
         return readVerbs.contains(first)
     }
 
-    /// An agent reads what a person may read on a read-only connection.
-    package static func agentReads(_ statement: String) -> Bool { onlyReads(statement) }
+    /// An agent reads what a person may read on a read-only connection, a
+    /// statement at a time: the server runs all it is sent.
+    package static func agentReads(_ statement: String) -> Bool {
+        onlyReads(statement) && SQLText.isOne(SQLText.agentText(statement))
+    }
 
     /// A query: its rows come from `/query`, a line at a time.
     package static func isQuery(_ statement: String) -> Bool {

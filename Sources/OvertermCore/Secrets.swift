@@ -938,18 +938,26 @@ extension Secrets {
     /// block, and the next line's key no value. Tokens by their vendor's
     /// prefix (GitHub's, Slack's, GitLab's, Stripe's) keep the prefix.
     package static let credentialPatterns: [(String, String)] = [
-        // A PEM block's body, its armour kept.
-        (#"(-----BEGIN [A-Z0-9 ]*(?:PRIVATE KEY|CERTIFICATE)-----)[\s\S]*?(-----END [A-Z0-9 ]*(?:PRIVATE KEY|CERTIFICATE)-----)"#, "$1 \(credentialMask) $2"),
+        // A PEM block's body, its armour kept — to the text's end where it was cut.
+        (#"(-----BEGIN [A-Z0-9 ]*(?:PRIVATE KEY|CERTIFICATE)-----)[\s\S]*?(-----END [A-Z0-9 ]*(?:PRIVATE KEY|CERTIFICATE)-----|\z)"#, "$1 \(credentialMask) $2"),
         (#"(?i)(\bbearer[ \t]+)[A-Za-z0-9\-._~+/]+=*"#, "$1\(credentialMask)"),
         (#"(?i)(\bauthorization["']?[ \t]*[:=][ \t]*["']?basic[ \t]+)[A-Za-z0-9+/]+=*"#, "$1\(credentialMask)"),
         (#"\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]+"#, credentialMask),
         (#"\b(?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA)[A-Z0-9]{16}\b"#, credentialMask),
         (#"(?<![A-Za-z0-9])(gh[pousr]_|github_pat_|xox[abeprs]-|glpat-|[rs]k_(?:live|test)_)[A-Za-z0-9_-]{8,}"#, "$1\(credentialMask)"),
+        // JSON quoted in a text, `{\"password\":\"p@ss w0rd\"}`, as a server's
+        // message quotes a manifest: the value ends at a quote with as many
+        // backslashes as its key's, or with the line.
+        (
+            #"(?i)("# + credentialKey + #"(\\+)["'][ \t]*[:=][ \t]*)(?:(\2")[^\n]*?((?<!\\)\2"|$)|[^\s"',;&\\}\]]+)"#,
+            "$1$3\(credentialMask)$4"
+        ),
         // A quoted value whole — `password: "correct horse battery"`, JSON's
         // `"password":"p@ss w0rd"` — escapes in it included: the bare form
-        // below stops at the first space and left the rest.
-        (#"(?i)("# + credentialKey + #"["']?[ \t]*[:=][ \t]*)"(?:[^"\\\n]|\\.)*""#, "$1\"\(credentialMask)\""),
-        (#"(?i)("# + credentialKey + #"["']?[ \t]*[:=][ \t]*)'(?:[^'\\\n]|''|\\.)*'"#, "$1'\(credentialMask)'"),
+        // below stops at the first space and left the rest. To the line's end
+        // where the closing quote was cut off.
+        (#"(?i)("# + credentialKey + #"["']?[ \t]*[:=][ \t]*)"(?:[^"\\\n]|\\.)*"?"#, "$1\"\(credentialMask)\""),
+        (#"(?i)("# + credentialKey + #"["']?[ \t]*[:=][ \t]*)'(?:[^'\\\n]|''|\\.)*'?"#, "$1'\(credentialMask)'"),
         (#"(?i)("# + credentialKey + #"["']?[ \t]*[:=][ \t]*["']?)[^\s"',;&]+"#, "$1\(credentialMask)"),
     ]
 
@@ -981,12 +989,13 @@ extension Secrets {
     private static let credentialRegexes: [NSRegularExpression?] = credentialPatterns.map { try? NSRegularExpression(pattern: $0.0) }
 
     /// What each of `credentialPatterns` can't match without, in any case:
-    /// one of these words — and, for the three of a key and its value, `:`
-    /// or `=`. Lowercase ASCII.
+    /// one of these words — and, for the four of a key and its value, `:`
+    /// or `=`, for the first of them a backslash too. Lowercase ASCII.
     private static let credentialNeedles: [[[UInt8]]] = [
         ["-----begin"], ["bearer"], ["authorization"], ["eyj"], ["akia", "asia", "agpa", "aida", "aroa", "anpa"],
         ["gh", "github_pat_", "xox", "glpat-", "k_live_", "k_test_"],
         ["token", "secret", "key", "pass", "pwd", "data"], ["token", "secret", "key", "pass", "pwd", "data"], ["token", "secret", "key", "pass", "pwd", "data"],
+        ["token", "secret", "key", "pass", "pwd", "data"],
     ].map { $0.map { Array($0.utf8) } }
 
     /// Whether pattern `index` could match the text whose ASCII-lowercased
@@ -999,6 +1008,7 @@ extension Secrets {
             }
         }
         guard found else { return false }
+        if index == 6, !lowered.contains(0x5C) { return false }
         return index < 6 || lowered.contains(0x3A) || lowered.contains(0x3D)
     }
 

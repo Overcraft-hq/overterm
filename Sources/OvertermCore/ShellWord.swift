@@ -30,7 +30,8 @@ package enum ShellWord {
     /// (Disk's commands, design 9.7).
     package static func quoted(_ word: String) -> String {
         if hasControl(word) { return ansiC(word) }
-        if !word.isEmpty, word.unicodeScalars.allSatisfy(isPlain) { return word }
+        // zsh reads a word's leading `=` as "where is this program": `=ls` is /bin/ls.
+        if !word.isEmpty, !word.hasPrefix("="), word.unicodeScalars.allSatisfy(isPlain) { return word }
         return "'" + word.replacingOccurrences(of: "'", with: "'\\''", options: .literal) + "'"
     }
 
@@ -53,7 +54,8 @@ package enum ShellWord {
             default:
                 if isControl(scalar) {
                     let value = scalar.value
-                    if value < 0x100 {
+                    // `\\x85` would be a byte of its own, no character in UTF-8.
+                    if value < 0x80 {
                         out += "\\x" + hex(value, 2)
                     } else if value < 0x10000 {
                         out += "\\u" + hex(value, 4)

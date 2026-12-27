@@ -111,7 +111,8 @@ package enum KubeProxyProblem: Error, Equatable, Sendable, LocalizedError {
         let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !said.hasPrefix("{") else { return nil }
         let lower = said.lowercased()
-        let detail = String(said.prefix(300))
+        // client-go quotes what a plugin printed when it can't read it, a token too: masked before it is cut.
+        let detail = String(Secrets.scrubCredentials(Secrets.maskURLs(in: said)).prefix(300))
         if lower.contains("getting credentials") || lower.hasPrefix("exec:") || lower.contains("exec plugin") {
             let plugin = (lower + "\n" + stderr.lowercased())
             if plugin.contains("executable file not found") || plugin.contains("not found in $path") || plugin.contains("no such file or directory") {

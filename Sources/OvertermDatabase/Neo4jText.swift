@@ -20,24 +20,7 @@ package enum CypherText: KindConsoleText {
             let next = i + 1 < ns.length ? ns.character(at: i + 1) : 0
             switch c {
             case 0x27, 0x22, 0x60:  // ' " `
-                var j = i + 1
-                while j < ns.length {
-                    let d = ns.character(at: j)
-                    if d == 0x5C, c != 0x60 {
-                        j += 2
-                        continue
-                    }
-                    if d == c {
-                        // A doubled backtick is one inside a name.
-                        if c == 0x60, j + 1 < ns.length, ns.character(at: j + 1) == 0x60 {
-                            j += 2
-                            continue
-                        }
-                        break
-                    }
-                    j += 1
-                }
-                i = j + 1
+                i = skipQuoted(ns, at: i)
                 continue
             case 0x2F where next == 0x2F:  // //
                 let newline = ns.range(of: "\n", options: [], range: NSRange(location: i, length: ns.length - i))
@@ -67,6 +50,26 @@ package enum CypherText: KindConsoleText {
         return ranges
     }
 
+    /// Past the quote that closes the one at `i`.
+    private static func skipQuoted(_ ns: NSString, at i: Int) -> Int {
+        let quote = ns.character(at: i)
+        var j = i + 1
+        while j < ns.length {
+            let c = ns.character(at: j)
+            if c == 0x5C, quote != 0x60 {
+                j += 2
+            } else if c != quote {
+                j += 1
+            } else if quote == 0x60, j + 1 < ns.length, ns.character(at: j + 1) == quote {
+                // A doubled backtick is one inside a name.
+                j += 2
+            } else {
+                return j + 1
+            }
+        }
+        return ns.length
+    }
+
     private static func trimmed(_ range: NSRange, in ns: NSString) -> NSRange {
         var start = range.location
         var end = NSMaxRange(range)
@@ -79,7 +82,7 @@ package enum CypherText: KindConsoleText {
     /// `:use db` leading a statement, and what follows it.
     package static func use(_ statement: String) -> (database: String, rest: String)? {
         let trimmed = statement.trimmingCharacters(in: .whitespacesAndNewlines)
-        let firstLine = trimmed.prefix { $0 != "\n" }
+        let firstLine = trimmed.prefix { !$0.isNewline }
         let words = firstLine.split(separator: " ", maxSplits: 1).map(String.init)
         guard words.count == 2, words[0].lowercased() == ":use" else { return nil }
         var name = words[1].trimmingCharacters(in: .whitespaces)
@@ -92,59 +95,35 @@ package enum CypherText: KindConsoleText {
     /// The statement with strings, names in backticks and comments blanked,
     /// upper-cased — what the checks read.
     package static func stripped(_ statement: String) -> String {
+        let ns = statement as NSString
         var out = ""
-        var quote: Character?
-        var escaped = false
-        var lineComment = false
-        var blockComment = false
-        var previous: Character = " "
-        for c in statement {
-            defer { previous = c }
-            if lineComment {
-                if c == "\n" {
-                    lineComment = false
-                    out.append("\n")
-                }
-                continue
+        var i = 0
+        while i < ns.length {
+            let c = ns.character(at: i)
+            let next = i + 1 < ns.length ? ns.character(at: i + 1) : 0
+            switch c {
+            case 0x27, 0x22, 0x60:  // ' " `
+                i = skipQuoted(ns, at: i)
+                out += c == 0x60 ? " xx" : " ''"
+            case 0x2F where next == 0x2F:  // //
+                while i < ns.length, ns.character(at: i) != 0x0A, ns.character(at: i) != 0x0D { i += 1 }
+            case 0x2F where next == 0x2A:  // /*
+                let close = ns.range(of: "*/", options: .literal, range: NSRange(location: i + 2, length: ns.length - i - 2))
+                i = close.location == NSNotFound ? ns.length : NSMaxRange(close)
+                out += " "
+            default:
+                // Half of a pair is a character of its own here: no clause has one.
+                out += String(utf16CodeUnits: [c], count: 1)
+                i += 1
             }
-            if blockComment {
-                if previous == "*", c == "/" { blockComment = false }
-                continue
-            }
-            if let open = quote {
-                if escaped {
-                    escaped = false
-                } else if c == "\\", open != "`" {
-                    escaped = true
-                } else if c == open {
-                    quote = nil
-                    out.append(open == "`" ? "x" : "'")
-                }
-                continue
-            }
-            if c == "'" || c == "\"" || c == "`" {
-                quote = c
-                out.append(c == "`" ? " x" : " '")
-                continue
-            }
-            if previous == "/", c == "/" {
-                out.removeLast()
-                lineComment = true
-                continue
-            }
-            if previous == "/", c == "*" {
-                out.removeLast()
-                blockComment = true
-                continue
-            }
-            out.append(c)
         }
         return out.uppercased()
     }
 
     /// A clause that writes, as a keyword — not a property (`n.set`), a
     /// parameter (`$delete`), nor a label (`:Create`).
-    private static let writes = #"(?<![\w.$:])(CREATE|MERGE|SET|DELETE|REMOVE|DROP|DETACH|FOREACH|LOAD\s+CSV|ALTER|RENAME|GRANT|REVOKE|DENY|START|STOP|ENABLE|TERMINATE)(?![\w])"#
+    private static let writes =
+        #"(?<![\w.$:])(CREATE|INSERT|MERGE|SET|DELETE|REMOVE|DROP|DETACH|FOREACH|LOAD\s+CSV|ALTER|RENAME|GRANT|REVOKE|DENY|START|STOP|ENABLE|TERMINATE|DEALLOCATE|REALLOCATE)(?![\w])"#
 
     /// Procedures that only read: the catalog's and the server's own.
     private static let readingProcedures =
@@ -167,8 +146,12 @@ package enum CypherText: KindConsoleText {
     package static func onlyReads(_ statement: String) -> Bool { reads(statement, strictProcedures: false) }
 
     /// Stricter: a procedure only from the list that reads, and no
-    /// `CALL { } IN TRANSACTIONS`.
-    package static func agentReads(_ statement: String) -> Bool { reads(statement, strictProcedures: true) }
+    /// `CALL { } IN TRANSACTIONS`. Neo4j undoes `\uXXXX` before it reads
+    /// anything, a quote or a keyword written so too, and a comment ends at
+    /// a lone carriage return or not by its version: both are asked about.
+    package static func agentReads(_ statement: String) -> Bool {
+        statement.range(of: #"\\[uU]|\r(?!\n)"#, options: .regularExpression) == nil && reads(statement, strictProcedures: true)
+    }
 
     private static func reads(_ statement: String, strictProcedures: Bool) -> Bool {
         let body = use(statement)?.rest ?? statement
@@ -176,11 +159,19 @@ package enum CypherText: KindConsoleText {
         if upper.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
         if upper.range(of: writes, options: .regularExpression) != nil { return false }
         if upper.range(of: #"\bIN\s+TRANSACTIONS\b"#, options: .regularExpression) != nil { return false }
-        guard strictProcedures else { return true }
-        for procedure in procedures(upper) where procedure.range(of: readingProcedures, options: .regularExpression) == nil {
-            return false
+        return !strictProcedures || callsOnlyReading(upper)
+    }
+
+    /// Every CALL one of a subquery (`CALL {`, `CALL (n) {`) or of a
+    /// procedure from the list: a name in backticks is none.
+    private static func callsOnlyReading(_ upper: String) -> Bool {
+        guard let regex = try? NSRegularExpression(pattern: #"(?<![\w.$:])CALL\b\s*([{(]|[A-Z_][A-Z0-9_.]*)?"#) else { return false }
+        let ns = upper as NSString
+        return regex.matches(in: upper, range: NSRange(location: 0, length: ns.length)).allSatisfy { match in
+            guard match.range(at: 1).location != NSNotFound else { return false }
+            let called = ns.substring(with: match.range(at: 1))
+            return called == "{" || called == "(" || called.range(of: readingProcedures, options: .regularExpression) != nil
         }
-        return true
     }
 
     /// `CALL db.labels()` → DB.LABELS; a subquery's `CALL {` isn't one.
