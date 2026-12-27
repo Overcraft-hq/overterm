@@ -1,0 +1,17 @@
+[package]
+name = "overterm-masking"
+description = "What must not be read in a text somebody else wrote, taken out of it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Its searches take a time in proportion to the text, whatever is in it.
+regex.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

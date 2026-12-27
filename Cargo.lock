@@ -4187,6 +4187,21 @@ name = "overterm-command-line"
 version = "0.0.0"
 
 [[package]]
+name = "overterm-disk"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "libc",
+ "objc2-foundation 0.3.2",
+ "overterm-platform",
+ "rustix",
+ "serde_json",
+ "tempfile",
+ "toml 1.2.3+spec-1.1.0",
+ "windows 0.62.2",
+]
+
+[[package]]
 name = "overterm-editor"
 version = "0.0.0"
 dependencies = [
@@ -4253,9 +4268,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-kube-gitops"
+version = "0.0.0"
+dependencies = [
+ "overterm-kube-rows",
+ "overterm-masking",
+ "proptest",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-kube-rows"
 version = "0.0.0"
 dependencies = [
+ "overterm-masking",
+ "proptest",
  "serde",
  "serde_json",
 ]
@@ -4286,6 +4316,14 @@ dependencies = [
  "regex",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "overterm-masking"
+version = "0.0.0"
+dependencies = [
+ "proptest",
+ "regex",
 ]
 
 [[package]]

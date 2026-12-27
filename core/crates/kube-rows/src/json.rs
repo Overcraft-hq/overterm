@@ -6,6 +6,8 @@
 //! passed over without a stack, however deep it goes, and nothing of it is
 //! kept; what is asked for is a few levels deep, and `serde_json` refuses more
 //! than 128.
+//!
+//! For the crates beside this one that read other parts of a cluster's objects.
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -18,7 +20,7 @@ use serde_json::value::RawValue;
 use crate::url;
 
 /// Who takes an object or a list, where one is expected.
-pub(crate) trait Take<'de>: Sized {
+pub trait Take<'de>: Sized {
     fn object<A: MapAccess<'de>>(self, mut object: A) -> Result<(), A::Error> {
         while object.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
         Ok(())
@@ -31,7 +33,7 @@ pub(crate) trait Take<'de>: Sized {
 }
 
 /// A value for `T` if it has the shape `T` takes, and for nobody otherwise.
-pub(crate) struct Given<T>(pub(crate) T);
+pub struct Given<T>(pub T);
 
 impl<'de, T: Take<'de>> DeserializeSeed<'de> for Given<T> {
     type Value = ();
@@ -82,7 +84,7 @@ impl<'de, T: Take<'de>> Visitor<'de> for Given<T> {
 }
 
 /// An object's key, borrowed from the bytes unless it has an escape in it.
-pub(crate) struct Key<'de>(pub(crate) Cow<'de, str>);
+pub struct Key<'de>(pub Cow<'de, str>);
 
 impl<'de> Deserialize<'de> for Key<'de> {
     fn deserialize<D: Deserializer<'de>>(key: D) -> Result<Self, D::Error> {
@@ -112,12 +114,12 @@ pub(crate) fn raw<'de, A: MapAccess<'de>>(object: &mut A) -> Result<&'de RawValu
 }
 
 /// The next value is passed over.
-pub(crate) fn skip<'de, A: MapAccess<'de>>(object: &mut A) -> Result<(), A::Error> {
+pub fn skip<'de, A: MapAccess<'de>>(object: &mut A) -> Result<(), A::Error> {
     object.next_value::<IgnoredAny>().map(|_| ())
 }
 
 /// A string's text; `None` for anything else.
-pub(crate) fn text(raw: &RawValue) -> Option<Cow<'_, str>> {
+pub fn text(raw: &RawValue) -> Option<Cow<'_, str>> {
     let inside = raw.get().strip_prefix('"')?.strip_suffix('"')?;
     if !inside.contains('\\') {
         return Some(Cow::Borrowed(inside));
@@ -136,7 +138,7 @@ pub(crate) fn owned<'de, A: MapAccess<'de>>(
 }
 
 /// A whole number, also one written `3.0`; `None` for anything else.
-pub(crate) fn whole(raw: &RawValue) -> Option<i64> {
+pub fn whole(raw: &RawValue) -> Option<i64> {
     let raw = raw.get();
     raw.parse().ok().or_else(|| {
         raw.parse::<f64>().ok().filter(|n| n.fract() == 0.0 && n.abs() < 1e15).map(|n| n as i64)

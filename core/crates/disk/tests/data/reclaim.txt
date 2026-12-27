@@ -1,0 +1,71 @@
+# What may go to the trash and what may not, with the home folder /h, the
+# checkouts /h/code/shop and /h/w/deep/api, and a scan of /h on the disk 1.
+#
+# system | path | what it is | class | a part of the reason, or "offered"
+#
+# What it is: folder, file, link, git (a repository's top), mount, package,
+# gone, elsewhere (on another disk), lost (its folder can't be resolved).
+# Class: as its rule says it; "in" before it: it lies in a folder that a rule
+# names; "cache list": it is of the list of the tools' caches, not of a scan.
+
+# In a checkout: build output and dependencies, by a rule, whole.
+any | /h/code/shop/web/node_modules | folder | dependencies | offered
+any | /h/code/shop/web/target | folder | build | offered
+any | /h/code/shop/web/target/debug | folder | in build | part of a folder a rule recognises
+any | /h/code/shop/web/node_modules/pkg | folder | in dependencies | part of a folder a rule recognises
+any | /h/code/shop/web/dist | folder | source | Git tracks files
+any | /h/code/shop/web/data | folder | state | keeps state
+any | /h/code/shop/web/.cache | folder | cache | tool’s cache
+any | /h/code/shop/web/assets | folder | none | No rule recognises
+any | /h/code/shop/web/unclassed | folder | - | isn’t classed
+any | /h/code/shop/web/node_modules | file | dependencies | is a file
+
+# Never, whatever a rule says.
+any | / | folder | build | root
+any | /h | folder | build | Your home folder
+any | /h/Downloads | folder | none | home folder’s own
+any | /h/code | folder | none | home folder’s own
+any | /h/code/shop | folder | build | is a checkout Overterm knows
+any | /h/w/deep | folder | none | holds the checkout “api”
+any | /h/code/shop/web/.env.local | folder | build | keeps state
+any | /h/code/shop/web/PROD.TFSTATE | folder | build | keeps state
+any | /h/work/.SSH | folder | none | keeps state
+any | /h/work/app.sqlite3 | file | none | keeps state
+any | /h/work/.Git | folder | none | repository’s history
+any | /h/work/lib | git | none | is a git repository
+any | /h/work/old | gone | none | isn’t there any more
+any | /h/work/way | link | none | is a link
+any | /h/work/usb | mount | none | another volume mounted here
+any | /h/work/usb/big | elsewhere | none | on another volume
+any | /h/work/Pics.app | package | none | as one item
+any | /h/work/big | lost | none | couldn’t be read
+any | /other/big | folder | none | Only what the scan listed
+
+# Outside every checkout the person is asked, whatever it is.
+any | /h/work/big | folder | none | offered
+any | /h/work/target | folder | in build | offered
+
+# Each system's own.
+mac | /Volumes/Backup | folder | none | is a volume
+mac | /h/Library/Caches | folder | none | apps keep their state there
+mac | /h/Library/Caches/Shop | folder | none | offered
+mac | /h/Library/Developer/Xcode/DerivedData/Shop-abc | folder | cache list | offered
+linux | /usr/local/big | folder | none | Linux’s own
+linux | /var/lib/docker | folder | none | Linux’s own
+linux | /srv | folder | none | Linux’s own
+linux | /h/.config/app | folder | none | apps keep their state there
+linux | /h/.local/share | folder | none | apps keep their state there
+linux | /h/.local/share/app | folder | none | apps keep their state there
+linux | /h/.local/share/app/big | folder | none | offered
+linux | /h/.local/share/keyrings | folder | none | keeps state
+windows | /Windows/Temp | folder | none | Windows’s own
+windows | /Program Files/App | folder | none | Windows’s own
+windows | /Users/other | folder | none | Windows’s own
+windows | /h/AppData/Local | folder | none | apps keep their state there
+windows | /h/appdata/roaming/App | folder | none | apps keep their state there
+windows | /h/AppData/Local/Packages/App | folder | none | apps keep their state there
+windows | /h/AppData/Local/ms-playwright | folder | cache list | offered
+windows | /h/AppData/Local/App/big | folder | none | offered
+
+# A cache in a checkout goes by the checkout's rules.
+any | /h/code/shop/plugin-cache | folder | cache list | inside the checkout
