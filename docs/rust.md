@@ -1599,7 +1599,8 @@ It never has the keyboard, and **lies over nothing that somebody types into**:
 each pane says where that is (`typing_places`: the cursor's row, a find bar, a
 field), and `corner` in `overterm-layout` finds the highest place at the right
 that is clear of it. It stays where it is as long as it can. A pane with a new
-field over its text adds that there.
+field over its text adds that there. `show_corner` gives back which one it is,
+and `hide_corner` takes that: what somebody else has said since stays.
 
 ### Whose window it is
 

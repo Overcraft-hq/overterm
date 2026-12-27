@@ -69,7 +69,7 @@ mod tests;
 pub use card::{button, tip};
 pub use checkout::{Checkout, TellCheckout};
 pub use closing::{quit, windows};
-pub use corner::Corner;
+pub use corner::{Corner, CornerId};
 pub use files::{OpenFile, save_all};
 pub use icons::{Icon, icon};
 pub use keys::{ShowPanel, bind_keys, is_free, only_shown, written};
