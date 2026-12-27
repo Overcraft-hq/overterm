@@ -1,0 +1,11 @@
+{"answer":{"rows":{"columns":["metric","job","value","min","max"],"rows":[["up","a","0.5","0.5","1"]],"truncated":true},"series":[{"id":"up{job=\"a\"}","labels":{"__name__":"up","job":"a"},"points":[["1700000000.0","1.0"],["1700000015.5","0.5"]]},{"id":"{}","labels":{},"points":[["1.0","nan"],["2.0","inf"]]}]},"input":{"data":"{\"status\":\"success\",\"data\":{\"resultType\":\"matrix\",\"result\":[{\"metric\":{\"__name__\":\"up\",\"job\":\"a\"},\"values\":[[1700000000,\"1\"],[1700000015.5,\"0.5\"]]},{\"metric\":{\"job\":\"b\",\"n\":1},\"values\":[[1,\"NaN\"],[2,\"+Inf\"],\"bad\",[3]]}]}}"}}
+{"answer":{"rows":{"columns":["x","value","min","max"],"rows":[[null,"42","42","42"]],"truncated":true},"series":[{"id":"{}","labels":{},"points":[["1700000000.0","42.0"]]},{"id":"{x=\"y\"}","labels":{"x":"y"},"points":[]}]},"input":{"data":"{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{},\"value\":[1700000000,\"42\"]},{\"metric\":{\"x\":\"y\"}}]}}"}}
+{"answer":{"rows":{"columns":["value","min","max"],"rows":[["3.25","3.25","3.25"]],"truncated":false},"series":[{"id":"{}","labels":{},"points":[["1700000000.0","3.25"]]}]},"input":{"data":"{\"status\":\"success\",\"data\":{\"resultType\":\"scalar\",\"result\":[1700000000,\"3.25\"]}}"}}
+{"answer":{"rows":{"columns":["value","min","max"],"rows":[],"truncated":false},"series":[]},"input":{"data":"{\"status\":\"success\",\"data\":{\"resultType\":\"string\",\"result\":[1,\"x\"]}}"}}
+{"answer":{"rows":{"columns":["value","min","max"],"rows":[],"truncated":false},"series":[]},"input":{"data":"{\"status\":\"success\",\"data\":{\"resultType\":\"other\"}}"}}
+{"answer":{"error":"bad query"},"input":{"data":"{\"status\":\"error\",\"error\":\"bad query\"}"}}
+{"answer":{"error":"The query failed."},"input":{"data":"{\"status\":\"error\"}"}}
+{"answer":{"error":"No data in the answer."},"input":{"data":"{\"status\":\"success\"}"}}
+{"answer":{"error":"not json"},"input":{"data":"not json"}}
+{"answer":{"error":"The server answered nothing."},"input":{"data":""}}
+{"answer":{"rows":{"columns":["a","value","min","max"],"rows":[["b","1000","1000","1000"]],"truncated":false},"series":[{"id":"{a=\"b\"}","labels":{"a":"b"},"points":[["17.0","1000.0"]]}]},"input":{"data":"{\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{\"a\":\"b\"},\"value\":[\"17\",\"1e3\"]}]}}"}}

@@ -1,0 +1,6 @@
+{"answer":".overterm/snippets.json doesn't read as JSON — Line 3, column 19: Badly formed object. Fix it first; nothing was written.","input":"broken"}
+{"answer":".overterm/snippets.json doesn't read as JSON — Line 2: Garbage. Fix it first; nothing was written.","input":"broken-line"}
+{"answer":".overterm/snippets.json doesn't read as JSON — Odd. Fix it first; nothing was written.","input":"broken-none"}
+{"answer":".overterm is a link or not a folder. Nothing was written.","input":"refused"}
+{"answer":"A snippet of that name and command is in .overterm/snippets.json already.","input":"already"}
+{"answer":".overterm/snippets.json couldn't be written: Permission denied","input":"failed"}

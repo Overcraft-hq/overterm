@@ -3,7 +3,10 @@
 
 mod desk;
 mod long;
+mod session;
 mod short;
 mod state;
 mod testing;
 mod unlock;
+
+const STAND_IN: &str = env!("CARGO_BIN_EXE_overterm-terraform-stand-in");

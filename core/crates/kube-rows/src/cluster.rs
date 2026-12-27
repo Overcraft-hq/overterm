@@ -15,7 +15,7 @@ use std::collections::{HashSet, VecDeque};
 use std::time::Duration;
 
 use crate::discovery::{Discovery, Stands, Version};
-use crate::follow::{Follow, News, Streams};
+use crate::follow::{Follow, Found, News, Streams};
 use crate::kind::Kind;
 use crate::list::List;
 use crate::scope::Scope;
@@ -125,9 +125,9 @@ impl Cluster {
         &self.streams
     }
 
-    /// Learns from `follow`, a list of this cluster.
-    pub fn heed(&mut self, follow: &Follow) {
-        self.streams.heed(follow);
+    /// Learns what a [`Follow`] of this cluster found out.
+    pub fn heed(&mut self, found: Found) {
+        self.streams.heed(found);
     }
 
     /// Why it wasn't read the last time. What was read before stands.
@@ -366,7 +366,7 @@ impl Cluster {
         }
         let Some(rows) = follow.list().rows().filter(|_| has_rows) else { return };
         if !std::mem::replace(are_listed, true) {
-            self.streams.heed(follow);
+            self.streams.heed(follow.found());
             // Of the first list only what came since the reading is news. One
             // that was gone by then can't be told from a kind that never had a
             // definition here: its own list gets a 404, and that is told.

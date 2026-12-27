@@ -1,0 +1,7 @@
+{"answer":true,"input":"cmd+c"}
+{"answer":true,"input":"cmd+v"}
+{"answer":false,"input":"alt+space"}
+{"answer":false,"input":"cmd+shift+v"}
+{"answer":false,"input":"CMD+C"}
+{"answer":true,"input":"cmd+space"}
+{"answer":false,"input":""}

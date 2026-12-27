@@ -1,0 +1,22 @@
+{"answer":{"skipped":[],"snippets":[]},"input":""}
+{"answer":{"skipped":[],"snippets":[]},"input":"  \n"}
+{"answer":{"skipped":[],"snippets":[]},"input":"{}"}
+{"answer":{"problem":"The file must hold one object: { \"snippets\": [ … ] }."},"input":"[]"}
+{"answer":{"problem":"The file must hold one object: { \"snippets\": [ … ] }."},"input":"\"text\""}
+{"answer":{"problem":"the JSON parser's"},"input":"{ broken"}
+{"answer":{"problem":"\"snippets\" must be a list: [ … ]."},"input":"{\"snippets\": {}}"}
+{"answer":{"skipped":[],"snippets":[]},"input":"{\"snippets\": []}"}
+{"answer":{"skipped":[],"snippets":[]},"input":"{\"other\": 1}"}
+{"answer":{"skipped":[],"snippets":[{"command":"swift test --filter {{test}}","description":"Runs a single test case","group":"Tests","name":"Test one file"}]},"input":"{\"snippets\": [{\"name\": \"Test one file\", \"command\": \"swift test --filter {{test}}\", \"description\": \"Runs a single test case\", \"group\": \"Tests\"}]}"}
+{"answer":{"skipped":["Snippet 1 isn't an object: left out.","Snippet 2 has no name: left out.","Snippet 3 has no name: left out.","Snippet 4 (“x”) has no command: left out.","Snippet 5 (“y”) has no command: left out.","Snippet 6 has no name: left out."],"snippets":[{"command":"ls","description":null,"group":null,"name":"ok"}]},"input":"{\"snippets\": [1, {\"command\": \"ls\"}, {\"name\": \"  \", \"command\": \"ls\"}, {\"name\": \"x\"}, {\"name\": \"y\", \"command\": \" \"}, {\"name\": 5, \"command\": \"ls\"}, {\"name\": \"ok\", \"command\": \"ls\", \"description\": \"  \", \"group\": 3}]}"}
+{"answer":{"skipped":[],"snippets":[{"command":"echo a","description":null,"group":"G","name":"a"},{"command":"echo b","description":null,"group":null,"name":"b"}]},"input":"{\n  \"snippets\": [\n    {\n      \"name\": \"a\",\n      \"command\": \"echo a\",\n      \"group\": \"G\"\n    },\n    {\n      \"name\": \"b\",\n      \"command\": \"echo b\"\n    }\n  ]\n}\n"}
+{"answer":{"skipped":[],"snippets":[{"command":"ls","description":null,"group":null,"name":"tabbed"}]},"input":"{\n\t\"version\": 1,\n\t\"snippets\": [\n\t\t{ \"name\": \"tabbed\", \"command\": \"ls\" }\n\t]\n}\n"}
+{"answer":{"skipped":[],"snippets":[]},"input":"{\r\n  \"snippets\": []\r\n}\r\n"}
+{"answer":{"skipped":[],"snippets":[]},"input":"{\"version\": 1}"}
+{"answer":{"skipped":[],"snippets":[]},"input":"{\n    \"version\": 1\n}"}
+{"answer":{"skipped":[],"snippets":[]},"input":"{ }"}
+{"answer":{"skipped":[],"snippets":[{"command":"ls","description":null,"group":null,"name":"one line"}]},"input":"{\"snippets\": [{\"name\": \"one line\", \"command\": \"ls\"}]}"}
+{"answer":{"skipped":[],"snippets":[{"command":"x","description":null,"group":"Tests","name":"a"},{"command":"y","description":null,"group":null,"name":"b"},{"command":"z","description":null,"group":"Build","name":"c"},{"command":"w","description":null,"group":"Tests","name":"d"}]},"input":"{\n  \"snippets\": [\n    {\"name\": \"a\", \"command\": \"x\", \"group\": \"Tests\"},\n    {\"name\": \"b\", \"command\": \"y\"},\n    {\"name\": \"c\", \"command\": \"z\", \"group\": \"Build\"},\n    {\"name\": \"d\", \"command\": \"w\", \"group\": \"Tests\"}\n  ]\n}"}
+{"answer":{"skipped":[],"snippets":[{"command":"a\nb","description":null,"group":null,"name":"esc \"q\" \\ / é"}]},"input":"{\"snippets\": [{\"name\": \"esc \\\"q\\\" \\\\ / \\u00e9\", \"command\": \"a\\nb\"}], \"z\": [\"]\", \"{\"]}"}
+{"answer":{"problem":"\"snippets\" must be a list: [ … ]."},"input":"{\"snippets\": \"no\"}"}
+{"answer":{"skipped":[],"snippets":[]},"input":"{\"a\": {\"snippets\": []}, \"snippets\": []}"}

@@ -494,7 +494,9 @@ fn parse_command(statement: &str) -> Result<Command, Problem> {
                     "CONFIG" => match rest.token()?.as_deref().and_then(setting) {
                         Some(pair) => topic.configs.push(pair),
                         None => {
-                            return problem("CONFIG takes name=value: CONFIG retention.ms=86400000");
+                            return problem(
+                                "CONFIG takes name=value: CONFIG retention.ms=86400000",
+                            );
                         }
                     },
                     _ => {

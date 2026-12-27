@@ -1,0 +1,3 @@
+{"answer":["B","Build","a/b/c/d/e/f","api","docs/app/api","z"],"input":{"files":{".hidden/bruno.json":"{}","a/b/c/d/e/f/bruno.json":"{}","a/b/c/d/e/f/g/bruno.json":"{}","api/bruno.json":"{}","api/inner/bruno.json":"{}","B/bruno.json":"{}","Build/bruno.json":"{}","docs/app/api/bruno.json":"{}","node_modules/x/bruno.json":"{}","z/bruno.json":"{}"}}}
+{"answer":[""],"input":{"files":{"bruno.json":"{}","sub/bruno.json":"{}"}}}
+{"answer":[],"input":{"files":{"README.md":"x"}}}

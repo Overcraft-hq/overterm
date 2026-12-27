@@ -1,0 +1,11 @@
+{"answer":"","input":""}
+{"answer":"ls","input":"ls"}
+{"answer":"ls -la","input":"  ls  -la "}
+{"answer":"for i in 1 2 do echo $i done","input":"for i in 1 2; do; echo $i; done"}
+{"answer":"a b","input":"a;;b"}
+{"answer":"a b c","input":"a\tb\nc"}
+{"answer":"a b","input":"a b"}
+{"answer":"a b","input":"a　b"}
+{"answer":"é é","input":"é ;é"}
+{"answer":"","input":";"}
+{"answer":"a b","input":"a\r\nb"}
