@@ -120,9 +120,22 @@ fn a_key_with_nothing_to_do_is_still_the_windows(cx: &mut TestAppContext) {
     let pane = stage.pane(id);
     let written = |stage: &mut Stage| stage.cx.update(|_, cx| pane.read(cx).written());
     let before = written(&mut stage);
-    let keys = commands::all().iter().filter_map(|it| Some((it.id, it.own_key()?)));
+    // As this system calls them: with Shift some are another sign's.
+    let pressed = |it: &Command, cx: &gpui::App| {
+        let keys = cx.key_bindings();
+        let keys = keys.borrow();
+        let action = it.action();
+        let own = keys.bindings_for_action(&*action).next()?;
+        let own = own.keystrokes().iter().map(|it| it.inner().unparse(gpui::OperatingSystem::Mac));
+        Some(own.collect::<Vec<_>>().join(" "))
+    };
+    let keys: Vec<_> = stage.cx.update(|_, cx| {
+        let own = commands::all().iter().filter(|it| it.own_key().is_some());
+        own.map(|it| (it.id, pressed(it, cx).expect("it is bound"))).collect()
+    });
+    let reopens = keys.iter().find(|it| it.0 == "tabs.reopenClosed").unwrap().1.clone();
     let now = can(&mut stage);
-    let idle: Vec<_> = keys.filter(|it| !now.contains(&it.0)).collect();
+    let idle: Vec<_> = keys.into_iter().filter(|it| !now.contains(&it.0)).collect();
     assert!(idle.iter().any(|it| it.0 == "tabs.reopenClosed"));
     for (id, key) in &idle {
         stage.cx.simulate_keystrokes(key);
@@ -130,7 +143,7 @@ fn a_key_with_nothing_to_do_is_still_the_windows(cx: &mut TestAppContext) {
     }
     // Without them it would have heard.
     stage.cx.update(|_, cx| cx.clear_key_bindings());
-    stage.cx.simulate_keystrokes(command::<ReopenTab>().own_key().unwrap());
+    stage.cx.simulate_keystrokes(&reopens);
     assert_ne!(written(&mut stage), before);
 }
 

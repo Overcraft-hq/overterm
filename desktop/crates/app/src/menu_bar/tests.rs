@@ -49,6 +49,7 @@ fn bind(theirs: &[&str], cx: &mut App) {
     overterm_preview::bind_keys(cx);
 }
 
+#[cfg(target_os = "macos")]
 fn key_of(name: &str, cx: &App) -> Option<String> {
     let all = lines();
     let line = all.iter().find(|it| it.0.ends_with(&format!("> {name}")));
