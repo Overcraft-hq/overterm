@@ -6,7 +6,7 @@ use gpui::{
     AnyElement, AnyView, App, Context, Entity, FocusHandle, IntoElement as _, KeyDownEvent,
     MouseDownEvent, Subscription, Window, prelude::*, px,
 };
-use overterm_layout::TabId;
+use overterm_layout::{PaneId, TabId};
 use overterm_terminal::TerminalPane;
 
 use crate::popover::{below, panel};
@@ -55,6 +55,12 @@ impl Workspace {
         let tabs = self.tabs.iter().chain(self.tabs.closing().iter().map(|it| &it.tab));
         let panes = tabs.flat_map(|tab| tab.panes.leaves().into_iter().map(|pane| (tab.id, pane)));
         panes.filter_map(|(tab, pane)| Some((tab, self.panes.get(&pane)?.terminal()?)))
+    }
+
+    /// The pane that a terminal is in, where it is in this window.
+    pub fn pane_of(&self, terminal: &Entity<TerminalPane>) -> Option<PaneId> {
+        let mut panes = self.panes.iter();
+        Some(*panes.find(|(_, pane)| pane.terminal() == Some(terminal))?.0)
     }
 
     /// The terminals of a tab, as they are read, and what each is called.

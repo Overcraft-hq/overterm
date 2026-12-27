@@ -1623,6 +1623,15 @@ It leaves the keyboard where that is: what the person types meanwhile is the
 program's, never an answer. Someone who goes into it, with Tab or a press on a
 field, is back in the pane when it goes.
 
+### What the app says of a pane
+
+`Host::says_of` gives a word for a pane's bar, with all of it over the word, and
+a line for the pane in the card under its tab. The window asks as it is drawn,
+so the app says what it has at hand and reads nothing; when that is another, it
+calls `cx.notify()` on the window's `Workspace`, which draws both anew. The line
+is one, cut at its end. It may be an agent's own: whoever hands it on says so in
+it. `pane_of` says which pane a terminal is in.
+
 ### In the Dock and in the menu bar
 
 What a Mac says of the tabs while no window is looked at. The Dock's menu lists

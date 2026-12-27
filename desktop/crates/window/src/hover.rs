@@ -132,6 +132,8 @@ pub(crate) struct HoverPane {
     pub branch: Option<String>,
     pub state: String,
     waits: bool,
+    /// What the app says of it, on one line.
+    pub says: Option<String>,
 }
 
 impl HoverCard {
@@ -161,6 +163,10 @@ impl HoverCard {
                     None => pane_state(activity, pane.runs_since(), now),
                 },
                 waits: activity.is_some_and(|it| it.mark() == Mark::Waiting),
+                says: pane.terminal().and_then(|pane| {
+                    let says = it.host.says_of(pane, cx).card?;
+                    Some(says.split_whitespace().collect::<Vec<_>>().join(" "))
+                }),
             })
         };
         // What more there is to an end than that it is one.
@@ -206,6 +212,7 @@ impl HoverCard {
                     .child(icon(Icon::BRANCH, px(10.0), theme.text3))
                     .child(name.text_ellipsis_middle().child(branch))
             });
+            let says = pane.says.map(|it| small().truncate().child(it));
             let has_place = folder.is_some() || branch.is_some();
             let place = small().flex().gap(px(8.0)).children(folder).children(branch);
             div().flex().gap(px(8.0)).child(tile::tiles(&[pane.tile], None, true, &theme)).child(
@@ -216,7 +223,8 @@ impl HoverCard {
                     .min_w_0()
                     .gap(px(2.0))
                     .child(first)
-                    .when(has_place, |it| it.child(place)),
+                    .when(has_place, |it| it.child(place))
+                    .children(says),
             )
         };
         let question = self.question.map(|asked| {
