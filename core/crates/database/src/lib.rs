@@ -7,6 +7,7 @@ mod collation;
 pub mod completion;
 pub mod connection;
 pub mod dialect;
+pub mod driver;
 pub mod error_place;
 pub mod export;
 mod json;
