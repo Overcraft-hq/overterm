@@ -1,6 +1,5 @@
 //! What a pane starts when the configuration says it.
 
-use super::protocols::steps;
 use super::told::*;
 use super::*;
 use ghostty_config::Command as Asked;
@@ -118,7 +117,7 @@ fn a_shell_of_the_configurations_is_told_to_mark_its_prompts_too(cx: &mut TestAp
         let login = marks && (cfg!(target_os = "macos") || !matches!(command, Asked::Shell(_)));
         let settings = starts(command);
         let (pane, cx) = open_launch(launch, settings, cx);
-        let (all, _watching) = steps(&pane, cx);
+        let all = pane.steps();
         until(&pane, cx, |pane| prompts(pane, 1));
         if marks {
             until(&pane, cx, |_| !all.lock().unwrap().is_empty());
