@@ -1,6 +1,6 @@
 //! What a window's tabs looked like, enough to open them again: the file the
 //! Swift app calls `session.json`, in its form. What it has and isn't here
-//! yet (agents, the browser's pages, pinned clusters) is passed over when
+//! yet (the browser's pages, pinned clusters) is passed over when
 //! read, and so is what a later version adds.
 //!
 //! One thing is ours: a pane may be a `file`. There the editor is a column of
@@ -72,8 +72,30 @@ pub struct SavedTab {
     pub zoomed_pane: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pane_names: Option<Vec<Option<String>>>,
+    /// The agents that ran in them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pane_agents: Option<Vec<Option<SavedAgent>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group: Option<usize>,
+}
+
+/// An agent that ran in a pane. The Swift app also says there whether it was held in a
+/// sandbox (`isolation`), which nothing here does: a file of that app's isn't for
+/// starting its agents from.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedAgent {
+    /// Its program's name.
+    pub agent: String,
+    /// The conversation that it had, where that is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
+    /// Ours: it had none yet.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_new: bool,
+    /// Which one of all that come back it is, for whoever opens them. Not in the file.
+    #[serde(skip)]
+    pub place: usize,
 }
 
 /// Where a person was in a file. Lines, and characters of a line, both from 1: the
@@ -160,6 +182,7 @@ pub struct SavedPane {
     pub place: Option<FilePlace>,
     pub scrollback: Option<String>,
     pub name: Option<String>,
+    pub agent: Option<SavedAgent>,
 }
 
 /// JSON has text, and a path that is none can't be written there.
@@ -193,12 +216,24 @@ impl SavedPanes {
             Self::Pane { directory, file, place, scrollback } => {
                 let (directory, file) = (directory.clone(), file.clone());
                 let (place, scrollback) = (*place, scrollback.clone());
-                SplitTree::Leaf(made(SavedPane { directory, file, place, scrollback, name: None }))
+                let pane = SavedPane { directory, file, place, scrollback, ..SavedPane::default() };
+                SplitTree::Leaf(made(pane))
             }
             Self::Split { axis, ratio, first, second } => {
                 let axis = if axis == "vertical" { Axis::Vertical } else { Axis::Horizontal };
                 let first = first.open(made);
                 SplitTree::split(axis, *ratio, first, second.open(made))
+            }
+        }
+    }
+
+    /// The folder of each, as they are read.
+    fn folders<'a>(&'a self, into: &mut Vec<Option<&'a Path>>) {
+        match self {
+            Self::Pane { directory, .. } => into.push(directory.as_deref()),
+            Self::Split { first, second, .. } => {
+                first.folders(into);
+                second.folders(into);
             }
         }
     }
@@ -220,6 +255,7 @@ impl SavedTab {
         let leaves = tab.panes.leaves();
         let place = |of: PaneId| leaves.iter().position(|it| *it == of);
         let names: Vec<_> = leaves.iter().map(|it| pane(*it).name).collect();
+        let agents: Vec<_> = leaves.iter().map(|it| pane(*it).agent).collect();
         let split = tab.is_split();
         let only = if split { SavedPane::default() } else { pane(tab.focused) };
         Self {
@@ -235,6 +271,7 @@ impl SavedTab {
             focused_pane: place(tab.focused).filter(|_| split),
             zoomed_pane: tab.zoomed.and_then(place),
             pane_names: names.iter().any(Option::is_some).then_some(names),
+            pane_agents: agents.iter().any(Option::is_some).then_some(agents),
             group: None,
         }
     }
@@ -243,7 +280,11 @@ impl SavedTab {
     /// read.
     pub fn open(&self, mut made: impl FnMut(SavedPane) -> PaneId) -> Tab {
         let mut names = self.pane_names.iter().flatten().cloned();
-        let mut made = |pane: SavedPane| made(SavedPane { name: names.next().flatten(), ..pane });
+        let mut agents = self.pane_agents.iter().flatten().cloned();
+        let mut made = |pane: SavedPane| {
+            let (name, agent) = (names.next().flatten(), agents.next().flatten());
+            made(SavedPane { name, agent, ..pane })
+        };
         let panes = match &self.panes {
             Some(panes) => panes.open(&mut made),
             None => SplitTree::Leaf(made(SavedPane {
@@ -251,7 +292,7 @@ impl SavedTab {
                 file: self.file.clone(),
                 place: self.place,
                 scrollback: self.scrollback.clone(),
-                name: None,
+                ..SavedPane::default()
             })),
         };
         let leaves = panes.leaves();
@@ -268,6 +309,18 @@ impl SavedTab {
             zoomed,
             ..Tab::new(focused, self.working_directory.clone())
         }
+    }
+
+    /// Its agents, each with the folder of its pane.
+    fn agents_mut(&mut self) -> impl Iterator<Item = (Option<PathBuf>, &mut SavedAgent)> {
+        let mut folders = Vec::new();
+        match &self.panes {
+            Some(panes) => panes.folders(&mut folders),
+            None => folders.push(self.working_directory.as_deref()),
+        }
+        let folders: Vec<_> = folders.into_iter().map(|it| it.map(Path::to_owned)).collect();
+        let agents = folders.into_iter().zip(self.pane_agents.iter_mut().flatten());
+        agents.filter_map(|(folder, agent)| Some((folder, agent.as_mut()?)))
     }
 
     /// The names of the texts that are its panes'.
@@ -347,11 +400,15 @@ impl Session {
 
     /// Whether a window would have a tab of it.
     pub fn opens_any(&self) -> bool {
-        let comes_back = |tab: &SavedTab| {
-            let group = tab.group.and_then(|it| self.groups.get(it));
-            group.is_none_or(|it| it.restores_on_launch)
-        };
-        self.tabs.iter().any(comes_back)
+        self.tabs.iter().any(|it| comes_back(&self.groups, it))
+    }
+
+    /// The agents of the tabs that a window would have of it, each with the folder of
+    /// its pane.
+    pub fn agents_mut(&mut self) -> impl Iterator<Item = (Option<PathBuf>, &mut SavedAgent)> {
+        let groups = &self.groups;
+        let tabs = self.tabs.iter_mut().filter(|it| comes_back(groups, it));
+        tabs.flat_map(SavedTab::agents_mut)
     }
 
     /// The names of the texts that any window's panes have.
@@ -359,6 +416,11 @@ impl Session {
         let own = self.tabs.iter().flat_map(SavedTab::scrollbacks);
         own.chain(self.other_windows.iter().flat_map(Self::scrollbacks)).collect()
     }
+}
+
+fn comes_back(groups: &[SavedGroup], tab: &SavedTab) -> bool {
+    let group = tab.group.and_then(|it| groups.get(it));
+    group.is_none_or(|it| it.restores_on_launch)
 }
 
 impl SavedGroup {

@@ -216,3 +216,25 @@ fn where_one_was_in_a_file_is_kept() {
     let written = serde_json::to_string(&again(&session)).unwrap();
     assert_eq!(written.matches(one).count(), 2, "{written}");
 }
+
+#[test]
+fn each_agent_is_its_panes() {
+    let agents = r#"{"tabs":[{"isPinned":false,"workingDirectory":"/a",
+        "paneAgents":[{"agent":"codex"}]},
+        {"isPinned":false,"workingDirectory":"/b/web",
+        "panes":{"split":{"axis":"vertical","ratio":0.5,"first":{"pane":{"directory":"/b"}},
+        "second":{"pane":{"directory":"/b/web"}}}},"focusedPane":1,
+        "paneAgents":[null,{"agent":"claude","session":"0f1e","isNew":true}]},
+        {"isPinned":false,"workingDirectory":"/c","group":0,"paneAgents":[{"agent":"pi"}]}],
+        "groups":[{"name":"c","color":"red","restoresOnLaunch":false}]}"#;
+    let mut session = read(agents);
+    let agent = |of: &SavedPane| of.agent.as_ref().map(|it| it.agent.clone());
+    let (_, panes) = opened(&session);
+    let found: Vec<_> = panes.iter().map(|it| agent(&it.1)).collect();
+    assert_eq!(found, [Some("codex".into()), None, Some("claude".into())]);
+    // Written again as it was, but for the tab that stays away.
+    assert_eq!(again(&session).tabs, session.tabs[..2]);
+    let of = |(folder, it): (Option<PathBuf>, &mut SavedAgent)| (folder.unwrap(), it.agent.clone());
+    let all: Vec<_> = session.agents_mut().map(of).collect();
+    assert_eq!(all, [("/a".into(), "codex".into()), ("/b/web".into(), "claude".into())]);
+}

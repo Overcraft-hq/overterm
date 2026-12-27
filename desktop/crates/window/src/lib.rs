@@ -96,7 +96,7 @@ pub use pane::{Host, Item, REVEAL, Runs, Says, Wishes, Word, WordIs};
 pub use panel::{About, Front, Panel, Stands};
 pub use place::{Where, options};
 pub use popover::push;
-pub use session::{LINES, Recalled};
+pub use session::{LINES, Left, Recalled};
 pub use sidebar::panel_header;
 pub use tab_list::{TAB_LIST, TabList};
 pub use theme::{ChromeTheme, Tone, color, status};

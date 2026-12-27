@@ -8,6 +8,8 @@
 //!
 //! How one is started is in [`starts`].
 
+mod looking;
+mod returning;
 mod roots;
 mod starts;
 
@@ -35,6 +37,7 @@ use overterm_window::{ChromeTheme, Says, Word, WordIs, Workspace, window_of, win
 
 use crate::settings::{Changed, Settings};
 use crate::terraform::Terraforms;
+pub use returning::kept;
 use roots::Marked;
 use starts::{Found, PATIENCE, Started, Starts};
 
@@ -177,6 +180,9 @@ pub struct Agents {
     /// Those that were started here and haven't ended, by their terminals: one without a
     /// name, and so without tools, is started all the same.
     started: HashMap<EntityId, Started>,
+    /// What runs in each by the last look, or is still to go on there.
+    running: HashMap<EntityId, returning::Known>,
+    shell: looking::Shell,
     starts: Arc<Starts>,
     /// How long a shell is waited for.
     patience: Duration,
@@ -228,6 +234,8 @@ impl Agents {
             shown: HashMap::new(),
             found: HashMap::new(),
             started: HashMap::new(),
+            running: HashMap::new(),
+            shell: looking::Shell::new(&launch.processes),
             starts,
             patience: PATIENCE,
             settings: settings.clone(),

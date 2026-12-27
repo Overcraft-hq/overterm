@@ -86,6 +86,10 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
     })
     .detach();
     let editing = Editing::new(launch, settings, configuration, servers, cx);
+    let shell = editing.launch.own_shell(editing.configuration.read(cx).settings());
+    if let Some(shell) = shell.filter(|_| !editing.launch.platform.is_isolated()) {
+        editing.agents.update(cx, |it, cx| it.asks_the_shell(shell, cx));
+    }
     // With no window in front there is still a menu to ask for one.
     let another = editing.clone();
     cx.on_action(move |_: &NewWindow, cx| {

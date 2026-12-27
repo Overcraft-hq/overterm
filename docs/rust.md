@@ -2010,7 +2010,8 @@ has that isn't here yet is passed over, and a pane that is a file is ours.
 - A tab closed a while ago opens again the same way, with its panes and texts,
   which are only in memory.
 
-Still to be built: the agents' conversations taken up again, and of a pane's secrets:
+Agents go on with their conversations: The agents' bridge. Still to be built, of a pane's
+secrets:
 
 - Terraform run by a script, noticed among the processes.
 - The other commands whose answer is a secret, by the same rule as Terraform's
@@ -2303,6 +2304,8 @@ Mac by hand.
 | Run… on a file in a folder of a workspace, in the files' panel and in the editor; a letter; Return on one, and Return again in the terminal; on Windows too | The nearest `package.json` first, with the program that its lock file means; the letter goes to the next that begins so; the line stands at a prompt in that folder and runs with the second Return |
 | Run… with a terminal beside the file, at its prompt in the file's folder; again with a letter typed there; again with an agent in it, and with one that was begun by `exec`; on Windows in PowerShell, cmd and Git's bash | Into that terminal the first time; into a new tab the other times, and the terminal beside it is as it was |
 | Claude Code in two tabs, each asked to run something that needs a yes; ⌘I; read, Return; ⌫ on the other; then one whose command is longer than twelve lines; and one answered in its tab with the Inbox open | Each answer arrives once, and the agent does what was chosen; the long one takes no Return before all of it was read; the card of the one answered elsewhere goes within two seconds; the keyboard is the tab's after the last |
+| Claude Code in two tabs of one folder, each asked something else, and Codex in a third; quit, start, look at each; then `/clear` in one, ask it something, and quit half a minute later | Each has its own conversation again, Codex its folder's last; nothing starts before its tab is looked at; after `/clear` the new one comes back |
+| A new tab for an agent that isn't installed | The window asks first; Open the Tab Anyway opens it, and the shell says that it knows no such program |
 | VoiceOver on, and a notice comes in the corner | It is read, and the keyboard stays where it was. GPUI has no word for a region that speaks by itself: if it isn't read, that is why |
 
 
@@ -3920,9 +3923,42 @@ shell is there again when the agent has ended.
 In zsh with oh-my-zsh's paste helpers 9,000 characters take 1.6 seconds, in zsh as it is
 0.1. The shells' scripts tell the pane at most 1,900 bytes of a command: the terminal
 leaves out a mark of more than 2,048, and the tab would never say that Claude runs in
-it. Not as Swift has it: Swift doesn't wait for the shell, and asks a login shell for
-its `PATH` to say beforehand that a program isn't installed. Here the shell says it, and
-the bar after it. fish and PowerShell are written for by their manuals and not tried.
+it. Not as Swift has it: Swift doesn't wait for the shell. fish and PowerShell are
+written for by their manuals and not tried.
+
+**A program that isn't there is said before its tab is opened** (`agents/looking.rs`,
+`overterm_agents::finder`): the window asks in its corner whether to open the tab anyhow.
+It is looked for on the `PATH` that the person's own shell says, which is asked once as
+the app starts, in the background and ten seconds at most (`login_environment`), and
+again after an agent wasn't found. For Claude Code its installers' folders count too, as
+an alias may lead there. No agent is run for it.
+
+- As long as that isn't known, the tab opens as before, and so it does when a folder
+  doesn't answer within 0.3 seconds. It isn't known in an isolated run, where the
+  configuration has a `command` in the shell's place, and when the shell doesn't say.
+- A folder that macOS guards (Desktop, Documents, Downloads, iCloud Drive) isn't looked
+  into, or the system would ask the person. With one of them in the `PATH` nothing is
+  said to be missing.
+
+**Agents go on where they were** (`agents/returning.rs`) when the app is opened again, if
+`general.restoreTabs` is on: by the same one place, so with the guard read anew. The
+session has each pane's agent (`paneAgents`, as the Swift app's file has it).
+
+- **What runs is read among the processes** (`Panes::agents`), when another program was
+  begun in a pane, every half minute, for `/clear` turns to another conversation in the
+  same process, and once more as the app quits. One that has ended isn't started.
+- **Each gets its own conversation** (`overterm_agents::start::restored`). Claude Code's is
+  known, from what it writes about itself while it runs. Of Codex, pi and Gemini CLI it
+  isn't, and it is the folder's last one; where two of a kind were in one folder the
+  person picks, if the agent has a list for that. One that was asked nothing begins anew.
+- **It starts when its tab is first looked at**, as the shells do. If the app is quit
+  before, it is still to go on the next time.
+- **A conversation that is gone is said** in the bar, "Claude Code didn't go on", and a
+  press there starts a new one: when its folder isn't there any more, and when the agent
+  ends within 15 seconds with a failure. For what it said itself one looks into the
+  terminal.
+- A tab that is closed and opened again has a shell alone, as in the Swift app. Taking the
+  Swift app's tabs over takes no agents: they go on there.
 
 ## The notices
 

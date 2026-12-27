@@ -12,10 +12,13 @@
 //!
 //! [`waits`]: TerminalPane::waits_for_a_line
 
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use futures::StreamExt as _;
+use futures::channel::mpsc::{Receiver, channel};
 use futures::future::{Either, select};
 use ghostty_vt::{CommandMark, CommandStep, Event, Key, Modifiers};
 use gpui::{App, AsyncApp, Context, Entity, EntityId, Subscription, Task, WeakEntity};
@@ -42,6 +45,13 @@ const MOMENT: Duration = Duration::from_millis(50);
 const LONG: Duration = Duration::from_secs(1);
 /// What a shell doesn't know it says at once.
 const AT_ONCE: Duration = Duration::from_secs(2);
+/// How often a pane that nobody has seen is asked for its shell, if it says nothing itself.
+const UNSEEN: Duration = Duration::from_secs(2);
+/// An agent that doesn't find its conversation has said so by then.
+const GIVES_UP: Duration = Duration::from_secs(15);
+/// What a program ends with that failed. From 126 on they are the shell's words, for one
+/// that couldn't be run, was interrupted or killed.
+const FAILED: Range<i32> = 1..126;
 /// A shell's word for a program that isn't there.
 const NOT_FOUND: i32 = 127;
 
@@ -63,10 +73,25 @@ impl Found {
     }
 }
 
+/// What is asked for.
+#[derive(Clone, Debug)]
+pub(super) struct Wanted {
+    pub agent: Agent,
+    pub conversation: Conversation,
+    /// Where it had its conversation. In another folder it doesn't find it, and would go
+    /// on with one that isn't meant.
+    pub folder: Option<PathBuf>,
+}
+
+impl Wanted {
+    fn new(agent: Agent) -> Self {
+        Self { agent, conversation: Conversation::New, folder: None }
+    }
+}
+
 /// An agent in a pane, from when it was asked for until it has ended.
 pub(super) struct Started {
-    agent: Agent,
-    conversation: Conversation,
+    wanted: Wanted,
     stands: Stands,
     /// Over when it was typed, or won't be.
     _going: Option<Task<()>>,
@@ -115,9 +140,18 @@ enum Why {
     /// The person was first.
     TypedInto,
     NotFound,
+    /// The conversation's folder isn't there any more.
+    Folder(PathBuf),
+    /// One that was to go on with a conversation ended at once, with this.
+    Ended(i32),
 }
 
 impl Why {
+    /// To try the same again leads nowhere.
+    fn is_gone(&self) -> bool {
+        matches!(self, Self::Folder(_) | Self::Ended(_))
+    }
+
     fn words(&self, agent: Agent) -> String {
         match self {
             Self::Arguments(why) => {
@@ -135,6 +169,16 @@ impl Why {
             }
             Self::TypedInto => "Something was typed into the shell before it was ready.".into(),
             Self::NotFound => format!("The shell knows no “{}”.", agent.command()),
+            Self::Folder(folder) => {
+                format!(
+                    "The folder of its conversation isn’t there any more: {}.",
+                    folder.display()
+                )
+            }
+            Self::Ended(code) => format!(
+                "It ended at once with {code}: its conversation may be gone. What it said of that \
+                 is in the terminal."
+            ),
         }
     }
 }
@@ -158,8 +202,7 @@ struct Ground {
 /// What else there is to a line, and no other from one moment to the next.
 #[derive(Clone)]
 struct Making {
-    agent: Agent,
-    conversation: Conversation,
+    wanted: Wanted,
     found: Found,
     shell: String,
     starts: Arc<Starts>,
@@ -174,9 +217,9 @@ struct Made {
 pub(super) struct Starts {
     /// This run's, for the files that a line names.
     folder: Option<PathBuf>,
-    home: PathBuf,
+    pub(super) home: PathBuf,
     /// The app's own, not the login shell's: what is set in that one's files isn't seen.
-    environment: Environment,
+    pub(super) environment: Environment,
     is_isolated: bool,
     guards: Guards,
 }
@@ -199,6 +242,10 @@ impl Starts {
 
     /// Reads the checkout, and writes the files that the line names.
     fn make(&self, making: &Making, ground: &Ground) -> Result<Made, Why> {
+        let folder = making.wanted.folder.as_ref().filter(|it| !it.is_dir());
+        if let Some(folder) = folder {
+            return Err(Why::Folder(folder.clone()));
+        }
         let shell = Shell::named(&making.shell).ok_or_else(|| Why::Shell(making.shell.clone()))?;
         let is_windows = cfg!(windows);
         let words = words(&ground.arguments, is_windows, |name| {
@@ -219,7 +266,7 @@ impl Starts {
         let folder = self.folder.as_deref().unwrap_or(Path::new("")).to_string_lossy();
         let gemini = Gemini::here(self);
         let start = Start {
-            conversation: making.conversation.clone(),
+            conversation: making.wanted.conversation.clone(),
             mode: ground.mode.as_deref(),
             words: words.map_err(Why::Arguments)?,
             tools: making.found.tools(),
@@ -231,7 +278,7 @@ impl Starts {
             has_system_defaults: gemini.has_defaults,
             has_system_policies: gemini.has_policies,
         };
-        let started = start.of(making.agent).map_err(Why::Conversation)?;
+        let started = start.of(making.wanted.agent).map_err(Why::Conversation)?;
         for file in &started.files {
             if self.folder.is_none() {
                 return Err(Why::File("there is no folder for it".into()));
@@ -285,32 +332,34 @@ impl Agents {
         conversation: Conversation,
         cx: &mut Context<Self>,
     ) {
-        self.begin(pane, agent, conversation, false, cx);
+        self.begin(pane, Wanted { conversation, ..Wanted::new(agent) }, false, cx);
     }
 
     /// The word that says that it wasn't started was pressed.
     pub fn start_again(&mut self, pane: &Entity<TerminalPane>, cx: &mut Context<Self>) {
         let Some(started) = self.started.get(&pane.entity_id()) else { return };
-        if matches!(started.stands, Stands::Not(_)) {
-            let (agent, conversation) = (started.agent, started.conversation.clone());
-            self.begin(pane, agent, conversation, true, cx);
-        }
+        let Stands::Not(why) = &started.stands else { return };
+        let wanted = match why.is_gone() {
+            true => Wanted::new(started.wanted.agent),
+            false => started.wanted.clone(),
+        };
+        self.begin(pane, wanted, true, cx);
     }
 
-    fn begin(
+    pub(super) fn begin(
         &mut self,
         pane: &Entity<TerminalPane>,
-        agent: Agent,
-        conversation: Conversation,
+        wanted: Wanted,
         is_again: bool,
         cx: &mut Context<Self>,
     ) {
-        let asked = (agent, conversation.clone());
+        let asked = wanted.clone();
         let terminal = pane.downgrade();
         // From now on: the shell isn't there yet, and what the person types waits for it.
         let typed = pane.read(cx).typed_into();
+        let (mut tell, looked_at) = channel(1);
         let going = cx.spawn(async move |this, cx| {
-            let end = types(&this, &terminal, asked, (typed, is_again), cx).await;
+            let end = types(&this, &terminal, asked, (typed, is_again), looked_at, cx).await;
             let stands = match end {
                 Some(Ok(unguarded)) => Stands::Runs { unguarded },
                 Some(Err(why)) => Stands::Not(why),
@@ -323,9 +372,12 @@ impl Agents {
         let id = pane.entity_id();
         let gone = cx.observe_release(pane, move |this, _, _| {
             this.started.remove(&id);
+            this.running.remove(&id);
         });
-        let (_going, _heard) = (Some(going), None);
-        let started = Started { agent, conversation, stands, _going, _heard, _gone: gone };
+        // Its shell is started as it is drawn.
+        let drawn = cx.observe(pane, move |_, _, _| drop(tell.try_send(())));
+        let (_going, _heard) = (Some(going), Some(drawn));
+        let started = Started { wanted, stands, _going, _heard, _gone: gone };
         self.started.insert(id, started);
         redraw(cx);
     }
@@ -349,8 +401,16 @@ impl Agents {
         else {
             return;
         };
+        let id = pane.entity_id();
+        let wanted = self.started.get(&id).map(|it| &it.wanted.conversation);
+        let goes_on = wanted.is_some_and(|it| *it != Conversation::New);
         if *exit_code == Some(NOT_FOUND) && *ran < AT_ONCE {
             self.stands(&pane.downgrade(), Stands::Not(Why::NotFound), cx);
+        } else if let Some(code) = exit_code.filter(|it| FAILED.contains(it) && *ran < GIVES_UP)
+            && goes_on
+        {
+            self.running.remove(&id);
+            self.stands(&pane.downgrade(), Stands::Not(Why::Ended(code)), cx);
         } else if self.started.remove(&pane.entity_id()).is_some() {
             redraw(cx);
         }
@@ -359,7 +419,8 @@ impl Agents {
     /// What the bar of a pane says of the agent that is started in it.
     pub(super) fn says_of_start(&self, pane: EntityId) -> Option<Word> {
         let started = self.started.get(&pane)?;
-        let product = started.agent.product();
+        let agent = started.wanted.agent;
+        let product = agent.product();
         Some(match &started.stands {
             Stands::Going { is_long: false } | Stands::Runs { unguarded: None } => return None,
             Stands::Going { is_long: true } => Word {
@@ -370,9 +431,14 @@ impl Agents {
             Stands::Runs { unguarded: Some(Unguarded { word, says }) } => {
                 Word { word: (*word).into(), says: says.clone().into(), is: WordIs::Quiet }
             }
+            Stands::Not(why) if why.is_gone() => Word {
+                word: format!("{product} didn’t go on").into(),
+                says: format!("{} Press to start a new one.", why.words(agent)).into(),
+                is: WordIs::Pressed,
+            },
             Stands::Not(why) => Word {
                 word: format!("{product} wasn’t started").into(),
-                says: format!("{} Press to try again.", why.words(started.agent)).into(),
+                says: format!("{} Press to try again.", why.words(agent)).into(),
                 is: WordIs::Pressed,
             },
         })
@@ -427,8 +493,9 @@ impl Agents {
 async fn types(
     this: &WeakEntity<Agents>,
     pane: &WeakEntity<TerminalPane>,
-    (agent, conversation): (Agent, Conversation),
+    wanted: Wanted,
     (mut typed, is_again): (u64, bool),
+    mut looked_at: Receiver<()>,
     cx: &mut AsyncApp,
 ) -> Option<Result<Option<Unguarded>, Why>> {
     // A pane that nobody has seen yet has no shell.
@@ -436,12 +503,17 @@ async fn types(
         let shell = pane.read_with(cx, |it, _| it.root().and(it.program()).map(str::to_owned));
         match shell.ok()? {
             Some(shell) => break shell,
-            None => cx.background_executor().timer(MOMENT).await,
+            // Its tab may be looked at in a moment or never.
+            None => {
+                let limit = cx.background_executor().timer(UNSEEN);
+                select(looked_at.next(), limit).await;
+                cx.background_executor().timer(MOMENT).await;
+            }
         }
     };
+    let agent = wanted.agent;
     let making = this.read_with(cx, |this, _| Making {
-        agent,
-        conversation,
+        wanted,
         found: this.found_of(pane.entity_id()),
         shell,
         starts: this.starts.clone(),

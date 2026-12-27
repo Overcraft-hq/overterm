@@ -826,7 +826,7 @@ fn comes_back(dark: bool) {
         let name = |pane: PaneId| pane.number().to_string();
         let texts = it.shells().map(|(id, it)| (name(id), it.read(cx).printed(LINES)().unwrap()));
         let texts: HashMap<_, _> = texts.collect();
-        (it.session(|pane| Some(name(pane)), cx), texts)
+        (it.session(|pane| Some(name(pane)), |_| None, cx), texts)
     });
 
     let Some(mut shot) = Shot::new((width, height), dark) else { return };

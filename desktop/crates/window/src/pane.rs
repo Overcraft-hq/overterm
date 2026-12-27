@@ -143,6 +143,12 @@ pub trait Host: 'static {
         Err(format!("There is no way to start {} here.", agent.product()))
     }
 
+    /// Whether the person's shell doesn't find this agent's program. `None` where that
+    /// can't be told: then its tab is opened, and the shell says it.
+    fn is_missing(&self, _: overterm_agents::card::Agent, _: &mut App) -> Option<Task<bool>> {
+        None
+    }
+
     /// Whether something runs in one. It is asked of the system, so not where
     /// the window is drawn.
     fn runs(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Runs {
