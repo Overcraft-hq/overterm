@@ -3292,6 +3292,12 @@ Beside macOS' own, Core Graphics and PDFKit, on an M1 Max in release:
 So the bound is 4 GB, 20 seconds a page and ten minutes of the processor; a
 page that takes more is a sentence in its place, and a new process goes on with
 the others. 600,000 files damaged at random gave no panic; one took 13 seconds.
+The 20 seconds are the program's own. While the app looks for a font that the file
+only names, and reads it from the disk, the clock stands (`Clock::stands`), for a
+picture as well. On GitHub's Windows the page with a run's first such font took a
+second as a rule, and once in forty runs more than 20; the search alone takes 0.05
+when the fonts have been read before, so it is the first reading that waits. The
+clock stands a minute at most for each question, since a file may ask 2,000 times.
 Not chosen: PDFium, which is C++ and
 comes as a binary to download, MuPDF (AGPL) and Poppler (GPL).
 

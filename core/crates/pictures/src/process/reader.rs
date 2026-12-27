@@ -7,7 +7,9 @@ use std::time::Duration;
 
 use overterm_platform::process::Processes;
 use overterm_reader::wire::{self, In, send_bytes, sound};
-use overterm_reader::{Bounds, Cancel, Child, Ended, Lost, Program, Room, Started, plain, size};
+use overterm_reader::{
+    Bounds, Cancel, Child, Clock, Ended, Lost, Program, Room, Started, plain, size,
+};
 use overterm_typefaces::Installed;
 
 use super::answer::Request;
@@ -125,7 +127,7 @@ impl Reader {
             bounds.time = bounds.time.min(svg::TIME);
         }
         let request = Request { task: task::STILL, coding, room: Room::from(&bounds) };
-        let talk = |input, output| still(&request, &bytes, input, output);
+        let talk = |input, output, clock: &Clock| still(&request, &bytes, input, output, clock);
         let still = self
             .program
             .ask(&bounds, cancel, talk)
@@ -231,13 +233,14 @@ fn still(
     file: &[u8],
     mut input: PipeWriter,
     mut output: PipeReader,
+    clock: &Clock,
 ) -> Result<Result<Still, String>, Lost> {
     tell(request, file, &mut input)?;
     let mut fonts = Installed::default();
     loop {
         let mut output = In::new(&mut output);
         match output.number()? {
-            said::FONT => fonts.answer(&mut output, &mut input)?,
+            said::FONT => fonts.answer(&mut output, &mut input, clock)?,
             said::PICTURE => {
                 let size = (output.number()?, output.number()?);
                 sound(size.0 > 0 && size.1 > 0)?;
