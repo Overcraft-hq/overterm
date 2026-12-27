@@ -3,6 +3,7 @@
 
 use std::any::Any;
 use std::cell::RefCell;
+use std::hash::{DefaultHasher, Hasher as _};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
@@ -85,7 +86,7 @@ impl Host for Editing {
         cx: &mut App,
     ) -> Result<Entity<TerminalPane>, String> {
         let pane = self.terminal(directory, window, cx)?;
-        self.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, cx));
+        self.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, false, cx));
         Ok(pane)
     }
 
@@ -151,7 +152,7 @@ impl Host for Editing {
     }
 
     fn word_pressed(&self, terminal: &Entity<TerminalPane>, _: &Word, cx: &mut App) {
-        self.agents.update(cx, |it, cx| it.start_again(terminal, cx));
+        self.agents.update(cx, |it, cx| it.word_pressed(terminal, cx));
     }
 
     fn can_suspend(&self) -> bool {
@@ -362,6 +363,15 @@ impl Item for OpenFile {
 
     fn is_unsaved(&self, cx: &App) -> bool {
         self.document.read(cx).editor().is_some_and(|editor| editor.read(cx).is_unsaved())
+    }
+
+    fn unsaved(&self, cx: &App) -> Option<u64> {
+        let editor = self.document.read(cx).editor()?.read(cx);
+        editor.is_unsaved().then(|| {
+            let mut hasher = DefaultHasher::new();
+            editor.text().chunks().for_each(|it| hasher.write(it.as_bytes()));
+            hasher.finish()
+        })
     }
 
     fn may_close(&self, window: &mut Window, cx: &mut App) -> Task<bool> {

@@ -45,6 +45,6 @@ Each line: the pull request, what changed, the area and its issue, who.
 - [ ] #570 An answer to an agent is one key press, and no Return goes to a question that nobody has seen; a card shows the whole command that it offers to allow, without its passwords. `overterm-agents` has the rules; what types and what shows them: Inbox, overview, notifications (#162, Ali)
 - [ ] #570 A write that waits for a person's yes keeps its tab's mark while its agent works. Window (#162, Ali)
 - [x] #570 Prices by exact name, a long request's own; Codex's limits as written last, a repeated count and a fork's lines counted once; a budget said for who spent it; a limit said once a window: `overterm-usage` (#184, Ali)
-- [ ] #570 Tab Info prices a cache that Claude keeps for an hour as one. Tab Info (#184, Ali)
+- [x] #570 Tab Info prices a cache that Claude keeps for an hour as one: `overterm-usage`'s sum, as everywhere (#184, Ali)
 - [ ] #570 A container made while the list is read is seen. Docker (#169, Bahattin)
 - [x] #570 A cell that only names a manifest's field is read whole, and a manifest that Go printed is cut from a message: `overterm-kube-rows::manifest` (#171, Ali)

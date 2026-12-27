@@ -36,6 +36,11 @@ pub trait Item: 'static {
     /// The file it is of, opened once however often it is asked for.
     fn file(&self, cx: &App) -> PathBuf;
     fn is_unsaved(&self, cx: &App) -> bool;
+    /// Which text is unsaved in it, by a number that is another for another one. `None`:
+    /// nothing is.
+    fn unsaved(&self, cx: &App) -> Option<u64> {
+        self.is_unsaved(cx).then_some(0)
+    }
     /// Whether it may go, having asked about what is unsaved.
     fn may_close(&self, window: &mut Window, cx: &mut App) -> Task<bool>;
     fn save(&self, window: &mut Window, cx: &mut App);

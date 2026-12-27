@@ -17,10 +17,13 @@
 //! - [`hooks`]: what Claude Code says of itself while it runs.
 //! - [`queue::Queue`]: the prompts that wait for a pane's agent.
 //! - [`told`]: what an agent tells the person and the other agents by itself.
+//!   [`hand_back`]: what it asks the person to do himself.
+//! - [`quit`]: quitting once the agents have finished.
 //! - [`watch`]: the agents that say nothing, which are read and which have gone quiet.
 //! - [`start::Start`]: how an agent is started, and which conversation it goes on
 //!   with; [`denials`], the commands that it is refused, and the [`guards`] that say
-//!   which.
+//!   which. [`isolation`]: the sandbox that holds its commands, and what is said where
+//!   there is none.
 //!
 //! What an agent shows somebody else may have written: a page that it read, a
 //! file's name, a command with a password in it. What leaves this crate to be
@@ -35,11 +38,14 @@ pub mod conversations;
 pub mod denials;
 pub mod finder;
 pub mod guards;
+pub mod hand_back;
 pub mod hooks;
 pub mod inbox;
+pub mod isolation;
 pub mod logs;
 pub mod question;
 pub mod queue;
+pub mod quit;
 pub mod screen;
 pub mod shown;
 pub mod start;

@@ -84,6 +84,25 @@ impl Program {
         Some(Self { processes: processes.clone(), path, environment })
     }
 
+    /// The folders that it ignores whole in `checkout`.
+    pub fn ignored_folders(&self, checkout: &Path) -> Option<Vec<String>> {
+        let arguments = [
+            "ls-files",
+            "-z",
+            "--others",
+            "--ignored",
+            "--exclude-standard",
+            "--directory",
+            "--no-empty-directory",
+        ];
+        let run = Run::new(self.command(checkout, &arguments)).keep_stdout(Keep::First(TRACKED));
+        let ended = self.run(run).filter(|it| it.succeeded() && !it.stdout_cut)?;
+        // A file has no `/` at its end.
+        let folders = names(&ended.stdout);
+        let folders = folders.filter_map(|it| it.strip_suffix('/').map(str::to_owned));
+        Some(folders.collect())
+    }
+
     fn command(&self, checkout: &Path, arguments: &[&str]) -> Command {
         // No program of the repository's own is started to find what changed.
         Command::new(&self.path, self.environment.clone())

@@ -10,6 +10,7 @@
 //! | `workspace` | the window's tabs and panes, what their programs say, what a key asks |
 //! | `session` | a window as it is kept for the next time, and opened from that |
 //! | `closing` | the questions at closing, the half minute after it, a tab opened again |
+//! | `quitting` | the question at the app's end, which can wait until the agents have finished |
 //! | `pane` | what a pane shows, and what the app provides |
 //! | `files` | tabs of files that are renamed or deleted |
 //! | `panel`, `sidebar` | what a panel or a page says of itself; the rail and the column |
@@ -64,6 +65,7 @@ mod panel;
 mod peek;
 mod place;
 mod popover;
+mod quitting;
 mod session;
 mod sidebar;
 mod splits;
@@ -85,7 +87,7 @@ pub use asked::{Sight, about, choice, plain};
 pub use asking::Question;
 pub use card::{button, tip};
 pub use checkout::{Checkout, TellCheckout};
-pub use closing::{quit, window_of, windows};
+pub use closing::{window_of, windows};
 pub use corner::{Corner, CornerId};
 pub use files::{OpenFile, save_all};
 pub use icons::{Icon, icon};
@@ -96,6 +98,7 @@ pub use pane::{Host, Item, REVEAL, Runs, Says, Wishes, Word, WordIs};
 pub use panel::{About, Front, Panel, Stands};
 pub use place::{Where, options};
 pub use popover::push;
+pub use quitting::{quit, quit_when_done, quits_when_done};
 pub use session::{LINES, Left, Recalled};
 pub use sidebar::panel_header;
 pub use tab_list::{TAB_LIST, TabList};

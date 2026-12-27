@@ -1,0 +1,144 @@
+//! Agents that are to be isolated, and what is said of one that isn't.
+
+use overterm_agents::start::Conversation;
+use overterm_window::commands::NewClaudeTab;
+
+use super::again::{opened, quits, runs};
+use super::starting::{Rig, zsh};
+use super::*;
+
+const TOLD: &str = "The user asked for this agent to be isolated";
+
+fn asks(rig: &Rig, cx: &mut TestAppContext) -> Option<(String, String)> {
+    let asks =
+        |it: &mut Workspace| it.question().map(|it| (it.title.to_string(), it.words.to_string()));
+    rig.window.update(cx, |it, _, _| asks(it)).unwrap()
+}
+
+fn answers(rig: &Rig, answer: usize, cx: &mut TestAppContext) {
+    rig.window.update(cx, |it, window, cx| it.answer(Some(answer), window, cx)).unwrap();
+    cx.run_until_parked();
+}
+
+fn starts(rig: &Rig, agent: overterm_activity::agent::Agent, cx: &mut TestAppContext) {
+    let pane = rig.front(cx);
+    rig.editing.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, true, cx));
+    cx.run_until_parked();
+}
+
+/// What the pane's agent hears of itself beside its tools.
+fn told(rig: &Rig, cx: &mut TestAppContext) -> Option<String> {
+    let pane = rig.front(cx).entity_id();
+    rig.editing.agents.read_with(cx, |it, _| it.known.told(&it.names[&pane]))
+}
+
+fn labels(rig: &Rig, cx: &mut TestAppContext) -> Vec<String> {
+    rig.bar(cx).into_iter().map(|it| it.word.to_string()).collect()
+}
+
+/// Claude Code's sandbox was seen to hold nowhere yet, so it is refused on every system.
+#[gpui::test]
+fn one_that_cant_be_is_refused_until_he_says_so(cx: &mut TestAppContext) {
+    let rig = Rig::new(zsh(), "{}", "", cx);
+    starts(&rig, overterm_activity::agent::Agent::Claude, cx);
+    until(cx, "it asks", |cx| asks(&rig, cx).is_some());
+    let (title, words) = asks(&rig, cx).unwrap();
+    assert_eq!(title, "Claude Code can’t be isolated here.");
+    assert!(words.starts_with("It isn’t started: "), "{words}");
+    assert!(words.ends_with(" Its commands could do what you can."), "{words}");
+    // He doesn't want it then. The bar says why it isn't there, and a press asks again.
+    answers(&rig, 1, cx);
+    assert!(asks(&rig, cx).is_none() && !rig.home.join("claude.words").exists());
+    let word = rig.bar(cx).remove(0);
+    assert_eq!(word.word, "Claude Code wasn’t started");
+    assert!(word.says.starts_with("It is to be isolated, and can’t be: "), "{word:?}");
+    rig.presses_the_word(cx);
+    assert_eq!(asks(&rig, cx).unwrap().0, title);
+    answers(&rig, 0, cx);
+    rig.words("claude", cx);
+    until(cx, "it is over with that", |cx| labels(&rig, cx) == ["Not isolated"]);
+    assert!(told(&rig, cx).unwrap().starts_with(TOLD));
+    // For as long as it lives.
+    rig.inside(cx).simulate_keystrokes("enter");
+    until(cx, "it is over", |cx| labels(&rig, cx).is_empty());
+    assert_eq!(told(&rig, cx), None);
+    // It was for that one start.
+    starts(&rig, overterm_activity::agent::Agent::Claude, cx);
+    until(cx, "it asks again", |cx| asks(&rig, cx).is_some());
+    assert!(!rig.home.join("claude.words").exists());
+}
+
+/// He allowed what he read, and nothing else that came in between.
+#[gpui::test]
+fn another_reason_is_asked_about_anew(cx: &mut TestAppContext) {
+    let rig = Rig::new(zsh(), "{}", "", cx);
+    starts(&rig, overterm_activity::agent::Agent::Claude, cx);
+    until(cx, "it asks", |cx| asks(&rig, cx).is_some());
+    let read = asks(&rig, cx).unwrap().1;
+    let pane = rig.front(cx);
+    let git = rig.home.join(".git");
+    std::fs::write(&git, "nonsense").unwrap();
+    answers(&rig, 0, cx);
+    until(cx, "it asks anew", |cx| asks(&rig, cx).is_some_and(|it| it.1 != read));
+    let words = asks(&rig, cx).unwrap().1;
+    assert!(words.contains("what this checkout's .git says can't be read"), "{words}");
+    assert!(!rig.home.join("claude.words").exists());
+    assert_eq!(pane, rig.front(cx));
+}
+
+/// One that nobody asked it for says nothing of it.
+#[gpui::test]
+fn who_wasnt_to_be_isolated_is_told_nothing(cx: &mut TestAppContext) {
+    let rig = Rig::new(zsh(), "{}", "", cx);
+    rig.does(NewClaudeTab, cx);
+    rig.words("claude", cx);
+    runs(&rig, cx);
+    assert_eq!((labels(&rig, cx), told(&rig, cx)), (Vec::new(), None));
+}
+
+/// Codex was seen to hold there. This one is made up, and only its words are looked at.
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn one_that_can_be_is_held(cx: &mut TestAppContext) {
+    let rig = Rig::new(zsh(), "{}", "", cx);
+    starts(&rig, overterm_activity::agent::Agent::Codex, cx);
+    let words = rig.words("codex", cx);
+    assert!(words.iter().any(|it| it.contains("permissions")), "{words:?}");
+    until(cx, "it is over with that", |cx| labels(&rig, cx).contains(&"Isolated".to_owned()));
+    assert_eq!((told(&rig, cx), asks(&rig, cx)), (None, None));
+}
+
+/// The next time it is to be isolated again, and Start Anyway isn't remembered.
+#[gpui::test]
+fn one_of_the_last_time_is_asked_about_alike(cx: &mut TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let rig = opened(&root, cx);
+    starts(&rig, overterm_activity::agent::Agent::Claude, cx);
+    until(cx, "it asks", |cx| asks(&rig, cx).is_some());
+    answers(&rig, 0, cx);
+    rig.words("claude", cx);
+    runs(&rig, cx);
+    let how = |session: &overterm_layout::Session| {
+        session.tabs[0].pane_agents.clone().unwrap().remove(0).unwrap().isolation
+    };
+    let session = quits(&rig, cx);
+    assert_eq!(how(&session).as_deref(), Some("sandbox"));
+
+    let rig = opened(&root, cx);
+    until(cx, "it asks", |cx| asks(&rig, cx).is_some());
+    assert!(!rig.home.join("claude.words").exists());
+    // Whoever quits over that question is asked it the next time.
+    let session = quits(&rig, cx);
+    assert_eq!(how(&session).as_deref(), Some("sandbox"));
+
+    // A way that isn't here is none, and isn't left out unsaid.
+    let file = rig.editing.launch.platform.folders().path(Folder::Support).join("session.json");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, text.replace("\"sandbox\"", "\"container\"")).unwrap();
+    let rig = opened(&root, cx);
+    until(cx, "it asks", |cx| asks(&rig, cx).is_some());
+    let words = asks(&rig, cx).unwrap().1;
+    assert!(words.contains("no such way to isolate"), "{words}");
+    let session = quits(&rig, cx);
+    assert_eq!(how(&session).as_deref(), Some("container"));
+}

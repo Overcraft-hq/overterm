@@ -15,7 +15,9 @@ use crate::APP;
 const OWN: &str = "0f1e2d3c-0000-4000-8000-000000000001";
 
 /// As Claude Code does: what it is called by while it runs is in a file of its number, and
-/// what was said in a log of its folder. `~/quiet`: nobody has asked it anything yet;
+/// what was said in a log of its folder. Its words are there once it has its own
+/// name, and it isn't bash any more: a look at a process that runs the same program as at
+/// the last one doesn't read its words anew. `~/quiet`: nobody has asked it anything yet;
 /// `~/gone`: it finds no conversation.
 fn claude() -> String {
     format!(
@@ -26,20 +28,18 @@ echo "{{\"pid\": $$, \"sessionId\": \"{OWN}\"}}" > ~/.claude/sessions/$$.json
 folder=~/.claude/projects/$(pwd -P | sed 's/[^a-zA-Z0-9]/-/g')
 [ -e ~/quiet ] || {{ mkdir -p "$folder"; echo '{{}}' > "$folder/{OWN}.jsonl"; }}
 printf '%s\0' "$@" > ~/claude.making
-mv ~/claude.making ~/claude.words
-exec -a claude /bin/bash -c 'read line; :'
+exec -a claude /usr/bin/awk 'BEGIN {{ system("mv ~/claude.making ~/claude.words"); getline < "-" }}'
 "#
     )
 }
 
 const CODEX: &str = r#"#!/bin/bash
 printf '%s\0' "$@" > ~/codex.making
-mv ~/codex.making ~/codex.words
-exec -a codex /bin/bash -c 'read line; :'
+exec -a codex /usr/bin/awk 'BEGIN { system("mv ~/codex.making ~/codex.words"); getline < "-" }'
 "#;
 
 /// The app as it is started in the home below `root`, with what was left there.
-fn opened(root: &TempDir, cx: &mut TestAppContext) -> Rig {
+pub(super) fn opened(root: &TempDir, cx: &mut TestAppContext) -> Rig {
     cx.executor().allow_parking();
     cx.update(overterm_editor::init);
     let mut launch = crate::isolated();
@@ -66,7 +66,7 @@ fn file(rig: &Rig) -> Session {
     serde_json::from_slice(&fs::read(support.join("session.json")).unwrap()).unwrap()
 }
 
-fn quits(rig: &Rig, cx: &mut TestAppContext) -> Session {
+pub(super) fn quits(rig: &Rig, cx: &mut TestAppContext) -> Session {
     cx.update(|cx| rig.editing.session.update(cx, |it, cx| it.quits(cx)));
     let _ = rig.window.update(cx, |_, window, _| window.remove_window());
     cx.run_until_parked();
@@ -87,7 +87,7 @@ fn agent(name: &str, session: Option<&str>) -> Option<(String, Option<String>, b
 }
 
 /// The line was typed, and its program runs.
-fn runs(rig: &Rig, cx: &mut TestAppContext) {
+pub(super) fn runs(rig: &Rig, cx: &mut TestAppContext) {
     until(cx, "it is over with that", |cx| {
         let pane = rig.front(cx).entity_id();
         rig.editing.agents.read_with(cx, |it, _| it.started.get(&pane).is_some_and(Started::runs))
@@ -130,7 +130,10 @@ fn each_goes_on_with_its_own_conversation(cx: &mut TestAppContext) {
     runs(&rig, cx);
     // One that has ended isn't started the next time.
     rig.inside(cx).simulate_keystrokes("enter");
-    rig.ready(cx);
+    until(cx, "it is over", |cx| {
+        let pane = rig.front(cx).entity_id();
+        rig.editing.agents.read_with(cx, |it, _| !it.started.contains_key(&pane))
+    });
     assert_eq!(kept(&quits(&rig, cx)), [None, None, agent("claude", Some(OWN))]);
 }
 

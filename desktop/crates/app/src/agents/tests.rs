@@ -17,6 +17,7 @@ use crate::editing::Editing;
 use crate::host::{First, workspace};
 
 mod again;
+mod isolated;
 mod starting;
 mod together;
 

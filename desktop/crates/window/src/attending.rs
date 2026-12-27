@@ -21,7 +21,7 @@ use crate::workspace::Workspace;
 pub(crate) struct Looked {
     /// So much was printed by then.
     prints: u64,
-    asks: Asks,
+    pub asks: Asks,
 }
 
 impl Workspace {
@@ -245,10 +245,10 @@ impl Workspace {
     }
 }
 
-type Read = Box<dyn FnOnce() -> Asks + Send>;
+pub(crate) type Read = Box<dyn FnOnce() -> Asks + Send>;
 
 /// What a screen asks, once somebody reads it.
-fn asks(
+pub(crate) fn asks(
     shows: impl FnOnce() -> (String, usize) + Send + 'static,
 ) -> impl FnOnce() -> Asks + Send + 'static {
     move || {

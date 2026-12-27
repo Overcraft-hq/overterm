@@ -199,7 +199,9 @@ impl Keeper {
         else {
             return;
         };
-        self.agents.update(cx, |it, cx| it.goes_on(pane, kept, conversation, cx));
+        self.agents.update(cx, |it, cx| {
+            it.goes_on(pane, kept, conversation, saved.isolation.clone(), cx);
+        });
     }
 
     /// Whether the panes are to be looked at: another program was begun in one, or it is

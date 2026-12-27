@@ -224,7 +224,7 @@ fn each_agent_is_its_panes() {
         {"isPinned":false,"workingDirectory":"/b/web",
         "panes":{"split":{"axis":"vertical","ratio":0.5,"first":{"pane":{"directory":"/b"}},
         "second":{"pane":{"directory":"/b/web"}}}},"focusedPane":1,
-        "paneAgents":[null,{"agent":"claude","session":"0f1e","isNew":true}]},
+        "paneAgents":[null,{"agent":"claude","session":"0f1e","isolation":"sandbox","isNew":true}]},
         {"isPinned":false,"workingDirectory":"/c","group":0,"paneAgents":[{"agent":"pi"}]}],
         "groups":[{"name":"c","color":"red","restoresOnLaunch":false}]}"#;
     let mut session = read(agents);

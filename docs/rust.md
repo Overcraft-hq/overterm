@@ -2213,6 +2213,7 @@ it.
 | Overterm | About Overterm | | always | — |
 | | From Overterm… (What a person has already) | | always | — |
 | | Hide Overterm; Hide Others | ⌘H; ⌥⌘H | always | the window's button; the system's |
+| | Quit When Agents Finish | | always | the strip's chip while it waits |
 | | Quit Overterm | ⌘Q G | always | Ctrl+Shift+Q |
 | File | New Window; New Tab | ⌘N G; ⌘T G | always, with no window too; in a window | the same keys with Ctrl+Shift, the strip's + and its menu |
 | | New Claude Tab; New Codex Tab; New opencode Tab; New pi Tab; New Gemini Tab | ⌥⌘C; ⌥⌘X; ⌥⌘O | in a window | the strip's menu |
@@ -2308,6 +2309,7 @@ Mac by hand.
 | Run… with a terminal beside the file, at its prompt in the file's folder; again with a letter typed there; again with an agent in it, and with one that was begun by `exec`; on Windows in PowerShell, cmd and Git's bash | Into that terminal the first time; into a new tab the other times, and the terminal beside it is as it was |
 | Claude Code in two tabs, each asked to run something that needs a yes; ⌘I; read, Return; ⌫ on the other; then one whose command is longer than twelve lines; and one answered in its tab with the Inbox open | Each answer arrives once, and the agent does what was chosen; the long one takes no Return before all of it was read; the card of the one answered elsewhere goes within two seconds; the keyboard is the tab's after the last |
 | Claude Code in two tabs of one folder, each asked something else, and Codex in a third; quit, start, look at each; then `/clear` in one, ask it something, and quit half a minute later | Each has its own conversation again, Codex its folder's last; nothing starts before its tab is looked at; after `/clear` the new one comes back |
+| Claude Code at something long in one tab; ⌘Q, Quit When Agents Finish; the chip, its menu; the same with a file changed after that; with Claude asking for a yes | The app ends five seconds after the turn; the chip counts down; the changed file is asked about at the end; the question holds it, in orange |
 | A new tab for an agent that isn't installed | The window asks first; Open the Tab Anyway opens it, and the shell says that it knows no such program |
 | VoiceOver on, and a notice comes in the corner | It is read, and the keyboard stays where it was. GPUI has no word for a region that speaks by itself: if it isn't read, that is why |
 
@@ -3843,13 +3845,20 @@ interface. It asks neither git nor an agent; what is learnt elsewhere is noted.
 - **An archived task keeps its place in the list**, also when another task takes its
   folder: `archive::place` finds one beside it when it is taken up again.
 - **Deleted is a worktree that is gone from a disk that is there**
-  (`overterm_platform::is_deleted`). The task of one on a disk that nobody has
-  plugged in stays, however long.
+  (`overterm_platform::is_deleted`), and that stays in this computer: the system's
+  own, one built in (`DRIVE_FIXED` on Windows), one that `/etc/fstab` names by its
+  UUID. The task of one on a disk that nobody has plugged in stays, however long;
+  so does one on a stick that is there, since another may have its name.
 - **What a new one begins with** is the person's own, by repository, in three files
   beside it: `setup` (files to copy, a command before the agent starts, the ones for Run
   and before a worktree goes), `ports` and `presets`. A command that came with the
   repository would be somebody else's. Files are copied (`copy`) only out of the
   repository and only into the worktree, whatever links are there, and over nothing.
+- **Its dependencies are cloned** (`overterm_disk::clone`), never copied: `node_modules`
+  and the like share what is on the disk with the checkout's own until one changes.
+  Only what a rule names dependencies and Git ignores on both sides; one file that
+  can't be cloned, and none of that folder is there. APFS, Btrfs and XFS can. On
+  Windows nothing is cloned yet, not on a Dev Drive either.
 - **A block of ports** (`ports`) lies where no system takes one for a connection by
   itself: from 42000, and on Linux, which begins with that at 32768, from 20000.
 - **An agent's idea is never taken for the person's** (`is_an_agents`), also when the
@@ -3898,6 +3907,48 @@ agent's turn ended, before Overterm typed to one, and before another was put bac
 40,000 files of 5 KB and 20,000 ignored ones: 6.8 s for the first, which reads every
 file, then 0.3 s with nothing changed, 0.5 s for a turn of twelve files, for the
 question and for the restore each; the store took 3 MB.
+
+## An agent that is isolated
+
+`overterm_agents::isolation` turns on the sandbox that an agent's own program has, for
+one start (`Start::isolated`). Its commands then write in their checkout and in what git
+needs, and read neither the person's credentials nor another task's worktree.
+
+- **It is held, or it isn't started.** Where it can't be held, nobody starts it but the
+  person (`NotStarted::NotIsolated`), also when a session comes back. Start Anyway
+  (`Asked::anyway`) is for one start. The pane says "Not isolated" for as long as that
+  agent lives (`Started::isolation`), and the agent is told once (`Isolation::told`).
+- **Nothing says "isolated" that wasn't seen** (`was_seen`). Codex on macOS and Linux
+  is tried by `tests/isolation.rs` with the real program: a made-up key, another
+  worktree, git's hooks and config are refused, and the same commands work without it.
+  GitHub installs one for that; elsewhere `OVERTERM_CODEX` says where one is, or the test
+  skips. Claude Code's settings are made (`isolation::claude`) and not given to anybody
+  until somebody saw them hold. On Windows neither was seen.
+- **opencode and pi have no sandbox**, and Gemini CLI's wasn't tried: `offered` says why.
+- **A mode of Codex's that only reads stays its own.** It is the stricter one for
+  writing and reads everything, which the pane says too.
+- **What the person writes for an agent decides before Overterm** (`own_sandbox`). A
+  flag of his that picks a sandbox or a profile makes it "not isolated", since what
+  holds then isn't known.
+- **Linux** may lack bubblewrap, socat or the right to make namespaces (`linux_lacks`,
+  pure: who asks has looked).
+
+**In the window** (`desktop/crates/app/src/agents/starts.rs`, `walls.rs`) it is part of the
+one way in which an agent is started, so one that comes back is no exception.
+
+- What it is held from is read from the disk for each start: the checkout's git folders,
+  the repository's other worktrees, the person's keys that are there. A `.git` that can't
+  be read is a reason too, since nobody could say then which worktrees are another's.
+- Where it can't be held the window asks in its corner, with the reason: Start Anyway or
+  Cancel. It asks by itself only for the pane in front and in no other question's place;
+  else the bar says "wasn't started", and a press there asks.
+- **Start Anyway is a yes to the reason that was read.** If there is another one by the
+  time that it starts, it is asked about anew. It isn't kept: the session's file has
+  `isolation`, as the Swift app's, and the next start is refused again.
+- The bar says "Not isolated", or "Isolated", until the agent has ended, and the agent of
+  that pane alone is told it isn't, among its tools' instructions (`Host::told`).
+- Nothing in the window asks for one that is isolated yet: that comes with New Task. A
+  session's file may.
 
 ## The agents' bridge
 
@@ -4056,6 +4107,25 @@ session has each pane's agent (`paneAgents`, as the Swift app's file has it).
   terminal.
 - A tab that is closed and opened again has a shell alone, as in the Swift app. Taking the
   Swift app's tabs over takes no agents: they go on there.
+
+**Quitting can wait for the agents** (`desktop/crates/window/src/quitting.rs`; the rules
+are `overterm_agents::quit`'s). Where one is in the middle of a turn, the question at
+quitting has Quit When Agents Finish first, then Quit Now. The menu has a line for it,
+`app.quitWhenAgentsFinish`, without a key of ours.
+
+- Every window's strip says it meanwhile: "Quits when 2 agents finish", in orange
+  "Waiting: … needs you" while one asks, and the last five seconds. A press there has
+  the agents to go to, Don't Quit and Quit Now….
+- All must have been quiet for five seconds. A question of an agent's holds it.
+- An agent that never says when it works isn't waited for, and the question says so.
+  One whose tab is suspended counts as one of those.
+- **Unsaved files are asked about first**, and at the end again only if they were changed
+  since (`Item::unsaved`). One that is to stay open ends the wait. While any of these
+  questions stands, nothing ends by itself.
+- It is written down nowhere. When the system logs the person out it doesn't come
+  through here, and nothing is offered.
+- *Not yet:* closing the last window doesn't offer it, as the Swift app's does. What
+  terraform or an apply has to say at a quit isn't joined to the window yet.
 
 ## The notices
 
