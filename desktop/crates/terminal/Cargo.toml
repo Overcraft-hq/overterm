@@ -16,6 +16,7 @@ ghostty-config = { path = "../../../core/crates/ghostty-config" }
 ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
 gpui.workspace = true
 image.workspace = true
+overterm-field = { path = "../field" }
 overterm-fonts = { path = "../fonts" }
 overterm-platform = { path = "../../../core/crates/platform" }
 unicode-properties = { version = "0.1", default-features = false, features = ["emoji"] }

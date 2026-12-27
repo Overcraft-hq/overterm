@@ -1,0 +1,60 @@
+{
+  "format_version": "1.0",
+  "terraform_version": "1.17.1",
+  "planted_top": "acme-hunter2-SECRET",
+  "values": {
+    "outputs": {
+      "api_url": {"sensitive": false, "value": "https://acme-api.example.test:8443/v1", "type": "string"},
+      "db_host": {"sensitive": false, "value": "acme-db.cluster-abc.eu-west-1.rds.amazonaws.com", "type": "string"},
+      "db_password": {"sensitive": true, "value": "acme-hunter2-SECRET", "type": "string"},
+      "pin": {"sensitive": true, "value": 4242, "type": "number"},
+      "leak": {"sensitive": false, "value": {"name": "acme-api", "password": "acme-hunter2-SECRET", "port": 8443, "note": "uses acme-hunter2-SECRET today"}, "type": ["object", {"name": "string", "note": "string", "password": "string", "port": "number"}]},
+      "pin_copy": {"sensitive": false, "value": 4242, "type": "number"},
+      "names": {"sensitive": false, "value": ["acme-0", "acme-1"], "type": ["list", "string"]},
+      "cluster": {"sensitive": false, "value": {"name": "acme-prod", "endpoint": "https://ABC123.gr7.eu-west-1.eks.amazonaws.com", "arn": "arn:aws:eks:eu-west-1:123456789012:cluster/acme-prod"}, "type": ["object", {"arn": "string", "endpoint": "string", "name": "string"}]}
+    },
+    "root_module": {
+      "resources": [
+        {
+          "address": "terraform_data.acme_api", "mode": "managed", "type": "terraform_data", "name": "acme_api",
+          "provider_name": "terraform.io/builtin/terraform", "schema_version": 0,
+          "values": {
+            "id": "415149ff-acme",
+            "input": {"name": "acme-api", "password": "acme-hunter2-SECRET", "port": 8443},
+            "output": {"name": "acme-api", "password": "acme-hunter2-SECRET", "port": 8443},
+            "store": null, "triggers_replace": null
+          },
+          "sensitive_values": {"input": {"password": true}, "output": {}},
+          "planted": "globex-BKPW"
+        },
+        {
+          "address": "terraform_data.globex", "mode": "managed", "type": "terraform_data", "name": "globex",
+          "provider_name": "terraform.io/builtin/terraform", "tainted": true,
+          "values": {"id": "globex-1", "input": {"token": "tok-acme-123", "key_name": "globex-key", "kms_key_id": "alias/globex"}, "output": null},
+          "sensitive_values": {},
+          "depends_on": ["terraform_data.acme_api"]
+        },
+        {
+          "address": "terraform_data.acme_list[0]", "mode": "managed", "type": "terraform_data", "name": "acme_list", "index": 0,
+          "provider_name": "terraform.io/builtin/terraform", "values": {"id": "acme-0", "input": "acme-0"}, "sensitive_values": {}
+        },
+        {
+          "address": "data.terraform_remote_state.globex", "mode": "data", "type": "terraform_remote_state", "name": "globex",
+          "provider_name": "terraform.io/builtin/terraform", "values": {"backend": "local", "outputs": {"secret_word": "globex-BKPW"}},
+          "sensitive_values": {"outputs": true}
+        }
+      ],
+      "child_modules": [
+        {
+          "address": "module.acme_net",
+          "resources": [
+            {
+              "address": "module.acme_net.terraform_data.inner", "mode": "managed", "type": "terraform_data", "name": "inner",
+              "provider_name": "terraform.io/builtin/terraform", "values": {"id": "inner-1", "input": "globex"}, "sensitive_values": {}
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

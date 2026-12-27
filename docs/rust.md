@@ -25,16 +25,19 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/masking` | what must not be read in a text somebody else wrote: credentials, an address's password |
 | `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
+| `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
-| `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables |
+| `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
 | `core/crates/reader` | a file from anywhere, read by a program that closes itself off first: both halves of that |
 | `core/crates/model3d` | 3D files as meshes, materials and facts, read by a process of its own, `overterm-model` |
 | `core/crates/pictures` | pictures as pixels, still and moving, read by a process of its own, `overterm-picture` |
+| `core/crates/pages` | a PDF's pages as pixels and their words, by a process of its own, `overterm-page` |
+| `core/crates/typefaces` | the computer's fonts, looked up for a process that can open none |
 | `core/crates/table` | the rows of a CSV, TSV or JSON Lines file of any size, read where they are looked at |
 | `rust-toolchain.toml` | Rust's version, for rustup and mise |
 | `mise.toml` | Zig's version (`ghostty-vt-sys` reads it here) and cargo-deny's |
@@ -120,14 +123,15 @@ make rust         # the release build; CONFIG=debug the debug one
 make rust-clean   # this checkout's Rust builds
 ```
 
-`make rust-run FILE=<a file>` opens it in place of a terminal. The app has two
-more programs, which have to lie beside it: `overterm-model` reads 3D files and
-`overterm-picture` pictures. `make rust` and `make rust-run` build all three,
+`make rust-run FILE=<a file>` opens it in place of a terminal. The app has
+three more programs, which have to lie beside it: `overterm-model` reads 3D
+files, `overterm-page` PDF and `overterm-picture` pictures. `make rust` and
+`make rust-run` build all four,
 `cargo run -p overterm-app` alone doesn't, and then such a file says that this
 build has no reader for it.
 
 Without `make` (Windows):
-`cargo build -p overterm-app -p overterm-model3d -p overterm-pictures --bins`,
+`cargo build -p overterm-app -p overterm-model3d -p overterm-pages -p overterm-pictures --bins`,
 `cargo run -p overterm-app`,
 `cargo test --workspace`, `cargo clippy --workspace --all-targets`.
 
@@ -649,9 +653,10 @@ what a pane costs when its images are at their limit (on a Mac with
 `MallocLargeCache=0`: its malloc keeps large blocks that were freed, and they
 count as the app's until the system wants them), `editor` the editor with a
 file, a search and a conflict, and what a file of 50 MB and one of a single
-line cost, `preview` a model and a drawing, and how models of up to 5 million
-triangles turn (it needs both readers built in release too). Each run says first how long the first text took from the program's
-start. It never sends a key or a click to the system. On Linux GPUI can't take
+line cost, `preview` a model, a drawing, a table and a PDF, how
+a long one of the last two scrolls, and how models of up to 5 million triangles
+turn (it needs the readers built in release too). Each run says first how long
+the first text took from the program's start. It never sends a key or a click to the system. On Linux GPUI can't take
 the picture: the file
 `showing` names the screen that is up, for a picture taken from outside.
 `measure` says which card drew, or that software did, whose numbers say nothing
@@ -932,9 +937,9 @@ the interface; it is one type, `EditorPane`.
     says when the call is over.
   - F12, or a click with ⌘ (Ctrl elsewhere) held, goes to a definition, and
     Shift-F12 lists the references (`places.rs`). A place in another file is an
-    event for the app, `EditorEvent::GoTo`: the window that has the file, or a
-    new one, gives the place to its pane's `go_to`, and shows the text also
-    where it showed the file's preview. ⇧⌘O, or Ctrl-Shift-O, lists the symbols:
+    event for the app, `EditorEvent::GoTo`: the tab that has the file, in
+    whichever window, or a new one gives the place to its pane's `go_to`, and
+    shows the text also where it showed the file's preview. ⇧⌘O, or Ctrl-Shift-O, lists the symbols:
     the server's, or what the grammar knows (`Tree::symbols`) where there is no
     server or it has none to say.
     What was asked is let go when the caret or the text moves on, and what
@@ -964,7 +969,7 @@ the interface; it is one type, `EditorPane`.
 - **Back and forward** (`history.rs`: Ctrl-minus and Ctrl-Shift-minus on a Mac,
   Alt with ← and → elsewhere, a mouse's side buttons) go to where one was before
   a definition, a reference, a symbol, a problem or another file. The app's
-  panes share one `Options::history`, so the way leads through its windows; a
+  panes share one `Options::history`, so the way leads through its tabs; a
   place goes with the edits of its file. Whoever takes the person elsewhere
   calls `leave_place` first.
 - **The line over the text** (`breadcrumb.rs`, `Options::breadcrumb`, on in the
@@ -996,10 +1001,10 @@ the interface; it is one type, `EditorPane`.
   line or a whole area, read-only, no line numbers. `EditorEvent` tells of
   changes and, for a line, of Return.
 
-Until there are tabs, `overterm-app <file>` opens a file in a window of its own,
-in the editor or in a preview (below); until there are settings,
-`OVERTERM_EDITOR="vimMode completions=false"` has them, by their names in the
-Swift app's `settings.json`: `languageServers` and `formatOnSave` too.
+`overterm-app <file>` opens a file in a tab, in the editor or in a preview
+(below). Until there are settings, `OVERTERM_EDITOR="vimMode completions=false"`
+has them, by their names in the Swift app's `settings.json`: `languageServers`
+and `formatOnSave` too.
 
 What it doesn't do: replace, compare the two sides of a conflict, fold without
 Vim's keys, list the blocks of a Terraform file, a middle click's paste on
@@ -1072,10 +1077,10 @@ Wayland.
 | The same with Japanese or Chinese on: `dw` in normal mode, then `i` and a word | The letters are commands where the method lets them through, else what it puts together is at the foot and not in the text; after `i` it composes at the caret |
 | The same, and `Ctrl-F`, `Ctrl-D`, `Ctrl-[` on Linux and Windows; `Ctrl-C` with a word selected by the mouse | A page, half a page, Esc; the word is copied |
 | `:%s/e/E/g` in 50 MB of source, and keys right after it; again, and Esc | The foot says it works; the keys come after it; Esc leaves the text as it was |
-| In a project with its language server: the pointer on a name; ⌘ (Ctrl) held over it, and a click; into the box that is shown, and out | What it is after half a second; it is underlined and the click goes there, into another window if need be; the box stays while the pointer is in it |
-| There, F2 on a name that other files have too, one of them open in another window with something unsaved | What will change is listed before anything does; the window's text changes with one undo, the rest are written |
-| After a click with ⌘ (Ctrl) held into another file: back and forward by the keys and by the mouse's side buttons | The window one came from is in front with the caret where it was, and the other one again |
-| ⇧⌘M (Ctrl-Shift-M) with two files open in two windows, one with a mistake; Return on it | Both files' problems are there, the errors first; the other window comes to the front, at the place |
+| In a project with its language server: the pointer on a name; ⌘ (Ctrl) held over it, and a click; into the box that is shown, and out | What it is after half a second; it is underlined and the click goes there, into another tab if need be; the box stays while the pointer is in it |
+| There, F2 on a name that other files have too, one of them open in another tab with something unsaved | What will change is listed before anything does; that tab's text changes with one undo, the rest are written |
+| After a click with ⌘ (Ctrl) held into another file: back and forward by the keys and by the mouse's side buttons | The tab one came from is in front with the caret where it was, and the other one again |
+| ⇧⌘M (Ctrl-Shift-M) with two files open in two tabs, one with a mistake; Return on it | Both files' problems are there, the errors first; the other tab comes to the front, at the place |
 | The caret through a file's functions, by the arrows held down and by clicks; the window made narrow | The line over the text follows when the caret rests, without a flicker; what it loses is its beginning |
 | A right click on a word, on something selected, and near the window's corner; there arrows, a letter, Return, Esc, a click elsewhere; the Menu key on Windows and Linux; with VoiceOver on | The menu is whole in the window; it does what a system's menu does, and the text has the keyboard afterwards; each command is said as it is chosen |
 | ⌘P (Ctrl-P) in a big repository, some letters at once and Return right after; again, and Return alone | The list is there at once and the files soon after; it goes to what was typed; it goes back to the file before |
@@ -1307,6 +1312,86 @@ Not here: who runs git, whose words are read in English (`LC_ALL=C`); and the
 page's own sentences. The objects in the tests are made up, and git runs there in
 a folder of its own with nobody's configuration.
 
+## Terraform
+
+`core/crates/terraform` (`overterm-terraform`) reads what Terraform and its files
+say. It runs nothing and asks nobody, and takes bytes: only `disk` opens files.
+
+- **A plan and a state hold every secret in the clear**, so what is read of them
+  is named (`plan::wire`, `state`), and a test puts a key nobody named into every
+  object. What Terraform marks sensitive is never kept, whole parts of it neither:
+  where a map is marked, the names in it aren't said to change. A mark that
+  doesn't fit its value marks all of it.
+- **A value that is marked in one place is masked in every other** (`hidden`): what
+  a resource gives back of its input, an address, a key. It is looked for before
+  anything else changes the text, as it is and as it stands in JSON. Marks are
+  taken from every part, also from those that are never shown: a data source's are
+  in the state before the plan, and nowhere else. One shorter than four bytes is
+  masked only where it is the whole value.
+- **By its name too** (`names`), by two lists. A person must see that `key_name` or
+  `kms_key_id` changes; an agent is kept from both. What an agent gets is a type,
+  `agent::ForAgent`, and the texts for one take no other.
+- **What would be destroyed is never left out quietly.** Changes that can't be read
+  refuse the whole plan; an action nobody knows is the first of the risky ones; a
+  part that says less is named in `Plan::not_understood`.
+- **An error quotes nothing**, and no type that holds a value before it is masked
+  has a `Debug`.
+
+A replacement that forgets the old object instead of destroying it (`create` and
+`forget`, in either order) counts as one to add and one to forget. That follows the
+CLI's own words, "must be replaced, but the existing object will not be destroyed"
+(1.17.3); no plan with one, made by a real Terraform, was read yet.
+
+A root is read without terraform:
+
+- **Configuration is read for its shape** (`hcl`, private): blocks, labels and
+  literal values, over bytes. An expression is passed over, never worked out. What
+  is taken of a backend is a list of names (`backend::SETTINGS`), and an address
+  loses who signs in and what is asked.
+- **What wasn't read is said.** A file that is too large, one past the bounds or a
+  link out of the checkout is in `Config::unread` or `Root::unread`, and
+  `Root::backend` is then `None` where such a file may name one: a root whose
+  backend nobody saw is not one with a local state.
+- **`disk` stays inside the checkout**, after links; it takes no folder that the
+  person's home is in or is, doesn't open a state, and passes over what isn't a
+  plain file. `Checkout::walk` is for a repository that git can't list.
+- **What `init` wrote down counts before the configuration**, which may have changed
+  since: that record is what terraform goes by.
+- **Nothing is production by its name.** A folder or an account called `prod` says
+  nothing here; the person's mark does, and it is the app's.
+
+What a pane runs is read from its line, or from a process's arguments (`command`,
+over `overterm-command-line`): which command of Terraform's, in which folder and
+workspace, with which files. Two rules:
+
+- **What the shell works out first is nobody's name.** `$ENV`, `<(…)` and the like
+  are left out and `Command::is_unsettled` is set; where the command itself is one,
+  it counts as a write.
+- **A setting is no file.** `-var=…` and `-backend-config=password=…` are left where
+  they stand, and `make TOKEN=… apply` has the target `apply`.
+
+What terraform says as it goes is read a line at a time (`stream::Lines`), what
+`validate` finds whole (`diagnostic::Validation`), and who holds a lock from
+Terraform's own words (`lock::Lock`):
+
+- **A line that can't be read is only counted.** The stream of a terraform that was
+  killed ends inside a line, and what the line has beside the wanted (the values in a
+  snippet, an object's ID) would stand there in the clear.
+- **What a program prints comes line by line**, so of a marked value of several lines
+  each is looked for by itself. A text is cut after it is masked: half a value isn't
+  found.
+- **The counts and the list of changes are the plan's**; a stream leaves out what
+  doesn't change. The block that `query` makes of what it found isn't read yet.
+- **A column is a character as a person counts them**, as HCL has it, and
+  `Diagnostic::range_in` never leaves the text nor ends inside a letter.
+- A lock's `ID` is masked like any text. Where it holds a mask it is no ID to unlock.
+
+What isn't found in a plan: a value nobody marks and no name tells of, and a marked
+one that was encoded or cut on its way (base64, a line of a key). Whoever reads the
+bytes bounds how many there are. `cargo test --release -p overterm-terraform --test large
+-- --ignored --nocapture` measures: a plan of 2,000 changed resources, 10 MB, is
+read in 0.23 s on an M-series Mac.
+
 ## What runs on the computer
 
 `core/crates/activity` (`overterm-activity`) is Activity with no interface: what
@@ -1455,7 +1540,9 @@ cleaned.
   one that is marked as production and the system's own folders are known by what
   a path leads to: through a link, in other capitals, by a short name of Windows
   they are the same. Git is asked in any capitals where the disk takes `Dist` for
-  `dist`, for it goes on tracking the first when the folder is the second.
+  `dist`, for it goes on tracking the first when the folder is the second. It
+  folds no letter outside ASCII: there it names what may be meant, and the disk
+  says whether it is.
 - **Everything is tested over a made-up disk**, the rules of all three systems on
   each of them; what the systems really say, and all that is moved or deleted,
   in folders the tests make. An isolated run moves nothing outside its own.
@@ -1643,8 +1730,7 @@ A file shown other than as text. `Preview::of` alone decides which files those
 are, by name and first 4 KB, and `PreviewPane` shows one as `EditorPane` shows a
 text. The app's `document.rs` holds the two for a file: one that is text as well
 (OBJ, STEP, a text STL, SVG, a table) has a bar to choose, and ⇧⌘V or
-Ctrl+Shift+V; an SVG opens as text, the others as they look. PDF and office
-documents will each be a case in `kind.rs` and a view more.
+Ctrl+Shift+V; an SVG opens as text, the others as they look.
 
 Its parts that know nothing of a window are tested as such: `model/camera.rs`,
 `model/facts.rs`, `model/viewing.rs` (what a person has chosen, and which part is under
@@ -1815,8 +1901,120 @@ app's window (`OVERTERM_DIAGNOSE_ONLY=preview`), 251 MB with 5 million rows are
 there after 33 ms and known after 0.44 s; scrolled by a line or by 10,000 the
 window is held 8 ms at most, and the app has 2 MB more than before.
 
+### PDF
+
+Page under page, white whatever the theme is: as wide as the pane, whole pages,
+or 10 % to 6400 %; a page by its number (⌥⌘G, Ctrl+Alt+G); words chosen by
+letter, word and line, across pages, and copied; ⌘F or Ctrl+F through all of the
+document, also over a line's end. The Swift app has PDFKit's view, which has the
+scrolling, zoom and copying; the number and the search are more. A file with a
+password asks for it and keeps it in memory for as long as it is open. No link
+is followed, no script or form runs, no file inside it is taken out, and
+nothing it names outside itself is read.
+
+**One renderer on all three systems**: [hayro](https://github.com/LaurenzV/hayro)
+(Apache-2.0 or MIT, Rust without `unsafe`, first released in July 2025).
+Beside macOS' own, Core Graphics and PDFKit, on an M1 Max in release:
+
+- **Opened**: of 1,643 PDFs that come with installed programs all but one,
+  which is cut short and which macOS doesn't open either. Their 2,757 pages were
+  all drawn. One file names a font it doesn't have (Chinese); the app hands in
+  an installed one, as for a drawing.
+- **Alike**: the mean difference of a page is under 5 of 255 on 2,548 of them.
+  Of the rest the largest are 12 pages of one red that is another red in macOS'
+  meaning of plain RGB, then icons of a few pixels, half a pixel elsewhere, and
+  hairlines, which hayro draws stronger.
+- **Not shown** in 31 files made to try one thing each: a marker or a frame that
+  the file describes without drawing it (PDFKit draws those, Core Graphics
+  doesn't); overprinting; and a symbol font that is named, not enclosed, comes
+  out as letters. CMYK is converted without a profile, a little other than
+  macOS does.
+- **Words**: 98.9 % of 599,742 are PDFKit's. What differs is mostly the order of
+  a page's head, and letters that are written as typed here: an Arabic or
+  Kangxi letter by its form there, so that it isn't found.
+
+| | hayro | its process | Core Graphics | |
+|---|---|---|---|---|
+| A page of those files | 0.2 ms half of them, 7 ms 95 in 100, 54 ms at most | | 0.2, 14, 358 ms | |
+| A scan of 300 dpi (60 pages, 107 MB) | 33–43 ms a page | 164 MB | 48–57 ms | 87 MB |
+| A scan of 600 dpi | 125–143 ms | 211 MB | 76–156 ms | 122 MB |
+| A scan of A0, 139 million pixels | 460 ms | 534 MB | 335 ms | 148 MB |
+| A drawing of 200,000 lines | 0.7 s | 338 MB | 0.8 s | 70 MB |
+| One of 2 million | 6.0 s | 3 GB | 5.8 s | 70 MB |
+
+So the bound is 4 GB, 20 seconds a page and ten minutes of the processor; a
+page that takes more is a sentence in its place, and a new process goes on with
+the others. 600,000 files damaged at random gave no panic; one took 13 seconds.
+Not chosen: PDFium, which is C++ and
+comes as a binary to download, MuPDF (AGPL) and Poppler (GPL).
+
+**Its process** is a third program, `overterm-page` (6.7 MB): what reads
+pictures has no PDF in it, nor what mistakes that may have, and one program for
+both would be about 1 MB less in all. It is closed off as the others are, but answers
+more than once: it holds the file for as long as somebody looks, and is asked
+for a page's part at a size, or its words. A minute without a question ends it;
+the next one starts it again, if the file is still the one it was.
+`cargo run --release -p overterm-pages --example pages` measures.
+
+**What is asked for**: first what is seen, then the words of those pages, then
+half a view more above and below, then what a search or a copy wants. A page is
+one picture up to 8 million pixels, tiles of 2,048 past that. Until the right
+ones come, those of another size stand there. While the size changes nothing is
+drawn anew until the hand has been still for 80 ms.
+
+In the app's window (`OVERTERM_DIAGNOSE_ONLY=preview`, M1 Max), 1,000 pages of
+text are there after 0.17 s and searched after 1.5 s; twelve scanned pages of
+300 dpi, 99 MB, are there after 0.2 s. Scrolled by lines or by pages the window
+is held 8 ms at most, and the app has some 100 MB more, its pictures of what is
+seen and near it.
+
+### Office documents
+
+What Word, Excel, PowerPoint, Pages, Numbers, Keynote and OpenDocument's
+programs write, and RTFD. Overterm reads none of it (`office/`).
+
+**On a Mac** the system draws the first page (`QLThumbnailGenerator`), and it is
+looked at as a picture is, with "Open in Its Own App" (`O`) and "Reveal in
+Finder" (`R`) under it. Where Quick Look has nothing, for a file that is
+damaged or locked with a password, there is a sentence and the same two. **On Linux and Windows**
+there is always the sentence: "Overterm can't show Word documents on this
+system."
+
+A file is one of these by its name **and** its first bytes: a zip, or what Office
+wrote before 2007. A `.key` is a private key too, a `.pot` a translation, a
+`.dot` a graph. A web page or RTF called `.doc` or `.xls`, as servers write them,
+stays text in the editor: Quick Look gives an empty page for it.
+
+What the system does with a file was measured, not read in its documents
+(macOS 27.3, December 2026):
+
+- **Not in our process.** Office's files are taken apart by
+  `OfficeThumbnailExtension` and drawn by `WebThumbnailExtension`, odt and RTFD
+  by `TextThumbnailExtension`, Apple's own by `QuickLookSatellite`. Our process
+  loads none of their code, and gets pixels.
+- **Closed off.** `sandbox_check` said of each while it ran: no network, neither
+  out nor in, and nothing in the home folder to be read or written but the file.
+- **Nothing that a file names is loaded.** Documents (docx, xlsx, pptx, odt,
+  rtfd) that name pictures, a template and fields by http and https, by address
+  and by name, made no connection to a server on the same Mac, and a picture
+  they name by its path didn't show.
+- **An app may bring its own.** For a kind that macOS doesn't know, the
+  extension of an app somebody installed draws, as in the Finder: ods and odp by
+  LibreOffice's, which has no network either. Without one there is the sentence.
+
+A page takes 25 to 350 ms, and the first of a day took 0.6 s. Office's
+have 1,200 pixels across at most, whatever is asked. Those of Pages, Numbers,
+Keynote and OpenDocument's sheets and slides are the picture that the program put
+into the file, if it did.
+
 ### What it doesn't do
 
+- In an office document: only the first page, slide or sheet, nothing chosen,
+  copied or searched. All of it in the pane, as the Swift app has it, is
+  AppKit's `QLPreviewView`, a view of the system's inside a column, which nothing
+  here can hold yet.
+- In a PDF: no list of its chapters, no pages side by side, nothing filled in or
+  marked, no link pressed. Letters that only a scan has aren't words.
 - In a table: columns aren't moved, and nothing in it is changed or searched,
   which the text beside it is for. A file that is rewritten every moment is gone
   through each time.
@@ -1844,9 +2042,14 @@ window is held 8 ms at most, and the app has 2 MB more than before.
 | Press a name three times; drag its right side; double-click that; right-click a name, a row | Up, down, as before; wider; as wide as what is in it; the menus stay inside the window |
 | A table of some hundred megabytes: the scroll bar to its middle, two fingers, the wheel | The rows are there at once, and stand still where they are let go |
 | Change a table's text, don't save, turn to Preview | The table has the change |
+| A PDF: two fingers, pinch, `W` `F` `1` `+` `-`, the arrows, Space, Home, End | It follows the hand, soft at first and sharp when it stands; pages by the arrows where nothing is beside them |
+| Drag over its words, past the pane's end too; two and three clicks; ⌘C; ⌘F and Return | Words, lines, across pages; what was copied reads as the page does; each match is brought into view |
+| A PDF with a password, a wrong one first | It asks, says so, opens; the keys go to the pages |
+| On a Mac: a Word, Excel, PowerPoint, Pages, Numbers and Keynote file; `O` and `R`; save it in its app | Its first page; its app, the Finder; the new page |
+| On Linux and Windows: a Word file; its two buttons | A sentence; its app; its folder |
 | Pull the window onto a screen of another scale | Sharp there too |
 | Change the theme while one is open | Its ground and bars follow |
-| VoiceOver (Mac), Orca (Linux) | A table's name, its rows and columns, and which are chosen; a model's name, size and from where it is seen; each control's name and whether it is on |
+| VoiceOver (Mac), Orca (Linux) | A table's name, its rows and columns, and which are chosen; a PDF's pages with their numbers and words; a model's name, size and from where it is seen; each control's name and whether it is on |
 
 ## Licences and advisories
 

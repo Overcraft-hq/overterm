@@ -9,6 +9,8 @@
 
 mod bitmap;
 mod coding;
+#[cfg(target_os = "macos")]
+pub mod core_graphics;
 mod decode;
 mod fonts;
 #[cfg(target_os = "macos")]

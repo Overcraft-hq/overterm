@@ -13,6 +13,9 @@ use overterm_platform::watch::{Change, Detail, Watch, Watcher};
 /// its window is the one in use.
 pub const POLL: Duration = Duration::from_secs(2);
 
+/// More than so many files of a folder that is a document aren't looked at.
+const INSIDE: usize = 1000;
+
 /// What tells one state of a file from another.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Stamp {
@@ -21,10 +24,20 @@ pub struct Stamp {
 }
 
 impl Stamp {
-    /// None where there is no file.
+    /// None where there is no file. A folder that is one document is as new as
+    /// the newest of what lies in it.
     pub fn of(path: &Path) -> Option<Self> {
         let about = std::fs::metadata(path).ok()?;
-        Some(Self { written: about.modified().ok(), bytes: about.len() })
+        let mut stamp = Self { written: about.modified().ok(), bytes: about.len() };
+        if about.is_dir() {
+            stamp.bytes = 0;
+            for about in std::fs::read_dir(path).ok()?.take(INSIDE).flatten() {
+                let Ok(about) = about.metadata() else { continue };
+                stamp.written = stamp.written.max(about.modified().ok());
+                stamp.bytes += about.len();
+            }
+        }
+        Some(stamp)
     }
 
     pub fn bytes(&self) -> u64 {
@@ -32,7 +45,8 @@ impl Stamp {
     }
 }
 
-/// The folders to watch for a file: its own, and the one a link leads to.
+/// The folders to watch for a file: its own, the one a link leads to, and the
+/// file itself where it is a folder.
 /// Never home nor what home is in: everything a person does happens there.
 fn folders(file: &Path, home: Option<&Path>) -> (BTreeSet<PathBuf>, bool) {
     let home = home.and_then(|home| home.canonicalize().ok());
@@ -41,6 +55,7 @@ fn folders(file: &Path, home: Option<&Path>) -> (BTreeSet<PathBuf>, bool) {
         .into_iter()
         .flatten()
         .filter_map(|file| file.parent()?.canonicalize().ok())
+        .chain(file.canonicalize().ok().filter(|file| file.is_dir()))
         .collect();
     let count = all.len();
     let watched: BTreeSet<PathBuf> = all.into_iter().filter(|folder| !is_home(folder)).collect();
@@ -90,5 +105,10 @@ mod tests {
         let (watched, is_whole) = folders(&inside.join("a.png"), Some(home.path()));
         assert_eq!(watched, BTreeSet::from([inside.canonicalize().unwrap()]));
         assert!(is_whole);
+        // One document, to whoever wrote it.
+        let letter = inside.join("a.rtfd");
+        std::fs::create_dir(&letter).unwrap();
+        let (watched, _) = folders(&letter, Some(home.path()));
+        assert!(watched.contains(&letter.canonicalize().unwrap()) && watched.len() == 2);
     }
 }

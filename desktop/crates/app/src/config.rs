@@ -5,7 +5,7 @@
 use futures::StreamExt as _;
 use futures::channel::mpsc;
 use ghostty_config::{
-    Action, Appearance, Binding, CloseTab, Keybinds, Loaded, NotApplied, Places, Reader, Theme,
+    Action, Appearance, Binding, Keybinds, Loaded, NotApplied, Places, Reader, Theme,
 };
 use gpui::{
     App, AppContext as _, Context, CursorHideMode, Entity, Subscription, Task, WeakEntity,
@@ -31,23 +31,12 @@ pub struct Configuration {
     watching: Option<Task<()>>,
 }
 
-/// The two of the keys that are the app's wherever the keyboard is, as Ghostty
-/// has them.
-const CLOSE: &str =
-    if cfg!(target_os = "macos") { "cmd+w=close_surface" } else { "ctrl+shift+w=close_tab" };
+/// The key that is the app's wherever the keyboard is, as Ghostty has it.
 const QUIT: &str = if cfg!(target_os = "macos") { "cmd+q=quit" } else { "ctrl+shift+q=quit" };
 
-/// What the app does of what the pane can't.
+/// What a key can ask for: of the pane it is pressed in, or of its window.
 fn performs(action: &Action) -> bool {
-    let own = matches!(
-        action,
-        Action::CloseSurface
-            | Action::CloseTab(CloseTab::This)
-            | Action::CloseWindow
-            | Action::Quit
-            | Action::ReloadConfig
-    );
-    own || overterm_terminal::performs(action)
+    overterm_window::performs(action) || overterm_terminal::performs(action)
 }
 
 /// Where the files are. An isolated run has a home of its own, and reads
@@ -115,10 +104,6 @@ impl Configuration {
     fn has(&self, line: &str) -> bool {
         let own = Keybinds::of(&[line]);
         self.settings.keybinds.iter().any(|binding| own.iter().any(|own| own == binding))
-    }
-
-    pub fn closes(&self) -> bool {
-        self.has(CLOSE)
     }
 
     pub fn quits(&self) -> bool {
@@ -313,7 +298,6 @@ mod tests {
         let configuration = cx.update(|cx| Configuration::open(&platform, cx));
         configuration.read_with(cx, |configuration, _| {
             assert_eq!(configuration.settings().cursor, ghostty_vt::CursorShape::Bar);
-            assert!(configuration.closes());
             assert_eq!(configuration.quits(), !cfg!(target_os = "macos"));
         });
         write(&platform, "cursor-style = underline\nkeybind = clear\nkeybind = a=reload_config\n");
@@ -321,7 +305,7 @@ mod tests {
         cx.run_until_parked();
         configuration.read_with(cx, |configuration, _| {
             assert_eq!(configuration.settings().cursor, ghostty_vt::CursorShape::Underline);
-            assert!(!configuration.closes() && !configuration.quits());
+            assert!(!configuration.quits());
             assert_eq!(configuration.settings().keybinds.iter().count(), 1);
         });
     }
@@ -336,9 +320,10 @@ mod tests {
         };
         let configuration = cx.update(|cx| Configuration::open(&platform, cx));
         configuration.read_with(cx, |configuration, _| {
-            assert!(configuration.closes() && configuration.quits());
+            assert!(configuration.quits());
             assert_eq!(configuration.loaded.not_applied, []);
             assert_eq!(named(configuration, "reload_config"), 1);
+            assert!(named(configuration, "new_tab") >= 1);
             // What nobody does yet is left to the program.
             assert_eq!(named(configuration, "new_split"), 0);
             assert!(

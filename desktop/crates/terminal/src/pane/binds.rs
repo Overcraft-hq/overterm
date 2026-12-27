@@ -4,7 +4,7 @@ use super::{PaneEvent, TerminalPane};
 use crate::keys::Stroke;
 use crate::settings::{POINT, TerminalSettings};
 use ghostty_config::{
-    Action, Adjust, Binding, CopyFormat, Modifiers, Neighbour, PhysicalKey, Press,
+    Action, Adjust, Binding, CopyFormat, Keybinds, Modifiers, Neighbour, PhysicalKey, Press,
 };
 use ghostty_vt::{Clipboard, Scroll, TextFormat};
 use gpui::{Context, KeyDownEvent, Window};
@@ -63,6 +63,16 @@ fn press(stroke: &Stroke) -> Press {
             command: held(ghostty_vt::Modifiers::SUPER),
         },
     }
+}
+
+/// What a key is bound to, of keys such as [`TerminalSettings`]' own: for the
+/// rest of the window, where a pane doesn't have the keyboard.
+pub fn binding<'a>(
+    keybinds: &'a Keybinds,
+    event: &KeyDownEvent,
+    window: &Window,
+) -> Option<&'a Binding> {
+    keybinds.find(&press(&TerminalPane::stroke(&event.keystroke, window)))
 }
 
 impl TerminalPane {
@@ -217,7 +227,12 @@ impl TerminalPane {
                 self.choose(*to == Neighbour::Next, cx);
             }
             Action::EndSearch => return self.stop_finding(window, cx),
-            action => cx.emit(PaneEvent::Asked(action.clone())),
+            action => {
+                if self.can.clone().is_some_and(|can| !can(action, cx)) {
+                    return false;
+                }
+                cx.emit(PaneEvent::Asked(action.clone()));
+            }
         }
         true
     }

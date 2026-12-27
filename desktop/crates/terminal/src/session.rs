@@ -190,6 +190,15 @@ impl Session {
         })
     }
 
+    /// Whether another program has the terminal than the one it was made for.
+    pub fn runs_something(&self) -> impl Fn() -> bool + Send + use<> {
+        let shared = Arc::downgrade(&self.shared);
+        move || {
+            let pty = shared.upgrade().and_then(|shared| lock(&shared.pty).clone());
+            pty.is_some_and(|pty| pty.foreground().is_some_and(|front| front != pty.id().pid()))
+        }
+    }
+
     /// Tells the program its size. Blocks for a moment: not on the interface's
     /// thread.
     pub fn resizer(&self) -> impl Fn(Size) + Send + use<> {
