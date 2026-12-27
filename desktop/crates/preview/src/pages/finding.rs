@@ -16,7 +16,8 @@ pub(super) struct Finding {
 }
 
 impl PagesView {
-    #[cfg(test)]
+    // For the pictures of whole panes, which Windows' tests don't have.
+    #[cfg(all(test, unix))]
     pub(crate) fn find_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.find(window, cx);
         let field = self.find.as_ref().map(|find| find.field.clone());

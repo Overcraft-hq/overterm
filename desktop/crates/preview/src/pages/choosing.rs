@@ -53,7 +53,8 @@ impl PagesView {
         cx.notify();
     }
 
-    #[cfg(test)]
+    // For the pictures of whole panes, which Windows' tests don't have.
+    #[cfg(all(test, unix))]
     pub(crate) fn choose_nothing(&mut self) {
         self.chosen = None;
     }
