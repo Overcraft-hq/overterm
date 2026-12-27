@@ -1,0 +1,19 @@
+{"answer":{"kind":"bool","members":null,"written":"true"},"input":{"json":"true"}}
+{"answer":{"kind":"bool","members":null,"written":"false"},"input":{"json":"false"}}
+{"answer":{"kind":"int","members":null,"written":"0"},"input":{"json":"0"}}
+{"answer":{"kind":"int","members":null,"written":"42"},"input":{"json":"42"}}
+{"answer":{"kind":"int","members":null,"written":"-7"},"input":{"json":"-7"}}
+{"answer":{"kind":"double","members":null,"written":"1.5"},"input":{"json":"1.5"}}
+{"answer":{"kind":"int","members":null,"written":"1000"},"input":{"json":"1e3"}}
+{"answer":{"kind":"double","members":null,"written":"1e+20"},"input":{"json":"1e20"}}
+{"answer":{"kind":"double","members":null,"written":"0.1"},"input":{"json":"0.1"}}
+{"answer":{"kind":"string","members":null,"written":"\"text\""},"input":{"json":"\"text\""}}
+{"answer":{"kind":"string","members":null,"written":"\"q\\\"uote é \\n\""},"input":{"json":"\"q\\\"uote é \\n\""}}
+{"answer":{"kind":"list","members":[],"written":"[]"},"input":{"json":"[]"}}
+{"answer":{"kind":"list","members":[["a","\"a\""],["b","\"b\""]],"written":"[\"a\", \"b\"]"},"input":{"json":"[\"a\", \"b\"]"}}
+{"answer":null,"input":{"json":"[\"a\", 1]"}}
+{"answer":{"kind":"records","members":null,"written":"[{\"n\": \"2\", \"on\": \"true\", \"query\": \"rate(x[5m])\", \"title\": \"CPU\"}]"},"input":{"json":"[{\"title\": \"CPU\", \"query\": \"rate(x[5m])\", \"n\": 2, \"on\": true}]"}}
+{"answer":null,"input":{"json":"[{\"a\": [1]}]"}}
+{"answer":{"kind":"entries","members":[["dev","\"dev\": {}"],["prod","\"prod\": {\"charts\": [{\"title\": \"t\"}], \"class\": \"production\", \"writable\": false}"]],"written":"{\"dev\": {}, \"prod\": {\"charts\": [{\"title\": \"t\"}], \"class\": \"production\", \"writable\": false}}"},"input":{"json":"{\"prod\": {\"class\": \"production\", \"writable\": false, \"charts\": [{\"title\": \"t\"}]}, \"dev\": {}}"}}
+{"answer":null,"input":{"json":"{\"x\": 1}"}}
+{"answer":null,"input":{"json":"null"}}

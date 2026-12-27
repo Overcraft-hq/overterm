@@ -7,7 +7,10 @@
 //! answers (docs/rust-answers.md).
 
 pub mod edit;
+pub mod keys;
 pub mod read;
+pub mod schema;
+pub mod value;
 
 /// Whitespace as Foundation's `.whitespaces` has it: spaces and tabs, never
 /// the end of a line. A `\r` left by a CRLF file is not trimmed.

@@ -21,7 +21,7 @@ fails until Rust answers the same — so a fix in Swift is not forgotten in Rust
 | `masking` | `Secrets`, `GitRemoteURL`'s userinfo | `overterm-masking`: `url-without-userinfo`, `text-without-userinfo`; the rest with #156 | `secret-names`, `url-without-userinfo`, `text-without-userinfo`, `mask-url`, `mask-tokens`, `mask-arguments` |
 | `git` | `GitStatus`, `UnifiedDiff`, `Worktree`, `CommitLog`, `Refs`, `Stashes`, `GitRemoteURL` | with #157 | `status-porcelain`, `name-status`, `numstat`, `unified-diff`, `hunk-starts`, `worktrees`, `commit-log`, `decorations`, `branches`, `track`, `tags`, `remotes`, `stashes`, `remote-address` |
 | `http` | `HTTPResponse` | with #158 | `header`, `error-message` |
-| `settings` | `SettingsJSON` | `overterm-settings` | `read`, `edit-in-place` |
+| `settings` | `SettingsJSON`, `SettingsSchema`, `SettingValue`, `KeyCombo` | `overterm-settings` | `read`, `edit-in-place`, `schema`, `problems`, `values`, `key-combo` |
 
 ## Adding an area
 
