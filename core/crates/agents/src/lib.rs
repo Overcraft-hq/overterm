@@ -16,7 +16,8 @@
 //! - [`told`]: what an agent tells the person and the other agents by itself.
 //! - [`watch`]: the agents that say nothing, which are read and which have gone quiet.
 //! - [`start::Start`]: how an agent is started, and which conversation it goes on
-//!   with; [`denials`], the commands that it is refused.
+//!   with; [`denials`], the commands that it is refused, and the [`guards`] that say
+//!   which.
 //!
 //! What an agent shows somebody else may have written: a page that it read, a
 //! file's name, a command with a password in it. What leaves this crate to be
@@ -28,6 +29,7 @@ pub mod answer;
 pub mod attention;
 pub mod card;
 pub mod denials;
+pub mod guards;
 pub mod hooks;
 pub mod inbox;
 pub mod logs;
