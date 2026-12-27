@@ -1117,6 +1117,32 @@ the head of each crate's `lib.rs`.
 - What the person did to the sidebar is in `window.json`, among the app's own
   files.
 
+### Groups
+
+A group is an island in the strip: its chip, its tabs and a + of its own on a
+ground of its colour. What is one, which tabs are in it and where it lies is
+`overterm-layout`'s; `groups` in `overterm-window` is what a press or a key does
+with it, `island` how it looks.
+
+- **Which group a new tab joins is `Tabs::placement`, and nothing else
+  decides**: a tab opened from one of the group's joins it, any other stays
+  loose. If the group was the whole strip nobody can know; the tab is loose
+  then, and a question under the chip asks where it belongs, once for that
+  group. The question never has the keyboard.
+- **What stands under a chip** (`Under`) is a group's settings or that question.
+  It goes with its group, with a press beside it and with Esc.
+- **The tab in front is drawn, whenever any is.** Folding a group, stashing it
+  or looking at another alone moves the selection to one that is; going to a tab
+  (`Workspace::go_to`, the one way) opens its group or brings it back.
+- **A focused group holds the others' news**: done and failed wait until the
+  focus is left, a question comes through. The bar over the terminal counts what
+  waits.
+- **Typing into all of a group's tabs** goes by a bar with a field, not by the
+  keyboard mirrored: a line is sent to each with Return, as pasted text and the
+  key. Files and the tabs that ask something are left out, and the bar says so.
+- The list of tabs is a panel (`TAB_LIST`), after Files. It reads the window
+  only while it is on screen.
+
 ### The files beside it (`overterm-files`)
 
 The tree is of the checkout that the tab in front is in; outside of one, of the
@@ -1147,7 +1173,9 @@ from a shell, from Emacs or from Vim. Not used, and why:
 
 There are more panels and group commands on a Mac than letters are left. They
 have **two leading keys**, and after them the letter that the Mac has with ⌥⌘
-and ⌃⌘: Ctrl+Shift+X for a panel or a page, Ctrl+Shift+G for the groups.
+and ⌃⌘: Ctrl+Shift+X for a panel or a page, Ctrl+Shift+G for the groups. After
+the first of two, a line at the foot of the window says what may follow. Esc
+takes it back; any other key goes to the program, the first one before it.
 
 | | Mac | Linux, Windows | |
 |---|---|---|---|
@@ -1159,6 +1187,10 @@ and ⌃⌘: Ctrl+Shift+X for a panel or a page, Ctrl+Shift+G for the groups.
 | Open the closed tab again | ⇧⌘T | Ctrl+Shift+R | ours |
 | Back, forward over tabs | ⌃⌘[, ⌃⌘] | Ctrl+Shift+[, Ctrl+Shift+] | ours |
 | The next that needs you | ⌥⌘↓ | Ctrl+Shift+Y | ours |
+| New group of the marked tabs | ⌃⌘N | Ctrl+Shift+G, N | ours; ⌘ or Ctrl and a click marks one |
+| Group switcher | ⌃⌘G | Ctrl+Shift+G, G | ours |
+| This group alone; stash it; type in all its tabs | ⌃⌘F, ⌃⌘S, ⌃⌘B | Ctrl+Shift+G, then F, S, B | ours |
+| Group 1 to 9, as they lie in the strip | ⌃⌘1 … ⌃⌘9 | Ctrl+Shift+G, then 1 … 9 | ours |
 | New window | ⌘N | Ctrl+Shift+N | Ghostty's |
 | Close the window | ⇧⌘W | Alt+F4 | Ghostty's |
 | Quit | ⌘Q | Ctrl+Shift+Q | Ghostty's |
@@ -1181,10 +1213,6 @@ What is still to be built, and where it will be:
 | A pane's size | ⌃⌘ and an arrow; ⌃⌘= all the same | Ctrl+Shift+Super and an arrow | Ghostty's |
 | Command palette | ⌘K | Ctrl+Shift+P | Ghostty's |
 | Settings | ⌘, | Ctrl+, | Ghostty's |
-| New group of the selected tabs | ⌃⌘N | Ctrl+Shift+G, N | ours |
-| Group switcher | ⌃⌘G | Ctrl+Shift+G, G | ours |
-| This group alone; stash it; type in all its tabs | ⌃⌘F, ⌃⌘S, ⌃⌘B | Ctrl+Shift+G, then F, S, B | ours |
-| Group 1 to 9 | ⌃⌘1 … ⌃⌘9 | Ctrl+Shift+G, then 1 … 9 | ours |
 | Overgit, API client, notes, database | ⌥⌘G, R, N, B | Ctrl+Shift+X, then G, R, N, B | ours |
 | Docker, Kubernetes, Terraform | ⌥⌘P, J, E | Ctrl+Shift+X, then P, J, E | ours |
 | Activity, disk, usage, changes | ⌥⌘A, V, U, D | Ctrl+Shift+X, then A, V, U, D | ours |

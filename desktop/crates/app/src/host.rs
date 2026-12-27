@@ -16,7 +16,7 @@ use overterm_files::{FILES, Files};
 use overterm_layout::{Opening, Sidebar};
 use overterm_platform::Folder;
 use overterm_terminal::{TerminalPane, TerminalSettings};
-use overterm_window::{About, Host, Item, Panel, Workspace};
+use overterm_window::{About, Host, Item, Panel, TAB_LIST, TabList, Workspace};
 
 use crate::NAME;
 use crate::config::Configuration;
@@ -24,7 +24,7 @@ use crate::document::Document;
 use crate::editing::Editing;
 
 /// What a window's sidebar has, before there is a window: their keys.
-pub const PANELS: [&About; 1] = [&FILES];
+pub const PANELS: [&About; 2] = [&FILES, &TAB_LIST];
 
 impl Host for Editing {
     fn terminal(
@@ -75,7 +75,8 @@ impl Host for Editing {
     }
 
     fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
-        vec![Rc::new(Files::new(self.launch.platform.clone(), cx))]
+        let files = Files::new(self.launch.platform.clone(), cx);
+        vec![Rc::new(files), Rc::new(TabList::new(cx))]
     }
 
     fn sidebar(&self, _: &App) -> Sidebar {
