@@ -830,3 +830,106 @@ mod connect_answers {
         });
     }
 }
+
+mod search_answers {
+    use overterm_answers::text;
+    use overterm_database::console::search::{self, Address, Request};
+    use overterm_database::result::QueryResult;
+    use serde_json::{Map, Value, json};
+
+    fn result(r: &QueryResult) -> Value {
+        json!({
+            "columns": r.columns, "types": r.types, "rows": r.rows, "truncated": r.truncated, "message": r.message, "affected": r.affected,
+        })
+    }
+
+    #[test]
+    fn requests() {
+        let answers = overterm_answers::load("database", "search-requests");
+        answers.check(|input| {
+            let text = text(input, "text");
+            let request = match Request::parse(text) {
+                Ok(r) => json!({
+                    "method": r.method, "path": r.path, "body": r.body, "route": r.route(), "parts": r.parts(), "endpoint": r.endpoint(),
+                    "indices": r.indices(), "ndjson": r.is_ndjson(), "reads": r.only_reads(), "agent": r.agent_reads(), "danger": r.danger(), "verb": r.verb(),
+                }),
+                Err(error) => json!({"error": error.to_string()}),
+            };
+            json!({"request": request, "subject": search::subject(text)})
+        });
+        answers.survives("text", 32, Request::parse);
+        overterm_answers::load("database", "search-statements").check(|input| {
+            json!(
+                search::statements(text(input, "text"))
+                    .iter()
+                    .map(|it| json!([it.start, it.end - it.start]))
+                    .collect::<Vec<_>>()
+            )
+        });
+    }
+
+    #[test]
+    fn answers() {
+        let get = Request { method: "GET".into(), path: "/orders/_search".into(), body: None };
+        let head = Request { method: "HEAD".into(), path: "/orders".into(), body: None };
+        let results = overterm_answers::load("database", "search-results");
+        results.check(|input| {
+            let request = if text(input, "method") == "HEAD" { &head } else { &get };
+            result(&search::result(
+                text(input, "data").as_bytes(),
+                request,
+                input["status"].as_u64().unwrap_or(0) as u16,
+                input["limit"].as_u64().unwrap_or(0) as usize,
+            ))
+        });
+        results.survives("data", 32, |it| search::result(it.as_bytes(), &get, 200, 10));
+        overterm_answers::load("database", "search-errors").check(|input| {
+            json!(search::error(
+                text(input, "data").as_bytes(),
+                input["status"].as_u64().unwrap_or(0) as u16
+            ))
+        });
+        overterm_answers::load("database", "search-keys")
+            .check(|input| json!(search::ordered_keys(text(input, "data").as_bytes())));
+    }
+
+    #[test]
+    fn catalog_addresses_auth() {
+        overterm_answers::load("database", "search-mappings").check(|input| {
+            let found = search::mappings(text(input, "data").as_bytes());
+            Value::Object(
+                found
+                    .into_iter()
+                    .map(|(index, fields)| {
+                        (
+                            index,
+                            json!(
+                                fields
+                                    .iter()
+                                    .map(|(name, kind)| json!([name, kind]))
+                                    .collect::<Vec<_>>()
+                            ),
+                        )
+                    })
+                    .collect::<Map<_, _>>(),
+            )
+        });
+        overterm_answers::load("database", "search-docs").check(|input| {
+            let count = text(input, "count");
+            json!({"docs": search::docs(Some(count)), "hidden": search::is_hidden(count)})
+        });
+        let addresses = overterm_answers::load("database", "search-addresses");
+        addresses.check(|input| match Address::parse(text(input, "text")) {
+            Some(it) => json!({"host": it.host, "port": it.port, "tls": it.tls, "path": it.path, "user": it.user, "password": it.password}),
+            None => Value::Null,
+        });
+        addresses.survives("text", 32, Address::parse);
+        overterm_answers::load("database", "search-auth").check(|input| {
+            json!(search::auth_header(text(input, "user"), input["secret"].as_str()))
+        });
+        overterm_answers::load("database", "search-aws").check(|input| {
+            let host = text(input, "host");
+            json!({"service": search::aws_service(host), "region": search::aws_region(host)})
+        });
+    }
+}

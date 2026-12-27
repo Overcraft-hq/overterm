@@ -10,3 +10,4 @@ pub mod kafka;
 pub mod ksql;
 pub mod oracle;
 pub mod rabbit;
+pub mod search;
