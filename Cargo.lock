@@ -4513,6 +4513,8 @@ version = "0.0.0"
 dependencies = [
  "overterm-command-line",
  "proptest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
