@@ -326,6 +326,60 @@ fn a_flux_sources_address_loses_its_credentials() {
     assert!(other.rows[0].cell(1).text.contains("user:ghp_fake@"));
 }
 
+/// All that is known of it, so that nobody has to guess: each address in the
+/// `URL` column, and in a sentence in another.
+#[test]
+fn what_an_address_loses_and_what_it_does_not() {
+    let shown = |address: &str| {
+        let said = format!("unable to clone \"{address}\": ask jane@acme.example");
+        let rows = [json!(["shop", address, said])];
+        let answer = table(definitions(&["Name", "URL", "Status"]), &rows);
+        let table = read(&git_repositories(), Some("flux-system"), &answer);
+        let said = table.rows[0].cell(2).text;
+        let said = said.strip_prefix("unable to clone \"").expect("the words before it stay");
+        let said = said.strip_suffix("\": ask jane@acme.example").expect("the words after it stay");
+        [table.rows[0].cell(1).text.to_owned(), said.to_owned()]
+    };
+    // Gone from both.
+    for (address, without) in [
+        ("https://jane:hunter22@h.example/shop", "https://h.example/shop"),
+        ("https://ghp_fake@h.example/shop", "https://h.example/shop"),
+        ("https://jane:hunter@22@h.example/shop", "https://h.example/shop"),
+        // Something stands before it.
+        (" https://jane:hunter22@h.example/shop", " https://h.example/shop"),
+        ("\u{feff}https://jane:hunter22@h.example/shop", "\u{feff}https://h.example/shop"),
+        ("\t\nhttps://jane:hunter22@h.example/shop", "\t\nhttps://h.example/shop"),
+        ("the shop's https://jane:hunter22@h.example/shop", "the shop's https://h.example/shop"),
+        ("url=https://jane:hunter22@h.example/shop", "url=https://h.example/shop"),
+        // A space in it.
+        ("https://jane:hunter 22@h.example/shop", "https://h.example/shop"),
+        ("\u{feff} https://jane:hunter 22@h.example/shop", "\u{feff} https://h.example/shop"),
+    ] {
+        assert_eq!(shown(address), [without, without], "{address:?}");
+    }
+    // Gone from the address alone: in a sentence nothing tells them from a host
+    // and the words after it.
+    for (address, said) in [
+        ("https://ghp fake@h.example/shop", "https://ghp fake@h.example/shop"),
+        ("https://jane:22 hunter@h.example/shop", "https://jane:22 hunter@h.example/shop"),
+        ("https://jane:hunter@2 2@h.example/shop", "https://2 2@h.example/shop"),
+    ] {
+        assert_eq!(shown(address), ["https://h.example/shop", said]);
+    }
+    // Still there in both: a host ends at a `/`, `?` or `#`, a token may be
+    // anywhere after it, and without `://` it is no address.
+    for address in [
+        "https://jane:hunter/22@h.example/shop",
+        "https://jane:hunter?22@h.example/shop",
+        "https://jane:hunter#22@h.example/shop",
+        "https://h.example/shop?token=hunter22",
+        "https:/jane:hunter22@h.example/shop",
+        "jane:hunter22@h.example:shop",
+    ] {
+        assert_eq!(shown(address), [address, address]);
+    }
+}
+
 #[test]
 fn no_answer_takes_more_than_it_should() {
     let many: Vec<String> = (0..5_000).map(|at| format!("c{at}")).collect();

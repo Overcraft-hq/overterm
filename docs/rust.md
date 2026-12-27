@@ -22,7 +22,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/lsp` | the language servers: found, started, told of a text's edits, asked, ended |
 | `core/crates/vim` | Vim's keys over a text: what each one does, for the editor to do |
 | `core/crates/notes` | a vault of notes as Obsidian keeps one: its files, links, index, renames, search, bases, drawings |
-| `core/crates/kube-rows` | a cluster's lists and watches as rows: what to ask, reading, following, sorting, filtering |
+| `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
@@ -1081,11 +1081,11 @@ temporary folder. No test and no measurement opens a person's vault.
 
 ## A cluster's lists
 
-`core/crates/kube-rows` (`overterm-kube-rows`) reads the API server's lists and
-watches, with no connection and no interface: asks are values, answers are
-bytes. `cargo doc -p overterm-kube-rows --open` has all of it; its front page
-follows a list from the ask to the screen. The Swift app decides what a list
-shows, `kubectl` how it says it.
+`core/crates/kube-rows` (`overterm-kube-rows`) reads what an API server serves,
+its lists and its watches, with no connection and no interface: asks are values,
+answers are bytes, and the time is handed in. `cargo doc -p overterm-kube-rows
+--open` has all of it; its front page follows a list from the ask to the screen.
+The Swift app decides what a list shows, `kubectl` how it says it.
 
 - **Rows are asked for, not objects.** The server makes the cells (`as=Table`),
   a hundredth of the bytes. A Secret's list is never more than its rows, and
@@ -1110,6 +1110,28 @@ shows, `kubectl` how it says it.
 - **Ages are moments.** A row is sorted by when it was made and its age is said
   when it is drawn, so no change is needed for time to go by, and an age never
   goes back.
+- **Who asks has no connection** (`wire`). `Follow` keeps one list as its server
+  has it, `Cluster` what a cluster serves. Each says what to ask next and until
+  when to sleep, and is told what was heard: one loop drives both, and a test
+  drives them through hours in no time, against a made-up server that
+  loses, refuses and cuts whatever chance says.
+- **Asked as often as it takes and no oftener.** A watch that ends goes on from
+  its version; a 410 is a list again; a busy server is waited for, longer each
+  time, no two alike, and as long as it says itself; a connection nothing is
+  heard of is given up. A 403 leaves out its part. A 401, a 404 and a sign-in
+  that is needed stop the rest until a person says to try again. While nobody
+  looks nothing is asked, and it goes on from there after.
+- **A list that can't be watched is read every half a minute**, and one that isn't
+  worth a watch as often as is said (`Follow::listed_every`): a person may look at
+  more kinds than a server likes watches (`slots::share`).
+- **A kind is known by its group and plural** (`discovery`), in the version its
+  server prefers, or the first that has it: some are in an alpha version only.
+  Both ways servers have of saying it read the same. A group whose server is
+  down loses only what it serves, and `stands` tells that from a kind that is gone.
+- **What a cluster serves is read once**, kept in memory only, good for five
+  minutes, and read again when a definition of the cluster's own kinds changes:
+  a moment later, once more when the server must have served it, and no oftener
+  than every five seconds. Where those can't be watched, every five minutes.
 - **The cluster's bytes are not to be trusted.** Rows, columns, labels, a cell
   and an event each have a limit, and a list that was cut says so (`is_cut`).
   Broken events end the watch, what came before them stands.
@@ -1119,9 +1141,11 @@ shows, `kubectl` how it says it.
   but Argo CD's mark, of which only that it is there is kept; `managedFields`;
   the user and password in a Flux source's URL.
 
-Not here: the connection, when to ask again after a failure, which kinds a
-server has, and the masking of secrets, through which a cell goes before it is
-spoken, logged or given to an agent.
+Not here: the connection, which has to bound an answer it takes whole and to tell
+a sign-in that is needed from a server that failed (`Heard::Stopped`); opening and
+closing the ways to clusters, of which only the rules are here (`slots`); and the
+masking of secrets, through which a cell goes before it is spoken, logged or given
+to an agent.
 
 On an M1 Max in release, 10,000 pods with 12 columns; the medians of five runs:
 
@@ -1135,6 +1159,7 @@ On an M1 Max in release, 10,000 pods with 12 columns; the medians of five runs:
 | The same list again, nothing changed | 3.2 ms |
 | All sorted; all filtered | 0.9 ms; 0.9 ms |
 | The text of 40 rows | 9 µs |
+| What a cluster with 1,000 kinds serves, 0.6 MB | 14 ms; 0.6 MB kept |
 
 `cargo run --release -p overterm-kube-rows --example measure_rows` says them again, in half
 a minute. The clusters in the tests are made up, and no test looks for a real one.
