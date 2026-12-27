@@ -358,6 +358,17 @@ mod windows {
                 write_pid(file);
                 std::thread::sleep(FOREVER);
             }
+            // An app that starts, once it is told to, what is to outlive it.
+            ["detaches", file] => {
+                wait_for(format!("{file}-go"));
+                let processes = Processes::new(Guard::Nobody).unwrap();
+                let program = std::env::current_exe().unwrap();
+                let command = Command::new(program, std::env::vars_os().collect());
+                let held = processes.hold_detached(command.args(["wait", file, "1000"])).unwrap();
+                println!("{}", held.outlives_the_app());
+                held.release().unwrap();
+                std::thread::sleep(FOREVER);
+            }
             ["take", megabytes] => {
                 let bytes = megabytes.parse::<usize>().unwrap() << 20;
                 let mut taken = Vec::<u8>::new();

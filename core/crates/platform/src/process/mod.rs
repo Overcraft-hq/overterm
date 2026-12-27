@@ -40,6 +40,9 @@
 //!   apart as it starts another (`CREATE_BREAKAWAY_FROM_JOB`) leaves it, as a
 //!   daemon does elsewhere. Git's bash asks that for all it starts: see
 //!   [`Pty::hang_up`].
+//! - **Whoever started the app may have it in a job of theirs**, and what is
+//!   to outlive the app then has to be let out of that:
+//!   [`Held::outlives_the_app`] says whether it was.
 //! - **A window outlives the terminal it was opened from** ([`Pty::hang_up`]),
 //!   as elsewhere, but not an app that is killed: then the system does it all,
 //!   and it ends whatever is in the job.

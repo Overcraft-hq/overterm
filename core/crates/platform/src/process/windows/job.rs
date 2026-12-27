@@ -10,7 +10,7 @@ use std::os::windows::io::OwnedHandle;
 
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::JobObjects::{
-    CreateJobObjectW, IsProcessInJob, JOB_OBJECT_LIMIT_ACTIVE_PROCESS,
+    AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob, JOB_OBJECT_LIMIT_ACTIVE_PROCESS,
     JOB_OBJECT_LIMIT_BREAKAWAY_OK, JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION,
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_LIMIT_PROCESS_MEMORY,
     JOB_OBJECT_LIMIT_PROCESS_TIME, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
@@ -90,6 +90,13 @@ impl Job {
         .map_err(error)
     }
 
+    /// Puts a process that runs already in it, and what that starts from then
+    /// on.
+    pub(super) fn take(&self, process: HANDLE) -> io::Result<()> {
+        // SAFETY: both handles are open.
+        unsafe { AssignProcessToJobObject(self.raw(), process) }.map_err(error)
+    }
+
     /// What is in it stays when the handle closes.
     pub(super) fn let_go(&self) -> io::Result<()> {
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
@@ -157,12 +164,19 @@ impl Job {
     }
 }
 
-/// Whether this process is in somebody's job, which its children are then in too.
-pub(super) fn holds_this_process() -> bool {
+/// Whether `process` is in any job, whosever. So it is, too, for one that
+/// can't be asked about.
+pub(super) fn is_in_any(process: HANDLE) -> bool {
     let mut is = windows::core::BOOL::default();
-    // SAFETY: the handle is this process's own, and `is` is there to write to.
-    let asked = unsafe { IsProcessInJob(GetCurrentProcess(), None, &raw mut is) };
-    asked.is_ok() && is.as_bool()
+    // SAFETY: the handle is open, and `is` is there to write to.
+    let asked = unsafe { IsProcessInJob(process, None, &raw mut is) };
+    asked.is_err() || is.as_bool()
+}
+
+/// Whether this process is in one, which its children are then in too.
+pub(super) fn is_this_in_any() -> bool {
+    // SAFETY: it always answers, and with no handle that is to be closed.
+    is_in_any(unsafe { GetCurrentProcess() })
 }
 
 #[cfg(test)]

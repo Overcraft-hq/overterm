@@ -19,6 +19,11 @@ use overterm_platform::process::{
 };
 use windows::Win32::Foundation::{ERROR_SHARING_VIOLATION, FILETIME, HANDLE};
 use windows::Win32::Storage::FileSystem::FILE_SHARE_READ;
+use windows::Win32::System::JobObjects::{
+    AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_BREAKAWAY_OK,
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+    JobObjectExtendedLimitInformation, SetInformationJobObject,
+};
 use windows::Win32::System::Threading::{
     GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
 };
@@ -752,6 +757,56 @@ fn one_an_earlier_run_started_can_be_interrupted() {
     assert_eq!(fs::read_to_string(&out).unwrap().trim(), "break", "it was asked, and once");
     for signal in [Signal::Interrupt, Signal::Kill] {
         assert!(!next.signal_session(&found, signal).unwrap(), "none is left");
+    }
+}
+
+/// A job that somebody else has around the app, which ends all that is in it.
+#[allow(unsafe_code, reason = "making a job and putting a program in it")]
+fn around(app: &std::process::Child, lets_out: bool) -> OwnedHandle {
+    let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if lets_out {
+        limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+    }
+    // SAFETY: the new handle is nobody else's, the structure is the one its
+    // class is of, with its size, and the program's handle is open.
+    unsafe {
+        let job = CreateJobObjectW(None, None).unwrap();
+        let owned = OwnedHandle::from_raw_handle(job.0);
+        let (class, size) = (JobObjectExtendedLimitInformation, size_of_val(&limits) as u32);
+        SetInformationJobObject(job, class, (&raw const limits).cast(), size).unwrap();
+        AssignProcessToJobObject(job, HANDLE(app.as_raw_handle())).unwrap();
+        owned
+    }
+}
+
+#[test]
+fn one_that_cannot_leave_a_job_around_the_app_ends_with_it_and_says_so() {
+    let folder = Desk::new();
+    // These tests may run in one themselves.
+    let leaves_ours = processes().hold_detached(helper(&["folder"])).unwrap().outlives_the_app();
+    for (name, lets_out) in [("kept", false), ("away", true)] {
+        let mut app = std::process::Command::new(HELPER)
+            .args(["detaches", name])
+            .current_dir(folder.path())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .map(App)
+            .unwrap();
+        let job = around(&app.0, lets_out);
+        fs::write(folder.path().join(format!("{name}-go")), "").unwrap();
+        let mut said = String::new();
+        std::io::BufReader::new(app.0.stdout.take().unwrap()).read_line(&mut said).unwrap();
+        assert_eq!(said.trim(), (lets_out && leaves_ours).to_string(), "{name}");
+        let detached = written(folder.path(), name);
+        drop(job);
+        app.0.wait().unwrap();
+        if lets_out {
+            std::thread::sleep(Duration::from_millis(300));
+            assert!(detached.is_running());
+            detached.kill_session();
+        }
+        eventually(&format!("{name} ends"), || !detached.is_running());
     }
 }
 

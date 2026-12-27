@@ -43,6 +43,14 @@ impl Held {
         self.leader.as_ref().map_or(ProcessId { pid: 0, start: 0, boot: 0 }, |leader| leader.id)
     }
 
+    /// Whether it goes on however the app goes: it does here, in a session of
+    /// its own. Only an app that was started as a service of systemd's takes
+    /// it along when it ends, unless that service says otherwise
+    /// (`KillMode=`), and this doesn't look for that.
+    pub fn outlives_the_app(&self) -> bool {
+        true
+    }
+
     /// Lets it become its program.
     pub fn release(mut self) -> Result<Detached, ProcessError> {
         let (Some(Hold { mut go, failed }), Some(leader)) = (self.hold.take(), self.leader.take())

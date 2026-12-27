@@ -22,6 +22,7 @@ pub struct Held {
     inner: Arc<Inner>,
     leader: Option<Leader>,
     thread: OwnedHandle,
+    is_in_anothers: bool,
 }
 
 impl Held {
@@ -41,12 +42,22 @@ impl Held {
         let (started, thread) = plan
             .start(How::Held, &job)
             .map_err(|error| start_error(&program, folder.as_deref(), error))?;
-        Ok(Self { inner: inner.clone(), leader: Some(Leader::new(started, job)), thread })
+        let is_in_anothers = started.is_in_anothers;
+        let leader = Some(Leader::new(started, job));
+        Ok(Self { inner: inner.clone(), leader, thread, is_in_anothers })
     }
 
     /// Its number and start, which stay the same once it runs.
     pub fn id(&self) -> ProcessId {
         self.leader.as_ref().map_or(ProcessId { pid: 0, start: 0, boot: 0 }, |leader| leader.id)
+    }
+
+    /// Whether it goes on however the app goes. Not where whoever started the
+    /// app put it in a job that lets nobody out: such a job may end all that is
+    /// in it together, and nothing tells whether this one does. To be said
+    /// before the program is let go, when it would matter.
+    pub fn outlives_the_app(&self) -> bool {
+        !self.is_in_anothers
     }
 
     /// Lets it run. A program that isn't there was an error at the start

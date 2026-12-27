@@ -90,7 +90,7 @@ impl Processes {
     /// never runs.
     ///
     /// Where the app itself was started inside a job that lets nobody leave,
-    /// it ends with that job.
+    /// it ends with that job: [`Held::outlives_the_app`].
     pub fn hold_detached(&self, command: Command) -> Result<Held, ProcessError> {
         Held::start(&self.0, command)
     }
