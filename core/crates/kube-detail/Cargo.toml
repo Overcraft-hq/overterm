@@ -21,6 +21,7 @@ overterm-logs = { path = "../logs" }
 overterm-masking = { path = "../masking" }
 # Which text YAML would take for a number.
 regex.workspace = true
+serde.workspace = true
 # An object is of any shape: it is held as it came, without what is never shown.
 serde_json = { workspace = true, features = ["raw_value"] }
 

@@ -21,6 +21,7 @@ use crate::tree::reads::{Reads, What};
 use crate::tree::uses::{backends, has_port};
 
 pub mod report;
+mod slim;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Severity {

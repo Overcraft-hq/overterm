@@ -7,7 +7,7 @@ use serde_json::Value;
 use crate::object::{count, each, name, text, time};
 
 /// Where a Job says when it was meant to run.
-const SCHEDULED: &str = "batch.kubernetes.io/cronjob-scheduled-timestamp";
+pub(crate) const SCHEDULED: &str = "batch.kubernetes.io/cronjob-scheduled-timestamp";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {

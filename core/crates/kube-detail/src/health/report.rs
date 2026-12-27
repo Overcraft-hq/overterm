@@ -1,8 +1,8 @@
 //! The health of what is in some namespaces, or in all: the objects of a few lists, each
 //! asked for once and no longer than its bound, and the checks over them.
 //!
-//! - **An answer is taken apart as it comes**, and what the checks don't need is dropped
-//!   with it: an environment's values, annotations, whatever else an object carries.
+//! - **An answer is taken apart as it comes**, and what the checks don't need is passed
+//!   over: an environment's values, annotations, whatever else an object carries.
 //! - **A check passes only where all of what it needs was read whole**, and otherwise says
 //!   nothing. What couldn't be read is said.
 
@@ -16,7 +16,7 @@ use overterm_kube_rows::wire::{Heard, Now, Request, Step};
 use serde_json::{Value, json};
 
 use super::{Check, Finding, Looked, Owner, Severity, failed_runs, link, look, picked};
-use super::{selects_none, unanswered};
+use super::{selects_none, slim, unanswered};
 use crate::JSON;
 use crate::log::answered;
 use crate::object::{Link, asked, plural, text};
@@ -264,7 +264,7 @@ impl Checkup {
 
     /// Whether there is more than came; `None` when it is no list.
     fn came(&mut self, read: &Read, answer: &[u8], now: i64) -> Option<bool> {
-        let mut list: Value = serde_json::from_slice(answer).ok().filter(Value::is_object)?;
+        let mut list: Value = slim::read(answer).filter(Value::is_object)?;
         let is_cut = text(&list["metadata"]["continue"]).is_some();
         let Value::Array(items) = list["items"].take() else { return None };
         let Kind { group, version, .. } = &read.kind;

@@ -5056,6 +5056,7 @@ dependencies = [
  "overterm-masking",
  "proptest",
  "regex",
+ "serde",
  "serde_json",
 ]
 
