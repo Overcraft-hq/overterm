@@ -14,10 +14,11 @@ use gpui::{
     IntoElement, KeyDownEvent, Pixels, Point, Render, Subscription, Task, Window, WindowId, div,
     prelude::*,
 };
+use overterm_agents::attention::Attention;
 use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_layout::{
-    Aside, Event, GroupId, History, Listening, Opening, PaneId, Place, Placement, Recent, Sidebar,
-    Tab, TabId, Tabs, Tile, WindowPlace,
+    Aside, Event, GroupId, History, Opening, PaneId, Place, Placement, Recent, Sidebar, Tab, TabId,
+    Tabs, Tile, WindowPlace,
 };
 use overterm_platform::is_this_machine;
 use overterm_terminal::{PaneEvent, TerminalPane, TerminalSettings};
@@ -96,6 +97,10 @@ pub struct Workspace {
     pub(crate) sidebar: Sidebar,
     /// The page over what the tabs show.
     pub(crate) page: Option<&'static str>,
+    /// What each tab has to tell the person, by all who say something of it.
+    pub(crate) attention: HashMap<TabId, Attention>,
+    /// While agents that give no sign are looked at.
+    pub(crate) watching: Option<Task<()>>,
     /// What each panel on screen was last told is in front.
     pub(crate) told: HashMap<&'static str, Front>,
     /// What stands at the right.
@@ -230,6 +235,8 @@ impl Workspace {
             home: host.home(),
             sidebar: host.sidebar(cx),
             page: None,
+            attention: HashMap::new(),
+            watching: None,
             told: HashMap::new(),
             aside: host.aside(cx),
             resizing: None,
@@ -583,17 +590,6 @@ impl Workspace {
         self.settle(window, cx);
     }
 
-    /// You look at the tab in front: it has nothing to tell you any more.
-    fn see(&mut self, cx: &mut Context<Self>) {
-        if self.page.is_none()
-            && let Some(tab) = self.tabs.selected_id().and_then(|it| self.tabs.get_mut(it))
-            && tab.activity.needs_attention()
-        {
-            tab.activity.seen();
-            cx.notify();
-        }
-    }
-
     pub(crate) fn step(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
         let tabs = &self.tabs;
         let Some(place) = self.history.step(by, |it| still_there(tabs, it)) else { return };
@@ -652,7 +648,7 @@ impl Workspace {
                 }
                 self.retitle(id, window, cx);
             }
-            PaneEvent::Bell => self.tell(id, Event::Bell, window, cx),
+            PaneEvent::Bell => self.hears(id, Event::Bell, window, cx),
             PaneEvent::Closed => self.pane_ended(id, window, cx),
             PaneEvent::Menu(at) => self.pane_menu(id, *at, window, cx),
             PaneEvent::Asked(action) => {
@@ -720,7 +716,7 @@ impl Workspace {
             }
             _ => return,
         };
-        self.tell(id, event, window, cx);
+        self.hears(id, event, window, cx);
     }
 
     fn command_stepped(
@@ -734,17 +730,19 @@ impl Workspace {
         match step {
             CommandStep::Output { command: Some(line) } => {
                 let since = cx.background_executor().now();
-                let settling = cx.spawn(async move |this, cx| {
+                let settling = cx.spawn_in(window, async move |this, cx| {
                     cx.background_executor().timer(SETTLED).await;
-                    let _ = this.update(cx, |this, cx| {
+                    here::update(&this, cx, |this, window, cx| {
                         let running = this.panes.get_mut(&id).and_then(|it| it.running.as_mut());
                         if let Some(running) = running {
                             running.settled = true;
+                            this.watch(window, cx);
                             cx.notify();
                         }
                     });
                 });
                 pane.running = Some(Running::new(line.clone(), since, settling));
+                pane.gives_signs = false;
                 if pane.begins(line) {
                     cx.notify();
                 }
@@ -754,28 +752,13 @@ impl Workspace {
                     cx.notify();
                 }
                 let (exit_code, ran) = (*exit_code, ran.unwrap_or_default());
-                self.tell(id, Event::CommandEnded { exit_code, ran }, window, cx);
+                self.hears(id, Event::CommandEnded { exit_code, ran }, window, cx);
+                self.forget_looked(id, window, cx);
                 if let Some(tab) = self.tabs.of_pane(id).map(|it| it.id) {
                     self.may_have_made_a_checkout(tab, cx);
                 }
             }
             _ => {}
-        }
-    }
-
-    /// Something that may put a mark on the pane's tab.
-    fn tell(&mut self, pane: PaneId, event: Event, window: &Window, cx: &mut Context<Self>) {
-        let Some(id) = self.tabs.of_pane(pane).map(|it| it.id) else { return };
-        let is_front = self.page.is_none() && self.tabs.selected_id() == Some(id);
-        let visible = is_front && window.is_window_active();
-        let now = cx.background_executor().now();
-        if let Some(tab) = self.tabs.live_mut(id) {
-            let before = tab.activity.clone();
-            tab.activity.handle(event, Listening::new(visible), now);
-            if tab.activity != before {
-                tab.said_by = Some(pane);
-                cx.notify();
-            }
         }
     }
 
@@ -1158,8 +1141,9 @@ impl Workspace {
     fn body(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let place = |card: gpui::Div| card.flex_1().min_w_0().h_full().into_any_element();
         if let Some(peek) = &self.peek {
-            let whole = gpui::StyleRefinement::default().size_full();
-            let view = peek.view.clone().cached(whole);
+            // Not kept as the others are: when a view that is kept is drawn anew,
+            // GPUI draws all in it anew, and its cards' pictures are kept one by one.
+            let view = div().size_full().child(peek.view.clone());
             return Some(place(card(&self.theme, self.theme.win, view)));
         }
         if let Some(page) = self.shown_page() {

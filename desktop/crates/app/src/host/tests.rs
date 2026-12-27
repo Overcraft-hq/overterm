@@ -5,6 +5,8 @@ use overterm_lsp::{Encoding, Location, Position, Range};
 
 use super::*;
 
+#[cfg(unix)]
+mod answers;
 mod closing;
 #[cfg(unix)]
 mod info;

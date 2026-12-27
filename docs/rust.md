@@ -52,6 +52,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
+| `desktop/crates/inbox` | all that waits for the person in one list, and answered there |
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
 | `core/crates/command-line` | a command line read as a shell splits it, never run: its commands, and the program behind `sudo` and the like |
@@ -1501,9 +1502,19 @@ The window only has the place for it (`Host::tab_info`).
   everywhere.
 - **Of the window it reads its own tab alone.** GPUI takes what is read while a
   window is drawn for that window's, so nobody reads another's then.
-- It lacks what the Swift app has besides: the agent's tokens and what they cost;
-  what the checkout takes on the disk (`overterm-disk`); containers, Terraform,
-  an agent's calls; the last 15 minutes as a strip, and the way to Activity.
+- **What its agents have used**, each in its conversation, comes from the logs
+  that Claude Code and Codex write themselves (`Logs`, over `overterm-usage`):
+  read while the panel shows, every 3 seconds at most, on a thread of their own,
+  the first time as a whole and then where they have grown. The agents that a
+  Claude Code started count with it. The money is an estimate at list prices, and
+  says so.
+- **Nobody is shown another's conversation.** Claude Code writes down which one
+  a process has; where it doesn't, and another one runs anywhere, nothing is
+  shown. Two Codex in one folder can't be told apart: both show the one that was
+  written to last.
+- It lacks what the Swift app has besides: what the checkout takes on the disk
+  (`overterm-disk`); containers, Terraform, an agent's calls; the last 15 minutes
+  as a strip, and the way to Activity.
 
 ### A tab that is suspended
 
@@ -1538,9 +1549,24 @@ them in the place of the tab in front.
   and only then the cards are drawn again.
 - A tab that wasn't seen since the app started has no picture: its shell begins
   when it is first shown. A file has its name.
+- **What it costs** (`measure_every_tab_at_once`, release, 1600 by 1000, on a Mac
+  with other work going on), drawn anew only when a tab printed something:
+
+  | Tabs | The first time | Each time after | 99 of 100 |
+  |---|---|---|---|
+  | 6 | 7 ms | 10 ms | 11 ms |
+  | 20 | 26 ms | 29 ms | 42 ms |
+  | 40 | 58 ms | 59 ms | 74 ms |
+
+  With 20 a key may wait for two frames, with 40 for four or five; at ten times a
+  second that is more than half of the interface's time while it is open. A look
+  that finds nothing new takes 0.03 ms with 40.
+- **What an agent asks is answered on its card**, by a press: the lines are
+  written out over the picture with the agent's choices (`peek/answers`). Where
+  not all of them fit there is no yes, as in the Inbox, and a card too small for
+  it says only that the tab waits.
 - There is no three-finger gesture: GPUI tells of pinching and scrolling on a
-  trackpad, and not of how many fingers are on it. The answers to a question on a
-  card, as the Swift app has them, wait for the agents.
+  trackpad, and not of how many fingers are on it.
 
 ### Groups
 
@@ -1640,6 +1666,71 @@ It leaves the keyboard where that is: what the person types meanwhile is the
 program's, never an answer. Someone who goes into it, with Tab or a press on a
 field, is back in the pane when it goes.
 
+### What a tab has to tell the person
+
+A mark on a tab may be its terminal's word (a bell, a notice, a command that
+failed) or somebody else's: an agent's hooks, a question on its screen, a write
+that waits for a yes. The window has one `Attention` (`overterm-agents`) for each
+tab, which knows whose word is the most urgent and when it is over (`attending`).
+
+- **The tab's `Activity` is written there and nowhere else.** It is what the
+  strip, the lists, the card, the Dock and the notices read.
+- `Workspace::tell` says something of a pane in the name of a `Source`, and
+  `tell_no_more` that it is over. It goes with the tab into another window.
+- **An agent that gives no sign has its screen read**, every 3 seconds, while it
+  runs in a pane that nobody looks at: opencode, or one that somebody started
+  without its notices. The first thing that it tells by itself ends that. It is
+  the program's own screen, wherever the person has scrolled to
+  (`TerminalPane::shows`), read on a thread that doesn't draw, and only when
+  something was printed since. No program is started for it and no file read. 40
+  such panes, each with a full screen that changed, cost 1.0 ms every 3 seconds
+  (2.7 ms at most in 99 of 100): `measure_quiet_agents`, on a Mac with other work
+  going on.
+
+### An answer from outside the pane
+
+`Workspace::answer` and `Workspace::reply` are the one way by which an agent is
+answered from anywhere but its pane (`answering`). A key allows what stands on
+the screen at that moment, whatever the person has read, so
+
+- the screen is read anew as the key is to be pressed, and nothing is pressed
+  unless the very same question stands there;
+- what follows a key is decided on the screen that comes after it
+  (`overterm_agents::answer`): an agent opens the next question the moment the
+  first is answered, and one Return would allow that;
+- **nobody allows what he wasn't shown** (`may_take`): a choice that may be a yes
+  is taken only by somebody who had every line of what it is about before him,
+  and none where it isn't on the screen how that begins. A no always is;
+- one answer goes at a time, only to a pane that an agent runs in, and none to a
+  suspended one.
+
+What came of it is always said (`Answered::says`), by whoever gave the answer. It
+goes on where the pane goes to another window meanwhile. `host/tests/answers.rs`
+has a made-up agent in a real shell that writes down every key it gets.
+
+### The Inbox
+
+⌘I (Ctrl+Shift+X, then I): all that waits for the person, of every window, at the
+right. Each card has the question, what it is about, the agent's own choices, and
+how long it waits; who waits comes first, the longest before the others. Which
+card says what is `overterm_agents::inbox`, the list and the view are
+`desktop/crates/inbox`, and an answer goes by `Workspace::answer` alone.
+
+- **It reads only while it is on screen**: the windows after each change of any
+  of them, and every 1.5 seconds the screens of the tabs that wait, where
+  something was printed since.
+- **A yes is there once every line was in sight** (`sight`). A card has twelve of
+  them at first; "9 more lines" opens the rest in place, and what is scrolled
+  away wasn't seen. Return on such a card opens it and presses nothing. A no and
+  Open Tab always are. Commands are drawn without ligatures: `->` stays two
+  signs.
+- An agent that takes words has a field for them. What can't be read for certain,
+  and every write that Terraform is asked for, is answered in the tab.
+- **What came of an answer is said on the card** where it wasn't taken: that it
+  asks something else by now, that its words were typed and not sent.
+- After the last answer the keyboard is the tab's again.
+- The choices stand in the agent's order, by their numbers as on its screen.
+
 ### What the app says of a pane
 
 `Host::says_of` gives a word for a pane's bar, with all of it over the word, and
@@ -1670,7 +1761,7 @@ left, the agents, and New Window. A muted tab is in neither.
 - **An open menu changes in place** as long as it has the same lines, so nothing
   moves under the pointer.
 - **A line leads somewhere or only says something.** The Swift app's lines for
-  the Inbox, Activity, Disk, the usage, the clipboard and the settings come with
+  Activity, Disk, the usage, the clipboard and the settings come with
   those pages (`Does`), and the agents' limits (`Known::limits`) with what reads
   them.
 - The settings aren't read here yet: it is as it is by default.
@@ -2038,6 +2129,7 @@ it.
 | | Tab Info | ⌃⌘I | a tab is there | Ctrl+Shift+X, then T; the tab's menu |
 | | Tab Peek | ⇧⌘E | the strip has two tabs | Ctrl+Shift+X, then O |
 | | Toggle Sidebar; Files; Tab List | ⌘B | always | Ctrl+Shift+B; the rail |
+| | Inbox | ⌘I | always | Ctrl+Shift+X, then I; the tray at the strip's end |
 | Groups | Go to Group 1 … 9 | ⌃⌘1 … ⌃⌘9 | there is one at that place | Ctrl+Shift+G, 1 … 9 |
 | | Group Selected Tabs; Group Switcher; Focus on This Group; Stash Group; Broadcast Input to Group… | ⌃⌘N; ⌃⌘G; ⌃⌘F; ⌃⌘S; ⌃⌘B | a tab is there; a group; the tab is in one | Ctrl+Shift+G, then N, G, F, S, B |
 | Panes | Split Right; Split Down; Split Best Fit | ⌘D G; ⇧⌘D G; | a tab is there | Ctrl+Shift+O; Ctrl+Shift+E; the pane's menu |
@@ -2103,6 +2195,7 @@ Mac by hand.
 | `vim` with something unsaved and, in a split beside it, a file with something unsaved; Move Tab to New Window; type in both; then Move Tab to Window, back | The same `vim` and the same text, each time in a window in front that has the keyboard. The first window goes when that was its last tab |
 | The same with a PDF at some page, a picture and a model, to a window on a screen of another scale | At the same page; sharp on the other screen |
 | A server started in a tab, and Tab Info there; the pointer on its rows; Open; the server ended | It is there with its port within a second or two, its folder and command over the row, the page in the browser; gone from the list when it ended |
+| Claude Code at work in two tabs of one folder, Tab Info in each, left open while it answers | Each has its own numbers, going up; opened again they are there at once |
 | Several tabs, one that prints all the while (`while :; do date; sleep 0.2; done`), one with `vim`; ⇧⌘E; letters, Backspace, arrows, Return; again, and a card pressed | Every tab small and as it is now, the date going on; what isn't found is dimmed where it is; `vim` has its size when it is gone to |
 | `vim` with something unsaved; right click on its tab, Suspend Tab; type; Resume; then a build that takes a while, suspended and resumed with ⌃C after it | Vim is as it was and has nothing of what was typed; the build stands still, goes on, and ⌃C ends it, not the shell |
 | Windows, Linux: the same three | The same. On Wayland the system places the windows |
@@ -2110,6 +2203,7 @@ Mac by hand.
 | Take hold of a tab that isn't in front and drag it down over the panes, slowly; let go at an edge; again, and Esc | The five places are drawn over the pane under the pointer, and the tab follows it. It becomes a pane there; with Esc nothing changes, and the program hears of no Esc |
 | `sleep 5; printf '\a'` in two tabs of two windows, then another app in front; the tray in the menu bar; its menu, left open for ten seconds; a line of it; the app's picture in the Dock, held; a line there | The tray with a 2, light on a dark bar and dark on a light one; CPU, memory and the disk within a second, changing while it is open; each line goes to its tab, also in the other window and with the app hidden; the tray is gone with the last of them |
 | `settings.json` open in an editor of another app: `"editor.tabSize": 8`, saved, with a file open here; then half of a line, saved; then `"terraform.productionPattern": "prod"`, saved | The open file has the other width at once, its caret where it was; the corner says the line that is wrong, and Open goes there; it asks about the pattern and waits, and after Take Back the line is gone from the file |
+| Claude Code in two tabs, each asked to run something that needs a yes; ⌘I; read, Return; ⌫ on the other; then one whose command is longer than twelve lines; and one answered in its tab with the Inbox open | Each answer arrives once, and the agent does what was chosen; the long one takes no Return before all of it was read; the card of the one answered elsewhere goes within two seconds; the keyboard is the tab's after the last |
 | VoiceOver on, and a notice comes in the corner | It is read, and the keyboard stays where it was. GPUI has no word for a region that speaks by itself: if it isn't read, that is why |
 
 

@@ -306,17 +306,21 @@ impl<F: Format> Reader<F> {
         }
     }
 
+    /// Of those that aren't there any more nothing has to be known.
+    pub fn forget_all_but<'a>(&mut self, files: impl Iterator<Item = &'a Listed>) {
+        let there: HashSet<&Path> = files.map(|file| file.path.as_path()).collect();
+        self.known.retain(|path, _| there.contains(path.as_path()));
+    }
+
     /// Reads all of these that may have something since then, and gives each to
-    /// `each`. What is known of others is forgotten: `files` are all there are.
+    /// `each`.
     pub fn read_all<'a>(
         &mut self,
-        files: impl Iterator<Item = &'a Listed> + Clone,
+        files: impl Iterator<Item = &'a Listed>,
         since: u32,
         cancel: &AtomicBool,
         mut each: impl FnMut(&'a Listed, &Known),
     ) -> Left<'a> {
-        let there: HashSet<&Path> = files.clone().map(|file| file.path.as_path()).collect();
-        self.known.retain(|path, _| there.contains(path.as_path()));
         let mut left = Left::default();
         for file in files.filter(|file| file.may_reach(since)) {
             match self.read(file, since, cancel) {
@@ -709,6 +713,7 @@ mod tests {
         assert!(made.reader.read(&listed, 0, &NEVER).is_err());
         assert_eq!(made.reader.known[&made.path()].replies().len(), 1, "as it was");
         let others: [Listed; 0] = [];
+        made.reader.forget_all_but(others.iter());
         made.reader.read_all(others.iter(), 0, &NEVER, |_, _| unreachable!());
         assert!(made.reader.known.is_empty());
     }

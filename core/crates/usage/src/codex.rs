@@ -65,7 +65,25 @@ impl Codex {
         let (mut rollouts, compressed) = self.rollouts();
         rollouts.sort_by(|one, other| (one.made, &one.path).cmp(&(other.made, &other.path)));
         self.heads.forget_all_but(rollouts.iter());
+        self.reader.forget_all_but(rollouts.iter());
+        self.read(&rollouts, &compressed, since, now, cancel)
+    }
 
+    /// Every answer of one session, by its log. `None`: there is no such log. As
+    /// with Claude Code's it is read once, and then where it has grown.
+    pub fn session(&mut self, log: &Path, now: Timestamp, cancel: &AtomicBool) -> Option<Spending> {
+        let log = [Listed::at(log.to_owned())?];
+        Some(self.read(&log, &[], Timestamp::UNIX_EPOCH, now, cancel))
+    }
+
+    fn read(
+        &mut self,
+        rollouts: &[Listed],
+        compressed: &[Listed],
+        since: Timestamp,
+        now: Timestamp,
+        cancel: &AtomicBool,
+    ) -> Spending {
         let mut found = Gathering::new(Agent::Codex, since, now);
         let since = moment::seconds(since);
         let left = self.reader.read_all(rollouts.iter(), since, cancel, |file, known| {
@@ -627,6 +645,26 @@ mod tests {
 
     fn total(spending: &Spending) -> u64 {
         spending.tokens().total()
+    }
+
+    /// For a tab: its session alone, and read once.
+    #[test]
+    fn one_session_by_its_log() {
+        let home = Home::new();
+        let one = [meta(0, "one", None), model(1, "gpt-5.6"), record(2, "a", None, 5)].concat();
+        let one = home.write("one", &one);
+        home.write("two", &[meta(0, "two", None), record(2, "b", None, 50)].concat());
+        let mut codex = home.codex();
+        let log = codex.newest_in("/src/app").unwrap();
+        assert!(log.to_string_lossy().contains("rollout-"));
+        let found = codex.session(&one, now(), &NEVER).unwrap();
+        assert_eq!(by_model(&found), [("gpt-5.6".to_owned(), 5)]);
+        let before = codex.work();
+        assert_eq!(total(&codex.session(&one, now(), &NEVER).unwrap()), 5);
+        assert_eq!(codex.work(), before);
+        home.write("one", &record(9, "c", None, 7));
+        assert_eq!(total(&codex.session(&one, now(), &NEVER).unwrap()), 12);
+        assert!(codex.session(&one.with_file_name("no.jsonl"), now(), &NEVER).is_none());
     }
 
     #[test]

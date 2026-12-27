@@ -412,6 +412,24 @@ impl TerminalPane {
         }
     }
 
+    /// What the program shows, wherever the person has scrolled to, and how many
+    /// columns it has: a line for rows that the terminal broke. To be read
+    /// elsewhere than on the interface's thread: the screen is held meanwhile.
+    pub fn shows(&self) -> impl FnOnce() -> (String, usize) + Send + use<> {
+        let (terminal, size) = (self.terminal.clone(), self.size);
+        move || {
+            let read = |terminal: &mut Terminal| {
+                let end = u32::try_from(terminal.scroll_position().total).unwrap_or(u32::MAX);
+                let first = ghostty_vt::Point::new(0, end.saturating_sub(size.rows.into()));
+                let last =
+                    ghostty_vt::Point::new(size.cols.saturating_sub(1), end.saturating_sub(1));
+                let screen = ghostty_vt::Selection::new(first, last);
+                terminal.text(&screen, TextFormat::Plain)
+            };
+            (terminal.with(read), size.cols.into())
+        }
+    }
+
     /// Another number than before when something was printed since.
     pub fn prints(&self) -> u64 {
         self.terminal.fed()
@@ -739,6 +757,22 @@ impl TerminalPane {
     pub fn type_text(&mut self, text: &str, cx: &mut Context<Self>) {
         let press = KeyPress { text, ..KeyPress::default() };
         let bytes = self.terminal.with(|terminal| terminal.encode_key(&press));
+        self.typed(bytes, cx);
+    }
+
+    /// A digit's key pressed from inside the app. Typed as text it would be a
+    /// paste to some programs.
+    pub fn press_digit(&mut self, digit: u8, cx: &mut Context<Self>) {
+        let Some(char) = char::from_digit(digit.into(), 10) else { return };
+        let text = char.to_string();
+        let stroke = Stroke {
+            key: keys::printed(char),
+            plain: text.clone(),
+            text,
+            unshifted: Some(char),
+            ..Stroke::default()
+        };
+        let bytes = self.encode(&stroke, KeyAction::Press);
         self.typed(bytes, cx);
     }
 

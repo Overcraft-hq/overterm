@@ -2,6 +2,7 @@
 //! what it draws.
 
 use std::any::Any;
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -17,6 +18,7 @@ use overterm_layout::{
 use overterm_platform::is_this_machine;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
+use crate::attending::Looked;
 use crate::over::Over;
 use crate::session::LINES;
 use crate::suspending::Suspension;
@@ -233,6 +235,12 @@ pub(crate) struct Pane {
     pub title: String,
     pub directory: Option<PathBuf>,
     pub running: Option<Running>,
+    /// What runs in it has told of its work or asked for the person: it will
+    /// again, and its screen needn't be read for that.
+    pub gives_signs: bool,
+    pub looked: Option<Looked>,
+    /// An answer to what it asks is on its way.
+    pub answering: Rc<Cell<bool>>,
     pub suspension: Suspension,
     /// What somebody asks about it.
     pub over: Option<Over>,
@@ -254,6 +262,9 @@ impl Pane {
             title: String::new(),
             directory,
             running: None,
+            gives_signs: false,
+            looked: None,
+            answering: Rc::default(),
             suspension: Suspension::None,
             over: None,
             resumes: cx.focus_handle().tab_stop(true),

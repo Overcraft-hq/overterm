@@ -15,6 +15,7 @@ use gpui::{
 use overterm_editor::{EditorEvent, Target};
 use overterm_field::here;
 use overterm_files::{FILES, Files};
+use overterm_inbox::{INBOX, Inbox};
 use overterm_info::{Seen, TabInfo};
 use overterm_layout::{Aside, Opening, Session, Sidebar, TabId};
 use overterm_platform::Folder;
@@ -32,8 +33,8 @@ use crate::notices::Told;
 use crate::panes::Panes;
 use crate::settings::{Changed, Settings};
 
-/// What a window's sidebar has, before there is a window: their keys.
-pub const PANELS: [&About; 2] = [&FILES, &TAB_LIST];
+/// What a window has beside its tabs, before there is a window: their keys.
+pub static PANELS: [&About; 3] = [&FILES, &TAB_LIST, &INBOX];
 
 impl Host for Editing {
     fn terminal(
@@ -89,7 +90,7 @@ impl Host for Editing {
 
     fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         let files = Files::new(self.launch.platform.clone(), cx);
-        vec![Rc::new(files), Rc::new(TabList::new(cx))]
+        vec![Rc::new(files), Rc::new(TabList::new(cx)), Rc::new(Inbox::new(cx))]
     }
 
     fn says_of(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Says {
@@ -137,7 +138,8 @@ impl Host for Editing {
         cx.defer(move |cx| panes.update(cx, Panes::tell));
         let id = overterm_activity::context::TabId(tab.number());
         let readings = self.panes.read(cx).readings().clone();
-        Some(cx.new(|cx| TabInfo::new(id, &readings, seen, cx)).into())
+        let logs = self.logs.clone();
+        Some(cx.new(|cx| TabInfo::new(id, &readings, logs, seen, cx)).into())
     }
 
     fn menus(&self) -> Vec<gpui::Menu> {

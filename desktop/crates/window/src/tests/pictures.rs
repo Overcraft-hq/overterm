@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use ghostty_config::{Action, Config, NewSplit};
 use gpui::{
@@ -295,7 +296,20 @@ fn every_tab_at_once() {
             shot.draw();
         }
         shot.runs(ids[1], "claude");
-        shot.feed(ids[1], "\x1b]9;Claude needs your permission to use Bash\x07");
+        // What it asks, on a screen of its own.
+        let across = "─".repeat(shot.update(|it, _, cx| {
+            let pane = &it.panes[&it.tabs.get(ids[1]).unwrap().focused];
+            pane.terminal().unwrap().read(cx).grid().cols.into()
+        }));
+        shot.feed(
+            ids[1],
+            &format!(
+                "\x1b[2J\x1b[H{across}\r\n Bash command\r\n\r\n   make test && git push\r\n   \
+                 Run the tests and push\r\n\r\n Do you want to proceed?\r\n ❯ 1. Yes\r\n   2. \
+                 Yes, and don't ask again for this\r\n   3. No, tell Claude what to do\r\n\r\n \
+                 Esc to cancel\x1b]9;Claude needs your permission to use Bash\x07"
+            ),
+        );
         shot.update(|it, window, cx| {
             it.open_file(Path::new("/work/shop/main.rs"), window, cx);
             it.go_to(ids[2], window, cx);
@@ -307,6 +321,12 @@ fn every_tab_at_once() {
             it.go_to(ids[3], window, cx);
             it.toggle_peek(window, cx);
         });
+        // Its question is read, and seen to fit.
+        for _ in 0..5 {
+            shot.cx.advance_clock(Duration::from_millis(100));
+            shot.cx.run_until_parked();
+            shot.draw();
+        }
         let picture = shot.picture(if dark { "peek-dark" } else { "peek-light" });
         let whole = Bounds::new(gpui::point(px(0.), px(0.)), size(px(1200.), px(760.)));
         let theme = ChromeTheme::of_terminal(&settings(dark));

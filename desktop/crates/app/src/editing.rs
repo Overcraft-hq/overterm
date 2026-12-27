@@ -6,6 +6,8 @@ use std::sync::Arc;
 
 use gpui::{App, Entity};
 use overterm_editor::{Files, Options, Others, Servers, Serving, VimMemory};
+use overterm_info::Logs;
+use overterm_platform::{Folder, Platform};
 use overterm_terminal::Launch;
 
 use crate::agents::Agents;
@@ -51,6 +53,8 @@ pub struct Editing {
     pub panes: Entity<Panes>,
     pub told: Entity<Told>,
     pub agents: Entity<Agents>,
+    /// Of the agents, for whoever tells what they used.
+    pub logs: Logs,
     #[cfg(target_os = "macos")]
     pub glance: Entity<Glance>,
 }
@@ -71,6 +75,7 @@ impl Editing {
         let kept = Kept::open(&launch.platform);
         let session = Keeper::open(&launch.platform, &settings, cx);
         let panes = Panes::new(&launch.platform, cx);
+        let logs = logs(&launch.platform);
         #[cfg(target_os = "macos")]
         let glance = Glance::new(&launch.platform, &panes.read(cx).readings().clone(), cx);
         let told = Told::new(&launch.platform, &settings, cx);
@@ -88,6 +93,7 @@ impl Editing {
             panes,
             told,
             agents,
+            logs,
             #[cfg(target_os = "macos")]
             glance,
         }
@@ -121,6 +127,7 @@ impl Editing {
         let session = Keeper::open(&launch.platform, &settings, cx);
         let panes = Panes::new(&launch.platform, cx);
         let (options, memory) = (options(&Arc::new(servers)), VimMemory::default());
+        let logs = logs(&launch.platform);
         #[cfg(target_os = "macos")]
         let glance = Glance::new(&launch.platform, &panes.read(cx).readings().clone(), cx);
         let told = Told::new(&launch.platform, &settings, cx);
@@ -138,10 +145,18 @@ impl Editing {
             panes,
             told,
             agents,
+            logs,
             #[cfg(target_os = "macos")]
             glance,
         }
     }
+}
+
+fn logs(platform: &Platform) -> Logs {
+    let home = platform.folders().path(Folder::Home).to_owned();
+    // Another folder of theirs, where the person names one.
+    let environment = platform.environment();
+    Logs::new(home, move |name| environment.get(name).map(ToOwned::to_owned))
 }
 
 /// What is the app's of them. The rest is as the person has it, by the settings.

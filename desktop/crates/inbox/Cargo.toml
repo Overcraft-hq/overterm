@@ -1,0 +1,33 @@
+[package]
+name = "overterm-inbox"
+description = "All that waits for the person, in one list at the right of the window, and answered there"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+futures.workspace = true
+gpui.workspace = true
+overterm-activity = { path = "../../../core/crates/activity" }
+overterm-agents = { path = "../../../core/crates/agents" }
+overterm-field = { path = "../field" }
+overterm-fonts = { path = "../fonts" }
+overterm-layout = { path = "../../../core/crates/layout" }
+overterm-window = { path = "../window" }
+
+[dev-dependencies]
+ghostty-config = { path = "../../../core/crates/ghostty-config" }
+gpui = { workspace = true, features = ["test-support"] }
+image = { workspace = true, features = ["png"] }
+overterm-terminal = { path = "../terminal", features = ["test-support"] }
+
+# What draws a picture where there is no screen.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_platform_apple = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gpui_renderer_wgpu = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

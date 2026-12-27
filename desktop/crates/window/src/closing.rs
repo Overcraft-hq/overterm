@@ -314,6 +314,7 @@ impl Workspace {
     pub(crate) fn ended(&mut self, tab: Tab, after: Option<TabId>, cx: &App) {
         let closed = self.closed(&tab, after, cx);
         self.recent.push(closed);
+        self.attention.remove(&tab.id);
         for pane in tab.panes.leaves() {
             self.panes.remove(&pane);
         }

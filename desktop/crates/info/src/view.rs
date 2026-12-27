@@ -3,14 +3,17 @@
 use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use gpui::accesskit::Role;
 use gpui::{
     App, ClipboardItem, Context, Div, Entity, FontWeight, Hsla, Pixels, Render, SharedString,
-    Stateful, Subscription, Window, div, prelude::*, px,
+    Stateful, Subscription, Task, Window, div, prelude::*, px,
 };
+use jiff::Timestamp;
 use jiff::tz::TimeZone;
+use overterm_activity::agent::Agent;
 use overterm_activity::column::MISSING;
 use overterm_activity::context::TabId;
 use overterm_activity::ports::Listening;
@@ -20,12 +23,16 @@ use overterm_activity::sampler::Want;
 use overterm_activity::snapshot::{Demand, Level, Snapshot};
 use overterm_activity::tab::{Line, PaneRuns, TabRuns};
 use overterm_activity::text::size;
+use overterm_usage::prices::short_name;
+use overterm_usage::tokens;
 use overterm_window::{ChromeTheme, Icon, icon, tip};
 
 use crate::readings::Readings;
+use crate::sessions::{Logs, Question, Session, Used};
 
-/// How often its tab is read.
+/// How often its tab is read, and the logs of the agents in it.
 const EVERY: Duration = Duration::from_secs(1);
+const LOGS_EVERY: Duration = Duration::from_secs(3);
 const WIDE: Pixels = px(480.0);
 const ROW: Pixels = px(20.0);
 /// The most rows at once; then they scroll.
@@ -59,6 +66,14 @@ pub struct TabInfo {
     focus: HashSet<Id>,
     /// While this is there its tab is read.
     want: Want,
+    logs: Logs,
+    /// What its agents have used. `None` until that was read.
+    sessions: Option<Vec<Session>>,
+    /// Whose logs were read last, and when that began.
+    asked: Option<(Question, Instant)>,
+    reading: Option<Task<()>>,
+    /// It is gone: a long log needn't be read to its end.
+    is_gone: Arc<AtomicBool>,
     _observing: Subscription,
 }
 
@@ -66,6 +81,7 @@ impl TabInfo {
     pub fn new(
         tab: TabId,
         readings: &Entity<Readings>,
+        logs: Logs,
         seen: impl Fn(&App) -> Seen + 'static,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -78,6 +94,11 @@ impl TabInfo {
             snapshot: None,
             focus: HashSet::new(),
             want,
+            logs,
+            sessions: None,
+            asked: None,
+            reading: None,
+            is_gone: Arc::default(),
             _observing: cx.observe(readings, |this, _, cx| this.read(cx)),
         }
     }
@@ -96,9 +117,37 @@ impl TabInfo {
             self.want = sampler.want(demand(self.tab, focus.clone()), EVERY);
             self.focus = focus;
         }
+        self.read_logs(Question::of(&runs, &snapshot), cx);
         self.snapshot = Some(snapshot);
         self.runs = Some(runs);
         cx.notify();
+    }
+
+    /// Not each time that its tab is, and one after the other.
+    fn read_logs(&mut self, question: Question, cx: &mut Context<Self>) {
+        let now = cx.background_executor().now();
+        let is_known = |(asked, at): &(Question, Instant)| {
+            asked.agents == question.agents && now.saturating_duration_since(*at) < LOGS_EVERY
+        };
+        if self.reading.is_some() || self.asked.as_ref().is_some_and(is_known) {
+            return;
+        }
+        if question.agents.is_empty() {
+            (self.sessions, self.asked) = (None, None);
+            return;
+        }
+        self.asked = Some((question.clone(), now));
+        let (logs, is_gone) = (self.logs.clone(), self.is_gone.clone());
+        let read = move || logs.read(&question, Timestamp::now(), &is_gone);
+        let read = cx.background_executor().spawn(async move { read() });
+        self.reading = Some(cx.spawn(async move |this, cx| {
+            let sessions = read.await;
+            let _ = this.update(cx, |this, cx| {
+                this.reading = None;
+                this.sessions = sessions.or(this.sessions.take());
+                cx.notify();
+            });
+        }));
     }
 
     #[cfg(test)]
@@ -214,6 +263,27 @@ impl TabInfo {
             .child(div().min_w_0().truncate().child(name.clone()))
     }
 
+    /// What each of its agents has used in its conversation so far.
+    fn used(&self, seen: &Seen, theme: &ChromeTheme) -> Vec<Div> {
+        let Some((question, _)) = &self.asked else { return Vec::new() };
+        let Some(sessions) = &self.sessions else {
+            let agent = question.agents[0].agent;
+            let head = heading(format!("{} session", agent.name()), theme);
+            return vec![section().child(head).child(small(theme).child("Reading its log…"))];
+        };
+        let of_several = sessions.len() > 1;
+        let one = |it: &Session| {
+            let pane = seen.panes.iter().find(|pane| pane.0 == it.tag).filter(|_| of_several);
+            session(it, pane.map(|it| it.1.clone()), theme)
+        };
+        sessions.iter().map(one).collect()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn sessions(&self) -> Option<&[Session]> {
+        self.sessions.as_deref()
+    }
+
     fn listening(&self, theme: &ChromeTheme) -> Option<Div> {
         let ports = self.runs.as_ref().map(|it| &it.ports[..]).unwrap_or_default();
         if ports.is_empty() {
@@ -245,8 +315,8 @@ fn small(theme: &ChromeTheme) -> Div {
     div().text_size(px(11.0)).text_color(theme.text3)
 }
 
-fn heading(words: &'static str, theme: &ChromeTheme) -> Div {
-    small(theme).font_weight(FontWeight::SEMIBOLD).child(words)
+fn heading(words: impl Into<SharedString>, theme: &ChromeTheme) -> Div {
+    small(theme).font_weight(FontWeight::SEMIBOLD).child(words.into())
 }
 
 /// A row with its two numbers at the right, each under those above it.
@@ -310,6 +380,65 @@ fn port(at: usize, it: &Listening, theme: &ChromeTheme) -> Div {
         .child(copy)
 }
 
+fn session(it: &Session, pane: Option<SharedString>, theme: &ChromeTheme) -> Div {
+    let agent = it.agent;
+    let said = |words: String| small(theme).child(words);
+    let (model, about) = match &it.used {
+        Used::Unread => {
+            let says = "isn’t read: only Claude Code’s and Codex’s own logs are";
+            (None, vec![said(format!("What {} uses {says}.", agent.product())).into_any_element()])
+        }
+        Used::Unknown => {
+            let says = "No log of this conversation was found yet.".to_owned();
+            (None, vec![said(says).into_any_element()])
+        }
+        Used::So { model, replies, sum } => {
+            let tokens = sum.tokens();
+            let one = |name: &'static str, count: u64| {
+                let number = div().text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD);
+                let number = number.child(tokens::words(count));
+                div().flex().flex_col().flex_1().child(number).child(small(theme).child(name))
+            };
+            let written = tokens.cache_write_5m + tokens.cache_write_1h;
+            let kinds = [
+                Some(one("input", tokens.input)),
+                Some(one("output", tokens.output)),
+                Some(one("cache read", tokens.cache_read)),
+                // Codex says nothing of it.
+                (agent == Agent::Claude).then(|| one("cache write", written)),
+            ];
+            let kinds = div().flex().gap(px(8.0)).children(kinds.into_iter().flatten());
+            let estimate = sum.estimate();
+            let replies =
+                if *replies == 1 { "1 reply".into() } else { format!("{replies} replies") };
+            let all = format!("{} tokens in all", sum.words());
+            let all = [Some(replies), Some(all), estimate.words()].into_iter().flatten();
+            let all = said(all.collect::<Vec<_>>().join(" · "));
+            let all = all
+                .id(SharedString::from(format!("used {}", it.tag)))
+                .tooltip(tip(estimate.note(), theme));
+            let model = model.as_deref().map(short_name);
+            (model, vec![kinds.into_any_element(), all.into_any_element()])
+        }
+    };
+    let head = heading(format!("{} session", agent.name()), theme).flex_none();
+    let beside = |words: SharedString| small(theme).min_w_0().truncate().child(words);
+    let head = div()
+        .flex()
+        .gap(px(8.0))
+        .child(head)
+        .children(pane.map(beside))
+        .child(div().flex_1())
+        .children(model.map(|it| beside(it.into()).flex_none()));
+    section().child(head).children(about)
+}
+
+impl Drop for TabInfo {
+    fn drop(&mut self) {
+        self.is_gone.store(true, Ordering::Relaxed);
+    }
+}
+
 impl Render for TabInfo {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let seen = (self.seen)(cx);
@@ -339,5 +468,6 @@ impl Render for TabInfo {
             .child(place)
             .child(self.running(&seen, &theme))
             .children(self.listening(&theme))
+            .children(self.used(&seen, &theme))
     }
 }
