@@ -4,8 +4,7 @@
 //! bastion — the driver aimed at its SSH tunnel's local end, TLS still
 //! checking the database's own name.
 //!
-//! The kinds not ported yet (MySQL, MariaDB, MongoDB, DocumentDB, Oracle,
-//! DuckDB, Kafka) say so rather than open; storage has its own client.
+//! The kinds not ported yet (MongoDB, DocumentDB, Oracle, DuckDB, Kafka) say so rather than open; storage has its own client.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -27,6 +26,7 @@ use overterm_database_http::neo4j::Neo4j;
 use overterm_database_http::observability::Observability;
 use overterm_database_http::rabbit::RabbitMq;
 use overterm_database_http::search::Search;
+use overterm_database_mysql::{MySqlConfig, MySqlDriver};
 use overterm_database_postgres::{PostgresConfig, PostgresDriver};
 use overterm_database_redis::{RedisConfig, RedisDriver};
 use overterm_database_sqlite::{SqliteConfig, SqliteDriver};
@@ -49,7 +49,7 @@ pub struct Secrets {
 #[derive(Clone)]
 pub struct Drivers {
     pub net: Net,
-    /// The runtime the socket drivers (PostgreSQL, Redis) run on.
+    /// The runtime the socket drivers (PostgreSQL, MySQL, Redis) run on.
     pub runtime: Handle,
     pub processes: Processes,
     /// The person's home: a SQLite file's `~`.
@@ -124,6 +124,20 @@ impl Drivers {
                 },
                 self.runtime.clone(),
             )),
+            Kind::Mysql | Kind::Mariadb => Box::new(MySqlDriver::new(
+                MySqlConfig {
+                    host: connection.host.clone(),
+                    port: port(3306),
+                    user: connection.user.clone(),
+                    password,
+                    database: connection.database.clone(),
+                    ssl_mode: connection.ssl_mode,
+                    ca_file: connection.ca_file.clone(),
+                    server_name: server_name.map(str::to_owned),
+                    read_only: connection.read_only,
+                },
+                self.runtime.clone(),
+            )),
             Kind::Redis => Box::new(RedisDriver::new(
                 RedisConfig {
                     host: connection.host.clone(),
@@ -157,9 +171,7 @@ impl Drivers {
             Kind::KafkaConnect => Box::new(KafkaConnect::new(net, config, password, server_name)?),
             Kind::Ksqldb => Box::new(KsqlDb::new(net, config, password, server_name)?),
             Kind::S3 | Kind::Gcs => return Err(DatabaseError::failed("Storage runs no SQL.")),
-            kind @ (Kind::Mysql
-            | Kind::Mariadb
-            | Kind::Mongodb
+            kind @ (Kind::Mongodb
             | Kind::Documentdb
             | Kind::Oracle
             | Kind::Duckdb

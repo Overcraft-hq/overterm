@@ -4967,6 +4967,7 @@ dependencies = [
  "futures",
  "overterm-database",
  "overterm-database-http",
+ "overterm-database-mysql",
  "overterm-database-postgres",
  "overterm-database-redis",
  "overterm-database-sqlite",
@@ -4992,6 +4993,24 @@ dependencies = [
  "ring",
  "serde_json",
  "tempfile",
+ "zeroize",
+]
+
+[[package]]
+name = "overterm-database-mysql"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "futures",
+ "getrandom 0.4.4",
+ "num-bigint 0.4.8",
+ "overterm-database",
+ "overterm-database-tls",
+ "overterm-platform",
+ "sha1",
+ "sha2",
+ "tempfile",
+ "tokio",
  "zeroize",
 ]
 

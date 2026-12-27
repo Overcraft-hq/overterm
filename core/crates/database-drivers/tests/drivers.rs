@@ -109,6 +109,8 @@ fn every_kind_is_made_or_says_why_not() {
     for kind in [
         Kind::Postgres,
         Kind::Redis,
+        Kind::Mysql,
+        Kind::Mariadb,
         Kind::Clickhouse,
         Kind::Bigquery,
         Kind::Prometheus,
@@ -128,7 +130,7 @@ fn every_kind_is_made_or_says_why_not() {
             .to_string()
     };
     assert_eq!(refusal(Kind::S3), "Storage runs no SQL.");
-    assert_eq!(refusal(Kind::Mysql), "MySQL isn't in this version of Overterm yet.");
+    assert_eq!(refusal(Kind::Mongodb), "MongoDB isn't in this version of Overterm yet.");
 
     let mut dynamo = Connection::new("4", "Dynamo", Kind::Dynamodb);
     dynamo.aws_profile = "prod".into();
