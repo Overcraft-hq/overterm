@@ -71,6 +71,11 @@ impl Asked {
         &self.items
     }
 
+    /// Where they are from.
+    pub fn source(&self) -> &Source {
+        &self.source
+    }
+
     /// The person pressed the button, and typed this where something has to
     /// be. `None`: they typed something else.
     pub fn agreed(&self, typed: &str) -> Option<Agreed> {
@@ -97,6 +102,8 @@ pub struct Outcome {
     pub gone: Vec<PathBuf>,
     pub left: Vec<Left>,
     pub partly: Vec<Partly>,
+    /// A folder changed while it moved, so the rest wasn't.
+    pub is_swapped: bool,
 }
 
 impl Outcome {
@@ -160,6 +167,13 @@ impl Cleaner {
             #[cfg(test)]
             meanwhile: None,
         }
+    }
+
+    /// On every system, for a test: it only reaches the test's own folders.
+    #[cfg(test)]
+    pub(crate) fn switched_on(platform: &Platform) -> Self {
+        assert!(platform.is_isolated());
+        Self { is_on: true, ..Self::new(platform) }
     }
 
     /// Why nothing goes on this system; `None`: it does.
@@ -237,11 +251,24 @@ impl Cleaner {
     /// Does what the person agreed to, one after the other, each looked at
     /// again just before. Blocks for as long as it takes.
     pub fn go(&self, agreed: Agreed, around: Around<'_>) -> Outcome {
+        self.go_unless(agreed, around, |_| None)
+    }
+
+    /// The same, where something may have come up since the question: why one
+    /// of them stays after all.
+    pub(crate) fn go_unless(
+        &self,
+        agreed: Agreed,
+        around: Around<'_>,
+        stays: impl Fn(&Item) -> Option<String>,
+    ) -> Outcome {
         let Agreed(Asked { items, source, is_forever, .. }) = agreed;
         let mut outcome = Outcome::default();
         let mut items = items.into_iter();
         for item in items.by_ref() {
-            let done = if is_forever {
+            let done = if let Some(why) = stays(&item) {
+                Err(Stopped::Left(why))
+            } else if is_forever {
                 self.delete(&item, &source, around)
             } else {
                 self.put(&item, &source, around).map(|()| None)
@@ -252,6 +279,7 @@ impl Cleaner {
                 Err(Stopped::Left(why)) => outcome.left.push(Left { path: item.path, why }),
                 Err(Stopped::Swapped(why)) => {
                     outcome.left.push(Left { path: item.path, why });
+                    outcome.is_swapped = true;
                     break;
                 }
             }

@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use jiff::Timestamp;
 
+use crate::checkout::Figures;
 use crate::classify::{Classes, classify};
 use crate::git::Git;
 use crate::report::{Known, Report};
@@ -52,8 +53,6 @@ pub struct Reading {
     /// With the classes laid over its folders.
     pub scan: Scan,
     pub classes: Classes,
-    /// `None`: it is in no checkout.
-    pub report: Option<Report>,
     pub how: How,
     /// How long the walk took, and Git after it.
     pub took: (Duration, Duration),
@@ -68,10 +67,9 @@ impl Reading {
         took: (Duration, Duration),
     ) -> Self {
         classes.lay_over(&mut scan);
-        let report = how.checkout.is_some().then(|| report(&scan, &classes));
         let mut folders = 0;
         scan.each(|_, _| folders += 1);
-        Self { scan, classes, report, how, took, folders }
+        Self { scan, classes, how, took, folders }
     }
 
     /// Without what went to the trash.
@@ -80,20 +78,25 @@ impl Reading {
         for path in paths {
             one.scan.remove(path);
         }
-        one.report = one.report.is_some().then(|| report(&one.scan, &one.classes));
         one
+    }
+
+    /// Its size by class, without what `others` say is another checkout's.
+    pub fn report(&self, others: &HashSet<PathBuf>) -> Report {
+        let tracks = |folder: &Path| self.classes.tracks(folder);
+        let known = Known { classes: &self.classes.by_path, tracks: &tracks, others };
+        Report::of(&self.scan, &known)
+    }
+
+    /// Its sizes for the list of checkouts, of which `known` are all.
+    pub fn figures(&self, known: &[PathBuf], is_stale: bool) -> Figures {
+        Figures::of(&self.scan, &self.classes, known, is_stale)
     }
 
     /// Whether it says what somebody wants to know.
     fn serves(&self, how: &How) -> bool {
         how.checkout.is_none() || how.checkout == self.how.checkout
     }
-}
-
-fn report(scan: &Scan, classes: &Classes) -> Report {
-    let tracks = |folder: &Path| classes.tracks(folder);
-    let known = Known { classes: &classes.by_path, tracks: &tracks, others: &HashSet::new() };
-    Report::of(scan, &known)
 }
 
 /// The last reading of a folder.
@@ -121,7 +124,9 @@ struct Shared {
 
 #[derive(Default)]
 struct State {
-    wants: BTreeMap<u64, (PathBuf, How)>,
+    wants: BTreeMap<u64, PathBuf>,
+    /// Folders whose reading is wanted once more by somebody who went.
+    left: HashSet<PathBuf>,
     wanted: u64,
     due: VecDeque<(PathBuf, How)>,
     going: Option<Going>,
@@ -143,7 +148,7 @@ struct Going {
 
 impl State {
     fn is_wanted(&self, root: &Path) -> bool {
-        self.wants.values().any(|(path, _)| path == root)
+        self.left.contains(root) || self.wants.values().any(|path| path == root)
     }
 
     fn young(&self, root: &Path, how: &How) -> Option<&Arc<Reading>> {
@@ -208,7 +213,7 @@ impl Census {
         let mut state = self.0.state();
         state.wanted += 1;
         let number = state.wanted;
-        state.wants.insert(number, (root.to_owned(), how.clone()));
+        state.wants.insert(number, root.to_owned());
         state.failed.remove(root);
         self.0.read(state, root, &how);
         Want { shared: self.0.clone(), number, root: root.to_owned(), how }
@@ -318,6 +323,16 @@ impl Want {
         self.shared.read(state, &self.root, &self.how);
     }
 
+    /// Somebody who doesn't wait for it, but who may ask again soon: what is
+    /// being read is read to its end, and no more.
+    pub fn finish(self) {
+        let mut state = self.shared.state();
+        let is_going = state.going.as_ref().is_some_and(|going| going.root == self.root);
+        if is_going || state.due.iter().any(|(root, _)| *root == self.root) {
+            state.left.insert(self.root.clone());
+        }
+    }
+
     /// The reading, once it is there. Waits for it: for a thread that may.
     /// `None`: it took longer than `patience`, or there is no such folder.
     pub fn wait(&self, patience: Duration) -> Option<Arc<Reading>> {
@@ -392,7 +407,7 @@ impl Shared {
         if thread::Builder::new().name(name).spawn(move || shared.run()).is_err() {
             // No thread to be had: the next who wants something tries again.
             let mut state = self.state();
-            (state.is_running, state.due) = Default::default();
+            (state.is_running, state.due, state.left) = Default::default();
         }
     }
 
@@ -404,7 +419,7 @@ impl Shared {
             fn drop(&mut self) {
                 if thread::panicking() {
                     let mut state = self.0.state();
-                    (state.is_running, state.going) = Default::default();
+                    (state.is_running, state.going, state.left) = Default::default();
                 }
                 self.0.landed.notify_all();
                 (self.0.wake)();
@@ -472,6 +487,7 @@ impl Shared {
     fn land(&self, root: PathBuf, reading: Option<Reading>, stop: &AtomicBool) {
         let mut state = self.state();
         let is_stale = state.going.take().is_some_and(|going| going.is_stale);
+        state.left.remove(&root);
         let mut before = None;
         match reading {
             Some(reading) => {

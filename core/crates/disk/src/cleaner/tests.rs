@@ -33,7 +33,7 @@ impl Desk {
         let home = shop.platform.folders().path(Folder::Home).to_owned();
         let known = Known::new(&Computer, &home, [shop.path().to_owned()]);
         let source = Source::Folders { root: home, volume: None, is_partial: false };
-        let cleaner = Cleaner { is_on: true, ..Cleaner::new(&shop.platform) };
+        let cleaner = Cleaner::switched_on(&shop.platform);
         Self { shop, cleaner, known, source }
     }
 
@@ -261,6 +261,7 @@ fn what_moved_instead_is_put_back_and_the_rest_stays() {
     let (desk, work, outcome) = swapped(Step::Held);
     assert!(outcome.gone.is_empty(), "{outcome:?}");
     assert!(outcome.left[0].why.contains("was put back"), "{outcome:?}");
+    assert!(outcome.is_swapped);
     assert!(outcome.left[1].why.contains("the batch stopped"), "{outcome:?}");
     for file in ["was/out/mine", "b/out/theirs", "c/out/rest"] {
         assert!(work.join(file).exists(), "{file}");
@@ -298,7 +299,7 @@ fn a_delete_that_stops_says_where() {
         why: "It was refused.".to_owned(),
     };
     let left = vec![Left::new(Path::new("/h/x"), "it runs")];
-    let said = Outcome { gone: vec![], left, partly: vec![partly] }.said(home);
+    let said = Outcome { left, partly: vec![partly], ..Outcome::default() }.said(home);
     assert!(said[0].contains("1,200 items removed, then it stopped at a/b: It was refused. What"));
     assert_eq!(said.len(), 2);
 }

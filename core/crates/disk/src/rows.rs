@@ -112,6 +112,28 @@ impl Reading {
         }
     }
 
+    /// A folder of it, as the person is asked about it. `None`: it isn't in
+    /// the reading, or another disk begins there.
+    pub fn folder(&self, path: &Path) -> Option<review::Row> {
+        let folder = self.scan.folder(path).filter(|folder| !folder.is_other_volume)?;
+        let (class, is_ruled) = self.class(path);
+        let item = Item {
+            is_unread: folder.is_at_least(),
+            class,
+            is_ruled,
+            comes_back: self.classes.comes_back.get(path).copied(),
+            size: Some(folder.size),
+            ..Item::new(path.to_owned(), folder.identity?, self.scan.at)
+        };
+        Some(review::Row {
+            item,
+            checkout: self.how.checkout.clone(),
+            scan: self.scan.path.clone(),
+            files: Some(folder.file_count),
+            frees: self.scan.is_whole().then(|| folder.frees()),
+        })
+    }
+
     /// `Scanned 4.2 GB in 48,120 files · 2 folders not readable.`
     pub fn said(&self) -> String {
         let Folder { size, file_count, .. } = self.scan.root;

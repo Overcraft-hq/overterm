@@ -193,12 +193,12 @@ fn what_isnt_there_says_so() {
 fn a_checkouts_reading_serves_a_folders_and_not_the_other_way() {
     let (slow, census, _) = desk();
     let folder = census.want(a(), How::folder());
-    assert!(folder.wait(LONG).unwrap().report.is_none());
+    assert!(folder.wait(LONG).unwrap().how.checkout.is_none());
     let checkout = census.want(a(), How::checkout("/w/a"));
-    assert!(checkout.wait(LONG).unwrap().report.is_some());
+    assert!(checkout.wait(LONG).unwrap().how.checkout.is_some());
     assert_eq!(slow.walks(), 2);
     let folder = census.want(a(), How::folder());
-    assert!(folder.wait(Duration::ZERO).unwrap().report.is_some());
+    assert!(folder.wait(Duration::ZERO).unwrap().how.checkout.is_some());
 }
 
 #[test]
@@ -222,7 +222,7 @@ fn what_went_to_the_trash_is_off_the_readings() {
     let after = census.latest(Path::new("/w")).unwrap();
     assert!(!after.is_stale);
     assert_eq!(after.reading.scan.root.size, 7 * MB);
-    assert_eq!(after.reading.report.as_ref().unwrap().size, 7 * MB);
+    assert_eq!(after.reading.report(&HashSet::new()).size, 7 * MB);
     assert_eq!(before.scan.root.size, 12 * MB, "whoever shows it has it still");
 }
 
@@ -239,4 +239,19 @@ fn readings_that_nobody_wants_are_kept_only_so_far() {
     assert!(census.latest(a()).is_some());
     drop(second);
     assert!(census.latest(a()).is_none() && census.latest(b()).is_some(), "the newest stays");
+}
+
+#[test]
+fn who_went_can_leave_a_walk_to_end_by_itself() {
+    let (slow, census, _) = desk();
+    slow.shut(true);
+    let want = census.want(a(), How::folder());
+    eventually("it walks", || slow.waits.load(Ordering::Relaxed));
+    want.finish();
+    slow.shut(false);
+    eventually("the thread ends", || !census.is_running());
+    assert!(census.latest(a()).is_some());
+    assert!(census.0.state().left.is_empty());
+    census.want(a(), How::folder()).finish();
+    assert!(!census.is_running() && census.0.state().left.is_empty(), "it was there already");
 }

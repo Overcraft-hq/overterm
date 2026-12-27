@@ -82,7 +82,8 @@ pub fn totals(rows: &[Row], frees: Option<u64>, os: Os) -> String {
     words
 }
 
-fn comes_back(item: &Item) -> String {
+/// `Build output — it comes back by a build.`
+pub(crate) fn comes_back(item: &Item) -> String {
     let class = item.class.unwrap_or(Class::NotRecognised);
     let how = item.comes_back.unwrap_or(class.comes_back());
     match class {
