@@ -19,7 +19,7 @@ use overterm_terraform::marked::{Marked as Roots, Set, Unknown};
 use super::disk::{Disk, stands};
 
 /// Their names.
-pub(super) const KEYS: [&str; 4] = [
+pub const KEYS: [&str; 4] = [
     "kubernetes.contexts",
     "terraform.roots",
     "terraform.productionPattern",

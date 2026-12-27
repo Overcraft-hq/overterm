@@ -3,8 +3,8 @@
 //! never runs on the interface's: hand it to a [`Runner`] there.
 //!
 //! What would make git work in another repository than the folder it runs in
-//! (a hook's `GIT_DIR`, an app started from one) is left out of its
-//! environment; it asks nobody for anything, and takes no lock a commit waits
+//! (a hook's `GIT_DIR`, an app started from one), or read a path of ours in
+//! another way, is left out of its environment; it asks nobody for anything, and takes no lock a commit waits
 //! for. Its output is bounded, and it is stopped at a timeout.
 
 use std::fmt;
@@ -16,18 +16,23 @@ use overterm_platform::process::{
     find_program,
 };
 
-/// What says which repository git works in, rather than the folder it runs in.
-pub const REPOSITORY_VARIABLES: [&str; 16] = [
+/// What says which repository git works in, rather than the folder it runs in, and what
+/// makes a path of ours something else than we wrote.
+pub const REPOSITORY_VARIABLES: [&str; 20] = [
     "GIT_ALTERNATE_OBJECT_DIRECTORIES",
     "GIT_COMMON_DIR",
     "GIT_CONFIG",
     "GIT_CONFIG_COUNT",
     "GIT_CONFIG_PARAMETERS",
     "GIT_DIR",
+    "GIT_GLOB_PATHSPECS",
     "GIT_GRAFT_FILE",
+    "GIT_ICASE_PATHSPECS",
     "GIT_IMPLICIT_WORK_TREE",
     "GIT_INDEX_FILE",
     "GIT_INTERNAL_SUPER_PREFIX",
+    "GIT_LITERAL_PATHSPECS",
+    "GIT_NOGLOB_PATHSPECS",
     "GIT_NO_REPLACE_OBJECTS",
     "GIT_OBJECT_DIRECTORY",
     "GIT_PREFIX",
@@ -198,7 +203,7 @@ pub fn answer(
 }
 
 /// A git child's environment: `inherited` without what names another
-/// repository, asking nobody, taking no optional lock.
+/// repository or changes what a path means, asking nobody, taking no optional lock.
 pub fn environment_for_git(inherited: &Environment) -> Environment {
     let mut environment = inherited.clone();
     environment

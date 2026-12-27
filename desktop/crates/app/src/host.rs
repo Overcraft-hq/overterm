@@ -24,6 +24,7 @@ use overterm_info::{Seen, TabInfo};
 use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Sidebar, TabId};
 use overterm_platform::Folder;
 use overterm_terminal::{TerminalPane, TerminalSettings};
+use overterm_terraform_view::{PLAN, Plans, ROOTS, Roots};
 use overterm_window::{
     About, Corner, Host, Item, Left, Panel, Recalled, Says, TAB_LIST, TabList, Takes, TellCheckout,
     Where, Wishes, Word, Workspace,
@@ -44,7 +45,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 3] = [&FILES, &TAB_LIST, &INBOX];
+pub static PANELS: [&About; 5] = [&FILES, &TAB_LIST, &INBOX, &ROOTS, &PLAN];
 
 impl Host for Editing {
     fn terminal(
@@ -134,7 +135,16 @@ impl Host for Editing {
 
     fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         let files = Files::new(self.launch.platform.clone(), cx);
-        vec![Rc::new(files), Rc::new(TabList::new(cx)), Rc::new(Inbox::new(cx))]
+        let plans = Plans::new(&self.terraform, cx);
+        let types = Rc::new(type_in::<String>);
+        let roots = Roots::new(&self.terraform, &plans, &self.launch.platform, types, cx);
+        vec![
+            Rc::new(files),
+            Rc::new(TabList::new(cx)),
+            Rc::new(Inbox::new(cx)),
+            Rc::new(roots),
+            Rc::new(plans),
+        ]
     }
 
     fn says_of(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Says {
@@ -305,10 +315,10 @@ fn listen(
 /// A line in a new terminal, for the person to run. Only its shell gets it, once that waits
 /// for one: a file that the shell reads first may ask something, and would take the line for
 /// the answer. Where it isn't typed, a corner says so.
-pub fn type_in(
+pub fn type_in<Line: AsRef<str> + 'static>(
     workspace: &mut Workspace,
     folder: PathBuf,
-    line: impl AsRef<str> + 'static,
+    line: Line,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {

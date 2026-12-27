@@ -10,12 +10,12 @@
 //!   edited since shows none of it.
 //! - A folder that isn't initialised is said to be so, once, and isn't asked again
 //!   with each save.
-//! - **Providers that came with the repository aren't started unasked** (`carried`).
+//! - **Providers that came with the repository aren't started unasked** (`terraform::carried`).
 //!   A save is the person's word for those that their own init fetched; for these they
 //!   say it, once for what is there. terraform-ls starts them too, as soon as a file is
 //!   open, and those of the whole checkout: it isn't started either until then.
 
-mod carried;
+pub mod known;
 mod losses;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -27,9 +27,11 @@ use gpui::{App, AppContext as _, AsyncApp, Context, Entity, EntityId, Task, Weak
 use overterm_editor::{
     EditorEvent, EditorPane, Found, Helper, Helps, Permission, Servers, Stands, Target, Wants,
 };
+use overterm_git::program::Git;
 use overterm_platform::Folder;
-use overterm_platform::process::{Environment, Processes};
+use overterm_platform::process::{Cancel, Environment, Processes};
 use overterm_terminal::Launch;
+use overterm_terraform::carried::{self, Carried};
 use overterm_terraform::diagnostic::{Diagnostic, Severity, Validation};
 use overterm_terraform::disk::{Checkout, root_at};
 use overterm_terraform_run::session::Session;
@@ -37,8 +39,22 @@ use overterm_terraform_run::{Asked, Files, NotFound, Runs, Terraform};
 use overterm_text::Rope;
 
 use crate::settings::{Changed, Settings};
-use carried::{Carried, carried};
 pub use losses::register as asks_before_a_close;
+
+/// What the repository brings of the programs there. It waits for git.
+fn carried(
+    folder: &Path,
+    is_whole: bool,
+    processes: &Processes,
+    environment: &Environment,
+) -> Option<Carried> {
+    let git = Git::new(processes, environment);
+    // Neither of the two gets the person's settings.
+    carried::carried(folder, is_whole, None, |folder, words| {
+        let said = git.as_ref()?.run(folder, words, &Cancel::new()).ok()?;
+        (!said.cut).then_some(said.text)
+    })
+}
 
 const VALIDATE: &str = "terraform validate";
 
@@ -422,7 +438,7 @@ impl Terraforms {
         }
         let detail = format!(
             "terraform validate and Terraform’s language server start the providers {}: \
-             programs that no init of yours fetched. They get none of your credentials, but \
+             programs that no registry has checked. They get none of your credentials, but \
              run as you.",
             carried.said()
         );

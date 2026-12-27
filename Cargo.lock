@@ -5103,6 +5103,7 @@ dependencies = [
  "overterm-terraform",
  "overterm-terraform-agents",
  "overterm-terraform-run",
+ "overterm-terraform-view",
  "overterm-text",
  "overterm-usage",
  "overterm-window",
@@ -6070,6 +6071,7 @@ dependencies = [
  "overterm-answers",
  "overterm-command-line",
  "overterm-masking",
+ "overterm-text",
  "proptest",
  "regex",
  "same-file",
@@ -6105,6 +6107,31 @@ dependencies = [
  "overterm-masking",
  "overterm-platform",
  "overterm-terraform",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "overterm-terraform-view"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "ghostty-config",
+ "gpui",
+ "gpui-base",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-git",
+ "overterm-layout",
+ "overterm-platform",
+ "overterm-terminal",
+ "overterm-terraform",
+ "overterm-terraform-run",
+ "overterm-window",
  "serde",
  "serde_json",
  "tempfile",

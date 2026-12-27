@@ -29,6 +29,7 @@
 //! | `attending` | what a tab has to tell the person, by all who say something of it |
 //! | `wanted` | the tabs of all windows that want the person, and going to one |
 //! | `peek` | every tab at once, each as it is now, to go to one |
+//! | `asking`, `confirming` | what is asked in the corner; over the window, before what can't be undone |
 //! | `switcher`, `tab_list` | the islands and their tabs to go to; the tabs down a list |
 //! | `title_bar` | the window's buttons, its moving and its edges, by system |
 //! | `menu`, `menus` | a menu, and those of the strip |
@@ -47,6 +48,7 @@ mod card;
 mod checkout;
 mod closing;
 pub mod commands;
+mod confirming;
 mod corner;
 mod dropping;
 mod files;
@@ -90,6 +92,7 @@ pub use asking::Question;
 pub use card::{button, tip};
 pub use checkout::{Checkout, TellCheckout};
 pub use closing::{window_of, windows};
+pub use confirming::Confirmation;
 pub use corner::{Corner, CornerId};
 pub use files::{OpenFile, save_all};
 pub use icons::{Icon, icon};
