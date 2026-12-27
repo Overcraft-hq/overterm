@@ -99,6 +99,8 @@ pub(crate) struct Doors {
     /// Whether they go on though they were given up.
     pub are_deaf: bool,
     pub cancelled: usize,
+    /// What each has printed when it is opened.
+    pub printed: String,
 }
 
 #[derive(Default)]
@@ -129,7 +131,8 @@ impl Opens for Opener {
                 if let Some(problem) = doors.problems.get(&context.name) {
                     return Err(problem.clone());
                 }
-                let door = Arc::<Door>::default();
+                let printed = Mutex::new(doors.printed.clone());
+                let door = Arc::new(Door { printed, ..Door::default() });
                 doors.opened.push((context.name.clone(), door.clone()));
                 return Ok(Box::new(Open(doors.to[&context.name], door)));
             }
@@ -304,6 +307,7 @@ fn a_program_that_fails_to_sign_in_isnt_run_again() {
     let said =
         "Get \"https://shop\": getting credentials: exec: executable aws failed with exit code 255";
     world.fake.says("/version", Some(Reply::words(500, said)));
+    world.doors.lock().unwrap().printed = format!("Error while proxying request: {said}\n");
     let expired = Problem::AwsSignIn { profile: Some("acme".into()) };
     assert_eq!(no_way(world.asks("aws")), expired);
     *world.door(0).printed.lock().unwrap() = "hunter22".into();
@@ -320,6 +324,31 @@ fn a_program_that_fails_to_sign_in_isnt_run_again() {
     until("the old one is ended", || *world.door(0).is_closed.lock().unwrap());
     assert!(world.asks("aws").is_ok());
     assert_eq!(world.opened(), ["aws", "aws"]);
+}
+
+/// The answer and what is printed come by two ways, and either may be first.
+#[test]
+fn what_a_program_said_is_waited_for() {
+    let world = World::new();
+    let said = "getting credentials: exec: executable kubectl failed with exit code 1";
+    world.fake.says("/version", Some(Reply::words(500, said)));
+    let one = world.pool.spawn_with_handle(world.get("one")).unwrap();
+    until("it waits", || world.hands.is_awaited(A_LOOK));
+    // The program's own words alone may not be all of them.
+    let printed = |text: &str| world.door(0).printed.lock().unwrap().push_str(text);
+    printed("the server wasn't reached: connection refused\n");
+    world.hands.go_to_the_next();
+    until("it waits on", || world.hands.is_awaited(A_LOOK * 2));
+    printed(&format!("the token has expired\nError while proxying request: {said}\n"));
+    world.hands.go_to_the_next();
+    assert_eq!(no_way(block_on(one)), Problem::SignInFailed(Some(Why::Expired)));
+
+    // Nothing is printed, by another `kubectl` than those we know: it is waited no longer.
+    world.ways.retry(Some("one"), Occasion::Press);
+    let one = world.pool.spawn_with_handle(world.get("one")).unwrap();
+    until("it waits again", || world.hands.is_awaited(A_LOOK * 3));
+    world.hands.go(PRINTS.as_secs());
+    assert_eq!(no_way(block_on(one)), Problem::SignInFailed(Some(Why::Exit(1))));
 }
 
 #[test]
