@@ -302,9 +302,9 @@ LICENSE; `make rust-licenses CHECK=1` refuses the old pin).
 
 #### What the packaging must do for DuckDB
 
-No packager exists on `rust` yet (Stage 4: macOS's bundle, Linux's AppImage
-and .deb, #166; Windows' installer, #168), and `overterm-app` doesn't depend
-on the database drivers yet. When it does, the library is linked by name and
+Linux's packager is `desktop/packaging/linux` (Packages, below; #166);
+macOS's bundle and Windows' installer (#168) are still to come, and
+`overterm-app` doesn't depend on the database drivers yet. When it does, the library is linked by name and
 found by the loader at run time, never from the build machine's folder. Each
 packager then has to do the following.
 
@@ -344,6 +344,34 @@ packager then has to do the following.
   `core/crates/licenses/pinned/duckdb`, pinned to the script's
   `DUCKDB_VERSION`, puts it in `target/licenses`, the folder the packager
   ships, for all three systems.
+
+### Packages
+
+The preview's packages are made by `.github/workflows/rust-packages.yml` on
+GitHub's machines, from a release build, checked from the package alone and
+kept as the run's artifacts for 14 days — never a release (#181 publishes).
+It runs for a push to `rust` that changes the Rust code, a pull request that
+changes `desktop/packaging`, or by hand; it doesn't wait for `rust.yml`.
+
+**Linux** (`desktop/packaging/linux`, #166): `package.sh` makes a .deb and an
+AppImage of `target/release`, `target/licenses` and DuckDB's library;
+`verify.sh` checks them. Both hold one tree, `usr/lib/overterm`: the app and
+its three readers, `libduckdb.so`, `licenses/`. The app's RUNPATH is
+`$ORIGIN`, set by `patchelf` when packaging, so the build itself is the same
+as `make rust`'s. `/usr/bin/overterm-app` links to the app — `overterm` is the
+CLI's name. The desktop file and the icon are `io.github.overcraft-hq.overterm`,
+the Swift app's bundle identifier. The .deb's dependencies are what
+`dpkg-shlibdeps` reads off the binaries, and `libvulkan1`, which GPUI loads
+when it starts. Built on Ubuntu 22.04: its glibc (2.35) is the oldest the
+packages run on — Ubuntu 22.04, Debian 12 and newer. The workflow installs and
+removes the .deb on a stock Ubuntu and starts the AppImage on a screenless X
+server; what it can't see is a person's to try:
+
+- a window on X11 and on Wayland (GNOME, KDE), on a clean Ubuntu 22.04 and 24.04;
+- the menu entry, its icon, and the dock's icon matching it — GPUI is given no
+  `app_id` yet, so Wayland can't tie the window to the desktop file;
+- `overterm://` links: the app has no handler, so the desktop file claims none;
+- Turkish and Japanese input (IBus, Fcitx), Orca, and Claude Code in a pane.
 
 ## Ten minutes by hand
 
