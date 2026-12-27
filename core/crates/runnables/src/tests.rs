@@ -17,23 +17,23 @@ impl Shop {
         self
     }
 
-    /// The file and what is typed, for each task.
+    /// The file and what is typed, for each runnable.
     fn of(&self, file: &str) -> Vec<(String, String)> {
         let found = of(&self.0.path().join(file), self.0.path());
         let lines = found.iter().flat_map(|it| {
             assert!(it.folder.is_absolute());
-            it.tasks.iter().map(|task| (it.file.replace('\\', "/"), task.line()))
+            it.runnables.iter().map(|runnable| (it.file.replace('\\', "/"), runnable.line()))
         });
         lines.collect()
     }
 }
 
-fn names(tasks: &[Task]) -> Vec<&str> {
-    tasks.iter().map(|it| &*it.name).collect()
+fn names(runnables: &[Runnable]) -> Vec<&str> {
+    runnables.iter().map(|it| &*it.name).collect()
 }
 
-fn detail(tasks: &[Task], name: &str) -> Option<String> {
-    tasks.iter().find(|it| it.name == name).unwrap().detail.clone()
+fn detail(runnables: &[Runnable], name: &str) -> Option<String> {
+    runnables.iter().find(|it| it.name == name).unwrap().detail.clone()
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn the_scripts_of_a_package() {
     let all = scripts::scripts(text, Tool::Pnpm);
     assert_eq!(names(&all), ["a b", "build", "dev", "lint:fix", "postinstall", "test"]);
     assert_eq!(detail(&all, "dev").as_deref(), Some("vite --host"));
-    let lines: Vec<_> = all.iter().map(Task::line).collect();
+    let lines: Vec<_> = all.iter().map(Runnable::line).collect();
     assert_eq!(lines[..2], ["pnpm run 'a b'", "pnpm run build"]);
     for nothing in ["not json", r#"{"name":"x"}"#, r#"{"scripts":[]}"#, "[]", ""] {
         assert_eq!(scripts::scripts(nothing, Tool::Npm), []);
@@ -180,7 +180,9 @@ fn the_nearest_first_as_far_as_the_checkout() {
     let of = |file: &str| {
         let found = of(&top.join(file), &top);
         let lines = found.iter().flat_map(|it| {
-            it.tasks.iter().map(|task| format!("{}: {}", it.file.replace('\\', "/"), task.line()))
+            it.runnables
+                .iter()
+                .map(|runnable| format!("{}: {}", it.file.replace('\\', "/"), runnable.line()))
         });
         lines.collect::<Vec<_>>()
     };

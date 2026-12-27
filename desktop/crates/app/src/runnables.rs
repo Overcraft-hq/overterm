@@ -10,7 +10,7 @@ use std::path::Path;
 use gpui::{Context, Window};
 use overterm_field::here;
 use overterm_platform::{Folder, checkout_of};
-use overterm_tasks::Found;
+use overterm_runnables::Found;
 use overterm_window::{Corner, Entry, MenuItem, Workspace};
 
 use crate::editing::Editing;
@@ -22,7 +22,7 @@ pub fn offer(editing: &Editing, file: &Path, window: &mut Window, cx: &mut Conte
     let (file, at) = (file.to_owned(), window.mouse_position());
     let looks = cx.background_executor().spawn(async move {
         let top = checkout_of(file.parent()?, Some(&home));
-        Some(overterm_tasks::of(&file, &top))
+        Some(overterm_runnables::of(&file, &top))
     });
     cx.spawn_in(window, async move |this, cx| {
         let found = looks.await.unwrap_or_default();
@@ -42,17 +42,17 @@ pub fn offer(editing: &Editing, file: &Path, window: &mut Window, cx: &mut Conte
 
 fn entries(found: Vec<Found>, cx: &Context<Workspace>) -> Vec<Entry> {
     let mut entries = Vec::new();
-    for Found { folder, file, tasks } in found {
+    for Found { folder, file, runnables } in found {
         entries.extend((!entries.is_empty()).then_some(Entry::Line));
         entries.push(MenuItem::path(file).into());
-        for task in tasks {
-            let (this, folder, line) = (cx.weak_entity(), folder.clone(), task.line());
-            let item = MenuItem::new(task.name, move |window, cx| {
+        for runnable in runnables {
+            let (this, folder, line) = (cx.weak_entity(), folder.clone(), runnable.line());
+            let item = MenuItem::new(runnable.name, move |window, cx| {
                 let _ = this.update(cx, |workspace, cx| {
                     type_in(workspace, folder.clone(), line.clone(), window, cx);
                 });
             });
-            entries.push(item.detail(task.detail.map(Into::into)).into());
+            entries.push(item.detail(runnable.detail.map(Into::into)).into());
         }
     }
     entries
@@ -96,7 +96,7 @@ mod tests {
         let first = First::File(file);
         let window = cx.add_window(|window, cx| workspace(&editing, first, window, cx));
         cx.run_until_parked();
-        let runs = overterm_editor::Command::named("editor.runTask").unwrap();
+        let runs = overterm_editor::Command::named("editor.run").unwrap();
         VisualTestContext::from_window(window.into(), cx)
             .update(|window, cx| window.dispatch_action(runs.action(), cx));
         let menu =
@@ -139,7 +139,7 @@ mod tests {
         let first = First::File(file.clone());
         let window = cx.add_window(|window, cx| workspace(&editing, first, window, cx));
         cx.run_until_parked();
-        window.update(cx, |it, window, cx| it.offer_tasks(&file, window, cx)).unwrap();
+        window.update(cx, |it, window, cx| it.offer_runnables(&file, window, cx)).unwrap();
         until("said", cx, |cx| window.update(cx, |it, _, _| it.corner_words()).unwrap().is_some());
         assert_eq!(window.update(cx, |it, _, cx| it.menu_labels(cx)).unwrap(), None);
     }

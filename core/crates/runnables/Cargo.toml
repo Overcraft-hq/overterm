@@ -1,5 +1,5 @@
 [package]
-name = "overterm-tasks"
+name = "overterm-runnables"
 description = "What a checkout has to run, by its own files: a Makefile's targets, package.json's scripts, a justfile's recipes. Read, never run"
 version.workspace = true
 edition.workspace = true

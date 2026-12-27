@@ -6,7 +6,7 @@
 //! one includes isn't followed.
 //!
 //! Whoever wrote the repository chose the names, and a name becomes part of a line that
-//! is typed into a terminal: see [`Task::line`].
+//! is typed into a terminal: see [`Runnable::line`].
 
 mod just;
 mod make;
@@ -62,7 +62,7 @@ impl Tool {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Task {
+pub struct Runnable {
     pub tool: Tool,
     pub name: String,
     /// In one line: a script's own, a recipe's parameters, what is written beside a
@@ -70,7 +70,7 @@ pub struct Task {
     pub detail: Option<String>,
 }
 
-impl Task {
+impl Runnable {
     /// None for a name that can't be typed: one that a terminal or a shell would act on,
     /// or that its program would take for an option.
     fn new(tool: Tool, name: &str, detail: &str) -> Option<Self> {
@@ -100,11 +100,11 @@ fn in_a_line(text: &str) -> String {
 /// What one file has.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Found {
-    /// Where its tasks are started.
+    /// Where its runnables are started.
     pub folder: PathBuf,
     /// From the checkout's top: `packages/web/package.json`.
     pub file: String,
-    pub tasks: Vec<Task>,
+    pub runnables: Vec<Runnable>,
 }
 
 /// Those for `file`: of its folder and of each one above it, the nearest first, as far
@@ -117,10 +117,10 @@ pub fn of(file: &Path, top: &Path) -> Vec<Found> {
     let mut found = Vec::new();
     for (at, folder) in folders.iter().enumerate() {
         let below = folder.strip_prefix(top).unwrap_or(Path::new(""));
-        let mut add = |tool: Tool, tasks: Vec<Task>| {
-            if !tasks.is_empty() {
+        let mut add = |tool: Tool, runnables: Vec<Runnable>| {
+            if !runnables.is_empty() {
                 let file = below.join(tool.file()).display().to_string();
-                found.push(Found { folder: (*folder).to_owned(), file, tasks });
+                found.push(Found { folder: (*folder).to_owned(), file, runnables });
             }
         };
         if let Some(text) = first(folder, &MAKEFILES) {

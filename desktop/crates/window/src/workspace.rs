@@ -1106,8 +1106,8 @@ impl Workspace {
     }
 
     /// Offers what a file's checkout has to run: a Makefile's targets and the like.
-    pub fn offer_tasks(&mut self, file: &Path, window: &mut Window, cx: &mut Context<Self>) {
-        self.host.clone().offer_tasks(file, window, cx);
+    pub fn offer_runnables(&mut self, file: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        self.host.clone().offer_runnables(file, window, cx);
     }
 
     pub fn open_menu(

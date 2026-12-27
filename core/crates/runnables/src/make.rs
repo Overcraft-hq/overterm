@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 
-use crate::{Task, Tool};
+use crate::{Runnable, Tool};
 
 /// Lines that begin with one of these are no rules.
 const OTHERS: &[&str] = &[
@@ -12,7 +12,7 @@ const OTHERS: &[&str] = &[
     "export", "unexport", "override", "vpath", "undefine", "private",
 ];
 
-pub(crate) fn targets(text: &str) -> Vec<Task> {
+pub(crate) fn targets(text: &str) -> Vec<Runnable> {
     let mut rules: Vec<(String, String)> = Vec::new();
     let mut seen = HashSet::new();
     let mut phony = HashSet::new();
@@ -58,7 +58,7 @@ pub(crate) fn targets(text: &str) -> Vec<Task> {
         is_plain && (!name.contains('.') || phony.contains(name))
     };
     let rules = rules.iter().filter(|(name, _)| is_asked_for(name));
-    rules.filter_map(|(name, about)| Task::new(Tool::Make, name, about)).collect()
+    rules.filter_map(|(name, about)| Runnable::new(Tool::Make, name, about)).collect()
 }
 
 /// As make has them: one that ends in a backslash goes on in the next.

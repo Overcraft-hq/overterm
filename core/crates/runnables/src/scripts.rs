@@ -4,7 +4,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::{Task, Tool};
+use crate::{Runnable, Tool};
 
 const LOCKS: [(&str, Tool); 6] = [
     ("pnpm-lock.yaml", Tool::Pnpm),
@@ -16,7 +16,7 @@ const LOCKS: [(&str, Tool); 6] = [
 ];
 
 /// By their names. `prebuild` isn't one where there is a `build`, which runs it.
-pub(crate) fn scripts(text: &str, tool: Tool) -> Vec<Task> {
+pub(crate) fn scripts(text: &str, tool: Tool) -> Vec<Runnable> {
     let Ok(package) = serde_json::from_str::<Value>(text) else { return Vec::new() };
     let Some(scripts) = package.get("scripts").and_then(Value::as_object) else {
         return Vec::new();
@@ -29,7 +29,7 @@ pub(crate) fn scripts(text: &str, tool: Tool) -> Vec<Task> {
         scripts.iter().filter_map(|(name, does)| Some((name, does.as_str()?))).collect();
     all.sort_unstable();
     let all = all.into_iter().filter(|(name, _)| !is_of_another(name));
-    all.filter_map(|(name, does)| Task::new(tool, name, does)).collect()
+    all.filter_map(|(name, does)| Runnable::new(tool, name, does)).collect()
 }
 
 /// By the lock file beside it, or else by what it says itself; or by those of the

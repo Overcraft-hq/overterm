@@ -181,7 +181,7 @@ pub trait Host: 'static {
     fn open_elsewhere(&self, _: &Path, _asks: bool, _: &mut Window, _: &mut Context<Workspace>) {}
 
     /// Offers what a file's checkout has to run, to type it into a terminal.
-    fn offer_tasks(&self, _: &Path, _: &mut Window, _: &mut Context<Workspace>) {}
+    fn offer_runnables(&self, _: &Path, _: &mut Window, _: &mut Context<Workspace>) {}
 
     /// Shows a file or a folder where the system shows files.
     fn reveal(&self, path: &Path, cx: &mut App) {

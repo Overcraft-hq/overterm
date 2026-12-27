@@ -2,12 +2,12 @@
 
 use std::collections::HashSet;
 
-use crate::{Task, Tool};
+use crate::{Runnable, Tool};
 
 const OTHERS: [&str; 6] = ["set", "alias", "export", "import", "mod", "unexport"];
 
-pub(crate) fn recipes(text: &str) -> Vec<Task> {
-    let mut tasks = Vec::new();
+pub(crate) fn recipes(text: &str) -> Vec<Runnable> {
+    let mut runnables = Vec::new();
     let mut seen = HashSet::new();
     let (mut is_private, mut about) = (false, "");
     for line in text.lines() {
@@ -29,10 +29,10 @@ pub(crate) fn recipes(text: &str) -> Vec<Task> {
         if !hidden && !name.starts_with('_') && seen.insert(name) {
             let both = [takes, about].into_iter().filter(|it| !it.is_empty());
             let detail = both.collect::<Vec<_>>().join(" — ");
-            tasks.extend(Task::new(Tool::Just, name, &detail));
+            runnables.extend(Runnable::new(Tool::Just, name, &detail));
         }
     }
-    tasks
+    runnables
 }
 
 /// `private` and `group` of `[group('x'), private]`.

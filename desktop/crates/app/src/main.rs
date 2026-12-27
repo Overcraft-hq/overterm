@@ -16,9 +16,9 @@ mod kept;
 mod menu_bar;
 mod openers;
 mod panes;
+mod runnables;
 mod session;
 mod settings;
-mod tasks;
 mod terraform;
 
 use config::Configuration;

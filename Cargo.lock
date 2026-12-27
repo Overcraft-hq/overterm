@@ -4568,8 +4568,8 @@ dependencies = [
  "overterm-masking",
  "overterm-platform",
  "overterm-preview",
+ "overterm-runnables",
  "overterm-settings",
- "overterm-tasks",
  "overterm-terminal",
  "overterm-terraform",
  "overterm-terraform-run",
@@ -5036,6 +5036,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-runnables"
+version = "0.0.0"
+dependencies = [
+ "overterm-command-line",
+ "rustix",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-settings"
 version = "0.0.0"
 dependencies = [
@@ -5063,16 +5073,6 @@ dependencies = [
  "overterm-text",
  "proptest",
  "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "overterm-tasks"
-version = "0.0.0"
-dependencies = [
- "overterm-command-line",
- "rustix",
  "serde_json",
  "tempfile",
 ]

@@ -83,8 +83,8 @@ impl Host for Editing {
         crate::openers::open(self, file, asks, window, cx);
     }
 
-    fn offer_tasks(&self, file: &Path, window: &mut Window, cx: &mut Context<Workspace>) {
-        crate::tasks::offer(self, file, window, cx);
+    fn offer_runnables(&self, file: &Path, window: &mut Window, cx: &mut Context<Workspace>) {
+        crate::runnables::offer(self, file, window, cx);
     }
 
     fn wishes(&self, cx: &App) -> Wishes {
@@ -217,9 +217,9 @@ fn listen(
             let file = document.read(cx).file().to_owned();
             workspace.open_elsewhere(&file, *asks, window, cx);
         }
-        EditorEvent::OfferTasks => {
+        EditorEvent::OfferRunnables => {
             let file = document.read(cx).file().to_owned();
-            workspace.offer_tasks(&file, window, cx);
+            workspace.offer_runnables(&file, window, cx);
         }
         EditorEvent::Link(address) => cx.open_url(address),
         EditorEvent::HelperPressed => match document.read(cx).press(cx) {

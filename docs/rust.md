@@ -30,7 +30,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/settings` | what a person can set, and their keys: `settings.json` and `keybindings.json` read, edited in place, and what of a change is held back |
 | `core/crates/terraform-run` | what starts terraform: which program, with which variables, and the few command lines there are |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
-| `core/crates/tasks` | what a checkout has to run, by its Makefile, `package.json` and justfile: read, never run |
+| `core/crates/runnables` | what a checkout has to run, by its Makefile, `package.json` and justfile: read, never run |
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
 | `core/crates/docker` | the Docker engine as Overterm speaks to it: found as the CLI finds it, reached over `overterm-net` (a remote one through the system's ssh forwarding its socket, started by `overterm-platform`), a fake engine of the tests' own; its answers, its log and JSON streams, archives, builds, Scout's reports, image names, stats, platforms, the lists' filter, Testcontainers' runs, Compose's projects — its files read, never written; what a resource page's state shares, `page-state.md` |
 | `core/crates/usage` | what the agents used and what is left, from the files that Claude Code and Codex write themselves |
@@ -1644,7 +1644,7 @@ An isolated run knows only what a test installs, and starts nothing.
 "Run…" on a file, in the same two menus, lists what its checkout has to run: a
 Makefile's targets, the scripts of `package.json`, a justfile's recipes. They are those
 of the file's own folder and of each one above it, the nearest first, as far as the
-checkout goes; Swift reads its top alone. `core/crates/tasks` reads them from the text:
+checkout goes; Swift reads its top alone. `core/crates/runnables` reads them from the text:
 nothing is run to list them, for a `make -p` runs what is in `$(shell …)`, and neither
 an include nor a link is followed.
 

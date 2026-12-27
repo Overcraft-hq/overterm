@@ -121,7 +121,7 @@ impl FilesPanel {
             let runs =
                 Box::new(move |it: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
                     let path = path.clone();
-                    it.ask(window, cx, move |it, window, cx| it.offer_tasks(&path, window, cx));
+                    it.ask(window, cx, move |it, window, cx| it.offer_runnables(&path, window, cx));
                 });
             entries.push(line("Run…", runs).into());
         }
