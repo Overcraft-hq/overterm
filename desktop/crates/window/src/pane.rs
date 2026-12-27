@@ -102,16 +102,28 @@ impl Running {
 
 pub(crate) struct Pane {
     pub content: Content,
+    /// Around all that is in it: a search bar's keyboard is the pane's too.
+    pub focus: FocusHandle,
+    /// The name a person gave it, over whatever runs there.
+    pub name: Option<String>,
     /// As its program last set it.
     pub title: String,
     pub directory: Option<PathBuf>,
     pub running: Option<Running>,
-    pub _listening: Option<Subscription>,
+    pub _listening: Vec<Subscription>,
 }
 
 impl Pane {
-    pub fn new(content: Content, directory: Option<PathBuf>) -> Self {
-        Self { content, title: String::new(), directory, running: None, _listening: None }
+    pub fn new(content: Content, directory: Option<PathBuf>, cx: &App) -> Self {
+        Self {
+            content,
+            focus: cx.focus_handle(),
+            name: None,
+            title: String::new(),
+            directory,
+            running: None,
+            _listening: Vec::new(),
+        }
     }
 
     pub fn terminal(&self) -> Option<&Entity<TerminalPane>> {
@@ -128,11 +140,12 @@ impl Pane {
         }
     }
 
-    pub fn focus_handle(&self, cx: &App) -> Option<FocusHandle> {
+    /// What in it takes the keys.
+    pub fn focus_handle(&self, cx: &App) -> FocusHandle {
         match &self.content {
-            Content::Terminal(pane) => Some(pane.focus_handle(cx)),
-            Content::Item(item) => Some(item.focus_handle(cx)),
-            Content::Failure(_) => None,
+            Content::Terminal(pane) => pane.focus_handle(cx),
+            Content::Item(item) => item.focus_handle(cx),
+            Content::Failure(_) => self.focus.clone(),
         }
     }
 

@@ -16,7 +16,7 @@ use crate::keys::{
 use crate::menu::{Entry, MenuItem};
 use crate::strip::Part;
 use crate::theme::color;
-use crate::workspace::Workspace;
+use crate::workspace::{Named, Workspace};
 
 /// What stands under an island's chip.
 pub(crate) enum Under {
@@ -182,7 +182,7 @@ impl Workspace {
             }
         };
         self.under = self.under.take().filter(stands);
-        if let Some(Part::Group(id)) = self.renaming.as_ref().map(|it| it.what)
+        if let Some(Named::Group(id)) = self.renaming.as_ref().map(|it| it.what)
             && self.tabs.group(id).is_none_or(Group::is_stashed)
         {
             self.end_rename(true, window, cx);

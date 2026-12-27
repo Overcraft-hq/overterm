@@ -12,6 +12,7 @@
 //! | `pane` | what a pane shows, and what the app provides |
 //! | `files` | tabs of files that are renamed or deleted |
 //! | `panel`, `sidebar` | what a panel or a page says of itself; the rail and the column |
+//! | `splits` | a tab's panes side by side, their bars and the lines between them |
 //! | `strip`, `tile` | the strip drawn, pressed and dragged; a tab's icon and its marks |
 //! | `groups`, `island` | what is done with an island of tabs; one drawn in the strip |
 //! | `popover`, `bars` | what stands under an island's chip; the bars of focus and broadcast |
@@ -36,6 +37,7 @@ mod pane;
 mod panel;
 mod popover;
 mod sidebar;
+mod splits;
 mod strip;
 mod switcher;
 mod tab_list;

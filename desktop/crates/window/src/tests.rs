@@ -8,6 +8,7 @@ mod list;
 mod pictures;
 mod random;
 mod sidebar;
+mod splits;
 mod strip;
 mod support;
 mod tabs;

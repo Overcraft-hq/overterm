@@ -76,6 +76,8 @@ pub enum PaneEvent {
     Bell,
     /// The program is gone, and the pane may go.
     Closed,
+    /// The pointer's other button, where the program has no use for it.
+    Menu(gpui::Point<Pixels>),
     /// What a key of the person's asks for, and the pane can't do itself.
     Asked(Action),
     /// Anything else it said: its folder, notifications, progress, commands.
@@ -976,6 +978,7 @@ impl TerminalPane {
             MouseButton::Middle if cfg!(target_os = "linux") => {
                 self.paste_from(Clipboard::Primary, window, cx);
             }
+            MouseButton::Right => cx.emit(PaneEvent::Menu(event.position)),
             _ => {}
         }
     }

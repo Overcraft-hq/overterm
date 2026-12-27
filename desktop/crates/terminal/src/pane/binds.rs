@@ -147,6 +147,11 @@ impl TerminalPane {
         }
     }
 
+    /// The screen and what scrolled off it, but for the line being typed.
+    pub fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.perform(&Action::ClearScreen, window, cx);
+    }
+
     /// Whether there was something to do it to.
     fn perform(&mut self, action: &Action, window: &mut Window, cx: &mut Context<Self>) -> bool {
         match action {

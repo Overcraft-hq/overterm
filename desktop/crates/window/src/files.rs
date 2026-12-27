@@ -52,22 +52,25 @@ impl Workspace {
             let item = self.host.clone().file(&file, window, cx);
             let folder = file.parent().map(Path::to_owned);
             if let Some(pane) = self.panes.get_mut(&open.pane) {
-                (pane.content, pane.directory) = (Content::Item(item.clone()), folder.clone());
+                (pane.content, pane.directory) = (Content::Item(item), folder);
             }
-            let tab = self.tabs.of_pane(open.pane).map(|it| it.id);
-            if let Some(tab) = tab.and_then(|it| self.tabs.get_mut(it)) {
-                tab.shell_title = item.name(cx).to_string();
-                tab.directory = folder;
-            }
+            self.retitle(open.pane, window, cx);
         }
         self.settle(window, cx);
     }
 
-    /// They are gone, and were asked about: their tabs close. The window
-    /// stays, with a terminal when there was nothing else in it.
+    /// They are gone, and were asked about: their panes close, and with a last
+    /// one its tab. The window stays, with a terminal when there was nothing
+    /// else in it.
     pub fn gone(&mut self, files: &[OpenFile], window: &mut Window, cx: &mut Context<Self>) {
-        let tabs: Vec<_> =
-            files.iter().filter_map(|it| self.tabs.of_pane(it.pane)).map(|it| it.id).collect();
+        let mut tabs = Vec::new();
+        for file in files {
+            match self.tabs.of_pane(file.pane).map(|it| (it.id, it.is_split())) {
+                Some((_, true)) => self.pane_ended(file.pane, window, cx),
+                Some((tab, false)) => tabs.push(tab),
+                None => {}
+            }
+        }
         if self.tabs.iter().all(|it| tabs.contains(&it.id)) {
             self.new_tab(window, cx);
         }

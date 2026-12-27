@@ -6,12 +6,14 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use ghostty_config::{Action, Config, NewSplit};
 use gpui::{
     AnyWindowHandle, AppContext as _, Bounds, Context, Entity, HeadlessAppContext, Hsla, Pixels,
     Rgba, Window, px, size,
 };
 use image::RgbaImage;
 use overterm_layout::{TabColor, TabId};
+use overterm_terminal::TerminalSettings;
 
 use super::support::{Scripted, note, settings};
 use crate::strip::Part;
@@ -291,6 +293,79 @@ fn islands_on_a_dark_theme() {
 #[test]
 fn islands_on_a_light_theme() {
     islands(false);
+}
+
+/// A tab in three, one of them with something to say, and one of them alone.
+fn splits(dark: bool) {
+    let (width, height) = (1280.0, 720.0);
+    let Some(mut shot) = Shot::new((width, height), dark) else { return };
+    // Ghostty's keys, as the app has them, beside the lines of the menu.
+    let config = Config { keybinds: TerminalSettings::keys(), ..Config::default() };
+    let performs = |it: &Action| crate::performs(it) || overterm_terminal::performs(it);
+    let keybinds = TerminalSettings::of(&config, "", performs).keybinds;
+    let settings = TerminalSettings { keybinds, ..settings(dark) };
+    shot.update(|it, window, cx| it.apply(&settings, window, cx));
+    let folder = if cfg!(windows) { "/C:/work" } else { "/work" };
+    let at = |name: &str| format!("\x1b]7;file://localhost{folder}/{name}\x07{PROMPT}");
+    let site = shot.tab(&at("site"));
+    let tab = shot.tab(&at("shop"));
+    shot.runs(tab, "claude");
+    shot.feed(tab, "\x1b]2;claude\x07");
+    let first = shot.update(|it, _, _| it.tabs.get(tab).unwrap().focused);
+    let does = |shot: &mut Shot, action: Action| {
+        assert!(shot.update(|it, window, cx| it.perform(&action, window, cx)));
+    };
+    does(&mut shot, Action::NewSplit(NewSplit::Right));
+    shot.feed(tab, &at("shop"));
+    shot.runs(tab, "npm run dev");
+    shot.feed(tab, "\x1b]2;npm run dev\x07");
+    does(&mut shot, Action::NewSplit(NewSplit::Down));
+    shot.feed(tab, &at("api"));
+    // While you look at another tab: the one in front isn't marked.
+    shot.update(|it, window, cx| it.go_to(site, window, cx));
+    shot.update(|it, window, cx| {
+        let pane = it.panes[&first].terminal().unwrap().clone();
+        let says = b"\x1b]9;Claude needs your permission to use Bash\x07";
+        pane.update(cx, |pane, cx| pane.feed(says, window, cx));
+    });
+    shot.update(|it, window, cx| {
+        let last = it.tabs.get(tab).unwrap().focused;
+        it.panes.get_mut(&last).unwrap().name = Some("server logs".into());
+        // As it is the moment one comes to it, before its mark is put away.
+        let activity = it.tabs.get(tab).unwrap().activity.clone();
+        it.go_to(tab, window, cx);
+        it.tabs.get_mut(tab).unwrap().activity = activity;
+        cx.notify();
+    });
+    let picture = |shot: &mut Shot, name: &str| {
+        shot.picture(&format!("{name}-{}", if dark { "dark" } else { "light" }))
+    };
+    let all = picture(&mut shot, "splits");
+    let (theme, area) = shot.update(|it, _, _| (it.theme, it.area.get()));
+    let ground = |picture: &RgbaImage| count(picture, area, width, theme.card);
+    assert!(ground(&all) > 10_000, "the panes have no bars");
+    let asks = theme.card.blend(color(status::WAITING).opacity(0.18));
+    let asks = asks.blend(theme.term.opacity(crate::splits::DIM));
+    let left = Bounds::new(area.origin, size(area.size.width / 2.0, px(38.0)));
+    assert!(count(&all, left, width, asks) > 1000, "the pane doesn't say that it asks");
+    does(&mut shot, Action::ToggleSplitZoom);
+    let alone = picture(&mut shot, "split-zoomed");
+    assert!(ground(&alone) < ground(&all), "more than one pane is there");
+    does(&mut shot, Action::ToggleSplitZoom);
+    shot.update(|it, window, cx| {
+        it.pane_menu(first, area.origin + gpui::point(px(60.0), px(90.0)), window, cx);
+    });
+    picture(&mut shot, "split-menu");
+}
+
+#[test]
+fn splits_on_a_dark_theme() {
+    splits(true);
+}
+
+#[test]
+fn splits_on_a_light_theme() {
+    splits(false);
 }
 
 /// With one island for a strip: where a new tab belongs.

@@ -279,12 +279,39 @@ impl Workspace {
         }
     }
 
-    /// A shell ended by itself, or was made to: nothing is asked.
+    /// A shell ended by itself, or was made to: nothing is asked. Its pane
+    /// goes, and with a tab's last one the tab.
     pub(crate) fn pane_ended(&mut self, id: PaneId, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(tab) = self.tabs.of_pane(id).map(|it| it.id) {
+        let Some(tab) = self.tabs.of_pane(id).map(|it| it.id) else { return };
+        let split = self.tabs.live_mut(tab).filter(|it| it.is_split());
+        if let Some(split) = split {
+            split.without(id);
+            let rest = split.focused;
+            self.panes.remove(&id);
+            self.retitle(rest, window, cx);
+        } else {
             self.end_tab(tab, cx);
-            self.settle_or_close(window, cx);
         }
+        self.settle_or_close(window, cx);
+    }
+
+    /// Closes a pane, having asked where something still runs in it; a tab's
+    /// only one is the tab.
+    pub(crate) fn close_pane(&mut self, id: PaneId, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.tabs.of_pane(id).is_some_and(Tab::is_split) {
+            return self.close_selected(window, cx);
+        }
+        let Some(pane) = self.panes.get(&id).filter(|_| !self.asking) else { return };
+        let runs = pane.terminal().map(|it| self.host.runs(it, cx));
+        let item = pane.item().cloned();
+        self.asking = true;
+        let closing = cx.spawn_in(window, async move |this, cx| {
+            if ask_for_pane(runs, item, cx).await.is_some() {
+                let _ = this.update_in(cx, |this, window, cx| this.pane_ended(id, window, cx));
+            }
+            let _ = this.update(cx, |this, _| this.asking = false);
+        });
+        closing.detach();
     }
 
     /// Ends the closed tabs as their time runs out, and has the strip count
@@ -405,6 +432,25 @@ impl Workspace {
         }
         Some(may_go(&asked, cx).await.len() == count)
     }
+}
+
+/// None when it stays.
+async fn ask_for_pane(
+    runs: Option<Runs>,
+    item: Option<Rc<dyn Item>>,
+    cx: &mut AsyncWindowContext,
+) -> Option<()> {
+    let busy = match runs {
+        Some(runs) => cx.background_executor().spawn(async move { runs() }).await,
+        None => false,
+    };
+    if busy {
+        let detail = "Something is still running in it. Closing kills it.";
+        ask("Close this pane?", detail, &["Close Pane".into(), "Cancel".into()], cx).await?;
+    }
+    let Some(item) = item else { return Some(()) };
+    let may = cx.update(|window, cx| item.may_close(window, cx)).ok()?;
+    may.await.then_some(())
 }
 
 /// What was answered, None for the last answer, which is Cancel.
