@@ -676,6 +676,10 @@ impl EditorPane {
         matches!(self.stage, Stage::Reading)
     }
 
+    pub fn look(&self) -> &Look {
+        &self.look
+    }
+
     pub fn set_look(&mut self, look: Look, cx: &mut Context<Self>) {
         if look != self.look {
             self.look = look;

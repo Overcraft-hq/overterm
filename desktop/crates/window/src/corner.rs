@@ -97,7 +97,7 @@ impl Workspace {
         }
     }
 
-    fn open_corner(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn open_corner(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(shown) = self.corner.take() {
             (shown.opened)(self, window, cx);
             cx.notify();
@@ -128,8 +128,8 @@ impl Workspace {
         self.corner.as_ref()?.place
     }
 
-    #[cfg(test)]
-    pub(crate) fn corner_words(&self) -> Option<SharedString> {
+    /// What is said there now.
+    pub fn corner_words(&self) -> Option<SharedString> {
         Some(self.corner.as_ref()?.corner.words.clone())
     }
 

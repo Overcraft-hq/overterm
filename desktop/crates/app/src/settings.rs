@@ -1,0 +1,511 @@
+//! What the person set: `settings.json` in the app's own folder, as the Swift app
+//! has it. One place for the whole app, and the only one that knows the file: who
+//! needs a setting asks here, or is told as it changes, and each crate goes on
+//! taking its options as it did. What each may be, and what is held back until the
+//! person has seen it, is `overterm-settings`'s.
+//!
+//! - **What holds stays** while the file is half written or says nonsense; the
+//!   window in front says where, once it has stayed so for a moment.
+//! - **A security setting that somebody else changed isn't taken** until the
+//!   person says so: the value before holds, and the window in front asks. An
+//!   agent writes the file as easily as a person does.
+//! - The disk is read and written beside the interface, but for the first time:
+//!   the first window needs what is in it.
+
+mod disk;
+mod words;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::rc::{Rc, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use gpui::{
+    App, AppContext as _, Context, Entity, EntityId, EventEmitter, SharedString, Task, Window,
+};
+use overterm_editor::{Options, Target, VimMemory, Wraps};
+use overterm_field::here;
+use overterm_platform::Platform;
+use overterm_settings::held::{Held, banner_lines};
+use overterm_settings::schema::SPECS;
+use overterm_settings::store::Store;
+use overterm_settings::value::Value;
+use overterm_window::{Corner, Question, Workspace};
+
+use disk::Disk;
+use words::{Fault, pages};
+
+/// A file that is wrong is read again after so long: whoever writes it may be in
+/// the middle of that.
+const HALF_WRITTEN: Duration = Duration::from_millis(400);
+
+/// What the settings say now.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Now {
+    /// Each that has a value, the file's or else its default.
+    values: BTreeMap<&'static str, Value>,
+    /// Those the person set.
+    set: BTreeSet<&'static str>,
+    held: BTreeMap<String, Held>,
+    fault: Option<Fault>,
+    /// What holds is the person's word, and not what is so where nothing is known.
+    is_known: bool,
+}
+
+/// Another value holds for these.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Changed(pub BTreeSet<&'static str>);
+
+/// What the person marked: what is production, and what may be done there.
+///
+/// Nothing is production but by this, so whoever lets an agent change something, or
+/// spares a person a question, has to know that it was read: a file that can't be
+/// read may hold such a mark.
+#[cfg_attr(not(test), expect(dead_code, reason = "the agents' tools, which aren't here yet"))]
+#[derive(Clone, Debug, PartialEq)]
+pub enum Marks {
+    /// The file couldn't be read as the app began, no earlier word of the
+    /// person's is kept, and none was said since. No tool of an agent's goes by
+    /// that.
+    NotRead,
+    Read(Marked),
+}
+
+/// Each as the crate that it is for takes it.
+#[cfg_attr(not(test), expect(dead_code, reason = "the agents' tools, which aren't here yet"))]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Marked {
+    /// `kubernetes.contexts`: an entry for each.
+    pub contexts: Value,
+    /// `terraform.roots`: an entry for each.
+    pub roots: Value,
+    pub production_pattern: String,
+    pub production_accounts: Vec<String>,
+}
+
+/// Their names.
+const MARKS: [&str; 4] = [
+    "kubernetes.contexts",
+    "terraform.roots",
+    "terraform.productionPattern",
+    "terraform.productionAccounts",
+];
+
+/// The letters of the editor's texts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Letters {
+    /// None: the app's own.
+    pub family: Option<SharedString>,
+    pub size: f32,
+    /// Times the size.
+    pub line_height: f32,
+}
+
+/// What comes back when the app is opened again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Restores {
+    pub tabs: bool,
+    /// What was printed in the shells: at most so many lines of each.
+    pub lines: Option<usize>,
+}
+
+pub struct Settings {
+    /// Another thread may have it for as long as a disk takes: the interface
+    /// goes by what is below.
+    store: Arc<Mutex<Store<Disk>>>,
+    file: PathBuf,
+    now: Now,
+    reading: Option<Task<()>>,
+    _watching: Task<()>,
+    /// It was said already.
+    said: Option<Fault>,
+    asked: Asked,
+}
+
+/// The question about what is held.
+#[derive(Default)]
+struct Asked {
+    /// About these. Others are another question.
+    about: BTreeMap<String, Held>,
+    page: usize,
+    /// The person put it aside: until something else is held, or the app is
+    /// started again.
+    is_aside: bool,
+    /// There while it stands in a window, and which that is.
+    stands: Weak<()>,
+    stands_in: Option<EntityId>,
+}
+
+fn lock<T>(it: &Mutex<T>) -> MutexGuard<'_, T> {
+    it.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Now {
+    fn of(store: &Store<Disk>) -> Self {
+        let value = |key: &'static str| Some((key, store.value(key)?));
+        let keys = || SPECS.iter().map(|spec| spec.key);
+        Self {
+            values: keys().filter_map(value).collect(),
+            set: keys().filter(|key| store.is_set(key)).collect(),
+            held: store.held().clone(),
+            fault: store.files().fault().or_else(|| Fault::of(store.problems())),
+            is_known: store.files().is_known(),
+        }
+    }
+}
+
+impl EventEmitter<Changed> for Settings {}
+
+impl Settings {
+    /// Reads the file, which blocks: once, as the app starts.
+    pub fn open(platform: &Platform, cx: &mut App) -> Entity<Self> {
+        let disk = Disk::new(platform);
+        let (folders, file) = (disk.folders(), disk.file());
+        let store = Store::launch(disk);
+        cx.new(|cx| Self {
+            now: Now::of(&store),
+            store: Arc::new(Mutex::new(store)),
+            file,
+            reading: None,
+            _watching: crate::config::watching(folders, cx, Self::reload),
+            said: None,
+            asked: Asked::default(),
+        })
+    }
+
+    /// Reads the file again.
+    pub fn reload(&mut self, cx: &mut Context<Self>) {
+        self.does(cx, Store::reload);
+    }
+
+    /// Does something to the store beside the interface, and takes what holds
+    /// after it.
+    fn does(
+        &mut self,
+        cx: &mut Context<Self>,
+        what: impl FnOnce(&mut Store<Disk>) + Send + 'static,
+    ) {
+        let (store, before) = (self.store.clone(), self.reading.take());
+        self.reading = Some(cx.spawn(async move |this, cx| {
+            // One after the other: each ends what it began.
+            if let Some(before) = before {
+                before.await;
+            }
+            let of = store.clone();
+            let done = cx.background_executor().spawn(async move {
+                let mut store = lock(&of);
+                what(&mut store);
+                Now::of(&store)
+            });
+            let mut now = done.await;
+            if now.fault.as_ref().is_some_and(|it| it.may_pass) {
+                cx.background_executor().timer(HALF_WRITTEN).await;
+                let again = cx.background_executor().spawn(async move {
+                    let mut store = lock(&store);
+                    store.reload();
+                    Now::of(&store)
+                });
+                now = again.await;
+            }
+            let _ = this.update(cx, |this, cx| this.take(now, cx));
+        }));
+    }
+
+    fn take(&mut self, mut now: Now, cx: &mut Context<Self>) {
+        // It is the first that is read of it, and the person hasn't said yet
+        // whether that is theirs.
+        if !self.now.is_known && MARKS.iter().any(|key| now.held.contains_key(*key)) {
+            now.is_known = false;
+        }
+        let before = std::mem::replace(&mut self.now, now);
+        if before == self.now {
+            return;
+        }
+        let differs = |key: &&'static str| before.values.get(key) != self.now.values.get(key);
+        let changed: BTreeSet<_> = SPECS.iter().map(|spec| spec.key).filter(differs).collect();
+        if !changed.is_empty() {
+            cx.emit(Changed(changed));
+        }
+        cx.notify();
+    }
+
+    // What is asked of them.
+
+    pub fn file(&self) -> &Path {
+        &self.file
+    }
+
+    /// The file's, or else its default. None: there is none, as for a font, or
+    /// no such setting.
+    pub fn value(&self, key: &str) -> Option<Value> {
+        self.now.values.get(key).cloned()
+    }
+
+    fn is_on(&self, key: &str) -> bool {
+        self.value(key).and_then(|it| it.as_bool()) == Some(true)
+    }
+
+    fn number(&self, key: &str) -> f64 {
+        self.value(key).and_then(|it| it.as_number()).unwrap_or_default()
+    }
+
+    fn word(&self, key: &str) -> String {
+        self.value(key).as_ref().and_then(Value::as_str).unwrap_or_default().trim().to_owned()
+    }
+
+    /// The four that say what is production.
+    #[cfg_attr(not(test), expect(dead_code, reason = "the agents' tools, which aren't here yet"))]
+    pub fn marks(&self) -> Marks {
+        if !self.now.is_known {
+            return Marks::NotRead;
+        }
+        let value = |key| self.value(key).unwrap_or(Value::Entries(BTreeMap::new()));
+        let accounts = self.value("terraform.productionAccounts");
+        Marks::Read(Marked {
+            contexts: value("kubernetes.contexts"),
+            roots: value("terraform.roots"),
+            production_pattern: self.word("terraform.productionPattern"),
+            production_accounts: accounts
+                .and_then(|it| it.as_list().map(<[_]>::to_vec))
+                .unwrap_or_default(),
+        })
+    }
+
+    /// `base` as the person has it, whose servers and Vim's memory are the app's.
+    pub fn editor(&self, base: &Options, memory: &VimMemory) -> Options {
+        Options {
+            vim: self.is_on("editor.vimMode").then(|| memory.clone()),
+            relative_line_numbers: self.is_on("editor.relativeLineNumbers"),
+            wraps: match &*self.word("editor.softWrap") {
+                "none" => Wraps::Never,
+                "always" => Wraps::Always,
+                _ => Wraps::Prose,
+            },
+            tab_width: self.number("editor.tabSize") as usize,
+            indent_guides: self.is_on("editor.indentGuides"),
+            git_marks: self.is_on("editor.gitGutter"),
+            servers: base.servers.clone().filter(|_| self.is_on("editor.languageServers")),
+            completions: self.is_on("editor.completions"),
+            format_on_save: self.is_on("editor.formatOnSave"),
+            ..base.clone()
+        }
+    }
+
+    pub fn letters(&self) -> Letters {
+        Letters {
+            family: Some(self.word("editor.fontFamily"))
+                .filter(|it| !it.is_empty())
+                .map(Into::into),
+            size: self.number("editor.fontSize") as f32,
+            line_height: match &*self.word("editor.lineHeight") {
+                "compact" => 1.2,
+                "standard" => 1.4,
+                _ => 1.618,
+            },
+        }
+    }
+
+    pub fn restores(&self) -> Restores {
+        let tabs = self.is_on("general.restoreTabs");
+        let prints = tabs && self.is_on("general.restoreScrollback");
+        Restores { tabs, lines: prints.then(|| self.lines()) }
+    }
+
+    /// How many of a pane's last lines come back with it.
+    pub fn lines(&self) -> usize {
+        self.number("general.scrollbackLines") as usize
+    }
+
+    /// What goes over the person's Ghostty configuration: what they set here of
+    /// what it has too.
+    pub fn over_ghostty(&self) -> Vec<(String, String)> {
+        let set = |key: &str| self.value(key).filter(|_| self.now.set.contains(key));
+        let mut lines = Vec::new();
+        lines.extend(self.theme().map(|theme| ("theme".to_owned(), theme)));
+        for spec in SPECS.iter() {
+            let Some((name, value)) = spec.ghostty.zip(set(spec.key)) else { continue };
+            let own = ghostty(name, &value).into_iter();
+            // The theme is the two settings' together.
+            lines.extend(own.filter(|(name, _)| name != "theme"));
+        }
+        lines
+    }
+
+    /// A theme by its name. One by a path would be any file on this computer, and
+    /// a theme's lines may name a program to start.
+    fn theme(&self) -> Option<String> {
+        let name = |key: &str| {
+            let name = self.now.set.contains(key).then(|| self.word(key))?;
+            let is_path = name.contains(['/', '\\', '\n']) || name.starts_with('~');
+            (!name.is_empty() && !is_path).then_some(name)
+        };
+        let dark = name("appearance.theme")?;
+        let light = name("appearance.themeLight");
+        match light.filter(|_| self.is_on("appearance.followSystemAppearance")) {
+            Some(light) => Some(format!("light:{light},dark:{dark}")),
+            None => Some(dark),
+        }
+    }
+
+    // What they have to say.
+
+    /// Has a window say what is wrong with the file and ask about what is held,
+    /// while it is the one in front.
+    pub fn speak_in(settings: &Entity<Self>, window: &mut Window, cx: &mut Context<Workspace>) {
+        let own = settings.clone();
+        cx.observe_window_activation(window, move |workspace, window, cx| {
+            Self::speak(&own, workspace, window, cx);
+        })
+        .detach();
+        here::observe(settings, window, cx, |workspace, settings, window, cx| {
+            Self::speak(settings, workspace, window, cx);
+        })
+        .detach();
+        // Once there is a window for it to be in.
+        let (own, this) = (settings.clone(), cx.weak_entity());
+        window.defer(cx, move |window, cx| {
+            let _ = this.update(cx, |it, cx| Self::speak(&own, it, window, cx));
+        });
+    }
+
+    fn speak(
+        settings: &Entity<Self>,
+        workspace: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) {
+        let own = cx.entity_id();
+        let has_old = workspace.question().is_some_and(|it| it.title == words::TITLE) && {
+            let it = settings.read(cx);
+            it.now.held != it.asked.about || it.asked.stands_in != Some(own)
+        };
+        if has_old {
+            workspace.take_question_back(window, cx);
+        }
+        if !has_old && !window.is_window_active() && overterm_window::windows(cx).len() > 1 {
+            return;
+        }
+        let fault = settings.update(cx, |it, _| {
+            let is_new = it.now.fault != it.said;
+            it.said.clone_from(&it.now.fault);
+            it.now.fault.clone().filter(|_| is_new)
+        });
+        if let Some(fault) = fault {
+            let file = settings.read(cx).file().to_owned();
+            let corner = Corner {
+                title: "settings.json".into(),
+                words: fault.words.into(),
+                open: Some("Open".into()),
+            };
+            let opens = move |_: &mut Workspace, window: &mut Window, cx: &mut Context<_>| {
+                let target = match fault.line {
+                    Some(line) => Target::Line { file, line, column: None },
+                    None => Target::File(file),
+                };
+                let here = window.window_handle().downcast();
+                cx.defer(move |cx| crate::host::go_to(&target, here, cx));
+            };
+            workspace.show_corner(corner, opens, window, cx);
+        }
+        Self::ask(settings, workspace, window, cx);
+    }
+
+    /// Asks about what is held, a page of it at a time: only who has seen all of
+    /// it can keep it. Whoever changed the file wrote what is said here, and could
+    /// put what matters past what is shown.
+    fn ask(
+        settings: &Entity<Self>,
+        workspace: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) {
+        let own = cx.entity_id();
+        let asks = settings.update(cx, |it, _| {
+            if it.now.held != it.asked.about {
+                it.asked = Asked { about: it.now.held.clone(), ..Asked::default() };
+            }
+            let asked = &mut it.asked;
+            if asked.about.is_empty() || asked.is_aside || asked.stands.upgrade().is_some() {
+                return None;
+            }
+            let pages = pages(&banner_lines(asked.about.values()));
+            let (page, count) = (asked.page.min(pages.len() - 1), pages.len());
+            let stands = Rc::new(());
+            (asked.stands, asked.stands_in) = (Rc::downgrade(&stands), Some(own));
+            Some((asked.about.clone(), pages[page].clone(), page + 1 == count, stands))
+        });
+        let Some((about, words, is_last, stands)) = asks else { return };
+        let answers = [if is_last { words::KEEP } else { words::NEXT }, words::TAKE_BACK];
+        let question = Question {
+            title: words::TITLE.into(),
+            words: words.into(),
+            answers: answers.map(Into::into).into(),
+        };
+        let own = settings.clone();
+        workspace.ask_corner(
+            question,
+            move |workspace, answer, window, cx| {
+                drop(stands);
+                own.update(cx, |it, cx| match answer {
+                    None => it.asked.is_aside = true,
+                    Some(0) if !is_last => it.asked.page += 1,
+                    Some(0) => it.does(cx, move |store| store.keep(&about)),
+                    Some(_) => it.does(cx, move |store| store.revert(&about)),
+                });
+                if answer == Some(0) && !is_last {
+                    Self::ask(&own, workspace, window, cx);
+                }
+            },
+            window,
+            cx,
+        );
+    }
+}
+
+/// A setting as Ghostty's lines say it, as the Swift app writes them.
+fn ghostty(name: &str, value: &Value) -> Vec<(String, String)> {
+    let line = |name: &str, value: String| (name.to_owned(), value);
+    let number = value.as_number();
+    let whole = |of: fn(i64) -> String| number.map(|it| of(it as i64));
+    match name {
+        // One family and not one more of a list.
+        "font-family" => match value.as_str() {
+            Some(family) if !family.is_empty() => {
+                vec![line(name, String::new()), line(name, family.to_owned())]
+            }
+            _ => Vec::new(),
+        },
+        "font-feature" => match value.as_bool() {
+            Some(false) => ["-calt", "-liga", "-dlig"].map(|it| line(name, it.into())).into(),
+            _ => Vec::new(),
+        },
+        "bold-color" => match value.as_bool() {
+            Some(true) => vec![line(name, "bright".into())],
+            _ => Vec::new(),
+        },
+        "adjust-cell-height" | "adjust-cell-width" => {
+            whole(|it| format!("{it}%")).map(|it| line(name, it)).into_iter().collect()
+        }
+        "window-padding" => whole(|it| it.to_string())
+            .map(|it| ["window-padding-x", "window-padding-y"].map(|name| line(name, it.clone())))
+            .into_iter()
+            .flatten()
+            .collect(),
+        "scrollback-limit" => whole(|it| it.saturating_mul(1_000_000).to_string())
+            .map(|it| line(name, it))
+            .into_iter()
+            .collect(),
+        // Two settings and the person's own line are one there.
+        "shell-integration-features" => Vec::new(),
+        _ => match value {
+            Value::String(text) if text.is_empty() => Vec::new(),
+            Value::String(text) => vec![line(name, text.clone())],
+            Value::Entries(_) | Value::List(_) => Vec::new(),
+            other => vec![line(name, other.json())],
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests;

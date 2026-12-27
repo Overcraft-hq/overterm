@@ -68,7 +68,7 @@ impl Places {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotApplied {
     pub file: PathBuf,
-    /// From 1; none for what is wrong with the whole file.
+    /// From 1; none for what is wrong with the whole file, and for the app's own.
     pub line: Option<usize>,
     /// Empty for a file's.
     pub key: String,
@@ -117,13 +117,9 @@ impl Reader {
     /// is not applied of it. Each is a key and its value and no text, so that a
     /// value can't bring in a line of its own.
     pub fn over(&mut self, file: &Path, lines: impl IntoIterator<Item = (String, String)>) {
-        let entry = |(at, (key, value)): (usize, (String, String))| Entry {
-            file: file.to_owned(),
-            line: at + 1,
-            key,
-            value: Some(value),
-        };
-        self.over = lines.into_iter().enumerate().map(entry).collect();
+        let entry =
+            |(key, value)| Entry { file: file.to_owned(), line: 0, key, value: Some(value) };
+        self.over = lines.into_iter().map(entry).collect();
     }
 
     pub fn places(&self) -> &Places {
@@ -178,6 +174,7 @@ impl Reader {
 #[derive(Clone, Debug)]
 struct Entry {
     file: PathBuf,
+    /// From 1; 0 for the app's own.
     line: usize,
     key: String,
     value: Option<String>,
@@ -437,7 +434,8 @@ impl Reading<'_> {
     fn refuse(&mut self, entry: Entry, reason: Reason) {
         let Entry { file, line, key, value } = entry;
         let value = value.unwrap_or_default();
-        self.add(NotApplied { file, line: Some(line), key, value, reason });
+        let line = (line > 0).then_some(line);
+        self.add(NotApplied { file, line, key, value, reason });
     }
 
     fn refuse_file(&mut self, file: PathBuf, reason: Reason) {

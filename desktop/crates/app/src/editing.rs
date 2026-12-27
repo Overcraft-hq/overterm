@@ -13,6 +13,7 @@ use crate::config::Configuration;
 use crate::kept::Kept;
 use crate::panes::Panes;
 use crate::session::Keeper;
+use crate::settings::Settings;
 
 /// The file the program was started with.
 pub fn asked() -> Option<PathBuf> {
@@ -32,10 +33,13 @@ fn named(file: OsString) -> Option<PathBuf> {
 #[derive(Clone)]
 pub struct Editing {
     pub launch: Launch,
+    pub settings: Entity<Settings>,
     pub configuration: Entity<Configuration>,
-    /// Vim's memory, the servers, the checkouts' files and where the person
-    /// was, all in it, are the same for all of them.
+    /// The servers, the checkouts' files and where the person was, all in it,
+    /// are the same for all of them. What the person sets isn't in it.
     pub options: Options,
+    /// What Vim's keys remember, also while they are off.
+    pub memory: VimMemory,
     /// None: no tab says its branch.
     pub checkouts: Option<Checkouts>,
     pub kept: Kept,
@@ -46,57 +50,45 @@ pub struct Editing {
 impl Editing {
     pub fn new(
         launch: Launch,
+        settings: Entity<Settings>,
         configuration: Entity<Configuration>,
         servers: &Arc<Servers>,
         cx: &mut App,
     ) -> Self {
-        let asked = std::env::var("OVERTERM_EDITOR").unwrap_or_default();
         let environment = launch.platform.environment();
         let checkouts = Checkouts::new(&launch.platform, &launch.processes, environment.clone());
         let files = Files::new(&launch.platform, &launch.processes, environment);
         let shares_selection = !launch.platform.is_isolated();
-        let options = Options { files: Some(files), shares_selection, ..options(&asked, servers) };
+        let options = Options { files: Some(files), shares_selection, ..options(servers) };
         let kept = Kept::open(&launch.platform);
-        let session = Keeper::open(&launch.platform, cx);
+        let session = Keeper::open(&launch.platform, &settings, cx);
         let panes = Panes::new(&launch.platform, cx);
-        let checkouts = Some(checkouts);
-        Self { launch, configuration, options, checkouts, kept, session, panes }
+        let (checkouts, memory) = (Some(checkouts), VimMemory::default());
+        Self { launch, settings, configuration, options, memory, checkouts, kept, session, panes }
     }
 
     /// Nothing of the person's, and no server but one a test sets.
     #[cfg(test)]
     pub fn isolated(cx: &mut App) -> Self {
         let launch = crate::isolated();
-        let configuration = Configuration::open(&launch.platform, cx);
+        let settings = Settings::open(&launch.platform, cx);
+        let configuration = Configuration::open(&launch.platform, &settings, cx);
         let nothing = overterm_platform::process::Environment::empty();
         let servers = Servers::new(&launch.platform, launch.processes.clone(), nothing);
         let kept = Kept::open(&launch.platform);
-        let session = Keeper::open(&launch.platform, cx);
+        let session = Keeper::open(&launch.platform, &settings, cx);
         let panes = Panes::new(&launch.platform, cx);
-        let options = options("", &Arc::new(servers));
-        Self { launch, configuration, options, checkouts: None, kept, session, panes }
+        let (options, memory) = (options(&Arc::new(servers)), VimMemory::default());
+        let checkouts = None;
+        Self { launch, settings, configuration, options, memory, checkouts, kept, session, panes }
     }
 }
 
-/// The settings as `asked` has them, by their names in settings.json without
-/// the `editor.`, until they are read from there: `vimMode` is on,
-/// `languageServers=false` is off, and what isn't named is as it is by default.
-fn options(asked: &str, servers: &Arc<Servers>) -> Options {
-    let is_on = |name: &str, by_default: bool| {
-        let said = |word: &str| match word.split_once('=') {
-            Some((one, value)) => (one == name).then_some(value != "false"),
-            None => (word == name).then_some(true),
-        };
-        asked.split_whitespace().rev().find_map(said).unwrap_or(by_default)
-    };
+/// What is the app's of them. The rest is as the person has it, by the settings.
+fn options(servers: &Arc<Servers>) -> Options {
     Options {
-        vim: is_on("vimMode", false).then(VimMemory::default),
         breadcrumb: true,
-        relative_line_numbers: is_on("relativeLineNumbers", false),
-        servers: is_on("languageServers", true).then(|| Serving::new(servers.clone())),
-        completions: is_on("completions", true),
-        format_on_save: is_on("formatOnSave", false),
-        git_marks: is_on("gitGutter", true),
+        servers: Some(Serving::new(servers.clone())),
         others: Others::new(|file, asks, cx| crate::host::is_open_elsewhere(file, asks, cx)),
         ..Options::default()
     }
@@ -115,22 +107,5 @@ mod tests {
         assert_eq!(named("a file.rs".into()), Some(here.join("a file.rs")));
         let whole = here.join("b.rs");
         assert_eq!(named(whole.clone().into()), Some(whole));
-    }
-
-    #[test]
-    fn settings_by_their_names() {
-        let Launch { platform, processes, .. } = crate::isolated();
-        let nothing = overterm_platform::process::Environment::empty();
-        let servers = Arc::new(Servers::new(&platform, processes, nothing));
-        let options = |asked: &str| {
-            let one = options(asked, &servers);
-            let (vim, servers) = (one.vim.is_some(), one.servers.is_some());
-            [vim, one.relative_line_numbers, servers, one.completions, one.format_on_save]
-        };
-        assert_eq!(options(""), [false, false, true, true, false]);
-        assert_eq!(options("relativeLineNumbers vimMode"), [true, true, true, true, false]);
-        assert_eq!(options("vimMode languageServers=false"), [true, false, false, true, false]);
-        let asked = "vimMode vimMode=false languageServers=true completions=false formatOnSave";
-        assert_eq!(options(asked), [false, false, true, false, true]);
     }
 }

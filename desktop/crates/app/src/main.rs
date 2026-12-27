@@ -16,6 +16,7 @@ mod kept;
 mod menu_bar;
 mod panes;
 mod session;
+mod settings;
 
 use config::Configuration;
 use editing::Editing;
@@ -27,6 +28,7 @@ use overterm_platform::process::{Processes, warden};
 use overterm_terminal::Launch;
 use overterm_window::Where;
 use overterm_window::commands::NewWindow;
+use settings::Settings;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -48,7 +50,8 @@ const APP: overterm_platform::App = overterm_platform::App {
 };
 
 fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut App) {
-    let configuration = Configuration::open(&launch.platform, cx);
+    let settings = Settings::open(&launch.platform, cx);
+    let configuration = Configuration::open(&launch.platform, &settings, cx);
     appearance::thicken(configuration.read(cx).thickens(), launch.platform.is_isolated());
     bind_keys(&configuration, cx);
     cx.observe(&configuration, |configuration, cx| bind_keys(&configuration, cx)).detach();
@@ -59,7 +62,7 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
         }
     })
     .detach();
-    let editing = Editing::new(launch, configuration, servers, cx);
+    let editing = Editing::new(launch, settings, configuration, servers, cx);
     // With no window in front there is still a menu to ask for one.
     let another = editing.clone();
     cx.on_action(move |_: &NewWindow, cx| {
@@ -76,7 +79,7 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
         std::future::ready(())
     })
     .detach();
-    let left = editing.session.update(cx, |session, _| session.left());
+    let left = editing.session.update(cx, |session, cx| session.left(cx));
     let mut windows: Vec<_> = left.into_iter().map(host::again).collect();
     // The file is for the window in front, where that has others already.
     let file = match (file, windows.is_empty()) {

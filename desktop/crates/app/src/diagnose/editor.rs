@@ -16,6 +16,7 @@ use super::{Alone, Diagnosis, Result, background, pause, usage};
 use crate::config::Configuration;
 use crate::document::Document;
 use crate::editing::Editing;
+use crate::settings::Settings;
 
 const SAMPLE: &str = include_str!("../host.rs");
 
@@ -75,9 +76,10 @@ impl Diagnosis {
         let made = Rc::new(OnceCell::new());
         let place = Rc::clone(&made);
         let opened = cx.update(|cx| {
-            let configuration = Configuration::open(&launch.platform, cx);
+            let settings = Settings::open(&launch.platform, cx);
+            let configuration = Configuration::open(&launch.platform, &settings, cx);
             crate::bind_keys(&configuration, cx);
-            let editing = Editing::new(launch, configuration, &servers, cx);
+            let editing = Editing::new(launch, settings, configuration, &servers, cx);
             cx.open_window(options, move |window, cx| {
                 crate::appearance::true_colors(window);
                 let document = cx.new(|cx| Document::open(file, &editing, window, cx));

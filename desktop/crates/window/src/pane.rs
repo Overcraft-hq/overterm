@@ -15,6 +15,7 @@ use overterm_layout::{Agent, Kind, PanePlace, PaneTitle, Program, Sidebar, TabId
 use overterm_platform::is_this_machine;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
+use crate::session::LINES;
 use crate::suspending::Suspension;
 use crate::{Panel, Takes, TellCheckout, Workspace};
 
@@ -90,6 +91,11 @@ pub trait Host: 'static {
     /// it tells no more, and may be asked again.
     fn tell_checkout(&self, _: PathBuf, _: TellCheckout, _: &App) -> Task<()> {
         Task::ready(())
+    }
+
+    /// How many of a pane's last lines a closed tab has when it is opened again.
+    fn lines_kept(&self, _: &App) -> usize {
+        LINES
     }
 
     /// Whether programs can be stopped where they are and go on from there. Not

@@ -4567,6 +4567,7 @@ dependencies = [
  "overterm-masking",
  "overterm-platform",
  "overterm-preview",
+ "overterm-settings",
  "overterm-terminal",
  "overterm-window",
  "raw-window-handle",

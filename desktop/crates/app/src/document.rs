@@ -7,13 +7,14 @@ use gpui::{
     AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, Pixels,
     SharedString, Task, Window, actions, div, prelude::*,
 };
-use overterm_editor::{EditorEvent, EditorPane, Options, Target};
+use overterm_editor::{EditorEvent, EditorPane, Options, Target, VimMemory};
 use overterm_field::here;
 use overterm_platform::process::Processes;
 use overterm_preview::{Preview, PreviewPane, Readers, switch};
 use overterm_terminal::{Launch, TerminalSettings};
 
 use crate::editing::Editing;
+use crate::settings::{Letters, Settings};
 
 actions!(overterm, [SwitchView]);
 
@@ -29,7 +30,10 @@ const SWITCH_WORDS: &str = if cfg!(target_os = "macos") { "⇧⌘V" } else { "Ct
 pub struct Document {
     file: PathBuf,
     launch: Launch,
+    /// The app's part of them; the person's is the settings'.
     options: Options,
+    memory: VimMemory,
+    preferred: Entity<Settings>,
     settings: TerminalSettings,
     /// How it can be shown, when that isn't its text alone.
     kind: Option<Preview>,
@@ -69,6 +73,8 @@ impl Document {
             file,
             launch: editing.launch.clone(),
             options: editing.options.clone(),
+            memory: editing.memory.clone(),
+            preferred: editing.settings.clone(),
             settings: editing.configuration.read(cx).settings().clone(),
             kind: None,
             preview: None,
@@ -169,12 +175,30 @@ impl Document {
     pub fn set_settings(&mut self, settings: TerminalSettings, cx: &mut Context<Self>) {
         self.settings = settings;
         if let Some(editor) = &self.editor {
-            editor.update(cx, |editor, cx| editor.set_look(editor_look(&self.settings), cx));
+            let look = editor_look(&self.settings, &self.preferred.read(cx).letters());
+            editor.update(cx, |editor, cx| editor.set_look(look, cx));
         }
         if let Some(preview) = &self.preview {
             preview.update(cx, |preview, cx| preview.set_look(preview_look(&self.settings), cx));
         }
         cx.notify();
+    }
+
+    /// The person set something else.
+    pub fn prefer(
+        &mut self,
+        settings: &Entity<Settings>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(editor) = &self.editor else { return };
+        let settings = settings.read(cx);
+        let options = settings.editor(&self.options, &self.memory);
+        let look = editor_look(&self.settings, &settings.letters());
+        editor.update(cx, |editor, cx| {
+            editor.prefer(&options, window, cx);
+            editor.set_look(look, cx);
+        });
     }
 
     fn show(&mut self, text: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -209,9 +233,10 @@ impl Document {
     }
 
     fn open_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let look = editor_look(&self.settings);
+        let preferred = self.preferred.read(cx);
+        let look = editor_look(&self.settings, &preferred.letters());
+        let options = preferred.editor(&self.options, &self.memory);
         let editor = cx.new(|cx| {
-            let options = self.options.clone();
             EditorPane::open(self.file.clone(), &self.launch.platform, options, look, window, cx)
         });
         // Of no window: it may go to another.
@@ -285,9 +310,14 @@ fn colors(settings: &TerminalSettings) -> (gpui::Hsla, gpui::Hsla, [gpui::Hsla; 
     (color(behind.r, behind.g, behind.b), color(text.r, text.g, text.b), palette)
 }
 
-fn editor_look(settings: &TerminalSettings) -> overterm_editor::Look {
+fn editor_look(settings: &TerminalSettings, letters: &Letters) -> overterm_editor::Look {
     let (background, text, palette) = colors(settings);
-    overterm_editor::Look::of_terminal(background, text, palette)
+    let mut look = overterm_editor::Look::of_terminal(background, text, palette);
+    if let Some(family) = &letters.family {
+        look.font.family = family.clone();
+    }
+    (look.font_size, look.line_height) = (letters.size, letters.line_height);
+    look
 }
 
 fn preview_look(settings: &TerminalSettings) -> overterm_preview::Look {

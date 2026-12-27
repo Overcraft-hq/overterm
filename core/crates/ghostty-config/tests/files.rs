@@ -462,7 +462,7 @@ fn an_apps_own_lines_have_the_last_word() {
     assert_eq!(loaded.config.font_size, Some(14.0));
     assert_eq!(loaded.config.command, None);
     let [wrong] = &loaded.not_applied[..] else { panic!("{:?}", loaded.not_applied) };
-    assert_eq!((&*wrong.file, wrong.line, &*wrong.key), (settings, Some(3), "cursor-style"));
+    assert_eq!((&*wrong.file, wrong.line, &*wrong.key), (settings, None, "cursor-style"));
     // Others in their place, and none.
     reader.over(settings, []);
     let (without, changed) = reader.reload(&loaded, Appearance::Dark);
