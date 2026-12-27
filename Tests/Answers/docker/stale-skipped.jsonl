@@ -1,0 +1,8 @@
+{"answer":true,"input":{"bindSources":[],"context":"/w/shop/api","watched":true}}
+{"answer":false,"input":{"bindSources":[],"context":"/w/shop/api","watched":false}}
+{"answer":true,"input":{"bindSources":["/w/shop/api/src"],"context":"/w/shop/api","watched":false}}
+{"answer":true,"input":{"bindSources":["/w/shop"],"context":"/w/shop/api","watched":false}}
+{"answer":true,"input":{"bindSources":["/host_mnt/w/shop/api"],"context":"/w/shop/api","watched":false}}
+{"answer":false,"input":{"bindSources":["/w/shop/apiary"],"context":"/w/shop/api","watched":false}}
+{"answer":true,"input":{"bindSources":["/w/shop/api"],"context":"/w/shop/api/","watched":false}}
+{"answer":false,"input":{"bindSources":["/var/lib/data","/w/other"],"context":"/w/shop/api","watched":false}}

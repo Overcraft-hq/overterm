@@ -1,0 +1,5 @@
+{"answer":{"browse":"STATUS orders","other":null,"quoted":"orders"},"input":{"name":"orders"}}
+{"answer":{"browse":"STATUS \"my sink\"","other":null,"quoted":"\"my sink\""},"input":{"name":"my sink"}}
+{"answer":{"browse":"STATUS \"\"","other":null,"quoted":"\"\""},"input":{"name":""}}
+{"answer":{"browse":"STATUS \"a{b\"","other":null,"quoted":"\"a{b\""},"input":{"name":"a{b"}}
+{"answer":{"browse":"STATUS \"a\\\"b\\\\c\"","other":null,"quoted":"\"a\\\"b\\\\c\""},"input":{"name":"a\"b\\c"}}

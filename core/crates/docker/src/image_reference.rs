@@ -156,3 +156,18 @@ impl ImageReference {
         DIGEST.is_match(text)
     }
 }
+
+/// An image's name and its tag (or digest) as the engine's calls split them
+/// (Swift's `DockerEngine.split`): `shop/web:1` → `shop/web`, `1`; no tag is
+/// `latest`; a port's colon is no tag's.
+pub fn split(image: &str) -> (String, String) {
+    if let Some(at) = image.find('@') {
+        return (image[..at].to_owned(), image[at + 1..].to_owned());
+    }
+    if let Some(colon) = image.rfind(':')
+        && !image[colon + 1..].contains('/')
+    {
+        return (image[..colon].to_owned(), image[colon + 1..].to_owned());
+    }
+    (image.to_owned(), "latest".to_owned())
+}

@@ -1,0 +1,9 @@
+{"answer":{"browse":"SELECT * FROM SCOTT.EMP FETCH FIRST 9 ROWS ONLY;","quoted":"EMP","split":["EMP"]},"input":{"name":"EMP"}}
+{"answer":{"browse":"SELECT * FROM SCOTT.\"emp\" FETCH FIRST 9 ROWS ONLY;","quoted":"\"emp\"","split":["EMP"]},"input":{"name":"emp"}}
+{"answer":{"browse":"SELECT * FROM SCOTT.\"Odd Name\" FETCH FIRST 9 ROWS ONLY;","quoted":"\"Odd Name\"","split":["ODDNAME"]},"input":{"name":"Odd Name"}}
+{"answer":{"browse":"SELECT * FROM SCOTT.A$B#C_1 FETCH FIRST 9 ROWS ONLY;","quoted":"A$B#C_1","split":["A$B#C_1"]},"input":{"name":"A$B#C_1"}}
+{"answer":{"browse":"SELECT * FROM SCOTT.\"1X\" FETCH FIRST 9 ROWS ONLY;","quoted":"\"1X\"","split":["1X"]},"input":{"name":"1X"}}
+{"answer":{"browse":"SELECT * FROM SCOTT.\"a\"\"b\" FETCH FIRST 9 ROWS ONLY;","quoted":"\"a\"\"b\"","split":["ab"]},"input":{"name":"a\"b"}}
+{"answer":{"browse":"SELECT * FROM SCOTT.\"\" FETCH FIRST 9 ROWS ONLY;","quoted":"\"\"","split":[]},"input":{"name":""}}
+{"answer":{"browse":"SELECT * FROM SCOTT.\"a.\"\"B c\"\"\" FETCH FIRST 9 ROWS ONLY;","quoted":"\"a.\"\"B c\"\"\"","split":["A","B c"]},"input":{"name":"a.\"B c\""}}
+{"answer":{"browse":"SELECT * FROM SCOTT.\" x . y \" FETCH FIRST 9 ROWS ONLY;","quoted":"\" x . y \"","split":["X","Y"]},"input":{"name":" x . y "}}

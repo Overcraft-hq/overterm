@@ -1,0 +1,17 @@
+{"answer":{"host":"db.example.com","password":null,"port":1521,"service":"FREEPDB1","sid":false,"tls":false,"user":null},"input":{"text":"db.example.com:1521/FREEPDB1"}}
+{"answer":{"host":"db","password":null,"port":null,"service":"ORCL","sid":false,"tls":false,"user":null},"input":{"text":"//db/ORCL"}}
+{"answer":{"host":"db","password":null,"port":2484,"service":"svc","sid":false,"tls":true,"user":null},"input":{"text":"tcps://db:2484/svc?wallet=x"}}
+{"answer":{"host":"host","password":null,"port":1521,"service":"XE","sid":true,"tls":false,"user":null},"input":{"text":"host:1521:XE"}}
+{"answer":{"host":"db","password":"tiger","port":1521,"service":"svc","sid":false,"tls":false,"user":"scott"},"input":{"text":"scott/tiger@db:1521/svc"}}
+{"answer":{"host":"db","password":null,"port":null,"service":"svc","sid":false,"tls":false,"user":"scott"},"input":{"text":"scott@db/svc"}}
+{"answer":{"host":"db","password":"p@ss","port":null,"service":"svc","sid":false,"tls":false,"user":"u"},"input":{"text":"u/p@ss@db/svc"}}
+{"answer":{"host":"db","password":null,"port":1521,"service":"svc","sid":false,"tls":false,"user":null},"input":{"text":"jdbc:oracle:thin:@db:1521/svc"}}
+{"answer":{"host":"db","password":null,"port":null,"service":"svc","sid":false,"tls":false,"user":null},"input":{"text":"JDBC:ORACLE:THIN:@//db/svc"}}
+{"answer":{"host":"::1","password":null,"port":1521,"service":"svc","sid":false,"tls":false,"user":null},"input":{"text":"[::1]:1521/svc"}}
+{"answer":null,"input":{"text":"(DESCRIPTION=(ADDRESS=...))"}}
+{"answer":null,"input":{"text":""}}
+{"answer":{"host":"db","password":null,"port":null,"service":"svc","sid":false,"tls":false,"user":null},"input":{"text":"db/svc:dedicated/inst"}}
+{"answer":null,"input":{"text":"bad host/svc"}}
+{"answer":{"host":"db","password":null,"port":null,"service":"svc","sid":false,"tls":false,"user":null},"input":{"text":"db:x/svc"}}
+{"answer":{"host":"db","password":null,"port":null,"service":"","sid":false,"tls":false,"user":null},"input":{"text":"db"}}
+{"answer":{"host":"db","password":null,"port":null,"service":"svc","sid":false,"tls":false,"user":null},"input":{"text":"db::/svc"}}

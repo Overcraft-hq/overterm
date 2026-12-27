@@ -1,0 +1,3 @@
+{"answer":"quorum · 3 ready · 2 unacked · 1 consumer · flow","input":{"queue":"{\"name\": \"q\", \"type\": \"quorum\", \"messages_ready\": 3, \"messages_unacknowledged\": 2, \"consumers\": 1, \"state\": \"flow\"}"}}
+{"answer":"0 ready · 2 consumers","input":{"queue":"{\"name\": \"q\", \"type\": \"classic\", \"messages_ready\": 0, \"consumers\": 2, \"state\": \"running\"}"}}
+{"answer":"0 ready · 0 consumers","input":{"queue":"{}"}}

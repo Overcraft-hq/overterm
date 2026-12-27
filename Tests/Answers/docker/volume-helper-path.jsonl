@@ -1,0 +1,7 @@
+{"answer":"/volume","input":{"path":"/"}}
+{"answer":"/volume","input":{"path":""}}
+{"answer":"/volume/conf/app.conf","input":{"path":"/conf/app.conf"}}
+{"answer":"/volume/conf/app.conf","input":{"path":"conf//app.conf"}}
+{"answer":"/volume/etc/passwd","input":{"path":"/../../etc/passwd"}}
+{"answer":"/volume/a/b","input":{"path":"/./a/./b/"}}
+{"answer":"/volume/a/b","input":{"path":"/a/../b"}}

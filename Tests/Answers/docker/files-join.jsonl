@@ -1,0 +1,3 @@
+{"answer":"/etc","input":{"folder":"/","name":"etc"}}
+{"answer":"/etc/nginx","input":{"folder":"/etc","name":"nginx"}}
+{"answer":"/etc/x","input":{"folder":"/etc/","name":"x"}}

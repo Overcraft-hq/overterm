@@ -1,0 +1,10 @@
+{"answer":"hello","input":{"bytes":[104,101,108,108,111],"cut":50000,"size":null}}
+{"answer":"hello… (11 bytes)","input":{"bytes":[104,101,108,108,111,32,119,111,114,108,100],"cut":5,"size":null}}
+{"answer":"héll… (10 bytes)","input":{"bytes":[104,195,169,108,108],"cut":50,"size":10}}
+{"answer":"0x000102 (3 bytes)","input":{"bytes":[0,1,2],"cut":50,"size":null}}
+{"answer":"0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff… (40 bytes)","input":{"bytes":[255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255],"cut":50,"size":null}}
+{"answer":null,"input":{"bytes":null,"cut":50,"size":null}}
+{"answer":"","input":{"bytes":[],"cut":50,"size":null}}
+{"answer":"tab\tok\n","input":{"bytes":[116,97,98,9,111,107,10],"cut":50,"size":null}}
+{"answer":"abc… (100 bytes)","input":{"bytes":[97,98,99],"cut":50,"size":100}}
+{"answer":"éx… (6 bytes)","input":{"bytes":[101,204,129,120,121,122],"cut":2,"size":null}}

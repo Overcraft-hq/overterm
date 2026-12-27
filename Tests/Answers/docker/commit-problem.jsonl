@@ -1,0 +1,14 @@
+{"answer":null,"input":{"reference":"shop/web:1"}}
+{"answer":null,"input":{"reference":"shop/web"}}
+{"answer":"An image's name is lower-case.","input":{"reference":"Shop/web:1"}}
+{"answer":null,"input":{"reference":"Registry.Example.com/shop/web:1"}}
+{"answer":null,"input":{"reference":"localhost:5000/web:dev"}}
+{"answer":"A tag, not a digest: name:tag.","input":{"reference":"web@sha256:abc"}}
+{"answer":"No spaces in an image's name.","input":{"reference":"web :1"}}
+{"answer":"An image's name, then its tag: shop/web:1.","input":{"reference":"/web:1"}}
+{"answer":"An image's name, then its tag: shop/web:1.","input":{"reference":"shop//web:1"}}
+{"answer":"A tag is letters, digits, “_”, “.” and “-”, 128 at most.","input":{"reference":"web:-bad"}}
+{"answer":"A tag is letters, digits, “_”, “.” and “-”, 128 at most.","input":{"reference":"web:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}
+{"answer":"An image's name, then its tag: shop/web:1.","input":{"reference":""}}
+{"answer":null,"input":{"reference":"web:v1.2_3-rc"}}
+{"answer":"An image's name is lower-case.","input":{"reference":"Localhost/Web:1"}}
