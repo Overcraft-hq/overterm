@@ -126,12 +126,23 @@ impl Service {
 
     /// The last 16 KB of its stdout.
     pub fn stdout(&self) -> String {
-        self.stdout.text()
+        self.stdout.since(0)
     }
 
     /// The last 16 KB of its stderr: why it fails.
     pub fn stderr(&self) -> String {
-        self.stderr.text()
+        self.stderr.since(0)
+    }
+
+    /// How many bytes it has said on its stderr by now, those too that aren't kept.
+    pub fn stderr_length(&self) -> u64 {
+        self.stderr.length()
+    }
+
+    /// What it said on its stderr after so many bytes, and of that the last 16 KB. What
+    /// it said just before may still be on its way when they are counted.
+    pub fn stderr_since(&self, length: u64) -> String {
+        self.stderr.since(length)
     }
 
     /// Ends it and what it started. Returns at once, as [`Child::close`].
@@ -241,10 +252,17 @@ impl Said {
         Ok(said)
     }
 
-    fn text(&self) -> String {
+    fn length(&self) -> u64 {
         let kept = lock(&self.kept);
-        let bytes = &kept.0.bytes;
-        String::from_utf8_lossy(&bytes[bytes.len().saturating_sub(KEPT)..]).into_owned()
+        kept.0.before + kept.0.bytes.len() as u64
+    }
+
+    fn since(&self, length: u64) -> String {
+        let kept = lock(&self.kept);
+        let (bytes, before) = (&kept.0.bytes, kept.0.before);
+        let from = usize::try_from(length.saturating_sub(before)).unwrap_or(usize::MAX);
+        let from = from.max(bytes.len().saturating_sub(KEPT)).min(bytes.len());
+        String::from_utf8_lossy(&bytes[from..]).into_owned()
     }
 
     /// Waits for the stream's end, but not for good: something the program
@@ -336,5 +354,43 @@ impl<K: Eq + Hash, V: Pooled> Pool<K, V> {
 impl<K, V> fmt::Debug for Pool<K, V> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "Pool({})", lock(&self.0).len())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+
+    use super::*;
+
+    #[test]
+    fn what_was_said_since_is_told_from_what_was_said_before() {
+        let (reader, mut writer) = std::io::pipe().unwrap();
+        let said = Said::follow(Some(reader), &Arc::default()).unwrap();
+        let mut written = 0;
+        let mut say = |text: &str| {
+            writer.write_all(text.as_bytes()).unwrap();
+            written += text.len() as u64;
+            while said.length() < written {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            written
+        };
+        let first = say("one\n");
+        assert_eq!((said.since(0), said.since(first)), ("one\n".into(), String::new()));
+        say("two\n");
+        assert_eq!((&*said.since(0), &*said.since(first)), ("one\ntwo\n", "two\n"));
+        // So much is said that the beginning is gone, and the count goes on.
+        let long = "a".repeat(5 << 10);
+        let before = (0..20).map(|_| say(&long)).last().unwrap();
+        assert_eq!(said.since(first).len(), KEPT);
+        assert_eq!(said.since(before), "");
+        say("three\n");
+        assert_eq!(said.since(before), "three\n");
+        for _ in 0..20 {
+            say(&long);
+        }
+        assert_eq!(said.since(before).len(), KEPT, "of what came since, the last");
+        assert_eq!(said.since(u64::MAX), "");
     }
 }

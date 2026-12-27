@@ -40,7 +40,10 @@ fn guard() -> Denials {
 fn each_goes_on_with_its_own_flag() {
     let of = |agent, conversation| {
         let start = Start { conversation, folder: FOLDER, ..Start::default() };
-        let mut started = start.of(agent)?;
+        let mut started = start.of(agent).map_err(|why| match why {
+            NotStarted::Conversation(why) => why,
+            NotStarted::NotIsolated(why) => panic!("nobody asked for it: {why}"),
+        })?;
         // pi's file, which it always has.
         started.words.retain(|it| it != "-e" && !it.ends_with(".ts"));
         Ok(words(&started).join(" "))

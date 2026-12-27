@@ -2,7 +2,7 @@
 //! beside them what they last confirmed of the security settings.
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -19,6 +19,8 @@ use crate::kept::write;
 pub(super) const FILE: &str = "settings.json";
 pub(super) const KEYS: &str = "keybindings.json";
 const CONFIRMED: &str = "settings-confirmed.json";
+/// In that file, beside the settings: [`Disk::unclear`]. The store passes over it.
+const UNCLEAR: &str = "marks.notUnderstood";
 /// Switches that only this app has. The list of settings is made from the Swift app's,
 /// and has no place for them yet: the settings page can't show them.
 pub(super) const OWN: [&str; 1] = [overterm_notify::SAYS_WHAT];
@@ -38,6 +40,9 @@ pub(super) struct Disk {
     keys: RefCell<Keys>,
     /// Those of [`OWN`] that the file sets, as it last made sense.
     own: RefCell<Vec<(&'static str, Value)>>,
+    /// The marks that nobody could understand, as they stood in the file. The store takes
+    /// such a one for nothing, so it doesn't notice that somebody takes it away.
+    unclear: RefCell<BTreeMap<String, String>>,
 }
 
 impl Disk {
@@ -45,7 +50,9 @@ impl Disk {
     pub fn new(platform: &Platform) -> Self {
         let folder = platform.folders().path(Folder::Settings).to_owned();
         let (last, fault, is_known, keys, own) = Default::default();
-        Self { platform: platform.clone(), folder, last, fault, is_known, keys, own }
+        let kept = text(&folder.join(CONFIRMED)).ok().flatten();
+        let unclear = RefCell::new(kept.map(|it| unclear_in(&it)).unwrap_or_default());
+        Self { platform: platform.clone(), folder, last, fault, is_known, keys, own, unclear }
     }
 
     pub fn file(&self) -> PathBuf {
@@ -94,6 +101,50 @@ impl Disk {
         self.is_known.get()
     }
 
+    /// The file as it was read last.
+    pub fn last(&self) -> Option<String> {
+        self.last.borrow().clone()
+    }
+
+    /// The marks that nobody could understand, until the person has said what holds in
+    /// their place, by [`Settings::set`](super::Settings::set) or by Keep. That the app has
+    /// written the file says nothing: a file of one line is made anew from what holds.
+    pub fn unclear(&self) -> BTreeMap<String, String> {
+        self.unclear.borrow().clone()
+    }
+
+    /// Keeps them for the next start too.
+    pub fn set_unclear(&self, unclear: BTreeMap<String, String>) {
+        if *self.unclear.borrow() == unclear {
+            return;
+        }
+        self.unclear.replace(unclear);
+        self.keep(&text(&self.folder.join(CONFIRMED)).ok().flatten().unwrap_or_default());
+    }
+
+    /// What is confirmed, and beside it what couldn't be understood.
+    fn keep(&self, confirmed: &str) {
+        // Of a file that couldn't be read nothing is confirmed. Written down it
+        // would say, the next time, that nothing had been marked.
+        if !self.is_known() {
+            return;
+        }
+        let mut object = read::object(confirmed).unwrap_or_default();
+        object.remove(UNCLEAR);
+        let unclear = self.unclear.borrow();
+        if !unclear.is_empty() {
+            object.insert(UNCLEAR.to_owned(), serde_json::json!(*unclear));
+        }
+        let written = serde_json::to_string_pretty(&object).map_err(io::Error::from);
+        if let Err(error) = written.and_then(|text| self.write(CONFIRMED, &(text + "\n"))) {
+            eprintln!("overterm: {CONFIRMED} couldn't be written: {error}");
+        }
+    }
+
+    pub fn is_whole(&self) -> bool {
+        read::object(self.last.borrow().as_deref().unwrap_or("")).is_ok()
+    }
+
     /// Where a change to the files is heard of: their folder, and those of what they
     /// are links to, as with a person's dotfiles. Made, to be listened to.
     pub fn folders(&self) -> BTreeSet<PathBuf> {
@@ -121,6 +172,17 @@ impl Disk {
             may.map_or(Ok(()), |may| new.set_permissions(may))
         })
     }
+}
+
+fn unclear_in(confirmed: &str) -> BTreeMap<String, String> {
+    let object = read::object(confirmed).unwrap_or_default();
+    let all = object.get(UNCLEAR).and_then(|it| it.as_object()).into_iter().flatten();
+    all.filter_map(|(key, text)| Some((key.clone(), text.as_str()?.to_owned()))).collect()
+}
+
+/// A setting as it stands in `text`. `Err` where that is no settings file.
+pub(super) fn stands(text: &str, key: &str) -> Result<Option<String>, ()> {
+    read::object(text).map(|it| it.get(key).map(ToString::to_string)).map_err(|_| ())
 }
 
 /// None where there is none.
@@ -161,11 +223,12 @@ impl Files for Disk {
     }
 
     fn write_settings(&mut self, text: &str) -> bool {
-        let written = self.write(FILE, text);
-        if let Err(error) = &written {
+        if let Err(error) = self.write(FILE, text) {
             self.fault.replace(Some(Fault::unwritten(&error.to_string())));
+            return false;
         }
-        written.is_ok()
+        self.last.replace(Some(text.to_owned()));
+        true
     }
 
     fn confirmed(&self) -> Option<String> {
@@ -177,13 +240,6 @@ impl Files for Disk {
     }
 
     fn write_confirmed(&mut self, text: &str) {
-        // Of a file that couldn't be read nothing is confirmed. Written down it
-        // would say, the next time, that nothing had been marked.
-        if !self.is_known() {
-            return;
-        }
-        if let Err(error) = self.write(CONFIRMED, text) {
-            eprintln!("overterm: {CONFIRMED} couldn't be written: {error}");
-        }
+        self.keep(text);
     }
 }

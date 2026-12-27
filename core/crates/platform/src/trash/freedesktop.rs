@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use rustix::process::getuid;
 
 use super::TrashError;
+use crate::transfer::rename_new;
 
 #[cfg(target_os = "linux")]
 pub(super) fn put(path: &Path) -> Result<PathBuf, TrashError> {
@@ -168,7 +169,7 @@ fn throw(path: &Path, can: &Can) -> io::Result<PathBuf> {
             Err(error) => return Err(error),
         };
         let landing = can.folder.join("files").join(&name);
-        let moved = file.write_all(text.as_bytes()).and_then(|()| move_new(path, &landing));
+        let moved = file.write_all(text.as_bytes()).and_then(|()| rename_new(path, &landing));
         match moved {
             Ok(()) => return Ok(landing),
             Err(error) => {
@@ -182,22 +183,6 @@ fn throw(path: &Path, can: &Can) -> io::Result<PathBuf> {
         }
     }
     Err(io::Error::other("the trash is full of its name"))
-}
-
-/// A rename that covers nothing.
-fn move_new(from: &Path, to: &Path) -> io::Result<()> {
-    use rustix::fs::{CWD, RenameFlags, renameat_with};
-    match renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
-        Ok(()) => Ok(()),
-        // Some file systems (a network's) don't know how: asked before then.
-        Err(rustix::io::Errno::INVAL | rustix::io::Errno::NOSYS | rustix::io::Errno::OPNOTSUPP) => {
-            if fs::symlink_metadata(to).is_ok() {
-                return Err(io::ErrorKind::AlreadyExists.into());
-            }
-            fs::rename(from, to)
-        }
-        Err(error) => Err(error.into()),
-    }
 }
 
 /// `notes.txt`, `notes.2.txt`, `notes.3.txt`: short enough for `.trashinfo`

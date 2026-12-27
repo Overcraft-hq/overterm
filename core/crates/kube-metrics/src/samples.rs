@@ -111,6 +111,9 @@ pub(crate) struct Resources {
     pub(crate) cpu: Option<Quantity>,
     #[serde(default, deserialize_with = "loose::field")]
     pub(crate) memory: Option<Quantity>,
+    /// How many a node takes.
+    #[serde(default, deserialize_with = "loose::field")]
+    pub(crate) pods: Option<Quantity>,
 }
 
 /// One quantity; a spec may have a plain number there.

@@ -266,7 +266,11 @@ impl<'a> Builder<'a> {
         if left || !in_tree {
             owner = self.engine(facts).map(|engine| Owner { tab: Some(pane.tab), ..engine });
         }
-        if owner.is_none() && !in_tree && matches!(reason, None | Some(Exclusion::IgnoresHangUp)) {
+        if owner.is_none()
+            && !in_tree
+            && pane.is_known
+            && matches!(reason, None | Some(Exclusion::IgnoresHangUp))
+        {
             owner = self.left_by_agent(process, pane);
         }
         let mut owner =
@@ -342,8 +346,10 @@ impl<'a> Builder<'a> {
             .filter(|(agent, _)| id == *agent || self.snapshot.table.descends(id, *agent));
         // On Windows a program whose parent has ended may have a place in the
         // terminal as before: Git's shells start each that way.
-        let left_terminal = !in_tree && self.snapshot.os != Os::Windows;
-        let reason = if !in_tree && !left_terminal {
+        let left_terminal = !in_tree && pane.is_known && self.snapshot.os != Os::Windows;
+        let reason = if !in_tree && !pane.is_known {
+            format!("in {words}")
+        } else if !in_tree && !left_terminal {
             format!("carries {words}’s tag: what started it has ended")
         } else if !in_tree {
             format!("carries {words}’s tag: it left its terminal (nohup, disown)")

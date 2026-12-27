@@ -12,7 +12,7 @@ use overterm_window::commands::{self, *};
 use overterm_window::{ShowPanel, is_free, only_shown, written};
 
 use crate::host::PANELS;
-use crate::{NAME, Quit, taking};
+use crate::{NAME, Quit, QuitWhenAgentsFinish, taking};
 
 actions!(overterm, [About, Hide, HideOthers, Website]);
 
@@ -94,7 +94,7 @@ pub fn own(
     let keys = keys.filter(|key| is_chosen || is_free(key, theirs));
     let bound = keys.filter_map(|key| {
         let action = Box::new(action.clone());
-        KeyBinding::load(&chosen::heard(&key), action, None, true, None, cx).ok()
+        KeyBinding::load(&chosen::heard(&key, cx), action, None, true, None, cx).ok()
     });
     bound.collect()
 }
@@ -129,11 +129,20 @@ pub fn menus() -> Vec<Menu> {
     let app = [MenuItem::action(format!("About {NAME}"), About), or()].into_iter();
     let app = app.chain([MenuItem::action(taking::NAME, taking::FromOverterm), or()]);
     let app = app.chain(hides.into_iter().filter(|_| MAC));
-    let app = app.chain([MenuItem::action(format!("Quit {NAME}"), Quit)]);
+    let quits = [
+        MenuItem::action("Quit When Agents Finish", QuitWhenAgentsFinish),
+        MenuItem::action(format!("Quit {NAME}"), Quit),
+    ];
+    let app = app.chain(quits);
     let app = Menu::new(NAME).items(app);
     let file = Menu::new("File").items([
         line::<NewWindow>(),
         line::<NewTab>(),
+        line::<NewClaudeTab>(),
+        line::<NewCodexTab>(),
+        line::<NewOpencodeTab>(),
+        line::<NewPiTab>(),
+        line::<NewGeminiTab>(),
         line::<PinTab>(),
         line::<MuteTab>(),
         line::<MarkUnread>(),

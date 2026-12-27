@@ -9,6 +9,7 @@ use overterm_editor::{Files, Opener, Options, Others, Servers, Serving, VimMemor
 use overterm_info::Logs;
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::Launch;
+use overterm_terraform_view::Terraform;
 
 use crate::agents::Agents;
 use crate::checkouts::Checkouts;
@@ -20,7 +21,7 @@ use crate::notices::Told;
 use crate::panes::Panes;
 use crate::session::Keeper;
 use crate::settings::Settings;
-use crate::terraform::Terraforms;
+use crate::terraform::{Terraforms, known};
 
 /// The file the program was started with.
 pub fn asked() -> Option<PathBuf> {
@@ -41,7 +42,10 @@ fn named(file: OsString) -> Option<PathBuf> {
 pub struct Editing {
     pub launch: Launch,
     pub settings: Entity<Settings>,
+    /// For the editor.
     pub terraforms: Entity<Terraforms>,
+    /// What was planned and applied, in every window.
+    pub terraform: Entity<Terraform>,
     pub configuration: Entity<Configuration>,
     /// The servers, the checkouts' files and where the person was, all in it,
     /// are the same for all of them. What the person sets isn't in it.
@@ -74,10 +78,10 @@ impl Editing {
         let files = Files::new(&launch.platform, &launch.processes, environment);
         let shares_selection = !launch.platform.is_isolated();
         let terraforms = Terraforms::new(&launch, &settings, servers, cx);
+        let terraform = known::terraform(&launch, &settings, &terraforms, cx);
         let kept = Kept::open(&launch.platform);
         let options = options(servers, &terraforms, &kept);
         let options = Options { files: Some(files), shares_selection, ..options };
-        let session = Keeper::open(&launch.platform, &settings, cx);
         let panes = Panes::new(&launch.platform, cx);
         let logs = logs(&launch.platform);
         #[cfg(target_os = "macos")]
@@ -86,12 +90,15 @@ impl Editing {
             Glance::new(&launch.platform, &settings, &readings, cx)
         };
         let told = Told::new(&launch.platform, &settings, cx);
-        let agents = Agents::new(&launch.platform, &settings, cx);
+        let judge = terraform.read(cx).judge().clone();
+        let agents = Agents::new(&launch, &settings, &terraforms, judge, cx);
+        let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
         Self {
             launch,
             settings,
             terraforms,
+            terraform,
             configuration,
             options,
             memory,
@@ -138,10 +145,10 @@ impl Editing {
         let nothing = overterm_platform::process::Environment::empty();
         let servers = Servers::new(&launch.platform, launch.processes.clone(), nothing);
         let kept = Kept::open(&launch.platform);
-        let session = Keeper::open(&launch.platform, &settings, cx);
         let panes = Panes::new(&launch.platform, cx);
         let servers = Arc::new(servers);
         let terraforms = Terraforms::new(&launch, &settings, &servers, cx);
+        let terraform = known::terraform(&launch, &settings, &terraforms, cx);
         let (options, memory) = (options(&servers, &terraforms, &kept), VimMemory::default());
         let logs = logs(&launch.platform);
         #[cfg(target_os = "macos")]
@@ -150,12 +157,15 @@ impl Editing {
             Glance::new(&launch.platform, &settings, &readings, cx)
         };
         let told = Told::new(&launch.platform, &settings, cx);
-        let agents = Agents::new(&launch.platform, &settings, cx);
+        let judge = terraform.read(cx).judge().clone();
+        let agents = Agents::new(&launch, &settings, &terraforms, judge, cx);
+        let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let checkouts = None;
         Self {
             launch,
             settings,
             terraforms,
+            terraform,
             configuration,
             options,
             memory,

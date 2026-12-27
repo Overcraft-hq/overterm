@@ -32,7 +32,7 @@ use ghostty_config::Keybinds;
 use gpui::{App, Entity, actions};
 use host::First;
 use overterm_editor::Servers;
-use overterm_field::chosen;
+use overterm_field::{chosen, keyboard};
 use overterm_platform::Platform;
 use overterm_platform::process::{Processes, warden};
 use overterm_terminal::Launch;
@@ -44,7 +44,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use taking::{FromOverterm, Taking};
 
-actions!(overterm, [Quit]);
+actions!(overterm, [Quit, QuitWhenAgentsFinish]);
 
 /// GPUI waits 200 ms at most for what is done at quitting; what programs are
 /// left after that are the warden's to end.
@@ -71,6 +71,13 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
         cx.refresh_windows();
     })
     .detach();
+    // On another keyboard a sign is on another key.
+    let (own, of) = (settings.clone(), configuration.clone());
+    cx.on_keyboard_layout_change(move |cx| {
+        bind_keys(&own, &of, cx);
+        cx.refresh_windows();
+    })
+    .detach();
     // The app ends with its last window, on every system.
     cx.on_window_closed(|cx, _| {
         if cx.windows().is_empty() {
@@ -79,6 +86,11 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
     })
     .detach();
     let editing = Editing::new(launch, settings, configuration, servers, cx);
+    terraform::asks_before_a_close(&editing.terraforms, &editing.panes, cx);
+    let shell = editing.launch.own_shell(editing.configuration.read(cx).settings());
+    if let Some(shell) = shell.filter(|_| !editing.launch.platform.is_isolated()) {
+        editing.agents.update(cx, |it, cx| it.asks_the_shell(shell, cx));
+    }
     // With no window in front there is still a menu to ask for one.
     let another = editing.clone();
     cx.on_action(move |_: &NewWindow, cx| {
@@ -144,6 +156,7 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
 fn bind_keys(settings: &Entity<Settings>, configuration: &Entity<Configuration>, cx: &mut App) {
     let said: Vec<_> = settings.read(cx).keys().said().collect();
     chosen::choose(said, cx);
+    keyboard::learn(cx);
     let configuration = configuration.read(cx);
     let quits = configuration.quits();
     let keybinds = configuration.settings().keybinds.clone();
@@ -157,6 +170,17 @@ fn bind_keys(settings: &Entity<Settings>, configuration: &Entity<Configuration>,
         let key = if cfg!(target_os = "macos") { "cmd-q" } else { "ctrl-shift-q" };
         // Ghostty has it on that key as well: it is the same.
         cx.bind_keys(menu_bar::own("app.quit", key, Quit, &Keybinds::new(), cx));
+    }
+    // It has a key only where the person gave it one.
+    if chosen::is_chosen("app.quitWhenAgentsFinish", cx) {
+        let none = Keybinds::new();
+        cx.bind_keys(menu_bar::own(
+            "app.quitWhenAgentsFinish",
+            "",
+            QuitWhenAgentsFinish,
+            &none,
+            cx,
+        ));
     }
     // Each line is given its key as the bar is made.
     if cfg!(target_os = "macos") {
@@ -194,6 +218,10 @@ fn main() {
         }
         overterm_editor::init(cx);
         cx.on_action(|_: &Quit, cx| overterm_window::quit(cx));
+        cx.on_action(|_: &QuitWhenAgentsFinish, cx| {
+            // It may be asked by a key, in a window that can't be read before that is done.
+            cx.defer(overterm_window::quit_when_done);
+        });
         menu_bar::answer(platform.is_isolated(), cx);
         // None starts before a file is open that has one.
         let servers = Servers::new(&platform, processes.clone(), platform.environment());

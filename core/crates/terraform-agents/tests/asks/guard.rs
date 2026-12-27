@@ -139,8 +139,14 @@ fn a_root_is_production_by_whatever_it_names() {
     assert_eq!(guards.look(&top), Found::None);
     office.desk.has("envs/dev/providers.tf", ROLE);
     assert_eq!(guards.look(&top), Found::Production(vec!["envs/dev".to_owned()]));
+    // Its state was production's a moment ago, and stays it whatever the files say now.
+    office.desk.has("envs/dev/providers.tf", "");
+    assert_eq!(guards.look(&top), Found::Production(vec!["envs/dev".to_owned()]));
+    office.starts_again();
+    assert_eq!(guards.look(&top), Found::None);
     office.desk.has("envs/dev/providers.tf", "provider \"aws\" {\n  profile = \"acme-blue\"\n}\n");
     assert_eq!(guards.look(&top), Found::Production(vec!["envs/dev".to_owned()]));
+    office.starts_again();
     office.desk.has("envs/dev/providers.tf", "provider \"aws\" {\n  profile = \"acme-bl");
     assert_eq!(guards.look(&top), Found::NotKnown);
     office.desk.has("envs/dev/providers.tf", "");
@@ -148,6 +154,7 @@ fn a_root_is_production_by_whatever_it_names() {
     assert_eq!(guards.look(&top), Found::Production(vec!["envs/dev".to_owned()]));
 
     // An agent makes a module of a root by calling it, where no backend says that it is one.
+    office.starts_again();
     std::fs::remove_file(top.join("envs/dev/blue.auto.tfvars")).unwrap();
     office.desk.has("net/main.tf", ROLE);
     office.desk.has("envs/dev/more.tf", "module \"net\" {\n  source = \"../../net\"\n}\n");
@@ -162,6 +169,7 @@ fn a_tool_keeps_off_what_may_be_production() {
     let dev = || serde_json::json!({"root": "envs/dev"});
     let said = office.refuses("tf_plan", dev());
     assert!(said.starts_with("envs/dev is production: an agent doesn't plan it"), "{said}");
+    office.starts_again();
     office.desk.has("envs/dev/providers.tf", "provider \"aws\" {\n  profile = \"acme-bl");
     let said = office.refuses("tf_plan", dev());
     assert!(said.starts_with("envs/dev counts as production, for it can't be told"), "{said}");

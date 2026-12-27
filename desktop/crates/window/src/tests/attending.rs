@@ -10,13 +10,13 @@ use super::support::{Scripted, Stage};
 use crate::commands::{MarkUnread, MoveTabOut};
 
 /// As Codex asks, on a cleared screen.
-const ASKS: &str = "\x1b[2J\x1b[H\
+pub(super) const ASKS: &str = "\x1b[2J\x1b[H\
 Would you like to run the following command?\r\n\r\n\
   $ make test\r\n\r\n\
 › 1. Yes, proceed (y)\r\n\
   2. No, and tell Codex what to do differently (esc)\r\n\r\n\
   Press enter to confirm or esc to cancel\r\n";
-const CLEAR: &str = "\x1b[2J\x1b[H• Working on it\r\n";
+pub(super) const CLEAR: &str = "\x1b[2J\x1b[H• Working on it\r\n";
 
 fn pass(seconds: u64, stage: &mut Stage) {
     for _ in 0..seconds {

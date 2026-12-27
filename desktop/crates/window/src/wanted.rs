@@ -102,7 +102,7 @@ pub fn waits(cx: &App) -> Vec<Waits> {
     all
 }
 
-fn known(agent: overterm_layout::Agent) -> Agent {
+pub(crate) fn known(agent: overterm_layout::Agent) -> Agent {
     use overterm_layout::Agent as Known;
     match agent {
         Known::Claude => Agent::Claude,

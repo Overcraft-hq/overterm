@@ -17,6 +17,7 @@ use serde_json::json;
 use serde_json::value::RawValue;
 
 use crate::denials::Denials;
+use crate::isolation::{self, Asked, Isolation, NotIsolated};
 
 /// The tools' name in every agent's settings. Their prompts know them by it.
 const TOOLS: &str = "overterm-browser";
@@ -112,6 +113,8 @@ pub struct Start<'a> {
     /// Claude Code's settings for this start, as JSON: its hooks.
     pub settings: Option<String>,
     pub denials: Denials,
+    /// That it is to run behind its program's own sandbox.
+    pub isolated: Option<Asked<'a>>,
     /// Where the files are written that a start names. They are the same for every
     /// pane, and hold no key.
     pub folder: &'a str,
@@ -137,6 +140,8 @@ pub struct Started {
     /// What isn't refused it, though it should be, for its program knows no way: the
     /// pane says so.
     pub unguarded: Option<String>,
+    /// How far it is held, which the pane says for as long as it lives.
+    pub isolation: Isolation,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -165,17 +170,67 @@ impl fmt::Display for NoConversation {
 
 impl std::error::Error for NoConversation {}
 
+/// Why an agent isn't started.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotStarted {
+    Conversation(NoConversation),
+    /// It was to be isolated and can't be. The person is asked ([`Asked::anyway`]), also
+    /// where it is one of a session that comes back.
+    NotIsolated(NotIsolated),
+}
+
+impl From<NoConversation> for NotStarted {
+    fn from(why: NoConversation) -> Self {
+        Self::Conversation(why)
+    }
+}
+
+impl fmt::Display for NotStarted {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Self::Conversation(why) => why.fmt(f),
+            Self::NotIsolated(why) => why.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for NotStarted {}
+
 impl Start<'_> {
-    pub fn of(self, agent: Agent) -> Result<Started, NoConversation> {
+    pub fn of(self, agent: Agent) -> Result<Started, NotStarted> {
+        let mode = modes(agent).iter().find(|it| Some(it.name) == self.mode);
+        let mode = mode.map_or(&[][..], |it| it.words);
+        let isolation = match &self.isolated {
+            None => Isolation::NotAsked,
+            Some(asked) => match isolation::of(asked, agent, mode, &self.words) {
+                Ok(held) => Isolation::Held(held),
+                Err(why) if asked.anyway => Isolation::Not(why),
+                Err(why) => return Err(NotStarted::NotIsolated(why)),
+            },
+        };
         let mut started = Started {
             program: agent.command(),
             words: conversation(agent, &self.conversation)?,
             variables: Vec::new(),
             files: Vec::new(),
             unguarded: self.denials.unguarded(agent, self.has_system_policies),
+            isolation,
         };
-        let mode = modes(agent).iter().find(|it| Some(it.name) == self.mode);
-        started.words.extend(mode.into_iter().flat_map(|it| it.words).map(|it| it.to_string()));
+        let walls = self.isolated.map(|asked| asked.walls);
+        let walls = walls.filter(|_| matches!(started.isolation, Isolation::Held(_)));
+        match (agent, walls) {
+            (Agent::Codex, Some(walls)) => {
+                let (mode, takes_profile) = isolation::codex_mode(mode);
+                started.words.extend(mode.iter().map(|it| it.to_string()));
+                let profile = if takes_profile { isolation::codex(&walls) } else { Vec::new() };
+                // Its tools' key is none of its commands' business.
+                let key = format!("shell_environment_policy.filters.{KEY}=\"exclude\"");
+                for setting in profile.iter().chain([&key]) {
+                    started.add(["-c", setting]);
+                }
+            }
+            _ => started.words.extend(mode.iter().map(|it| it.to_string())),
+        }
         // His come before Overterm's: a flag that takes all that follows it is theirs.
         started.words.extend(self.words.iter().cloned());
         match agent {
@@ -199,7 +254,13 @@ impl Start<'_> {
         let has_own = |flag: &str| {
             self.words.iter().any(|it| it.split('=').next().is_some_and(|name| name == flag))
         };
-        if let Some(settings) = self.settings.clone().filter(|_| !has_own("--settings")) {
+        if let (Isolation::Held(_), Some(asked)) = (&started.isolation, self.isolated) {
+            let asks_nobody = isolation::asks_nobody(&self.words);
+            let hooks = self.settings.as_deref();
+            let (name, text) = isolation::claude(&asked.walls, hooks, KEY, asks_nobody);
+            let file = started.file(self.folder, &name, text);
+            started.add(["--settings", &file]);
+        } else if let Some(settings) = self.settings.clone().filter(|_| !has_own("--settings")) {
             let file = started.file(self.folder, "claude-hooks.json", settings);
             started.add(["--settings", &file]);
         }

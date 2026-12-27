@@ -42,8 +42,9 @@ pub fn send_to_group(group: u32, to_send: Signal) -> Result<(), Fault> {
 }
 
 pub fn session(pid: u32) -> Option<u32> {
-    let session = process::getsid(Some(one(pid).ok()?)).ok()?;
-    Some(session.as_raw_nonzero().get().cast_unsigned())
+    // Not the first's, nor a group's.
+    one(pid).ok()?;
+    overterm_platform::process::session_of(pid)
 }
 
 pub fn own_group() -> Option<u32> {

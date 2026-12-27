@@ -71,7 +71,8 @@ pub enum Failed {
     NotThere,
     /// There is no such Service, or nothing behind it.
     NoService,
-    /// This person may not reach a Service through the API server.
+    /// This person may not reach a Service through the API server, or the Service wants a
+    /// sign-in of its own.
     Forbidden,
     /// Our own proxy lets through only two paths, and this was none of them.
     Filtered,
@@ -102,14 +103,15 @@ impl Failure {
 /// How much is read of an answer: series, points of each, the newest, and bytes.
 pub const SERIES: usize = 2_000;
 const POINTS: usize = 2_000;
-const LONGEST: usize = 8 << 20;
+pub const LONGEST: usize = 8 << 20;
 /// How many notes are kept, and the characters of one.
 const NOTES: usize = 3;
 const NOTE: usize = 253;
 /// The longest pause that is heeded.
 pub(crate) const PAUSE: u32 = 300;
-/// Labels of one series. Nobody has as many.
+/// Labels of one series, and the characters of one. Nobody has as many.
 const LABELS: usize = 100;
+const LABEL: usize = 4_096;
 
 #[derive(Default)]
 struct Body {
@@ -243,9 +245,10 @@ struct Labels<'a>(&'a mut BTreeMap<String, String>);
 impl<'de> Take<'de> for Labels<'_> {
     fn object<A: MapAccess<'de>>(self, mut object: A) -> Result<(), A::Error> {
         while let Some(Key(key)) = object.next_key()? {
-            let value = json::owned(&mut object, 4_096)?;
+            let value = json::owned(&mut object, LABEL)?;
             if let Some(value) = value.filter(|_| self.0.len() < LABELS) {
-                self.0.insert(key.into_owned(), value);
+                // Whoever wrote the metric may have put an address into it, with its password.
+                self.0.insert(key.into_owned(), excerpt(&value, LABEL));
             }
         }
         Ok(())
@@ -314,6 +317,11 @@ impl Answer {
         if is_busy {
             return Err(busy());
         }
+        if code == 401 && read.kind.as_deref() != Some("Status") {
+            let why = "This Prometheus wants a sign-in of its own (401), and Overterm has none \
+                       for it.";
+            return Err(Failure::new(Failed::Forbidden, why));
+        }
         if !is_json {
             let text = excerpt(&String::from_utf8_lossy(&body[..body.len().min(1_024)]), 160);
             // `kubectl proxy` says so of a path that it doesn't let through.
@@ -331,7 +339,7 @@ impl Answer {
         if read.kind.as_deref() == Some("Status") {
             // The API server's own: there is no such Service, or it may not be reached.
             let kind = match code {
-                403 => Failed::Forbidden,
+                401 | 403 => Failed::Forbidden,
                 404 => Failed::NoService,
                 _ => kind,
             };

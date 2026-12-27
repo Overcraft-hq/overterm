@@ -115,6 +115,26 @@ fn another_repositorys_variables_are_left_out() {
     assert_eq!(environment.get("GIT_OPTIONAL_LOCKS").and_then(|it| it.to_str()), Some("0"));
 }
 
+/// As `git --literal-pathspecs` leaves them to what it starts.
+#[test]
+fn a_path_means_what_we_wrote() {
+    let repository = Repository::new();
+    repository.write("Notes.txt", "one\n");
+    repository.ok(&["add", "--all"]);
+    let processes = Processes::new(Guard::Nobody).expect("processes");
+    for name in ["LITERAL", "GLOB", "NOGLOB", "ICASE"] {
+        let inherited = repository._platform.environment();
+        let inherited = inherited.with(format!("GIT_{name}_PATHSPECS"), "1");
+        let git = Git::new(&processes, &inherited).expect("git is installed");
+        let listed = |path| {
+            let listed = git.run(&repository.path, &["ls-files", "--", path], &Cancel::new());
+            listed.unwrap_or_else(|error| panic!("{name}: {error}")).text
+        };
+        assert_eq!(listed(":(icase)notes*"), "Notes.txt\n", "{name}");
+        assert_eq!(listed("notes*"), "", "{name}");
+    }
+}
+
 #[test]
 fn a_cancelled_read_answers_nothing() {
     let repository = Repository::new();

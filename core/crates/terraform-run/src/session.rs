@@ -303,13 +303,13 @@ impl Session {
     pub fn going(&self) -> (Vec<Ours>, Vec<Ours>) {
         let all = self.all();
         let applies = all.applies.iter().filter(|run| !run.is_over()).map(ApplyRun::ours);
-        let tests = all.tests.iter().filter(|run| !run.is_over() && !run.is_mocked());
-        let tests = tests.map(|run| Ours {
-            root: run.place().name().to_owned(),
-            age: run.0.began.elapsed().unwrap_or_default(),
-            outlives_the_app: true,
-        });
+        let tests = all.tests.iter().filter(|run| run.makes_something()).map(TestRun::ours);
         (applies.collect(), tests.collect())
+    }
+
+    /// The tests that make real things and run now.
+    pub fn real_tests(&self) -> Vec<TestRun> {
+        self.all().tests.iter().filter(|run| run.makes_something()).cloned().collect()
     }
 }
 
@@ -597,6 +597,23 @@ pub enum How {
 impl TestRun {
     pub fn place(&self) -> &Place {
         &self.0.place
+    }
+
+    pub fn began(&self) -> SystemTime {
+        self.0.began
+    }
+
+    fn makes_something(&self) -> bool {
+        !self.is_over() && !self.is_mocked()
+    }
+
+    /// For [`question`](overterm_terraform::closing::question).
+    pub fn ours(&self) -> Ours {
+        Ours {
+            root: self.place().name().to_owned(),
+            age: self.0.began.elapsed().unwrap_or_default(),
+            outlives_the_app: true,
+        }
     }
 
     /// The one file that was asked for.

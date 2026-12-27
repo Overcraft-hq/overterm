@@ -1,7 +1,7 @@
 //! Which of the person's variables terraform gets, by what it is run for.
 
 use std::ffi::OsStr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use overterm_platform::process::Environment;
 
@@ -100,6 +100,15 @@ pub fn changes_unseen(name: &str) -> bool {
         || matches!(&*name, "TF_REATTACH_PROVIDERS" | "TF_WORKSPACE" | "TF_DATA_DIR")
 }
 
+/// The file that terraform is told to have its own settings from, as it takes the two names:
+/// the second where the first is empty. From the folder that it runs in, if it isn't a full
+/// path. Only a run with [`Purpose::Reaching`] gets it.
+pub fn settings(of: &Environment) -> Option<PathBuf> {
+    let named = ["TF_CLI_CONFIG_FILE", "TERRAFORM_CONFIG"];
+    let mut named = named.into_iter().filter_map(|name| of.get(name));
+    named.find(|it| !it.is_empty()).map(PathBuf::from)
+}
+
 /// `workspace` is one that was found to be there; without one it is that which is selected
 /// in `folder`, where terraform runs. `base` is the login shell's.
 pub(crate) fn of(
@@ -183,11 +192,24 @@ fn full_path(environment: &mut Environment) {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
-    use std::path::PathBuf;
 
     use super::*;
 
     const SECRET: &str = "acme-hunter2";
+
+    #[test]
+    fn whose_settings_terraform_has() {
+        let of = |one: Option<&str>, other: Option<&str>| {
+            let named = [("TF_CLI_CONFIG_FILE", one), ("TERRAFORM_CONFIG", other)];
+            let named = named.into_iter().filter_map(|(name, it)| Some((name, it?)));
+            settings(&named.fold(Environment::empty(), |all, (name, it)| all.with(name, it)))
+        };
+        assert_eq!(of(None, None), None);
+        assert_eq!(of(Some("a"), Some("b")), Some("a".into()));
+        assert_eq!(of(Some(""), Some("b")), Some("b".into()));
+        assert_eq!(of(Some(""), Some("")), None);
+    }
+
     /// What a shell may have, and nothing that reads may.
     const THEIRS: [&str; 34] = [
         "AWS_PROFILE",

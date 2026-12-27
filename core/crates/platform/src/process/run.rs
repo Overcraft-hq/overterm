@@ -228,11 +228,13 @@ pub(crate) struct Kept {
     keep: Keep,
     pub(crate) bytes: Vec<u8>,
     pub(crate) cut: bool,
+    /// How many came before `bytes` and aren't kept any more.
+    pub(crate) before: u64,
 }
 
 impl Kept {
     pub(crate) fn new(keep: Keep) -> Self {
-        Self { keep, bytes: Vec::new(), cut: false }
+        Self { keep, bytes: Vec::new(), cut: false, before: 0 }
     }
 
     /// Adds `more`; true once a [`Keep::FirstThenStop`] is full.
@@ -258,6 +260,7 @@ impl Kept {
     fn trim(&mut self, limit: usize) {
         let over = self.bytes.len().saturating_sub(limit);
         self.bytes.drain(..over);
+        self.before += over as u64;
         self.cut |= over > 0;
     }
 

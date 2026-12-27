@@ -95,7 +95,7 @@ fn one_who_marks_nothing_isnt_told_that_this_one_isnt_marked() {
     let nothing = Marked::default().judge(&about("envs/dev", &half));
     assert!(nothing.words().is_none() && !nothing.mark().is_production);
 
-    let unmarked = Some("not marked as production".to_owned());
+    let unmarked = Some("Not marked as production".to_owned());
     let set = |set| Marked::new([("envs/other".to_owned(), set)], "", [], []);
     // What a file would say matters only to a mark that goes by it.
     for (marked, goes_by_files) in [
@@ -110,7 +110,8 @@ fn one_who_marks_nothing_isnt_told_that_this_one_isnt_marked() {
         assert_eq!(half.mark().is_not_known, goes_by_files);
     }
     let odd = Marked::new([], "prod(?!uct)", [], []);
-    assert!(words(&odd).unwrap().starts_with("may be production"));
+    assert!(words(&odd).unwrap().starts_with("May be production"));
+    assert!(odd.judge(&about("envs/dev", &files)).has_marks);
 }
 
 #[test]

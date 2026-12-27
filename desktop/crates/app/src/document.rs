@@ -35,7 +35,7 @@ pub fn bind_keys(cx: &mut App) {
     let place = KeyBindingContextPredicate::parse(CONTEXT).expect("a name");
     let place = Some(Rc::new(place));
     let keys = chosen::keys(SWITCHES, &[SWITCH], cx).into_iter().filter_map(|key| {
-        let key = chosen::heard(&key);
+        let key = chosen::heard(&key, cx);
         KeyBinding::load(&key, Box::new(SwitchView), place.clone(), true, None, cx).ok()
     });
     let keys = keys.collect::<Vec<_>>();

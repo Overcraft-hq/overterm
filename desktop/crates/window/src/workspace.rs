@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
+use futures::future::{Either, select};
 use ghostty_config::{Action, CloseTab};
 use ghostty_vt::{CommandMark, CommandStep, Event as Said, Progress, StatusState};
 use gpui::{
@@ -15,6 +16,7 @@ use gpui::{
     prelude::*,
 };
 use overterm_agents::attention::Attention;
+use overterm_agents::card::Agent;
 use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_layout::{
     Aside, Event, GroupId, History, Opening, PaneId, Place, Placement, Recent, Sidebar, Tab, TabId,
@@ -23,7 +25,7 @@ use overterm_layout::{
 use overterm_platform::is_this_machine;
 use overterm_terminal::{PaneEvent, TerminalPane, TerminalSettings};
 
-use crate::asking::Asked;
+use crate::asking::{Asked, Question};
 use crate::bars::Broadcast;
 use crate::card::{GAP, card, keeps_keyboard};
 use crate::checkout::{Checkout, Followed};
@@ -141,6 +143,8 @@ pub struct Workspace {
     pub(crate) corner: Option<Shown>,
     /// What is asked there, until somebody answers.
     pub(crate) asked: Option<Asked>,
+    /// What is asked over all of it.
+    pub(crate) confirming: Option<crate::confirming::Stands>,
     /// Where all below the strip was drawn.
     pub(crate) body: Area,
     /// Where the system last had the window.
@@ -193,6 +197,9 @@ pub fn performs(action: &Action) -> bool {
             | Action::ReloadConfig
     )
 }
+
+/// How long it is looked for an agent's program, before its tab is opened anyhow.
+const LOOKS: Duration = Duration::from_millis(300);
 
 impl Workspace {
     /// A window with nothing in it yet; `isolated` keeps it from the person's
@@ -260,6 +267,7 @@ impl Workspace {
             under: None,
             broadcast: None,
             switcher: None,
+            confirming: None,
             leading: None,
             is_leading: false,
             asking: false,
@@ -303,6 +311,9 @@ impl Workspace {
         self.theme = ChromeTheme::of_terminal(settings);
         for panel in &self.panels {
             panel.apply(&self.theme, cx);
+        }
+        if let Some(it) = &self.confirming {
+            it.view.update(cx, |it, cx| it.apply(&self.theme, cx));
         }
         cx.notify();
     }
@@ -366,6 +377,61 @@ impl Workspace {
         self.open_terminal(directory, Opening::Here, after, window, cx)
     }
 
+    /// A tab with an agent in it, in the folder of the one in front. Where its program
+    /// isn't found the person is asked first.
+    pub fn new_agent_tab(&mut self, agent: Agent, window: &mut Window, cx: &mut Context<Self>) {
+        let after = self.tabs.selected_id();
+        // Also where a new tab opens at home: an agent is for what is worked on here.
+        let directory = self.directory().map(Path::to_owned);
+        let Some(missing) = self.host.clone().is_missing(agent, cx) else {
+            return self.open_agent_tab(agent, directory, after, window, cx);
+        };
+        let opening = cx.spawn_in(window, async move |this, cx| {
+            // A folder that doesn't answer holds no tab up.
+            let limit = cx.background_executor().timer(LOOKS);
+            let is_missing = match select(missing, limit).await {
+                Either::Left((is_missing, _)) => is_missing,
+                Either::Right(_) => false,
+            };
+            here::update(&this, cx, |this, window, cx| {
+                if !is_missing {
+                    return this.open_agent_tab(agent, directory, after, window, cx);
+                }
+                let question = Question {
+                    title: format!("{} isn’t on your PATH.", agent.product()).into(),
+                    words: "Overterm looked where a new tab’s shell looks.".into(),
+                    answers: vec!["Open the Tab Anyway".into(), "Cancel".into()],
+                };
+                let answered = move |this: &mut Self,
+                                     answer: Option<usize>,
+                                     window: &mut Window,
+                                     cx: &mut Context<Self>| {
+                    if answer == Some(0) {
+                        this.open_agent_tab(agent, directory, after, window, cx);
+                    }
+                };
+                this.ask_corner(question, answered, window, cx);
+            });
+        });
+        opening.detach();
+    }
+
+    fn open_agent_tab(
+        &mut self,
+        agent: Agent,
+        directory: Option<PathBuf>,
+        after: Option<TabId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // It may have been closed since.
+        let after = after.filter(|it| self.tabs.index(*it).is_some());
+        let opened = self.host.clone().new_agent(agent, directory.clone(), window, cx);
+        let pane = self.add_pane(Content::of(opened), directory.clone(), window, cx);
+        let placement = self.tabs.placement(Opening::Here, after, directory.as_deref());
+        self.add_tab(Tab::new(pane, directory), placement, after, window, cx);
+    }
+
     pub fn open_terminal(
         &mut self,
         directory: Option<PathBuf>,
@@ -398,11 +464,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> PaneId {
-        let content = match self.host.terminal(directory.clone(), window, cx) {
-            Ok(terminal) => Content::Terminal(terminal),
-            Err(error) => Content::Failure(error.into()),
-        };
-        self.add_pane(content, directory, window, cx)
+        let opened = self.host.terminal(directory.clone(), window, cx);
+        self.add_pane(Content::of(opened), directory, window, cx)
     }
 
     /// The file in a tab, the one that has it already if one does.
@@ -1227,6 +1290,9 @@ impl Render for Workspace {
             .children(self.leads(window, cx))
             .children(self.switcher.as_ref().map(|it| it.0.clone()))
             .children(self.menu.as_ref().map(|it| it.0.clone()));
-        title_bar::framed(content, &theme, window)
+        let window = title_bar::framed(content, &theme, window);
+        // Beside it, not in it: what is pressed in a question goes nowhere else.
+        let Some(it) = &self.confirming else { return window };
+        div().size_full().child(window).child(it.view.clone()).into_any_element()
     }
 }

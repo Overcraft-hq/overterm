@@ -10,12 +10,13 @@ use gpui::{
     Render, SharedString, Task, TestAppContext, VisualTestContext, WeakEntity, Window, div, point,
     prelude::*, px, size,
 };
+use overterm_agents::card::Agent;
 use overterm_layout::{Aside, PaneId, Sidebar, TabId};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
 use crate::{
     About, ChromeTheme, Front, Host, Icon, Item, Panel, Runs, Says, Stands, TAB_LIST, TabList,
-    Takes, TellCheckout, Wishes, Workspace,
+    Takes, TellCheckout, Wishes, Word, Workspace,
 };
 
 /// Where a file would be: it takes the keyboard, and that is all.
@@ -33,6 +34,8 @@ pub(crate) struct Note {
     view: Entity<Page>,
     focus: FocusHandle,
     pub unsaved: Cell<bool>,
+    /// Which text that is.
+    pub text: Cell<u64>,
     /// What the person says to being asked about it.
     pub may_close: Cell<bool>,
     pub asked: Cell<usize>,
@@ -60,6 +63,10 @@ impl Item for Note {
 
     fn is_unsaved(&self, _: &App) -> bool {
         self.unsaved.get()
+    }
+
+    fn unsaved(&self, _: &App) -> Option<u64> {
+        self.unsaved.get().then(|| self.text.get())
     }
 
     fn may_close(&self, _: &mut Window, _: &mut App) -> Task<bool> {
@@ -171,6 +178,10 @@ pub(crate) struct Scripted {
     pub busy: RefCell<Vec<EntityId>>,
     /// The folders terminals were asked for in.
     pub opened: RefCell<Vec<Option<PathBuf>>>,
+    /// The agents that were asked for, and where.
+    pub agents: RefCell<Vec<(Agent, Option<PathBuf>)>>,
+    /// The words in panes' bars that were pressed.
+    pub pressed: RefCell<Vec<(EntityId, Word)>>,
     pub fails: Cell<bool>,
     pub boards: Cell<&'static [About]>,
     /// What the panels were told, one after another.
@@ -203,6 +214,8 @@ impl Scripted {
             performed: RefCell::default(),
             busy: RefCell::default(),
             opened: RefCell::default(),
+            agents: RefCell::default(),
+            pressed: RefCell::default(),
             fails: Cell::new(false),
             boards: Cell::new(&[]),
             told: Rc::default(),
@@ -236,6 +249,17 @@ impl Host for Scripted {
         TerminalPane::scripted(self.settings.clone(), window, cx).map_err(|it| it.to_string())
     }
 
+    fn new_agent(
+        &self,
+        agent: Agent,
+        directory: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Result<Entity<TerminalPane>, String> {
+        self.agents.borrow_mut().push((agent, directory.clone()));
+        self.terminal(directory, window, cx)
+    }
+
     fn runs(&self, terminal: &Entity<TerminalPane>, _: &App) -> Runs {
         let busy = self.busy.borrow().contains(&terminal.entity_id());
         Box::new(move || busy)
@@ -248,6 +272,7 @@ impl Host for Scripted {
             view: cx.new(|_| Page(focus.clone())),
             focus,
             unsaved: Cell::new(false),
+            text: Cell::new(0),
             may_close: Cell::new(false),
             asked: Cell::new(0),
             stays: Cell::new(None),
@@ -279,6 +304,10 @@ impl Host for Scripted {
 
     fn says_of(&self, _: &Entity<TerminalPane>, _: &App) -> Says {
         self.says.borrow().clone()
+    }
+
+    fn word_pressed(&self, terminal: &Entity<TerminalPane>, word: &Word, _: &mut App) {
+        self.pressed.borrow_mut().push((terminal.entity_id(), word.clone()));
     }
 
     fn can_suspend(&self) -> bool {

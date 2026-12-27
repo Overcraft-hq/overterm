@@ -3,27 +3,31 @@
 
 use std::any::Any;
 use std::cell::RefCell;
+use std::hash::{DefaultHasher, Hasher as _};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ghostty_config::Action;
 use gpui::{
-    AnyView, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Context, Entity, EntityId,
-    FocusHandle, Focusable as _, Pixels, SharedString, Subscription, Task, Window, WindowHandle,
-    WindowOptions,
+    AnyView, AnyWindowHandle, App, AppContext as _, AsyncApp, AsyncWindowContext, Bounds, Context,
+    Entity, EntityId, FocusHandle, Focusable as _, Pixels, SharedString, Subscription, Task,
+    WeakEntity, Window, WindowHandle, WindowOptions,
 };
+use overterm_activity::agent::Agent;
+use overterm_agents::start::Conversation;
 use overterm_editor::{EditorEvent, Target};
 use overterm_field::here;
 use overterm_files::{FILES, Files};
 use overterm_inbox::{INBOX, Inbox};
 use overterm_info::{Seen, TabInfo};
-use overterm_layout::{Aside, FilePlace, Opening, Session, Sidebar, TabId};
+use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Sidebar, TabId};
 use overterm_platform::Folder;
 use overterm_terminal::{TerminalPane, TerminalSettings};
+use overterm_terraform_view::{PLAN, Plans, ROOTS, Roots};
 use overterm_window::{
-    About, Host, Item, Panel, Says, TAB_LIST, TabList, Takes, TellCheckout, Where, Wishes,
-    Workspace,
+    About, Corner, Host, Item, Left, Panel, Recalled, Says, TAB_LIST, TabList, Takes, TellCheckout,
+    Where, Wishes, Word, Workspace,
 };
 
 use crate::NAME;
@@ -32,15 +36,16 @@ use crate::document::Document;
 use crate::editing::Editing;
 use crate::notices::Told;
 use crate::panes::Panes;
+use crate::session::Keeper;
 use crate::settings::{Changed, Settings};
 use crate::terraform::Pressed;
 
-/// A new shell is waited for so many of these: five seconds.
-const PATIENCE: usize = 100;
+/// How long a new shell is waited for: a home whose files take longer is slow every day.
+const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 3] = [&FILES, &TAB_LIST, &INBOX];
+pub static PANELS: [&About; 5] = [&FILES, &TAB_LIST, &INBOX, &ROOTS, &PLAN];
 
 impl Host for Editing {
     fn terminal(
@@ -71,6 +76,22 @@ impl Host for Editing {
             self.panes.update(cx, |it, cx| it.enter(&pane, tag, cx));
         }
         Ok(pane)
+    }
+
+    fn new_agent(
+        &self,
+        agent: Agent,
+        directory: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Result<Entity<TerminalPane>, String> {
+        let pane = self.terminal(directory, window, cx)?;
+        self.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, false, cx));
+        Ok(pane)
+    }
+
+    fn is_missing(&self, agent: Agent, cx: &mut App) -> Option<Task<bool>> {
+        self.agents.update(cx, |it, cx| it.is_missing(agent, cx))
     }
 
     fn file(&self, file: &Path, window: &mut Window, cx: &mut Context<Workspace>) -> Rc<dyn Item> {
@@ -114,11 +135,24 @@ impl Host for Editing {
 
     fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         let files = Files::new(self.launch.platform.clone(), cx);
-        vec![Rc::new(files), Rc::new(TabList::new(cx)), Rc::new(Inbox::new(cx))]
+        let plans = Plans::new(&self.terraform, cx);
+        let types = Rc::new(type_in::<String>);
+        let roots = Roots::new(&self.terraform, &plans, &self.launch.platform, types, cx);
+        vec![
+            Rc::new(files),
+            Rc::new(TabList::new(cx)),
+            Rc::new(Inbox::new(cx)),
+            Rc::new(roots),
+            Rc::new(plans),
+        ]
     }
 
     fn says_of(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Says {
         self.agents.read(cx).says_of(terminal)
+    }
+
+    fn word_pressed(&self, terminal: &Entity<TerminalPane>, _: &Word, cx: &mut App) {
+        self.agents.update(cx, |it, cx| it.word_pressed(terminal, cx));
     }
 
     fn can_suspend(&self) -> bool {
@@ -278,29 +312,65 @@ fn listen(
     })
 }
 
-/// A line in a new terminal, for the person to run.
-pub fn type_in(
+/// A line in a new terminal, for the person to run. Only its shell gets it, once that waits
+/// for one: a file that the shell reads first may ask something, and would take the line for
+/// the answer. Where it isn't typed, a corner says so.
+pub fn type_in<Line: AsRef<str> + 'static>(
     workspace: &mut Workspace,
     folder: PathBuf,
-    line: impl AsRef<str> + 'static,
+    line: Line,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
     let after = workspace.tabs().selected_id();
     workspace.open_terminal(Some(folder), Opening::Here, after, window, cx);
     let Some(terminal) = workspace.front_terminal().map(Entity::downgrade) else { return };
-    // Once its shell has said something: typed before, it is on the screen twice.
-    cx.spawn(async move |_, cx| {
-        for _ in 0..PATIENCE {
-            let is_there = terminal.read_with(cx, |it, _| it.prints() > 0);
-            if !matches!(is_there, Ok(false)) {
-                break;
-            }
-            cx.background_executor().timer(MOMENT).await;
-        }
-        let _ = terminal.update(cx, |it, cx| it.type_text(line.as_ref(), cx));
+    cx.spawn_in(window, async move |this, cx| {
+        let Some(why) = types(&terminal, line.as_ref(), cx).await else { return };
+        here::update(&this, cx, |workspace, window, cx| {
+            let words = format!("“{}” wasn’t typed: {why}", line.as_ref());
+            let corner = Corner { title: "Terminal".into(), words: words.into(), open: None };
+            workspace.show_corner(corner, |_, _, _| (), window, cx);
+        });
     })
     .detach();
+}
+
+/// Types it, or says why not. None too where the terminal is gone.
+async fn types(
+    terminal: &WeakEntity<TerminalPane>,
+    line: &str,
+    cx: &mut AsyncWindowContext,
+) -> Option<String> {
+    let typed = terminal.read_with(cx, |it, _| it.typed_into()).ok()?;
+    let begun = Instant::now();
+    loop {
+        let waits = terminal.read_with(cx, |it, _| {
+            let (says_so, prints) = (it.says_when_it_waits(), it.prints() > 0);
+            let (waits, runs) = (it.waits_for_a_line(), it.runs_something());
+            // Of one that never says so this is all there is to go by.
+            move || waits() || (!says_so && prints && !runs())
+        });
+        // It looks at the system's processes.
+        let waits =
+            cx.background_executor().spawn(async move { waits.ok().map(|it| it()) }).await?;
+        let is_typed = terminal.update(cx, |it, cx| {
+            let is_untouched = it.typed_into() == typed;
+            if waits && is_untouched {
+                it.paste_text(line, cx);
+            }
+            is_untouched.then_some(waits)
+        });
+        match is_typed.ok()? {
+            Some(true) => return None,
+            None => return Some("something else was typed there first".into()),
+            Some(false) if begun.elapsed() > PATIENCE => {
+                let seconds = PATIENCE.as_secs();
+                return Some(format!("the shell didn’t wait for a line within {seconds} seconds"));
+            }
+            Some(false) => cx.background_executor().timer(MOMENT).await,
+        }
+    }
 }
 
 /// A file in a tab.
@@ -329,6 +399,15 @@ impl Item for OpenFile {
 
     fn is_unsaved(&self, cx: &App) -> bool {
         self.document.read(cx).editor().is_some_and(|editor| editor.read(cx).is_unsaved())
+    }
+
+    fn unsaved(&self, cx: &App) -> Option<u64> {
+        let editor = self.document.read(cx).editor()?.read(cx);
+        editor.is_unsaved().then(|| {
+            let mut hasher = DefaultHasher::new();
+            editor.text().chunks().for_each(|it| hasher.write(it.as_bytes()));
+            hasher.finish()
+        })
     }
 
     fn may_close(&self, window: &mut Window, cx: &mut App) -> Task<bool> {
@@ -393,6 +472,19 @@ pub enum First {
     Taken(Takes),
 }
 
+/// What the last run left, for a window that is opened of it.
+struct Before(Entity<Keeper>);
+
+impl Left for Before {
+    fn recalled(&mut self, pane: PaneId, name: &str, cx: &mut App) -> Option<Recalled> {
+        self.0.update(cx, |left, cx| left.recall(pane, name, cx))
+    }
+
+    fn goes_on(&mut self, pane: &Entity<TerminalPane>, agent: &SavedAgent, cx: &mut App) {
+        self.0.update(cx, |left, cx| left.goes_on(pane, agent, cx));
+    }
+}
+
 /// A window of the last time: what is in it, and where it is opened.
 pub fn again(session: Session) -> (First, Where) {
     let place = session.window.clone().map(Where::There).unwrap_or_default();
@@ -431,11 +523,7 @@ pub fn workspace(
             workspace.open_file(&file, window, cx);
         }
         First::Session(session) => {
-            let left = editing.session.clone();
-            let recalled = |pane, name: &str, cx: &mut App| {
-                left.update(cx, |left, cx| left.recall(pane, name, cx))
-            };
-            workspace.restore(&session, recalled, window, cx);
+            workspace.restore(&session, Before(editing.session.clone()), window, cx);
         }
         First::Taken(takes) => {
             takes.put_into(&mut workspace, window, cx);

@@ -262,7 +262,8 @@ impl ApplyRun {
         self.read(|now| now.end.is_some())
     }
 
-    pub(crate) fn ours(&self) -> Ours {
+    /// For [`question`](overterm_terraform::closing::question).
+    pub fn ours(&self) -> Ours {
         Ours {
             root: self.0.place.name().to_owned(),
             age: self.began().elapsed().unwrap_or_default(),

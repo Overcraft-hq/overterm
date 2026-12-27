@@ -3,18 +3,22 @@ use std::cell::{Cell, RefCell};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
 
 use ghostty_config::Action;
 use gpui::{
-    AnyView, App, Context, Entity, FocusHandle, Render, SharedString, Task, TestAppContext,
-    VisualTestContext, Window, div, prelude::*, px, size,
+    AnyView, App, Context, Entity, FocusHandle, MouseButton, MouseDownEvent, MouseUpEvent, Pixels,
+    Point, Render, SharedString, Task, TestAppContext, VisualTestContext, Window, div, point,
+    prelude::*, px, size,
 };
 use overterm_platform::Platform;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{Host, Item, OpenFile, Panel, Runs, Takes, Workspace};
 
+use crate::marks::Mark;
 use crate::panel::{Files, FilesPanel};
+use crate::tree::Row;
 use crate::verbs::What;
 
 pub const APP: overterm_platform::App = overterm_platform::App {
@@ -135,15 +139,15 @@ impl Host for Scripted {
 }
 
 /// A window with a terminal in a folder with these files in it.
-struct Stage {
-    cx: VisualTestContext,
+pub struct Stage {
+    pub cx: VisualTestContext,
     window: Entity<Workspace>,
     files: Entity<FilesPanel>,
     host: Rc<Scripted>,
-    folder: tempfile::TempDir,
+    pub folder: tempfile::TempDir,
 }
 
-fn stage(cx: &mut TestAppContext, names: &[&str]) -> Stage {
+pub fn stage(cx: &mut TestAppContext, names: &[&str]) -> Stage {
     // The disk and its watcher answer when they do.
     cx.executor().allow_parking();
     cx.update(gpui_base::init);
@@ -182,8 +186,14 @@ pub fn put(top: &Path, name: &str) {
     }
 }
 
+/// The file in front has something in it that isn't on the disk.
+pub fn leave_unsaved(window: &Workspace) {
+    let item = window.front_item().unwrap();
+    item.as_any().downcast_ref::<Note>().unwrap().unsaved.set(true);
+}
+
 impl Stage {
-    fn window<R>(
+    pub fn window<R>(
         &mut self,
         does: impl FnOnce(&mut Workspace, &mut Window, &mut Context<Workspace>) -> R,
     ) -> R {
@@ -193,7 +203,7 @@ impl Stage {
         done
     }
 
-    fn files<R>(
+    pub fn files<R>(
         &mut self,
         does: impl FnOnce(&mut FilesPanel, &mut Window, &mut Context<FilesPanel>) -> R,
     ) -> R {
@@ -203,7 +213,7 @@ impl Stage {
         done
     }
 
-    fn rows(&mut self) -> Vec<String> {
+    pub fn rows(&mut self) -> Vec<String> {
         self.files(|it, _, _| {
             let rows = it.tree.rows().iter();
             rows.map(|it| format!("{}{}", " ".repeat(it.depth), it.entry().name)).collect()
@@ -211,7 +221,7 @@ impl Stage {
     }
 
     #[track_caller]
-    fn until(&mut self, what: &str, mut is_so: impl FnMut(&mut Self) -> bool) {
+    pub fn until(&mut self, what: &str, mut is_so: impl FnMut(&mut Self) -> bool) {
         for _ in 0..2000 {
             self.cx.run_until_parked();
             if is_so(self) {
@@ -226,11 +236,11 @@ impl Stage {
     }
 
     #[track_caller]
-    fn until_rows(&mut self, rows: &[&str]) {
+    pub fn until_rows(&mut self, rows: &[&str]) {
         self.until(&format!("{rows:?}"), |it| it.rows() == rows);
     }
 
-    fn select(&mut self, name: &str) {
+    pub fn select(&mut self, name: &str) {
         let path = self.folder.path().join(name);
         self.files(|it, window, cx| {
             it.tree.select(path);
@@ -238,7 +248,31 @@ impl Stage {
         });
     }
 
-    fn tabs(&mut self) -> Vec<String> {
+    /// The middle of a row.
+    pub fn place_of(&mut self, row: usize) -> Point<Pixels> {
+        let list = self.files(|it, _, _| it.scroll.0.borrow().base_handle.bounds());
+        list.origin + point(px(60.), px(26. * row as f32 + 13.))
+    }
+
+    /// One press of several: the count is the system's.
+    pub fn click(&mut self, row: usize, count: usize) {
+        let (position, button) = (self.place_of(row), MouseButton::Left);
+        self.cx.simulate_event(MouseDownEvent {
+            position,
+            button,
+            click_count: count,
+            ..Default::default()
+        });
+        self.cx.simulate_event(MouseUpEvent {
+            position,
+            button,
+            click_count: count,
+            ..Default::default()
+        });
+        self.cx.run_until_parked();
+    }
+
+    pub fn tabs(&mut self) -> Vec<String> {
         self.window(|it, _, _| it.tabs().iter().map(|it| it.title().to_owned()).collect())
     }
 
@@ -487,4 +521,108 @@ fn a_file_opens_elsewhere(cx: &mut TestAppContext) {
         stage.cx.simulate_keystrokes(&format!("{}enter", "down ".repeat(at + 1)));
         assert_eq!(stage.host.elsewhere.take(), [(file.clone(), asks)], "{label}");
     }
+}
+
+#[gpui::test]
+fn a_copy_comes_beside_it(cx: &mut TestAppContext) {
+    let mut stage = stage(cx, &["src/main.rs", "readme"]);
+    stage.until_rows(&["src", "readme"]);
+    let top = stage.folder.path().to_owned();
+    stage.files(|it, window, cx| it.duplicate(&top.join("readme"), window, cx));
+    stage.until_rows(&["src", "readme", "readme copy"]);
+    let selected = stage.files(|it, _, _| it.tree.selection().map(Path::to_owned));
+    assert_eq!(selected, Some(top.join("readme copy")));
+    stage.files(|it, window, cx| it.duplicate(&top.join("src"), window, cx));
+    stage.until_rows(&["src", "src copy", "readme", "readme copy"]);
+    assert!(top.join("src copy/main.rs").exists());
+    assert!(stage.files(|it, _, _| it.copying.is_empty() && it.failed.is_none()));
+    stage.files(|it, window, cx| it.duplicate(&top.join("none"), window, cx));
+    stage.until("a word about it", |it| it.files(|it, _, _| it.failed.is_some()));
+}
+
+/// One click opens a file here, the second hands it to the other program; a folder's
+/// closes it again.
+#[gpui::test]
+fn a_double_click_opens_it_elsewhere(cx: &mut TestAppContext) {
+    let mut stage = stage(cx, &["src/main.rs", "readme"]);
+    stage.until_rows(&["src", "readme"]);
+    let file = stage.folder.path().join("readme");
+    stage.click(1, 1);
+    stage.until("its tab", |it| it.tabs().contains(&"readme".to_owned()));
+    assert_eq!(stage.host.elsewhere.take(), []);
+    stage.click(1, 2);
+    assert_eq!(stage.host.elsewhere.take(), [(file, false)]);
+    // A third is no second one.
+    stage.click(1, 3);
+    stage.click(0, 1);
+    stage.until_rows(&["src", " main.rs", "readme"]);
+    stage.click(0, 2);
+    stage.until_rows(&["src", "readme"]);
+    assert_eq!(stage.host.elsewhere.take(), []);
+}
+
+#[cfg(unix)]
+#[gpui::test]
+fn the_real_path_has_no_links_in_it(cx: &mut TestAppContext) {
+    let mut stage = stage(cx, &["deep/file"]);
+    stage.until_rows(&["deep"]);
+    let top = stage.folder.path().to_owned();
+    std::os::unix::fs::symlink("deep/file", top.join("link")).unwrap();
+    stage.files(|it, window, cx| it.copy_real_path(top.join("link"), window, cx));
+    let real = top.join("deep/file").canonicalize().unwrap();
+    // The clipboard of an isolated window is its own: a field has it from there.
+    stage.files(|it, window, cx| it.begin_naming(What::Rename { path: top.clone() }, window, cx));
+    stage.until("it on the clipboard", |it| {
+        it.files(|it, _, cx| {
+            let field = &it.naming.as_ref().unwrap().field;
+            field.update(cx, |it, cx| {
+                it.set_text("", cx);
+                cx.emit(overterm_field::FieldEvent::Pasted);
+            });
+        });
+        it.files(|it, _, cx| {
+            it.naming.as_ref().unwrap().field.read(cx).text() == real.to_str().unwrap()
+        })
+    });
+}
+
+/// What takes a while says so, and can be ended.
+#[gpui::test]
+fn a_long_copy_can_be_stopped(cx: &mut TestAppContext) {
+    let mut stage = stage(cx, &["one"]);
+    stage.until_rows(&["one"]);
+    let one = stage.folder.path().join("one");
+    let is_stopped = stage.files(|it, _, cx| it.show_copying(&one, cx));
+    let list =
+        |stage: &mut Stage| stage.files(|it, _, _| it.scroll.0.borrow().base_handle.bounds());
+    let before = list(&mut stage);
+    stage.cx.executor().advance_clock(Duration::from_millis(500));
+    stage.cx.run_until_parked();
+    // A line at the panel's foot, with Stop at its end.
+    let panel = list(&mut stage);
+    assert!(panel.bottom() < before.bottom() - px(20.), "{before:?} {panel:?}");
+    assert!(!is_stopped.load(Relaxed));
+    let stop = point(panel.right() - px(24.), (panel.bottom() + before.bottom()) / 2.);
+    stage.cx.simulate_click(stop, gpui::Modifiers::default());
+    assert!(is_stopped.load(Relaxed));
+}
+
+/// Whoever knows something of a file says it here; without him nothing is said.
+#[gpui::test]
+fn a_row_has_the_mark_it_is_given(cx: &mut TestAppContext) {
+    let mut stage = stage(cx, &["src/main", "readme"]);
+    stage.until_rows(&["src", "readme"]);
+    let says = |stage: &mut Stage| {
+        stage.files(|it, _, _| {
+            let words = |row: &Row| row.words(it.marks.get(&row.path()), None).to_string();
+            it.tree.rows().iter().map(words).collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(says(&mut stage), ["src, folder, collapsed", "readme"]);
+    let top = stage.folder.path().to_owned();
+    let mark = |says: &'static str| Mark { says: says.into(), ..Mark::default() };
+    let marks = [(top.join("src"), mark("has changes")), (top.join("readme"), mark("modified"))];
+    let panel = Files(stage.files.clone());
+    stage.cx.update(|_, cx| panel.set_marks(marks.into_iter().collect(), cx));
+    assert_eq!(says(&mut stage), ["src, folder, collapsed, has changes", "readme, modified"]);
 }

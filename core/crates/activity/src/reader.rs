@@ -324,6 +324,7 @@ impl Reader {
                 tag: pane.tag.clone(),
                 tab: pane.tab,
                 root: pane.root.filter(|root| table.get(*root).is_some()),
+                is_known: pane.root.is_some(),
                 tree,
                 tagged,
                 agent,

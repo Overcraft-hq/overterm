@@ -49,6 +49,16 @@ impl Fault {
         Self { words, line, may_pass: false }
     }
 
+    /// Whoever acts for the person does as if anything might be marked, which they would
+    /// wonder about.
+    pub fn odd_mark(why: &str) -> Self {
+        let words = format!(
+            "What you marked as production can't be told: {why}. Until it can, agents have none \
+             of Terraform's tools and are started without its writes."
+        );
+        Self { words, line: None, may_pass: true }
+    }
+
     pub fn unread(why: &str) -> Self {
         let words = format!("Not taken: {why}. What was set before holds.");
         Self { words, line: None, may_pass: true }

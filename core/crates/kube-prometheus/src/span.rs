@@ -60,10 +60,34 @@ impl Range {
         }
     }
 
+    /// Between two points of what a cluster shows as a whole. Each adds up all there is, so
+    /// they are fewer than a page's.
+    pub fn step_of_cluster(self) -> i64 {
+        match self {
+            Self::Live | Self::Hour => 30,
+            Self::SixHours => 3 * MINUTE,
+            Self::Day => 12 * MINUTE,
+            Self::Week => HOUR,
+        }
+    }
+
+    /// How often the newest of that is asked for again.
+    pub fn again_of_cluster(self) -> i64 {
+        self.step_of_cluster().max(MINUTE)
+    }
+
+    /// The span until `now` for what a cluster shows as a whole.
+    pub fn span_of_cluster(self, now: i64) -> Span {
+        self.until(now, self.step_of_cluster())
+    }
+
     /// The span until `now`, in seconds since 1970. It ends on a step, so that asked for
     /// again within one it is the same.
     pub fn span(self, scrape: i64, now: i64) -> Span {
-        let step = self.step(scrape);
+        self.until(now, self.step(scrape))
+    }
+
+    fn until(self, now: i64, step: i64) -> Span {
         let end = now - now.rem_euclid(step);
         Span { start: end - self.length(), end, step }
     }

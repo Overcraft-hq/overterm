@@ -11,6 +11,8 @@ workspace = true
 
 [dependencies]
 futures.workspace = true
+# The paths of a Prometheus that are let through, and what is asked of it.
+overterm-kube-prometheus = { path = "../kube-prometheus" }
 # How a context signs in, in the words its problems are said with.
 overterm-kube-rows = { path = "../kube-rows" }
 # A server's address without the password somebody wrote into it.

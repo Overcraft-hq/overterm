@@ -92,6 +92,10 @@ impl PaneSet {
         snapshot: &Snapshot,
         checkouts: &[String],
     ) -> Result<Vec<Aim>, &'static str> {
+        // Which of them is the shell, to be stopped first, nobody could say.
+        if !slice.is_known {
+            return Err("What runs in it isn’t known yet.");
+        }
         // The shell may be what was started in the pane, or be under a `login`,
         // which is the system's.
         let shell = slice.root.filter(|root| snapshot.name(*root) != "login");
@@ -162,6 +166,7 @@ mod tests {
     use crate::process::Os;
     use crate::signal::Signal;
     use crate::signals::{Signals, Started};
+    use crate::survivors::Survivors;
 
     fn to_suspend(
         computer: &Computer,
@@ -203,6 +208,21 @@ mod tests {
             goes_on.reverse();
             assert_eq!(computer.done(), [stops, goes_on].concat(), "{has_login}");
         }
+    }
+
+    /// Its shell could be any of them, and has to stop first.
+    #[test]
+    fn nothing_is_done_to_a_pane_that_isnt_known_yet() {
+        let (computer, mut context) = one_pane(Os::Linux);
+        let zsh = |it: &mut Program| it.markers.get_or_insert_default().tab = Some("pane-a".into());
+        computer.update(1_101, zsh);
+        computer.add(Program::new(1_102, 1_101, "job").on(3).tag("pane-a"));
+        let root = context.panes[0].root.take();
+        assert!(to_suspend(&computer, &context).is_err());
+        let snapshot = Readings::of(&computer).everything(&context);
+        assert!(Survivors::of(&["pane-a"], &snapshot, &context).is_empty());
+        context.panes[0].root = root;
+        assert_eq!(to_suspend(&computer, &context), Ok(vec![1_101, 1_102]));
     }
 
     /// Stopped, it would hold its state's lock for as long.

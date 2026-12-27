@@ -5,11 +5,19 @@
 //! The bridge calls on threads of its own, and never waits for a window: it reads what
 //! was written down here ([`Known`]) when the windows were last looked at. What it has
 //! to say comes the other way, as a word that there is something new.
+//!
+//! How one is started is in [`starts`].
+
+mod looking;
+mod returning;
+mod roots;
+mod starts;
+mod walls;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use futures::StreamExt as _;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
@@ -23,10 +31,16 @@ use overterm_bridge::{Bridge, Feature, Host, Options, PaneOptions, Reply, Reques
 use overterm_layout::PaneId;
 use overterm_platform::process::ProcessId;
 use overterm_platform::{Folder, Platform};
-use overterm_terminal::{PaneEvent, TerminalPane};
-use overterm_window::{ChromeTheme, Says, Workspace, window_of, windows};
+use overterm_terminal::{Launch, PaneEvent, TerminalPane};
+use overterm_terraform_agents::Agents as Terraform;
+use overterm_terraform_view::Judge;
+use overterm_window::{ChromeTheme, Says, Word, WordIs, Workspace, window_of, windows};
 
 use crate::settings::{Changed, Settings};
+use crate::terraform::Terraforms;
+pub use returning::kept;
+use roots::Marked;
+use starts::{Found, PATIENCE, Started, Starts};
 
 /// The panes' config files, a folder for each run of the app: two may run at once.
 const CONFIGS: &str = "agents";
@@ -36,13 +50,20 @@ struct Known {
     panes: Mutex<HashMap<Arc<str>, Pane>>,
     set: Mutex<Set>,
     changed: UnboundedSender<()>,
+    /// What is production, as the panel and its questions say it.
+    judge: Judge,
+    home: PathBuf,
 }
 
 /// What the person set about agents.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 struct Set {
     coordination: bool,
     always_allowed: Vec<String>,
+    has_terraform: bool,
+    /// Their terraform, where it isn't the first on the path.
+    terraform: Option<PathBuf>,
+    marked: Arc<Marked>,
 }
 
 impl Set {
@@ -55,15 +76,21 @@ impl Set {
             always_allowed: allowed
                 .and_then(|it| it.as_list().map(<[_]>::to_vec))
                 .unwrap_or_default(),
+            has_terraform: is_on("terraform.enabled") && is_on("terraform.agentAccess"),
+            terraform: crate::terraform::program(settings),
+            marked: Arc::new(Marked::of(settings.marks())),
         }
     }
 }
 
-/// One by its name: who works in it, and what that one says it does.
+/// One by its name: who works in it and where, and what that one says it does.
 #[derive(Default)]
 struct Pane {
     who: Who,
     line: Option<Line>,
+    directory: Option<PathBuf>,
+    /// What its agent is told of itself, with the tools.
+    told: Option<&'static str>,
 }
 
 impl Known {
@@ -92,6 +119,10 @@ impl Host for Known {
     /// The app doesn't write settings yet. No tool that offers it is given to agents.
     fn allow_always(&self, _: &str) {}
 
+    fn told(&self, pane: &str) -> Option<String> {
+        self.panes().get(pane)?.told.map(str::to_owned)
+    }
+
     fn questions_changed(&self) {
         self.tell();
     }
@@ -111,9 +142,20 @@ impl overterm_agent_tools::Host for Known {
 }
 
 /// What agents are given.
-fn features(known: &Arc<Known>) -> Vec<Feature> {
-    let coordination = known.clone();
-    vec![overterm_agent_tools::feature(known.clone(), move || coordination.set().coordination)]
+fn features(known: &Arc<Known>, terraform: Terraform) -> Vec<Feature> {
+    let (coordination, set) = (known.clone(), known.clone());
+    vec![
+        overterm_agent_tools::feature(known.clone(), move || coordination.set().coordination),
+        // Off while nobody knows what the person marked, whatever this says.
+        terraform.feature(move || set.set().has_terraform),
+    ]
+}
+
+/// Terraform's tools, over the runs and the session that the app has of them.
+fn terraform(known: &Arc<Known>, launch: &Launch, terraforms: &Terraforms) -> Terraform {
+    let (platform, processes) = (&launch.platform, &launch.processes);
+    let (runs, session) = (terraforms.runs().clone(), terraforms.session().clone());
+    Terraform::new(known.clone(), platform, processes, &platform.environment(), runs, session)
 }
 
 /// A question as it lies over its pane.
@@ -136,6 +178,18 @@ pub struct Agents {
     /// Why the agent of a pane has no tools.
     without: HashMap<Arc<str>, SharedString>,
     shown: HashMap<Arc<str>, Shown>,
+    /// What the agent of a pane finds the bridge by.
+    found: HashMap<Arc<str>, Found>,
+    /// Those that were started here and haven't ended, by their terminals: one without a
+    /// name, and so without tools, is started all the same.
+    started: HashMap<EntityId, Started>,
+    /// What runs in each by the last look, or is still to go on there.
+    running: HashMap<EntityId, returning::Known>,
+    shell: looking::Shell,
+    starts: Arc<Starts>,
+    /// How long a shell is waited for.
+    patience: Duration,
+    settings: Entity<Settings>,
     /// The panes whose tab was closed and may come back.
     closed: Vec<Arc<str>>,
     /// The windows are looked at once this update is over.
@@ -145,26 +199,50 @@ pub struct Agents {
 }
 
 impl Agents {
-    pub fn new(platform: &Platform, settings: &Entity<Settings>, cx: &mut App) -> Entity<Self> {
+    pub fn new(
+        launch: &Launch,
+        settings: &Entity<Settings>,
+        terraforms: &Entity<Terraforms>,
+        judge: Judge,
+        cx: &mut App,
+    ) -> Entity<Self> {
+        let platform = &launch.platform;
         let (changed, mut changes) = unbounded();
         let set = Mutex::new(Set::of(settings.read(cx)));
-        let known = Arc::new(Known { panes: Mutex::default(), set, changed });
+        let known = Arc::new(Known {
+            panes: Mutex::default(),
+            set,
+            changed,
+            judge,
+            home: launch.platform.folders().path(Folder::Home).to_owned(),
+        });
+        let terraform = terraform(&known, launch, terraforms.read(cx));
         let folder = own_folder(platform).map_err(|error| error.to_string());
         let bridge = folder.clone().and_then(|folder| {
             let options = Options { folder, version: env!("CARGO_PKG_VERSION").to_owned() };
-            Bridge::new(options, features(&known), known.clone()).map_err(|it| it.to_string())
+            Bridge::new(options, features(&known, terraform), known.clone())
+                .map_err(|it| it.to_string())
         });
         if let Err(error) = &bridge {
             eprintln!("overterm: no tools for agents: {error}");
         }
+        let folder = folder.ok();
+        let starts = Arc::new(Starts::new(folder.clone(), &known, launch));
         cx.new(|cx| Self {
             bridge: bridge.ok(),
-            folder: folder.ok(),
+            folder,
             known,
             names: HashMap::new(),
             terminals: HashMap::new(),
             without: HashMap::new(),
             shown: HashMap::new(),
+            found: HashMap::new(),
+            started: HashMap::new(),
+            running: HashMap::new(),
+            shell: looking::Shell::new(&launch.processes),
+            starts,
+            patience: PATIENCE,
+            settings: settings.clone(),
             closed: Vec::new(),
             is_due: false,
             _setting: cx.subscribe(settings, |this: &mut Self, settings, _: &Changed, cx| {
@@ -202,9 +280,14 @@ impl Agents {
         };
         // Somebody is there from the first call on.
         let who = Who { tab: "Terminal".into(), ..Who::default() };
-        self.known.panes().insert(tag.clone(), Pane { who, line: None });
+        self.known.panes().insert(tag.clone(), Pane { who, ..Pane::default() });
         match bridge.enter(tag, PaneOptions::default()) {
-            Ok(given) => given.iter().map(|(name, it)| (name.to_owned(), it.to_owned())).collect(),
+            Ok(given) => {
+                let given = given.iter().map(|(name, it)| (name.to_owned(), it.to_owned()));
+                let given: Vec<_> = given.collect();
+                self.found.insert(tag.clone(), Found::of(&given));
+                given
+            }
             Err(error) => {
                 eprintln!("overterm: no tools for the agent of a pane: {error}");
                 self.without.insert(tag.clone(), error.to_string().into());
@@ -234,19 +317,25 @@ impl Agents {
         self.terminals.remove(tag);
         self.without.remove(tag);
         self.shown.remove(tag);
+        self.found.remove(tag);
         self.closed.retain(|it| it != tag);
     }
 
     /// Asked while a window is drawn, so it only reads what is here.
     pub fn says_of(&self, pane: &Entity<TerminalPane>) -> Says {
-        let Some(tag) = self.names.get(&pane.entity_id()) else { return Says::default() };
+        let started = self.says_of_start(pane.entity_id());
+        let Some(tag) = self.names.get(&pane.entity_id()) else {
+            return Says { bar: started, card: None };
+        };
         let why = self.without.get(tag);
         let line = self.known.panes().get(tag).and_then(|it| it.line.clone());
+        let without = why.map(|why| Word {
+            word: "No tools".into(),
+            says: format!("The agent in this pane has none of Overterm's tools: {why}").into(),
+            is: WordIs::Quiet,
+        });
         Says {
-            bar: why.map(|why| {
-                let says = format!("The agent in this pane has none of Overterm's tools: {why}");
-                ("No tools".into(), says.into())
-            }),
+            bar: started.into_iter().chain(without).collect(),
             // Masked, and with every character in sight, by `Line`.
             card: line.map(|it| it.shown(Instant::now()).into()),
         }
@@ -296,12 +385,14 @@ impl Agents {
                 let runs = called.iter().find(|(it, _)| it == terminal).map(|it| it.1.as_str());
                 let agent = Agent::ALL.iter().map(|it| it.name()).find(|it| Some(*it) == runs);
                 let folder = tab.directory.as_ref().and_then(|it| it.file_name());
+                let directory = workspace.folder_of(terminal).map(ToOwned::to_owned);
                 if let Some(pane) = self.known.panes().get_mut(tag) {
                     pane.who = Who {
                         tab: overterm_masking::scrub(tab.title()).into_owned(),
                         checkout: folder.map(|it| it.to_string_lossy().into_owned()),
                         agent: agent.map(str::to_owned),
                     };
+                    pane.directory = directory;
                 }
                 if let Some(pane) = workspace.pane_of(terminal) {
                     places.insert(tag.clone(), (pane, theme));

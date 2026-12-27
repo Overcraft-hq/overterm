@@ -1,0 +1,10 @@
+{"answer":"OpenTofu root (pinned in .opentofu-version). Overterm's runs use terraform, so Plan and Init are off here: run tofu in a terminal.","input":{"runs":"terraform","sign":".opentofu-version"}}
+{"answer":"OpenTofu root (pinned in .opentofu-version). Overterm runs tofu here, as Settings ▸ Terraform ▸ terraform says — untried with tofu.","input":{"runs":"tofu","sign":".opentofu-version"}}
+{"answer":"OpenTofu root (tofu pinned in .tool-versions). Overterm's runs use terraform, so Plan and Init are off here: run tofu in a terminal.","input":{"runs":"terraform","sign":".tool-versions"}}
+{"answer":"OpenTofu root (tofu pinned in .tool-versions). Overterm runs tofu here, as Settings ▸ Terraform ▸ terraform says — untried with tofu.","input":{"runs":"tofu","sign":".tool-versions"}}
+{"answer":"OpenTofu root (tofu pinned in mise.toml). Overterm's runs use terraform, so Plan and Init are off here: run tofu in a terminal.","input":{"runs":"terraform","sign":"mise.toml"}}
+{"answer":"OpenTofu root (tofu pinned in mise.toml). Overterm runs tofu here, as Settings ▸ Terraform ▸ terraform says — untried with tofu.","input":{"runs":"tofu","sign":"mise.toml"}}
+{"answer":"OpenTofu root (registry.opentofu.org in its lock file). Overterm's runs use terraform, so Plan and Init are off here: run tofu in a terminal.","input":{"runs":"terraform","sign":"lock"}}
+{"answer":"OpenTofu root (registry.opentofu.org in its lock file). Overterm runs tofu here, as Settings ▸ Terraform ▸ terraform says — untried with tofu.","input":{"runs":"tofu","sign":"lock"}}
+{"answer":"OpenTofu root (it has .tofu files, which terraform doesn't read). Overterm's runs use terraform, so Plan and Init are off here: run tofu in a terminal.","input":{"runs":"terraform","sign":"files"}}
+{"answer":"OpenTofu root (it has .tofu files, which terraform doesn't read). Overterm runs tofu here, as Settings ▸ Terraform ▸ terraform says — untried with tofu.","input":{"runs":"tofu","sign":"files"}}

@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use overterm_bridge::Reply;
+use overterm_terraform::marked::{Marked, Set};
 use overterm_terraform_agents::Mark;
 use serde_json::json;
 
@@ -150,6 +151,18 @@ fn production_is_never_planned_for_an_agent() {
     let before = office.lines().len();
     office.refuses("tf_plan", dev());
     assert_eq!((office.lines().len(), office.asked().len()), (before, 1));
+}
+
+/// The mark is another root's, which nobody has asked about yet.
+#[test]
+fn a_root_with_the_state_of_one_that_is_marked_is_never_planned() {
+    let office = Office::new();
+    office.desk.has("envs/live/main.tf", S3);
+    let production = Set { is_production: true, ..Set::default() };
+    office.marked(Marked::new([("envs/live".to_owned(), production)], "", [], []));
+    let refused = office.refuses("tf_plan", dev());
+    has(&refused, &["envs/dev is production"]);
+    assert!(office.asked().is_empty());
 }
 
 #[test]

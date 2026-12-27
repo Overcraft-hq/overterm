@@ -1,0 +1,9 @@
+{"answer":{},"input":{"diff":""}}
+{"answer":{"main.tf":[3]},"input":{"diff":"diff --git a/main.tf b/main.tf\nindex 1..2 100644\n--- a/main.tf\n+++ b/main.tf\n@@ -3 +3 @@\n-a\n+b\n"}}
+{"answer":{"main.tf":[4,5,20]},"input":{"diff":"diff --git a/main.tf b/main.tf\nindex 1..2 100644\n--- a/main.tf\n+++ b/main.tf\n@@ -3,0 +4,2 @@ resource \"x\" \"y\" {\n+a\n+b\n@@ -9,2 +11,0 @@\n-a\n-b\n@@ -20,2 +20 @@\n-a\n-b\n+c\n"}}
+{"answer":{"envs/new.tfvars":[1,2,3]},"input":{"diff":"--- /dev/null\n+++ b/envs/new.tfvars\n@@ -0,0 +1,3 @@\n+a\n+b\n+c\n"}}
+{"answer":{},"input":{"diff":"--- a/gone.tf\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-a\n-b\n-c\n"}}
+{"answer":{"main.tf":[1]},"input":{"diff":"--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-a\n+b\ndiff --git a/main.tf b/main.tf\nindex 1..2 100644\n--- a/main.tf\n+++ b/main.tf\n@@ -1 +1 @@\n-a\n+b\n"}}
+{"answer":{"envs/prod.tfvars.json":[2]},"input":{"diff":"--- a/envs/prod.tfvars.json\n+++ b/envs/prod.tfvars.json\n@@ -2 +2 @@\n-a\n+b\n"}}
+{"answer":{},"input":{"diff":"diff --git a/main.tf b/main.tf\nindex 1..2 100644\n--- a/main.tf\n+++ b/main.tf\n@@ -x +y @@\n"}}
+{"answer":{},"input":{"diff":"@@ -1 +1 @@\n-a\n+b\n"}}

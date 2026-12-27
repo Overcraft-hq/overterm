@@ -1,25 +1,32 @@
 //! The rows drawn, and what the pointer and the keys do to them.
 
 use std::ops::Range;
+use std::sync::atomic::Ordering::Relaxed;
 
 use gpui::accesskit::Role;
 use gpui::{
-    AnyElement, ClickEvent, Context, FontWeight, Hsla, KeyDownEvent, MouseButton, MouseDownEvent,
-    Pixels, Render, SharedString, Stateful, Window, div, prelude::*, px, uniform_list,
+    AnyElement, ClickEvent, Context, ExternalPaths, FontWeight, Hsla, KeyDownEvent, MouseButton,
+    MouseDownEvent, Pixels, Render, SharedString, Stateful, Window, div, prelude::*, px,
+    uniform_list,
 };
 use gpui_base::Scrollbar;
 use overterm_window::{Icon, button, icon, panel_header, tip};
 
+use crate::marks::Mark;
+use crate::moves::Copying;
 use crate::panel::FilesPanel;
 use crate::tree::Row;
 use crate::verbs::What;
 
 const ROW: Pixels = px(26.0);
 const INDENT: f32 = 14.0;
+/// How much of the accent is behind what something can be dropped on.
+const TAKING: f32 = 0.25;
+const FAINT: f32 = 0.45;
 
 impl Row {
     /// What is said of it to who can't see it.
-    fn words(&self, failure: Option<&str>) -> SharedString {
+    pub fn words(&self, mark: Option<&Mark>, failure: Option<&str>) -> SharedString {
         let entry = self.entry();
         let mut words = vec![entry.name.to_string()];
         if entry.is_folder {
@@ -29,6 +36,7 @@ impl Row {
             let missing = if link.is_broken { ", missing" } else { "" };
             words.push(format!("link to {}{missing}", link.to));
         }
+        words.extend(mark.map(|it| it.says.to_string()).filter(|it| !it.is_empty()));
         words.extend(failure.map(ToOwned::to_owned));
         words.join(", ").into()
     }
@@ -60,7 +68,11 @@ impl FilesPanel {
             self.toggle(row, cx);
         } else if event.click_count() < 2 {
             self.open(&path, window, cx);
+        } else if event.click_count() == 2 {
+            self.open_elsewhere(&path, false, window, cx);
         }
+        #[cfg(target_os = "macos")]
+        self.follow_with_quick_look(cx);
         cx.notify();
     }
 
@@ -116,6 +128,8 @@ impl FilesPanel {
             ("left" | "h", _) => self.tree.step_out(),
             ("enter", Some(row)) if row.entry().is_folder => self.toggle(&row, cx),
             ("enter", Some(row)) => self.open(&row.path(), window, cx),
+            #[cfg(target_os = "macos")]
+            ("space", _) => self.toggle_quick_look(window, cx),
             ("f2", Some(row)) => {
                 self.begin_naming(What::Rename { path: row.path() }, window, cx);
             }
@@ -132,6 +146,8 @@ impl FilesPanel {
             _ => return,
         }
         cx.stop_propagation();
+        #[cfg(target_os = "macos")]
+        self.follow_with_quick_look(cx);
         self.show_selection();
         self.read(cx);
         cx.notify();
@@ -175,17 +191,21 @@ impl FilesPanel {
         let is_selected = self.tree.selection() == Some(path.as_path());
         let color = if is_selected { theme.text } else { theme.text2 };
         let failure = self.tree.failure_of(row);
+        let mark = self.marks.get(&path);
+        let marked = mark.and_then(|it| it.color).map(|color| color(theme));
+        let is_faint = !is_selected && mark.is_some_and(|it| it.is_faint);
         let (pressed, menu) = (row.clone(), row.clone());
         let full: SharedString = path.to_string_lossy().into_owned().into();
-        let hovered = theme.row_hovered;
-        let name = match &self.naming {
-            Some(naming) if naming.what == (What::Rename { path }) => {
-                self.field(naming.field.clone().into_any_element())
-            }
+        let (hovered, taking) = (theme.row_hovered, theme.accent.opacity(TAKING));
+        let what = What::Rename { path: path.clone() };
+        let naming = self.naming.as_ref().filter(|it| it.what == what);
+        let name = match naming {
+            Some(naming) => self.field(naming.field.clone().into_any_element()),
             _ => div()
                 .min_w_0()
                 .text_ellipsis_middle()
                 .whitespace_nowrap()
+                .when_some(marked.filter(|_| !entry.is_folder), Styled::text_color)
                 .child(SharedString::from(entry.name.clone()))
                 .into_any_element(),
         };
@@ -199,6 +219,9 @@ impl FilesPanel {
                 .text_color(color)
                 .child(text)
         };
+        let dot = marked
+            .filter(|_| entry.is_folder)
+            .map(|color| div().flex_none().size(px(5.0)).rounded_full().bg(color));
         let link = entry.link.as_ref().map(|link| {
             let color = if link.is_broken { theme.orange_text } else { theme.text3 };
             after(format!("→ {}", link.to), color)
@@ -214,6 +237,9 @@ impl FilesPanel {
             .when(is_selected, |it| it.bg(theme.row_selected))
             .when(!is_selected, |it| {
                 it.group_hover("row", move |style: gpui::StyleRefinement| style.bg(hovered))
+            })
+            .when(entry.is_folder, |it| {
+                it.group_drag_over::<ExternalPaths>("row", move |style| style.bg(taking))
             });
         let chevron = if row.is_open { Icon::DOWN } else { Icon::MORE };
         let folded = div()
@@ -221,18 +247,23 @@ impl FilesPanel {
             .w(px(10.0))
             .when(entry.is_folder, |it| it.child(icon(chevron, px(10.0), color)));
         let kind = if entry.is_folder { Icon::FOLDER } else { Icon::FILE };
-        self.line(full.clone(), row.depth)
-            .group("row")
+        let line = self.line(full.clone(), row.depth);
+        // A name being typed is selected with the pointer.
+        let line = if naming.is_none() { self.can_be_dragged(line, row, cx) } else { line };
+        let line = if entry.is_folder { self.takes_drops(line, path, cx) } else { line };
+        line.group("row")
             .role(Role::TreeItem)
-            .aria_label(row.words(failure))
+            .aria_label(row.words(mark, failure))
             .aria_selected(is_selected)
             .aria_level(row.depth + 1)
             .when(entry.is_folder, |it| it.aria_expanded(row.is_open))
             .text_color(color)
+            .when(is_faint, |it| it.opacity(FAINT))
             .child(ground)
             .child(folded)
             .child(div().flex_none().child(icon(kind, px(14.0), color)))
             .child(name)
+            .children(dot)
             .children(link)
             .children(failure.map(|why| after(why.to_owned(), theme.orange_text)))
             .on_click(cx.listener(move |this, event, window, cx| {
@@ -300,8 +331,14 @@ impl FilesPanel {
                 cx.notify();
             }),
         );
-        panel_header(name.unwrap_or_else(|| "Files".into()), says, theme)
-            .when(root.is_some(), |it| it.child(refresh).child(close))
+        let header = panel_header(name.unwrap_or_else(|| "Files".into()), says, theme);
+        let Some(root) = root else { return header };
+        let taking = theme.accent.opacity(TAKING);
+        // It has no row of its own to drop something on.
+        self.takes_drops(header, root.to_owned(), cx)
+            .drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(taking))
+            .child(refresh)
+            .child(close)
     }
 
     /// What didn't work, or isn't so, below the rows.
@@ -321,6 +358,39 @@ impl FilesPanel {
                 .text_color(theme.orange_text)
                 .child(note),
         )
+    }
+
+    /// What is still being copied, each with a way to end it.
+    fn copies(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let theme = &self.theme;
+        let line = |at: usize, it: &Copying| {
+            let (stop, words) = (it.stop.clone(), format!("Copying “{}”…", it.name));
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(8.0))
+                .px(px(12.0))
+                .py(px(8.0))
+                .border_t_1()
+                .border_color(theme.border)
+                .text_size(px(11.0))
+                .text_color(theme.text2)
+                .child(div().flex_1().min_w_0().text_ellipsis_middle().child(words))
+                .child(
+                    div()
+                        .id(("stop", at))
+                        .role(Role::Button)
+                        .aria_label("Stop Copying")
+                        .cursor_pointer()
+                        .text_color(theme.accent_text)
+                        .child("Stop")
+                        .on_click(cx.listener(move |_, _, _, _| stop.store(true, Relaxed))),
+                )
+                .into_any_element()
+        };
+        let long = self.copying.iter().enumerate().filter(|(_, it)| it.is_long);
+        long.map(|(at, it)| line(at, it)).collect()
     }
 
     fn list(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -388,8 +458,10 @@ impl Render for FilesPanel {
             .track_focus(&self.focus)
             .key_context("Files")
             .on_key_down(cx.listener(Self::key))
+            .on_drag_move(Self::drag_moved)
             .child(self.header(cx))
             .child(list)
+            .children(self.copies(cx))
             .children(self.note())
             .children(ring)
     }

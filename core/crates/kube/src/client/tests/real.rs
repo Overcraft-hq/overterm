@@ -10,6 +10,7 @@ use overterm_kube_rows::problem::{Problem, Why};
 
 use super::*;
 use crate::proxy::tests::World;
+use crate::proxy::tests::server::Server;
 use crate::ways::tests::net;
 use crate::{Kubectls, Limits};
 
@@ -103,6 +104,39 @@ fn a_list_is_followed_through_kubectl() {
         why = asks();
     }
     assert_eq!(why, Unanswered::NoWay(Problem::Unreachable));
+    // It isn't known of what is asked by another way, until that says so too.
+    ways.retry(None, Occasion::Press);
+    let service = Service::new("monitoring", "prometheus", "9090").unwrap();
+    let ask = service.instant("up", None);
+    let gone = ways.get_of(&service, contexts.get("shop").unwrap(), For::Page, ask);
+    let why = futures::executor::block_on(gone).unwrap_err();
+    assert_eq!(why, Unanswered::NoWay(Problem::Unreachable));
+}
+
+/// What somebody put there may send us to where it isn't asked by itself.
+#[test]
+fn where_a_prometheus_sends_us_nobody_goes() {
+    let server = Server::start();
+    let world = World::new(&format!(
+        "clusters: [{{name: shop, cluster: {{server: 'http://{}'}}}}]\n\
+         contexts: [{{name: shop, context: {{cluster: shop, user: nobody}}}}]\n\
+         users: [{{name: nobody, user: {{}}}}]\n",
+        server.address
+    ));
+    let Some((ways, _pool)) = ways(&world) else { return };
+    let contexts = world.contexts();
+    let service = Service::new("monitoring", "prometheus", "9090").unwrap();
+    let ask = service.instant("sum(up)", None);
+    let get = || {
+        let shop = contexts.get("shop").unwrap();
+        futures::executor::block_on(ways.get_of(&service, shop, For::Page, ask.clone())).unwrap()
+    };
+    assert_eq!(get().body, b"{}");
+    for to in [format!("http://{}/api/v1/secrets", server.address), "/api/v1/secrets".into()] {
+        server.says(&format!("HTTP/1.1 302 Found\r\nLocation: {to}\r\nContent-Length: 0\r\n\r\n"));
+        assert_eq!(get().code, 302);
+    }
+    assert_eq!(server.asked(), vec![format!("GET {}", ask.path); 3]);
 }
 
 /// `kubectl` runs a sign-in program only for a server it speaks TLS with, and before

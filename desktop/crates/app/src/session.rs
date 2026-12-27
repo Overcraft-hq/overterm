@@ -13,11 +13,15 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{App, AppContext as _, Context, Entity, EntityId, WeakEntity};
 use jiff::{Timestamp, ZonedDateTime};
-use overterm_layout::{PaneId, Session, trimmed};
+use overterm_agents::start::{Conversation, Kept, restored};
+use overterm_layout::{PaneId, SavedAgent, Session, trimmed};
 use overterm_platform::{Folder, Platform};
+use overterm_terminal::TerminalPane;
 use overterm_window::{Recalled, Workspace};
 
+use crate::agents::{Agents, kept};
 use crate::kept::write;
+use crate::panes::{Open, Panes};
 use crate::settings::{Changed, Settings};
 
 const FILE: &str = "session.json";
@@ -47,6 +51,10 @@ pub struct Keeper {
     /// No copy is older than this.
     copied: Option<SystemTime>,
     left: Left,
+    agents: Entity<Agents>,
+    panes: Entity<Panes>,
+    /// When the panes were looked at for their agents, and what ran in them then.
+    looked: Option<(Instant, Begun)>,
     is_saving: bool,
     /// Something changed while it was being saved.
     again: bool,
@@ -54,12 +62,17 @@ pub struct Keeper {
     is_over: bool,
 }
 
+/// The terminals, each with when what runs in it was begun.
+type Begun = Vec<(EntityId, Option<Instant>)>;
+
 /// What the last run left.
 #[derive(Default)]
 struct Left {
     session: Session,
     texts: HashMap<String, String>,
     note: String,
+    /// The agents that ran in it, each with what it goes on with.
+    agents: Vec<(Kept, Conversation)>,
 }
 
 /// A pane's text as it is on the disk.
@@ -86,7 +99,13 @@ fn lock<T>(it: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Keeper {
     /// Reads what was left, which blocks: once, as the app starts.
-    pub fn open(platform: &Platform, settings: &Entity<Settings>, cx: &mut App) -> Entity<Self> {
+    pub fn open(
+        platform: &Platform,
+        settings: &Entity<Settings>,
+        agents: &Entity<Agents>,
+        panes: &Entity<Panes>,
+        cx: &mut App,
+    ) -> Entity<Self> {
         let (disk, left) = Disk::open(platform);
         cx.new(|cx: &mut Context<Self>| {
             // What was printed says nothing to the window.
@@ -129,6 +148,9 @@ impl Keeper {
                 copies: HashMap::new(),
                 copied: None,
                 left,
+                agents: agents.clone(),
+                panes: panes.clone(),
+                looked: None,
                 is_saving: false,
                 again: false,
                 is_over: false,
@@ -154,8 +176,49 @@ impl Keeper {
         if !self.settings.read(cx).restores().tabs {
             return Vec::new();
         }
-        let windows = left.windows();
-        windows.into_iter().filter(Session::opens_any).collect()
+        let windows = left.windows().into_iter().filter(Session::opens_any);
+        let mut windows: Vec<Session> = windows.collect();
+        // Of all windows together: two agents of one folder may be in two of them.
+        let home = self.agents.read(cx).home().to_owned();
+        let mut agents = Vec::new();
+        for (folder, saved) in windows.iter_mut().flat_map(Session::agents_mut) {
+            if let Some(it) = kept(saved, folder, home.clone()) {
+                saved.place = agents.len();
+                agents.push(it);
+            }
+        }
+        let conversations = restored(&agents);
+        self.left.agents = agents.into_iter().zip(conversations).collect();
+        windows
+    }
+
+    /// One of their agents' panes is open again.
+    pub fn goes_on(&self, pane: &Entity<TerminalPane>, saved: &SavedAgent, cx: &mut App) {
+        let kept = self.left.agents.get(saved.place).cloned();
+        let Some((kept, conversation)) = kept.filter(|it| it.0.agent.command() == saved.agent)
+        else {
+            return;
+        };
+        self.agents.update(cx, |it, cx| {
+            it.goes_on(pane, kept, conversation, saved.isolation.clone(), cx);
+        });
+    }
+
+    /// Whether the panes are to be looked at: another program was begun in one, or it is
+    /// a while ago, for an agent may turn to another conversation.
+    fn is_due(&mut self, cx: &App) -> bool {
+        let open = self.open_windows();
+        let runs = |it: &Entity<Workspace>| -> Begun {
+            it.read(cx).runs_since().map(|(pane, since)| (pane.entity_id(), since)).collect()
+        };
+        let mut now: Begun = open.iter().flat_map(runs).collect();
+        now.sort();
+        let is_same = |(at, then): &(Instant, Begun)| at.elapsed() < PASS / 2 && *then == now;
+        let is_due = !now.is_empty() && !self.looked.as_ref().is_some_and(is_same);
+        if is_due {
+            self.looked = Some((Instant::now(), now));
+        }
+        is_due
     }
 
     /// What was printed in a pane of theirs, now that it is open again. Its
@@ -179,6 +242,7 @@ impl Keeper {
     pub fn goes(&mut self, id: EntityId, window: &Workspace, cx: &mut Context<Self>) {
         self.windows.retain(|it| it.entity_id() != id);
         if self.open_windows().is_empty() {
+            self.looks_now(Open::of(&[window], cx), cx);
             self.finish(&[window], cx);
         } else {
             self.changed(cx);
@@ -188,9 +252,25 @@ impl Keeper {
     /// The app ends: everything as it is now, before anything else is done.
     pub fn quits(&mut self, cx: &mut App) {
         look_at_places(cx);
-        let open = self.open_windows();
-        let open: Vec<&Workspace> = open.iter().map(|it| it.read(cx)).collect();
+        let windows = self.open_windows();
+        let open: Vec<&Workspace> = windows.iter().map(|it| it.read(cx)).collect();
+        self.looks_now(Open::of(&open, cx), cx);
+        let open: Vec<&Workspace> = windows.iter().map(|it| it.read(cx)).collect();
         self.finish(&open, cx);
+    }
+
+    /// Looks at the panes once more, and at once: an agent may have ended since the last
+    /// look, or turned to another conversation.
+    fn looks_now(&self, open: Open, cx: &mut App) {
+        if !self.is_over {
+            let agents = self.panes.update(cx, |it, cx| {
+                let known = it.unknown(&open)();
+                it.knows(known, open, cx);
+                it.agents(cx)
+            });
+            let found = self.agents.read(cx).conversations()(agents());
+            self.agents.update(cx, |it, _| it.takes_running(found));
+        }
     }
 
     fn finish(&mut self, open: &[&Workspace], cx: &App) {
@@ -219,6 +299,27 @@ impl Keeper {
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(SOON).await;
+                let look = this.update(cx, |this, cx| {
+                    if this.is_over || !this.is_due(cx) {
+                        return None;
+                    }
+                    let open = this.open_windows();
+                    let open: Vec<&Workspace> = open.iter().map(|it| it.read(cx)).collect();
+                    let open = Open::of(&open, cx);
+                    Some((open, this.panes.clone(), this.agents.clone()))
+                });
+                if let Ok(Some((open, panes, agents))) = look {
+                    let unknown = panes.read_with(cx, |it, _| it.unknown(&open));
+                    let known = cx.background_executor().spawn(async move { unknown() }).await;
+                    let look = panes.update(cx, |it, cx| {
+                        it.knows(known, open, cx);
+                        it.agents(cx)
+                    });
+                    let conversations = agents.read_with(cx, |it, _| it.conversations());
+                    let look = async move { conversations(look()) };
+                    let found = cx.background_executor().spawn(look).await;
+                    agents.update(cx, |it, _| it.takes_running(found));
+                }
                 let Ok((session, disk)) = this.update(cx, |this, cx| {
                     // One that went into full screen says so when it is there.
                     look_at_places(cx);
@@ -273,7 +374,7 @@ impl Keeper {
             let name = |pane: PaneId| {
                 self.copies.get(&pane).filter(|_| keeps && shells.contains(&pane))?.name.clone()
             };
-            window.session(name, cx)
+            window.session(name, |it| self.agents.read(cx).saved(it), cx)
         });
         let all = Session::combining(windows.filter(|it| !it.tabs.is_empty()));
         let saved_at = self.copied.filter(|_| !all.scrollbacks().is_empty());
@@ -377,7 +478,7 @@ impl Disk {
             || "restored from the last session".to_owned(),
             |it| lost(&ZonedDateTime::now(), it.into()),
         );
-        Ok(Left { session, texts, note })
+        Ok(Left { session, texts, note, agents: Vec::new() })
     }
 
     fn read(&self) -> io::Result<Session> {

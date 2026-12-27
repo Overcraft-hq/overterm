@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use overterm_bridge::{Feature, Question, Reply, Trial};
 use overterm_git::program::Git;
 use overterm_platform::process::{Cancel, Environment};
-use overterm_terraform::marked::Marked;
+use overterm_terraform::marked::{Marked, States};
 use overterm_terraform_agents::{About, Agents, Guards, Host, Mark, Marks};
 use overterm_terraform_run::Runs;
 use overterm_terraform_run::session::{Place, Session};
@@ -30,6 +30,8 @@ pub struct App {
     workspaces: Mutex<HashMap<String, String>>,
     /// All of them, as the settings have them, in place of those.
     marked: Mutex<Option<Marked>>,
+    /// The states that those have made production.
+    states: Mutex<States>,
     changes: AtomicU64,
     has_not_read: AtomicBool,
 }
@@ -41,7 +43,9 @@ impl Host for App {
 
     fn mark(&self, root: &About<'_>) -> Mark {
         if let Some(marked) = &*self.marked.lock().unwrap() {
-            return marked.mark(root);
+            let mut states = self.states.lock().unwrap();
+            states.learn(marked, root);
+            return marked.mark(&About { states: &states.under(marked), ..*root });
         }
         let mark = self.marks.lock().unwrap().get(root.root).copied().unwrap_or_default();
         let only = self.workspaces.lock().unwrap().get(root.root).cloned();
@@ -131,6 +135,11 @@ impl Office {
         self.app.has_not_read.store(!has_read, Ordering::Relaxed);
     }
 
+    /// Which states a mark has made production is known for one run of the app.
+    pub fn starts_again(&self) {
+        *self.app.states.lock().unwrap() = States::default();
+    }
+
     pub fn mark(&self, root: &str, mark: Mark) {
         self.app.marks.lock().unwrap().insert(root.to_owned(), mark);
         self.app.changes.fetch_add(1, Ordering::Relaxed);
@@ -213,13 +222,17 @@ fn feature(desk: &Desk, app: &Arc<App>, session: &Session) -> Feature {
     agents.feature(|| true)
 }
 
+/// Another file in each root for terraform's own settings, in none but where a test has it.
+pub const SETTINGS: &str = "acme.tfrc";
+
 /// The desk's, and the computer's own programs, of which git is one.
 fn environment(desk: &Desk) -> Environment {
     let own = desk.platform.environment();
     let there = own.get("PATH").map(std::env::split_paths).into_iter().flatten();
     let path = std::iter::once(desk.bin()).chain(there);
     let path = std::env::join_paths(path).unwrap();
-    desk.environment(&["bin"]).with("PATH", path).with("AWS_PROFILE", "acme-dev")
+    let own = desk.environment(&["bin"]).with("PATH", path).with("AWS_PROFILE", "acme-dev");
+    own.with("TF_CLI_CONFIG_FILE", SETTINGS)
 }
 
 pub fn dev() -> Value {

@@ -114,8 +114,10 @@ if ($null -ne $function:PSConsoleHostReadLine) {
             $state.Running = $true
             $state.Error = __overterm_newest_error
             $command = ([string]$line).Trim()
-            $command = $command.Substring(0, [Math]::Min($command.Length, 4096))
-            $said = "$([char]27)]133;C;cmdline_url=$(__overterm_url $command)$([char]7)"
+            $url = __overterm_url $command.Substring(0, [Math]::Min($command.Length, 1900))
+            # The terminal leaves out a mark of more than 2,048 bytes.
+            $url = $url.Substring(0, [Math]::Min($url.Length, 1900)) -replace '%.?$', ''
+            $said = "$([char]27)]133;C;cmdline_url=$url$([char]7)"
             if ("$($state.Features)" -like '*cursor*') { $said += "$([char]27)[0 q" }
             [Console]::Write($said)
             __overterm_title $command

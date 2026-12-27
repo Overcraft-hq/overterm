@@ -68,7 +68,7 @@ impl Zone {
     }
 
     /// `GMT`, `GMT+5:30`.
-    fn name(self, at: i64) -> String {
+    pub fn name(self, at: i64) -> String {
         let ahead = self.ahead(at);
         let sign = if ahead < 0 { '-' } else { '+' };
         let minutes = ahead.abs() / 60;

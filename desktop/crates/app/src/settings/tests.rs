@@ -52,6 +52,21 @@ impl Bench {
         self.settings.read_with(cx, |it, _| it.value(key))
     }
 
+    fn about(&self, cx: &mut TestAppContext) -> About {
+        self.settings.read_with(cx, |it, _| it.now.about.clone())
+    }
+
+    fn does(&self, cx: &mut TestAppContext, what: impl FnOnce(&mut Store<Disk>) + Send + 'static) {
+        self.settings.update(cx, |it, cx| it.does(cx, what));
+        settle(&self.settings, cx);
+    }
+
+    /// The person's Keep, of all there is.
+    fn keeps(&self, cx: &mut TestAppContext) {
+        let about = self.about(cx);
+        self.does(cx, move |store| about.keep(store));
+    }
+
     fn marks(&self, cx: &mut TestAppContext) -> Marks {
         self.settings.read_with(cx, |it, _| it.marks())
     }
@@ -364,7 +379,7 @@ fn it_can_be_put_aside_and_is_asked_of_another_change(cx: &mut TestAppContext) {
 fn a_long_change_is_kept_only_when_all_of_it_was_shown(cx: &mut TestAppContext) {
     let editing = app(cx);
     let window = window(&editing, cx);
-    let names: Vec<_> = (0..30).map(|it| format!("\"name-{it:02}\"")).collect();
+    let names: Vec<_> = (0..30).map(|it| format!("\"1234567890{it:02}\"")).collect();
     let accounts = format!("{{ \"terraform.productionAccounts\": [{}] }}", names.join(", "));
     writes(&editing.settings, &accounts, cx);
     let mut seen = String::new();
@@ -373,7 +388,7 @@ fn a_long_change_is_kept_only_when_all_of_it_was_shown(cx: &mut TestAppContext) 
         let asked = question(window, cx).expect("it goes on");
         seen.push_str(&asked.words);
         pages += 1;
-        let is_last = (0..30).all(|it| seen.contains(&format!("name-{it:02}")));
+        let is_last = (0..30).all(|it| seen.contains(&format!("1234567890{it:02}")));
         assert_eq!(asked.answers[0], if is_last { "Keep" } else { "Next" });
         assert_eq!(asked.answers[1], "Take Back");
         answer(Some(0), &editing, window, cx);
@@ -447,10 +462,157 @@ fn not_read_is_told_from_nothing_marked(cx: &mut TestAppContext) {
     assert_eq!(new.marks(cx), Marks::NotRead, "that nothing was read isn't a record");
     new.writes(PRODUCTION, cx);
     assert_eq!(new.marks(cx), Marks::NotRead);
-    let held = new.settings.read_with(cx, |it, _| it.now.held.clone());
-    new.settings.update(cx, |it, cx| it.does(cx, move |store| store.keep(&held)));
+    let held = new.settings.read_with(cx, |it, _| it.now.about.clone());
+    new.settings.update(cx, |it, cx| it.does(cx, move |store| held.keep(store)));
     settle(&new.settings, cx);
     assert_eq!(class_of(&new.settings, cx).as_deref(), Some("production"));
+}
+
+/// He meant something by it, and the setting itself holds nothing then: that isn't "nothing
+/// is marked".
+#[gpui::test]
+fn a_mark_that_nobody_understands_is_not_nothing_marked(cx: &mut TestAppContext) {
+    let odd = [
+        (r#""terraform.productionPattern": "prod(?!uct)""#, "isn't a regular expression."),
+        (r#""terraform.roots": { "envs/prod": { "class": "prod" } }"#, "must be one of"),
+        (r#""terraform.roots": { "envs/prod": { "clas": "production" } }"#, "isn't a field"),
+        (r#""terraform.roots": "envs/prod""#, "terraform.roots"),
+        (r#""kubernetes.contexts": { "acme": { "class": 1 } }"#, "must be one of"),
+        (r#""terraform.productionAccounts": [123456789012]"#, "a value that nobody can use"),
+        (r#""terraform.productionAccounts": ["12345678901"]"#, "is no account"),
+    ];
+    let fault = |bench: &Bench, cx: &mut TestAppContext| {
+        bench.settings.read_with(cx, |it, _| it.now.faults[0].clone())
+    };
+    for (line, why) in odd {
+        let bench = Bench::new(&format!("{{ {line} }}"), cx);
+        assert_eq!(bench.marks(cx), Marks::NotRead, "{line}");
+        let words = fault(&bench, cx).expect(line).words;
+        assert!(words.starts_with("What you marked as production can't be told: "), "{words}");
+        assert!(words.contains(why) && !words.contains("marks nothing"), "{words}");
+        // While it is half written nobody knows better.
+        bench.writes(&format!("{{ {line}, "), cx);
+        assert_eq!(bench.marks(cx), Marks::NotRead, "{line}");
+        // Somebody else takes it out: that isn't the person's word, now or at the next start.
+        bench.writes("{}", cx);
+        assert_eq!(bench.marks(cx), Marks::NotRead, "{line}");
+        let bench = bench.again(cx);
+        assert_eq!(bench.marks(cx), Marks::NotRead, "{line}");
+        bench.keeps(cx);
+        assert_eq!(fault(&bench, cx), None);
+        assert!(matches!(bench.marks(cx), Marks::Read(_)), "{line}");
+        let bench = bench.again(cx);
+        assert!(matches!(bench.marks(cx), Marks::Read(_)), "{line}");
+    }
+
+    // As the app starts with half a file, it is what he had confirmed.
+    let bench = Bench::new(&format!("{{ {} }}", odd[0].0), cx);
+    bench.writes("{ \"terraform", cx);
+    let bench = bench.again(cx);
+    assert_eq!(bench.marks(cx), Marks::NotRead);
+
+    // Somebody else spoils a mark that is there: it holds until he has said so.
+    let bench = Bench::new(PRODUCTION, cx);
+    bench.writes(r#"{ "kubernetes.contexts": { "acme": { "class": "prod" } } }"#, cx);
+    assert_eq!(class_of(&bench.settings, cx).as_deref(), Some("production"));
+    bench.keeps(cx);
+    assert_eq!(bench.marks(cx), Marks::NotRead);
+
+    // What says nothing of production spoils none of it.
+    let other = r#""kubernetes.contexts": { "acme": { "class": "production", "hidden": 7 } }"#;
+    let bench = Bench::new(&format!("{{ {other} }}"), cx);
+    assert_eq!(class_of(&bench.settings, cx).as_deref(), Some("production"));
+}
+
+const NO_PATTERN: &str = r#""terraform.productionPattern": "prod(?!uct)""#;
+const NO_ACCOUNT: &str = r#""terraform.productionAccounts": [123456789012]"#;
+
+/// The setting held nothing by it, so nothing of it changes when it goes.
+#[gpui::test]
+fn a_mark_nobody_understood_is_the_persons_to_take_away(cx: &mut TestAppContext) {
+    // Another program empties the list. A Keep of what was there before that isn't one.
+    let bench = Bench::new(&format!("{{ {NO_ACCOUNT} }}"), cx);
+    bench.writes("{}", cx);
+    let old = bench.about(cx);
+    let lines: Vec<_> = old.gone.lines().collect();
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].contains("[123456789012]") && lines[0].ends_with("is gone"), "{lines:?}");
+    bench.writes(r#"{ "terraform.productionAccounts": [] }"#, cx);
+    assert_ne!(old, bench.about(cx));
+    bench.does(cx, move |store| old.keep(store));
+    assert_eq!(bench.marks(cx), Marks::NotRead);
+    bench.keeps(cx);
+    assert!(matches!(bench.marks(cx), Marks::Read(_)));
+
+    // The person mends it in the app. What he sets beside it says nothing of it, though a file
+    // of one line is written anew for that.
+    let bench = Bench::new(&format!("{{ {NO_PATTERN} }}"), cx);
+    let set = |key: &'static str, value: Option<Value>, cx: &mut TestAppContext| {
+        bench.settings.update(cx, |it, cx| it.set(key, value, cx));
+        settle(&bench.settings, cx);
+    };
+    set("editor.tabSize", Some(Value::Int(3)), cx);
+    assert_eq!(bench.value("editor.tabSize", cx), Some(Value::Int(3)));
+    assert_eq!(bench.marks(cx), Marks::NotRead);
+    set("terraform.productionPattern", Some(Value::String("prod".into())), cx);
+    let Marks::Read(marked) = bench.marks(cx) else { panic!("he has mended it") };
+    assert_eq!(marked.production_pattern, "prod");
+    assert!(bench.about(cx).is_empty());
+    let bench = bench.again(cx);
+    assert!(matches!(bench.marks(cx), Marks::Read(_)));
+
+    // Take Back: both stand there again, the one that the store holds a change of too.
+    let both = format!("{{\n  // Mine.\n  {NO_PATTERN},\n  {NO_ACCOUNT}\n}}\n");
+    for file in [both.clone(), both.replace("// Mine.", "").replace('\n', " ")] {
+        let bench = Bench::new(&file, cx);
+        bench.writes(r#"{ "terraform.productionAccounts": ["123456789012"] }"#, cx);
+        assert_eq!(bench.marks(cx), Marks::NotRead);
+        let about = bench.about(cx);
+        assert!(!about.held.is_empty() && about.gone.lines().count() == 1);
+        bench.does(cx, move |store| about.take_back(store));
+        assert!(bench.about(cx).is_empty());
+        assert_eq!(bench.marks(cx), Marks::NotRead);
+        let file = fs::read_to_string(bench.settings.read_with(cx, |it, _| it.file().to_owned()));
+        let file = overterm_settings::read::object(&file.unwrap()).unwrap();
+        assert_eq!(file["terraform.productionPattern"], "prod(?!uct)");
+        assert_eq!(file["terraform.productionAccounts"][0], 123456789012_u64);
+    }
+}
+
+/// The file is one line, as a program writes it: what was added there goes all the same.
+#[gpui::test]
+fn take_back_takes_away_what_was_not_there(cx: &mut TestAppContext) {
+    let bench = Bench::new(r#"{ "editor.tabSize": 3 }"#, cx);
+    let other = r#"{ "editor.tabSize": 3, "agents.coordination": false }"#;
+    for file in [other.to_owned(), other.replace(", ", ",\n")] {
+        bench.writes(&file, cx);
+        assert_eq!(bench.about(cx).held.len(), 1);
+        let about = bench.about(cx);
+        bench.does(cx, move |store| about.take_back(store));
+        assert!(bench.about(cx).is_empty());
+        assert_eq!(bench.value("agents.coordination", cx), Some(Value::Bool(true)));
+        assert_eq!(bench.value("editor.tabSize", cx), Some(Value::Int(3)));
+        let file = fs::read_to_string(bench.settings.read_with(cx, |it, _| it.file().to_owned()));
+        assert!(!file.unwrap().contains("agents.coordination"));
+    }
+}
+
+/// The window asks about it as about every security setting.
+#[gpui::test]
+fn the_window_asks_about_a_mark_that_went(cx: &mut TestAppContext) {
+    let editing = app(cx);
+    writes(&editing.settings, &format!("{{ {NO_PATTERN} }}"), cx);
+    writes(&editing.settings, "{}", cx);
+    let window = window(&editing, cx);
+    let asked = question(window, cx).expect("it is asked about");
+    assert_eq!(asked.title.to_string(), words::TITLE);
+    answer(Some(1), &editing, window, cx);
+    assert_eq!(editing.settings.read_with(cx, |it, _| it.marks()), Marks::NotRead);
+    writes(&editing.settings, "{}", cx);
+    while question(window, cx).is_some() {
+        answer(Some(0), &editing, window, cx);
+    }
+    assert!(matches!(editing.settings.read_with(cx, |it, _| it.marks()), Marks::Read(_)));
 }
 
 /// Not even a file that nobody may read, or that is none.
@@ -587,9 +749,9 @@ fn a_link_is_written_through(cx: &mut TestAppContext) {
     assert!(watched.contains(&dotfiles.canonicalize().unwrap()), "{watched:?}");
     let bench = Bench::of(platform, None, cx);
     bench.writes("{\n  // Mine.\n  \"terraform.productionPattern\": \"x\"\n}\n", cx);
-    let held = bench.settings.read_with(cx, |it, _| it.now.held.clone());
-    assert_eq!(held.len(), 1);
-    bench.settings.update(cx, |it, cx| it.does(cx, move |store| store.revert(&held)));
+    let held = bench.settings.read_with(cx, |it, _| it.now.about.clone());
+    assert_eq!(held.held.len(), 1);
+    bench.settings.update(cx, |it, cx| it.does(cx, move |store| held.take_back(store)));
     settle(&bench.settings, cx);
     let text = bench.text(cx);
     assert!(text.contains("// Mine.") && !text.contains("productionPattern"), "{text}");

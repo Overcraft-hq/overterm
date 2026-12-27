@@ -2,6 +2,8 @@
 //! more of what runs in a tab than its window does; it is there as long as the
 //! panel is, and nothing is read for it before or after.
 
+use std::path::Path;
+
 use gpui::{
     AnyElement, AnyView, App, Context, Entity, FocusHandle, IntoElement as _, KeyDownEvent,
     MouseDownEvent, Subscription, Window, prelude::*, px,
@@ -55,6 +57,11 @@ impl Workspace {
         let tabs = self.tabs.iter().chain(self.tabs.closing().iter().map(|it| &it.tab));
         let panes = tabs.flat_map(|tab| tab.panes.leaves().into_iter().map(|pane| (tab.id, pane)));
         panes.filter_map(|(tab, pane)| Some((tab, self.panes.get(&pane)?.terminal()?)))
+    }
+
+    /// The folder that a terminal of this window is in, as its shell said last.
+    pub fn folder_of(&self, terminal: &Entity<TerminalPane>) -> Option<&Path> {
+        self.panes.get(&self.pane_of(terminal)?)?.directory.as_deref()
     }
 
     /// The pane that a terminal is in, where it is in this window.

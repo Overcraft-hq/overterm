@@ -194,6 +194,14 @@ impl Pty {
         })
     }
 
+    /// Whether the terminal itself puts lines together for whoever reads it. It cuts one
+    /// that is too long then, at 1,024 bytes on macOS and at 4,096 on Linux; a shell at its
+    /// prompt reads every letter by itself.
+    pub fn takes_whole_lines(&self) -> bool {
+        tcgetattr(&self.line.ours)
+            .is_ok_and(|settings| settings.local_modes.contains(LocalModes::ICANON))
+    }
+
     /// The terminal's device, as `tty` prints it.
     pub fn device(&self) -> &Path {
         use std::os::unix::ffi::OsStrExt;

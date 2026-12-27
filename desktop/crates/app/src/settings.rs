@@ -14,6 +14,7 @@
 
 mod disk;
 mod keys;
+mod marks;
 mod words;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -28,7 +29,7 @@ use gpui::{
 use overterm_editor::{Options, Target, VimMemory, Wraps};
 use overterm_field::here;
 use overterm_platform::Platform;
-use overterm_settings::held::{Held, banner_lines};
+use overterm_settings::held::banner_lines;
 use overterm_settings::schema::SPECS;
 use overterm_settings::store::Store;
 use overterm_settings::value::Value;
@@ -36,6 +37,8 @@ use overterm_window::{Corner, Question, Wishes, Workspace};
 
 use disk::{Disk, OWN};
 pub use keys::Keys;
+use marks::About;
+pub use marks::{KEYS as MARKS, Marked, Marks};
 use words::{Fault, pages};
 
 /// A file that is wrong is read again after so long: whoever writes it may be in
@@ -49,12 +52,16 @@ struct Now {
     values: BTreeMap<&'static str, Value>,
     /// Those the person set.
     set: BTreeSet<&'static str>,
-    held: BTreeMap<String, Held>,
+    /// What the person has to be asked about.
+    about: About,
     keys: Keys,
     /// What is wrong with the settings, and with the keys.
     faults: [Option<Fault>; 2],
     /// What holds is the person's word, and not what is so where nothing is known.
     is_known: bool,
+    /// One of the marks can't be understood, or couldn't and the person hasn't said since
+    /// what holds.
+    is_unclear: bool,
 }
 
 /// Another value holds for these.
@@ -63,41 +70,6 @@ pub struct Changed(pub BTreeSet<&'static str>);
 
 /// The keys the person chose are others.
 pub struct KeysChanged;
-
-/// What the person marked: what is production, and what may be done there.
-///
-/// Nothing is production but by this, so whoever lets an agent change something, or
-/// spares a person a question, has to know that it was read: a file that can't be
-/// read may hold such a mark.
-#[cfg_attr(not(test), expect(dead_code, reason = "the agents' tools, which aren't here yet"))]
-#[derive(Clone, Debug, PartialEq)]
-pub enum Marks {
-    /// The file couldn't be read as the app began, no earlier word of the
-    /// person's is kept, and none was said since. No tool of an agent's goes by
-    /// that.
-    NotRead,
-    Read(Marked),
-}
-
-/// Each as the crate that it is for takes it.
-#[cfg_attr(not(test), expect(dead_code, reason = "the agents' tools, which aren't here yet"))]
-#[derive(Clone, Debug, PartialEq)]
-pub struct Marked {
-    /// `kubernetes.contexts`: an entry for each.
-    pub contexts: Value,
-    /// `terraform.roots`: an entry for each.
-    pub roots: Value,
-    pub production_pattern: String,
-    pub production_accounts: Vec<String>,
-}
-
-/// Their names.
-const MARKS: [&str; 4] = [
-    "kubernetes.contexts",
-    "terraform.roots",
-    "terraform.productionPattern",
-    "terraform.productionAccounts",
-];
 
 /// The letters of the editor's texts.
 #[derive(Clone, Debug, PartialEq)]
@@ -134,7 +106,7 @@ pub struct Settings {
 #[derive(Default)]
 struct Asked {
     /// About these. Others are another question.
-    about: BTreeMap<String, Held>,
+    about: About,
     page: usize,
     /// The person put it aside: until something else is held, or the app is
     /// started again.
@@ -157,7 +129,9 @@ impl Now {
         let is_own = |it: &String| OWN.iter().any(|key| it.starts_with(&format!("\"{key}\" ")));
         let problems = store.problems().iter().filter(|it| !is_own(it)).cloned();
         let problems: Vec<String> = problems.chain(wrong).collect();
-        let fault = store.files().fault().or_else(|| Fault::of(&problems));
+        marks::note(store);
+        let odd = marks::odd(store).into_values().next().map(|(_, why)| Fault::odd_mark(&why));
+        let fault = store.files().fault().or(odd).or_else(|| Fault::of(&problems));
         let fault = fault.or_else(|| theme_by_path(store));
         let mut values: BTreeMap<_, _> = keys().filter_map(value).collect();
         let set = keys().filter(|key| store.is_set(key)).collect();
@@ -166,10 +140,11 @@ impl Now {
         Self {
             values,
             set,
-            held: store.held().clone(),
+            about: About::of(store),
             faults: [fault, keys_fault],
             keys,
             is_known: store.files().is_known(),
+            is_unclear: !store.files().unclear().is_empty(),
         }
     }
 }
@@ -197,6 +172,16 @@ impl Settings {
     /// Reads the file again.
     pub fn reload(&mut self, cx: &mut Context<Self>) {
         self.does(cx, Store::reload);
+    }
+
+    /// The person sets one in the app. None: back to its default.
+    #[cfg_attr(not(test), expect(dead_code, reason = "the settings page, which isn't here yet"))]
+    pub fn set(&mut self, key: &'static str, value: Option<Value>, cx: &mut Context<Self>) {
+        self.does(cx, move |store| {
+            if store.set(key, value) {
+                marks::is_said(store, key);
+            }
+        });
     }
 
     /// Does something to the store beside the interface, and takes what holds
@@ -235,7 +220,7 @@ impl Settings {
     fn take(&mut self, mut now: Now, cx: &mut Context<Self>) {
         // It is the first that is read of it, and the person hasn't said yet
         // whether that is theirs.
-        if !self.now.is_known && MARKS.iter().any(|key| now.held.contains_key(*key)) {
+        if !self.now.is_known && marks::KEYS.iter().any(|key| now.about.held.contains_key(*key)) {
             now.is_known = false;
         }
         let before = std::mem::replace(&mut self.now, now);
@@ -270,7 +255,7 @@ impl Settings {
         self.now.values.get(key).cloned()
     }
 
-    fn is_on(&self, key: &str) -> bool {
+    pub fn is_on(&self, key: &str) -> bool {
         self.value(key).and_then(|it| it.as_bool()) == Some(true)
     }
 
@@ -283,21 +268,11 @@ impl Settings {
     }
 
     /// The four that say what is production.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the agents' tools, which aren't here yet"))]
     pub fn marks(&self) -> Marks {
-        if !self.now.is_known {
+        if !self.now.is_known || self.now.is_unclear {
             return Marks::NotRead;
         }
-        let value = |key| self.value(key).unwrap_or(Value::Entries(BTreeMap::new()));
-        let accounts = self.value("terraform.productionAccounts");
-        Marks::Read(Marked {
-            contexts: value("kubernetes.contexts"),
-            roots: value("terraform.roots"),
-            production_pattern: self.word("terraform.productionPattern"),
-            production_accounts: accounts
-                .and_then(|it| it.as_list().map(<[_]>::to_vec))
-                .unwrap_or_default(),
-        })
+        Marks::Read(Marked::of(|key| self.value(key)))
     }
 
     /// `base` as the person has it, whose servers and Vim's memory are the app's.
@@ -414,7 +389,7 @@ impl Settings {
         let own = cx.entity_id();
         let has_old = workspace.question().is_some_and(|it| it.title == words::TITLE) && {
             let it = settings.read(cx);
-            it.now.held != it.asked.about || it.asked.stands_in != Some(own)
+            it.now.about != it.asked.about || it.asked.stands_in != Some(own)
         };
         if has_old {
             workspace.take_question_back(window, cx);
@@ -457,14 +432,16 @@ impl Settings {
     ) {
         let own = cx.entity_id();
         let asks = settings.update(cx, |it, _| {
-            if it.now.held != it.asked.about {
-                it.asked = Asked { about: it.now.held.clone(), ..Asked::default() };
+            if it.now.about != it.asked.about {
+                it.asked = Asked { about: it.now.about.clone(), ..Asked::default() };
             }
             let asked = &mut it.asked;
             if asked.about.is_empty() || asked.is_aside || asked.stands.upgrade().is_some() {
                 return None;
             }
-            let pages = pages(&banner_lines(asked.about.values()));
+            let mut lines = banner_lines(asked.about.held.values());
+            lines.extend(asked.about.gone.lines());
+            let pages = pages(&lines);
             let (page, count) = (asked.page.min(pages.len() - 1), pages.len());
             let stands = Rc::new(());
             (asked.stands, asked.stands_in) = (Rc::downgrade(&stands), Some(own));
@@ -485,8 +462,8 @@ impl Settings {
                 own.update(cx, |it, cx| match answer {
                     None => it.asked.is_aside = true,
                     Some(0) if !is_last => it.asked.page += 1,
-                    Some(0) => it.does(cx, move |store| store.keep(&about)),
-                    Some(_) => it.does(cx, move |store| store.revert(&about)),
+                    Some(0) => it.does(cx, move |store| about.keep(store)),
+                    Some(_) => it.does(cx, move |store| about.take_back(store)),
                 });
                 if answer == Some(0) && !is_last {
                     Self::ask(&own, workspace, window, cx);
