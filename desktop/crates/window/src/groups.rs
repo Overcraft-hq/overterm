@@ -354,6 +354,13 @@ impl Workspace {
             }
             it.settle(window, cx);
         });
+        let restores = group.restores;
+        let restore = Self::line("Restore on Launch", cx, move |it, window, cx| {
+            if let Some(group) = it.tabs.group_mut(id) {
+                group.restores = !restores;
+            }
+            it.settle(window, cx);
+        });
         let fold = if group.is_collapsed() { "Expand Group" } else { "Collapse Group" };
         let fold = Self::line(fold, cx, move |it, window, cx| it.fold(id, window, cx));
         let new = Self::line("New Tab in Group", cx, move |it, window, cx| {
@@ -367,6 +374,7 @@ impl Workspace {
             rename.into(),
             settings.into(),
             MenuItem::open("Color", colors).into(),
+            restore.checked(restores).into(),
             Entry::Line,
             fold.into(),
             new.into(),

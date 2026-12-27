@@ -337,6 +337,7 @@ fn what_an_islands_menu_offers(cx: &mut TestAppContext) {
         "Rename Group…",
         "Group Settings…",
         "Color",
+        "Restore on Launch",
         "-",
         "Collapse Group",
         "New Tab in Group",

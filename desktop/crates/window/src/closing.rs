@@ -2,32 +2,16 @@
 //! runs; a shell's own end is the one close that doesn't. What runs in a tab
 //! goes on for half a minute after it is closed, and comes back with it.
 
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{AnyWindowHandle, App, AsyncWindowContext, Context, PromptLevel, Window, WindowHandle};
-use overterm_layout::{
-    GRACE, GroupId, PaneId, Placement, Tab, TabColor, TabId, close_words, ending_words,
-};
+use overterm_layout::{GRACE, PaneId, Placement, Tab, TabId, close_words, ending_words};
 
 use crate::keys::{self, ReopenTab};
 use crate::menu::{Entry, MenuItem};
 use crate::pane::{Item, Runs};
 use crate::workspace::Workspace;
-
-/// A tab that ended, as much of it as opens it again.
-#[derive(Debug)]
-pub(crate) struct Closed {
-    directory: Option<PathBuf>,
-    file: Option<PathBuf>,
-    title: Option<String>,
-    color: Option<TabColor>,
-    muted: bool,
-    /// The one before it in the strip.
-    after: Option<TabId>,
-    group: Option<GroupId>,
-}
 
 /// A tab as a question names it.
 struct Asked {
@@ -254,17 +238,8 @@ impl Workspace {
 
     /// Its programs end with its panes.
     fn ended(&mut self, tab: Tab, after: Option<TabId>, cx: &App) {
-        let focused = self.panes.get(&tab.focused);
-        let file = focused.and_then(|it| it.item());
-        self.recent.push(Closed {
-            directory: tab.directory.clone(),
-            file: file.map(|it| it.file(cx)),
-            title: tab.custom_title.clone(),
-            color: tab.color,
-            muted: tab.muted,
-            after,
-            group: tab.group(),
-        });
+        let closed = self.closed(&tab, after, cx);
+        self.recent.push(closed);
         for pane in tab.panes.leaves() {
             self.panes.remove(&pane);
         }
@@ -273,6 +248,7 @@ impl Workspace {
     /// The window goes with its last tab.
     fn settle_or_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.tabs.is_empty() {
+            self.host.clone().window_goes(self, cx);
             window.remove_window();
         } else {
             self.settle(window, cx);
@@ -356,7 +332,7 @@ impl Workspace {
     }
 
     /// The tab closed last: the same one while it still runs, else a new one
-    /// in its folder and its place.
+    /// in its folders and its place, with what was printed in it.
     pub fn reopen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(id) = self.tabs.closing().last().map(|it| it.tab.id) {
             return self.bring_back(id, window, cx);
@@ -365,24 +341,15 @@ impl Workspace {
         let is_there = |it: &TabId| self.tabs.index(*it).is_some();
         let last = || self.tabs.iter().last().map(|it| it.id);
         let after = closed.after.filter(is_there).or_else(last);
-        let id = match &closed.file {
-            Some(file) => {
-                self.open_file(file, window, cx);
-                self.tabs.selected_id()
-            }
-            None => {
-                // Where it was, not where a new one would be.
-                let focused = self.tabs.focused_group().map(|it| it.id);
-                let placement = focused.map_or(Placement::Loose, Placement::Join);
-                Some(self.place_terminal(closed.directory, placement, after, window, cx))
-            }
-        };
-        let Some(id) = id else { return };
-        if let Some(tab) = self.tabs.get_mut(id) {
-            tab.custom_title = closed.title;
-            tab.color = closed.color;
-            tab.muted = closed.muted;
+        if let Some((pane, _)) = closed.tab.file.as_ref().and_then(|it| self.pane_with(it, cx)) {
+            // Opened again by other means.
+            return self.go_to_pane(pane, window, cx);
         }
+        let tab = self.opened(&closed.tab, window, cx);
+        // Where it was, not where a new one would be.
+        let focused = self.tabs.focused_group().map(|it| it.id);
+        let placement = focused.map_or(Placement::Loose, Placement::Join);
+        let id = self.add_tab(tab, placement, after, window, cx);
         let open = closed.group.and_then(|it| self.tabs.group(it));
         if let Some(group) =
             open.filter(|it| !it.is_collapsed() && !it.is_stashed()).map(|it| it.id)
@@ -400,7 +367,10 @@ impl Workspace {
         self.asking = true;
         let closing = cx.spawn_in(window, async move |this, cx| {
             if Self::ask_for_window(&this, cx).await == Some(true) {
-                let _ = cx.update(|window, _| window.remove_window());
+                let _ = this.update_in(cx, |this, window, cx| {
+                    this.host.clone().window_goes(this, cx);
+                    window.remove_window();
+                });
             }
             let _ = this.update(cx, |this, _| this.asking = false);
         });

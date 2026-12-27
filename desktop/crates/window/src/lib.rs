@@ -8,6 +8,7 @@
 //! | Module | What |
 //! |---|---|
 //! | `workspace` | the window's tabs and panes, what their programs say, what a key asks |
+//! | `session` | a window as it is kept for the next time, and opened from that |
 //! | `closing` | the questions at closing, the half minute after it, a tab opened again |
 //! | `pane` | what a pane shows, and what the app provides |
 //! | `files` | tabs of files that are renamed or deleted |
@@ -36,6 +37,7 @@ mod menus;
 mod pane;
 mod panel;
 mod popover;
+mod session;
 mod sidebar;
 mod splits;
 mod strip;
@@ -61,6 +63,7 @@ pub use keys::{
 pub use menu::{Entry, MenuItem};
 pub use pane::{Host, Item, Runs};
 pub use panel::{About, Front, Panel, Stands};
+pub use session::{LINES, Recalled};
 pub use sidebar::panel_header;
 pub use tab_list::{TAB_LIST, TabList};
 pub use theme::{ChromeTheme, Tone};

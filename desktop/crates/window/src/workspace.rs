@@ -23,7 +23,6 @@ use overterm_terminal::{PaneEvent, TerminalPane, TerminalSettings};
 
 use crate::bars::Broadcast;
 use crate::card::{GAP, card};
-use crate::closing::Closed;
 use crate::groups::Under;
 use crate::keys::{
     self, CONTEXT, FocusFront, FocusSidebar, GoBack, GoForward, NextAttention, NextColumn,
@@ -32,6 +31,7 @@ use crate::keys::{
 use crate::menu::{Entry, Menu};
 use crate::pane::{Content, Host, Item, Pane, Running, SETTLED};
 use crate::panel::{Front, Panel};
+use crate::session::Closed;
 use crate::splits::{Area, Held};
 use crate::strip::{Places, Strip};
 use crate::switcher::Switcher;
@@ -354,11 +354,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Rc<dyn Item> {
-        // By another name too: a link, or as another program has it.
-        let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
-        let wanted = real(file);
-        let open = self.items().find(|(_, item)| real(&item.file(cx)) == wanted);
-        if let Some((pane, item)) = open.map(|(pane, item)| (pane, item.clone())) {
+        if let Some((pane, item)) = self.pane_with(file, cx) {
             if let Some(tab) = self.tabs.of_pane(pane).map(|it| it.id) {
                 self.tabs.bring_back(tab);
                 self.go_to_pane(pane, window, cx);
@@ -376,7 +372,16 @@ impl Workspace {
         item
     }
 
-    fn add_pane(
+    /// The pane that has a file, by another name too: a link, or as another
+    /// program has it.
+    pub(crate) fn pane_with(&self, file: &Path, cx: &App) -> Option<(PaneId, Rc<dyn Item>)> {
+        let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+        let wanted = real(file);
+        let open = self.items().find(|(_, item)| real(&item.file(cx)) == wanted);
+        open.map(|(pane, item)| (pane, item.clone()))
+    }
+
+    pub(crate) fn add_pane(
         &mut self,
         content: Content,
         directory: Option<PathBuf>,

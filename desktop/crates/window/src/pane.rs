@@ -73,6 +73,9 @@ pub trait Host: 'static {
 
     fn keep_sidebar(&self, _: &Sidebar, _: &mut App) {}
 
+    /// A window is about to go, with the tabs it still has.
+    fn window_goes(&self, _: &Workspace, _: &mut Context<Workspace>) {}
+
     /// Of what a key asks, what is the whole app's: another window, quitting,
     /// reading the configuration again. `asked` is the window it was asked in,
     /// which can't be reached through the app meanwhile.

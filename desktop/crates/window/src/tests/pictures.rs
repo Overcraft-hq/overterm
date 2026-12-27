@@ -2,23 +2,24 @@
 //! the screen. A test looks at what must be on them;
 //! `OVERTERM_PICTURES=<folder>` keeps them for a person to look at.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use ghostty_config::{Action, Config, NewSplit};
 use gpui::{
-    AnyWindowHandle, AppContext as _, Bounds, Context, Entity, HeadlessAppContext, Hsla, Pixels,
-    Rgba, Window, px, size,
+    AnyWindowHandle, App, AppContext as _, Bounds, Context, Entity, HeadlessAppContext, Hsla,
+    Pixels, Rgba, Window, px, size,
 };
 use image::RgbaImage;
-use overterm_layout::{TabColor, TabId};
+use overterm_layout::{PaneId, TabColor, TabId, trimmed};
 use overterm_terminal::TerminalSettings;
 
 use super::support::{Scripted, note, settings};
 use crate::strip::Part;
 use crate::theme::{ChromeTheme, color, status};
-use crate::{TAB_LIST, Workspace};
+use crate::{LINES, Recalled, TAB_LIST, Workspace};
 
 pub(crate) struct Shot {
     pub cx: HeadlessAppContext,
@@ -380,4 +381,59 @@ fn a_question_under_a_chip() {
     shot.tab(PROMPT);
     assert!(shot.update(|it, _, _| it.under.is_some()));
     shot.picture("island-question-dark");
+}
+
+/// A window that was killed, opened again.
+fn comes_back(dark: bool) {
+    let (width, height) = (1100.0, 560.0);
+    let Some(mut shot) = Shot::new((width, height), dark) else { return };
+    let folder = if cfg!(windows) { "/C:/work" } else { "/work" };
+    let at = |name: &str| format!("\x1b]7;file://localhost{folder}/{name}\x07{PROMPT}");
+    let ids = ["shop", "shop", "site"].map(|name| shot.tab(&at(name)));
+    shot.feed(ids[1], "make test\r\n\x1b[48;2;12;120;200m 118 \x1b[0m passed\r\n");
+    shot.feed(ids[1], PROMPT);
+    shot.update(|it, window, cx| {
+        it.tabs.add_to_new_group(&ids[..2], Some("shop".into()), None).unwrap();
+        it.go_to(ids[1], window, cx);
+        assert!(it.perform(&Action::NewSplit(NewSplit::Right), window, cx));
+    });
+    shot.feed(ids[1], &at("shop"));
+    shot.feed(ids[1], "tail -f log\r\nlistening on 3000\r\n");
+    let (session, texts) = shot.update(|it, _, cx| {
+        let name = |pane: PaneId| pane.number().to_string();
+        let texts = it.shells().map(|(id, it)| (name(id), it.read(cx).printed(LINES)().unwrap()));
+        let texts: HashMap<_, _> = texts.collect();
+        (it.session(|pane| Some(name(pane)), cx), texts)
+    });
+
+    let Some(mut shot) = Shot::new((width, height), dark) else { return };
+    shot.update(|it, window, cx| {
+        let note = "restored from 14:32: Overterm didn't quit cleanly, anything printed after \
+                    that is lost";
+        let recalled = |_: PaneId, name: &str, _: &mut App| {
+            let text = trimmed(texts.get(name)?, LINES);
+            Some(Recalled { text, note: note.to_owned() })
+        };
+        it.restore(&session, recalled, window, cx);
+    });
+    let tab = shot.update(|it, _, _| it.tabs.selected_id()).unwrap();
+    // The new shell, under what was there.
+    shot.feed(tab, &at("shop"));
+    let picture = shot.picture(if dark { "restored-dark" } else { "restored-light" });
+    let area = shot.update(|it, _, _| it.area.get());
+    // Its pane isn't the one with the keyboard.
+    let under = Hsla::from(gpui::rgb(0x0c78c8));
+    let theme = shot.update(|it, _, _| it.theme);
+    let dimmed = under.blend(theme.term.opacity(crate::splits::DIM));
+    assert!(count(&picture, area, width, dimmed) > 100, "what was printed isn't there");
+}
+
+#[test]
+fn what_comes_back_on_a_dark_theme() {
+    comes_back(true);
+}
+
+#[test]
+fn what_comes_back_on_a_light_theme() {
+    comes_back(false);
 }
