@@ -3,7 +3,11 @@
 //! relative to the checkout it was saved from, its agent or startup command,
 //! its Kubernetes pin by name — opened again in any checkout as a new island.
 //! One file in the app's support folder, `layouts.json`, read and written as
-//! the Swift app writes it; never in a repository.
+//! the Swift app writes it; never in a repository. Beside them, what a
+//! checkout is worked with — its pages, API environment, database, compose
+//! project — kept by the checkout in `working-sets.json` ([`working_set`]).
+
+pub mod working_set;
 
 use std::cmp::Ordering;
 use std::fs;
