@@ -2,6 +2,7 @@
 //! of the person's is read.
 
 mod aside;
+mod attending;
 mod checkout;
 mod closing;
 mod commands;

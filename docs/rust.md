@@ -1634,6 +1634,24 @@ It leaves the keyboard where that is: what the person types meanwhile is the
 program's, never an answer. Someone who goes into it, with Tab or a press on a
 field, is back in the pane when it goes.
 
+### What a tab has to tell the person
+
+A mark on a tab may be its terminal's word (a bell, a notice, a command that
+failed) or somebody else's: an agent's hooks, a question on its screen, a write
+that waits for a yes. The window has one `Attention` (`overterm-agents`) for each
+tab, which knows whose word is the most urgent and when it is over (`attending`).
+
+- **The tab's `Activity` is written there and nowhere else.** It is what the
+  strip, the lists, the card, the Dock and the notices read.
+- `Workspace::tell` says something of a pane in the name of a `Source`, and
+  `tell_no_more` that it is over. It goes with the tab into another window.
+- **An agent that gives no sign has its screen read**, every 3 seconds, while it
+  runs in a pane that nobody looks at: opencode, or one that somebody started
+  without its notices. The first thing that it tells by itself ends that. It is
+  the program's own screen, wherever the person has scrolled to
+  (`TerminalPane::shows`), read on a thread that doesn't draw, and only when
+  something was printed since. No program is started for it and no file read.
+
 ### What the app says of a pane
 
 `Host::says_of` gives a word for a pane's bar, with all of it over the word, and

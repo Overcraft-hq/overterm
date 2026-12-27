@@ -410,6 +410,24 @@ impl TerminalPane {
         }
     }
 
+    /// What the program shows, wherever the person has scrolled to, and how many
+    /// columns it has: a line for rows that the terminal broke. To be read
+    /// elsewhere than on the interface's thread: the screen is held meanwhile.
+    pub fn shows(&self) -> impl FnOnce() -> (String, usize) + Send + use<> {
+        let (terminal, size) = (self.terminal.clone(), self.size);
+        move || {
+            let read = |terminal: &mut Terminal| {
+                let end = u32::try_from(terminal.scroll_position().total).unwrap_or(u32::MAX);
+                let first = ghostty_vt::Point::new(0, end.saturating_sub(size.rows.into()));
+                let last =
+                    ghostty_vt::Point::new(size.cols.saturating_sub(1), end.saturating_sub(1));
+                let screen = ghostty_vt::Selection::new(first, last);
+                terminal.text(&screen, TextFormat::Plain)
+            };
+            (terminal.with(read), size.cols.into())
+        }
+    }
+
     /// Another number than before when something was printed since.
     pub fn prints(&self) -> u64 {
         self.terminal.fed()

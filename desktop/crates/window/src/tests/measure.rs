@@ -101,6 +101,37 @@ fn measure_what_tabs_hold() {
     println!("{tabs} tabs");
 }
 
+/// The screens of agents that give no sign, read every three seconds.
+#[test]
+#[ignore = "run by hand, in release"]
+fn measure_quiet_agents() {
+    const PANES: usize = 40;
+    let Some(mut shot) = Shot::new((1600.0, 1000.0), true) else { return };
+    let ids: Vec<TabId> = (0..PANES).map(|_| shot.tab("$ ")).collect();
+    for id in &ids {
+        shot.update(|it, window, cx| it.go_to(*id, window, cx));
+        shot.draw();
+        shot.feed(*id, &screenful(0));
+    }
+    let panes: Vec<_> = shot.update(|it, _, _| {
+        it.panes.values().filter_map(|it| it.terminal().cloned()).collect::<Vec<_>>()
+    });
+    let mut size = 0;
+    let rounds = (0..ROUNDS).map(|_| {
+        let shows =
+            shot.cx.update(|cx| panes.iter().map(|it| it.read(cx).shows()).collect::<Vec<_>>());
+        let begun = Instant::now();
+        for show in shows {
+            let (text, columns) = show();
+            size = text.len();
+            std::hint::black_box(overterm_agents::screen::Screen::new(&text, columns).asks());
+        }
+        begun.elapsed()
+    });
+    say(&format!("the screens of {PANES} panes read"), rounds.collect());
+    println!("  {size} bytes each");
+}
+
 /// Every tab at once, each with a whole screen: drawn anew ten times a second
 /// at most, and when one of them printed something.
 #[test]

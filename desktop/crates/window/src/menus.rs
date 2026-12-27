@@ -86,8 +86,8 @@ impl Workspace {
         let mute = self.line_for::<MuteTab>(muted, cx, move |it, window, cx| {
             it.change(id, |tab| tab.muted = !muted, window, cx);
         });
-        let unread = self.line_for::<MarkUnread>(false, cx, move |it, window, cx| {
-            it.change(id, |tab| tab.activity.mark_unread(), window, cx);
+        let unread = self.line_for::<MarkUnread>(false, cx, move |it, _, cx| {
+            it.mark_unread(id, cx);
         });
         let unread = unread.enabled(!tab.activity.needs_attention());
         entries.extend([pin.into(), mute.into(), unread.into()]);

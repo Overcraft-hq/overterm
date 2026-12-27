@@ -5208,6 +5208,7 @@ dependencies = [
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
  "image",
+ "overterm-agents",
  "overterm-field",
  "overterm-fonts",
  "overterm-layout",

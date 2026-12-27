@@ -15,6 +15,7 @@ use overterm_layout::{Agent, Aside, Kind, PanePlace, PaneTitle, Program, Sidebar
 use overterm_platform::is_this_machine;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
+use crate::attending::Looked;
 use crate::over::Over;
 use crate::suspending::Suspension;
 use crate::{Panel, Takes, TellCheckout, Workspace};
@@ -205,6 +206,10 @@ pub(crate) struct Pane {
     pub title: String,
     pub directory: Option<PathBuf>,
     pub running: Option<Running>,
+    /// What runs in it has told of its work or asked for the person: it will
+    /// again, and its screen needn't be read for that.
+    pub gives_signs: bool,
+    pub looked: Option<Looked>,
     pub suspension: Suspension,
     /// What somebody asks about it.
     pub over: Option<Over>,
@@ -226,6 +231,8 @@ impl Pane {
             title: String::new(),
             directory,
             running: None,
+            gives_signs: false,
+            looked: None,
             suspension: Suspension::None,
             over: None,
             resumes: cx.focus_handle().tab_stop(true),
