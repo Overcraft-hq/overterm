@@ -4620,6 +4620,7 @@ dependencies = [
  "overterm-settings",
  "overterm-terminal",
  "overterm-terraform",
+ "overterm-terraform-agents",
  "overterm-terraform-run",
  "overterm-text",
  "overterm-window",
@@ -5432,6 +5433,7 @@ dependencies = [
  "same-file",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "toml 1.2.3+spec-1.1.0",
  "unicode-segmentation",
@@ -5457,9 +5459,12 @@ name = "overterm-terraform-run"
 version = "0.0.0"
 dependencies = [
  "futures",
+ "jiff 1.1.1",
  "overterm-masking",
  "overterm-platform",
  "overterm-terraform",
+ "serde",
+ "serde_json",
  "tempfile",
 ]
 

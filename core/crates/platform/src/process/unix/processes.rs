@@ -109,14 +109,22 @@ impl Processes {
         Held::start(&self.0, command)
     }
 
+    /// Whether what is started so goes on however the app goes, for whoever has to
+    /// say it before there is a [`Held`]. It does here ([`Held::outlives_the_app`]).
+    pub fn can_outlive_the_app(&self) -> bool {
+        true
+    }
+
     /// The same with a launcher in front, for a program whose end somebody has
     /// to know who wasn't there: the app's next run finds it in the file
     /// `outcome` ([`Outcome`]), which isn't there yet and whose folder is. The
     /// launcher is this app's own program again
     /// ([`run_if_asked`](super::warden::run_if_asked)), so there has to be a
     /// [`Guard`]. It starts the program, hears every interrupt it hears and
-    /// goes on waiting, ends what the program leaves behind and writes the
-    /// file. It says nothing itself: the environment, the folder, the streams
+    /// goes on waiting, ends the helpers that the program leaves behind and
+    /// writes the file. `helpers` is how their names begin, `""` for all there
+    /// is: what else a program leaves somebody has wanted to go on
+    /// ([`Outcome::left`]). It says nothing itself: the environment, the folder, the streams
     /// and the rest are the program's, handed on.
     ///
     /// The [`Held::id`] is the launcher's, and so is what [`Detached`] says.
@@ -125,9 +133,15 @@ impl Processes {
     /// [`Signal::Kill`] ends both, and there is no file either.
     ///
     /// [`Outcome`]: crate::process::Outcome
+    /// [`Outcome::left`]: crate::process::Outcome::left
     /// [`Detached`]: super::Detached
-    pub fn hold_launched(&self, command: Command, outcome: &Path) -> Result<Held, ProcessError> {
-        Held::launch(&self.0, command, outcome)
+    pub fn hold_launched(
+        &self,
+        command: Command,
+        outcome: &Path,
+        helpers: &str,
+    ) -> Result<Held, ProcessError> {
+        Held::launch(&self.0, command, outcome, helpers)
     }
 
     /// Signals what a detached program started here or by an earlier run of

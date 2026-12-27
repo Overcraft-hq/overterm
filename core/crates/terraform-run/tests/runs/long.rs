@@ -9,8 +9,10 @@ use futures::executor::block_on;
 use overterm_platform::process::Pressed;
 use overterm_platform::process::ProcessId;
 use overterm_terraform::disk::Root;
+use overterm_terraform_run::session::Session;
 use overterm_terraform_run::{
-    Ask, Does, Error, Going, Out, Outcome, Plan, Planned, Refused, Runs, Terraform, Waiting, Who,
+    Ask, Asked, Does, Error, Going, Out, Outcome, Plan, Planned, Refused, Runs, Terraform, Waiting,
+    Who,
 };
 
 use crate::desk::{Desk, SECRET, eventually};
@@ -85,7 +87,7 @@ fn the_exit_code_says_whether_there_is_a_plan() {
         block_on(plan(&desk).ended()).unwrap()
     };
     let changed = ended("2");
-    let Outcome::Done(Planned { plan, has_changes: true }) = changed.outcome else {
+    let Outcome::Done(Planned { plan, has_changes: true, .. }) = changed.outcome else {
         panic!("{changed:?}")
     };
     assert_eq!((&*plan, changed.told.counts.unwrap().add), ("a plan", 1));
@@ -216,7 +218,7 @@ fn inits_with_one_cache_go_one_after_the_other() {
     fs::create_dir_all(desk.checkout().join("providers")).unwrap();
     // From each root another path, and one folder.
     let environment = desk.environment(&["bin"]).with("TF_PLUGIN_CACHE_DIR", "../../providers");
-    let runs = Runs::new(&desk.platform, &desk.processes, &environment);
+    let runs = Runs::new(&desk.platform, &desk.processes, &environment, &Session::default());
     let [net, dns] = roots.each_ref().map(|(folder, _)| desk.find(&runs, folder));
     let first = block_on(net.init(&roots[0].1)).unwrap();
     let mut second = block_on(dns.init(&roots[1].1)).unwrap();
@@ -420,6 +422,30 @@ fn a_root_that_is_not_ours_to_run_is_refused() {
     fs::write(desk.folder().join(".terraform/terraform.tfstate"), written).unwrap();
     assert!(matches!(refused(S3), Refused::BackendChanged));
     assert!(desk.calls().is_empty());
+}
+
+/// Terraform doesn't read a `.tofu` file: whatever stands only there would be destroyed.
+#[test]
+fn a_root_of_tofus_is_planned_by_tofu_alone() {
+    let desk = Desk::new();
+    desk.root("envs/dev", S3);
+    desk.has("envs/dev/disk.tofu", "resource \"acme_disk\" \"live\" {}\n");
+    let root = desk.read("envs/dev");
+    let terraform = desk.terraform();
+    let planned = line_up(&desk, &terraform, &root).unwrap_err();
+    let fetched = block_on(terraform.init(&root)).unwrap_err();
+    for refused in [planned, fetched] {
+        assert!(matches!(refused, Refused::IsTofus(_)), "{refused:?}");
+        let said = refused.to_string();
+        assert!(said.contains("it has .tofu files") && said.contains("run tofu"), "{said}");
+    }
+    assert!(desk.calls().is_empty());
+
+    let program = desk.program("bin", "tofu");
+    let asked = Asked { setting: Some(&program), is_pinned: false };
+    let tofu = block_on(desk.runs(&["bin"]).find(&desk.folder(), asked)).unwrap();
+    block_on(block_on(line_up(&desk, &tofu, &root).unwrap()).ended()).unwrap();
+    assert_eq!(desk.calls().len(), 1);
 }
 
 /// Terraform would make the workspace, and plan everything anew in it.

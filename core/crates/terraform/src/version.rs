@@ -69,6 +69,11 @@ impl Version {
         Some(is_one)
     }
 
+    /// `1.17` of `1.17.1`: a state is written for one of these.
+    pub fn minor(&self) -> (u64, u64) {
+        (self.numbers[0], self.numbers[1])
+    }
+
     /// Whether `pin` names this version, as far as it says one. `latest` and the
     /// like say none.
     pub fn is_pinned_by(&self, pin: &str) -> Option<bool> {

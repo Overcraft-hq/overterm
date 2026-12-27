@@ -63,6 +63,13 @@ impl ProcessId {
         look(pid).map(|entry| entry.id)
     }
 
+    /// Its parent, while that still runs. One whose parent has ended is given to
+    /// another by the system.
+    pub fn parent(&self) -> Option<Self> {
+        let entry = look(self.pid).filter(|entry| entry.id == *self)?;
+        look(entry.parent).filter(|parent| !parent.zombie).map(|parent| parent.id)
+    }
+
     /// It still runs: a process with its number, started when it was.
     pub fn is_running(&self) -> bool {
         look(self.pid).is_some_and(|entry| entry.id == *self && !entry.zombie)

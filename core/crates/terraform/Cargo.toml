@@ -20,6 +20,8 @@ regex.workspace = true
 same-file.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true, features = ["raw_value"] }
+# Whether a file is still what it was when it was planned.
+sha2.workspace = true
 # mise's file, where a version is pinned in one of four ways.
 toml.workspace = true
 # A column is counted in characters as a person sees them.

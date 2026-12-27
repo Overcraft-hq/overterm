@@ -16,13 +16,14 @@ use overterm_terraform::diagnostic::Validation;
 use overterm_terraform::disk::{Checkout, Root, is_workspace};
 use overterm_terraform::said::escaped;
 use overterm_terraform::testing::Reach;
-use overterm_terraform::version::{self, Version};
+use overterm_terraform::version::{self, OpenTofu, Version};
 
 use crate::environment::{self, Purpose};
 use crate::find::{Asked, NotFound, Places};
 use crate::line::Line;
 use crate::plan_file::{self, PlanFile};
 use crate::scratch::Scratch;
+use crate::session::Session;
 use crate::turns::{Turns, Who};
 
 /// How long a terraform has that was asked to end: one that only reads holds nothing.
@@ -40,23 +41,33 @@ const LONG_AT_ONCE: usize = 8;
 /// files on the way. **Dropped before it is done, the run is ended.**
 #[derive(Clone, Debug)]
 pub struct Runs {
+    /// What starts the one that outlives the app.
+    pub(crate) processes: Processes,
     runner: Runner,
     pub(crate) long: Runner,
     pub(crate) turns: Turns,
     environment: Environment,
     pub(crate) places: Places,
     pub(crate) scratch: Scratch,
-    folders: Folders,
+    pub(crate) folders: Folders,
     time: Option<Duration>,
 }
 
 impl Runs {
-    /// `environment` is that of the person's login shell.
-    pub fn new(platform: &Platform, processes: &Processes, environment: &Environment) -> Self {
+    /// `environment` is that of the person's login shell. When that has changed there is
+    /// another of these, for the same `session`: who is at which state is the session's to
+    /// know.
+    pub fn new(
+        platform: &Platform,
+        processes: &Processes,
+        environment: &Environment,
+        session: &Session,
+    ) -> Self {
         Self {
+            processes: processes.clone(),
             runner: Runner::new(processes, AT_ONCE),
             long: Runner::new(processes, LONG_AT_ONCE),
-            turns: Turns::default(),
+            turns: session.turns().clone(),
             environment: environment.clone(),
             places: Places::of(platform, environment),
             scratch: Scratch::new(platform.folders().path(Folder::Cache).join("terraform")),
@@ -126,6 +137,19 @@ impl Terraform {
 
     pub(crate) fn folder(&self) -> &Path {
         &self.folder
+    }
+
+    /// `terraform`, or `tofu`.
+    pub(crate) fn tool(&self) -> String {
+        self.program.file_stem().unwrap_or_default().to_string_lossy().into_owned()
+    }
+
+    /// Whether this program reads `root` as whoever wrote it does.
+    pub(crate) fn reads(&self, root: &Root) -> Result<(), Refused> {
+        match &root.tofu {
+            Some(sign) if self.tool() != "tofu" => Err(Refused::IsTofus(sign.clone())),
+            _ => Ok(()),
+        }
     }
 
     pub(crate) fn runs(&self) -> &Runs {
@@ -328,6 +352,9 @@ pub enum Refused {
     TestsElsewhere,
     /// An agent asks for a state that is no file of its checkout.
     NotForAgents,
+    /// Terraform would read it as another configuration, and a plan of that destroys what
+    /// it doesn't see.
+    IsTofus(OpenTofu),
     BackendChanged,
     /// What is selected in the folder is no workspace's name.
     OddWorkspace,
@@ -358,6 +385,11 @@ impl fmt::Display for Refused {
             Self::NotForAgents => out.write_str(
                 "an agent reads only a state that is a file in its checkout: this one is the \
                  person's to open",
+            ),
+            Self::IsTofus(sign) => write!(
+                out,
+                "this is an OpenTofu root ({sign}), and terraform doesn't read it as tofu does: \
+                 run tofu in a terminal"
             ),
             Self::BackendChanged => out.write_str(
                 "the backend has changed since init: run it in a terminal, with -migrate-state or \

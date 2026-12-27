@@ -364,7 +364,7 @@ fn it_can_be_put_aside_and_is_asked_of_another_change(cx: &mut TestAppContext) {
 fn a_long_change_is_kept_only_when_all_of_it_was_shown(cx: &mut TestAppContext) {
     let editing = app(cx);
     let window = window(&editing, cx);
-    let names: Vec<_> = (0..30).map(|it| format!("\"name-{it:02}\"")).collect();
+    let names: Vec<_> = (0..30).map(|it| format!("\"1234567890{it:02}\"")).collect();
     let accounts = format!("{{ \"terraform.productionAccounts\": [{}] }}", names.join(", "));
     writes(&editing.settings, &accounts, cx);
     let mut seen = String::new();
@@ -373,7 +373,7 @@ fn a_long_change_is_kept_only_when_all_of_it_was_shown(cx: &mut TestAppContext) 
         let asked = question(window, cx).expect("it goes on");
         seen.push_str(&asked.words);
         pages += 1;
-        let is_last = (0..30).all(|it| seen.contains(&format!("name-{it:02}")));
+        let is_last = (0..30).all(|it| seen.contains(&format!("1234567890{it:02}")));
         assert_eq!(asked.answers[0], if is_last { "Keep" } else { "Next" });
         assert_eq!(asked.answers[1], "Take Back");
         answer(Some(0), &editing, window, cx);
@@ -451,6 +451,64 @@ fn not_read_is_told_from_nothing_marked(cx: &mut TestAppContext) {
     new.settings.update(cx, |it, cx| it.does(cx, move |store| store.keep(&held)));
     settle(&new.settings, cx);
     assert_eq!(class_of(&new.settings, cx).as_deref(), Some("production"));
+}
+
+/// He meant something by it, and the setting itself holds nothing then: that isn't "nothing
+/// is marked".
+#[gpui::test]
+fn a_mark_that_nobody_understands_is_not_nothing_marked(cx: &mut TestAppContext) {
+    let odd = [
+        (r#""terraform.productionPattern": "prod(?!uct)""#, "isn't a regular expression."),
+        (r#""terraform.roots": { "envs/prod": { "class": "prod" } }"#, "must be one of"),
+        (r#""terraform.roots": { "envs/prod": { "clas": "production" } }"#, "isn't a field"),
+        (r#""terraform.roots": "envs/prod""#, "terraform.roots"),
+        (r#""kubernetes.contexts": { "acme": { "class": 1 } }"#, "must be one of"),
+        (r#""terraform.productionAccounts": [123456789012]"#, "a value that nobody can use"),
+        (r#""terraform.productionAccounts": ["12345678901"]"#, "is no account"),
+    ];
+    let fault = |bench: &Bench, cx: &mut TestAppContext| {
+        bench.settings.read_with(cx, |it, _| it.now.faults[0].clone())
+    };
+    for (line, why) in odd {
+        let bench = Bench::new(&format!("{{ {line} }}"), cx);
+        assert_eq!(bench.marks(cx), Marks::NotRead, "{line}");
+        let words = fault(&bench, cx).expect(line).words;
+        assert!(words.starts_with("What you marked as production can't be told: "), "{words}");
+        assert!(words.contains(why) && !words.contains("marks nothing"), "{words}");
+        // While it is half written nobody knows better.
+        bench.writes(&format!("{{ {line}, "), cx);
+        assert_eq!(bench.marks(cx), Marks::NotRead, "{line}");
+        // Where the setting held any of it, somebody else took a mark away: it is asked about.
+        bench.writes("{}", cx);
+        let held = bench.settings.read_with(cx, |it, _| it.now.held.clone());
+        if !held.is_empty() {
+            assert_eq!(bench.marks(cx), Marks::NotRead, "{line}");
+            bench.settings.update(cx, |it, cx| it.does(cx, move |store| store.keep(&held)));
+            settle(&bench.settings, cx);
+        }
+        assert!(matches!(bench.marks(cx), Marks::Read(_)), "{line}");
+        assert_eq!(fault(&bench, cx), None);
+    }
+
+    // As the app starts with half a file, it is what he had confirmed.
+    let bench = Bench::new(&format!("{{ {} }}", odd[0].0), cx);
+    bench.writes("{ \"terraform", cx);
+    let bench = bench.again(cx);
+    assert_eq!(bench.marks(cx), Marks::NotRead);
+
+    // Somebody else spoils a mark that is there: it holds until he has said so.
+    let bench = Bench::new(PRODUCTION, cx);
+    bench.writes(r#"{ "kubernetes.contexts": { "acme": { "class": "prod" } } }"#, cx);
+    assert_eq!(class_of(&bench.settings, cx).as_deref(), Some("production"));
+    let held = bench.settings.read_with(cx, |it, _| it.now.held.clone());
+    bench.settings.update(cx, |it, cx| it.does(cx, move |store| store.keep(&held)));
+    settle(&bench.settings, cx);
+    assert_eq!(bench.marks(cx), Marks::NotRead);
+
+    // What says nothing of production spoils none of it.
+    let other = r#""kubernetes.contexts": { "acme": { "class": "production", "hidden": 7 } }"#;
+    let bench = Bench::new(&format!("{{ {other} }}"), cx);
+    assert_eq!(class_of(&bench.settings, cx).as_deref(), Some("production"));
 }
 
 /// Not even a file that nobody may read, or that is none.

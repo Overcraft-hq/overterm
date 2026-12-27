@@ -14,6 +14,7 @@
 
 mod disk;
 mod keys;
+mod marks;
 mod words;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -36,6 +37,7 @@ use overterm_window::{Corner, Question, Wishes, Workspace};
 
 use disk::{Disk, OWN};
 pub use keys::Keys;
+pub use marks::{Marked, Marks};
 use words::{Fault, pages};
 
 /// A file that is wrong is read again after so long: whoever writes it may be in
@@ -55,6 +57,10 @@ struct Now {
     faults: [Option<Fault>; 2],
     /// What holds is the person's word, and not what is so where nothing is known.
     is_known: bool,
+    /// Why nobody can tell what they marked, where one of the marks can't be understood.
+    odd_mark: Option<String>,
+    /// The file is one, and no half of it.
+    is_whole: bool,
 }
 
 /// Another value holds for these.
@@ -63,41 +69,6 @@ pub struct Changed(pub BTreeSet<&'static str>);
 
 /// The keys the person chose are others.
 pub struct KeysChanged;
-
-/// What the person marked: what is production, and what may be done there.
-///
-/// Nothing is production but by this, so whoever lets an agent change something, or
-/// spares a person a question, has to know that it was read: a file that can't be
-/// read may hold such a mark.
-#[cfg_attr(not(test), expect(dead_code, reason = "the agents' tools, which aren't here yet"))]
-#[derive(Clone, Debug, PartialEq)]
-pub enum Marks {
-    /// The file couldn't be read as the app began, no earlier word of the
-    /// person's is kept, and none was said since. No tool of an agent's goes by
-    /// that.
-    NotRead,
-    Read(Marked),
-}
-
-/// Each as the crate that it is for takes it.
-#[cfg_attr(not(test), expect(dead_code, reason = "the agents' tools, which aren't here yet"))]
-#[derive(Clone, Debug, PartialEq)]
-pub struct Marked {
-    /// `kubernetes.contexts`: an entry for each.
-    pub contexts: Value,
-    /// `terraform.roots`: an entry for each.
-    pub roots: Value,
-    pub production_pattern: String,
-    pub production_accounts: Vec<String>,
-}
-
-/// Their names.
-const MARKS: [&str; 4] = [
-    "kubernetes.contexts",
-    "terraform.roots",
-    "terraform.productionPattern",
-    "terraform.productionAccounts",
-];
 
 /// The letters of the editor's texts.
 #[derive(Clone, Debug, PartialEq)]
@@ -157,7 +128,9 @@ impl Now {
         let is_own = |it: &String| OWN.iter().any(|key| it.starts_with(&format!("\"{key}\" ")));
         let problems = store.problems().iter().filter(|it| !is_own(it)).cloned();
         let problems: Vec<String> = problems.chain(wrong).collect();
-        let fault = store.files().fault().or_else(|| Fault::of(&problems));
+        let (odd_mark, is_whole) = (marks::odd(store), store.files().is_whole());
+        let odd = odd_mark.as_deref().filter(|_| is_whole).map(Fault::odd_mark);
+        let fault = store.files().fault().or(odd).or_else(|| Fault::of(&problems));
         let fault = fault.or_else(|| theme_by_path(store));
         let mut values: BTreeMap<_, _> = keys().filter_map(value).collect();
         let set = keys().filter(|key| store.is_set(key)).collect();
@@ -170,6 +143,8 @@ impl Now {
             faults: [fault, keys_fault],
             keys,
             is_known: store.files().is_known(),
+            odd_mark,
+            is_whole,
         }
     }
 }
@@ -235,8 +210,12 @@ impl Settings {
     fn take(&mut self, mut now: Now, cx: &mut Context<Self>) {
         // It is the first that is read of it, and the person hasn't said yet
         // whether that is theirs.
-        if !self.now.is_known && MARKS.iter().any(|key| now.held.contains_key(*key)) {
+        if !self.now.is_known && marks::KEYS.iter().any(|key| now.held.contains_key(*key)) {
             now.is_known = false;
+        }
+        // What holds is as it was, and so is what nobody understood of it.
+        if !now.is_whole && now.odd_mark.is_none() {
+            now.odd_mark.clone_from(&self.now.odd_mark);
         }
         let before = std::mem::replace(&mut self.now, now);
         if before == self.now {
@@ -283,21 +262,11 @@ impl Settings {
     }
 
     /// The four that say what is production.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the agents' tools, which aren't here yet"))]
     pub fn marks(&self) -> Marks {
-        if !self.now.is_known {
+        if !self.now.is_known || self.now.odd_mark.is_some() {
             return Marks::NotRead;
         }
-        let value = |key| self.value(key).unwrap_or(Value::Entries(BTreeMap::new()));
-        let accounts = self.value("terraform.productionAccounts");
-        Marks::Read(Marked {
-            contexts: value("kubernetes.contexts"),
-            roots: value("terraform.roots"),
-            production_pattern: self.word("terraform.productionPattern"),
-            production_accounts: accounts
-                .and_then(|it| it.as_list().map(<[_]>::to_vec))
-                .unwrap_or_default(),
-        })
+        Marks::Read(Marked::of(|key| self.value(key)))
     }
 
     /// `base` as the person has it, whose servers and Vim's memory are the app's.

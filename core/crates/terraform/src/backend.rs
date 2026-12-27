@@ -19,12 +19,13 @@ use crate::said;
 /// What is read of a backend: where the state is, and what a person may have
 /// marked as production. A `password`, an `access_key`, a `token`, a `conn_str`
 /// is none of it.
-const SETTINGS: [&str; 20] = [
+const SETTINGS: [&str; 21] = [
     "address",
     "bucket",
     "config_context",
     "container_name",
     "dynamodb_table",
+    "endpoint",
     "hostname",
     "key",
     "namespace",
@@ -42,11 +43,17 @@ const SETTINGS: [&str; 20] = [
     "workspace_key_prefix",
 ];
 
+/// What S3's `endpoint` is called since 1.6.
+const ENDPOINTS: &str = "endpoints";
+
 /// A longer value is no name of anything.
 const LONGEST: usize = 1024;
 
 /// Settings by name, those with a value that is written out.
 pub type Settings = BTreeMap<&'static str, String>;
+
+/// How the names of Amazon's own servers end, China's too.
+const AMAZONS: [&str; 3] = [".amazonaws.com", ".amazonaws.com.cn", ".api.aws"];
 
 /// The workspace every root has, and has selected as long as nobody chose one.
 pub const DEFAULT: &str = "default";
@@ -111,6 +118,17 @@ impl Backend {
     }
 
     fn set(&mut self, name: &str, value: &Expression) {
+        let (name, value) = match (name, value) {
+            // One for every service of Amazon's. The state is in the first.
+            (ENDPOINTS, Expression::Object(services)) => {
+                let Some((_, value)) = services.iter().find(|(name, _)| name == "s3") else {
+                    return;
+                };
+                ("endpoint", value)
+            }
+            (ENDPOINTS, _) => ("endpoint", value),
+            _ => (name, value),
+        };
         match setting(&SETTINGS, name, value) {
             Some((name, value)) => _ = self.settings.insert(name, value),
             None => self.unsaid.extend(SETTINGS.iter().find(|known| **known == name)),
@@ -135,9 +153,10 @@ impl Backend {
             "s3" => {
                 let (bucket, key) = (setting("bucket")?, setting("key")?);
                 let prefix = setting("workspace_key_prefix").unwrap_or("env:");
+                let server = self.server().map(|server| server + "/").unwrap_or_default();
                 match is_default {
-                    true => format!("{bucket}/{key}"),
-                    false => format!("{bucket}/{prefix}/{workspace}/{key}"),
+                    true => format!("{server}{bucket}/{key}"),
+                    false => format!("{server}{bucket}/{prefix}/{workspace}/{key}"),
                 }
             }
             "gcs" => {
@@ -173,6 +192,18 @@ impl Backend {
         Some(Identity { backend: self.kind.clone(), location })
     }
 
+    /// Whose buckets an `s3` means, where they aren't Amazon's: every server has its own.
+    /// Amazon's have one name each for all who use them, whichever of its addresses is asked.
+    fn server(&self) -> Option<String> {
+        let endpoint = self.setting("endpoint")?;
+        let port = if endpoint.starts_with("https:") { ":443" } else { ":80" };
+        let server = host_and_path(endpoint)?;
+        let (host, path) = server.split_at(server.find('/').unwrap_or(server.len()));
+        let host = host.strip_suffix(port).unwrap_or(host);
+        let is_amazons = AMAZONS.iter().any(|ending| host.ends_with(ending));
+        (!is_amazons).then(|| format!("{host}{}", path.trim_end_matches('/')))
+    }
+
     /// The file a local backend keeps `workspace`'s state in: `path` is the
     /// default one's alone.
     pub fn local_state(&self, workspace: &str, root: &Path) -> PathBuf {
@@ -204,7 +235,10 @@ impl Backend {
                 let folder = setting("workspace_dir").unwrap_or("terraform.tfstate.d");
                 Some(format!("{folder}/{workspace}/terraform.tfstate"))
             }
-            "s3" => setting("bucket").map(|bucket| format!("{bucket}{}", and("key"))),
+            "s3" => setting("bucket").map(|bucket| {
+                let server = self.server().map(|server| server + "/").unwrap_or_default();
+                format!("{server}{bucket}{}", and("key"))
+            }),
             "gcs" => setting("bucket").map(|bucket| format!("{bucket}{}", and("prefix"))),
             "azurerm" => setting("storage_account_name")
                 .map(|account| format!("{account}{}{}", and("container_name"), and("key"))),
@@ -266,7 +300,9 @@ pub(crate) fn setting(
     let name = known.iter().find(|known| **known == name)?;
     let value = match value {
         Expression::Bool(is_so) => is_so.to_string(),
-        Expression::Text(text) if *name == "address" => without_query(&kept(text)?)?,
+        Expression::Text(text) if ["address", "endpoint"].contains(name) => {
+            without_query(&kept(text)?)?
+        }
         Expression::Text(text) => kept(text)?,
         _ => return None,
     };
@@ -359,7 +395,7 @@ pub fn written_down(json: &[u8]) -> Result<Option<Backend>, Error> {
     let Some(written) = record.backend.or(record.state_store) else { return Ok(None) };
     let mut backend = Backend::new(&written.kind);
     for (Key(name), raw) in written.config.unwrap_or_default() {
-        if name != "workspaces" && !SETTINGS.contains(&&*name) {
+        if !["workspaces", ENDPOINTS].contains(&&*name) && !SETTINGS.contains(&&*name) {
             continue;
         }
         // One that can't be read is there all the same.
@@ -374,6 +410,10 @@ pub fn written_down(json: &[u8]) -> Result<Option<Backend>, Error> {
             ("workspaces", item) => backend.workspaces = Workspaces::written(item),
             // One that nobody set.
             (_, Json::Null) => {}
+            (ENDPOINTS, Json::Object(mut services)) => {
+                services.retain(|_, value| !value.is_null());
+                backend.set(ENDPOINTS, &Expression::from_json(Json::Object(services)));
+            }
             (name, value) => backend.set(name, &Expression::from_json(value)),
         }
     }

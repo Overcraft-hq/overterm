@@ -75,6 +75,7 @@ fn diagnostic(detail: &str) -> Diagnostic {
         end: None,
         code: None,
         address: None,
+        own: None,
     }
 }
 

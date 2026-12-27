@@ -59,6 +59,7 @@ impl Terraform {
         if root.backend().as_ref().is_some_and(is_hcp) {
             return Err(Refused::TestsElsewhere);
         }
+        self.reads(root)?;
         let who = Who { does: Does::Test, folder: self.folder().to_owned() };
         let place = self.runs().turns.line_up(vec![self.own()], who);
         if let Some(who) = place.behind() {
