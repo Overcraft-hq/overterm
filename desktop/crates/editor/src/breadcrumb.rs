@@ -40,7 +40,8 @@ pub(crate) struct Breadcrumb {
 }
 
 impl Breadcrumb {
-    #[cfg(test)]
+    // Where `tests::measure` is.
+    #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
     pub fn count(&self) -> usize {
         self.symbols.len()
     }
