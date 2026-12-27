@@ -432,6 +432,33 @@ final class DiskStageThreeTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: one.path))
     }
 
+    /// git goes on tracking `Dist` when the folder is called `dist` since, on
+    /// a disk that takes one for the other: it isn't build output.
+    func testWhatGitTracksInOtherCapitalsIsTracked() throws {
+        let shop = try checkout("capitals")
+        let top = shop.base.path
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: shop.path("DIST")), "this disk tells capitals apart")
+        try FileManager.default.removeItem(atPath: shop.path("dist"))
+        let folders = ["Dist", "Web/Dist", "İşler/dist", "a[b]*/dist", "bu\u{308}ro/dist", "x/\u{301}y/dist"]
+        for folder in folders + ["plain/dist"] {
+            try shop.file(folder + "/kept.js", bytes: 1_200_000)
+            try shop.file((folder as NSString).deletingLastPathComponent + "/package.json", bytes: 10)
+        }
+        try git(["add", "-f"] + folders, in: shop)
+        try git(["commit", "-q", "-m", "dist"], in: shop)
+        for (from, to) in [("Dist", "dist"), ("Web", "web"), ("web/Dist", "web/dist"), ("İşler", "i\u{307}şler"), ("a[b]*", "A[b]*")] {
+            try FileManager.default.moveItem(atPath: shop.path(from), toPath: shop.path("between"))
+            try FileManager.default.moveItem(atPath: shop.path("between"), toPath: shop.path(to))
+        }
+        let now = ["dist", "web/dist", "i\u{307}şler/dist", "A[b]*/dist", "bu\u{308}ro/dist", "x/\u{301}y/dist"]
+        for folder in now { XCTAssertEqual(DiskClassify.classNow(shop.path(folder), checkout: top).diskClass, .source, folder) }
+        XCTAssertEqual(DiskClassify.classNow(shop.path("plain/dist"), checkout: top).diskClass, .build)
+        let scan = try XCTUnwrap(DiskWalk.scan(root: top, options: DiskWalk.Options(home: AppEnvironment.diskHome.path)))
+        let classes = DiskClassify.classify(scan, checkout: top)
+        XCTAssertEqual(classes.byPath.filter { $0.value == .build }.keys.map { String($0.dropFirst(top.count + 1)) }, ["plain/dist"], "nothing tracked is offered")
+        for folder in now { XCTAssertTrue(classes.tracked.contains(shop.path(folder)), "\(folder) is counted as the checkout's") }
+    }
+
     /// 6. git failing is no answer: never "tracks nothing".
     func testAGitFailureRefusesNeverTracksNothing() throws {
         let shop = try checkout("gitfails")

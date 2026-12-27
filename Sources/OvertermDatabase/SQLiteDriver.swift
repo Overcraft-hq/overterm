@@ -101,7 +101,7 @@ package actor SQLiteDriver: DatabaseCancelling {
     }
 
     package func tables(in schema: String) async throws -> [CatalogTable] {
-        let quoted = "\"" + schema.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+        let quoted = "\"" + schema.replacingOccurrences(of: "\"", with: "\"\"", options: .literal) + "\""
         let rows = try await execute(
             "SELECT name, type FROM \(quoted).sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' ORDER BY name",
             limit: 100_000
@@ -112,7 +112,7 @@ package actor SQLiteDriver: DatabaseCancelling {
     package func columns(in schema: String) async throws -> [CatalogColumn] {
         var columns: [CatalogColumn] = []
         for table in try await tables(in: schema) {
-            let quoted = "\"" + table.name.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+            let quoted = "\"" + table.name.replacingOccurrences(of: "\"", with: "\"\"", options: .literal) + "\""
             let info = try await execute("PRAGMA \"\(schema)\".table_info(\(quoted))", limit: 10_000)
             // cid, name, type, notnull, dflt_value, pk
             columns += info.rows.map {

@@ -75,8 +75,7 @@ final class ReviewNotesTests: XCTestCase {
 @MainActor
 final class ReviewModelNotesTests: XCTestCase {
     func testANoteNeedsLinesAndWordsAndLetsGoOfThePick() {
-        let defaults = UserDefaults(suiteName: "overterm-review-notes-tests")!
-        defer { defaults.removePersistentDomain(forName: "overterm-review-notes-tests") }
+        let defaults = UserDefaults(suiteName: throwawaySuite())!
         let model = ReviewModel(root: URL(fileURLWithPath: "/nonexistent"), source: .uncommitted(branch: nil), defaults: defaults)
         XCTAssertFalse(model.addNote(), "nothing picked")
         model.pickLine(1, extending: false)

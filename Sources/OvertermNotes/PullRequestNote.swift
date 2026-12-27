@@ -50,7 +50,7 @@ package enum PullRequestNote {
     /// The note's first text: properties gh and the checkout say, the
     /// title and link, every changed file a task to tick, then room for notes.
     package static func text(_ facts: Facts, repo: String, checkout: String, date: Date) -> String {
-        func quoted(_ value: String) -> String { "\"" + value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
+        func quoted(_ value: String) -> String { "\"" + value.replacingOccurrences(of: "\\", with: "\\\\", options: .literal).replacingOccurrences(of: "\"", with: "\\\"", options: .literal) + "\"" }
         var lines = [
             "---", "pr: \(facts.number)", "url: \(facts.url)", "repo: \(quoted(repo))",
             "checkout: \((checkout as NSString).abbreviatingWithTildeInPath)",

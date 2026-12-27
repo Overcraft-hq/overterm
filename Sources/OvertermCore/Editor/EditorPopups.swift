@@ -500,7 +500,7 @@ package enum EditorHover {
                 inFence.toggle()
                 continue
             }
-            let content = inFence ? line : line.replacingOccurrences(of: "`", with: "").replacingOccurrences(of: "**", with: "")
+            let content = inFence ? line : line.replacingOccurrences(of: "`", with: "", options: .literal).replacingOccurrences(of: "**", with: "")
             body.append(NSAttributedString(string: content + "\n", attributes: inFence ? code : plain))
         }
         while body.string.hasSuffix("\n") { body.deleteCharacters(in: NSRange(location: body.length - 1, length: 1)) }
@@ -627,7 +627,7 @@ package struct SignatureHelpText: Equatable, Sendable {
                 if lines.isEmpty { continue }
                 break
             }
-            lines.append(trimmed.replacingOccurrences(of: "`", with: "").replacingOccurrences(of: "**", with: ""))
+            lines.append(trimmed.replacingOccurrences(of: "`", with: "", options: .literal).replacingOccurrences(of: "**", with: ""))
         }
         return lines.joined(separator: " ")
     }

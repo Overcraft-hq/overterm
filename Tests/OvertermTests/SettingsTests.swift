@@ -429,7 +429,7 @@ final class SettingsTests: XCTestCase {
 
     /// Before settings.json, settings were UserDefaults: carried over once.
     func testUserDefaultsCarryOverOnce() throws {
-        let suite = "overterm-settings-migrate-\(UUID().uuidString)"
+        let suite = throwawaySuite()
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set("whenRunning", forKey: "settings.confirmClose")

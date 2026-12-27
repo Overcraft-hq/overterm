@@ -14,7 +14,7 @@ final class StartTests: XCTestCase {
     private var settings: Settings!
 
     override func setUpWithError() throws {
-        suite = "overterm-tests-\(UUID().uuidString)"
+        suite = throwawaySuite()
         defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         settings = Settings(url: dir.appendingPathComponent("settings.json"), watch: false)
     }

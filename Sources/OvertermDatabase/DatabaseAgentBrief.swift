@@ -175,7 +175,7 @@ package struct DatabaseAgentBrief: Equatable {
         func cell(_ value: String?, _ index: Int) -> String {
             guard let value else { return "NULL" }
             if secret[safe: index] == true { return Secrets.mask(value) }
-            return masked(value).replacingOccurrences(of: "|", with: "\\|").replacingOccurrences(of: "\n", with: " ")
+            return masked(value).replacingOccurrences(of: "|", with: "\\|", options: .literal).replacingOccurrences(of: "\n", with: " ")
         }
         var lines = ["| " + result.columns.joined(separator: " | ") + " |", "|" + result.columns.map { _ in " --- |" }.joined()]
         for row in result.rows.prefix(rowCap) {

@@ -121,6 +121,10 @@ package final class PaneBlocks: ObservableObject {
         if bridgeHint != hint { bridgeHint = hint }
     }
 
+    /// The person declined its agent's proposed tasks until none is asked
+    /// (`AgentTaskHolds`): the header says so, with Allow Again.
+    @Published package var taskProposalsHeld = false
+
     /// The last command its sandboxed agent ran that the sandbox refused,
     /// as the agent's hook told it (`AgentSandbox.Refusal`): said in the
     /// header beside the sandbox's chip, and how many so far.

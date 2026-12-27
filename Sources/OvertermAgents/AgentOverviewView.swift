@@ -409,7 +409,7 @@ private struct AgentCard: View {
     /// Markdown and line breaks flattened: a card shows a gist.
     static func oneLine(_ text: String) -> String {
         text.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "**", with: "")
-            .replacingOccurrences(of: "`", with: "").trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: "`", with: "", options: .literal).trimmingCharacters(in: .whitespaces)
     }
 }
 

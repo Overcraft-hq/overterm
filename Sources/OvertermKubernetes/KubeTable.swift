@@ -95,8 +95,9 @@ package enum KubeCell: Equatable, Hashable, Sendable {
         case nil, is NSNull: self = .none
         case let other?:
             // An object or a list (rare: a CRD's printer column on one):
-            // its JSON, as kubectl prints it.
-            let data = (try? JSONSerialization.data(withJSONObject: other, options: [.sortedKeys, .fragmentsAllowed])) ?? Data()
+            // its JSON, as kubectl prints it — a `\/` would also hide a URL
+            // from `withoutCredentials`.
+            let data = (try? JSONSerialization.data(withJSONObject: other, options: [.sortedKeys, .fragmentsAllowed, .withoutEscapingSlashes])) ?? Data()
             self = .text(String(decoding: data, as: UTF8.self))
         }
     }
@@ -281,13 +282,19 @@ package enum KubeTableReader {
         guard nameIndex < cells.count else { return nil }
         let name = cells[nameIndex].text
         guard !name.isEmpty else { return nil }
-        var rowNamespace = namespace
+        // Where the object says it is, else where it was asked for. A column
+        // called Namespace is a custom resource's own (the one it acts on):
+        // read first, it pointed a detail, and a delete, at another object.
+        var rowNamespace: String?
         let metadata = object?["metadata"] as? [String: Any]
         let created = (metadata?["creationTimestamp"] as? String).flatMap { try? Date($0, strategy: .iso8601) }
-        if let index = KubeColumn.index(of: "Namespace", in: columns), index != nameIndex, index < cells.count, !cells[index].text.isEmpty {
-            rowNamespace = cells[index].text
-        } else if let embedded = metadata?["namespace"] as? String {
-            rowNamespace = embedded
+        if kind?.namespaced != false {
+            rowNamespace = metadata?["namespace"] as? String ?? namespace
+            if rowNamespace == nil, let index = KubeColumn.index(of: "Namespace", in: columns), index != nameIndex, index < cells.count,
+                !cells[index].text.isEmpty
+            {
+                rowNamespace = cells[index].text
+            }
         }
         let labels = (metadata?["labels"] as? [String: Any] ?? [:]).compactMapValues { $0 as? String }.filter { $0.key.hasPrefix(KubeApplications.prefix) }
         let conditions = KubeRowCondition.read((object?["status"] as? [String: Any])?["conditions"])
