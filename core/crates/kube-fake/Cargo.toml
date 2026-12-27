@@ -1,0 +1,13 @@
+[package]
+name = "overterm-kube-fake"
+description = "A cluster's API server that is made up, for tests: what it serves, its lists and watches, and the same over HTTP on 127.0.0.1"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json.workspace = true

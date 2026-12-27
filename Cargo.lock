@@ -4628,6 +4628,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-kube-fake"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "overterm-kube-gitops"
 version = "0.0.0"
 dependencies = [
@@ -4644,6 +4651,7 @@ dependencies = [
 name = "overterm-kube-rows"
 version = "0.0.0"
 dependencies = [
+ "overterm-kube-fake",
  "overterm-masking",
  "proptest",
  "regex",
