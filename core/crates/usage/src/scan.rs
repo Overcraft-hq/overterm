@@ -125,25 +125,37 @@ impl Reply {
             self.model = again.model;
         }
     }
+
+    /// The same, met on the way back. Whose it is was said the first time:
+    /// Codex says a count again after another model was chosen.
+    fn is_first_said_by(&mut self, first: Self) {
+        let again = std::mem::replace(self, first);
+        self.merge(&again);
+    }
 }
 
 /// What a file looks like from outside. While it stays the same nobody wrote to
 /// it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Stamp {
-    size: u64,
+    pub size: u64,
     modified: Option<SystemTime>,
     /// Another file may have taken its place. Not known on Windows.
     number: u64,
 }
 
 impl Stamp {
-    fn of(data: &Metadata) -> Self {
+    pub fn of(data: &Metadata) -> Self {
         #[cfg(unix)]
         let number = std::os::unix::fs::MetadataExt::ino(data);
         #[cfg(not(unix))]
         let number = 0;
         Self { size: data.len(), modified: data.modified().ok(), number }
+    }
+
+    /// When it was last written to, in seconds since 1970.
+    pub fn modified(&self) -> Option<u32> {
+        self.modified.and_then(crate::moment::of_disk).map(crate::moment::seconds)
     }
 }
 
@@ -168,7 +180,7 @@ impl Listed {
 
     /// When it was last written to, in seconds since 1970.
     pub fn modified(&self) -> Option<u32> {
-        self.stamp.modified.and_then(crate::moment::of_disk).map(crate::moment::seconds)
+        self.stamp.modified()
     }
 
     /// Whether there may be something in it that was written since then. The
@@ -436,15 +448,15 @@ impl<F: Format> Reader<F> {
                     }
                     Some(Said::Spent(spent)) => {
                         let reply = stored(models, spent);
-                        if reply.model == TO_FIND {
-                            waiting.get_or_insert(known.replies.len());
-                        }
                         match known.replies.last_mut() {
-                            Some(last) if last.id == reply.id => last.merge(&reply),
+                            Some(last) if last.id == reply.id => last.is_first_said_by(reply),
                             _ => {
                                 old = if reply.at < since { old + 1 } else { 0 };
                                 known.replies.push(reply);
                             }
+                        }
+                        if reply.model == TO_FIND {
+                            waiting.get_or_insert(known.replies.len() - 1);
                         }
                     }
                 }
@@ -476,7 +488,7 @@ impl Known {
         if let (Some(last), Some(first)) = (self.replies.last_mut(), replies.first())
             && last.id == first.id
         {
-            last.merge(first);
+            last.is_first_said_by(*first);
             replies.remove(0);
         }
         self.replies.append(&mut replies);
@@ -513,7 +525,7 @@ fn is_same(file: &mut File, known: &Known, size: u64) -> io::Result<bool> {
     Ok(known.covered <= size && mark(file, known.covered)? == known.mark)
 }
 
-fn mark(file: &mut File, before: u64) -> io::Result<u64> {
+pub(crate) fn mark(file: &mut File, before: u64) -> io::Result<u64> {
     let mut bytes = Vec::new();
     lines::read_at(file, before.saturating_sub(MARK)..before, &mut bytes)?;
     Ok(id(bytes))
@@ -721,6 +733,19 @@ mod tests {
         assert_eq!(made.since(0), is(&[("nobody", 1), ("a", 2), ("b", 7), ("c", 1)]));
     }
 
+    /// Codex says its last count again when the limits change, also after
+    /// another model was chosen.
+    #[test]
+    fn a_reply_that_is_said_again_is_still_the_first_models() {
+        let mut made = Made::new("m a\nc 1 1000 1\nm b\nc 1 1001 1\nc 2 1002 5\n");
+        assert_eq!(made.since(0), is(&[("a", 1), ("b", 5)]));
+        // Where it was read to stands between the two.
+        made.write("m c\nc 2 1003 5\nc 3 1004 7\n");
+        assert_eq!(made.since(0), is(&[("a", 1), ("b", 5), ("c", 7)]));
+        let mut made = Made::new("m a\nc 1 1000 1\nm b\nc 1 1001 1\n");
+        assert_eq!(made.since(1001), is(&[]), "it was used before then");
+    }
+
     /// All that is asked for was read, but not whose it is.
     #[test]
     fn it_goes_on_until_the_model_is_found() {
@@ -797,7 +822,8 @@ mod tests {
                 "x" => {}
                 kind => {
                     let at: u32 = words[2].parse().unwrap();
-                    whose.insert(at, if kind == "r" { "a" } else { model });
+                    // Said again, it is still the first one's.
+                    whose.entry(at).or_insert(if kind == "r" { "a" } else { model });
                 }
             }
         }

@@ -36,7 +36,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/layout` | what a window holds and by which rules: tabs, their order and islands, panes, the sidebar |
 | `desktop/crates/window` | the app's window: the strip in the title bar, the sidebar, panes, menus, keys |
 | `desktop/crates/files` | the sidebar's files: a checkout as a tree, kept as the disk has it |
-| `desktop/crates/field` | one line to type in |
+| `desktop/crates/field` | one line to type in; Undo, Copy and their like, one set for all that has the keyboard |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
 | `core/crates/reader` | a file from anywhere, read by a program that closes itself off first: both halves of that |
@@ -128,6 +128,9 @@ make rust-licenses # the licence texts the app shows; CHECK=1 only checks
 make rust         # the release build; CONFIG=debug the debug one
 make rust-clean   # this checkout's Rust builds
 ```
+
+About says the commit the app was built from: git's for the folder it is built
+in, or what `OVERTERM_COMMIT` says where there is no git, else "unknown".
 
 `make rust-run FILE=<a file>` opens it in place of a terminal. The app has
 three more programs, which have to lie beside it: `overterm-model` reads 3D
@@ -1308,6 +1311,17 @@ the head of each crate's `lib.rs`.
 - **A panel off the screen reads nothing.** `set_shown` tells it, `look_at`
   what is in front. It asks the window for things with `window.defer`: what it
   asks may come back to it.
+- **The tab in front says its branch**, and no other does. The host tells it
+  (`Host::tell_checkout`; `checkouts` in `app`): the person's git is asked, on
+  other threads, when a tab comes to the front or goes to another folder, and
+  again when what is in the checkout's `HEAD` is other. On Windows that is
+  watched from the top of the repository, as a file is (The editor). At a
+  commit and in a rebase a checkout is on no branch, and a home folder kept in
+  git makes no checkout of what is in it. Until git has answered, a tab goes on
+  saying what it did, but not outside of that checkout.
+- **A file is shown where the system shows files** by GPUI (`Host::reveal`),
+  under each system's own words for it (`REVEAL`); `overterm-platform` has
+  nothing for that.
 - What the person did to the sidebar is in `window.json`, among the app's own
   files.
 
@@ -1337,9 +1351,9 @@ with it, `island` how it looks.
 - The list of tabs is a panel (`TAB_LIST`), after Files. It reads the window
   only while it is on screen. It has every tab, those of a folded group too.
 
-Still to be built of the groups: a group moved to a new window (and a tab), a
-terminal theme of its own, the keyboard mirrored to all its tabs, and what the
-list of tabs says in the Swift app of a branch, its pull request and its ports.
+Still to be built of the groups: a terminal theme of its own, the keyboard
+mirrored to all its tabs, and what the list of tabs says in the Swift app of a
+branch, its pull request and its ports.
 
 ### A tab's panes
 
@@ -1365,10 +1379,54 @@ done with them and how they are drawn.
 Still to be built of the panes: one that takes no input, keys mirrored to all of
 them, a tab dropped into a split, and the ports a pane's program listens on.
 
+### A notice in the corner
+
+`Workspace::show_corner` says something for a moment about what isn't on the
+screen: `api — Claude`, what it asks, and a button to go there. One at a time,
+the newest in the place of the one before; gone after 12 seconds, but not while
+the pointer is on it. It shows three lines of words and the whole of them to a
+screen reader.
+
+It never has the keyboard, and **lies over nothing that somebody types into**:
+each pane says where that is (`typing_places`: the cursor's row, a find bar, a
+field), and `corner` in `overterm-layout` finds the highest place at the right
+that is clear of it. It stays where it is as long as it can. A pane with a new
+field over its text adds that there.
+
+### From one window to another
+
+A tab, or a group with its tabs, goes to a window of its own or to one that is
+there: by the tab's and the group's menu, on a Mac by Window too. `moving` in
+`overterm-layout` has which tab goes where, `moving` in `overterm-window` hands
+the panes over.
+
+- **Nothing is closed, started or opened anew, and nobody is asked.** The pane
+  is the same one in the other window. A shell runs on and hears of the keyboard
+  only. A file keeps what isn't saved, its undo, what is selected, where it is
+  seen from, its folds, Vim's mode and its language server; a preview its page
+  or row.
+- **What is made for one window is made again**: `leave_window` lets go of it
+  in the old one, `enter_window` ties the pane to the new one. That is what a
+  pane hears (focus, activation), textures, and the text view under the editor,
+  which can't change its window: the editor gets another and tells it all
+  again, so what a new feature marks in the view has its line there. A task that
+  works for a pane asks the pane for its window, or ends in `leave_window`. What
+  is open over a text closes, and the find bar knows what it looked for.
+- **One that can't go says why** in the menu, and stays: its program asks
+  something in this window, or the file is being read, saved or changed by a
+  long command at that moment. A window that has the same file already doesn't
+  take it, since two texts of one file would write over each other; nor does one
+  that asks about being closed, since the answer would end a tab it didn't name.
+- It arrives at the end of the strip, in front and with the keyboard; a pinned
+  tab after the pinned ones, a group open, a single tab out of its group.
+- A window goes with its last tab. Tabs closed in it a moment ago go along, run
+  out their time in the other and come back there. All that a window has gets no
+  window of its own: that would be the same one.
+
 ### What comes back
 
-The windows with their tabs, groups and splits, their folders, names and
-colours, the files, and what was printed in the shells. `session` in
+The windows where they were, with their tabs, groups and splits, their folders,
+names and colours, the files, and what was printed in the shells. `session` in
 `overterm-layout` is the file's form, the Swift app's `session.json`: what it
 has that isn't here yet is passed over, and a pane that is a file is ours.
 `session` in `overterm-window` makes one of a window and a window of one.
@@ -1388,21 +1446,35 @@ has that isn't here yet is passed over, and a pane that is a file is ours.
   a password alone on a line looks like any word. A copy there is goes within a
   second. Known by the command the shell names, itself or as its title, so not
   in a shell that names none, nor when a script runs Terraform; the Swift app
-  sees that among the processes. What `kubectl get secret` prints is only
-  masked, there as here: `password: …` is, a value under another name isn't.
+  sees that among the processes.
 - **The shells start as they are looked at**, each at its pane's first drawing,
   so twenty tabs are one shell at first.
 - **One app has the file.** A second beside it opens a terminal and keeps
-  nothing (`session.lock`). A file that can't be read is set aside, never
+  nothing (`session.lock`). One that was quit a moment ago is waited for, half a
+  second at most. A file that can't be read is set aside, never
   written over.
 - A window closed while others are open is gone, with its tabs. The last one
   keeps them, as quitting does. A group can be left out (Restore on Launch).
+- **A window's place is measured from its screen's corner** (`WindowPlace`,
+  `on`), and that screen is known by the system's lasting name for it. There
+  again, the window is as it was, partly beyond an edge too, as long as it can be
+  taken hold of. Where the screen is gone or smaller, all of the window is on
+  the one that is there. Full screen and maximized come back, with the size that
+  the window has after. A new window opens a step beside the one in front.
+  Wayland says of no window where it is and puts it where it likes, and X11
+  doesn't say how large one is that fills the screen: there that is the size it
+  last had before.
 - A tab closed a while ago opens again the same way, with its panes and texts,
   which are only in memory.
 
-Still to be built: the window's place and size, a file's caret, the agents'
-conversations taken up again, and the text of a pane in which a script ran
-Terraform left out.
+Still to be built: a file's caret, the agents' conversations taken up again, and of a pane's secrets:
+
+- Terraform run by a script, noticed among the processes.
+- The other commands whose answer is a secret, by the same rule as Terraform's
+  and in one list: `kubectl get secret -o yaml`, `vault kv get`, `op read`,
+  `sops -d`, `aws secretsmanager get-secret-value`. What they print is only
+  masked now, as in the Swift app: `password: …` is, a value under a name that
+  says nothing isn't, nor one alone on its line.
 
 Once the app reads its settings, these are the session's; until then it is as
 with their defaults, and nothing turns it off:
@@ -1425,6 +1497,25 @@ and Windows the one that follows the whole checkout for everybody, on Linux one
 of the open folders only. Of a person's own folder only the open folders are
 followed everywhere. Git's marks have their place in a row (`Entry`) and aren't
 there yet; nor are dragging, Duplicate, Quick Look and Open With.
+
+### What it costs
+
+On an M1 Max in release, by the `measure` tests of `window`, `app` and `files`
+(`cargo test --release -p overterm-window -- --ignored --nocapture measure`).
+What the graphics card does isn't in it.
+
+| | |
+|---|---|
+| 50 lines printed in the tab in front, read and drawn, one tab in the window | 4.0 ms, 4.3 ms at most in 99 of 100 |
+| The same with 19 tabs behind it | 4.0 ms, 4.4 ms |
+| 50 lines printed in a tab behind it | 0.02 ms, and no frame |
+| The whole window drawn anew with one tab, with 20 | 0.8 ms, 1.1 ms |
+| What a tab holds that printed 2,000 lines | 4.7 MB |
+| Quitting with 20 of them; reading their texts at the start | 200 ms; 9 ms |
+| A folder of 100,000 files: read, on another thread; then shown | 125 ms; 7 ms |
+| A file more in it; a step with the keys | 11 ms; 1.3 ms |
+
+A file more in such a folder takes longer than a frame has at 120 a second.
 
 ### Keys
 
@@ -1470,11 +1561,14 @@ takes it back; any other key goes to the program, the first one before it.
 | The pane alone, and back | ⇧⌘↩ | Ctrl+Shift+Enter | Ghostty's |
 | A pane's size | ⌃⌘ and an arrow; ⌃⌘= all the same | Ctrl+Shift+Super and an arrow | Ghostty's |
 | New window | ⌘N | Ctrl+Shift+N | Ghostty's |
+| The window minimized; the app hidden, the others | ⌘M; ⌘H, ⌥⌘H | — | ours; the system's elsewhere |
+| Every unsaved file saved | ⌥⌘S | — | ours |
 | Close the window | ⇧⌘W | Alt+F4 | Ghostty's |
 | Quit | ⌘Q | Ctrl+Shift+Q | Ghostty's |
 | Sidebar shown, hidden | ⌘B | Ctrl+Shift+B | ours |
 | The keyboard to the sidebar, and back | ⌃⌥⌘1, ⌃⌥⌘2 | Ctrl+Shift+S, and the same again | ours |
 | Next, previous column | F6, ⇧F6 | — | programs have F6 there |
+| In a line that is typed in: undo, redo | ⌘Z, ⇧⌘Z | Ctrl+Z, Ctrl+Y | ours; a word is a step |
 | Files: open, close or go in and out of a folder | →, ← | the same | ours |
 | Files: its path into the terminal | ⌥↩ | Alt+Enter | ours |
 | Files: another name | F2 | F2 | ours |
@@ -1512,6 +1606,114 @@ and a test in the app (`THE_EDITORS_ON_A_MAC` and two more) fails for one that i
 | — | Ctrl+Shift+O | Go to Symbol | split right |
 | — | Ctrl+Shift+←, → | a word more selected | previous, next tab |
 | — | Ctrl+Alt+↑, ↓, on Windows only | a caret above, below | the pane above, below |
+
+A key whose command can't be done now does nothing. It isn't typed into the
+terminal, where a program that asked for every key would hear of it.
+
+### The menus: a Mac's bar, and ≡ elsewhere
+
+**Every command is in one table** (`commands` in `overterm-window`): its name,
+which is the Swift app's in `keybindings.json`, its words, its key, when it can
+be done and how. On Linux and Windows **≡ at the strip's end** has the same
+menus as one (`Host::menus`), without the two lines that hide apps. The bar, the menus of a tab, a group and a pane, the rail and
+what is said over a button read it, so a key the person changed is changed in
+all of them. Those that whatever has the keyboard does, Undo, Copy, Save and
+their like, are `edit` in `overterm-field`: the editor, a terminal, a preview
+and a line of text each answer them. `menu_bar` in `app` only says what is
+where.
+
+A line is grey unless something in the window in front answers its command, and
+each answers only what it can do at that moment. A new command is a line of the
+table, and one of the bar if it belongs there; it needs an action of its own,
+since a Mac asks by the action.
+
+Below, "a file" is a tab with one in front, and "when" is when the line isn't
+grey. Keys without a mark are ours, G is Ghostty's or what the person has for
+it.
+
+| Menu | Line | Key | When | Linux, Windows, besides ≡ |
+|---|---|---|---|---|
+| Overterm | About Overterm | | always | — |
+| | Hide Overterm; Hide Others | ⌘H; ⌥⌘H | always | the window's button; the system's |
+| | Quit Overterm | ⌘Q G | always | Ctrl+Shift+Q |
+| File | New Window; New Tab | ⌘N G; ⌘T G | always, with no window too; in a window | the same keys with Ctrl+Shift, the strip's + and its menu |
+| | Pin / Unpin Tab; Mute / Unmute Tab; Mark Tab as Unread | | a tab is there; the last: it isn't marked | the tab's menu |
+| | Save | ⌘S | the file isn't saved | Ctrl+S |
+| | Save As… | ⇧⌘S | the file is there and can be written | the menu of a right click |
+| | Save All | ⌥⌘S | any file in any window isn't | — |
+| | Close; Reopen Closed Tab; Close Window | ⌘W G; ⇧⌘T; ⇧⌘W G | a tab is there; one was closed; always | Ctrl+Shift+W; Ctrl+Shift+R; Alt+F4 |
+| Edit | Undo; Redo; Cut | ⌘Z; ⇧⌘Z; ⌘X | there is something to undo, to cut; never a terminal's | Ctrl+Z, Ctrl+Y, Ctrl+X |
+| | Copy | ⌘C G | something is selected | Ctrl+C; in a terminal Ctrl+Shift+C |
+| | Paste; Select All; Find… | ⌘V G; ⌘A G; ⌘F G | the text can be changed; always; there is something to search | Ctrl and the letter; in a terminal with Shift |
+| View | Next Failure or Tab That Needs You | ⌥⌘↓ | one does | Ctrl+Shift+Y |
+| | Toggle Sidebar; Files; Tab List | ⌘B | always | Ctrl+Shift+B; the rail |
+| Groups | Go to Group 1 … 9 | ⌃⌘1 … ⌃⌘9 | there is one at that place | Ctrl+Shift+G, 1 … 9 |
+| | Group Selected Tabs; Group Switcher; Focus on This Group; Stash Group; Broadcast Input to Group… | ⌃⌘N; ⌃⌘G; ⌃⌘F; ⌃⌘S; ⌃⌘B | a tab is there; a group; the tab is in one | Ctrl+Shift+G, then N, G, F, S, B |
+| Panes | Split Right; Split Down; Split Best Fit | ⌘D G; ⇧⌘D G; | a tab is there | Ctrl+Shift+O; Ctrl+Shift+E; the pane's menu |
+| | Next Pane; Previous Pane; Zoom Pane; Equalize Panes | ⌘] G; ⌘[ G; ⇧⌘↩ G; ⌃⌘= G | the tab is split | as Ghostty has them; the pane's menu |
+| | Swap with Next Pane; Rotate Split; Move Pane to New Tab | | the tab is split | the pane's menu |
+| | Rename Pane… | | a pane is in front | the pane's menu |
+| Columns | Focus the Sidebar; Focus the Tab | ⌃⌥⌘1; ⌃⌥⌘2 | always; a tab is there | Ctrl+Shift+S, and again |
+| | Next Column; Previous Column | F6; ⇧F6 | the sidebar is open | the same Ctrl+Shift+S: there are two |
+| Folding | Fold; Unfold | ⌥⌘[; ⌥⌘] | a file; a fold begins with the caret's line | Ctrl+K and Ctrl+[, Ctrl+] |
+| | Fold All; Unfold All; Fold Level 1 … 3 | | a file; something is folded; a file | Ctrl+K and Ctrl+0, Ctrl+J, Ctrl+1 … 3 |
+| Window | Minimize; Zoom | ⌘M; | not in full screen; always | the window's buttons |
+| | Show Next Tab; Show Previous Tab | ⇧⌘] G; ⇧⌘[ G | there are two | Ctrl+Tab, Ctrl+Shift+Tab |
+| | Back to the Last Tab or Pane; Forward to the Next Tab or Pane | ⌃⌘[; ⌃⌘] | there is one to go to | Ctrl+Shift+[; Ctrl+Shift+] |
+| | Move Tab to New Window; Move Group to New Window | | there are other tabs too, and nothing in it holds it | the tab's menu; the group's |
+| Help | Overterm on GitHub | | always | — |
+
+Groups, Panes, Columns and Folding are in View; the last isn't in the Swift app's
+bar, where only the keys and the palette fold. The Swift app has "Focus the Terminal"
+where a file has a column of its own; here it has a tab, and is what is in
+front. Minimize and Zoom are the system's own words, and Zoom isn't in the Swift
+app's menu.
+
+In ≡ each line has the key that it is on now, for whatever has the keyboard: a
+terminal's Copy is Ghostty's, a file's Ctrl+C. The empty space beside it still
+moves the window. Three commands are there alone: About, which is a
+question of the window's with the version in it, Overterm on GitHub, and Save
+All, for which no key is free there (Keys). **≡ itself has no key**: F10 and Alt,
+which open menus there, are the programs' in a terminal. That waits for the
+command palette.
+
+What GPUI's menus can't do on a Mac, and what comes of it:
+
+- **A line has one wording.** The bar is made once and again when the
+  configuration changes, not as it opens, so it says "Pin / Unpin Tab" where the
+  tab's own menu says which. No check marks for the same reason.
+- No line that another replaces while ⌥ is held (Close, Close All).
+- No Services: GPUI gives the system a line where it wants a menu, which it then
+  doesn't fill. The Swift app has none either.
+- No "Bring All to Front": there is no call for it. The windows themselves are
+  listed by the system under Window.
+- Nothing is said over a line, and none has a picture.
+- A key of two, one after the other, isn't shown.
+
+### To try by hand in the window
+
+The menus are the system's own and no test sees them drawn or pressed: what is
+in them, what is grey and what each does is tested through GPUI, the rest on a
+Mac by hand.
+
+| Try | What should happen |
+|---|---|
+| Open each menu of the bar with a terminal in front, then with a file, then with the keyboard in the sidebar's list | The lines of the table above with their keys, grey where the table says so. Undo is grey over a terminal and not over a file that was changed |
+| About Overterm | The system's panel with the app's picture, the version and the commit |
+| ⌘H, then a click on the Dock's icon; ⌥⌘H; ⌘M, then the Dock's icon; ⌘Q | Hidden and back with the keyboard where it was; the others hidden; into the Dock and out; asked as closing always is |
+| ⌘` with two windows; the list at the foot of Window | The other window; each window by the title of its tab in front |
+| View, Enter Full Screen, which the system adds; then ⌃⌘F | Full screen and back by the menu. ⌃⌘F is this group alone, as in the Swift app |
+| Help, and "pane" typed in its field | The system finds the lines that have the word and points to them |
+| Select text in a file, then Edit, Copy, Cut, Undo; the same in the field of a new name for a group, and in a terminal | Each does it to what has the keyboard, and to nothing else |
+| `keybind = cmd+e=start_search` in the Ghostty configuration, saved while the app is open | Find… shows ⌘E |
+| ⇧⌘T with no tab closed before, in `vim` | Nothing in vim; the system may beep |
+| Every window minimized, then File, New Window | A new window |
+| A window moved to a second screen and made larger, another in full screen; quit, start; then again with the second screen unplugged | Both where they were, the full one full; without that screen all of both on the first |
+| `vim` with something unsaved and, in a split beside it, a file with something unsaved; Move Tab to New Window; type in both; then Move Tab to Window, back | The same `vim` and the same text, each time in a window in front that has the keyboard. The first window goes when that was its last tab |
+| The same with a PDF at some page, a picture and a model, to a window on a screen of another scale | At the same page; sharp on the other screen |
+| Windows, Linux: the same three | The same. On Wayland the system places the windows |
+| VoiceOver on, and a notice comes in the corner | It is read, and the keyboard stays where it was. GPUI has no word for a region that speaks by itself: if it isn't read, that is why |
+
 
 ## The notes
 
@@ -1637,6 +1839,12 @@ The Swift app decides what a list shows, `kubectl` how it says it.
 - **What is left out**: `last-applied-configuration` and all other annotations
   but Argo CD's mark, of which only that it is there is kept; `managedFields`;
   the user and password in a Flux source's URL.
+- **A cell ends where a manifest begins** (`manifest`), whatever its kind. What
+  failed to be applied is quoted in a condition, a Secret too, and no masking
+  knows a value by the name `pin`. A cell may also just say `data: 3 keys` or name
+  an object as JSON, so it takes a field with more under it, or two that each begin
+  a line. Of a message, which is nothing else, one is enough. An object's name is
+  never cut: it is what the object is asked for by.
 - **Another crate may keep more of a row** (`Listing::keeping`): it is given each
   object's metadata and says which texts to keep. This crate doesn't know what
   they mean, only that a row in which one changed is another row. A Secret's
@@ -1651,7 +1859,7 @@ On an M1 Max in release, 10,000 pods with 12 columns; the medians of five runs:
 
 | | |
 |---|---|
-| A list read, 1.7 MB | 5.0 to 5.2 ms; 2.3 MB kept |
+| A list read, 1.7 MB | 5.8 to 6.2 ms, 0.8 of it the look for a manifest; 2.3 MB kept |
 | The same with 11 KB of metadata an object, 107 MB | 161 to 167 ms; 3.0 MB kept |
 | The order, and a sorted and filtered view | 0.3 MB more |
 | One row changed: read, applied, the view right again | 15 µs |
@@ -1743,6 +1951,17 @@ is handed.
   kind of its is served is seen, that it "runs in another cluster" is read from
   that and the marks, and where only the label charts have too is there, neither
   is said.
+- **What is under an object its owners say** (`children`, `tree`), never a name that
+  begins alike. A pod has its own health and counts for nothing in the app's, as
+  in Argo CD; what carries a copy of an object's mark is shown under that object
+  and said to be no member.
+- **What a page shows is asked for once** (`opened`): the objects of one app, fifty
+  at most and four at a time, then what is under them, as rows. Nothing is
+  followed, and what couldn't be read is said beside what was. Each object it read
+  is given to the section, so the two say the same.
+- **What only an Application knows has its row all the same** (`about`), which says
+  where that is. Whether Argo CD will undo a change nobody here can tell, so it is
+  said that it may.
 
 Not here: who runs git, whose words are read in English (`LC_ALL=C`), and how any
 of it is drawn. The objects in the tests are made up, and git runs there in a folder
@@ -2044,8 +2263,9 @@ should see that
 
 `core/crates/usage` (`overterm-usage`) reads what Claude Code and Codex write
 down themselves, with no interface: every reply with its time, model, tokens,
-session and folder, and the limits that they were last told of. It asks no
-network and writes nothing. `cargo doc -p overterm-usage --open` has all of it.
+session and folder, the limits that they were last told of, and what a session is
+doing now. It asks no network and writes nothing. `cargo doc -p overterm-usage
+--open` has all of it.
 
 - **A log is read from its end** (`scan`), until eight replies in a row are older
   than what is asked for: one line with a wrong clock doesn't end it. What was
@@ -2087,6 +2307,21 @@ network and writes nothing. `cargo doc -p overterm-usage --open` has all of it.
   writes into: it counts as the one of half an hour, which is what it gets when it
   doesn't ask. Not counted are the prices for batch, flex, fast and regional
   processing, searches, and what a subscription includes.
+- **What a session is doing** (`doing`) stands at the end of its log: the last
+  request and reply, the tool that was called since and whether it still runs, a
+  question that nobody has answered, and what was sent to the model last. A log is
+  read from its end until all of that is found, 8 MB at most, and then only where
+  it grew: it is asked for every two seconds. Of what Claude Code and Codex write
+  as the person, only what a person asked is a request. The words lose what can't
+  be seen in them (`plain`) and then every credential (`overterm-masking`), in this
+  order: a mark of no width inside one would hide it. Not in a log are the size of
+  Claude's context and an agent's asking whether a tool may run.
+- **A budget and a limit are said once** (`notices`): a budget for a day of all
+  agents and one for a session over seven days, when what is known to have been
+  spent reaches it; a window of a limit, when it is used to a given percentage and
+  hasn't begun anew. Only sessions that go on today are news. Two ends of a window
+  that are ten minutes apart or less are one: the services say it a little
+  differently each time. What is done about it is the app's.
 
 | | |
 |---|---|
@@ -2109,6 +2344,7 @@ with ext4, from the system's memory:
 | A day again | 3 ms | 4 ms |
 | Their sums, and all four cuts of them, once 30 days are read | 1.3 ms, 2.6 ms | |
 | Codex's limits | 1 ms | 1 ms |
+| What one session does, when all of its 5.5 MB have to be looked at; and when it has grown | 8 ms, 0.05 ms | |
 | A log of 5 GB, nearly all of it one line; and when it has grown | 0.6 s, 0.2 ms | 0.45 s, 0.1 ms |
 
 It held 5 MB then and took 17 MB at most on the way; with the 5 GB, 34 MB.

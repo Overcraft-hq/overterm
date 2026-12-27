@@ -5,6 +5,8 @@ use overterm_lsp::{Encoding, Location, Position, Range};
 
 use super::*;
 
+mod moving;
+
 /// A window with a file in it, of an app that knows nothing of the person's.
 fn open(file: PathBuf, cx: &mut TestAppContext) -> WindowHandle<Workspace> {
     // Reading a file is a thread's, which a test's clock doesn't know.
@@ -160,7 +162,13 @@ fn the_window_and_the_editor_share_no_key(cx: &mut TestAppContext) {
             let keys = it.keystrokes().iter().map(|key| pressed(key.inner()));
             (keys.collect::<Vec<_>>(), it.action().name())
         };
-        let all: Vec<_> = keys.bindings().map(of).collect();
+        // Those that a menu shows and nobody can press, and what a key does
+        // that has nothing to do, are no keys of their own.
+        let is_real = |it: &&gpui::KeyBinding| {
+            let place = it.predicate().map(|it| format!("{it:?}")).unwrap_or_default();
+            !place.contains("OvertermNowhere") && it.action().name() != "window::Nevermind"
+        };
+        let all: Vec<_> = keys.bindings().filter(is_real).map(of).collect();
         let is_own = |name: &str| name.starts_with("window::");
         let own: Vec<_> = all.iter().filter(|(_, name)| is_own(name)).collect();
         assert!(own.len() > 3);

@@ -9,6 +9,7 @@
 //! wants to know (a tab's icon now, Kubernetes and Terraform later) reads it
 //! through this one splitter, so that they agree on what a line says.
 
+pub mod quote;
 mod tokens;
 mod wrappers;
 

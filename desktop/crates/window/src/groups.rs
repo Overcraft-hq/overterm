@@ -4,15 +4,13 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use gpui::{Context, Div, Entity, FocusHandle, Pixels, Point, Task, Window, prelude::*};
+use gpui::{Context, Entity, FocusHandle, Pixels, Point, Task, Window};
 use overterm_field::{Field, FieldColors};
-use overterm_layout::{Group, GroupId, Piece, Placement, Tab, TabColor, TabId};
+use overterm_layout::{Goes, Group, GroupId, Piece, Placement, Tab, TabColor, TabId};
 use overterm_platform::checkout_of;
 
+use crate::commands::{Broadcast, FocusGroup, GroupTabs, StashGroup};
 use crate::island;
-use crate::keys::{
-    self, Broadcast, FocusGroup, GoToGroup, GroupTabs, Nevermind, StashGroup, SwitchGroup,
-};
 use crate::menu::{Entry, MenuItem};
 use crate::strip::Part;
 use crate::theme::color;
@@ -212,12 +210,22 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some(first) = self.group_at(number) {
+            self.go_to(first, window, cx);
+        }
+    }
+
+    pub(crate) fn group_at(&self, number: usize) -> Option<TabId> {
         let mut islands = self.tabs.strip().into_iter().filter_map(|it| match it {
             Piece::Group(_, tabs) => tabs.first().copied(),
             Piece::Loose(_) => None,
         });
-        let Some(first) = islands.nth(number.saturating_sub(1)) else { return };
-        self.go_to(first, window, cx);
+        islands.nth(number.saturating_sub(1))
+    }
+
+    /// The one the strip is narrowed to, or else the one you are in.
+    pub(crate) fn focused_or_here(&self) -> Option<GroupId> {
+        self.tabs.focused_group().map(|it| it.id).or_else(|| self.here())
     }
 
     /// Only this island in the strip, or all of them again.
@@ -290,7 +298,7 @@ impl Workspace {
         let line = Self::line(format!("Add {what} to New Group"), cx, move |it, window, cx| {
             it.group_tabs(&new, window, cx);
         });
-        let key = keys::words_of_own::<GroupTabs>(cx);
+        let key = self.key_of::<GroupTabs>(cx);
         let mut entries: Vec<Entry> =
             vec![line.key(key.filter(|_| self.tabs.selected_id() == Some(id))).into()];
         let others = self.tabs.groups().iter();
@@ -340,7 +348,8 @@ impl Workspace {
 
     fn group_entries(&self, id: GroupId, cx: &Context<Self>) -> Vec<Entry> {
         let Some(group) = self.tabs.group(id) else { return Vec::new() };
-        let key = |key: Option<String>| key.filter(|_| self.here() == Some(id));
+        // The keys are for the island you are in.
+        let is_here = self.here() == Some(id);
         let rename = Self::line("Rename Group…", cx, move |it, window, cx| {
             it.begin_rename(id, window, cx);
         });
@@ -366,10 +375,9 @@ impl Workspace {
         let new = Self::line("New Tab in Group", cx, move |it, window, cx| {
             it.new_tab_in(id, window, cx);
         });
-        let broadcast = Self::line("Broadcast Input to Group…", cx, move |it, window, cx| {
+        let broadcast = self.line_for::<Broadcast>(false, cx, move |it, window, cx| {
             it.begin_broadcast(id, window, cx);
         });
-        let broadcast = broadcast.key(key(keys::words_of_own::<Broadcast>(cx)));
         let mut entries: Vec<Entry> = vec![
             rename.into(),
             settings.into(),
@@ -378,7 +386,7 @@ impl Workspace {
             Entry::Line,
             fold.into(),
             new.into(),
-            broadcast.into(),
+            broadcast.key_if(is_here).into(),
         ];
         let idle = self.idle_in(id).len();
         if idle > 0 {
@@ -390,9 +398,12 @@ impl Workspace {
             entries.push(line.into());
         }
         let is_focused = self.tabs.focused_group().is_some_and(|it| it.id == id);
-        let focus = if is_focused { "Leave Focus" } else { "Focus on This Group" };
-        let focus = Self::line(focus, cx, move |it, window, cx| it.toggle_focus(id, window, cx));
-        let stash = Self::line("Stash Group", cx, move |it, window, cx| it.stash(id, window, cx));
+        let focus = self.line_for::<FocusGroup>(is_focused, cx, move |it, window, cx| {
+            it.toggle_focus(id, window, cx);
+        });
+        let stash = self.line_for::<StashGroup>(false, cx, move |it, window, cx| {
+            it.stash(id, window, cx);
+        });
         let ungroup = Self::line("Ungroup", cx, move |it, window, cx| {
             it.tabs.ungroup(id);
             it.settle(window, cx);
@@ -405,12 +416,12 @@ impl Workspace {
         });
         entries.extend([
             Entry::Line,
-            focus.key(key(keys::words_of_own::<FocusGroup>(cx))).into(),
-            stash.key(key(keys::words_of_own::<StashGroup>(cx))).into(),
+            focus.key_if(is_here).into(),
+            stash.key_if(is_here).into(),
             Entry::Line,
-            ungroup.into(),
-            close.into(),
         ]);
+        entries.extend(self.move_entries(Goes::Group(id), cx));
+        entries.extend([ungroup.into(), close.into()]);
         entries
     }
 
@@ -432,39 +443,6 @@ impl Workspace {
             line.dot(color(group.color.rgb())).key(ago).into()
         };
         stashed.into_iter().map(line).collect()
-    }
-
-    // The keys.
-
-    pub(crate) fn group_keys(content: Div, cx: &Context<Self>) -> Div {
-        content
-            .on_action(cx.listener(|this, _: &GroupTabs, window, cx| {
-                let chosen = this.tabs.chosen();
-                this.group_tabs(&chosen, window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &SwitchGroup, window, cx| {
-                this.toggle_switcher(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &FocusGroup, window, cx| {
-                let focused = this.tabs.focused_group().map(|it| it.id);
-                if let Some(id) = focused.or_else(|| this.here()) {
-                    this.toggle_focus(id, window, cx);
-                }
-            }))
-            .on_action(cx.listener(|this, _: &StashGroup, window, cx| {
-                if let Some(id) = this.here() {
-                    this.stash(id, window, cx);
-                }
-            }))
-            .on_action(cx.listener(|this, _: &Broadcast, window, cx| {
-                if let Some(id) = this.here() {
-                    this.begin_broadcast(id, window, cx);
-                }
-            }))
-            .on_action(cx.listener(|this, number: &GoToGroup, window, cx| {
-                this.go_to_group(number.0, window, cx);
-            }))
-            .on_action(|_: &Nevermind, _, _| {})
     }
 
     /// Before whatever has the keyboard: a question under a chip doesn't take

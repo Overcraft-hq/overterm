@@ -5,6 +5,7 @@ mod activity;
 mod closing;
 mod groups;
 mod list;
+mod moving;
 mod names;
 mod random;
 mod session;

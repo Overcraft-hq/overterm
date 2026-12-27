@@ -219,6 +219,9 @@ impl EditorPane {
         if places != self.seen {
             self.stay();
             self.aim_looks(cx);
+            // What can be copied, or opened, a menu says.
+            let selects = |all: &[Place]| all.iter().any(|(one, _)| !one.is_empty());
+            let is_told = selects(&places) != selects(&self.seen) || !self.folds.is_empty();
             if self.reveal(&places, cx) {
                 self.aim_at_caret(cx);
             }
@@ -239,7 +242,7 @@ impl EditorPane {
                 || self.tells_who()
                 || self.tells_of_conflicts();
             self.go_on();
-            if self.options.relative_line_numbers || says {
+            if is_told || self.options.relative_line_numbers || says {
                 cx.notify();
             }
         }

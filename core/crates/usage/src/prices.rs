@@ -23,6 +23,14 @@ pub struct Dollars(u64);
 impl Dollars {
     const ONE: u64 = 1_000_000_000;
 
+    /// `None` for nothing, for less, and for what is no number.
+    pub fn of(amount: f64) -> Option<Self> {
+        // So much more than anybody has that sums of it can still be counted.
+        const MOST: f64 = 1e9;
+        let parts = (amount.clamp(0.0, MOST) * Self::ONE as f64).round() as u64;
+        (parts > 0).then_some(Self(parts))
+    }
+
     pub fn amount(self) -> f64 {
         self.0 as f64 / Self::ONE as f64
     }

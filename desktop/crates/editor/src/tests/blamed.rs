@@ -29,12 +29,12 @@ fn who(pane: &Entity<EditorPane>, line: usize, cx: &mut VisualTestContext) -> Op
 }
 
 /// In 1970, so that it is always just now.
-fn said(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Option<String> {
+pub(super) fn said(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Option<String> {
     let said = pane.read_with(cx, |pane, cx| pane.who(0, cx));
     said.map(|(said, _)| said.replace(" · just now · ", ": "))
 }
 
-fn rests(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) {
+pub(super) fn rests(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) {
     idle(pane, cx);
     until("git has said who", cx, |cx| {
         cx.executor().advance_clock(Duration::from_secs(1));
@@ -42,7 +42,7 @@ fn rests(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) {
     });
 }
 
-fn asked(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> usize {
+pub(super) fn asked(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> usize {
     pane.read_with(cx, |pane, _| pane.blamed.asked)
 }
 

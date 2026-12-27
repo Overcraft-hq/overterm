@@ -566,6 +566,12 @@ dependencies = [
 
 [[package]]
 name = "base64"
+version = "0.22.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
+
+[[package]]
+name = "base64"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
@@ -4475,6 +4481,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-api"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "serde_json",
+]
+
+[[package]]
 name = "overterm-app"
 version = "0.0.0"
 dependencies = [
@@ -4491,8 +4505,10 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
  "overterm-editor",
+ "overterm-field",
  "overterm-files",
  "overterm-fonts",
+ "overterm-git",
  "overterm-layout",
  "overterm-lsp",
  "overterm-masking",
@@ -4505,6 +4521,16 @@ dependencies = [
  "serde_json",
  "tempfile",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "overterm-cli"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "overterm-answers",
+ "overterm-net",
+ "serde_json",
 ]
 
 [[package]]
@@ -4537,6 +4563,7 @@ dependencies = [
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
  "image",
+ "overterm-field",
  "overterm-fonts",
  "overterm-git",
  "overterm-lsp",
@@ -4600,6 +4627,7 @@ name = "overterm-git"
 version = "0.0.0"
 dependencies = [
  "overterm-answers",
+ "overterm-masking",
  "overterm-platform",
  "serde_json",
  "tempfile",
@@ -4624,6 +4652,7 @@ version = "0.0.0"
 dependencies = [
  "overterm-masking",
  "proptest",
+ "regex",
  "serde",
  "serde_json",
 ]
@@ -4785,6 +4814,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-foundation 0.3.2",
  "objc2-quick-look-thumbnailing",
+ "overterm-field",
  "overterm-fonts",
  "overterm-model3d",
  "overterm-pages",
@@ -4904,6 +4934,7 @@ version = "0.0.0"
 dependencies = [
  "jiff 1.1.1",
  "memchr",
+ "overterm-masking",
  "proptest",
  "regex",
  "serde",
@@ -4926,6 +4957,7 @@ dependencies = [
 name = "overterm-window"
 version = "0.0.0"
 dependencies = [
+ "futures",
  "ghostty-config",
  "ghostty-vt",
  "gpui",
@@ -4936,6 +4968,7 @@ dependencies = [
  "overterm-fonts",
  "overterm-layout",
  "overterm-platform",
+ "overterm-settings",
  "overterm-terminal",
  "overterm-terraform",
 ]
@@ -7100,7 +7133,7 @@ version = "0.49.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d09b73ee83641d390ad7ffd9000f347b16eb128e437675b6ff277ea5c7fcf22c"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "data-url",
  "flate2",
  "fontdb 0.24.0",

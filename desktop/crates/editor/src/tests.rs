@@ -23,6 +23,7 @@ mod measure;
 mod menu;
 mod merging;
 mod missing;
+mod moving;
 mod navigating;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;

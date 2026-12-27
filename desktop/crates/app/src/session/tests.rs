@@ -153,6 +153,20 @@ fn one_app_at_a_time_has_it() {
     assert_eq!(begun(&root).1.session, session(&["a"]));
 }
 
+/// Quit, and started again before the first is done: it waits a moment.
+#[test]
+fn one_that_is_leaving_is_waited_for() {
+    let root = tempfile::tempdir().unwrap();
+    let (first, _) = begun(&root);
+    lock(&first).write(session(&["a"]));
+    let leaves = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        lock(&first).end(session(&["b"]));
+    });
+    assert_eq!(begun(&root).1.session, session(&["b"]));
+    leaves.join().unwrap();
+}
+
 /// A name is a file's in our folder, whatever the session says.
 #[test]
 fn a_name_is_no_path() {
@@ -254,6 +268,48 @@ fn windows_and_their_files_come_back(cx: &mut TestAppContext) {
     close(first, cx);
     pass(SOON, cx);
     assert_eq!(read(&root).tabs.len(), 2);
+}
+
+/// Each at its own place, the one in full screen there too.
+#[gpui::test]
+async fn windows_come_back_where_they_were(cx: &mut TestAppContext) {
+    let (root, files) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let editing = app(&root, cx);
+    let open = |name: &str, cx: &mut TestAppContext| {
+        let file = files.path().join(name);
+        fs::write(&file, name).unwrap();
+        open(&editing, First::File(file), cx)
+    };
+    let (first, second) = (open("a.txt", cx), open("b.txt", cx));
+    let sized =
+        |window: WindowHandle<Workspace>, [width, height]: [f32; 2], cx: &TestAppContext| {
+            let size = gpui::size(gpui::px(width), gpui::px(height));
+            gpui::VisualTestContext::from_window(window.into(), cx).simulate_resize(size);
+        };
+    sized(first, [900., 700.], cx);
+    sized(second, [600., 500.], cx);
+    second.update(cx, |_, window, _| window.toggle_fullscreen()).unwrap();
+    cx.run_until_parked();
+    pass(SOON, cx);
+
+    let editing = app(&killed(&root), cx);
+    let left = cx.update(|cx| editing.session.update(cx, |it, _| it.left()));
+    let mut again = Vec::new();
+    for (first, place) in left.into_iter().map(crate::host::again) {
+        let opened = cx.update(|cx| crate::host::open_window(editing.clone(), first, &place, cx));
+        cx.run_until_parked();
+        again.push(opened.await.unwrap());
+    }
+    let is = |window: WindowHandle<Workspace>, cx: &mut TestAppContext| {
+        let is = |it: &mut Workspace, window: &mut gpui::Window, _: &mut Context<Workspace>| {
+            let size = window.window_bounds().get_bounds().size;
+            assert_eq!(it.place().unwrap().is_full_screen, window.is_fullscreen());
+            (f32::from(size.width), f32::from(size.height), window.is_fullscreen())
+        };
+        window.update(cx, is).unwrap()
+    };
+    assert_eq!(is(again[0], cx), (900., 700., false));
+    assert_eq!(is(again[1], cx), (600., 500., true));
 }
 
 /// As `main` starts and ends it: with the windows there were, or a terminal

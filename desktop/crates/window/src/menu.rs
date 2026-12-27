@@ -14,6 +14,9 @@ use gpui::{
 use crate::icons::{Icon, icon};
 use crate::theme::ChromeTheme;
 
+/// A menu, whatever is in it.
+const NARROWEST: Pixels = px(190.0);
+
 type Run = Rc<dyn Fn(&mut Window, &mut App)>;
 
 #[derive(Clone)]
@@ -30,6 +33,8 @@ pub struct MenuItem {
     dot: Option<Hsla>,
     checked: bool,
     disabled: bool,
+    /// Shortened in the middle: both of its ends say something.
+    is_path: bool,
     does: Does,
 }
 
@@ -46,15 +51,28 @@ impl MenuItem {
         Self::of(label, Does::Open(entries))
     }
 
+    /// What the lines after it are about, not one to choose.
+    pub fn path(path: impl Into<SharedString>) -> Self {
+        Self { is_path: true, ..Self::new(path, |_, _| {}).enabled(false) }
+    }
+
     fn of(label: impl Into<SharedString>, does: Does) -> Self {
         let label = label.into();
-        Self { label, key: None, dot: None, checked: false, disabled: false, does }
+        let (checked, disabled, is_path) = (false, false, false);
+        Self { label, key: None, dot: None, checked, disabled, is_path, does }
     }
 
     /// The key that does the same.
     #[must_use]
     pub fn key(mut self, key: Option<String>) -> Self {
         self.key = key;
+        self
+    }
+
+    /// Only where the key would do it to the same.
+    #[must_use]
+    pub fn key_if(mut self, is_it: bool) -> Self {
+        self.key = self.key.filter(|_| is_it);
         self
     }
 
@@ -94,6 +112,8 @@ pub struct Menu {
     entries: Vec<Entry>,
     at: Point<Pixels>,
     theme: ChromeTheme,
+    /// There is no room at its right for one inside it.
+    leftwards: bool,
     /// What is chosen in each menu that is open, the outermost first.
     path: Vec<Option<usize>>,
     focus: FocusHandle,
@@ -119,7 +139,9 @@ impl Menu {
         window.focus(&focus, cx);
         // Another window in front: a menu isn't left standing.
         cx.on_blur(&focus, window, |_, _, cx| cx.emit(DismissEvent)).detach();
-        Self { entries, at, theme, path: vec![None], focus }
+        let left = window.viewport_size().width - at.x;
+        let leftwards = left < NARROWEST * 2.0 && at.x > left;
+        Self { entries, at, theme, leftwards, path: vec![None], focus }
     }
 
     /// The entries of a level that is open.
@@ -220,7 +242,7 @@ impl Menu {
             .id(("menu", level))
             .role(Role::Menu)
             .occlude()
-            .min_w(px(190.0))
+            .min_w(NARROWEST)
             .max_w(px(420.0))
             .p(px(5.0))
             .rounded(px(8.0))
@@ -257,6 +279,7 @@ impl Menu {
             None => icon(Icon::CHECK, px(10.0), if item.checked { text } else { text.opacity(0.) }),
         };
         let opens = matches!(item.does, Does::Open(_));
+        let label = div().flex_1().min_w_0().overflow_hidden().child(item.label.clone());
         div()
             .id(("line", index))
             .role(Role::MenuItem)
@@ -271,7 +294,10 @@ impl Menu {
             .text_color(text)
             .when(chosen, |line| line.bg(theme.accent))
             .child(div().flex().justify_center().w(px(10.0)).child(mark))
-            .child(div().flex_1().truncate().child(item.label.clone()))
+            .child(match item.is_path {
+                true => label.whitespace_nowrap().text_ellipsis_middle(),
+                false => label.truncate(),
+            })
             .children(item.key.clone().map(|key| div().pl(px(16.0)).text_color(dim).child(key)))
             .when(opens, |line| line.child(icon(Icon::MORE, px(8.0), dim)))
             .on_mouse_move(cx.listener(move |menu, _, _, cx| menu.point(level, index, cx)))
@@ -282,8 +308,12 @@ impl Menu {
             }))
             .when(is_open, |line| {
                 let inner = anchored().snap_to_window_with_margin(px(8.0));
+                let (inner, place) = match self.leftwards {
+                    true => (inner.anchor(gpui::Anchor::TopRight), 0.0),
+                    false => (inner, 1.0),
+                };
                 let inner = deferred(inner.child(self.panel(level + 1, cx))).with_priority(3);
-                line.child(div().absolute().top(px(-6.0)).left(relative(1.0)).child(inner))
+                line.child(div().absolute().top(px(-6.0)).left(relative(place)).child(inner))
             })
             .into_any_element()
     }
@@ -296,6 +326,16 @@ impl Menu {
         let at = self.level(level).iter().position(is_it);
         self.path[level] = Some(at.unwrap_or_else(|| panic!("no {label} in {:?}", self.labels())));
         self.choose(window, cx);
+    }
+
+    /// The key beside each line of the innermost one.
+    #[cfg(test)]
+    pub fn keys(&self) -> Vec<Option<String>> {
+        let key = |entry: &Entry| match entry {
+            Entry::Line => None,
+            Entry::Item(it) => Some(it.key.clone()),
+        };
+        self.level(self.path.len() - 1).iter().filter_map(key).collect()
     }
 
     #[cfg(test)]

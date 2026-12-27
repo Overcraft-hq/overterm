@@ -1,4 +1,4 @@
-use gpui::{Modifiers, TestAppContext, point, px, size};
+use gpui::{Focusable as _, Modifiers, TestAppContext, point, px, size};
 
 use super::support::Stage;
 use crate::title_bar;
@@ -132,4 +132,20 @@ fn the_chips_open_their_lists(cx: &mut TestAppContext) {
     assert!(line.starts_with("tab 1"), "{line}");
     stage.choose(&line);
     assert_eq!(stage.selected(), "tab 1");
+}
+
+/// A window is moved by it, and goes on being typed in.
+#[gpui::test]
+fn the_empty_space_leaves_the_keyboard_where_it_is(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    let id = stage.ids()[0];
+    let pane = stage.pane(id);
+    let has =
+        |stage: &mut Stage| stage.cx.update(|window, cx| pane.focus_handle(cx).is_focused(window));
+    assert!(has(&mut stage));
+    // The strip, and the ground around the cards.
+    for (left, top) in [(600.0, 26.0), (880.0, 26.0), (4.0, 300.0), (500.0, 595.0), (300.0, 80.0)] {
+        stage.click(point(px(left), px(top)));
+        assert!(has(&mut stage), "at {left}, {top}");
+    }
 }

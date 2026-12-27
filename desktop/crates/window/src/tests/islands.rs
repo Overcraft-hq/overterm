@@ -347,6 +347,7 @@ fn what_an_islands_menu_offers(cx: &mut TestAppContext) {
         "Focus on This Group",
         "Stash Group",
         "-",
+        "Move Group to New Window",
         "Ungroup",
         "Close Group (2 tabs)",
     ];

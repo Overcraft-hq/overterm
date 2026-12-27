@@ -310,7 +310,7 @@ impl EditorPane {
         }
     }
 
-    fn leave_renaming(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn leave_renaming(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.renaming.take().is_some() {
             self.take_keyboard(window, cx);
             cx.notify();

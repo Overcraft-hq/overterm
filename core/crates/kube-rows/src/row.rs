@@ -18,12 +18,14 @@
 //! The pieces are the cells, the namespace, two for each label, three for each
 //! condition and one for each thing kept for others.
 
+use std::borrow::Cow;
 use std::fmt;
 use std::sync::Arc;
 
 use serde_json::value::RawValue;
 
 use crate::json;
+use crate::manifest;
 use crate::url;
 
 /// What one row may have at most. A Table has a dozen columns and an object a
@@ -342,10 +344,11 @@ impl Maker {
         self.bytes.shrink_to(1024 * 1024);
     }
 
-    /// The next cell. `careful`: any address in it loses its credentials, first
-    /// of all, so that a text cut short has lost them too. `address`: all of it
-    /// is one.
-    pub(crate) fn cell(&mut self, raw: &RawValue, careful: bool, address: bool) {
+    /// The next cell. A manifest in it goes, but not from its row's `name`, which
+    /// is what the object is asked for by. `careful`: any address in it loses its
+    /// credentials. `address`: all of it is one. All that first of all, so that a
+    /// text cut short has lost them too.
+    pub(crate) fn cell(&mut self, raw: &RawValue, name: bool, careful: bool, address: bool) {
         if self.ends.len() >= CELLS {
             return;
         }
@@ -353,6 +356,8 @@ impl Maker {
         let kind = match raw.get().as_bytes().first() {
             Some(b'"') => {
                 let text = json::text(raw).unwrap_or_default();
+                let cut = if name { None } else { manifest::of_cell(&text) };
+                let text = cut.map_or(text, Cow::Owned);
                 let whole = if careful && address { url::without_userinfo(&text) } else { text };
                 self.text.push_str(&if careful { url::without_credentials(&whole) } else { whole });
                 CellKind::Text
@@ -364,6 +369,9 @@ impl Maker {
             Some(b'n') | None => CellKind::None,
             Some(b'{' | b'[') => {
                 json::write_compact(raw, careful, &mut self.text);
+                if let Some(cut) = manifest::of_cell(&self.text[from..]) {
+                    self.text.replace_range(from.., &cut);
+                }
                 CellKind::Json
             }
             Some(_) => self.number(raw.get()),

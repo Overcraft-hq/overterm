@@ -3,8 +3,9 @@
 //! names can't be looked up any more once it is done.
 
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
-use gpui::{App, Context, Window};
+use gpui::{App, Context, Window, WindowHandle};
 use overterm_layout::PaneId;
 
 use crate::pane::Content;
@@ -18,7 +19,30 @@ pub struct OpenFile {
     pub is_unsaved: bool,
 }
 
+/// Writes what is unsaved in every window.
+pub fn save_all(cx: &mut App) {
+    for window in crate::windows(cx) {
+        let _ = window.update(cx, |this, window, cx| {
+            let all = this.items().map(|it| Rc::clone(it.1));
+            let unsaved: Vec<_> = all.filter(|it| it.is_unsaved(cx)).collect();
+            for item in unsaved {
+                item.save(window, cx);
+            }
+        });
+    }
+}
+
 impl Workspace {
+    fn is_unsaved(&self, cx: &App) -> bool {
+        self.items().any(|it| it.1.is_unsaved(cx))
+    }
+
+    /// Here or in another window.
+    pub(crate) fn is_any_unsaved(&self, cx: &App) -> bool {
+        let other = |it: &WindowHandle<Self>| it.read(cx).is_ok_and(|it| it.is_unsaved(cx));
+        self.is_unsaved(cx) || crate::windows(cx).iter().any(other)
+    }
+
     /// Those at a path or below it, by whatever name each was opened.
     pub fn open_files(&self, at: &Path, cx: &App) -> Vec<OpenFile> {
         let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());

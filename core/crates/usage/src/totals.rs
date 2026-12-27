@@ -314,6 +314,25 @@ impl Totals {
         self.days.iter().enumerate().map(day).collect()
     }
 
+    /// The day that it ends in, alone.
+    pub(crate) fn last_day(&self) -> Option<(Date, Self)> {
+        let (date, start) = *self.days.last()?;
+        let last = self.days.len() as u32 - 1;
+        let cells = self.cells.iter().filter(|cell| cell.day == last);
+        let missing = self.missing.iter().map(|(agent, missing)| {
+            let mut missing = missing.clone();
+            missing.logs.retain(|log| log.file.may_reach(start));
+            (*agent, missing)
+        });
+        let day = Self {
+            days: vec![(date, start)],
+            logs: self.logs.clone(),
+            cells: cells.map(|cell| Cell { day: 0, ..cell.clone() }).collect(),
+            missing: missing.collect(),
+        };
+        Some((date, day))
+    }
+
     /// What cost the most first. A folder belongs to the deepest of `roots` that
     /// it is in, the checkouts that are known.
     pub fn by_project(&self, roots: &[String]) -> Vec<Row> {
@@ -455,4 +474,4 @@ fn days(since: Timestamp, now: Timestamp, zone: &TimeZone) -> Vec<(Date, u32)> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -104,10 +104,10 @@ fn by_their_keys(cx: &mut TestAppContext) {
     // The one in it is as it was.
     press("editor.unfold", cx);
     assert_eq!((hidden(&pane, cx), said(&pane, cx)), (vec![2, 3], None));
+    // There is nothing to open where it is now.
     press("editor.unfold", cx);
-    assert_eq!(said(&pane, cx).as_deref(), Some("No fold here"));
+    assert_eq!((hidden(&pane, cx), said(&pane, cx)), (vec![2, 3], None));
     cx.simulate_keystrokes("down");
-    assert_eq!(said(&pane, cx), None);
     // The next one down is over it.
     cx.simulate_keystrokes("down");
     assert_eq!(shown(&pane, cx), TEXT.replacen("    }", "    }|", 1));

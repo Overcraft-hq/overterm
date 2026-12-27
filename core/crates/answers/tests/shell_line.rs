@@ -44,3 +44,18 @@ fn a_garbled_line_is_still_read() {
     overterm_answers::load("shell-line", "lines").survives("line", 64, shell::commands);
     overterm_answers::load("shell-line", "assignments").survives("word", 64, shell::assignment);
 }
+
+#[test]
+fn a_word_as_it_is_typed() {
+    let answers = overterm_answers::load("shell-line", "quoted");
+    answers.check(|input| {
+        let word = overterm_answers::text(input, "word");
+        json!({
+            "quoted": shell::quote::quoted(word),
+            "ansiC": shell::quote::ansi_c(word),
+            "control": shell::quote::has_control(word),
+            "path": shell::quote::quoted_path(word),
+        })
+    });
+    answers.survives("word", 256, shell::quote::quoted);
+}

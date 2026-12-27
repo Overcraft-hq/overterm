@@ -1,10 +1,11 @@
 use std::path::Path;
 
 use ghostty_config::{Action, CloseTab};
-use gpui::{Focusable as _, TestAppContext};
-use overterm_layout::TabColor;
+use gpui::{Focusable as _, TestAppContext, point, px};
+use overterm_layout::{TabColor, TabId};
 
-use super::support::Stage;
+use super::support::{Stage, note};
+use crate::REVEAL;
 
 #[gpui::test]
 fn a_new_tab_lies_beside_the_one_in_front(cx: &mut TestAppContext) {
@@ -33,6 +34,28 @@ fn a_new_tab_is_in_the_folder_of_the_one_in_front(cx: &mut TestAppContext) {
     stage.feed(first, "\x1b]7;file://elsewhere/srv/www\x07");
     let directory = stage.read(|it, _| it.tabs.get(first).unwrap().directory.clone());
     assert_eq!(directory.as_deref(), Some(Path::new(wanted)));
+}
+
+/// Saved under a name in another folder, it is of that one from then on.
+#[gpui::test]
+fn a_file_saved_elsewhere_is_of_the_folder_it_is_in(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    let item = stage.note("/work/shop/a.rs");
+    let id = stage.update(|it, _, _| it.tabs.selected_id().unwrap());
+    let directory =
+        |stage: &mut Stage| stage.read(|it, _| it.tabs.get(id).unwrap().directory.clone().unwrap());
+    assert_eq!(directory(&mut stage), Path::new("/work/shop"));
+    *note(&item).path.borrow_mut() = "/work/site/b.rs".into();
+    stage.update(|it, window, cx| it.item_changed(window, cx));
+    assert_eq!(stage.selected(), "b.rs");
+    assert_eq!(directory(&mut stage), Path::new("/work/site"));
+    stage.update(|it, window, cx| it.new_tab(window, cx));
+    let opened = stage.host.opened.borrow().last().cloned().unwrap();
+    assert_eq!(opened.as_deref(), Some(Path::new("/work/site")));
+    // One that has no file any more, or none yet, keeps the folder.
+    *note(&item).path.borrow_mut() = "new".into();
+    stage.update(|it, window, cx| it.item_changed(window, cx));
+    assert_eq!(directory(&mut stage), Path::new("/work/site"));
 }
 
 #[gpui::test]
@@ -186,6 +209,7 @@ fn a_tabs_menu_does_what_it_says(cx: &mut TestAppContext) {
             "Color",
             "-",
             "New Tab to the Right",
+            "Move Tab to New Window",
             "-",
             "Add Tab to New Group",
             "-",
@@ -213,6 +237,39 @@ fn a_tabs_menu_does_what_it_says(cx: &mut TestAppContext) {
     open(&mut stage, 0);
     stage.choose("New Tab to the Right");
     assert_eq!(stage.ids().len(), 4);
+}
+
+#[gpui::test]
+fn a_tabs_menu_says_where_it_is(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    let tab = stage.ids()[0];
+    let folder = if cfg!(windows) { "/C:/work/shop" } else { "/work/shop" };
+    stage.feed(tab, &format!("\x1b]7;file://localhost{folder}\x07"));
+    // As the system writes it, which a shell on Windows may not.
+    let folder = Path::new(if cfg!(windows) { r"C:\work\shop" } else { "/work/shop" });
+    let shown = folder.display().to_string();
+    let open = |stage: &mut Stage, tab: TabId| {
+        let at = stage.name_of(tab);
+        stage.update(|it, window, cx| it.tab_menu(tab, at, window, cx));
+    };
+    open(&mut stage, tab);
+    let says = [format!("({shown})"), "Copy Working Directory".into(), REVEAL.into(), "-".into()];
+    assert_eq!(stage.menu()[2..6], says);
+    stage.choose("Copy Working Directory");
+    let copied = |stage: &mut Stage| stage.read(|it, _| it.clipboard.clone().flatten());
+    assert_eq!(copied(&mut stage), Some(shown));
+    open(&mut stage, tab);
+    stage.choose(REVEAL);
+    // Of a file it is the file.
+    let file = folder.join("main.rs");
+    stage.note(&file.display().to_string());
+    let tab = stage.read(|it, _| it.tabs.selected_id()).unwrap();
+    open(&mut stage, tab);
+    stage.choose("Copy Path");
+    assert_eq!(copied(&mut stage), Some(file.display().to_string()));
+    open(&mut stage, tab);
+    stage.choose(REVEAL);
+    assert_eq!(*stage.host.revealed.borrow(), [folder.to_owned(), file]);
 }
 
 #[gpui::test]
@@ -260,6 +317,46 @@ fn a_name_is_typed_in_its_place(cx: &mut TestAppContext) {
     let other = stage.name_of(ids[1]);
     stage.click(other);
     assert_eq!(stage.titles()[0], "kept");
+    assert_eq!(stage.selected(), "tab 2");
+}
+
+#[gpui::test]
+fn a_pinned_tabs_name_is_asked_under_it(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let ids = stage.ids();
+    stage.update(|it, window, cx| {
+        it.tabs.set_pinned(ids[0], true);
+        it.settle(window, cx);
+    });
+    let at = stage.place(ids[0]).center();
+    let rename = |stage: &mut Stage| {
+        stage.press(at, 2);
+        stage.release(at, 2);
+    };
+    let is_asked = |stage: &mut Stage| stage.read(|it, _| it.name_of(ids[0]).is_some());
+    rename(&mut stage);
+    stage.cx.simulate_input("server");
+    stage.cx.simulate_keystrokes("enter");
+    assert_eq!((stage.titles()[0].as_str(), is_asked(&mut stage)), ("server", false));
+    // The terminal has the keyboard again.
+    let pane = stage.pane(ids[0]);
+    assert!(stage.cx.update(|window, cx| pane.focus_handle(cx).is_focused(window)));
+    rename(&mut stage);
+    stage.cx.simulate_input("nothing");
+    stage.cx.simulate_keystrokes("escape");
+    assert_eq!((stage.titles()[0].as_str(), is_asked(&mut stage)), ("server", false));
+    rename(&mut stage);
+    stage.cx.simulate_keystrokes("backspace enter");
+    assert_eq!(stage.titles()[0], "tab 1");
+    // A press on it is no press beside it.
+    rename(&mut stage);
+    stage.cx.simulate_input("kept");
+    let foot = stage.place(ids[0]).bottom();
+    stage.click(point(at.x + px(60.0), foot + px(20.0)));
+    assert!(is_asked(&mut stage));
+    let other = stage.name_of(ids[1]);
+    stage.click(other);
+    assert_eq!((stage.titles()[0].as_str(), is_asked(&mut stage)), ("kept", false));
     assert_eq!(stage.selected(), "tab 2");
 }
 

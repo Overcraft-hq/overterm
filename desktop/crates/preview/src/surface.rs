@@ -124,6 +124,13 @@ impl<D: Draws> Surface<D> {
         }
     }
 
+    /// The window has it no more; what is shown is another's to show.
+    pub fn leave_window(&mut self, window: &mut Window) {
+        for image in self.gone.drain(..).chain(self.shown.clone()) {
+            let _ = window.drop_image(image);
+        }
+    }
+
     pub fn show(&mut self, view: D::View) {
         if self.view.as_ref() != Some(&view) {
             self.view = Some(view);

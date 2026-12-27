@@ -1,0 +1,277 @@
+//! A line of Claude Code's transcript.
+
+use std::borrow::Cow;
+use std::fmt;
+
+use serde::Deserialize;
+use serde::de::{Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
+use serde_json::Value;
+
+use super::{Context, Seen, question, shown, tool};
+use crate::claude::Usage;
+use crate::json::{self, or_default};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Line {
+    #[serde(rename = "type", default, deserialize_with = "or_default")]
+    kind: String,
+    #[serde(default, deserialize_with = "or_default")]
+    subtype: String,
+    /// Said by or to an agent that this one started: older versions wrote that
+    /// down in between.
+    #[serde(default, deserialize_with = "or_default")]
+    is_sidechain: bool,
+    /// Nobody typed it.
+    #[serde(default, deserialize_with = "or_default")]
+    is_meta: bool,
+    #[serde(default, deserialize_with = "or_default")]
+    is_compact_summary: bool,
+    #[serde(default, deserialize_with = "or_default")]
+    is_visible_in_transcript_only: bool,
+    #[serde(default, deserialize_with = "or_default")]
+    is_api_error_message: bool,
+    #[serde(default, deserialize_with = "or_default")]
+    origin: Origin,
+    #[serde(default, deserialize_with = "or_default")]
+    git_branch: String,
+    #[serde(default, deserialize_with = "or_default")]
+    cwd: String,
+    #[serde(default, deserialize_with = "or_default")]
+    ai_title: String,
+    #[serde(default, deserialize_with = "or_default")]
+    last_prompt: String,
+    #[serde(default, deserialize_with = "or_default")]
+    message: Message,
+    #[serde(default, deserialize_with = "or_default")]
+    attachment: Attachment,
+}
+
+#[derive(Deserialize, Default)]
+struct Origin {
+    #[serde(default, deserialize_with = "or_default")]
+    kind: String,
+}
+
+/// What was typed while it worked goes to it with the next tool's answer.
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct Attachment {
+    #[serde(rename = "type", default, deserialize_with = "or_default")]
+    kind: String,
+    #[serde(default, deserialize_with = "or_default")]
+    command_mode: String,
+    #[serde(default, deserialize_with = "or_default")]
+    is_meta: bool,
+    #[serde(default)]
+    prompt: Content,
+}
+
+#[derive(Deserialize, Default)]
+struct Message {
+    #[serde(default, deserialize_with = "or_default")]
+    model: String,
+    #[serde(default)]
+    content: Content,
+    #[serde(default, deserialize_with = "or_default")]
+    usage: Usage,
+}
+
+#[derive(Default)]
+enum Content {
+    #[default]
+    Nothing,
+    Text(String),
+    Parts(Vec<Part>),
+}
+
+impl Content {
+    /// What was typed. With a picture that is one part of it.
+    fn text(&self) -> Cow<'_, str> {
+        match self {
+            Self::Nothing => "".into(),
+            Self::Text(text) => text.into(),
+            Self::Parts(parts) => {
+                let texts = parts.iter().filter(|part| part.kind == "text");
+                texts.map(|part| part.text.as_str()).collect::<Vec<_>>().join("\n").into()
+            }
+        }
+    }
+}
+
+/// Of a tool's answer, which may be a picture, only whose it is.
+#[derive(Deserialize)]
+struct Part {
+    #[serde(rename = "type", default, deserialize_with = "or_default")]
+    kind: String,
+    #[serde(default, deserialize_with = "or_default")]
+    text: String,
+    #[serde(default, deserialize_with = "or_default")]
+    id: String,
+    #[serde(default, deserialize_with = "or_default")]
+    name: String,
+    #[serde(default, deserialize_with = "or_default")]
+    tool_use_id: String,
+    #[serde(default)]
+    input: Value,
+}
+
+impl<'de> Deserialize<'de> for Content {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        from.deserialize_any(AnyContent)
+    }
+}
+
+struct AnyContent;
+
+impl<'de> Visitor<'de> for AnyContent {
+    type Value = Content;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("a text or a list")
+    }
+
+    fn visit_str<E>(self, text: &str) -> Result<Content, E> {
+        Ok(Content::Text(text.to_owned()))
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Content, A::Error> {
+        let mut parts = Vec::new();
+        while let Some(part) = seq.next_element()? {
+            parts.push(part);
+        }
+        Ok(Content::Parts(parts))
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Content, A::Error> {
+        while map.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
+        Ok(Content::Nothing)
+    }
+
+    fn visit_unit<E>(self) -> Result<Content, E> {
+        Ok(Content::Nothing)
+    }
+}
+
+pub(super) fn take(seen: &mut Seen, line: &[u8]) {
+    let Some(line) = json::object::<Line>(line) else { return };
+    if line.is_sidechain {
+        return;
+    }
+    if seen.branch.is_none() {
+        seen.branch = shown(&line.git_branch, 160);
+    }
+    seen.ran_in(&line.cwd);
+    match line.kind.as_str() {
+        "ai-title" if seen.title.is_none() => seen.title = shown(&line.ai_title, 160),
+        // It is written again when nothing was asked, so it ends no call.
+        "last-prompt" if seen.request.is_none() => seen.request = shown(&line.last_prompt, 400),
+        "system" if line.subtype == "compact_boundary" => seen.sent(None),
+        "attachment" => {
+            let Attachment { kind, command_mode, is_meta, prompt } = &line.attachment;
+            if kind == "queued_command" && command_mode == "prompt" && !is_meta {
+                asked(seen, &prompt.text());
+            }
+        }
+        "user" => user(seen, &line),
+        "assistant" => assistant(seen, line),
+        _ => {}
+    }
+}
+
+fn user(seen: &mut Seen, line: &Line) {
+    let content = &line.message.content;
+    if let Content::Parts(parts) = content {
+        parts.iter().for_each(|part| seen.answered(&part.tool_use_id));
+    }
+    if line.is_compact_summary || line.is_visible_in_transcript_only {
+        return;
+    }
+    match line.origin.kind.as_str() {
+        "task-notification" => seen.is_settled = true,
+        // Another agent asked it, which is written like a note of its own.
+        "coordinator" | "peer" => asked(seen, &content.text()),
+        _ if line.is_meta => {}
+        _ => asked(seen, &content.text()),
+    }
+}
+
+/// What Claude Code writes as the person when nobody typed it.
+const NOTES: [&str; 6] = [
+    "<local-command-",
+    "<bash-",
+    "<system-reminder>",
+    "<user-prompt-submit-hook>",
+    "<user-memory-input>",
+    "Caveat:",
+];
+
+fn asked(seen: &mut Seen, text: &str) {
+    let text = text.trim();
+    if text.starts_with("<local-command-std") {
+        seen.is_command_its_own = true;
+    } else if text.starts_with("<command-") {
+        // `/model` asks the agent for nothing, `/release` does.
+        if !std::mem::take(&mut seen.is_command_its_own) {
+            let name = between(text, "command-name").unwrap_or_default();
+            let given = between(text, "command-args").unwrap_or_default();
+            seen.asked(&format!("{name} {given}"));
+        }
+    } else if text.starts_with("[Request interrupted") || text.starts_with("<task-notification>") {
+        seen.is_settled = true;
+    } else if !text.is_empty() && !NOTES.iter().any(|note| text.starts_with(note)) {
+        seen.asked(text);
+    }
+}
+
+/// What is in `<tag>…</tag>`.
+fn between<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
+    let (_, after) = text.split_once(&format!("<{tag}>"))?;
+    Some(after.split_once(&format!("</{tag}>"))?.0.trim())
+}
+
+fn assistant(seen: &mut Seen, line: Line) {
+    let Message { model, content, usage } = line.message;
+    // "<synthetic>": it talks to itself, but for what went wrong.
+    if model.starts_with('<') && !line.is_api_error_message {
+        return;
+    }
+    let sent = usage.tokens().sent();
+    if sent > 0 {
+        // Which window the model was asked for with isn't written down.
+        seen.sent(Some(Context { tokens: sent, window: None }));
+    }
+    let parts = match content {
+        Content::Nothing => return,
+        Content::Text(text) => return seen.said(&text),
+        Content::Parts(parts) => parts,
+    };
+    for part in parts.iter().rev() {
+        match part.kind.as_str() {
+            "text" => seen.said(&part.text),
+            "tool_use" => {
+                let asks = || question(&part.input).filter(|_| part.name == "AskUserQuestion");
+                let what = asks().unwrap_or_else(|| tool(&part.name, detail(&part.input)));
+                seen.called(&part.id, what);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The names of what its tools are given, by how much they say.
+const DETAILS: [&str; 9] = [
+    "command",
+    "file_path",
+    "notebook_path",
+    "pattern",
+    "description",
+    "url",
+    "query",
+    "skill",
+    "path",
+];
+
+fn detail(input: &Value) -> Option<&str> {
+    DETAILS.iter().find_map(|name| input[*name].as_str())
+}

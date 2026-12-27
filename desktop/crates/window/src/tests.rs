@@ -1,13 +1,18 @@
 //! The window through GPUI's test window: no program runs in it, and nothing
 //! of the person's is read.
 
+mod checkout;
 mod closing;
+mod commands;
+mod corner;
 mod islands;
 mod list;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod measure;
+mod moving;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
+mod place;
 mod random;
 mod session;
 mod sidebar;

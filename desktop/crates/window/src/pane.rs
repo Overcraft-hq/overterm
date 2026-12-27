@@ -7,13 +7,15 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use ghostty_config::Action;
-use gpui::{AnyView, App, Context, Entity, FocusHandle, Focusable as _, SharedString};
+use gpui::{
+    AnyView, App, Bounds, Context, Entity, FocusHandle, Focusable as _, Pixels, SharedString,
+};
 use gpui::{Subscription, Task, Window};
 use overterm_layout::{Agent, Kind, PanePlace, PaneTitle, Program, Sidebar, Tile};
 use overterm_platform::is_this_machine;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
-use crate::{Panel, Workspace};
+use crate::{Panel, Takes, TellCheckout, Workspace};
 
 /// How long a command runs before the tab shows what it is: `ls` is over
 /// sooner, and a mark that comes and goes with each is only noise.
@@ -31,12 +33,33 @@ pub trait Item: 'static {
     fn may_close(&self, window: &mut Window, cx: &mut App) -> Task<bool>;
     fn save(&self, window: &mut Window, cx: &mut App);
     fn apply(&self, settings: &TerminalSettings, window: &mut Window, cx: &mut App);
+    /// Where somebody types in it, in the window: a notice lies over none of
+    /// these.
+    fn typing_places(&self, _: &App) -> Vec<Bounds<Pixels>> {
+        Vec::new()
+    }
+    /// Why it can't go to another window just now, said after its name.
+    fn stays(&self, cx: &App) -> Option<&'static str>;
+    /// It is about to be another window's.
+    fn leave_window(&self, window: &mut Window, cx: &mut App);
+    /// It is this window's from now on, with all there is in it, and tells the
+    /// workspace here what it told the other.
+    fn enter_window(&self, window: &mut Window, cx: &mut Context<Workspace>);
     /// For the app, which knows what it made.
     fn as_any(&self) -> &dyn Any;
 }
 
 /// Asks whether something runs, off the interface's thread.
 pub type Runs = Box<dyn Fn() -> bool + Send>;
+
+/// What it is called to show a file where the system does.
+pub const REVEAL: &str = if cfg!(target_os = "macos") {
+    "Reveal in Finder"
+} else if cfg!(windows) {
+    "Show in Explorer"
+} else {
+    "Show in File Manager"
+};
 
 /// What a window can't do itself: the app's part.
 pub trait Host: 'static {
@@ -61,6 +84,19 @@ pub trait Host: 'static {
         None
     }
 
+    /// Tells which checkout a folder is in and what it is on, at once and
+    /// whenever that is other, until what comes back is dropped. Done with it,
+    /// it tells no more, and may be asked again.
+    fn tell_checkout(&self, _: PathBuf, _: TellCheckout, _: &App) -> Task<()> {
+        Task::ready(())
+    }
+
+    /// The app's menus, for a system that has no bar of its own for them: the
+    /// strip has a button then that opens them as one.
+    fn menus(&self) -> Vec<gpui::Menu> {
+        Vec::new()
+    }
+
     /// The panels of a new window, in the rail's order, and the pages.
     fn panels(&self, _: &mut Window, _: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         Vec::new()
@@ -75,6 +111,15 @@ pub trait Host: 'static {
 
     /// A window is about to go, with the tabs it still has.
     fn window_goes(&self, _: &Workspace, _: &mut Context<Workspace>) {}
+
+    /// Opens another window for what goes there, a little beside this one:
+    /// `takes` is put into it as it opens.
+    fn open_with(&self, takes: Takes, beside: &Workspace, cx: &mut App);
+
+    /// Shows a file or a folder where the system shows files.
+    fn reveal(&self, path: &Path, cx: &mut App) {
+        cx.reveal_path(path);
+    }
 
     /// Of what a key asks, what is the whole app's: another window, quitting,
     /// reading the configuration again. `asked` is the window it was asked in,

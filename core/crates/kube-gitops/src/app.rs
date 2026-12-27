@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt;
 
+use overterm_kube_rows::kind::{Kind as Listed, escaped};
 use overterm_kube_rows::row::Row;
 use overterm_kube_rows::table::Columns;
 
@@ -11,7 +12,7 @@ use crate::health::{Finding, Health, Kind, Since, Told};
 use crate::ladder::State;
 use crate::marked::{Marked, Tracking};
 use crate::owner::Mark;
-use crate::tracking::Instance;
+use crate::tracking::{Identity, Instance, is_name};
 use crate::workload::{Workload, images_in};
 
 /// Which app: one name that two Argo CDs mark is two apps.
@@ -45,6 +46,42 @@ pub struct MemberKey {
 impl fmt::Display for MemberKey {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         write!(f, "{} {}", self.kind.name(), self.name)
+    }
+}
+
+impl MemberKey {
+    /// As it is named among an app's others, where they may be spread over several
+    /// namespaces ([`App::is_spread`]): `Deployment payments/checkout-api`.
+    pub fn said(&self, is_spread: bool) -> String {
+        match &self.namespace {
+            Some(namespace) if is_spread => {
+                format!("{} {namespace}/{}", self.kind.name(), self.name)
+            }
+            _ => self.to_string(),
+        }
+    }
+
+    /// As a mark names it.
+    pub(crate) fn identity(&self) -> Identity<'_> {
+        Identity {
+            group: self.kind.group(),
+            kind: self.kind.name(),
+            namespace: self.namespace.as_deref(),
+            name: &self.name,
+        }
+    }
+
+    /// Where it is asked for, of a server that has its kind so. A name that is
+    /// none, `..` say, is asked for of nobody.
+    pub(crate) fn path(&self, list: &Listed) -> Option<String> {
+        let namespace = self.namespace.as_deref();
+        let is_named = is_name(&self.name) && namespace.is_none_or(is_name);
+        is_named.then(|| list.path(namespace) + "/" + &escaped(&self.name))
+    }
+
+    /// Whether what came back is what was asked for.
+    pub(crate) fn is_of(&self, object: &Workload) -> bool {
+        (&self.kind, &self.namespace, &self.name) == (&object.kind, &object.namespace, &object.name)
     }
 }
 
@@ -121,6 +158,11 @@ impl App {
     pub fn namespaces(&self) -> BTreeSet<&str> {
         let members = self.members.iter().filter_map(|member| member.key.namespace.as_deref());
         members.chain(self.destination.as_deref()).collect()
+    }
+
+    /// Whether two of its objects may have one name.
+    pub fn is_spread(&self) -> bool {
+        self.namespaces().len() > 1
     }
 
     /// How many it has of each kind, in the kinds' order.

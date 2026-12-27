@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use gpui::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, SharedString, Task,
-    Window, actions, div, prelude::*,
+    AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, Pixels,
+    SharedString, Task, Window, actions, div, prelude::*,
 };
 use overterm_editor::{EditorEvent, EditorPane, Options, Target};
 use overterm_platform::process::Processes;
@@ -38,6 +38,8 @@ pub struct Document {
     shows_text: bool,
     /// Where to go in its text, once it is known what it is.
     awaited: Option<Target>,
+    /// How the file it was saved to can be shown.
+    looking: Option<Task<()>>,
     focus: FocusHandle,
 }
 
@@ -72,6 +74,7 @@ impl Document {
             editor: None,
             shows_text: false,
             awaited: None,
+            looking: None,
             focus: cx.focus_handle(),
         }
     }
@@ -110,6 +113,42 @@ impl Document {
     /// Its text can be seen, and something else of it.
     pub fn has_both(&self) -> bool {
         self.kind.is_some_and(|kind| kind.is_text)
+    }
+
+    /// Where somebody types, of what is shown.
+    pub fn typing_places(&self, cx: &App) -> Vec<Bounds<Pixels>> {
+        match (self.shows_text, &self.editor, &self.preview) {
+            (true, Some(editor), _) => editor.read(cx).typing_places(cx),
+            (false, _, Some(preview)) => preview.read(cx).typing_places(cx),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Why it can't go to another window just now.
+    pub fn stays(&self, cx: &App) -> Option<&'static str> {
+        if self.editor.is_none() && self.preview.is_none() || self.looking.is_some() {
+            return Some("is still being read");
+        }
+        self.editor.as_ref().and_then(|editor| editor.read(cx).stays())
+    }
+
+    /// It is about to be another window's.
+    pub fn leave_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(editor) = &self.editor {
+            editor.update(cx, |editor, cx| editor.leave_window(window, cx));
+        }
+        if let Some(preview) = &self.preview {
+            preview.update(cx, |preview, cx| preview.leave_window(window, cx));
+        }
+    }
+
+    pub fn enter_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(editor) = &self.editor {
+            editor.update(cx, |editor, cx| editor.enter_window(window, cx));
+        }
+        if let Some(preview) = &self.preview {
+            preview.update(cx, |preview, cx| preview.enter_window(window, cx));
+        }
     }
 
     pub fn editor(&self) -> Option<&Entity<EditorPane>> {
@@ -174,11 +213,10 @@ impl Document {
             let options = self.options.clone();
             EditorPane::open(self.file.clone(), &self.launch.platform, options, look, window, cx)
         });
-        cx.subscribe_in(&editor, window, |document, _, event, window, cx| {
-            match event {
-                EditorEvent::Unsaved(_) => document.tell_unsaved(cx),
-                EditorEvent::SavedAs(file) => document.is_elsewhere(file, window, cx),
-                _ => {}
+        // Of no window: it may go to another.
+        cx.subscribe(&editor, |document, _, event, cx| {
+            if matches!(event, EditorEvent::Unsaved(_)) {
+                document.tell_unsaved(cx);
             }
             cx.emit(event.clone());
         })
@@ -189,19 +227,16 @@ impl Document {
     /// Its text was saved to another file, which is this one from now on, and
     /// may have another preview, or none. Whatever it is by its name, it is the
     /// text that is open.
-    fn is_elsewhere(&mut self, file: &Path, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn is_elsewhere(&mut self, file: &Path, window: &mut Window, cx: &mut Context<Self>) {
         self.file = file.to_owned();
-        let (kind, file) = (kind_of(file, cx), file.to_owned());
-        cx.spawn_in(window, async move |document, cx| {
+        let kind = kind_of(file, cx);
+        self.looking = Some(cx.spawn_in(window, async move |document, cx| {
             let kind = kind.await.filter(|kind| kind.is_text);
             let _ = document.update_in(cx, |document, window, cx| {
-                if document.file == file {
-                    (document.kind, document.preview) = (kind, None);
-                    document.show(document.shows_text || kind.is_none(), window, cx);
-                }
+                (document.kind, document.preview, document.looking) = (kind, None, None);
+                document.show(document.shows_text || kind.is_none(), window, cx);
             });
-        })
-        .detach();
+        }));
     }
 
     fn open_preview(&mut self, kind: Preview, window: &mut Window, cx: &mut Context<Self>) {

@@ -7,7 +7,7 @@ use overterm_text::Query;
 use super::search::Search;
 use super::view::PagesView;
 use super::words::Letter;
-use crate::look::{control, field_style};
+use crate::look::{control, edited, field_style};
 
 pub(super) struct Finding {
     pub(super) field: Entity<InputState>,
@@ -116,6 +116,12 @@ impl PagesView {
         }
     }
 
+    /// Its fields, where somebody types.
+    pub fn typing_places(&self, cx: &gpui::App) -> Vec<gpui::Bounds<gpui::Pixels>> {
+        let fields = self.find.as_ref().map(|find| &find.field).into_iter().chain(&self.number);
+        fields.map(|field| field.read(cx).input_bounds()).collect()
+    }
+
     /// Whether there was a bar to close. The match somebody is at is chosen
     /// then, to be copied.
     pub(super) fn close_find(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
@@ -187,6 +193,7 @@ impl PagesView {
                     .min_w(px(80.))
                     .max_w(px(320.))
                     .overflow_hidden()
+                    .map(|it| edited(it, false))
                     .child(Input::new(&find.field)),
             )
             .child(

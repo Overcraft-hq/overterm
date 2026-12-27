@@ -15,13 +15,13 @@ use super::{open, until};
 use crate::PreviewPane;
 use crate::table::Seen;
 
-fn seen(pane: &Entity<PreviewPane>, cx: &mut VisualTestContext) -> Seen {
+pub(super) fn seen(pane: &Entity<PreviewPane>, cx: &mut VisualTestContext) -> Seen {
     cx.run_until_parked();
     pane.read_with(cx, |pane, cx| pane.table().expect("a table").read(cx).seen())
 }
 
 /// Until all of it was gone through, and what is seen of it is here.
-fn settle(pane: &Entity<PreviewPane>, cx: &mut VisualTestContext) -> Seen {
+pub(super) fn settle(pane: &Entity<PreviewPane>, cx: &mut VisualTestContext) -> Seen {
     until(cx, "the table is at rest", |cx| {
         cx.update(|window, _| window.refresh());
         cx.run_until_parked();
@@ -30,13 +30,13 @@ fn settle(pane: &Entity<PreviewPane>, cx: &mut VisualTestContext) -> Seen {
     seen(pane, cx)
 }
 
-fn write(path: &Path, text: &str) {
+pub(super) fn write(path: &Path, text: &str) {
     let new = path.with_extension("new");
     std::fs::write(&new, text).unwrap();
     std::fs::rename(new, path).unwrap();
 }
 
-fn numbers(rows: usize) -> String {
+pub(super) fn numbers(rows: usize) -> String {
     let mut text = String::from("id,twice,name\n");
     for row in 0..rows {
         let _ = writeln!(text, "{row},{},name {}", row * 2, row % 10);
@@ -58,6 +58,10 @@ fn clipboard(cx: &mut VisualTestContext) -> String {
     }
 }
 
+fn can_copy(cx: &mut VisualTestContext) -> bool {
+    cx.update(|window, cx| window.is_action_available(&overterm_field::edit::Copy, cx))
+}
+
 fn click(cx: &mut VisualTestContext, at: Point<Pixels>, modifiers: Modifiers) {
     cx.simulate_click(at, modifiers);
     cx.run_until_parked();
@@ -76,6 +80,7 @@ fn a_long_table_is_gone_through_with_keys(cx: &mut TestAppContext) {
 
     cx.simulate_keystrokes("down down down");
     assert_eq!(settle(&pane, cx).chosen, [2..3]);
+    assert!(can_copy(cx));
     cx.simulate_keystrokes("end");
     let last = settle(&pane, cx);
     assert_eq!((last.rows.end, &last.chosen[..]), (50_000, &[49_999..50_000][..]));
@@ -90,6 +95,7 @@ fn a_long_table_is_gone_through_with_keys(cx: &mut TestAppContext) {
     assert_eq!((all.rows.start, &all.chosen[..]), (0, &[0..50_000][..]));
     cx.simulate_keystrokes("escape");
     assert!(seen(&pane, cx).chosen.is_empty());
+    assert!(!can_copy(cx), "there is nothing to copy");
     cx.simulate_keystrokes("home secondary-a secondary-c");
     settle(&pane, cx);
     let copied = clipboard(cx);

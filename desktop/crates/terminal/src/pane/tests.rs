@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 mod asked;
 #[cfg(windows)]
 mod cmd;
+mod elsewhere;
 #[cfg(windows)]
 mod git_bash;
 #[cfg(windows)]
@@ -333,27 +334,51 @@ fn put_on_clipboard(pane: &Pane, text: &str, cx: &mut VisualTestContext) {
 fn text_that_could_run_is_pasted_only_when_allowed(cx: &mut TestAppContext) {
     let (pane, cx) = open(cx);
     put_on_clipboard(&pane, "plain", cx);
-    cx.dispatch_action(Paste);
+    cx.dispatch_action(edit::Paste);
     assert_eq!(written(&pane, cx), "plain");
     put_on_clipboard(&pane, "rm this\nand that", cx);
-    cx.dispatch_action(Paste);
+    cx.dispatch_action(edit::Paste);
     cx.run_until_parked();
     let (title, detail) = cx.pending_prompt().unwrap();
     assert!(title.starts_with("Paste"), "{title}");
     assert!(detail.contains("rm this\nand that"), "{detail}");
     // No second question on top of it.
-    cx.dispatch_action(Paste);
+    cx.dispatch_action(edit::Paste);
     cx.simulate_prompt_answer("Cancel");
     assert_eq!(written(&pane, cx), "");
     assert!(!cx.has_pending_prompt());
-    cx.dispatch_action(Paste);
+    cx.dispatch_action(edit::Paste);
     cx.run_until_parked();
     cx.simulate_prompt_answer("Paste");
     assert_eq!(written(&pane, cx), "rm this\rand that");
     // A program that says it takes pastes whole is not asked for.
     feed(&pane, "\x1b[?2004h", cx);
-    cx.dispatch_action(Paste);
+    cx.dispatch_action(edit::Paste);
     assert_eq!(written(&pane, cx), "\x1b[200~rm this\nand that\x1b[201~");
+}
+
+/// A menu's Copy is grey until something is selected, and again when it isn't.
+#[gpui::test]
+fn copy_is_there_for_what_is_selected(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    feed(&pane, "one two", cx);
+    let can = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            let all: [&dyn gpui::Action; 4] =
+                [&edit::Copy, &edit::Paste, &edit::SelectAll, &edit::Cut];
+            all.map(|it| window.is_action_available(it, cx))
+        })
+    };
+    assert_eq!(can(cx), [false, true, true, false]);
+    drag(&pane, (0, 0), (3, 0), cx);
+    assert_eq!(can(cx), [true, true, true, false]);
+    cx.dispatch_action(edit::Copy);
+    let copied = pane.update(cx, |pane, cx| pane.clipboards.read(Clipboard::Standard, cx));
+    assert_eq!(copied.as_deref(), Some("one"));
+    let at = cell(&pane, 5, 0, cx);
+    cx.simulate_click(at, gpui::Modifiers::none());
+    assert_eq!(can(cx), [false, true, true, false]);
 }
 
 #[gpui::test]
@@ -738,7 +763,7 @@ fn text_is_found_marked_and_gone_through(cx: &mut TestAppContext) {
     let lines: String = (0..500).map(|line| format!("line {line}\r\n")).collect();
     feed(&pane, &lines, cx);
     written(&pane, cx);
-    cx.dispatch_action(Find);
+    cx.dispatch_action(edit::Find);
     cx.simulate_input("LINE 4");
     // What is typed there is not the program's.
     assert_eq!(written(&pane, cx), "");
@@ -773,7 +798,7 @@ fn a_match_over_the_end_of_a_row_is_marked_on_both(cx: &mut TestAppContext) {
     let cols = pane.update(cx, |pane, _| pane.grid().cols);
     let before = ".".repeat(usize::from(cols) - 3);
     feed(&pane, &format!("{before}ışıklar"), cx);
-    cx.dispatch_action(Find);
+    cx.dispatch_action(edit::Find);
     cx.simulate_input("ışıklar");
     assert_eq!(counted(&pane, cx).0, 1);
     assert_eq!(marks(&pane, cx), [(0, cols - 3..cols, false), (1, 0..4, false)]);
@@ -783,7 +808,7 @@ fn a_match_over_the_end_of_a_row_is_marked_on_both(cx: &mut TestAppContext) {
 fn a_short_text_waits_for_the_next_letter(cx: &mut TestAppContext) {
     let (pane, cx) = open(cx);
     feed(&pane, "one two one", cx);
-    cx.dispatch_action(Find);
+    cx.dispatch_action(edit::Find);
     cx.simulate_input("on");
     assert_eq!(counted_so_far(&pane, cx), 0);
     cx.executor().advance_clock(Duration::from_millis(400));
@@ -806,7 +831,7 @@ fn the_bar_copies_and_pastes_by_the_panes_clipboard(cx: &mut TestAppContext) {
     let (pane, cx) = open(cx);
     feed(&pane, "alpha beta", cx);
     let key = if cfg!(target_os = "macos") { "cmd" } else { "ctrl" };
-    cx.dispatch_action(Find);
+    cx.dispatch_action(edit::Find);
     cx.simulate_input("alpha");
     cx.simulate_keystrokes(&format!("{key}-a {key}-x"));
     pane.update(cx, |pane, cx| {
@@ -818,7 +843,7 @@ fn the_bar_copies_and_pastes_by_the_panes_clipboard(cx: &mut TestAppContext) {
     assert_eq!(counted(&pane, cx), (1, Some(0)));
     assert_eq!(marks(&pane, cx), [(0, 6..10, true)]);
     // Asked for again, its text is there to be typed over.
-    cx.dispatch_action(Find);
+    cx.dispatch_action(edit::Find);
     cx.simulate_input("alp");
     assert_eq!(marks(&pane, cx), [(0, 0..3, false)]);
 }
@@ -913,7 +938,7 @@ fn a_key_that_opened_or_closed_the_bar_is_not_the_programs(cx: &mut TestAppConte
 fn matches_have_the_persons_colours(cx: &mut TestAppContext) {
     let (pane, cx) = open(cx);
     feed(&pane, "o\x1b[38;2;1;2;3mne\x1b[m one", cx);
-    cx.dispatch_action(Find);
+    cx.dispatch_action(edit::Find);
     cx.simulate_input("one");
     let colors = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
@@ -1009,7 +1034,7 @@ fn the_keyboard_is_guarded_at_a_password_and_nowhere_else(cx: &mut TestAppContex
     assert_eq!(told(), [true, false, true, false, true]);
 
     // The keyboard goes to the find bar, and comes back.
-    cx.dispatch_action(Find);
+    cx.dispatch_action(edit::Find);
     cx.run_until_parked();
     assert_eq!(told().len(), 6);
     cx.simulate_keystrokes("escape");
@@ -1295,7 +1320,7 @@ fn pastes_are_asked_about_as_the_person_says(cx: &mut TestAppContext) {
     let (pane, cx) = open(cx);
     put_on_clipboard(&pane, "one\ntwo", cx);
     apply(&pane, |settings| settings.paste_protection = false, cx);
-    cx.dispatch_action(Paste);
+    cx.dispatch_action(edit::Paste);
     assert_eq!(written(&pane, cx), "one\rtwo");
     feed(&pane, "\x1b[?2004h", cx);
     apply(
@@ -1306,7 +1331,7 @@ fn pastes_are_asked_about_as_the_person_says(cx: &mut TestAppContext) {
         },
         cx,
     );
-    cx.dispatch_action(Paste);
+    cx.dispatch_action(edit::Paste);
     assert_eq!(written(&pane, cx), "");
     cx.simulate_prompt_answer("Paste");
     assert_eq!(written(&pane, cx), "\x1b[200~one\ntwo\x1b[201~");

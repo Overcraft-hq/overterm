@@ -3,7 +3,7 @@
 //! `OVERTERM_PICTURES=<folder>` keeps them for a person to look at.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -19,7 +19,7 @@ use overterm_terminal::TerminalSettings;
 use super::support::{Scripted, note, settings};
 use crate::strip::Part;
 use crate::theme::{ChromeTheme, color, status};
-use crate::{LINES, Recalled, TAB_LIST, Workspace};
+use crate::{Checkout, Corner, LINES, Recalled, TAB_LIST, Workspace};
 
 pub(crate) struct Shot {
     pub cx: HeadlessAppContext,
@@ -68,6 +68,23 @@ impl Shot {
             .unwrap();
         let root = window.root(&mut cx).unwrap();
         Some(Self { cx, handle: window.into(), window: root })
+    }
+
+    /// Does something in another window of the same app, which has nothing in
+    /// it yet. Nobody takes a picture of that one.
+    fn elsewhere(&mut self, does: impl FnOnce(&mut Self)) {
+        let window = self
+            .cx
+            .open_window(size(px(600.0), px(400.0)), |window, cx| {
+                let host = Rc::new(Scripted::colored(true));
+                cx.new(|cx| Workspace::new(host, settings(true), true, window, cx))
+            })
+            .unwrap();
+        let root = window.root(&mut self.cx).unwrap();
+        let own = (self.handle, std::mem::replace(&mut self.window, root));
+        self.handle = window.into();
+        does(self);
+        (self.handle, self.window) = own;
     }
 
     pub fn update<R>(
@@ -209,12 +226,15 @@ fn a_menu_over_the_window() {
     for dark in [true, false] {
         let Some(mut shot) = Shot::new((900.0, 560.0), dark) else { return };
         shot.tab(PROMPT);
-        let tab = shot.tab(PROMPT);
+        // Longer than a menu is wide.
+        let folder = "work/shop/services/payments/internal/providers/bank-transfers/reconciliation";
+        let root = if cfg!(windows) { "/C:/" } else { "/" };
+        let tab = shot.tab(&format!("\x1b]7;file://localhost{root}{folder}\x07{PROMPT}"));
         let place = shot.place(tab);
         shot.update(|it, window, cx| it.tab_menu(tab, place.center(), window, cx));
         shot.cx
             .update_window(shot.handle, |_, window, cx| {
-                for key in ["up", "up", "up", "up", "up", "enter", "down"] {
+                for key in ["up", "up", "up", "up", "up", "up", "enter", "down"] {
                     window.dispatch_keystroke(gpui::Keystroke::parse(key).unwrap(), cx);
                 }
             })
@@ -223,6 +243,159 @@ fn a_menu_over_the_window() {
         let whole = Bounds::new(gpui::point(px(0.), px(0.)), size(px(900.), px(560.)));
         let accent = ChromeTheme::of_terminal(&settings(dark)).accent;
         assert!(count(&picture, whole, 900.0, accent) > 1000, "nothing in the menu is chosen");
+    }
+}
+
+/// Elsewhere than on a Mac: at the strip's end, and its lists to the left.
+#[test]
+fn the_menus_at_the_strips_end() {
+    for dark in [true, false] {
+        let host = Scripted::colored(dark);
+        host.menus.set(super::commands::menus);
+        let Some(mut shot) = Shot::with(host, (900.0, 480.0), dark) else { return };
+        shot.tab(PROMPT);
+        shot.update(|it, window, cx| {
+            it.menus_menu(gpui::point(px(880.0), px(34.0)), window, cx);
+        });
+        let press = |window: &mut Window, cx: &mut App| {
+            for key in ["down", "down", "down", "enter", "up", "enter"] {
+                window.dispatch_keystroke(gpui::Keystroke::parse(key).unwrap(), cx);
+            }
+        };
+        shot.cx.update_window(shot.handle, |_, window, cx| press(window, cx)).unwrap();
+        let picture = shot.picture(if dark { "menus-dark" } else { "menus-light" });
+        let left = Bounds::new(gpui::point(px(0.), px(0.)), size(px(650.), px(480.)));
+        let accent = ChromeTheme::of_terminal(&settings(dark)).accent;
+        assert!(count(&picture, left, 900.0, accent) > 2000, "no list opened to the left");
+    }
+}
+
+/// Under the pane's bar, and under the find bar while that is open.
+#[test]
+fn a_notice_in_the_corner() {
+    for dark in [true, false] {
+        let Some(mut shot) = Shot::new((900.0, 480.0), dark) else { return };
+        let tab = shot.tab(&format!("{}{PROMPT}", "a line that was printed\r\n".repeat(30)));
+        let say = |shot: &mut Shot, words: &'static str, open: Option<&'static str>| {
+            shot.update(|it, window, cx| {
+                let (title, open) = ("web — Claude".into(), open.map(Into::into));
+                let corner = Corner { title, words: words.into(), open };
+                it.show_corner(corner, |_, _, _| (), window, cx);
+            });
+        };
+        let suffix = if dark { "dark" } else { "light" };
+        say(&mut shot, "Do you want to proceed?", Some("Open"));
+        let picture = shot.picture(&format!("corner-{suffix}"));
+        let whole = Bounds::new(gpui::point(px(0.), px(0.)), size(px(900.), px(480.)));
+        let ground = ChromeTheme::of_terminal(&settings(dark)).menu;
+        assert!(count(&picture, whole, 900.0, ground) > 20_000, "there is no notice");
+        shot.update(|it, window, cx| {
+            let pane = it.tabs.get(tab).unwrap().focused;
+            let pane = it.panes[&pane].terminal().unwrap().clone();
+            pane.update(cx, |pane, cx| pane.find(window, cx));
+        });
+        let long = "Notices are switched off for this app. Your system decides that: allow them \
+                    under Notifications in its settings, and you hear of a tab that waits while \
+                    you are somewhere else. Until then only the strip says it.";
+        say(&mut shot, long, None);
+        shot.picture(&format!("corner-under-{suffix}"));
+    }
+}
+
+/// Where a tab may go, and why it can't.
+#[test]
+fn a_tab_that_may_go_elsewhere() {
+    for dark in [true, false] {
+        let Some(mut shot) = Shot::new((900.0, 480.0), dark) else { return };
+        shot.elsewhere(|other| {
+            other.tab("\x1b]2;server\x07");
+        });
+        let file = PathBuf::from("/work/shop/notes.md");
+        let there = file.clone();
+        shot.elsewhere(|other| {
+            other.update(|it, window, cx| drop(it.open_file(&there, window, cx)));
+        });
+        shot.tab(PROMPT);
+        let item = shot.update(|it, window, cx| it.open_file(&file, window, cx));
+        let menu = |shot: &mut Shot, keys: &[&'static str]| {
+            shot.update(|it, window, cx| {
+                let at = gpui::point(px(300.0), px(30.0));
+                it.tab_menu(it.tabs.selected_id().unwrap(), at, window, cx);
+            });
+            let press = |window: &mut Window, cx: &mut App| {
+                for key in keys {
+                    window.dispatch_keystroke(gpui::Keystroke::parse(key).unwrap(), cx);
+                }
+            };
+            shot.cx.update_window(shot.handle, |_, window, cx| press(window, cx)).unwrap();
+        };
+        let suffix = if dark { "dark" } else { "light" };
+        menu(&mut shot, &["up", "up", "up", "up", "enter"]);
+        let picture = shot.picture(&format!("move-menu-{suffix}"));
+        let whole = Bounds::new(gpui::point(px(0.), px(0.)), size(px(900.), px(480.)));
+        let accent = ChromeTheme::of_terminal(&settings(dark)).accent;
+        assert!(count(&picture, whole, 900.0, accent) > 2000, "no list beside the line");
+        note(&item).stays.set(Some("is being saved"));
+        menu(&mut shot, &["down"]);
+        shot.picture(&format!("move-held-{suffix}"));
+    }
+}
+
+/// The branch beside a name that leaves it room, some of it, or none.
+#[test]
+fn the_selected_tabs_branch() {
+    let folder = if cfg!(windows) { "/C:/work/shop" } else { "/work/shop" };
+    let top = PathBuf::from(folder.trim_start_matches(if cfg!(windows) { "/" } else { "" }));
+    for dark in [true, false] {
+        for (what, title, branch) in [
+            ("short", "zsh", "main"),
+            ("long", "server", "feature/checkout-with-saved-cards"),
+            ("crowded", "a title as long as a tab is wide", "feature/cart"),
+        ] {
+            let Some(mut shot) = Shot::new((640.0, 160.0), dark) else { return };
+            let ids = [title, "other"].map(|title| {
+                let place = format!("\x1b]7;file://localhost{folder}\x07\x1b]2;{title}\x07");
+                shot.tab(&format!("{place}{PROMPT}"))
+            });
+            shot.update(|it, window, cx| {
+                for id in ids {
+                    let checkout = Checkout { top: top.clone(), branch: Some(branch.into()) };
+                    it.checkouts.insert(id, checkout);
+                }
+                it.go_to(ids[0], window, cx);
+            });
+            let look = if dark { "dark" } else { "light" };
+            let picture = shot.picture(&format!("branch-{what}-{look}"));
+            let theme = shot.update(|it, _, _| it.theme);
+            // Where a branch ends, before the ×: letters, or nothing.
+            let tab = shot.place(ids[0]);
+            let end = gpui::point(tab.right() - px(42.0), tab.top() + px(8.0));
+            let end = Bounds::new(end, size(px(20.0), px(20.0)));
+            let side = 20 * picture.width() as usize / 640;
+            let empty = count(&picture, end, 640.0, theme.tab) == side * side;
+            assert_eq!(empty, what == "crowded", "{what}");
+        }
+    }
+}
+
+#[test]
+fn a_name_asked_under_a_pinned_tab() {
+    for dark in [true, false] {
+        let Some(mut shot) = Shot::new((700.0, 400.0), dark) else { return };
+        let ids = ["shop", "site"].map(|it| {
+            let id = shot.tab(PROMPT);
+            shot.runs(id, if it == "shop" { "htop" } else { "vim" });
+            id
+        });
+        shot.update(|it, window, cx| {
+            it.tabs.set_pinned(ids[0], true);
+            it.begin_rename(ids[0], window, cx);
+        });
+        let picture = shot.picture(if dark { "pinned-name-dark" } else { "pinned-name-light" });
+        let theme = shot.update(|it, _, _| it.theme);
+        let tab = shot.place(ids[0]);
+        let under = Bounds::new(tab.bottom_left(), size(px(224.0), px(90.0)));
+        assert!(count(&picture, under, 700.0, theme.menu) > 4000, "nothing is asked under it");
     }
 }
 

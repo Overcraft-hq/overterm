@@ -234,6 +234,9 @@ fn what_has_no_file_isnt_saved(cx: &mut TestAppContext) {
     let (pane, cx) = of_text("a", Options::default(), cx);
     dispatch("file.saveAs", cx);
     assert!(!cx.did_prompt_for_new_path());
+    // Asked without the command, it says why.
+    let saved = pane.update_in(cx, |pane, window, cx| pane.save_as(window, cx));
+    assert_eq!(saved.now_or_never(), Some(false));
     assert_eq!(said(&pane, cx).as_deref(), Some("Nothing here to save"));
 }
 

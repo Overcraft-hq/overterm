@@ -54,24 +54,26 @@ pub struct Looked {
 
 /// The lists to read of a cluster that serves this.
 pub fn looked_in(discovery: &Discovery) -> Vec<Looked> {
-    let looked = |(kind, resource): (Kind, &str)| {
-        let list = match discovery.stands(&Listed::new(kind.group(), "", resource, true)) {
-            Stands::Gone => return None,
-            Stands::Unknown => None,
-            Stands::Served(served) if !served.verbs.has(Verb::List) => return None,
-            Stands::Served(served) => {
-                let mut list = served.kind.clone();
-                if kind == Kind::Autoscaler {
-                    // The first version has no conditions, and a server that has
-                    // both may name it first.
-                    list.version = "v2".into();
-                }
-                Some(list)
+    KINDS.into_iter().filter_map(|(kind, resource)| looked(discovery, kind, resource)).collect()
+}
+
+/// How a server has `kind`, if it isn't known to have none that can be listed.
+pub(crate) fn looked(discovery: &Discovery, kind: Kind, resource: &str) -> Option<Looked> {
+    let list = match discovery.stands(&Listed::new(kind.group(), "", resource, true)) {
+        Stands::Gone => return None,
+        Stands::Unknown => None,
+        Stands::Served(served) if !served.verbs.has(Verb::List) => return None,
+        Stands::Served(served) => {
+            let mut list = served.kind.clone();
+            if kind == Kind::Autoscaler {
+                // The first version has no conditions, and a server that has both
+                // may name it first.
+                list.version = "v2".into();
             }
-        };
-        Some(Looked { kind, list })
+            Some(list)
+        }
     };
-    KINDS.into_iter().filter_map(looked).collect()
+    Some(Looked { kind, list })
 }
 
 /// How the workloads' lists are read.

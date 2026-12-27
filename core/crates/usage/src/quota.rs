@@ -7,6 +7,8 @@ use std::fmt;
 
 use jiff::{SignedDuration, Timestamp};
 
+use crate::plain::plain;
+
 /// The limits of one account.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Quota {
@@ -137,6 +139,8 @@ impl Meter {
         taken: Taken,
     ) -> Self {
         let ends = resets.or_else(|| taken.at.checked_add(length?).ok());
+        // It comes from a service, by way of a file, and goes on a screen.
+        let name = plain(&name).into_owned();
         Self { name, is_session: false, used, money: None, resets, ends }
     }
 
@@ -252,6 +256,12 @@ pub(crate) mod tests {
         assert_eq!(meter.resets(now()), "resets in 1 h");
         assert_eq!(meter.level(now()), Level::Close);
         assert_eq!(meter.spoken(now()), "90% used, near the limit, resets in 1 h");
+    }
+
+    #[test]
+    fn a_name_hides_nothing() {
+        let meter = Meter::new("Week\u{202e}ly\u{200b}".to_owned(), 1.0, None, None, just());
+        assert_eq!(meter.name, "Weekly");
     }
 
     #[test]

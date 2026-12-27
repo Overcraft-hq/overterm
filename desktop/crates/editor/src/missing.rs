@@ -73,7 +73,7 @@ impl EditorPane {
         matches!(&self.stage, Stage::Not(why) if !matches!(why, NoText::Failed(_)))
     }
 
-    fn can_make_file(&self) -> bool {
+    pub(crate) fn can_make_file(&self) -> bool {
         matches!(self.stage, Stage::Not(NoText::Missing))
     }
 
@@ -97,10 +97,11 @@ impl EditorPane {
             let made = if makes { make(&path) } else { Ok(()) };
             (made, read(&path, language))
         });
+        self.disk.is_saving = makes;
         self.disk.busy = Some(cx.spawn_in(window, async move |pane, cx| {
             let (made, read) = read.await;
             let _ = pane.update_in(cx, |pane, window, cx| {
-                pane.disk.busy = None;
+                (pane.disk.busy, pane.disk.is_saving) = (None, false);
                 if let Err(why) = made {
                     pane.say(why.to_string(), cx);
                 }

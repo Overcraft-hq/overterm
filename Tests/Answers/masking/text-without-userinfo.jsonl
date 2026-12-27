@@ -11,8 +11,26 @@
 {"answer":"1https://host/x","input":{"text":"1https://user:pw@host/x"}}
 {"answer":"://user@host","input":{"text":"://user@host"}}
 {"answer":"","input":{"text":""}}
+{"answer":"https://h.example/x@y","input":{"text":"https://user:p@ss@h.example/x@y"}}
+{"answer":"https://h.example/x","input":{"text":"https://user:to ken@h.example/x"}}
+{"answer":"oci://h.example/charts","input":{"text":"oci://robot:s3cr3t@h.example/charts"}}
+{"answer":"https://h.example/users/jane@h.example","input":{"text":"https://h.example/users/jane@h.example"}}
+{"answer":"see a://x","input":{"text":"see a://url@x"}}
 {"answer":"fatal: could not read from https://github.com/acme/web.git and https://gitlab.com/x","input":{"text":"fatal: could not read from https://user:token@github.com/acme/web.git and https://bot@gitlab.com/x"}}
 {"answer":"remote: see https://github.com/users/jane@example.com","input":{"text":"remote: see https://github.com/users/jane@example.com"}}
 {"answer":"Cloning into 'web'... https://github.com/acme/web","input":{"text":"Cloning into 'web'... https://x-access-token:abc@github.com/acme/web"}}
 {"answer":"no address here, just an @ sign","input":{"text":"no address here, just an @ sign"}}
 {"answer":"a://c d://f","input":{"text":"a://b@c d://e@f"}}
+{"answer":"clone 'https://h.example/a' and ssh://h.example/b","input":{"text":"clone 'https://u:t@h.example/a' and ssh://git@h.example/b"}}
+{"answer":"1://u@h","input":{"text":"1://u@h"}}
+{"answer":"a1://h","input":{"text":"a1://u@h"}}
+{"answer":"x://a://h","input":{"text":"x://a://u:p@h"}}
+{"answer":"ş://u@h é://ü:ö@h","input":{"text":"ş://u@h é://ü:ö@h"}}
+{"answer":"https://h","input":{"text":"https://ü:ö@h"}}
+{"answer":"https://","input":{"text":"https://"}}
+{"answer":"a@b","input":{"text":"a@b"}}
+{"answer":"https://h.example:8080 for jane@x","input":{"text":"https://h.example:8080 for jane@x"}}
+{"answer":"\"https://h.example:8080\": ask jane@x","input":{"text":"\"https://h.example:8080\": ask jane@x"}}
+{"answer":"https://h.example: ask jane@x","input":{"text":"https://h.example: ask jane@x"}}
+{"answer":"https://[fd00::1]:8080 for jane@x","input":{"text":"https://[fd00::1]:8080 for jane@x"}}
+{"answer":"fatal: https://h.example/x not found","input":{"text":"fatal: https://user:to ken@h.example/x not found"}}

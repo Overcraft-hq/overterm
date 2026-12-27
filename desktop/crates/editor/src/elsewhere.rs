@@ -17,7 +17,6 @@ use overterm_text::{IndentStyle, SaveError};
 
 use crate::blamed::Blamed;
 use crate::breadcrumb::Breadcrumb;
-use crate::keys;
 use crate::pane::{EditorEvent, EditorPane, language_of};
 
 type IsOpen = Rc<dyn Fn(&Path, EntityId, &mut App) -> bool>;
@@ -82,15 +81,6 @@ impl EditorPane {
         self.is_here() && self.document.file().is_some() && self.document.read_only().is_none()
     }
 
-    pub(crate) fn save_as_asked(
-        &mut self,
-        _: &keys::SaveAs,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.save_as(window, cx).detach();
-    }
-
     /// Asks where, and saves the text there; whether it did is what comes back.
     pub fn save_as(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
         let file = self.file().filter(|_| self.can_go_elsewhere());
@@ -99,7 +89,9 @@ impl EditorPane {
             return Task::ready(false);
         };
         let asked = cx.prompt_for_new_path(folder, name.to_str());
+        let held = self.disk.hold();
         cx.spawn_in(window, async move |pane, cx| {
+            let _held = held;
             let path = match asked.await {
                 Ok(Ok(Some(path))) => path,
                 Ok(Ok(None)) | Err(_) => return false,
@@ -124,7 +116,9 @@ impl EditorPane {
         cx: &mut Context<Self>,
     ) -> Task<bool> {
         let (others, own) = (self.options.others.clone(), cx.entity_id());
+        let held = self.disk.hold();
         cx.spawn_in(window, async move |pane, cx| {
+            let _held = held;
             let name = name_of(&path);
             let asks: &AsyncApp = cx;
             if asks.update(|cx| (others.0)(&path, own, cx)) {

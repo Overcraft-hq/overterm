@@ -8,7 +8,7 @@ use std::time::Duration;
 use gpui::{AnyWindowHandle, App, AsyncWindowContext, Context, PromptLevel, Window, WindowHandle};
 use overterm_layout::{GRACE, PaneId, Placement, Tab, TabId, close_words, ending_words};
 
-use crate::keys::{self, ReopenTab};
+use crate::commands::{PinTab, ReopenTab, command};
 use crate::menu::{Entry, MenuItem};
 use crate::pane::{Item, Runs};
 use crate::workspace::Workspace;
@@ -120,13 +120,14 @@ impl Workspace {
         }
         let this = cx.weak_entity();
         let unpin = move |window: &mut Window, cx: &mut App| {
-            let _ = this.update(cx, |this, cx| {
-                this.tabs.set_pinned(id, false);
-                this.settle(window, cx);
-            });
+            let _ = this.update(cx, |this, cx| this.set_pinned(id, false, window, cx));
         };
         let why = MenuItem::new("Pinned: unpin to close", |_, _| {}).enabled(false);
-        let entries = vec![why.into(), Entry::Line, MenuItem::new("Unpin Tab", unpin).into()];
+        let entries = vec![
+            why.into(),
+            Entry::Line,
+            MenuItem::new(command::<PinTab>().when(true), unpin).into(),
+        ];
         let at = self.below(id);
         self.open_menu(entries, at, window, cx);
     }
@@ -175,11 +176,11 @@ impl Workspace {
                 .read_with(cx, |this, cx| {
                     let is_last = this.tabs.iter().all(|it| ids.contains(&it.id));
                     let ending = if is_last { this.ending() } else { String::new() };
-                    (is_last, ending, keys::words_of_own::<ReopenTab>(cx))
+                    (is_last, ending, this.key_of::<ReopenTab>(cx))
                 })
                 .ok()?;
             let graced = !busy.is_empty() && !is_last;
-            let back = back.unwrap_or_else(|| "Reopen Closed Tab".into());
+            let back = back.unwrap_or_else(|| command::<ReopenTab>().title.into());
             let warning = warning(count, &named(&asked, &busy), graced, &back);
             let detail = [warning, ending].into_iter().filter(|it| !it.is_empty());
             let detail = detail.collect::<Vec<_>>().join("\n\n");
@@ -237,7 +238,7 @@ impl Workspace {
     }
 
     /// Its programs end with its panes.
-    fn ended(&mut self, tab: Tab, after: Option<TabId>, cx: &App) {
+    pub(crate) fn ended(&mut self, tab: Tab, after: Option<TabId>, cx: &App) {
         let closed = self.closed(&tab, after, cx);
         self.recent.push(closed);
         for pane in tab.panes.leaves() {
@@ -246,8 +247,9 @@ impl Workspace {
     }
 
     /// The window goes with its last tab.
-    fn settle_or_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn settle_or_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.tabs.is_empty() {
+            self.look_at_place(window, cx);
             self.host.clone().window_goes(self, cx);
             window.remove_window();
         } else {
@@ -292,7 +294,7 @@ impl Workspace {
 
     /// Ends the closed tabs as their time runs out, and has the strip count
     /// for them.
-    fn count_down(&mut self, window: &Window, cx: &mut Context<Self>) {
+    pub(crate) fn count_down(&mut self, window: &Window, cx: &mut Context<Self>) {
         if self.grace.is_some() || self.tabs.closing().is_empty() {
             return;
         }
@@ -368,6 +370,7 @@ impl Workspace {
         let closing = cx.spawn_in(window, async move |this, cx| {
             if Self::ask_for_window(&this, cx).await == Some(true) {
                 let _ = this.update_in(cx, |this, window, cx| {
+                    this.look_at_place(window, cx);
                     this.host.clone().window_goes(this, cx);
                     window.remove_window();
                 });

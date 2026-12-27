@@ -46,6 +46,7 @@ mod matching;
 mod menu;
 mod merging;
 mod missing;
+mod moving;
 mod pane;
 mod picker;
 mod places;

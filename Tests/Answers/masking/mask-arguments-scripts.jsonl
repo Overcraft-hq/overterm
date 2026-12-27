@@ -1,0 +1,96 @@
+{"answer":["docker","login","-u","acme","-p","••••••"],"input":{"words":["docker","login","-u","acme","-p","/Xy9made-up-pw"]}}
+{"answer":["sshpass","-p","••••••","ssh","h"],"input":{"words":["sshpass","-p","/Xy9made-up-pw","ssh","h"]}}
+{"answer":["ldapsearch","-x","-w","••••••","-b","dc=acme"],"input":{"words":["ldapsearch","-x","-w","/Xy9made-up-pw","-b","dc=acme"]}}
+{"answer":["smbclient","-U","acme%••••••","//files/share"],"input":{"words":["smbclient","-U","acme%/Xy9made-up-pw","//files/share"]}}
+{"answer":["openssl","rsa","-in","key.pem","-passin","pass:••••••"],"input":{"words":["openssl","rsa","-in","key.pem","-passin","pass:/Xy9made-up-pw"]}}
+{"answer":["htpasswd","-b",".htpasswd","acme","••••••"],"input":{"words":["htpasswd","-b",".htpasswd","acme","/Xy9made-up-pw"]}}
+{"answer":["podman","pull","--creds","acme:••••••","quay.io/acme/web"],"input":{"words":["podman","pull","--creds","acme:/Xy9made-up-pw","quay.io/acme/web"]}}
+{"answer":["SSHPASS=••••••","sshpass","-e","ssh","h"],"input":{"words":["SSHPASS=/Xy9made-up-pw","sshpass","-e","ssh","h"]}}
+{"answer":["htpasswd","-b",".htpasswd","acme","••••••"],"input":{"words":["htpasswd","-b",".htpasswd","acme","-Xy9made-up-pw"]}}
+{"answer":["htpasswd","-nb","acme","••••••"],"input":{"words":["htpasswd","-nb","acme","-Xy9made-up-pw"]}}
+{"answer":["htpasswd","-bC12",".htpasswd","acme","••••••"],"input":{"words":["htpasswd","-bC12",".htpasswd","acme","made-up-pw-htpasswd"]}}
+{"answer":["htpasswd","-b","--",".htpasswd","acme","••••••"],"input":{"words":["htpasswd","-b","--",".htpasswd","acme","made-up-pw-htpasswd"]}}
+{"answer":["docker","run","-p","8080:80","nginx"],"input":{"words":["docker","run","-p","8080:80","nginx"]}}
+{"answer":["docker","compose","up","-p","acme"],"input":{"words":["docker","compose","up","-p","acme"]}}
+{"answer":["podman","run","-p","5432:5432","postgres"],"input":{"words":["podman","run","-p","5432:5432","postgres"]}}
+{"answer":["helm","install","acme","./chart","-p"],"input":{"words":["helm","install","acme","./chart","-p"]}}
+{"answer":["ssh","-p","2222","acme@globex.test"],"input":{"words":["ssh","-p","2222","acme@globex.test"]}}
+{"answer":["curl","-w","%{http_code}","https://acme.test"],"input":{"words":["curl","-w","%{http_code}","https://acme.test"]}}
+{"answer":["lsof","-U"],"input":{"words":["lsof","-U"]}}
+{"answer":["grep","-w","login","file"],"input":{"words":["grep","-w","login","file"]}}
+{"answer":["openssl","s_client","-connect","acme.test:443","-passin","env:PW"],"input":{"words":["openssl","s_client","-connect","acme.test:443","-passin","env:PW"]}}
+{"answer":["docker","run","--name","login","-p","8080:80","nginx"],"input":{"words":["docker","run","--name","login","-p","8080:80","nginx"]}}
+{"answer":["podman","run","--name","login","-p","3000:3000","acme/web"],"input":{"words":["podman","run","--name","login","-p","3000:3000","acme/web"]}}
+{"answer":["docker","--context","login","run","-p","8080:80","nginx"],"input":{"words":["docker","--context","login","run","-p","8080:80","nginx"]}}
+{"answer":["docker","run","-d","acme/login","-p","8080"],"input":{"words":["docker","run","-d","acme/login","-p","8080"]}}
+{"answer":["helm","install","login","./chart","--set","registry.login=true","-p"],"input":{"words":["helm","install","login","./chart","--set","registry.login=true","-p"]}}
+{"answer":["docker","login","-p","••••••;","docker","run","-p","8080:80","nginx"],"input":{"words":["docker","login","-p","made-up-pw-docker;","docker","run","-p","8080:80","nginx"]}}
+{"answer":["ldappasswd","-x","-D","cn=admin","-w","••••••","-a","••••••","-s","••••••"],"input":{"words":["ldappasswd","-x","-D","cn=admin","-w","made-up-pw","-a","old","-s","new"]}}
+{"answer":["ldapmodify","-a","-w••••••","-f","x.ldif"],"input":{"words":["ldapmodify","-a","-wmade-up-pw","-f","x.ldif"]}}
+{"answer":["smbclient","--user=acme%••••••","//f/s"],"input":{"words":["smbclient","--user=acme%made-up-pw","//f/s"]}}
+{"answer":["smbclient","-Uacme%••••••","//f/s"],"input":{"words":["smbclient","-Uacme%made-up-pw","//f/s"]}}
+{"answer":["crane","auth","login","ghcr.io","-u","acme","-p","••••••"],"input":{"words":["crane","auth","login","ghcr.io","-u","acme","-p","made-up-pw"]}}
+{"answer":["oras","pull","-p","••••••","r/x:1"],"input":{"words":["oras","pull","-p","made-up-pw","r/x:1"]}}
+{"answer":["skopeo","copy","--src-creds=acme:••••••","--dest-creds","globex","docker://a","docker://b"],"input":{"words":["skopeo","copy","--src-creds=acme:made-up-pw","--dest-creds","globex","docker://a","docker://b"]}}
+{"answer":["openssl","enc","-k","••••••;","ls","-k"],"input":{"words":["openssl","enc","-k","made-up-pw;","ls","-k"]}}
+{"answer":["mount","-t","smbfs","//alice:••••••@files.acme.test/share","/Volumes/share"],"input":{"words":["mount","-t","smbfs","//alice:made-up-pw@files.acme.test/share","/Volumes/share"]}}
+{"answer":["acme-sync","--remote=//alice:••••••@files.acme.test/share"],"input":{"words":["acme-sync","--remote=//alice:made-up-pw@files.acme.test/share"]}}
+{"answer":["sshpass","-p","\"${SSH_PW}\"","ssh","h"],"input":{"words":["sshpass","-p","\"${SSH_PW}\"","ssh","h"]}}
+{"answer":["docker","login","-p","${REGISTRY_PASSWORD}"],"input":{"words":["docker","login","-p","${REGISTRY_PASSWORD}"]}}
+{"answer":["sh","-c","docker login -u acme -p •••••• && docker run -p 8080:80 nginx; sshpass -p •••••• ssh -p 2222 h"],"input":{"words":["sh","-c","docker login -u acme -p made-up-pw-docker && docker run -p 8080:80 nginx; sshpass -p made-up-pw-ssh ssh -p 2222 h"]}}
+{"answer":["acme-cli","--password=••••••","serve"],"input":{"words":["acme-cli","--password=Zq8vX2 mN7pL4","serve"]}}
+{"answer":["acme-cli","--db-pass=••••••"],"input":{"words":["acme-cli","--db-pass=Zq8vX2 mN7pL4"]}}
+{"answer":["acme-cli","--password","••••••"],"input":{"words":["acme-cli","--password","Zq8vX2 mN7pL4"]}}
+{"answer":["mysql","-u","acme","-p••••••","globex"],"input":{"words":["mysql","-u","acme","-pZq8vX2 mN7pL4","globex"]}}
+{"answer":["curl","-uacme:••••••","https://api.globex.invalid"],"input":{"words":["curl","-uacme:Zq8vX2 mN7pL4","https://api.globex.invalid"]}}
+{"answer":["curl","--user=acme:••••••","https://api.globex.invalid"],"input":{"words":["curl","--user=acme:Zq8vX2 mN7pL4","https://api.globex.invalid"]}}
+{"answer":["env","PGPASSWORD=••••••","psql","-h","db"],"input":{"words":["env","PGPASSWORD=Zq8vX2 mN7pL4","psql","-h","db"]}}
+{"answer":["docker","run","-e","API_TOKEN=••••••","acme/web"],"input":{"words":["docker","run","-e","API_TOKEN=Zq8vX2 mN7pL4","acme/web"]}}
+{"answer":["redis-cli","-a ••••••","ping"],"input":{"words":["redis-cli","-a Zq8vX2mN7pL4","ping"]}}
+{"answer":["sh","-c","PGPASSWORD=•••••• psql -h db"],"input":{"words":["sh","-c","PGPASSWORD=Zq8vX2mN7pL4 psql -h db"]}}
+{"answer":["/bin/zsh","-c","-l","API_TOKEN=•••••• acme deploy"],"input":{"words":["/bin/zsh","-c","-l","API_TOKEN=Zq8vX2mN7pL4 acme deploy"]}}
+{"answer":["bash","-lc","REDIS_PASSWORD=•••••• redis-cli ping"],"input":{"words":["bash","-lc","REDIS_PASSWORD=Zq8vX2mN7pL4 redis-cli ping"]}}
+{"answer":["CMD-SHELL","MYSQL_PWD=•••••• mysqladmin ping"],"input":{"words":["CMD-SHELL","MYSQL_PWD=Zq8vX2mN7pL4 mysqladmin ping"]}}
+{"answer":["/bin/bash","-o","pipefail","-c","PGPASSWORD=•••••• psql -h db"],"input":{"words":["/bin/bash","-o","pipefail","-c","PGPASSWORD=Zq8vX2mN7pL4 psql -h db"]}}
+{"answer":["bash","-euo","pipefail","-c","REDIS_PASSWORD=•••••• redis-cli ping"],"input":{"words":["bash","-euo","pipefail","-c","REDIS_PASSWORD=Zq8vX2mN7pL4 redis-cli ping"]}}
+{"answer":["zsh","-o","extglob","-c","API_TOKEN=•••••• acme deploy"],"input":{"words":["zsh","-o","extglob","-c","API_TOKEN=Zq8vX2mN7pL4 acme deploy"]}}
+{"answer":["/bin/bash","-o","pipefail","-c","GOOGLE_APPLICATION_CREDENTIALS=/var/secrets/acme.json ./run --db-password ••••••"],"input":{"words":["/bin/bash","-o","pipefail","-c","GOOGLE_APPLICATION_CREDENTIALS=/var/secrets/acme.json ./run --db-password Zq8vX2mN7pL4"]}}
+{"answer":["su","-c","GOOGLE_APPLICATION_CREDENTIALS=/var/secrets/acme.json ./run --db-password ••••••"],"input":{"words":["su","-c","GOOGLE_APPLICATION_CREDENTIALS=/var/secrets/acme.json ./run --db-password Zq8vX2mN7pL4"]}}
+{"answer":["acme-cli","--tls-key=/certs/acme.pem --password ••••••"],"input":{"words":["acme-cli","--tls-key=/certs/acme.pem --password Zq8vX2mN7pL4"]}}
+{"answer":["curl","-uacme --pass ••••••","https://api.globex.invalid"],"input":{"words":["curl","-uacme --pass Zq8vX2mN7pL4","https://api.globex.invalid"]}}
+{"answer":["acme-cli","--password","••••••"],"input":{"words":["acme-cli","--password","/Zq8vX2mN7pL4"]}}
+{"answer":["redis-server","--requirepass","••••••"],"input":{"words":["redis-server","--requirepass","/Zq8vX2mN7pL4"]}}
+{"answer":["acme-cli","--auth-token=••••••"],"input":{"words":["acme-cli","--auth-token=/Zq8vX2mN7pL4"]}}
+{"answer":["env","REDISCLI_AUTH=••••••","redis-cli"],"input":{"words":["env","REDISCLI_AUTH=/Zq8vX2mN7pL4","redis-cli"]}}
+{"answer":["rclone","lsd","s3:","--s3-secret-access-key","••••••"],"input":{"words":["rclone","lsd","s3:","--s3-secret-access-key","/Qx7AcmeGlobexKey/Zq8vX2mN7pL4/Rt5Wy9"]}}
+{"answer":["acme-cli","--client-secret=••••••"],"input":{"words":["acme-cli","--client-secret=/Qx7AcmeGlobexKey/Zq8vX2mN7pL4/Rt5Wy9"]}}
+{"answer":["env","AWS_SECRET_ACCESS_KEY=••••••","acme"],"input":{"words":["env","AWS_SECRET_ACCESS_KEY=/Qx7AcmeGlobexKey/Zq8vX2mN7pL4/Rt5Wy9","acme"]}}
+{"answer":["mongosh","-u","acme","-p","••••••"],"input":{"words":["mongosh","-u","acme","-p","/Zq8vX2mN7pL4"]}}
+{"answer":["acme-server","--key","/certs/acme.pem"],"input":{"words":["acme-server","--key","/certs/acme.pem"]}}
+{"answer":["acme-cli","--password-file","/run/secrets/acme"],"input":{"words":["acme-cli","--password-file","/run/secrets/acme"]}}
+{"answer":["acme-cli","--token-path=/var/run/acme/token"],"input":{"words":["acme-cli","--token-path=/var/run/acme/token"]}}
+{"answer":["env","DB_PASSWORD_FILE=/run/secrets/acme","acme"],"input":{"words":["env","DB_PASSWORD_FILE=/run/secrets/acme","acme"]}}
+{"answer":["acme-cli","--token","${ACME_TOKEN}"],"input":{"words":["acme-cli","--token","${ACME_TOKEN}"]}}
+{"answer":["sh","-c","redis-cli  -a ••••••\tping ||\n  docker login -p •••••• acme.test"],"input":{"words":["sh","-c","redis-cli  -a Zq8vX2mN7pL4\tping ||\n  docker login -p Zq8vX2mN7pL4 acme.test"]}}
+{"answer":["/bin/zsh","-c","-l","cat > /tmp/acme.txt <<EOF\necho one\necho two\nEOF\nredis-cli -a •••••• ping"],"input":{"words":["/bin/zsh","-c","-l","cat > /tmp/acme.txt <<EOF\necho one\necho two\nEOF\nredis-cli -a Zq8vX2mN7pL4 ping"]}}
+{"answer":["bash","-lc","PGPASSWORD='••••••' psql"],"input":{"words":["bash","-lc","PGPASSWORD='Zq8vX2 mN7pL4' psql"]}}
+{"answer":["sh","-c","acme-cli --password \"••••••\" serve"],"input":{"words":["sh","-c","acme-cli --password \"Zq8vX2 mN7pL4\" serve"]}}
+{"answer":["sh","-c","acme-cli --password •••••• serve"],"input":{"words":["sh","-c","acme-cli --password Zq8vX2\\ mN7pL4 serve"]}}
+{"answer":["sh","-c","PGPASSWORD=$'••••••' psql"],"input":{"words":["sh","-c","PGPASSWORD=$'Zq8\\'vX2 mN7' psql"]}}
+{"answer":["sh","-c","acme-cli --password $\"••••••\""],"input":{"words":["sh","-c","acme-cli --password $\"Zq8vX2mN7pL4\""]}}
+{"answer":["sh","-c","mysql -uroot -p•••••• app"],"input":{"words":["sh","-c","mysql -uroot -p'Zq8 vX2'\"mN7\" app"]}}
+{"answer":["sh","-c","PGPASSWORD=•••••• psql"],"input":{"words":["sh","-c","PGPASSWORD='Zq8vX2 mN7pL4'Zq8 psql"]}}
+{"answer":["sh","-c","cat <<EOF\nit's acme\nEOF\nredis-cli -a •••••• ping"],"input":{"words":["sh","-c","cat <<EOF\nit's acme\nEOF\nredis-cli -a Zq8vX2mN7pL4 ping"]}}
+{"answer":["sh","-c","echo 'a  b' \"c\\\"d\" e\\ f $'g\\'h' && acme-cli --port 8080"],"input":{"words":["sh","-c","echo 'a  b' \"c\\\"d\" e\\ f $'g\\'h' && acme-cli --port 8080"]}}
+{"answer":["sh","-c","eval 'eval \"PGPASSWORD=•••••• psql\"'"],"input":{"words":["sh","-c","eval 'eval \"PGPASSWORD=Zq8vX2mN7pL4 psql\"'"]}}
+{"answer":["sh","-c","echo 🙂 && PGPASSWORD=•••••• psql"],"input":{"words":["sh","-c","echo 🙂 && PGPASSWORD=Zq8vX2mN7pL4🙂 psql"]}}
+{"answer":["/bin/zsh","-c","source /Users/acme/.claude/shell-snapshots/snapshot-zsh-1731650000000-acme01.sh 2>/dev/null || true && setopt NO_EXTENDED_GLOB 2>/dev/null || true && { \\builtin unalias -- 'which'; } >/dev/null 2>&1 || true && eval 'mysql -uroot -p•••••• -e '\"'\"'select 1'\"'\"'' < /dev/null && pwd -P >| /tmp/claude-acme-cwd"],"input":{"words":["/bin/zsh","-c","source /Users/acme/.claude/shell-snapshots/snapshot-zsh-1731650000000-acme01.sh 2>/dev/null || true && setopt NO_EXTENDED_GLOB 2>/dev/null || true && { \\builtin unalias -- 'which'; } >/dev/null 2>&1 || true && eval 'mysql -uroot -pZq8vX2mN7pL4 -e '\"'\"'select 1'\"'\"'' < /dev/null && pwd -P >| /tmp/claude-acme-cwd"]}}
+{"answer":["/bin/zsh","-c","source /Users/acme/.claude/shell-snapshots/snapshot-zsh-1731650000000-acme01.sh 2>/dev/null || true && setopt NO_EXTENDED_GLOB 2>/dev/null || true && { \\builtin unalias -- 'which'; } >/dev/null 2>&1 || true && eval 'PGPASSWORD=•••••• psql -h db' < /dev/null && pwd -P >| /tmp/claude-acme-cwd"],"input":{"words":["/bin/zsh","-c","source /Users/acme/.claude/shell-snapshots/snapshot-zsh-1731650000000-acme01.sh 2>/dev/null || true && setopt NO_EXTENDED_GLOB 2>/dev/null || true && { \\builtin unalias -- 'which'; } >/dev/null 2>&1 || true && eval 'PGPASSWORD=Zq8vX2mN7pL4 psql -h db' < /dev/null && pwd -P >| /tmp/claude-acme-cwd"]}}
+{"answer":["/bin/zsh","-c","-l","source /Users/acme/.claude/shell-snapshots/snapshot-zsh-1731650000000-acme01.sh && eval 'PGPASSWORD=•••••• psql -h db' \\< /dev/null && pwd -P >| /var/folders/ac/T/claude-acme-cwd"],"input":{"words":["/bin/zsh","-c","-l","source /Users/acme/.claude/shell-snapshots/snapshot-zsh-1731650000000-acme01.sh && eval 'PGPASSWORD=Zq8vX2mN7pL4 psql -h db' \\< /dev/null && pwd -P >| /var/folders/ac/T/claude-acme-cwd"]}}
+{"answer":["/bin/zsh","-c","-l","source /Users/acme/.claude/shell-snapshots/snapshot-zsh-1731650000000-acme01.sh && eval 'mysql -uroot -p•••••• app' \\< /dev/null && pwd -P >| /var/folders/ac/T/claude-acme-cwd"],"input":{"words":["/bin/zsh","-c","-l","source /Users/acme/.claude/shell-snapshots/snapshot-zsh-1731650000000-acme01.sh && eval 'mysql -uroot -pZq8vX2mN7pL4 app' \\< /dev/null && pwd -P >| /var/folders/ac/T/claude-acme-cwd"]}}
+{"answer":["/bin/zsh","-c","-l","source /Users/acme/.claude/shell-snapshots/snapshot-zsh-1731650000000-acme01.sh && eval 'redis-cli -a •••••• ping' \\< /dev/null && pwd -P >| /var/folders/ac/T/claude-acme-cwd"],"input":{"words":["/bin/zsh","-c","-l","source /Users/acme/.claude/shell-snapshots/snapshot-zsh-1731650000000-acme01.sh && eval 'redis-cli -a Zq8vX2mN7pL4 ping' \\< /dev/null && pwd -P >| /var/folders/ac/T/claude-acme-cwd"]}}
+{"answer":["/bin/zsh","-c","-l","source /Users/acme/.claude/shell-snapshots/snapshot-zsh-1731650000000-acme01.sh && eval 'curl -u acme:•••••• https://api.globex.invalid' \\< /dev/null && pwd -P >| /var/folders/ac/T/claude-acme-cwd"],"input":{"words":["/bin/zsh","-c","-l","source /Users/acme/.claude/shell-snapshots/snapshot-zsh-1731650000000-acme01.sh && eval 'curl -u acme:Zq8vX2mN7pL4 https://api.globex.invalid' \\< /dev/null && pwd -P >| /var/folders/ac/T/claude-acme-cwd"]}}
+{"answer":["/bin/zsh","-c","-l","source /Users/acme/.claude/shell-snapshots/snapshot-zsh-1731650000000-acme01.sh && eval 'docker login -u acme -p •••••• ghcr.io' \\< /dev/null && pwd -P >| /var/folders/ac/T/claude-acme-cwd"],"input":{"words":["/bin/zsh","-c","-l","source /Users/acme/.claude/shell-snapshots/snapshot-zsh-1731650000000-acme01.sh && eval 'docker login -u acme -p Zq8vX2mN7pL4 ghcr.io' \\< /dev/null && pwd -P >| /var/folders/ac/T/claude-acme-cwd"]}}
+{"answer":["/bin/zsh","-c","-l","source /Users/acme/.claude/shell-snapshots/snapshot-zsh-1731650000000-acme01.sh && eval 'sshpass -p •••••• ssh acme@globex.test' \\< /dev/null && pwd -P >| /var/folders/ac/T/claude-acme-cwd"],"input":{"words":["/bin/zsh","-c","-l","source /Users/acme/.claude/shell-snapshots/snapshot-zsh-1731650000000-acme01.sh && eval 'sshpass -p Zq8vX2mN7pL4 ssh acme@globex.test' \\< /dev/null && pwd -P >| /var/folders/ac/T/claude-acme-cwd"]}}
+{"answer":["/bin/zsh","-c","-l","source /Users/acme/.claude/shell-snapshots/snapshot-zsh-1731650000000-acme01.sh && eval 'PGPASSWORD=•••••• psql -c '\\''select 1'\\''' \\< /dev/null && pwd -P >| /var/folders/ac/T/claude-acme-cwd"],"input":{"words":["/bin/zsh","-c","-l","source /Users/acme/.claude/shell-snapshots/snapshot-zsh-1731650000000-acme01.sh && eval 'PGPASSWORD=Zq8vX2mN7pL4 psql -c '\\''select 1'\\''' \\< /dev/null && pwd -P >| /var/folders/ac/T/claude-acme-cwd"]}}
+{"answer":["/bin/zsh","-c","-l","source /Users/acme/.claude/shell-snapshots/snapshot-zsh-1731650000000-acme01.sh && eval 'PGPASSWORD='\\''••••••'\\'' psql' \\< /dev/null && pwd -P >| /var/folders/ac/T/claude-acme-cwd"],"input":{"words":["/bin/zsh","-c","-l","source /Users/acme/.claude/shell-snapshots/snapshot-zsh-1731650000000-acme01.sh && eval 'PGPASSWORD='\\''Zq8vX2 mN7pL4'\\'' psql' \\< /dev/null && pwd -P >| /var/folders/ac/T/claude-acme-cwd"]}}

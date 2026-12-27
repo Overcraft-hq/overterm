@@ -16,17 +16,22 @@
 //! | `splits` | a tab's panes side by side, their bars and the lines between them |
 //! | `strip`, `tile` | the strip drawn, pressed and dragged; a tab's icon and its marks |
 //! | `groups`, `island` | what is done with an island of tabs; one drawn in the strip |
-//! | `popover`, `bars` | what stands under an island's chip; the bars of focus and broadcast |
+//! | `popover`, `bars` | what is asked under an island's chip or a pinned tab; the bars of focus and broadcast |
+//! | `checkout` | the branch the tab in front is on |
 //! | `switcher`, `tab_list` | the islands and their tabs to go to; the tabs down a list |
 //! | `title_bar` | the window's buttons, its moving and its edges, by system |
 //! | `menu`, `menus` | a menu, and those of the strip |
-//! | `keys` | the window's own keys, and how a key is written |
+//! | `commands` | what the window does when it is asked: the words of each, its key, whether it can be done now |
+//! | `keys` | how the keys are bound, and how one is written |
 //! | `theme` | the colours of all of it, made of the terminal's two |
 //! | `card`, `icons` | a card, a button, words over one; the pictures |
 
 mod bars;
 mod card;
+mod checkout;
 mod closing;
+pub mod commands;
+mod corner;
 mod files;
 mod groups;
 mod icons;
@@ -34,8 +39,10 @@ mod island;
 mod keys;
 mod menu;
 mod menus;
+mod moving;
 mod pane;
 mod panel;
+mod place;
 mod popover;
 mod session;
 mod sidebar;
@@ -52,20 +59,19 @@ mod workspace;
 mod tests;
 
 pub use card::{button, tip};
+pub use checkout::{Checkout, TellCheckout};
 pub use closing::{quit, windows};
-pub use files::OpenFile;
+pub use corner::Corner;
+pub use files::{OpenFile, save_all};
 pub use icons::{Icon, icon};
-pub use keys::{
-    Broadcast, FocusFront, FocusGroup, FocusSidebar, GoBack, GoForward, GoToGroup, GroupTabs,
-    NextAttention, NextColumn, PreviousColumn, ReopenTab, ShowPanel, StashGroup, SwitchGroup,
-    ToggleSidebar, bind_keys,
-};
+pub use keys::{ShowPanel, bind_keys, is_free, only_shown, written};
 pub use menu::{Entry, MenuItem};
-pub use pane::{Host, Item, Runs};
+pub use moving::Takes;
+pub use pane::{Host, Item, REVEAL, Runs};
 pub use panel::{About, Front, Panel, Stands};
+pub use place::{Where, options};
 pub use session::{LINES, Recalled};
 pub use sidebar::panel_header;
 pub use tab_list::{TAB_LIST, TabList};
 pub use theme::{ChromeTheme, Tone};
-pub use title_bar::options;
 pub use workspace::{Workspace, performs};

@@ -209,6 +209,12 @@ impl EditorPane {
         cx.notify();
     }
 
+    /// Whether what is to be put in is still being made.
+    pub(crate) fn is_replacing(&self) -> bool {
+        let replacing = self.search.as_ref().and_then(|search| search.replacing.as_ref());
+        replacing.is_some_and(|replacing| replacing.working.is_some())
+    }
+
     pub(crate) fn made(
         &mut self,
         version: u64,

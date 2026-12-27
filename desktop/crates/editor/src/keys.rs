@@ -11,13 +11,15 @@ use gpui::{
 };
 use gpui_base::actions as moves;
 use gpui_base::input::{self as view, Enter};
+use overterm_field::edit::words;
+// The app's own menus have these too.
+pub use overterm_field::edit::{Find, Save};
 
 actions!(
     editor,
     [
-        Save,
         SaveAs,
-        Find,
+        CreateFile,
         FindNext,
         FindPrevious,
         Replace,
@@ -204,7 +206,7 @@ pub fn bind_keys(cx: &mut App) {
 }
 
 macro_rules! commands {
-    ($($id:literal, $title:literal, $place:ident, $action:expr,
+    ($($id:literal, $title:expr, $place:ident, $action:expr,
        $macos:expr, $windows:expr, $linux:expr;)*) => {
         &[$(Command {
             id: $id,
@@ -220,16 +222,18 @@ macro_rules! commands {
 
 #[rustfmt::skip]
 const ALL: &[Command] = commands![
-    "file.save", "Save", Editor, Save, ["cmd-s"], ["ctrl-s"], ["ctrl-s"];
+    "file.save", words::SAVE, Editor, Save, ["cmd-s"], ["ctrl-s"], ["ctrl-s"];
     // Elsewhere VS Code's is the window's, for the sidebar.
     "file.saveAs", "Save As…", Editor, SaveAs, ["cmd-shift-s"], [], [];
-    "edit.undo", "Undo", Field, view::Undo, ["cmd-z"], ["ctrl-z"], ["ctrl-z"];
-    "edit.redo", "Redo", Field, view::Redo, ["cmd-shift-z"], ["ctrl-y", "ctrl-shift-z"], ["ctrl-y", "ctrl-shift-z"];
-    "edit.cut", "Cut", Field, view::Cut, ["cmd-x"], ["ctrl-x", "shift-delete"], ["ctrl-x", "shift-delete"];
-    "edit.copy", "Copy", Field, view::Copy, ["cmd-c"], ["ctrl-c", "ctrl-insert"], ["ctrl-c", "ctrl-insert"];
-    "edit.paste", "Paste", Field, view::Paste, ["cmd-v"], ["ctrl-v", "shift-insert"], ["ctrl-v", "shift-insert"];
-    "edit.selectAll", "Select All", Field, view::SelectAll, ["cmd-a"], ["ctrl-a"], ["ctrl-a"];
-    "edit.find", "Find…", Editor, Find, ["cmd-f"], ["ctrl-f"], ["ctrl-f"];
+    // Where there is no text yet: Return does it as well.
+    "editor.createFile", "Create File", Editor, CreateFile, [], [], [];
+    "edit.undo", words::UNDO, Field, view::Undo, ["cmd-z"], ["ctrl-z"], ["ctrl-z"];
+    "edit.redo", words::REDO, Field, view::Redo, ["cmd-shift-z"], ["ctrl-y", "ctrl-shift-z"], ["ctrl-y", "ctrl-shift-z"];
+    "edit.cut", words::CUT, Field, view::Cut, ["cmd-x"], ["ctrl-x", "shift-delete"], ["ctrl-x", "shift-delete"];
+    "edit.copy", words::COPY, Field, view::Copy, ["cmd-c"], ["ctrl-c", "ctrl-insert"], ["ctrl-c", "ctrl-insert"];
+    "edit.paste", words::PASTE, Field, view::Paste, ["cmd-v"], ["ctrl-v", "shift-insert"], ["ctrl-v", "shift-insert"];
+    "edit.selectAll", words::SELECT_ALL, Field, view::SelectAll, ["cmd-a"], ["ctrl-a"], ["ctrl-a"];
+    "edit.find", words::FIND, Editor, Find, ["cmd-f"], ["ctrl-f"], ["ctrl-f"];
     "editor.findNext", "Find Next", Editor, FindNext, ["cmd-g", "f3"], ["f3"], ["f3"];
     "editor.findPrevious", "Find Previous", Editor, FindPrevious, ["cmd-shift-g", "shift-f3"], ["shift-f3"], ["shift-f3"];
     // On a Mac ⌥⌘F and ⇧⌘H are the app's.
@@ -394,7 +398,7 @@ mod tests {
         "editor.addCaretAbove", "editor.addCaretBelow",
         "editor.showOldLines", "editor.toggleFold",
         "editor.renameSymbol", "editor.restartServer",
-        "editor.showMenu", "editor.characters",
+        "editor.showMenu", "editor.characters", "editor.createFile",
         // Keys that type, and that end something.
         "editor.newLine", "editor.newLineShifted", "editor.tab", "editor.backTab", "editor.escape",
         "editor.deleteBack", "editor.deleteForward",

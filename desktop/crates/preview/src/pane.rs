@@ -220,6 +220,39 @@ impl PreviewPane {
         }
     }
 
+    /// Where somebody types, in the window.
+    pub fn typing_places(&self, cx: &App) -> Vec<gpui::Bounds<gpui::Pixels>> {
+        match &self.shown {
+            Shown::Pages(view) => view.read(cx).typing_places(cx),
+            Shown::Locked(view) => view.read(cx).typing_places(cx),
+            _ => Vec::new(),
+        }
+    }
+
+    /// It is about to be another window's.
+    pub fn leave_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        (self.watching, self.polling) = (None, None);
+        match &self.shown {
+            Shown::Nothing | Shown::Table(_) => {}
+            Shown::Model(view) => {
+                let surface = view.read(cx).surface().clone();
+                surface.update(cx, |surface, _| surface.leave_window(window));
+            }
+            Shown::Picture(view) => {
+                let surface = view.read(cx).surface().clone();
+                surface.update(cx, |surface, _| surface.leave_window(window));
+            }
+            Shown::Pages(view) => view.update(cx, |view, cx| view.leave_window(window, cx)),
+            Shown::Locked(view) => view.update(cx, |view, _| view.leave_window()),
+        }
+    }
+
+    /// It is this window's from now on, as it is.
+    pub fn enter_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.follow(window, cx);
+        cx.notify();
+    }
+
     /// For a check, and for whoever wants to say it: what is shown.
     pub fn is_ready(&self) -> bool {
         !matches!(self.shown, Shown::Nothing | Shown::Locked(_))

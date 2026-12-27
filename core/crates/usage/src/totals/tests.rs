@@ -11,19 +11,19 @@ use crate::spending::Gathering;
 const HOUR: i64 = 3600;
 const EPOCH: Timestamp = Timestamp::UNIX_EPOCH;
 
-fn time(text: &str) -> Timestamp {
+pub(crate) fn time(text: &str) -> Timestamp {
     text.parse().unwrap()
 }
 
-fn zone(name: &str) -> TimeZone {
+pub(crate) fn zone(name: &str) -> TimeZone {
     TimeZone::get(name).unwrap()
 }
 
 /// A log and its replies: a session, its folder, and when which model used how
 /// much.
-type Made<'a> = (&'a str, Option<&'a str>, &'a [(&'a str, &'a str, u32)]);
+pub(crate) type Made<'a> = (&'a str, Option<&'a str>, &'a [(&'a str, &'a str, u32)]);
 
-fn spending(agent: Agent, now: &str, made: &[Made]) -> Spending {
+pub(crate) fn spending(agent: Agent, now: &str, made: &[Made]) -> Spending {
     let mut models: Vec<String> = Vec::new();
     let mut found = Gathering::new(agent, EPOCH, time(now));
     let mut number = 0;
@@ -46,7 +46,7 @@ fn spending(agent: Agent, now: &str, made: &[Made]) -> Spending {
 }
 
 /// A log that can't be read, last written to at `modified`.
-fn unread(folder: &Path, session: Option<&str>, modified: &str, why: Why) -> Unread {
+pub(crate) fn unread(folder: &Path, session: Option<&str>, modified: &str, why: Why) -> Unread {
     let path = folder.join(session.unwrap_or("some"));
     fs::write(&path, "").unwrap();
     let file = fs::File::options().write(true).open(&path).unwrap();

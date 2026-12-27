@@ -539,7 +539,9 @@ impl PagesView {
                 view.change(|place| place.move_by(0.0, f64::MAX), cx);
             }))
             .on_action(cx.listener(|view, _: &SelectAll, _, cx| view.choose_all(cx)))
-            .on_action(cx.listener(|view, _: &Copy, _, cx| view.copy(cx)))
+            .when(self.is_chosen(), |it| {
+                it.on_action(cx.listener(|view, _: &Copy, _, cx| view.copy(cx)))
+            })
             .on_mouse_down(MouseButton::Left, cx.listener(Self::press))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::press))
             .on_scroll(cx.listener(|view, event: &ScrollEvent, _, cx| {
@@ -623,6 +625,19 @@ fn paper(view: Entity<PagesView>, sheets: Vec<Sheet>, edge: Hsla) -> impl IntoEl
     .absolute()
     .inset_0()
     .size_full()
+}
+
+impl PagesView {
+    /// The window has it no more: its fields are closed, and what was drawn is
+    /// another's to show.
+    pub fn leave_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_find(window, cx);
+        (self.held, self.menu) = (None, None);
+        let gone = std::mem::take(&mut self.pictures.gone);
+        for image in gone.iter().chain(self.pictures.all()) {
+            let _ = window.drop_image(image.clone());
+        }
+    }
 }
 
 impl Render for PagesView {

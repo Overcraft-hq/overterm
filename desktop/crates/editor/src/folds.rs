@@ -34,6 +34,9 @@ pub(crate) struct Folds {
     is_beside: bool,
     /// The lines there are arrows for, and in which version of the text.
     arrows: Option<(u64, Range<usize>)>,
+    /// The view is another one, which forgets with its first frame what it was
+    /// told before.
+    is_untold: bool,
 }
 
 /// Whether `line` is one of those `fold` hides: its first stays, and the one
@@ -316,6 +319,25 @@ impl EditorPane {
         self.folds = Folds { is_beside: self.folds.is_beside, ..Folds::default() };
     }
 
+    /// Another view: it knows of none.
+    pub(crate) fn folds_enter(&mut self, cx: &mut Context<Self>) {
+        (self.folds.arrows, self.folds.is_beside) = (None, false);
+        self.folds.is_untold = !self.folds.is_empty();
+        if self.folds.is_untold {
+            self.show_folds(cx);
+        }
+    }
+
+    pub(crate) fn lacks_folds(&self) -> bool {
+        self.folds.is_untold
+    }
+
+    pub(crate) fn tell_folds(&mut self, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.folds.is_untold) {
+            self.show_folds(cx);
+        }
+    }
+
     fn show_folds(&mut self, cx: &mut Context<Self>) {
         let (folded, is_beside) = (&self.folds.folded, self.folds.is_beside);
         self.view.update(cx, |view, cx| show(view, folded, is_beside, cx));
@@ -468,21 +490,16 @@ impl EditorPane {
 
     // Each key's
 
-    pub(crate) fn fold_keys(area: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+    /// Those that can be done now: the rest are nobody's, and grey in a menu.
+    pub(crate) fn fold_keys(&self, area: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
         area.on_action(cx.listener(|pane, _: &keys::Fold, window, cx| {
             pane.fold_by_key(Fold::Close, window, cx);
-        }))
-        .on_action(cx.listener(|pane, _: &keys::Unfold, window, cx| {
-            pane.fold_by_key(Fold::Open, window, cx);
         }))
         .on_action(cx.listener(|pane, _: &keys::ToggleFold, window, cx| {
             pane.fold_by_key(Fold::Toggle, window, cx);
         }))
         .on_action(cx.listener(|pane, _: &keys::FoldAll, window, cx| {
             pane.fold_by_key(Fold::CloseAll, window, cx);
-        }))
-        .on_action(cx.listener(|pane, _: &keys::UnfoldAll, window, cx| {
-            pane.fold_by_key(Fold::OpenAll, window, cx);
         }))
         .on_action(cx.listener(|pane, _: &keys::FoldLevel1, window, cx| {
             pane.fold_level(1, window, cx);
@@ -493,6 +510,16 @@ impl EditorPane {
         .on_action(cx.listener(|pane, _: &keys::FoldLevel3, window, cx| {
             pane.fold_level(3, window, cx);
         }))
+        .when(self.is_at_fold(cx), |area| {
+            area.on_action(cx.listener(|pane, _: &keys::Unfold, window, cx| {
+                pane.fold_by_key(Fold::Open, window, cx);
+            }))
+        })
+        .when(self.has_folds(cx), |area| {
+            area.on_action(cx.listener(|pane, _: &keys::UnfoldAll, window, cx| {
+                pane.fold_by_key(Fold::OpenAll, window, cx);
+            }))
+        })
     }
 
     fn fold_by_key(&mut self, what: Fold, window: &mut Window, cx: &mut Context<Self>) {

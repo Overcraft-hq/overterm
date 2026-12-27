@@ -16,18 +16,17 @@ use gpui::{
 use overterm_field::{Field, FieldColors, FieldEvent};
 use overterm_layout::{
     Event, GroupId, History, Listening, Opening, PaneId, Place, Placement, Recent, Sidebar, Tab,
-    TabId, Tabs, Tile,
+    TabId, Tabs, Tile, WindowPlace,
 };
 use overterm_platform::is_this_machine;
 use overterm_terminal::{PaneEvent, TerminalPane, TerminalSettings};
 
 use crate::bars::Broadcast;
-use crate::card::{GAP, card};
+use crate::card::{GAP, card, keeps_keyboard};
+use crate::checkout::{Checkout, Followed};
+use crate::corner::Shown;
 use crate::groups::Under;
-use crate::keys::{
-    self, CONTEXT, FocusFront, FocusSidebar, GoBack, GoForward, NextAttention, NextColumn,
-    PreviousColumn, ReopenTab, ShowPanel, ToggleSidebar,
-};
+use crate::keys::{self, CONTEXT, ShowPanel};
 use crate::menu::{Entry, Menu};
 use crate::pane::{Content, Host, Item, Pane, Running, SETTLED};
 use crate::panel::{Front, Panel};
@@ -99,6 +98,9 @@ pub struct Workspace {
     pub(crate) strip: Entity<Strip>,
     /// Where it drew the tabs.
     pub(crate) places: Places,
+    /// What was last heard of the tabs that were in front.
+    pub(crate) checkouts: HashMap<TabId, Checkout>,
+    pub(crate) followed: Option<Followed>,
     menu: Option<(Entity<Menu>, Subscription)>,
     pub(crate) renaming: Option<Renaming>,
     /// What stands under an island's chip.
@@ -113,8 +115,14 @@ pub struct Workspace {
     pub(crate) asking: bool,
     /// While closed tabs run on.
     pub(crate) grace: Option<Task<()>>,
+    /// What is said in the corner.
+    pub(crate) corner: Option<Shown>,
+    /// Where all below the strip was drawn.
+    pub(crate) body: Area,
+    /// Where the system last had the window.
+    pub(crate) place: Option<WindowPlace>,
     /// Of an isolated run: the person's is not touched.
-    clipboard: Option<Option<String>>,
+    pub(crate) clipboard: Option<Option<String>>,
     /// The keyboard's when nothing in the window has it, so that its keys work.
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -124,6 +132,13 @@ impl Focusable for Workspace {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
     }
+}
+
+/// A place you were at, or what is left of it.
+fn still_there(tabs: &Tabs, place: Place) -> Option<Place> {
+    let tab = tabs.get(place.tab)?;
+    let pane = if tab.panes.contains(place.pane) { place.pane } else { tab.focused };
+    Some(Place { pane, ..place })
 }
 
 /// Whether the window does what a key of Ghostty's asks, itself or through its
@@ -185,6 +200,7 @@ impl Workspace {
             // What had the keyboard is gone from the window.
             cx.on_focus_lost(window, |this, window, cx| this.focus_front(window, cx)),
             cx.observe_pending_input(window, Self::lead),
+            cx.observe_window_bounds(window, Self::window_moved),
         ];
         let panels = host.panels(window, cx);
         let mut this = Self {
@@ -206,6 +222,8 @@ impl Workspace {
             front: None,
             strip,
             places,
+            checkouts: HashMap::new(),
+            followed: None,
             menu: None,
             renaming: None,
             under: None,
@@ -215,6 +233,9 @@ impl Workspace {
             is_leading: false,
             asking: false,
             grace: None,
+            corner: None,
+            body: Area::default(),
+            place: None,
             clipboard: isolated.then_some(None),
             focus,
             _subscriptions: subscriptions,
@@ -223,6 +244,7 @@ impl Workspace {
             panel.apply(&this.theme, cx);
         }
         this.tell_panels(window, cx);
+        this.look_at_place(window, cx);
         this
     }
 
@@ -390,10 +412,23 @@ impl Workspace {
     ) -> PaneId {
         let id = PaneId::new();
         let mut pane = Pane::new(content, directory, cx);
+        pane._listening = self.listen(id, &pane, window, cx);
+        self.panes.insert(id, pane);
+        id
+    }
+
+    /// Hears of what happens in a pane, for as long as it is in this window.
+    pub(crate) fn listen(
+        &self,
+        id: PaneId,
+        pane: &Pane,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<Subscription> {
         let followed = cx.on_focus_in(&pane.focus, window, move |this, window, cx| {
             this.pane_focused(id, window, cx);
         });
-        pane._listening.push(followed);
+        let mut all = vec![followed];
         if let Some(terminal) = pane.terminal() {
             let this = cx.weak_entity();
             terminal.update(cx, |terminal, _| {
@@ -404,10 +439,9 @@ impl Workspace {
             let listening = cx.subscribe_in(terminal, window, move |this, _, event, window, cx| {
                 this.said(id, event, window, cx);
             });
-            pane._listening.push(listening);
+            all.push(listening);
         }
-        self.panes.insert(id, pane);
-        id
+        all
     }
 
     /// Every new tab comes this way, whoever opened it.
@@ -477,6 +511,7 @@ impl Workspace {
             self.renaming = None;
         }
         self.tell_panels(window, cx);
+        self.follow_checkout(cx);
         cx.notify();
     }
 
@@ -524,19 +559,17 @@ impl Workspace {
     }
 
     pub(crate) fn step(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
-        let open = |place: Place| {
-            let tab = self.tabs.get(place.tab)?;
-            Some(Place {
-                pane: if tab.panes.contains(place.pane) { place.pane } else { tab.focused },
-                ..place
-            })
-        };
-        let Some(place) = self.history.step(by, open) else { return };
+        let tabs = &self.tabs;
+        let Some(place) = self.history.step(by, |it| still_there(tabs, it)) else { return };
         self.go_to_pane(place.pane, window, cx);
     }
 
+    pub(crate) fn can_step(&self, by: isize) -> bool {
+        self.history.can_step(by, |it| still_there(&self.tabs, it))
+    }
+
     /// The tab that has waited for you longest, then one that has other news.
-    fn next_attention(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn next_attention(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(&id) = self.wanting().first() {
             self.tabs.reveal(id);
             self.settle(window, cx);
@@ -594,7 +627,9 @@ impl Workspace {
                     && is_this_machine(host)
                     && let Some(pane) = self.panes.get_mut(&id)
                 {
-                    pane.directory = Some(directory.path.clone());
+                    // Shells on Windows tell it with either separator. Explorer
+                    // knows only one, and so does much a path is pasted into.
+                    pane.directory = Some(directory.path.components().collect());
                     self.retitle(id, window, cx);
                 }
                 return;
@@ -667,6 +702,9 @@ impl Workspace {
                 }
                 let (exit_code, ran) = (*exit_code, ran.unwrap_or_default());
                 self.tell(id, Event::CommandEnded { exit_code, ran }, window, cx);
+                if let Some(tab) = self.tabs.of_pane(id).map(|it| it.id) {
+                    self.may_have_made_a_checkout(tab, cx);
+                }
             }
             _ => {}
         }
@@ -714,16 +752,26 @@ impl Workspace {
         }
     }
 
-    /// Something of an item's is other than it was: its name, or whether it
-    /// has something unsaved.
+    /// Something of an item's is other than it was: its name, the folder it is
+    /// in, or whether it has something unsaved.
     pub fn item_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let items: Vec<PaneId> = self.items().map(|it| it.0).collect();
-        for pane in items {
-            self.retitle(pane, window, cx);
+        let items: Vec<(PaneId, PathBuf)> =
+            self.items().map(|(pane, it)| (pane, it.file(cx))).collect();
+        for (id, file) in items {
+            // One that was never saved is in none, and stays where it began.
+            let folder = file.parent().filter(|it| !it.as_os_str().is_empty());
+            if let (Some(pane), Some(folder)) = (self.panes.get_mut(&id), folder) {
+                pane.directory = Some(folder.to_owned());
+            }
+            self.retitle(id, window, cx);
         }
-        let unsaved = self.items().any(|it| it.1.is_unsaved(cx));
-        window.set_window_edited(unsaved);
+        self.tell_unsaved(window, cx);
         cx.notify();
+    }
+
+    /// A Mac marks a window that has something unsaved.
+    pub(crate) fn tell_unsaved(&self, window: &mut Window, cx: &App) {
+        window.set_window_edited(self.items().any(|it| it.1.is_unsaved(cx)));
     }
 
     // What the keys ask.
@@ -1020,6 +1068,11 @@ impl Workspace {
         cx.notify();
     }
 
+    pub(crate) fn close_menu(&mut self, cx: &mut Context<Self>) {
+        self.menu = None;
+        cx.notify();
+    }
+
     #[cfg(test)]
     pub(crate) fn menu(&self) -> Option<&Entity<Menu>> {
         self.menu.as_ref().map(|it| &it.0)
@@ -1077,7 +1130,10 @@ impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
         let column = self.column(window, cx);
-        let body = div().flex().flex_1().min_h_0().p(GAP).gap(GAP);
+        let drawn = self.body.clone();
+        let whole = gpui::canvas(move |bounds, _, _| drawn.set(bounds), |_, (), _, _| ());
+        let body = keeps_keyboard(div()).relative().flex().flex_1().min_h_0().p(GAP).gap(GAP);
+        let body = body.child(whole.absolute().inset(GAP));
         let body = body.children(column).children(self.body(cx));
         let strip = self
             .strip
@@ -1088,29 +1144,10 @@ impl Render for Workspace {
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(Self::key_first))
             .on_key_down(cx.listener(Self::key))
-            .on_action(cx.listener(|this, _: &ReopenTab, window, cx| this.reopen(window, cx)))
-            .on_action(cx.listener(|this, _: &GoBack, window, cx| this.step(-1, window, cx)))
-            .on_action(cx.listener(|this, _: &GoForward, window, cx| this.step(1, window, cx)))
-            .on_action(cx.listener(|this, _: &NextAttention, window, cx| {
-                this.next_attention(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &ToggleSidebar, window, cx| {
-                this.toggle_sidebar(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &FocusSidebar, window, cx| {
-                this.focus_sidebar(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &FocusFront, window, cx| {
-                this.focus_front(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &NextColumn, window, cx| this.step_column(window, cx)))
-            .on_action(cx.listener(|this, _: &PreviousColumn, window, cx| {
-                this.step_column(window, cx);
-            }))
             .on_action(cx.listener(|this, show: &ShowPanel, window, cx| {
                 this.show_panel(show.0, window, cx);
             }))
-            .map(|it| Self::group_keys(it, cx))
+            .map(|it| self.answers(it, window, cx))
             .size_full()
             .flex()
             .flex_col()
@@ -1119,6 +1156,7 @@ impl Render for Workspace {
             .text_color(theme.text)
             .child(strip)
             .child(body)
+            .children(self.corner_shown(cx))
             .children(self.edge_held(cx))
             .children(self.line_held(cx))
             .children(self.leads(window))

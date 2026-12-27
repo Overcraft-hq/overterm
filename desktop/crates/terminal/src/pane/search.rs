@@ -11,8 +11,8 @@ use crate::ink::color;
 use ghostty_config::CellColor;
 use ghostty_vt::{Clipboard, Frame, Key, Matches, Selection, Terminal};
 use gpui::{
-    AnyElement, App, AppContext as _, BoxShadow, Context, Entity, Focusable as _, Hsla,
-    MouseButton, SharedString, Subscription, Task, Window, div, point, prelude::*, px,
+    AnyElement, App, AppContext as _, Bounds, BoxShadow, Context, Entity, Focusable as _, Hsla,
+    MouseButton, Pixels, SharedString, Subscription, Task, Window, div, point, prelude::*, px,
 };
 use overterm_field::{Field, FieldColors, FieldEvent};
 use std::ops::Range;
@@ -76,6 +76,20 @@ impl TerminalPane {
             field.update(cx, Field::select_all);
         }
         cx.notify();
+    }
+
+    /// The bar is in this window from now on, with what is in it.
+    pub(super) fn search_arrives(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if let Some(search) = &mut self.search {
+            search._events = cx.subscribe_in(&search.field, window, Self::field_said);
+        }
+    }
+
+    /// The bar, from its field to the pane's right edge.
+    pub(super) fn bar_at(&self, right: Pixels, cx: &App) -> Option<Bounds<Pixels>> {
+        let field = self.search.as_ref()?.field.read(cx).bounds()?;
+        let corner = point(right.max(field.right()), field.bottom());
+        Some(Bounds::from_corners(field.origin, corner).dilate(px(8.0)))
     }
 
     /// Opens it with a text to look for.
