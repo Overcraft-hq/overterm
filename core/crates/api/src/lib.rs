@@ -10,6 +10,7 @@ pub mod import;
 pub mod openapi;
 pub mod plan;
 pub mod postman;
+pub mod protobuf;
 pub mod request;
 pub mod url;
 pub mod variables;
