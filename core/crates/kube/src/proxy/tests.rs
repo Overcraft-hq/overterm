@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use overterm_kube_rows::problem::{Problem, Why};
 use overterm_platform::process::warden::Guard;
@@ -10,7 +10,7 @@ use overterm_platform::process::{Cancel, Environment, Processes};
 use overterm_platform::{App, Folder, Platform};
 
 use super::Proxy;
-use crate::{Context, Kubeconfigs, Kubectl, told};
+use crate::{Context, Contexts, Kubeconfigs, Kubectl, told};
 
 mod real;
 #[cfg(windows)]
@@ -18,15 +18,23 @@ mod rights;
 mod server;
 
 /// A run of the test's own, with contexts of its own.
-struct World {
-    platform: Platform,
-    processes: Processes,
-    home: PathBuf,
-    environment: Environment,
+pub(crate) struct World {
+    pub platform: Platform,
+    pub processes: Processes,
+    pub home: PathBuf,
+    pub environment: Environment,
+}
+
+/// Ends what a test has started, as the app does when it quits. A proxy that is let go
+/// of on another thread would outlive the tests otherwise.
+impl Drop for World {
+    fn drop(&mut self) {
+        self.processes.shutdown(Duration::from_secs(5));
+    }
 }
 
 impl World {
-    fn new(kubeconfig: &str) -> Self {
+    pub fn new(kubeconfig: &str) -> Self {
         let platform = Platform::isolated(App::OVERTERM).unwrap();
         let home = platform.folders().make(Folder::Home).unwrap();
         std::fs::write(home.join("contexts"), kubeconfig).unwrap();
@@ -34,10 +42,25 @@ impl World {
         Self { processes: Processes::new(Guard::Nobody).unwrap(), platform, home, environment }
     }
 
-    fn context(&self, name: &str) -> Context {
+    pub fn contexts(&self) -> Contexts {
         let mut files = Kubeconfigs::of(&self.platform, &self.environment, &[]);
-        let contexts = files.read(&BTreeMap::new(), SystemTime::now()).contexts;
-        contexts.get(name).expect("such a context").clone()
+        files.read(&BTreeMap::new(), SystemTime::now()).contexts
+    }
+
+    fn context(&self, name: &str) -> Context {
+        self.contexts().get(name).expect("such a context").clone()
+    }
+
+    /// The `kubectl` that is installed. GitHub's machines for Linux and Windows have
+    /// one, and there it is a fault to have none.
+    pub fn has_kubectl(&self) -> Option<Kubectl> {
+        let found = Kubectl::find(&self.platform, &self.environment, None).ok();
+        let must = std::env::var_os("GITHUB_ACTIONS").is_some() && !cfg!(target_os = "macos");
+        assert!(found.is_some() || !must, "there is no kubectl on this machine");
+        if found.is_none() {
+            eprintln!("not tried: there is no kubectl");
+        }
+        found
     }
 
     fn open(&self, kubectl: &Kubectl, context: &str) -> Result<Proxy, Problem> {
@@ -154,9 +177,70 @@ fn kubectl_reads_the_files_the_context_is_from_and_no_other() {
 #[test]
 fn no_two_proxies_listen_at_the_same_place() {
     let world = World::new(PLAIN);
-    let (a, b) = (super::socket(&world.platform).unwrap(), super::socket(&world.platform).unwrap());
-    assert_ne!(a, b);
     let folder = world.platform.folders().path(Folder::Runtime);
+    let (a, b) = (super::socket(folder), super::socket(folder));
+    assert_ne!(a, b);
     assert_eq!(a.parent(), Some(folder));
     assert!(a.file_name().unwrap().len() <= 30, "{}", a.display());
+}
+
+/// Gives everybody in a folder what a policy may give them, and in what is made in it.
+fn open_to_everybody(folder: &std::path::Path) {
+    #[cfg(unix)]
+    std::fs::set_permissions(folder, std::os::unix::fs::PermissionsExt::from_mode(0o777)).unwrap();
+    #[cfg(windows)]
+    {
+        let mut icacls = std::process::Command::new("icacls");
+        let given = icacls.arg(folder).args(["/grant", "*S-1-1-0:(OI)(CI)(W)"]).output().unwrap();
+        assert!(given.status.success(), "{given:?}");
+    }
+}
+
+#[test]
+fn a_folder_that_others_get_into_gets_no_proxy() {
+    let world = World::new(PLAIN);
+    world.program("bin/kubectl", "error: context \"shop\" does not exist");
+    let kubectl = world.found(None, "bin").unwrap();
+    let folder = world.platform.folders().make(Folder::Runtime).unwrap();
+    assert_eq!(
+        world.open(&kubectl, "shop").unwrap_err(),
+        Problem::NotStarted(Some(Why::NoContext))
+    );
+    open_to_everybody(&folder);
+    let why = world.open(&kubectl, "shop").unwrap_err();
+    assert_eq!(why, Problem::OpenToOthers { folder: folder.display().to_string() });
+    assert!(why.said("shop").contains(folder.to_str().unwrap()));
+}
+
+/// A `kubectl` that leaves its socket open to others: the installed one doesn't, on
+/// these systems.
+#[cfg(unix)]
+#[test]
+fn a_socket_that_others_may_open_is_never_asked_at() {
+    use crate::Way;
+    use crate::ways::tests::until;
+    use std::os::unix::fs::PermissionsExt;
+
+    let world = World::new(PLAIN);
+    let path = world.home.join("kubectl");
+    let kubectl = |mode: &str| {
+        let listens = "my $s = IO::Socket::UNIX->new(Local => $ARGV[0], Listen => 1) or die; \
+                       chmod oct($ARGV[1]), $ARGV[0]; $| = 1; \
+                       print \"Starting to serve on $ARGV[0]\\n\"; sleep 600";
+        let script = format!(
+            "#!/bin/sh\nfor word in \"$@\"; do case \"$word\" in --unix-socket=*) \
+             socket=\"${{word#--unix-socket=}}\";; esac; done\n\
+             exec /usr/bin/perl -MIO::Socket::UNIX -e '{listens}' \"$socket\" {mode}\n"
+        );
+        std::fs::write(&path, script).unwrap();
+        std::fs::set_permissions(&path, PermissionsExt::from_mode(0o755)).unwrap();
+        world.found(path.to_str(), "bin").unwrap()
+    };
+    let folder = world.platform.folders().path(Folder::Runtime).display().to_string();
+    let why = world.open(&kubectl("0777"), "shop").unwrap_err();
+    assert_eq!(why, Problem::OpenToOthers { folder });
+    until("it is ended", || world.processes.running().is_empty());
+
+    let proxy = world.open(&kubectl("0700"), "shop").unwrap();
+    assert!(proxy.is_running());
 }

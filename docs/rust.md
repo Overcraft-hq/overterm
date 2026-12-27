@@ -26,6 +26,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/masking` | what must not be read in a text somebody else wrote: credentials, an address's password |
 | `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |
 | `core/crates/kube` | the way to a cluster: a person's contexts from `kubectl`'s own files, and what is asked of one |
+| `core/crates/kube-fake` | a cluster's API server that is made up, for tests: as values, and over HTTP on 127.0.0.1 |
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
 | `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
 | `core/crates/terraform-run` | what starts terraform: which program, with which variables, and the few command lines there are |
@@ -1772,13 +1773,48 @@ of. It only reads: nothing in it can change anything in a cluster.
   (`~/.kube/kuberc`), so that is off.
 - **What is known to fail isn't started**: a sign-in program that isn't there, or
   one that wants a terminal, for a proxy has none.
+- **One proxy to a cluster** (`Ways`), however many ask: opened by the first, four at
+  most, closed after ten minutes without use. What a person looks at always gets
+  one, and one that only a watch uses is closed for it (`kube-rows`' `slots`).
+- **What failed is remembered for all.** After a sign-in that failed nobody asks
+  before the person presses Try Again, since each request would run their program
+  again; then the old proxy is ended, for its program may wait for a browser yet. A
+  cluster that isn't reached is asked by one, every 30 seconds, and at once in
+  another network. A connection that broke says nothing of the next.
+- **Eight seconds without an answer, where a program signs in, are said** as a
+  sign-in that is needed (`Stand::NeedsSignIn`), unless something else was answered
+  since. The request goes on: the person may be in the browser. Two contexts never
+  open a browser at once, and none is opened for a watch nobody asked for.
 - **The tests run the `kubectl` that is installed**, with a kubeconfig of their own
   that names a server of their own, and are passed over where there is none.
-- **On Windows none is started yet**, but by the tests. `kubectl` makes a socket
-  there, and it can be waited for as TCP's are (tokio has no unix sockets on
-  Windows). Who else could connect isn't known: the rights on the socket's file
-  should say, and in a first try they didn't. `who_may_connect_to_a_socket` asks,
-  and reports, where `OVERTERM_TEST_OTHER_USERS` is set on GitHub's machines.
+- **On Windows it is a unix socket too.** `kubectl` makes one there, and whoever may
+  write to its file may connect, and nobody else but an administrator, who can read
+  the person's kubeconfig as well. The folder's own rights decide nothing, but the
+  file takes them over as it is made. `proxy/tests/rights.rs` holds Windows to that,
+  as another user too, where `OVERTERM_TEST_OTHER_USERS` is set on GitHub's machines.
+  Until `overterm-net` can connect to one, only the tests start a proxy there.
+- **The socket is looked at before the first request** (`is_ours_alone`), on every
+  system: if others may open it, for a person or a policy opened the folder, the proxy
+  is ended and it is said which folder it was (`Problem::OpenToOthers`).
+
+### What is asked
+
+- **GETs, and nothing else can be asked**: an `Ask` is a path and what is accepted.
+  A refusal of the server's is an answer; `kubectl`'s own 500, in plain words, is a
+  `Problem`. A whole answer is 64 MB at the most, and one that is longer isn't asked
+  for again by itself. What an answer holds is never in `Debug`.
+- **`Kept` drives what asks** (`Cluster`, `Follow`) over a way: what to send, when,
+  and when to stop waiting is all theirs, so it is tested without a connection.
+  Dropped, its requests end. Whoever is told of news and reads it isn't told again
+  for that.
+- **A list that is gone (404) makes the cluster read again what it serves**, and a
+  server that refuses to stream one list isn't asked to stream the next.
+- **No thread waits, and there is no clock** in the crate: the app runs the futures
+  and gives the time (`Clock`). A thread of its own only has a `kubectl` that is
+  started. In the tests time goes on when it is told to.
+- **`overterm-kube-fake`** is the server the tests ask, by HTTP or as values. It can
+  be told to refuse, to hold its answers, to say something word for word, to cut
+  connections; and it keeps every request.
 
 ## What Argo CD and Flux deploy
 

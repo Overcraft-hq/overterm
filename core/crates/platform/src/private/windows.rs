@@ -36,6 +36,7 @@ use windows::Win32::Storage::FileSystem::{
 use windows::Win32::System::SystemServices::{ACCESS_ALLOWED_ACE_TYPE, ACCESS_DENIED_ACE_TYPE};
 use windows::core::{HSTRING, PCWSTR};
 
+use super::Found;
 use crate::win32::{error, person, raw, sid_text};
 
 const SYSTEM: &str = "S-1-5-18";
@@ -83,14 +84,16 @@ fn create(path: &Path, rights: &Descriptor) -> io::Result<()> {
     unsafe { CreateDirectoryW(&HSTRING::from(path), Some(&raw const attributes)) }.map_err(error)
 }
 
-pub(super) fn is_ours(path: &Path) -> io::Result<bool> {
-    // The folder itself and not what a link there leads to; and all that is
-    // asked is asked of the one that was opened.
-    let folder = File::options()
+pub(super) fn look(path: &Path) -> io::Result<Found> {
+    // The thing itself and not what a link there leads to; and all that is
+    // asked is asked of the one that was opened. A socket opens in no other way.
+    let file = File::options()
         .access_mode(READ_CONTROL.0 | FILE_READ_ATTRIBUTES.0)
         .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0 | FILE_FLAG_OPEN_REPARSE_POINT.0)
         .open(path)?;
-    Ok(folder.metadata()?.is_dir() && nobody_else_may(&folder)?)
+    let facts = file.metadata()?;
+    let is_ours_alone = !facts.is_symlink() && nobody_else_may(&file)?;
+    Ok(Found { is_folder: facts.is_dir(), is_ours_alone })
 }
 
 /// Whether what is open here is this person's, the system's or its
@@ -181,6 +184,11 @@ mod tests {
     use std::process::Command;
 
     use super::*;
+
+    fn is_ours(path: &Path) -> io::Result<bool> {
+        let found = look(path)?;
+        Ok(found.is_folder && found.is_ours_alone)
+    }
 
     /// The system's own program for rights. `*S-1-1-0` is everybody, whose
     /// name is another one in each language.
