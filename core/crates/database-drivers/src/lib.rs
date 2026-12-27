@@ -4,7 +4,8 @@
 //! bastion — the driver aimed at its SSH tunnel's local end, TLS still
 //! checking the database's own name.
 //!
-//! The kinds not ported yet (Oracle, DuckDB) say so rather than open; storage has its own client.
+//! The kind not ported yet (Oracle) says so rather than open; DuckDB built
+//! without its library says so when it connects; storage has its own client.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -14,6 +15,7 @@ use overterm_database::connection::{Connection, Kind};
 use overterm_database::driver::Driver;
 use overterm_database::result::DatabaseError;
 use overterm_database::tunnel::{self, Kept, Ssh, Tunnels};
+use overterm_database_duckdb::{DuckDbConfig, DuckDbDriver};
 use overterm_database_http::aws::AwsProfiles;
 use overterm_database_http::bigquery::{self, BigQuery, Gcloud};
 use overterm_database_http::clickhouse::ClickHouse;
@@ -211,7 +213,11 @@ impl Drivers {
             Kind::KafkaConnect => Box::new(KafkaConnect::new(net, config, password, server_name)?),
             Kind::Ksqldb => Box::new(KsqlDb::new(net, config, password, server_name)?),
             Kind::S3 | Kind::Gcs => return Err(DatabaseError::failed("Storage runs no SQL.")),
-            kind @ (Kind::Oracle | Kind::Duckdb) => return Err(not_yet(kind)),
+            Kind::Duckdb => Box::new(DuckDbDriver::new(DuckDbConfig {
+                path: expanded(&connection.file_path, &self.home),
+                read_only: connection.read_only,
+            })),
+            kind @ Kind::Oracle => return Err(not_yet(kind)),
         })
     }
 

@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 futures.workspace = true
 overterm-database = { path = "../database" }
+overterm-database-duckdb = { path = "../database-duckdb" }
 overterm-database-http = { path = "../database-http" }
 overterm-database-kafka = { path = "../database-kafka" }
 overterm-database-mongo = { path = "../database-mongo" }

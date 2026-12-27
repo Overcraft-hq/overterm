@@ -108,6 +108,26 @@ fn every_kind_is_made_or_says_why_not() {
     assert_eq!(result.columns, ["one"]);
     assert!(desk.path().join("shop.db").exists(), "~ is the home given");
 
+    // DuckDB: a file under the home given, or in a build without its library,
+    // that said when it connects.
+    let mut duck = Connection::new("5", "Duck", Kind::Duckdb);
+    duck.file_path = "~/shop.duckdb".into();
+    let opened = block_on(drivers.open(&duck, &Secrets::default())).unwrap();
+    match block_on(opened.driver.connect()) {
+        Ok(()) => {
+            let result = block_on(opened.driver.execute("SELECT 42 AS answer", 10)).unwrap();
+            assert_eq!(result.rows, [[Some("42".to_string())]]);
+            assert!(desk.path().join("shop.duckdb").exists(), "~ is the home given");
+        }
+        Err(error) => {
+            assert!(!overterm_database_duckdb::linked(), "{error}");
+            assert!(
+                error.to_string().starts_with("DuckDB's library isn't in this build"),
+                "{error}"
+            );
+        }
+    }
+
     for kind in [
         Kind::Postgres,
         Kind::Redis,
@@ -135,7 +155,7 @@ fn every_kind_is_made_or_says_why_not() {
             .to_string()
     };
     assert_eq!(refusal(Kind::S3), "Storage runs no SQL.");
-    assert_eq!(refusal(Kind::Duckdb), "DuckDB isn't in this version of Overterm yet.");
+    assert_eq!(refusal(Kind::Oracle), "Oracle Database isn't in this version of Overterm yet.");
 
     let mut dynamo = Connection::new("4", "Dynamo", Kind::Dynamodb);
     dynamo.aws_profile = "prod".into();

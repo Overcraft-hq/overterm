@@ -59,6 +59,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/database-kafka` | Kafka over `KafkaWire` on a socket: SASL PLAIN and SCRAM, TLS, each partition's leader, topics, PEEK by offset (gzip, Snappy, LZ4, zstd), PUBLISH, groups and their lag |
 | `core/crates/database-mongo` | MongoDB's and DocumentDB's OP_MSG on a socket: SCRAM, TLS, a replica set's primary, `mongodb+srv://`'s DNS over UDP, cursors, the catalog by sampling, the mongo shell's statements |
 | `core/crates/database-mysql` | MySQL's and MariaDB's protocol, spoken here: the v10 handshake, mysql_native_password and caching_sha2_password (its RSA step too), TLS, text queries, values as the server writes them, KILL QUERY |
+| `core/crates/database-duckdb` | DuckDB through its own release library, fetched pinned and SHA-checked (Building, DuckDB): values cast to text in DuckDB, the catalog, keys and a Save in one transaction; its C calls written by hand, the crate's `unsafe` in two modules, each block with its reason |
 | `core/crates/database-redis` | Redis over RESP, plain or TLS |
 | `core/crates/database-tls` | TLS for the databases' sockets (and the API client's trusted hosts): any certificate, the system's, or a CA's bundle; a client's certificate presented when the server asks (`client_with`) |
 | `core/crates/database-http` | the databases reached over HTTP: ClickHouse, InfluxDB, Neo4j, Elasticsearch/OpenSearch, RabbitMQ, Kafka Connect, ksqlDB, DynamoDB, Prometheus/Loki/Tempo |
@@ -271,6 +272,31 @@ linked.
 
 Visual Studio's Build Tools with "Desktop development with C++", for the
 linker and the Windows SDK. Git is only needed for the repository itself.
+
+### DuckDB
+
+The DuckDB driver links DuckDB's own library as its release ships it, never
+its C++ compiled here (minutes, and gigabytes of disk). Fetch it once a
+machine, a version:
+
+```sh
+Scripts/fetch-duckdb.sh --rust
+```
+
+It is the Swift app's script and pin: the release's archive for this system
+(macOS's universal one, Linux's and Windows' for x86-64 and arm64), each
+checked against its SHA-256, put with `duckdb.h` in
+`$CARGO_HOME/overterm/duckdb/<version>-<system>` — or `OVERTERM_DUCKDB_DIR`,
+which the crate's build.rs reads too. The build fetches nothing. Without the
+library the crate builds all the same, says so in a warning, and its driver
+says so when it connects; its tests skip. `OVERTERM_DUCKDB_REQUIRED=1` makes
+that a failure, as CI and a release build have it. build.rs links a hard link
+to the library (else a copy) in its OUT_DIR, which Cargo puts on the loader's
+path for every test and `cargo run`; a shipped app carries the library beside
+it (still to do, with the packaging).
+
+To bump DuckDB: the script's version and its five digests, from the release's
+page.
 
 ## Ten minutes by hand
 
@@ -3575,7 +3601,8 @@ crate's copyright line under another's name, and it lists procedural macros.
 
 `.github/workflows/rust.yml` runs for pull requests into `rust` and pushes to
 it: formatting, licences, their texts and advisories on Linux; clippy with warnings refused,
-the tests and the app's build on macOS, Linux and Windows. A push builds the
+the tests and the app's build on macOS, Linux and Windows, DuckDB's pinned
+library fetched first for its crate (Building, DuckDB). A push builds the
 app in release. The Swift app's CI (`ci.yml`), its version rule with it, is for
 `main` alone and doesn't run for `rust`.
 

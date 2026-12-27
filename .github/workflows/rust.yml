@@ -21,6 +21,7 @@ on:
       - "rustfmt.toml"
       - "deny.toml"
       - "mise.toml"
+      - "Scripts/fetch-duckdb.sh"
       - ".github/workflows/rust.yml"
   pull_request:
     branches: [rust]
@@ -91,6 +92,8 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      OVERTERM_DUCKDB_REQUIRED: 1
     steps:
       - uses: actions/checkout@v7
 
@@ -119,6 +122,12 @@ jobs:
           key: ${{ hashFiles('core/crates/ghostty-vt-sys/**', 'core/crates/syntax/build.rs', 'core/crates/syntax/grammars/**', 'mise.toml') }}
           cache-directories: ~/.cargo/overterm
           save-if: ${{ github.event_name == 'push' }}
+
+      # The release's library the DuckDB crate links, SHA-checked against its
+      # pin; kept in Cargo's home with the rest (docs/rust.md, DuckDB). The
+      # crate builds without it, so CI requires it: its tests then run here.
+      - name: DuckDB's library (Scripts/fetch-duckdb.sh --rust)
+        run: ./Scripts/fetch-duckdb.sh --rust
 
       - name: Clippy, warnings refused
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
