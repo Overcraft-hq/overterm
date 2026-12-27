@@ -222,8 +222,9 @@ fn a_tabs_menu_says_where_it_is(cx: &mut TestAppContext) {
     let tab = stage.ids()[0];
     let folder = if cfg!(windows) { "/C:/work/shop" } else { "/work/shop" };
     stage.feed(tab, &format!("\x1b]7;file://localhost{folder}\x07"));
-    let folder = folder.trim_start_matches(if cfg!(windows) { "/" } else { "" });
-    let shown = Path::new(folder).display().to_string();
+    // As the system writes it, which a shell on Windows may not.
+    let folder = Path::new(if cfg!(windows) { r"C:\work\shop" } else { "/work/shop" });
+    let shown = folder.display().to_string();
     let open = |stage: &mut Stage, tab: TabId| {
         let at = stage.name_of(tab);
         stage.update(|it, window, cx| it.tab_menu(tab, at, window, cx));
@@ -237,7 +238,7 @@ fn a_tabs_menu_says_where_it_is(cx: &mut TestAppContext) {
     open(&mut stage, tab);
     stage.choose(REVEAL);
     // Of a file it is the file.
-    let file = Path::new(folder).join("main.rs");
+    let file = folder.join("main.rs");
     stage.note(&file.display().to_string());
     let tab = stage.read(|it, _| it.tabs.selected_id()).unwrap();
     open(&mut stage, tab);
@@ -245,7 +246,7 @@ fn a_tabs_menu_says_where_it_is(cx: &mut TestAppContext) {
     assert_eq!(copied(&mut stage), Some(file.display().to_string()));
     open(&mut stage, tab);
     stage.choose(REVEAL);
-    assert_eq!(*stage.host.revealed.borrow(), [Path::new(folder).to_owned(), file]);
+    assert_eq!(*stage.host.revealed.borrow(), [folder.to_owned(), file]);
 }
 
 #[gpui::test]

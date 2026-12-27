@@ -601,7 +601,9 @@ impl Workspace {
                     && is_this_machine(host)
                     && let Some(pane) = self.panes.get_mut(&id)
                 {
-                    pane.directory = Some(directory.path.clone());
+                    // Shells on Windows tell it with either separator. Explorer
+                    // knows only one, and so does much a path is pasted into.
+                    pane.directory = Some(directory.path.components().collect());
                     self.retitle(id, window, cx);
                 }
                 return;
