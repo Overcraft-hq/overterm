@@ -4866,6 +4866,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-import"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "overterm-foundation",
+ "overterm-platform",
+ "overterm-saved-layouts",
+ "overterm-settings",
+ "overterm-snippets",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-info"
 version = "0.0.0"
 dependencies = [

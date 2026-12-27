@@ -49,6 +49,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
+| `desktop/crates/import` | what the shipped app keeps for a person, copied into the preview's own folder |
 | `desktop/packaging/macos` | the app as a Mac's bundle: its programs, its icon, what it says of itself, signed |
 | `core/crates/command-line` | a command line read as a shell splits it, never run: its commands, and the program behind `sudo` and the like |
 | `core/crates/layout` | what a window holds and by which rules: tabs, their order and islands, panes, the sidebar |
@@ -3627,6 +3628,32 @@ from one is tried by hand.
 | `ls ~/Library/Application\ Support` before and after | One new folder, "Overterm Preview" |
 | Finder's Open With on a text file, and a web link in Mail | No preview among them |
 | A second `make rust-app`, then open it again | The same tabs, the same settings |
+
+## What a person has already (`overterm-import`)
+
+A preview that knew nothing of a person's settings, snippets and connections
+would be no trial of their work. It copies them from the shipped app's folder as
+it starts, before it reads anything of its own.
+
+- **Nothing is written there, ever**: the crate has that folder as a `Source`,
+  which can only read. The tests compare every byte and every date of a made-up
+  one, and take from one that can't be written to. A run that is isolated has a
+  made-up one too, so no test sees a person's.
+- **What is taken**: `settings.json`, `keybindings.json`, `snippets.json`,
+  `layouts.json` and the database's `connections.json`. Another file is a line in
+  `What`, once something here reads it. One that is broken is left and said.
+- **What isn't**: SQLite's files, as even who reads one may write beside it; the
+  command history, as commands hold passwords; tokens, sockets and the folders of
+  what runs; checkpoints and scrollback. No secret is read: they are in the
+  keychain, and the app says so when it needs one.
+- **A copy follows until it is changed here.** The hash of each, as it was taken,
+  is in `taken.json`. One that was changed or removed here stays as it is, and
+  `take_again` puts Overterm's in its place with the one from here beside it
+  (`settings.before-….json`).
+- **At the first start the settings count as the person's own word**, those that
+  say what agents may do too: `Taken::guards` names each. A later change of such a
+  one is held here like any change from outside. Overterm's file may have one in it
+  that an agent wrote and that nobody has said yes to there.
 
 ## Licences and advisories
 
