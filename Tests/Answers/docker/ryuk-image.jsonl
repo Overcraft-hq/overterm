@@ -1,0 +1,10 @@
+{"answer":true,"input":{"image":"testcontainers/ryuk:0.14.0"}}
+{"answer":true,"input":{"image":"testcontainers/ryuk"}}
+{"answer":true,"input":{"image":"TestContainers/Ryuk:1"}}
+{"answer":true,"input":{"image":"mirror.example:5000/testcontainers/ryuk:0.5"}}
+{"answer":true,"input":{"image":"localhost:5000/testcontainers/ryuk"}}
+{"answer":true,"input":{"image":"testcontainers/ryuk@sha256:abc"}}
+{"answer":false,"input":{"image":"testcontainers/ryukx"}}
+{"answer":false,"input":{"image":"ryuk"}}
+{"answer":false,"input":{"image":""}}
+{"answer":true,"input":{"image":"x/testcontainers/ryuk:1@sha256:0"}}
