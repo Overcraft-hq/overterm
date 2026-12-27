@@ -1,0 +1,3 @@
+{"answer":"a1 b2","input":{"a":"a1","b":"b2"}}
+{"answer":"a1 b2","input":{"a":"b2","b":"a1"}}
+{"answer":"x x","input":{"a":"x","b":"x"}}

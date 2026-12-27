@@ -1,0 +1,6 @@
+{"answer":["src/a.swift","b c.txt"],"input":{"text":"Merge branch 'feat'\n\n# Conflicts:\n#\tsrc/a.swift\n#\tb c.txt\n"}}
+{"answer":["a.swift"],"input":{"text":"Merge\n# Conflicts:\n#\n#\ta.swift\n#\n#\tb.swift\n"}}
+{"answer":["x"],"input":{"text":"Revert\n\n  # Conflicts:  \n#\tx\n# It looks like you may be committing a merge.\n#\ty\n"}}
+{"answer":[],"input":{"text":"No list here\n#\tsrc/a.swift\n"}}
+{"answer":["z"],"input":{"text":"# Conflicts:\n#\t\n#\tz\n"}}
+{"answer":[],"input":{"text":""}}
