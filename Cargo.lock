@@ -4951,6 +4951,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-database-drivers"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "overterm-database",
+ "overterm-database-http",
+ "overterm-database-postgres",
+ "overterm-database-redis",
+ "overterm-database-sqlite",
+ "overterm-net",
+ "overterm-platform",
+ "tempfile",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
 name = "overterm-database-http"
 version = "0.0.0"
 dependencies = [
