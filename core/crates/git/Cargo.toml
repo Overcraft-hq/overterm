@@ -10,6 +10,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# A failed command typed again in a terminal, quoted as every word Overterm types.
+overterm-command-line = { path = "../command-line" }
 # The commit search matches without regard to accents.
 icu_normalizer.workspace = true
 # A remote's address shown without its userinfo: the one masking rule.

@@ -1,0 +1,7 @@
+{"answer":true,"input":{"branch":"main","defaultBranch":null}}
+{"answer":true,"input":{"branch":"develop","defaultBranch":null}}
+{"answer":false,"input":{"branch":"feat","defaultBranch":null}}
+{"answer":true,"input":{"branch":"trunk","defaultBranch":"origin/trunk"}}
+{"answer":false,"input":{"branch":"main","defaultBranch":"origin/trunk"}}
+{"answer":true,"input":{"branch":"origin/trunk","defaultBranch":"origin/trunk"}}
+{"answer":false,"input":{"branch":null,"defaultBranch":"main"}}

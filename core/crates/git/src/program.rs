@@ -142,6 +142,31 @@ impl Git {
         answer(arguments, ended)
     }
 
+    /// Runs `arguments` with `extra` in git's environment and its own
+    /// `timeout` (none: as long as it takes — a rebase of a long branch).
+    pub fn run_with(
+        &self,
+        directory: &Path,
+        arguments: &[&str],
+        extra: &[(&str, &str)],
+        timeout: Option<Duration>,
+        cancel: &Cancel,
+    ) -> Result<Output, GitError> {
+        let mut environment = self.environment.clone();
+        for (name, value) in extra {
+            environment.set(*name, *value);
+        }
+        let command = Command::new(&self.path, environment)
+            .args(["-c", "core.fsmonitor=false"])
+            .args(arguments.iter().copied())
+            .directory(directory);
+        let run = Run::new(command)
+            .timeout(timeout)
+            .keep_stdout(Keep::First(OUTPUT))
+            .leftovers(overterm_platform::process::Leftovers::Leave);
+        answer(arguments, self.processes.run(run, cancel))
+    }
+
     /// The same, on `runner`'s threads: a future for the interface to await.
     pub fn start(&self, runner: &Runner, directory: &Path, arguments: &[&str]) -> Running {
         runner.run(self.read(directory, arguments))
