@@ -1650,6 +1650,24 @@ of. It only reads: nothing in it can change anything in a cluster.
   what kind, minikube and the like call theirs. A setting that forbids (`writable`,
   `shells`) forbids too when it is anything but `true`.
 
+### A context's proxy
+
+- **`kubectl proxy` signs in and we ask it, at a socket** in a folder that is this
+  person's alone (`Folder::Runtime`): whoever can open the socket is them to the
+  cluster. It is started for a `Context`, reads the files that one is from and no
+  other, and is never left to choose which context is meant.
+- **What goes through is decided by what it is told** (`told`), not by who asks:
+  only `GET`, of every context, never into a pod, a service or a node, and only as
+  `localhost`. `kubectl` can be told otherwise by a file of the person's own
+  (`~/.kube/kuberc`), so that is off.
+- **What is known to fail isn't started**: a sign-in program that isn't there, or
+  one that wants a terminal, for a proxy has none.
+- **The tests run the `kubectl` that is installed**, with a kubeconfig of their own
+  that names a server of their own, and are passed over where there is none. On
+  Windows they also ask what nobody promises: that `kubectl` makes a socket there,
+  that the rights on its file say who may connect, and that one can be waited for
+  as TCP's are, since tokio has no unix sockets on Windows.
+
 ## What Argo CD and Flux deploy
 
 `core/crates/kube-gitops` (`overterm-kube-gitops`) reads their objects, from

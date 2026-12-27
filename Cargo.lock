@@ -4616,12 +4616,14 @@ dependencies = [
 name = "overterm-kube"
 version = "0.0.0"
 dependencies = [
+ "mio",
  "overterm-kube-rows",
  "overterm-masking",
  "overterm-platform",
  "overterm-settings",
  "proptest",
  "saphyr-parser",
+ "socket2",
  "zeroize",
 ]
 

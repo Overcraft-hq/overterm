@@ -13,8 +13,13 @@
 mod context;
 mod files;
 mod kubeconfig;
+mod kubectl;
+mod proxy;
 pub mod settings;
+mod told;
 
 pub use context::{Context, Contexts, Groups, Heading};
 pub use files::{Kubeconfigs, Reading, Unread, Why};
 pub use kubeconfig::{Auth, Program};
+pub use kubectl::Kubectl;
+pub use proxy::Proxy;

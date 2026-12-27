@@ -337,6 +337,10 @@ fn the_first_file_that_names_something_counts() {
     let second = contexts.current().unwrap();
     assert_eq!((&*second.name, second.server.as_deref()), ("second", Some("https://other")));
     assert_eq!(second.auth, Some(Auth::Token), "a user of the first file, wherever it is used");
+    assert_eq!(
+        second.files().collect::<Vec<_>>(),
+        [&*run.home.join("first"), &*second.file, &*third]
+    );
 }
 
 #[test]
@@ -397,7 +401,7 @@ fn what_isnt_a_kubeconfig_is_said_in_our_words_and_kept_from_kubectl() {
         read_now(&mut run.files(&[&broken, &another, &list, &nothing, &folder, &good], &[]));
     assert_eq!(names(&reading.contexts), ["good"]);
     // One file it can't read, and `kubectl` reads none.
-    assert_eq!(reading.contexts.files().collect::<Vec<_>>(), [&*good]);
+    assert_eq!(reading.contexts.get("good").unwrap().files().collect::<Vec<_>>(), [&*good]);
     let whys: Vec<_> = reading.unread.iter().map(|unread| (&unread.file, &unread.why)).collect();
     assert_eq!(whys.len(), 4);
     assert!(matches!(whys[0], (file, Why::Broken { line: 2..=4 }) if *file == broken), "{whys:?}");
@@ -451,7 +455,7 @@ fn no_run_of_a_test_reads_a_file_that_isnt_its_own() {
     let more = [file.to_str().unwrap(), folder.to_str().unwrap()];
     let reading = read_now(&mut run.files(&[&file, &own], &more));
     assert_eq!(names(&reading.contexts), ["own"]);
-    assert_eq!(reading.contexts.files().collect::<Vec<_>>(), [&*own]);
+    assert_eq!(reading.contexts.get("own").unwrap().files().collect::<Vec<_>>(), [&*own]);
     let whys: Vec<_> = reading.unread.iter().map(|unread| (&unread.file, &unread.why)).collect();
     assert_eq!(whys, [(&file, &Why::NotThisRuns), (&folder, &Why::NotThisRuns)], "and lists none");
 
@@ -510,7 +514,7 @@ fn half_a_file_isnt_taken_for_the_whole() {
     run.write_at("config", "", later(0));
     let reading = files.read(&set, later(100));
     assert_eq!(names(&reading.contexts), ["a"], "what it said before");
-    assert_eq!(reading.contexts.files().count(), 1);
+    assert_eq!(reading.contexts.get("a").unwrap().files().count(), 1);
     assert_eq!(reading.again, Some(Duration::from_millis(900)));
 
     // Then half of it, which is YAML too.

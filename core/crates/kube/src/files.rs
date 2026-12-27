@@ -304,7 +304,7 @@ fn homes(environment: &Environment) -> Vec<PathBuf> {
 
 /// A path as a person writes it. An app stands in no folder that a path could go
 /// on from, so one that isn't a full one is none.
-fn full(path: &Path, home: &Path) -> Option<PathBuf> {
+pub(crate) fn full(path: &Path, home: &Path) -> Option<PathBuf> {
     let mut parts = path.components();
     let first = parts.next()?.as_os_str();
     let is_home = ["~", "$HOME", "${HOME}"].iter().any(|name| first == *name)

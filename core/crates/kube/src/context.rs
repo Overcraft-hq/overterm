@@ -25,16 +25,17 @@ pub struct Context {
     /// The file that names it.
     pub file: PathBuf,
     pub settings: ContextSettings,
+    /// All that were read with it, which is what `kubectl` is to read.
+    files: Arc<[PathBuf]>,
 }
 
 /// Every context there is. They come from [`Kubeconfigs`](crate::Kubeconfigs)
 /// and from nowhere else, so whoever has one has it from a file this run may
-/// read.
+/// read, and that is all it takes to reach a cluster.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Contexts {
     contexts: Vec<Context>,
     current: Option<String>,
-    files: Vec<PathBuf>,
 }
 
 /// What a group of contexts has in common.
@@ -84,6 +85,12 @@ impl Context {
         self.settings.default_namespace.as_deref().or(self.namespace.as_deref())
     }
 
+    /// The files it and all others come from, in their order: what `KUBECONFIG` is
+    /// to name for a `kubectl` that is started for it.
+    pub fn files(&self) -> impl Iterator<Item = &Path> {
+        self.files.iter().map(PathBuf::as_path)
+    }
+
     /// Whether it leads where `other` does, as the same user. One that doesn't is
     /// another cluster under an old name: nothing that was read there holds here.
     pub fn is_same_way(&self, other: &Self) -> bool {
@@ -109,6 +116,10 @@ impl Contexts {
                 users.entry(name).or_insert(auth);
             }
         }
+        // One that names nothing may be no kubeconfig at all, and a single file it
+        // can't read stops `kubectl` for all of them.
+        let read = files.iter().filter(|(_, file)| **file != Kubeconfig::default());
+        let read: Arc<[PathBuf]> = read.map(|(path, _)| path.clone()).collect();
         let mut names = HashSet::new();
         let mut contexts = Vec::new();
         for (path, file) in files {
@@ -125,20 +136,11 @@ impl Contexts {
                     namespace: entry.namespace.clone(),
                     file: path.clone(),
                     settings: settings.get(name).cloned().unwrap_or_default(),
+                    files: read.clone(),
                 });
             }
         }
-        Self {
-            contexts,
-            current: files.iter().find_map(|(_, file)| file.current.clone()),
-            // One that names nothing may be no kubeconfig at all, and a single
-            // file it can't read stops `kubectl` for all of them.
-            files: files
-                .iter()
-                .filter(|(_, file)| **file != Kubeconfig::default())
-                .map(|(path, _)| path.clone())
-                .collect(),
-        }
+        Self { contexts, current: files.iter().find_map(|(_, file)| file.current.clone()) }
     }
 
     pub fn iter(&self) -> std::slice::Iter<'_, Context> {
@@ -157,12 +159,6 @@ impl Contexts {
     /// never leaves it to `kubectl` which one is meant.
     pub fn current(&self) -> Option<&Context> {
         self.get(self.current.as_deref()?)
-    }
-
-    /// The files these come from, which is what a `kubectl` started for one of
-    /// these contexts is to read.
-    pub fn files(&self) -> impl Iterator<Item = &Path> {
-        self.files.iter().map(PathBuf::as_path)
     }
 
     /// The one to show first: that which is shown, else the one a person looked at

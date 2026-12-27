@@ -26,3 +26,9 @@ zeroize.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+# A unix socket on Windows too, where the standard library has none.
+socket2 = "0.6"
+
+[target.'cfg(windows)'.dev-dependencies]
+# What tokio waits with, to see whether it can wait for such a socket.
+mio = { version = "1", default-features = false, features = ["os-poll", "net"] }
