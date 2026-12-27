@@ -4161,6 +4161,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-command-line"
+version = "0.0.0"
+
+[[package]]
 name = "overterm-editor"
 version = "0.0.0"
 dependencies = [
@@ -4202,6 +4206,14 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "overterm-layout"
+version = "0.0.0"
+dependencies = [
+ "overterm-command-line",
+ "proptest",
 ]
 
 [[package]]
