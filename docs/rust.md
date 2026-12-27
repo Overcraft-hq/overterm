@@ -649,10 +649,10 @@ what a pane costs when its images are at their limit (on a Mac with
 `MallocLargeCache=0`: its malloc keeps large blocks that were freed, and they
 count as the app's until the system wants them), `editor` the editor with a
 file, a search and a conflict, and what a file of 50 MB and one of a single
-line cost, `preview` a model, a drawing, a table and a PDF, how a long one of either
-scrolls, and how models of up to 5 million
-triangles turn (it needs both readers built in release too). Each run says first how long the first text took from the program's
-start. It never sends a key or a click to the system. On Linux GPUI can't take
+line cost, `preview` a model, a drawing, a table and a PDF, how
+a long one of the last two scrolls, and how models of up to 5 million triangles
+turn (it needs the readers built in release too). Each run says first how long
+the first text took from the program's start. It never sends a key or a click to the system. On Linux GPUI can't take
 the picture: the file
 `showing` names the screen that is up, for a picture taken from outside.
 `measure` says which card drew, or that software did, whose numbers say nothing
