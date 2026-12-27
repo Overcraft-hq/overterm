@@ -31,4 +31,5 @@ pub mod sql_schema_change;
 pub mod sql_target;
 pub mod store;
 pub mod transactions;
+pub mod tunnel;
 mod units;
