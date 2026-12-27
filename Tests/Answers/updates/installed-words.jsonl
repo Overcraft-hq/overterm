@@ -1,0 +1,9 @@
+{"answer":null,"input":{"case":0,"disk":{"commit":"aaa","number":"900","version":"2.0.2"},"running":{"commit":"aaa","number":"900","version":"2.0.2"}}}
+{"answer":"2.0.3","input":{"case":1,"disk":{"commit":"bbb","number":"910","version":"2.0.3"},"running":{"commit":"aaa","number":"900","version":"2.0.2"}}}
+{"answer":"A new build of 2.0.2","input":{"case":2,"disk":{"commit":"bbb","number":"901","version":"2.0.2"},"running":{"commit":"aaa","number":"900","version":"2.0.2"}}}
+{"answer":null,"input":{"case":3,"disk":{"commit":"bbb","number":"890","version":"2.0.2"},"running":{"commit":"aaa","number":"900","version":"2.0.2"}}}
+{"answer":null,"input":{"case":4,"disk":{"commit":"bbb","number":"950","version":"2.0.1"},"running":{"commit":"aaa","number":"900","version":"2.0.2"}}}
+{"answer":null,"input":{"case":5,"disk":{"commit":"bbb","number":"","version":"2.0.2"},"running":{"commit":"aaa","number":"900","version":"2.0.2"}}}
+{"answer":null,"input":{"case":6,"disk":{"commit":"aaa","number":"900","version":"2.0.2"},"running":{"commit":"aaa","number":"900","version":"2.0.2"}}}
+{"answer":null,"input":{"case":7,"disk":{"commit":"ccc","number":"x","version":"2.0.2"},"running":{"commit":"aaa","number":"900","version":"2.0.2"}}}
+{"answer":"A new build of 2.0.2","input":{"case":8,"disk":{"commit":"ddd","number":"900","version":"2.0.2"},"running":{"commit":"aaa","number":"900","version":"2.0.2"}}}

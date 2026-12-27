@@ -1,0 +1,28 @@
+{"answer":[],"input":{"text":"crlf","version":"1.6.9"}}
+{"answer":[],"input":{"text":"crlf","version":"1.6.8"}}
+{"answer":[],"input":{"text":"crlf","version":"1.6.7"}}
+{"answer":[],"input":{"text":"crlf","version":"1.6.5"}}
+{"answer":[],"input":{"text":"crlf","version":"9.9.9"}}
+{"answer":[],"input":{"text":"crlf","version":"1.0.0"}}
+{"answer":[],"input":{"text":"crlf","version":""}}
+{"answer":[],"input":{"text":"empty","version":"1.6.9"}}
+{"answer":[],"input":{"text":"empty","version":"1.6.8"}}
+{"answer":[],"input":{"text":"empty","version":"1.6.7"}}
+{"answer":[],"input":{"text":"empty","version":"1.6.5"}}
+{"answer":[],"input":{"text":"empty","version":"9.9.9"}}
+{"answer":[],"input":{"text":"empty","version":"1.0.0"}}
+{"answer":[],"input":{"text":"empty","version":""}}
+{"answer":[],"input":{"text":"heading only","version":"1.6.9"}}
+{"answer":[],"input":{"text":"heading only","version":"1.6.8"}}
+{"answer":[],"input":{"text":"heading only","version":"1.6.7"}}
+{"answer":[],"input":{"text":"heading only","version":"1.6.5"}}
+{"answer":[],"input":{"text":"heading only","version":"9.9.9"}}
+{"answer":[],"input":{"text":"heading only","version":"1.0.0"}}
+{"answer":[],"input":{"text":"heading only","version":""}}
+{"answer":["this one","and more"],"input":{"text":"main","version":"1.6.9"}}
+{"answer":["skipped"],"input":{"text":"main","version":"1.6.8"}}
+{"answer":[],"input":{"text":"main","version":"1.6.7"}}
+{"answer":["ran before","not a heading's"],"input":{"text":"main","version":"1.6.5"}}
+{"answer":[],"input":{"text":"main","version":"9.9.9"}}
+{"answer":[],"input":{"text":"main","version":"1.0.0"}}
+{"answer":[],"input":{"text":"main","version":""}}
