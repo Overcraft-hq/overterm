@@ -27,12 +27,14 @@
 //!
 //! Beside them: [`health`], what a row's cells say of how it is; [`time`], ages
 //! as `kubectl` says them; [`label`], a row in words; [`export`], a list as CSV;
-//! [`url`], a URL without its password; [`slots`], how much is open at once.
+//! [`url`], a URL without its password; [`slots`], how much is open at once;
+//! [`problem`], why there is no way to a cluster; [`shell`], a word as a shell
+//! reads it.
 //!
 //! All a cluster says may be wrong, broken or hostile. Nothing here panics over
 //! it, and each thing kept has an end. What a cell says is the cluster's text:
-//! before it leaves the list for an agent, a log or a voice, it goes through the
-//! program's masking of secrets, which is not here.
+//! before it leaves the list for an agent, a log or a voice, it goes through
+//! `overterm-masking`.
 
 pub mod ask;
 pub mod cluster;
@@ -41,20 +43,22 @@ pub mod export;
 pub mod filter;
 pub mod follow;
 pub mod health;
-mod json;
+pub mod json;
 pub mod kind;
 pub mod label;
 pub mod list;
+pub mod problem;
 pub mod row;
 pub mod rows;
 pub mod scope;
 pub mod selectors;
+pub mod shell;
 pub mod shown;
 pub mod slots;
 pub mod status;
 pub mod table;
 pub mod time;
-pub mod url;
+pub use overterm_masking::url;
 pub mod view;
 pub mod walk;
 pub mod watch;

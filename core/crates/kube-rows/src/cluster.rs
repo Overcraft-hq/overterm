@@ -21,7 +21,7 @@ use crate::list::List;
 use crate::scope::Scope;
 use crate::status::Status;
 use crate::walk::Walk;
-use crate::wire::{Chance, Heard, Now, Request, Step};
+use crate::wire::{Chance, Heard, Now, Occasion, Request, Step};
 
 /// How long what was read is good for.
 const FRESH: Duration = Duration::from_secs(300);
@@ -161,14 +161,26 @@ impl Cluster {
         self.read_by(now.since.max(self.apart()));
     }
 
-    /// A person says to try again, or did what was needed.
-    pub fn retry(&mut self, now: Now) {
+    /// Reads now what would wait: on a [`Press`](Occasion::Press) all of it, else
+    /// only what nothing answered. Why: [`Follow::retry`].
+    pub fn retry(&mut self, on: Occasion, now: Now) {
+        if on != Occasion::Press {
+            let is_cut_off = self.problem.as_ref().is_some_and(|status| status.code == 0);
+            if is_cut_off && self.walk.is_none() {
+                self.tries = 0;
+                self.read_by(now.since);
+            }
+            if let Definitions::Followed { follow, .. } = &mut self.definitions {
+                follow.retry(on);
+            }
+            return self.go(now);
+        }
         (self.is_stopped, self.tries) = (false, 0);
         if self.problem.is_some() {
             self.read_by(now.since);
         }
         match &mut self.definitions {
-            Definitions::Followed { follow, .. } => follow.retry(),
+            Definitions::Followed { follow, .. } => follow.retry(on),
             Definitions::Refused => {
                 // They may be allowed by now: a reading asks.
                 self.definitions = Definitions::Unknown;

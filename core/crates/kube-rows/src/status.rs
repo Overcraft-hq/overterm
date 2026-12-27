@@ -3,10 +3,10 @@
 
 use std::fmt;
 
+use overterm_masking as masking;
 use serde::de::{DeserializeSeed, MapAccess, SeqAccess};
 
 use crate::json::{self, Given, Key, Take};
-use crate::url;
 
 /// The server's refusal.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,7 +41,7 @@ impl Status {
         let read = Given(&mut fields).deserialize(&mut serde_json::Deserializer::from_str(&text));
         if read.is_err() || !text.trim_start().starts_with('{') {
             // A proxy between here and the server answers in plain words.
-            let said = url::without_credentials(json::cut(text.trim(), 400)).into_owned();
+            let said = masking::excerpt(&text, 400);
             fields = StatusFields {
                 message: Some(said).filter(|said| !said.is_empty()),
                 ..StatusFields::default()
@@ -53,7 +53,7 @@ impl Status {
 
     /// Nothing answered, or what did made no sense; `why`, in words.
     pub fn unanswered(why: &str) -> Self {
-        let message = url::without_credentials(json::cut(why.trim(), 400)).into_owned();
+        let message = masking::excerpt(why, 400);
         Self { code: 0, reason: None, message, causes: Vec::new(), retry_after: None }
     }
 
