@@ -5,6 +5,8 @@ use overterm_lsp::{Encoding, Location, Position, Range};
 
 use super::*;
 
+#[cfg(unix)]
+mod info;
 mod moving;
 
 /// A window with a file in it, of an app that knows nothing of the person's.

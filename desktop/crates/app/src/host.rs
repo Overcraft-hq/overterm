@@ -13,7 +13,8 @@ use gpui::{
 };
 use overterm_editor::{EditorEvent, Target};
 use overterm_files::{FILES, Files};
-use overterm_layout::{Opening, Session, Sidebar};
+use overterm_info::{Seen, TabInfo};
+use overterm_layout::{Opening, Session, Sidebar, TabId};
 use overterm_platform::Folder;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{
@@ -24,6 +25,7 @@ use crate::NAME;
 use crate::config::Configuration;
 use crate::document::Document;
 use crate::editing::Editing;
+use crate::panes::Panes;
 
 /// What a window's sidebar has, before there is a window: their keys.
 pub const PANELS: [&About; 2] = [&FILES, &TAB_LIST];
@@ -68,6 +70,35 @@ impl Host for Editing {
     fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         let files = Files::new(self.launch.platform.clone(), cx);
         vec![Rc::new(files), Rc::new(TabList::new(cx))]
+    }
+
+    fn tab_info(&self, tab: TabId, cx: &mut Context<Workspace>) -> Option<AnyView> {
+        let window = cx.weak_entity();
+        let panes = self.panes.clone();
+        let home = self.home().map(|it| it.display().to_string().into());
+        let seen = move |cx: &App| {
+            let Some(window) = window.upgrade() else { return Seen::default() };
+            let it = window.read(cx);
+            let Some(about) = it.tabs().get(tab) else { return Seen::default() };
+            let called = it.called(tab, cx).into_iter();
+            let known = panes.read(cx);
+            Seen {
+                title: about.title().to_owned().into(),
+                folder: about.directory.as_deref().map(|folder| it.tilde(folder).into()),
+                branch: it.branch(about).map(|it| it.to_owned().into()),
+                panes: called
+                    .filter_map(|(it, name)| Some((known.tag(&it)?, name.into())))
+                    .collect(),
+                home: home.clone(),
+                theme: Some(*it.theme()),
+            }
+        };
+        // This window is at work now: its tabs are told of right after.
+        let panes = self.panes.clone();
+        cx.defer(move |cx| panes.update(cx, Panes::tell));
+        let id = overterm_activity::context::TabId(tab.number());
+        let readings = self.panes.read(cx).readings().clone();
+        Some(cx.new(|cx| TabInfo::new(id, &readings, seen, cx)).into())
     }
 
     fn menus(&self) -> Vec<gpui::Menu> {

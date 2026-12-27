@@ -30,6 +30,8 @@ actions!(
         CloseWindow,
         /// To the tab that has waited longest for you.
         NextAttention,
+        /// What runs in the tab in front, under it.
+        TabInfo,
         ToggleSidebar,
         GoToGroup1,
         GoToGroup2,
@@ -276,6 +278,8 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
             Workspace::next_attention,
         )
         .on("alt-cmd-down", Some("ctrl-shift-y")),
+        own::<TabInfo>("tabs.info", "Tab Info", is_there, Workspace::toggle_info)
+            .on("ctrl-cmd-i", Some("ctrl-shift-x t")),
         own::<ToggleSidebar>(
             "sidebar.toggle",
             "Toggle Sidebar",

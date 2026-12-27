@@ -11,7 +11,7 @@ use gpui::{
     AnyView, App, Bounds, Context, Entity, FocusHandle, Focusable as _, Pixels, SharedString,
 };
 use gpui::{Subscription, Task, Window};
-use overterm_layout::{Agent, Kind, PanePlace, PaneTitle, Program, Sidebar, Tile};
+use overterm_layout::{Agent, Kind, PanePlace, PaneTitle, Program, Sidebar, TabId, Tile};
 use overterm_platform::is_this_machine;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
@@ -89,6 +89,12 @@ pub trait Host: 'static {
     /// it tells no more, and may be asked again.
     fn tell_checkout(&self, _: PathBuf, _: TellCheckout, _: &App) -> Task<()> {
         Task::ready(())
+    }
+
+    /// What a panel under a tab tells of it: made as the panel opens, and gone
+    /// with it. None where the app has nothing to tell.
+    fn tab_info(&self, _: TabId, _: &mut Context<Workspace>) -> Option<AnyView> {
+        None
     }
 
     /// The app's menus, for a system that has no bar of its own for them: the

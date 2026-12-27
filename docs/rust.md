@@ -1329,6 +1329,28 @@ the head of each crate's `lib.rs`.
   while it is there and no longer, so they are what they are now. It lacks the
   Swift app's ports and pull request, which the window doesn't know yet.
 
+### Tab Info
+
+What runs in a tab, in a panel under it: each pane's processes with what they
+use, their sum, and the ports they listen on. `desktop/crates/info`
+(`overterm-info`) is the view, `TabRuns` in `overterm-activity` what it shows.
+The window only has the place for it (`Host::tab_info`).
+
+- **It is read while it shows**: its own tab every second, on the sampler's
+  thread, by a `Want` that goes with the view. The panel goes with the keyboard,
+  so nothing is read behind another window.
+- **The app has one sampler**, `Readings`, for whatever else wants to know what
+  runs. What it knows of the windows (`Context`) is told from `Panes` in `app`,
+  before the first reading and after each. A new view of it asks for a `Want` of
+  its own and observes `Readings`.
+- **It changes nothing.** No process hears of it. Command lines are masked, as
+  everywhere.
+- **Of the window it reads its own tab alone.** GPUI takes what is read while a
+  window is drawn for that window's, so nobody reads another's then.
+- It lacks what the Swift app has besides: the agent's tokens and what they cost;
+  what the checkout takes on the disk (`overterm-disk`); containers, Terraform,
+  an agent's calls; the last 15 minutes as a strip, and the way to Activity.
+
 ### Groups
 
 A group is an island in the strip: its chip, its tabs and a + of its own on a
@@ -1569,6 +1591,7 @@ takes it back; any other key goes to the program, the first one before it.
 | Tab 1 to 8, the last | ⌘1 … ⌘9 | Alt+1 … Alt+9 | Ghostty's |
 | Move the tab | — | Ctrl+Shift+Page Up, Page Down | Ghostty's |
 | Open the closed tab again | ⇧⌘T | Ctrl+Shift+R | ours |
+| Tab Info | ⌃⌘I | Ctrl+Shift+X, T | ours |
 | Back, forward over tabs | ⌃⌘[, ⌃⌘] | Ctrl+Shift+[, Ctrl+Shift+] | ours |
 | The next that needs you | ⌥⌘↓ | Ctrl+Shift+Y | ours |
 | New group of the marked tabs | ⌃⌘N | Ctrl+Shift+G, N | ours; ⌘ or Ctrl and a click marks one |
@@ -1604,7 +1627,7 @@ What is still to be built, and where it will be:
 | Overgit, API client, notes, database | ⌥⌘G, R, N, B | Ctrl+Shift+X, then G, R, N, B | ours |
 | Docker, Kubernetes, Terraform | ⌥⌘P, J, E | Ctrl+Shift+X, then P, J, E | ours |
 | Activity, disk, usage, changes | ⌥⌘A, V, U, D | Ctrl+Shift+X, then A, V, U, D | ours |
-| Tab Info, inbox | ⌃⌘I, ⌘I | Ctrl+Shift+X, then T, I | ours |
+| Inbox | ⌘I | Ctrl+Shift+X, then I | ours |
 | Ask an agent about the selection | ⌘L | Ctrl+Shift+D | ours; L selects all matches in a file |
 | The commands run in this pane | ⇧⌘H | Ctrl+Shift+H | ours |
 | Clear the screen | ⇧⌘K | Ctrl+Shift+K | ours, in a terminal; in a file it deletes the line |
@@ -1665,6 +1688,7 @@ it.
 | | Copy | ⌘C G | something is selected | Ctrl+C; in a terminal Ctrl+Shift+C |
 | | Paste; Select All; Find… | ⌘V G; ⌘A G; ⌘F G | the text can be changed; always; there is something to search | Ctrl and the letter; in a terminal with Shift |
 | View | Next Failure or Tab That Needs You | ⌥⌘↓ | a command failed in the pane, or a tab does | Ctrl+Shift+Y |
+| | Tab Info | ⌃⌘I | a tab is there | Ctrl+Shift+X, then T; the tab's menu |
 | | Toggle Sidebar; Files; Tab List | ⌘B | always | Ctrl+Shift+B; the rail |
 | Groups | Go to Group 1 … 9 | ⌃⌘1 … ⌃⌘9 | there is one at that place | Ctrl+Shift+G, 1 … 9 |
 | | Group Selected Tabs; Group Switcher; Focus on This Group; Stash Group; Broadcast Input to Group… | ⌃⌘N; ⌃⌘G; ⌃⌘F; ⌃⌘S; ⌃⌘B | a tab is there; a group; the tab is in one | Ctrl+Shift+G, then N, G, F, S, B |
@@ -1727,6 +1751,7 @@ Mac by hand.
 | A window moved to a second screen and made larger, another in full screen; quit, start; then again with the second screen unplugged | Both where they were, the full one full; without that screen all of both on the first |
 | `vim` with something unsaved and, in a split beside it, a file with something unsaved; Move Tab to New Window; type in both; then Move Tab to Window, back | The same `vim` and the same text, each time in a window in front that has the keyboard. The first window goes when that was its last tab |
 | The same with a PDF at some page, a picture and a model, to a window on a screen of another scale | At the same page; sharp on the other screen |
+| A server started in a tab, and Tab Info there; the pointer on its rows; Open; the server ended | It is there with its port within a second or two, its folder and command over the row, the page in the browser; gone from the list when it ended |
 | Windows, Linux: the same three | The same. On Wayland the system places the windows |
 | The pointer on a tab, then along the others, down into the card, off the strip; typing while it is there | The card comes under each, never in the way of a press; typing takes it away and arrives |
 | Take hold of a tab that isn't in front and drag it down over the panes, slowly; let go at an edge; again, and Esc | The five places are drawn over the pane under the pointer, and the tab follows it. It becomes a pane there; with Esc nothing changes, and the program hears of no Esc |

@@ -7,8 +7,8 @@ use ghostty_config::Action;
 use gpui::{
     AnyView, App, AppContext as _, Bounds, Context, Entity, EntityId, FocusHandle, KeyUpEvent,
     Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
-    Render, SharedString, Task, TestAppContext, VisualTestContext, Window, div, point, prelude::*,
-    px, size,
+    Render, SharedString, Task, TestAppContext, VisualTestContext, WeakEntity, Window, div, point,
+    prelude::*, px, size,
 };
 use overterm_layout::{PaneId, Sidebar, TabId};
 use overterm_terminal::{TerminalPane, TerminalSettings};
@@ -176,6 +176,8 @@ pub(crate) struct Scripted {
     pub gone: RefCell<Vec<usize>>,
     /// What the app has where the system has no bar for it.
     pub menus: Cell<fn() -> Vec<gpui::Menu>>,
+    /// What is told of a tab, while it is.
+    pub info: RefCell<Option<WeakEntity<Page>>>,
     /// What wants a window of its own.
     pub takes: RefCell<Vec<Takes>>,
 }
@@ -195,6 +197,7 @@ impl Scripted {
             asked: RefCell::default(),
             gone: RefCell::default(),
             menus: Cell::new(Vec::new),
+            info: RefCell::default(),
             takes: RefCell::default(),
         }
     }
@@ -249,6 +252,13 @@ impl Host for Scripted {
             false => board(about, cx),
         };
         self.boards.get().iter().map(panel).collect()
+    }
+
+    fn tab_info(&self, _: TabId, cx: &mut Context<Workspace>) -> Option<AnyView> {
+        let focus = cx.focus_handle();
+        let view = cx.new(|_| Page(focus));
+        self.info.replace(Some(view.downgrade()));
+        Some(view.into())
     }
 
     fn menus(&self) -> Vec<gpui::Menu> {

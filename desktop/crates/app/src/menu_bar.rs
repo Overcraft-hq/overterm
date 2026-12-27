@@ -165,7 +165,7 @@ pub fn menus() -> Vec<Menu> {
         line::<PreviousColumn>(),
     ]);
     let panels = PANELS.iter().map(|it| MenuItem::action(it.name, ShowPanel(it.id)));
-    let view = [line::<NextAttention>(), or(), line::<ToggleSidebar>()];
+    let view = [line::<NextAttention>(), line::<TabInfo>(), or(), line::<ToggleSidebar>()];
     let view = view.into_iter().chain(panels).chain([
         or(),
         MenuItem::submenu(groups),

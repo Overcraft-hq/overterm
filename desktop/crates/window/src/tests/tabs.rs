@@ -202,6 +202,7 @@ fn a_tabs_menu_does_what_it_says(cx: &mut TestAppContext) {
         stage.menu(),
         [
             "Rename Tab…",
+            "Tab Info",
             "-",
             "Pin Tab",
             "Mute Tab",
@@ -254,7 +255,7 @@ fn a_tabs_menu_says_where_it_is(cx: &mut TestAppContext) {
     };
     open(&mut stage, tab);
     let says = [format!("({shown})"), "Copy Working Directory".into(), REVEAL.into(), "-".into()];
-    assert_eq!(stage.menu()[2..6], says);
+    assert_eq!(stage.menu()[3..7], says);
     stage.choose("Copy Working Directory");
     let copied = |stage: &mut Stage| stage.read(|it, _| it.clipboard.clone().flatten());
     assert_eq!(copied(&mut stage), Some(shown));
@@ -278,8 +279,8 @@ fn a_menu_by_the_keyboard(cx: &mut TestAppContext) {
     let ids = stage.ids();
     let at = stage.name_of(ids[0]);
     stage.update(|it, window, cx| it.tab_menu(ids[0], at, window, cx));
-    // Rename, Pin, Mute.
-    stage.cx.simulate_keystrokes("down down down enter");
+    // Rename, Tab Info, Pin, Mute.
+    stage.cx.simulate_keystrokes("down down down down enter");
     assert!(stage.read(|it, _| it.tabs.get(ids[0]).unwrap().muted));
     assert!(stage.read(|it, _| it.menu().is_none()));
     // The terminal has the keyboard again.
@@ -371,4 +372,39 @@ fn the_apps_own_are_the_hosts(cx: &mut TestAppContext) {
     // Every one the window says it does, it does.
     let all = [Action::NewTab, Action::CloseSurface, Action::CloseTab(CloseTab::Other)];
     assert!(all.iter().all(crate::performs));
+}
+
+/// It is there while it is looked at, and what it reads goes with it.
+#[gpui::test]
+fn what_is_told_of_a_tab(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let ids = stage.ids();
+    let key = if cfg!(target_os = "macos") { "ctrl-cmd-i" } else { "ctrl-shift-x t" };
+    let is_there = |stage: &mut Stage| {
+        stage.cx.run_until_parked();
+        let shown = stage.read(|it, _| it.info.is_some());
+        let view = stage.host.info.borrow().as_ref().and_then(|it| it.upgrade()).is_some();
+        assert_eq!(shown, view, "one without the other");
+        shown
+    };
+    assert!(!is_there(&mut stage));
+    stage.cx.simulate_keystrokes(key);
+    assert!(is_there(&mut stage));
+    // The same key again; Esc. The terminal has the keyboard then.
+    stage.cx.simulate_keystrokes(key);
+    assert!(!is_there(&mut stage));
+    stage.cx.simulate_keystrokes(key);
+    stage.cx.simulate_keystrokes("escape");
+    assert!(!is_there(&mut stage));
+    let front = stage.pane(ids[1]);
+    stage.cx.simulate_keystrokes("x");
+    assert!(stage.cx.update(|_, cx| front.read(cx).written().ends_with(b"x")));
+    // Of a tab that isn't in front, by its menu; and a press elsewhere.
+    let at = stage.name_of(ids[0]);
+    stage.update(|it, window, cx| it.tab_menu(ids[0], at, window, cx));
+    stage.choose("Tab Info");
+    assert!(is_there(&mut stage));
+    assert_eq!(stage.selected(), "tab 2");
+    stage.click(point(px(700.0), px(500.0)));
+    assert!(!is_there(&mut stage));
 }

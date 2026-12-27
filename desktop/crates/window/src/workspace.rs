@@ -27,6 +27,7 @@ use crate::checkout::{Checkout, Followed};
 use crate::corner::Shown;
 use crate::dropping::Dropping;
 use crate::groups::Under;
+use crate::info::Info;
 use crate::keys::{self, CONTEXT, ShowPanel};
 use crate::menu::{Entry, Menu};
 use crate::pane::{Content, Host, Item, Pane, Running, SETTLED};
@@ -118,6 +119,8 @@ pub struct Workspace {
     pub(crate) grace: Option<Task<()>>,
     /// A tab is dragged over a pane.
     pub(crate) dropping: Option<Dropping>,
+    /// What is told of a tab, under it.
+    pub(crate) info: Option<Info>,
     /// What is said in the corner.
     pub(crate) corner: Option<Shown>,
     /// Where all below the strip was drawn.
@@ -237,6 +240,7 @@ impl Workspace {
             asking: false,
             grace: None,
             dropping: None,
+            info: None,
             corner: None,
             body: Area::default(),
             place: None,
@@ -576,7 +580,7 @@ impl Workspace {
     /// the tab that has waited for you longest, or has other news; with none,
     /// the first that failed in the pane.
     pub(crate) fn next_attention(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let front = self.terminal_in_front().cloned();
+        let front = self.front_terminal().cloned();
         let fails = |around, cx: &mut Context<Self>| {
             front.as_ref().is_some_and(|it| it.update(cx, |it, cx| it.go_to_failure(around, cx)))
         };
@@ -592,12 +596,8 @@ impl Workspace {
     }
 
     pub(crate) fn has_next(&self, cx: &App) -> bool {
-        let fails = || self.terminal_in_front().is_some_and(|it| it.read(cx).has_failures());
+        let fails = || self.front_terminal().is_some_and(|it| it.read(cx).has_failures());
         !self.wanting().is_empty() || fails()
-    }
-
-    fn terminal_in_front(&self) -> Option<&Entity<TerminalPane>> {
-        self.panes.get(&self.front()?)?.terminal()
     }
 
     /// The tabs that want you: what waits before what is only over, and of

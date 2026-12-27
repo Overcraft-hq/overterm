@@ -146,7 +146,7 @@ impl Workspace {
     }
 
     /// A folder as a person writes it.
-    pub(crate) fn tilde(&self, folder: &Path) -> String {
+    pub fn tilde(&self, folder: &Path) -> String {
         let within = self.home.as_deref().and_then(|home| folder.strip_prefix(home).ok());
         match within {
             Some(rest) if rest.as_os_str().is_empty() => "~".into(),

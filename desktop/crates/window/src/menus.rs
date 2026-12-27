@@ -7,8 +7,8 @@ use overterm_field::edit;
 use overterm_layout::{Goes, Mark, Tab, TabId, grace_words};
 
 use crate::commands::{
-    Close, MarkUnread, MuteTab, NewTab, NewWindow, NextAttention, PinTab, ReopenTab, ToggleSidebar,
-    command, command_of,
+    Close, MarkUnread, MuteTab, NewTab, NewWindow, NextAttention, PinTab, ReopenTab, TabInfo,
+    ToggleSidebar, command, command_of,
 };
 use crate::keys;
 use crate::keys::ShowPanel;
@@ -65,6 +65,10 @@ impl Workspace {
             });
             entries.push(reset.into());
         }
+        let info = self.line_for::<TabInfo>(false, cx, move |it, window, cx| {
+            it.open_info(id, window, cx);
+        });
+        entries.push(info.into());
         entries.push(Entry::Line);
         entries.extend(self.place_entries(tab, cx));
         let pin = self.line_for::<PinTab>(pinned, cx, move |it, window, cx| {

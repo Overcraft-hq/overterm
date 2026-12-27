@@ -17,7 +17,11 @@ fn moved(window: WindowHandle<Workspace>, cx: &mut TestAppContext) -> WindowHand
 }
 
 #[cfg(unix)]
-fn until(cx: &mut TestAppContext, what: &str, mut is_so: impl FnMut(&mut TestAppContext) -> bool) {
+pub(super) fn until(
+    cx: &mut TestAppContext,
+    what: &str,
+    mut is_so: impl FnMut(&mut TestAppContext) -> bool,
+) {
     use std::time::Duration;
     let begun = std::time::Instant::now();
     while !is_so(cx) {

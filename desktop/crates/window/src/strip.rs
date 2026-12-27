@@ -412,6 +412,7 @@ impl Strip {
                 .px(px(2.0))
                 .child(element.children(close))
                 .children(under.map(|it| self.naming(it, &theme, cx)))
+                .children(self.info(id, it, cx))
                 .into_any_element(),
         )
     }
