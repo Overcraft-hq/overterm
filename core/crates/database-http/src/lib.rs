@@ -5,6 +5,7 @@
 //!
 //! [`Driver`]: overterm_database::driver::Driver
 
+pub mod bigquery;
 pub mod clickhouse;
 pub mod connect;
 pub mod dynamo;

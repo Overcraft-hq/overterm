@@ -4961,7 +4961,10 @@ dependencies = [
  "overterm-database",
  "overterm-database-tls",
  "overterm-net",
+ "overterm-platform",
+ "ring",
  "serde_json",
+ "tempfile",
  "zeroize",
 ]
 
