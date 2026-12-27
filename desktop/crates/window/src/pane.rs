@@ -106,6 +106,15 @@ pub enum WordIs {
     Pressed,
 }
 
+/// When the checkout that an agent works in is worth keeping as it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Moment {
+    /// It stopped working, or waits for the person.
+    TurnEnded,
+    /// Something is about to be typed to it, by whatever way that isn't the keyboard.
+    BeforePrompt,
+}
+
 /// What a person sets about tabs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Wishes {
@@ -205,6 +214,17 @@ pub trait Host: 'static {
 
     /// That word in a terminal's bar was pressed.
     fn word_pressed(&self, _: &Entity<TerminalPane>, _: &Word, _: &mut App) {}
+
+    /// An agent that works in `folder` is at such a moment. Nobody waits for what is done
+    /// about it.
+    fn agent_is_at(
+        &self,
+        _: Moment,
+        _: overterm_agents::card::Agent,
+        _folder: &Path,
+        _: &mut Context<Workspace>,
+    ) {
+    }
 
     /// What a panel under a tab tells of it: made as the panel opens, and gone
     /// with it. None where the app has nothing to tell.

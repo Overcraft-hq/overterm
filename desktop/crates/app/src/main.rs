@@ -20,6 +20,7 @@ mod menu_bar;
 mod notices;
 mod openers;
 mod panes;
+mod records;
 mod runnables;
 mod session;
 mod settings;

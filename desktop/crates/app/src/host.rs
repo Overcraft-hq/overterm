@@ -17,6 +17,7 @@ use gpui::{
 };
 use overterm_activity::agent::Agent;
 use overterm_agents::start::Conversation;
+use overterm_changes::{CHANGES, Changes};
 use overterm_editor::{EditorEvent, Target};
 use overterm_field::here;
 use overterm_files::{FILES, Files};
@@ -27,8 +28,8 @@ use overterm_platform::Folder;
 use overterm_tasks_view::{BOARD, COMPARISON};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{
-    About, Corner, Host, Item, Left, Panel, Recalled, Says, TAB_LIST, TabList, Takes, TellCheckout,
-    Where, Wishes, Word, Workspace,
+    About, Corner, Host, Item, Left, Moment, Panel, Recalled, Says, TAB_LIST, TabList, Takes,
+    TellCheckout, Where, Wishes, Word, Workspace,
 };
 
 use crate::NAME;
@@ -46,7 +47,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 5] = [&FILES, &TAB_LIST, &INBOX, &BOARD, &COMPARISON];
+pub static PANELS: [&About; 6] = [&FILES, &TAB_LIST, &INBOX, &CHANGES, &BOARD, &COMPARISON];
 
 impl Host for Editing {
     fn terminal(
@@ -140,12 +141,15 @@ impl Host for Editing {
 
     fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         let files = Files::new(self.launch.platform.clone(), cx);
+        let records = Rc::new(crate::records::Shown(self.records.clone()));
+        let changes = Changes::new(records, cx);
         let shown = Rc::new(crate::tasks::Shown(self.clone()));
         let (board, comparison) = overterm_tasks_view::panels(shown, cx);
         vec![
             Rc::new(files),
             Rc::new(TabList::new(cx)),
             Rc::new(Inbox::new(cx)),
+            Rc::new(changes),
             Rc::new(board),
             Rc::new(comparison),
         ]
@@ -157,6 +161,16 @@ impl Host for Editing {
 
     fn word_pressed(&self, terminal: &Entity<TerminalPane>, _: &Word, cx: &mut App) {
         self.agents.update(cx, |it, cx| it.word_pressed(terminal, cx));
+    }
+
+    fn agent_is_at(
+        &self,
+        moment: Moment,
+        agent: Agent,
+        folder: &Path,
+        cx: &mut Context<Workspace>,
+    ) {
+        self.records.update(cx, |it, cx| it.at(moment, agent, folder, cx));
     }
 
     fn can_suspend(&self) -> bool {

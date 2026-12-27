@@ -103,7 +103,7 @@ pub use looks::{forget_look, keep_look, look, set_looks};
 pub use losses::{Asks, Closes, Ends, Going, Losing, Losses, Then, would_lose};
 pub use menu::{Entry, MenuItem};
 pub use moving::Takes;
-pub use pane::{Host, Item, REVEAL, Runs, Says, Wishes, Word, WordIs};
+pub use pane::{Host, Item, Moment, REVEAL, Runs, Says, Wishes, Word, WordIs};
 pub use panel::{About, Front, Panel, Stands};
 pub use place::{Where, options};
 pub use popover::{push, tick};

@@ -23,7 +23,7 @@ use overterm_agents::screen::Screen;
 use overterm_layout::PaneId;
 use overterm_terminal::TerminalPane;
 
-use crate::pane::Pane;
+use crate::pane::{Moment, Pane};
 use crate::workspace::Workspace;
 
 /// What came of an answer.
@@ -143,6 +143,7 @@ impl Workspace {
         if reply.is_by_lines() && !terminal.read(cx).takes_a_paste() {
             return Task::ready(Answered::ByLines);
         }
+        self.agent_is_at(Moment::BeforePrompt, pane, cx);
         terminal.update(cx, |it, cx| it.paste_text(reply.line(), cx));
         go(going, cx, async move |cx| {
             loop {

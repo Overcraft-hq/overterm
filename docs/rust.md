@@ -55,6 +55,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
+| `desktop/crates/changes` | what changed in a checkout since an agent's turn, why, and the way back |
 | `desktop/crates/inbox` | all that waits for the person in one list, and answered there |
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
@@ -3935,6 +3936,41 @@ agent's turn ended, before Overterm typed to one, and before another was put bac
 40,000 files of 5 KB and 20,000 ignored ones: 6.8 s for the first, which reads every
 file, then 0.3 s with nothing changed, 0.5 s for a turn of twelve files, for the
 question and for the restore each; the store took 3 MB.
+
+**In the app** (`desktop/crates/app/src/records.rs`) one is taken when an agent's turn ends
+and before the app types to it. The window says when that is (`Host::agent_is_at`, `Moment`):
+
+- **A turn ends** where the agent says that it stopped, is done, failed, or waits for the
+  person (`Event::ends_a_turn` in `overterm-layout`), and only in a pane where an agent runs.
+  One that gives no sign has no such end; it has a checkpoint before each prompt.
+- **Before a prompt** is in the one way by which words go to an agent (`answering`), so it
+  holds for the Inbox, for New Task and for whatever types there later. What the person types
+  in the pane himself isn't one.
+- **Nobody waits for it.** While git is at one, what comes for the same folder is one more at
+  most, and a turn's end isn't lost for a prompt.
+- They lie in the app's own Support folder, `Checkpoints`: the preview has its own, and takes
+  none of the Swift app's over. Those of checkouts that were deleted go ten seconds after the
+  start. `agents.checkpoints` turns them off.
+
+**Changes** (`desktop/crates/changes`, `overterm-changes`; ⌥⌘D, Ctrl+Shift+X D) is a view at
+the right: the files that are other than at a checkpoint, each with the reason that its agent
+gave, and Restore….
+
+- **Since when**: the last checkpoint that the checkout differs from (`first_choice`), or the
+  one that the person picks from the menu.
+- **Why** is read from the agents' own logs (`overterm_usage::edits`) after the files are
+  there, and only edits since the checkpoint count. The newest reason stands under the file;
+  a press opens the file's lines and up to three reasons. An agent whose logs aren't read is
+  named, where no reason was found.
+- **It reads only while it is on screen**: as it comes, every 15 seconds, and whenever a
+  checkpoint was taken. Each reading is one picture of the checkout (0.3 s of git with 40,000
+  files), so there is no watcher.
+- **Restore… asks**, with the files by name, what goes first, twelve at most and how many
+  more, and with the agents that work in that checkout. If the checkout isn't the same any
+  more after the yes, nothing is written and the new question is asked. What was cut off is
+  offered to be finished, undone or left.
+- **Not there yet**: what is uncommitted and what the branch has, By Reason, staging and
+  committing, and unticking a file in the question (the core can).
 
 ## An agent that is isolated
 

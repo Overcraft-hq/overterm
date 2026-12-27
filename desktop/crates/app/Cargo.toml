@@ -34,6 +34,8 @@ overterm-agent-tools = { path = "../../../core/crates/agent-tools" }
 overterm-agents = { path = "../../../core/crates/agents" }
 overterm-ask = { path = "../ask" }
 overterm-bridge = { path = "../../../core/crates/bridge" }
+overterm-changes = { path = "../changes" }
+overterm-checkpoints = { path = "../../../core/crates/checkpoints" }
 overterm-command-line = { path = "../../../core/crates/command-line" }
 # What New Task clones into a worktree; the menu bar's readings of the disk.
 overterm-disk = { path = "../../../core/crates/disk" }
