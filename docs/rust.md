@@ -3104,6 +3104,31 @@ hear that a call is given up. Spoken are 2025-06-18 and 2025-11-25. A client tha
 asks for an older one is told 2025-11-25; of 2026-07-28, which has no sessions, a
 client reads that it isn't spoken (400) and begins as before.
 
+### In the app
+
+`desktop/crates/app/src/agents.rs` joins it to the windows. A pane is given its address
+and key as it starts, and they end with it. The bridge's threads read who works where
+from what was written down when the windows were last looked at, as the notices do; they
+never wait for a window. If a pane can't be given a way in, it starts without, and its
+bar says "No tools" and why.
+
+**What an agent asks is a card over its pane** (`desktop/crates/ask`), and it takes no
+yes that may not have been meant:
+
+- It never takes the keyboard. Return says nothing, not even after a name was typed.
+- Its buttons do nothing until all of it has been in sight for 0.7 seconds, where it is
+  and with its window in front. That begins anew when it moves, when it comes back and
+  when its window comes to the front, and the pointer has to go down after it too.
+- What says yes stays shut until the end of a long question was in sight.
+- Where the person looks elsewhere, the tab is marked and he is told of it, as of a
+  program's own word.
+
+**What agents are given**: a line of what they do (`set_status`, in the card under the
+tab) and a question with a few answers (`ask_user`), both from `core/crates/agent-tools`.
+Terraform's tools (`core/crates/terraform-agents`) follow when the app reads what the
+person marked as production. An agent finds the bridge only if it is started with it
+(`overterm_agents::start`), which no command of the app does yet.
+
 ## The notices
 
 `desktop/crates/notify` (`overterm-notify`) is what the system tells the person while

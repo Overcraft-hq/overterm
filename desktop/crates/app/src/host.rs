@@ -20,7 +20,7 @@ use overterm_layout::{Opening, Session, Sidebar, TabId};
 use overterm_platform::Folder;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{
-    About, Host, Item, Panel, TAB_LIST, TabList, Takes, TellCheckout, Where, Workspace,
+    About, Host, Item, Panel, Says, TAB_LIST, TabList, Takes, TellCheckout, Where, Workspace,
 };
 
 use crate::NAME;
@@ -43,11 +43,22 @@ impl Host for Editing {
         let settings = self.configuration.read(cx).settings().clone();
         let tag = self.panes.update(cx, |it, _| it.name());
         let variables = tag.as_deref().map(|tag| self.panes.read(cx).variables(tag));
-        let variables = variables.unwrap_or_default();
+        let mut variables = variables.unwrap_or_default();
+        if let Some(tag) = &tag {
+            variables.extend(self.agents.update(cx, |it, _| it.enter(tag)));
+        }
         let launch = overterm_terminal::Launch { directory, variables, ..self.launch.clone() };
-        let pane = TerminalPane::open(launch, settings, window, cx)
-            .map_err(|error| format!("The terminal could not be opened: {error}."))?;
+        let pane = match TerminalPane::open(launch, settings, window, cx) {
+            Ok(pane) => pane,
+            Err(error) => {
+                if let Some(tag) = &tag {
+                    self.agents.update(cx, |it, _| it.leave(tag));
+                }
+                return Err(format!("The terminal could not be opened: {error}."));
+            }
+        };
         if let Some(tag) = tag {
+            self.agents.update(cx, |it, cx| it.runs(&pane, tag.clone(), cx));
             self.panes.update(cx, |it, cx| it.enter(&pane, tag, cx));
         }
         Ok(pane)
@@ -73,6 +84,10 @@ impl Host for Editing {
     fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         let files = Files::new(self.launch.platform.clone(), cx);
         vec![Rc::new(files), Rc::new(TabList::new(cx))]
+    }
+
+    fn says_of(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Says {
+        self.agents.read(cx).says_of(terminal)
     }
 
     fn can_suspend(&self) -> bool {
@@ -307,6 +322,7 @@ pub fn workspace(
     let this = cx.entity();
     editing.session.update(cx, |session, cx| session.follow(&this, cx));
     Told::follow(&editing.told, &this, window, cx);
+    editing.agents.update(cx, |agents, cx| agents.follow(&this, cx));
     #[cfg(target_os = "macos")]
     editing.glance.update(cx, |glance, cx| glance.follow(&this, cx));
     match first {

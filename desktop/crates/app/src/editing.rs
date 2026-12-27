@@ -8,6 +8,7 @@ use gpui::{App, Entity};
 use overterm_editor::{Files, Options, Others, Servers, Serving, VimMemory};
 use overterm_terminal::Launch;
 
+use crate::agents::Agents;
 use crate::checkouts::Checkouts;
 use crate::config::Configuration;
 #[cfg(target_os = "macos")]
@@ -45,6 +46,7 @@ pub struct Editing {
     pub session: Entity<Keeper>,
     pub panes: Entity<Panes>,
     pub told: Entity<Told>,
+    pub agents: Entity<Agents>,
     #[cfg(target_os = "macos")]
     pub glance: Entity<Glance>,
 }
@@ -68,6 +70,7 @@ impl Editing {
         #[cfg(target_os = "macos")]
         let glance = Glance::new(&launch.platform, &panes.read(cx).readings().clone(), cx);
         let told = Told::new(&launch.platform, cx);
+        let agents = Agents::new(&launch.platform, cx);
         let checkouts = Some(checkouts);
         Self {
             launch,
@@ -78,6 +81,7 @@ impl Editing {
             session,
             panes,
             told,
+            agents,
             #[cfg(target_os = "macos")]
             glance,
         }
@@ -97,6 +101,7 @@ impl Editing {
         #[cfg(target_os = "macos")]
         let glance = Glance::new(&launch.platform, &panes.read(cx).readings().clone(), cx);
         let told = Told::new(&launch.platform, cx);
+        let agents = Agents::new(&launch.platform, cx);
         Self {
             launch,
             configuration,
@@ -106,6 +111,7 @@ impl Editing {
             session,
             panes,
             told,
+            agents,
             #[cfg(target_os = "macos")]
             glance,
         }

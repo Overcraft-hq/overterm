@@ -10,7 +10,6 @@ publish.workspace = true
 # The app's checks of itself (docs/rust.md, Looking at the pane): it fills its
 # own window, writes its picture and measures itself. Never in what ships.
 diagnose = [
-    "dep:ghostty-vt",
     "dep:image",
     "dep:windows",
     "gpui/profiler",
@@ -23,7 +22,7 @@ diagnose = [
 [dependencies]
 futures.workspace = true
 ghostty-config = { path = "../../../core/crates/ghostty-config" }
-ghostty-vt = { path = "../../../core/crates/ghostty-vt", optional = true }
+ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
 gpui.workspace = true
 # runtime_shaders: macOS compiles the shaders as the app starts, so a build
 # needs no Metal toolchain (a download of its own since Xcode 26).
@@ -31,6 +30,10 @@ gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders",
 image = { workspace = true, features = ["png"], optional = true }
 jiff.workspace = true
 overterm-activity = { path = "../../../core/crates/activity" }
+overterm-agent-tools = { path = "../../../core/crates/agent-tools" }
+overterm-agents = { path = "../../../core/crates/agents" }
+overterm-ask = { path = "../ask" }
+overterm-bridge = { path = "../../../core/crates/bridge" }
 overterm-editor = { path = "../editor" }
 overterm-field = { path = "../field" }
 overterm-files = { path = "../files" }
@@ -67,7 +70,6 @@ windows = { workspace = true, features = ["Win32_System_ProcessStatus", "Win32_S
 
 [dev-dependencies]
 futures = { workspace = true, features = ["executor"] }
-ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
 gpui = { workspace = true, features = ["test-support"] }
 overterm-lsp = { path = "../../../core/crates/lsp" }
 
