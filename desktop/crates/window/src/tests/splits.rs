@@ -415,4 +415,9 @@ fn the_mark_is_on_the_pane_that_raised_it(cx: &mut TestAppContext) {
         (tab.activity.needs_attention(), tab.told_by(), tab.focused)
     });
     assert_eq!(told, (true, left, right));
+    // Who is led there from elsewhere has the keyboard in that one.
+    stage.cx.update(|_, cx| cx.defer(move |cx| crate::go_to_tab(tab, cx)));
+    stage.cx.run_until_parked();
+    assert!(stage.has_keyboard(left));
+    assert_eq!(stage.read(|it, _| it.tabs.get(tab).unwrap().focused), left);
 }

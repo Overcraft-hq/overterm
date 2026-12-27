@@ -120,13 +120,18 @@ impl Workspace {
     }
 }
 
-/// To a tab in whichever window it is, with the app in front.
+/// To a tab in whichever window it is, with the app in front. If it wants the person,
+/// to the one of its panes that does.
 pub fn go_to_tab(tab: TabId, cx: &mut App) {
     cx.activate(true);
     let has = |it: &WindowHandle<Workspace>| it.read(cx).is_ok_and(|it| it.tabs.get(tab).is_some());
     let Some(window) = windows(cx).into_iter().find(has) else { return };
     let _ = window.update(cx, |workspace, window, cx| {
         window.activate_window();
-        workspace.go_to(tab, window, cx);
+        let wants = workspace.tabs.get(tab).filter(|it| it.activity.needs_attention());
+        match wants.map(|it| it.told_by()) {
+            Some(pane) => workspace.go_to_pane(pane, window, cx),
+            None => workspace.go_to(tab, window, cx),
+        }
     });
 }
