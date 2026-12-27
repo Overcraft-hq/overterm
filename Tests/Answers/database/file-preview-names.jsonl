@@ -1,0 +1,36 @@
+{"answer":{"contentType":"text/csv","kind":"table ,","whole":false},"input":{"name":"a.csv"}}
+{"answer":{"contentType":"application/octet-stream","kind":"table \t","whole":false},"input":{"name":"a.TSV"}}
+{"answer":{"contentType":"application/octet-stream","kind":"table \t","whole":false},"input":{"name":"x.tab"}}
+{"answer":{"contentType":"application/octet-stream","kind":"table lines","whole":false},"input":{"name":"l.jsonl"}}
+{"answer":{"contentType":"application/octet-stream","kind":"table lines","whole":false},"input":{"name":"l.ndjson"}}
+{"answer":{"contentType":"application/json","kind":"json","whole":false},"input":{"name":"d.json"}}
+{"answer":{"contentType":"application/octet-stream","kind":"json","whole":false},"input":{"name":"m.geojson"}}
+{"answer":{"contentType":"image/png","kind":"image","whole":true},"input":{"name":"p.PNG"}}
+{"answer":{"contentType":"image/jpeg","kind":"image","whole":true},"input":{"name":"q.jpeg"}}
+{"answer":{"contentType":"image/svg+xml","kind":"image","whole":true},"input":{"name":"r.svg"}}
+{"answer":{"contentType":"application/pdf","kind":"pdf","whole":true},"input":{"name":"doc.pdf"}}
+{"answer":{"contentType":"application/octet-stream","kind":"model","whole":true},"input":{"name":"part.stl"}}
+{"answer":{"contentType":"application/octet-stream","kind":"model","whole":true},"input":{"name":"part.STEP"}}
+{"answer":{"contentType":"application/octet-stream","kind":"model","whole":true},"input":{"name":"scene.usdz"}}
+{"answer":{"contentType":"application/octet-stream","kind":"model","whole":true},"input":{"name":"m.obj"}}
+{"answer":{"contentType":"text/plain","kind":"text","whole":false},"input":{"name":"notes.txt"}}
+{"answer":{"contentType":"application/octet-stream","kind":"text","whole":false},"input":{"name":"README"}}
+{"answer":{"contentType":"text/markdown","kind":"text","whole":false},"input":{"name":"README.md"}}
+{"answer":{"contentType":"application/octet-stream","kind":"text","whole":false},"input":{"name":"Dockerfile"}}
+{"answer":{"contentType":"application/octet-stream","kind":"text","whole":false},"input":{"name":".gitignore"}}
+{"answer":{"contentType":"application/octet-stream","kind":"text","whole":false},"input":{"name":"x.gitignore"}}
+{"answer":{"contentType":"application/octet-stream","kind":"text","whole":false},"input":{"name":"dir/sub.d/file"}}
+{"answer":{"contentType":"application/octet-stream","kind":"other","whole":false},"input":{"name":"dir.d/"}}
+{"answer":{"contentType":"application/octet-stream","kind":"text","whole":false},"input":{"name":"file."}}
+{"answer":{"contentType":"application/octet-stream","kind":"text","whole":false},"input":{"name":"a b.c d"}}
+{"answer":{"contentType":"application/gzip","kind":"other","whole":false},"input":{"name":"archive.tar.gz"}}
+{"answer":{"contentType":"application/vnd.apache.parquet","kind":"other","whole":false},"input":{"name":"data.parquet"}}
+{"answer":{"contentType":"text/html","kind":"text","whole":false},"input":{"name":"page.HTML"}}
+{"answer":{"contentType":"text/css","kind":"text","whole":false},"input":{"name":"s.css"}}
+{"answer":{"contentType":"text/javascript","kind":"text","whole":false},"input":{"name":"x.js"}}
+{"answer":{"contentType":"application/xml","kind":"text","whole":false},"input":{"name":"y.xml"}}
+{"answer":{"contentType":"application/zip","kind":"other","whole":false},"input":{"name":"z.zip"}}
+{"answer":{"contentType":"application/octet-stream","kind":"other","whole":false},"input":{"name":"w.weird"}}
+{"answer":{"contentType":"application/octet-stream","kind":"text","whole":false},"input":{"name":""}}
+{"answer":{"contentType":"application/octet-stream","kind":"text","whole":false},"input":{"name":"a.b/c"}}
+{"answer":{"contentType":"application/octet-stream","kind":"image","whole":true},"input":{"name":"photo.heic"}}

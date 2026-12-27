@@ -20,6 +20,8 @@ jiff.workspace = true
 # MongoDB's SCRAM-SHA-1 digest of the password, and SCRAM's key derivation.
 md-5 = "0.11"
 overterm-masking = { path = "../masking" }
+# What a stored 3D file is, by its name.
+overterm-model3d = { path = "../model3d" }
 overterm-platform = { path = "../platform" }
 pbkdf2 = "0.13"
 regex.workspace = true
