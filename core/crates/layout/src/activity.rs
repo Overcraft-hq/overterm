@@ -1,0 +1,187 @@
+//! Whether a tab is busy and what it has to tell you: the marks in the strip
+//! all come from this.
+
+use std::time::{Duration, Instant};
+
+/// Something a terminal said that can matter to someone not looking.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    Bell,
+    Notification {
+        title: String,
+        body: String,
+    },
+    /// At work; how far along, 0 to 100, when the program said.
+    Working(Option<u8>),
+    /// No longer at work.
+    Stopped,
+    /// It said that it finished, or that it failed.
+    Finished,
+    Failed,
+    /// A command ended, by the shell's word.
+    CommandEnded {
+        exit_code: Option<i32>,
+        ran: Duration,
+    },
+}
+
+/// What a tab has to tell you, by urgency: it shows the most urgent since you
+/// last looked.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Mark {
+    #[default]
+    None,
+    /// Finished while you weren't looking.
+    Done,
+    Failed,
+    /// Wants you: a bell, or a program that said so.
+    Waiting,
+}
+
+/// How an event is taken.
+#[derive(Clone, Copy, Debug)]
+pub struct Listening {
+    /// The tab is selected in the window in front: nothing needs marking, you
+    /// saw it happen.
+    pub visible: bool,
+    /// How long a command must have run for its end to be news.
+    pub long_command: Duration,
+    /// Whether a bell marks the tab.
+    pub bell_marks: bool,
+}
+
+impl Listening {
+    pub const LONG_COMMAND: Duration = Duration::from_secs(10);
+
+    pub fn new(visible: bool) -> Self {
+        Self { visible, long_command: Self::LONG_COMMAND, bell_marks: true }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Told {
+    mark: Mark,
+    /// What to say about it, when there is something specific.
+    note: Option<String>,
+    /// Since when it waits for you.
+    waiting_since: Option<Instant>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Activity {
+    working: bool,
+    percent: Option<u8>,
+    told: Told,
+    /// What you last looked at, until something new happens: what Mark as
+    /// Unread puts back.
+    seen: Option<Told>,
+}
+
+impl Activity {
+    pub fn is_working(&self) -> bool {
+        self.working
+    }
+
+    /// How far along, 0 to 100; None when it isn't working or didn't say.
+    pub fn percent(&self) -> Option<u8> {
+        self.percent
+    }
+
+    pub fn mark(&self) -> Mark {
+        self.told.mark
+    }
+
+    pub fn note(&self) -> Option<&str> {
+        self.told.note.as_deref()
+    }
+
+    pub fn waiting_since(&self) -> Option<Instant> {
+        self.told.waiting_since
+    }
+
+    pub fn needs_attention(&self) -> bool {
+        self.told.mark != Mark::None
+    }
+
+    /// Whether its mark just went up: the moment to tell someone. Whether it
+    /// works is followed either way.
+    pub fn handle(&mut self, event: Event, how: Listening, now: Instant) -> bool {
+        let (mark, note) = match event {
+            Event::Bell if !how.bell_marks => return false,
+            Event::Bell => (Mark::Waiting, None),
+            Event::Notification { title, body } => {
+                let said = [title, body].into_iter().filter(|it| !it.is_empty());
+                (Mark::Waiting, Some(said.collect::<Vec<_>>().join(" — ")))
+            }
+            Event::Working(percent) => {
+                self.seen = None;
+                self.working = true;
+                self.percent = percent.map(|it| it.min(100));
+                // It moved on: what it asked was answered.
+                if self.told.mark == Mark::Waiting {
+                    self.told = Told::default();
+                }
+                return false;
+            }
+            Event::Stopped if !self.stop() => return false,
+            Event::Stopped => (Mark::Done, Some("Finished".into())),
+            Event::Finished => {
+                self.stop();
+                (Mark::Done, Some("Finished".into()))
+            }
+            Event::Failed => {
+                self.stop();
+                (Mark::Failed, Some("Failed".into()))
+            }
+            Event::CommandEnded { exit_code, ran } => {
+                self.seen = None;
+                match exit_code {
+                    _ if ran < how.long_command => return false,
+                    None | Some(0) => (Mark::Done, Some("Command finished".into())),
+                    Some(code) => (Mark::Failed, Some(format!("Command failed (exit {code})"))),
+                }
+            }
+        };
+        if how.visible || mark <= self.told.mark {
+            return false;
+        }
+        let waiting_since = (mark == Mark::Waiting).then_some(now);
+        self.told = Told { mark, note, waiting_since };
+        true
+    }
+
+    fn stop(&mut self) -> bool {
+        self.percent = None;
+        std::mem::take(&mut self.working)
+    }
+
+    /// You looked at the tab. A second look forgets nothing.
+    pub fn seen(&mut self) {
+        if self.needs_attention() {
+            self.seen = Some(std::mem::take(&mut self.told));
+        }
+    }
+
+    /// Mark as Unread: what you last looked at is back, with its words and
+    /// since when; a plain mark when there was none, or the tab has moved on.
+    pub fn mark_unread(&mut self) {
+        if !self.needs_attention() {
+            self.told = self.seen.take().unwrap_or_else(|| Told {
+                mark: Mark::Done,
+                note: Some("Marked as unread".into()),
+                waiting_since: None,
+            });
+        }
+    }
+
+    /// Its state in words, for who can't see a dot or tell its colour.
+    pub fn words(&self) -> &'static str {
+        match self.told.mark {
+            Mark::Waiting => "Waiting for you",
+            Mark::Failed => "Failed",
+            Mark::Done => "Finished",
+            Mark::None if self.working => "Working",
+            Mark::None => "Idle",
+        }
+    }
+}
