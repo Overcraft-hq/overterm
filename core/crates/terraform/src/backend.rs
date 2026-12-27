@@ -399,7 +399,12 @@ pub fn written_down(json: &[u8]) -> Result<Option<Backend>, Error> {
             continue;
         }
         // One that can't be read is there all the same.
-        let value = Json::read(raw).unwrap_or(Json::List(Vec::new()));
+        let read = Json::read(raw);
+        if name == ENDPOINTS && read.is_err() {
+            backend.set(ENDPOINTS, &Expression::Other);
+            continue;
+        }
+        let value = read.unwrap_or(Json::List(Vec::new()));
         match (&*name, value) {
             // A list with one in it, from some versions.
             ("workspaces", Json::List(items)) => {
@@ -410,9 +415,18 @@ pub fn written_down(json: &[u8]) -> Result<Option<Backend>, Error> {
             ("workspaces", item) => backend.workspaces = Workspaces::written(item),
             // One that nobody set.
             (_, Json::Null) => {}
-            (ENDPOINTS, Json::Object(mut services)) => {
-                services.retain(|_, value| !value.is_null());
-                backend.set(ENDPOINTS, &Expression::from_json(Json::Object(services)));
+            (ENDPOINTS, value) => {
+                let all = match value {
+                    // A list with one in it, from some versions.
+                    Json::List(items) => items,
+                    value => vec![value],
+                };
+                for mut value in all {
+                    if let Json::Object(services) = &mut value {
+                        services.retain(|_, value| !value.is_null());
+                    }
+                    backend.set(ENDPOINTS, &Expression::from_json(value));
+                }
             }
             (name, value) => backend.set(name, &Expression::from_json(value)),
         }
