@@ -39,6 +39,7 @@ struct Window {
     always: Mutex<Vec<String>>,
     takes_hooks: AtomicBool,
     hooks: Mutex<Vec<(String, String)>>,
+    told: Mutex<HashMap<String, String>>,
 }
 
 impl Host for Window {
@@ -55,6 +56,10 @@ impl Host for Window {
     }
 
     fn questions_changed(&self) {}
+
+    fn told(&self, pane: &str) -> Option<String> {
+        lock(&self.told).get(pane).cloned()
+    }
 
     fn takes_hooks(&self) -> bool {
         self.takes_hooks.load(Ordering::SeqCst)

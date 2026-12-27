@@ -12,6 +12,7 @@ mod looking;
 mod returning;
 mod roots;
 mod starts;
+mod walls;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -88,6 +89,8 @@ struct Pane {
     who: Who,
     line: Option<Line>,
     directory: Option<PathBuf>,
+    /// What its agent is told of itself, with the tools.
+    told: Option<&'static str>,
 }
 
 impl Known {
@@ -119,6 +122,10 @@ impl Host for Known {
 
     /// The app doesn't write settings yet. No tool that offers it is given to agents.
     fn allow_always(&self, _: &str) {}
+
+    fn told(&self, pane: &str) -> Option<String> {
+        self.panes().get(pane)?.told.map(str::to_owned)
+    }
 
     fn questions_changed(&self) {
         self.tell();
@@ -321,7 +328,7 @@ impl Agents {
     pub fn says_of(&self, pane: &Entity<TerminalPane>) -> Says {
         let started = self.says_of_start(pane.entity_id());
         let Some(tag) = self.names.get(&pane.entity_id()) else {
-            return Says { bar: started.into_iter().collect(), card: None };
+            return Says { bar: started, card: None };
         };
         let why = self.without.get(tag);
         let line = self.known.panes().get(tag).and_then(|it| it.line.clone());

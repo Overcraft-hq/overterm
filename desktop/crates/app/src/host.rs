@@ -84,7 +84,7 @@ impl Host for Editing {
         cx: &mut App,
     ) -> Result<Entity<TerminalPane>, String> {
         let pane = self.terminal(directory, window, cx)?;
-        self.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, cx));
+        self.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, false, cx));
         Ok(pane)
     }
 
@@ -141,7 +141,7 @@ impl Host for Editing {
     }
 
     fn word_pressed(&self, terminal: &Entity<TerminalPane>, _: &Word, cx: &mut App) {
-        self.agents.update(cx, |it, cx| it.start_again(terminal, cx));
+        self.agents.update(cx, |it, cx| it.word_pressed(terminal, cx));
     }
 
     fn can_suspend(&self) -> bool {

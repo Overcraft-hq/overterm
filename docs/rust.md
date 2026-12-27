@@ -3850,6 +3850,23 @@ needs, and read neither the person's credentials nor another task's worktree.
 - **Linux** may lack bubblewrap, socat or the right to make namespaces (`linux_lacks`,
   pure: who asks has looked).
 
+**In the window** (`desktop/crates/app/src/agents/starts.rs`, `walls.rs`) it is part of the
+one way in which an agent is started, so one that comes back is no exception.
+
+- What it is held from is read from the disk for each start: the checkout's git folders,
+  the repository's other worktrees, the person's keys that are there. A `.git` that can't
+  be read is a reason too, since nobody could say then which worktrees are another's.
+- Where it can't be held the window asks in its corner, with the reason: Start Anyway or
+  Cancel. It asks by itself only for the pane in front and in no other question's place;
+  else the bar says "wasn't started", and a press there asks.
+- **Start Anyway is a yes to the reason that was read.** If there is another one by the
+  time that it starts, it is asked about anew. It isn't kept: the session's file has
+  `isolation`, as the Swift app's, and the next start is refused again.
+- The bar says "Not isolated", or "Isolated", until the agent has ended, and the agent of
+  that pane alone is told it isn't, among its tools' instructions (`Host::told`).
+- Nothing in the window asks for one that is isolated yet: that comes with New Task. A
+  session's file may.
+
 ## The agents' bridge
 
 `core/crates/bridge` (`overterm-bridge`) is the server by which an agent in a pane

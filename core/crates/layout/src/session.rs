@@ -79,9 +79,7 @@ pub struct SavedTab {
     pub group: Option<usize>,
 }
 
-/// An agent that ran in a pane. The Swift app also says there whether it was held in a
-/// sandbox (`isolation`), which nothing here does: a file of that app's isn't for
-/// starting its agents from.
+/// An agent that ran in a pane.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SavedAgent {
@@ -90,6 +88,10 @@ pub struct SavedAgent {
     /// The conversation that it had, where that is known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
+    /// How the person wanted it isolated, `sandbox` say. Without it an agent that was to
+    /// be held would come back as one that isn't.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub isolation: Option<String>,
     /// Ours: it had none yet.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub is_new: bool,

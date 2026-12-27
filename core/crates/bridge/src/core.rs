@@ -105,13 +105,19 @@ impl Core {
         Whom { pane, in_container }
     }
 
+    fn instructions(&self, pane: &str) -> String {
+        let said = self.registry.instructions(self.whom(pane));
+        let told = self.host.told(pane).unwrap_or_default();
+        [said, told].into_iter().filter(|it| !it.is_empty()).collect::<Vec<_>>().join(" ")
+    }
+
     fn initialize(&self, pane: &str, id: &Value, params: &Map<String, Value>) -> Said {
         let asked = params.get("protocolVersion").and_then(Value::as_str);
         let result = json!({
             "protocolVersion": protocol::version(asked),
             "capabilities": {"tools": {"listChanged": true}},
             "serverInfo": {"name": NAME, "title": "Overterm", "version": self.version},
-            "instructions": self.registry.instructions(self.whom(pane)),
+            "instructions": self.instructions(pane),
         });
         // Without random bytes there is no session, and the rest goes on: a
         // client may do without one.

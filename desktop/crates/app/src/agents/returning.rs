@@ -12,7 +12,7 @@ use overterm_usage::claude::Claude;
 use overterm_usage::places::Places;
 
 use super::Agents;
-use super::starts::{Starts, Wanted};
+use super::starts::{Isolated, Starts, Wanted};
 use crate::panes::Running;
 
 /// What is known of a pane's agent.
@@ -111,7 +111,15 @@ impl Agents {
             Had::Nothing | Had::Unknown => None,
         };
         let is_new = *had == Had::Nothing;
-        Some(SavedAgent { agent: agent.command().to_owned(), session, is_new, place: 0 })
+        // Also of one that isn't after all: the next time the person is asked again.
+        let isolated = self.started.get(&pane.entity_id()).and_then(|it| it.isolated());
+        Some(SavedAgent {
+            agent: agent.command().to_owned(),
+            session,
+            isolation: isolated.map(str::to_owned),
+            is_new,
+            place: 0,
+        })
     }
 
     /// The pane is one of the last time, and an agent ran in it: it goes on there.
@@ -120,10 +128,12 @@ impl Agents {
         pane: &Entity<TerminalPane>,
         kept: Kept,
         conversation: Conversation,
+        isolation: Option<String>,
         cx: &mut Context<Self>,
     ) {
         let Kept { agent, folder, had } = kept;
         self.running.insert(pane.entity_id(), Known { agent, had, is_seen: false });
-        self.begin(pane, Wanted { agent, conversation, folder: Some(folder) }, false, cx);
+        let isolated = isolation.filter(|it| it != "none").map(Isolated::by);
+        self.begin(pane, Wanted { agent, conversation, folder: Some(folder), isolated }, false, cx);
     }
 }
