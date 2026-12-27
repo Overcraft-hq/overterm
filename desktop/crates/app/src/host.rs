@@ -8,8 +8,8 @@ use std::rc::Rc;
 
 use ghostty_config::Action;
 use gpui::{
-    AnyView, AnyWindowHandle, App, AppContext as _, AsyncApp, Context, Entity, FocusHandle,
-    Focusable as _, SharedString, Subscription, Task, Window, WindowHandle, WindowOptions,
+    AnyView, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Context, Entity, FocusHandle,
+    Focusable as _, Pixels, SharedString, Subscription, Task, Window, WindowHandle, WindowOptions,
 };
 use overterm_editor::{EditorEvent, Target};
 use overterm_files::{FILES, Files};
@@ -176,6 +176,10 @@ impl Item for OpenFile {
 
     fn apply(&self, settings: &TerminalSettings, _: &mut Window, cx: &mut App) {
         self.document.update(cx, |document, cx| document.set_settings(settings.clone(), cx));
+    }
+
+    fn typing_places(&self, cx: &App) -> Vec<Bounds<Pixels>> {
+        self.document.read(cx).typing_places(cx)
     }
 
     fn stays(&self, cx: &App) -> Option<&'static str> {

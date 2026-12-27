@@ -7,7 +7,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use ghostty_config::Action;
-use gpui::{AnyView, App, Context, Entity, FocusHandle, Focusable as _, SharedString};
+use gpui::{
+    AnyView, App, Bounds, Context, Entity, FocusHandle, Focusable as _, Pixels, SharedString,
+};
 use gpui::{Subscription, Task, Window};
 use overterm_layout::{Agent, Kind, PanePlace, PaneTitle, Program, Sidebar, Tile};
 use overterm_platform::is_this_machine;
@@ -31,6 +33,11 @@ pub trait Item: 'static {
     fn may_close(&self, window: &mut Window, cx: &mut App) -> Task<bool>;
     fn save(&self, window: &mut Window, cx: &mut App);
     fn apply(&self, settings: &TerminalSettings, window: &mut Window, cx: &mut App);
+    /// Where somebody types in it, in the window: a notice lies over none of
+    /// these.
+    fn typing_places(&self, _: &App) -> Vec<Bounds<Pixels>> {
+        Vec::new()
+    }
     /// Why it can't go to another window just now, said after its name.
     fn stays(&self, cx: &App) -> Option<&'static str>;
     /// It is about to be another window's.

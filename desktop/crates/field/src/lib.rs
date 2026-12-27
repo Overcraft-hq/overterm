@@ -354,6 +354,11 @@ impl Field {
     }
 
     /// Lays the text out and scrolls it so that the cursor is in sight.
+    /// Where it was drawn last.
+    pub fn bounds(&self) -> Option<Bounds<Pixels>> {
+        self.drawn.as_ref().map(|it| it.1)
+    }
+
     fn lay(&mut self, bounds: Bounds<Pixels>, window: &Window) {
         let empty = self.line.text.is_empty();
         let text: SharedString =

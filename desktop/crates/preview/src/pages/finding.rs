@@ -116,6 +116,12 @@ impl PagesView {
         }
     }
 
+    /// Its fields, where somebody types.
+    pub fn typing_places(&self, cx: &gpui::App) -> Vec<gpui::Bounds<gpui::Pixels>> {
+        let fields = self.find.as_ref().map(|find| &find.field).into_iter().chain(&self.number);
+        fields.map(|field| field.read(cx).input_bounds()).collect()
+    }
+
     /// Whether there was a bar to close. The match somebody is at is chosen
     /// then, to be copied.
     pub(super) fn close_find(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {

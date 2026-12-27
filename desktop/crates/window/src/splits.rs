@@ -31,7 +31,7 @@ use crate::theme::{color, status};
 use crate::workspace::Workspace;
 
 /// The bar of a pane is this high.
-const BAR: Pixels = px(38.0);
+pub(crate) const BAR: Pixels = px(38.0);
 /// The terminal's ground over a pane without the keyboard: this much of it.
 pub(crate) const DIM: f32 = 0.35;
 /// How far from its line, on either side, a divider is held.

@@ -4,6 +4,7 @@
 mod checkout;
 mod closing;
 mod commands;
+mod corner;
 mod islands;
 mod list;
 #[cfg(any(target_os = "macos", target_os = "linux"))]

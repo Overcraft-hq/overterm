@@ -92,6 +92,8 @@ impl Icon {
     /// A tab closed a moment ago, still there.
     pub const BACK_IN_TIME: Self =
         Self(line!("<path d='M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5M12 8v4.5l3 2'/>"));
+    pub const BELL: Self =
+        Self(line!("<path d='M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10.5 21h3'/>"));
     pub const MUTED: Self =
         Self(line!("<path d='M6 16V11a6 6 0 0 1 9.5-4.9M18 11v5l1.5 2H8M10.5 21h3M4 4l16 16'/>"));
 

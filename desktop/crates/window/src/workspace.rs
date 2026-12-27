@@ -24,6 +24,7 @@ use overterm_terminal::{PaneEvent, TerminalPane, TerminalSettings};
 use crate::bars::Broadcast;
 use crate::card::{GAP, card};
 use crate::checkout::{Checkout, Followed};
+use crate::corner::Shown;
 use crate::groups::Under;
 use crate::keys::{self, CONTEXT, ShowPanel};
 use crate::menu::{Entry, Menu};
@@ -114,6 +115,10 @@ pub struct Workspace {
     pub(crate) asking: bool,
     /// While closed tabs run on.
     pub(crate) grace: Option<Task<()>>,
+    /// What is said in the corner.
+    pub(crate) corner: Option<Shown>,
+    /// Where all below the strip was drawn.
+    pub(crate) body: Area,
     /// Where the system last had the window.
     pub(crate) place: Option<WindowPlace>,
     /// Of an isolated run: the person's is not touched.
@@ -228,6 +233,8 @@ impl Workspace {
             is_leading: false,
             asking: false,
             grace: None,
+            corner: None,
+            body: Area::default(),
             place: None,
             clipboard: isolated.then_some(None),
             focus,
@@ -1123,7 +1130,10 @@ impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
         let column = self.column(window, cx);
-        let body = div().flex().flex_1().min_h_0().p(GAP).gap(GAP);
+        let drawn = self.body.clone();
+        let whole = gpui::canvas(move |bounds, _, _| drawn.set(bounds), |_, (), _, _| ());
+        let body = div().relative().flex().flex_1().min_h_0().p(GAP).gap(GAP);
+        let body = body.child(whole.absolute().inset(GAP));
         let body = body.children(column).children(self.body(cx));
         let strip = self
             .strip
@@ -1146,6 +1156,7 @@ impl Render for Workspace {
             .text_color(theme.text)
             .child(strip)
             .child(body)
+            .children(self.corner_shown(cx))
             .children(self.edge_held(cx))
             .children(self.line_held(cx))
             .children(self.leads(window))

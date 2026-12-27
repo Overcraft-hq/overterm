@@ -11,6 +11,7 @@
 mod activity;
 mod closing;
 mod color;
+mod corner;
 mod dragging;
 mod groups;
 mod history;
@@ -34,6 +35,7 @@ mod tests;
 pub use activity::{Activity, Event, Listening, Mark};
 pub use closing::{Closing, GRACE, Recent, close_words, ending_words, grace_words};
 pub use color::{Rgb, TabColor, Tint};
+pub use corner::corner;
 pub use dragging::{Frames, Span};
 pub use groups::{Group, Piece};
 pub use history::{History, Place};

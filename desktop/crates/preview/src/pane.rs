@@ -220,6 +220,15 @@ impl PreviewPane {
         }
     }
 
+    /// Where somebody types, in the window.
+    pub fn typing_places(&self, cx: &App) -> Vec<gpui::Bounds<gpui::Pixels>> {
+        match &self.shown {
+            Shown::Pages(view) => view.read(cx).typing_places(cx),
+            Shown::Locked(view) => view.read(cx).typing_places(cx),
+            _ => Vec::new(),
+        }
+    }
+
     /// It is about to be another window's.
     pub fn leave_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         (self.watching, self.polling) = (None, None);

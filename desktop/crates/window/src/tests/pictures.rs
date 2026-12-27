@@ -19,7 +19,7 @@ use overterm_terminal::TerminalSettings;
 use super::support::{Scripted, note, settings};
 use crate::strip::Part;
 use crate::theme::{ChromeTheme, color, status};
-use crate::{Checkout, LINES, Recalled, TAB_LIST, Workspace};
+use crate::{Checkout, Corner, LINES, Recalled, TAB_LIST, Workspace};
 
 pub(crate) struct Shot {
     pub cx: HeadlessAppContext,
@@ -243,6 +243,38 @@ fn a_menu_over_the_window() {
         let whole = Bounds::new(gpui::point(px(0.), px(0.)), size(px(900.), px(560.)));
         let accent = ChromeTheme::of_terminal(&settings(dark)).accent;
         assert!(count(&picture, whole, 900.0, accent) > 1000, "nothing in the menu is chosen");
+    }
+}
+
+/// Under the pane's bar, and under the find bar while that is open.
+#[test]
+fn a_notice_in_the_corner() {
+    for dark in [true, false] {
+        let Some(mut shot) = Shot::new((900.0, 480.0), dark) else { return };
+        let tab = shot.tab(&format!("{}{PROMPT}", "a line that was printed\r\n".repeat(30)));
+        let say = |shot: &mut Shot, words: &'static str, open: Option<&'static str>| {
+            shot.update(|it, window, cx| {
+                let (title, open) = ("web — Claude".into(), open.map(Into::into));
+                let corner = Corner { title, words: words.into(), open };
+                it.show_corner(corner, |_, _, _| (), window, cx);
+            });
+        };
+        let suffix = if dark { "dark" } else { "light" };
+        say(&mut shot, "Do you want to proceed?", Some("Open"));
+        let picture = shot.picture(&format!("corner-{suffix}"));
+        let whole = Bounds::new(gpui::point(px(0.), px(0.)), size(px(900.), px(480.)));
+        let ground = ChromeTheme::of_terminal(&settings(dark)).menu;
+        assert!(count(&picture, whole, 900.0, ground) > 20_000, "there is no notice");
+        shot.update(|it, window, cx| {
+            let pane = it.tabs.get(tab).unwrap().focused;
+            let pane = it.panes[&pane].terminal().unwrap().clone();
+            pane.update(cx, |pane, cx| pane.find(window, cx));
+        });
+        let long = "Notices are switched off for this app. Your system decides that: allow them \
+                    under Notifications in its settings, and you hear of a tab that waits while \
+                    you are somewhere else. Until then only the strip says it.";
+        say(&mut shot, long, None);
+        shot.picture(&format!("corner-under-{suffix}"));
     }
 }
 

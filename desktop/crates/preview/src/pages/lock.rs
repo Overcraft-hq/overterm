@@ -56,6 +56,10 @@ impl Lock {
         field.clone()
     }
 
+    pub fn typing_places(&self, cx: &gpui::App) -> Vec<gpui::Bounds<gpui::Pixels>> {
+        self.field.iter().map(|field| field.read(cx).input_bounds()).collect()
+    }
+
     /// The next window makes its own.
     pub fn leave_window(&mut self) {
         (self.field, self.is_wanted) = (None, true);

@@ -1327,6 +1327,20 @@ done with them and how they are drawn.
 Still to be built of the panes: one that takes no input, keys mirrored to all of
 them, a tab dropped into a split, and the ports a pane's program listens on.
 
+### A notice in the corner
+
+`Workspace::show_corner` says something for a moment about what isn't on the
+screen: `api — Claude`, what it asks, and a button to go there. One at a time,
+the newest in the place of the one before; gone after 12 seconds, but not while
+the pointer is on it. It shows three lines of words and the whole of them to a
+screen reader.
+
+It never has the keyboard, and **lies over nothing that somebody types into**:
+each pane says where that is (`typing_places`: the cursor's row, a find bar, a
+field), and `corner` in `overterm-layout` finds the highest place at the right
+that is clear of it. It stays where it is as long as it can. A pane with a new
+field over its text adds that there.
+
 ### From one window to another
 
 A tab, or a group with its tabs, goes to a window of its own or to one that is
@@ -1638,6 +1652,7 @@ Mac by hand.
 | `vim` with something unsaved and, in a split beside it, a file with something unsaved; Move Tab to New Window; type in both; then Move Tab to Window, back | The same `vim` and the same text, each time in a window in front that has the keyboard. The first window goes when that was its last tab |
 | The same with a PDF at some page, a picture and a model, to a window on a screen of another scale | At the same page; sharp on the other screen |
 | Windows, Linux: the same three | The same. On Wayland the system places the windows |
+| VoiceOver on, and a notice comes in the corner | It is read, and the keyboard stays where it was. GPUI has no word for a region that speaks by itself: if it isn't read, that is why |
 
 
 ## The notes

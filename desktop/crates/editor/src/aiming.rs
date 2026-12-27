@@ -25,7 +25,7 @@ pub(crate) struct Aim {
 
 impl EditorPane {
     /// Where the active selection's caret is in the view.
-    fn head(&self, cx: &App) -> usize {
+    pub(crate) fn head(&self, cx: &App) -> usize {
         let (place, reversed) = self.view.read(cx).selections().swap_remove(0);
         if reversed { place.start } else { place.end }
     }

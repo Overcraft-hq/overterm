@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use gpui::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, SharedString, Window,
-    actions, div, prelude::*,
+    AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, Pixels,
+    SharedString, Window, actions, div, prelude::*,
 };
 use overterm_editor::{EditorEvent, EditorPane, Options, Target};
 use overterm_platform::process::Processes;
@@ -105,6 +105,15 @@ impl Document {
         if let Some(editor) = &self.editor {
             editor.update(cx, |editor, cx| editor.go_to(target, cx));
             window.focus(&editor.focus_handle(cx), cx);
+        }
+    }
+
+    /// Where somebody types, of what is shown.
+    pub fn typing_places(&self, cx: &App) -> Vec<Bounds<Pixels>> {
+        match (self.shows_text, &self.editor, &self.preview) {
+            (true, Some(editor), _) => editor.read(cx).typing_places(cx),
+            (false, _, Some(preview)) => preview.read(cx).typing_places(cx),
+            _ => Vec::new(),
         }
     }
 

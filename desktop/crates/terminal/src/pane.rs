@@ -995,6 +995,19 @@ impl TerminalPane {
         (x, y - self.shift / inks.metrics.height)
     }
 
+    /// Where somebody types, in the window: the cursor's row, and the find bar
+    /// from its field to its last button. For whoever lays something over it.
+    pub fn typing_places(&self, cx: &App) -> Vec<Bounds<Pixels>> {
+        let Some(metrics) = self.inks.as_ref().map(|inks| inks.metrics) else { return Vec::new() };
+        let (width, height) = (metrics.width / metrics.scale, metrics.height / metrics.scale);
+        let whole = px(f32::from(self.size.cols) * width);
+        let row = self.frame.cursor.at.map(|(_, row)| {
+            let origin = self.corner + point(px(0.0), px(f32::from(row) * height));
+            Bounds { origin, size: gpui::size(whole, px(height)) }
+        });
+        row.into_iter().chain(self.bar_at(self.corner.x + whole, cx)).collect()
+    }
+
     /// Whether the mouse is the program's now: Shift takes it back.
     fn reports(&self, modifiers: gpui::Modifiers) -> bool {
         self.modes.mouse != MouseTracking::Off && !modifiers.shift
