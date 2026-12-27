@@ -18,6 +18,7 @@ extension EditorViewController {
         TerraformEditorModel.shared.checkFormat(for: folder)
         applyTerraformTestDiagnostics(buffer)
         applyTerraformLintDiagnostics(buffer)
+        TerraformCarriedProviders.shared.lookAgain(folder.checkout)
         // terraform-ls is told the terraform Overterm runs: the login shell's PATH, asked off the main thread.
         if Settings.shared.editorLanguageServers, LanguageServers.spec(for: url)?.id == "terraform" { TerraformCLI.warm() }
     }
@@ -97,7 +98,11 @@ extension EditorViewController {
             buffer.terraformValidatesOnSave = true
             return save(buffer, overwriting: false)
         }
-        folder.validate(manual: manual)
+        folder.validate(manual: manual, ask: manual ? askAboutProviders : nil)
+    }
+
+    private var askAboutProviders: @MainActor (TerraformCarried) async -> Bool {
+        { [weak self] in await TerraformCarriedProviders.shared.ask($0, over: self?.view.window) }
     }
 
     /// After a save: validate where terraform-ls isn't running (it has its
@@ -106,7 +111,7 @@ extension EditorViewController {
         guard let folder = buffer.terraform, let url = buffer.url else { return }
         if buffer.terraformValidatesOnSave {
             buffer.terraformValidatesOnSave = false
-            return folder.validate(manual: true)
+            return folder.validate(manual: true, ask: askAboutProviders)
         }
         guard LanguageServers.shared.existingServer(for: url) == nil else { return }
         folder.validate(manual: false)
@@ -262,6 +267,7 @@ package struct TerraformEditorBar: View {
     /// The type's registry page, opened as any link is.
     package var openRegistry: ((URL) -> Void)? = nil
     @ObservedObject var popover = TerraformDocsPopover.shared
+    @ObservedObject var providers = TerraformCarriedProviders.shared
 
     package static let height: CGFloat = 33
 
@@ -283,7 +289,7 @@ package struct TerraformEditorBar: View {
     private var stateColor: Color {
         switch folder.state {
         case .problems(let errors, _) where errors > 0: Color(nsColor: .systemRed)
-        case .needsInit, .noTerraform, .failed, .problems: Color(nsColor: .systemOrange)
+        case .needsInit, .carried, .noTerraform, .failed, .problems: Color(nsColor: .systemOrange)
         case .valid: Color(nsColor: .systemGreen)
         default: theme.dimText
         }
@@ -327,6 +333,12 @@ package struct TerraformEditorBar: View {
                 Text(verbatim: folder.state.text).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(stateColor).lineLimit(1)
                     .truncationMode(.tail).help(folder.state.text)
                     .accessibilityIdentifier("terraform.editor.state")
+            }
+            if folder.state != .carried, let held = providers.holds(folder.checkout) {
+                Text(verbatim: "terraform-ls waits: Validate asks first").font(.system(size: ChromeMetrics.text(11)))
+                    .foregroundStyle(Color(nsColor: .systemOrange)).lineLimit(1).truncationMode(.tail)
+                    .help("It would start the providers \(held.said)" as String)
+                    .accessibilityIdentifier("terraform.editor.held")
             }
             if case .needsInit = folder.state, let typeInTerminal {
                 Button(TerraformTerminalLine.title(TerraformTerminalLine.initialize)) { typeInTerminal(TerraformTerminalLine.initialize) }

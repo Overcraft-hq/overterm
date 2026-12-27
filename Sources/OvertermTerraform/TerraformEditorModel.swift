@@ -214,6 +214,8 @@ package final class TerraformFolder: ObservableObject {
         /// Validate can't say anything until the folder is initialised:
         /// said once; a save doesn't validate it again until asked.
         case needsInit(String)
+        /// Its providers came with the repository, and nobody said yes to them.
+        case carried
         case noTerraform
         case failed(String)
 
@@ -226,6 +228,7 @@ package final class TerraformFolder: ObservableObject {
                 [errors > 0 ? "\(errors) error\(errors == 1 ? "" : "s")" : nil, warnings > 0 ? "\(warnings) warning\(warnings == 1 ? "" : "s")" : nil]
                     .compactMap { $0 }.joined(separator: " · ")
             case .needsInit(let summary): "Needs init (\(summary)): run terraform init in a terminal"
+            case .carried: "Providers come with the repository: Validate asks first"
             case .noTerraform: "No terraform found"
             case .failed(let why): why
             }
@@ -245,6 +248,7 @@ package final class TerraformFolder: ObservableObject {
     /// Files the last validate spoke of: their marks are cleared on the next.
     package private(set) var files: Set<String> = []
     private var again = false
+    package var providers = TerraformCarriedProviders.shared
     /// The buffers showing its files, and each one's version when the
     /// running validate started: a result is laid only over a buffer that
     /// still holds the text validate read (`describes`).
@@ -272,19 +276,45 @@ package final class TerraformFolder: ObservableObject {
 
     /// Validates the folder. On save (`manual` false) a folder that needs
     /// init isn't asked again; a run already going runs once more after.
-    package func validate(manual: Bool) {
+    /// `ask`: the person, about providers that came with the repository —
+    /// the checkout's, when its terraform-ls waits for a yes to them too.
+    /// Without it they aren't started.
+    package func validate(manual: Bool, ask: (@MainActor (TerraformCarried) async -> Bool)? = nil) {
         if case .needsInit = state, !manual { return }
         guard state != .running else {
             again = true
             return
         }
         state = .running
-        versionsAtStart = Dictionary(members.allObjects.map { (ObjectIdentifier($0), $0.version) }, uniquingKeysWith: { first, _ in first })
         let folder = url
         Task { [weak self] in
+            guard let self else { return }
+            guard await self.mayStartProviders(ask) else { return self.stand(.carried) }
+            self.versionsAtStart = Dictionary(
+                self.members.allObjects.map { (ObjectIdentifier($0), $0.version) }, uniquingKeysWith: { first, _ in first })
             let result = await TerraformEditorModel.run(TerraformCommands.validate, purpose: .validate, in: folder)
-            self?.finish(result)
+            self.finish(result)
         }
+    }
+
+    private func mayStartProviders(_ ask: (@MainActor (TerraformCarried) async -> Bool)?) async -> Bool {
+        let own = await providers.notAgreed(url)
+        guard let ask else { return own == nil }
+        // One yes for the server that waits for it, too.
+        let whole = providers.holds(checkout).flatMap { $0.files.isSuperset(of: own?.files ?? []) ? $0 : nil }
+        guard let question = whole ?? own else { return true }
+        guard await ask(question) else { return own == nil }
+        providers.agree(question)
+        // What was put there while the question stood is another.
+        return await providers.notAgreed(url) == nil
+    }
+
+    /// Nothing ran: what an earlier validate said is gone.
+    private func stand(_ state: State) {
+        let before = files
+        (diagnostics, files, again) = ([:], [], false)
+        self.state = state
+        NotificationCenter.default.post(name: .terraformDiagnostics, object: self, userInfo: ["files": Array(before)])
     }
 
     private func finish(_ result: Result<TerraformRun.Result, TerraformEditorModel.RunFailure>) {

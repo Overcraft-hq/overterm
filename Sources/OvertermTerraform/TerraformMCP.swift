@@ -270,7 +270,9 @@ package enum TerraformMCP {
     /// starts providers — validate, `show -json` of a plan — runs outside
     /// the agent's sandbox: only the providers a committed, unchanged lock
     /// file pins, never a binary an agent put in `.terraform/providers`
-    /// with a lock file to match. Nil: they may start.
+    /// with a lock file to match — nor one that the repository carries,
+    /// lock file and all, until the person has said yes to it in the editor
+    /// (`TerraformCarried`). Nil: they may start.
     package static func providersRefusal(root: URL, checkout: URL) async -> String? {
         let name = relative(root, to: checkout)
         let facts = await TerraformPanelModel.blocking { TerraformRootFacts.read(root: root, checkout: checkout) }
@@ -278,7 +280,9 @@ package enum TerraformMCP {
         let tracked = ((try? await Git.run(["ls-files", "--", lockPath], in: checkout)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let status = (try? await Git.run(["status", "--porcelain", "--", lockPath], in: checkout)) ?? "?"
         let clean = !tracked.isEmpty && status.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return validateRefusal(root: root, checkout: checkout, facts: facts, lockFileClean: clean)
+        if let why = validateRefusal(root: root, checkout: checkout, facts: facts, lockFileClean: clean) { return why }
+        let isCarried = await TerraformCarriedProviders.shared.notAgreed(root) != nil
+        return isCarried ? "its providers came with the repository, not from an init (Validate in the editor asks about them)" : nil
     }
 
     package static func validate(_ arguments: [String: Any], in checkout: URL) async throws -> String {

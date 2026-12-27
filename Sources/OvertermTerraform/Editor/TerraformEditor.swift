@@ -24,6 +24,7 @@ package enum TerraformEditor {
             TerraformEnvironment.languageServerRemoved
         )
         LanguageServers.terraformKnownPathStorage = { TerraformCLI.knownBinary()?.path }
+        LanguageServers.terraformMayStartStorage = { TerraformCarriedProviders.shared.mayServe($0) }
         EditorViewController.hooksStorage.didLoad.append { editor in
             editor.observeTerraformDiagnostics()
             editor.observeTerraformTestDiagnostics()

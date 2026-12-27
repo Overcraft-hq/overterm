@@ -7,6 +7,8 @@ extension Notification.Name {
     /// A buffer's problems changed, whoever set them — a server, Terraform's
     /// validate, a manifest's check: an open problems list lists them again.
     package static let editorProblemsChanged = Notification.Name("OvertermEditorProblemsChanged")
+    /// A language server that was kept from starting may start now.
+    package static let languageServersMayStart = Notification.Name("OvertermLanguageServersMayStart")
 }
 
 extension EditorViewController {
@@ -57,6 +59,12 @@ extension EditorViewController {
         }
         NotificationCenter.default.addObserver(forName: .editorProblemsChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.problemsListNeedsRefresh() }
+        }
+        NotificationCenter.default.addObserver(forName: .languageServersMayStart, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                for buffer in self.buffers where !buffer.serverOpen { self.openOnServer(buffer) }
+            }
         }
     }
 

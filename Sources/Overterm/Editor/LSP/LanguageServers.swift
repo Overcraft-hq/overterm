@@ -202,6 +202,7 @@ package final class LanguageServers {
                     servers[key] = nil
                     return nil
                 }
+                guard Self.mayStart(spec, root: root) else { return nil }
                 do {
                     Self.prepareLaunch(spec)
                     try server.restart()
@@ -213,7 +214,7 @@ package final class LanguageServers {
                 }
             }
         }
-        guard let command = command(for: spec) else { return nil }
+        guard let command = command(for: spec), Self.mayStart(spec, root: root) else { return nil }
         Self.prepareLaunch(spec)
         let server = LanguageServer(
             name: spec.id, command: command, root: root, initializationOptions: Self.launchOptions(spec, terraformPath: Self.terraformPath(spec)),
@@ -261,6 +262,17 @@ package final class LanguageServers {
         FeatureHooks.ensure()
         return terraformKnownPathStorage
     }
+
+    /// Whether a spec's server may start for `root` now. terraform-ls runs
+    /// the providers that are there, which can have come with the repository:
+    /// Terraform's to say (`TerraformCarriedProviders`), which posts
+    /// `languageServersMayStart` when its answer has changed.
+    private static func mayStart(_ spec: Spec, root: URL) -> Bool {
+        guard spec.id == "terraform" else { return true }
+        FeatureHooks.ensure()
+        return terraformMayStartStorage?(root) ?? true
+    }
+    package nonisolated(unsafe) static var terraformMayStartStorage: (@MainActor (URL) -> Bool)?
 
     /// The spec's `initializationOptions`, with `terraform.path` for
     /// terraform-ls when there is one: without it, the server finds
