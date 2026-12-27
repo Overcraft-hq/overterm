@@ -145,3 +145,113 @@ fn bolts_port_says_so() {
         )
     );
 }
+
+/// The Server page over the transactional API: components, databases and
+/// counts as the overview (no JMX: no store); transactions as sessions and
+/// lock waits; labels and types counted; TERMINATE TRANSACTION, never the
+/// page's own, never on a read-only connection.
+#[test]
+fn the_server_page() {
+    use overterm_database::monitoring::{MonitorPart, Monitored};
+    let page_fake = Fake::start(|asked| {
+        let body: Value = serde_json::from_str(&asked.body).unwrap_or_default();
+        let statement = body["statements"][0]["statement"].as_str().unwrap_or_default().to_owned();
+        match statement.as_str() {
+            s if s.starts_with("CALL dbms.components") => rows(
+                &["name", "versions", "edition"],
+                json!([["Neo4j Kernel", ["5.26.0"], "community"]]),
+            ),
+            s if s.starts_with("SHOW DATABASES") => rows(
+                &["name", "currentStatus"],
+                json!([["neo4j", "online"], ["system", "online"], ["old", "offline"]]),
+            ),
+            "MATCH (n) RETURN count(n) AS c" => rows(&["c"], json!([[171]])),
+            "MATCH ()-[r]->() RETURN count(r) AS c" => rows(&["c"], json!([[253]])),
+            "SHOW TRANSACTIONS YIELD *" => rows(
+                &["transactionId", "currentQuery", "username", "database", "status", "elapsedTime"],
+                json!([
+                    ["neo4j-transaction-1", "MATCH (n) SET n.x = 1", "app", "neo4j", "Running", "PT3S"],
+                    ["neo4j-transaction-2", "MATCH (n) SET n.x = 2", "app", "neo4j", "Blocked by: [neo4j-transaction-1]", "PT1S"],
+                    ["neo4j-transaction-3", "SHOW TRANSACTIONS YIELD *", "neo4j", "neo4j", "Running", "PT0S"]
+                ]),
+            ),
+            s if s.starts_with("CALL dbms.queryJmx") => Reply::json(
+                200,
+                json!({"results": [], "errors": [{"code": "Neo.ClientError.Procedure.ProcedureNotFound", "message": "no such procedure"}]}).to_string(),
+            ),
+            s if s.starts_with("CALL db.labels") => rows(&["label"], json!([["Movie"], ["Person"]])),
+            s if s.starts_with("CALL db.relationshipTypes") => {
+                rows(&["relationshipType"], json!([["ACTED_IN"]]))
+            }
+            "MATCH (n:Movie) RETURN count(n) AS c" => rows(&["c"], json!([[38]])),
+            "MATCH (n:Person) RETURN count(n) AS c" => rows(&["c"], json!([[133]])),
+            "MATCH ()-[r:ACTED_IN]->() RETURN count(r) AS c" => rows(&["c"], json!([[172]])),
+            "TERMINATE TRANSACTION 'neo4j-transaction-1'" => rows(
+                &["transactionId", "username", "message"],
+                json!([["neo4j-transaction-1", "app", "Transaction terminated."]]),
+            ),
+            _ => rows(&["n"], json!([])),
+        }
+    });
+    let net = Net::new().unwrap();
+    let mut connection = page_fake.connection(Kind::Neo4j);
+    connection.user = "neo4j".into();
+    let password = || Some(Zeroizing::new("pw".into()));
+    let driver = Neo4j::new(&net, connection.clone(), password(), None).unwrap();
+    let page = driver.monitoring().expect("Neo4j has a page");
+    assert_eq!(page.parts().len(), 5);
+    assert_eq!(page.parts()[3], MonitorPart::Locks);
+
+    let overview = block_on(page.overview()).unwrap();
+    let facts: Vec<_> = overview
+        .facts
+        .iter()
+        .map(|it| (it.title.as_str(), it.value.as_str(), it.detail.as_deref()))
+        .collect();
+    assert_eq!(
+        facts,
+        [
+            ("Neo4j Kernel", "5.26.0", Some("community edition")),
+            ("Databases", "3", Some("2 online")),
+            ("Nodes", "171", Some("in neo4j")),
+            ("Relationships", "253", Some("in neo4j")),
+            ("Transactions", "3", Some("open now, every database")),
+        ]
+    );
+
+    let Monitored::Value(sessions) = block_on(page.activity()).unwrap() else { panic!() };
+    assert_eq!(sessions[1].state.as_deref(), Some("Blocked"));
+    assert!(sessions[2].is_own);
+    let Monitored::Value(locks) = block_on(page.locks()).unwrap() else { panic!() };
+    assert_eq!(
+        (locks[0].waiting.as_str(), locks[0].blocking.as_str()),
+        ("neo4j-transaction-2", "neo4j-transaction-1")
+    );
+    let Monitored::Value(slow) = block_on(page.slow_queries()).unwrap() else { panic!() };
+    assert_eq!(slow.len(), 2, "the page's own left out");
+
+    let Monitored::Value(sizes) = block_on(page.sizes()).unwrap() else { panic!() };
+    let counted: Vec<_> = sizes.tables.iter().map(|it| (it.name.as_str(), it.size())).collect();
+    assert_eq!(
+        counted,
+        [
+            ("[:ACTED_IN]", "172 relationships".to_string()),
+            ("Person", "133 nodes".into()),
+            ("Movie", "38 nodes".into())
+        ]
+    );
+    assert!(sizes.notes[0].starts_with("Counts, not bytes"));
+
+    assert_eq!(
+        block_on(page.stop_session("neo4j-transaction-3", true)).unwrap_err().to_string(),
+        "That is this page's own transaction."
+    );
+    block_on(page.stop_session("neo4j-transaction-1", true)).expect("terminated");
+
+    connection.read_only = true;
+    let reader = Neo4j::new(&net, connection, password(), None).unwrap();
+    let before = page_fake.asked().len();
+    let refused = block_on(reader.monitoring().unwrap().stop_session("neo4j-transaction-1", true));
+    assert!(matches!(refused, Err(DatabaseError::ReadOnly(_))));
+    assert_eq!(page_fake.asked().len(), before);
+}
