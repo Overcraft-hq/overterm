@@ -4270,6 +4270,8 @@ dependencies = [
  "overterm-platform",
  "rayon",
  "resvg",
+ "simplecss",
+ "svgtypes",
  "tempfile",
 ]
 

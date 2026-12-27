@@ -18,6 +18,9 @@ overterm-platform = { path = "../../../core/crates/platform" }
 rayon = "1"
 # SVG. GPUI has it already, but reads what files a drawing names.
 resvg = { version = "0.49", default-features = false, features = ["memmap-fonts", "raster-images", "system-fonts", "text"] }
+# What a drawing names is read as `usvg` reads it: with its own two parsers.
+simplecss = "0.2"
+svgtypes = "0.16"
 
 [features]
 # What the app's `diagnose` asks of a view.

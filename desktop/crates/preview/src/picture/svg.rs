@@ -13,6 +13,8 @@ use resvg::usvg::{ImageHrefResolver, ImageKind, Options, Tree, fontdb, roxmltree
 use super::decode::{Decoded, Result, SIDE};
 use super::pixels::Pixels;
 
+mod reach;
+
 /// Smaller drawings are drawn as large as this: an icon can be looked at
 /// closely.
 const LEAST: f32 = 2048.0;
@@ -20,21 +22,25 @@ const LEAST: f32 = 2048.0;
 /// Longer than this nobody waits.
 const TIME: Duration = Duration::from_secs(10);
 
-/// Of its elements, those that `use` repeats counted each time.
-const ELEMENTS: u64 = 500_000;
+/// Room for a drawing that goes as deep as it may ([`reach::LEVELS`]): in a
+/// build for debugging, whose calls take most, `tspan`s in one another take
+/// 6.5 MB, a nested `svg` 6, and what names another at most 1.2. Only set
+/// aside: what isn't used costs nothing.
+const STACK: usize = 64 << 20;
 
 /// A picture inside a drawing.
 const INNER: u64 = 50_000_000;
 
 const DAMAGED: &str = "This SVG can't be drawn.";
+const TOO_MUCH: &str = "This SVG has too much in it to be drawn here.";
 
 /// Drawing can't be stopped from outside. One that doesn't end is left behind
 /// on its thread, and the person is told.
 pub fn read(bytes: Vec<u8>) -> Result<Decoded> {
     let (answer, answered) = mpsc::sync_channel(1);
     let started =
-        std::thread::Builder::new().name("svg".to_owned()).stack_size(16 << 20).spawn(move || {
-            let drawn = catch_unwind(AssertUnwindSafe(|| draw(&bytes)));
+        std::thread::Builder::new().name("svg".to_owned()).stack_size(STACK).spawn(move || {
+            let drawn = catch_unwind(AssertUnwindSafe(|| draw(&bytes, LEAST)));
             let _ = answer.send(drawn.unwrap_or_else(|_| Err(DAMAGED.to_owned())));
         });
     if started.is_err() {
@@ -47,7 +53,7 @@ pub fn read(bytes: Vec<u8>) -> Result<Decoded> {
     }
 }
 
-fn draw(bytes: &[u8]) -> Result<Decoded> {
+fn draw(bytes: &[u8], least: f32) -> Result<Decoded> {
     let damaged = || DAMAGED.to_owned();
     let text = std::str::from_utf8(bytes).map_err(|_| damaged())?;
     let settings = roxmltree::ParsingOptions {
@@ -58,8 +64,8 @@ fn draw(bytes: &[u8]) -> Result<Decoded> {
     };
     let document =
         roxmltree::Document::parse_with_options(text, settings).map_err(|_| damaged())?;
-    if weight(&document) > ELEMENTS {
-        return Err("This SVG has too much in it to be drawn here.".to_owned());
+    if reach::check(&document).is_err() {
+        return Err(TOO_MUCH.to_owned());
     }
     let mut options = Options { image_href_resolver: inner_only(), ..Options::default() };
     if text.contains("<text") || text.contains(":text") {
@@ -71,7 +77,7 @@ fn draw(bytes: &[u8]) -> Result<Decoded> {
     if !(longest.is_finite() && longest > 0.0) {
         return Err(damaged());
     }
-    let by = (longest * 2.0).clamp(LEAST, SIDE as f32) / longest;
+    let by = (longest * 2.0).clamp(least, SIDE as f32) / longest;
     let side = |side: f32| ((side * by).round() as u32).clamp(1, SIDE);
     let (width, height) = (side(size.width()), side(size.height()));
     let mut picture = Pixmap::new(width, height).ok_or_else(damaged)?;
@@ -118,45 +124,11 @@ fn inner_only() -> ImageHrefResolver<'static> {
     }
 }
 
-/// How many elements there are to draw. Ten that each repeat the one before
-/// ten times are ten thousand million.
-fn weight(document: &roxmltree::Document) -> u64 {
-    use std::collections::HashMap;
-    use std::collections::hash_map::Entry;
-    let named: HashMap<&str, roxmltree::NodeId> = document
-        .descendants()
-        .filter_map(|node| Some((node.attribute("id")?, node.id())))
-        .collect();
-    let target = |node: roxmltree::Node| {
-        let link = node.attributes().find(|attribute| attribute.name() == "href")?;
-        named.get(link.value().trim().strip_prefix('#')?).copied()
-    };
-    // Each node after its children and what it repeats, without recursion:
-    // a file decides how deep it goes.
-    let mut weights: HashMap<roxmltree::NodeId, Option<u64>> = HashMap::new();
-    let mut waiting = vec![(document.root().id(), false)];
-    while let Some((id, is_ready)) = waiting.pop() {
-        let Some(node) = document.get_node(id) else { continue };
-        let repeated = if node.tag_name().name() == "use" { target(node) } else { None };
-        if is_ready {
-            let of = |id: &roxmltree::NodeId| weights.get(id).copied().flatten().unwrap_or(0);
-            let children = node.children().map(|child| of(&child.id()));
-            let sum = children.chain(repeated.iter().map(of)).fold(1u64, u64::saturating_add);
-            weights.insert(id, Some(sum));
-        } else if let Entry::Vacant(place) = weights.entry(id) {
-            // One that comes to itself again counts nothing there: it isn't
-            // drawn either.
-            place.insert(None);
-            waiting.push((id, true));
-            waiting.extend(repeated.map(|id| (id, false)));
-            waiting.extend(node.children().map(|child| (child.id(), false)));
-        }
-    }
-    weights.get(&document.root().id()).copied().flatten().unwrap_or(0)
-}
-
 #[cfg(test)]
 mod tests {
+    use overterm_platform::process::warden::Guard;
+    use overterm_platform::process::{Cancel, Command, Environment, Processes, Run};
+
     use super::*;
 
     fn svg(inside: &str) -> Vec<u8> {
@@ -201,19 +173,51 @@ mod tests {
             inside += &format!("<g id='a{level}'>{before}</g>");
         }
         let started = std::time::Instant::now();
-        assert_eq!(
-            read(svg(&inside)).unwrap_err(),
-            "This SVG has too much in it to be drawn here."
-        );
+        assert_eq!(read(svg(&inside)).unwrap_err(), TOO_MUCH);
         assert!(started.elapsed() < Duration::from_secs(2));
         // One that names itself is only wrong.
         let itself = "<g id='a'><use href='#a'/></g><rect width='9' height='9'/>";
         assert!(read(svg(itself)).is_ok());
     }
 
+    /// A stack that is full ends the program, so this is one of its own: the
+    /// same test, told to draw. It has a quarter of the usual stack.
     #[test]
-    fn depth_is_no_danger() {
-        let deep = format!("{}{}", "<g>".repeat(5_000), "</g>".repeat(5_000));
-        let _ = read(svg(&deep));
+    fn what_goes_as_deep_as_it_may_is_drawn() {
+        const DRAWS: &str = "OVERTERM_TEST_DRAWS";
+        if std::env::var_os(DRAWS).is_none() {
+            let name = "picture::svg::tests::what_goes_as_deep_as_it_may_is_drawn";
+            let command = Command::new(
+                std::env::current_exe().unwrap(),
+                Environment::empty().with(DRAWS, "yes"),
+            )
+            .args(["--exact", name, "--nocapture"]);
+            let run = Run::new(command);
+            let finished = Processes::new(Guard::Nobody).unwrap().run(run, &Cancel::new()).unwrap();
+            let said = String::from_utf8_lossy(&finished.stderr);
+            assert!(finished.succeeded(), "{:?}\n{said}", finished.exit);
+            assert!(said.contains("all drawn"), "{said}");
+            return;
+        }
+        let drawings = reach::tests::deepest();
+        std::thread::scope(|scope| {
+            for (name, bytes) in &drawings {
+                let draw = || draw(bytes, 64.0).map(|_| ());
+                let drawn = std::thread::Builder::new().stack_size(STACK / 4);
+                let drawn = drawn.spawn_scoped(scope, draw).unwrap().join().unwrap();
+                assert_eq!(drawn, Ok(()), "{name}");
+                eprintln!("{name}");
+            }
+        });
+        eprintln!("all drawn");
+    }
+
+    #[test]
+    fn what_goes_deeper_is_refused_at_once() {
+        let started = std::time::Instant::now();
+        for (name, bytes) in reach::tests::too_deep() {
+            assert_eq!(read(bytes).err().as_deref(), Some(TOO_MUCH), "{name}");
+        }
+        assert!(started.elapsed() < Duration::from_secs(20));
     }
 }

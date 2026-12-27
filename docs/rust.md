@@ -1143,7 +1143,15 @@ play. HEIC is said not to be shown: no decoder of it has a licence we can ship.
   a board behind what is transparent. Enlarged, its pixels have sharp sides.
 - **SVG** is drawn by resvg, GPUI's own, with the system's fonts. Files it names
   aren't read, nor drawings inside it. 500,000 elements with what `use` repeats,
-  ten seconds.
+  5 million as often as they are drawn, ten seconds.
+  Its parts may name each other (`use`, clip paths, masks, patterns, markers,
+  filters), and usvg follows each name by a call: a row of a thousand, or a
+  circle of three in 300 letters, would end the app by filling the stack.
+  `svg/reach.rs` walks the same way first, style sheets included, and lets
+  through 1,000 elements in one another, what is named counted as sixteen, on a
+  stack ten times what that takes. None of 17,820 drawings in installed
+  programs and packages comes near it. With a new version of usvg its tests
+  draw the deepest of each kind.
 
 The decoders are Rust and run in the app. A panic in one is a sentence and
 memory is counted, but **they should move to a closed process as 3D files have**:
