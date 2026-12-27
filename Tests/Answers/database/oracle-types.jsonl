@@ -1,0 +1,13 @@
+{"answer":"VARCHAR2(25 CHAR)","input":{"char-length":25,"char-used":"C","length":100,"precision":null,"scale":null,"type":"VARCHAR2"}}
+{"answer":"VARCHAR2(100)","input":{"char-length":100,"char-used":"B","length":100,"precision":null,"scale":null,"type":"VARCHAR2"}}
+{"answer":"NVARCHAR2(100)","input":{"char-length":100,"char-used":"C","length":200,"precision":null,"scale":null,"type":"NVARCHAR2"}}
+{"answer":"CHAR(0)","input":{"char-length":null,"char-used":null,"length":null,"precision":null,"scale":null,"type":"CHAR"}}
+{"answer":"RAW(16)","input":{"char-length":null,"char-used":null,"length":16,"precision":null,"scale":null,"type":"RAW"}}
+{"answer":"NUMBER","input":{"char-length":null,"char-used":null,"length":22,"precision":null,"scale":null,"type":"NUMBER"}}
+{"answer":"INTEGER","input":{"char-length":null,"char-used":null,"length":22,"precision":null,"scale":0,"type":"NUMBER"}}
+{"answer":"NUMBER(10,2)","input":{"char-length":null,"char-used":null,"length":22,"precision":10,"scale":2,"type":"NUMBER"}}
+{"answer":"NUMBER(10)","input":{"char-length":null,"char-used":null,"length":22,"precision":10,"scale":0,"type":"NUMBER"}}
+{"answer":"NUMBER(5)","input":{"char-length":null,"char-used":null,"length":22,"precision":5,"scale":null,"type":"NUMBER"}}
+{"answer":"FLOAT(126)","input":{"char-length":null,"char-used":null,"length":22,"precision":126,"scale":null,"type":"FLOAT"}}
+{"answer":"FLOAT","input":{"char-length":null,"char-used":null,"length":null,"precision":null,"scale":null,"type":"FLOAT"}}
+{"answer":"DATE","input":{"char-length":null,"char-used":null,"length":7,"precision":null,"scale":null,"type":"DATE"}}

@@ -6,4 +6,5 @@ pub mod duck;
 pub mod dynamo;
 pub mod influx;
 pub mod ksql;
+pub mod oracle;
 pub mod rabbit;
