@@ -66,7 +66,9 @@ const ALL: &[&[Item]] = &[
     ],
     &[
         Item::Does("editor.renameSymbol", |pane, _| pane.can_edit() && pane.has_server()),
-        Item::Does("editor.format", |pane, _| pane.can_edit() && pane.has_server()),
+        Item::Does("editor.format", |pane, cx| {
+            pane.can_edit() && (pane.has_server() || pane.is_helped(cx))
+        }),
         Item::Does("editor.toggleComment", |pane, _| {
             pane.can_edit() && pane.language().is_some_and(|language| language.comment.is_some())
         }),
@@ -75,6 +77,7 @@ const ALL: &[&[Item]] = &[
     &[
         Item::Does("editor.showOldLines", EditorPane::is_at_change),
         Item::Does("editor.revertHunk", |pane, cx| pane.can_edit() && pane.is_at_change(cx)),
+        Item::Does("editor.showCommit", EditorPane::has_commit),
     ],
     &[Item::Does("file.saveAs", |pane, _| pane.can_go_elsewhere())],
     TEXTS,
@@ -203,7 +206,7 @@ impl EditorPane {
         edit::known_as(around, known.map(|(can, name)| (can || !in_text).then_some(name)))
     }
 
-    fn has_server(&self) -> bool {
+    pub(crate) fn has_server(&self) -> bool {
         self.service.server.is_some()
     }
 

@@ -103,6 +103,18 @@ impl Servers {
         list::spec(path).is_some()
     }
 
+    /// The folder that a Terraform file's server is started for: with every root in
+    /// it, whose providers it starts. None for any other file. It looks at the disk.
+    pub fn starts_providers_in(path: &Path) -> Option<PathBuf> {
+        let (spec, _) = list::spec(path).filter(|it| it.0.is_terraform)?;
+        spec.root(&uri::tidied(path))
+    }
+
+    /// Whether that is what a file's server does.
+    pub fn starts_providers(path: &Path) -> bool {
+        list::spec(path).is_some_and(|it| it.0.is_terraform)
+    }
+
     /// Opens a text with its language's server, which starts if it doesn't
     /// run; nothing where no server is known for the file.
     ///

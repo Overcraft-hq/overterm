@@ -195,3 +195,24 @@ fn any_window_comes_back() {
         ["two", "one"]
     );
 }
+
+/// A file is opened where it was left, alone in its tab and in a split.
+#[test]
+fn where_one_was_in_a_file_is_kept() {
+    let one = r#""place":{"from":[12,1],"to":[12,8],"top":3}"#;
+    let session = read(&format!(
+        r#"{{ "tabs": [
+            {{ "isPinned": false, "file": "/repo/a.rs", {one} }},
+            {{ "isPinned": false, "focusedPane": 0, "panes": {{ "split": {{ "axis": "vertical", "ratio": 0.5,
+                "first": {{ "pane": {{ "file": "/repo/b.rs", {one} }} }},
+                "second": {{ "pane": {{ "file": "/repo/c.rs" }} }} }} }} }}
+        ] }}"#
+    ));
+    let place = FilePlace { from: [12, 1], to: [12, 8], top: 3 };
+    let (_, panes) = opened(&session);
+    let places: Vec<_> = panes.iter().map(|it| it.1.place).collect();
+    assert_eq!(places, [Some(place), Some(place), None]);
+    assert_eq!(again(&session).tabs, session.tabs);
+    let written = serde_json::to_string(&again(&session)).unwrap();
+    assert_eq!(written.matches(one).count(), 2, "{written}");
+}

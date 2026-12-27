@@ -46,6 +46,7 @@ impl Workspace {
         SavedPane {
             directory: pane.directory.clone(),
             file: pane.item().map(|it| it.file(cx)),
+            place: pane.item().and_then(|it| it.place(cx)),
             scrollback,
             name: pane.name.clone(),
         }
@@ -119,6 +120,9 @@ impl Workspace {
         let id = match file {
             Some(file) => {
                 let item = self.host.clone().file(&file, window, cx);
+                if let Some(place) = saved.place {
+                    item.go_back_to(place, window, cx);
+                }
                 let folder = file.parent().map(Path::to_owned);
                 self.add_pane(Content::Item(item), folder, window, cx)
             }

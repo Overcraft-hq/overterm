@@ -12,7 +12,7 @@ use gpui::{App, Context, PromptLevel, Task, Window};
 use overterm_lsp::{Diagnostic, OpenText, Servers, Status};
 use overterm_text::{Rope, Splice};
 
-use crate::pane::EditorPane;
+use crate::pane::{EditorEvent, EditorPane};
 use crate::problems::on_a_line;
 
 /// So many of the last things a server wrote are shown to who asks about it.
@@ -34,6 +34,9 @@ fn quoted(words: &str) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Permission {
     Given,
+    /// Whether it may is being looked at, which takes a moment. Whoever looks calls
+    /// [`EditorPane::serve`] when it is known.
+    Looking,
     /// The person is still being asked. Whoever asks calls
     /// [`EditorPane::serve`] when they have said yes.
     NotYet,
@@ -92,6 +95,7 @@ impl EditorPane {
     pub fn set_servers(&mut self, servers: Option<Serving>, cx: &mut Context<Self>) {
         self.options.servers = servers;
         self.service = Service::default();
+        self.gather_problems();
         self.serve(cx);
         cx.notify();
     }
@@ -112,7 +116,7 @@ impl EditorPane {
         self.service.standing = match (serving.may_start)(&path, cx) {
             Permission::Given => Standing::Is(Status::Starting),
             Permission::NotYet => Standing::NotAllowed,
-            Permission::Refused => Standing::None,
+            Permission::Looking | Permission::Refused => Standing::None,
         };
         cx.notify();
         if !matches!(self.service.standing, Standing::Is(_)) {
@@ -148,8 +152,8 @@ impl EditorPane {
     fn hear(&mut self, cx: &mut Context<Self>) {
         let Some(server) = &self.service.server else { return };
         let is_new = !matches!(self.service.standing, Standing::Is(Status::Running));
-        self.service.problems = server.diagnostics();
         self.service.standing = Standing::Is(server.status());
+        self.gather_problems();
         self.hover_follows_problems(cx);
         if is_new && matches!(self.service.standing, Standing::Is(Status::Running)) {
             self.breadcrumb_asks(cx);
@@ -183,6 +187,9 @@ impl EditorPane {
     /// Says how it stands with the server, how the last one ended and what it
     /// wrote last, and offers another.
     pub(crate) fn ask_about_server(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.awaits_yes() {
+            return cx.emit(EditorEvent::AllowServer);
+        }
         // As it stands now: what it told last may not have been heard yet.
         self.hear(cx);
         let (Some(server), Some((_, words))) = (&self.service.server, self.server_words()) else {
@@ -221,8 +228,20 @@ impl EditorPane {
     pub(crate) fn server_follows(&mut self, splices: &[Splice], text: &Rope) {
         if let Some(server) = &self.service.server {
             server.changed(splices, text);
-            self.service.problems = server.diagnostics();
         }
+        self.found_goes();
+        self.gather_problems();
+    }
+
+    /// Whether one would be started if the person said that it may.
+    pub fn awaits_yes(&self) -> bool {
+        matches!(self.service.standing, Standing::NotAllowed)
+    }
+
+    /// Whether one runs, or is about to, that says what is wrong with the file: not
+    /// one that isn't installed.
+    pub fn is_served(&self) -> bool {
+        matches!(self.service.standing, Standing::Is(Status::Starting | Status::Running))
     }
 
     /// How it stands as far as the pane has heard, which is a moment after the

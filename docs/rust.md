@@ -1197,6 +1197,13 @@ the interface; it is one type, `EditorPane`.
   said is kept until there is another commit. Without the marks there is none of
   it. `blame.rs` reads what git prints and knows nothing of the editor: if a
   second place needs a blame, it can move to `core/crates/git` as it is.
+- **A press on that shows the commit** (`commit_card.rs`), as does Show Line's Last
+  Commit in the menu: the whole message, the author, the date, the hash to copy, and
+  Open on GitHub where a remote is GitHub's or a company's own (`github.…`). What is
+  known already is there at once, the rest as git says it. Nobody is asked but the
+  repository: a commit that no remote's branch has here is "Not pushed yet", and the
+  address is made of the remote's host and path, without what a URL may carry. The
+  editor opens nothing itself (`EditorEvent::Link`).
 - **A press on a mark** (`change.rs`), or Show Old Lines at the caret, shows what
   the lines were under what they are, in rows the text keeps free for them; those
   of lines that are gone are where these were. A press again, Esc or × closes
@@ -1309,8 +1316,8 @@ the interface; it is one type, `EditorPane`.
 (below). `editor.*` in `settings.json` sets it up (What a person sets).
 
 What it doesn't do: show beside each other what is on the disk and what is here,
-when a file was changed under an edit (that wants the diff view, #163); open the
-commit that last changed a line (there is no view of a commit yet); list the
+when a file was changed under an edit (that wants the diff view, #163); show what
+else a line's last commit changed (there is no view of a commit yet); list the
 blocks of a Terraform file; or let assistive programs change the text (they read
 it, and type as a keyboard does). A line over 10,000 bytes has no colours, and a
 text with one is never wrapped: at 5 MB in one line a key took 160 ms wrapped.
@@ -1411,6 +1418,7 @@ Wayland.
 | The same with Japanese or Chinese on: `dw` in normal mode, then `i` and a word | The letters are commands where the method lets them through, else what it puts together is at the foot and not in the text; after `i` it composes at the caret |
 | The same, and `Ctrl-F`, `Ctrl-D`, `Ctrl-[` on Linux and Windows; `Ctrl-C` with a word selected by the mouse | A page, half a page, Esc; the word is copied |
 | `:%s/e/E/g` in 50 MB of source, and keys right after it; again, and Esc | The foot says it works; the keys come after it; Esc leaves the text as it was |
+| With a real `terraform`, in a root of a checkout that isn't production's: a file with a line out of shape, saved, in a checkout that is formatted and in one that isn't; an argument that doesn't exist, saved; the words at the foot pressed; the same in a fresh clone | Formatted in the first alone; the line is marked, and a press goes there; in the clone the foot says it needs an init, and a press types that into a new terminal and runs nothing |
 | In a project with its language server: the pointer on a name; ⌘ (Ctrl) held over it, and a click; into the box that is shown, and out | What it is after half a second; it is underlined and the click goes there, into another tab if need be; the box stays while the pointer is in it |
 | There, F2 on a name that other files have too, one of them open in another tab with something unsaved | What will change is listed before anything does; that tab's text changes with one undo, the rest are written |
 | After a click with ⌘ (Ctrl) held into another file: back and forward by the keys and by the mouse's side buttons | The tab one came from is in front with the caret where it was, and the other one again |
@@ -1426,7 +1434,7 @@ Wayland.
 | ⌥⇧⌘F (Ctrl-H) with three lines selected, "Sel", a word, Tab, another; Return a few times, then All; Esc and undo | Only those lines are tinted and searched; Return goes from one to the next; All is one undo step; with VoiceOver each field and button has its name, and the count is said |
 | ⌘F with the caret in the first line, for something at the right end of the first lines; Return and Shift-Return through them; ⌥⇧⌘F; Esc | No match is ever under the bar, nor under its second row; nothing jumps when the bar comes or goes |
 | A file of a repository changed here and there, then `git commit` in a terminal; Alt-F5 a few times before it | Green, yellow and red beside the numbers, as `git diff` has it; the foot says each one; the commit takes them away without a click |
-| The caret held down through a long file of a repository, then left; the pointer over what the foot says | Nothing stutters; who last changed the line a moment after it rests, as `git blame` has it; the whole summary and the commit's short name |
+| The caret held down through a long file of a repository, then left; the pointer over what the foot says | Nothing stutters; who last changed the line a moment after it rests, as `git blame` has it; the whole summary and the commit's short name. A press there: all that the commit says; Esc, or a press elsewhere, and the text has the keyboard |
 | There, a press on a mark of each colour; the wheel over many old lines and over few; Revert, undo, Copy; Esc; the same with lines wrapped, and in the last lines of the window | The old lines are under the new ones and nothing else jumps; many scroll by themselves, few with the text; one undo brings the change back; `git status` says what it said |
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |
@@ -1909,6 +1917,13 @@ has that isn't here yet is passed over, and a pane that is a file is ours.
   second. Known by the command the shell names, itself or as its title, so not
   in a shell that names none, nor when a script runs Terraform; the Swift app
   sees that among the processes.
+- **A file is where it was left**: the caret, what is selected and the first line on
+  the screen (`EditorPane::place`, `go_back_to`), by lines and characters, since
+  another program may have changed the text. Where a line is gone it is the last
+  one. That is written with whatever else changed, else twice a minute, and as the
+  app quits; a closed tab that is opened again has it too. A file that has a
+  preview as well comes back as its text where that was shown, else as any file
+  of its kind is opened.
 - **The shells start as they are looked at**, each at its pane's first drawing,
   so twenty tabs are one shell at first.
 - **One app has the file.** A second beside it opens a terminal and keeps
@@ -1929,7 +1944,7 @@ has that isn't here yet is passed over, and a pane that is a file is ours.
 - A tab closed a while ago opens again the same way, with its panes and texts,
   which are only in memory.
 
-Still to be built: a file's caret, the agents' conversations taken up again, and of a pane's secrets:
+Still to be built: the agents' conversations taken up again, and of a pane's secrets:
 
 - Terraform run by a script, noticed among the processes.
 - The other commands whose answer is a secret, by the same rule as Terraform's
@@ -2798,6 +2813,45 @@ for both is enough.
 An isolated run looks for terraform only in its own home, so no test finds the
 person's. The tests have a program of their own in its place, which writes down how it
 was started (`src/bin/overterm-terraform-stand-in.rs`).
+
+### In the editor
+
+`terraform` in the app joins the two that only read, `fmt` and `validate`, to the
+files that are open. The editor knows no Terraform: it has a place for a program
+beside the language server (`Helps`, `EditorPane::set_found`, `set_stands`), which
+formats a text and has something against it.
+
+- **Format Document is `terraform fmt`**, one step to take back, with the caret where
+  it was. The text goes to it and comes back; no file is written.
+- **A save formats** (`terraform.formatOnSave`) only where the whole checkout passes
+  `fmt -check` already, or the first save of a line would change the file. That is
+  asked once as a file is opened, and again when a person formats or validates. Of a
+  home folder that is a repository only the file's own folder is asked about.
+- **A save validates**, where no language server runs for the file, and Validate
+  Terraform does so by command, having saved what isn't. What it found stands at its
+  lines among a server's problems, until the text is another. How the folder stands is
+  at the editor's foot; a press there goes to the first thing that is wrong, in
+  whichever file, or validates again.
+- **Providers that came with the repository aren't started unasked** (`carried`).
+  Validate starts the programs in `.terraform`; a save is a person's word for those
+  that their own init fetched. Where git tracks anything of that folder, by whatever
+  name the disk takes for the same, or doesn't answer, a save only says so at the foot.
+  The command asks, once for what is there: another file, or one written over, is asked
+  about again. Their yes is kept until the app quits. Without a repository nobody
+  brought them.
+- **terraform-ls waits for the same yes** (`Terraforms::may_start`): it starts the
+  providers too, as soon as a file is open, and those of every folder in the checkout,
+  so all of that is looked at, each time a file is opened. The foot says that it waits,
+  and a press there asks. It runs the terraform of `terraform.path`. For the servers of
+  other languages, whether a project is trusted is still to be decided.
+- **A folder that needs an init is said to**, and not looked at again with each save.
+  A press opens a terminal in it with `terraform init` typed and not run: it fetches
+  programs, so nothing here ever starts one.
+- `terraform.path` is the program, `terraform.enabled` switches all of it off.
+
+What the Swift editor has besides: the file's root and its plan, tflint and the like,
+the provider's documentation for a block, a definition by the module's own index where
+terraform-ls isn't installed, and the marks of `terraform test`.
 
 ### A plan, an init, an apply: what a run is
 

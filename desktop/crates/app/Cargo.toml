@@ -47,6 +47,9 @@ overterm-notify = { path = "../notify" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-preview = { path = "../preview" }
 overterm-settings = { path = "../../../core/crates/settings" }
+overterm-terraform = { path = "../../../core/crates/terraform" }
+overterm-terraform-run = { path = "../../../core/crates/terraform-run" }
+overterm-text = { path = "../../../core/crates/text" }
 overterm-terminal = { path = "../terminal" }
 overterm-window = { path = "../window" }
 serde = { workspace = true, features = ["derive"] }

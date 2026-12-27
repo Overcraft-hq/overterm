@@ -25,12 +25,14 @@ use crate::blamed::Blamed;
 use crate::breadcrumb::Breadcrumb;
 use crate::bridge::{Place, longest_line, sorted};
 use crate::colors::{Colors, LONG_LINE};
+use crate::commit_card::Card;
 use crate::completion::Completing;
 use crate::disk::Disk;
 use crate::elsewhere::Others;
 use crate::files::Files;
 use crate::filling::{Filling, Going, PIECE};
 use crate::folds::Folds;
+use crate::helping::{Helper, Helping};
 use crate::history::History;
 use crate::hover::{Hover, Pointer};
 use crate::input::{Composing, Typing};
@@ -45,6 +47,7 @@ use crate::places::Target;
 use crate::primary::Selecting;
 use crate::problems::ProblemsOf;
 use crate::renaming::Renaming;
+use crate::returning::Whereabouts;
 use crate::room::Room;
 use crate::search::Search;
 use crate::servers::{Service, Serving};
@@ -110,6 +113,8 @@ pub struct Options {
     pub shares_selection: bool,
     /// The app's language servers: a file's is started as it is opened.
     pub servers: Option<Serving>,
+    /// A program beside the server, for the files that have one.
+    pub helper: Option<Helper>,
     /// Whether what a word may become is offered as one types; asked for, it
     /// is in any case.
     pub completions: bool,
@@ -138,6 +143,7 @@ impl Default for Options {
             others: Others::default(),
             shares_selection: true,
             servers: None,
+            helper: None,
             completions: true,
             format_on_save: false,
         }
@@ -164,6 +170,8 @@ pub enum EditorEvent {
     /// So many of a merge's conflicts are left in the text: another number
     /// than before.
     Conflicts(usize),
+    /// A page to show, by its address.
+    Link(SharedString),
     /// None is left, the text is saved, and the person says it is what they
     /// want of the merge. Git hears of it from the owner, if it was offered
     /// ([`EditorPane::offer_mark_resolved`]).
@@ -172,6 +180,12 @@ pub enum EditorEvent {
     Entered {
         shift: bool,
     },
+    /// The person wants the program beside the server to look at the file, which is
+    /// saved; and pressed on how it stands with that.
+    Validate,
+    HelperPressed,
+    /// They pressed on the file's server, which hasn't been allowed to start yet.
+    AllowServer,
     /// Vim's `:wa`, of all the files that are open.
     SaveAll,
     /// Vim's `:q`, or `:wq` once it is saved. `discard`: said with a `!`;
@@ -202,7 +216,7 @@ pub(crate) enum Stage {
 
 pub struct EditorPane {
     /// The one it is in: a pane may go to another.
-    window: AnyWindowHandle,
+    pub(crate) window: AnyWindowHandle,
     pub(crate) view: Entity<EditorState>,
     pub(crate) document: Document,
     pub(crate) options: Options,
@@ -267,6 +281,11 @@ pub struct EditorPane {
     pub(crate) breadcrumb: Breadcrumb,
     /// What is to be selected when it is read.
     asked_for: Option<AskedFor>,
+    /// Where one was in it the last time, until it is read.
+    pub(crate) was: Option<Whereabouts>,
+    pub(crate) helping: Helping,
+    /// The commit that is shown.
+    pub(crate) card: Option<Card>,
     was_unsaved: bool,
     _subscriptions: Vec<Subscription>,
 }
@@ -407,6 +426,9 @@ impl EditorPane {
             top: None,
             breadcrumb: Breadcrumb::default(),
             asked_for: None,
+            was: None,
+            helping: Helping::default(),
+            card: None,
             was_unsaved: false,
             _subscriptions: subscriptions,
         };
@@ -545,9 +567,12 @@ impl EditorPane {
         self.forget_folds();
         self.set_wraps(self.wants_wrap(read.language), window, cx);
         self.reset_vim(cx);
-        let asked_for = self.asked_for.take().map_or(Vec::new(), |of| of(self.text()));
-        let places = self.valid(&asked_for);
-        self.fill(Going { places, scrolled: None }, window, cx);
+        let going = match (self.asked_for.take(), self.was.take()) {
+            (Some(asked_for), _) => Going::to(self.valid(&asked_for(self.text()))),
+            (None, Some(was)) => was.going(self.text()),
+            (None, None) => Going::to(self.valid(&[])),
+        };
+        self.fill(going, window, cx);
         self.seen = self.places(cx);
         self.vim_looks(cx);
         self.dress(cx);
@@ -974,6 +999,16 @@ impl Render for EditorPane {
                 pane.list_problems(ProblemsOf::OpenFiles, window, cx);
             }))
             .on_action(cx.listener(|pane, _: &keys::RestartServer, _, cx| pane.restart_server(cx)))
+            .when(self.has_commit(cx), |it| {
+                it.on_action(cx.listener(|pane, _: &keys::ShowCommit, window, cx| {
+                    pane.show_commit(window, cx);
+                }))
+            })
+            .when(self.is_helped(cx), |it| {
+                it.on_action(cx.listener(|pane, _: &keys::Validate, window, cx| {
+                    pane.validate(window, cx);
+                }))
+            })
             .on_action(cx.listener(Self::list_symbols))
             .on_action(cx.listener(Self::go_back))
             .on_action(cx.listener(Self::go_forward))
@@ -1017,6 +1052,7 @@ impl Render for EditorPane {
                 }
             }))
             .children(self.foot(cx))
+            .children(self.commit_card(cx))
             .children(self.menu_box(window, cx))
             .into_any_element()
     }

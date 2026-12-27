@@ -1,0 +1,447 @@
+//! With a stand-in for terraform, as `overterm-terraform-run` has one for its own tests.
+
+use std::fs;
+use std::time::Instant;
+
+use gpui::{TestAppContext, VisualTestContext, WindowHandle};
+use overterm_window::Workspace;
+
+use super::*;
+use crate::editing::Editing;
+use crate::host::{First, document_of, workspace};
+
+const STAND_IN: &str = "overterm-terraform-stand-in";
+
+/// A checkout with one folder, an app, and what it takes for terraform.
+struct Desk {
+    editing: Editing,
+    folder: PathBuf,
+    bin: PathBuf,
+}
+
+/// Where a build of the whole workspace puts it: above a test's own folder.
+fn stand_in() -> Option<PathBuf> {
+    let name = format!("{STAND_IN}{}", std::env::consts::EXE_SUFFIX);
+    let test = std::env::current_exe().unwrap();
+    let there = test.ancestors().skip(1).take(6).map(|it| it.join(&name)).find(|it| it.is_file());
+    if there.is_none() {
+        // `cargo test --workspace` builds it; this crate alone doesn't.
+        eprintln!("not run: {STAND_IN} isn't built");
+    }
+    there
+}
+
+impl Desk {
+    /// None where the stand-in isn't built.
+    fn new(says: &[(&str, &str)], cx: &mut TestAppContext) -> Option<Self> {
+        cx.executor().allow_parking();
+        cx.update(overterm_editor::init);
+        let stand_in = stand_in()?;
+        let launch = crate::isolated();
+        let folders = launch.platform.folders().clone();
+        let home = folders.make(Folder::Home).unwrap();
+        let bin = home.join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        let program = bin.join(format!("terraform{}", std::env::consts::EXE_SUFFIX));
+        // Linux starts no program that is open for writing, and a copy may still be, in
+        // a child that another test starts.
+        if !(cfg!(target_os = "linux") && fs::hard_link(&stand_in, &program).is_ok()) {
+            fs::copy(&stand_in, &program).unwrap();
+        }
+        for (file, text) in says {
+            fs::write(bin.join(file), text).unwrap();
+        }
+        let settings = serde_json::json!({ "terraform.path": program }).to_string();
+        let own = folders.make(Folder::Settings).unwrap();
+        fs::write(own.join("settings.json"), settings).unwrap();
+        let checkout = home.join("shop");
+        let folder = checkout.join("live");
+        fs::create_dir_all(&folder).unwrap();
+        fs::create_dir(checkout.join(".git")).unwrap();
+        let editing = cx.update(|cx| Editing::isolated_in(launch, cx));
+        Some(Self { editing, folder, bin })
+    }
+
+    fn says(&self, file: &str, text: &str) {
+        fs::write(self.bin.join(file), text).unwrap();
+    }
+
+    fn open(
+        &self,
+        name: &str,
+        text: &str,
+        cx: &mut TestAppContext,
+    ) -> (WindowHandle<Workspace>, Entity<EditorPane>) {
+        let file = self.folder.join(name);
+        fs::write(&file, text).unwrap();
+        let first = First::File(file);
+        let window = cx.add_window(|window, cx| workspace(&self.editing, first, window, cx));
+        cx.run_until_parked();
+        let editor = window.update(cx, |it, _, cx| {
+            document_of(it.front_item().unwrap()).unwrap().read(cx).editor().cloned().unwrap()
+        });
+        let editor = editor.unwrap();
+        until("it is read", cx, |cx| !editor.read_with(cx, |it, _| it.is_reading()));
+        // Nor is there a server here, which is known once it was looked whether one may
+        // start.
+        let is_looked = |it: &Terraforms| {
+            let of = it.served.get(&self.folder);
+            of.is_some_and(|it| it.looked.is_some() && it.looking.is_none() && !it.is_now)
+        };
+        until("it is looked at", cx, |cx| {
+            self.editing.terraforms.read_with(cx, |it, _| is_looked(it))
+                && !editor.read_with(cx, |it, _| it.is_served())
+        });
+        (window, editor)
+    }
+
+    /// Until it is known whether all that is there is formatted.
+    fn is_checked(&self, cx: &mut TestAppContext) -> bool {
+        let passes = |cx: &TestAppContext| {
+            self.editing.terraforms.read_with(cx, |it, _| {
+                let scope = it.modules.get(&self.folder)?.scope.as_ref()?;
+                it.scopes.get(scope).filter(|it| it.asking.is_none())?.passes
+            })
+        };
+        until("fmt -check ends", cx, |cx| passes(cx).is_some());
+        passes(cx).unwrap()
+    }
+
+    fn says_now(&self, cx: &TestAppContext) -> Says {
+        let says = |it: &Terraforms| it.modules.get(&self.folder).map(|it| it.says.clone());
+        self.editing.terraforms.read_with(cx, |it, _| says(it)).unwrap_or_default()
+    }
+
+    /// What was asked of the stand-in, of these words.
+    fn count(&self, word: &str) -> usize {
+        let place = |number: usize| self.bin.join("calls").join(number.to_string());
+        let calls = (0..).map_while(|number| fs::read_to_string(place(number)).ok());
+        calls.filter(|it| it.contains(&format!("argument {word}\n"))).count()
+    }
+}
+
+#[track_caller]
+fn until(what: &str, cx: &mut TestAppContext, is_so: impl Fn(&mut TestAppContext) -> bool) {
+    let begun = Instant::now();
+    while !is_so(cx) {
+        assert!(begun.elapsed().as_secs() < 30, "{what}");
+        cx.run_until_parked();
+    }
+}
+
+/// Types at the text's beginning and saves it.
+fn save(
+    typed: &str,
+    window: WindowHandle<Workspace>,
+    pane: &Entity<EditorPane>,
+    cx: &mut TestAppContext,
+) {
+    let mut inside = VisualTestContext::from_window(window.into(), cx);
+    if !typed.is_empty() {
+        inside.simulate_input(typed);
+    }
+    let saved = Rc::new(std::cell::Cell::new(None));
+    let tells = saved.clone();
+    window
+        .update(cx, |_, window, cx| {
+            let saves = pane.update(cx, |pane, cx| pane.save(window, cx));
+            cx.spawn(async move |_, _| tells.set(Some(saves.await))).detach();
+        })
+        .unwrap();
+    until("it is saved", cx, |_| saved.get().is_some());
+    assert_eq!(saved.get(), Some(true));
+}
+
+fn wrong(file: &str, line: usize) -> String {
+    let place = |column: usize| serde_json::json!({ "line": line, "column": column, "byte": 0 });
+    serde_json::json!({
+        "format_version": "1.0", "valid": false, "error_count": 1, "warning_count": 0,
+        "diagnostics": [{
+            "severity": "error", "summary": "Unsupported argument", "detail": "No b here.",
+            "range": { "filename": file, "start": place(1), "end": place(2) }
+        }]
+    })
+    .to_string()
+}
+
+const RIGHT: &str = r#"{ "format_version": "1.0", "valid": true, "diagnostics": [] }"#;
+const NO_INIT: &str = r#"{ "format_version": "1.0", "valid": false, "diagnostics": [
+    { "severity": "error", "summary": "Missing required provider", "detail": "run terraform init" }
+] }"#;
+
+#[test]
+fn whose_files_they_are() {
+    let of = |name: &str| (is_validated(Path::new(name)), is_formatted(Path::new(name)));
+    for name in ["main.tf", "/a/dev.TFVARS", "a.tofu", "tests/a.tftest.hcl"] {
+        assert_eq!(of(name), (true, true), "{name}");
+    }
+    assert_eq!(of("a.tfmock.hcl"), (false, true));
+    for name in [".terraform.lock.hcl", "terragrunt.hcl", "terraform.tfstate", "tf", "a.tf.bak"] {
+        assert_eq!(of(name), (false, false), "{name}");
+    }
+}
+
+#[test]
+fn what_validate_says() {
+    let says = |json: &str| read(Validation::read(json.as_bytes()).unwrap());
+    assert_eq!(says(RIGHT), (Says::Valid, BTreeMap::new()));
+    let (stands, found) = says(NO_INIT);
+    assert_eq!(stands, Says::NeedsInit("Missing required provider".into()));
+    assert!(found.is_empty(), "nothing can be said of its code");
+    let (stands, found) = says(&wrong("../net/a.tf", 3));
+    assert_eq!((stands, found.len()), (Says::Wrong(1, 0), 1));
+    assert_eq!(&*Says::Wrong(1, 2).stands().short, "Folder: 1 error, 2 warnings");
+    assert_eq!(&*Says::Wrong(0, 1).stands().short, "Folder: 1 warning");
+    assert_eq!(plain(Path::new("a/b/../net/./c.tf")), Path::new("a/net/c.tf"));
+}
+
+/// Formatted with a save where all the checkout is, and by command anywhere.
+#[gpui::test]
+fn a_save_formats_where_all_is_formatted(cx: &mut TestAppContext) {
+    let Some(desk) = Desk::new(&[("validate.stdout", RIGHT)], cx) else { return };
+    let (window, pane) = desk.open("main.tf", "a=1\n", cx);
+    assert!(desk.is_checked(cx));
+    desk.says("fmt.stdout", "a = 1\n");
+    save("x", window, &pane, cx);
+    let written = || fs::read_to_string(desk.folder.join("main.tf")).unwrap();
+    assert_eq!(written(), "a = 1\n");
+    until("validated", cx, |cx| desk.says_now(cx) == Says::Valid);
+}
+
+#[gpui::test]
+fn a_save_leaves_a_checkout_that_isnt(cx: &mut TestAppContext) {
+    let says = [("fmt.exit", "3"), ("fmt.stdout", "live/main.tf\n"), ("validate.stdout", RIGHT)];
+    let Some(desk) = Desk::new(&says, cx) else { return };
+    let (window, pane) = desk.open("main.tf", "a=1\n", cx);
+    assert!(!desk.is_checked(cx));
+    save("x", window, &pane, cx);
+    assert_eq!(fs::read_to_string(desk.folder.join("main.tf")).unwrap(), "xa=1\n");
+    // By command it is formatted, and the checkout is asked about again.
+    desk.says("fmt.exit", "0");
+    desk.says("fmt.stdout", "a = 1\n");
+    let format = overterm_editor::Command::named("editor.format").unwrap();
+    VisualTestContext::from_window(window.into(), cx)
+        .update(|window, cx| window.dispatch_action(format.action(), cx));
+    let text = |cx: &TestAppContext| pane.read_with(cx, |it, _| it.text().to_string());
+    until("formatted", cx, |cx| text(cx) == "a = 1\n");
+    until("asked again", cx, |cx| desk.is_checked(cx));
+}
+
+#[gpui::test]
+fn what_is_wrong_is_said_at_its_line(cx: &mut TestAppContext) {
+    let says = [("validate.stdout", &*wrong("main.tf", 2))];
+    let Some(desk) = Desk::new(&says, cx) else { return };
+    let (window, pane) = desk.open("main.tf", "a = 1\nb = 2\n", cx);
+    save("#", window, &pane, cx);
+    until("found", cx, |cx| desk.says_now(cx) == Says::Wrong(1, 0));
+    let found = |cx: &mut TestAppContext| {
+        pane.read_with(cx, |it, _| it.problems().next().map(|it| (it.0, it.1.to_owned())))
+    };
+    assert_eq!(found(cx), Some((2, "Unsupported argument: No b here.".into())));
+    let terraforms = &desk.editing.terraforms;
+    let pressed = pane.read_with(cx, |it, cx| terraforms.read(cx).press(it));
+    let file = desk.folder.join("main.tf");
+    assert_eq!(pressed, Pressed::Goes(Target::Line { file, line: 2, column: Some(1) }));
+    // Edited while it runs, the text is another than was read.
+    let mut inside = VisualTestContext::from_window(window.into(), cx);
+    inside.simulate_input("x");
+    assert_eq!(found(cx), None);
+    // In a file that is opened after it, too.
+    desk.says("validate.stdout", &wrong("net.tf", 1));
+    save("", window, &pane, cx);
+    until("again", cx, |_| desk.count("validate") == 2);
+    until("found there", cx, |cx| desk.says_now(cx) == Says::Wrong(1, 0));
+    assert_eq!(found(cx), None);
+    let (_, net) = desk.open("net.tf", "c = 3\n", cx);
+    cx.run_until_parked();
+    assert_eq!(net.read_with(cx, |it, _| it.problems().count()), 1);
+    // All is well again.
+    desk.says("validate.stdout", RIGHT);
+    save("y", window, &pane, cx);
+    until("valid", cx, |cx| desk.says_now(cx) == Says::Valid);
+    assert_eq!(net.read_with(cx, |it, _| it.problems().count()), 0);
+}
+
+/// Said once; only a person has it looked at again.
+#[gpui::test]
+fn a_folder_that_needs_an_init(cx: &mut TestAppContext) {
+    let Some(desk) = Desk::new(&[("validate.stdout", NO_INIT)], cx) else { return };
+    let (window, pane) = desk.open("main.tf", "a = 1\n", cx);
+    save("#", window, &pane, cx);
+    let needs = Says::NeedsInit("Missing required provider".into());
+    until("said", cx, |cx| desk.says_now(cx) == needs);
+    save("#", window, &pane, cx);
+    cx.run_until_parked();
+    assert_eq!((desk.says_now(cx), desk.count("validate")), (needs, 1));
+    let terraforms = &desk.editing.terraforms;
+    let pressed = pane.read_with(cx, |it, cx| terraforms.read(cx).press(it));
+    assert_eq!(pressed, Pressed::Type(desk.folder.clone(), "terraform init"));
+    desk.says("validate.stdout", RIGHT);
+    // What isn't saved is saved for it, and that is one run.
+    let mut inside = VisualTestContext::from_window(window.into(), cx);
+    inside.simulate_input("#");
+    let asks = overterm_editor::Command::named("terraform.validate").unwrap();
+    inside.update(|window, cx| window.dispatch_action(asks.action(), cx));
+    until("valid", cx, |cx| desk.says_now(cx) == Says::Valid);
+    cx.run_until_parked();
+    assert_eq!(desk.count("validate"), 2);
+    assert!(!pane.read_with(cx, |it, _| it.is_unsaved()));
+    assert_eq!(desk.count("init"), 0, "nobody runs one");
+}
+
+/// A provider that came with the repository starts when somebody says so, that one and
+/// no other.
+#[gpui::test]
+fn providers_that_the_repository_brings(cx: &mut TestAppContext) {
+    let Some(desk) = Desk::new(&[("validate.stdout", RIGHT)], cx) else { return };
+    let home = desk.editing.launch.platform.folders().path(Folder::Home).to_owned();
+    let git = |words: &[&str]| {
+        let mut git = std::process::Command::new("git");
+        let git = git.args(words).current_dir(&desk.folder);
+        // Nothing of whoever runs this.
+        git.env("HOME", &home).env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", "");
+        git.output().is_ok_and(|it| it.status.success())
+    };
+    fs::remove_dir(home.join("shop/.git")).unwrap();
+    if !git(&["init", "--quiet", ".."]) {
+        return eprintln!("not run: there is no git");
+    }
+    let (window, pane) = desk.open("main.tf", "a = 1\n", cx);
+    // One that an init fetched: nobody has to be asked.
+    let provider = desk.folder.join(".terraform/providers/x/provider");
+    fs::create_dir_all(provider.parent().unwrap()).unwrap();
+    fs::write(&provider, "one").unwrap();
+    save("#", window, &pane, cx);
+    until("valid", cx, |cx| desk.says_now(cx) == Says::Valid);
+    assert_eq!(desk.count("validate"), 1);
+
+    assert!(git(&["add", "--force", ".terraform"]));
+    save("#", window, &pane, cx);
+    until("said", cx, |cx| desk.says_now(cx) == Says::Carries);
+    assert!(!cx.has_pending_prompt(), "a save asks nothing");
+    let asks = |cx: &mut TestAppContext| {
+        let validate = overterm_editor::Command::named("terraform.validate").unwrap();
+        VisualTestContext::from_window(window.into(), cx)
+            .update(|window, cx| window.dispatch_action(validate.action(), cx));
+        until("asked", cx, |cx| cx.has_pending_prompt());
+    };
+    asks(cx);
+    let (question, detail) = cx.pending_prompt().unwrap();
+    assert!(question.contains("came with the repository"), "{question}");
+    assert!(detail.contains("in live/.terraform, and 1 file there"), "{detail}");
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    assert_eq!((desk.says_now(cx), desk.count("validate")), (Says::Carries, 1));
+    asks(cx);
+    cx.simulate_prompt_answer("Start");
+    until("valid", cx, |cx| desk.says_now(cx) == Says::Valid);
+    // For what is there, a save is their word from now on.
+    save("#", window, &pane, cx);
+    until("again", cx, |_| desk.count("validate") == 3);
+    until("valid", cx, |cx| desk.says_now(cx) == Says::Valid);
+    // Another in its place, from the repository or by whoever writes over it.
+    fs::write(&provider, "another").unwrap();
+    save("#", window, &pane, cx);
+    until("said", cx, |cx| desk.says_now(cx) == Says::Carries);
+    assert_eq!(desk.count("validate"), 3);
+}
+
+/// terraform-ls starts the providers of every folder in the checkout, so it waits for
+/// those of another than the one that is open; and one yes is for it and for validate.
+#[gpui::test]
+fn the_server_waits_for_the_same_yes(cx: &mut TestAppContext) {
+    let Some(desk) = Desk::new(&[("validate.stdout", RIGHT)], cx) else { return };
+    let home = desk.editing.launch.platform.folders().path(Folder::Home).to_owned();
+    let top = home.join("shop");
+    let git = |words: &[&str]| {
+        let mut git = std::process::Command::new("git");
+        let git = git.args(words).current_dir(&top);
+        // Nothing of whoever runs this.
+        git.env("HOME", &home).env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", "");
+        git.output().is_ok_and(|it| it.status.success())
+    };
+    fs::remove_dir(top.join(".git")).unwrap();
+    if !git(&["init", "--quiet"]) {
+        return eprintln!("not run: there is no git");
+    }
+    let brings = |folder: &str| {
+        let provider = top.join(folder).join(".terraform/x/provider");
+        fs::create_dir_all(provider.parent().unwrap()).unwrap();
+        fs::write(&provider, "one").unwrap();
+        assert!(git(&["add", "--force", folder]));
+    };
+    brings("other");
+    let waits = |pane: &Entity<EditorPane>, cx: &TestAppContext| {
+        pane.read_with(cx, |it, _| it.awaits_yes())
+    };
+    let (window, pane) = desk.open("main.tf", "a = 1\n", cx);
+    assert!(waits(&pane, cx));
+    // Validate has to do with its own folder alone.
+    save("#", window, &pane, cx);
+    until("valid", cx, |cx| desk.says_now(cx) == Says::Valid);
+    assert!(waits(&pane, cx));
+    // A press on what the foot says of the server.
+    let presses = |cx: &mut TestAppContext| {
+        pane.update(cx, |_, cx| cx.emit(EditorEvent::AllowServer));
+        until("asked", cx, |cx| cx.has_pending_prompt());
+        cx.pending_prompt().unwrap().1
+    };
+    let detail = presses(cx);
+    assert!(detail.contains("in shop/other/.terraform, and 1 file there"), "{detail}");
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    assert!(waits(&pane, cx));
+    presses(cx);
+    cx.simulate_prompt_answer("Start");
+    until("it may", cx, |cx| !waits(&pane, cx));
+
+    // Another file, once the folder itself brings one: that is looked at again.
+    brings("live");
+    let (window, net) = desk.open("net.tf", "b = 2\n", cx);
+    assert!(waits(&net, cx));
+    save("#", window, &net, cx);
+    until("said", cx, |cx| desk.says_now(cx) == Says::Carries);
+    let validate = overterm_editor::Command::named("terraform.validate").unwrap();
+    VisualTestContext::from_window(window.into(), cx)
+        .update(|window, cx| window.dispatch_action(validate.action(), cx));
+    until("asked", cx, |cx| cx.has_pending_prompt());
+    let detail = cx.pending_prompt().unwrap().1;
+    assert!(detail.contains("in shop/live/.terraform, shop/other/.terraform"), "{detail}");
+    cx.simulate_prompt_answer("Start");
+    until("both", cx, |cx| desk.says_now(cx) == Says::Valid && !waits(&net, cx));
+}
+
+/// There is a repository, and git doesn't answer.
+#[gpui::test]
+fn nobody_can_say_whose_they_are(cx: &mut TestAppContext) {
+    let Some(desk) = Desk::new(&[("validate.stdout", RIGHT)], cx) else { return };
+    fs::create_dir(desk.folder.join(".terraform")).unwrap();
+    let (window, pane) = desk.open("main.tf", "a = 1\n", cx);
+    save("#", window, &pane, cx);
+    until("said", cx, |cx| desk.says_now(cx) == Says::Carries);
+    assert_eq!(desk.count("validate"), 0);
+    // With none around it there is nobody who could have brought them.
+    fs::remove_dir(desk.folder.parent().unwrap().join(".git")).unwrap();
+    save("#", window, &pane, cx);
+    until("valid", cx, |cx| desk.says_now(cx) == Says::Valid);
+}
+
+/// Nothing is found, looked for or started with Terraform switched off.
+#[gpui::test]
+fn switched_off(cx: &mut TestAppContext) {
+    let Some(desk) = Desk::new(&[("validate.stdout", RIGHT)], cx) else { return };
+    let file = desk.editing.settings.read_with(cx, |it, _| it.file().to_owned());
+    fs::write(&file, r#"{ "terraform.enabled": false }"#).unwrap();
+    let launch = desk.editing.launch.clone();
+    fs::remove_file(file.with_file_name("settings-confirmed.json")).unwrap();
+    let editing = cx.update(|cx| Editing::isolated_in(launch, cx));
+    let desk = Desk { editing, ..desk };
+    let (window, pane) = desk.open("main.tf", "a = 1\n", cx);
+    save("#", window, &pane, cx);
+    let asks = overterm_editor::Command::named("terraform.validate").unwrap();
+    VisualTestContext::from_window(window.into(), cx)
+        .update(|window, cx| window.dispatch_action(asks.action(), cx));
+    cx.run_until_parked();
+    assert_eq!((desk.count("validate"), desk.count("fmt")), (0, 0));
+    assert_eq!(desk.says_now(cx), Says::Nothing);
+}
