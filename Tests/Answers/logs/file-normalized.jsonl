@@ -1,0 +1,12 @@
+{"answer":"/a/c","input":{"path":"/a/./b/../c"}}
+{"answer":"a","input":{"path":"a/b/.."}}
+{"answer":"/","input":{"path":"/.."}}
+{"answer":"/","input":{"path":"/../.."}}
+{"answer":"","input":{"path":""}}
+{"answer":"/","input":{"path":"/"}}
+{"answer":"/a/b","input":{"path":"//a//b//"}}
+{"answer":"a","input":{"path":"./a"}}
+{"answer":"a","input":{"path":"../a"}}
+{"answer":"b","input":{"path":"a/../../b"}}
+{"answer":"/","input":{"path":"/a/b/c/../../.."}}
+{"answer":"~/x","input":{"path":"~/x"}}

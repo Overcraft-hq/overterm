@@ -1,0 +1,14 @@
+{"answer":null,"input":{"line":"at handler (/app/src/orders/handler.ts:42:7) é x.go:5","offset":0}}
+{"answer":null,"input":{"line":"at handler (/app/src/orders/handler.ts:42:7) é x.go:5","offset":1}}
+{"answer":"/app/src/orders/handler.ts:42","input":{"line":"at handler (/app/src/orders/handler.ts:42:7) é x.go:5","offset":12}}
+{"answer":"/app/src/orders/handler.ts:42","input":{"line":"at handler (/app/src/orders/handler.ts:42:7) é x.go:5","offset":13}}
+{"answer":"/app/src/orders/handler.ts:42","input":{"line":"at handler (/app/src/orders/handler.ts:42:7) é x.go:5","offset":20}}
+{"answer":"/app/src/orders/handler.ts:42","input":{"line":"at handler (/app/src/orders/handler.ts:42:7) é x.go:5","offset":41}}
+{"answer":"/app/src/orders/handler.ts:42","input":{"line":"at handler (/app/src/orders/handler.ts:42:7) é x.go:5","offset":42}}
+{"answer":"/app/src/orders/handler.ts:42","input":{"line":"at handler (/app/src/orders/handler.ts:42:7) é x.go:5","offset":43}}
+{"answer":null,"input":{"line":"at handler (/app/src/orders/handler.ts:42:7) é x.go:5","offset":44}}
+{"answer":"x.go:5","input":{"line":"at handler (/app/src/orders/handler.ts:42:7) é x.go:5","offset":47}}
+{"answer":"x.go:5","input":{"line":"at handler (/app/src/orders/handler.ts:42:7) é x.go:5","offset":48}}
+{"answer":"x.go:5","input":{"line":"at handler (/app/src/orders/handler.ts:42:7) é x.go:5","offset":52}}
+{"answer":"x.go:5","input":{"line":"at handler (/app/src/orders/handler.ts:42:7) é x.go:5","offset":53}}
+{"answer":null,"input":{"line":"at handler (/app/src/orders/handler.ts:42:7) é x.go:5","offset":56}}

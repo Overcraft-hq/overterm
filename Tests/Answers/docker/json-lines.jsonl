@@ -1,0 +1,6 @@
+{"answer":{"fed":[[[123,34,97,34,58,49,125],[123,34,98,34,58,50,125]]],"finished":null},"input":{"pieces":["{\"a\":1}\n{\"b\":2}\n"]}}
+{"answer":{"fed":[[],[[123,34,97,34,58,49,125]],[]],"finished":[123,34,98,34,58,50,125]},"input":{"pieces":["{\"a\":","1}\n{\"b\"",":2}"]}}
+{"answer":{"fed":[[]],"finished":null},"input":{"pieces":["\n\n\n"]}}
+{"answer":{"fed":[[]],"finished":null},"input":{"pieces":[""]}}
+{"answer":{"fed":[[[111,110,101,13],[116,119,111]]],"finished":null},"input":{"pieces":["one\r\ntwo\n"]}}
+{"answer":{"fed":[[]],"finished":[110,111,32,101,110,100]},"input":{"pieces":["no end"]}}
