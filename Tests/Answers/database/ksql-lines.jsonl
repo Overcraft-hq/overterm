@@ -1,0 +1,12 @@
+{"answer":{"header":["transient_1",["ID","NAME","S","D"],["BIGINT KEY","STRING","STRUCT<`A` INT, `B` STRING>","DECIMAL(10, 2)"]]},"input":{"line":"[{\"header\":{\"queryId\":\"transient_1\",\"schema\":\"`ID` BIGINT KEY, `NAME` STRING, `S` STRUCT<`A` INT, `B` STRING>, `D` DECIMAL(10, 2)\"}},"}}
+{"answer":{"row":["1","Ann","{\"A\":1,\"B\":\"x\"}",null]},"input":{"line":"{\"row\":{\"columns\":[1,\"Ann\",{\"A\":1,\"B\":\"x\"},null]}},"}}
+{"answer":{"end":"Limit Reached"},"input":{"line":"{\"finalMessage\":\"Limit Reached\"}]"}}
+{"answer":{"error":"boom"},"input":{"line":"{\"errorMessage\":{\"message\":\"boom\"}}"}}
+{"answer":{"error":"no such stream"},"input":{"line":"{\"@type\":\"statement_error\",\"message\":\"no such stream\"}"}}
+{"answer":{"text":"rowtime: 2024/01/01, key: 1, value: {\"a\":1}"},"input":{"line":"rowtime: 2024/01/01, key: 1, value: {\"a\":1}"}}
+{"answer":null,"input":{"line":"["}}
+{"answer":null,"input":{"line":"]"}}
+{"answer":null,"input":{"line":"  "}}
+{"answer":{"text":"{\"other\": 1}"},"input":{"line":"{\"other\": 1}"}}
+{"answer":{"header":[null,["ID","plain"],["INT","STRING"]]},"input":{"line":"{\"header\":{\"schema\":\"ID INT, plain STRING\"}}"}}
+{"answer":{"text":"{not json"},"input":{"line":"{not json"}}

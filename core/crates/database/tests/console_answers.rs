@@ -350,3 +350,92 @@ mod influx_answers {
         csv.survives("csv", 32, |it| (influx::flux(it, 10), influx::plain_csv(it, 10)));
     }
 }
+
+mod ksql_answers {
+    use overterm_answers::text;
+    use overterm_database::completion::CatalogTable;
+    use overterm_database::console::ksql::{self, QueryLine};
+    use serde_json::{Value, json};
+
+    #[test]
+    fn the_console() {
+        let answers = overterm_answers::load("database", "console-ksql");
+        answers.check(|input| {
+            let statement = text(input, "statement");
+            json!({
+                "body": ksql::body(statement),
+                "verb": ksql::verb(statement),
+                "only-reads": ksql::only_reads(statement),
+                "agent-reads": ksql::agent_reads(statement),
+                "query": ksql::is_query(statement),
+                "push": ksql::is_push(statement),
+                "danger": ksql::danger(statement),
+                "subject": ksql::subject(statement),
+            })
+        });
+        answers.survives("statement", 32, |it| (ksql::subject(it), ksql::danger(it)));
+        overterm_answers::load("database", "ksql-tree").check(|input| {
+            let (schema, name) = (text(input, "schema"), text(input, "name"));
+            let table = CatalogTable {
+                schema: schema.into(),
+                name: name.into(),
+                is_view: false,
+                detail: None,
+            };
+            json!({
+                "browse": ksql::browse(&table, 500),
+                "show": ksql::show(schema),
+                "title": ksql::browse_title(&table),
+                "identifier": ksql::identifier(name),
+            })
+        });
+    }
+
+    #[test]
+    fn the_answers() {
+        let results = overterm_answers::load("database", "ksql-result");
+        results.check(|input| {
+            let data = text(input, "data").as_bytes();
+            match ksql::result(data) {
+                Ok(result) => {
+                    let count = result.columns.len();
+                    let sources = if count >= 4 { ksql::source_tables(data, "tables").unwrap_or_default() } else { Vec::new() };
+                    let queries = if count >= 4 { ksql::query_tables(data).unwrap_or_default() } else { Vec::new() };
+                    let topics = if count >= 2 { ksql::topic_tables(data).unwrap_or_default() } else { Vec::new() };
+                    json!({
+                        "columns": result.columns,
+                        "types": result.types,
+                        "rows": result.rows,
+                        "message": result.message,
+                        "sources": sources.iter().map(|it| json!([it.name, it.is_view, it.detail])).collect::<Vec<_>>(),
+                        "queries": queries.iter().map(|it| json!([it.name, it.detail])).collect::<Vec<_>>(),
+                        "topics": topics.iter().map(|it| json!([it.name, it.detail])).collect::<Vec<_>>(),
+                    })
+                }
+                Err(problem) => json!({"problem": problem.0}),
+            }
+        });
+        results.survives("data", 32, |it| ksql::result(it.as_bytes()));
+        overterm_answers::load("database", "ksql-columns").check(|input| {
+            json!(
+                ksql::source_columns(text(input, "data").as_bytes())
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|it| json!([it.table, it.name, it.kind]))
+                    .collect::<Vec<_>>()
+            )
+        });
+        let lines = overterm_answers::load("database", "ksql-lines");
+        lines.check(|input| match ksql::query_line(text(input, "line")) {
+            Some(QueryLine::Header { query_id, columns, types }) => {
+                json!({"header": [query_id, columns, types]})
+            }
+            Some(QueryLine::Row(values)) => json!({"row": values}),
+            Some(QueryLine::End(text)) => json!({"end": text}),
+            Some(QueryLine::Error(text)) => json!({"error": text}),
+            Some(QueryLine::Text(text)) => json!({"text": text}),
+            None => Value::Null,
+        });
+        lines.survives("line", 32, ksql::query_line);
+    }
+}

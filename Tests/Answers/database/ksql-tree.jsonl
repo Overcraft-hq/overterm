@@ -1,0 +1,6 @@
+{"answer":{"browse":"SELECT * FROM ORDERS EMIT CHANGES LIMIT 500;","identifier":"ORDERS","show":"SHOW STREAMS;","title":"Push Query (30 s, 100 rows)"},"input":{"name":"ORDERS","schema":"streams"}}
+{"answer":{"browse":"SELECT * FROM `my table` LIMIT 500;","identifier":"`my table`","show":"SHOW TABLES;","title":"Pull Query (100 rows)"},"input":{"name":"my table","schema":"tables"}}
+{"answer":{"browse":"EXPLAIN CTAS_1;","identifier":"CTAS_1","show":"SHOW QUERIES;","title":"Explain"},"input":{"name":"CTAS_1","schema":"queries"}}
+{"answer":{"browse":"PRINT 'it''s' FROM BEGINNING LIMIT 100;","identifier":"`it's`","show":"SHOW TOPICS;","title":"Print 100 from the Beginning"},"input":{"name":"it's","schema":"topics"}}
+{"answer":{"browse":null,"identifier":"`x`","show":null,"title":"Print 100 from the Beginning"},"input":{"name":"x","schema":"other"}}
+{"answer":{"browse":"SELECT * FROM _A1 EMIT CHANGES LIMIT 500;","identifier":"_A1","show":"SHOW STREAMS;","title":"Push Query (30 s, 100 rows)"},"input":{"name":"_A1","schema":"streams"}}
