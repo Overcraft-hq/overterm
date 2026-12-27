@@ -62,7 +62,8 @@
 //!   for the C runtime's rules; `cmd.exe` has others (`Command::raw`), which
 //!   are kept to when a `.cmd` or `.bat` is started. For those that npm and its
 //!   like make it isn't needed: [`Shim`].
-//! - No numbered descriptors, and no name other than the program's path.
+//! - No numbered descriptors, and no name other than the program's path. A
+//!   child can be given a file to keep open (`Command::keeps_open`).
 //! - **A program can't close itself off** from the person's files and from the
 //!   network, as one can elsewhere: it is started so ([`Command::confined`]).
 //! - A child gets no variable but its own here too, and many programs fail

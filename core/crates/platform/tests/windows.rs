@@ -3,8 +3,9 @@
 //! None of the machine's own programs is needed but `cmd.exe`.
 #![cfg(windows)]
 
-use std::fs;
+use std::fs::{self, File};
 use std::io::{BufRead, Read, Write};
+use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -16,7 +17,8 @@ use overterm_platform::process::{
     ProcessId, Processes, PtyReader, PtySize, Ready, Run, Runner, Service, ServiceError,
     ServiceStart, Signal, Stopped, Stream, find_program,
 };
-use windows::Win32::Foundation::{FILETIME, HANDLE};
+use windows::Win32::Foundation::{ERROR_SHARING_VIOLATION, FILETIME, HANDLE};
+use windows::Win32::Storage::FileSystem::FILE_SHARE_READ;
 use windows::Win32::System::Threading::{
     GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
 };
@@ -366,7 +368,7 @@ fn a_listener_that_panics_leaves_nothing_running() {
 fn no_handle_leaks() {
     use windows::Win32::Foundation::{HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation};
     let folder = Desk::new();
-    let file = fs::File::create(folder.path().join("open")).unwrap();
+    let file = File::create(folder.path().join("open")).unwrap();
     // Inheritable, as a library may leave one.
     #[allow(unsafe_code, reason = "making a leak to look for")]
     // SAFETY: the handle is open.
@@ -380,6 +382,37 @@ fn no_handle_leaks() {
     .unwrap();
     let number = (file.as_raw_handle() as usize).to_string();
     assert_eq!(text(&run(Run::new(helper(&["handle", &number]))).stdout), "false");
+}
+
+/// Whatever becomes of the app: only the child has it open here.
+#[test]
+fn a_file_a_child_keeps_open_is_nobodys_to_change() {
+    let folder = Desk::new();
+    let file = folder.path().join("file");
+    fs::write(&file, "as it is").unwrap();
+    let open = File::options().read(true).share_mode(FILE_SHARE_READ.0).open(&file).unwrap();
+    let processes = processes();
+    let command = helper(&["wait", "pid", "1000"]).directory(folder.path()).keeps_open(open);
+    let child = processes.spawn(command).unwrap();
+    written(folder.path(), "pid");
+    for refused in [
+        fs::write(&file, "another"),
+        fs::remove_file(&file),
+        fs::rename(&file, folder.path().join("elsewhere")),
+    ] {
+        assert_eq!(refused.unwrap_err().raw_os_error(), Some(ERROR_SHARING_VIOLATION.0 as i32));
+    }
+    assert_eq!(fs::read_to_string(&file).unwrap(), "as it is");
+    child.signal(Signal::Kill).unwrap();
+    child.wait();
+    eventually("free again", || fs::write(&file, "another").is_ok());
+
+    let kept = || helper(&["say", "", "", "0"]).keeps_open(File::open(&file).unwrap());
+    let refused = processes.open_pty(kept(), PtySize::cells(24, 80));
+    assert!(matches!(refused, Err(ProcessError::Refused(_))));
+    let bounds = Confined { memory: 1 << 30, processor: Duration::from_secs(60) };
+    let refused = processes.spawn(kept().confined(bounds));
+    assert!(matches!(refused, Err(ProcessError::Refused(_))));
 }
 
 // Children

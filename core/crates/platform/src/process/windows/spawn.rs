@@ -4,7 +4,8 @@
 //!   there is no moment when the child runs outside it, and an app killed
 //!   right then leaves nothing.
 //! - **The handles too** (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`): the child has
-//!   its three streams and no other of ours, whatever else can be inherited.
+//!   its three streams, what it was given to keep open and no other of ours,
+//!   whatever else can be inherited.
 //! - **And the container of a confined one**, which could not be put in it
 //!   once it runs.
 //! - **A program on a terminal** gets the terminal and no handle at all; what
@@ -46,8 +47,9 @@ pub(super) struct Plan {
     line: Vec<u16>,
     environment: Vec<u16>,
     directory: Option<Vec<u16>>,
-    /// Empty for one on a terminal.
-    streams: Vec<OwnedHandle>,
+    /// Its three streams and then what it only keeps open. Empty for one on a
+    /// terminal.
+    handles: Vec<OwnedHandle>,
     container: Option<Container>,
 }
 
@@ -74,6 +76,9 @@ impl Plan {
     pub(super) fn new(mut command: Command) -> Result<Self, ProcessError> {
         // The system puts the container's folder in place of it, and starts
         // nothing without one to replace.
+        if command.confined.is_some() && !command.kept.is_empty() {
+            return Err(ProcessError::Refused("a confined program has its three streams alone"));
+        }
         if command.confined.is_some() && command.environment.get("LOCALAPPDATA").is_none() {
             command.environment.set("LOCALAPPDATA", system());
         }
@@ -97,7 +102,11 @@ impl Plan {
                 }
             };
             let handle = inheritable(&file).map_err(ProcessError::io("prepare a program's files"));
-            plan.streams.push(handle?);
+            plan.handles.push(handle?);
+        }
+        for file in &command.kept {
+            let handle = inheritable(file).map_err(ProcessError::io("prepare a program's files"));
+            plan.handles.push(handle?);
         }
         if command.confined.is_some() {
             let container = Container::new().map_err(ProcessError::io("confine a program"));
@@ -128,7 +137,7 @@ impl Plan {
             program: wide(start.program.as_os_str())?,
             environment: environment_block(&start.environment)?,
             directory,
-            streams: Vec::new(),
+            handles: Vec::new(),
             container: None,
         })
     }
@@ -167,7 +176,7 @@ impl Plan {
         flags: windows::Win32::System::Threading::PROCESS_CREATION_FLAGS,
     ) -> io::Result<(Started, OwnedHandle)> {
         let jobs = [job.raw()];
-        let handles: Vec<HANDLE> = self.streams.iter().map(raw).collect();
+        let handles: Vec<HANDLE> = self.handles.iter().map(raw).collect();
         let capabilities = self.container.as_ref().map(Container::capabilities);
         let mut attributes = Attributes::new(3)?;
         attributes.set(PROC_THREAD_ATTRIBUTE_JOB_LIST, jobs.as_ptr().cast(), size_of_val(&jobs))?;
