@@ -430,6 +430,17 @@ impl Workspace {
         self.tabs.in_group(id).filter(|it| !it.activity.is_working()).map(|it| it.id).collect()
     }
 
+    /// Under the chip that counts them.
+    pub(crate) fn shelf_menu(
+        &mut self,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let entries = self.shelf(cx);
+        self.open_menu(entries, at, window, cx);
+    }
+
     /// What was stashed, to be had again; the last one first.
     pub(crate) fn shelf(&self, cx: &Context<Self>) -> Vec<Entry> {
         let mut stashed: Vec<&Group> = self.tabs.stashed().collect();
@@ -438,6 +449,7 @@ impl Workspace {
         let line = |group: &Group| {
             let id = group.id;
             let ago = group.stashed_at().map(|then| Group::stashed_ago(then, now));
+            let ago = ago.map(|ago| format!("{} · {ago}", self.tabs.group_words(id)));
             let name = format!("Restore “{}”", group.name);
             let line = Self::line(name, cx, move |it, window, cx| it.unstash(id, window, cx));
             line.dot(color(group.color.rgb())).key(ago).into()

@@ -1293,11 +1293,19 @@ with it, `island` how it looks.
 - **A focused group holds the others' news**: done and failed wait until the
   focus is left, a question comes through. The bar over the terminal counts what
   waits.
+- **Stashed groups are counted in a chip at the strip's end**, the only sign
+  that they are there and run on; it opens them, the last one first, as the ⌄
+  beside the + does.
 - **Typing into all of a group's tabs** goes by a bar with a field, not by the
   keyboard mirrored: a line is sent to each with Return, as pasted text and the
   key. Files and the tabs that ask something are left out, and the bar says so.
 - The list of tabs is a panel (`TAB_LIST`), after Files. It reads the window
   only while it is on screen. It has every tab, those of a folded group too.
+
+Still to be built at the strip's end: the Swift app's six buttons (the pull
+request, a branch's note, the browser, the simulator, the changes, the usage),
+each with what it opens, and hiding one by a right click; and the chip that
+counts suspended tabs. A new one goes before the ≡, in `Strip::render`.
 
 Still to be built of the groups: a terminal theme of its own, the keyboard
 mirrored to all its tabs, and what the list of tabs says in the Swift app of a

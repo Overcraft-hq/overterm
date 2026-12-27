@@ -434,6 +434,25 @@ impl Strip {
             })))
     }
 
+    /// The islands put away: nothing else in the strip says that they are
+    /// there, and that they run on.
+    fn stashed(&self, it: &Workspace, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        let count = it.tabs.stashed().count();
+        if count == 0 {
+            return None;
+        }
+        let theme = it.theme;
+        let ground = theme.text2.opacity(0.14);
+        let words = if count == 1 { "1 stashed group" } else { &format!("{count} stashed groups") };
+        let chip = chip("stashed", Icon::SHELF, count.to_string().into(), theme.text2, ground)
+            .aria_label(words.to_owned())
+            .tooltip(tip("Stashed groups: what runs in them runs on", &theme))
+            .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                this.tell(cx, |it, cx| it.shelf_menu(event.position(), window, cx));
+            }));
+        Some(chip)
+    }
+
     /// All the app's menus, where the system has no bar for them.
     fn menus(&self, it: &Workspace, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
         if it.host.menus().is_empty() {
@@ -787,6 +806,7 @@ impl Render for Strip {
             .child(self.new_tab(it, cx))
             .children(self.closing(it, cx))
             .children(self.attention(it, cx))
+            .children(self.stashed(it, cx))
             .children(self.menus(it, cx))
             .children(buttons(End::Right))
             .children(self.ghost(it, cx))

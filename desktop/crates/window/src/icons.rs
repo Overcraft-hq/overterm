@@ -84,6 +84,10 @@ impl Icon {
     pub const UNZOOM: Self =
         Self(line!("<path d='M20 4l-6.5 6.5M19 10.5h-5.5V5M4 20l6.5-6.5M5 13.5h5.5V19'/>"));
 
+    /// Where the groups are that were put away.
+    pub const SHELF: Self = Self(line!(
+        "<path d='M3.5 5h17v4h-17zM5 9v9.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V9M10 12.5h4'/>"
+    ));
     /// All the menus as one.
     pub const MENU: Self = Self(line!("<path d='M4.5 7h15M4.5 12h15M4.5 17h15'/>"));
     pub const PLUS: Self = Self(line!("<path d='M12 4.5v15M4.5 12h15'/>"));

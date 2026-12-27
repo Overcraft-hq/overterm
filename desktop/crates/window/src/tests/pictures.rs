@@ -480,6 +480,12 @@ fn islands(dark: bool) {
         it.toggle_switcher(window, cx);
     });
     picture(&mut shot, "switcher");
+    shot.update(|it, window, cx| {
+        it.toggle_switcher(window, cx);
+        it.stash(site, window, cx);
+        it.shelf_menu(gpui::point(px(width - 100.0), px(40.0)), window, cx);
+    });
+    picture(&mut shot, "stashed");
 }
 
 #[test]
