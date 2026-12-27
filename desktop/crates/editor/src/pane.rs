@@ -39,6 +39,7 @@ use crate::picker::Picker;
 use crate::places::{Target, top};
 use crate::problems::ProblemsOf;
 use crate::renaming::Renaming;
+use crate::room::Room;
 use crate::search::Search;
 use crate::servers::{Service, Serving};
 use crate::signature::Signing;
@@ -184,6 +185,7 @@ pub struct EditorPane {
     pub(crate) search: Option<Search>,
     /// What the last find bar looked for, and what it put there.
     pub(crate) marks: Marks,
+    pub(crate) room: Room,
     pub(crate) looked_for: Query,
     pub(crate) replaced_with: String,
     /// A list of places, to go to one.
@@ -382,6 +384,7 @@ impl EditorPane {
             options,
             search: None,
             marks: Marks::default(),
+            room: Room::default(),
             looked_for: Query::default(),
             replaced_with: String::new(),
             picker: None,
@@ -657,7 +660,11 @@ impl EditorPane {
     fn see(pane: &Entity<Self>, window: &mut Window, cx: &mut App) {
         let this = pane.read(cx);
         this.vim_was_drawn();
-        if let Some(aim) = this.missed(cx) {
+        if let Some(rows) = this.lacks_room(cx) {
+            // Where it was to go is looked at when that is done.
+            let pane = pane.clone();
+            window.defer(cx, move |_, cx| pane.update(cx, |pane, cx| pane.make_room(rows, cx)));
+        } else if let Some(aim) = this.missed(cx) {
             let pane = pane.clone();
             window.defer(cx, move |_, cx| pane.update(cx, |pane, cx| pane.aim_again(aim, cx)));
         }

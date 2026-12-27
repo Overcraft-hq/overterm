@@ -982,7 +982,11 @@ the interface; it is one type, `EditorPane`.
   text was edited meanwhile, or the bar closed, nothing is replaced. More than
   5,000 are given to the text as 5,000 larger changes. The bar has its last
   query and replacement again when it is opened with nothing selected, and goes
-  nowhere until it is asked to.
+  nowhere until it is asked to. A match that lies under the bar is scrolled out
+  from under it (`room.rs`), as any place one goes to while the bar is there.
+  For the first lines the text has some empty rows over its first one until the
+  bar closes, which nobody sees who doesn't scroll there: what is on the screen
+  stays where it is when the bar comes and goes.
 - **The marks beside the lines** (`marks.rs`, `Options::git_marks`) say which
   were added or changed since the last commit, and where some were taken away.
   Alt-F5 and Shift-Alt-F5 go from one to the next, and the foot says what it
@@ -1119,6 +1123,7 @@ Wayland.
 | ⌘P (Ctrl-P) in a big repository, some letters at once and Return right after; again, and Return alone | The list is there at once and the files soon after; it goes to what was typed; it goes back to the file before |
 | VoiceOver (Mac), Orca (Linux) | It says the file's name and that it is a text; reads by letter, word and line as the caret moves, and what is selected; in the find bar the count |
 | ⌥⇧⌘F (Ctrl-H) with three lines selected, "Sel", a word, Tab, another; Return a few times, then All; Esc and undo | Only those lines are tinted and searched; Return goes from one to the next; All is one undo step; with VoiceOver each field and button has its name, and the count is said |
+| ⌘F with the caret in the first line, for something at the right end of the first lines; Return and Shift-Return through them; ⌥⇧⌘F; Esc | No match is ever under the bar, nor under its second row; nothing jumps when the bar comes or goes |
 | A file of a repository changed here and there, then `git commit` in a terminal; Alt-F5 a few times before it | Green, yellow and red beside the numbers, as `git diff` has it; the foot says each one; the commit takes them away without a click |
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |

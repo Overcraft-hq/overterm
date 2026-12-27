@@ -26,7 +26,7 @@ const LONG: &str = "a line that goes on for a while, past what a window of some 
     the many lines that there are of it before it knows how high all of the text is by now";
 
 /// Frames, until the view has all of the text and has wrapped it.
-fn settle(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) {
+pub(super) fn settle(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) {
     let (mut last, mut same) = (0, 0);
     while same < 5 {
         cx.executor().advance_clock(Duration::from_millis(1));

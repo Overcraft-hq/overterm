@@ -491,6 +491,7 @@ impl EditorPane {
                 }))
                 .child(first)
                 .children(self.replacing_row(cx))
+                .child(self.bar_place(cx))
                 .into_any_element(),
         )
     }

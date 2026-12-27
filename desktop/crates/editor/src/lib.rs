@@ -47,6 +47,7 @@ mod problems;
 mod prose;
 mod renaming;
 mod replacing;
+mod room;
 mod search;
 mod servers;
 mod signature;
