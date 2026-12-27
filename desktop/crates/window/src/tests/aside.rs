@@ -34,8 +34,9 @@ fn lies(stage: &mut Stage) -> (f32, Option<(f32, bool)>) {
     })
 }
 
-const INBOX: &str = if cfg!(target_os = "macos") { "alt-cmd-2" } else { "ctrl-shift-2" };
-const CHANGES: &str = if cfg!(target_os = "macos") { "alt-cmd-3" } else { "ctrl-shift-3" };
+// With Shift a keyboard says the sign, not the digit under it.
+const INBOX: &str = if cfg!(target_os = "macos") { "alt-cmd-2" } else { "ctrl-@" };
+const CHANGES: &str = if cfg!(target_os = "macos") { "alt-cmd-3" } else { "ctrl-#" };
 
 #[gpui::test]
 fn one_takes_the_place_and_gives_it_back(cx: &mut TestAppContext) {
