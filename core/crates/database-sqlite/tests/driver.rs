@@ -178,3 +178,57 @@ fn a_running_statement_is_stopped_from_beside_it() {
     }
     assert_eq!(run(&driver, "SELECT 1").rows, [[Some("1".to_string())]], "the connection goes on");
 }
+
+/// The server page: a file's numbers (Swift's `SQLiteDriver.overview`) and
+/// `integrity_check` on request.
+#[test]
+fn the_pages_overview_and_integrity_check() {
+    use overterm_database::monitoring::{MonitorPart, ServerOverview};
+    let fact = |overview: &ServerOverview, title: &str| {
+        let found = overview.facts.iter().find(|it| it.title == title).expect(title);
+        (found.value.clone(), found.detail.clone())
+    };
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("page.sqlite");
+    let writer = SqliteDriver::new(SqliteConfig { path: path.clone(), read_only: false });
+    block_on(writer.connect()).expect("opened");
+    for sql in ["CREATE TABLE a (n INT)", "CREATE TABLE b (n INT)", "PRAGMA user_version = 7"] {
+        run(&writer, sql);
+    }
+    let page = writer.monitoring().expect("SQLite has a page");
+    assert_eq!(page.parts(), [MonitorPart::Overview]);
+    let overview = block_on(page.overview()).unwrap();
+    let titles: Vec<_> = overview.facts.iter().map(|it| it.title.as_str()).collect();
+    assert_eq!(titles, ["SQLite", "File", "Pages", "Free pages", "Journal", "Encoding", "Tables"]);
+    assert_eq!(
+        fact(&overview, "SQLite"),
+        (overterm_database_sqlite::version(), Some("its own release's library".into()))
+    );
+    assert!(overterm_database_sqlite::version().starts_with("3."));
+    let (size, changed) = fact(&overview, "File");
+    assert!(size.ends_with("KB"), "{size}");
+    assert!(changed.unwrap().starts_with("changed 20"));
+    assert_eq!(fact(&overview, "Pages"), ("3".into(), Some("of 4 KB".into())));
+    assert_eq!(
+        fact(&overview, "Free pages"),
+        ("0".into(), Some("0.0% — VACUUM gives them back".into()))
+    );
+    assert_eq!(fact(&overview, "Journal"), ("delete".into(), Some("journal_mode".into())));
+    assert_eq!(fact(&overview, "Encoding"), ("UTF-8".into(), None));
+    assert_eq!(fact(&overview, "Tables"), ("2".into(), Some("user_version 7".into())));
+    assert!(overview.notes.is_empty());
+    assert_eq!(
+        block_on(page.integrity_check()).unwrap().as_deref(),
+        Some("ok — no problems found.")
+    );
+    block_on(writer.close());
+
+    let reader = SqliteDriver::new(SqliteConfig { path, read_only: true });
+    block_on(reader.connect()).expect("opened");
+    let overview = block_on(reader.monitoring().unwrap().overview()).unwrap();
+    assert_eq!(overview.notes, ["Opened read-only."]);
+
+    let overview = block_on(memory().monitoring().unwrap().overview()).unwrap();
+    assert_eq!(fact(&overview, "File"), ("—".into(), None));
+    assert_eq!(fact(&overview, "Free pages").1, None, "no pages, no share");
+}
