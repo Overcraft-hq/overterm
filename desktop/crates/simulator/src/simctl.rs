@@ -218,3 +218,26 @@ pub fn developer_directory(
     let path = PathBuf::from(String::from_utf8_lossy(&printed).trim());
     (path.is_absolute() && path.is_dir()).then_some(path)
 }
+
+/// Where macOS keeps `plutil`, which reads any property list: an app built
+/// for the simulator has a binary `Info.plist`.
+pub const PLUTIL: &str = "/usr/bin/plutil";
+
+/// An app bundle's identifier, read from its `Info.plist` by `plutil`: what
+/// Launch and Terminate name after an install. None when it has none, or
+/// none that `simctl` may be handed (`agent::bundle_id`).
+pub fn bundle_identifier(
+    processes: &Processes,
+    plutil: &Path,
+    environment: Environment,
+    app: &Path,
+    cancel: &Cancel,
+) -> Option<String> {
+    let command = Command::new(plutil, environment)
+        .args(["-extract", "CFBundleIdentifier", "raw", "-o", "-"])
+        .arg(app.join("Info.plist"));
+    let run =
+        Run::new(command).timeout(Some(Duration::from_secs(10))).keep_stdout(Keep::First(4096));
+    let printed = answer(processes.run(run, cancel), Duration::from_secs(10), &[0]).ok()?;
+    crate::agent::bundle_id(&String::from_utf8_lossy(&printed))
+}

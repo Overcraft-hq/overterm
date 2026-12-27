@@ -234,3 +234,30 @@ fn the_developer_folder_is_one_that_is_there() {
     assert_eq!(select("/nonexistent/Xcode.app/Contents/Developer"), None);
     assert_eq!(select("relative/path"), None);
 }
+
+#[test]
+fn an_apps_identifier_is_read_from_its_info_plist() {
+    use std::os::unix::fs::PermissionsExt;
+    let world = World::new();
+    let program = world.folder.join("plutil");
+    // The stand-in prints what `-extract … raw` prints: the value, or an
+    // error for a key that isn't there.
+    let script = "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$(dirname \"$0\")/asked\"\ncase \"$6\" in\n  */Shop.app/Info.plist) echo com.example.shop;;\n  */Odd.app/Info.plist) echo '--all';;\n  *) echo 'No value at that key path' >&2; exit 1;;\nesac\n";
+    std::fs::write(&program, script).unwrap();
+    std::fs::set_permissions(&program, PermissionsExt::from_mode(0o755)).unwrap();
+    let read = |app: &str| {
+        let app = world.folder.join(app);
+        simctl::bundle_identifier(
+            &world.processes,
+            &program,
+            world.platform.environment(),
+            &app,
+            &cancel(),
+        )
+    };
+    assert_eq!(read("Shop.app").as_deref(), Some("com.example.shop"));
+    assert_eq!(read("Odd.app"), None, "never one that reads as an option");
+    assert_eq!(read("Bare.app"), None);
+    let shop = world.folder.join("Shop.app/Info.plist").to_string_lossy().into_owned();
+    assert_eq!(world.asked()[0], format!("-extract CFBundleIdentifier raw -o - {shop}"));
+}
