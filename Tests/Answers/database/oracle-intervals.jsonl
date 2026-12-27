@@ -1,0 +1,6 @@
+{"answer":"+1-06","input":{"bytes":[128,0,0,1,66],"year":true}}
+{"answer":"-1-06","input":{"bytes":[127,255,255,255,54],"year":true}}
+{"answer":"+2 03:04:05.499410176","input":{"bytes":[128,0,0,2,63,64,65,157,196,101,0],"year":false}}
+{"answer":"-0 01:00:00","input":{"bytes":[128,0,0,0,59,60,60,128,0,0,0],"year":false}}
+{"answer":null,"input":{"bytes":[1],"year":false}}
+{"answer":null,"input":{"bytes":[1,2],"year":true}}
