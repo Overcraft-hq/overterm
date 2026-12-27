@@ -26,13 +26,37 @@ use overterm_platform::{Folder, Platform};
 use overterm_terminal::{PaneEvent, TerminalPane};
 use overterm_window::{ChromeTheme, Says, Workspace, window_of, windows};
 
+use crate::settings::{Changed, Settings};
+
 /// The panes' config files, a folder for each run of the app: two may run at once.
 const CONFIGS: &str = "agents";
 
 /// What the bridge's threads read of the app, and tell it.
 struct Known {
     panes: Mutex<HashMap<Arc<str>, Pane>>,
+    set: Mutex<Set>,
     changed: UnboundedSender<()>,
+}
+
+/// What the person set about agents.
+#[derive(Clone, Debug, PartialEq)]
+struct Set {
+    coordination: bool,
+    always_allowed: Vec<String>,
+}
+
+impl Set {
+    fn of(settings: &Settings) -> Self {
+        // One that has no value isn't on: each here lets an agent do something.
+        let is_on = |key| settings.value(key).and_then(|it| it.as_bool()) == Some(true);
+        let allowed = settings.value("agents.alwaysAllowedTools");
+        Self {
+            coordination: is_on("agents.coordination"),
+            always_allowed: allowed
+                .and_then(|it| it.as_list().map(<[_]>::to_vec))
+                .unwrap_or_default(),
+        }
+    }
 }
 
 /// One by its name: who works in it, and what that one says it does.
@@ -47,6 +71,10 @@ impl Known {
         self.panes.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn set(&self) -> MutexGuard<'_, Set> {
+        self.set.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn tell(&self) {
         let _ = self.changed.unbounded_send(());
     }
@@ -57,12 +85,11 @@ impl Host for Known {
         self.panes().get(pane).map(|it| it.who.clone())
     }
 
-    /// Until the settings are read here nobody has allowed anything for good.
     fn always_allowed(&self) -> Vec<String> {
-        Vec::new()
+        self.set().always_allowed.clone()
     }
 
-    /// Nor can it be kept. No tool that offers it is given to agents yet.
+    /// The app doesn't write settings yet. No tool that offers it is given to agents.
     fn allow_always(&self, _: &str) {}
 
     fn questions_changed(&self) {
@@ -83,11 +110,10 @@ impl overterm_agent_tools::Host for Known {
     }
 }
 
-/// What agents are given. A feature whose guard is a mark of the person's, as
-/// Terraform's, belongs here once the app reads his settings.
+/// What agents are given.
 fn features(known: &Arc<Known>) -> Vec<Feature> {
-    // On, as the setting `agents.coordination` is by default.
-    vec![overterm_agent_tools::feature(known.clone(), || true)]
+    let coordination = known.clone();
+    vec![overterm_agent_tools::feature(known.clone(), move || coordination.set().coordination)]
 }
 
 /// A question as it lies over its pane.
@@ -114,13 +140,15 @@ pub struct Agents {
     closed: Vec<Arc<str>>,
     /// The windows are looked at once this update is over.
     is_due: bool,
+    _setting: Subscription,
     _hearing: Task<()>,
 }
 
 impl Agents {
-    pub fn new(platform: &Platform, cx: &mut App) -> Entity<Self> {
+    pub fn new(platform: &Platform, settings: &Entity<Settings>, cx: &mut App) -> Entity<Self> {
         let (changed, mut changes) = unbounded();
-        let known = Arc::new(Known { panes: Mutex::default(), changed });
+        let set = Mutex::new(Set::of(settings.read(cx)));
+        let known = Arc::new(Known { panes: Mutex::default(), set, changed });
         let folder = own_folder(platform).map_err(|error| error.to_string());
         let bridge = folder.clone().and_then(|folder| {
             let options = Options { folder, version: env!("CARGO_PKG_VERSION").to_owned() };
@@ -139,6 +167,9 @@ impl Agents {
             shown: HashMap::new(),
             closed: Vec::new(),
             is_due: false,
+            _setting: cx.subscribe(settings, |this, settings, _: &Changed, cx| {
+                this.takes(Set::of(settings.read(cx)));
+            }),
             _hearing: cx.spawn(async move |this, cx| {
                 while changes.next().await.is_some() {
                     let hears = |this: &mut Self, cx: &mut Context<Self>| this.hears(cx);
@@ -148,6 +179,17 @@ impl Agents {
                 }
             }),
         })
+    }
+
+    /// The person set something else: every agent whose tools are others now is told.
+    fn takes(&mut self, set: Set) {
+        let before = std::mem::replace(&mut *self.known.set(), set.clone());
+        if before == set {
+            return;
+        }
+        if let Some(Err(error)) = self.bridge.as_ref().map(Bridge::update) {
+            eprintln!("overterm: no tools for agents: {error}");
+        }
     }
 
     /// What the pane of this name is started with, for its agent to find the bridge by.

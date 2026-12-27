@@ -56,7 +56,7 @@ impl Stage {
         let seen = Rc::<RefCell<Seen>>::default();
         let (heard, hears) = unbounded();
         let fake = Box::new(Fake(seen.clone()));
-        editing.told = cx.update(|cx| Told::with(fake, hears, false, cx));
+        editing.told = cx.update(|cx| Told::with(fake, hears, false, &editing.settings, cx));
         let first = First::Terminal(None);
         let window = cx.add_window(|window, cx| workspace(&editing, first, window, cx));
         cx.run_until_parked();
@@ -301,6 +301,35 @@ fn that_no_notice_can_be_shown_waits_until_he_is_back(cx: &mut TestAppContext) {
     assert_eq!(waits(cx), Some(Unable::Refused));
     stage.comes_to_the_front(cx);
     assert_eq!(waits(cx), None, "the window has said it");
+}
+
+#[gpui::test]
+fn who_is_told_what_is_the_persons_to_set(cx: &mut TestAppContext) {
+    let stage = Stage::new(cx);
+    let sets = |text: &str, cx: &mut TestAppContext| {
+        let settings = stage.editing.settings.clone();
+        std::fs::write(settings.read_with(cx, |it, _| it.file().to_owned()), text).unwrap();
+        let before = settings.read_with(cx, |it, _| it.value("notifications.waiting"));
+        settings.update(cx, crate::settings::Settings::reload);
+        let begun = std::time::Instant::now();
+        while settings.read_with(cx, |it, _| it.value("notifications.waiting")) == before {
+            assert!(begun.elapsed() < Duration::from_secs(30), "it is never read");
+            std::thread::sleep(Duration::from_millis(5));
+            cx.run_until_parked();
+        }
+        cx.run_until_parked();
+    };
+    sets(r#"{ "notifications.waiting": false }"#, cx);
+    stage.goes_behind(cx);
+    stage.asks("May I?", cx);
+    assert!(stage.shown().is_empty());
+    assert_eq!(stage.count(cx), 1, "it is marked all the same");
+    stage.goes_to_the_first(cx);
+    stage.comes_to_the_front(cx);
+    sets("{}", cx);
+    stage.goes_behind(cx);
+    stage.asks("And now?", cx);
+    assert_eq!(stage.shown().len(), 1);
 }
 
 #[gpui::test]

@@ -73,8 +73,8 @@ impl Editing {
         let panes = Panes::new(&launch.platform, cx);
         #[cfg(target_os = "macos")]
         let glance = Glance::new(&launch.platform, &panes.read(cx).readings().clone(), cx);
-        let told = Told::new(&launch.platform, cx);
-        let agents = Agents::new(&launch.platform, cx);
+        let told = Told::new(&launch.platform, &settings, cx);
+        let agents = Agents::new(&launch.platform, &settings, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
         Self {
             launch,
@@ -96,7 +96,17 @@ impl Editing {
     /// Nothing of the person's, and no server but one a test sets.
     #[cfg(test)]
     pub fn isolated(cx: &mut App) -> Self {
+        Self::isolated_with(None, cx)
+    }
+
+    /// The same, with settings from the start.
+    #[cfg(test)]
+    pub fn isolated_with(settings: Option<&str>, cx: &mut App) -> Self {
         let launch = crate::isolated();
+        if let Some(settings) = settings {
+            let folder = launch.platform.folders().make(overterm_platform::Folder::Settings);
+            std::fs::write(folder.unwrap().join("settings.json"), settings).unwrap();
+        }
         let settings = Settings::open(&launch.platform, cx);
         let configuration = Configuration::open(&launch.platform, &settings, cx);
         let nothing = overterm_platform::process::Environment::empty();
@@ -107,8 +117,8 @@ impl Editing {
         let (options, memory) = (options(&Arc::new(servers)), VimMemory::default());
         #[cfg(target_os = "macos")]
         let glance = Glance::new(&launch.platform, &panes.read(cx).readings().clone(), cx);
-        let told = Told::new(&launch.platform, cx);
-        let agents = Agents::new(&launch.platform, cx);
+        let told = Told::new(&launch.platform, &settings, cx);
+        let agents = Agents::new(&launch.platform, &settings, cx);
         let checkouts = None;
         Self {
             launch,

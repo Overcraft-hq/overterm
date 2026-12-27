@@ -12,7 +12,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use futures::StreamExt as _;
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
-use gpui::{AnyWindowHandle, App, AppContext as _, Context, Entity, Task, Window, WindowHandle};
+use gpui::{
+    AnyWindowHandle, App, AppContext as _, Context, Entity, Subscription, Task, Window,
+    WindowHandle,
+};
 use overterm_layout::{Mark, TabId};
 use overterm_notify::{
     About, Badge, Desktop, Heard, Identity, InWindow, News, Notices, Order, Place, Pressed,
@@ -22,6 +25,7 @@ use overterm_platform::Platform;
 use overterm_window::{Corner, CornerId, Workspace, go_to_tab, wanted, windows};
 
 use crate::APP;
+use crate::settings::Changed;
 
 /// How long the last notices may take to go as the app quits.
 const GOODBYE: Duration = Duration::from_millis(100);
@@ -47,21 +51,27 @@ pub struct Told {
     unable: Option<Unable>,
     /// The tab that the corner of a window speaks of, and what was said there.
     corner: Option<(TabId, CornerId, WindowHandle<Workspace>)>,
+    _setting: Subscription,
     _hearing: Task<()>,
 }
 
 impl Told {
-    pub fn new(platform: &Platform, cx: &mut App) -> Entity<Self> {
+    pub fn new(
+        platform: &Platform,
+        settings: &Entity<crate::settings::Settings>,
+        cx: &mut App,
+    ) -> Entity<Self> {
         let (tell, heard) = unbounded();
         let is_isolated = platform.is_isolated();
         let desktop = if is_isolated { nobody() } else { desktop(APP_AS_KNOWN, tell, cx) };
-        Self::with(desktop, heard, !is_isolated, cx)
+        Self::with(desktop, heard, !is_isolated, settings, cx)
     }
 
     fn with(
         desktop: Box<dyn Desktop>,
         mut heard: UnboundedReceiver<Heard>,
         has_badge: bool,
+        settings: &Entity<crate::settings::Settings>,
         cx: &mut App,
     ) -> Entity<Self> {
         // What no other run of the app is called.
@@ -70,8 +80,7 @@ impl Told {
         cx.new(|cx| Self {
             notices: Notices::new(run),
             desktop,
-            // By their defaults, until the settings are read here.
-            settings: Settings::read(|_| None),
+            settings: Settings::read(|key| settings.read(cx).value(key)),
             count: 0,
             badge: has_badge.then(Badge::default),
             marks: HashMap::new(),
@@ -79,6 +88,10 @@ impl Told {
             is_due: false,
             unable: None,
             corner: None,
+            _setting: cx.subscribe(settings, |this, settings, _: &Changed, cx| {
+                this.settings = Settings::read(|key| settings.read(cx).value(key));
+                this.changed(cx);
+            }),
             _hearing: cx.spawn(async move |this, cx| {
                 while let Some(heard) = heard.next().await {
                     let hears = |this: &mut Self, cx: &mut Context<Self>| this.hears(heard, cx);

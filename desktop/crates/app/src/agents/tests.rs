@@ -79,9 +79,20 @@ struct Stage {
 
 impl Stage {
     fn new(cx: &mut TestAppContext) -> Self {
+        let (editing, window, folder) = Self::pane(None, cx);
+        let tab = window.update(cx, |it, _, _| it.tabs().selected_id().unwrap()).unwrap();
+        let agent = Agent::of(&folder.path().join("made"));
+        Self { editing, window, tab, agent, _folder: folder }
+    }
+
+    /// A pane whose shell has written down, in `made`, what it was given.
+    fn pane(
+        settings: Option<&str>,
+        cx: &mut TestAppContext,
+    ) -> (Editing, WindowHandle<Workspace>, tempfile::TempDir) {
         cx.executor().allow_parking();
         cx.update(overterm_editor::init);
-        let mut editing = cx.update(Editing::isolated);
+        let mut editing = cx.update(|cx| Editing::isolated_with(settings, cx));
         editing.launch.shell = Some("/bin/sh".into());
         let first = First::Terminal(None);
         let window = cx.add_window(|window, cx| workspace(&editing, first, window, cx));
@@ -94,8 +105,23 @@ impl Stage {
         inside.simulate_input(&line);
         inside.simulate_keystrokes("enter");
         until(cx, "the shell says what it was given", |_| made.exists());
-        let tab = window.update(cx, |it, _, _| it.tabs().selected_id().unwrap()).unwrap();
-        Self { editing, window, tab, agent: Agent::of(&made), _folder: folder }
+        (editing, window, folder)
+    }
+
+    /// Somebody else writes the settings, and the person is asked about it.
+    fn is_set(&self, settings: &str, cx: &mut TestAppContext) {
+        let file = self.editing.settings.read_with(cx, |it, _| it.file().to_owned());
+        std::fs::write(file, settings).unwrap();
+        self.editing.settings.update(cx, Settings::reload);
+        let window = self.window;
+        until(cx, "the person is asked", |cx| {
+            window.update(cx, |it, _, _| it.question().is_some()).unwrap()
+        });
+    }
+
+    fn keeps(&self, cx: &mut TestAppContext) {
+        self.window.update(cx, |it, window, cx| it.answer(Some(0), window, cx)).unwrap();
+        cx.run_until_parked();
     }
 
     /// Whether one is drawn.
@@ -284,6 +310,37 @@ fn agents_have_the_tools_that_need_no_mark_of_the_persons(cx: &mut TestAppContex
     let tools: Vec<_> = said["result"]["tools"].as_array().unwrap().iter().collect();
     let names: Vec<_> = tools.iter().map(|tool| tool["name"].as_str().unwrap()).collect();
     assert_eq!((status, names), (200, vec!["set_status", "ask_user"]));
+}
+
+/// Off is no failure: the pane has none of it, and nothing in its bar.
+#[gpui::test]
+fn switched_off_no_pane_is_given_a_way_in(cx: &mut TestAppContext) {
+    let off = r#"{ "agents.coordination": false }"#;
+    let (editing, window, folder) = Stage::pane(Some(off), cx);
+    let given = std::fs::read_to_string(folder.path().join("made")).unwrap();
+    assert!(given.contains("OVERTERM_TAB_ID=") && !given.contains("OVERTERM_MCP"), "{given}");
+    let terminal = window.update(cx, |it, _, _| it.front_terminal().unwrap().clone()).unwrap();
+    let says = editing.agents.read_with(cx, |it, _| it.says_of(&terminal));
+    assert_eq!(says, Says::default());
+}
+
+/// An agent can write the settings as well as a person: only his Keep counts.
+#[gpui::test]
+fn a_switch_holds_until_the_person_has_seen_that_it_is_another(cx: &mut TestAppContext) {
+    let stage = Stage::new(cx);
+    let host = stage.agent.address["http://".len()..].split('/').next().unwrap().to_owned();
+    let listens = |_: &mut TestAppContext| TcpStream::connect(&host).is_ok();
+    stage.is_set(r#"{ "agents.coordination": false }"#, cx);
+    assert!(listens(cx), "nobody has kept it");
+    stage.keeps(cx);
+    until(cx, "nothing listens any more", |cx| !listens(cx));
+    // Back on, the pane that runs finds it where it was, by the key it has.
+    stage.is_set("{}", cx);
+    assert!(!listens(cx));
+    stage.keeps(cx);
+    until(cx, "it listens again", listens);
+    let tools = stage.agent.asks("tools/list", json!({})).1;
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 2);
 }
 
 #[gpui::test]
