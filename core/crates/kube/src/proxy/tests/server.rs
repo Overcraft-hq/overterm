@@ -4,36 +4,47 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 
-/// Answers every request with an empty object. Its thread ends with the test's
-/// process.
-pub(super) struct Server {
+/// Answers every request with an empty object, or as it is told to. Its thread ends with
+/// the test's process.
+pub(crate) struct Server {
     pub address: SocketAddr,
-    asked: Arc<Mutex<Vec<String>>>,
+    kept: Arc<Mutex<Kept>>,
+}
+
+struct Kept {
+    asked: Vec<String>,
+    says: String,
 }
 
 impl Server {
     pub fn start() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
-        let asked = Arc::<Mutex<Vec<String>>>::default();
-        let keeps = asked.clone();
+        let says = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}".into();
+        let kept = Arc::new(Mutex::new(Kept { asked: Vec::new(), says }));
+        let keeps = kept.clone();
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 let keeps = keeps.clone();
                 std::thread::spawn(move || answer(stream, &keeps));
             }
         });
-        Self { address, asked }
+        Self { address, kept }
     }
 
     /// Every request there was, as `GET /version`.
     pub fn asked(&self) -> Vec<String> {
-        self.asked.lock().unwrap().clone()
+        self.kept.lock().unwrap().asked.clone()
+    }
+
+    /// Its answer from now on, word for word.
+    pub fn says(&self, answer: &str) {
+        self.kept.lock().unwrap().says = answer.into();
     }
 }
 
 /// As many as come over one connection: the proxy keeps it.
-fn answer(stream: TcpStream, asked: &Mutex<Vec<String>>) -> Option<()> {
+fn answer(stream: TcpStream, kept: &Mutex<Kept>) -> Option<()> {
     let mut reader = BufReader::new(stream);
     loop {
         let mut length = 0;
@@ -51,8 +62,11 @@ fn answer(stream: TcpStream, asked: &Mutex<Vec<String>>) -> Option<()> {
             }
         }
         std::io::copy(&mut reader.by_ref().take(length), &mut std::io::sink()).ok()?;
-        asked.lock().unwrap().push(first.rsplit_once(' ')?.0.to_owned());
-        let stream = reader.get_mut();
-        stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}").ok()?;
+        let says = {
+            let mut kept = kept.lock().unwrap();
+            kept.asked.push(first.rsplit_once(' ')?.0.to_owned());
+            kept.says.clone()
+        };
+        reader.get_mut().write_all(says.as_bytes()).ok()?;
     }
 }

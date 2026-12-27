@@ -68,9 +68,14 @@ impl<K: Clone + PartialEq> Slots<K> {
     }
 
     /// The way the charts of what a person looks at come by, a second one to
-    /// the same cluster; `None` when no chart shows.
+    /// the same cluster; `None` when no chart shows. A page that uses it keeps its
+    /// own beside it.
     pub fn set_charts(&mut self, charts: Option<K>) {
         self.charts = charts;
+    }
+
+    pub fn charts(&self) -> Option<&K> {
+        self.charts.as_ref()
     }
 
     pub fn is_open(&self, to: &K) -> bool {
@@ -81,7 +86,8 @@ impl<K: Clone + PartialEq> Slots<K> {
     /// opened. It is to be opened unless it [is](Self::is_open) or somebody is
     /// at it; then [`opened`](Self::opened).
     pub fn hold(&mut self, to: &K, whose: For, now: Duration) -> Result<(Hold, Vec<K>), Full> {
-        let page = if whose == For::Page { Some(to) } else { self.page.as_ref() };
+        let is_page = whose == For::Page && self.charts.as_ref() != Some(to);
+        let page = if is_page { Some(to) } else { self.page.as_ref() };
         let is_there = self.ways.iter().any(|way| way.to == *to);
         let closed = if is_there { Vec::new() } else { self.room(page, whose)? };
         self.page = page.cloned();
@@ -174,9 +180,9 @@ impl<K: Clone + PartialEq> Slots<K> {
         self.ways.retain(|way| way.is_open || way.asks > 0);
     }
 
-    /// The way is gone, or leads to another cluster now.
-    pub fn close(&mut self, to: &K) {
-        self.ways.retain(|way| way.to != *to);
+    /// These ways are gone, or lead to another cluster now.
+    pub fn close(&mut self, are_gone: impl Fn(&K) -> bool) {
+        self.ways.retain(|way| !are_gone(&way.to));
     }
 
     /// When the next one has been idle for too long.
@@ -246,10 +252,10 @@ impl<K: Clone + PartialEq> SignIns<K> {
         }
     }
 
-    /// Its way was closed, and who signed in with it.
-    pub fn forget(&mut self, to: &K) {
-        self.running.take_if(|running| running == to);
-        self.signed_in.retain(|has| has != to);
+    /// These ways were closed, and who signed in with them.
+    pub fn forget(&mut self, are_gone: impl Fn(&K) -> bool) {
+        self.running.take_if(|running| are_gone(running));
+        self.signed_in.retain(|has| !are_gone(has));
     }
 }
 
@@ -388,6 +394,22 @@ mod tests {
         assert_eq!(world.uses("c", For::Page), Ok(vec!["page"]), "a page's own, all are held");
     }
 
+    /// They are looked at with the page, not in its place.
+    #[test]
+    fn charts_never_take_their_pages_way() {
+        let mut world = World::new(2);
+        world.uses("page", For::Page).expect("a way");
+        world.slots.set_charts(Some("charts"));
+        assert_eq!(world.uses("charts", For::Page), Ok(vec![]));
+        assert_eq!(world.uses("a", For::Asked), Ok(vec!["charts"]), "nobody reads them now");
+        assert_eq!(world.uses("charts", For::Page), Ok(vec!["a"]));
+        assert_eq!(world.open(), ["page", "charts"]);
+        let mut world = World::new(1);
+        world.uses("page", For::Page).expect("a way");
+        world.slots.set_charts(Some("charts"));
+        assert_eq!(world.uses("charts", For::Page), Err(Full { most: 1 }));
+    }
+
     #[test]
     fn a_way_that_is_being_opened_is_not_closed() {
         let mut slots = Slots::new(1, at(600));
@@ -409,7 +431,7 @@ mod tests {
     fn a_use_counts_for_its_own_way_only() {
         let mut world = World::new(4);
         let (old, _) = world.hold("a", For::Page).expect("a way");
-        world.slots.close(&"a");
+        world.slots.close(|to| *to == "a");
         let (new, _) = world.hold("a", For::Page).expect("a way");
         world.slots.done(old, at(2));
         assert_eq!(world.slots.wakes(), None, "somebody holds the new one");
@@ -447,23 +469,30 @@ mod tests {
             let mut holds: Vec<(Hold, &str)> = Vec::new();
             let mut page = "";
             for now in 0..4000 {
+                if below(50) == 0 {
+                    slots.set_charts([None, Some("f"), Some("g")][below(3) as usize]);
+                }
                 let to = clusters[below(7) as usize];
                 let whose = [For::Page, For::Asked, For::Watch, For::Spare][below(4) as usize];
                 if below(3) == 0 && !holds.is_empty() {
                     slots.done(holds.swap_remove(below(holds.len() as u64) as usize).0, at(now));
                     continue;
                 }
+                let is_charts = slots.charts() == Some(&to);
                 match slots.hold(&to, whose, at(now)) {
                     Ok((hold, closed)) => {
                         slots.opened(&hold);
-                        if whose == For::Page {
+                        if whose == For::Page && !is_charts {
                             page = to;
                         }
                         assert!(!closed.contains(&page) && !closed.contains(&to));
                         assert!(whose != For::Spare || closed.is_empty());
                         holds.push((hold, to));
                     }
-                    Err(full) => assert!(whose != For::Page && full.most == most),
+                    Err(full) => {
+                        assert_eq!(full.most, most);
+                        assert!(whose != For::Page || is_charts && most == 1);
+                    }
                 }
                 assert!(slots.ways.len() <= most);
                 assert_eq!(slots.page.unwrap_or(""), page);
@@ -493,8 +522,8 @@ mod tests {
         );
         turns.over(&"b", false);
         assert_eq!(turns.turn(&"b", For::Asked), Turn::SignsIn, "it failed, and is tried again");
-        turns.forget(&"b");
-        turns.forget(&"a");
+        turns.forget(|to| *to == "b");
+        turns.forget(|to| *to == "a");
         assert_eq!(
             [turns.turn(&"a", For::Watch), turns.turn(&"a", For::Page)],
             [Turn::IsntAsked, Turn::SignsIn]

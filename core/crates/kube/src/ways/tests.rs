@@ -12,6 +12,7 @@ use overterm_platform::{App, Folder};
 
 use super::*;
 use crate::Kubeconfigs;
+use crate::proxy::tests::server::Server;
 
 /// What a kubeconfig of the test's own says.
 pub(crate) fn contexts(text: &str) -> Contexts {
@@ -115,7 +116,16 @@ pub(crate) struct Opener(pub Arc<Mutex<Doors>>);
 struct Open(std::net::SocketAddr, Arc<Door>);
 
 impl Opens for Opener {
-    fn open(&self, context: &Context, cancel: &Cancel) -> Result<Box<dyn Way>, Problem> {
+    fn open(
+        &self,
+        context: &Context,
+        prometheus: Option<&Service>,
+        cancel: &Cancel,
+    ) -> Result<Box<dyn Way>, Problem> {
+        let name = match prometheus {
+            Some(service) => format!("{} {service}", context.name),
+            None => context.name.clone(),
+        };
         let begun = {
             let mut doors = self.0.lock().unwrap();
             doors.begun += 1;
@@ -128,12 +138,12 @@ impl Opens for Opener {
                 return Err(Problem::Closed);
             }
             if !doors.is_held || begun <= doors.let_go {
-                if let Some(problem) = doors.problems.get(&context.name) {
+                if let Some(problem) = doors.problems.get(&name) {
                     return Err(problem.clone());
                 }
                 let printed = Mutex::new(doors.printed.clone());
                 let door = Arc::new(Door { printed, ..Door::default() });
-                doors.opened.push((context.name.clone(), door.clone()));
+                doors.opened.push((name, door.clone()));
                 return Ok(Box::new(Open(doors.to[&context.name], door)));
             }
             drop(doors);
@@ -224,7 +234,7 @@ impl World {
         block_on(self.get(name))
     }
 
-    fn opened(&self) -> Vec<String> {
+    pub fn opened(&self) -> Vec<String> {
         self.doors.lock().unwrap().opened.iter().map(|(name, _)| name.clone()).collect()
     }
 
@@ -244,7 +254,7 @@ pub(crate) fn net() -> Net {
 }
 
 /// Waits for what comes on another thread.
-pub(crate) fn until(what: &str, is_so: impl Fn() -> bool) {
+pub(crate) fn until(what: &str, mut is_so: impl FnMut() -> bool) {
     let start = std::time::Instant::now();
     while !is_so() {
         assert!(start.elapsed() < Duration::from_secs(20), "never so: {what}");
@@ -480,7 +490,7 @@ fn a_stream_may_be_refused_or_break() {
 fn whoever_may_ask_and_waits_too_long_opens_nothing() {
     let world = World::new();
     let shop = world.context("shop").clone();
-    let asking = block_on(world.ways.enter(shop, For::Page)).unwrap();
+    let asking = block_on(world.ways.enter(shop, To::cluster("shop"), For::Page)).unwrap();
     world.ways.tell(&contexts("contexts: []"));
     let Err(why) = block_on(asking.way()) else { panic!() };
     assert_eq!(why, Problem::Closed);
@@ -627,4 +637,205 @@ fn a_context_that_leads_elsewhere_now_is_asked_by_a_new_way() {
     assert_eq!(no_way(asks(&old)), Problem::Closed, "its rows are of another cluster");
     assert!(asks(now.get("shop").unwrap()).is_ok());
     assert_eq!(world.opened(), ["shop", "shop"]);
+}
+
+fn prometheus() -> Service {
+    Service::new("monitoring", "prometheus", "9090").unwrap()
+}
+
+#[test]
+fn a_prometheus_is_asked_its_queries_and_nothing_else() {
+    let world = World::new();
+    world.fake.says("/api", Some(Reply::json(200, "{}")));
+    let service = prometheus();
+    let get = |path: String| {
+        let ask = Ask { path, accept: "application/json" };
+        block_on(world.ways.get_of(&service, world.context("shop"), For::Page, ask))
+    };
+    let query = service.instant("up", None).path;
+    let root = query.split_once("/query").unwrap().0.to_owned();
+    for path in [
+        "/version".to_owned(),
+        "/api/v1/namespaces/shop/secrets".into(),
+        format!("{root}/admin/tsdb/snapshot"),
+        format!("{root}/query_exemplars?query=up"),
+        format!("{root}/query/../series"),
+        format!("{root}/%71uery?query=up"),
+        query.replace("prometheus:", "prometheus-2:"),
+        query.replace("monitoring", "shop"),
+    ] {
+        let answer = get(path.clone()).unwrap();
+        assert_eq!((answer.code, &*answer.body), (403, &b"Forbidden"[..]), "{path}");
+    }
+    assert_eq!((world.opened().len(), world.fake.asked().len()), (0, 0), "nobody was asked");
+    assert_eq!(get(query.clone()).unwrap().code, 200);
+    assert!(world.asks("shop").is_ok());
+    assert_eq!(world.opened(), ["shop monitoring/prometheus:9090", "shop"]);
+    assert_eq!(world.fake.asked()[0], format!("GET {query}"));
+}
+
+/// `aws`' page, which goes on, and a query to its Prometheus.
+struct Charts {
+    world: World,
+    ask: Ask,
+}
+
+const UNREACHABLE: &str = "dial tcp 10.0.0.1:9090: connect: connection refused";
+const EXPIRED: &str = "getting credentials: exec: executable aws failed with exit code 255";
+
+impl Charts {
+    fn new() -> Self {
+        let world = World::new();
+        // Something else went wrong before.
+        world.doors.lock().unwrap().printed = "Error while proxying request: EOF\n".into();
+        assert!(world.asks("aws").is_ok());
+        Self { world, ask: prometheus().instant("up", None) }
+    }
+
+    fn asks(&self, reply: Reply) -> BoxFuture<'static, Result<Answer, Unanswered>> {
+        let path = self.ask.path.split_once('?').unwrap().0;
+        self.world.fake.says(path, Some(reply));
+        let context = self.world.context("aws");
+        self.world.ways.get_of(&prometheus(), context, For::Page, self.ask.clone()).boxed()
+    }
+
+    /// What is behind the Service says this, and that is all it is.
+    fn is_its_own(&self, reply: Reply) {
+        let (tells, mut told) = oneshot::channel();
+        let one = self.asks(reply.clone());
+        self.world.pool.spawn(async { drop(tells.send(one.await)) }).unwrap();
+        let mut answer = None;
+        until("it is waited for no longer", || {
+            // Whether `kubectl` says so too may take a moment. A 401 waits for nothing.
+            if reply.code == 500 {
+                self.world.hands.go_to_the_next();
+            }
+            answer = told.try_recv().unwrap();
+            answer.is_some()
+        });
+        let answer = answer.unwrap().unwrap();
+        assert_eq!((answer.code, answer.body), (reply.code, reply.body));
+        assert_eq!(self.world.ways.stand("aws"), Stand::Open);
+        assert!(self.world.asks("aws").is_ok(), "its page goes on");
+    }
+
+    /// `kubectl` says this, and prints it.
+    fn kubectl_says(&self, words: &str) -> Problem {
+        let printed = format!("Error while proxying request: {words}\n");
+        *self.world.door(1).printed.lock().unwrap() = printed;
+        no_way(block_on(self.asks(Reply::words(500, words))))
+    }
+}
+
+/// Whoever answers behind a Service knows them too, and could stop the cluster's page.
+#[test]
+fn kubectls_words_are_believed_only_where_it_printed_them() {
+    let charts = Charts::new();
+    let begins = format!("Error\n{EXPIRED}");
+    let ends = format!("{EXPIRED}\" EOF");
+    for words in [EXPIRED, &begins, &ends, UNREACHABLE, "it broke", ""] {
+        charts.is_its_own(Reply::words(500, words));
+    }
+    assert_eq!(charts.kubectl_says(UNREACHABLE), Problem::Unreachable);
+    assert!(charts.world.asks("aws").is_ok(), "that is of the Service, or passes");
+    charts.world.ways.retry(None, Occasion::Press);
+    // A sign-in that failed is the cluster's too.
+    let problem = charts.kubectl_says(EXPIRED);
+    assert!(problem.stops(), "{problem:?}");
+    assert_eq!(charts.world.ways.stand("aws"), Stand::Failed(problem));
+}
+
+#[test]
+fn a_401_behind_a_service_doesnt_stop_the_cluster() {
+    let charts = Charts::new();
+    charts.is_its_own(Reply::words(401, "Unauthorized"));
+    // As the cluster's API would say it. Whether it does is heard on its own way.
+    let status = r#"{"kind":"Status","apiVersion":"v1","status":"Failure","code":401,
+        "reason":"Unauthorized","message":"Unauthorized"}"#;
+    charts.is_its_own(Reply::json(401, status));
+    charts.world.fake.says("/version", Some(Reply::json(401, status)));
+    let refused = Problem::Refused { program: "aws".into() };
+    assert_eq!(no_way(charts.world.asks("aws")), refused);
+    let answer = block_on(charts.asks(Reply::json(200, "{}")));
+    assert_eq!(no_way(answer), refused, "then nothing in it is asked either");
+}
+
+#[test]
+fn nobody_goes_where_a_prometheus_sends_them() {
+    let (server, elsewhere) = (Server::start(), Server::start());
+    let charts = Charts::new();
+    charts.world.doors.lock().unwrap().to.insert("aws".into(), server.address);
+    for to in [format!("http://{}/api/v1/secrets", elsewhere.address), "/api/v1/secrets".into()] {
+        for code in ["301 Moved Permanently", "302 Found", "307 Temporary Redirect"] {
+            let location = format!("Location: {to}\r\nContent-Length: 0");
+            server.says(&format!("HTTP/1.1 {code}\r\n{location}\r\n\r\n"));
+            let answer = block_on(charts.asks(Reply::json(200, "{}"))).unwrap();
+            assert_eq!(answer.code.to_string(), code[..3]);
+        }
+    }
+    assert_eq!(server.asked(), vec![format!("GET {}", charts.ask.path); 6]);
+    assert!(elsewhere.asked().is_empty());
+}
+
+#[test]
+fn a_prometheus_that_says_nothing_or_too_much_is_no_news_of_a_sign_in() {
+    let world = World::new();
+    let service = prometheus();
+    let to = To { prometheus: Some(service.clone()), ..To::cluster("aws") };
+    let enters = world.ways.enter(world.context("aws").clone(), to, For::Page);
+    let mut asking = block_on(enters).unwrap();
+    let none = asking.has_none(&overterm_net::Error::TimedOut);
+    assert_eq!(none, Problem::Broken(Some(Why::TookTooLong)).into());
+    drop(asking);
+
+    let ask = service.instant("up", None);
+    let long = "a".repeat(LONGEST + 1);
+    world.fake.says("/api", Some(Reply::words(200, &long)));
+    let get = world.ways.get_of(&service, world.context("aws"), For::Page, ask);
+    assert_eq!(block_on(get).unwrap_err(), Unanswered::TooLong { most: LONGEST });
+    assert_eq!(world.ways.stand("aws"), Stand::Closed, "nobody asked the cluster");
+}
+
+#[test]
+fn the_way_to_a_prometheus_is_closed_like_the_others() {
+    let is_closed = |door: &Door| *door.is_closed.lock().unwrap();
+    let world = |name: &str| {
+        let world = World::new();
+        world.fake.says("/api", Some(Reply::json(200, "{}")));
+        assert!(world.asks(name).is_ok());
+        let ask = prometheus().instant("up", None);
+        let context = world.context(name);
+        let answer = block_on(world.ways.get_of(&prometheus(), context, For::Page, ask));
+        assert_eq!(answer.unwrap().code, 200);
+        let doors = (world.door(0), world.door(1));
+        (world, doors)
+    };
+    // Its chart is gone: ten minutes later, while the page goes on.
+    let (one, doors) = world("shop");
+    one.hands.go(300);
+    assert!(one.asks("shop").is_ok());
+    one.hands.go(300);
+    until("it is closed", || is_closed(&doors.1));
+    assert!(!is_closed(&doors.0));
+
+    // The context is another cluster now.
+    let (one, doors) = world("shop");
+    one.ways.tell(&contexts("contexts: []"));
+    until("both are closed", || is_closed(&doors.0) && is_closed(&doors.1));
+
+    // The app quits.
+    let (one, doors) = world("shop");
+    let World { ways, pool, hands, .. } = one;
+    until("they are kept", || hands.is_awaited(Duration::from_secs(600)));
+    drop(ways);
+    until("both are closed", || is_closed(&doors.0) && is_closed(&doors.1));
+    drop(pool);
+
+    // It counts: here two may be open, and these are both.
+    let (one, doors) = world("shop");
+    let asked = one.ways.get(one.context("payments"), For::Asked, version());
+    assert!(block_on(asked).is_ok());
+    until("nobody reads it, so it goes", || is_closed(&doors.1));
+    assert!(!is_closed(&doors.0), "the page keeps its own");
+    assert_eq!(one.opened(), ["shop", "shop monitoring/prometheus:9090", "payments"]);
 }
