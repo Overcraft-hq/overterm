@@ -7,6 +7,7 @@
 //! | [`process`] | programs, services, terminals | `posix_spawn`, a pty | `fork`, a pty | job objects, `ConPTY` |
 //! | [`watch`] | changes in folders | `FSEvents` | inotify | `ReadDirectoryChangesW` |
 //! | [`secrets`] | passwords and keys | the login keychain | the Secret Service | the Credential Manager |
+//! | [`sealed`] | a file that is read as it was looked at | an open file without a name | the same | a file and copies nobody else can change |
 //! | [`trash`] | deleting | `NSFileManager` | the freedesktop specification | `IFileOperation` |
 //! | [`secure_input`] | what is typed kept from other programs | Secure Event Input | nothing | nothing |
 //! | [`wsl`] | a Linux beside Windows | nothing | nothing | text only so far |
@@ -24,11 +25,14 @@
 //!   ([`secure_input`] is the one exception.)
 //! - A test makes [`Platform::isolated`]; the person's is refused to it.
 
+mod checkout;
 mod environment;
 mod folders;
 mod machine;
 mod platform;
+mod private;
 pub mod process;
+pub mod sealed;
 pub mod secrets;
 pub mod secure_input;
 pub mod trash;
@@ -37,6 +41,7 @@ pub mod watch;
 mod win32;
 pub mod wsl;
 
+pub use checkout::checkout_of;
 pub use folders::{App, Folder, Folders};
 pub use machine::is_this_machine;
 pub use platform::{ISOLATED, Platform};

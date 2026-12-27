@@ -362,7 +362,7 @@ package enum DatabaseRowMenus {
         switch connection.kind {
         case .elasticsearch, .opensearch: return table.name
         case .sqlite: return quote(table.name, on: connection)
-        case .bigquery: return "`\(connection.project).\(table.schema).\(table.name)`"
+        case .bigquery: return SQLDialect.bigquery.identifier("\(connection.project).\(table.schema).\(table.name)")
         default: return "\(quote(table.schema, on: connection)).\(quote(table.name, on: connection))"
         }
     }
@@ -371,7 +371,11 @@ package enum DatabaseRowMenus {
     package static func quote(_ name: String, on connection: DatabaseConnection) -> String {
         let plain = name.range(of: #"^[a-z_][a-z0-9_]*$"#, options: .regularExpression) != nil
         if plain { return name }
-        return [.mysql, .mariadb, .clickhouse].contains(connection.kind) ? "`\(name)`" : "\"\(name.replacingOccurrences(of: "\"", with: "\"\""))\""
+        return switch connection.kind {
+        case .mysql, .mariadb: SQLDialect.mysql.identifier(name)
+        case .clickhouse: SQLDialect.clickhouse.identifier(name)
+        default: SQLDialect.postgres.identifier(name)
+        }
     }
 
     /// The statement its row's first verb shows a table's rows with; nil

@@ -93,13 +93,15 @@ pub fn is_in(object: &Object, scope: &Scope) -> bool {
 
 /// What there is to show in `scope`: what [`is_in`] it, the ApplicationSets that
 /// made any of those, and what those take from.
-pub fn kept<'a>(objects: &'a [Object], scope: &Scope) -> Vec<&'a Object> {
+pub fn kept<'a>(objects: impl IntoIterator<Item = &'a Object>, scope: &Scope) -> Vec<&'a Object> {
+    let mut objects: Vec<&Object> = objects.into_iter().collect();
     if scope.is_all() {
-        return objects.iter().collect();
+        return objects;
     }
-    let by_key: HashMap<&Key, &Object> = objects.iter().map(|of| (&of.key, of)).collect();
+    let by_key: HashMap<&Key, &Object> = objects.iter().map(|&of| (&of.key, of)).collect();
     let mut kept: HashSet<&Key> = HashSet::new();
-    let mut found: Vec<&Object> = objects.iter().filter(|object| is_in(object, scope)).collect();
+    let mut found = objects.clone();
+    found.retain(|object| is_in(object, scope));
     // Each once, so a circle ends.
     while let Some(object) = found.pop() {
         if kept.insert(&object.key) {
@@ -107,5 +109,6 @@ pub fn kept<'a>(objects: &'a [Object], scope: &Scope) -> Vec<&'a Object> {
             found.extend(from.filter_map(|key| by_key.get(&key).copied()));
         }
     }
-    objects.iter().filter(|object| kept.contains(&object.key)).collect()
+    objects.retain(|object| kept.contains(&object.key));
+    objects
 }

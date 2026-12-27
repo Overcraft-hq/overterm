@@ -165,12 +165,43 @@ impl Answers {
         &self.differences
     }
 
+    /// The cases alone, every written difference left out: for a second
+    /// implementation held to Swift exactly, where the one the differences
+    /// were written for isn't.
+    pub fn exactly(&self) -> Answers {
+        Answers { file: self.file.clone(), cases: self.cases.clone(), differences: Vec::new() }
+    }
+
     /// Asks `answer` every case, and panics with every answer that isn't
     /// Swift's or a difference written down.
     pub fn check(&self, answer: impl Fn(&Value) -> Value) {
         if let Err(report) = self.compare(answer) {
             panic!("{report}");
         }
+    }
+
+    /// [`Answers::check`], with the parts of an answer that can't be the same
+    /// on both sides (a system's own error text) taken out of Swift's answer
+    /// and Rust's alike by `normalize`. Say at the call what it takes out and why.
+    pub fn check_normalized(
+        &self,
+        normalize: impl Fn(Value) -> Value,
+        answer: impl Fn(&Value) -> Value,
+    ) {
+        let normalized = Answers {
+            file: self.file.clone(),
+            cases: self
+                .cases
+                .iter()
+                .map(|case| Case {
+                    line: case.line,
+                    input: case.input.clone(),
+                    answer: normalize(case.answer.clone()),
+                })
+                .collect(),
+            differences: self.differences.clone(),
+        };
+        normalized.check(|input| normalize(answer(input)));
     }
 
     /// [`Answers::check`]'s judgement: how many cases answered as a written

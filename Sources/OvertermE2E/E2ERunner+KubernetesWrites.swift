@@ -284,7 +284,53 @@ extension E2ERunner {
         check("and nothing is written", fake.writes.count == scales)
         page.writeStatus = nil
         page.selection = []
+        await kubernetesNamespaceColumn(model, page, fake)
         page.showKind(model.discovery?.kind("po") ?? .pods)
+    }
+
+    /// A custom resource with a column of its own called Namespace — the one
+    /// it acts on — beside an object of the same name there: its row, its
+    /// detail and its delete are the object's where it is.
+    private func kubernetesNamespaceColumn(_ model: KubernetesModel, _ page: KubernetesPageModel, _ fake: FakeKubeAPI) async {
+        let name = "copies.copy.acme.example"
+        fake.addCRD(
+            group: "copy.acme.example", version: "v1", plural: "copies", kind: "Copy", columns: [FakeKubeAPI.Column(name: "Namespace")])
+        for (namespace, target) in [("shop", "payments"), ("payments", "shop")] {
+            fake.add(name, "nightly", namespace: namespace, values: ["Namespace": .text(target)], fields: ["spec": ["target": target]])
+        }
+        model.setScope(.all)
+        defer {
+            page.closeDetail()
+            page.writeStatus = nil
+            page.selection = []
+            model.setScope(.namespace("shop"))
+            fake.removeCRD(name)
+        }
+        guard await eventually(10, { model.discovery?.kind("copies") != nil }) else { return check("kind-fake serves copies", false) }
+        let row = KubeRowID(namespace: "shop", name: "nightly")
+        guard await showKubernetesKind(model, page, "copies", row: row) else { return }
+        check(
+            "a row with a Namespace column of its own is where its object is",
+            model.rows.sorted.map(\.id.description) == ["payments/nightly", "shop/nightly"]
+                && model.rows[row]?.cell("Namespace", in: model.rows.columns) == .text("payments"), "\(model.rows.sorted.map(\.id.description))")
+        if let kind = model.discovery?.kind("copies") {
+            page.open(KubeObjectRef(context: "kind-fake", kind: kind, namespace: row.namespace, name: row.name), from: .list)
+            page.showTab(.overview)
+            check("its detail is its own", await eventually(10) { page.detail?.overview?.item("target")?.value == "payments" })
+            page.closeDetail()
+        }
+        page.selection = [row.description]
+        let delete = { page.verbs(for: [row.description]).first { $0.title == KubeWriteVerb.delete.title } }
+        check("its delete is offered", await eventually(10) { delete().map { $0.unavailable == nil } == true }, delete()?.unavailable ?? "none")
+        delete()?.perform()
+        check("asked, naming where it is", await eventually(10) { self.sheetTexts().contains { $0.contains("shop/nightly?") } }, "\(sheetTexts())")
+        if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .alertFirstButtonReturn) }
+        check("that one is gone", await eventually(10) { fake.object(name, "nightly", namespace: "shop") == nil })
+        check(
+            "and the one its column names is still there",
+            fake.object(name, "nightly", namespace: "payments") != nil
+                && fake.writes.last { $0.method == "DELETE" }?.path == "/apis/copy.acme.example/v1/namespaces/shop/copies/nightly",
+            "\(fake.writes.map(\.description))")
     }
 
     /// The typed-name field of the confirmation showing.

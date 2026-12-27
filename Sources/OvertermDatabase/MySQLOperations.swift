@@ -572,5 +572,5 @@ package enum MySQLOps {
         return parts
     }
 
-    private static func unquote(_ text: String) -> String { text.replacingOccurrences(of: "`", with: "").trimmingCharacters(in: .whitespaces) }
+    private static func unquote(_ text: String) -> String { text.replacingOccurrences(of: "`", with: "", options: .literal).trimmingCharacters(in: .whitespaces) }
 }

@@ -33,6 +33,11 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
+| `core/crates/command-line` | a command line read as a shell splits it, never run: its commands, and the program behind `sudo` and the like |
+| `core/crates/layout` | what a window holds and by which rules: tabs, their order and islands, panes, the sidebar |
+| `desktop/crates/window` | the app's window: the strip in the title bar, the sidebar, panes, menus, keys |
+| `desktop/crates/files` | the sidebar's files: a checkout as a tree, kept as the disk has it |
+| `desktop/crates/field` | one line to type in |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
 | `core/crates/reader` | a file from anywhere, read by a program that closes itself off first: both halves of that |
@@ -109,6 +114,65 @@ one that stays. Folders, trash and secrets are then the run's own, and a child
 gets only the variables on the list in `platform/src/environment.rs`. One more
 is set by name, `platform.environment().with("KUBECONFIG", …)`. A mise or rustup
 shim finds nothing in the new home: use the tool's own folder.
+
+**The folders it makes are the person's alone**, and the temporary and the
+runtime one are looked at each time: one that is somebody else's, a link, or
+open to others is refused. On Windows that takes a list of rights of the
+folder's own, for `%TEMP%` may be a `C:\Temp` that every user reads; what is made
+in it takes that list over. A disk that keeps no rights (exFAT) is refused with
+it.
+
+**A file that is read as it was looked at** (`sealed::Sealed`), as Terraform's
+plan has to be: `take` leaves it without a name, `lend` reads it again, compares
+its SHA-256 and gives it to one run (`Command::reading`). On macOS and Linux that
+is descriptor 3, `/dev/fd/3`. Windows has no such thing: there the app's own is
+open to nobody else and gone when it is closed, and a run reads a copy that
+nobody can change, rename or delete while the program runs. That its path leads
+to it takes that no folder above can be renamed meanwhile: NTFS refuses it while
+a file below is open, as `tests/sealed.rs` tries on GitHub's machine.
+
+**A program that outlives the app**, as Terraform's apply has to:
+
+- `Processes::hold_launched` starts it suspended behind a launcher, the app's own
+  program with an argument of its own (`run_if_asked`). `Held::id` is written
+  down before `release`. The launcher hears an interrupt and goes on waiting,
+  ends what the program leaves, deletes its copy on Windows and writes how it
+  ended to a file (`Outcome`), whole or not at all.
+- **The app's next run** asks `ProcessId::is_running` first and reads the
+  `Outcome` after. Neither: the launcher was killed or the computer went down,
+  and how it ended nobody knows. The program may run on then: `ProcessId::session`
+  still names it on macOS and Linux, on Windows nothing does. As long as the
+  launcher is there, `Processes::signal_session` interrupts the program.
+- **It may not outlive the app after all**: in a job that lets nobody out, as some
+  remote logins on Windows are, it ends with it. `Held::outlives_the_app` says so
+  before it runs, for the person to know. systemd does the same to what a service
+  starts, which nothing says.
+- On Windows the app has no console, nor has its launcher: an interrupt goes to it
+  by an event with a name of this logon's own, and it presses Ctrl-Break for the
+  program alone. From another logon (ssh, another desktop) it isn't heard.
+  GitHub's machine tries all of this with a program of ours. With the real
+  terraform, from an installed app and across a sign-out nobody has yet.
+
+**A run that holds a lock is let go, not killed, when the app quits**
+(`Run::let_go_when_quitting`): Terraform's plan, whose lock would stay in the
+person's name. It is asked to end as any other, and has the time that
+`Processes::shutdown` gives; if it still runs then, it goes on alone, the run says
+`Stopped::LetGo`, and the app's own program is started once more to read what it
+says, because a program in Go ends at the first word nobody reads. Nobody learns
+how it ended, and what it wrote, a plan with secrets in it too, is for the next
+start to delete.
+
+- **A run is asked to end once**, whoever does it first, the person or the quit:
+  at a second interrupt Terraform gives up at once, and leaves its lock.
+- **Only a person who insists asks again** (`Run::insisted_by`): for what takes
+  long to tidy up after a stop, or can't be stopped. The press sends the run's
+  own signal once more and kills what is still there when its grace is over; it
+  says whether it was heard, came too late, or was for a run that was let go. By
+  Terraform's source its second interrupt ends the tidying and names what is
+  left, which nobody knows after a kill: give it the time to say so.
+- An app that crashes or is killed lets nothing go: its children are ended.
+- As tried: with a program of ours, `tests/quitting.rs`. With the real terraform
+  and a real lock nobody has yet.
 
 One test is ignored by default, since it mounts a disk image to try the real
 macOS Trash: `cargo test -p overterm-platform -- --ignored`.
@@ -309,8 +373,10 @@ crate; its `lib.rs` says which module does what. What holds it together:
     PSReadLine's reader, throws nothing (each error would stay in their
     `$Error`) and works in strict mode. It names each cmdlet with its module:
     a name alone is looked for in every module there is, and with hundreds the
-    first prompt took more than 20 s. Without PSReadLine prompts are told
-    and commands aren't. Only signed scripts allowed by an administrator, or
+    first prompt took more than 20 s. A person's own first command may wait for
+    that, as in any terminal: the modules are theirs, and PowerShell keeps what
+    it learnt of them in their home. Without PSReadLine prompts are told and
+    commands aren't. Only signed scripts allowed by an administrator, or
     PowerShell's constrained language: none of it.
   - **`cmd`** reads no file and runs nothing at its prompt, but the prompt is
     text with words of its own, from `PROMPT`: the marks, the folder (OSC 9;9)
@@ -346,6 +412,11 @@ Between a program and the pane is the system's console, `ConPTY`: it draws what
 the program writes on a screen of its own and tells us of that screen, and it
 turns what we write into key presses. That it does so is the reason for most of
 what is otherwise there.
+
+So what comes from it isn't what a program printed: Git's bash writes `$ ` for its
+prompt, and `$` and the cursor one to the right may come. A test that looks for a
+text in it reads it by `console::shown` (`core/crates/platform/tests/console`),
+never with `contains` on the bytes.
 
 - **The shell** is PowerShell 7 if it is found, else Windows PowerShell, else
   `cmd`; the one that was asked for comes first (`Launch.shell`), then the
@@ -1141,6 +1212,151 @@ Wayland.
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |
 | Close the window, and quit, with something unsaved | It asks: save, don't save, cancel |
 
+## The window
+
+`overterm-layout` has the rules: which tab is where, which is selected, what a
+press or a drag does to that, what a tab says of itself. `overterm-window`
+draws them and turns presses and keys into calls; it knows nothing of the app
+but what its `Host` gives it. `app` is the host. A picture of the parts is at
+the head of each crate's `lib.rs`.
+
+- **The chrome's colours are made of the terminal's two**, ground and text, as
+  in the Swift app (`theme`). Nothing else in the window names a colour of its
+  own, but those that mean something: works, waits, failed.
+- **A window's bar is the strip.** On a Mac the system's three buttons lie in
+  it. On Linux and Windows the window draws its own, where that system has
+  them, and says what each place is (`WindowControlArea`): the system does the
+  moving, the snapping, the menu and the edges. On X11 without a compositor
+  the system's own title bar stays, above the strip.
+- **What the bar's empty space does is said by the space itself**, not by what
+  lies over it: it moves the window, and a double click does what the system
+  has for one. A tab does neither.
+- **Closing always asks**: a tab, several, a window, the app. Only a shell that
+  ends by itself closes silently, unless it ended at once: then the pane stays,
+  with what it said.
+- **A panel says itself what it is** (`About`: its name, icon, key, whether it
+  stands beside the tabs or over them), and the host lists them (`PANELS`).
+  The rail, the keys and the menu come of that. A new one adds itself there.
+- **A panel off the screen reads nothing.** `set_shown` tells it, `look_at`
+  what is in front. It asks the window for things with `window.defer`: what it
+  asks may come back to it.
+- What the person did to the sidebar is in `window.json`, among the app's own
+  files.
+
+### Groups
+
+A group is an island in the strip: its chip, its tabs and a + of its own on a
+ground of its colour. What is one, which tabs are in it and where it lies is
+`overterm-layout`'s; `groups` in `overterm-window` is what a press or a key does
+with it, `island` how it looks.
+
+- **Which group a new tab joins is `Tabs::placement`, and nothing else
+  decides**: a tab opened from one of the group's joins it, any other stays
+  loose. If the group was the whole strip nobody can know; the tab is loose
+  then, and a question under the chip asks where it belongs, once for that
+  group. The question never has the keyboard.
+- **What stands under a chip** (`Under`) is a group's settings or that question.
+  It goes with its group, with a press beside it and with Esc.
+- **The tab in front is drawn, whenever any is.** Folding a group, stashing it
+  or looking at another alone moves the selection to one that is; going to a tab
+  (`Workspace::go_to`, the one way) opens its group or brings it back.
+- **A focused group holds the others' news**: done and failed wait until the
+  focus is left, a question comes through. The bar over the terminal counts what
+  waits.
+- **Typing into all of a group's tabs** goes by a bar with a field, not by the
+  keyboard mirrored: a line is sent to each with Return, as pasted text and the
+  key. Files and the tabs that ask something are left out, and the bar says so.
+- The list of tabs is a panel (`TAB_LIST`), after Files. It reads the window
+  only while it is on screen. It has every tab, those of a folded group too.
+
+Still to be built of the groups: a group moved to a new window (and a tab), a
+terminal theme of its own, the keyboard mirrored to all its tabs, a group left
+out when the app starts again, and what the list of tabs says in the Swift app
+of a branch, its pull request and its ports.
+
+### The files beside it (`overterm-files`)
+
+The tree is of the checkout that the tab in front is in; outside of one, of the
+tab's folder. It is read folder by folder, those that are open, never on the
+interface's thread, and what changes comes by the platform's watcher: on macOS
+and Windows the one that follows the whole checkout for everybody, on Linux one
+of the open folders only. Of a person's own folder only the open folders are
+followed everywhere. Git's marks have their place in a row (`Entry`) and aren't
+there yet; nor are dragging, Duplicate, Quick Look and Open With.
+
+### Keys
+
+Ghostty's are Ghostty's on each system, and the person's configuration changes
+them there. The window's own give way to whatever that puts on the same key.
+
+**On Linux and Windows every key of the window's own has Ctrl and Shift.** An
+ordinary program in a terminal is never sent such a letter, so nothing is taken
+from a shell, from Emacs or from Vim. Not used, and why:
+
+- Ctrl and a letter alone: they are the programs' (`^B` is tmux's, `^R` the
+  shell's).
+- Ctrl and Alt: it is AltGr on Windows, which writes `€`, `₺`, `@` and `\` on
+  many keyboards; and Emacs' `C-M-…`.
+- Alt and a letter: the shell's and Emacs' Meta.
+- The Windows key, or Super: the desktop's.
+- Ctrl+Shift+U (a character by its number, IBus) and Ctrl+Shift with a digit
+  (another keyboard layout, on Windows).
+
+There are more panels and group commands on a Mac than letters are left. They
+have **two leading keys**, and after them the letter that the Mac has with ⌥⌘
+and ⌃⌘: Ctrl+Shift+X for a panel or a page, Ctrl+Shift+G for the groups. After
+the first of two, a line at the foot of the window says what may follow. Esc
+takes it back; any other key goes to the program, the first one before it.
+
+| | Mac | Linux, Windows | |
+|---|---|---|---|
+| New tab | ⌘T | Ctrl+Shift+T | Ghostty's |
+| Close the pane, or the tab | ⌘W | Ctrl+Shift+W | Ghostty's; it closes the tab there |
+| Next, previous tab | ⇧⌘], ⇧⌘[ | Ctrl+Tab, Ctrl+Shift+Tab; Ctrl+Page Down, Ctrl+Page Up | Ghostty's |
+| Tab 1 to 8, the last | ⌘1 … ⌘9 | Alt+1 … Alt+9 | Ghostty's |
+| Move the tab | — | Ctrl+Shift+Page Up, Page Down | Ghostty's |
+| Open the closed tab again | ⇧⌘T | Ctrl+Shift+R | ours |
+| Back, forward over tabs | ⌃⌘[, ⌃⌘] | Ctrl+Shift+[, Ctrl+Shift+] | ours |
+| The next that needs you | ⌥⌘↓ | Ctrl+Shift+Y | ours |
+| New group of the marked tabs | ⌃⌘N | Ctrl+Shift+G, N | ours; ⌘ or Ctrl and a click marks one |
+| Group switcher | ⌃⌘G | Ctrl+Shift+G, G | ours |
+| This group alone; stash it; type in all its tabs | ⌃⌘F, ⌃⌘S, ⌃⌘B | Ctrl+Shift+G, then F, S, B | ours |
+| Group 1 to 9, as they lie in the strip | ⌃⌘1 … ⌃⌘9 | Ctrl+Shift+G, then 1 … 9 | ours |
+| New window | ⌘N | Ctrl+Shift+N | Ghostty's |
+| Close the window | ⇧⌘W | Alt+F4 | Ghostty's |
+| Quit | ⌘Q | Ctrl+Shift+Q | Ghostty's |
+| Sidebar shown, hidden | ⌘B | Ctrl+Shift+B | ours |
+| The keyboard to the sidebar, and back | ⌃⌥⌘1, ⌃⌥⌘2 | Ctrl+Shift+S, and the same again | ours |
+| Next, previous column | F6, ⇧F6 | — | programs have F6 there |
+| Files: open, close or go in and out of a folder | →, ← | the same | ours |
+| Files: its path into the terminal | ⌥↩ | Alt+Enter | ours |
+| Files: another name | F2 | F2 | ours |
+| Files: to the trash | ⌘⌫ | Delete | ours |
+| Files: the row's menu | M | M | ours |
+
+What is still to be built, and where it will be:
+
+| | Mac | Linux, Windows | |
+|---|---|---|---|
+| Split right, down | ⌘D, ⇧⌘D | Ctrl+Shift+O, Ctrl+Shift+E | Ghostty's |
+| The pane beside it | ⌘], ⌘[, ⌥⌘ and an arrow | Ctrl+Alt and an arrow | Ghostty's |
+| The pane alone, and back | ⇧⌘↩ | Ctrl+Shift+Enter | Ghostty's |
+| A pane's size | ⌃⌘ and an arrow; ⌃⌘= all the same | Ctrl+Shift+Super and an arrow | Ghostty's |
+| Command palette | ⌘K | Ctrl+Shift+P | Ghostty's |
+| Settings | ⌘, | Ctrl+, | Ghostty's |
+| Overgit, API client, notes, database | ⌥⌘G, R, N, B | Ctrl+Shift+X, then G, R, N, B | ours |
+| Docker, Kubernetes, Terraform | ⌥⌘P, J, E | Ctrl+Shift+X, then P, J, E | ours |
+| Activity, disk, usage, changes | ⌥⌘A, V, U, D | Ctrl+Shift+X, then A, V, U, D | ours |
+| Tab Info, inbox | ⌃⌘I, ⌘I | Ctrl+Shift+X, then T, I | ours |
+| Ask an agent about the selection | ⌘L | Ctrl+Shift+D | ours; L selects all matches in a file |
+| The commands run in this pane | ⇧⌘H | Ctrl+Shift+H | ours |
+| Clear the screen | ⇧⌘K | Ctrl+Shift+K | ours, in a terminal; in a file it deletes the line |
+
+Left free: Ctrl+Shift with Z, but for the editor, which has Redo there. None of
+these is a key of the editor's, which is nearer to the keyboard and would have
+it. With Shift the systems tell of the other sign on a key: Ctrl+Shift+[ is
+`ctrl-{`, and on Linux it needs a keyboard that has one there.
+
 ## The notes
 
 `core/crates/notes` (`overterm-notes`) is a vault with no interface.
@@ -1295,8 +1511,9 @@ a minute. The clusters in the tests are made up, and no test looks for a real on
 ## What Argo CD and Flux deploy
 
 `core/crates/kube-gitops` (`overterm-kube-gitops`) reads their objects, from
-bytes: an Application, a Kustomization, a HelmRelease, their sources. It asks
-for nothing, runs nothing and is handed the time.
+bytes: an Application, a Kustomization, a HelmRelease, their sources. It makes no
+request and runs nothing: what is to be asked for it hands out, and the time it
+is handed.
 
 - **What is read is a list of keys**, all of them in `wire`. These objects have
   secrets in odd places: values given to a chart, parameters, patches, Argo CD's
@@ -1345,11 +1562,35 @@ for nothing, runs nothing and is handed the time.
 - **Missing is said only of what was looked for everywhere** (`beside`). An app
   without an Application here may have one in a namespace that wasn't read, or be
   another Argo CD's, and then that is said.
+- **What its row can't say, an object is asked for** (`reads`), one by one and
+  never as a list of whole objects: what was changed first, then what may hide a
+  problem, what isn't over, and the rest. A change is a new generation. A
+  node that is drained makes a thousand rows not ready, and they say so
+  themselves; the age in a cell is another one in every list, and nothing
+  happened.
+- **A cluster is asked for sixty of them in any minute** (`minute`), whoever
+  asks: a window closed and opened again gets no more. A place is taken until a
+  minute after the answer, so a server that is slow is asked for less. It is the
+  one state here that outlives a page, and whoever asks hands it in.
+- **That there is none is said only where all was read** (`lists`, `reading`).
+  What was refused, cut or never answered is named, and a count is then "at
+  least".
+- **A row of the page says all it says by itself** (`section`): the objects, those
+  of which only a list's cells came yet, and the apps that marks tell of, in one
+  order. What its list no longer has is gone, unless the list was cut. An object
+  that wasn't read is said to be so, and one of which nobody can tell whether it
+  deploys into the scope is kept apart, not left out.
+- **What heads a group is seen though a filter hides it** (`groups`): of ten things
+  that wait for one source, that source is what to look at. A word a filter doesn't
+  know is said (`filter`), and holds of everything.
+- **Where Argo CD is, is said only as far as somebody looked** (`above`): that no
+  kind of its is served is seen, that it "runs in another cluster" is read from
+  that and the marks, and where only the label charts have too is there, neither
+  is said.
 
-Not here: when an object is read by itself because its cells may hide something;
-who runs git, whose words are read in English (`LC_ALL=C`); and the page's own
-sentences. The objects in the tests are made up, and git runs there in a folder of
-its own with nobody's configuration.
+Not here: who runs git, whose words are read in English (`LC_ALL=C`), and how any
+of it is drawn. The objects in the tests are made up, and git runs there in a folder
+of its own with nobody's configuration.
 
 ## Terraform
 
@@ -1896,7 +2137,25 @@ network and writes nothing. `cargo doc -p overterm-usage --open` has all of it.
   of is shown under its own name. Two accounts of Claude's stand beside each other;
   one in two folders is one, with its newest figures.
 - **What couldn't be read is said** (`Missing`): files, those that Codex has
-  compressed, and that it was told to stop.
+  compressed, and that it was told to stop. A sum that it may belong to is "at
+  least" that much (`Sum::is_at_least`): not the other agent's, not another
+  session's, and not a day after nobody wrote to the file any more.
+- **The days are the person's** (`totals`), from midnight to midnight in the zone
+  that it is given, with 23 or 25 hours when the clocks change. The replies are
+  added up once by log, day and model; by day, project, session and model are cut
+  from that. A project is the deepest known checkout that a folder is in, by the
+  parts of its path: it may be gone, or another system's.
+- **Money is an estimate at list prices** (`prices`), with "≈" before it and a
+  sentence beside it (`Estimate`). A model is known by all of its name, one day's
+  of it (`-20261001`) too; any other has no price, and the sum says how many tokens
+  that leaves out. The table has the day on which it was read and the two pages; to
+  bring it up to date, change it and `tests/data/prices.txt`, which has the
+  columns as the pages do. A long request (over 272,000 tokens for OpenAI's, over
+  100,000 for Haiku 5.5) costs more for all of it, so each reply has its price
+  before anything is added up. Codex doesn't say how long a cache lives that it
+  writes into: it counts as the one of half an hour, which is what it gets when it
+  doesn't ask. Not counted are the prices for batch, flex, fast and regional
+  processing, searches, and what a subscription includes.
 
 | | |
 |---|---|
@@ -1917,6 +2176,7 @@ with ext4, from the system's memory:
 | 30 days, for the first time: all of it | 0.32 s | 0.8 s |
 | 30 days, one log has grown by nine lines | 9 ms | 18 ms |
 | A day again | 3 ms | 4 ms |
+| Their sums, and all four cuts of them, once 30 days are read | 1.3 ms, 2.6 ms | |
 | Codex's limits | 1 ms | 1 ms |
 | A log of 5 GB, nearly all of it one line; and when it has grown | 0.6 s, 0.2 ms | 0.45 s, 0.1 ms |
 

@@ -1,0 +1,18 @@
+[package]
+name = "overterm-git"
+description = "What git prints, read: status, line counts, a diff, worktrees, the log, refs, stashes, a remote's address, the graph's lanes; and the person's git, run"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+overterm-platform = { path = "../platform" }
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }
+serde_json.workspace = true
+tempfile.workspace = true

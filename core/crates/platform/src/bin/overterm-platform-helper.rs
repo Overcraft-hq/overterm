@@ -3,10 +3,138 @@
 
 fn main() {
     overterm_platform::process::warden::run_if_asked();
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    match arguments.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["read", path] => return read(path),
+        ["seal", path] => return seal(path),
+        ["launch", folder] => return launch(folder.as_ref()),
+        ["plan"] => return plan(),
+        ["quit", folder] => return quit(folder.as_ref()),
+        ["read-later", path, go] => {
+            while !std::path::Path::new(go).exists() {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            return read(path);
+        }
+        _ => {}
+    }
     #[cfg(unix)]
     unix::main();
     #[cfg(windows)]
     windows::main();
+}
+
+/// Says what is in a file, opened as programs in Go open one: without giving
+/// anybody leave to delete it meanwhile.
+fn read(path: &str) {
+    let mut how = std::fs::File::options();
+    how.read(true);
+    #[cfg(windows)]
+    {
+        use ::windows::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
+        std::os::windows::fs::OpenOptionsExt::share_mode(
+            &mut how,
+            (FILE_SHARE_READ | FILE_SHARE_WRITE).0,
+        );
+    }
+    std::io::copy(&mut how.open(path).unwrap(), &mut std::io::stdout()).unwrap();
+}
+
+/// Has a file as the app has a plan, until it is killed.
+fn seal(path: &str) {
+    let sealed = overterm_platform::sealed::Sealed::take(path.as_ref()).unwrap();
+    println!("sealed");
+    std::thread::sleep(std::time::Duration::from_secs(1000));
+    drop(sealed);
+}
+
+/// An app that launches what reads its plan, and is killed before that has.
+fn launch(folder: &std::path::Path) {
+    use overterm_platform::process::warden::Guard;
+    use overterm_platform::process::{Command, Processes, Stream};
+    let stream = |name: &str| Stream::File(std::fs::File::create(folder.join(name)).unwrap());
+    let sealed = overterm_platform::sealed::Sealed::take(&folder.join("plan")).unwrap();
+    let lent = sealed.lend(folder).unwrap();
+    let program = std::env::current_exe().unwrap();
+    let command = Command::new(program, std::env::vars_os().collect())
+        .arg("read-later")
+        .arg(lent.name())
+        .arg(folder.join("go"))
+        .stdout(stream("out"))
+        .stderr(stream("err"))
+        .reading(lent);
+    let processes = Processes::new(Guard::ThisProgram).unwrap();
+    let held = processes.hold_launched(command, &folder.join("outcome")).unwrap();
+    let id = held.id();
+    let _launched = held.release().unwrap();
+    println!("{id}");
+    std::thread::sleep(std::time::Duration::from_secs(1000));
+}
+
+/// How often this program was asked to end.
+static ASKED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// As a plan of Terraform's: asked to end, it does so in its own time, which is
+/// when the file `go` is there. Then it says more than two pipes hold, and only
+/// after that writes `done`, with how often it was asked.
+fn plan() {
+    use std::fs;
+    use std::sync::atomic::Ordering::SeqCst;
+    use std::time::{Duration, Instant};
+    #[cfg(unix)]
+    unix::count_interrupts();
+    #[cfg(windows)]
+    windows::count_interrupts();
+    let write = |name: &str, number: u32| {
+        fs::write("part", number.to_string()).unwrap();
+        fs::rename("part", name).unwrap();
+    };
+    println!("planning");
+    write("plan", std::process::id());
+    let (begun, mut asked) = (Instant::now(), 0);
+    while !fs::exists("go").unwrap() {
+        // Whatever becomes of the test, it isn't left for good.
+        assert!(begun.elapsed() < Duration::from_secs(120));
+        if ASKED.load(SeqCst) != asked {
+            asked = ASKED.load(SeqCst);
+            write("asked", asked);
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    for _ in 0..4000 {
+        println!("{}", "0123456789".repeat(4));
+        eprintln!("{}", "0123456789".repeat(4));
+    }
+    write("done", ASKED.load(SeqCst));
+}
+
+/// An app that quits right after a person stopped its plan.
+fn quit(folder: &std::path::Path) {
+    use overterm_platform::process::warden::Guard;
+    use overterm_platform::process::{Cancel, Command, Processes, Run, Signal};
+    use std::time::Duration;
+    let processes = Processes::new(Guard::ThisProgram).unwrap();
+    let command = Command::new(std::env::current_exe().unwrap(), std::env::vars_os().collect())
+        .arg("plan")
+        .directory(folder);
+    let run = Run::new(command)
+        .stopped_by(Signal::Interrupt, Duration::from_secs(100))
+        .let_go_when_quitting();
+    let stop = Cancel::new();
+    let plan = {
+        let (processes, stop) = (processes.clone(), stop.clone());
+        std::thread::spawn(move || processes.run(run, &stop).unwrap())
+    };
+    let wait_for = |name: &str| {
+        while !folder.join(name).exists() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    wait_for("plan");
+    stop.cancel();
+    wait_for("asked");
+    processes.shutdown(Duration::from_millis(200));
+    println!("{:?}", plan.join().unwrap().stopped);
 }
 
 #[cfg(unix)]
@@ -31,6 +159,16 @@ mod unix {
                 std::process::exit(2);
             }
         }
+    }
+
+    #[allow(unsafe_code, reason = "setting a signal's handler")]
+    pub fn count_interrupts() {
+        extern "C" fn count(_: libc::c_int) {
+            super::ASKED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        let count: extern "C" fn(libc::c_int) = count;
+        // SAFETY: the handler does nothing but count.
+        unsafe { libc::signal(libc::SIGINT, count as libc::sighandler_t) };
     }
 
     /// Every descriptor this program was started with.
@@ -328,6 +466,17 @@ mod windows {
                 write_pid(file);
                 std::thread::sleep(FOREVER);
             }
+            // An app that starts, once it is told to, what is to outlive it.
+            ["detaches", file] => {
+                wait_for(format!("{file}-go"));
+                let processes = Processes::new(Guard::Nobody).unwrap();
+                let program = std::env::current_exe().unwrap();
+                let command = Command::new(program, std::env::vars_os().collect());
+                let held = processes.hold_detached(command.args(["wait", file, "1000"])).unwrap();
+                println!("{}", held.outlives_the_app());
+                held.release().unwrap();
+                std::thread::sleep(FOREVER);
+            }
             ["take", megabytes] => {
                 let bytes = megabytes.parse::<usize>().unwrap() << 20;
                 let mut taken = Vec::<u8>::new();
@@ -389,6 +538,15 @@ mod windows {
 
     fn start_as(program: &str, arguments: &[&str], flags: u32) -> std::process::Child {
         std::process::Command::new(program).args(arguments).creation_flags(flags).spawn().unwrap()
+    }
+
+    pub fn count_interrupts() {
+        unsafe extern "system" fn count(_: u32) -> BOOL {
+            super::ASKED.fetch_add(1, Ordering::SeqCst);
+            true.into()
+        }
+        // SAFETY: the function stays for as long as the program.
+        unsafe { SetConsoleCtrlHandler(Some(count), true) }.unwrap();
     }
 
     static CODE: AtomicI32 = AtomicI32::new(-1);
@@ -462,8 +620,8 @@ mod windows {
     }
 
     /// An app with one of each kind of child. It writes their numbers into
-    /// `folder`, then `ready`, and waits to be killed. In `folder` is a
-    /// program made for windows.
+    /// `folder`, then `ready`, and waits to be killed, or for `quit` to be
+    /// there. In `folder` is a program made for windows.
     fn app(folder: &Path, quits: bool) {
         let window = folder.join("windowed.exe");
         let processes = Processes::new(Guard::ThisProgram).unwrap();
@@ -492,6 +650,7 @@ mod windows {
         std::fs::write(folder.join("ready.new"), "").unwrap();
         std::fs::rename(folder.join("ready.new"), folder.join("ready")).unwrap();
         if quits {
+            wait_for(folder.join("quit"));
             processes.shutdown(Duration::from_secs(1));
             return;
         }

@@ -87,12 +87,21 @@ fn a_shell_of_the_configurations_is_told_to_mark_its_prompts_too(cx: &mut TestAp
                 (line(format!("{shell} {without}")), false),
             ]
         });
+    // The last reads no profile, so it is told on its line which modules there
+    // are: its `echo` would be looked for in all of the machine's.
     #[cfg(windows)]
     let all = [
         (line("powershell".into()), true),
         (line("powershell -nol -ExecutionPolicy Bypass".into()), true),
         (direct("powershell -NoLogo"), true),
-        (line("powershell -NoLogo -NoExit -Command function prompt { '$ ' }".into()), false),
+        (
+            line(
+                "powershell -NoLogo -NoExit -Command $env:PSModulePath = $PSHOME + '\\Modules'; \
+                 function prompt { '$ ' }"
+                    .into(),
+            ),
+            false,
+        ),
     ];
     for (command, marks) in all {
         let said = format!("{command:?}");

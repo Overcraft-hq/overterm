@@ -5,14 +5,17 @@ use std::rc::Rc;
 
 use ghostty_config::Action;
 use gpui::{
-    AnyView, App, AppContext as _, Bounds, Context, Entity, EntityId, FocusHandle, Modifiers,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, SharedString,
-    Task, TestAppContext, VisualTestContext, Window, div, point, prelude::*, px, size,
+    AnyView, App, AppContext as _, Bounds, Context, Entity, EntityId, FocusHandle, KeyUpEvent,
+    Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
+    Render, SharedString, Task, TestAppContext, VisualTestContext, Window, div, point, prelude::*,
+    px, size,
 };
-use overterm_layout::{PaneId, TabId};
+use overterm_layout::{PaneId, Sidebar, TabId};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
-use crate::{Host, Item, Runs, Workspace};
+use crate::{
+    About, ChromeTheme, Front, Host, Icon, Item, Panel, Runs, Stands, TAB_LIST, TabList, Workspace,
+};
 
 /// Where a file would be: it takes the keyboard, and that is all.
 pub(crate) struct Page(FocusHandle);
@@ -71,6 +74,59 @@ impl Item for Note {
     }
 }
 
+/// A panel, or a page, that writes down what it is told.
+struct Board {
+    about: &'static About,
+    view: Entity<Page>,
+    focus: FocusHandle,
+    told: Rc<RefCell<Vec<String>>>,
+}
+
+impl Panel for Board {
+    fn about(&self) -> &'static About {
+        self.about
+    }
+
+    fn view(&self) -> AnyView {
+        self.view.clone().into()
+    }
+
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+
+    fn set_shown(&self, shown: bool, _: &mut Window, _: &mut App) {
+        let says = if shown { "shown" } else { "gone" };
+        self.told.borrow_mut().push(format!("{} {says}", self.about.id));
+    }
+
+    fn look_at(&self, front: &Front, _: &mut Window, _: &mut App) {
+        let name = |path: &Option<PathBuf>| {
+            let name = path.as_ref().and_then(|it| it.file_name());
+            name.map_or("nothing".into(), |it| it.to_string_lossy().into_owned())
+        };
+        let (folder, file) = (name(&front.directory), name(&front.file));
+        self.told.borrow_mut().push(format!("{} {folder} {file}", self.about.id));
+    }
+
+    fn apply(&self, _: &ChromeTheme, _: &mut App) {}
+}
+
+const fn about(
+    id: &'static str,
+    name: &'static str,
+    key: Option<(&'static str, &'static str)>,
+    stands: Stands,
+) -> About {
+    About { id, name, icon: Icon::FILES, key, stands }
+}
+
+pub(crate) const BOARDS: [About; 3] = [
+    about("one", "One", None, Stands::Beside),
+    about("two", "Two", Some(("alt-cmd-2", "ctrl-shift-2")), Stands::Beside),
+    about("page", "Page", Some(("alt-cmd-3", "ctrl-shift-3")), Stands::Over),
+];
+
 /// The colours the pictures are taken in.
 pub(crate) fn settings(dark: bool) -> TerminalSettings {
     let rgb = |r, g, b| ghostty_vt::Rgb { r, g, b };
@@ -93,6 +149,10 @@ pub(crate) struct Scripted {
     /// The folders terminals were asked for in.
     pub opened: RefCell<Vec<Option<PathBuf>>>,
     pub fails: Cell<bool>,
+    pub boards: Cell<&'static [About]>,
+    /// What the panels were told, one after another.
+    pub told: Rc<RefCell<Vec<String>>>,
+    pub sidebar: RefCell<Sidebar>,
 }
 
 impl Scripted {
@@ -103,6 +163,9 @@ impl Scripted {
             busy: RefCell::default(),
             opened: RefCell::default(),
             fails: Cell::new(false),
+            boards: Cell::new(&[]),
+            told: Rc::default(),
+            sidebar: RefCell::default(),
         }
     }
 }
@@ -138,6 +201,27 @@ impl Host for Scripted {
         })
     }
 
+    fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
+        let board = |about: &'static About, cx: &mut Context<Workspace>| {
+            let focus = cx.focus_handle();
+            let view = cx.new(|_| Page(focus.clone()));
+            Rc::new(Board { about, view, focus, told: self.told.clone() }) as Rc<dyn Panel>
+        };
+        let panel = |about: &'static About| match about.id == TAB_LIST.id {
+            true => Rc::new(TabList::new(cx)) as Rc<dyn Panel>,
+            false => board(about, cx),
+        };
+        self.boards.get().iter().map(panel).collect()
+    }
+
+    fn sidebar(&self, _: &App) -> Sidebar {
+        self.sidebar.borrow().clone()
+    }
+
+    fn keep_sidebar(&self, sidebar: &Sidebar, _: &mut App) {
+        *self.sidebar.borrow_mut() = sidebar.clone();
+    }
+
     fn perform(&self, action: &Action, _: &Workspace, _: &mut App) {
         self.performed.borrow_mut().push(action.clone());
     }
@@ -152,8 +236,13 @@ pub(crate) struct Stage {
 impl Stage {
     /// A window with this many terminals, the last of them selected.
     pub fn new(cx: &mut TestAppContext, tabs: usize) -> Self {
-        let host = Rc::new(Scripted::colored(true));
-        cx.update(|cx| crate::bind_keys(&TerminalSettings::default().keybinds, cx));
+        Self::with(Scripted::colored(true), cx, tabs)
+    }
+
+    pub fn with(host: Scripted, cx: &mut TestAppContext, tabs: usize) -> Self {
+        let host = Rc::new(host);
+        let panels: Vec<&'static About> = host.boards.get().iter().collect();
+        cx.update(|cx| crate::bind_keys(&TerminalSettings::default().keybinds, &panels, cx));
         let window = cx.open_window(size(px(1000.), px(600.)), {
             let host = host.clone();
             move |window, cx| Workspace::new(host, TerminalSettings::default(), true, window, cx)
@@ -277,6 +366,15 @@ impl Stage {
     /// The question that stands: what it asks, and what it says below.
     pub fn question(&mut self) -> Option<(String, String)> {
         self.cx.pending_prompt()
+    }
+
+    /// Keys let go of too: a button is pushed by that.
+    pub fn push(&mut self, keys: &'static str) {
+        for key in keys.split(' ') {
+            self.cx.simulate_keystrokes(key);
+            let keystroke = Keystroke::parse(key).unwrap();
+            self.cx.simulate_event(KeyUpEvent { keystroke });
+        }
     }
 
     pub fn answer(&mut self, answer: &str) {

@@ -103,6 +103,9 @@ final class OracleTests: XCTestCase {
         XCTAssertFalse(OracleText.agentReads("WITH FUNCTION f RETURN NUMBER IS BEGIN RETURN 1; END; SELECT f FROM dual"))
         XCTAssertFalse(OracleText.agentReads("SELECT a INTO :x FROM t"))
         XCTAssertTrue(OracleText.agentReads("SELECT created FROM t"))
+        XCTAssertTrue(OracleText.agentReads("-- a\r\nSELECT created FROM t"))
+        XCTAssertFalse(OracleText.agentReads("-- a\rDELETE FROM t --\nSELECT 1 FROM dual"), "a lone carriage return may end the comment")
+        XCTAssertFalse(OracleText.onlyReads("SELECT * FROM emp FOR/**/UPDATE"))
 
         XCTAssertEqual(OracleText.danger(of: "DROP TABLE emp PURGE"), "It drops table emp.")
         XCTAssertEqual(OracleText.danger(of: "truncate table emp"), "It empties the table.")

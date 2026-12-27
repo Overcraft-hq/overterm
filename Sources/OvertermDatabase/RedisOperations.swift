@@ -173,7 +173,7 @@ package enum RedisOps {
             } else {
                 state = idle > 0 ? "idle" : "active"
             }
-            let command = client["cmd"].flatMap { $0 == "NULL" ? nil : $0.replacingOccurrences(of: "|", with: " ").uppercased() }
+            let command = client["cmd"].flatMap { $0 == "NULL" ? nil : $0.replacingOccurrences(of: "|", with: " ", options: .literal).uppercased() }
             return DatabaseActivity(
                 id: id, user: client["user"], database: client["db"].map { "db\($0)" }, client: client["addr"],
                 application: client["name"].flatMap { $0.isEmpty ? nil : $0 }, state: state, statement: command, seconds: idle,

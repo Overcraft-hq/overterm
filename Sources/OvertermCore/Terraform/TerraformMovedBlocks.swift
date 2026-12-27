@@ -249,7 +249,7 @@ package enum TerraformMovedBlocks {
                 if index.hasPrefix("\"") {
                     guard index.count >= 2, index.hasSuffix("\"") else { return false }
                     let inner = index.dropFirst().dropLast()
-                    guard !inner.contains(where: { $0 == "\"" || $0 == "\\" || $0.isNewline || ($0.unicodeScalars.first?.properties.generalCategory == .control) }),
+                    guard !inner.unicodeScalars.contains(where: { $0 == "\"" || $0 == "\\" || ShellWord.isControl($0) }),
                         !inner.contains("${"), !inner.contains("%{")
                     else { return false }
                 } else {

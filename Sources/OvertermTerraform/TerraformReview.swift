@@ -373,12 +373,12 @@ package enum TerraformReview {
     /// mention, no reference, no markup.
     package static func inline(_ text: String) -> String {
         var out = ""
-        for character in text {
+        for character in text.unicodeScalars {
             switch character {
             case "@": out += "@\u{200B}"
             case "#": out += "#\u{200B}"
             case "`", "*", "_", "[", "]", "<", ">", "|", "~", "\\": out += "\\" + String(character)
-            default: out.append(character)
+            default: out.unicodeScalars.append(character)
             }
         }
         return out

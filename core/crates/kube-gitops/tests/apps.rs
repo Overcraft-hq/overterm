@@ -6,106 +6,25 @@ mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use common::apps::*;
 use common::discovered;
-use overterm_kube_gitops::app::{App, AppHealth, AppKey, Counted, Member, MemberKey};
+use overterm_kube_gitops::app::{App, AppHealth, AppKey, Counted, Member};
 use overterm_kube_gitops::apps::{Apps, LeftOut, Place};
 use overterm_kube_gitops::beside::{Applications, Beside, Marks, Reason};
-use overterm_kube_gitops::health::{Finding, Health, Kind, Since, Told};
+use overterm_kube_gitops::health::{Finding, Health, Since, Told};
 use overterm_kube_gitops::ladder::State;
 use overterm_kube_gitops::marked::{Installation, Marked};
 use overterm_kube_gitops::owner::Mark;
-use overterm_kube_gitops::tracking::{Identity, Instance};
 use overterm_kube_gitops::workload::Workload;
 use overterm_kube_rows::discovery::Discovery;
 use overterm_kube_rows::kind::Kind as Listed;
 use overterm_kube_rows::row::{Id, RowId};
 use overterm_kube_rows::table::Reader;
 use proptest::prelude::*;
-use serde_json::value::to_raw_value;
 use serde_json::{Value, json};
 
 const CHECKOUT: &str = "prod-acme-pay-checkout-service";
 const LEDGER: &str = "prod-acme-pay-ledger-service";
-
-fn kind(name: &str) -> Kind {
-    let group = match name {
-        "Rollout" => "argoproj.io",
-        "CronJob" | "Job" => "batch",
-        "Ingress" => "networking.k8s.io",
-        "HorizontalPodAutoscaler" => "autoscaling",
-        "PodDisruptionBudget" => "policy",
-        "ClusterRole" => "rbac.authorization.k8s.io",
-        "Service" | "PersistentVolumeClaim" | "ServiceAccount" | "Pod" => "",
-        _ => "apps",
-    };
-    Kind::of(group, name)
-}
-
-/// An object with these annotations and labels, read as a real one's are.
-fn marked(
-    kind: Kind,
-    place: (Option<&str>, &str),
-    annotations: &[(&str, &str)],
-    labels: &[(&str, &str)],
-) -> Member {
-    let (namespace, name) = place;
-    let on = Identity { group: kind.group(), kind: kind.name(), namespace, name };
-    let map = |of: &[(&str, &str)]| {
-        let entries = of.iter().map(|&(key, value)| (key.to_owned(), json!(value)));
-        Value::Object(entries.collect())
-    };
-    let metadata = json!({ "annotations": map(annotations), "labels": map(labels) });
-    let marks = Marked::of_metadata(&to_raw_value(&metadata).unwrap(), &on);
-    let finding = found(Health::Healthy, "ready");
-    let key = MemberKey { kind, namespace: namespace.map(Into::into), name: name.into() };
-    Member { key, marks, finding, images: vec![], created: None, stands_for: None }
-}
-
-const TRACKING: &str = "argocd.argoproj.io/tracking-id";
-const INSTALLATION: &str = "argocd.argoproj.io/installation-id";
-const ARGO: &str = "argocd.argoproj.io/instance";
-const LABEL: &str = "app.kubernetes.io/instance";
-
-fn tracked_in(namespace: &str, name: &str, of: &str, app: &str) -> Member {
-    let kind = kind(of);
-    let mark = format!("{app}:{}/{}:{namespace}/{name}", kind.group(), kind.name());
-    marked(kind, (Some(namespace), name), &[(TRACKING, &mark)], &[])
-}
-
-fn tracked(of: &str, name: &str, app: &str) -> Member {
-    tracked_in("acme-pay", name, of, app)
-}
-
-fn found(health: Health, why: &str) -> Option<Finding> {
-    Some(Finding { health: Some(health), why: why.into(), ..Default::default() })
-}
-
-fn with(member: Member, health: Health, why: &str) -> Member {
-    Member { finding: found(health, why), ..member }
-}
-
-fn unread(member: Member, why: &str) -> Member {
-    Member { finding: Some(Finding { why: why.into(), ..Default::default() }), ..member }
-}
-
-fn by_row(mut member: Member) -> Member {
-    member.finding.as_mut().unwrap().is_from_row = true;
-    member
-}
-
-fn all(members: impl IntoIterator<Item = Member>) -> Apps {
-    let mut apps = Apps::default();
-    apps.merge(members.into_iter().collect(), &[]);
-    apps
-}
-
-fn key(app: &str) -> AppKey {
-    AppKey { installation: None, app: Instance::of(app).unwrap() }
-}
-
-fn of_hub(app: &str) -> AppKey {
-    AppKey { installation: Some("globex-hub-b".into()), ..key(app) }
-}
 
 /// The one app that `members` make.
 fn app(members: impl IntoIterator<Item = Member>) -> App {

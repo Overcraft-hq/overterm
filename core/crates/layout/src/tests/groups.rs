@@ -1,5 +1,5 @@
 use std::path::Path;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use super::*;
 
@@ -72,6 +72,67 @@ fn a_tab_joins_the_island_it_is_dropped_on_and_leaves_it_beside() {
     strip.lay_out();
     strip.drag("c", 900.0);
     assert_eq!(strip.islands(), "[work: a b] c");
+}
+
+/// Held over a collapsed island a tab stays where it was: in it nobody would
+/// see it, and the selection would jump away under the pointer.
+#[test]
+fn a_collapsed_island_takes_a_tab_only_when_it_is_let_go() {
+    let mut strip = Strip::of("a b c");
+    let work = strip.group("a b", "work");
+    strip.tabs.select(strip.id("c"));
+    strip.tabs.set_collapsed(work, true);
+    strip.lay_out();
+    let c = strip.id("c");
+    let over = strip.tabs.drag_tab(c, 15.0, &strip.frames);
+    assert_eq!((over, strip.islands().as_str()), (Some(work), "[work: a b] c"));
+    assert_eq!(strip.selected(), "c");
+    strip.drag("c", 15.0);
+    assert_eq!(strip.islands(), "[work: a b c]");
+    // An open one shows where it would be.
+    strip.tabs.set_collapsed(work, false);
+    strip.lay_out();
+    assert_eq!(strip.tabs.drag_tab(c, 900.0, &strip.frames), None);
+    assert_eq!(strip.islands(), "[work: a b] c");
+    strip.lay_out();
+    assert_eq!(strip.tabs.drag_tab(c, 30.0, &strip.frames), Some(work));
+    assert_eq!(strip.islands(), "[work: c a b]");
+}
+
+/// What waits for you comes through a focus on something else; what is only
+/// over waits until it is left.
+#[test]
+fn news_from_outside_the_focused_island_is_held() {
+    let mut strip = Strip::of("a b c");
+    let work = strip.group("a", "work");
+    let now = Instant::now();
+    for (name, event) in [("a", Event::Finished), ("b", Event::Finished), ("c", Event::Bell)] {
+        let id = strip.id(name);
+        strip.tabs.get_mut(id).unwrap().activity.handle(event, Listening::new(false), now);
+    }
+    let held = |strip: &Strip| {
+        let held = strip.tabs.iter().filter(|it| strip.tabs.is_held(it));
+        held.map(Tab::title).collect::<Vec<_>>().join(" ")
+    };
+    assert_eq!(held(&strip), "");
+    strip.tabs.set_focused(Some(work));
+    assert_eq!(held(&strip), "b");
+    strip.tabs.set_focused(None);
+    assert_eq!(held(&strip), "");
+}
+
+#[test]
+fn an_island_in_words() {
+    let mut strip = Strip::of("a b c d");
+    let one = strip.group("d", "one");
+    let work = strip.group("a b c", "work");
+    assert_eq!(strip.tabs.group_words(one), "1 tab · all idle");
+    let now = Instant::now();
+    for (name, event) in [("a", Event::Bell), ("b", Event::Working(None)), ("c", Event::Failed)] {
+        let id = strip.id(name);
+        strip.tabs.get_mut(id).unwrap().activity.handle(event, Listening::new(false), now);
+    }
+    assert_eq!(strip.tabs.group_words(work), "3 tabs · 1 waiting · 1 working · 1 failed");
 }
 
 /// A collapsed island's tabs are drawn nowhere, and a stashed one's never

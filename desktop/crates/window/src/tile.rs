@@ -16,7 +16,7 @@ use crate::theme::{ChromeTheme, color, status};
 /// How often a mark that moves is drawn: no more than the eye asks for.
 const FRAMES: f32 = 30.0;
 
-fn glyph(tile: &Tile, size: Pixels, ink: Hsla) -> AnyElement {
+pub(crate) fn glyph(tile: &Tile, size: Pixels, ink: Hsla) -> AnyElement {
     match tile.glyph {
         Glyph::Symbol(symbol) => icon(symbol, size, ink).into_any_element(),
         Glyph::Letters(letters) => div()

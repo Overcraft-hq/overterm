@@ -13,7 +13,7 @@
 
 use std::ffi::OsStr;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use windows::Win32::System::Console::{
@@ -31,26 +31,40 @@ const ARGUMENT: &str = "--overterm-break";
 const MOST: Duration = Duration::from_secs(5);
 
 /// Call it first thing in `main`: what presses Ctrl-Break is this same
-/// program, started with an argument of its own, and it never returns from
-/// here. Any other start goes on at once.
+/// program, started with an argument of its own. So is what launches a
+/// detached program ([`hold_launched`](super::Processes::hold_launched)), and
+/// what reads on for one that was let go
+/// ([`let_go_when_quitting`](crate::process::Run::let_go_when_quitting)). None
+/// of them ever returns from here. Any other start goes on at once.
 pub fn run_if_asked() {
     let mut arguments = std::env::args_os().skip(1);
-    if arguments.next().as_deref() != Some(OsStr::new(ARGUMENT)) {
+    let first = arguments.next();
+    if first.as_deref() == Some(OsStr::new(super::launcher::ARGUMENT)) {
+        std::process::exit(super::launcher::launch(arguments));
+    }
+    if first.as_deref() == Some(OsStr::new(super::reader::ARGUMENT)) {
+        super::reader::read_on();
+        std::process::exit(0);
+    }
+    if first.as_deref() != Some(OsStr::new(ARGUMENT)) {
         return;
     }
     let mut pressed = false;
     for pid in arguments.filter_map(|pid| pid.to_str()?.parse().ok()) {
-        // SAFETY: no pointers; this process has nothing on a console that
-        // could be lost.
-        unsafe {
-            // An error when it has none, which is as well.
-            let _ = FreeConsole();
-            pressed |= AttachConsole(pid)
-                .and_then(|()| GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, pid))
-                .is_ok();
-        }
+        pressed |= press(pid);
     }
     std::process::exit(i32::from(!pressed));
+}
+
+/// Presses Ctrl-Break for the group that `pid` leads, in its console, which is
+/// this process's from here on. Only where this process has no use for one.
+pub(super) fn press(pid: u32) -> bool {
+    // SAFETY: no pointers; what this process had is an error to free when it
+    // is none, which is as well.
+    unsafe {
+        let _ = FreeConsole();
+        AttachConsole(pid).and_then(|()| GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, pid)).is_ok()
+    }
 }
 
 /// Who presses Ctrl-Break in a child's console.
@@ -67,6 +81,11 @@ pub enum Guard {
 pub(super) struct Presser(Option<PathBuf>);
 
 impl Presser {
+    /// The app's program, which launches what is to outlive it too.
+    pub(super) fn program(&self) -> Option<&Path> {
+        self.0.as_deref()
+    }
+
     pub(super) fn new(guard: Guard) -> io::Result<Self> {
         Ok(Self(match guard {
             Guard::ThisProgram => Some(std::env::current_exe()?),

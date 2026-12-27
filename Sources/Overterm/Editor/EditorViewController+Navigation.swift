@@ -468,8 +468,7 @@ extension EditorViewController {
             guard let window = self.view.window else { return }
             let screen = self.textView.screenRect(forCharacterAt: anchor.location)
             let rect = self.textView.convert(window.convertFromScreen(screen), from: nil)
-            popover.show(relativeTo: rect, of: self.textView, preferredEdge: .maxY)
-            self.hover = popover
+            self.show(popover, at: rect, in: window)
         }
         // A feature's own answer first: a manifest's field, its cluster's docs (3.15).
         let fallback: @MainActor () -> Void = { [weak self] in
@@ -480,6 +479,16 @@ extension EditorViewController {
         serverHover(buffer, at: index, anchor: anchor, problems: problems, fromKeyboard: fromKeyboard, present: present)
     }
 
+    /// The hover shown at `rect`, the keyboard left where it was: in the
+    /// key window AppKit hands it to a popover as it opens — its text, or
+    /// its Ask button — and what was typed next went nowhere.
+    private func show(_ popover: NSPopover, at rect: NSRect, in window: NSWindow) {
+        let keyboard = window.firstResponder
+        popover.show(relativeTo: rect, of: textView, preferredEdge: .maxY)
+        hover = popover
+        if let keyboard, window.firstResponder !== keyboard { window.makeFirstResponder(keyboard) }
+    }
+
     /// A line of why nothing happened, at `index`: where the person looks.
     package func tell(_ text: String, at index: Int) {
         closeHover()
@@ -487,8 +496,7 @@ extension EditorViewController {
         let popover = EditorHover.popover(text: text, problems: [], theme: theme, font: textView.font ?? Self.font)
         let length = (textView.string as NSString).length
         let screen = textView.screenRect(forCharacterAt: min(max(0, index), length))
-        popover.show(relativeTo: textView.convert(window.convertFromScreen(screen), from: nil), of: textView, preferredEdge: .maxY)
-        hover = popover
+        show(popover, at: textView.convert(window.convertFromScreen(screen), from: nil), in: window)
         Announcer.shared.announce(text, priority: .high)
     }
 

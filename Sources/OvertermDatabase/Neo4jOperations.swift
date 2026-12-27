@@ -604,7 +604,7 @@ package enum Neo4jEdits {
 
     /// A Cypher string literal: `'it\'s'`, backslashes doubled.
     package static func string(_ text: String) -> String {
-        "'" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'") + "'"
+        "'" + text.replacingOccurrences(of: "\\", with: "\\\\", options: .literal).replacingOccurrences(of: "'", with: "\\'", options: .literal) + "'"
     }
 
     /// A property name: bare when it can be, else in backticks.

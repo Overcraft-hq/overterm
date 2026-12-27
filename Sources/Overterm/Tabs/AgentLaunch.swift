@@ -179,7 +179,7 @@ package struct AgentLaunch: Equatable, Sendable {
 
     /// One word for zsh.
     package static func quoted(_ word: String) -> String {
-        "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        "'" + word.replacingOccurrences(of: "'", with: "'\\''", options: .literal) + "'"
     }
 }
 

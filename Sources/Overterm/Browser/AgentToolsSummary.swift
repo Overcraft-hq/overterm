@@ -18,8 +18,11 @@ package enum AgentToolsSummary {
     package static let keys: Set<String> = [
         "browser.agentControl", "browser.simulatorAgentAccess", "api.agentControl", "api.agentProduction", "notes.agentAccess", "notes.agentWrites", "database.agentAccess", "database.agentWrites",
         "docker.agentAccess", "docker.agentWrites", "kubernetes.agentAccess", "kubernetes.agentWrites", "activity.agentAccess", "activity.agentWrites", "terraform.agentAccess", "disk.agentAccess",
-        "agents.gitAccess", "agents.coordination", "agents.openInFront",
+        "agents.gitAccess", "agents.coordination", "agents.openInFront", AgentTaskProposal.settingKey,
     ]
+
+    /// The row `task_start` is under, which an agent without it isn't told of.
+    package static let proposals = "Proposing a task"
 
     /// `value(key)`: the setting in effect (`Settings.value`).
     package static func rows(_ value: (String) -> SettingValue?) -> [Row] {
@@ -51,6 +54,7 @@ package enum AgentToolsSummary {
             Row(feature: "Git and GitHub", state: access("agents.gitAccess"), section: "Agents"),
             Row(feature: "Status and questions", state: on("agents.coordination") ? "on" : "off", section: "Agents"),
             Row(feature: "Opening files and reviews for you", state: on("agents.openInFront") ? "on, never the keyboard" : "off", section: "Agents"),
+            Row(feature: proposals, state: on(AgentTaskProposal.settingKey) ? "on, you press Create" : "off", section: "Agents"),
         ]
     }
 }

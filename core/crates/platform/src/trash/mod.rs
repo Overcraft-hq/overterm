@@ -25,7 +25,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::folders::make_private;
+use crate::private;
 
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
@@ -103,7 +103,7 @@ fn settled(path: &Path) -> Result<PathBuf, TrashError> {
 fn into_a_folder(path: &Path, folder: &Path) -> Result<PathBuf, TrashError> {
     let failed =
         |error: io::Error| TrashError::Failed { path: path.to_owned(), why: error.to_string() };
-    make_private(folder).map_err(failed)?;
+    private::make(folder).map_err(failed)?;
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     for count in 1..10_000 {
         let landing =

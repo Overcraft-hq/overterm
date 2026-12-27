@@ -178,7 +178,9 @@ package enum OracleText: KindConsoleText {
     /// (12c's `WITH FUNCTION`), whose body may do anything.
     package static func agentReads(_ statement: String) -> Bool {
         guard onlyReads(statement) else { return false }
-        let upper = stripped(statement).uppercased()
+        // Where a comment ends at a lone carriage return is anyone's guess.
+        let isPlain = statement.range(of: #"\r(?!\n)"#, options: .regularExpression) == nil
+        let upper = (isPlain ? stripped(statement) : statement).uppercased()
         let writes = #"\b(INSERT|UPDATE|DELETE|MERGE|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE|CALL|EXECUTE|EXEC|LOCK|COMMIT|ROLLBACK|PURGE|FLASHBACK|RENAME)\b"#
         if upper.range(of: writes, options: .regularExpression) != nil { return false }
         if verb(of: statement) == "WITH", upper.range(of: #"^\s*WITH\s+(FUNCTION|PROCEDURE)\b"#, options: .regularExpression) != nil { return false }
@@ -235,8 +237,8 @@ package enum OracleText: KindConsoleText {
         while i < ns.length {
             if let end = skip(ns, at: i) {
                 let c = ns.character(at: i)
-                // A comment is nothing; a string or a name stays a word.
-                if c != 0x2D, c != 0x2F { out += " '' " }
+                // A comment is a space; a string or a name stays a word.
+                out += c == 0x2D || c == 0x2F ? " " : " '' "
                 i = end
                 continue
             }
@@ -303,7 +305,7 @@ package enum OracleText: KindConsoleText {
     /// what an unquoted name becomes, else quoted.
     package static func quoted(_ name: String) -> String {
         if name.range(of: #"^[A-Z][A-Z0-9_$#]*$"#, options: .regularExpression) != nil { return name }
-        return "\"" + name.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+        return "\"" + name.replacingOccurrences(of: "\"", with: "\"\"", options: .literal) + "\""
     }
 
     /// The panel's Select Top.

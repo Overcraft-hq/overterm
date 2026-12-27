@@ -145,7 +145,7 @@ package enum NoteAttachments {
 package enum NoteAppend {
     package static func entry(_ text: String, command: String?, folder: String?, date: Date, settings: ObsidianSettings) -> String {
         var heading = "#### " + MomentFormat.string(from: date, format: settings.templateTimeFormat)
-        if let command, !command.isEmpty { heading += " — `\(command.replacingOccurrences(of: "`", with: "'"))`" }
+        if let command, !command.isEmpty { heading += " — `\(command.replacingOccurrences(of: "`", with: "'", options: .literal))`" }
         if let folder, !folder.isEmpty { heading += " in \((folder as NSString).abbreviatingWithTildeInPath)" }
         // A fence longer than any run of backticks in the text.
         var fence = "```"

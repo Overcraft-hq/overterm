@@ -11,9 +11,9 @@ use std::time::{Duration, Instant};
 
 use overterm_platform::process::warden::Guard;
 use overterm_platform::process::{
-    Cancel, Command, Environment, Exit, Finished, Keep, Leftovers, Pool, ProcessError, ProcessId,
-    Processes, PtySize, Ready, Run, Runner, Service, ServiceError, ServiceStart, Signal, Stopped,
-    Stream, find_program,
+    Cancel, Command, Environment, Exit, Finished, Keep, Leftovers, Outcome, Pool, ProcessError,
+    ProcessId, Processes, PtySize, Ready, Run, Runner, Service, ServiceError, ServiceStart, Signal,
+    Stopped, Stream, find_program,
 };
 
 const HELPER: &str = env!("CARGO_BIN_EXE_overterm-platform-helper");
@@ -411,6 +411,7 @@ fn a_held_one_runs_only_when_let_go_and_is_found_again_by_its_id() {
     assert!(!folder.path().join("ran").exists());
 
     let held = processes.hold_detached(command()).unwrap();
+    assert!(held.outlives_the_app());
     let kept = held.id().to_string();
     let detached = held.release().unwrap();
     assert_eq!(written(&folder.path().join("ran")), detached.id());
@@ -420,8 +421,11 @@ fn a_held_one_runs_only_when_let_go_and_is_found_again_by_its_id() {
     assert!(found.is_running(), "quitting leaves it");
     assert_eq!(found.session(), [found]);
     eventually("its program", || found.program().is_some_and(|program| program.ends_with("sleep")));
-    assert!(found.signal_session(Signal::Terminate));
+    let next = processes_that_start();
+    assert!(next.signal_session(&found, Signal::Terminate).unwrap());
     eventually("ended", || !found.is_running());
+    assert!(!next.signal_session(&found, Signal::Terminate).unwrap(), "none is left");
+    assert!(!found.kill_session());
 
     let missing = processes_that_start()
         .hold_detached(Command::new("/nonexistent/x", environment()))
@@ -431,6 +435,135 @@ fn a_held_one_runs_only_when_let_go_and_is_found_again_by_its_id() {
 
 fn processes_that_start() -> Processes {
     processes()
+}
+
+// Launched
+
+fn launching() -> Processes {
+    Processes::new(Guard::Program(HELPER.into())).unwrap()
+}
+
+#[test]
+fn a_launched_program_has_all_that_is_its_own_and_its_end_is_written_down() {
+    let folder = tempfile::tempdir().unwrap();
+    let at = |name: &str| folder.path().join(name);
+    fs::write(at("three"), "handed over").unwrap();
+    let script = "cat /dev/fd/3; echo $0 $1 $MINE; pwd -P; echo err >&2; exit 3";
+    let command = Command::new("/bin/sh", environment().with("MINE", "a variable"))
+        .args(["-c", script])
+        .args(["zero", "one two"])
+        .directory(folder.path())
+        .descriptor(3, fs::File::open(at("three")).unwrap())
+        .stdout(Stream::File(fs::File::create(at("out")).unwrap()))
+        .stderr(Stream::File(fs::File::create(at("err")).unwrap()));
+    let processes = launching();
+    let held = processes.hold_launched(command, &at("outcome")).unwrap();
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(Outcome::read(&at("outcome")).unwrap(), None);
+    let launched = held.release().unwrap();
+    assert_eq!(launched.wait(), Exit::Code(3));
+    assert_eq!(Outcome::read(&at("outcome")).unwrap(), Some(Outcome::Ended(Exit::Code(3))));
+    let real = folder.path().canonicalize().unwrap();
+    let expected = format!("handed overzero one two a variable\n{}\n", real.display());
+    assert_eq!(fs::read_to_string(at("out")).unwrap(), expected);
+    assert_eq!(fs::read_to_string(at("err")).unwrap(), "err\n");
+    assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 4, "and nothing else is there");
+
+    let again = processes.hold_launched(shell("true"), &at("outcome"));
+    assert!(matches!(again, Err(ProcessError::Refused(_))), "it would be taken for this one's");
+}
+
+#[test]
+fn a_launcher_hears_the_interrupt_and_waits_for_the_program() {
+    let folder = tempfile::tempdir().unwrap();
+    let outcome = folder.path().join("outcome");
+    let script = "trap 'sleep 0.3; exit 7' INT; echo $$ > ran; while :; do sleep 0.02; done";
+    let processes = launching();
+    let launched = processes
+        .hold_launched(shell(script).directory(folder.path()), &outcome)
+        .unwrap()
+        .release()
+        .unwrap();
+    let program = written(&folder.path().join("ran"));
+    assert_ne!(program, launched.id());
+    let kept = launched.id().to_string();
+    drop((launched, processes));
+    let found: ProcessId = kept.parse().unwrap();
+    assert!(found.session().contains(&program));
+    assert!(launching().signal_session(&found, Signal::Interrupt).unwrap());
+    eventually("it ends", || !found.is_running());
+    assert_eq!(Outcome::read(&outcome).unwrap(), Some(Outcome::Ended(Exit::Code(7))));
+}
+
+#[test]
+fn an_interrupt_before_the_start_lets_nothing_start() {
+    let folder = tempfile::tempdir().unwrap();
+    let outcome = folder.path().join("outcome");
+    let processes = launching();
+    let command = shell("echo ran > ran").directory(folder.path());
+    let held = processes.hold_launched(command, &outcome).unwrap();
+    // It makes its session first.
+    eventually("sent", || processes.signal_session(&held.id(), Signal::Interrupt).unwrap());
+    held.release().unwrap().wait();
+    assert_eq!(Outcome::read(&outcome).unwrap(), Some(Outcome::Interrupted));
+    assert!(!folder.path().join("ran").exists());
+}
+
+#[test]
+fn what_a_launched_program_leaves_ends_before_its_outcome_is_there() {
+    let folder = tempfile::tempdir().unwrap();
+    let outcome = folder.path().join("outcome");
+    // One of them in a group of its own.
+    let script = "sh -c 'trap \"\" INT TERM; echo $$ > one; while :; do sleep 1; done' &
+        perl -e 'setpgrp; open F, \">two\"; print F $$; close F; sleep 1000' &
+        while [ ! -s one ] || [ ! -s two ]; do sleep 0.02; done; kill -9 $$";
+    let launched = launching()
+        .hold_launched(shell(script).directory(folder.path()), &outcome)
+        .unwrap()
+        .release()
+        .unwrap();
+    let left = ["one", "two"].map(|name| written(&folder.path().join(name)));
+    eventually("an outcome", || outcome.exists());
+    assert!(left.iter().all(|one| !one.is_running()));
+    assert_eq!(Outcome::read(&outcome).unwrap(), Some(Outcome::Ended(Exit::Signal(9))));
+    assert_eq!(launched.wait(), Exit::Code(137));
+}
+
+#[test]
+fn a_launched_program_outlives_its_launcher() {
+    let folder = tempfile::tempdir().unwrap();
+    let outcome = folder.path().join("outcome");
+    let command = shell("echo $$ > ran; exec sleep 1000").directory(folder.path());
+    let launched = launching().hold_launched(command, &outcome).unwrap().release().unwrap();
+    let program = written(&folder.path().join("ran"));
+    end(launched.id());
+    assert_eq!(launched.wait(), Exit::Signal(9));
+    assert_eq!(launched.id().session(), [program]);
+    assert_eq!(Outcome::read(&outcome).unwrap(), None);
+    assert!(processes().signal_session(&launched.id(), Signal::Kill).unwrap());
+    eventually("it ends", || !program.is_running());
+}
+
+#[test]
+fn a_launched_program_that_cannot_start_is_told_before_or_in_the_outcome() {
+    let folder = tempfile::tempdir().unwrap();
+    let outcome = folder.path().join("outcome");
+    let processes = launching();
+    let launch = |command| processes.hold_launched(command, &outcome).map(|_| ());
+    let missing = launch(Command::new("/nonexistent/x", environment())).unwrap_err();
+    assert!(matches!(missing, ProcessError::Start { .. }));
+    let nowhere = launch(shell("true").directory("/nonexistent")).unwrap_err();
+    assert!(matches!(nowhere, ProcessError::NoFolder { .. }));
+    let relative = processes.hold_launched(shell("true"), Path::new("outcome")).map(|_| ());
+    assert!(matches!(relative, Err(ProcessError::Refused(_))));
+    let nobody = self::processes().hold_launched(shell("true"), &outcome).map(|_| ());
+    assert!(matches!(nobody, Err(ProcessError::Refused(_))));
+
+    let plain = folder.path().join("plain");
+    fs::write(&plain, "").unwrap();
+    let command = Command::new(plain, environment());
+    processes.hold_launched(command, &outcome).unwrap().release().unwrap().wait();
+    assert_eq!(Outcome::read(&outcome).unwrap(), Some(Outcome::NotStarted(libc::EACCES)));
 }
 
 // Services
