@@ -271,17 +271,22 @@ final class TerraformApplyCheckTests: XCTestCase {
     /// another apply forks the state.
     func testNothingIsAppliedWhileAStateIsUnsaved() throws {
         var unsaved = facts(plan())
-        unsaved.unsavedState = .file
+        // It was left by an apply in another workspace, say: the plan at
+        // hand is of `dev`, which is empty and would take any state.
+        unsaved.recordWorkspace = "dev"
+        unsaved.unsavedState = .file(.init(lineage: "0b1c-acme", serial: 7, resources: 12), isOurs: false)
         let said = try XCTUnwrap(refusal(unsaved))
-        XCTAssertTrue(said.contains("terraform workspace select default\u{201D} and then \u{201C}terraform state push errored.tfstate"), said)
+        XCTAssertTrue(said.contains("lineage 0b1c-acme, serial 7, 12 resources"), said)
+        for misleading in ["dev", "workspace select", "state push"] { XCTAssertFalse(said.contains(misleading), said) }
         unsaved.unsavedState = .notFound(piece: true)
         XCTAssertTrue(refusal(unsaved)?.contains("don't push it") == true)
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-tf-unsaved-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         XCTAssertNil(TerraformUnsavedState.lying(in: root))
-        let state = #"{"version":4,"serial":7,"lineage":"0b1c-acme","resources":[]}"#
-        for (text, expected) in [(state, TerraformUnsavedState.file), ("", .notFound(piece: true)), (String(state.dropLast()), .notFound(piece: true)), ("{}", .notFound(piece: true))] {
+        let state = #"{"version":4,"serial":7,"lineage":"0b1c-acme","resources":[{"type":"acme"}]}"#
+        let whole = TerraformUnsavedState.file(.init(lineage: "0b1c-acme", serial: 7, resources: 1), isOurs: false)
+        for (text, expected) in [(state, whole), ("", .notFound(piece: true)), (String(state.dropLast()), .notFound(piece: true)), ("{}", .notFound(piece: true))] {
             try Data(text.utf8).write(to: root.appendingPathComponent("errored.tfstate"))
             XCTAssertEqual(TerraformUnsavedState.lying(in: root), expected, text)
         }
@@ -681,9 +686,13 @@ final class TerraformApplyRunTests: XCTestCase {
         try Data(state.utf8).write(to: errored)
         for stopped in [false, true] {
             let (said, run) = try ended([diagnostic("Failed to save state"), persist], stopped: stopped)
-            XCTAssertTrue(said.contains("tofu state push errored.tfstate"), said)
+            XCTAssertTrue(said.contains("tofu workspace select default\u{201D} and then \u{201C}tofu state push errored.tfstate"), said)
             XCTAssertFalse(FileManager.default.fileExists(atPath: run.path), "nothing of it is needed")
         }
+        // This apply failed for a reason of its own: the file is somebody's.
+        let (somebodys, _) = try ended([diagnostic("Error creating disk")])
+        XCTAssertTrue(somebodys.contains("lineage 0b1c-acme, serial 7"), somebodys)
+        for misleading in ["workspace select", "state push"] { XCTAssertFalse(somebodys.contains(misleading), somebodys) }
         // The disk is full: the file is made and not filled, and the state
         // printed. That is the copy, whatever lies in the folder.
         let dump = "{\"@message\":\"Emergency state dump\",\"type\":\"log\",\"state\":\(state)}"

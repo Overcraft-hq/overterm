@@ -163,7 +163,7 @@ package enum TerraformApplyCheck {
         }
         // Terraform's own warning: another apply forks a state it couldn't save.
         if let unsaved = facts.unsavedState {
-            return .refused(unsaved.refusal(tool: URL(fileURLWithPath: facts.recordBinary).lastPathComponent, workspace: facts.recordWorkspace))
+            return .refused(unsaved.refusal)
         }
         // 2. Same plan: the descriptor still holds what was hashed.
         guard let sha = facts.descriptorSHA, sha == facts.recordSHA else {

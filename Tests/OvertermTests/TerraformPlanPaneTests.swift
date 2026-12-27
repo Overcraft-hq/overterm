@@ -221,4 +221,30 @@ final class TerraformPlanPaneTests: XCTestCase {
         XCTAssertEqual(text.first?.kind, .gap)
         XCTAssertEqual(text.last?.kind, .gap)
     }
+
+    /// A policy whose Action and Resource both change has one line between
+    /// the two that stays: it crashed there (a range past its end).
+    func testTwoChangesNearEachOtherAreDiffed() {
+        let before = #"{"Action":"s3:GetObject","Effect":"Allow","Resource":"arn:aws:s3:::acme"}"#
+        let after = #"{"Action":"s3:PutObject","Effect":"Allow","Resource":"arn:aws:s3:::globex"}"#
+        XCTAssertEqual(
+            TerraformAttributeDiff.textDiff(before, after).map(\.said),
+            [
+                "  {", #"-   "Action" : "s3:GetObject","#, #"+   "Action" : "s3:PutObject","#, #"    "Effect" : "Allow","#,
+                #"-   "Resource" : "arn:aws:s3:::acme""#, #"+   "Resource" : "arn:aws:s3:::globex""#, "  }",
+            ])
+        // Every distance between two changed lines, near and far.
+        let lines = (0..<12).map { "acme-\($0)" }
+        for first in 0..<12 {
+            for second in first..<12 {
+                var edited = lines
+                edited[first] = "globex-a"
+                edited[second] = "globex-b"
+                let said = TerraformAttributeDiff.textDiff(lines.joined(separator: "\n"), edited.joined(separator: "\n"))
+                XCTAssertEqual(said.filter { $0.kind == .added }.map(\.text), first == second ? ["globex-b"] : ["globex-a", "globex-b"])
+                XCTAssertEqual(said.filter { $0.kind == .removed }.map(\.text), first == second ? [lines[first]] : [lines[first], lines[second]])
+                XCTAssertFalse(said.contains { $0.kind == .same && $0.text.hasPrefix("globex") }, "\(first), \(second)")
+            }
+        }
+    }
 }
