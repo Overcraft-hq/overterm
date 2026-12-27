@@ -14,12 +14,16 @@ use overterm_database::completion::{CatalogColumn, CatalogTable};
 use overterm_database::connection::{Connection, Kind};
 use overterm_database::console::dynamo;
 use overterm_database::driver::{Answer, Driver};
+use overterm_database::monitoring::{
+    MonitorPart, Monitored, Monitoring, ServerOverview, Session, SessionStop, Sizes,
+};
 use overterm_database::result::{DatabaseError, QueryResult};
 use overterm_database::sql;
 use overterm_net::{Method, Net, Request};
 use serde_json::{Map, Value, json};
 use zeroize::Zeroizing;
 
+use crate::dynamo_monitor;
 use crate::http::{AwsCredentials, Http, Place, said};
 
 pub struct DynamoDb {
@@ -260,6 +264,10 @@ impl DynamoDb {
 }
 
 impl Driver for DynamoDb {
+    fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+
     fn connect(&self) -> Answer<'_, ()> {
         Box::pin(async move { self.call("ListTables", json!({"Limit": 1})).await.map(|_| ()) })
     }
@@ -320,5 +328,59 @@ impl Driver for DynamoDb {
                 _ => Ok(columns),
             }
         })
+    }
+}
+
+/// DynamoDB's Server page (Swift's `DynamoDBDriver` monitoring): its tables
+/// as DescribeTable says them. No sessions, so nothing to stop.
+impl Monitoring for DynamoDb {
+    fn parts(&self) -> Vec<MonitorPart> {
+        vec![MonitorPart::Overview, MonitorPart::Sizes]
+    }
+
+    fn overview(&self) -> Answer<'_, ServerOverview> {
+        Box::pin(async move {
+            let tables = self.names().await?;
+            let limits = self.call("DescribeLimits", json!({})).await.ok();
+            Ok(dynamo_monitor::overview(
+                &self.region(),
+                &self.aws_host,
+                dynamo::is_aws(&self.aws_host),
+                tables.len(),
+                limits.as_ref(),
+            ))
+        })
+    }
+
+    fn sizes(&self) -> Answer<'_, Monitored<Sizes>> {
+        Box::pin(async move {
+            let tables = self.names().await?;
+            let mut sizes = Sizes::default();
+            for table in tables.iter().take(dynamo_monitor::DESCRIBED_TABLES) {
+                let Ok(description) = self.describe(table).await else { continue };
+                let ttl = self.call("DescribeTimeToLive", json!({"TableName": table})).await.ok();
+                let backups =
+                    self.call("DescribeContinuousBackups", json!({"TableName": table})).await.ok();
+                let (entry, indexes) =
+                    dynamo_monitor::table(&description, ttl.as_ref(), backups.as_ref());
+                sizes.tables.push(entry);
+                sizes.indexes.extend(indexes);
+            }
+            sizes.tables.sort_by_key(|it| std::cmp::Reverse(it.bytes));
+            sizes.indexes.sort_by_key(|it| std::cmp::Reverse(it.bytes));
+            if tables.len() > dynamo_monitor::DESCRIBED_TABLES {
+                sizes.notes.push(format!(
+                    "The first {} of {} tables.",
+                    dynamo_monitor::DESCRIBED_TABLES,
+                    tables.len()
+                ));
+            }
+            sizes.notes.push(dynamo_monitor::SIZES_NOTE.into());
+            Ok(Monitored::Value(sizes))
+        })
+    }
+
+    fn session_stops(&self, _session: &Session) -> Option<Vec<SessionStop>> {
+        Some(Vec::new())
     }
 }
