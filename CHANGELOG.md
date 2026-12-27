@@ -20,6 +20,7 @@ version is tagged `v<version>`.
 - Docker: a container made while the list was being read no longer stays missing from it
 - Kubernetes: a manifest quoted in Go's form is cut from messages and cells too, and a column that only names or refers to an object is readable again
 - Masking: tokens and keys are found as the Rust app finds them — Google's `ya29.` tokens, `?code=` and `&sig=` in an address, camel-case names (`idToken`, `X-Amz-Signature`), a value right after `=`, a PGP key block, a password with a space in an address — and a path or a name made of words (`HorizontalPodAutoscaler/acme-web`) is no longer masked as a key
+- Settings: a settings.json with a name broken over two lines inside a value written over several lines could take the app down when a setting was changed
 
 ## 2.0.4 — 2026-12-26
 
