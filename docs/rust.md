@@ -3840,9 +3840,10 @@ needs, and read neither the person's credentials nor another task's worktree.
 - **Nothing says "isolated" that wasn't seen** (`was_seen`). Codex on macOS and Linux
   is tried by `tests/isolation.rs` with the real program: a made-up key, another
   worktree, git's hooks and config are refused, and the same commands work without it.
-  GitHub installs one for that; elsewhere `OVERTERM_CODEX` says where one is, or the test
-  skips. Claude Code's settings are made (`isolation::claude`) and not given to anybody
-  until somebody saw them hold. On Windows neither was seen.
+  `OVERTERM_CODEX` says where one is, and without it the test skips. So it does on
+  GitHub, which has no Codex yet: only who sets it on their own computer runs it. Claude
+  Code's settings are made (`isolation::claude`) and not given to anybody until somebody
+  saw them hold. On Windows neither was seen.
 - **opencode and pi have no sandbox**, and Gemini CLI's wasn't tried: `offered` says why.
 - **A mode of Codex's that only reads stays its own.** It is the stricter one for
   writing and reads everything, which the pane says too.
