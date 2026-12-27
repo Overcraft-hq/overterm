@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui::{AnyWindowHandle, App, Context, Entity, Focusable as _, Window, prelude::*};
-use overterm_editor::{EditorEvent, EditorPane, Options, Servers, Serving, Target, VimMemory};
+use overterm_editor::{
+    EditorEvent, EditorPane, Files, Options, Servers, Serving, Target, VimMemory,
+};
 use overterm_terminal::Launch;
 
 use crate::Workspace;
@@ -32,8 +34,8 @@ fn named(file: OsString) -> Option<PathBuf> {
 pub struct Editing {
     pub launch: Launch,
     pub configuration: Entity<Configuration>,
-    /// Vim's memory, the servers and where the person was, all in it, are the
-    /// same for all of them.
+    /// Vim's memory, the servers, the checkouts' files and where the person
+    /// was, all in it, are the same for all of them.
     pub options: Options,
 }
 
@@ -44,7 +46,10 @@ impl Editing {
         servers: &Arc<Servers>,
     ) -> Self {
         let asked = std::env::var("OVERTERM_EDITOR").unwrap_or_default();
-        Self { launch, configuration, options: options(&asked, servers) }
+        let environment = launch.platform.environment();
+        let files = Files::new(&launch.platform, &launch.processes, environment);
+        let options = Options { files: Some(files), ..options(&asked, servers) };
+        Self { launch, configuration, options }
     }
 
     /// Nothing of the person's, and no server but one a test sets.
@@ -437,8 +442,20 @@ mod tests {
         is_there(&there, 42, cx);
         assert!(there.read_with(cx, |editor, _| editor.is_unsaved()));
 
+        // The file and no place in it: as it is, or as it would open.
+        let to_file = |path: &Path, cx: &mut TestAppContext| {
+            let from = cx.update_window(from, |_, window, cx| editor(window, cx).unwrap());
+            let target = Target::File(path.to_owned());
+            from.unwrap().update(cx, |_, cx| cx.emit(EditorEvent::GoTo(target)));
+            cx.run_until_parked();
+        };
+        VisualTestContext::from_window(window, cx).dispatch_action(crate::document::SwitchView);
+        to_file(&drawing, cx);
+        assert!(!shown(window, cx).0);
+
         // One that opened in its preview, and one that isn't open yet.
-        let window = open(model.clone(), cx);
+        to_file(&model, cx);
+        let window = cx.windows()[2];
         let (is_text, none) = shown(window, cx);
         assert!(!is_text && none.is_none());
         go(&model, cx);

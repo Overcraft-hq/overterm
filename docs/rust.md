@@ -930,6 +930,15 @@ the interface; it is one type, `EditorPane`.
   panes share one `Options::history`, so the way leads through its windows; a
   place goes with the edits of its file. Whoever takes the person elsewhere
   calls `leave_place` first.
+- **Go to File** (`files.rs`: ⌘P, or Ctrl-P) finds a file of the checkout by
+  some letters of its name or its path, `name:12:4` at a line of it. `git
+  ls-files` says which there are, each time, without those that are ignored and
+  without a program the repository names (`core.fsmonitor`). The names are
+  looked through on another thread (200,000 in 70 ms), so a key waits for none
+  of them, and Return waits for what was typed before it. Those shown last come first, so that ⌘P
+  and Return go back to the one before; `Options::files` keeps them for all the
+  app's panes, in `recent-files.json`, as the Swift app does. With Vim's keys on
+  Ctrl-P is Vim's in normal mode.
 - **Go to Line** (Ctrl-G) takes `12` or `12:4`, a character of the line, and
   shows the line before one goes there; past the end it is the last one.
 - **Others embed it** with `EditorPane::with_text` and `Options`: a language, a
@@ -1016,6 +1025,7 @@ Wayland.
 | In a project with its language server: the pointer on a name; ⌘ (Ctrl) held over it, and a click; into the box that is shown, and out | What it is after half a second; it is underlined and the click goes there, into another window if need be; the box stays while the pointer is in it |
 | There, F2 on a name that other files have too, one of them open in another window with something unsaved | What will change is listed before anything does; the window's text changes with one undo, the rest are written |
 | After a click with ⌘ (Ctrl) held into another file: back and forward by the keys and by the mouse's side buttons | The window one came from is in front with the caret where it was, and the other one again |
+| ⌘P (Ctrl-P) in a big repository, some letters at once and Return right after; again, and Return alone | The list is there at once and the files soon after; it goes to what was typed; it goes back to the file before |
 | VoiceOver (Mac), Orca (Linux) | It says the file's name and that it is a text; reads by letter, word and line as the caret moves, and what is selected; in the find bar the count |
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |

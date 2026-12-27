@@ -89,6 +89,10 @@ impl Document {
     /// Its text at a place in it, also when what is shown is its preview. What
     /// has no text stays as it is.
     pub fn go_to(&mut self, target: &Target, window: &mut Window, cx: &mut Context<Self>) {
+        // The file, and nowhere in it: it is shown as it is.
+        if matches!(target, Target::File(_)) {
+            return;
+        }
         if self.editor.is_none() && self.preview.is_none() {
             self.awaited = Some(target.clone());
             return;

@@ -44,22 +44,25 @@ pub enum Target {
     Place { file: PathBuf, place: Selection },
     /// As a person says it, both from 1: a character of a line, or all of it.
     Line { file: PathBuf, line: usize, column: Option<usize> },
+    /// Nowhere in it: it is shown as it would be, or as it is.
+    File(PathBuf),
 }
 
 impl Target {
     pub fn file(&self) -> &Path {
         match self {
             Self::Location(location) => &location.path,
-            Self::Place { file, .. } | Self::Line { file, .. } => file,
+            Self::Place { file, .. } | Self::Line { file, .. } | Self::File(file) => file,
         }
     }
 
     /// In its text, which may be another than it was.
-    fn places(&self, text: &Rope) -> Vec<Selection> {
+    fn place(&self, text: &Rope) -> Selection {
         match self {
-            Self::Location(location) => vec![location.bytes(text)],
-            Self::Place { place, .. } => vec![place.clone()],
-            Self::Line { line, column, .. } => vec![of_line(text, *line, *column)],
+            Self::Location(location) => location.bytes(text),
+            Self::Place { place, .. } => place.clone(),
+            Self::Line { line, column, .. } => of_line(text, *line, *column),
+            Self::File(_) => 0..0,
         }
     }
 }
@@ -194,8 +197,10 @@ impl EditorPane {
     /// Goes to a place in this file; if it isn't read yet, once it is. For
     /// [`EditorEvent::GoTo`], when the file is open.
     pub fn go_to(&mut self, target: &Target, cx: &mut Context<Self>) {
-        let target = target.clone();
-        self.go_when_read(move |text| target.places(text), cx);
+        if !matches!(target, Target::File(_)) {
+            let target = target.clone();
+            self.go_when_read(move |text| vec![target.place(text)], cx);
+        }
     }
 
     /// Something for the foot, until the person goes on.
@@ -341,6 +346,7 @@ impl EditorPane {
                 let place = if is_vim { place.start..place.start } else { place };
                 self.go(vec![(place, false)], cx);
             }
+            Goes::There(target) if self.file() == Some(target.file()) => self.go_to(&target, cx),
             Goes::There(target) => cx.emit(EditorEvent::GoTo(target)),
         }
     }
@@ -374,7 +380,10 @@ impl EditorPane {
         let asking: Task<()> = cx.spawn_in(window, async move |pane, cx| {
             let answer = answer.await;
             let _ = pane.update_in(cx, |pane, window, cx| match answer {
-                Ok(symbols) => pane.symbols_came(&symbols, cx),
+                Ok(symbols) => {
+                    pane.symbols_came(&symbols, cx);
+                    pane.pick_if_told(window, cx);
+                }
                 Err(fault) => {
                     pane.close_picker(window, cx);
                     pane.say_fault(&fault, cx);

@@ -1,16 +1,20 @@
 //! Ways through files without a language server: back and forward.
 
 use std::fs;
+use std::path::PathBuf;
 
 use gpui::{
     AppContext as _, Entity, Modifiers, MouseButton, NavigationDirection, TestAppContext,
     VisualTestContext,
 };
 use overterm_platform::Platform;
+use overterm_platform::process::warden::Guard;
+use overterm_platform::process::{Environment, Processes};
 
 use super::going::{gone_to, rows, said};
+use super::serving::until;
 use super::{APP, select, shown, with};
-use crate::{EditorPane, History, Look, Options, Target, VimMemory};
+use crate::{EditorPane, Files, History, Look, Options, Target, VimMemory};
 
 const BACK: &str = if cfg!(target_os = "macos") { "ctrl--" } else { "alt-left" };
 const FORWARD: &str = if cfg!(target_os = "macos") { "ctrl-_" } else { "alt-right" };
@@ -22,7 +26,7 @@ fn jump(pane: &Entity<EditorPane>, to: usize, cx: &mut VisualTestContext) {
 }
 
 fn read(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) {
-    super::serving::until("it is read", cx, |cx| !pane.read_with(cx, |pane, _| pane.is_reading()));
+    until("it is read", cx, |cx| !pane.read_with(cx, |pane, _| pane.is_reading()));
 }
 
 #[gpui::test]
@@ -136,4 +140,163 @@ fn to_a_line(cx: &mut TestAppContext) {
     // To Vim what is selected is its visual mode, which nobody asked for.
     pane.update_in(cx, |pane, window, cx| pane.set_vim(Some(VimMemory::default()), window, cx));
     assert_eq!(go("2", cx).2, "one\n|  two şey\nthree");
+}
+
+const FILE: &str = if cfg!(target_os = "macos") { "cmd-p" } else { "ctrl-p" };
+
+/// A checkout with some files, if there is a git here. Everything is of its own:
+/// git's settings, and what the panes remember.
+struct Checkout {
+    folder: tempfile::TempDir,
+    platform: Platform,
+    processes: Processes,
+}
+
+impl Checkout {
+    fn new() -> Option<Self> {
+        let folder = tempfile::tempdir().unwrap();
+        let platform = Platform::isolated(APP).unwrap();
+        let processes = Processes::new(Guard::Nobody).unwrap();
+        let one = Self { folder, platform, processes };
+        for (file, text) in [
+            (".gitignore", "built/\n"),
+            ("src/main.rs", "one\ntwo\n"),
+            ("src/lib.rs", "one\n"),
+            ("docs/main page.md", "one\n"),
+            ("built/main.o", "one\n"),
+        ] {
+            let file = one.file(file);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, text).unwrap();
+        }
+        let environment = one.platform.environment();
+        let git = overterm_platform::process::find_program("git", &environment)?;
+        let made = std::process::Command::new(git)
+            .env_clear()
+            .envs(environment.iter())
+            .args(["init", "--quiet"])
+            .current_dir(one.folder.path())
+            .output()
+            .unwrap();
+        assert!(made.status.success(), "{made:?}");
+        Some(one)
+    }
+
+    fn file(&self, name: &str) -> PathBuf {
+        name.split('/').fold(self.folder.path().to_owned(), |path, part| path.join(part))
+    }
+
+    fn options(&self) -> Options {
+        let environment = self.platform.environment();
+        let files = Files::new(&self.platform, &self.processes, environment);
+        Options { files: Some(files), ..Options::default() }
+    }
+
+    fn open<'a>(
+        &self,
+        name: &str,
+        options: Options,
+        cx: &'a mut TestAppContext,
+    ) -> (Entity<EditorPane>, &'a mut VisualTestContext) {
+        cx.executor().allow_parking();
+        let (pane, cx) = with(cx, |window, cx| {
+            let look = Look::default();
+            EditorPane::open(self.file(name), &self.platform, options, look, window, cx)
+        });
+        read(&pane, cx);
+        cx.run_until_parked();
+        (pane, cx)
+    }
+}
+
+#[gpui::test]
+fn to_another_file(cx: &mut TestAppContext) {
+    let Some(checkout) = Checkout::new() else { return };
+    let options = checkout.options();
+    let (pane, cx) = checkout.open("src/main.rs", options.clone(), cx);
+    let gone = gone_to(&pane, cx);
+    let there = |cx: &mut VisualTestContext| rows(&pane, cx).unwrap();
+    cx.simulate_keystrokes(FILE);
+    let all = ["|.gitignore|", "|main page.md|docs", "|lib.rs|src", "|main.rs|src"];
+    until("they are listed", cx, |cx| there(cx) == all);
+    // As it is typed, of each what is likeliest; the ignored one isn't there.
+    cx.simulate_input("main");
+    until("they are found", cx, |cx| there(cx) == ["|main.rs|src", "|main page.md|docs"]);
+    cx.simulate_input("nn");
+    until("nothing is", cx, |cx| there(cx).is_empty());
+    let empty = |cx: &mut VisualTestContext| {
+        pane.read_with(cx, |pane, _| pane.picker.as_ref().unwrap().empty())
+    };
+    assert_eq!(empty(cx), "No results");
+    cx.simulate_keystrokes("escape");
+    // Return before there is anything: it goes to what is found then.
+    cx.simulate_keystrokes(FILE);
+    for key in ["l", "i", "b", ":", "1", "enter"] {
+        let key = gpui::Keystroke::parse(key).unwrap();
+        cx.update(|window, cx| window.dispatch_keystroke(key, cx));
+    }
+    until("it went there", cx, |_| !gone.borrow().is_empty());
+    let line = |file: &str, line| Target::Line { file: checkout.file(file), line, column: None };
+    assert_eq!(*gone.borrow(), [line("src/lib.rs", 1)]);
+    assert!(pane.read_with(cx, |pane, _| pane.picker.is_none()));
+    // This one, by a line of it, is no one else's to open.
+    cx.simulate_keystrokes(FILE);
+    cx.simulate_input("main.rs:2");
+    cx.simulate_keystrokes("enter");
+    until("the line", cx, |cx| shown(&pane, cx) == "one\n«two»\n");
+    assert_eq!(gone.borrow().len(), 1);
+    cx.simulate_keystrokes(BACK);
+    assert_eq!(shown(&pane, cx), "|one\ntwo\n");
+}
+
+/// Those that were shown come first, in another run of the app too.
+#[gpui::test]
+fn the_last_files_come_first(cx: &mut TestAppContext) {
+    let Some(checkout) = Checkout::new() else { return };
+    let options = checkout.options();
+    for name in ["docs/main page.md", "src/main.rs", "src/lib.rs"] {
+        checkout.open(name, options.clone(), cx);
+    }
+    fs::remove_file(checkout.file("docs/main page.md")).unwrap();
+    let (pane, cx) = checkout.open("src/lib.rs", checkout.options(), cx);
+    let gone = gone_to(&pane, cx);
+    // Return at once leads to the one before this one.
+    cx.simulate_keystrokes(FILE);
+    cx.simulate_keystrokes("enter");
+    until("it went there", cx, |_| !gone.borrow().is_empty());
+    assert_eq!(*gone.borrow(), [Target::File(checkout.file("src/main.rs"))]);
+    cx.simulate_keystrokes(FILE);
+    let all = ["|main.rs|src", "|.gitignore|", "|lib.rs|src"];
+    until("they are listed", cx, |cx| rows(&pane, cx).unwrap() == all);
+}
+
+#[gpui::test]
+fn no_files_to_go_to(cx: &mut TestAppContext) {
+    // Without a checkout around it, and in one that git makes nothing of.
+    let folder = tempfile::tempdir().unwrap();
+    let platform = Platform::isolated(APP).unwrap();
+    let processes = Processes::new(Guard::Nobody).unwrap();
+    let checkout = Checkout { folder, platform, processes };
+    let (pane, cx) = checkout.open("a.txt", checkout.options(), cx);
+    assert!(!pane.read_with(cx, |pane, _| pane.is_reading()));
+    cx.simulate_keystrokes(FILE);
+    assert_eq!(said(&pane, cx).as_deref(), Some("This file is in no checkout"));
+    fs::write(checkout.file(".git"), "nothing git knows\n").unwrap();
+    fs::write(checkout.file("b.txt"), "one\n").unwrap();
+    let said = |options: Options, cx: &mut TestAppContext| {
+        // A file that isn't there has none to show, and the keys all the same.
+        let (pane, cx) = checkout.open("a.txt", options, cx);
+        cx.simulate_keystrokes(FILE);
+        let empty = |cx: &mut VisualTestContext| {
+            pane.read_with(cx, |pane, _| pane.picker.as_ref().unwrap().empty())
+        };
+        until("it says why", cx, |cx| empty(cx) != "Looking for files…");
+        empty(cx)
+    };
+    let nothing = Files::new(&checkout.platform, &checkout.processes, Environment::empty());
+    let without = Options { files: Some(nothing), ..Options::default() };
+    let words = "git was not found, which knows the checkout's files";
+    assert_eq!(said(without, cx), words);
+    let words = said(checkout.options(), cx);
+    assert!(words.contains("git ") && words.contains("not "), "{words}");
 }

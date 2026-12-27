@@ -24,6 +24,7 @@ mod colors;
 mod completion;
 mod disk;
 mod editing;
+mod files;
 mod filling;
 mod folding;
 mod foot;
@@ -48,13 +49,15 @@ mod signature;
 mod tests;
 mod vim;
 
+pub use files::Files;
 pub use history::History;
 pub use keys::{
     Command, Complete, CopyLinesDown, CopyLinesUp, DeleteLines, Find, FindNext, FindPrevious,
-    FindReferences, FormatDocument, GoBack, GoForward, GoToDefinition, GoToLine, GoToSymbol,
-    InsertLineAbove, InsertLineBelow, JoinLines, ListProblems, MoveLinesDown, MoveLinesUp,
-    NextProblem, Place, PreviousProblem, RenameSymbol, RestartServer, Save, SelectAllMatches,
-    SelectNextMatch, ShowHover, ShowSignature, ToggleComment, ToggleWrap, bind_keys,
+    FindReferences, FormatDocument, GoBack, GoForward, GoToDefinition, GoToFile, GoToLine,
+    GoToSymbol, InsertLineAbove, InsertLineBelow, JoinLines, ListProblems, MoveLinesDown,
+    MoveLinesUp, NextProblem, Place, PreviousProblem, RenameSymbol, RestartServer, Save,
+    SelectAllMatches, SelectNextMatch, ShowHover, ShowSignature, ToggleComment, ToggleWrap,
+    bind_keys,
 };
 pub use look::{Look, SyntaxColors};
 pub use overterm_lsp::{Location, Servers};

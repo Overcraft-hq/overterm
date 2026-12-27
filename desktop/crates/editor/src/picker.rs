@@ -4,6 +4,7 @@
 
 use std::cmp::Reverse;
 use std::ops::Range;
+use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, AppContext as _, BoxShadow, Context, Entity, Focusable as _, FontWeight,
@@ -17,6 +18,7 @@ use gpui_base::input::{
 use overterm_text::{Rope, Selection, Splice};
 
 use crate::bridge::{Since, moved};
+use crate::files::{Found, Listing};
 use crate::look::Look;
 use crate::matching::Matcher;
 use crate::pane::EditorPane;
@@ -35,6 +37,8 @@ pub(crate) enum Order {
     Ranked,
     /// What is typed is a line, and the only row is that one.
     Line,
+    /// They are the likeliest of a checkout's files, found elsewhere.
+    Files,
 }
 
 pub(crate) struct Row {
@@ -74,6 +78,10 @@ pub(crate) struct Picker {
     /// The rows are still to come; and what was done to the text since they
     /// were asked for.
     waiting: Option<(Since, Task<()>)>,
+    /// Return was pressed before they were here.
+    is_picked: bool,
+    /// What its rows are of, when they are files.
+    pub listing: Option<Arc<Listing>>,
     _events: Subscription,
 }
 
@@ -103,7 +111,7 @@ impl Picker {
                 found.sort_by_key(|(score, _)| Reverse(*score));
                 found.into_iter().map(|(_, shown)| shown).collect()
             }
-            Order::Ranked | Order::Line => {
+            Order::Ranked | Order::Line | Order::Files => {
                 all.map(|(row, _)| Shown { row, letters: Vec::new() }).collect()
             }
         };
@@ -126,8 +134,24 @@ impl Picker {
         let (since, _asked) = self.waiting.take().unzip();
         self.rows = rows(&since.unwrap_or_default());
         self.empty = empty.into();
-        let typed = self.field.read(cx).text().to_string();
+        let typed = self.typed(cx);
         self.filter(&typed, text);
+    }
+
+    /// These rows, with the letters that were typed; `empty` when there are none.
+    pub fn found(&mut self, found: Vec<Found>, empty: impl Into<SharedString>) {
+        self.waiting = None;
+        self.empty = empty.into();
+        let (rows, letters): (Vec<_>, Vec<_>) = found.into_iter().unzip();
+        self.rows = rows;
+        let shown = letters.into_iter().enumerate();
+        self.shown = shown.map(|(row, letters)| Shown { row, letters }).collect();
+        self.chosen = 0;
+        self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+    }
+
+    pub fn typed(&self, cx: &App) -> String {
+        self.field.read(cx).text().to_string()
     }
 
     fn go(&mut self, by: isize, turns: bool) {
@@ -218,7 +242,11 @@ impl EditorPane {
             cx.subscribe_in(&field, window, |pane, field, event, window, cx| match event {
                 InputEvent::Change => {
                     let typed = field.read(cx).text().to_string();
-                    if let Some(picker) = &mut pane.picker {
+                    let Some(picker) = &mut pane.picker else { return };
+                    picker.is_picked = false;
+                    if picker.order == Order::Files {
+                        pane.rank_files(window, cx);
+                    } else {
                         picker.filter(&typed, pane.document.buffer().text());
                         cx.notify();
                     }
@@ -241,6 +269,8 @@ impl EditorPane {
             chosen: 0,
             scroll: UniformListScrollHandle::new(),
             waiting: None,
+            is_picked: false,
+            listing: None,
             _events: events,
         };
         picker.filter("", self.text());
@@ -259,11 +289,23 @@ impl EditorPane {
     }
 
     fn pick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(picker) = &self.picker else { return };
+        let Some(picker) = &mut self.picker else { return };
+        // What was typed is to be found first.
+        picker.is_picked = picker.waiting.is_some();
+        if picker.is_picked {
+            return;
+        }
         let Some(shown) = picker.shown.get(picker.chosen) else { return };
         let goes = picker.rows[shown.row].goes.clone();
         self.close_picker(window, cx);
         self.go_as(goes, cx);
+    }
+
+    /// The rows are here, and Return came before them.
+    pub(crate) fn pick_if_told(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.picker.as_ref().is_some_and(|picker| picker.is_picked) {
+            self.pick(window, cx);
+        }
     }
 
     /// The text changed while a list of its places is open.

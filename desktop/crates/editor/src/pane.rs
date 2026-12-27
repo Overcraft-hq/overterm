@@ -21,6 +21,7 @@ use crate::bridge::{Place, longest_line, sorted};
 use crate::colors::{Colors, LONG_LINE};
 use crate::completion::Completing;
 use crate::disk::Disk;
+use crate::files::Files;
 use crate::filling::{Filling, Going, PIECE};
 use crate::history::History;
 use crate::hover::{Hover, Pointer};
@@ -28,7 +29,7 @@ use crate::input::{Composing, Typing};
 use crate::keys;
 use crate::look::Look;
 use crate::picker::Picker;
-use crate::places::Target;
+use crate::places::{Target, top};
 use crate::renaming::Renaming;
 use crate::search::Search;
 use crate::servers::{Service, Serving};
@@ -78,6 +79,8 @@ pub struct Options {
     pub vim: Option<Memory>,
     /// Where the person was: the same for all the panes they go between.
     pub history: History,
+    /// The checkouts' files, to go to one: the same for all the panes.
+    pub files: Option<Files>,
     /// The app's language servers: a file's is started as it is opened.
     pub servers: Option<Serving>,
     /// Whether what a word may become is offered as one types; asked for, it
@@ -101,6 +104,7 @@ impl Default for Options {
             tab_width: 4,
             vim: None,
             history: History::default(),
+            files: None,
             servers: None,
             completions: true,
             format_on_save: false,
@@ -201,6 +205,8 @@ pub struct EditorPane {
     pub(crate) piece: usize,
     /// The file, until the document has it.
     opening: Option<PathBuf>,
+    /// The top of the checkout it is in.
+    pub(crate) top: Option<PathBuf>,
     /// What is to be selected when it is read.
     asked_for: Option<AskedFor>,
     was_unsaved: bool,
@@ -251,12 +257,16 @@ impl EditorPane {
         Self::is_known(cx);
         let language = pane.options.language;
         let read = cx.background_executor().spawn(async move {
-            Document::open(path).map(|document| Read::of(document, language))
+            let top = top(&path).map(Path::to_owned);
+            (top, Document::open(path).map(|document| Read::of(document, language)))
         });
         pane.stage = Stage::Reading;
         pane._reading = Some(cx.spawn_in(window, async move |pane, cx| {
-            let read = read.await;
-            let _ = pane.update_in(cx, |pane, window, cx| pane.opened(read, window, cx));
+            let (top, read) = read.await;
+            let _ = pane.update_in(cx, |pane, window, cx| {
+                pane.top = top;
+                pane.opened(read, window, cx);
+            });
         }));
         pane
     }
@@ -314,6 +324,7 @@ impl EditorPane {
         let focus = view.focus_handle(cx);
         let subscriptions = vec![
             cx.observe(&view, |pane, _, cx| pane.looked_at(cx)),
+            cx.on_focus(&focus, window, |pane, _, cx| pane.is_used(cx)),
             cx.on_blur(&focus, window, |pane, _, cx| {
                 pane.dismiss_completion(cx);
                 pane.dismiss_signature(cx);
@@ -357,6 +368,7 @@ impl EditorPane {
             filling: None,
             piece: PIECE,
             opening: None,
+            top: None,
             asked_for: None,
             was_unsaved: false,
             _subscriptions: subscriptions,
@@ -377,6 +389,7 @@ impl EditorPane {
                 self.take(read, window, cx);
                 self.follow_file(window, cx);
                 self.serve(cx);
+                self.is_used(cx);
                 cx.emit(EditorEvent::Opened);
             }
             Err(error) => {
@@ -760,7 +773,8 @@ impl Render for EditorPane {
             .on_action(cx.listener(Self::list_symbols))
             .on_action(cx.listener(Self::go_back))
             .on_action(cx.listener(Self::go_forward))
-            .on_action(cx.listener(Self::go_to_line));
+            .on_action(cx.listener(Self::go_to_line))
+            .on_action(cx.listener(Self::go_to_file));
         if self.is_line() {
             return pane.h(self.line_height()).child(self.text_area(cx)).into_any_element();
         }
@@ -769,10 +783,12 @@ impl Render for EditorPane {
             Stage::Reading | Stage::Ready => None,
         };
         pane.size_full()
+            // Without a text its keys, to go to another file say, are heard here.
+            .when(failed.is_some(), |pane| pane.track_focus(&self.view.focus_handle(cx)))
             .children(self.notice(cx))
             .child(div().relative().flex_1().min_h_0().map(|area| {
                 match failed {
-                    Some(failed) => area.child(failed),
+                    Some(failed) => area.child(failed).children(self.picker_box(cx)),
                     None => area
                         .child(self.text_area(cx))
                         .children(self.find_bar(cx))
