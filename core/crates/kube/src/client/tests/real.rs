@@ -7,10 +7,10 @@ use std::time::Instant;
 use futures::executor::ThreadPool;
 use overterm_kube_fake::Fake;
 use overterm_kube_rows::problem::{Problem, Why};
-use overterm_net::Net;
 
 use super::*;
 use crate::proxy::tests::World;
+use crate::ways::tests::net;
 use crate::{Kubectls, Limits};
 
 /// Time that goes on by itself, faster than it does: nobody waits eight seconds for a
@@ -45,7 +45,7 @@ fn ways(world: &World) -> Option<(Ways, ThreadPool)> {
         set: None,
     };
     let clock = Arc::new(Fast(Instant::now()));
-    let ways = Ways::new(Net::new().unwrap(), clock, opens, Limits::default(), || {});
+    let ways = Ways::new(net(), clock, opens, Limits::default(), || {});
     ways.tell(&world.contexts());
     let pool = ThreadPool::builder().pool_size(2).create().unwrap();
     pool.spawn(ways.keep()).unwrap();

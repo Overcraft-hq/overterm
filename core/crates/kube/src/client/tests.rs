@@ -10,6 +10,7 @@ use overterm_kube_fake::lists::{Streams, refusal};
 use overterm_kube_rows::kind::Kind;
 use overterm_kube_rows::list::List;
 use overterm_kube_rows::scope::Scope;
+use overterm_kube_rows::wire::Occasion;
 
 use super::*;
 use crate::Stand;
@@ -259,6 +260,22 @@ fn an_answer_with_more_than_there_can_be_isnt_asked_for_again() {
     assert!(matches!(why.heard("x"), Heard::Stopped("x")));
     let answer = futures::executor::block_on(client.get(ask("/version"))).unwrap();
     assert_eq!(answer.code, 200);
+}
+
+#[test]
+fn a_page_may_look_at_both_at_once() {
+    let (world, client) = acme_world();
+    let (kept, _) = follow(&world, &client, Scope::all());
+    until("it is there, looked at both ways round", || {
+        for _ in 0..100 {
+            client.cluster().with(|_, _| {
+                std::thread::yield_now();
+                kept.with(|_, _| ());
+            });
+        }
+        world.fake.list(PODS, |pods| pods.put("shop", "cart", "Pending"));
+        asked(&world, "pods?watch=1") > 0 && rows(&kept) == truth(&world)
+    });
 }
 
 #[test]

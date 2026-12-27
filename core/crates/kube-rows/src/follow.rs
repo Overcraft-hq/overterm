@@ -92,14 +92,22 @@ impl Streams {
         !self.refused && self.minor.is_some_and(serves_streams)
     }
 
-    /// What `follow` found out, for those that come after it.
-    pub fn heed(&mut self, follow: &Follow) {
-        self.refused |= follow.streams_refused;
-        let columns = follow.list.columns();
-        if !columns.is_empty() {
-            self.columns.insert(follow.list.kind().clone(), columns.clone());
+    /// What a follow [found out](Follow::found), for those that come after it.
+    pub fn heed(&mut self, found: Found) {
+        self.refused |= found.streams_refused;
+        if !found.columns.is_empty() {
+            self.columns.insert(found.kind, found.columns);
         }
     }
+}
+
+/// What a follow found out of its server, by itself: whoever keeps both that and
+/// what is known of the server needn't have hold of the two at once.
+#[derive(Clone, Debug)]
+pub struct Found {
+    streams_refused: bool,
+    kind: Kind,
+    columns: Arc<Columns>,
 }
 
 /// How much is new since it was last asked.
@@ -255,6 +263,14 @@ impl Follow {
     pub fn listed_every(mut self, every: Duration) -> Self {
         self.every = Some(every);
         self
+    }
+
+    pub fn found(&self) -> Found {
+        Found {
+            streams_refused: self.streams_refused,
+            kind: self.list.kind().clone(),
+            columns: self.list.columns().clone(),
+        }
     }
 
     pub fn list(&self) -> &List {

@@ -369,7 +369,7 @@ fn a_server_that_refuses_to_stream_is_asked_for_lists() {
     assert_eq!(world.rows(), world.server.truth(&[]));
     let asks = world.asks();
     assert_eq!(asks[..3], ["payments: stream", "shop: stream", "payments: list"], "{asks:?}");
-    known.heed(&world.follow);
+    known.heed(world.follow.found());
     assert!(!known.are_served());
     known.learn(34);
     assert!(!known.are_served(), "it is the same server");
@@ -400,7 +400,7 @@ fn a_stream_that_never_ends_its_list_is_given_up() {
             (vec!["shop: list".into(), "shop: watch 4".into()], 1)
         );
         let mut known = streaming();
-        known.heed(&world.follow);
+        known.heed(world.follow.found());
         assert_eq!(known.are_served(), !refused, "{streams:?}");
     }
     // A great list that keeps coming is not.
@@ -439,7 +439,7 @@ fn an_empty_list_that_streams_has_its_columns() {
     (server.streams, server.hides_columns) = (Streams::Serves, true);
     let mut world = World::new(server, follow(&["shop"], &known));
     world.settle();
-    known.heed(&world.follow);
+    known.heed(world.follow.found());
     let mut world = World::new(world.server, follow(&["x"], &known));
     world.settle();
     assert_eq!(world.asks(), ["x: stream"]);

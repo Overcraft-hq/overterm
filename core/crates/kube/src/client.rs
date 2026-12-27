@@ -16,9 +16,9 @@ use futures::stream::FuturesUnordered;
 use futures::{FutureExt, StreamExt};
 use overterm_kube_rows::ask::Ask;
 use overterm_kube_rows::cluster::Cluster;
-use overterm_kube_rows::follow::Follow;
+use overterm_kube_rows::follow::{Follow, Found};
 use overterm_kube_rows::slots::For;
-use overterm_kube_rows::wire::{Heard, Now, Occasion, Request, Step};
+use overterm_kube_rows::wire::{Heard, Now, Request, Step};
 
 use crate::ways::{Answer, Began, Stream, Unanswered, Ways};
 use crate::{Clock, Context};
@@ -28,7 +28,12 @@ pub trait Asks: Send + 'static {
     fn next(&mut self, now: Now) -> Option<Step>;
     fn heard(&mut self, request: Request, heard: Heard, now: Now);
     fn wakes(&self) -> Option<Duration>;
-    fn retry(&mut self, on: Occasion, now: Now);
+
+    /// What it knows of its cluster that others are to know, and whether what it
+    /// asks for is gone.
+    fn found(&self) -> Option<(Found, bool)> {
+        None
+    }
 }
 
 impl Asks for Cluster {
@@ -42,10 +47,6 @@ impl Asks for Cluster {
 
     fn wakes(&self) -> Option<Duration> {
         self.wakes()
-    }
-
-    fn retry(&mut self, on: Occasion, now: Now) {
-        self.retry(on, now);
     }
 }
 
@@ -62,8 +63,9 @@ impl Asks for Follow {
         self.wakes()
     }
 
-    fn retry(&mut self, on: Occasion, _: Now) {
-        self.retry(on);
+    fn found(&self) -> Option<(Found, bool)> {
+        let is_gone = self.stopped().is_some_and(|status| status.code == 404);
+        Some((self.found(), is_gone))
     }
 }
 
@@ -113,8 +115,7 @@ impl Client {
         whose: For,
         tells: impl Fn() + Send + Sync + 'static,
     ) -> (Self, impl Future<Output = ()> + Send + 'static) {
-        let (cluster, runs) =
-            keep(ways, context, whose, Cluster::new(seed()), tells, |_: &mut Cluster, _| {});
+        let (cluster, runs) = keep(ways, context, whose, Cluster::new(seed()), tells, None);
         let (ways, context) = (ways.clone(), context.clone());
         (Self { ways, context, whose, cluster: Arc::new(cluster) }, runs)
     }
@@ -131,21 +132,8 @@ impl Client {
         tells: impl Fn() + Send + Sync + 'static,
     ) -> (Kept<Follow>, impl Future<Output = ()> + Send + 'static) {
         let follow = self.cluster.with(|cluster, _| follow.knowing(cluster.streams()));
-        let cluster = Arc::downgrade(&self.cluster);
-        let mut was_missing = false;
-        let learns = move |follow: &mut Follow, now| {
-            let Some(cluster) = Weak::upgrade(&cluster) else { return };
-            let is_missing = follow.stopped().is_some_and(|status| status.code == 404);
-            let is_new = is_missing && !std::mem::replace(&mut was_missing, is_missing);
-            let mut known = cluster.asks.lock().unwrap_or_else(PoisonError::into_inner);
-            known.heed(follow);
-            if is_new {
-                known.read_again(now);
-                drop(known);
-                let _ = cluster.pokes.clone().try_send(());
-            }
-        };
-        keep(&self.ways, &self.context, self.whose, follow, tells, learns)
+        let cluster = Some(Arc::downgrade(&self.cluster));
+        keep(&self.ways, &self.context, self.whose, follow, tells, cluster)
     }
 
     /// One GET of its own: an object, its events.
@@ -178,7 +166,7 @@ fn keep<A: Asks>(
     whose: For,
     asks: A,
     tells: impl Fn() + Send + Sync + 'static,
-    learns: impl FnMut(&mut A, Now) + Send + 'static,
+    cluster: Option<Weak<Kept<Cluster>>>,
 ) -> (Kept<A>, impl Future<Output = ()> + Send + 'static) {
     let (pokes, poked) = mpsc::channel(1);
     let asks = Arc::new(Mutex::new(asks));
@@ -191,12 +179,13 @@ fn keep<A: Asks>(
         clock: clock.clone(),
         out: Out::new(),
         open: Vec::new(),
-        learns,
+        cluster,
+        was_gone: false,
     };
     (Kept { asks, pokes, clock }, runs.run(poked, tells))
 }
 
-struct Runs<A, L> {
+struct Runs<A> {
     /// Its [`Kept`] has it.
     asks: Weak<Mutex<A>>,
     ways: Ways,
@@ -206,10 +195,12 @@ struct Runs<A, L> {
     out: Out,
     /// Each that is out, and how it is given up.
     open: Vec<(Request, AbortHandle)>,
-    learns: L,
+    /// Who is to know what it finds out.
+    cluster: Option<Weak<Kept<Cluster>>>,
+    was_gone: bool,
 }
 
-impl<A: Asks, L: FnMut(&mut A, Now)> Runs<A, L> {
+impl<A: Asks> Runs<A> {
     async fn run(mut self, mut poked: mpsc::Receiver<()>, tells: impl Fn()) {
         // Whoever pokes knows what they did, and may do it for having been told.
         let mut is_news = false;
@@ -256,8 +247,27 @@ impl<A: Asks, L: FnMut(&mut A, Now)> Runs<A, L> {
                 }
             }
         }
-        (self.learns)(&mut asks, now);
-        Some(asks.wakes())
+        let (wakes, found) = (asks.wakes(), asks.found());
+        // Never both locked: whoever looks at one while they look at the other
+        // may do it in the other order.
+        drop(asks);
+        if let Some((found, is_gone)) = found {
+            self.teaches(found, is_gone, now);
+        }
+        Some(wakes)
+    }
+
+    fn teaches(&mut self, found: Found, is_gone: bool, now: Now) {
+        let is_new = is_gone && !self.was_gone;
+        self.was_gone = is_gone;
+        let Some(cluster) = self.cluster.as_ref().and_then(Weak::upgrade) else { return };
+        let mut known = cluster.asks.lock().unwrap_or_else(PoisonError::into_inner);
+        known.heed(found);
+        if is_new {
+            known.read_again(now);
+            drop(known);
+            let _ = cluster.pokes.clone().try_send(());
+        }
     }
 
     fn sends(&mut self, request: Request, ask: Ask, streams: bool) {

@@ -1,6 +1,7 @@
 //! Ways that lead to made-up servers, by a clock that is made up.
 
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::SystemTime;
 
@@ -195,7 +196,7 @@ impl World {
         let (hands, told) = (Arc::<Hands>::default(), Arc::<AtomicUsize>::default());
         let tells = told.clone();
         let ways = Ways::new(
-            Net::new().unwrap(),
+            net(),
             hands.clone(),
             Opener(doors.clone()),
             Limits { most: 2, idle: Duration::from_secs(600) },
@@ -232,6 +233,12 @@ impl World {
 
 fn version() -> Ask {
     Ask { path: "/version".into(), accept: "application/json" }
+}
+
+/// One for all tests, as the app has one: it is never let go of.
+pub(crate) fn net() -> Net {
+    static NET: LazyLock<Net> = LazyLock::new(|| Net::new().unwrap());
+    NET.clone()
 }
 
 /// Waits for what comes on another thread.
