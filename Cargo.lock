@@ -4570,9 +4570,13 @@ version = "0.0.0"
 name = "overterm-database"
 version = "0.0.0"
 dependencies = [
+ "icu_normalizer",
+ "jiff 1.1.1",
  "overterm-answers",
+ "overterm-platform",
  "regex",
  "serde_json",
+ "tempfile",
  "unicode-segmentation",
 ]
 
