@@ -144,6 +144,15 @@ pub fn is_taken_by_itself(values: &str) -> bool {
     name == "terraform.tfvars" || name.ends_with(".auto.tfvars")
 }
 
+/// Whether the checkout is one that Terragrunt works in, by what [`guess`] found there: then
+/// its folder `live` has that name from Terragrunt.
+pub fn is_terragrunts(folders: &[Folder]) -> bool {
+    let has = |folder: &Folder, name: &str| folder.files.iter().any(|file| file == name);
+    folders
+        .iter()
+        .any(|one| has(one, "root.hcl") || one.path.is_empty() && has(one, "terragrunt.hcl"))
+}
+
 /// What was read of a checkout's folders, by folder.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Read {

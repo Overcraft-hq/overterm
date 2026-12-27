@@ -14,10 +14,13 @@
 //! - **Providers are started for an agent without a credential**, and only those that a
 //!   lock file names which is the one that was committed. Where it isn't the base
 //!   branch's, a person is asked once for what stands in it.
+//! - **Where a root is production an agent is started without Terraform's writes**
+//!   ([`Guards`]), and where nobody has read yet whether one is.
 //! - **All text comes from what is masked for agents**
 //!   ([`ForAgent`](overterm_terraform::agent::ForAgent)), and the bridge masks it once more.
 
 mod base;
+mod guard;
 mod lines;
 mod look;
 mod places;
@@ -27,14 +30,15 @@ mod state;
 mod test;
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+pub use guard::{Found, Guards};
 use overterm_bridge::{Answer, Call, Feature, Tool, ToolError};
 use overterm_git::program::Git;
 use overterm_platform::process::{Environment, Processes};
 use overterm_platform::{Folder, Platform};
-use overterm_terraform::backend::{Backend, Identity};
+pub use overterm_terraform::marked::{About, Files, Mark};
 use overterm_terraform::said::cut;
 use overterm_terraform_run::Runs;
 use overterm_terraform_run::session::Session;
@@ -45,13 +49,12 @@ pub trait Host: Send + Sync + 'static {
     /// The top folder of the checkout that the agent of `pane` works in.
     fn checkout(&self, pane: &str) -> Option<PathBuf>;
 
-    /// What the person has said of a root.
+    /// What the person has said of a root, as [`Marked::mark`](overterm_terraform::marked)
+    /// says it: with the states that are production added, for those only the app keeps.
     fn mark(&self, root: &About<'_>) -> Mark;
 
-    /// Whether the app knows what he said: it has read the setting `terraform.roots`.
-    /// Until then [`mark`](Self::mark) would call every root harmless, and agents are
-    /// given none of the tools.
-    fn knows_marks(&self) -> bool;
+    /// What is known of all that the person has said, without asking for a root.
+    fn marks(&self) -> Marks;
 
     /// The terraform that the person has set.
     fn program(&self) -> Option<PathBuf> {
@@ -59,23 +62,17 @@ pub trait Host: Send + Sync + 'static {
     }
 }
 
-/// A root, by everything that a person may have marked.
-#[derive(Clone, Copy, Debug)]
-pub struct About<'a> {
-    pub checkout: &'a Path,
-    /// From the checkout's top.
-    pub root: &'a str,
-    pub workspace: Option<&'a str>,
-    pub backend: Option<&'a Backend>,
-    /// Which state it is, where the settings say it.
-    pub identity: Option<&'a Identity>,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Mark {
-    pub is_production: bool,
-    /// Whether things may be made there, where the person has said so either way.
-    pub is_writable: Option<bool>,
+/// What the person has said of roots, as a whole.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Marks {
+    /// The app hasn't read it yet, or can't, or one of them is nothing that anybody can read
+    /// (`Marked::misread`): a root may be marked. It is never the same as
+    /// [`Nothing`](Self::Nothing).
+    NotRead,
+    /// Read, and no root is marked.
+    Nothing,
+    /// Another number each time that the person sets one or takes one away.
+    These(u64),
 }
 
 /// What the tools work with. One for the app.
@@ -102,14 +99,13 @@ impl Agents {
         runs: Runs,
         session: Session,
     ) -> Self {
-        let profile = environment.get("AWS_PROFILE").and_then(|name| name.to_str());
         Self {
             host,
             runs,
             session,
             git: Git::new(processes, environment),
             home: platform.folders().path(Folder::Home).to_owned(),
-            profile: profile.filter(|name| !name.is_empty()).map(str::to_owned),
+            profile: profile(environment),
             agreed: Mutex::default(),
             known: Mutex::default(),
         }
@@ -141,7 +137,7 @@ impl Agents {
         let tests = agents.clone();
         let host = agents.host.clone();
         Feature::new("Terraform", on, OFF)
-            .guarded_by("terraform.roots", move || host.knows_marks())
+            .guarded_by("terraform.roots", move || host.marks() != Marks::NotRead)
             .instructions(INSTRUCTIONS)
             .tool(reads("tf_roots", ROOTS, with(&[], &[]), Agents::roots))
             .tool(reads("tf_fmt_check", FORMAT, with(&[ROOT_LIKE], &[]), Agents::format))
@@ -175,6 +171,12 @@ impl Agents {
                 test::planned(&tests, call)
             }))
     }
+}
+
+/// Whose credentials a run has, as far as a variable says it.
+fn profile(environment: &Environment) -> Option<String> {
+    let name = environment.get("AWS_PROFILE")?.to_string_lossy();
+    (!name.is_empty()).then(|| name.into_owned())
 }
 
 type Asked = fn(&Agents, &Call) -> Result<String, ToolError>;

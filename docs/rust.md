@@ -2672,7 +2672,35 @@ A root is read without terraform:
 - **What `init` wrote down counts before the configuration**, which may have changed
   since: that record is what terraform goes by.
 - **Nothing is production by its name.** A folder or an account called `prod` says
-  nothing here; the person's mark does, and it is the app's.
+  nothing here; the person's mark does.
+
+**What the person marked** is held against a root in one place (`marked`), for the tools,
+the guard, an apply and the panel alike, and by Swift's answers
+(`Tests/Answers/terraform/production.jsonl`). They mark a root by its path, or many by a
+pattern, by AWS accounts or by the Kubernetes contexts that are production. So all that a
+root names counts: its workspace, both of its backends (what `init` wrote down, and what
+the files say by now), its providers, the var files, `AWS_PROFILE`. Its branch doesn't.
+
+- **There are three answers**: it is marked, and by what; it isn't; or it can't be told,
+  and then it counts as production for whoever acts for the person. That is so where a
+  file can't be read or is half typed, or no workspace can be told. A person is told which
+  file it is.
+- **A mark that nobody can read marks everything.** `prod(?!uct)` is a pattern in Swift
+  and none here, and an account with eleven digits is none (`Marked::misread`).
+- **A path marks a folder, not a text.** Whether `Envs/Prod` is `envs/prod` the disk says,
+  for one computer may have disks that tell them apart and others that don't. Where it
+  doesn't say, the root counts as production. A path that leads to no folder is said to the
+  person (`Marked::unmet`) and changes nothing: the setting is one for all their checkouts,
+  and another repository has other folders. *Because of that* an answer reads the disk and
+  isn't for where a window is drawn.
+- **What terraform works out isn't seen.** `profile = var.profile` names nothing here. A
+  root that isn't marked says so of such a one, so that the person can mark it by its path.
+- **A state stays production under another folder's name** or in another worktree, for as
+  long as the mark stands that made it so (`States`), and never by `AWS_PROFILE` alone.
+  Where the files name another backend than `init` wrote down, both states count.
+  *The app's:* to keep them from one run to the next.
+- **Workspaces are judged one by one.** Those of a backend elsewhere aren't known unless
+  one is selected.
 
 What a pane runs is read from its line, or from a process's arguments (`command`,
 over `overterm-command-line`): which command of Terraform's, in which folder and
@@ -3012,6 +3040,28 @@ the terraform they have set.
 - **What it reads** is written from `agent::ForAgent` alone, and the bridge masks it once
   more. A run is told only to an agent of the same checkout, and a plan is compared only
   with those of the same repository's worktrees.
+
+**An agent is started without Terraform's writes where a root is production.** The rules
+are data in `core/crates/agents` (`guards::terraform`), beside those for a force-push and
+the like: apply, destroy, import, refresh, test, all of `state`, a workspace deleted, and
+the flags that ask nobody or move a state, for terraform, tofu and terragrunt, in a
+folder, after flags, after a variable or a program that runs them. A plan and all that
+only looks stay the agent's. Claude Code, opencode and Gemini CLI take such rules for one
+start; Codex and pi take none, and their pane says so. It holds an agent off and is no
+wall: a script or `make apply` gets past it. *Not seen in a running agent*: whether Claude
+Code's rules fit as its documentation says.
+
+Where it applies `Guards` says, in `terraform-agents`, and it fails closed: as soon as
+anything is marked, a checkout is guarded until all of it was read and nothing there is
+production, under the marks that hold now. Every checkout is guarded while the app hasn't
+read what is marked, or can't (`Marks::NotRead`), which isn't the same as nothing marked:
+then nothing is read and nothing is guarded, whatever a root is called. `Guards::look`
+reads a checkout and belongs before each start, on another thread, for another branch may
+have what this one hadn't; `Guards::applies` answers at once by what was read. A root
+counts in whichever workspace it is marked, for an agent may select another, and by its
+path and what its files name whatever it is taken for, for an agent can make a module of a
+root by calling it. *Not seen* is a workspace of a backend elsewhere that is marked and not
+selected, and what a `terragrunt.hcl` says.
 
 *Not as in Swift:* a question doesn't say whether the commits are the person's own;
 `tf_plan_resource` names what forces a replacement but doesn't follow it to the line of a
