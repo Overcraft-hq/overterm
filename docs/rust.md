@@ -1435,7 +1435,8 @@ read in 0.23 s on an M-series Mac.
 
 `core/crates/terraform-run` starts terraform, and nothing else in Overterm does: what
 only reads (`fmt` of a text, `fmt -check`, `validate`, `version`), the list of
-workspaces, what is in a state, an init and a plan. The apply is still to come.
+workspaces, what is in a state, an init, a plan and a folder's tests. The apply is
+still to come.
 
 - **There is a function for each command line, and none that takes one** (`line`,
   `ask`). `-auto-approve`, `-lock=false` or a variable's value can't be said. What a
@@ -1470,6 +1471,32 @@ workspaces, what is in a state, an init and a plan. The apply is still to come.
   can't be told is no file of the checkout. The values start its providers outside
   whatever keeps the agent in: **whoever calls asks git first** whether the lock file is
   the one that was committed.
+
+**`terraform test` makes real things** wherever a provider isn't mocked, and runs what
+the code runs. So what it reaches is read first (`Checkout::tests`), and nothing runs of
+which somebody hasn't agreed to all of it (`Terraform::test`): it is read again at the
+start, and more of it than was shown is refused. With nothing agreed to, as for an agent,
+only tests run that look at the code. These have no credential either.
+
+- *Counted* are a provider without a `mock_provider` of its name and alias, a provisioner
+  (it runs on a mocked resource too), another root's state, and where a run keeps its own.
+  A mocked `external`, `http` or `local_command` isn't: Terraform answers for it.
+- *Real is also what can't be told*: a file that is too large, half typed or a link out of
+  the checkout, a name worked out from a variable, one name for two providers, a kind of
+  block that isn't known here, and every `.json`, in which one name may stand twice.
+- *The modules are those that init installed* (`modules.json`), for terraform loads them
+  from there, also for the runs of a test. No mock takes the place of a provider that a
+  module sets up itself.
+- *More than there is* may be said, never less by design: `random_pet` counts for `random`
+  though the resource names another provider.
+- *Starting the providers* is needed all the same, to ask them what they know. For an
+  agent's the lock file is looked at first, as before a state's values.
+
+One test runs in a folder at a time, and none beside an init there. A second isn't made to
+wait but refused, with who is on their way: what it reaches may be other by then. A test
+passes with exit code 0 and an end that says so. One that is stopped takes away what it
+made, for which it has an hour, and `Told::left` names what is still there. *The app's:*
+to ask before it quits while a real one runs, which would be cut off in the middle of that.
 
 *Later:* the empty home is a second one beside that which `lsp` gives terraform-ls. One
 for both is enough.

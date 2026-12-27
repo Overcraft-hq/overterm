@@ -36,5 +36,6 @@ pub mod roots;
 pub mod said;
 pub mod state;
 pub mod stream;
+pub mod testing;
 pub mod value;
 pub mod version;

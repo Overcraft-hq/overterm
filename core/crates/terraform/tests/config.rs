@@ -176,6 +176,89 @@ module "odd" { source = "${var.source}" }
     assert!(modules.eq(expected));
 }
 
+/// What isn't may have something in it that Terraform sees and nobody here.
+#[test]
+fn what_is_well_written_is_understood_to_its_end() {
+    let text = r##"
+variable "ports" {
+  type    = map(object({ from = number, to = optional(number, 80) }))
+  default = { 80 = { from = 80 }, "443" : { from = 443 }, }
+  validation {
+    condition     = alltrue([for name, port in var.ports : port.from > 0 && port.from < 65536])
+    error_message = "A port of ${var.name} isn't one: %{ for p in var.ports ~}${p.from} %{ endfor ~}"
+  }
+}
+locals {
+  is_eu = (
+    var.region == "eu-west-1"
+    || var.region == "eu-west-3" // Paris
+  )
+  size  = local.is_eu ? "t3.micro" : lookup({ a = "b" }, "a", "c")
+  names = [
+    for one in var.names : # a comment
+    upper(one) if one != ""
+  ]
+  tags   = merge(var.tags, { (var.key) = "acme", "a/b" = 1, })
+  arn    = provider::aws::arn_parse(aws_vpc.acme[0].arn).account_id
+  all    = aws_vpc.acme[*].id
+  first  = aws_vpc.acme.0.id
+  minus  = -1 * !true ? 1.5e3 : 0
+  escape = "\"{\\\" $${not} %%{this} \u00e9"
+  policy = jsonencode({
+    Statement = [{ Effect = "Allow", Action = ["s3:*"] }]
+  })
+  özel  = <<-EOT
+    { "a": [ ${join(",", [for x in var.x : "${x}"])}
+  EOT
+  script = templatestring(<<EOF
+#!/bin/sh
+echo "{
+EOF
+  , { a = 1 })
+}
+resource aws_vpc "acme" {
+  for_each = toset(["a", "b"])
+  provider = aws.eu
+  dynamic "ingress" {
+    for_each = var.ports
+    content { from_port = ingress.value.from }
+  }
+  lifecycle { ignore_changes = [tags["a"], tags] }
+  timeouts {}
+}
+/* one */ output "id" { value = aws_vpc.acme["a"].id } # two
+moved {
+  from = aws_vpc.old
+  to   = aws_vpc.acme["a"]
+}
+check "up" {
+  data "http" "acme" { url = "https://acme.test/#{" }
+  assert {
+    condition     = data.http.acme.status_code == 200
+    error_message = "It is down."
+  }
+}"##;
+    for text in [text.to_owned(), text.replace('\n', "\r\n"), format!("\u{FEFF}{text}")] {
+        let config = config(&text);
+        assert_eq!((config.unread, config.half_read), (vec![], vec![]));
+        assert!(config.types.iter().eq(["aws_vpc", "data.http"]));
+        assert!(config.chosen_providers.iter().eq(["aws"]));
+    }
+    for odd in [
+        "resource \"aws_vpc\" \"acme\" {\n",
+        "resource \"${x}\" \"acme\" {}\n",
+        "resource \"aws_vpc\" \"acme\" {\n  a = foo(\n}\n",
+        "locals {\n  a = <<EOF\n}\n",
+        "}\nresource \"aws_vpc\" \"acme\" {}\n",
+        "resource \"aws_vpc\" \"acme\"\n{\n}\n",
+        "resource \"aws_vpc\" \"acme\" {\n  provider = var.which[0]\n}\n",
+        "module \"net\" {\n  source = \"${path.module}/net\"\n}\n",
+        "provider \"aws\" {\n  alias = var.alias\n}\n",
+    ] {
+        assert_eq!(config(odd).half_read, ["main.tf"], "{odd}");
+    }
+}
+
 #[test]
 fn a_backend_is_found_whatever_stands_before_it() {
     let backend = "terraform {\n  backend \"gcs\" {\n    bucket = \"acme\"\n  }\n}\n";

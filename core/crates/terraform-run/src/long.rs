@@ -1,8 +1,9 @@
-//! A plan and an init: they wait for their turn, say how far they are, and end.
+//! A plan and an init: they wait for their turn, say how far they are, and end. A test
+//! ([`crate::test`]) does the last two.
 
 use std::fmt;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::task::{Context, Poll};
 use std::time::Duration;
@@ -21,7 +22,7 @@ use crate::turns::{Does, Place, Shared, Who};
 
 /// How long a terraform has that was asked to end. It waits for what it is at, and
 /// gives its lock back then: a lock that is left costs more than one that takes long.
-const GRACE: Duration = Duration::from_secs(5 * 60);
+pub(crate) const GRACE: Duration = Duration::from_secs(5 * 60);
 
 /// Where a plan is written: a file that isn't there yet, in a folder of this user's
 /// alone.
@@ -49,10 +50,10 @@ pub trait Work: sealed::Sealed + Unpin {
 
     /// `None` where the exit code says that it failed.
     #[doc(hidden)]
-    fn done(self, exit: Exit) -> Option<io::Result<Self::Done>>;
+    fn done(self, exit: Exit, told: &Told) -> Option<io::Result<Self::Done>>;
 }
 
-mod sealed {
+pub(crate) mod sealed {
     pub trait Sealed {}
     impl Sealed for super::Init {}
     impl<O> Sealed for super::Plan<O> {}
@@ -75,7 +76,7 @@ impl Work for Init {
     type Done = ();
     const DOES: Does = Does::Init;
 
-    fn done(self, exit: Exit) -> Option<io::Result<()>> {
+    fn done(self, exit: Exit, _: &Told) -> Option<io::Result<()>> {
         exit.succeeded().then_some(Ok(()))
     }
 }
@@ -84,7 +85,7 @@ impl<O: Out + Unpin> Work for Plan<O> {
     type Done = Planned<O::Plan>;
     const DOES: Does = Does::Plan;
 
-    fn done(self, exit: Exit) -> Option<io::Result<Self::Done>> {
+    fn done(self, exit: Exit, _: &Told) -> Option<io::Result<Self::Done>> {
         let has_changes = match exit {
             Exit::Code(0) => false,
             Exit::Code(2) => true,
@@ -127,7 +128,8 @@ impl Terraform {
         let is_said = root.workspace.is_named() || W::DOES == Does::Plan;
         let environment =
             self.environment(Purpose::Reaching, is_said.then_some(workspace), self.folder());
-        let cache = (W::DOES == Does::Init).then(|| cache(&environment, self.folder())).flatten();
+        let is_init = W::DOES == Does::Init;
+        let cache = is_init.then(|| cache(&environment, self.folder())).flatten();
         let command =
             Command::new(self.program(), environment).args(arguments).directory(self.folder());
         let run = Run::new(command)
@@ -135,14 +137,23 @@ impl Terraform {
             .stopped_by(Signal::Interrupt, GRACE)
             .keep_stdout(Keep::First(0));
         let identity = backend.and_then(|it| it.identity(workspace, self.folder()));
-        let state =
-            identity.map_or_else(|| Shared::Folder(self.folder().to_owned()), Shared::State);
-        let shares = [Some(state), cache].into_iter().flatten().collect();
+        let own = (is_init || identity.is_none()).then(|| self.own());
+        let shares = [identity.map(Shared::State), own, cache].into_iter().flatten().collect();
         let who = Who { does: W::DOES, folder: self.folder().to_owned() };
         let place = self.runs().turns.line_up(shares, who);
         let runner = self.runs().long.clone();
         Ok(Waiting(Some(Ready { runner, run, work, place })))
     }
+
+    /// What `init` keeps in this folder.
+    pub(crate) fn own(&self) -> Shared {
+        Shared::Folder(real(self.folder().to_owned()))
+    }
+}
+
+/// Without links, where it is there.
+fn real(path: PathBuf) -> PathBuf {
+    path.canonicalize().unwrap_or(path)
 }
 
 /// The folder that inits leave the providers in for each other, by where it really is: it
@@ -150,20 +161,30 @@ impl Terraform {
 /// seen, for nobody opens that file.
 fn cache(environment: &Environment, folder: &Path) -> Option<Shared> {
     let named = environment.get("TF_PLUGIN_CACHE_DIR").filter(|named| !named.is_empty())?;
-    let cache = folder.join(named);
-    Some(Shared::Cache(cache.canonicalize().unwrap_or(cache)))
+    Some(Shared::Cache(real(folder.join(named))))
 }
 
-/// A run that waits until no other is at its state, nor another init at its providers. Ready, it is started. Dropped, it
-/// never is, and leaves the line.
+/// A run that waits until no other is at its state, nor another init at its providers.
+/// Ready, it is started. Dropped, it never is, and leaves the line.
 #[must_use = "it starts when it is waited for"]
 pub struct Waiting<W>(Option<Ready<W>>);
 
-struct Ready<W> {
-    runner: Runner,
-    run: Run,
-    work: W,
-    place: Place,
+pub(crate) struct Ready<W> {
+    pub(crate) runner: Runner,
+    pub(crate) run: Run,
+    pub(crate) work: W,
+    pub(crate) place: Place,
+}
+
+impl<W> Ready<W> {
+    /// Once it has the turn.
+    pub(crate) fn start(self) -> Going<W> {
+        let Self { runner, run, work, place } = self;
+        let board = Board::default();
+        let mut ears = Ears::new(&board, &Hidden::default(), place);
+        let running = runner.run(run.on_stdout(move |bytes| ears.hear(bytes)));
+        Going { running, board, work }
+    }
 }
 
 impl<W> Waiting<W> {
@@ -182,11 +203,7 @@ impl<W: Work> Future for Waiting<W> {
         if Pin::new(&mut ready.place.turn()).poll(context).is_pending() {
             return Poll::Pending;
         }
-        let Some(Ready { runner, run, work, place }) = self.0.take() else { return Poll::Pending };
-        let board = Board::default();
-        let mut ears = Ears::new(&board, &Hidden::default(), place);
-        let running = runner.run(run.on_stdout(move |bytes| ears.hear(bytes)));
-        Poll::Ready(Going { running, board, work })
+        self.0.take().map_or(Poll::Pending, |ready| Poll::Ready(ready.start()))
     }
 }
 
@@ -227,7 +244,7 @@ impl<W: Work> Going<W> {
             Ok(ended) => Ok(Ended::of(ended, work, told)),
             // Before it had begun.
             Err(ProcessError::Cancelled) => {
-                Ok(Ended { outcome: Outcome::Stopped, told, may_have_left_a_lock: false })
+                Ok(Ended { outcome: Outcome::Stopped, told, was_cut_off: false })
             }
             Err(error) => Err(Error::Start(error)),
         }
@@ -239,9 +256,9 @@ impl<W: Work> Going<W> {
 pub struct Ended<T> {
     pub outcome: Outcome<T>,
     pub told: Told,
-    /// It didn't end by itself: a state it had locked may be so still, in the person's
-    /// own name.
-    pub may_have_left_a_lock: bool,
+    /// It didn't end by itself. A state it had locked may be so still, in the person's own
+    /// name, and what a test had made may still be there.
+    pub was_cut_off: bool,
 }
 
 /// The exit code says which, and nothing else does.
@@ -258,21 +275,24 @@ pub enum Outcome<T> {
 
 impl<T> Ended<T> {
     fn of<W: Work<Done = T>>(ended: Finished, work: W, told: Told) -> Self {
-        let outcome = match work.done(ended.exit) {
+        let outcome = match work.done(ended.exit, &told) {
             Some(Ok(done)) => Outcome::Done(done),
             Some(Err(error)) => Outcome::Lost(error),
             None if ended.stopped.is_some() => Outcome::Stopped,
             None => Outcome::Failed(why::<W>(&ended, &told)),
         };
         // Terraform's own codes. A panic has another, and so has one that was killed.
-        let may_have_left_a_lock = !matches!(ended.exit, Exit::Code(0..=2));
-        Self { outcome, told, may_have_left_a_lock }
+        let was_cut_off = !matches!(ended.exit, Exit::Code(0..=2));
+        Self { outcome, told, was_cut_off }
     }
 }
 
 fn why<W: Work>(ended: &Finished, told: &Told) -> String {
     if let Some(error) = told.errors().next() {
         return error.summary.clone();
+    }
+    if let Some(tally) = &told.tests {
+        return tally.said();
     }
     // One that doesn't know `-json` says so there.
     let (_, said) = first_error(&String::from_utf8_lossy(&ended.stderr));

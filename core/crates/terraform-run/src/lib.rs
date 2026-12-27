@@ -15,8 +15,10 @@
 //!   reads also at its time. It is asked with an interrupt, on which terraform gives its
 //!   lock back. What it says is read to a bound.
 //! - **One plan or init for a state at a time** ([`Waiting`]), whichever folder it is
-//!   in, and one init for a plugin cache. The state is free when terraform is gone, and
+//!   in, one init for a plugin cache, and one test for a folder. The state is free when terraform is gone, and
 //!   its exit code alone says how it ended ([`Outcome`]).
+//! - **Tests run where somebody has agreed to all that they reach** ([`Test`]), and those
+//!   that reach nothing without a credential.
 //! - **An error quotes no code.** Terraform's own summary and the line it names, and
 //!   not the lines beside it: there the values stand.
 //! - **In an isolated run nobody's terraform is looked for**, only one in the run's own
@@ -33,6 +35,7 @@ mod long;
 mod run;
 mod scratch;
 mod state;
+mod test;
 mod turns;
 
 pub use ask::{Ask, Patience, Scope};
@@ -41,4 +44,5 @@ pub use heard::{Heard, Told};
 pub use long::{Ended, Going, Init, Out, Outcome, Plan, Planned, Waiting, Work};
 pub use run::{Error, Files, Refused, Runs, Terraform};
 pub use state::{Contents, ContentsForAgent};
+pub use test::Test;
 pub use turns::{Does, Who};

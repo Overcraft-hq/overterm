@@ -8,7 +8,7 @@ use std::task::{Poll, Waker};
 use overterm_terraform::diagnostic::{Diagnostic, Severity};
 use overterm_terraform::hidden::Hidden;
 use overterm_terraform::lock::Lock;
-use overterm_terraform::stream::{Counts, Lines, Message};
+use overterm_terraform::stream::{Counts, Lines, Message, Tally, TestMessage};
 
 use crate::turns::Place;
 
@@ -18,6 +18,8 @@ const LONGEST_LINE: usize = 1 << 20;
 const WAITING: usize = 16 << 20;
 /// So many errors are kept for the end, and so many warnings.
 const DIAGNOSTICS: usize = 100;
+/// So many addresses of what tests left.
+const LEFT: usize = 2_000;
 
 /// What it has said since it was last asked.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -37,6 +39,10 @@ pub struct Told {
     /// Who has the state's lock, where that is in the way.
     pub lock: Option<Lock>,
     pub counts: Option<Counts>,
+    pub tests: Option<Tally>,
+    /// What tests made and didn't take away, by address: it is there and nobody's state
+    /// has it.
+    pub left: Vec<String>,
 }
 
 impl Told {
@@ -52,7 +58,13 @@ impl Told {
     fn hear(&mut self, message: &Message) {
         match message {
             Message::Summary(counts) => self.counts = Some(counts.clone()),
-            Message::Diagnostic(diagnostic) => {
+            Message::Test(TestMessage::Summary(tally)) => self.tests = Some(tally.clone()),
+            Message::Test(TestMessage::Left(resources)) => {
+                let room = LEFT.saturating_sub(self.left.len());
+                self.left.extend(resources.iter().take(room).cloned());
+            }
+            Message::Diagnostic(diagnostic)
+            | Message::Test(TestMessage::Diagnostic { diagnostic, .. }) => {
                 if self.lock.is_none() {
                     self.lock = Lock::of(diagnostic);
                 }

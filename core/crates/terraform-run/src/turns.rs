@@ -12,8 +12,8 @@ use overterm_terraform::backend::Identity;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Shared {
     State(Identity),
-    /// The settings don't say where the state is. Then at least what `init` keeps in
-    /// the folder is one's own; between two folders there is terraform's lock.
+    /// What `init` keeps in a folder. It stands for the state too where the settings
+    /// don't say where that is; between two folders there is terraform's lock then.
     Folder(PathBuf),
     /// Where inits leave the providers for each other.
     Cache(PathBuf),
@@ -30,6 +30,7 @@ pub struct Who {
 pub enum Does {
     Init,
     Plan,
+    Test,
 }
 
 impl fmt::Display for Does {
@@ -37,6 +38,7 @@ impl fmt::Display for Does {
         out.write_str(match self {
             Self::Init => "init",
             Self::Plan => "plan",
+            Self::Test => "test",
         })
     }
 }

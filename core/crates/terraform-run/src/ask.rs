@@ -1,4 +1,4 @@
-//! A plan's command line, and init's.
+//! A plan's command line, init's and a test's.
 
 use std::ffi::OsString;
 use std::num::NonZeroU8;
@@ -13,6 +13,10 @@ pub(crate) const INIT: [&str; 4] = ["init", "-input=false", "-json", "-lockfile=
 
 /// The exit code tells changes from none.
 const PLAN: [&str; 5] = ["plan", "-input=false", "-json", "-detailed-exitcode", "-lock=true"];
+
+/// Never `-verbose`, which says every value of every plan. One file's is `-filter=`, with
+/// a path that was found in the folder.
+pub(crate) const TEST: [&str; 3] = ["test", "-json", "-no-color"];
 
 /// What a plan is asked for. What isn't here can't be: a value for a variable would
 /// stand in the list of processes, and no plan goes without the lock.

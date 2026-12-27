@@ -96,13 +96,13 @@ fn the_exit_code_says_whether_there_is_a_plan() {
         if why == "terraform plan failed (exit code 1)"),
         "{failed:?}"
     );
-    assert!(!failed.may_have_left_a_lock);
+    assert!(!failed.was_cut_off);
     assert!(!desk.bin().join("the plan").exists(), "nobody has it");
 
     fs::remove_file(desk.bin().join("plan.out")).unwrap();
     assert!(matches!(ended("2").outcome, Outcome::Lost(_)));
     // A program that broke down.
-    assert!(ended("11").may_have_left_a_lock);
+    assert!(ended("11").was_cut_off);
 }
 
 #[test]
@@ -199,7 +199,7 @@ fn two_folders_with_one_state_go_one_after_the_other() {
     assert!(!running.is_running());
     desk.says("plan.go", "");
     for going in [second, third] {
-        assert!(!block_on(going.ended()).unwrap().may_have_left_a_lock);
+        assert!(!block_on(going.ended()).unwrap().was_cut_off);
     }
     let folder = desk.calls()[2].one("folder").to_owned();
     assert!(folder.contains("other"), "{folder}");
@@ -285,7 +285,7 @@ fn it_is_interrupted_once_and_may_still_have_its_plan() {
         let ended = block_on(going.ended()).unwrap();
         assert_eq!(fs::read_to_string(bin.join("asked")).unwrap(), "x\n");
         fs::remove_file(bin.join("asked")).unwrap();
-        assert!(!ended.may_have_left_a_lock);
+        assert!(!ended.was_cut_off);
         ended.outcome
     };
     assert!(matches!(script("1"), Outcome::Stopped));
@@ -294,11 +294,11 @@ fn it_is_interrupted_once_and_may_still_have_its_plan() {
 
 #[cfg(unix)]
 #[test]
-fn one_that_is_killed_may_have_left_a_lock() {
+fn one_that_is_killed_was_cut_off() {
     let desk = Desk::new();
     desk.says("plan.sh", "kill -9 $$");
     let ended = block_on(plan(&desk).ended()).unwrap();
-    assert!(ended.may_have_left_a_lock);
+    assert!(ended.was_cut_off);
     let Outcome::Failed(why) = ended.outcome else { panic!() };
     assert_eq!(why, "terraform plan failed (ended by signal 9)");
 }

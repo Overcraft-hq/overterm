@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use crate::environment::Purpose;
 
-/// One of terraform's short command lines. There are these, a plan's and init's
+/// One of terraform's short command lines. There are these, a plan's, init's and a test's
 /// ([`crate::ask`]), and no others: what somebody types or an agent asks for has no way
 /// in.
 ///

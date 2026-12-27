@@ -1,5 +1,6 @@
 //! Terraform started, read and ended.
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -14,13 +15,14 @@ use overterm_platform::{Folder, Platform};
 use overterm_terraform::diagnostic::Validation;
 use overterm_terraform::disk::{Checkout, Root, is_workspace};
 use overterm_terraform::said::escaped;
+use overterm_terraform::testing::Reach;
 use overterm_terraform::version::{self, Version};
 
 use crate::environment::{self, Purpose};
 use crate::find::{Asked, NotFound, Places};
 use crate::line::Line;
 use crate::scratch::Scratch;
-use crate::turns::Turns;
+use crate::turns::{Turns, Who};
 
 /// How long a terraform has that was asked to end: one that only reads holds nothing.
 const GRACE: Duration = Duration::from_secs(2);
@@ -42,7 +44,7 @@ pub struct Runs {
     pub(crate) turns: Turns,
     environment: Environment,
     places: Places,
-    scratch: Scratch,
+    pub(crate) scratch: Scratch,
     time: Option<Duration>,
 }
 
@@ -272,7 +274,7 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Self::Scratch(error) => write!(out, "terraform's own folder can't be made: {error}"),
+            Self::Scratch(error) => unmade(error, out),
             Self::Start(error) => write!(out, "{error}"),
             Self::TimedOut(command, time) => {
                 write!(out, "{command} took longer than {} s", time.as_secs())
@@ -292,6 +294,9 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// So many things that tests do are named in one sentence.
+const SAID: usize = 5;
+
 /// Why something isn't even begun.
 #[derive(Debug)]
 pub enum Refused {
@@ -308,6 +313,14 @@ pub enum Refused {
     /// So many: none, or more than anybody picks.
     Addresses(usize),
     File(String),
+    /// A test isn't run beside this one.
+    Busy(Who),
+    /// The folder has none, or not the one that was asked for.
+    NoTests,
+    /// The tests do this, and nobody has agreed to it.
+    Reaches(BTreeSet<Reach>),
+    /// The home of ours couldn't be made.
+    Scratch(io::Error),
 }
 
 impl fmt::Display for Refused {
@@ -333,11 +346,28 @@ impl fmt::Display for Refused {
             Self::File(file) => {
                 write!(out, "no file with values in the root's folder: {}", escaped(file))
             }
+            Self::Busy(who) => write!(out, "terraform {} is on its way here", who.does),
+            Self::NoTests => out.write_str("there is no such test here"),
+            Self::Reaches(reaches) => {
+                out.write_str("the tests do more than look at the code: ")?;
+                for (at, reach) in reaches.iter().take(SAID).enumerate() {
+                    write!(out, "{}{reach}", if at == 0 { "" } else { "; " })?;
+                }
+                match reaches.len().saturating_sub(SAID) {
+                    0 => Ok(()),
+                    more => write!(out, "; and {more} more"),
+                }
+            }
+            Self::Scratch(error) => unmade(error, out),
         }
     }
 }
 
 impl std::error::Error for Refused {}
+
+fn unmade(error: &io::Error, out: &mut fmt::Formatter) -> fmt::Result {
+    write!(out, "terraform's own folder can't be made: {error}")
+}
 
 pub(crate) fn failed(line: Line, ended: &Finished) -> Error {
     let (at, said) = first_error(&String::from_utf8_lossy(&ended.stderr));
