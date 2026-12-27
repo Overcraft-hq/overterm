@@ -4687,7 +4687,10 @@ dependencies = [
  "futures",
  "overterm-database",
  "postgres-protocol",
+ "rustls",
+ "rustls-platform-verifier",
  "tokio",
+ "tokio-rustls",
  "zeroize",
 ]
 
