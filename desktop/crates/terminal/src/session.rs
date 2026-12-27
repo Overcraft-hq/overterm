@@ -1,6 +1,7 @@
 //! The program of a pane: threads of its own read what it writes and write
 //! what is typed, so that the interface waits for neither.
 
+use crate::integration::is_a_shell;
 use futures::channel::mpsc;
 use ghostty_vt::{Event, SharedTerminal, Size};
 use overterm_platform::process::{Command, Exit, ProcessId, Processes, Pty, PtySize};
@@ -203,6 +204,21 @@ impl Session {
         move || {
             let pty = shared.upgrade().and_then(|shared| lock(&shared.pty).clone());
             pty.is_some_and(|pty| pty.foreground().is_some_and(|front| front != pty.id().pid()))
+        }
+    }
+
+    /// Whether the shell that was started has the terminal itself and is still a shell:
+    /// `exec` puts another program in its place. No where that can't be told. It asks
+    /// the system, on Windows about every process: not on the interface's thread.
+    pub fn is_shells(&self) -> impl Fn() -> bool + Send + use<> {
+        let shared = Arc::downgrade(&self.shared);
+        move || {
+            let pty = shared.upgrade().and_then(|shared| lock(&shared.pty).clone());
+            pty.is_some_and(|pty| {
+                let shell = pty.id();
+                pty.foreground() == Some(shell.pid())
+                    && shell.program().is_some_and(|it| is_a_shell(&it))
+            })
         }
     }
 

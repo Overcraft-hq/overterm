@@ -671,10 +671,10 @@ impl Workspace {
                 // Over ssh it is a folder of another machine's; from WSL, of
                 // another system.
                 let host = directory.host.as_deref().unwrap_or_default();
-                if directory.path.is_absolute()
-                    && is_this_machine(host)
-                    && let Some(pane) = self.panes.get_mut(&id)
-                {
+                let is_ours = directory.path.is_absolute() && is_this_machine(host);
+                let Some(pane) = self.panes.get_mut(&id) else { return };
+                pane.says_where = is_ours;
+                if is_ours {
                     // Shells on Windows tell it with either separator. Explorer
                     // knows only one, and so does much a path is pasted into.
                     pane.directory = Some(directory.path.components().collect());

@@ -252,6 +252,8 @@ pub(crate) struct Pane {
     /// As its program last set it.
     pub title: String,
     pub directory: Option<PathBuf>,
+    /// Its shell has said that folder, the last it named: else it is where it began.
+    pub says_where: bool,
     pub running: Option<Running>,
     /// What runs in it has told of its work or asked for the person: it will
     /// again, and its screen needn't be read for that.
@@ -279,6 +281,7 @@ impl Pane {
             name: None,
             title: String::new(),
             directory,
+            says_where: false,
             running: None,
             gives_signs: false,
             looked: None,

@@ -1698,11 +1698,17 @@ checkout goes; Swift reads its top alone. `core/crates/runnables` reads them fro
 nothing is run to list them, for a `make -p` runs what is in `$(shell …)`, and neither
 an include nor a link is followed.
 
-The one that is chosen is typed into a new terminal in its folder, and not run: Return
-is the person's. In a new one, for a line that is typed into one that is there goes to
-whatever runs in it, an agent or a question that waits for a "yes". The repository chose
-the names. One with a character in it that a terminal acts on isn't offered, nor one that
-begins with `-`, and the others are quoted.
+The one that is chosen is typed at a prompt in its folder, and not run: Return is the
+person's. That is the prompt in front where all of this is certain (`free_terminals`),
+the terminal with the keyboard first, then one seen beside it: its shell says that it
+waits, and in that folder; nothing is typed there; no question lies over the pane and it
+isn't stopped; and the system says that the shell itself has the terminal, and that it
+is still a shell. Anything else would be given the line, an agent or a program that
+waits for a "yes", so what isn't known counts as a no and a new terminal is opened. A
+shell that makes no marks (`sh`) always has a new one.
+
+The repository chose the names. One with a character in it that a terminal acts on isn't
+offered, nor one that begins with `-`, and the others are quoted.
 
 Snippets about a file, which Swift lists with them, come with the snippets.
 
@@ -2261,7 +2267,8 @@ Mac by hand.
 | `sleep 5; printf '\a'` in two tabs of two windows, then another app in front; the tray in the menu bar; its menu, left open for ten seconds; a line of it; the app's picture in the Dock, held; a line there | The tray with a 2, light on a dark bar and dark on a light one; CPU, memory and the disk within a second, changing while it is open; each line goes to its tab, also in the other window and with the app hidden; the tray is gone with the last of them |
 | `settings.json` open in an editor of another app: `"editor.tabSize": 8`, saved, with a file open here; then half of a line, saved; then `"terraform.productionPattern": "prod"`, saved | The open file has the other width at once, its caret where it was; the corner says the line that is wrong, and Open goes there; it asks about the pattern and waits, and after Take Back the line is gone from the file |
 | Open With… on a `.rs` and on a picture, in the files' panel and in the editor; Other… on a Mac; then "Open in" that one; the program removed, and once more; on GNOME, KDE and Windows | The editors first and the system's own marked; the file opens there and Overterm stays; removed, it asks again; quitting Overterm leaves the program |
-| Run… on a file in a folder of a workspace, in the files' panel and in the editor; a letter; Return on one, and Return again in the terminal; on Windows too | The nearest `package.json` first, with the program that its lock file means; the letter goes to the next that begins so; the line stands at a new prompt in that folder and runs with the second Return |
+| Run… on a file in a folder of a workspace, in the files' panel and in the editor; a letter; Return on one, and Return again in the terminal; on Windows too | The nearest `package.json` first, with the program that its lock file means; the letter goes to the next that begins so; the line stands at a prompt in that folder and runs with the second Return |
+| Run… with a terminal beside the file, at its prompt in the file's folder; again with a letter typed there; again with an agent in it, and with one that was begun by `exec`; on Windows in PowerShell, cmd and Git's bash | Into that terminal the first time; into a new tab the other times, and the terminal beside it is as it was |
 | Claude Code in two tabs, each asked to run something that needs a yes; ⌘I; read, Return; ⌫ on the other; then one whose command is longer than twelve lines; and one answered in its tab with the Inbox open | Each answer arrives once, and the agent does what was chosen; the long one takes no Return before all of it was read; the card of the one answered elsewhere goes within two seconds; the keyboard is the tab's after the last |
 | VoiceOver on, and a notice comes in the corner | It is read, and the keyboard stays where it was. GPUI has no word for a region that speaks by itself: if it isn't read, that is why |
 

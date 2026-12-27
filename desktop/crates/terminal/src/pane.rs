@@ -351,6 +351,20 @@ impl TerminalPane {
         move || session.as_ref().is_some_and(|runs| runs())
     }
 
+    /// Whether a line can be put in for the shell: it waits at its prompt, by its own
+    /// marks, nothing is typed there, and the pane asks nothing. What a program that
+    /// made no mark does is known to [`is_shells`](Self::is_shells) alone.
+    pub fn is_free(&self) -> bool {
+        !self.asking && self.terminal.with(ghostty_vt::Terminal::is_at_empty_prompt)
+    }
+
+    /// Whether the shell has the terminal itself, no where that can't be told. As
+    /// [`runs_something`](Self::runs_something), not on the interface's thread.
+    pub fn is_shells(&self) -> impl Fn() -> bool + Send + use<> {
+        let session = self.session.as_ref().map(Session::is_shells);
+        move || session.as_ref().is_some_and(|is_it| is_it())
+    }
+
     /// What was started in it, once it is: the shell most often.
     pub fn root(&self) -> Option<ProcessId> {
         self.session.as_ref()?.root()

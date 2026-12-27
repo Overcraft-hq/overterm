@@ -1,11 +1,11 @@
 //! What a file's checkout has to run, in a menu: the targets of a Makefile, the scripts
-//! of `package.json`, the recipes of a justfile. The one that is chosen is typed into a
-//! new terminal in its folder. Return is the person's.
+//! of `package.json`, the recipes of a justfile. The one that is chosen is typed at a
+//! prompt in its folder. Return is the person's.
 //!
-//! In a new one, and not in one that is there: whatever that one runs would be given the
-//! line, an agent or a program that waits for a "yes".
+//! At the prompt that is in front, where it is certain that there is one with nothing
+//! typed and nothing else to hear the line; in a new terminal wherever it isn't.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use gpui::{Context, Window};
 use overterm_field::here;
@@ -50,13 +50,47 @@ fn entries(found: Vec<Found>, cx: &Context<Workspace>) -> Vec<Entry> {
             let (this, folder, line) = (cx.weak_entity(), folder.clone(), runnable.line());
             let item = MenuItem::new(runnable.name, move |window, cx| {
                 let _ = this.update(cx, |workspace, cx| {
-                    type_in(workspace, folder.clone(), line.clone(), window, cx);
+                    put(workspace, folder.clone(), line.clone(), window, cx);
                 });
             });
             entries.push(item.detail(runnable.detail.map(Into::into)).into());
         }
     }
     entries
+}
+
+fn put(
+    workspace: &Workspace,
+    folder: PathBuf,
+    line: String,
+    window: &Window,
+    cx: &mut Context<Workspace>,
+) {
+    let mut free = workspace.free_terminals(cx);
+    let asks: Vec<_> =
+        free.iter().map(|(it, its)| (its.clone(), it.read(cx).is_shells())).collect();
+    let wanted = folder.clone();
+    let looks = cx.background_executor().spawn(async move {
+        let wanted = wanted.canonicalize().ok()?;
+        let is_there = |its: &Path| its.canonicalize().is_ok_and(|it| it == wanted);
+        asks.iter().position(|(its, is_shells)| is_there(its) && is_shells())
+    });
+    cx.spawn_in(window, async move |this, cx| {
+        let found = looks.await.map(|it| free.swap_remove(it));
+        here::update(&this, cx, |workspace, window, cx| {
+            // A moment has gone by.
+            match found.filter(|it| workspace.free_terminals(cx).contains(it)) {
+                Some((terminal, _)) => {
+                    workspace.go_to_terminal(&terminal, window, cx);
+                    terminal.update(cx, |it, cx| it.paste_text(&line, cx));
+                }
+                None => {
+                    type_in(workspace, folder, line, window, cx);
+                }
+            }
+        });
+    })
+    .detach();
 }
 
 #[cfg(all(test, unix))]
@@ -127,6 +161,146 @@ mod tests {
         let here = Path::new(here.trim()).canonicalize().unwrap();
         assert_eq!(here, web.canonicalize().unwrap());
         assert!(!web.join("built").exists());
+    }
+
+    /// The shells there are here whose marks say when they wait.
+    fn shells() -> Vec<&'static str> {
+        let known = ["/bin/zsh", "/usr/bin/zsh", "/bin/bash", "/usr/bin/bash"];
+        known.into_iter().filter(|it| Path::new(it).is_file()).collect()
+    }
+
+    /// At the prompt that is there, while nothing else could hear it.
+    #[gpui::test]
+    fn at_the_prompt_in_front_only_where_it_is_the_shells(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(overterm_editor::init);
+        for shell in shells() {
+            let mut editing = cx.update(Editing::isolated);
+            editing.launch.shell = Some(shell.into());
+            let folder = tempfile::tempdir().unwrap();
+            let file = folder.path().join("Makefile");
+            std::fs::write(&file, "all:\n\ttouch made\n").unwrap();
+            std::fs::create_dir(folder.path().join("other")).unwrap();
+            let first = First::Terminal(Some(folder.path().to_owned()));
+            let window = cx.add_window(|window, cx| workspace(&editing, first, window, cx));
+            let tabs = |cx: &mut TestAppContext| {
+                window.update(cx, |it, _, _| it.tabs().iter().count()).unwrap()
+            };
+            let text = |cx: &mut TestAppContext| {
+                let text = |it: &Workspace, cx: &gpui::App| {
+                    Some(it.front_terminal()?.read(cx).text().trim_end().to_owned())
+                };
+                window.update(cx, |it, _, cx| text(it, cx)).unwrap().unwrap_or_default()
+            };
+            let waits = |cx: &mut TestAppContext| {
+                window.update(cx, |it, _, cx| !it.free_terminals(cx).is_empty()).unwrap()
+            };
+            let types = |line: &str, cx: &mut TestAppContext| {
+                let mut inside = VisualTestContext::from_window(window.into(), cx);
+                inside.simulate_input(line);
+            };
+            let runs = |cx: &mut TestAppContext| {
+                window.update(cx, |it, window, cx| it.offer_runnables(&file, window, cx)).unwrap();
+                until("the menu", cx, |cx| {
+                    window.update(cx, |it, _, cx| it.menu_labels(cx)).unwrap().is_some()
+                });
+                VisualTestContext::from_window(window.into(), cx).simulate_keystrokes("a enter");
+            };
+            let goes = |tab: usize, cx: &mut TestAppContext| {
+                window
+                    .update(cx, |it, window, cx| {
+                        let id = it.tabs().iter().nth(tab).unwrap().id;
+                        it.go_to(id, window, cx);
+                    })
+                    .unwrap();
+            };
+
+            until("a prompt", cx, waits);
+            runs(cx);
+            until("typed", cx, |cx| text(cx).ends_with("make all"));
+            assert_eq!(tabs(cx), 1, "{shell}");
+            // There is a line there now: the next goes elsewhere, and this one stays.
+            runs(cx);
+            until("a second tab", cx, |cx| tabs(cx) == 2 && text(cx).ends_with("make all"));
+            goes(0, cx);
+            assert_eq!(text(cx).matches("make all").count(), 1, "{shell}");
+
+            // A program that asks.
+            let mut inside = VisualTestContext::from_window(window.into(), cx);
+            inside.simulate_keystrokes("ctrl-u");
+            until("taken back", cx, waits);
+            types("cat", cx);
+            VisualTestContext::from_window(window.into(), cx).simulate_keystrokes("enter");
+            until("it runs", cx, |cx| !waits(cx));
+            let asks = text(cx);
+            runs(cx);
+            until("a third tab", cx, |cx| tabs(cx) == 3 && text(cx).ends_with("make all"));
+            goes(0, cx);
+            assert_eq!(text(cx), asks, "{shell}: nobody gave it anything");
+
+            // Back at the prompt, and in another folder.
+            VisualTestContext::from_window(window.into(), cx).simulate_keystrokes("ctrl-d");
+            until("the prompt again", cx, waits);
+            types("cd other", cx);
+            VisualTestContext::from_window(window.into(), cx).simulate_keystrokes("enter");
+            until("it is there", cx, |cx| {
+                window
+                    .update(cx, |it, _, cx| {
+                        it.free_terminals(cx).iter().any(|(_, its)| its.ends_with("other"))
+                    })
+                    .unwrap()
+            });
+            runs(cx);
+            until("a fourth tab", cx, |cx| tabs(cx) == 4 && text(cx).ends_with("make all"));
+            goes(0, cx);
+            assert!(!text(cx).ends_with("make all"), "{shell}: {}", text(cx));
+            assert!(!folder.path().join("made").exists(), "{shell}");
+            window.update(cx, |_, window, _| window.remove_window()).unwrap();
+            cx.run_until_parked();
+        }
+    }
+
+    /// What a shell without marks runs isn't known here, and a program can print them.
+    #[gpui::test]
+    fn a_program_that_looks_like_a_prompt_is_given_nothing(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(overterm_editor::init);
+        let mut editing = cx.update(Editing::isolated);
+        editing.launch.shell = Some("/bin/sh".into());
+        let folder = tempfile::tempdir().unwrap();
+        let here = folder.path().canonicalize().unwrap();
+        let file = here.join("Makefile");
+        std::fs::write(&file, "all:\n\ttouch made\n").unwrap();
+        let says = format!("\x1b]7;file://{}\x07\x1b]133;A\x07? \x1b]133;B\x07", here.display());
+        std::fs::write(here.join("says"), says).unwrap();
+        let first = First::Terminal(Some(here.clone()));
+        let window = cx.add_window(|window, cx| workspace(&editing, first, window, cx));
+        let front = |cx: &mut TestAppContext| {
+            window.update(cx, |it, _, _| it.front_terminal().cloned()).unwrap()
+        };
+        until("the shell", cx, |cx| {
+            front(cx).is_some_and(|it| it.read_with(cx, |it, _| !it.text().trim().is_empty()))
+        });
+        let mut inside = VisualTestContext::from_window(window.into(), cx);
+        inside.simulate_input("cat says -");
+        inside.simulate_keystrokes("enter");
+        let free =
+            |cx: &mut TestAppContext| window.update(cx, |it, _, cx| it.free_terminals(cx)).unwrap();
+        until("it says so", cx, |cx| !free(cx).is_empty());
+        let (terminal, its) = free(cx).remove(0);
+        assert_eq!(its, here);
+        assert!(!terminal.read_with(cx, |it, _| it.is_shells())());
+        window.update(cx, |it, window, cx| it.offer_runnables(&file, window, cx)).unwrap();
+        until("the menu", cx, |cx| {
+            window.update(cx, |it, _, cx| it.menu_labels(cx)).unwrap().is_some()
+        });
+        VisualTestContext::from_window(window.into(), cx).simulate_keystrokes("a enter");
+        until("a new one", cx, |cx| {
+            front(cx).is_some_and(|it| {
+                it != terminal && it.read_with(cx, |it, _| it.text().contains("make all"))
+            })
+        });
+        assert!(!terminal.read_with(cx, |it, _| it.text()).contains("make"));
     }
 
     #[gpui::test]
