@@ -1,0 +1,6 @@
+{"answer":3,"input":{"parts":["app","src","orders","handler.ts"],"path":"/c/src/orders/handler.ts"}}
+{"answer":0,"input":{"parts":["b.ts"],"path":"/c/a.ts"}}
+{"answer":0,"input":{"parts":[],"path":"/c/a.ts"}}
+{"answer":0,"input":{"parts":["a"],"path":""}}
+{"answer":1,"input":{"parts":["a.ts"],"path":"a.ts"}}
+{"answer":3,"input":{"parts":["w","x","y","z"],"path":"/x/y/z"}}

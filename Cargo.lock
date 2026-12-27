@@ -4665,6 +4665,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-logs"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "icu_normalizer",
+ "overterm-answers",
+ "regex",
+ "serde_json",
+ "tempfile",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "overterm-lsp"
 version = "0.0.0"
 dependencies = [

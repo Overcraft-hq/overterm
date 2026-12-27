@@ -23,6 +23,7 @@ fails until Rust answers the same — so a fix in Swift is not forgotten in Rust
 | `http` | `HTTPResponse` | `overterm-net` | `header`, `error-message` |
 | `cli` | `OvertermCLI` (against a bridge of the test's own) | `overterm-cli` | `runs` |
 | `settings` | `SettingsJSON`, `SettingsSchema`, `SettingValue`, `Settings`, `KeyCombo`, `KeyCommands`, `Keybindings` | `overterm-settings` | `read`, `edit-in-place`, `schema`, `problems`, `values`, `key-combo`, `store`, `visible-text`, `commands`, `key-sequence`, `keybindings` |
+| `logs` | `LogLine` (a JSON line's fields as Foundation prints them), `LogLine.lines(of:)`, `LogFeed`, `LogErrors`, `LogFileLinks`, `LogLinkPlace`, `FileLink.split` | `overterm-logs` | `parse`, `lines-of`, `level-of`, `inline-level`, `strip-ansi`, `sortable`, `seconds`, `merged`, `trimmed`, `feed`, `errors-recent`, `pin`, `time-of-day`, `pin-text`, `file-tokens`, `file-token-at`, `file-mapped`, `file-candidates`, `file-allowed`, `file-normalized`, `file-matching-tail`, `link-place`, `file-link-split` |
 
 ## Adding an area
 
