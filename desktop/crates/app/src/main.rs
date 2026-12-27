@@ -24,6 +24,7 @@ use overterm_editor::Servers;
 use overterm_platform::Platform;
 use overterm_platform::process::{Processes, warden};
 use overterm_terminal::Launch;
+use overterm_window::Where;
 use overterm_window::commands::NewWindow;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -61,7 +62,11 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
     // With no window in front there is still a menu to ask for one.
     let another = editing.clone();
     cx.on_action(move |_: &NewWindow, cx| {
-        host::open_window(another.clone(), First::Terminal(None), cx).detach();
+        // It is heard by the window in front, but for one that is minimized.
+        let others = overterm_window::windows(cx);
+        let last = others.last().and_then(|it| it.read(cx).ok()?.place().cloned());
+        let place = last.map(Where::Beside).unwrap_or_default();
+        host::open_window(another.clone(), First::Terminal(None), &place, cx).detach();
     });
     let session = editing.session.clone();
     cx.on_app_quit(move |cx| {
@@ -70,22 +75,23 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
     })
     .detach();
     let left = editing.session.update(cx, |session, _| session.left());
-    let mut windows: Vec<First> = left.into_iter().map(|it| First::Session(Box::new(it))).collect();
+    let mut windows: Vec<_> = left.into_iter().map(host::again).collect();
     // The file is for the window in front, where that has others already.
     let file = match (file, windows.is_empty()) {
         (Some(file), true) => {
-            windows.push(First::File(file));
+            windows.push((First::File(file), Where::Middle));
             None
         }
         (file, _) => file,
     };
     if windows.is_empty() {
-        windows.push(First::Terminal(None));
+        windows.push((First::Terminal(None), Where::Middle));
     }
     cx.spawn(async move |cx| {
         let mut front = None;
-        for first in windows {
-            let opened = cx.update(|cx| host::open_window(editing.clone(), first, cx)).await;
+        for (first, place) in windows {
+            let opened =
+                cx.update(|cx| host::open_window(editing.clone(), first, &place, cx)).await;
             front = front.or(opened);
         }
         let Some(front) = front else { std::process::exit(1) };

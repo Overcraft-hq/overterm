@@ -1304,8 +1304,8 @@ them, a tab dropped into a split, and the ports a pane's program listens on.
 
 ### What comes back
 
-The windows with their tabs, groups and splits, their folders, names and
-colours, the files, and what was printed in the shells. `session` in
+The windows where they were, with their tabs, groups and splits, their folders,
+names and colours, the files, and what was printed in the shells. `session` in
 `overterm-layout` is the file's form, the Swift app's `session.json`: what it
 has that isn't here yet is passed over, and a pane that is a file is ours.
 `session` in `overterm-window` makes one of a window and a window of one.
@@ -1333,11 +1333,19 @@ has that isn't here yet is passed over, and a pane that is a file is ours.
   written over.
 - A window closed while others are open is gone, with its tabs. The last one
   keeps them, as quitting does. A group can be left out (Restore on Launch).
+- **A window's place is measured from its screen's corner** (`WindowPlace`,
+  `on`), and that screen is known by the system's lasting name for it. There
+  again, the window is as it was, partly beyond an edge too, as long as it can be
+  taken hold of. Where the screen is gone or smaller, all of the window is on
+  the one that is there. Full screen and maximized come back, with the size that
+  the window has after. A new window opens a step beside the one in front.
+  Wayland says of no window where it is and puts it where it likes, and X11
+  doesn't say how large one is that fills the screen: there that is the size it
+  last had before.
 - A tab closed a while ago opens again the same way, with its panes and texts,
   which are only in memory.
 
-Still to be built: the window's place and size, a file's caret, the agents'
-conversations taken up again, and of a pane's secrets:
+Still to be built: a file's caret, the agents' conversations taken up again, and of a pane's secrets:
 
 - Terraform run by a script, noticed among the processes.
 - The other commands whose answer is a secret, by the same rule as Terraform's

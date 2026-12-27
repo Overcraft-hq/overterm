@@ -7,16 +7,17 @@ use std::rc::Rc;
 
 use ghostty_config::Action;
 use gpui::{
-    AnyView, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Context, Entity, FocusHandle,
-    Focusable as _, SharedString, Task, Window, WindowBounds, WindowHandle, WindowOptions, px,
-    size,
+    AnyView, AnyWindowHandle, App, AppContext as _, AsyncApp, Context, Entity, FocusHandle,
+    Focusable as _, SharedString, Task, Window, WindowHandle, WindowOptions,
 };
 use overterm_editor::{EditorEvent, Target};
 use overterm_files::{FILES, Files};
 use overterm_layout::{Opening, Session, Sidebar};
 use overterm_platform::Folder;
 use overterm_terminal::{TerminalPane, TerminalSettings};
-use overterm_window::{About, Host, Item, Panel, TAB_LIST, TabList, TellCheckout, Workspace};
+use overterm_window::{
+    About, Host, Item, Panel, TAB_LIST, TabList, TellCheckout, Where, Workspace,
+};
 
 use crate::NAME;
 use crate::config::Configuration;
@@ -106,7 +107,8 @@ impl Host for Editing {
         match action {
             Action::NewWindow => {
                 let first = First::Terminal(asked.directory().map(Path::to_owned));
-                open_window(self.clone(), first, cx).detach();
+                let place = asked.place().cloned().map(Where::Beside).unwrap_or_default();
+                open_window(self.clone(), first, &place, cx).detach();
             }
             Action::Quit => cx.defer(overterm_window::quit),
             Action::ReloadConfig => self.configuration.update(cx, Configuration::reload),
@@ -173,14 +175,14 @@ pub enum First {
     Session(Box<Session>),
 }
 
-pub fn window_options(cx: &App) -> WindowOptions {
-    let bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);
-    let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(bounds)),
-        window_min_size: Some(size(px(480.), px(300.))),
-        ..Default::default()
-    };
-    overterm_window::options(NAME, options)
+/// A window of the last time: what is in it, and where it is opened.
+pub fn again(session: Session) -> (First, Where) {
+    let place = session.window.clone().map(Where::There).unwrap_or_default();
+    (First::Session(Box::new(session)), place)
+}
+
+pub fn window_options(place: &Where, cx: &App) -> WindowOptions {
+    overterm_window::options(NAME, place, cx)
 }
 
 /// What a window of the app's is made of.
@@ -229,9 +231,10 @@ pub fn workspace(
 pub fn open_window(
     editing: Editing,
     first: First,
+    place: &Where,
     cx: &mut App,
 ) -> Task<Option<WindowHandle<Workspace>>> {
-    let options = window_options(cx);
+    let options = window_options(place, cx);
     let window = cx.open_window(options, move |window, cx| {
         crate::appearance::true_colors(window);
         cx.new(|cx| workspace(&editing, first, window, cx))

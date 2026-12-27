@@ -169,7 +169,8 @@ impl Keeper {
     }
 
     /// The app ends: everything as it is now, before anything else is done.
-    pub fn quits(&mut self, cx: &App) {
+    pub fn quits(&mut self, cx: &mut App) {
+        look_at_places(cx);
         let open = self.open_windows();
         let open: Vec<&Workspace> = open.iter().map(|it| it.read(cx)).collect();
         self.finish(&open, cx);
@@ -202,6 +203,8 @@ impl Keeper {
             loop {
                 cx.background_executor().timer(SOON).await;
                 let Ok((session, disk)) = this.update(cx, |this, cx| {
+                    // One that went into full screen says so when it is there.
+                    look_at_places(cx);
                     this.again = false;
                     let open = this.open_windows();
                     let open: Vec<&Workspace> = open.iter().map(|it| it.read(cx)).collect();
@@ -253,6 +256,13 @@ impl Keeper {
         let all = Session::combining(windows.filter(|it| !it.tabs.is_empty()));
         let saved_at = self.copied.filter(|_| !all.scrollbacks().is_empty());
         Session { scrollback_saved_at: saved_at.map(Into::into), ..all }
+    }
+}
+
+/// Each window says where it is now.
+fn look_at_places(cx: &mut App) {
+    for window in overterm_window::windows(cx) {
+        let _ = window.update(cx, |it, window, cx| it.look_at_place(window, cx));
     }
 }
 

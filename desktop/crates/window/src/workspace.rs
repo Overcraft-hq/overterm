@@ -16,7 +16,7 @@ use gpui::{
 use overterm_field::{Field, FieldColors, FieldEvent};
 use overterm_layout::{
     Event, GroupId, History, Listening, Opening, PaneId, Place, Placement, Recent, Sidebar, Tab,
-    TabId, Tabs, Tile,
+    TabId, Tabs, Tile, WindowPlace,
 };
 use overterm_platform::is_this_machine;
 use overterm_terminal::{PaneEvent, TerminalPane, TerminalSettings};
@@ -114,6 +114,8 @@ pub struct Workspace {
     pub(crate) asking: bool,
     /// While closed tabs run on.
     pub(crate) grace: Option<Task<()>>,
+    /// Where the system last had the window.
+    pub(crate) place: Option<WindowPlace>,
     /// Of an isolated run: the person's is not touched.
     pub(crate) clipboard: Option<Option<String>>,
     /// The keyboard's when nothing in the window has it, so that its keys work.
@@ -193,6 +195,7 @@ impl Workspace {
             // What had the keyboard is gone from the window.
             cx.on_focus_lost(window, |this, window, cx| this.focus_front(window, cx)),
             cx.observe_pending_input(window, Self::lead),
+            cx.observe_window_bounds(window, Self::window_moved),
         ];
         let panels = host.panels(window, cx);
         let mut this = Self {
@@ -225,6 +228,7 @@ impl Workspace {
             is_leading: false,
             asking: false,
             grace: None,
+            place: None,
             clipboard: isolated.then_some(None),
             focus,
             _subscriptions: subscriptions,
@@ -233,6 +237,7 @@ impl Workspace {
             panel.apply(&this.theme, cx);
         }
         this.tell_panels(window, cx);
+        this.look_at_place(window, cx);
         this
     }
 

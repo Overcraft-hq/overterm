@@ -249,6 +249,7 @@ impl Workspace {
     /// The window goes with its last tab.
     fn settle_or_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.tabs.is_empty() {
+            self.look_at_place(window, cx);
             self.host.clone().window_goes(self, cx);
             window.remove_window();
         } else {
@@ -369,6 +370,7 @@ impl Workspace {
         let closing = cx.spawn_in(window, async move |this, cx| {
             if Self::ask_for_window(&this, cx).await == Some(true) {
                 let _ = this.update_in(cx, |this, window, cx| {
+                    this.look_at_place(window, cx);
                     this.host.clone().window_goes(this, cx);
                     window.remove_window();
                 });
