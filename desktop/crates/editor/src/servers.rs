@@ -92,6 +92,7 @@ impl EditorPane {
     pub fn set_servers(&mut self, servers: Option<Serving>, cx: &mut Context<Self>) {
         self.options.servers = servers;
         self.service = Service::default();
+        self.gather_problems();
         self.serve(cx);
         cx.notify();
     }
@@ -148,8 +149,8 @@ impl EditorPane {
     fn hear(&mut self, cx: &mut Context<Self>) {
         let Some(server) = &self.service.server else { return };
         let is_new = !matches!(self.service.standing, Standing::Is(Status::Running));
-        self.service.problems = server.diagnostics();
         self.service.standing = Standing::Is(server.status());
+        self.gather_problems();
         self.hover_follows_problems(cx);
         if is_new && matches!(self.service.standing, Standing::Is(Status::Running)) {
             self.breadcrumb_asks(cx);
@@ -221,8 +222,9 @@ impl EditorPane {
     pub(crate) fn server_follows(&mut self, splices: &[Splice], text: &Rope) {
         if let Some(server) = &self.service.server {
             server.changed(splices, text);
-            self.service.problems = server.diagnostics();
         }
+        self.found_goes();
+        self.gather_problems();
     }
 
     /// How it stands as far as the pane has heard, which is a moment after the

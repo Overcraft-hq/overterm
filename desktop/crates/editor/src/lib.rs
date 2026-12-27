@@ -36,6 +36,7 @@ mod folding;
 mod folds;
 mod foot;
 mod formatting;
+mod helping;
 mod history;
 mod hover;
 mod input;
@@ -69,6 +70,7 @@ mod vim;
 
 pub use elsewhere::Others;
 pub use files::Files;
+pub use helping::{Found, Helper, Helps, Stands, Wants};
 pub use history::History;
 pub use keys::{
     Command, Complete, CopyLinesDown, CopyLinesUp, DeleteLines, Find, FindNext, FindPrevious,

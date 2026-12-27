@@ -198,6 +198,8 @@ fn listen(
         | EditorEvent::Saved
         | EditorEvent::Conflicts(_)
         | EditorEvent::Resolved
+        | EditorEvent::Validate
+        | EditorEvent::HelperPressed
         | EditorEvent::Entered { .. } => {}
     })
 }

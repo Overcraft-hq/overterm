@@ -31,6 +31,7 @@ use crate::elsewhere::Others;
 use crate::files::Files;
 use crate::filling::{Filling, Going, PIECE};
 use crate::folds::Folds;
+use crate::helping::{Helper, Helping};
 use crate::history::History;
 use crate::hover::{Hover, Pointer};
 use crate::input::{Composing, Typing};
@@ -111,6 +112,8 @@ pub struct Options {
     pub shares_selection: bool,
     /// The app's language servers: a file's is started as it is opened.
     pub servers: Option<Serving>,
+    /// A program beside the server, for the files that have one.
+    pub helper: Option<Helper>,
     /// Whether what a word may become is offered as one types; asked for, it
     /// is in any case.
     pub completions: bool,
@@ -139,6 +142,7 @@ impl Default for Options {
             others: Others::default(),
             shares_selection: true,
             servers: None,
+            helper: None,
             completions: true,
             format_on_save: false,
         }
@@ -173,6 +177,10 @@ pub enum EditorEvent {
     Entered {
         shift: bool,
     },
+    /// The person wants the program beside the server to look at the file, and
+    /// pressed on how it stands with that.
+    Validate,
+    HelperPressed,
     /// Vim's `:wa`, of all the files that are open.
     SaveAll,
     /// Vim's `:q`, or `:wq` once it is saved. `discard`: said with a `!`;
@@ -270,6 +278,7 @@ pub struct EditorPane {
     asked_for: Option<AskedFor>,
     /// Where one was in it the last time, until it is read.
     pub(crate) was: Option<Whereabouts>,
+    pub(crate) helping: Helping,
     was_unsaved: bool,
     _subscriptions: Vec<Subscription>,
 }
@@ -411,6 +420,7 @@ impl EditorPane {
             breadcrumb: Breadcrumb::default(),
             asked_for: None,
             was: None,
+            helping: Helping::default(),
             was_unsaved: false,
             _subscriptions: subscriptions,
         };
@@ -981,6 +991,9 @@ impl Render for EditorPane {
                 pane.list_problems(ProblemsOf::OpenFiles, window, cx);
             }))
             .on_action(cx.listener(|pane, _: &keys::RestartServer, _, cx| pane.restart_server(cx)))
+            .when(self.is_helped(cx), |it| {
+                it.on_action(cx.listener(|pane, _: &keys::Validate, _, cx| pane.validate(cx)))
+            })
             .on_action(cx.listener(Self::list_symbols))
             .on_action(cx.listener(Self::go_back))
             .on_action(cx.listener(Self::go_forward))
