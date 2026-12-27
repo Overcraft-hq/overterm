@@ -454,7 +454,8 @@ impl Workspace {
                     .child(content)
                     .children(self.cover(tab.id, id, cx)),
             )
-            .children(dim);
+            .children(dim)
+            .children(self.over(id));
         Some(drawn.into_any_element())
     }
 

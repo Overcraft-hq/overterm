@@ -115,12 +115,13 @@ impl Workspace {
         }
     }
 
-    /// Where somebody types, of all that is in front.
+    /// Where somebody types or is asked, of all that is in front.
     fn typing_places(&self, cx: &gpui::App) -> Vec<Rect> {
         let mut all = Vec::new();
         if self.page.is_none()
             && let Some(tab) = self.tabs.selected()
         {
+            all.extend(tab.shown().iter().filter_map(|it| self.over_place(*it)));
             for pane in tab.shown().iter().filter_map(|it| self.panes.get(it)) {
                 if let Some(terminal) = pane.terminal() {
                     all.extend(terminal.read(cx).typing_places(cx));
@@ -226,7 +227,7 @@ impl Workspace {
 
 /// A press on it is no press on what lies under it, and takes the keyboard from
 /// nobody.
-fn deaf(notice: gpui::Stateful<Div>) -> gpui::Stateful<Div> {
+pub(crate) fn deaf(notice: gpui::Stateful<Div>) -> gpui::Stateful<Div> {
     [MouseButton::Left, MouseButton::Right, MouseButton::Middle].into_iter().fold(
         notice,
         |notice, button| {
