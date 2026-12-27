@@ -19,7 +19,7 @@ fails until Rust answers the same — so a fix in Swift is not forgotten in Rust
 |---|---|---|---|
 | `shell-line` | `ShellCommandLine` | `overterm-command-line` | `lines`, `assignments` |
 | `masking` | `Secrets`, `GitRemoteURL`'s userinfo | `overterm-masking`: `url-without-userinfo`, `text-without-userinfo`; the rest with #156 | `secret-names`, `url-without-userinfo`, `text-without-userinfo`, `mask-url`, `mask-tokens`, `mask-arguments` |
-| `git` | `GitStatus`, `UnifiedDiff`, `Worktree`, `CommitLog`, `Refs`, `Stashes`, `GitRemoteURL` | with #157 | `status-porcelain`, `name-status`, `numstat`, `unified-diff`, `hunk-starts`, `worktrees`, `commit-log`, `decorations`, `branches`, `track`, `tags`, `remotes`, `stashes`, `remote-address` |
+| `git` | `GitStatus`, `UnifiedDiff`, `Worktree`, `CommitLog`, `Refs`, `Stashes`, `GitRemoteURL`, `GraphLayout` | `overterm-git` (and `masking`'s two address files, exactly) | `status-porcelain`, `name-status`, `numstat`, `unified-diff`, `hunk-starts`, `worktrees`, `commit-log`, `decorations`, `branches`, `track`, `tags`, `remotes`, `stashes`, `remote-address`, `graph` |
 | `http` | `HTTPResponse` | with #158 | `header`, `error-message` |
 | `settings` | `SettingsJSON`, `SettingsSchema`, `SettingValue`, `Settings`, `KeyCombo`, `KeyCommands`, `Keybindings` | `overterm-settings` | `read`, `edit-in-place`, `schema`, `problems`, `values`, `key-combo`, `store`, `visible-text`, `commands`, `key-sequence`, `keybindings` |
 
@@ -53,6 +53,8 @@ shared list to edit but the table above.
    its line, input, and both answers.
    Where part of an answer can't be alike on both sides (a system's own error
    text), `check_normalized` takes it out of both, and the call says why.
+   A second implementation held to Swift exactly, where the differences were
+   written for another, checks `answers.exactly()`.
 4. **Garbled input.** A reader of what comes from outside — a program's output,
    a server's answer, a file — is also given each case garbled:
    `answers.survives("output", 64, read)`. It may answer anything, but must not
