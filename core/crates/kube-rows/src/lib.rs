@@ -2,6 +2,10 @@
 //! and what is made of the answers. No connection, no thread, no clock, no
 //! chance: what time it is, and a seed, are handed in.
 //!
+//! [`cluster::Cluster`] is what is known of one: its version and all it serves
+//! ([`discovery`], which [`walk::Walk`] reads), kept right while somebody looks.
+//! There a kind is found by any of its names, with what may be done with it.
+//!
 //! A list as it comes together:
 //!
 //! 1. [`scope::Scope`] says in which namespaces, [`kind::Kind`] of what.
@@ -23,7 +27,7 @@
 //!
 //! Beside them: [`health`], what a row's cells say of how it is; [`time`], ages
 //! as `kubectl` says them; [`label`], a row in words; [`export`], a list as CSV;
-//! [`url`], a URL without its password.
+//! [`url`], a URL without its password; [`slots`], how much is open at once.
 //!
 //! All a cluster says may be wrong, broken or hostile. Nothing here panics over
 //! it, and each thing kept has an end. What a cell says is the cluster's text:
@@ -31,6 +35,8 @@
 //! program's masking of secrets, which is not here.
 
 pub mod ask;
+pub mod cluster;
+pub mod discovery;
 pub mod export;
 pub mod filter;
 pub mod follow;
@@ -50,5 +56,6 @@ pub mod table;
 pub mod time;
 pub mod url;
 pub mod view;
+pub mod walk;
 pub mod watch;
 pub mod wire;

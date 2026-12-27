@@ -251,7 +251,7 @@ impl Follow {
 
     /// Why nothing more is asked, for any part: [`retry`](Self::retry) asks
     /// again. A 404 is a kind the server doesn't have, or no longer in this
-    /// version, which discovery knows.
+    /// version: [`Cluster::read_again`](crate::cluster::Cluster::read_again).
     pub fn stopped(&self) -> Option<&Status> {
         self.stopped.as_ref()
     }

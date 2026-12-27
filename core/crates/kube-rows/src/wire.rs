@@ -1,8 +1,9 @@
 //! What goes between those here who ask a server and whoever holds the
 //! connection to it.
 //!
-//! Who asks ([`Follow`](crate::follow::Follow))
-//! has no connection, no clock and no chance of its own. One loop drives each:
+//! Who asks (a [`Follow`](crate::follow::Follow), a
+//! [`Cluster`](crate::cluster::Cluster)) has no connection, no clock and no
+//! chance of its own. One loop drives each:
 //!
 //! 1. `next(now)` until it says nothing more: each [`Step`] is a request to
 //!    send, or one to close.
@@ -97,6 +98,11 @@ impl Chance {
     /// Between `least` and `most`.
     pub(crate) fn between(&mut self, least: Duration, most: Duration) -> Duration {
         least + most.saturating_sub(least).mul_f64(self.part())
+    }
+
+    /// A seed for somebody else's.
+    pub(crate) fn seed(&mut self) -> u64 {
+        self.part().to_bits()
     }
 
     /// The wait after the `tries`th failure in a row, `longest` at most; as
