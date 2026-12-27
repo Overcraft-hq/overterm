@@ -24,21 +24,17 @@ package struct UsageBudget: Equatable, Sendable {
         UsageBudget(daily: Settings.shared.usageDayBudget, perTask: Settings.shared.usageTaskBudget)
     }
 
-    /// Whether a tab is one a breach is about: a task's by its session id
-    /// when the tab knows it, else by its agent and folder; the day's by
-    /// any folder that spent today. Folders compare standardized, a
-    /// subfolder counting under its folder. Pure.
-    package static func concerns(
-        _ breach: Breach, folder: String?, agent: Agent?, sessions: [String]
-    ) -> Bool {
-        if case .task(let provider, let session, _) = breach.kind {
-            if sessions.contains(session) { return true }
-            guard agent?.rawValue == provider.rawValue else { return false }
-        }
-        guard let folder else { return false }
-        let mine = URL(fileURLWithPath: folder).standardizedFileURL.path
-        return breach.folders.contains { spent in
-            let theirs = URL(fileURLWithPath: spent).standardizedFileURL.path
+    /// Whether an agent is one of those that spent it: by its session
+    /// where that is known — another one in the same folder isn't —, else
+    /// by its folder. Folders compare standardized, a subfolder counting
+    /// under its folder. Pure.
+    package static func concerns(_ breach: Breach, agent: Agent, session: String?, folder: String?) -> Bool {
+        breach.by.contains { spent in
+            guard spent.provider.rawValue == agent.rawValue else { return false }
+            if let session { return session == spent.session }
+            guard let folder, let spentIn = spent.folder else { return false }
+            let mine = URL(fileURLWithPath: folder).standardizedFileURL.path
+            let theirs = URL(fileURLWithPath: spentIn).standardizedFileURL.path
             return mine == theirs || theirs.hasPrefix(mine.hasSuffix("/") ? mine : mine + "/")
         }
     }
@@ -46,6 +42,13 @@ package struct UsageBudget: Equatable, Sendable {
     /// How far back a session's spend is counted: a task outlives a day,
     /// and a week of logs read backwards is still cheap.
     package static let taskWindow: TimeInterval = 7 * 86_400
+
+    /// An agent's session, and the folder its log names.
+    package struct Spender: Equatable, Hashable, Sendable {
+        package let provider: UsageSnapshot.Provider
+        package let session: String
+        package let folder: String?
+    }
 
     /// A cap passed.
     package struct Breach: Equatable, Sendable, Identifiable {
@@ -61,9 +64,8 @@ package struct UsageBudget: Equatable, Sendable {
         package let limit: Double
         /// Tokens it couldn't price, left out of `spent`.
         package let unpriced: Int
-        /// The folders the spend was made in, as the logs name them: the
-        /// tabs whose agents work there are the ones marked.
-        package let folders: [String]
+        /// Who spent it: the tabs with these agents are the ones marked.
+        package let by: [Spender]
         package let title: String
         package let body: String
         package var id: String { key }
@@ -73,30 +75,36 @@ package struct UsageBudget: Equatable, Sendable {
     package static func dollars(_ value: Double) -> String { String(format: "$%.2f", value) }
 
     /// The caps passed in `breakdown` (spend over at least the task window)
-    /// that `sent` hasn't said yet.
+    /// that `sent` hasn't said yet. A session that nobody went on with today
+    /// is no news, however much it cost: `sent` is as old as the app's run,
+    /// and each start said a week of them again.
     package func breaches(
         _ breakdown: UsageBreakdown, sent: Set<String> = [], now: Date = Date(), calendar: Calendar = .current, home: String = NSHomeDirectory()
     ) -> [Breach] {
         var found: [Breach] = []
+        let today = calendar.startOfDay(for: now)
+        func isTodays(_ entry: UsageBreakdown.Entry) -> Bool {
+            entry.slices.contains { $0.key.hour >= UsageTailScanner.hour(of: today) && $0.value.total > 0 }
+        }
         if let daily {
-            let today = calendar.startOfDay(for: now)
             let spend = breakdown.byDay(from: today, to: now, calendar: calendar).last?.spend ?? UsageSpend()
-            let day = Int(today.timeIntervalSince1970 / 86_400)
-            let key = "day|\(day)|\(Self.dollars(daily))"
+            // Its date: counted in UTC's days, two were one where the clocks change.
+            let date = calendar.dateComponents([.year, .month, .day], from: today)
+            let key = "day|\(date.year ?? 0)-\(date.month ?? 0)-\(date.day ?? 0)|\(Self.dollars(daily))"
             if let spent = spend.dollars, spent >= daily, !sent.contains(key) {
-                let folders = breakdown.entries.filter { entry in
-                    entry.slices.contains { $0.key.hour >= UsageTailScanner.hour(of: today) && $0.value.total > 0 }
-                }.compactMap(\.folder)
+                var known: Set<Spender> = []
+                let by = breakdown.entries.filter(isTodays).map { Spender(provider: $0.provider, session: $0.session, folder: $0.folder) }
+                    .filter { known.insert($0).inserted }
                 found.append(
                     Breach(
-                        kind: .day, key: key, spent: spent, limit: daily, unpriced: spend.unpriced, folders: Array(Set(folders)).sorted(),
+                        kind: .day, key: key, spent: spent, limit: daily, unpriced: spend.unpriced, by: by,
                         title: "Agents today: ≈ \(Self.dollars(spent)), past your \(Self.dollars(daily)) a day",
                         body: Self.estimate(unpriced: spend.unpriced)))
             }
         }
         if let perTask {
             let groups = Dictionary(grouping: breakdown.entries) { "\($0.provider.rawValue):\($0.session)" }
-            for (id, entries) in groups.sorted(by: { $0.key < $1.key }) {
+            for (id, entries) in groups.sorted(by: { $0.key < $1.key }) where entries.contains(where: isTodays) {
                 let spend = UsageBreakdown(entries: entries).spend
                 guard let spent = spend.dollars, spent >= perTask else { continue }
                 let key = "task|\(id)|\(Self.dollars(perTask))"
@@ -107,7 +115,7 @@ package struct UsageBudget: Equatable, Sendable {
                 found.append(
                     Breach(
                         kind: .task(provider: first.provider, session: first.session, folder: folder), key: key, spent: spent, limit: perTask,
-                        unpriced: spend.unpriced, folders: folder.map { [$0] } ?? [],
+                        unpriced: spend.unpriced, by: [Spender(provider: first.provider, session: first.session, folder: folder)],
                         title: "\(first.provider.name) session\(place): ≈ \(Self.dollars(spent)), past your \(Self.dollars(perTask)) a task",
                         body: Self.estimate(unpriced: spend.unpriced)))
             }

@@ -3882,11 +3882,12 @@ dollars at list prices, 0 none) and Offer to stop an agent past its task
 budget (`general.usageBudgetStop`, off) — all four of the group's caps
 held when edited outside the page. `UsageBudget` (pure) reads a week's
 `UsageBreakdown`: today's spend against the day's cap, each session's
-(its logs together, a week) against the task's; a breach once a day or a
-session (`sent`), every sentence an estimate, tokens with no price named
-and never counted; `concerns` says which tabs — a task's by its session
-id, else its agent and folder (a subfolder's log counts), the day's by the
-folders that spent today. `UsageBudgetWatch` (OvertermShell, one for the
+(its logs together, a week) against the task's, while it goes on today; a
+breach once a day or a session (`sent`, as old as the app's run), every
+sentence an estimate, tokens with no price named and never counted;
+`concerns` says which agents spent it — by the session where a tab knows
+it, and then no other in that folder; else by the agent and its folder (a
+subfolder's log counts). `UsageBudgetWatch` (OvertermShell, one for the
 app): while a cap is set, every two minutes, its own `UsageTailScanner`
 over both agents' logs off the main thread — no network —; a breach is
 posted (`notifyUsage`), its tabs marked (`TabActivity.budgetPassed`,
