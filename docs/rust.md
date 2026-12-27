@@ -140,14 +140,17 @@ a file below is open, as `tests/sealed.rs` tries on GitHub's machine.
 
 - `Processes::hold_launched` starts it suspended behind a launcher, the app's own
   program with an argument of its own (`run_if_asked`). `Held::id` is written
-  down before `release`. The launcher hears an interrupt and goes on waiting,
-  ends what the program leaves, deletes its copy on Windows and writes how it
-  ended to a file (`Outcome`), whole or not at all.
+  down before `release`. The launcher writes down that it is about to start the
+  program and then which process it is (`Began`), hears an interrupt and goes on
+  waiting, ends the program's helpers, deletes its copy on Windows and writes how
+  it ended to a file (`Outcome`), whole or not at all. Helpers are known by how
+  their names begin; what else the program leaves goes on, and is named there.
 - **The app's next run** asks `ProcessId::is_running` first and reads the
-  `Outcome` after. Neither: the launcher was killed or the computer went down,
-  and how it ended nobody knows. The program may run on then: `ProcessId::session`
-  still names it on macOS and Linux, on Windows nothing does. As long as the
-  launcher is there, `Processes::signal_session` interrupts the program.
+  `Outcome` after. Neither: the launcher was killed, the computer went down or the
+  disk was full, and how it ended nobody knows. An app that is still there sees the
+  launcher's own code. The program may run on then, and `Began` names it on every
+  system. As long as the launcher is there, `Processes::signal_session` interrupts
+  the program; whoever sends one waits for `Began::As` first, or it may be lost.
 - **It may not outlive the app after all**: in a job that lets nobody out, as some
   remote logins on Windows are, it ends with it. `Processes::can_outlive_the_app`
   says so before anything is started, for the person to know. systemd does the same to

@@ -8,6 +8,7 @@ use super::launcher;
 use super::leader::Leader;
 use super::processes::Inner;
 use super::spawn::{Hold, Plan, collect_failed, exec_error, start_error};
+use crate::process::outcome::is_helper;
 use crate::process::{Command, Exit, ProcessError, ProcessId, Signal};
 
 /// A detached program that hasn't started yet: a process that waits. Dropped,
@@ -31,13 +32,14 @@ impl Held {
         inner: &Arc<Inner>,
         command: Command,
         outcome: &Path,
+        helpers: &str,
     ) -> Result<Self, ProcessError> {
         let Some(launcher) = inner.program() else {
             return Err(ProcessError::Refused("there is no program of the app's to launch it"));
         };
         crate::process::outcome::check(&command, outcome)?;
         let folder = command.directory.clone();
-        let command = launcher::command(launcher, command, outcome);
+        let command = launcher::command(launcher, command, outcome, helpers);
         Self::of(inner, Plan::new(command)?.that_listens(), launcher.to_owned(), folder)
     }
 
@@ -172,7 +174,13 @@ impl ProcessId {
     /// Kills each of [`session`](Self::session)'s processes. `false` when none
     /// is left.
     pub fn kill_session(&self) -> bool {
-        self.signal_session(Signal::Kill).unwrap_or(false)
+        self.kill_helpers("")
+    }
+
+    /// Of those the ones whose program's name begins so.
+    pub fn kill_helpers(&self, names: &str) -> bool {
+        let ours = self.session().into_iter().filter(|id| is_helper(id, names));
+        ours.fold(false, |any, id| any | id.signal(Signal::Kill).unwrap_or(false))
     }
 
     /// Each while it is still that process.

@@ -102,7 +102,7 @@ pub use cancel::Cancel;
 pub use command::{Command, Confined, Environment, Stream, find_program};
 pub use id::{NotAProcessId, ProcessId};
 pub use insist::{Insist, Pressed};
-pub use outcome::Outcome;
+pub use outcome::{Began, Outcome};
 pub use run::{Finished, Keep, Leftovers, Run, Stopped};
 pub use runner::{Runner, Running};
 pub use service::{Pool, Pooled, Ready, Service, ServiceError, ServiceStart};

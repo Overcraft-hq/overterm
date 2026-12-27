@@ -16,9 +16,9 @@ use std::time::{Duration, Instant};
 use console::shown;
 use overterm_platform::process::warden::Guard;
 use overterm_platform::process::{
-    Cancel, Command, Confined, Environment, Exit, Finished, Insist, Keep, Leftovers, Outcome,
-    Pressed, ProcessError, ProcessId, Processes, PtyReader, PtySize, Ready, Run, Runner, Service,
-    ServiceError, ServiceStart, Signal, Stopped, Stream, find_program,
+    Began, Cancel, Command, Confined, Environment, Exit, Finished, Insist, Keep, Leftovers,
+    Outcome, Pressed, ProcessError, ProcessId, Processes, PtyReader, PtySize, Ready, Run, Runner,
+    Service, ServiceError, ServiceStart, Signal, Stopped, Stream, find_program,
 };
 use windows::Win32::Foundation::{ERROR_SHARING_VIOLATION, FILETIME, HANDLE};
 use windows::Win32::Storage::FileSystem::FILE_SHARE_READ;
@@ -852,7 +852,7 @@ fn a_launched_program_has_all_that_is_its_own_and_its_end_is_written_down() {
             .directory(folder.path())
             .stdout(stream("out"))
             .stderr(stream("err"));
-        let held = processes.hold_launched(command, &at("outcome")).unwrap();
+        let held = processes.hold_launched(command, &at("outcome"), "").unwrap();
         std::thread::sleep(Duration::from_millis(50));
         assert_eq!(Outcome::read(&at("outcome")).unwrap(), None);
         assert_eq!(held.release().unwrap().wait(), Exit::Code(3));
@@ -860,12 +860,12 @@ fn a_launched_program_has_all_that_is_its_own_and_its_end_is_written_down() {
         assert_eq!(outcome, Some(Outcome::Ended(Exit::Code(3))));
         assert_eq!(fs::read_to_string(at("out")).unwrap(), "two words");
         assert_eq!(fs::read_to_string(at("err")).unwrap(), "");
-        let again = processes.hold_launched(helper(&["folder"]), &at("outcome"));
+        let again = processes.hold_launched(helper(&["folder"]), &at("outcome"), "");
         assert!(matches!(again, Err(ProcessError::Refused(_))));
 
         let command = Command::new(HELPER, environment().with("MINE", "a variable"));
         let command = command.arg("environment").stdout(stream("variables"));
-        processes.hold_launched(command, &at("second")).unwrap().release().unwrap().wait();
+        processes.hold_launched(command, &at("second"), "").unwrap().release().unwrap().wait();
         let variables = fs::read_to_string(at("variables")).unwrap();
         let mut names: Vec<_> =
             variables.lines().filter_map(|line| line.split('=').next()).collect();
@@ -886,7 +886,7 @@ fn a_launcher_passes_the_interrupt_on_and_waits_for_the_program() {
                 .directory(folder.path())
                 .stdout(Stream::File(File::create(at("out")).unwrap()));
             let launched =
-                processes.hold_launched(command, &at("outcome")).unwrap().release().unwrap();
+                processes.hold_launched(command, &at("outcome"), "").unwrap().release().unwrap();
             let id: ProcessId = launched.id().to_string().parse().unwrap();
             let program = written(folder.path(), &name("program"));
             assert!(id.session().contains(&program));
@@ -911,7 +911,7 @@ fn an_interrupt_before_the_start_lets_nothing_start() {
     let [processes, _] = launching(folder.path());
     let outcome = folder.path().join("outcome");
     let command = helper(&["wait", "ran", "0"]).directory(folder.path());
-    let held = processes.hold_launched(command, &outcome).unwrap();
+    let held = processes.hold_launched(command, &outcome, "").unwrap();
     assert!(processes.signal_session(&held.id(), Signal::Interrupt).unwrap());
     held.release().unwrap().wait();
     assert_eq!(Outcome::read(&outcome).unwrap(), Some(Outcome::Interrupted));
@@ -924,12 +924,30 @@ fn what_a_launched_program_leaves_ends_before_its_outcome_is_there() {
     let [processes, _] = launching(folder.path());
     let outcome = folder.path().join("outcome");
     let command = helper(&["leave", "left"]).directory(folder.path());
-    let held = processes.hold_launched(command, &outcome).unwrap();
+    let held = processes.hold_launched(command, &outcome, "").unwrap();
     let launched = held.release().unwrap();
     eventually("an outcome", || outcome.exists());
     assert_eq!(named(folder.path(), "left"), None);
     assert!(folder.path().join("left").exists());
     assert_eq!(launched.wait(), Exit::Code(0));
+}
+
+/// Its helpers are nothing without it. What else it leaves is wanted.
+#[test]
+fn only_a_launched_programs_helpers_end_with_it() {
+    let folder = Desk::new();
+    let [processes, _] = launching(folder.path());
+    let outcome = folder.path().join("outcome");
+    let own = folder.path().join("acme-provider-net_v1.exe");
+    fs::copy(HELPER, &own).unwrap();
+    let command = helper(&["leave-two", own.to_str().unwrap()]).directory(folder.path());
+    let launched = processes.hold_launched(command, &outcome, "acme-provider-").unwrap();
+    assert_eq!(launched.release().unwrap().wait(), Exit::Code(0));
+    assert_eq!(named(folder.path(), "one"), None, "its helper has ended");
+    let other = written(folder.path(), "two");
+    assert_eq!(Outcome::left(&outcome).unwrap(), [other]);
+    assert!(other.is_running());
+    other.kill_session();
 }
 
 #[test]
@@ -938,12 +956,14 @@ fn a_launched_program_outlives_its_launcher() {
     let [processes, _] = launching(folder.path());
     let outcome = folder.path().join("outcome");
     let command = helper(&["wait", "program", "1000"]).directory(folder.path());
-    let launched = processes.hold_launched(command, &outcome).unwrap().release().unwrap();
+    let launched = processes.hold_launched(command, &outcome, "").unwrap().release().unwrap();
     let program = written(folder.path(), "program");
+    eventually("it is written down", || Began::read(&outcome).unwrap() == Began::As(program));
     end_alone(launched.id());
     assert_eq!(launched.wait(), KILLED);
     std::thread::sleep(Duration::from_millis(300));
     assert!(program.is_running());
+    assert_eq!(Began::read(&outcome).unwrap(), Began::As(program), "nothing else names it");
     assert_eq!(Outcome::read(&outcome).unwrap(), None);
     program.kill_session();
 }
@@ -965,19 +985,19 @@ fn a_launched_program_that_cannot_start_is_told_before_or_in_the_outcome() {
     let folder = Desk::new();
     let [processes, _] = launching(folder.path());
     let outcome = folder.path().join("outcome");
-    let launch = |command| processes.hold_launched(command, &outcome).map(|_| ());
+    let launch = |command| processes.hold_launched(command, &outcome, "").map(|_| ());
     let missing = launch(Command::new(r"C:\nonexistent\x.exe", environment()));
     assert!(matches!(missing, Err(ProcessError::Start { .. })));
     let raw = launch(helper(&["say"]).raw("two words"));
     assert!(matches!(raw, Err(ProcessError::Refused(_))));
     let nobody = Processes::new(Guard::Nobody).unwrap();
-    let nobody = nobody.hold_launched(helper(&["folder"]), &outcome).map(|_| ());
+    let nobody = nobody.hold_launched(helper(&["folder"]), &outcome, "").map(|_| ());
     assert!(matches!(nobody, Err(ProcessError::Refused(_))));
 
     let plain = folder.path().join("plain.exe");
     fs::write(&plain, "").unwrap();
     let command = Command::new(plain, environment());
-    processes.hold_launched(command, &outcome).unwrap().release().unwrap().wait();
+    processes.hold_launched(command, &outcome, "").unwrap().release().unwrap().wait();
     let outcome = Outcome::read(&outcome).unwrap();
     assert!(matches!(outcome, Some(Outcome::NotStarted(error)) if error != 0), "{outcome:?}");
 }

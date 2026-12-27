@@ -64,7 +64,7 @@ fn launch(folder: &std::path::Path) {
         .stderr(stream("err"))
         .reading(lent);
     let processes = Processes::new(Guard::ThisProgram).unwrap();
-    let held = processes.hold_launched(command, &folder.join("outcome")).unwrap();
+    let held = processes.hold_launched(command, &folder.join("outcome"), "").unwrap();
     let id = held.id();
     let _launched = held.release().unwrap();
     println!("{id}");
@@ -396,6 +396,12 @@ mod windows {
                 std::thread::sleep(FOREVER);
             }
             // Leaves one running and ends.
+            // One of its own by the name of `program`, and another.
+            ["leave-two", program] => {
+                start_as(program, &["wait", "one", "1000"], 0);
+                start(&["wait", "two", "1000"], 0);
+                ["one", "two"].into_iter().for_each(wait_for);
+            }
             ["leave", file] => {
                 println!("out");
                 start(&["wait", file, "1000"], 0);

@@ -21,6 +21,7 @@ use windows::core::PWSTR;
 
 use super::job::KILLED;
 use crate::process::ProcessId;
+use crate::process::outcome::is_helper;
 use crate::win32::{owned, raw, wait_for};
 
 /// When a process started, in the system's own count.
@@ -156,15 +157,21 @@ impl ProcessId {
     /// Kills each of [`session`](Self::session)'s processes. `false` when none
     /// is left.
     pub fn kill_session(&self) -> bool {
-        let mut any = false;
-        for id in self.session() {
-            let rights = PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION;
-            let Some(process) = open(id.pid, rights) else { continue };
-            if started(raw(&process)) == Some(id.start) {
-                // SAFETY: the handle is open, with the right to do this.
-                any |= unsafe { TerminateProcess(raw(&process), KILLED) }.is_ok();
-            }
-        }
-        any
+        self.kill_helpers("")
+    }
+
+    /// Of those the ones whose program's name begins so.
+    pub fn kill_helpers(&self, names: &str) -> bool {
+        let ours = self.session().into_iter().filter(|id| is_helper(id, names));
+        ours.fold(false, |any, id| any | id.kill())
+    }
+
+    /// This process alone. `false` when it has ended, or can't be.
+    pub(super) fn kill(&self) -> bool {
+        let rights = PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION;
+        let Some(process) = open(self.pid, rights) else { return false };
+        // SAFETY: the handle is open, with the right to do this.
+        started(raw(&process)) == Some(self.start)
+            && unsafe { TerminateProcess(raw(&process), KILLED) }.is_ok()
     }
 }

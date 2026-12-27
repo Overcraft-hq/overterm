@@ -363,7 +363,7 @@ impl Ready {
             .stdout(stream(&kept.out())?)
             .stderr(stream(&kept.errors())?)
             .reading(lent);
-        let held = runs.processes.hold_launched(command, &kept.outcome());
+        let held = runs.processes.hold_launched(command, &kept.outcome(), "terraform-provider-");
         let held = held.map_err(NotApplied::Start)?;
         if look.can_outlive && !held.outlives_the_app() {
             // The person was told that it does.

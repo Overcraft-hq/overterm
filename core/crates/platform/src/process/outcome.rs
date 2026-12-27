@@ -1,11 +1,11 @@
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use super::{Command, Exit, ProcessError};
+use super::{Command, Exit, ProcessError, ProcessId};
 
 /// How a program ended that was started with
 /// [`hold_launched`](super::Processes::hold_launched), as its launcher wrote it
-/// down. One line, and nothing of the program's: not its name, no argument, no
+/// down. Nothing of the program's is in there: not its name, no argument, no
 /// variable, no output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
@@ -20,19 +20,29 @@ impl Outcome {
     /// `None` while it runs, and for good where the launcher was killed or the
     /// computer went down. So the launcher is looked for first
     /// ([`ProcessId::is_running`](super::ProcessId::is_running)) and this read
-    /// after. Once it is there, all that the program had started has ended too.
+    /// after. Once it is there, the program's helpers have ended too.
     pub fn read(file: &Path) -> io::Result<Option<Self>> {
-        match std::fs::read_to_string(file) {
-            Ok(text) => Self::parse(&text)
-                .map(Some)
-                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "it says no outcome")),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(error),
-        }
+        Ok(Self::read_all(file)?.map(|(outcome, _)| outcome))
     }
 
-    fn parse(text: &str) -> Option<Self> {
-        let line = text.strip_suffix('\n')?;
+    /// What the program had started and left running, besides its helpers. They
+    /// may have ended since.
+    pub fn left(file: &Path) -> io::Result<Vec<ProcessId>> {
+        Ok(Self::read_all(file)?.map(|(_, left)| left).unwrap_or_default())
+    }
+
+    fn read_all(file: &Path) -> io::Result<Option<(Self, Vec<ProcessId>)>> {
+        let Some(text) = read(file)? else { return Ok(None) };
+        let parsed = text.strip_suffix('\n').and_then(|text| {
+            let mut lines = text.split('\n');
+            let outcome = Self::parse(lines.next()?)?;
+            let left = lines.map(|line| line.strip_prefix("left ")?.parse().ok());
+            Some((outcome, left.collect::<Option<Vec<_>>>()?))
+        });
+        parsed.map(Some).ok_or_else(|| odd("it says no outcome"))
+    }
+
+    fn parse(line: &str) -> Option<Self> {
         let (word, number) = line
             .split_once(' ')
             .map_or((line, None), |(word, number)| (word, Some(number.parse().ok())));
@@ -56,13 +66,11 @@ impl Outcome {
         }
     }
 
-    /// There whole or not at all, also when the computer goes down.
-    pub(crate) fn write(self, file: &Path) -> io::Result<()> {
-        let folder = file.parent().unwrap_or(file);
-        let mut part = tempfile::Builder::new().prefix(".outcome-").tempfile_in(folder)?;
-        part.write_all(self.text().as_bytes())?;
-        part.as_file().sync_all()?;
-        part.persist(file)?;
+    /// Once this is there nobody needs what was written at the beginning.
+    pub(crate) fn write(self, file: &Path, left: &[ProcessId]) -> io::Result<()> {
+        let left = left.iter().map(|id| format!("left {id}\n"));
+        write(file, &(self.text() + &left.collect::<String>()))?;
+        let _ = std::fs::remove_file(beginning(file));
         Ok(())
     }
 
@@ -74,6 +82,79 @@ impl Outcome {
             Self::Interrupted => 130,
         }
     }
+}
+
+/// How far the start of a [launched](super::Processes::hold_launched) program has
+/// come, as its launcher writes it down beside the outcome. It is gone once there is
+/// that.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Began {
+    /// The program was never started: this is written before it is.
+    No,
+    /// It may have been.
+    Starting,
+    /// It runs its own code, or did. So it hears an interrupt from here on, and it is
+    /// known whether it still runs when its launcher was killed.
+    As(ProcessId),
+}
+
+impl Began {
+    pub fn read(outcome: &Path) -> io::Result<Self> {
+        match read(&beginning(outcome))?.as_deref() {
+            None => Ok(Self::No),
+            Some("starting\n") => Ok(Self::Starting),
+            Some(text) => {
+                let id = text.strip_suffix('\n').and_then(|id| id.parse().ok());
+                id.map(Self::As).ok_or_else(|| odd("it says no beginning"))
+            }
+        }
+    }
+
+    pub(crate) fn write(self, outcome: &Path) -> io::Result<()> {
+        let text = match self {
+            Self::No => return Ok(()),
+            Self::Starting => "starting\n".to_owned(),
+            Self::As(id) => format!("{id}\n"),
+        };
+        write(&beginning(outcome), &text)
+    }
+}
+
+fn beginning(outcome: &Path) -> PathBuf {
+    let mut name = outcome.as_os_str().to_owned();
+    name.push(".began");
+    name.into()
+}
+
+fn read(file: &Path) -> io::Result<Option<String>> {
+    match std::fs::read_to_string(file) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// There whole or not at all, also when the computer goes down.
+fn write(file: &Path, text: &str) -> io::Result<()> {
+    let folder = file.parent().unwrap_or(file);
+    let mut part = tempfile::Builder::new().prefix(".outcome-").tempfile_in(folder)?;
+    part.write_all(text.as_bytes())?;
+    part.as_file().sync_all()?;
+    part.persist(file)?;
+    Ok(())
+}
+
+fn odd(what: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, what)
+}
+
+/// Whether what runs is one of the program's helpers, by how their names begin.
+/// Nobody knows of one that isn't this user's any more: then it is none.
+pub(crate) fn is_helper(id: &ProcessId, helpers: &str) -> bool {
+    helpers.is_empty()
+        || id.program().is_some_and(|program| {
+            program.file_name().is_some_and(|name| name.to_string_lossy().starts_with(helpers))
+        })
 }
 
 /// What the launcher could only say in the file is said before it is started.
@@ -116,10 +197,26 @@ mod tests {
             Outcome::NotStarted(13),
             Outcome::Interrupted,
         ] {
-            outcome.write(&file).unwrap();
-            assert_eq!(Outcome::read(&file).unwrap(), Some(outcome));
+            for left in [&[][..], &[ProcessId::current(), ProcessId::current()]] {
+                Began::Starting.write(&file).unwrap();
+                outcome.write(&file, left).unwrap();
+                assert_eq!(Outcome::read(&file).unwrap(), Some(outcome));
+                assert_eq!(Outcome::left(&file).unwrap(), left);
+            }
         }
         assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_beginning_is_read_back() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("outcome");
+        for began in [Began::No, Began::Starting, Began::As(ProcessId::current())] {
+            began.write(&file).unwrap();
+            assert_eq!(Began::read(&file).unwrap(), began);
+        }
+        std::fs::write(beginning(&file), "4711\n").unwrap();
+        assert!(Began::read(&file).is_err());
     }
 
     /// Success is said by one text alone.
@@ -127,7 +224,18 @@ mod tests {
     fn what_says_no_outcome_is_an_error() {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("outcome");
-        for text in ["", "code 0", "code\n", "code \n", "code 0 0\n", "ended 0\n", "0\n"] {
+        for text in [
+            "",
+            "code 0",
+            "code\n",
+            "code \n",
+            "code 0 0\n",
+            "ended 0\n",
+            "0\n",
+            "code 0\nleft\n",
+            "code 0\nleft 1\n",
+            "code 0\n\n",
+        ] {
             std::fs::write(&file, text).unwrap();
             assert!(Outcome::read(&file).is_err(), "{text:?}");
         }
