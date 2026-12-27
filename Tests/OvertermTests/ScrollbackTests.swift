@@ -54,6 +54,15 @@ final class ScrollbackTests: XCTestCase {
         XCTAssertTrue(FileManager.default.isExecutableFile(atPath: zsh))
     }
 
+    /// Where a login zsh looks for its startup files: an empty folder, not
+    /// the person's home, whose `.zprofile` would run.
+    private func noStartupFiles() throws -> String {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-zdotdir-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder.path
+    }
+
     func testTheLauncherReallyPrintsAndDeletes() throws {
         let launcher = try XCTUnwrap(Scrollback.launcher(for: "/bin/zsh"))
         let saved = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-sb-\(UUID().uuidString).txt")
@@ -61,7 +70,7 @@ final class ScrollbackTests: XCTestCase {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: launcher)
         process.arguments = ["-c", "echo shell-ran"]
-        process.environment = ["OVERTERM_RESTORE": saved.path, "PATH": "/usr/bin:/bin"]
+        process.environment = ["OVERTERM_RESTORE": saved.path, "PATH": "/usr/bin:/bin", "ZDOTDIR": try noStartupFiles()]
         let out = Pipe()
         process.standardOutput = out
         try process.run()
@@ -80,7 +89,9 @@ final class ScrollbackTests: XCTestCase {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: launcher)
         process.arguments = ["-c", "echo \"[$OVERTERM_RESTORE_NOTE]\""]
-        process.environment = ["OVERTERM_RESTORE": saved.path, "OVERTERM_RESTORE_NOTE": Scrollback.reopenedNote, "PATH": "/usr/bin:/bin"]
+        process.environment = [
+            "OVERTERM_RESTORE": saved.path, "OVERTERM_RESTORE_NOTE": Scrollback.reopenedNote, "PATH": "/usr/bin:/bin", "ZDOTDIR": try noStartupFiles(),
+        ]
         let out = Pipe()
         process.standardOutput = out
         try process.run()

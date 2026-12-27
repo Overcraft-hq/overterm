@@ -140,7 +140,10 @@ asked, to see that the format hasn't moved:
 OVERTERM_USAGE_TESTS=1 swift test --filter 'UsageOnThisMacTests|testReadsARealTranscriptIfPresent'
 ```
 
-They only read, and an agent that isn't on this Mac is skipped.
+They only read, and an agent that isn't on this Mac is skipped. Your
+Obsidian vault is as much your own: the four tests that read its notes, to
+see that a grown vault parses, indexes and lays out, take
+`OVERTERM_NOTES_TESTS=1` (`--filter 'VaultOnThisMac'`).
 
 ### Docker
 

@@ -7297,9 +7297,7 @@ package final class E2ERunner {
             CommandBlock(id: 1, command: "pnpm --filter web build", startRow: 0, endRow: 9, exit: 0, seconds: 3),
             folder: "/elsewhere")
         app.palette.query = "pnpm"
-        // Not an exact count: Overterm's panes are real login shells, so
-        // what the scenarios type lands in the user's own history file,
-        // which is also seeded from.
+        // Not an exact count: what the scenarios before typed is in it too.
         let history = app.palette.results.filter { $0.group == .history }
         if let png = ProcessInfo.processInfo.environment["OVERTERM_DUMP_PNG"] {
             await pause(0.5)
