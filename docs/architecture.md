@@ -1055,7 +1055,9 @@ Tasks (ERA-N1): New Task keeps a record of the task apart from its tab —
 `TaskRecord` (`Sources/Overterm/Tasks/TaskRecord.swift`): its text, branch,
 base, worktree, agent, the agent's conversation and its pull request, one a
 worktree, in `AppEnvironment.taskRecordsFile` (0600, Overterm's folder,
-never the repository — D-7 (a)). `TaskRecords` (the app's) learns what it
+never the repository — D-7 (a)); one that can't be read is set aside, never
+written over (`UnreadableFile.read`, as every store of what a person made).
+`TaskRecords` (the app's) learns what it
 holds from what the window already reads: the conversation from the
 census's `notePaneAgents` (`noteTaskAgent`), the pull request from
 `WorktreeModel.pullRequests`; a worktree gone from disk takes its record

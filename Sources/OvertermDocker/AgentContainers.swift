@@ -89,10 +89,9 @@ package struct AgentContainerStore: Sendable {
     }
 
     package func load() -> [AgentContainerRecord] {
-        guard let data = try? Data(contentsOf: file) else { return [] }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode([AgentContainerRecord].self, from: data)) ?? []
+        return UnreadableFile.read([AgentContainerRecord].self, from: file, decoder: decoder) ?? []
     }
 
     package func save(_ records: [AgentContainerRecord]) throws {

@@ -145,7 +145,7 @@ package final class APIEnvironmentMarks {
 
     private func load() -> Set<String> {
         if let marked { return marked }
-        let read = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(File.self, from: $0) }.map { Set($0.production) } ?? []
+        let read = UnreadableFile.read(File.self, from: url).map { Set($0.production) } ?? []
         marked = read
         return read
     }

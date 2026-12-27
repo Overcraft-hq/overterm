@@ -152,8 +152,7 @@ package struct TaskPreset: Codable, Equatable, Sendable, Identifiable {
 /// `AppEnvironment.taskPresetsFile`, 0600. Never in the repository.
 package enum TaskPresetStore {
     package static func load(file: URL = AppEnvironment.taskPresetsFile) -> [String: [TaskPreset]] {
-        guard let data = try? Data(contentsOf: file) else { return [:] }
-        return (try? JSONDecoder().decode([String: [TaskPreset]].self, from: data)) ?? [:]
+        UnreadableFile.read([String: [TaskPreset]].self, from: file) ?? [:]
     }
 
     /// The repository's presets, by name.

@@ -86,7 +86,8 @@ package final class BrowserLogins: ObservableObject {
     package init(secrets: BrowserLoginSecrets, file: URL?) {
         self.secrets = secrets
         self.file = file
-        index = file.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder.loginIndex.decode(BrowserLoginIndex.self, from: $0) } ?? BrowserLoginIndex()
+        // Without it no password in the keychain is found again: set aside when it can't be read.
+        index = file.flatMap { UnreadableFile.read(BrowserLoginIndex.self, from: $0, decoder: .loginIndex) } ?? BrowserLoginIndex()
     }
 
     /// A profile's logins, by site then name.
