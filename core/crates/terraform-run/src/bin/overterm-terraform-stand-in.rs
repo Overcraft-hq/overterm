@@ -7,6 +7,7 @@
 //! - `plan.then`: said after the rest, once there is a `plan.go`.
 //! - `plan.hangs`: then it doesn't end.
 //! - `plan.sh`: a shell script that does all this in its place, on Unix.
+//! - `fmt-given.stdout` and the like: where it reads a text on its input.
 
 use std::fs::{self, File};
 use std::io::{self, Read as _, Write as _};
@@ -54,7 +55,13 @@ fn main() {
     }
     write_down(here, &call);
 
-    let said = |of: &str| fs::read(here.join(format!("{name}.{of}")));
+    let is_given = arguments.last().is_some_and(|last| last == "-");
+    let said = |of: &str| {
+        let given = here.join(format!("{name}-given.{of}"));
+        let path =
+            if is_given && given.exists() { given } else { here.join(format!("{name}.{of}")) };
+        fs::read(path)
+    };
     #[cfg(unix)]
     if let Ok(script) = said("sh") {
         use std::os::unix::process::CommandExt as _;
@@ -70,7 +77,11 @@ fn main() {
         fs::write(out, plan).unwrap();
     }
     if let Ok(more) = said("then") {
-        while said("go").is_err() {
+        // One that was let go outlives a test that fails, and not for long.
+        for _ in 0..6_000 {
+            if said("go").is_ok() {
+                break;
+            }
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         io::stdout().write_all(&more).unwrap();

@@ -4929,6 +4929,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-terraform-agents"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "overterm-answers",
+ "overterm-bridge",
+ "overterm-git",
+ "overterm-platform",
+ "overterm-terraform",
+ "overterm-terraform-run",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-terraform-run"
 version = "0.0.0"
 dependencies = [

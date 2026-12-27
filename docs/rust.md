@@ -27,6 +27,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
 | `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
 | `core/crates/terraform-run` | what starts terraform: which program, with which variables, and the few command lines there are |
+| `core/crates/terraform-agents` | what an agent may ask of Terraform, as the bridge's tools |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
 | `core/crates/usage` | what the agents used and what is left, from the files that Claude Code and Codex write themselves |
@@ -2133,6 +2134,45 @@ own, which masks what looks like a secret. It is for a person's press: no agent,
 and no log may use it.
 
 *Not known:* what becomes of an apply when the person logs out.
+
+### What an agent may ask (`overterm-terraform-agents`)
+
+`core/crates/terraform-agents` has Terraform's tools for the bridge, fourteen, with the
+names, words and arguments that Swift's have (`Tests/Answers/bridge/tools.jsonl`). It asks
+the app for three things (`Host`): the checkout of a pane, what the person has marked, and
+the terraform they have set.
+
+- **Production is what the person has marked**, and an agent neither plans it, nor checks
+  its drift, nor makes real things there. It may read a plan that the person has made.
+- **A plan is asked about the first time**, for a root, its workspace and its backend, and
+  again once the code runs or reaches more than was agreed to (`Checkout::risks`): a
+  program that is started, an address, another root's state, a provider, a file that
+  couldn't be read. The modules that init put there count. What is there is read again
+  after the yes, for an agent may write while the person reads. *Between that reading and
+  terraform's own* lies a moment that nobody can close.
+- **No word of a line is the agent's.** It names a root, a file or an address. A path leads
+  only down from the checkout's top (`Checkout::open_file`, `named_folder`), and an address
+  is looked for in what was read.
+- **Providers start for an agent without a credential**, and only by the lock file that was
+  committed. That is told by its bytes against `HEAD`: git can be told to say nothing of a
+  file that has changed. *An agent that commits a lock file of its own* passes this, as in
+  Swift: a person sees it in the commit.
+- **A plan that an agent has saved** is copied and then read, so that it is the file that
+  was looked at.
+- **A state** answers from what the person has read in the last fifteen minutes. The agent's
+  own reading takes a state that is a file of the checkout and no other, and an object of a
+  production root isn't shown.
+- **A test with real providers is asked about each time**, runs on a root whose state is
+  elsewhere only where the person has said that it may be written to, and never on
+  production. One that is mocked runs at once.
+- **What it reads** is written from `agent::ForAgent` alone, and the bridge masks it once
+  more. A run is told only to an agent of the same checkout, and a plan is compared only
+  with those of the same repository's worktrees.
+
+*Not as in Swift:* a question doesn't say whether the commits are the person's own;
+`tf_plan_resource` names what forces a replacement but doesn't follow it to the line of a
+variable's file; `tf_why` has no lines of a log and knows of no init, since the session
+keeps neither.
 
 ## What runs on the computer
 
