@@ -81,9 +81,17 @@ impl Desk {
             document_of(it.front_item().unwrap()).unwrap().read(cx).editor().cloned().unwrap()
         });
         let editor = editor.unwrap();
-        // Nor is there a server here, which is known a moment later.
-        let is_ready = |it: &EditorPane| !it.is_reading() && !it.is_served();
-        until("it is read", cx, |cx| editor.read_with(cx, |it, _| is_ready(it)));
+        until("it is read", cx, |cx| !editor.read_with(cx, |it, _| it.is_reading()));
+        // Nor is there a server here, which is known once it was looked whether one may
+        // start.
+        let is_looked = |it: &Terraforms| {
+            let of = it.served.get(&self.folder);
+            of.is_some_and(|it| it.looked.is_some() && it.looking.is_none() && !it.is_now)
+        };
+        until("it is looked at", cx, |cx| {
+            self.editing.terraforms.read_with(cx, |it, _| is_looked(it))
+                && !editor.read_with(cx, |it, _| it.is_served())
+        });
         (window, editor)
     }
 
@@ -320,12 +328,12 @@ fn providers_that_the_repository_brings(cx: &mut TestAppContext) {
     asks(cx);
     let (question, detail) = cx.pending_prompt().unwrap();
     assert!(question.contains("came with the repository"), "{question}");
-    assert!(detail.contains("live/.terraform, and a file there"), "{detail}");
+    assert!(detail.contains("in live/.terraform, and 1 file there"), "{detail}");
     cx.simulate_prompt_answer("Cancel");
     cx.run_until_parked();
     assert_eq!((desk.says_now(cx), desk.count("validate")), (Says::Carries, 1));
     asks(cx);
-    cx.simulate_prompt_answer("Validate");
+    cx.simulate_prompt_answer("Start");
     until("valid", cx, |cx| desk.says_now(cx) == Says::Valid);
     // For what is there, a save is their word from now on.
     save("#", window, &pane, cx);
@@ -336,6 +344,71 @@ fn providers_that_the_repository_brings(cx: &mut TestAppContext) {
     save("#", window, &pane, cx);
     until("said", cx, |cx| desk.says_now(cx) == Says::Carries);
     assert_eq!(desk.count("validate"), 3);
+}
+
+/// terraform-ls starts the providers of every folder in the checkout, so it waits for
+/// those of another than the one that is open; and one yes is for it and for validate.
+#[gpui::test]
+fn the_server_waits_for_the_same_yes(cx: &mut TestAppContext) {
+    let Some(desk) = Desk::new(&[("validate.stdout", RIGHT)], cx) else { return };
+    let home = desk.editing.launch.platform.folders().path(Folder::Home).to_owned();
+    let top = home.join("shop");
+    let git = |words: &[&str]| {
+        let mut git = std::process::Command::new("git");
+        let git = git.args(words).current_dir(&top);
+        // Nothing of whoever runs this.
+        git.env("HOME", &home).env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", "");
+        git.output().is_ok_and(|it| it.status.success())
+    };
+    fs::remove_dir(top.join(".git")).unwrap();
+    if !git(&["init", "--quiet"]) {
+        return eprintln!("not run: there is no git");
+    }
+    let brings = |folder: &str| {
+        let provider = top.join(folder).join(".terraform/x/provider");
+        fs::create_dir_all(provider.parent().unwrap()).unwrap();
+        fs::write(&provider, "one").unwrap();
+        assert!(git(&["add", "--force", folder]));
+    };
+    brings("other");
+    let waits = |pane: &Entity<EditorPane>, cx: &TestAppContext| {
+        pane.read_with(cx, |it, _| it.awaits_yes())
+    };
+    let (window, pane) = desk.open("main.tf", "a = 1\n", cx);
+    assert!(waits(&pane, cx));
+    // Validate has to do with its own folder alone.
+    save("#", window, &pane, cx);
+    until("valid", cx, |cx| desk.says_now(cx) == Says::Valid);
+    assert!(waits(&pane, cx));
+    // A press on what the foot says of the server.
+    let presses = |cx: &mut TestAppContext| {
+        pane.update(cx, |_, cx| cx.emit(EditorEvent::AllowServer));
+        until("asked", cx, |cx| cx.has_pending_prompt());
+        cx.pending_prompt().unwrap().1
+    };
+    let detail = presses(cx);
+    assert!(detail.contains("in shop/other/.terraform, and 1 file there"), "{detail}");
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    assert!(waits(&pane, cx));
+    presses(cx);
+    cx.simulate_prompt_answer("Start");
+    until("it may", cx, |cx| !waits(&pane, cx));
+
+    // Another file, once the folder itself brings one: that is looked at again.
+    brings("live");
+    let (window, net) = desk.open("net.tf", "b = 2\n", cx);
+    assert!(waits(&net, cx));
+    save("#", window, &net, cx);
+    until("said", cx, |cx| desk.says_now(cx) == Says::Carries);
+    let validate = overterm_editor::Command::named("terraform.validate").unwrap();
+    VisualTestContext::from_window(window.into(), cx)
+        .update(|window, cx| window.dispatch_action(validate.action(), cx));
+    until("asked", cx, |cx| cx.has_pending_prompt());
+    let detail = cx.pending_prompt().unwrap().1;
+    assert!(detail.contains("in shop/live/.terraform, shop/other/.terraform"), "{detail}");
+    cx.simulate_prompt_answer("Start");
+    until("both", cx, |cx| desk.says_now(cx) == Says::Valid && !waits(&net, cx));
 }
 
 /// There is a repository, and git doesn't answer.

@@ -61,9 +61,9 @@ impl Editing {
         let checkouts = Checkouts::new(&launch.platform, &launch.processes, environment.clone());
         let files = Files::new(&launch.platform, &launch.processes, environment);
         let shares_selection = !launch.platform.is_isolated();
-        let terraforms = Terraforms::new(&launch, &settings, cx);
-        let helper = Some(Terraforms::helper(&terraforms));
-        let options = Options { files: Some(files), shares_selection, helper, ..options(servers) };
+        let terraforms = Terraforms::new(&launch, &settings, servers, cx);
+        let options =
+            Options { files: Some(files), shares_selection, ..options(servers, &terraforms) };
         let kept = Kept::open(&launch.platform);
         let session = Keeper::open(&launch.platform, &settings, cx);
         let panes = Panes::new(&launch.platform, cx);
@@ -98,9 +98,9 @@ impl Editing {
         let kept = Kept::open(&launch.platform);
         let session = Keeper::open(&launch.platform, &settings, cx);
         let panes = Panes::new(&launch.platform, cx);
-        let terraforms = Terraforms::new(&launch, &settings, cx);
-        let helper = Some(Terraforms::helper(&terraforms));
-        let options = Options { helper, ..options(&Arc::new(servers)) };
+        let servers = Arc::new(servers);
+        let terraforms = Terraforms::new(&launch, &settings, &servers, cx);
+        let options = options(&servers, &terraforms);
         let memory = VimMemory::default();
         let checkouts = None;
         Self {
@@ -119,10 +119,12 @@ impl Editing {
 }
 
 /// What is the app's of them. The rest is as the person has it, by the settings.
-fn options(servers: &Arc<Servers>) -> Options {
+fn options(servers: &Arc<Servers>, terraforms: &Entity<Terraforms>) -> Options {
+    let serving = Serving::new(servers.clone()).asking(Terraforms::may_start(terraforms));
     Options {
         breadcrumb: true,
-        servers: Some(Serving::new(servers.clone())),
+        servers: Some(serving),
+        helper: Some(Terraforms::helper(terraforms)),
         others: Others::new(|file, asks, cx| crate::host::is_open_elsewhere(file, asks, cx)),
         ..Options::default()
     }

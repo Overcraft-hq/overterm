@@ -184,6 +184,8 @@ pub enum EditorEvent {
     /// saved; and pressed on how it stands with that.
     Validate,
     HelperPressed,
+    /// They pressed on the file's server, which hasn't been allowed to start yet.
+    AllowServer,
     /// Vim's `:wa`, of all the files that are open.
     SaveAll,
     /// Vim's `:q`, or `:wq` once it is saved. `discard`: said with a `!`;

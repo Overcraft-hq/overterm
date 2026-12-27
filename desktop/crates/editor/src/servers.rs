@@ -12,7 +12,7 @@ use gpui::{App, Context, PromptLevel, Task, Window};
 use overterm_lsp::{Diagnostic, OpenText, Servers, Status};
 use overterm_text::{Rope, Splice};
 
-use crate::pane::EditorPane;
+use crate::pane::{EditorEvent, EditorPane};
 use crate::problems::on_a_line;
 
 /// So many of the last things a server wrote are shown to who asks about it.
@@ -34,6 +34,9 @@ fn quoted(words: &str) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Permission {
     Given,
+    /// Whether it may is being looked at, which takes a moment. Whoever looks calls
+    /// [`EditorPane::serve`] when it is known.
+    Looking,
     /// The person is still being asked. Whoever asks calls
     /// [`EditorPane::serve`] when they have said yes.
     NotYet,
@@ -113,7 +116,7 @@ impl EditorPane {
         self.service.standing = match (serving.may_start)(&path, cx) {
             Permission::Given => Standing::Is(Status::Starting),
             Permission::NotYet => Standing::NotAllowed,
-            Permission::Refused => Standing::None,
+            Permission::Looking | Permission::Refused => Standing::None,
         };
         cx.notify();
         if !matches!(self.service.standing, Standing::Is(_)) {
@@ -184,6 +187,9 @@ impl EditorPane {
     /// Says how it stands with the server, how the last one ended and what it
     /// wrote last, and offers another.
     pub(crate) fn ask_about_server(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.awaits_yes() {
+            return cx.emit(EditorEvent::AllowServer);
+        }
         // As it stands now: what it told last may not have been heard yet.
         self.hear(cx);
         let (Some(server), Some((_, words))) = (&self.service.server, self.server_words()) else {
@@ -225,6 +231,11 @@ impl EditorPane {
         }
         self.found_goes();
         self.gather_problems();
+    }
+
+    /// Whether one would be started if the person said that it may.
+    pub fn awaits_yes(&self) -> bool {
+        matches!(self.service.standing, Standing::NotAllowed)
     }
 
     /// Whether one runs, or is about to, that says what is wrong with the file: not

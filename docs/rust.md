@@ -2560,6 +2560,11 @@ formats a text and has something against it.
   The command asks, once for what is there: another file, or one written over, is asked
   about again. Their yes is kept until the app quits. Without a repository nobody
   brought them.
+- **terraform-ls waits for the same yes** (`Terraforms::may_start`): it starts the
+  providers too, as soon as a file is open, and those of every folder in the checkout,
+  so all of that is looked at, each time a file is opened. The foot says that it waits,
+  and a press there asks. It runs the terraform of `terraform.path`. For the servers of
+  other languages, whether a project is trusted is still to be decided.
 - **A folder that needs an init is said to**, and not looked at again with each save.
   A press opens a terminal in it with `terraform init` typed and not run: it fetches
   programs, so nothing here ever starts one.

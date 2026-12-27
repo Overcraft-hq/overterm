@@ -12,16 +12,20 @@
 //!   with each save.
 //! - **Providers that came with the repository aren't started unasked** (`carried`).
 //!   A save is the person's word for those that their own init fetched; for these they
-//!   say it, once for what is there.
+//!   say it, once for what is there. terraform-ls starts them too, as soon as a file is
+//!   open, and those of the whole checkout: it isn't started either until then.
 
 mod carried;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 
-use gpui::{App, AppContext as _, Context, Entity, EntityId, Task, WeakEntity};
-use overterm_editor::{EditorEvent, EditorPane, Found, Helper, Helps, Stands, Target, Wants};
+use gpui::{App, AppContext as _, AsyncApp, Context, Entity, EntityId, Task, WeakEntity};
+use overterm_editor::{
+    EditorEvent, EditorPane, Found, Helper, Helps, Permission, Servers, Stands, Target, Wants,
+};
 use overterm_platform::Folder;
 use overterm_platform::process::{Environment, Processes};
 use overterm_terminal::Launch;
@@ -30,7 +34,7 @@ use overterm_terraform::disk::{Checkout, root_at};
 use overterm_terraform_run::{Asked, Files, NotFound, Runs, Terraform};
 use overterm_text::Rope;
 
-use crate::settings::Settings;
+use crate::settings::{Changed, Settings};
 use carried::{Carried, carried};
 
 const VALIDATE: &str = "terraform validate";
@@ -126,8 +130,6 @@ struct Module {
     reads: Vec<(EntityId, u64)>,
     again: bool,
     running: Option<Task<()>>,
-    /// The content of a `.terraform` of the repository's that the person let start.
-    agreed: Option<String>,
     /// They are being asked.
     asking: bool,
     /// Where `fmt -check` looks for this folder, once that is known.
@@ -139,6 +141,16 @@ struct Module {
 struct Scope {
     passes: Option<bool>,
     asking: Option<Task<()>>,
+}
+
+/// Whether terraform-ls may start for the files of a folder.
+#[derive(Default)]
+struct Served {
+    /// None while it is looked at for the first time.
+    looked: Option<Option<Carried>>,
+    looking: Option<Task<()>>,
+    /// It was just looked at, and the panes are being told.
+    is_now: bool,
 }
 
 /// What a pane showed when something ran.
@@ -154,6 +166,10 @@ pub struct Terraforms {
     environment: Environment,
     home: PathBuf,
     settings: Entity<Settings>,
+    /// By the folders of the files that are open.
+    served: HashMap<PathBuf, Served>,
+    /// What of a repository's own providers the person let start.
+    agreed: HashSet<String>,
     modules: HashMap<PathBuf, Module>,
     scopes: HashMap<PathBuf, Scope>,
     panes: Vec<WeakEntity<EditorPane>>,
@@ -169,17 +185,33 @@ pub enum Pressed {
 }
 
 impl Terraforms {
-    pub fn new(launch: &Launch, settings: &Entity<Settings>, cx: &mut App) -> Entity<Self> {
+    pub fn new(
+        launch: &Launch,
+        settings: &Entity<Settings>,
+        servers: &Arc<Servers>,
+        cx: &mut App,
+    ) -> Entity<Self> {
         let platform = &launch.platform;
         let (processes, environment) = (launch.processes.clone(), platform.environment());
         let runs = Runs::new(platform, &processes, &environment);
         let home = platform.folders().path(Folder::Home).to_owned();
+        // terraform-ls runs the one that is run here.
+        servers.set_terraform(program(settings.read(cx)));
+        let servers = servers.clone();
+        cx.subscribe(settings, move |settings, Changed(keys), cx| {
+            if keys.contains("terraform.path") {
+                servers.set_terraform(program(settings.read(cx)));
+            }
+        })
+        .detach();
         cx.new(|_| Self {
             runs,
             processes,
             environment,
             home,
             settings: settings.clone(),
+            served: HashMap::new(),
+            agreed: HashSet::new(),
             modules: HashMap::new(),
             scopes: HashMap::new(),
             panes: Vec::new(),
@@ -226,6 +258,13 @@ impl Terraforms {
                     self.validate(&folder(&file), Some(pane.downgrade()), cx);
                 }
             }
+            EditorEvent::AllowServer => {
+                let Some(file) = pane.read(cx).file().map(Path::to_owned) else { return };
+                let looked = self.served.get(&folder(&file)).and_then(|it| it.looked.clone());
+                if let Some(carried) = looked.flatten() {
+                    self.ask(&folder(&file), carried, false, pane.downgrade(), cx);
+                }
+            }
             _ => {}
         }
     }
@@ -233,12 +272,6 @@ impl Terraforms {
     fn is_on(&self, cx: &App) -> bool {
         let settings = self.settings.read(cx);
         settings.value("terraform.enabled").and_then(|it| it.as_bool()) != Some(false)
-    }
-
-    /// The person's setting for which program it is.
-    fn program(&self, cx: &App) -> Option<PathBuf> {
-        let path = self.settings.read(cx).value("terraform.path")?;
-        Some(path.as_str()?.trim()).filter(|it| !it.is_empty()).map(PathBuf::from)
     }
 
     /// What is to be done for a press on how it stands.
@@ -292,14 +325,14 @@ impl Terraforms {
             return;
         }
         (module.says, module.reads) = (Says::Running, reads);
-        let agreed = module.agreed.clone();
+        let agreed = self.agreed.clone();
         self.tell(folder, &[], cx);
         let finds = self.finds(folder, cx);
         let of = folder.to_owned();
         let (processes, environment) = (self.processes.clone(), self.environment.clone());
         let runs = cx.background_executor().spawn(async move {
-            let carried = carried(&of, &processes, &environment);
-            let carried = carried.filter(|it| agreed.as_ref() != Some(&it.content));
+            let carried = carried(&of, false, &processes, &environment);
+            let carried = carried.filter(|it| !it.is_among(&agreed));
             if carried.is_some() {
                 return (Says::Carries, BTreeMap::new(), carried);
             }
@@ -328,7 +361,15 @@ impl Terraforms {
                     let again = std::mem::take(&mut module.again);
                     it.tell(&folder, &shown, cx);
                     match (carried, asked) {
-                        (Some(carried), Some(pane)) => it.ask(&folder, carried, pane, cx),
+                        (Some(carried), Some(pane)) => {
+                            // One yes for the server that waits for it, too.
+                            let waits = pane.read_with(cx, |it, _| it.awaits_yes());
+                            let whole =
+                                it.served.get(&folder).filter(|_| matches!(waits, Ok(true)));
+                            let whole = whole.and_then(|it| it.looked.clone()).flatten();
+                            let both = whole.filter(|it| it.files.is_superset(&carried.files));
+                            it.ask(&folder, both.unwrap_or(carried), true, pane, cx);
+                        }
                         (None, asked) if again => it.validate(&folder, asked, cx),
                         _ => {}
                     }
@@ -340,49 +381,119 @@ impl Terraforms {
         }
     }
 
-    /// Whether the providers that a repository brought may start, and if so starts them:
-    /// these, and no others that are there by then.
+    /// Asks whether the providers that a repository brought may start: these, and no
+    /// others that are there by then. Validate runs then, if that is what it was for,
+    /// and the servers that waited start.
     fn ask(
         &mut self,
         folder: &Path,
         carried: Carried,
+        validates: bool,
         pane: WeakEntity<EditorPane>,
         cx: &mut Context<Self>,
     ) {
-        let name = folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        let whose = match carried.files {
-            Some(1) => "a file there is the repository's own".to_owned(),
-            Some(count) => format!("{count} files there are the repository's own"),
-            None => "git can’t say whether they are the repository's own".to_owned(),
-        };
-        let detail = format!(
-            "terraform validate starts the providers in {name}/.terraform, and {whose}: \
-             programs that no init of yours fetched. They get none of your credentials, but \
-             run as you."
-        );
-        if let Some(module) = self.modules.get_mut(folder) {
-            module.asking = true;
+        let module = self.modules.entry(folder.to_owned()).or_default();
+        if std::mem::replace(&mut module.asking, true) {
+            return;
         }
+        let detail = format!(
+            "terraform validate and Terraform’s language server start the providers {}: \
+             programs that no init of yours fetched. They get none of your credentials, but \
+             run as you.",
+            carried.said()
+        );
         let folder = folder.to_owned();
         cx.spawn(async move |this, cx| {
             let question = "Start providers that came with the repository?";
             let asks = pane.update(cx, |pane, cx| {
-                pane.ask_person(question, &detail, &["Validate", "Cancel"], cx)
+                pane.ask_person(question, &detail, &["Start", "Cancel"], cx)
             });
             let is_yes = match asks {
                 Ok(Some(answer)) => answer.await == Ok(0),
                 _ => false,
             };
-            let _ = this.update(cx, |it, cx| {
-                let Some(module) = it.modules.get_mut(&folder) else { return };
-                module.asking = false;
-                if is_yes {
-                    module.agreed = Some(carried.content);
+            let waiting = this.update(cx, |it, cx| {
+                it.modules.entry(folder.clone()).or_default().asking = false;
+                if !is_yes {
+                    return Vec::new();
+                }
+                it.agreed.extend(carried.files);
+                if validates {
                     it.validate(&folder, Some(pane), cx);
                 }
+                it.told_now(None, cx)
             });
+            Self::tell_servers(&this, waiting.unwrap_or_default(), cx);
         })
         .detach();
+    }
+
+    // The language server.
+
+    /// For the servers of every pane. That is asked while a pane is at work, so the
+    /// answer for a Terraform file is what is known by then, and the pane is told when
+    /// more is.
+    pub fn may_start(this: &Entity<Self>) -> impl Fn(&Path, &mut App) -> Permission + 'static {
+        let this = this.downgrade();
+        move |file, cx| {
+            if !Servers::starts_providers(file) {
+                return Permission::Given;
+            }
+            let may = this.update(cx, |it, cx| it.may_serve(file, cx));
+            may.unwrap_or(Permission::Refused)
+        }
+    }
+
+    fn may_serve(&mut self, file: &Path, cx: &mut Context<Self>) -> Permission {
+        let folder = folder(file);
+        let served = self.served.entry(folder.clone()).or_default();
+        let may = match &served.looked {
+            Some(Some(carried)) if !carried.is_among(&self.agreed) => Permission::NotYet,
+            Some(_) => Permission::Given,
+            None => Permission::Looking,
+        };
+        if served.is_now {
+            return may;
+        }
+        // Whatever it was the last time, somebody may have pulled another since.
+        if served.looking.is_none() {
+            let (processes, environment) = (self.processes.clone(), self.environment.clone());
+            let file = file.to_owned();
+            let looks = cx.background_executor().spawn(async move {
+                let root = Servers::starts_providers_in(&file)?;
+                carried(&root, true, &processes, &environment)
+            });
+            served.looking = Some(cx.spawn(async move |this, cx| {
+                let looked = looks.await;
+                let waiting = this.update(cx, |it, cx| {
+                    let served = it.served.entry(folder.clone()).or_default();
+                    (served.looked, served.looking) = (Some(looked), None);
+                    it.told_now(Some(&folder), cx)
+                });
+                Self::tell_servers(&this, waiting.unwrap_or_default(), cx);
+            }));
+        }
+        if may == Permission::Given { Permission::Looking } else { may }
+    }
+
+    /// The panes in `folder`, or in all, that hear now whether their servers may start.
+    fn told_now(&mut self, folder: Option<&Path>, cx: &App) -> Vec<Entity<EditorPane>> {
+        for (of, served) in &mut self.served {
+            served.is_now = served.looked.is_some() && folder.is_none_or(|it| it == of);
+        }
+        let is_one = |it: &Entity<EditorPane>| {
+            let of = it.read(cx).file().and_then(Path::parent);
+            of.is_some_and(|of| self.served.get(of).is_some_and(|it| it.is_now))
+        };
+        self.panes.iter().filter_map(WeakEntity::upgrade).filter(is_one).collect()
+    }
+
+    /// They ask again whether they may, which can't be while this is at work.
+    fn tell_servers(this: &WeakEntity<Self>, panes: Vec<Entity<EditorPane>>, cx: &mut AsyncApp) {
+        for pane in panes {
+            pane.update(cx, |pane, cx| pane.serve(cx));
+        }
+        let _ = this.update(cx, |it, _| it.served.values_mut().for_each(|it| it.is_now = false));
     }
 
     /// Tells every open file of the folder how it stands, and those that `shown` has,
@@ -422,7 +533,7 @@ impl Terraforms {
         cx: &App,
     ) -> impl Future<Output = Result<Terraform, String>> + Send + use<> {
         let (runs, home, folder) = (self.runs.clone(), self.home.clone(), folder.to_owned());
-        let program = self.program(cx);
+        let program = program(self.settings.read(cx));
         async move {
             let is_pinned = root_at(&folder, &home).is_some_and(|it| it.wanted.pin.is_some());
             let asked = Asked { setting: program.as_deref(), is_pinned };
@@ -546,6 +657,12 @@ fn plain(file: &Path) -> PathBuf {
         }
     }
     plain
+}
+
+/// The person's setting for which program it is.
+fn program(settings: &Settings) -> Option<PathBuf> {
+    let path = settings.value("terraform.path")?;
+    Some(path.as_str()?.trim()).filter(|it| !it.is_empty()).map(PathBuf::from)
 }
 
 struct ForEditor(WeakEntity<Terraforms>);

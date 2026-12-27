@@ -219,6 +219,7 @@ fn listen(
         | EditorEvent::Conflicts(_)
         | EditorEvent::Resolved
         | EditorEvent::Validate
+        | EditorEvent::AllowServer
         | EditorEvent::Entered { .. } => {}
     })
 }
