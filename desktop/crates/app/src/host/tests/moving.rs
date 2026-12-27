@@ -1,10 +1,8 @@
 //! Tabs of the app's from one window to another: a shell that runs, a file with
 //! what isn't saved of it.
 
-use std::time::{Duration, Instant};
-
 use overterm_layout::Goes;
-use overterm_window::commands::{MoveTabOut, NewTab};
+use overterm_window::commands::MoveTabOut;
 
 use super::*;
 
@@ -18,8 +16,10 @@ fn moved(window: WindowHandle<Workspace>, cx: &mut TestAppContext) -> WindowHand
     new[0].downcast().unwrap()
 }
 
+#[cfg(unix)]
 fn until(cx: &mut TestAppContext, what: &str, mut is_so: impl FnMut(&mut TestAppContext) -> bool) {
-    let begun = Instant::now();
+    use std::time::Duration;
+    let begun = std::time::Instant::now();
     while !is_so(cx) {
         assert!(begun.elapsed() < Duration::from_secs(30), "never: {what}");
         std::thread::sleep(Duration::from_millis(5));
@@ -53,7 +53,8 @@ fn a_shell_goes_on_where_it_goes(cx: &mut TestAppContext) {
     until(cx, "the shell answers", |cx| text(window, cx).contains("ready"));
     // The first tab goes, and another stays.
     let first = window.update(cx, |it, _, _| it.tabs().selected_id().unwrap()).unwrap();
-    VisualTestContext::from_window(window.into(), cx).dispatch_action(NewTab);
+    VisualTestContext::from_window(window.into(), cx)
+        .dispatch_action(overterm_window::commands::NewTab);
     window.update(cx, |it, window, cx| it.go_to(first, window, cx)).unwrap();
     let new = moved(window, cx);
     assert_eq!((tabs(window, cx).len(), tabs(new, cx).len()), (1, 1));
