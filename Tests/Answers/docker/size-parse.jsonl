@@ -1,0 +1,16 @@
+{"answer":536870912,"input":{"text":"512m"}}
+{"answer":1610612736,"input":{"text":"1.5g"}}
+{"answer":2147483648,"input":{"text":"2GiB"}}
+{"answer":536870912,"input":{"text":"512 MB"}}
+{"answer":1610612736,"input":{"text":"1,5g"}}
+{"answer":100,"input":{"text":"100"}}
+{"answer":null,"input":{"text":"0"}}
+{"answer":null,"input":{"text":"0.5"}}
+{"answer":null,"input":{"text":"-1m"}}
+{"answer":null,"input":{"text":"1x"}}
+{"answer":null,"input":{"text":""}}
+{"answer":1099511627776,"input":{"text":"1t"}}
+{"answer":1280,"input":{"text":"1.25k"}}
+{"answer":null,"input":{"text":"9999999999t"}}
+{"answer":1024,"input":{"text":"1kb"}}
+{"answer":67108864,"input":{"text":" 64 M "}}

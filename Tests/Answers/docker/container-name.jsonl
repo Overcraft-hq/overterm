@@ -1,0 +1,8 @@
+{"answer":null,"input":{"name":"web"}}
+{"answer":"A container's name is two or more letters, digits, “_”, “.” or “-”, the first a letter or digit.","input":{"name":"w"}}
+{"answer":null,"input":{"name":"web-1_a.b"}}
+{"answer":"A container's name is two or more letters, digits, “_”, “.” or “-”, the first a letter or digit.","input":{"name":"-web"}}
+{"answer":"A container's name is two or more letters, digits, “_”, “.” or “-”, the first a letter or digit.","input":{"name":"we b"}}
+{"answer":"A container's name is two or more letters, digits, “_”, “.” or “-”, the first a letter or digit.","input":{"name":""}}
+{"answer":null,"input":{"name":"Web2"}}
+{"answer":"A container's name is two or more letters, digits, “_”, “.” or “-”, the first a letter or digit.","input":{"name":"ü1"}}
