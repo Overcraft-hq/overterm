@@ -25,7 +25,7 @@ fails until Rust answers the same — so a fix in Swift is not forgotten in Rust
 | `cli` | `OvertermCLI` (against a bridge of the test's own) | `overterm-cli` | `runs` |
 | `api` | `BruFile`, its request extension | `overterm-api` | `bru-read`, `bru-edit`, `bru-request`, `bru-request-edit`, `bru-new`; `APIVariables`, `APIRequestPlan`: `variables`, `variables-map`, `plan-pieces`, `plan` |
 | `settings` | `SettingsJSON`, `SettingsSchema`, `SettingValue`, `Settings`, `KeyCombo`, `KeyCommands`, `Keybindings` | `overterm-settings` | `read`, `edit-in-place`, `schema`, `problems`, `values`, `key-combo`, `store`, `visible-text`, `commands`, `key-sequence`, `keybindings` |
-| `database` | `SQLText`, `SQLScanner`, `SQLDialect` | `overterm-database` | `sql-text`, `statement-at`, `completion-context`, `scanner`, `dialect` |
+| `database` | `SQLText`, `SQLScanner`, `SQLDialect`, `ResultExport` | `overterm-database` | `sql-text`, `statement-at`, `completion-context`, `scanner`, `dialect`, `export`, `export-formats`, `numeric-type`, `plain-name`, `sorted` |
 
 ## Adding an area
 

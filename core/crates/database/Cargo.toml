@@ -10,6 +10,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+icu_normalizer.workspace = true
 regex.workspace = true
 unicode-segmentation.workspace = true
 
