@@ -91,6 +91,8 @@ pub struct Options {
     pub wraps: Wraps,
     /// In columns; also what an indentation is where a text shows none.
     pub tab_width: usize,
+    /// The lines down the text at each step of its indentation.
+    pub indent_guides: bool,
     /// Vim's keys, when it is some: what they remember, the same for all the
     /// panes of an app.
     pub vim: Option<Memory>,
@@ -128,6 +130,7 @@ impl Default for Options {
             relative_line_numbers: false,
             wraps: Wraps::Prose,
             tab_width: 4,
+            indent_guides: true,
             vim: None,
             history: History::default(),
             files: None,
@@ -452,7 +455,7 @@ impl EditorPane {
                     GutterColumn::LineNumbers,
                     GutterColumn::Icons,
                 ])
-                .indent_guides(!is_line)
+                .indent_guides(options.indent_guides && !is_line)
                 .tab_size(TabSize { tab_size: options.tab_width, hard_tabs: false })
                 .scroll_beyond_last_line(is_line.then_some(0))
                 .placeholder(options.placeholder.clone());
