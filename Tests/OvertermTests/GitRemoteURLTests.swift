@@ -49,7 +49,10 @@ final class GitRemoteURLTests: XCTestCase {
         XCTAssertEqual(GitRemoteURL.withoutUserinfo("https://git.acme.example/x?by=jane@example.com"), "https://git.acme.example/x?by=jane@example.com")
         XCTAssertEqual(GitRemoteURL.withoutUserinfo("git@git.acme.example:acme/shop.git"), "git@git.acme.example:acme/shop.git", "scp form: a user, no secret")
         XCTAssertEqual(GitRemoteURL.withoutUserinfo("jane@example.com"), "jane@example.com")
-        XCTAssertEqual(GitRemoteURL.withoutUserinfo("1://x@y"), "1://x@y", "no scheme before ://")
+        // No scheme before `://`: read as a text, then its first authority cut
+        // all the same — one address is what this is given (masking's rule).
+        XCTAssertEqual(GitRemoteURL.withoutUserinfo("1://x@y"), "1://y", "no scheme before ://")
+        XCTAssertEqual(GitRemoteURL.stripUserinfo(inText: "1://x@y"), "1://x@y", "as a text, no scheme: no address")
         XCTAssertEqual(GitRemoteURL.withoutUserinfo(""), "")
     }
 

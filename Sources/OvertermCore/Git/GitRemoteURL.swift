@@ -119,26 +119,80 @@ package struct GitRemoteURL: Hashable, Sendable, CustomStringConvertible {
     /// `url` without its whole userinfo: `https://user:token@host/x` is
     /// `https://host/x`, whatever the scheme. A userinfo holds no `/`, `?`
     /// or `#` (RFC 3986), so the authority ends at the first of them, and
-    /// it is cut at its last `@` — a password with an `@` written raw goes
-    /// too. The scp form (`git@host:org/repo`) names a user, never a
-    /// secret, and stays as written; so does anything without `://`. With
-    /// something in front of its scheme (a space is enough: a cluster's field
-    /// holds what anybody typed) it is read as text that names a URL.
+    /// it is cut at its last `@` — a password with an `@` or a space written
+    /// raw goes too. What doesn't start with a scheme (`1https://…`) is read
+    /// as a text first (`stripUserinfo`), then its first authority cut all
+    /// the same. The scp form (`git@host:org/repo`) names a user, never a
+    /// secret, and stays as written; so does anything without `://`. The
+    /// Rust app's rule (`masking::url::without_userinfo`), the same.
     package static func withoutUserinfo(_ url: String) -> String {
         guard let separator = url.range(of: "://") else { return url }
-        guard isScheme(url[..<separator.lowerBound].drop(while: \.isWhitespace)) else { return stripUserinfo(inText: url) }
+        guard isScheme(url[..<separator.lowerBound].drop(while: \.isWhitespace)) else {
+            return withoutFirstUserinfo(stripUserinfo(inText: url))
+        }
+        return withoutFirstUserinfo(url)
+    }
+
+    /// The authority after the first `://` cut at its last `@`, whatever stands before.
+    private static func withoutFirstUserinfo(_ url: String) -> String {
+        guard let separator = url.range(of: "://") else { return url }
         let rest = url[separator.upperBound...]
         let authority = rest.prefix { !"/?#".contains($0) }
         guard let at = authority.lastIndex(of: "@") else { return url }
         return String(url[..<separator.upperBound]) + String(rest[rest.index(after: at)...])
     }
 
-    /// Every `scheme://userinfo@` in `text` without its userinfo, all of
-    /// it: a message can name several URLs, and a token may have no `:`.
-    /// A later `@` in a path (`…/users/jane@example.com`) stays.
+    /// Every address's userinfo in `text`, all of it: a message can name
+    /// several, and a token needs no `:`. A later `@` in a path stays. An
+    /// address ends at a space, unless what is before the space can be no
+    /// host — then it is a password with a space in it, as a program that
+    /// couldn't read the address quotes it. A port, and a host in brackets,
+    /// are no password. The Rust app's rule (`masking::url::without_credentials`).
     package static func stripUserinfo(inText text: String) -> String {
         guard text.contains("://"), text.contains("@") else { return text }
-        return text.replacingOccurrences(of: #"([A-Za-z][A-Za-z0-9+.-]*://)[^/?#\s]*@"#, with: "$1", options: .regularExpression)
+        let bytes = Array(text.utf8)
+        let separator = Array("://".utf8)
+        var out: [UInt8] = []
+        var taken = 0
+        var from = 0
+        while let colon = firstIndex(of: separator, in: bytes, from: from) {
+            from = colon + 3
+            var start = colon
+            while start > 0, inScheme(bytes[start - 1]) { start -= 1 }
+            guard bytes[start..<colon].contains(where: { (0x41...0x5A).contains($0) || (0x61...0x7A).contains($0) }) else { continue }
+            var end = from
+            while end < bytes.count, bytes[end] != 0x2F, bytes[end] != 0x3F, bytes[end] != 0x23 { end += 1 }
+            let whole = String(decoding: bytes[from..<end], as: UTF8.self)
+            let word = String(whole.unicodeScalars.prefix { !$0.properties.isWhitespace })
+            let userinfo = word.contains("@") || mayBeHost(word) ? word : whole
+            guard let at = userinfo.utf8.lastIndex(of: 0x40) else { continue }
+            out += bytes[taken..<from]
+            from += userinfo.utf8.distance(from: userinfo.utf8.startIndex, to: at) + 1
+            taken = from
+        }
+        guard taken > 0 else { return text }
+        out += bytes[taken...]
+        return String(decoding: out, as: UTF8.self)
+    }
+
+    /// Whether `word` may be a host, with a port or without: a port has no letters.
+    private static func mayBeHost(_ word: String) -> Bool {
+        let port = word.firstIndex(of: ":").map { word[word.index(after: $0)...] } ?? ""
+        return word.hasPrefix("[") || !port.unicodeScalars.contains { $0.properties.isAlphabetic }
+    }
+
+    private static func inScheme(_ byte: UInt8) -> Bool {
+        (0x30...0x39).contains(byte) || (0x41...0x5A).contains(byte) || (0x61...0x7A).contains(byte) || byte == 0x2B || byte == 0x2D || byte == 0x2E
+    }
+
+    private static func firstIndex(of needle: [UInt8], in bytes: [UInt8], from: Int) -> Int? {
+        guard needle.count <= bytes.count else { return nil }
+        var index = from
+        while index + needle.count <= bytes.count {
+            if bytes[index] == needle[0], Array(bytes[index..<index + needle.count]) == needle { return index }
+            index += 1
+        }
+        return nil
     }
 
     /// RFC 3986's: a letter, then letters, digits, `+`, `-` and `.`.
