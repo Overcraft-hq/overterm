@@ -14,7 +14,7 @@ use super::leader::Leader;
 use super::pty::Pty;
 use super::spawn::{How, Plan, start_error};
 use super::warden::{Guard, Presser};
-use super::windowed;
+use super::windowed::{self, Left};
 use crate::process::{Cancel, Command, Finished, ProcessError, ProcessId, PtySize, Run, Signal};
 
 /// How often a wait for several processes looks again.
@@ -330,8 +330,7 @@ impl Member {
     fn is_gone(&self) -> bool {
         self.leader.exit().is_some()
             && (self.leader.job.is_empty()
-                || self.console.is_some()
-                    && windowed::others(&self.leader.job).is_some_and(|others| others.is_empty()))
+                || self.console.is_some() && Left::of(&self.leader.job).is_windows_alone())
     }
 
     /// What is still in a terminal's job by now stays there without it.

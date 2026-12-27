@@ -5,7 +5,7 @@
 
 use std::fs;
 use std::io::{BufRead, Read, Write};
-use std::os::windows::io::AsRawHandle;
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -15,6 +15,10 @@ use overterm_platform::process::{
     Cancel, Command, Confined, Environment, Exit, Finished, Keep, Leftovers, ProcessError,
     ProcessId, Processes, PtyReader, PtySize, Ready, Run, Runner, Service, ServiceError,
     ServiceStart, Signal, Stopped, Stream, find_program,
+};
+use windows::Win32::Foundation::{FILETIME, HANDLE};
+use windows::Win32::System::Threading::{
+    GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 
 const HELPER: &str = env!("CARGO_BIN_EXE_overterm-platform-helper");
@@ -809,7 +813,7 @@ fn what_is_elsewhere_is_not_in_front() {
     let command = Command::new(shell, environment()).arg("shell").arg(&window);
     let pty = processes.open_pty(command.directory(folder.path()), PtySize::cells(24, 80)).unwrap();
     let reads = swallow(pty.reader());
-    let _windows = ["window", "window-helper"].map(|name| Window(written(folder.path(), name)));
+    let _windows = ["window", "window-helper"].map(|name| Stays::of(folder.path(), name));
     assert_eq!(written(folder.path(), "shell"), pty.id());
     let front = written(folder.path(), "front");
     assert_eq!(pty.foreground(), Some(front.pid()));
@@ -838,7 +842,7 @@ fn a_shell_that_only_starts_another_is_not_behind_it() {
         let command = command.directory(folder.path());
         let pty = processes.open_pty(command, PtySize::cells(24, 80)).unwrap();
         let reads = swallow(pty.reader());
-        let _windows = ["window", "window-helper"].map(|name| Window(written(folder.path(), name)));
+        let _windows = ["window", "window-helper"].map(|name| Stays::of(folder.path(), name));
         let shell = written(folder.path(), "shell");
         assert_ne!(shell, pty.id());
         let front = written(folder.path(), "front");
@@ -891,13 +895,71 @@ fn windowed(folder: &Path) -> PathBuf {
     path
 }
 
-/// Ended here, however the test goes: nobody else does it.
-struct Window(ProcessId);
+/// One that is to be there at the end. Its handle is kept, so that it can be
+/// told how it ended if it did. It is ended here, however the test goes:
+/// nobody else does it.
+struct Stays {
+    name: String,
+    id: ProcessId,
+    process: OwnedHandle,
+}
 
-impl Drop for Window {
-    fn drop(&mut self) {
-        self.0.signal_session(Signal::Kill);
+#[allow(unsafe_code, reason = "asking how another's program ended")]
+impl Stays {
+    #[track_caller]
+    fn of(folder: &Path, name: &str) -> Self {
+        let id = written(folder, name);
+        // SAFETY: the new handle is nobody else's.
+        let process = unsafe {
+            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, id.pid()).unwrap();
+            OwnedHandle::from_raw_handle(process.0)
+        };
+        Self { name: name.to_owned(), id, process }
     }
+
+    /// The code it ended with, and after how many milliseconds; `None` while
+    /// it runs.
+    fn end(&self) -> Option<(u32, u64)> {
+        if self.id.is_running() {
+            return None;
+        }
+        let process = HANDLE(self.process.as_raw_handle());
+        let mut code = 0;
+        let mut times = [FILETIME::default(); 4];
+        let [begun, ended, kernel, user] = &mut times;
+        // SAFETY: the handle is open, and all of them are there to write to.
+        unsafe {
+            GetExitCodeProcess(process, &raw mut code).unwrap();
+            GetProcessTimes(process, begun, ended, kernel, user).unwrap();
+        }
+        let [begun, ended, ..] =
+            times.map(|time| u64::from(time.dwHighDateTime) << 32 | u64::from(time.dwLowDateTime));
+        // In steps of 100 ns.
+        Some((code, ended.saturating_sub(begun) / 10_000))
+    }
+}
+
+impl Drop for Stays {
+    fn drop(&mut self) {
+        self.id.signal_session(Signal::Kill);
+    }
+}
+
+/// With how each ended that did: 137 is this crate's doing, any other code
+/// somebody else's or its own.
+#[track_caller]
+fn all_stay(all: &[Stays]) {
+    if all.iter().all(|one| one.end().is_none()) {
+        return;
+    }
+    let all = all.iter().map(|one| match one.end() {
+        None => format!("{} ({}) runs", one.name, one.id.pid()),
+        Some((code, after)) => {
+            let (name, pid) = (&one.name, one.id.pid());
+            format!("{name} ({pid}) ended with {code} (0x{code:X}), {after} ms after it began")
+        }
+    });
+    panic!("one is gone that is to stay:\n{}", all.collect::<Vec<_>>().join("\n"));
 }
 
 #[test]
@@ -909,8 +971,7 @@ fn a_window_stays_when_its_terminal_closes_and_when_the_app_quits() {
         let command = helper(&["desk", window.to_str().unwrap()]).directory(folder.path());
         let pty = processes.open_pty(command, PtySize::cells(24, 80)).unwrap();
         let reads = swallow(pty.reader());
-        let windows = ["window", "opened"].map(|name| Window(written(folder.path(), name)));
-        let helpers = ["window-helper", "opened-helper"].map(|name| written(folder.path(), name));
+        let stay = WINDOWS.map(|name| Stays::of(folder.path(), name));
         let ends = ["desk", "helper"].map(|name| written(folder.path(), name));
         let begun = Instant::now();
         if quits {
@@ -929,9 +990,7 @@ fn a_window_stays_when_its_terminal_closes_and_when_the_app_quits() {
         // The last to know of the job.
         drop(processes);
         std::thread::sleep(Duration::from_millis(200));
-        for one in windows.iter().map(|window| &window.0).chain(&helpers) {
-            assert!(one.is_running(), "{one}");
-        }
+        all_stay(&stay);
     }
 }
 
@@ -944,7 +1003,7 @@ fn quitting_does_not_wait_for_a_window() {
     let command = helper(&["open", window.to_str().unwrap(), HELPER]).directory(folder.path());
     let pty = processes.open_pty(command, PtySize::cells(24, 80)).unwrap();
     let reads = swallow(pty.reader());
-    let window = Window(written(folder.path(), "opened"));
+    let window = Stays::of(folder.path(), "opened");
     pty.wait();
     let begun = Instant::now();
     processes.shutdown(Duration::from_secs(5));
@@ -952,7 +1011,7 @@ fn quitting_does_not_wait_for_a_window() {
     reads.join().unwrap();
     drop((pty, processes));
     std::thread::sleep(Duration::from_millis(200));
-    assert!(window.0.is_running());
+    all_stay(&[window]);
 }
 
 #[test]
@@ -1004,9 +1063,25 @@ fn a_terminal_that_cannot_start_leaves_nothing() {
 const DESK: [&str; 2] = ["desk", "helper"];
 const WINDOWS: [&str; 4] = ["window", "window-helper", "opened", "opened-helper"];
 
-fn app(folder: &Path, how: &str) -> std::process::Child {
-    windowed(folder);
-    std::process::Command::new(HELPER).arg(how).arg(folder).spawn().unwrap()
+/// Not there after a test, however that goes.
+struct App(std::process::Child);
+
+impl App {
+    /// Answers once it is ready.
+    fn start(folder: &Path, how: &str) -> Self {
+        windowed(folder);
+        let app = std::process::Command::new(HELPER).arg(how).arg(folder).spawn().unwrap();
+        let app = Self(app);
+        eventually("ready", || folder.join("ready").exists());
+        app
+    }
+}
+
+impl Drop for App {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
 }
 
 /// The consoles the system keeps for `app` and its children, but `without`'s.
@@ -1022,17 +1097,16 @@ fn consoles(app: ProcessId, without: &[ProcessId]) -> Vec<ProcessId> {
 #[test]
 fn a_killed_app_leaves_nothing_but_the_detached() {
     let folder = Desk::new();
-    let mut app = app(folder.path(), "app");
-    eventually("ready", || folder.path().join("ready").exists());
+    let mut app = App::start(folder.path(), "app");
     // A window too: nobody is left to tell it from the others.
     let ends = FAMILY.iter().chain(&DESK).chain(&WINDOWS).chain(&["held"]);
     let mut ends: Vec<_> = ends.map(|name| named(folder.path(), name).expect(name)).collect();
     let stays = ["away", "detached"].map(|name| named(folder.path(), name).expect(name));
-    let consoles = consoles(ProcessId::of(app.id()).unwrap(), &stays);
+    let consoles = consoles(ProcessId::of(app.0.id()).unwrap(), &stays);
     assert!(!consoles.is_empty());
     ends.extend(consoles);
-    app.kill().unwrap();
-    app.wait().unwrap();
+    app.0.kill().unwrap();
+    app.0.wait().unwrap();
     for one in ends {
         eventually(&format!("{one} ends"), || !one.is_running());
     }
@@ -1047,19 +1121,15 @@ fn a_killed_app_leaves_nothing_but_the_detached() {
 #[test]
 fn a_quitting_app_leaves_nothing_but_the_detached_and_windows() {
     let folder = Desk::new();
-    let mut app = app(folder.path(), "quitting-app");
-    assert!(app.wait().unwrap().success());
+    let mut app = App::start(folder.path(), "quitting-app");
+    let stay = ["away", "detached"].iter().chain(&WINDOWS);
+    let stay: Vec<_> = stay.map(|name| Stays::of(folder.path(), name)).collect();
+    fs::write(folder.path().join("quit"), "").unwrap();
+    assert!(app.0.wait().unwrap().success());
     for name in FAMILY.iter().chain(&DESK).chain(&["held"]) {
         eventually(name, || named(folder.path(), name).is_none());
     }
-    let stay = ["away", "detached"].iter().chain(&WINDOWS);
-    let stay: Vec<_> = stay.map(|name| (name, named(folder.path(), name))).collect();
-    for (_, one) in &stay {
-        one.map(|one| one.signal_session(Signal::Kill));
-    }
-    for (name, one) in stay {
-        assert!(one.is_some(), "{name}");
-    }
+    all_stay(&stay);
     assert!(!folder.path().join("held-ran").exists());
 }
 
