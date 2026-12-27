@@ -36,11 +36,10 @@ impl Agents {
         let address = call.needs_text("address")?.trim();
         let here = self.here(call)?;
         let at = self.root(call, &here, "tf_state_show")?;
-        if at.mark.is_production {
+        if let Some(why) = at.production() {
             return Ok(format!(
-                "{} is production: tf_state_show is off there. tf_state_list and tf_outputs read \
-                 it; its objects are the person's to look at, in Overterm's Terraform panel (State).",
-                at.name()
+                "{why}: tf_state_show is off there. tf_state_list and tf_outputs read it; its \
+                 objects are the person's to look at, in Overterm's Terraform panel (State)."
             ));
         }
         let read = self.read(call, &here, &at, true)?;

@@ -68,6 +68,9 @@ impl Agents {
     ) -> String {
         let kind = at.root.backend().map(|backend| backend.kind);
         let class = match kind.as_deref() {
+            _ if at.mark.is_not_known => {
+                "COUNTS AS PRODUCTION (it can't be told whether the person has marked it)"
+            }
             _ if at.mark.is_production => "PRODUCTION (the person has marked it)",
             Some("local") => "LOCAL (its state is a file here)",
             Some(_) => "REMOTE (its state is elsewhere)",

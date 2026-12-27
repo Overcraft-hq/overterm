@@ -2313,9 +2313,9 @@ then nothing is read and nothing is guarded, whatever a root is called. `Guards:
 reads a checkout and belongs before each start, on another thread, for another branch may
 have what this one hadn't; `Guards::applies` answers at once by what was read. A root
 counts in whichever workspace it is marked, for an agent may select another, and by its
-path whatever it is taken for, for an agent can make a module of a root by calling it.
-*Not seen* is a workspace of a backend elsewhere that is marked and not selected, unless
-the app says so of the root as a whole (`About::workspace` is `None` then).
+path and what its files name whatever it is taken for, for an agent can make a module of a
+root by calling it. *Not seen* is a workspace of a backend elsewhere that is marked and not
+selected, and what a `terragrunt.hcl` says.
 
 *Not as in Swift:* a question doesn't say whether the commits are the person's own;
 `tf_plan_resource` names what forces a replacement but doesn't follow it to the line of a

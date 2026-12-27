@@ -89,9 +89,9 @@ fn question(
     const SAID: usize = 20;
     let root = at.name();
     let why = reaches.iter().next().map(ToString::to_string).unwrap_or_default();
-    if at.mark.is_production {
+    if let Some(production) = at.production() {
         return Err(ToolError::refused(format!(
-            "{root} is production: an agent's test with real providers isn't run there ({why})."
+            "{production}: an agent's test with real providers isn't run there ({why})."
         )));
     }
     let is_local = at.root.backend().is_some_and(|backend| backend.kind == "local");
@@ -136,8 +136,8 @@ fn run(
     // As it is by now: a person may have marked it while they were asked.
     let gone = || ToolError::refused("The root can't be read any more: nothing was run.");
     let at = agents.at(here, path).ok_or_else(gone)?;
-    if at.mark.is_production && !agreed.is_empty() {
-        return Err(ToolError::refused(format!("{} is production: nothing was run.", at.name())));
+    if let Some(why) = at.production().filter(|_| !agreed.is_empty()) {
+        return Err(ToolError::refused(format!("{why}: nothing was run.")));
     }
     if !providers::has_none(&at.root) {
         if let Some(why) = agents.withheld(call, here, &at) {

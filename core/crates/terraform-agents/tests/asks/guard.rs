@@ -1,5 +1,6 @@
 //! In which checkouts an agent is started without Terraform's writes.
 
+use overterm_terraform::marked::Marked;
 use overterm_terraform_agents::{Found, Mark};
 
 use crate::office::{Office, S3};
@@ -125,4 +126,46 @@ fn terragrunts_units_count_too() {
     office.commit();
     office.production("live/net");
     assert_eq!(guards.look(&top), Found::Production(vec!["live/net".to_owned()]));
+}
+
+/// By what its files name, not only by its path.
+#[test]
+fn a_root_is_production_by_whatever_it_names() {
+    const ROLE: &str = "provider \"aws\" {\n  assume_role {\n    role_arn = \
+                        \"arn:aws:iam::123456789012:role/net\"\n  }\n}\n";
+    let office = Office::new();
+    let (guards, top) = (office.guards(), office.desk.checkout());
+    office.marked(Marked::new([], "blue", ["123456789012".to_owned()], []));
+    assert_eq!(guards.look(&top), Found::None);
+    office.desk.has("envs/dev/providers.tf", ROLE);
+    assert_eq!(guards.look(&top), Found::Production(vec!["envs/dev".to_owned()]));
+    office.desk.has("envs/dev/providers.tf", "provider \"aws\" {\n  profile = \"acme-blue\"\n}\n");
+    assert_eq!(guards.look(&top), Found::Production(vec!["envs/dev".to_owned()]));
+    office.desk.has("envs/dev/providers.tf", "provider \"aws\" {\n  profile = \"acme-bl");
+    assert_eq!(guards.look(&top), Found::NotKnown);
+    office.desk.has("envs/dev/providers.tf", "");
+    office.desk.has("envs/dev/blue.auto.tfvars", "a = 1\n");
+    assert_eq!(guards.look(&top), Found::Production(vec!["envs/dev".to_owned()]));
+
+    // An agent makes a module of a root by calling it, where no backend says that it is one.
+    std::fs::remove_file(top.join("envs/dev/blue.auto.tfvars")).unwrap();
+    office.desk.has("net/main.tf", ROLE);
+    office.desk.has("envs/dev/more.tf", "module \"net\" {\n  source = \"../../net\"\n}\n");
+    assert_eq!(guards.look(&top), Found::Production(vec!["net".to_owned()]));
+}
+
+#[test]
+fn a_tool_keeps_off_what_may_be_production() {
+    let office = Office::new();
+    office.marked(Marked::new([], "blue", [], []));
+    office.desk.has("envs/dev/providers.tf", "provider \"aws\" {\n  profile = \"acme-blue\"\n}\n");
+    let dev = || serde_json::json!({"root": "envs/dev"});
+    let said = office.refuses("tf_plan", dev());
+    assert!(said.starts_with("envs/dev is production: an agent doesn't plan it"), "{said}");
+    office.desk.has("envs/dev/providers.tf", "provider \"aws\" {\n  profile = \"acme-bl");
+    let said = office.refuses("tf_plan", dev());
+    assert!(said.starts_with("envs/dev counts as production, for it can't be told"), "{said}");
+    let said = office.says("tf_roots", serde_json::json!({}));
+    assert!(said.contains("envs/dev — COUNTS AS PRODUCTION"), "{said}");
+    assert!(office.asked().is_empty());
 }

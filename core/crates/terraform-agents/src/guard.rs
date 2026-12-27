@@ -20,17 +20,19 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use overterm_git::program::Git;
 use overterm_platform::process::{Cancel, Environment, Processes};
 use overterm_platform::{Folder, Platform};
-use overterm_terraform::disk::Root;
+use overterm_terraform::backend::DEFAULT;
 use overterm_terraform::roots::Kind;
 
 use crate::places::Here;
-use crate::{About, Host, Marks};
+use crate::{Files, Host, Mark, Marks};
 
 /// One for the app.
 pub struct Guards {
     host: Arc<dyn Host>,
     git: Option<Git>,
     home: PathBuf,
+    /// `AWS_PROFILE`, as the agent has it from the person's shell.
+    profile: Option<String>,
     found: Mutex<HashMap<PathBuf, (Marks, Found)>>,
 }
 
@@ -52,7 +54,9 @@ impl Guards {
         environment: &Environment,
     ) -> Self {
         let home = platform.folders().path(Folder::Home).to_owned();
-        Self { host, git: Git::new(processes, environment), home, found: Mutex::default() }
+        let profile = crate::profile(environment);
+        let git = Git::new(processes, environment);
+        Self { host, git, home, profile, found: Mutex::default() }
     }
 
     fn found(&self) -> MutexGuard<'_, HashMap<PathBuf, (Marks, Found)>> {
@@ -92,43 +96,52 @@ impl Guards {
         let mut is_whole = !here.is_cut;
         let mut production = Vec::new();
         for folder in &here.folders {
-            // What is taken for a module or a unit is asked about too, by its path: an agent
-            // can make a module of a root by calling it.
-            let is_root = folder.kind == Kind::Root;
-            let root = is_root.then(|| here.checkout.root(&folder.path)).flatten();
-            if is_root {
+            // What is taken for a module is asked about too: an agent can make one of a root
+            // by calling it. Of Terragrunt's own only the path is.
+            let is_code = matches!(folder.kind, Kind::Root | Kind::Module | Kind::Example);
+            let root = is_code.then(|| here.checkout.root(&folder.path)).flatten();
+            if folder.kind == Kind::Root {
                 // Which state it has may be what is marked.
                 is_whole &= root.as_ref().is_some_and(|root| {
                     root.backend().is_some() && root.config.half_read.is_empty()
                 });
             }
-            if self.is_production(&here, &folder.path, root.as_ref()) {
-                production.push(folder.path.clone());
+            let files = match (is_code, &root) {
+                (false, _) => Files::NoRoot,
+                (true, Some(root)) => Files::Of(root),
+                (true, None) => Files::NotRead,
+            };
+            for mark in self.marks_of(&here, &folder.path, files) {
+                match mark {
+                    Mark { is_not_known: true, .. } => is_whole = false,
+                    Mark { is_production: true, .. } => production.push(folder.path.clone()),
+                    _ => {}
+                }
             }
         }
         match (production.is_empty(), is_whole) {
-            (false, _) => Found::Production(production),
+            (false, _) => {
+                production.dedup();
+                Found::Production(production)
+            }
             (true, true) => Found::None,
             (true, false) => Found::NotKnown,
         }
     }
 
-    /// In any workspace: the agent may select another one.
-    fn is_production(&self, here: &Here, path: &str, root: Option<&Root>) -> bool {
-        let checkout = here.checkout.top();
-        let backend = root.and_then(|root| root.backend());
-        let selected = root.and_then(|root| root.workspace.name());
-        let others = root.into_iter().flat_map(|root| &root.local_workspaces).map(String::as_str);
-        let named: BTreeSet<&str> = others.chain(selected).collect();
-        let mut all = named.into_iter().map(Some).chain([None]);
-        all.any(|workspace| {
-            let identity = backend
-                .as_ref()
-                .zip(workspace)
-                .and_then(|(backend, name)| backend.identity(name, &checkout.join(path)));
-            let (backend, identity) = (backend.as_ref(), identity.as_ref());
-            let about = About { checkout, root: path, workspace, backend, identity };
-            self.host.mark(&about).is_production
-        })
+    /// In each workspace that is known: an agent may select another one. Those of a backend
+    /// elsewhere aren't.
+    fn marks_of(&self, here: &Here, path: &str, files: Files<'_>) -> Vec<Mark> {
+        let Files::Of(root) = files else {
+            return vec![self.host.mark(&here.about(path, files, None, self.profile.as_deref()))];
+        };
+        let others = root.local_workspaces.iter().map(String::as_str);
+        let mut all: BTreeSet<_> = others.chain([DEFAULT]).map(Some).collect();
+        // `None` where something is selected that is no workspace's name.
+        all.insert(root.workspace.name());
+        let marks = all.into_iter().map(|workspace| {
+            self.host.mark(&here.about(path, files, workspace, self.profile.as_deref()))
+        });
+        marks.collect()
     }
 }

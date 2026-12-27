@@ -12,7 +12,7 @@ use overterm_terraform::said::escaped;
 use overterm_terraform_run::session::Place;
 use overterm_terraform_run::{Asked, Terraform};
 
-use crate::{About, Agents, Mark};
+use crate::{About, Agents, Files, Mark};
 
 /// The checkout of a call, as it is now.
 pub(crate) struct Here {
@@ -37,6 +37,18 @@ pub(crate) struct At {
 impl At {
     pub(crate) fn name(&self) -> String {
         name(&self.path)
+    }
+
+    /// That it is production, or counts as it, in words. `None` where it isn't.
+    pub(crate) fn production(&self) -> Option<String> {
+        let words = match self.mark {
+            Mark { is_not_known: true, .. } => {
+                "counts as production, for it can't be told whether the person has marked it"
+            }
+            Mark { is_production: true, .. } => "is production",
+            _ => return None,
+        };
+        Some(format!("{} {words}", self.name()))
     }
 
     /// Terraform would read a root of OpenTofu's as another one.
@@ -101,17 +113,9 @@ impl Agents {
     pub(crate) fn at(&self, here: &Here, path: &str) -> Option<At> {
         let root = here.checkout.root(path)?;
         let folder = here.checkout.top().join(path);
-        let backend = root.backend();
-        let workspace = root.workspace.name();
-        let identity =
-            backend.as_ref().zip(workspace).and_then(|(it, name)| it.identity(name, &folder));
-        let mark = self.host.mark(&About {
-            checkout: here.checkout.top(),
-            root: path,
-            workspace,
-            backend: backend.as_ref(),
-            identity: identity.as_ref(),
-        });
+        let profile = self.profile.as_deref();
+        let about = here.about(path, Files::Of(&root), root.workspace.name(), profile);
+        let mark = self.host.mark(&about);
         Some(At { path: path.to_owned(), folder, root, mark })
     }
 
@@ -170,6 +174,27 @@ impl Here {
             (module, by.into_iter().map(str::to_owned).collect::<BTreeSet<_>>())
         });
         Some(Self { checkout, callers: callers.collect(), is_cut: listing.is_cut, folders })
+    }
+
+    pub(crate) fn about<'a>(
+        &'a self,
+        root: &'a str,
+        files: Files<'a>,
+        workspace: Option<&'a str>,
+        profile: Option<&'a str>,
+    ) -> About<'a> {
+        let is_terragrunts = roots::is_terragrunts(&self.folders);
+        let checkout = self.checkout.top();
+        About {
+            checkout,
+            root,
+            workspace,
+            files,
+            var_files: &[],
+            profile,
+            is_terragrunts,
+            states: &[],
+        }
     }
 
     pub(crate) fn roots(&self) -> impl Iterator<Item = &Folder> {

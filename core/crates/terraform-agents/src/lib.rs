@@ -30,7 +30,7 @@ mod state;
 mod test;
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 pub use guard::{Found, Guards};
@@ -38,7 +38,7 @@ use overterm_bridge::{Answer, Call, Feature, Tool, ToolError};
 use overterm_git::program::Git;
 use overterm_platform::process::{Environment, Processes};
 use overterm_platform::{Folder, Platform};
-use overterm_terraform::backend::{Backend, Identity};
+pub use overterm_terraform::marked::{About, Files, Mark};
 use overterm_terraform::said::cut;
 use overterm_terraform_run::Runs;
 use overterm_terraform_run::session::Session;
@@ -49,7 +49,8 @@ pub trait Host: Send + Sync + 'static {
     /// The top folder of the checkout that the agent of `pane` works in.
     fn checkout(&self, pane: &str) -> Option<PathBuf>;
 
-    /// What the person has said of a root.
+    /// What the person has said of a root, as [`Marked::mark`](overterm_terraform::marked)
+    /// says it: with the states that are production added, for those only the app keeps.
     fn mark(&self, root: &About<'_>) -> Mark;
 
     /// What is known of all that the person has said, without asking for a root.
@@ -64,34 +65,14 @@ pub trait Host: Send + Sync + 'static {
 /// What the person has said of roots, as a whole.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Marks {
-    /// The app hasn't read it yet, or can't: a root may be marked. It is never the same as
+    /// The app hasn't read it yet, or can't, or one of them is nothing that anybody can read
+    /// (`Marked::misread`): a root may be marked. It is never the same as
     /// [`Nothing`](Self::Nothing).
     NotRead,
     /// Read, and no root is marked.
     Nothing,
     /// Another number each time that the person sets one or takes one away.
     These(u64),
-}
-
-/// A root, by everything that a person may have marked.
-#[derive(Clone, Copy, Debug)]
-pub struct About<'a> {
-    pub checkout: &'a Path,
-    /// From the checkout's top.
-    pub root: &'a str,
-    /// `None` where nobody can say which it is, or will be: then what they have said of any
-    /// of them counts.
-    pub workspace: Option<&'a str>,
-    pub backend: Option<&'a Backend>,
-    /// Which state it is, where the settings say it.
-    pub identity: Option<&'a Identity>,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Mark {
-    pub is_production: bool,
-    /// Whether things may be made there, where the person has said so either way.
-    pub is_writable: Option<bool>,
 }
 
 /// What the tools work with. One for the app.
@@ -118,14 +99,13 @@ impl Agents {
         runs: Runs,
         session: Session,
     ) -> Self {
-        let profile = environment.get("AWS_PROFILE").and_then(|name| name.to_str());
         Self {
             host,
             runs,
             session,
             git: Git::new(processes, environment),
             home: platform.folders().path(Folder::Home).to_owned(),
-            profile: profile.filter(|name| !name.is_empty()).map(str::to_owned),
+            profile: profile(environment),
             agreed: Mutex::default(),
             known: Mutex::default(),
         }
@@ -189,6 +169,12 @@ impl Agents {
                 test::planned(&tests, call)
             }))
     }
+}
+
+/// Whose credentials a run has, as far as a variable says it.
+fn profile(environment: &Environment) -> Option<String> {
+    let name = environment.get("AWS_PROFILE")?.to_string_lossy();
+    (!name.is_empty()).then(|| name.into_owned())
 }
 
 type Asked = fn(&Agents, &Call) -> Result<String, ToolError>;
