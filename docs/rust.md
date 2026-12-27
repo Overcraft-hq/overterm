@@ -3537,8 +3537,9 @@ holds at once.
 - **It can be read on a locked screen**, so every word goes through
   `overterm_agents::shown`: a command's passwords are masked, what can't be seen is
   said. `notifications.showWords` off leaves only "An agent waits for you", without
-  the tab's title and without buttons. No settings have that one yet, so it
-  counts as on.
+  the tab's title and without buttons. The list of settings is made from the Swift
+  app's and doesn't have this one: it holds when it is written into `settings.json`
+  (`OWN` in the app's `settings/disk.rs`), and the settings page can't show it yet.
 - **A page's notice says its site**, whatever title the page gives it.
 
 **An agent's question is answered from its notice** (`notices/asking.rs` in the app)
