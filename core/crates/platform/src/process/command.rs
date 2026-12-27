@@ -7,6 +7,7 @@ use std::time::Duration;
 
 #[cfg(windows)]
 use super::windows::line::Word;
+use crate::sealed::Lent;
 
 /// A child's whole environment. Nothing is inherited without saying so
 /// ([`Platform::environment`](crate::Platform::environment)): what reaches a child is a decision, since an
@@ -165,6 +166,8 @@ pub struct Command {
     pub(crate) confined: Option<Confined>,
     #[cfg(windows)]
     pub(crate) kept: Vec<std::os::windows::io::OwnedHandle>,
+    #[cfg(windows)]
+    pub(crate) lent: Option<Lent>,
     #[cfg(unix)]
     pub(crate) descriptors: Vec<(i32, std::os::fd::OwnedFd)>,
 }
@@ -185,6 +188,8 @@ impl Command {
             confined: None,
             #[cfg(windows)]
             kept: Vec::new(),
+            #[cfg(windows)]
+            lent: None,
             #[cfg(unix)]
             descriptors: Vec::new(),
         }
@@ -286,6 +291,22 @@ impl Command {
     #[must_use]
     pub fn descriptor(mut self, number: i32, descriptor: impl Into<std::os::fd::OwnedFd>) -> Self {
         self.descriptors.push((number, descriptor.into()));
+        self
+    }
+
+    /// Gives it a [`Sealed`](crate::sealed::Sealed) file, whose
+    /// [`name`](Lent::name) is among its arguments. Descriptor 3 is that file's
+    /// on macOS and Linux; on Windows the copy is deleted once the program has
+    /// ended and what stands for it is dropped, a [`Child`](super::Child) or a
+    /// run. One for each program.
+    #[must_use]
+    pub fn reading(mut self, lent: Lent) -> Self {
+        #[cfg(unix)]
+        self.descriptors.push((crate::sealed::NUMBER, lent.0.0.into()));
+        #[cfg(windows)]
+        {
+            self.lent = Some(lent);
+        }
         self
     }
 

@@ -116,6 +116,15 @@ folder's own, for `%TEMP%` may be a `C:\Temp` that every user reads; what is mad
 in it takes that list over. A disk that keeps no rights (exFAT) is refused with
 it.
 
+**A file that is read as it was looked at** (`sealed::Sealed`), as Terraform's
+plan has to be: `take` leaves it without a name, `lend` reads it again, compares
+its SHA-256 and gives it to one run (`Command::reading`). On macOS and Linux that
+is descriptor 3, `/dev/fd/3`. Windows has no such thing: there the app's own is
+open to nobody else and gone when it is closed, and a run reads a copy that
+nobody can change, rename or delete while the program runs. That its path leads
+to it takes that no folder above can be renamed meanwhile: NTFS refuses it while
+a file below is open, and `tests/sealed.rs` tries whether it does.
+
 One test is ignored by default, since it mounts a disk image to try the real
 macOS Trash: `cargo test -p overterm-platform -- --ignored`.
 

@@ -30,6 +30,9 @@ impl Held {
         if command.confined.is_some() {
             return Err(ProcessError::Refused("a confined program ends with the app"));
         }
+        if command.lent.is_some() {
+            return Err(ProcessError::Refused("nobody would delete what the program reads"));
+        }
         let plan = Plan::new(command)?;
         if inner.is_quitting() {
             return Err(ProcessError::Quitting);

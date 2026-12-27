@@ -39,6 +39,7 @@ use super::job::Job;
 use super::line::{environment_block, wide};
 use super::script::{Start, system};
 use crate::process::{Command, ProcessError, Stream};
+use crate::sealed::Lent;
 use crate::win32::{error, inheritable, owned, plain, raw};
 
 /// Everything a child is given, in the form the system takes.
@@ -51,6 +52,7 @@ pub(super) struct Plan {
     /// terminal.
     handles: Vec<OwnedHandle>,
     container: Option<Container>,
+    lent: Option<Lent>,
 }
 
 /// How it is to run.
@@ -69,6 +71,8 @@ pub(super) struct Started {
     pub(super) process: OwnedHandle,
     /// Of a confined one that isn't the person's app's.
     pub(super) passing: Option<Passing>,
+    /// What it reads, to be deleted after it.
+    pub(super) lent: Option<Lent>,
 }
 
 impl Plan {
@@ -76,7 +80,7 @@ impl Plan {
     pub(super) fn new(mut command: Command) -> Result<Self, ProcessError> {
         // The system puts the container's folder in place of it, and starts
         // nothing without one to replace.
-        if command.confined.is_some() && !command.kept.is_empty() {
+        if command.confined.is_some() && (command.lent.is_some() || !command.kept.is_empty()) {
             return Err(ProcessError::Refused("a confined program has its three streams alone"));
         }
         if command.confined.is_some() && command.environment.get("LOCALAPPDATA").is_none() {
@@ -104,10 +108,11 @@ impl Plan {
             let handle = inheritable(&file).map_err(ProcessError::io("prepare a program's files"));
             plan.handles.push(handle?);
         }
-        for file in &command.kept {
-            let handle = inheritable(file).map_err(ProcessError::io("prepare a program's files"));
-            plan.handles.push(handle?);
+        let lent = command.lent.as_ref().and_then(|lent| lent.0.file()).map(inheritable);
+        for handle in lent.into_iter().chain(command.kept.iter().map(inheritable)) {
+            plan.handles.push(handle.map_err(ProcessError::io("prepare a program's files"))?);
         }
+        plan.lent = command.lent;
         if command.confined.is_some() {
             let container = Container::new().map_err(ProcessError::io("confine a program"));
             plan.container = Some(container?);
@@ -139,6 +144,7 @@ impl Plan {
             directory,
             handles: Vec::new(),
             container: None,
+            lent: None,
         })
     }
 
@@ -166,6 +172,7 @@ impl Plan {
         }
         let (mut started, thread) = self.create(how, job, flags)?;
         started.passing = self.container.and_then(Container::passing);
+        started.lent = self.lent;
         Ok((started, thread))
     }
 
@@ -231,7 +238,7 @@ impl Plan {
             .map_err(error)?;
             let thread = owned(started.hThread);
             let process = owned(started.hProcess);
-            Ok((Started { pid: started.dwProcessId, process, passing: None }, thread))
+            Ok((Started { pid: started.dwProcessId, process, passing: None, lent: None }, thread))
         }
     }
 }

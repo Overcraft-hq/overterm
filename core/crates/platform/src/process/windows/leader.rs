@@ -14,6 +14,7 @@ use super::container::Passing;
 use super::job::Job;
 use super::spawn::Started;
 use crate::process::{Exit, ProcessId};
+use crate::sealed::Lent;
 use crate::win32::{raw, wait_for};
 
 /// The code a process that has ended ended with.
@@ -32,8 +33,9 @@ pub(super) struct Leader {
     pub(super) job: Job,
     /// Told to end because the app is quitting.
     pub(super) quitting: AtomicBool,
-    /// After the job, whose end is the program's.
+    /// Both after the job, whose end is the program's.
     _passing: Option<Passing>,
+    _lent: Option<Lent>,
 }
 
 impl Leader {
@@ -45,6 +47,7 @@ impl Leader {
             job,
             quitting: AtomicBool::new(false),
             _passing: started.passing,
+            _lent: started.lent,
         }
     }
 

@@ -3,10 +3,40 @@
 
 fn main() {
     overterm_platform::process::warden::run_if_asked();
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    match arguments.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["read", path] => return read(path),
+        ["seal", path] => return seal(path),
+        _ => {}
+    }
     #[cfg(unix)]
     unix::main();
     #[cfg(windows)]
     windows::main();
+}
+
+/// Says what is in a file, opened as programs in Go open one: without giving
+/// anybody leave to delete it meanwhile.
+fn read(path: &str) {
+    let mut how = std::fs::File::options();
+    how.read(true);
+    #[cfg(windows)]
+    {
+        use ::windows::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
+        std::os::windows::fs::OpenOptionsExt::share_mode(
+            &mut how,
+            (FILE_SHARE_READ | FILE_SHARE_WRITE).0,
+        );
+    }
+    std::io::copy(&mut how.open(path).unwrap(), &mut std::io::stdout()).unwrap();
+}
+
+/// Has a file as the app has a plan, until it is killed.
+fn seal(path: &str) {
+    let sealed = overterm_platform::sealed::Sealed::take(path.as_ref()).unwrap();
+    println!("sealed");
+    std::thread::sleep(std::time::Duration::from_secs(1000));
+    drop(sealed);
 }
 
 #[cfg(unix)]

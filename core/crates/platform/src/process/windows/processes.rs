@@ -140,7 +140,7 @@ impl Inner {
         if confined.is_some() && console.is_some() {
             return Err(ProcessError::Refused("a confined program has no terminal"));
         }
-        if !command.kept.is_empty() && console.is_some() {
+        if console.is_some() && (command.lent.is_some() || !command.kept.is_empty()) {
             return Err(ProcessError::Refused("a program in a terminal keeps no file open"));
         }
         let (plan, how) = match &console {

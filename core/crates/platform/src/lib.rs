@@ -7,6 +7,7 @@
 //! | [`process`] | programs, services, terminals | `posix_spawn`, a pty | `fork`, a pty | job objects, `ConPTY` |
 //! | [`watch`] | changes in folders | `FSEvents` | inotify | `ReadDirectoryChangesW` |
 //! | [`secrets`] | passwords and keys | the login keychain | the Secret Service | the Credential Manager |
+//! | [`sealed`] | a file that is read as it was looked at | an open file without a name | the same | a file and copies nobody else can change |
 //! | [`trash`] | deleting | `NSFileManager` | the freedesktop specification | `IFileOperation` |
 //! | [`secure_input`] | what is typed kept from other programs | Secure Event Input | nothing | nothing |
 //! | [`wsl`] | a Linux beside Windows | nothing | nothing | text only so far |
@@ -30,6 +31,7 @@ mod machine;
 mod platform;
 mod private;
 pub mod process;
+pub mod sealed;
 pub mod secrets;
 pub mod secure_input;
 pub mod trash;
