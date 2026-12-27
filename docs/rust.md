@@ -1151,6 +1151,11 @@ with it, `island` how it looks.
 - The list of tabs is a panel (`TAB_LIST`), after Files. It reads the window
   only while it is on screen. It has every tab, those of a folded group too.
 
+Still to be built of the groups: a group moved to a new window (and a tab), a
+terminal theme of its own, the keyboard mirrored to all its tabs, a group left
+out when the app starts again, and what the list of tabs says in the Swift app
+of a branch, its pull request and its ports.
+
 ### The files beside it (`overterm-files`)
 
 The tree is of the checkout that the tab in front is in; outside of one, of the
