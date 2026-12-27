@@ -1,7 +1,7 @@
 //! What Overterm has run since it was started, for whoever asks later: a pane that shows it,
 //! an agent that has asked for it. In memory alone, for a plan holds every secret.
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeSet, HashSet, VecDeque};
 use std::ffi::OsString;
 use std::fmt;
 use std::path::PathBuf;
@@ -22,7 +22,7 @@ use overterm_terraform::state::{Listed, State};
 use overterm_terraform::stream::Message;
 use overterm_terraform::testing::Reach;
 
-use crate::apply::{ApplyRun, Old};
+use crate::apply::{ApplyRun, Old, OnFound};
 use crate::ask::{Ask, Scope};
 use crate::basis::{Basis, Ground};
 use crate::ending::{Holds, Stopper};
@@ -33,7 +33,7 @@ use crate::plan_file::{PlanFile, SealedPlan};
 use crate::report::Report;
 use crate::run::{Refused, Terraform};
 use crate::test::Test;
-use crate::turns::{Shared, Who};
+use crate::turns::{Shared, Turns, Who};
 
 /// So many ended plans are kept of a root and workspace: the last, and what it is compared
 /// with. And so many in all.
@@ -57,6 +57,9 @@ pub struct Session(Arc<Kept>);
 #[derive(Default)]
 struct Kept {
     all: Mutex<All>,
+    turns: Turns,
+    /// Held while applies are looked for.
+    finding: Mutex<()>,
 }
 
 #[derive(Default)]
@@ -66,6 +69,11 @@ pub(crate) struct All {
     clock: usize,
     writes: Vec<Write>,
     pub(crate) applies: Vec<ApplyRun>,
+    /// The names of all that this follows, or is about to start.
+    pub(crate) followed: HashSet<String>,
+    pub(crate) on_found: Option<OnFound>,
+    /// Another app has some, and a thread waits for its end.
+    pub(crate) is_waiting: bool,
     plans: VecDeque<PlanRun>,
     /// The last of each root.
     tests: Vec<TestRun>,
@@ -99,6 +107,14 @@ impl Session {
         self.0.all.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    pub(crate) fn turns(&self) -> &Turns {
+        &self.0.turns
+    }
+
+    pub(crate) fn finding(&self) -> &Mutex<()> {
+        &self.0.finding
+    }
+
     /// Plans `root`, which is what `terraform`'s folder says now, on a thread of its own, and
     /// keeps what comes of it. It answers as soon as the plan is on its way or in line.
     /// `mark` is what the person has said of the root now.
@@ -110,6 +126,8 @@ impl Session {
         mark: Mark,
         ask: &Ask,
     ) -> Result<PlanRun, Refused> {
+        // One whose app has just gone is at the state all the same.
+        let _ = self.find_again(terraform.runs());
         let file = terraform.runs().plan_file().map_err(Refused::Scratch)?;
         let waiting = terraform.plan(root, ask, file).await?;
         let workspace = root.workspace.name().ok_or(Refused::OddWorkspace)?.to_owned();

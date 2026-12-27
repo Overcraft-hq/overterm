@@ -40,7 +40,7 @@ fn desk() -> Desk {
 }
 
 fn plan(desk: &Desk, session: &Session, folder: &str) -> PlanRun {
-    let runs = desk.runs(&["bin"]);
+    let runs = desk.runs_of(&["bin"], session);
     let terraform = desk.find(&runs, folder);
     let root = desk.read(folder);
     let (place, mark) = (place(desk, folder), Mark::default());

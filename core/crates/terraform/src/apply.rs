@@ -33,6 +33,24 @@ pub enum Purpose {
     Drift,
 }
 
+/// A plan, and what it was asked for.
+#[derive(Clone, Copy, Debug)]
+pub struct Planned<'p> {
+    pub plan: &'p Plan,
+    pub purpose: Purpose,
+    /// It was asked for some addresses alone. An older Terraform doesn't say so in the plan.
+    pub is_of_some: bool,
+    /// Its run warned that a provider was replaced (`dev_overrides`).
+    pub has_overrides: bool,
+}
+
+impl Planned<'_> {
+    /// Whether changes are missing from it.
+    fn is_partial(&self) -> bool {
+        self.is_of_some || !self.plan.is_complete
+    }
+}
+
 /// Why a plan isn't applied, whatever a person says to it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unfit {
@@ -78,9 +96,9 @@ impl fmt::Display for Unfit {
     }
 }
 
-/// What makes a plan unfit, whoever asks. `overrides`: its run warned that a provider was
-/// replaced.
-pub fn unfit(plan: &Plan, purpose: Purpose, mark: Mark, overrides: bool) -> Option<Unfit> {
+/// What makes a plan unfit, whoever asks.
+pub fn unfit(planned: &Planned<'_>, mark: Mark) -> Option<Unfit> {
+    let Planned { plan, purpose, .. } = *planned;
     if mark.is_writable == Some(false) {
         return Some(Unfit::PlanOnly);
     }
@@ -90,7 +108,7 @@ pub fn unfit(plan: &Plan, purpose: Purpose, mark: Mark, overrides: bool) -> Opti
     if !plan.not_understood.is_empty() {
         return Some(Unfit::NotUnderstood(plan.not_understood.clone()));
     }
-    if overrides {
+    if planned.has_overrides {
         return Some(Unfit::Overrides);
     }
     if purpose == Purpose::Drift {
@@ -103,7 +121,7 @@ pub fn unfit(plan: &Plan, purpose: Purpose, mark: Mark, overrides: bool) -> Opti
     if plan.is_applyable == Some(false) {
         return Some(Unfit::NotApplicable);
     }
-    (!plan.is_complete && mark.is_production).then_some(Unfit::Partial)
+    (planned.is_partial() && mark.is_production).then_some(Unfit::Partial)
 }
 
 /// Where a plan is applied.
@@ -157,7 +175,8 @@ pub struct Beside {
 const NAMED: usize = 50;
 
 impl Question {
-    pub fn of(plan: &Plan, purpose: Purpose, place: &Place<'_>, beside: Beside) -> Self {
+    pub fn of(planned: &Planned<'_>, place: &Place<'_>, beside: Beside) -> Self {
+        let Planned { plan, purpose, .. } = *planned;
         let root = escaped(place.root);
         let everything = creates_everything(plan, purpose, place);
         let is_production = place.mark.is_production;
@@ -176,7 +195,7 @@ impl Question {
                 lines.push(format!("{}  {}", counts.sentence(), counts.bar()));
             }
         }
-        if !plan.is_complete {
+        if planned.is_partial() {
             lines.push("It is a part of the changes only: the others aren't made.".to_owned());
         }
         lines.extend(everything);

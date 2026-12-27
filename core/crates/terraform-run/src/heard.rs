@@ -8,7 +8,9 @@ use std::task::{Poll, Waker};
 use overterm_terraform::diagnostic::{Diagnostic, Severity};
 use overterm_terraform::hidden::Hidden;
 use overterm_terraform::lock::Lock;
-use overterm_terraform::stream::{Counts, Lines, Message, Tally, TestMessage};
+use overterm_terraform::stream::{
+    Counts, LOST, Lines, Message, Tally, TestMessage, UNSAVED, UNSAVED_IN_A_FILE,
+};
 
 use crate::turns::Place;
 
@@ -31,6 +33,14 @@ pub struct Heard {
     pub missed: usize,
 }
 
+/// Where a state is that isn't where it belongs, the worst last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Written {
+    InAFile,
+    InWords,
+    Nowhere,
+}
+
 /// What is kept of all that a run said, for its end.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Told {
@@ -50,6 +60,8 @@ pub struct Told {
     /// It has warned that a provider is another than the lock file has
     /// (`dev_overrides`).
     pub has_overrides: bool,
+    /// Where terraform has put a state that it couldn't save.
+    pub(crate) unsaved: Option<Written>,
     /// So many lines were held back, whole or in part ([`Ears::holding_back`]).
     pub held_back: usize,
 }
@@ -84,6 +96,12 @@ impl Told {
                     self.lock = Lock::of(diagnostic);
                 }
                 self.has_overrides |= diagnostic.summary.contains(OVERRIDES);
+                self.unsaved = self.unsaved.max(match &*diagnostic.summary {
+                    UNSAVED => Some(Written::InAFile),
+                    UNSAVED_IN_A_FILE => Some(Written::InWords),
+                    LOST => Some(Written::Nowhere),
+                    _ => None,
+                });
                 let of_its_kind =
                     self.diagnostics.iter().filter(|it| it.severity == diagnostic.severity);
                 match of_its_kind.count() < DIAGNOSTICS {

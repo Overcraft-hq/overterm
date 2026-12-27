@@ -9,6 +9,9 @@
 //! - **All of that is looked at twice**, before the person is asked ([`Session::ready`]) and
 //!   after they have said yes ([`Ready::apply`]). A yes is to the words that were shown:
 //!   where they would be others by now, there is another question.
+//! - **No two of Overterm's are at one state**, in whichever of its apps: they see each
+//!   other's by what is written down ([`kept`]), for a backend may have no lock.
+//! - **Nor any while the last state couldn't be saved** ([`Unsaved`]).
 //! - **It never waits**: by the time it had its turn, the plan would be another one's.
 //! - **It goes on without the app** ([`ApplyRun`]).
 
@@ -20,18 +23,19 @@ use std::fmt;
 use std::io;
 use std::time::{Duration, SystemTime};
 
-use overterm_platform::process::{Command, Environment, ProcessError, Stream};
+use overterm_platform::process::{Command, Environment, Held, ProcessError, Stream};
 use overterm_platform::sealed::SealedError;
 use overterm_platform::this_boot;
-use overterm_terraform::apply::{Beside, Mark, Place, Purpose, Question, Unfit, unfit};
+use overterm_terraform::apply::{Beside, Mark, Place, Planned, Purpose, Question, Unfit, unfit};
 use overterm_terraform::disk::{Checkout, Root};
 use overterm_terraform::risks::Risk;
 use overterm_terraform::said::escaped;
 use overterm_terraform::version::Version;
 
-use self::kept::{Kept, Marker};
+use self::kept::{Kept, Marker, PROVIDERS};
 pub use self::progress::{Progress, Row, State};
-pub use self::run::{ApplyEnd, ApplyHow, ApplyNow, ApplyRun, Stop, Unsaid};
+pub(crate) use self::run::OnFound;
+pub use self::run::{ApplyEnd, ApplyHow, ApplyNow, ApplyRun, Stop, Unsaid, Unsaved};
 use crate::ask::{APPLY, Scope};
 use crate::basis::Part;
 use crate::environment;
@@ -40,14 +44,13 @@ use crate::run::{Error, Refused, Terraform};
 use crate::session::{PlanNow, PlanRun, Session, Shown};
 use crate::turns::{Does, Place as Turn, Shared, Who};
 
-/// What the root is now, each time anew.
-#[derive(Clone, Copy, Debug)]
+/// What only the caller knows of the root. What is on the disk is read here, each time anew.
+#[derive(Clone, Copy)]
 pub struct Now<'n> {
     pub checkout: &'n Checkout,
-    /// What the plan's folder says.
-    pub root: &'n Root,
-    /// What the person has said of it.
-    pub mark: Mark,
+    /// What the person has said of it by now. It is asked last, right before terraform is let
+    /// go: what is looked at before that can take a minute.
+    pub mark: &'n (dyn Fn() -> Mark + Sync),
     /// Another worktree that has the state of this root, where this one has none.
     pub state_elsewhere: Option<&'n str>,
     /// How old a plan may be: terraform notices a state that was written since, and not
@@ -82,6 +85,15 @@ pub enum NotApplied {
     Unfit(Unfit),
     /// The person has marked the root as production since it was planned.
     IsProductionNow,
+    /// They have marked it otherwise at this very moment.
+    MarkChanged,
+    /// Terraform couldn't save this state before, so what it says isn't what is there.
+    Unsaved {
+        unsaved: Unsaved,
+        tool: String,
+    },
+    /// Another Overterm applies at this state, there.
+    Elsewhere(String),
     /// The plan isn't there: it isn't done, has failed, or was applied.
     NoPlan,
     Old(Old),
@@ -138,6 +150,7 @@ struct Look {
     question: Question,
     environment: Environment,
     can_outlive: bool,
+    mark: Mark,
 }
 
 impl Session {
@@ -149,8 +162,11 @@ impl Session {
         plan: &PlanRun,
         now: &Now<'_>,
     ) -> Result<Ready, NotApplied> {
+        // What an app has left that is gone by now is ours to follow, and has the turn.
+        let _ = self.find_again(terraform.runs());
         // Its place in the line is given up again: the person may take their time.
         turn(terraform, plan)?;
+        is_free(terraform, &marker(terraform, plan, Mark::default(), None), None)?;
         let (session, terraform, plan) = (self.clone(), terraform.clone(), plan.clone());
         let look = look(&session, &terraform, &plan, now).await?;
         Ok(Ready { session, terraform, plan, question: look.question })
@@ -164,6 +180,45 @@ fn turn(terraform: &Terraform, plan: &PlanRun) -> Result<Turn, NotApplied> {
     match turn.behind() {
         Some(who) => Err(NotApplied::Busy(who)),
         None => Ok(turn),
+    }
+}
+
+/// Whether no apply of another Overterm's is at the state. Those of this one have a turn.
+fn is_free(
+    terraform: &Terraform,
+    marker: &Marker,
+    except: Option<&Kept>,
+) -> Result<(), NotApplied> {
+    let except = except.map(Kept::name);
+    let others = Kept::going(&terraform.runs().folders, except).map_err(NotApplied::Kept)?;
+    match run::beside(&others.going, marker) {
+        Some(place) => Err(NotApplied::Elsewhere(place)),
+        None => Ok(()),
+    }
+}
+
+/// What is written down of it. Before it is held there is no launcher.
+fn marker(terraform: &Terraform, plan: &PlanRun, mark: Mark, held: Option<&Held>) -> Marker {
+    let before = &plan.0.before;
+    let identity = match &before.state {
+        Shared::State(identity) => Some(identity.clone()),
+        Shared::Folder(_) | Shared::Cache(_) => None,
+    };
+    let place = plan.place();
+    let since_1970 = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+    Marker {
+        launcher: held.map(|held| held.id().to_string()).unwrap_or_default(),
+        boot: this_boot(),
+        checkout: place.checkout.clone(),
+        root: place.root.clone(),
+        workspace: before.workspace.clone(),
+        folder: before.folder.clone(),
+        backend: identity.as_ref().map(|it| it.backend.clone()),
+        location: identity.map(|it| it.location),
+        tool: terraform.tool(),
+        is_production: mark.is_production,
+        began: since_1970.unwrap_or_default().as_secs(),
+        outlives_the_app: held.is_none_or(Held::outlives_the_app),
     }
 }
 
@@ -189,15 +244,48 @@ async fn look(
     plan: &PlanRun,
     now: &Now<'_>,
 ) -> Result<Look, NotApplied> {
+    // What needn't be waited for refuses at once.
+    settle(session, terraform, plan, now)?;
+    // Two that may take a minute each: the backend is asked, and a program started. What was
+    // read before them is old after them.
+    let root = root(plan, now)?;
+    let before = &plan.0.before;
+    let workspace = terraform.workspace(&root).await.map_err(NotApplied::Refused)?;
+    if workspace != before.workspace {
+        let (made, now) = (before.workspace.clone(), workspace.to_owned());
+        return Err(NotApplied::Moved(Moved::Workspace { made, now }));
+    }
+    let version = terraform.version().await.map_err(NotApplied::Version)?;
+    let made = shown(plan)?.plan.terraform_version.clone();
+    if made.as_deref().and_then(Version::parse).as_ref() != Some(&version) {
+        return Err(NotApplied::Moved(Moved::Version { made, now: version.to_string() }));
+    }
+    settle(session, terraform, plan, now)
+}
+
+fn root(plan: &PlanRun, now: &Now<'_>) -> Result<Root, NotApplied> {
+    let place = plan.place();
+    if now.checkout.top() != place.checkout {
+        return Err(NotApplied::Moved(Moved::Folder));
+    }
+    now.checkout.root(&place.root).ok_or(NotApplied::Moved(Moved::Folder))
+}
+
+/// All that this computer says by itself, read now.
+fn settle(
+    session: &Session,
+    terraform: &Terraform,
+    plan: &PlanRun,
+    now: &Now<'_>,
+) -> Result<Look, NotApplied> {
     let shown = shown(plan)?;
     let (before, made) = (&plan.0.before, &shown.made);
-    let purpose = purpose(plan.scope());
-    if let Some(unfit) = unfit(&shown.plan, purpose, now.mark, made.has_overrides) {
-        return Err(NotApplied::Unfit(unfit));
-    }
-    if now.mark.is_production && !before.mark.is_production {
-        return Err(NotApplied::IsProductionNow);
-    }
+    let planned = Planned {
+        plan: &shown.plan,
+        purpose: purpose(plan.scope()),
+        is_of_some: matches!(plan.scope(), Scope::Only(_)),
+        has_overrides: made.has_overrides,
+    };
 
     let moved = |what| Err(NotApplied::Moved(what));
     let Some(basis) = &made.basis else { return moved(Moved::Meanwhile) };
@@ -207,24 +295,20 @@ async fn look(
     if terraform.program() != before.program {
         return moved(Moved::Program);
     }
-    if now.root.backend() != before.backend {
+    let root = root(plan, now)?;
+    if root.backend() != before.backend {
         return moved(Moved::Backend);
     }
-    let workspace = terraform.workspace(now.root).await.map_err(NotApplied::Refused)?;
+    let workspace = root.workspace.name().ok_or(NotApplied::Refused(Refused::OddWorkspace))?;
     if workspace != before.workspace {
-        let made = before.workspace.clone();
-        return moved(Moved::Workspace { made, now: workspace.to_owned() });
+        let (made, now) = (before.workspace.clone(), workspace.to_owned());
+        return moved(Moved::Workspace { made, now });
     }
-    let purpose_of_it = environment::Purpose::Reaching;
-    let environment = terraform.environment(purpose_of_it, Some(workspace), terraform.folder());
+    let reaching = environment::Purpose::Reaching;
+    let environment = terraform.environment(reaching, Some(workspace), terraform.folder());
     let changed = before.changed(&environment);
     if !changed.is_empty() {
         return moved(Moved::Variables(changed));
-    }
-    let version = terraform.version().await.map_err(NotApplied::Version)?;
-    let its = shown.plan.terraform_version.as_deref();
-    if its.and_then(Version::parse).as_ref() != Some(&version) {
-        return moved(Moved::Version { made: its.map(str::to_owned), now: version.to_string() });
     }
     let old = |why| Err(NotApplied::Old(why));
     match basis.differs(&terraform.ground().now()) {
@@ -241,8 +325,21 @@ async fn look(
     if session.is_behind(plan, &shown) {
         return old(Old::State);
     }
+    let unsaved = session.applies().iter().find_map(|run| run.unsaved_at(&before.state));
+    if let Some(unsaved) = Unsaved::in_folder(terraform.folder()).or(unsaved) {
+        return Err(NotApplied::Unsaved { unsaved, tool: terraform.tool() });
+    }
 
     let can_outlive = terraform.runs().processes.can_outlive_the_app();
+    let risks = risks(now.checkout, terraform);
+    // The last: a person may have marked it while all that was read.
+    let mark = (now.mark)();
+    if let Some(unfit) = unfit(&planned, mark) {
+        return Err(NotApplied::Unfit(unfit));
+    }
+    if mark.is_production && !before.mark.is_production {
+        return Err(NotApplied::IsProductionNow);
+    }
     let place = plan.place();
     let checkout = now.checkout.top().file_name().map(|name| name.to_string_lossy());
     let state = before.backend.as_ref().map(|backend| backend.summary(workspace));
@@ -251,17 +348,17 @@ async fn look(
         checkout: checkout.as_deref().unwrap_or("?"),
         workspace,
         state: state.as_deref(),
-        mark: now.mark,
+        mark,
         state_elsewhere: now.state_elsewhere,
     };
     let beside = Beside {
-        risks: risks(now.checkout, terraform),
+        risks,
         account: account(&environment),
         command: line(terraform),
         notes: notes(can_outlive),
     };
-    let question = Question::of(&shown.plan, purpose, &place, beside);
-    Ok(Look { question, environment, can_outlive })
+    let question = Question::of(&planned, &place, beside);
+    Ok(Look { question, environment, can_outlive, mark })
 }
 
 /// That a provider runs is nothing new to who has planned with it.
@@ -285,8 +382,7 @@ fn account(environment: &Environment) -> Option<String> {
 }
 
 fn line(terraform: &Terraform) -> String {
-    let program = terraform.program().file_stem().map(|name| name.to_string_lossy());
-    format!("{} {} (this plan)", escaped(&program.unwrap_or_default()), APPLY.join(" "))
+    format!("{} {} (this plan)", escaped(&terraform.tool()), APPLY.join(" "))
 }
 
 fn notes(can_outlive: bool) -> Vec<String> {
@@ -296,6 +392,11 @@ fn notes(can_outlive: bool) -> Vec<String> {
                   outlive it. Quitting would cut the apply off in the middle."
             .to_owned(),
     }];
+    notes.push(
+        "Where somebody else has the state's lock it waits ten seconds for it, and then changes \
+         nothing."
+            .to_owned(),
+    );
     if cfg!(windows) {
         notes.push(
             "While it runs, the plan's file is on the disk, with every secret that is in it."
@@ -319,6 +420,7 @@ impl Ready {
         if self.question.moves.is_some() && !yes.to_the_move {
             return Err(NotApplied::NotAgreed);
         }
+        let _ = self.session.find_again(self.terraform.runs());
         let turn = turn(&self.terraform, &self.plan)?;
         let look = look(&self.session, &self.terraform, &self.plan, now).await?;
         if look.question != self.question {
@@ -334,9 +436,11 @@ impl Ready {
 
     fn start(&self, look: Look, turn: Turn, now: &Now<'_>) -> Result<ApplyRun, NotApplied> {
         let kept = Kept::make(&self.terraform.runs().folders).map_err(NotApplied::Kept)?;
+        self.session.all().followed.insert(kept.name().to_owned());
         let started = self.start_in(&kept, look, turn, now);
         if started.is_err() {
             kept.remove();
+            self.session.all().followed.remove(kept.name());
         }
         started
     }
@@ -348,7 +452,7 @@ impl Ready {
         turn: Turn,
         now: &Now<'_>,
     ) -> Result<ApplyRun, NotApplied> {
-        let (runs, before) = (self.terraform.runs(), &self.plan.0.before);
+        let runs = self.terraform.runs();
         let shown = shown(&self.plan)?;
         // Nobody else applies it meanwhile.
         let mut sealed = shown.sealed.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -363,33 +467,20 @@ impl Ready {
             .stdout(stream(&kept.out())?)
             .stderr(stream(&kept.errors())?)
             .reading(lent);
-        let held = runs.processes.hold_launched(command, &kept.outcome(), "terraform-provider-");
+        let held = runs.processes.hold_launched(command, &kept.outcome(), PROVIDERS);
         let held = held.map_err(NotApplied::Start)?;
         if look.can_outlive && !held.outlives_the_app() {
             // The person was told that it does.
             return Err(NotApplied::Start(ProcessError::Refused("it would end with Overterm")));
         }
-        let identity = match &before.state {
-            Shared::State(identity) => Some(identity.clone()),
-            Shared::Folder(_) | Shared::Cache(_) => None,
-        };
-        let place = self.plan.place();
-        let since_1970 = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
-        let marker = Marker {
-            launcher: held.id().to_string(),
-            boot: this_boot(),
-            checkout: place.checkout.clone(),
-            root: place.root.clone(),
-            workspace: before.workspace.clone(),
-            folder: before.folder.clone(),
-            backend: identity.as_ref().map(|it| it.backend.clone()),
-            location: identity.map(|it| it.location),
-            is_production: now.mark.is_production,
-            began: since_1970.unwrap_or_default().as_secs(),
-            outlives_the_app: held.outlives_the_app(),
-        };
+        let marker = marker(&self.terraform, &self.plan, look.mark, Some(&held));
         kept.write(&marker).map_err(NotApplied::Kept)?;
-        let run = ApplyRun::begin(&self.session, runs, kept, &marker, &shown, held, turn)?;
+        // Of two apps that come here at once each sees the other's by now.
+        is_free(&self.terraform, &marker, Some(kept))?;
+        if (now.mark)() != look.mark {
+            return Err(NotApplied::MarkChanged);
+        }
+        let run = ApplyRun::begin(&self.session, runs, kept, marker, &shown, held, turn)?;
         *sealed = None;
         Ok(run)
     }
@@ -407,6 +498,15 @@ impl fmt::Display for NotApplied {
             Self::Unfit(unfit) => write!(out, "{unfit}"),
             Self::IsProductionNow => out.write_str(
                 "you have marked this root as production since it was planned: plan it again",
+            ),
+            Self::MarkChanged => {
+                out.write_str("you have marked this root otherwise since you were asked")
+            }
+            Self::Unsaved { unsaved, tool } => out.write_str(&unsaved.way(tool)),
+            Self::Elsewhere(place) => write!(
+                out,
+                "another Overterm is applying at this state, in {}: wait for its end",
+                escaped(place)
             ),
             Self::NoPlan => out.write_str("there is no plan any more: plan again"),
             Self::Old(old) => write!(out, "{old}: plan again"),

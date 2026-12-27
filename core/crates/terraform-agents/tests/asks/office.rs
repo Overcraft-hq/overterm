@@ -160,7 +160,7 @@ impl Office {
 
 fn feature(desk: &Desk, app: &Arc<App>, session: &Session) -> Feature {
     let environment = environment(desk);
-    let runs = Runs::new(&desk.platform, &desk.processes, &environment);
+    let runs = Runs::new(&desk.platform, &desk.processes, &environment, session);
     let (platform, processes) = (&desk.platform, &desk.processes);
     let agents = Agents::new(app.clone(), platform, processes, &environment, runs, session.clone());
     agents.feature(|| true)

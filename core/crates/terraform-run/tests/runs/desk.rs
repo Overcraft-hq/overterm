@@ -1,7 +1,9 @@
 //! The computer that a test has to itself.
 
 use std::fs;
+use std::io::{BufRead as _, BufReader};
 use std::path::PathBuf;
+use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
 use futures::executor::block_on;
@@ -9,6 +11,7 @@ use overterm_platform::process::warden::Guard;
 use overterm_platform::process::{Environment, Processes};
 use overterm_platform::{App, Folder, Platform};
 use overterm_terraform::disk::{Checkout, Root};
+use overterm_terraform_run::session::Session;
 use overterm_terraform_run::{Asked, Runs, Terraform};
 
 use crate::STAND_IN;
@@ -144,7 +147,47 @@ impl Desk {
     }
 
     pub fn runs(&self, path: &[&str]) -> Runs {
-        Runs::new(&self.platform, &self.processes, &self.environment(path))
+        self.runs_of(path, &Session::default())
+    }
+
+    pub fn runs_of(&self, path: &[&str], session: &Session) -> Runs {
+        Runs::new(&self.platform, &self.processes, &self.environment(path), session)
+    }
+
+    /// Another Overterm on this computer, which plans `envs/dev` and applies it. It is there
+    /// once it does.
+    pub fn app(&self) -> OtherApp {
+        let mut app = std::process::Command::new(STAND_IN)
+            .arg("--app")
+            .arg(self.root.path())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map(OtherApp)
+            .unwrap();
+        let mut said = String::new();
+        BufReader::new(app.0.stdout.take().unwrap()).read_line(&mut said).unwrap();
+        assert_eq!(said.trim(), "applies");
+        app
+    }
+
+    /// How often the terraform that waits as `command` was interrupted: `at_least` times, and
+    /// as often as more have come a while after that.
+    #[track_caller]
+    pub fn heard(&self, command: &str, at_least: usize) -> usize {
+        let heard = || {
+            let said = fs::read_to_string(self.bin().join(format!("{command}.heard")));
+            said.ok().and_then(|count| count.parse().ok()).unwrap_or(0)
+        };
+        eventually("it is interrupted", || heard() >= at_least);
+        std::thread::sleep(Duration::from_millis(300));
+        heard()
+    }
+
+    /// It waits, and hears what comes.
+    #[track_caller]
+    pub fn waits(&self, command: &str) {
+        eventually("it waits", || self.bin().join(format!("{command}.ready")).exists());
     }
 
     pub fn terraform(&self) -> Terraform {
@@ -180,6 +223,28 @@ impl Desk {
     pub fn calls(&self) -> Vec<Call> {
         let place = |number: usize| self.bin().join("calls").join(number.to_string());
         (0..).map_while(|number| fs::read_to_string(place(number)).ok()).map(Call).collect()
+    }
+}
+
+/// It goes with this, killed.
+pub struct OtherApp(Child);
+
+impl OtherApp {
+    pub fn dies(mut self) {
+        self.0.kill().unwrap();
+        self.0.wait().unwrap();
+    }
+
+    pub fn quits(mut self) {
+        drop(self.0.stdin.take());
+        assert!(self.0.wait().unwrap().success());
+    }
+}
+
+impl Drop for OtherApp {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
     }
 }
 

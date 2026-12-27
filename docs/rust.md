@@ -2181,7 +2181,9 @@ what they answered, and looks at everything again. No agent has a tool for eithe
 
 - *What refuses a plan* (`unfit`): the person has marked the root as one that is only
   planned; the plan ended with an error, isn't applicable, wasn't understood whole, was
-  made with `dev_overrides`, or holds a part of the changes only and it is production.
+  made with `dev_overrides`, or holds a part of the changes only and it is production. A
+  part is one by what was asked for too (`-target`): an older Terraform doesn't say so in
+  the plan.
 - *What has to be as it was* (`Moved`): the folder, the program by its size, time and
   version, the workspace, the backend, the lock file by its bytes, and every variable, of
   which only the names are said. The lock file, the program and the code are compared
@@ -2203,7 +2205,24 @@ what they answered, and looks at everything again. No agent has a tool for eithe
   look would ask another one, it is asked again. The root's name is typed on production,
   for a destroy, and where everything would be made though a state should be there. That
   a newer Terraform takes the state along is a sentence of its own to agree to. A root that
-  was marked as production since the plan is planned again.
+  was marked as production since the plan is planned again. The mark is asked for last,
+  and once more right before terraform is let go: what is looked at before that asks the
+  backend and starts a program, and a person can mark a root meanwhile.
+- **No two applies of Overterm's are at one state**, whichever of its apps has them: a
+  backend may have no lock. Within one the line belongs to the session, not to the
+  variables that a run has. Between two each sees what the other has written down: it is
+  looked at with everything else, and again after an apply has written itself down and
+  before it is let go, so of two that come at the same moment not both go on. For
+  somebody else's lock it waits ten seconds, and the question says so. *Not seen* is an
+  Overterm with folders of its own, as the one that is worked on has. Where the settings
+  don't say which state a root has, only the same folder counts as the same state.
+- **Nothing is applied while the last state couldn't be saved** (`Unsaved`). Terraform
+  leaves it in `errored.tfstate` in the root's folder then, and says itself that another
+  apply forks the state. It is looked for when an apply ends, also one that was stopped,
+  and before the next. Where terraform can't write that file either, it prints the whole
+  state, and that is the only copy there is: Overterm keeps it among what it remembers
+  until the person says that they have saved it. The words are Terraform's own, by its
+  source at 1.17.3.
 - **An apply never waits for its turn**: by then the plan would be old. What waits behind
   one, a plan, has heard that the state was written before it starts
   (`Progress::was_overtaken`).
@@ -2218,32 +2237,45 @@ written down. In this order:
 3. The marker is written: the launcher with its start, which run of the computer it is,
    the root, the workspace, the state, the time. No variable and no value. If that fails,
    nothing is let go.
-4. It is let go. An app that dies before this leaves nothing that runs.
+4. It is let go. An app that dies before this leaves nothing that runs. The launcher
+   writes down that it is about to start terraform before it does, so the next app knows
+   that nothing had begun.
 
 The marker and the launcher's word on how it ended lie among what the app remembers, for
 the temporary folder may be empty after a restart. The streams are in the temporary one.
 **The marker's name has the app in it** (`<apply>@<app>.json`). To take an apply over from
 an app that is gone is to rename its marker, and of two that try one can. An Overterm that
-runs keeps its own. All of it is deleted once the person has seen how it ended
-(`ApplyRun::seen`); until then every start tells them (`Session::find_applies`).
+runs keeps its own; when it ends, whoever is there takes them over, and doesn't have to be
+started for it (`Session::find_applies`). All of it is deleted once the person has seen how
+it ended (`ApplyRun::seen`); until then every start tells them.
 
 The app that started it and the next one follow it alike, by reading the file as it
 grows. **The exit code says how it ended, and nothing else does.** Where it was 0 and
 terraform's own summary is missing, the disk was full or the file was taken away: it went
-well, and what it did isn't known. Where there is no exit code, the launcher or terraform
-was killed or the computer restarted: then how it ended is *not known*, which is never
-said as "failed" or as "went well". The person hears that the state may still be locked,
-and to plan again, for then terraform names the lock.
+well, and what it did isn't known. 1 is a failure that terraform has said, and any other a
+crash of its own. Where there is no exit code, the launcher or terraform was killed or the
+computer restarted: then how it ended is *not known*, as after a crash, which is never said
+as "failed" or as "went well". The person hears that the state may still be locked, and to
+plan again, for then terraform names the lock. On a full disk the launcher can't write the
+code down. An app that has started it sees the code that the launcher ends with itself; the
+next app doesn't know, and on Windows no app, where a killed launcher may end with any code.
+
+**What it leaves running goes on**, and is named at the end: a tunnel or a server that a
+provisioner has started on purpose. Only terraform's providers end with it.
 
 **An apply is never killed.** A stop is one interrupt. That it was sent is written down
-before it is, or the first press in the next app would be the second one. A second is
-`ApplyRun::cut_off`, after its words. Only providers of a terraform that is gone are ended.
+before it is, or the first press in the next app would be the second one. In an apply's
+first moments a stop waits until the launcher has written down which process terraform
+is: before that it would be lost. A second is `ApplyRun::cut_off`, after its words, and is
+written down as well.
 
 **An apply found again** has lost the plan's marked values, so what may hold one is held
-back: a provisioner's output and an error's details. What happens to which address and
-an error's summary are shown, and that there is more is said. The rest has a call of its
-own, which masks what looks like a secret. It is for a person's press: no agent, no copy
-and no log may use it. *Digests of the values on the disk* would let the next app mask
+back: a provisioner's output and an error's words, its summary too, for some providers
+put a whole statement of SQL there. What happens to which address is shown, that there is
+an error and where, those of terraform's own summaries that are the same each time, and
+how much was held back. The rest has a call of its own (`ApplyRun::all_it_said`), which
+masks what looks like a secret, after a warning (`IF_SHOWN`). It is for a person's press:
+no agent, no copy and no log may use it. *Digests of the values on the disk* would let the next app mask
 them, as Swift does, and are left out on purpose: a password of a few letters, or one from
 a list, is found from its digest in no time, whatever is mixed into it, for that would lie
 beside it. A plan's folder is gone with its app so that nothing of its secrets is left.
@@ -2253,8 +2285,9 @@ beside it. A plan's folder is gone with its app so that nothing of its secrets i
 - The plan is a copy in the apply's folder while it runs, which a program of the same user
   can read, and the question says so. The launcher deletes it. If that was killed, the
   next start does, or whoever sees the end.
-- With the launcher killed nothing names terraform any more. But it has the copy open, so
-  as long as that can't be deleted, terraform may still run, and the apply isn't over.
+- With the launcher killed nobody can interrupt terraform any more. Whether it runs is
+  known by the process that the launcher has written down, and where it couldn't, by the
+  copy: terraform has it open, so as long as that can't be deleted the apply isn't over.
 - A stop is heard only in the logon that the apply was started in. From another one it
   isn't, the person is told, and it counts as not pressed.
 - In a job that lets nobody out it ends with the app. The question says so, and the one

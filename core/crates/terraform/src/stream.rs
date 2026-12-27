@@ -26,6 +26,30 @@ const LONGEST_LINE: usize = 1 << 20;
 const LONGEST: usize = 16 * 1024;
 const LONGEST_NAME: usize = 1024;
 
+/// In place of an error's words that aren't shown.
+pub const HELD_BACK: &str = "(not shown: it may have a secret in it)";
+
+/// Terraform couldn't write the state where it belongs, and wrote it to `errored.tfstate`
+/// in the folder it ran in. So it says it (internal/backend/local/backend_apply.go of
+/// 1.17.3, and OpenTofu's of 1.10.0 alike).
+pub const UNSAVED: &str = "Failed to persist state to backend";
+/// Nor that file: then the state stands in what it has said, and nowhere else.
+pub const UNSAVED_IN_A_FILE: &str = "Failed to create local state file";
+/// Nor even that.
+pub const LOST: &str = "Failed to serialize state";
+
+/// Summaries of terraform's own, by its source. They are the same each time.
+const OWN: [&str; 8] = [
+    "Error saving current state",
+    "Failed to save state",
+    LOST,
+    UNSAVED,
+    UNSAVED_IN_A_FILE,
+    "Provider development overrides are in effect",
+    "Saved plan does not match the given state",
+    "Saved plan is stale",
+];
+
 /// How far a thing that takes a while has come.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
@@ -266,9 +290,10 @@ impl Read<'_, '_> {
 
 impl Message {
     /// What is left of it where nobody knows which values are secret, and whether that is
-    /// all of it: what becomes of which address, and an error by its summary. A program's
-    /// output and an error's detail have values in them, and so may what this doesn't read.
-    /// `None`: nothing is left.
+    /// all of it: what becomes of which address, and that there is an error and where. A
+    /// program's output has values in it, an error's words may have too, some providers put
+    /// a whole statement of SQL in the summary, and so may what this doesn't read. `None`:
+    /// nothing is left.
     pub fn held_back(self) -> (Option<Self>, bool) {
         match self {
             Self::Provision { output: Some(_), .. } | Self::Other { .. } | Self::Raw(_) => {
@@ -276,13 +301,14 @@ impl Message {
             }
             Self::Diagnostic(diagnostic) => {
                 // Who holds a lock is in the detail, and it has no value of a plan's.
-                let is_whole = (diagnostic.detail.is_empty() && diagnostic.code.is_none())
-                    || crate::lock::Lock::of(&diagnostic).is_some();
-                let shown = match is_whole {
-                    true => diagnostic,
-                    false => Diagnostic { detail: String::new(), code: None, ..diagnostic },
-                };
-                (Some(Self::Diagnostic(shown)), is_whole)
+                if crate::lock::Lock::of(&diagnostic).is_some() {
+                    return (Some(Self::Diagnostic(diagnostic)), true);
+                }
+                let is_terraforms = OWN.contains(&&*diagnostic.summary);
+                let summary = if is_terraforms { &diagnostic.summary } else { HELD_BACK };
+                let summary = summary.to_owned();
+                let shown = Diagnostic { summary, detail: String::new(), code: None, ..diagnostic };
+                (Some(Self::Diagnostic(shown)), false)
             }
             other => (Some(other), true),
         }

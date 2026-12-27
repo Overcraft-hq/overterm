@@ -53,7 +53,7 @@ mod unlock;
 
 pub use apply::{
     ApplyEnd, ApplyHow, ApplyNow, ApplyRun, Moved, NotApplied, Now, Old, Progress, Ready, Row,
-    State, Stop, Unsaid, Yes,
+    State, Stop, Unsaid, Unsaved, Yes,
 };
 pub use ask::{Ask, Patience, Scope};
 pub use basis::Part;

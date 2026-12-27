@@ -1,6 +1,6 @@
 //! What refuses a plan, and what a person is asked before one is applied.
 
-use overterm_terraform::apply::{Beside, Mark, Place, Purpose, Question, Unfit, unfit};
+use overterm_terraform::apply::{Beside, Mark, Place, Planned, Purpose, Question, Unfit, unfit};
 use overterm_terraform::plan::Plan;
 use serde_json::{Value, json};
 
@@ -42,15 +42,19 @@ fn place() -> Place<'static> {
     }
 }
 
+fn whole(plan: &Plan, purpose: Purpose) -> Planned<'_> {
+    Planned { plan, purpose, is_of_some: false, has_overrides: false }
+}
+
 fn asked(plan: &Plan, purpose: Purpose, place: &Place<'_>) -> Question {
     let command = "terraform apply".to_owned();
-    Question::of(plan, purpose, place, Beside { command, ..Beside::default() })
+    Question::of(&whole(plan, purpose), place, Beside { command, ..Beside::default() })
 }
 
 #[test]
 fn what_is_never_applied() {
     let change = |changes: &[(&str, Value)], mark| {
-        unfit(&plan(changes), Purpose::Change, mark, false).map(|unfit| unfit.to_string())
+        unfit(&whole(&plan(changes), Purpose::Change), mark).map(|unfit| unfit.to_string())
     };
     let none = Mark::default();
     assert_eq!(change(&[], none), None);
@@ -65,8 +69,21 @@ fn what_is_never_applied() {
     let odd = [("wormholes", json!([{"to": "acme-hunter2"}]))];
     let said = change(&odd, none).unwrap();
     assert!(said.contains("(wormholes)") && !said.contains("hunter2"), "{said}");
-    let overrides = unfit(&plan(&[]), Purpose::Change, none, true);
-    assert_eq!(overrides, Some(Unfit::Overrides));
+    let plan = plan(&[]);
+    let overrides = Planned { has_overrides: true, ..whole(&plan, Purpose::Change) };
+    assert_eq!(unfit(&overrides, none), Some(Unfit::Overrides));
+}
+
+/// An older Terraform doesn't say in a plan whether it is complete.
+#[test]
+fn a_part_is_one_by_what_was_asked_for() {
+    let mut plan = plan(&[]);
+    plan.is_complete = true;
+    let part = Planned { is_of_some: true, ..whole(&plan, Purpose::Change) };
+    assert_eq!(unfit(&part, PRODUCTION), Some(Unfit::Partial));
+    assert_eq!(unfit(&part, Mark::default()), None);
+    let question = Question::of(&part, &place(), Beside::default());
+    assert!(question.lines.iter().any(|line| line.starts_with("It is a part of the changes")));
 }
 
 #[test]
@@ -74,7 +91,7 @@ fn a_look_is_accepted_only_where_it_is_one() {
     let drift = object("acme_disk.a", &["update"], json!({"size": 1}), json!({"size": 2}));
     let found = [("resource_changes", json!([])), ("resource_drift", json!([drift]))];
     let look =
-        |changes: &[(&str, Value)]| unfit(&plan(changes), Purpose::Drift, Mark::default(), false);
+        |changes: &[(&str, Value)]| unfit(&whole(&plan(changes), Purpose::Drift), Mark::default());
     assert_eq!(look(&found), None);
     assert_eq!(look(&[]), Some(Unfit::MoreThanDrift));
     let nothing = [("resource_changes", json!([])), ("applyable", json!(false))];

@@ -17,7 +17,7 @@ const PLAN: [&str; 5] = ["plan", "-input=false", "-json", "-detailed-exitcode", 
 /// A plan's file comes after it, and nothing else ever does: without one it would plan by
 /// itself, and ask nobody.
 pub(crate) const APPLY: [&str; 5] =
-    ["apply", "-input=false", "-json", "-lock=true", "-lock-timeout=60s"];
+    ["apply", "-input=false", "-json", "-lock=true", "-lock-timeout=10s"];
 
 /// Never `-verbose`, which says every value of every plan. One file's is `-filter=`, with
 /// a path that was found in the folder.

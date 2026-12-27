@@ -23,6 +23,7 @@ use crate::find::{Asked, NotFound, Places};
 use crate::line::Line;
 use crate::plan_file::{self, PlanFile};
 use crate::scratch::Scratch;
+use crate::session::Session;
 use crate::turns::{Turns, Who};
 
 /// How long a terraform has that was asked to end: one that only reads holds nothing.
@@ -53,13 +54,20 @@ pub struct Runs {
 }
 
 impl Runs {
-    /// `environment` is that of the person's login shell.
-    pub fn new(platform: &Platform, processes: &Processes, environment: &Environment) -> Self {
+    /// `environment` is that of the person's login shell. When that has changed there is
+    /// another of these, for the same `session`: who is at which state is the session's to
+    /// know.
+    pub fn new(
+        platform: &Platform,
+        processes: &Processes,
+        environment: &Environment,
+        session: &Session,
+    ) -> Self {
         Self {
             processes: processes.clone(),
             runner: Runner::new(processes, AT_ONCE),
             long: Runner::new(processes, LONG_AT_ONCE),
-            turns: Turns::default(),
+            turns: session.turns().clone(),
             environment: environment.clone(),
             places: Places::of(platform, environment),
             scratch: Scratch::new(platform.folders().path(Folder::Cache).join("terraform")),
@@ -129,6 +137,11 @@ impl Terraform {
 
     pub(crate) fn folder(&self) -> &Path {
         &self.folder
+    }
+
+    /// `terraform`, or `tofu`.
+    pub(crate) fn tool(&self) -> String {
+        self.program.file_stem().unwrap_or_default().to_string_lossy().into_owned()
     }
 
     pub(crate) fn runs(&self) -> &Runs {

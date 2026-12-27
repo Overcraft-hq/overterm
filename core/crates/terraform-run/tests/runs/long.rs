@@ -9,6 +9,7 @@ use futures::executor::block_on;
 use overterm_platform::process::Pressed;
 use overterm_platform::process::ProcessId;
 use overterm_terraform::disk::Root;
+use overterm_terraform_run::session::Session;
 use overterm_terraform_run::{
     Ask, Does, Error, Going, Out, Outcome, Plan, Planned, Refused, Runs, Terraform, Waiting, Who,
 };
@@ -216,7 +217,7 @@ fn inits_with_one_cache_go_one_after_the_other() {
     fs::create_dir_all(desk.checkout().join("providers")).unwrap();
     // From each root another path, and one folder.
     let environment = desk.environment(&["bin"]).with("TF_PLUGIN_CACHE_DIR", "../../providers");
-    let runs = Runs::new(&desk.platform, &desk.processes, &environment);
+    let runs = Runs::new(&desk.platform, &desk.processes, &environment, &Session::default());
     let [net, dns] = roots.each_ref().map(|(folder, _)| desk.find(&runs, folder));
     let first = block_on(net.init(&roots[0].1)).unwrap();
     let mut second = block_on(dns.init(&roots[1].1)).unwrap();

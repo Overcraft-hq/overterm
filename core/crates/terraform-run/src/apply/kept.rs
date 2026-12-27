@@ -2,30 +2,41 @@
 //!
 //! | where | what | until |
 //! |---|---|---|
-//! | among what the app remembers | the marker, how it ended, that it was asked to stop | its end was shown |
+//! | among what the app remembers | the marker, how far its start came and how it ended, that it was interrupted and how often | its end was shown |
 //! | among what is kept for a while | what it says, on Windows its copy of the plan | the same; the copy until terraform has ended |
 //!
 //! The first survive a restart of the computer, the second needn't. There is no secret in
 //! the first: no value, no variable, not even a variable's name. What it says may have
-//! one, so its folder is this user's alone.
+//! one, so its folder is this user's alone. *One case is other*: where terraform could save
+//! a state nowhere, it is in what it has said, and that is kept among the first until the
+//! person has saved it.
 //!
 //! **The marker's name says whose it is**: `<apply>@<app>.json`. To take one over from an
 //! app that is gone is to rename it, and of two that try only one can.
 
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use overterm_platform::process::ProcessId;
+use overterm_platform::process::{Began, Outcome, ProcessId};
 use overterm_platform::{Folder, Folders};
 use overterm_terraform::backend::Identity;
 use serde::{Deserialize, Serialize};
 
+use crate::long::real;
+
 /// The folder of all applies, in both places.
 const APPLIES: &str = "terraform-applies";
-/// Of a file that a marker belonged to, before it is deleted.
+/// How old a file is that no marker has, before it is deleted.
 const STRAY: Duration = Duration::from_secs(60 * 60);
+/// What lies beside a marker, by how the names end.
+const BESIDE: [&str; 5] =
+    [".outcome", ".outcome.began", ".interrupted", ".interrupted-again", ".said"];
+
+/// How the names of its providers' programs begin. They are nothing without terraform.
+pub(crate) const PROVIDERS: &str = "terraform-provider-";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Marker {
@@ -41,6 +52,8 @@ pub(crate) struct Marker {
     /// Which state it writes, where that is known.
     pub(crate) backend: Option<String>,
     pub(crate) location: Option<String>,
+    /// `terraform`, or `tofu`.
+    pub(crate) tool: String,
     pub(crate) is_production: bool,
     /// In seconds since 1970.
     pub(crate) began: u64,
@@ -56,6 +69,26 @@ impl Marker {
     pub(crate) fn began(&self) -> SystemTime {
         SystemTime::UNIX_EPOCH + Duration::from_secs(self.began)
     }
+
+    /// Whether it may write the state that `other` does: the same one by what the settings
+    /// say, or the same folder's.
+    pub(crate) fn is_at_the_state_of(&self, other: &Self) -> bool {
+        let is_same = self.identity().is_some_and(|its| Some(its) == other.identity());
+        is_same || real(self.folder.clone()) == real(other.folder.clone())
+    }
+
+    fn launcher(&self) -> Option<ProcessId> {
+        self.launcher.parse().ok()
+    }
+}
+
+/// How an apply stands, by what runs and what is written down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Life {
+    Launched,
+    /// Its launcher was killed, and terraform goes on.
+    Alone,
+    Over,
 }
 
 /// One apply's files.
@@ -65,7 +98,7 @@ pub(crate) struct Kept {
     folder: PathBuf,
     name: String,
     app: String,
-    /// The folder of what it says.
+    /// The folder of what it says. It needn't be there any more.
     streams: PathBuf,
 }
 
@@ -99,25 +132,32 @@ impl Kept {
         Ok(Self { folder, name, app, streams })
     }
 
+    /// By which it is told from the others, whoever has it.
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
     pub(crate) fn streams(&self) -> &Path {
         &self.streams
     }
 
+    /// What it says: where that was put aside, there.
     pub(crate) fn out(&self) -> PathBuf {
-        self.streams.join("stdout")
+        let aside = self.beside(".said");
+        if aside.exists() { aside } else { self.streams.join("stdout") }
     }
 
     pub(crate) fn errors(&self) -> PathBuf {
         self.streams.join("stderr")
     }
 
-    /// Where the launcher writes how it ended.
-    pub(crate) fn outcome(&self) -> PathBuf {
-        self.folder.join(format!("{}.outcome", self.name))
+    fn beside(&self, ending: &str) -> PathBuf {
+        self.folder.join(format!("{}{ending}", self.name))
     }
 
-    fn stopped(&self) -> PathBuf {
-        self.folder.join(format!("{}.stopped", self.name))
+    /// Where the launcher writes how it ended.
+    pub(crate) fn outcome(&self) -> PathBuf {
+        self.beside(".outcome")
     }
 
     fn marker(&self) -> PathBuf {
@@ -126,11 +166,7 @@ impl Kept {
 
     /// Of what it says, for its own program to write to.
     pub(crate) fn create(&self, path: &Path) -> io::Result<File> {
-        let mut how = File::options();
-        how.write(true).create_new(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut how, 0o600);
-        how.open(path)
+        ours().create_new(true).open(path)
     }
 
     /// There whole or not at all, also when the computer goes down.
@@ -142,28 +178,51 @@ impl Kept {
         Ok(())
     }
 
-    /// Writes down that it was asked to stop, before it is. `false` where that stands
-    /// there already: a second interrupt is something else, whichever app sends it.
-    pub(crate) fn note_stop(&self) -> io::Result<bool> {
-        match File::options().write(true).create_new(true).open(self.stopped()) {
+    /// Writes down that it is interrupted, before it is; `is_again` for the second time.
+    /// `false` where that stands there already, by whichever app.
+    pub(crate) fn note_interrupt(&self, is_again: bool) -> io::Result<bool> {
+        match ours().create_new(true).open(self.interrupted(is_again)) {
             Ok(_) => Ok(true),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(false),
             Err(error) => Err(error),
         }
     }
 
-    pub(crate) fn was_stopped(&self) -> bool {
-        self.stopped().exists()
+    fn interrupted(&self, is_again: bool) -> PathBuf {
+        self.beside(if is_again { ".interrupted-again" } else { ".interrupted" })
+    }
+
+    pub(crate) fn was_interrupted(&self, is_again: bool) -> bool {
+        self.interrupted(is_again).exists()
     }
 
     /// Nobody heard it.
-    pub(crate) fn forget_stop(&self) {
-        let _ = fs::remove_file(self.stopped());
+    pub(crate) fn forget_interrupt(&self, is_again: bool) {
+        let _ = fs::remove_file(self.interrupted(is_again));
+    }
+
+    /// `launcher_runs` is said by who may know it better than its number tells.
+    pub(crate) fn life(&self, launcher: &ProcessId, launcher_runs: bool) -> Life {
+        if launcher_runs {
+            return Life::Launched;
+        }
+        if Outcome::read(&self.outcome()).is_ok_and(|outcome| outcome.is_some()) {
+            return Life::Over;
+        }
+        let goes_on = match Began::read(&self.outcome()) {
+            Ok(Began::No) => false,
+            Ok(Began::As(terraform)) => terraform.is_running(),
+            // Between the two, or on a full disk: whatever is there may be it.
+            Ok(Began::Starting) | Err(_) => {
+                launcher.session().iter().any(|one| !is_provider(one)) || self.plan_is_in_use()
+            }
+        };
+        if goes_on { Life::Alone } else { Life::Over }
     }
 
     /// Deletes the copy of the plan that Windows' terraform reads, which its launcher does
-    /// unless it was killed. `true` where terraform has it open, so it may still run:
-    /// nothing else tells of it then. Elsewhere there never is one.
+    /// unless it was killed. `true` where terraform has it open, so it may still run.
+    /// Elsewhere there never is one.
     pub(crate) fn plan_is_in_use(&self) -> bool {
         /// `ERROR_SHARING_VIOLATION`
         const IN_USE: i32 = 32;
@@ -177,54 +236,131 @@ impl Kept {
             })
     }
 
+    /// Puts what it has said among what the app remembers: the system may empty the other
+    /// folder, and the only copy of a state is in it.
+    pub(crate) fn put_aside(&self) -> io::Result<PathBuf> {
+        let aside = self.beside(".said");
+        if !aside.exists() {
+            let mut from = File::open(self.streams.join("stdout"))?;
+            let part = self.beside(".said-part");
+            let mut to = ours().create(true).truncate(true).open(&part)?;
+            io::copy(&mut from, &mut to)?;
+            to.sync_all()?;
+            fs::rename(part, &aside)?;
+        }
+        Ok(aside)
+    }
+
     /// All of it. The marker goes first: without its other files it would say of an apply
     /// that nobody knows how it ended.
     pub(crate) fn remove(&self) {
         let _ = fs::remove_file(self.marker());
-        for file in [self.outcome(), self.stopped()] {
-            let _ = fs::remove_file(file);
+        for ending in BESIDE {
+            let _ = fs::remove_file(self.beside(ending));
         }
         let _ = fs::remove_dir_all(&self.streams);
     }
 
-    /// Those whose app is gone, taken over, each with its marker; and what is nobody's any
-    /// more deleted. An Overterm that runs keeps its own. A marker that can't be read is
-    /// left where it is.
-    pub(crate) fn take_over(folders: &Folders) -> io::Result<Vec<(Self, Marker)>> {
+    /// Those whose app is gone, taken over, each with its marker; and those of this app that
+    /// nobody follows, by `followed`. Then what is nobody's any more is deleted. An Overterm
+    /// that runs keeps its own. One that can't be read or had is left as it is, for the next
+    /// time.
+    pub(crate) fn take_over(
+        folders: &Folders,
+        followed: &HashSet<String>,
+    ) -> io::Result<Vec<(Self, Marker)>> {
         let folder = folders.path(Folder::Support).join(APPLIES);
-        let all = folders.path(Folder::Temporary).join(APPLIES);
         let own = own()?;
+        // Where that isn't ours, somebody else has laid it there: nothing in it is read.
+        let all = folders.make(Folder::Temporary).ok().map(|all| all.join(APPLIES));
         let mut found = Vec::new();
         for file in names(&folder)? {
-            let Some((name, app)) = file.strip_suffix(".json").and_then(|it| it.split_once('@'))
-            else {
+            let Some((name, app)) = parts(&file) else { continue };
+            let is_kept = match app == own {
+                true => followed.contains(name),
+                false => runs(app),
+            };
+            let Some(marker) = (!is_kept).then(|| read(&folder.join(&file))).flatten() else {
                 continue;
             };
-            if app == own || app.parse::<ProcessId>().is_ok_and(|app| app.is_running()) {
-                continue;
-            }
-            let Some(marker) = read(&folder.join(&file)) else { continue };
-            let streams = marker_streams(&all, name)?;
+            let streams = all.as_deref().and_then(|all| streams(all, name));
             let kept = Self {
-                folder: folder.clone(),
                 name: name.to_owned(),
                 app: own.clone(),
-                streams: streams.unwrap_or_else(|| all.join(format!("{app}-{name}"))),
+                streams: streams.unwrap_or_else(|| folder.join(format!("{name}.gone"))),
+                folder: folder.clone(),
             };
-            // Somebody else was faster.
-            if fs::rename(folder.join(&file), kept.marker()).is_ok() {
+            // Somebody else was faster where that fails.
+            if app == own || fs::rename(folder.join(&file), kept.marker()).is_ok() {
                 found.push((kept, marker));
             }
         }
-        sweep(&folder, &all);
+        sweep(&folder, all.as_deref());
         Ok(found)
+    }
+
+    /// The markers of all applies whose terraform runs, whoever's they are, but for the one
+    /// called `except`; and whether another app that runs has any marker at all.
+    pub(crate) fn going(folders: &Folders, except: Option<&str>) -> io::Result<Others> {
+        let folder = folders.path(Folder::Support).join(APPLIES);
+        let all = folders.path(Folder::Temporary).join(APPLIES);
+        let own = own()?;
+        let mut others = Others::default();
+        for file in names(&folder)? {
+            let Some((name, app)) = parts(&file).filter(|(name, _)| Some(*name) != except) else {
+                continue;
+            };
+            others.has_another_app |= app != own && runs(app);
+            let Some(marker) = read(&folder.join(&file)) else { continue };
+            let Some(launcher) = marker.launcher() else { continue };
+            let streams = all.join(format!("{app}-{name}"));
+            let kept = Self {
+                folder: folder.clone(),
+                name: name.to_owned(),
+                app: app.to_owned(),
+                streams,
+            };
+            if kept.life(&launcher, launcher.is_running()) != Life::Over {
+                others.going.push(marker);
+            }
+        }
+        Ok(others)
     }
 }
 
+#[derive(Debug, Default)]
+pub(crate) struct Others {
+    pub(crate) going: Vec<Marker>,
+    pub(crate) has_another_app: bool,
+}
+
+pub(crate) fn is_provider(process: &ProcessId) -> bool {
+    let name = process.program().and_then(|path| Some(path.file_name()?.to_owned()));
+    name.is_some_and(|name| name.to_string_lossy().starts_with(PROVIDERS))
+}
+
+/// A file to write to that is this user's alone.
+fn ours() -> fs::OpenOptions {
+    let mut how = File::options();
+    how.write(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut how, 0o600);
+    how
+}
+
+/// The apply and the app in a marker's name.
+fn parts(file: &str) -> Option<(&str, &str)> {
+    file.strip_suffix(".json")?.split_once('@')
+}
+
+fn runs(app: &str) -> bool {
+    app.parse::<ProcessId>().is_ok_and(|app| app.is_running())
+}
+
 /// The folder of what the apply called `name` says, whichever app has made it.
-fn marker_streams(all: &Path, name: &str) -> io::Result<Option<PathBuf>> {
+fn streams(all: &Path, name: &str) -> Option<PathBuf> {
     let ending = format!("-{name}");
-    Ok(names(all)?.into_iter().find(|it| it.ends_with(&ending)).map(|it| all.join(it)))
+    names(all).ok()?.into_iter().find(|it| it.ends_with(&ending)).map(|it| all.join(it))
 }
 
 fn read(path: &Path) -> Option<Marker> {
@@ -242,7 +378,7 @@ fn names(folder: &Path) -> io::Result<Vec<String>> {
 }
 
 /// Deletes what belongs to no marker: an app died as it started one, or as it deleted one.
-fn sweep(folder: &Path, all: &Path) {
+fn sweep(folder: &Path, all: Option<&Path>) {
     let has_marker = |name: &str| {
         let beginning = format!("{name}@");
         names(folder).is_ok_and(|names| names.iter().any(|it| it.starts_with(&beginning)))
@@ -253,7 +389,7 @@ fn sweep(folder: &Path, all: &Path) {
     };
     for file in names(folder).unwrap_or_default() {
         let path = folder.join(&file);
-        let name = file.strip_suffix(".outcome").or_else(|| file.strip_suffix(".stopped"));
+        let name = BESIDE.iter().find_map(|ending| file.strip_suffix(ending));
         let is_stray = match name {
             Some(name) => !has_marker(name),
             None => file.starts_with(".marker-") || file.starts_with(".outcome-"),
@@ -262,6 +398,7 @@ fn sweep(folder: &Path, all: &Path) {
             let _ = fs::remove_file(path);
         }
     }
+    let Some(all) = all else { return };
     for streams in names(all).unwrap_or_default() {
         let Some((app, name)) = streams.rsplit_once('-') else { continue };
         let is_gone = app.parse::<ProcessId>().is_ok_and(|app| !app.is_running());
@@ -287,6 +424,7 @@ mod tests {
             folder: "/acme/envs/dev".into(),
             backend: Some("s3".to_owned()),
             location: Some("acme/dev.tfstate".to_owned()),
+            tool: "terraform".to_owned(),
             is_production: false,
             began: 1_800_000_000,
             outlives_the_app: true,
@@ -299,6 +437,7 @@ mod tests {
         let streams =
             folders.path(Folder::Temporary).join(APPLIES).join(format!("4711.1.0-{name}"));
         fs::create_dir_all(&folder).unwrap();
+        folders.make(Folder::Temporary).unwrap();
         fs::create_dir_all(&streams).unwrap();
         fs::write(streams.join("stdout"), "said").unwrap();
         let path = folder.join(format!("{name}@4711.1.0.json"));
@@ -306,23 +445,30 @@ mod tests {
         (path, streams)
     }
 
+    fn take_over(folders: &Folders, followed: &[&Kept]) -> Vec<(Kept, Marker)> {
+        let followed = followed.iter().map(|kept| kept.name.clone()).collect();
+        Kept::take_over(folders, &followed).unwrap()
+    }
+
     #[test]
     fn one_is_taken_over_from_an_app_that_is_gone_and_only_once() {
         let desk = tempfile::tempdir().unwrap();
         let platform = Platform::isolated_in(App::OVERTERM, desk.path()).unwrap();
         let folders = platform.folders();
-        assert!(Kept::take_over(folders).unwrap().is_empty());
+        assert!(take_over(folders, &[]).is_empty());
 
         let ours = Kept::make(folders).unwrap();
         ours.write(&marker()).unwrap();
         let (_, streams) = left(folders, "abc");
-        let [(kept, found)] = &Kept::take_over(folders).unwrap()[..] else { panic!("one") };
+        let [(kept, found)] = &take_over(folders, &[&ours])[..] else { panic!("one") };
         assert_eq!((found, kept.streams()), (&marker(), &*streams));
         assert_eq!(fs::read_to_string(kept.out()).unwrap(), "said");
-        assert!(Kept::take_over(folders).unwrap().is_empty(), "it is ours by now");
-        assert!(ours.streams().is_dir());
+        assert!(take_over(folders, &[&ours, kept]).is_empty(), "it is followed by now");
+        // Taken over, and then its thread couldn't be started.
+        assert_eq!(take_over(folders, &[&ours])[0].0.name(), kept.name());
 
-        assert!(kept.note_stop().unwrap() && !kept.note_stop().unwrap() && kept.was_stopped());
+        assert!(kept.note_interrupt(false).unwrap() && !kept.note_interrupt(false).unwrap());
+        assert!(kept.was_interrupted(false) && !kept.was_interrupted(true));
         kept.remove();
         ours.remove();
         for all in [Folder::Support, Folder::Temporary] {
@@ -341,14 +487,30 @@ mod tests {
         fs::remove_file(&gone).unwrap();
         let outcome = gone.with_file_name("def.outcome");
         fs::write(&outcome, "code 0\n").unwrap();
-        assert!(Kept::take_over(folders).unwrap().is_empty());
+        // One that can't be read is in no other's way.
+        left(folders, "ghi");
+        assert_eq!(take_over(folders, &[]).len(), 1);
         assert!(marker.exists() && streams.exists(), "nobody can say what it is");
         assert!(!stray.exists());
         assert!(outcome.exists(), "its marker may be on its way to another name");
         let long_ago = SystemTime::now() - 2 * STRAY;
         File::options().write(true).open(&outcome).unwrap().set_modified(long_ago).unwrap();
-        Kept::take_over(folders).unwrap();
+        take_over(folders, &[]);
         assert!(!outcome.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_others_get_into_isnt_read() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let desk = tempfile::tempdir().unwrap();
+        let platform = Platform::isolated_in(App::OVERTERM, desk.path()).unwrap();
+        let folders = platform.folders();
+        let (_, streams) = left(folders, "abc");
+        let open = fs::Permissions::from_mode(0o777);
+        fs::set_permissions(folders.path(Folder::Temporary), open).unwrap();
+        let [(kept, _)] = &take_over(folders, &[])[..] else { panic!("one") };
+        assert!(kept.streams() != streams && !kept.out().exists());
     }
 
     /// Windows' copy, which a launcher that was killed has left.
@@ -368,5 +530,27 @@ mod tests {
         }
         assert!(!kept.plan_is_in_use());
         assert!(!copy.exists());
+    }
+
+    #[test]
+    fn two_applies_at_one_state_are_told_by_the_state_or_by_the_folder() {
+        let one = marker();
+        let elsewhere = Marker { folder: "/acme-2/envs/dev".into(), ..marker() };
+        assert!(one.is_at_the_state_of(&elsewhere));
+        let unsaid = |folder: &str| Marker {
+            folder: folder.into(),
+            backend: None,
+            location: None,
+            ..marker()
+        };
+        assert!(one.is_at_the_state_of(&unsaid("/acme/envs/dev")));
+        assert!(!one.is_at_the_state_of(&unsaid("/acme-2/envs/dev")));
+        assert!(!unsaid("/a").is_at_the_state_of(&unsaid("/b")));
+        let other = Marker {
+            folder: "/acme/envs/prod".into(),
+            location: Some("acme/prod.tfstate".to_owned()),
+            ..marker()
+        };
+        assert!(!one.is_at_the_state_of(&other));
     }
 }
