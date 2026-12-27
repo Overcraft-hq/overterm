@@ -175,6 +175,45 @@ linked.
 Visual Studio's Build Tools with "Desktop development with C++", for the
 linker and the Windows SDK. Git is only needed for the repository itself.
 
+## Ten minutes by hand
+
+What no test can show and would hurt most if it were wrong, the worst first. On
+a Mac, from this checkout: `make rust-run FILE="$PWD/README.md"`. It opens with
+that file. It has folders of its own, apart from the Swift app's, and reads your
+Ghostty configuration. The whole lists are in "To try by hand" of the terminal,
+the editor, the window and the previews.
+
+1. **What is typed arrives once.** ⌘T. Type `echo ğüşıöç İ` and Return, then
+   ⌥E and E (`é`; with a U.S. layout Option is Alt, skip it), then hold `x` for
+   a second. Each letter is there once, and `x` repeats and stops.
+2. **What is running isn't lost.** `vim /tmp/try.txt`, `i`, type a word. ⌘Q:
+   it asks, and names the tab as still running. Cancel: vim is as it was.
+3. **A tab goes to another window with what runs in it.** Right click on vim's
+   tab, Move Tab to New Window. The new window is in front; type a word at
+   once: it lands in vim. Right click, Move Tab to Window, and back it is.
+   `:q!`.
+4. **What isn't saved is asked about.** In README's tab type a letter, then ⌘W:
+   it asks. Cancel, ⌘Z: the text is as it was, and ⌘W closes the tab without a
+   word.
+5. **It comes back.** Move the window to the other half of the screen and make
+   it smaller. ⌘Q, Quit, `make rust-run`: the same tabs, the same place and
+   size, and what was printed above a line that says so.
+6. **The title bar is a title bar.** Drag the window by the empty space in the
+   strip; click twice there: it grows, twice again: back. Then type: it lands
+   in the terminal.
+7. **The bar of menus.** Open each menu: lines with their keys, Undo grey over a
+   terminal. About shows the version. ⌘H, and a click in the Dock: it is back
+   and typing lands in the terminal.
+8. **A tab says that it waits.** `sleep 5; printf '\a'`, Return, and ⌘T before
+   the five seconds are over. The first tab gets a mark, and "1 waiting" stands
+   at the right of the strip. ⌥⌘↓ goes there.
+9. **A tab onto a pane.** With two tabs, drag the one that isn't in front down
+   over the terminal: five places are drawn. Let go at the right edge: both are
+   side by side, and typing goes on in the one you dragged.
+10. **A password is typed unheard.** `sudo -k true`, and stay at the question.
+    In another terminal app: `ioreg -l -w 0 | grep SecureInput` prints a line.
+    ⌃C at the question, ask again: it prints none.
+
 ## Ghostty's terminal core
 
 `ghostty-vt-sys` builds `libghostty-vt` from Ghostty 1.4.0's source.
