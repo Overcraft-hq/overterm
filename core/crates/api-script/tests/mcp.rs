@@ -3,6 +3,10 @@
 //! Swift tests' own), a Streamable HTTP one and a 2024 SSE one on
 //! 127.0.0.1, and an authorization server beside the HTTP one that
 //! approves at once — no page, no person.
+//!
+//! The stdio tests are Unix's alone (a shell script); elsewhere their
+//! helpers go unused.
+#![cfg_attr(not(unix), allow(dead_code, unused_imports))]
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Write};
