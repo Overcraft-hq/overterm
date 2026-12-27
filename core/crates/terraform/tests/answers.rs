@@ -44,13 +44,21 @@ fn provider(value: &Value) -> Provider {
 fn what_is_production_is_what_swift_says_is() {
     overterm_answers::load("terraform", "production").check(|input| {
         let path = input["path"].as_str().unwrap();
-        let set = Set { is_production: input["class"] == "production", is_writable: None };
+        let set = |is_production| Set { is_production, is_writable: None };
+        let roots = texts(&input["roots"]).into_iter().map(|path| (path, set(true)));
+        let class =
+            input["class"].as_str().map(|class| (path.to_owned(), set(class == "production")));
         let marked = Marked::new(
-            [(path.to_owned(), set)],
+            roots.chain(class),
             input["pattern"].as_str().unwrap_or_default(),
             texts(&input["accounts"]),
             texts(&input["contexts"]),
         );
+        let checkout = Path::new("/work/acme");
+        let workspace = input["workspace"].as_str().unwrap_or("default");
+        let states = input["states"].as_array().into_iter().flatten().map(backend);
+        let states = states.map(|it| it.identity(workspace, &checkout.join(path)).unwrap());
+        let states: Vec<_> = states.collect();
         let mut backends = input["backends"].as_array().into_iter().flatten().map(backend);
         let providers = input["providers"].as_array().into_iter().flatten();
         let files = Root {
@@ -66,14 +74,14 @@ fn what_is_production_is_what_swift_says_is() {
             ..Root::default()
         };
         let about = About {
-            checkout: Path::new("/work/acme"),
+            checkout,
             root: path,
-            workspace: Some(input["workspace"].as_str().unwrap_or("default")),
+            workspace: Some(workspace),
             files: Files::Of(&files),
             var_files: &[],
             profile: input["profile"].as_str(),
             is_terragrunts: input["terragrunt"] == true,
-            states: &[],
+            states: &states,
         };
         match marked.answer(&about) {
             Answer::Marked(why) => json!(why.to_string()),

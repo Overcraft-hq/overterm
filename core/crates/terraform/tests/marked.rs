@@ -404,7 +404,7 @@ fn a_folder_that_the_disk_says_nothing_of_may_be_the_one_that_is_marked() {
     let shut = top.join("shut");
     std::fs::create_dir_all(shut.join("prod")).unwrap();
     std::fs::create_dir_all(top.join("envs")).unwrap();
-    std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0)).unwrap();
+    std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o000)).unwrap();
     let files = root("");
     let about = About { checkout: top, ..about("envs", &files) };
     let answer = by_path("shut/prod").answer(&about);
