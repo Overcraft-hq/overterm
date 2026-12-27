@@ -234,7 +234,7 @@ impl Strip {
     }
 }
 
-fn panel(id: &'static str, says: &'static str, theme: &ChromeTheme) -> Stateful<Div> {
+pub(crate) fn panel(id: &'static str, says: &'static str, theme: &ChromeTheme) -> Stateful<Div> {
     let shadow = BoxShadow::new(px(0.), px(6.), black().opacity(0.28)).blur_radius(px(18.));
     div()
         .id(id)
@@ -252,7 +252,7 @@ fn panel(id: &'static str, says: &'static str, theme: &ChromeTheme) -> Stateful<
 }
 
 /// Under what it is a child of, over all else, and inside the window.
-fn below(panel: Stateful<Div>) -> AnyElement {
+pub(crate) fn below(panel: Stateful<Div>) -> AnyElement {
     let place = anchored().snap_to_window_with_margin(px(8.0)).child(panel);
     let place = deferred(place).with_priority(1);
     div().absolute().left_0().top(relative(1.0)).pt(px(8.0)).child(place).into_any_element()

@@ -1,5 +1,5 @@
-//! What the editor's keys do, in one list: the shortcuts of the whole app will
-//! read it, and give each command the key the person chose.
+//! What the editor's keys do, in one list. A command is on the key the person chose
+//! for it (`overterm_field::chosen`), or else on ours.
 //!
 //! On macOS they are the ones of the app people have now; elsewhere VS Code's.
 
@@ -11,12 +11,16 @@ use gpui::{
 };
 use gpui_base::actions as moves;
 use gpui_base::input::{self as view, Enter};
+use overterm_field::chosen;
+use overterm_field::edit::words;
+// The app's own menus have these too.
+pub use overterm_field::edit::{Find, Save};
 
 actions!(
     editor,
     [
-        Save,
-        Find,
+        SaveAs,
+        CreateFile,
         FindNext,
         FindPrevious,
         Replace,
@@ -112,8 +116,13 @@ impl Command {
         (self.action)()
     }
 
-    /// The keys it has on this system.
-    pub fn keys(&self) -> &'static [&'static str] {
+    /// The keys it has now.
+    pub fn keys(&self, cx: &App) -> Vec<String> {
+        chosen::keys(self.id, self.ours(), cx)
+    }
+
+    /// Those it has on this system when nobody says anything.
+    pub fn ours(&self) -> &'static [&'static str] {
         if cfg!(target_os = "macos") {
             self.macos
         } else if cfg!(windows) {
@@ -125,8 +134,9 @@ impl Command {
 
     /// The one of its keys to show: the first we give it if that is among
     /// them, else the one that counts most. The view brings keys of its own.
-    pub(crate) fn main_of<'a>(&self, bound: &'a [KeyBinding]) -> Option<&'a KeyBinding> {
-        let first = self.keys().first().and_then(|keys| Keystroke::parse(keys).ok());
+    pub(crate) fn main_of<'a>(&self, bound: &'a [KeyBinding], cx: &App) -> Option<&'a KeyBinding> {
+        let first = self.keys(cx).first().map(|it| chosen::heard(it));
+        let first = first.and_then(|it| Keystroke::parse_with_os(&it, cx.platform_info().os).ok());
         let is_first = |one: &&KeyBinding| match (one.keystrokes(), &first) {
             ([only], Some(first)) => only.inner() == first,
             _ => false,
@@ -186,14 +196,17 @@ fn written(held: &Modifiers, key: &str, is_mac: bool) -> String {
 /// own: GPUI only clears all of them at once.
 pub fn bind_keys(cx: &mut App) {
     let mut bindings = Vec::new();
-    for command in ALL {
+    // Of two on one key the later is asked first.
+    let (chosen, ours) = ALL.iter().partition::<Vec<_>, _>(|it| chosen::is_chosen(it.id, cx));
+    for command in ours.into_iter().chain(chosen) {
         let place = KeyBindingContextPredicate::parse(command.place.predicate())
             .map(Rc::new)
             .expect("written above");
-        for keys in command.keys() {
+        for keys in command.keys(cx) {
             // A key named by its sign (`cmd-/`) is where the system has it on
             // the keyboard in use.
-            match KeyBinding::load(keys, command.action(), Some(place.clone()), true, None, cx) {
+            let keys = chosen::heard(&keys);
+            match KeyBinding::load(&keys, command.action(), Some(place.clone()), true, None, cx) {
                 Ok(binding) => bindings.push(binding),
                 Err(error) => debug_assert!(false, "{keys}: {error}"),
             }
@@ -203,7 +216,7 @@ pub fn bind_keys(cx: &mut App) {
 }
 
 macro_rules! commands {
-    ($($id:literal, $title:literal, $place:ident, $action:expr,
+    ($($id:literal, $title:expr, $place:ident, $action:expr,
        $macos:expr, $windows:expr, $linux:expr;)*) => {
         &[$(Command {
             id: $id,
@@ -219,14 +232,18 @@ macro_rules! commands {
 
 #[rustfmt::skip]
 const ALL: &[Command] = commands![
-    "file.save", "Save", Editor, Save, ["cmd-s"], ["ctrl-s"], ["ctrl-s"];
-    "edit.undo", "Undo", Field, view::Undo, ["cmd-z"], ["ctrl-z"], ["ctrl-z"];
-    "edit.redo", "Redo", Field, view::Redo, ["cmd-shift-z"], ["ctrl-y", "ctrl-shift-z"], ["ctrl-y", "ctrl-shift-z"];
-    "edit.cut", "Cut", Field, view::Cut, ["cmd-x"], ["ctrl-x", "shift-delete"], ["ctrl-x", "shift-delete"];
-    "edit.copy", "Copy", Field, view::Copy, ["cmd-c"], ["ctrl-c", "ctrl-insert"], ["ctrl-c", "ctrl-insert"];
-    "edit.paste", "Paste", Field, view::Paste, ["cmd-v"], ["ctrl-v", "shift-insert"], ["ctrl-v", "shift-insert"];
-    "edit.selectAll", "Select All", Field, view::SelectAll, ["cmd-a"], ["ctrl-a"], ["ctrl-a"];
-    "edit.find", "Find…", Editor, Find, ["cmd-f"], ["ctrl-f"], ["ctrl-f"];
+    "file.save", words::SAVE, Editor, Save, ["cmd-s"], ["ctrl-s"], ["ctrl-s"];
+    // Elsewhere VS Code's is the window's, for the sidebar.
+    "file.saveAs", "Save As…", Editor, SaveAs, ["cmd-shift-s"], [], [];
+    // Where there is no text yet: Return does it as well.
+    "editor.createFile", "Create File", Editor, CreateFile, [], [], [];
+    "edit.undo", words::UNDO, Field, view::Undo, ["cmd-z"], ["ctrl-z"], ["ctrl-z"];
+    "edit.redo", words::REDO, Field, view::Redo, ["cmd-shift-z"], ["ctrl-y", "ctrl-shift-z"], ["ctrl-y", "ctrl-shift-z"];
+    "edit.cut", words::CUT, Field, view::Cut, ["cmd-x"], ["ctrl-x", "shift-delete"], ["ctrl-x", "shift-delete"];
+    "edit.copy", words::COPY, Field, view::Copy, ["cmd-c"], ["ctrl-c", "ctrl-insert"], ["ctrl-c", "ctrl-insert"];
+    "edit.paste", words::PASTE, Field, view::Paste, ["cmd-v"], ["ctrl-v", "shift-insert"], ["ctrl-v", "shift-insert"];
+    "edit.selectAll", words::SELECT_ALL, Field, view::SelectAll, ["cmd-a"], ["ctrl-a"], ["ctrl-a"];
+    "edit.find", words::FIND, Editor, Find, ["cmd-f"], ["ctrl-f"], ["ctrl-f"];
     "editor.findNext", "Find Next", Editor, FindNext, ["cmd-g", "f3"], ["f3"], ["f3"];
     "editor.findPrevious", "Find Previous", Editor, FindPrevious, ["cmd-shift-g", "shift-f3"], ["shift-f3"], ["shift-f3"];
     // On a Mac ⌥⌘F and ⇧⌘H are the app's.
@@ -391,7 +408,7 @@ mod tests {
         "editor.addCaretAbove", "editor.addCaretBelow",
         "editor.showOldLines", "editor.toggleFold",
         "editor.renameSymbol", "editor.restartServer",
-        "editor.showMenu", "editor.characters",
+        "editor.showMenu", "editor.characters", "editor.createFile",
         // Keys that type, and that end something.
         "editor.newLine", "editor.newLineShifted", "editor.tab", "editor.backTab", "editor.escape",
         "editor.deleteBack", "editor.deleteForward",

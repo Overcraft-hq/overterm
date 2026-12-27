@@ -1,6 +1,5 @@
 //! What the shells' own scripts tell the pane, from real shells in empty homes.
 
-use super::protocols::steps;
 use super::told::*;
 use super::*;
 use ghostty_config::{ShellFeatures, ShellIntegration};
@@ -22,7 +21,7 @@ fn a_shell_marks_its_prompts_and_commands(cx: &mut TestAppContext) {
     for (shell, file) in shells() {
         let settings = TerminalSettings::default();
         let (pane, cx) = open_shell_in(Some(shell), &[(file, PROMPT)], settings, cx);
-        let (all, _watching) = steps(&pane, cx);
+        let all = pane.steps();
         until(&pane, cx, |pane| prompts(pane, 1));
         let one = told(&pane, "sleep 0.05; (exit 7)", &all, cx);
         let command = Some("sleep 0.05; (exit 7)".to_owned());
@@ -109,7 +108,7 @@ fn a_bash_with_names_of_its_own_for_folders_is_asked_for_the_usual_ones(cx: &mut
             }
         })
     });
-    let (all, _watching) = steps(&pane, cx);
+    let all = pane.steps();
     until(&pane, cx, |pane| prompts(pane, 1));
     let is = |path: &str| folder.lock().unwrap().as_path() == Path::new(path);
     told(&pane, "mkdir a far none; cd a", &all, cx);
@@ -155,7 +154,7 @@ fn what_the_person_set_up_works_as_before(cx: &mut TestAppContext) {
         let files = if is_zsh { zsh } else { bash };
         let settings = TerminalSettings::default();
         let (pane, cx) = open_shell_in(Some(shell), files, settings, cx);
-        let (all, _watching) = steps(&pane, cx);
+        let all = pane.steps();
         until(&pane, cx, |pane| prompts(pane, 1));
         let one = told(&pane, "sh -c 'exit 5'", &all, cx);
         assert_eq!(ended(&one).map(|(code, _)| code), Some(5), "{shell}: {one:?}");
@@ -191,7 +190,7 @@ fn a_shell_can_be_left_alone(cx: &mut TestAppContext) {
                 ..TerminalSettings::default()
             };
             let (pane, cx) = open_shell_in(Some(shell), &[(file, PROMPT)], settings, cx);
-            let (all, _watching) = steps(&pane, cx);
+            let all = pane.steps();
             until(&pane, cx, |pane| prompts(pane, 1));
             run(&pane, "echo d''one", cx);
             until(&pane, cx, |pane| pane.text().contains("\ndone") && prompts(pane, 2));
@@ -209,7 +208,7 @@ fn the_keyboard_is_the_shells_again_after_a_program_that_died(cx: &mut TestAppCo
     for (shell, file) in shells() {
         let settings = TerminalSettings::default();
         let (pane, cx) = open_shell_in(Some(shell), &[(file, PROMPT)], settings, cx);
-        let (all, _watching) = steps(&pane, cx);
+        let all = pane.steps();
         until(&pane, cx, |pane| prompts(pane, 1));
         told(&pane, "printf '\\033[=31u'", &all, cx);
         run(&pane, "echo it w''orks", cx);

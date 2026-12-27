@@ -34,7 +34,7 @@ pub struct Trigger {
 
 impl Trigger {
     /// `ctrl+shift+a`, in any order, one key.
-    pub(crate) fn parse(text: &str) -> Result<Self, Reason> {
+    pub fn parse(text: &str) -> Result<Self, Reason> {
         let mut modifiers = Modifiers::default();
         let (mut caps, mut num) = (false, false);
         let mut key = None;

@@ -65,7 +65,11 @@ fn a_version_that_is_not_spoken_is_said_to_be_none() {
     for version in ["2026-07-28", "2024-11-05", "x", ""] {
         let back = ping(version);
         assert_eq!(back.status, 400, "{version}");
-        assert_eq!(back.json()["error"]["code"], -32600);
+        let error = &back.json()["error"];
+        assert_eq!(error["code"], -32600);
+        // Whoever speaks none of them has a sentence to show.
+        let said = "Unsupported protocol version. Spoken here: 2025-11-25, 2025-06-18";
+        assert_eq!(error["message"], said);
     }
     // Before there is a session none is agreed on yet.
     for asked in ["2024-11-05", "2026-07-28"] {

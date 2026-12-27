@@ -2,33 +2,52 @@
 //! or one of the two at a time where a file has both.
 
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, SharedString, Window,
-    actions, div, prelude::*,
+    AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding,
+    KeyBindingContextPredicate, Pixels, SharedString, Task, Window, actions, div, prelude::*,
 };
-use overterm_editor::{EditorEvent, EditorPane, Options, Target};
+use overterm_editor::{EditorEvent, EditorPane, Options, Target, VimMemory};
+use overterm_field::{chosen, here};
 use overterm_platform::process::Processes;
 use overterm_preview::{Preview, PreviewPane, Readers, switch};
 use overterm_terminal::{Launch, TerminalSettings};
+use overterm_window::words_of_both;
 
 use crate::editing::Editing;
+use crate::settings::{Letters, Settings};
 
 actions!(overterm, [SwitchView]);
 
 /// The name it has for the keyboard.
 pub const CONTEXT: &str = "OvertermDocument";
 
-/// The keys that turn from its text to its preview and back, and as a person
-/// reads them.
+/// The keys that turn from its text to its preview and back, when nobody chose
+/// others.
 pub const SWITCH: &str = if cfg!(target_os = "macos") { "cmd-shift-v" } else { "ctrl-shift-v" };
-const SWITCH_WORDS: &str = if cfg!(target_os = "macos") { "⇧⌘V" } else { "Ctrl+Shift+V" };
+/// Its name in the file of a person's keys.
+const SWITCHES: &str = "editor.markdownPreview";
+
+pub fn bind_keys(cx: &mut App) {
+    let place = KeyBindingContextPredicate::parse(CONTEXT).expect("a name");
+    let place = Some(Rc::new(place));
+    let keys = chosen::keys(SWITCHES, &[SWITCH], cx).into_iter().filter_map(|key| {
+        let key = chosen::heard(&key);
+        KeyBinding::load(&key, Box::new(SwitchView), place.clone(), true, None, cx).ok()
+    });
+    let keys = keys.collect::<Vec<_>>();
+    cx.bind_keys(keys);
+}
 
 /// What the editor says goes on to the owner.
 pub struct Document {
     file: PathBuf,
     launch: Launch,
+    /// The app's part of them; the person's is the settings'.
     options: Options,
+    memory: VimMemory,
+    preferred: Entity<Settings>,
     settings: TerminalSettings,
     /// How it can be shown, when that isn't its text alone.
     kind: Option<Preview>,
@@ -38,6 +57,8 @@ pub struct Document {
     shows_text: bool,
     /// Where to go in its text, once it is known what it is.
     awaited: Option<Target>,
+    /// How the file it was saved to can be shown.
+    looking: Option<Task<()>>,
     focus: FocusHandle,
 }
 
@@ -50,11 +71,10 @@ impl Document {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let path = file.clone();
-        let kind = cx.background_executor().spawn(async move { Preview::of_file(&path) });
+        let kind = kind_of(&file, cx);
         cx.spawn_in(window, async move |document, cx| {
             let kind = kind.await;
-            let _ = document.update_in(cx, |document, window, cx| {
+            here::update(&document, cx, |document, window, cx| {
                 document.kind = kind;
                 document.show(!kind.is_some_and(|kind| kind.is_first()), window, cx);
                 if let Some(target) = document.awaited.take() {
@@ -67,12 +87,15 @@ impl Document {
             file,
             launch: editing.launch.clone(),
             options: editing.options.clone(),
+            memory: editing.memory.clone(),
+            preferred: editing.settings.clone(),
             settings: editing.configuration.read(cx).settings().clone(),
             kind: None,
             preview: None,
             editor: None,
             shows_text: false,
             awaited: None,
+            looking: None,
             focus: cx.focus_handle(),
         }
     }
@@ -108,6 +131,47 @@ impl Document {
         }
     }
 
+    /// Its text can be seen, and something else of it.
+    pub fn has_both(&self) -> bool {
+        self.kind.is_some_and(|kind| kind.is_text)
+    }
+
+    /// Where somebody types, of what is shown.
+    pub fn typing_places(&self, cx: &App) -> Vec<Bounds<Pixels>> {
+        match (self.shows_text, &self.editor, &self.preview) {
+            (true, Some(editor), _) => editor.read(cx).typing_places(cx),
+            (false, _, Some(preview)) => preview.read(cx).typing_places(cx),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Why it can't go to another window just now.
+    pub fn stays(&self, cx: &App) -> Option<&'static str> {
+        if self.editor.is_none() && self.preview.is_none() || self.looking.is_some() {
+            return Some("is still being read");
+        }
+        self.editor.as_ref().and_then(|editor| editor.read(cx).stays())
+    }
+
+    /// It is about to be another window's.
+    pub fn leave_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(editor) = &self.editor {
+            editor.update(cx, |editor, cx| editor.leave_window(window, cx));
+        }
+        if let Some(preview) = &self.preview {
+            preview.update(cx, |preview, cx| preview.leave_window(window, cx));
+        }
+    }
+
+    pub fn enter_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(editor) = &self.editor {
+            editor.update(cx, |editor, cx| editor.enter_window(window, cx));
+        }
+        if let Some(preview) = &self.preview {
+            preview.update(cx, |preview, cx| preview.enter_window(window, cx));
+        }
+    }
+
     pub fn editor(&self) -> Option<&Entity<EditorPane>> {
         self.editor.as_ref()
     }
@@ -125,12 +189,30 @@ impl Document {
     pub fn set_settings(&mut self, settings: TerminalSettings, cx: &mut Context<Self>) {
         self.settings = settings;
         if let Some(editor) = &self.editor {
-            editor.update(cx, |editor, cx| editor.set_look(editor_look(&self.settings), cx));
+            let look = editor_look(&self.settings, &self.preferred.read(cx).letters());
+            editor.update(cx, |editor, cx| editor.set_look(look, cx));
         }
         if let Some(preview) = &self.preview {
             preview.update(cx, |preview, cx| preview.set_look(preview_look(&self.settings), cx));
         }
         cx.notify();
+    }
+
+    /// The person set something else.
+    pub fn prefer(
+        &mut self,
+        settings: &Entity<Settings>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(editor) = &self.editor else { return };
+        let settings = settings.read(cx);
+        let options = settings.editor(&self.options, &self.memory);
+        let look = editor_look(&self.settings, &settings.letters());
+        editor.update(cx, |editor, cx| {
+            editor.prefer(&options, window, cx);
+            editor.set_look(look, cx);
+        });
     }
 
     fn show(&mut self, text: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -165,11 +247,13 @@ impl Document {
     }
 
     fn open_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let look = editor_look(&self.settings);
+        let preferred = self.preferred.read(cx);
+        let look = editor_look(&self.settings, &preferred.letters());
+        let options = preferred.editor(&self.options, &self.memory);
         let editor = cx.new(|cx| {
-            let options = self.options.clone();
             EditorPane::open(self.file.clone(), &self.launch.platform, options, look, window, cx)
         });
+        // Of no window: it may go to another.
         cx.subscribe(&editor, |document, _, event, cx| {
             if matches!(event, EditorEvent::Unsaved(_)) {
                 document.tell_unsaved(cx);
@@ -178,6 +262,21 @@ impl Document {
         })
         .detach();
         self.editor = Some(editor);
+    }
+
+    /// Its text was saved to another file, which is this one from now on, and
+    /// may have another preview, or none. Whatever it is by its name, it is the
+    /// text that is open.
+    pub fn is_elsewhere(&mut self, file: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        self.file = file.to_owned();
+        let kind = kind_of(file, cx);
+        self.looking = Some(cx.spawn_in(window, async move |document, cx| {
+            let kind = kind.await.filter(|kind| kind.is_text);
+            here::update(&document, cx, |document, window, cx| {
+                (document.kind, document.preview, document.looking) = (kind, None, None);
+                document.show(document.shows_text || kind.is_none(), window, cx);
+            });
+        }));
     }
 
     fn open_preview(&mut self, kind: Preview, window: &mut Window, cx: &mut Context<Self>) {
@@ -189,7 +288,7 @@ impl Document {
     }
 
     fn switch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.kind.is_some_and(|kind| kind.is_text) {
+        if self.has_both() {
             self.show(!self.shows_text, window, cx);
         }
     }
@@ -200,6 +299,11 @@ impl Document {
             false => Some(self.preview.clone()?.into_any_element()),
         }
     }
+}
+
+fn kind_of(file: &Path, cx: &App) -> Task<Option<Preview>> {
+    let file = file.to_owned();
+    cx.background_executor().spawn(async move { Preview::of_file(&file) })
 }
 
 /// What reads files lies beside this program, wherever that is.
@@ -220,9 +324,14 @@ fn colors(settings: &TerminalSettings) -> (gpui::Hsla, gpui::Hsla, [gpui::Hsla; 
     (color(behind.r, behind.g, behind.b), color(text.r, text.g, text.b), palette)
 }
 
-fn editor_look(settings: &TerminalSettings) -> overterm_editor::Look {
+fn editor_look(settings: &TerminalSettings, letters: &Letters) -> overterm_editor::Look {
     let (background, text, palette) = colors(settings);
-    overterm_editor::Look::of_terminal(background, text, palette)
+    let mut look = overterm_editor::Look::of_terminal(background, text, palette);
+    if let Some(family) = &letters.family {
+        look.font.family = family.clone();
+    }
+    (look.font_size, look.line_height) = (letters.size, letters.line_height);
+    look
 }
 
 fn preview_look(settings: &TerminalSettings) -> overterm_preview::Look {
@@ -243,7 +352,7 @@ impl Focusable for Document {
 impl Render for Document {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let shown = self.shown();
-        let has_both = self.kind.is_some_and(|kind| kind.is_text);
+        let has_both = self.has_both();
         div()
             .key_context(CONTEXT)
             .when(shown.is_none(), |document| document.track_focus(&self.focus))
@@ -260,7 +369,9 @@ impl Render for Document {
                         document.show(*text, window, cx);
                     }
                 });
-                document.child(switch(&look, self.shows_text, SWITCH_WORDS, press))
+                let keys = chosen::keys(SWITCHES, &[SWITCH], cx);
+                let words = keys.first().map(|it| words_of_both(it)).unwrap_or_default();
+                document.child(switch(&look, self.shows_text, &words, press))
             })
             .child(div().flex_1().min_h_0().children(shown))
     }
@@ -279,7 +390,7 @@ mod tests {
         cx.update(|cx| {
             overterm_editor::init(cx);
             overterm_preview::bind_keys(cx);
-            cx.bind_keys([gpui::KeyBinding::new(SWITCH, SwitchView, Some(CONTEXT))]);
+            bind_keys(cx);
         });
         let window = cx.add_window(|window, cx| {
             let editing = Editing::isolated(cx);

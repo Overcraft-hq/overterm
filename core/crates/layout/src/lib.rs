@@ -9,15 +9,23 @@
 //! in ([`Frames`]) by whoever drew it.
 
 mod activity;
+mod aside;
 mod closing;
 mod color;
+mod corner;
 mod dragging;
+mod dropping;
+mod glance;
 mod groups;
 mod history;
+mod hover;
 mod ids;
 mod list;
+mod moving;
 mod name;
+mod peek;
 mod placement;
+mod screens;
 mod scrollback;
 mod session;
 mod sidebar;
@@ -30,15 +38,26 @@ mod tile;
 mod tests;
 
 pub use activity::{Activity, Event, Listening, Mark};
-pub use closing::{Closing, GRACE, Recent, close_words, ending_words, grace_words};
+pub use aside::{Aside, Lies};
+pub use closing::{Closing, GRACE, Recent, close_words, ending_words, grace_words, hidden_words};
 pub use color::{Rgb, TabColor, Tint};
+pub use corner::corner;
 pub use dragging::{Frames, Span};
+pub use dropping::Zone;
+pub use glance::{
+    Does, Figure, Known, Limit, Presence, Room, Row, Rows, Shows, Wanted, dock_menu, figures,
+    is_same_shape, item_label, item_menu, item_symbol, item_tip, wanted_first, wanted_words,
+};
 pub use groups::{Group, Piece};
 pub use history::{History, Place};
+pub use hover::{lasting, pane_state};
 pub use ids::{GroupId, PaneId, TabId};
 pub use list::Section;
+pub use moving::{Goes, Moving};
 pub use name::{PanePlace, PaneTitle, custom_title, shortened};
+pub use peek::{Peek, PeekCard};
 pub use placement::{Opening, Placement, placement};
+pub use screens::{Screen, WindowPlace};
 pub use scrollback::{is_blank, trimmed};
 pub use session::{Moment, SavedGroup, SavedPane, SavedPanes, SavedTab, Session};
 pub use sidebar::{NARROWEST, Sidebar};

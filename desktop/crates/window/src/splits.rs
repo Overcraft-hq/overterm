@@ -16,7 +16,13 @@ use overterm_layout::{
     Axis, Direction, Divider, Focus, Mark, Opening, PaneId, PaneTitle, Rect, SplitTree, Tab, TabId,
 };
 
-use crate::card::{self, with_key};
+use overterm_field::edit::words;
+
+use crate::card::{self, tip};
+use crate::commands::{
+    Close, EqualizePanes, MovePaneOut, RenamePane, RotateSplit, SplitBestFit, SplitDown,
+    SplitRight, SwapPanes, ZoomPane,
+};
 use crate::icons::Icon;
 use crate::keys;
 use crate::menu::Entry;
@@ -25,7 +31,7 @@ use crate::theme::{color, status};
 use crate::workspace::Workspace;
 
 /// The bar of a pane is this high.
-const BAR: Pixels = px(38.0);
+pub(crate) const BAR: Pixels = px(38.0);
 /// The terminal's ground over a pane without the keyboard: this much of it.
 pub(crate) const DIM: f32 = 0.35;
 /// How far from its line, on either side, a divider is held.
@@ -42,12 +48,12 @@ pub(crate) struct Held {
     grabbed: f32,
 }
 
-fn rect(bounds: Bounds<Pixels>) -> Rect {
+pub(crate) fn rect(bounds: Bounds<Pixels>) -> Rect {
     let Bounds { origin, size } = bounds;
     Rect::new(origin.x.into(), origin.y.into(), size.width.into(), size.height.into())
 }
 
-fn bounds(rect: Rect) -> Bounds<Pixels> {
+pub(crate) fn bounds(rect: Rect) -> Bounds<Pixels> {
     Bounds::new(point(px(rect.x), px(rect.y)), size(px(rect.width), px(rect.height)))
 }
 
@@ -181,7 +187,7 @@ impl Workspace {
 
     /// The pane and the next as they are read trade places; the keyboard
     /// stays with it.
-    fn swap_pane(&mut self, pane: PaneId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn swap_pane(&mut self, pane: PaneId, window: &mut Window, cx: &mut Context<Self>) {
         let swap = |tab: &mut Tab| {
             if let Some(next) = tab.panes.neighbor(pane, Focus::Next) {
                 tab.panes.swap(pane, next);
@@ -191,7 +197,12 @@ impl Workspace {
         self.arrange(pane, swap, window, cx);
     }
 
-    fn rotate_split(&mut self, pane: PaneId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn rotate_split(
+        &mut self,
+        pane: PaneId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let rotate = |tab: &mut Tab| {
             tab.panes.rotate(pane);
             tab.zoomed = None;
@@ -292,13 +303,14 @@ impl Workspace {
         if let Some(terminal) = pane.terminal() {
             let has_selection = terminal.read(cx).selected_text().is_some();
             let of = terminal.clone();
-            let copy = Self::line("Copy", cx, move |_, _, cx| of.update(cx, |it, cx| it.copy(cx)));
+            let copy =
+                Self::line(words::COPY, cx, move |_, _, cx| of.update(cx, |it, cx| it.copy(cx)));
             let of = terminal.clone();
-            let paste = Self::line("Paste", cx, move |_, window, cx| {
+            let paste = Self::line(words::PASTE, cx, move |_, window, cx| {
                 of.update(cx, |it, cx| it.paste(window, cx));
             });
             let of = terminal.clone();
-            let all = Self::line("Select All", cx, move |_, _, cx| {
+            let all = Self::line(words::SELECT_ALL, cx, move |_, _, cx| {
                 of.update(cx, |it, cx| it.select_all(cx));
             });
             entries.extend([
@@ -311,38 +323,44 @@ impl Workspace {
             ]);
         }
         let is_split = tab.is_split();
-        for (name, action, to) in [
-            ("Split Right", NewSplit::Right, Some(Direction::Right)),
-            ("Split Down", NewSplit::Down, Some(Direction::Down)),
-            ("Split Best Fit", NewSplit::Auto, None),
-        ] {
-            let line = Self::line(name, cx, move |it, window, cx| it.split(id, to, window, cx));
-            entries.push(line.key(key(&Action::NewSplit(action))).into());
-        }
-        let zoom = if tab.zoomed.is_some() { "Unzoom Pane" } else { "Zoom Pane" };
-        let zoom = Self::line(zoom, cx, move |it, window, cx| it.toggle_zoom(id, window, cx));
-        let equal = Self::line("Equalize Panes", cx, move |it, window, cx| {
+        let right = self.line_for::<SplitRight>(false, cx, move |it, window, cx| {
+            it.split(id, Some(Direction::Right), window, cx);
+        });
+        let down = self.line_for::<SplitDown>(false, cx, move |it, window, cx| {
+            it.split(id, Some(Direction::Down), window, cx);
+        });
+        let best = self.line_for::<SplitBestFit>(false, cx, move |it, window, cx| {
+            it.split(id, None, window, cx);
+        });
+        let is_zoomed = tab.zoomed.is_some();
+        let zoom = self.line_for::<ZoomPane>(is_zoomed, cx, move |it, window, cx| {
+            it.toggle_zoom(id, window, cx);
+        });
+        let equal = self.line_for::<EqualizePanes>(false, cx, move |it, window, cx| {
             it.perform(&Action::EqualizeSplits, window, cx);
         });
-        let swap = Self::line("Swap with Next Pane", cx, move |it, window, cx| {
+        let swap = self.line_for::<SwapPanes>(false, cx, move |it, window, cx| {
             it.swap_pane(id, window, cx);
         });
-        let rotate = Self::line("Rotate Split", cx, move |it, window, cx| {
+        let rotate = self.line_for::<RotateSplit>(false, cx, move |it, window, cx| {
             it.rotate_split(id, window, cx);
         });
-        let out = Self::line("Move Pane to New Tab", cx, move |it, window, cx| {
+        let out = self.line_for::<MovePaneOut>(false, cx, move |it, window, cx| {
             it.move_pane_out(id, window, cx);
         });
         entries.extend([
+            right.into(),
+            down.into(),
+            best.into(),
             Entry::Line,
-            zoom.key(key(&Action::ToggleSplitZoom)).enabled(is_split).into(),
-            equal.key(key(&Action::EqualizeSplits)).enabled(is_split).into(),
+            zoom.enabled(is_split).into(),
+            equal.enabled(is_split).into(),
             swap.enabled(is_split).into(),
             rotate.enabled(is_split).into(),
             out.enabled(is_split).into(),
             Entry::Line,
         ]);
-        let rename = Self::line("Rename Pane…", cx, move |it, window, cx| {
+        let rename = self.line_for::<RenamePane>(false, cx, move |it, window, cx| {
             it.begin_rename(id, window, cx);
         });
         entries.push(rename.into());
@@ -352,9 +370,10 @@ impl Workspace {
             });
             entries.push(clear.key(key(&Action::ClearScreen)).into());
         }
-        let close = if is_split { "Close Pane" } else { "Close Tab" };
-        let close = Self::line(close, cx, move |it, window, cx| it.close_pane(id, window, cx));
-        entries.extend([Entry::Line, close.key(key(&Action::CloseSurface)).into()]);
+        let close = self.line_for::<Close>(is_split, cx, move |it, window, cx| {
+            it.close_pane(id, window, cx);
+        });
+        entries.extend([Entry::Line, close.into()]);
         entries
     }
 
@@ -421,8 +440,22 @@ impl Workspace {
             .flex()
             .flex_col()
             .child(self.bar(tab, id, pane, cx))
-            .child(div().flex_1().min_h_0().track_focus(&pane.focus).child(content))
-            .children(dim);
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .track_focus(&pane.focus)
+                    .when(pane.is_suspended(), |it| {
+                        it.on_key_down(cx.listener(move |this, event, window, cx| {
+                            this.key_unheard(id, event, window, cx);
+                        }))
+                    })
+                    .child(content)
+                    .children(self.cover(tab.id, id, cx)),
+            )
+            .children(dim)
+            .children(self.over(id));
         Some(drawn.into_any_element())
     }
 
@@ -473,6 +506,18 @@ impl Workspace {
             cx.stop_propagation();
             this.pane_menu(id, event.position, window, cx);
         });
+        let said = pane.terminal().and_then(|it| self.host.says_of(it, cx).bar);
+        let said = said.map(|(word, says)| {
+            div()
+                .id("what the app says of it")
+                .debug_selector(|| "said in the bar".into())
+                .flex_shrink(1.0)
+                .min_w_0()
+                .truncate()
+                .text_color(theme.text3)
+                .child(word)
+                .tooltip(tip(says, theme))
+        });
         div()
             .id(("bar", id.number()))
             .debug_selector(move || format!("bar {}", id.number()))
@@ -495,6 +540,7 @@ impl Workspace {
             .children(folder.map(beside))
             .children(island.map(beside))
             .child(div().flex_1())
+            .children(said)
             .children(self.stands(tab, id))
             .child(self.bar_buttons(tab, id, cx).map(|it| match has_keyboard {
                 true => it,
@@ -532,36 +578,27 @@ impl Workspace {
 
     fn bar_buttons(&self, tab: &Tab, id: PaneId, cx: &Context<Self>) -> gpui::Div {
         let theme = &self.theme;
-        let key = |action: &Action| keys::words_of(action, &self.settings.keybinds);
         let number = id.number();
-        let button = |name: &'static str, picture: Icon, says: &str, action: &Action| {
-            let says = with_key(says, key(action));
+        let button = |name: &'static str, picture: Icon, says: SharedString| {
             let button = card::button((name, number), picture, px(24.0), says, theme);
             // Not the bar's: a press on one leaves the keyboard where it is.
             button.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         };
-        let (zoom, says) = match tab.zoomed {
-            Some(_) => (Icon::UNZOOM, "Unzoom Pane"),
-            None => (Icon::ZOOM, "Zoom Pane"),
-        };
-        let right = Action::NewSplit(NewSplit::Right);
-        let down = Action::NewSplit(NewSplit::Down);
-        let right = button("split right", Icon::SPLIT_RIGHT, "Split Right", &right).on_click(
-            cx.listener(move |it, _, window, cx| {
-                it.split(id, Some(Direction::Right), window, cx);
-            }),
+        let right = self.says::<SplitRight>(false, cx);
+        let right = button("split right", Icon::SPLIT_RIGHT, right).on_click(
+            cx.listener(move |it, _, window, cx| it.split(id, Some(Direction::Right), window, cx)),
         );
-        let down = button("split down", Icon::SPLIT_DOWN, "Split Down", &down).on_click(
-            cx.listener(move |it, _, window, cx| {
-                it.split(id, Some(Direction::Down), window, cx);
-            }),
+        let down = self.says::<SplitDown>(false, cx);
+        let down = button("split down", Icon::SPLIT_DOWN, down).on_click(
+            cx.listener(move |it, _, window, cx| it.split(id, Some(Direction::Down), window, cx)),
         );
         let zoom = tab.is_split().then(|| {
-            button("zoom", zoom, says, &Action::ToggleSplitZoom)
+            let picture = if tab.zoomed.is_some() { Icon::UNZOOM } else { Icon::ZOOM };
+            button("zoom", picture, self.says::<ZoomPane>(tab.zoomed.is_some(), cx))
                 .on_click(cx.listener(move |it, _, window, cx| it.toggle_zoom(id, window, cx)))
         });
-        let says = if tab.is_split() { "Close Pane" } else { "Close Tab" };
-        let close = button("close pane", Icon::CLOSE_WINDOW, says, &Action::CloseSurface)
+        let says = self.says::<Close>(tab.is_split(), cx);
+        let close = button("close pane", Icon::CLOSE_WINDOW, says)
             .on_click(cx.listener(move |it, _, window, cx| it.close_pane(id, window, cx)));
         div().flex().flex_none().items_center().child(right).child(down).children(zoom).child(close)
     }

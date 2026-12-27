@@ -39,7 +39,7 @@ impl EditorPane {
         let version = self.document.buffer().version();
         self.formatting = Some(cx.spawn_in(window, async move |pane, cx| {
             let answer = answer.await;
-            let _ = pane.update_in(cx, |pane, window, cx| match answer {
+            let _ = Self::in_window(&pane, cx, |pane, window, cx| match answer {
                 Ok(changes) if changes.is_empty() => pane.say("There is nothing to format", cx),
                 Ok(changes) => pane.format(version, changes, window, cx),
                 Err(fault) => pane.say_fault(&fault, cx),
@@ -67,7 +67,7 @@ impl EditorPane {
                 Either::Left((answer, _)) => answer,
                 Either::Right(_) => Err(Fault::TimedOut),
             };
-            let _ = pane.update_in(cx, |pane, window, cx| match answer {
+            let _ = Self::in_window(&pane, cx, |pane, window, cx| match answer {
                 Ok(changes) => pane.format(version, changes, window, cx),
                 // How it stands with the server is at the foot already.
                 Err(Fault::NoServer | Fault::Unable) => {}

@@ -36,7 +36,10 @@ fn every_tool_can_be_registered_as_it_is() {
             other => panic!("{name}: {other:?}"),
         };
         let described = tool.described();
-        features.borrow_mut().push(Feature::new("Each", || true, "").tool(tool));
+        let feature = Feature::new("Each", || true, "")
+            .guarded_by("terraform.roots", || true)
+            .guarded_by("kubernetes.contexts", || true);
+        features.borrow_mut().push(feature.tool(tool));
         described
     });
     let features = features.into_inner();

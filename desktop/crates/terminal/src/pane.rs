@@ -9,7 +9,7 @@ use crate::metrics::Metrics;
 use crate::pictures::{self, Name, Picture};
 use crate::questions::{self, Question};
 use crate::select::{self, Edge, Unit};
-use crate::session::{Asks, Ended, Session};
+use crate::session::{Asks, Ended, Session, lock};
 use crate::settings::{Padding, TerminalSettings, rgb};
 use crate::{addresses, drops, records, shell};
 use futures::StreamExt as _;
@@ -22,24 +22,26 @@ use ghostty_vt::{
     TextFormat,
 };
 use gpui::{
-    App, Bounds, Context, CursorStyle, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable,
-    IntoElement, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, PromptButton, PromptLevel, Render, RenderImage, ScrollDelta, ScrollEvent,
-    Subscription, Task, Window, WindowVisibility, actions, div, point, prelude::*, px,
+    AnyWindowHandle, App, Bounds, Context, CursorStyle, Entity, EventEmitter, ExternalPaths,
+    FocusHandle, Focusable, IntoElement, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PromptButton, PromptLevel, Render,
+    RenderImage, ScrollDelta, ScrollEvent, Subscription, Task, Window, WindowVisibility, div,
+    point, prelude::*, px,
 };
+use overterm_field::{edit, here};
 use overterm_platform::Platform;
-use overterm_platform::process::Processes;
+use overterm_platform::process::{ProcessId, Processes};
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-actions!(terminal, [Copy, Paste, SelectAll, Find]);
-
 mod binds;
+mod failures;
+mod moving;
 mod search;
 mod secure_input;
 pub use binds::{binding, performs};
@@ -66,6 +68,9 @@ pub struct Launch {
     /// Whether a pane has started its program. One for all panes of an app:
     /// `initial-command` is for the first.
     pub started: Arc<AtomicBool>,
+    /// What everything that runs in the pane finds in its environment, besides
+    /// what a terminal says of itself. The host's to fill, for each pane.
+    pub variables: Vec<(String, String)>,
 }
 
 /// What the rest of the app may want to know. Text in these is the program's.
@@ -115,11 +120,14 @@ pub struct TerminalPane {
     terminal: SharedTerminal,
     settings: TerminalSettings,
     focus: FocusHandle,
+    /// The one it is in, until it goes to another.
+    window: AnyWindowHandle,
     clipboards: Clipboards,
     /// Until the first frame says how large the pane is.
     launch: Option<Launch>,
-    /// What was printed here before, until the program starts under it.
-    recalled: Option<String>,
+    /// What was printed here before, until it is on the screen: it is put there on
+    /// the thread that starts the program, and is in one of the two at any time.
+    recalled: Arc<Mutex<Option<String>>>,
     /// The session's, until it has one.
     wake: Option<mpsc::Sender<()>>,
     session: Option<Session>,
@@ -166,6 +174,7 @@ pub struct TerminalPane {
     link_on: Arc<Frame>,
     /// While the find bar is open.
     search: Option<search::Search>,
+    failures: failures::Failures,
     /// Pixels scrolled that are less than a line, and those a program or the
     /// wheel has not been given yet.
     shift: f32,
@@ -226,25 +235,17 @@ impl TerminalPane {
         let private = launch.as_ref().is_none_or(|launch| launch.platform.is_isolated());
         let secure = launch.as_ref().and_then(|launch| launch.platform.secure_input().cloned());
         let focus = cx.focus_handle();
-        let subscriptions = vec![
-            cx.on_focus(&focus, window, |pane, window, cx| pane.focus_changed(window, cx)),
-            cx.on_blur(&focus, window, |pane, window, cx| pane.focus_changed(window, cx)),
-            cx.observe_window_activation(window, |pane, window, cx| {
-                pane.focus_changed(window, cx);
-            }),
-            cx.observe_window_visibility(window, |pane, visibility, _, cx| {
-                pane.visible = visibility == WindowVisibility::Visible;
-                pane.awaiting = false;
-                pane.hush();
-                cx.notify();
-            }),
-            Self::let_go_with(window, cx),
-        ];
+        let subscriptions = Self::ties(&focus, window, cx);
         let (wake, mut woken) = mpsc::channel(1);
         let wake = launch.as_ref().map(|_| wake);
-        let listening = cx.spawn_in(window, async move |pane, cx| {
+        let listening = cx.spawn(async move |pane, cx| {
             while woken.next().await.is_some() {
-                if pane.update_in(cx, Self::woken).is_err() {
+                let Some(this) = pane.upgrade() else { return };
+                let window = this.read_with(cx, |pane, _| pane.window);
+                let woke = window.update(cx, |_, window, cx| {
+                    this.update(cx, |pane, cx| pane.woken(window, cx));
+                });
+                if woke.is_err() {
                     return;
                 }
             }
@@ -254,10 +255,11 @@ impl TerminalPane {
             terminal,
             settings,
             focus,
+            window: window.window_handle(),
             clipboards: Clipboards::new(private),
             _platform: launch.as_ref().map(|launch| launch.platform.clone()),
             launch,
-            recalled: None,
+            recalled: Arc::default(),
             wake,
             session: None,
             frame: Arc::clone(&frame),
@@ -288,6 +290,7 @@ impl TerminalPane {
             link: None,
             link_on: Arc::clone(&frame),
             search: None,
+            failures: failures::Failures::default(),
             shift: 0.0,
             above: None,
             owed: 0.0,
@@ -304,6 +307,24 @@ impl TerminalPane {
             #[cfg(test)]
             asks: None,
         }
+    }
+
+    /// What it hears of the window it is in.
+    fn ties(focus: &FocusHandle, window: &mut Window, cx: &mut Context<Self>) -> Vec<Subscription> {
+        vec![
+            cx.on_focus(focus, window, |pane, window, cx| pane.focus_changed(window, cx)),
+            cx.on_blur(focus, window, |pane, window, cx| pane.focus_changed(window, cx)),
+            cx.observe_window_activation(window, |pane, window, cx| {
+                pane.focus_changed(window, cx);
+            }),
+            cx.observe_window_visibility(window, |pane, visibility, _, cx| {
+                pane.visible = visibility == WindowVisibility::Visible;
+                pane.awaiting = false;
+                pane.hush();
+                cx.notify();
+            }),
+            Self::let_go_with(window, cx),
+        ]
     }
 
     /// Whether the window shows it, which it does until told otherwise: what
@@ -328,6 +349,11 @@ impl TerminalPane {
     pub fn runs_something(&self) -> impl Fn() -> bool + Send + use<> {
         let session = self.session.as_ref().map(Session::runs_something);
         move || session.as_ref().is_some_and(|runs| runs())
+    }
+
+    /// What was started in it, once it is: the shell most often.
+    pub fn root(&self) -> Option<ProcessId> {
+        self.session.as_ref()?.root()
     }
 
     /// Asked before the app is, for a key that is the program's when there is
@@ -357,7 +383,7 @@ impl TerminalPane {
         let text =
             format!("{}\x1b[0m\r\n\x1b[2m── {note} ──\x1b[0m\r\n", text.replace('\n', "\r\n"));
         if self.launch.is_some() {
-            self.recalled = Some(text);
+            *lock(&self.recalled) = Some(text);
         } else {
             self.feed(text.as_bytes(), window, cx);
         }
@@ -381,6 +407,7 @@ impl TerminalPane {
                 }
                 Some(terminal.text(&all, TextFormat::Styled))
             };
+            let recalled = lock(&recalled).clone();
             recalled.or_else(|| terminal.with(read))
         }
     }
@@ -416,6 +443,14 @@ impl TerminalPane {
 
     pub fn grid(&self) -> Size {
         self.size
+    }
+
+    /// How wide a pane of so many columns is, in this one's letters. None
+    /// before it was drawn.
+    pub fn width_of(&self, columns: u16) -> Option<Pixels> {
+        let metrics = self.inks.as_ref()?.metrics;
+        let Padding { left, right, .. } = self.settings.padding;
+        Some(px(f32::from(columns) * metrics.width / metrics.scale + left + right))
     }
 
     /// How many lines it holds, the screen's among them.
@@ -579,6 +614,11 @@ impl TerminalPane {
             }
             // A window is the person's to size.
             Event::ResizeRequest { .. } => {}
+            Event::Command(mark) => {
+                let failures = &mut self.failures;
+                self.terminal.with(|terminal| failures.step(&mark, terminal));
+                cx.emit(PaneEvent::Said(Event::Command(mark)));
+            }
             event => cx.emit(PaneEvent::Said(event)),
         }
     }
@@ -646,7 +686,8 @@ impl TerminalPane {
         let answer = window.prompt(PromptLevel::Warning, question.title, detail, &answers, cx);
         cx.spawn_in(window, async move |pane, cx| {
             let allowed = answer.await == Ok(1);
-            let _ = pane.update_in(cx, |pane, window, cx| {
+            // It stays in this window as long as it asks.
+            here::update(&pane, cx, |pane, window, cx| {
                 pane.asking = false;
                 then(pane, allowed, window, cx);
             });
@@ -979,6 +1020,24 @@ impl TerminalPane {
         let from = at - self.corner;
         let (x, y) = inks.metrics.cells(from.x.into(), from.y.into());
         (x, y - self.shift / inks.metrics.height)
+    }
+
+    /// Where somebody types, in the window: the cursor's row, and the find bar
+    /// from its field to its last button. For whoever lays something over it.
+    pub fn typing_places(&self, cx: &App) -> Vec<Bounds<Pixels>> {
+        let Some(metrics) = self.inks.as_ref().map(|inks| inks.metrics) else { return Vec::new() };
+        let (width, height) = (metrics.width / metrics.scale, metrics.height / metrics.scale);
+        let whole = px(f32::from(self.size.cols) * width);
+        let row = self.frame.cursor.at.map(|(_, row)| {
+            let origin = self.corner + point(px(0.0), px(f32::from(row) * height));
+            Bounds { origin, size: gpui::size(whole, px(height)) }
+        });
+        row.into_iter().chain(self.bar_at(self.corner.x + whole, cx)).collect()
+    }
+
+    /// Whether it is typed into in its upper half, as in a new shell.
+    pub fn types_high(&self) -> bool {
+        self.frame.cursor.at.is_some_and(|(_, row)| row < self.size.rows / 2)
     }
 
     /// Whether the mouse is the program's now: Shift takes it back.
@@ -1381,14 +1440,13 @@ impl TerminalPane {
     }
 
     /// What starts the program, once what was printed before is on the screen.
-    fn over<R, S: FnOnce() -> R>(
-        &self,
-        recalled: Option<String>,
-        start: S,
-    ) -> impl FnOnce() -> R + use<R, S> {
+    fn over<R, S: FnOnce() -> R>(&self, start: S) -> impl FnOnce() -> R + use<R, S> {
         let (terminal, rows) = (self.terminal.clone(), usize::from(self.size.rows));
+        let recalled = Arc::clone(&self.recalled);
         move || {
-            if let Some(mut text) = recalled {
+            let mut recalled = lock(&recalled);
+            if let Some(text) = &*recalled {
+                let mut text = text.clone();
                 if cfg!(windows) {
                     // ConPTY takes the screen for an empty one, and draws its
                     // own over it: the text goes above it whole.
@@ -1398,6 +1456,8 @@ impl TerminalPane {
                 // Nobody is there yet to be told what it says.
                 terminal.feed(text.as_bytes());
             }
+            *recalled = None;
+            drop(recalled);
             start()
         }
     }
@@ -1413,7 +1473,7 @@ impl TerminalPane {
         if let Some(launch) = self.launch.take() {
             self.terminal.with(|terminal| terminal.resize(self.wanted)).ok();
             self.size = self.wanted;
-            let Launch { platform, processes, directory, shell, started } = launch;
+            let Launch { platform, processes, directory, shell, started, variables } = launch;
             if let Some(wake) = self.wake.take() {
                 let integration = Integration {
                     shell: self.settings.shell_integration,
@@ -1426,16 +1486,21 @@ impl TerminalPane {
                 let program = self.program.clone();
                 let command = move || {
                     let asked = asked.as_ref();
-                    let command =
-                        shell::login_shell(&platform, shell, asked, directory, integration)?;
+                    let command = shell::login_shell(
+                        &platform,
+                        shell,
+                        asked,
+                        directory,
+                        integration,
+                        variables,
+                    )?;
                     if let Some(name) = command.program().file_stem() {
                         let _ = program.set(name.to_string_lossy().into_owned());
                     }
                     Ok(command)
                 };
                 let terminal = self.terminal.clone();
-                let recalled = self.recalled.take();
-                let command = self.over(recalled, command);
+                let command = self.over(command);
                 self.session = Some(Session::start(terminal, processes, self.size, command, wake));
             }
         }
@@ -1490,15 +1555,9 @@ impl TerminalPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Drawing {
-        let scale = window.scale_factor();
-        if self.inks.as_ref().is_none_or(|inks| inks.metrics.scale != scale) {
-            self.inks =
-                Some(Inks::new(&self.settings, self.font_size(), &self.frame.colors, window));
-            self.rest();
-        }
-        let metrics = self.inks.as_ref().map(|inks| inks.metrics).expect("just made");
+        let metrics = self.measured(window);
         self.fit(bounds, &metrics, cx);
-        self.corner = self.settings.padding.corner(bounds.origin, scale);
+        self.corner = self.settings.padding.corner(bounds.origin, metrics.scale);
         let before = self.frame.scroll;
         // In this order: what comes after the frame is taken wakes the pane.
         self.awaiting = false;
@@ -1515,7 +1574,42 @@ impl TerminalPane {
         }
         self.keep_time(cx);
         self.show_pictures(window, cx);
+        self.gathered(metrics, window, cx)
+    }
 
+    /// What it shows, for a small picture of it: neither its size nor what it is
+    /// waiting for changes by that. None before anything has run in it.
+    pub(crate) fn sketch(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Drawing> {
+        if self.launch.is_some() {
+            return None;
+        }
+        let metrics = self.measured(window);
+        self.frame = self.terminal.frame();
+        self.show_pictures(window, cx);
+        Some(self.gathered(metrics, window, cx))
+    }
+
+    /// Whether it shows something else than when it was last drawn, at any size.
+    pub fn is_other(&self) -> bool {
+        !Arc::ptr_eq(&self.terminal.frame(), &self.frame)
+    }
+
+    /// Of the font on this screen.
+    fn measured(&mut self, window: &Window) -> Metrics {
+        let scale = window.scale_factor();
+        if self.inks.as_ref().is_none_or(|inks| inks.metrics.scale != scale) {
+            self.inks =
+                Some(Inks::new(&self.settings, self.font_size(), &self.frame.colors, window));
+            self.rest();
+        }
+        self.inks.as_ref().map(|inks| inks.metrics).expect("just made")
+    }
+
+    fn gathered(&mut self, metrics: Metrics, window: &Window, cx: &App) -> Drawing {
         let frame = Arc::clone(&self.frame);
         let inks = self.inks.as_mut().expect("made above");
         let rows = rows(inks, &frame, self.above.as_ref(), self.shift, window);
@@ -1708,13 +1802,16 @@ fn options(settings: &TerminalSettings, launch: Option<&Launch>) -> Options {
 
 impl Render for TerminalPane {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let is_selected = self.terminal.with(|terminal| terminal.selection().is_some());
         let terminal = div()
             .size_full()
             .key_context("Terminal")
             .track_focus(&self.focus)
-            .on_action(cx.listener(|pane, _: &Copy, _, cx| pane.copy(cx)))
-            .on_action(cx.listener(|pane, _: &Paste, window, cx| pane.paste(window, cx)))
-            .on_action(cx.listener(|pane, _: &SelectAll, _, cx| pane.select_all(cx)))
+            .when(is_selected, |it| {
+                it.on_action(cx.listener(|pane, _: &edit::Copy, _, cx| pane.copy(cx)))
+            })
+            .on_action(cx.listener(|pane, _: &edit::Paste, window, cx| pane.paste(window, cx)))
+            .on_action(cx.listener(|pane, _: &edit::SelectAll, _, cx| pane.select_all(cx)))
             .on_key_down(cx.listener(Self::key_down))
             .on_key_up(cx.listener(Self::key_up))
             .on_modifiers_changed(cx.listener(Self::modifiers_changed))
@@ -1726,7 +1823,7 @@ impl Render for TerminalPane {
         div()
             .relative()
             .size_full()
-            .on_action(cx.listener(|pane, _: &Find, window, cx| pane.find(window, cx)))
+            .on_action(cx.listener(|pane, _: &edit::Find, window, cx| pane.find(window, cx)))
             .child(terminal)
             .children(self.find_bar(cx))
     }

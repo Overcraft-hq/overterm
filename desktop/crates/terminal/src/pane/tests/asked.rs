@@ -1,6 +1,5 @@
 //! What a pane starts when the configuration says it.
 
-use super::protocols::steps;
 use super::told::*;
 use super::*;
 use ghostty_config::Command as Asked;
@@ -13,6 +12,7 @@ fn launch(shell: Option<&str>) -> Launch {
         directory: None,
         shell: shell.map(PathBuf::from),
         started: Arc::default(),
+        variables: Vec::new(),
     }
 }
 
@@ -117,7 +117,7 @@ fn a_shell_of_the_configurations_is_told_to_mark_its_prompts_too(cx: &mut TestAp
         let login = marks && (cfg!(target_os = "macos") || !matches!(command, Asked::Shell(_)));
         let settings = starts(command);
         let (pane, cx) = open_launch(launch, settings, cx);
-        let (all, _watching) = steps(&pane, cx);
+        let all = pane.steps();
         until(&pane, cx, |pane| prompts(pane, 1));
         if marks {
             until(&pane, cx, |_| !all.lock().unwrap().is_empty());
@@ -129,5 +129,28 @@ fn a_shell_of_the_configurations_is_told_to_mark_its_prompts_too(cx: &mut TestAp
             run(&pane, "echo \"login ${LOGIN%$ZSH_VERSION}\"", cx);
             until(&pane, cx, |pane| pane.text().contains("\nlogin yes"));
         }
+    }
+}
+
+/// What the host gives a pane is in the environment of all that runs there, and
+/// the pane says what it started.
+#[gpui::test]
+fn the_hosts_variables_and_the_panes_root(cx: &mut TestAppContext) {
+    let variables = vec![("OVERTERM_TAB_ID".to_owned(), "7-of-this-run".to_owned())];
+    let shell = if cfg!(windows) { "cmd" } else { "/bin/sh" };
+    let launch = Launch { variables, ..launch(Some(shell)) };
+    let (pane, cx) = open_launch(launch, TerminalSettings::default(), cx);
+    // Of a program that the shell starts, as its own words.
+    let line = match cfg!(windows) {
+        true => "cmd /c echo it is %OVERTERM_TAB_ID%",
+        false => "/bin/sh -c 'echo it is $OVERTERM_TAB_ID; echo by $PPID'",
+    };
+    run(&pane, line, cx);
+    until(&pane, cx, |pane| pane.text().contains("it is 7-of-this-run"));
+    let root = pane.read_with(cx, |it, _| it.root()).unwrap();
+    assert_eq!(ProcessId::of(root.pid()), Some(root));
+    if cfg!(unix) {
+        let by = format!("by {}", root.pid());
+        until(&pane, cx, |pane| pane.text().contains(&by));
     }
 }

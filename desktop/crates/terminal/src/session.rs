@@ -3,7 +3,7 @@
 
 use futures::channel::mpsc;
 use ghostty_vt::{Event, SharedTerminal, Size};
-use overterm_platform::process::{Command, Exit, Processes, Pty, PtySize};
+use overterm_platform::process::{Command, Exit, ProcessId, Processes, Pty, PtySize};
 use std::io::Read as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc as queue;
@@ -73,11 +73,13 @@ struct Shared {
 struct Seen {
     program: std::path::PathBuf,
     bytes: usize,
+    /// So much was given to it of what was typed, and is on its side by now.
+    typed: usize,
     /// The end of what it wrote.
     last: Vec<u8>,
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -146,6 +148,11 @@ impl Session {
         session
     }
 
+    /// The program, from when it runs. One that is over keeps its name.
+    pub fn root(&self) -> Option<ProcessId> {
+        lock(&self.shared.pty).as_ref().map(|pty| pty.id())
+    }
+
     /// Bytes for the program, in the order they are given.
     pub fn write(&self, bytes: Vec<u8>) {
         if !bytes.is_empty() {
@@ -171,9 +178,9 @@ impl Session {
     /// What was started and the end of what it wrote.
     #[cfg(test)]
     pub fn seen(&self) -> String {
-        let Seen { program, bytes, last } = &*lock(&self.shared.seen);
-        let last = last.escape_ascii();
-        format!("{} wrote {bytes} bytes, the last of them: {last}", program.display())
+        let Seen { program, bytes, typed, last } = &*lock(&self.shared.seen);
+        let (program, last) = (program.display(), last.escape_ascii());
+        format!("{program} was given {typed} bytes and wrote {bytes}, the last of them: {last}")
     }
 
     #[cfg(feature = "diagnose")]
@@ -307,6 +314,10 @@ fn write(
         #[cfg(feature = "diagnose")]
         if let Some(shared) = _shared.upgrade() {
             *lock(&shared.wrote) = Some(Instant::now());
+        }
+        #[cfg(test)]
+        if let Some(shared) = _shared.upgrade() {
+            lock(&shared.seen).typed += bytes.len();
         }
     }
 }

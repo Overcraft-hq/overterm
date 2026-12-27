@@ -63,6 +63,20 @@ impl EditorPane {
         Some((bar, bar.bottom() + GAP - self.view.read(cx).input_bounds().top()))
     }
 
+    /// Where somebody types, in the window: the caret's row, and the find bar.
+    /// For whoever lays something over it.
+    pub fn typing_places(&self, cx: &App) -> Vec<Bounds<Pixels>> {
+        let view = self.view.read(cx);
+        let text = view.input_bounds();
+        let row = view.range_to_bounds(&(self.head(cx)..self.head(cx)));
+        let row = row.map(|it| Bounds {
+            origin: gpui::point(text.left(), it.top()),
+            size: gpui::size(text.size.width, it.size.height),
+        });
+        let bar = self.room.bar.get().filter(|_| self.search.is_some());
+        row.filter(|it| it.intersects(&text)).into_iter().chain(bar).collect()
+    }
+
     /// How many rows are wanted over the first line, if others than there are.
     pub(crate) fn lacks_room(&self, cx: &App) -> Option<usize> {
         let rows = if self.search.is_some() {

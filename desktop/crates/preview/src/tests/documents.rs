@@ -24,13 +24,13 @@ fn view(pane: &Entity<PreviewPane>, cx: &mut VisualTestContext) -> Entity<PagesV
     pane.read_with(cx, |pane, _| pane.pages().expect("a document").clone())
 }
 
-fn seen(pane: &Entity<PreviewPane>, cx: &mut VisualTestContext) -> Seen {
+pub(super) fn seen(pane: &Entity<PreviewPane>, cx: &mut VisualTestContext) -> Seen {
     cx.run_until_parked();
     pane.read_with(cx, |pane, cx| pane.pages().expect("a document").read(cx).seen())
 }
 
 /// Until all that is seen is drawn and nothing is looked for any more.
-fn settle(pane: &Entity<PreviewPane>, cx: &mut VisualTestContext) -> Seen {
+pub(super) fn settle(pane: &Entity<PreviewPane>, cx: &mut VisualTestContext) -> Seen {
     until(cx, "the document is at rest", |cx| {
         cx.update(|window, _| window.refresh());
         cx.run_until_parked();
@@ -39,7 +39,7 @@ fn settle(pane: &Entity<PreviewPane>, cx: &mut VisualTestContext) -> Seen {
     seen(pane, cx)
 }
 
-fn write(folder: &tempfile::TempDir, bytes: &[u8]) -> PathBuf {
+pub(super) fn write(folder: &tempfile::TempDir, bytes: &[u8]) -> PathBuf {
     let path = folder.path().join("paper.pdf");
     let new = folder.path().join("new");
     std::fs::write(&new, bytes).unwrap();
@@ -48,7 +48,7 @@ fn write(folder: &tempfile::TempDir, bytes: &[u8]) -> PathBuf {
 }
 
 /// Twenty pages of 300 × 200 points: their number, and a line on some.
-fn paper() -> Vec<u8> {
+pub(super) fn paper() -> Vec<u8> {
     let lines: Vec<[String; 2]> = (1..=20)
         .map(|page| {
             let second = if page % 5 == 0 { "Every fifth page" } else { "hello world" };

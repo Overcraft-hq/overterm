@@ -18,6 +18,7 @@ mod scenes;
 mod window;
 
 use crate::config::Configuration;
+use crate::settings::Settings;
 use ghostty_vt::{Key, Modifiers};
 use gpui::{
     AnyView, AnyWindowHandle, App, AsyncApp, Context, Entity, Focusable as _, IntoElement,
@@ -25,6 +26,7 @@ use gpui::{
     prelude::*, rgb,
 };
 use overterm_editor::Servers;
+use overterm_field::here;
 use overterm_platform::Folder;
 use overterm_platform::process::Processes;
 use overterm_terminal::{Launch, PaneEvent, TerminalPane, TerminalSettings};
@@ -102,7 +104,7 @@ fn follow(
     window: &mut Window,
     cx: &mut Context<Alone>,
 ) {
-    cx.observe_in(configuration, window, move |alone, configuration, window, cx| {
+    here::observe(configuration, window, cx, move |alone, configuration, window, cx| {
         let settings = configuration.read(cx).settings().clone();
         alone.background = background(&settings);
         pane.update(cx, |pane, cx| pane.apply(settings, window, cx));
@@ -323,7 +325,10 @@ impl Diagnosis {
         let launch = self.launch.clone();
         let made = Rc::new(OnceCell::new());
         let place = Rc::clone(&made);
-        let configuration = cx.update(|cx| Configuration::open(&launch.platform, cx));
+        let configuration = cx.update(|cx| {
+            let settings = Settings::open(&launch.platform, cx);
+            Configuration::open(&launch.platform, &settings, cx)
+        });
         let shown = self
             .open((900., 560.), WindowKind::Normal, cx, move |window, cx| {
                 let settings = configuration.read(cx).settings().clone();

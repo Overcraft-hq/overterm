@@ -7,15 +7,15 @@ use ghostty_config::Action;
 use gpui::{
     AnyView, App, AppContext as _, Bounds, Context, Entity, EntityId, FocusHandle, KeyUpEvent,
     Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
-    Render, SharedString, Task, TestAppContext, VisualTestContext, Window, div, point, prelude::*,
-    px, size,
+    Render, SharedString, Task, TestAppContext, VisualTestContext, WeakEntity, Window, div, point,
+    prelude::*, px, size,
 };
-use overterm_layout::{PaneId, Sidebar, TabId};
+use overterm_layout::{Aside, PaneId, Sidebar, TabId};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
 use crate::{
-    About, ChromeTheme, Front, Host, Icon, Item, Panel, Runs, Stands, TAB_LIST, TabList,
-    TellCheckout, Workspace,
+    About, ChromeTheme, Front, Host, Icon, Item, Panel, Runs, Says, Stands, TAB_LIST, TabList,
+    Takes, TellCheckout, Wishes, Workspace,
 };
 
 /// Where a file would be: it takes the keyboard, and that is all.
@@ -29,13 +29,15 @@ impl Render for Page {
 
 /// A file that isn't one.
 pub(crate) struct Note {
-    path: PathBuf,
+    pub path: RefCell<PathBuf>,
     view: Entity<Page>,
     focus: FocusHandle,
     pub unsaved: Cell<bool>,
     /// What the person says to being asked about it.
     pub may_close: Cell<bool>,
     pub asked: Cell<usize>,
+    pub stays: Cell<Option<&'static str>>,
+    pub moves: RefCell<Vec<&'static str>>,
 }
 
 impl Item for Note {
@@ -48,11 +50,12 @@ impl Item for Note {
     }
 
     fn name(&self, _: &App) -> SharedString {
-        self.path.file_name().unwrap().to_string_lossy().into_owned().into()
+        let path = self.path.borrow();
+        path.file_name().unwrap().to_string_lossy().into_owned().into()
     }
 
     fn file(&self, _: &App) -> PathBuf {
-        self.path.clone()
+        self.path.borrow().clone()
     }
 
     fn is_unsaved(&self, _: &App) -> bool {
@@ -69,6 +72,18 @@ impl Item for Note {
     }
 
     fn apply(&self, _: &TerminalSettings, _: &mut Window, _: &mut App) {}
+
+    fn stays(&self, _: &App) -> Option<&'static str> {
+        self.stays.get()
+    }
+
+    fn leave_window(&self, _: &mut Window, _: &mut App) {
+        self.moves.borrow_mut().push("leaves");
+    }
+
+    fn enter_window(&self, _: &mut Window, _: &mut Context<Workspace>) {
+        self.moves.borrow_mut().push("enters");
+    }
 
     fn as_any(&self) -> &dyn Any {
         self
@@ -128,6 +143,13 @@ pub(crate) const BOARDS: [About; 3] = [
     about("page", "Page", Some(("alt-cmd-3", "ctrl-shift-3")), Stands::Over),
 ];
 
+/// With two views for the place at the right.
+pub(crate) const RIGHT: [About; 3] = [
+    about("one", "One", None, Stands::Beside),
+    about("inbox", "Inbox", Some(("alt-cmd-2", "ctrl-shift-2")), Stands::Right),
+    about("changes", "Changes", Some(("alt-cmd-3", "ctrl-shift-3")), Stands::Right),
+];
+
 /// The colours the pictures are taken in.
 pub(crate) fn settings(dark: bool) -> TerminalSettings {
     let rgb = |r, g, b| ghostty_vt::Rgb { r, g, b };
@@ -154,11 +176,24 @@ pub(crate) struct Scripted {
     /// What the panels were told, one after another.
     pub told: Rc<RefCell<Vec<String>>>,
     pub sidebar: RefCell<Sidebar>,
+    pub aside: RefCell<Aside>,
     pub revealed: RefCell<Vec<PathBuf>>,
     /// The folders whose checkouts were asked for, and who hears of them.
     pub asked: RefCell<Vec<(PathBuf, TellCheckout)>>,
     /// How many tabs the windows had that went.
     pub gone: RefCell<Vec<usize>>,
+    /// What the app has where the system has no bar for it.
+    pub menus: Cell<fn() -> Vec<gpui::Menu>>,
+    /// What is said of every terminal.
+    pub says: RefCell<Says>,
+    /// What was asked to be stopped and to go on, and why it wasn't stopped.
+    pub suspended: RefCell<Vec<(bool, usize)>>,
+    pub stays_up: RefCell<Option<String>>,
+    /// What is told of a tab, while it is.
+    pub info: RefCell<Option<WeakEntity<Page>>>,
+    /// What wants a window of its own.
+    pub takes: RefCell<Vec<Takes>>,
+    pub wishes: Cell<Wishes>,
 }
 
 impl Scripted {
@@ -172,9 +207,17 @@ impl Scripted {
             boards: Cell::new(&[]),
             told: Rc::default(),
             sidebar: RefCell::default(),
+            aside: RefCell::default(),
             revealed: RefCell::default(),
             asked: RefCell::default(),
             gone: RefCell::default(),
+            menus: Cell::new(Vec::new),
+            says: RefCell::default(),
+            suspended: RefCell::default(),
+            stays_up: RefCell::default(),
+            info: RefCell::default(),
+            takes: RefCell::default(),
+            wishes: Cell::default(),
         }
     }
 }
@@ -201,13 +244,19 @@ impl Host for Scripted {
     fn file(&self, file: &Path, _: &mut Window, cx: &mut Context<Workspace>) -> Rc<dyn Item> {
         let focus = cx.focus_handle();
         Rc::new(Note {
-            path: file.to_owned(),
+            path: RefCell::new(file.to_owned()),
             view: cx.new(|_| Page(focus.clone())),
             focus,
             unsaved: Cell::new(false),
             may_close: Cell::new(false),
             asked: Cell::new(0),
+            stays: Cell::new(None),
+            moves: RefCell::default(),
         })
+    }
+
+    fn wishes(&self, _: &App) -> Wishes {
+        self.wishes.get()
     }
 
     fn tell_checkout(&self, directory: PathBuf, tell: TellCheckout, _: &App) -> Task<()> {
@@ -228,8 +277,44 @@ impl Host for Scripted {
         self.boards.get().iter().map(panel).collect()
     }
 
+    fn says_of(&self, _: &Entity<TerminalPane>, _: &App) -> Says {
+        self.says.borrow().clone()
+    }
+
+    fn can_suspend(&self) -> bool {
+        true
+    }
+
+    fn suspend(&self, panes: Vec<Entity<TerminalPane>>, _: &mut App) -> Task<Result<(), String>> {
+        self.suspended.borrow_mut().push((true, panes.len()));
+        Task::ready(self.stays_up.borrow().clone().map_or(Ok(()), Err))
+    }
+
+    fn resume(&self, panes: Vec<Entity<TerminalPane>>, _: &mut App) {
+        self.suspended.borrow_mut().push((false, panes.len()));
+    }
+
+    fn tab_info(&self, _: TabId, cx: &mut Context<Workspace>) -> Option<AnyView> {
+        let focus = cx.focus_handle();
+        let view = cx.new(|_| Page(focus));
+        self.info.replace(Some(view.downgrade()));
+        Some(view.into())
+    }
+
+    fn menus(&self) -> Vec<gpui::Menu> {
+        (self.menus.get())()
+    }
+
     fn sidebar(&self, _: &App) -> Sidebar {
         self.sidebar.borrow().clone()
+    }
+
+    fn aside(&self, _: &App) -> Aside {
+        self.aside.borrow().clone()
+    }
+
+    fn keep_aside(&self, aside: &Aside, _: &mut App) {
+        self.aside.replace(aside.clone());
     }
 
     fn keep_sidebar(&self, sidebar: &Sidebar, _: &mut App) {
@@ -238,6 +323,10 @@ impl Host for Scripted {
 
     fn window_goes(&self, window: &Workspace, _: &mut Context<Workspace>) {
         self.gone.borrow_mut().push(window.tabs().iter().count());
+    }
+
+    fn open_with(&self, takes: Takes, _: &Workspace, _: &mut App) {
+        self.takes.borrow_mut().push(takes);
     }
 
     fn reveal(&self, path: &Path, _: &mut App) {

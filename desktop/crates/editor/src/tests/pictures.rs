@@ -434,6 +434,25 @@ fn what_is_changed_since_the_last_commit() {
     assert!(strip(look.removed) >= 4, "nothing says that a line is gone");
 }
 
+/// At the foot, and dim: it is there all the time.
+#[test]
+fn whose_line_it_is() {
+    for (look, name) in looks() {
+        let Some((_checkout, mut stage)) = changed_sample(look.clone()) else { return };
+        let begun = std::time::Instant::now();
+        while stage.update(|pane, _, cx| pane.who(0, cx).is_none()) {
+            assert!(begun.elapsed() < Duration::from_secs(20), "git never answered");
+            stage.cx.advance_clock(Duration::from_secs(1));
+            stage.settle();
+        }
+        stage.settle();
+        let picture = stage.picture(&format!("blame-{name}"));
+        let (is_dim, foot) = (is_color(look.dim), picture.height() / 480 * 455);
+        let named = picture.enumerate_pixels().filter(|(_, y, one)| *y > foot && is_dim(one));
+        assert!(named.count() > 20, "nobody is named");
+    }
+}
+
 /// The old lines of a change under what they are now, and of lines that are
 /// gone where they were.
 #[test]
@@ -573,6 +592,32 @@ fn what_is_wrong_in_a_wrapped_line() {
             (f32::from(height) * scale) as u32,
         );
         assert!(count(&of_row.to_image(), look.error) > 60, "row {row}");
+    }
+}
+
+/// Said, with a button under it, and in a narrow pane in more rows than one.
+#[test]
+fn a_file_that_isnt_there() {
+    let folder = tempfile::tempdir().unwrap();
+    let platform = overterm_platform::Platform::isolated(super::APP).unwrap();
+    for ((look, name), width) in looks().into_iter().zip([420., 200.]) {
+        let options = Options { breadcrumb: true, ..Options::default() };
+        for (file, has_button) in [("a new file.rs", true), ("no folder/a.rs", false)] {
+            let path = file.split('/').fold(folder.path().to_owned(), |path, part| path.join(part));
+            let Some(mut stage) = Stage::new((width, 200.), |window, cx| {
+                EditorPane::open(path, &platform, options.clone(), look.clone(), window, cx)
+            }) else {
+                return;
+            };
+            stage.settle();
+            let about = if has_button { "missing" } else { "missing-folder" };
+            let picture = stage.picture(&format!("{about}-{name}"));
+            // The breadcrumb over it has the file's name in the same colour.
+            let (width, height) = picture.dimensions();
+            let under = image::imageops::crop_imm(&picture, 0, height / 6, width, height * 5 / 6);
+            let button = count(&under.to_image(), look.text);
+            assert_eq!(button > 100, has_button, "{about} {name}: {button}");
+        }
     }
 }
 

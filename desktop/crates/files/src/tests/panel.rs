@@ -12,7 +12,7 @@ use gpui::{
 };
 use overterm_platform::Platform;
 use overterm_terminal::{TerminalPane, TerminalSettings};
-use overterm_window::{Host, Item, OpenFile, Panel, Runs, Workspace};
+use overterm_window::{Host, Item, OpenFile, Panel, Runs, Takes, Workspace};
 
 use crate::panel::{Files, FilesPanel};
 use crate::verbs::What;
@@ -68,6 +68,14 @@ impl Item for Note {
 
     fn apply(&self, _: &TerminalSettings, _: &mut Window, _: &mut App) {}
 
+    fn stays(&self, _: &App) -> Option<&'static str> {
+        None
+    }
+
+    fn leave_window(&self, _: &mut Window, _: &mut App) {}
+
+    fn enter_window(&self, _: &mut Window, _: &mut Context<Workspace>) {}
+
     fn as_any(&self) -> &dyn Any {
         self
     }
@@ -80,6 +88,8 @@ pub struct Scripted {
 }
 
 impl Host for Scripted {
+    fn open_with(&self, _: Takes, _: &Workspace, _: &mut App) {}
+
     fn terminal(
         &self,
         _: Option<PathBuf>,

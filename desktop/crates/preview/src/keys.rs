@@ -5,6 +5,9 @@
 use std::rc::Rc;
 
 use gpui::{Action, App, KeyBinding, KeyBindingContextPredicate, actions};
+use overterm_field::edit::words;
+// The Edit menu has these too.
+pub use overterm_field::edit::{Copy, Find, SelectAll};
 
 actions!(
     preview,
@@ -41,11 +44,8 @@ actions!(
         ExtendPageDown,
         ExtendToStart,
         ExtendToEnd,
-        SelectAll,
-        Copy,
         Leave,
         FitWidth,
-        Find,
         FindNext,
         FindPrevious,
         GoToPage,
@@ -101,7 +101,7 @@ pub fn bind_keys(cx: &mut App) {
 }
 
 macro_rules! commands {
-    ($($id:literal, $title:literal, $place:ident, $action:ident, $keys:expr;)*) => {
+    ($($id:literal, $title:expr, $place:ident, $action:ident, $keys:expr;)*) => {
         &[$(Command {
             id: $id,
             title: $title,
@@ -159,8 +159,8 @@ const ALL: &[Command] = commands![
     "table.extendPageDown", "Extend a Page Down", TABLE, ExtendPageDown, ["shift-pagedown"];
     "table.extendToFirst", "Extend to the First Row", TABLE, ExtendToStart, ["shift-home", "secondary-shift-up"];
     "table.extendToLast", "Extend to the Last Row", TABLE, ExtendToEnd, ["shift-end", "secondary-shift-down"];
-    "table.selectAll", "Select All", TABLE, SelectAll, ["secondary-a"];
-    "table.copy", "Copy", TABLE, Copy, ["secondary-c"];
+    "table.selectAll", words::SELECT_ALL, TABLE, SelectAll, ["secondary-a"];
+    "table.copy", words::COPY, TABLE, Copy, ["secondary-c"];
     "table.leave", "Select Nothing", TABLE, Leave, ["escape"];
 
     "pages.fitWidth", "Fit Width", PAGES, FitWidth, ["w"];
@@ -177,9 +177,9 @@ const ALL: &[Command] = commands![
     "pages.first", "First Page", PAGES, GoToStart, ["home", "secondary-up"];
     "pages.last", "Last Page", PAGES, GoToEnd, ["end", "secondary-down"];
     "pages.goTo", "Go to Page", DOCUMENT, GoToPage, ["secondary-alt-g"];
-    "pages.selectAll", "Select All", PAGES, SelectAll, ["secondary-a"];
-    "pages.copy", "Copy", PAGES, Copy, ["secondary-c"];
-    "pages.find", "Find", DOCUMENT, Find, ["secondary-f"];
+    "pages.selectAll", words::SELECT_ALL, PAGES, SelectAll, ["secondary-a"];
+    "pages.copy", words::COPY, PAGES, Copy, ["secondary-c"];
+    "pages.find", words::FIND, DOCUMENT, Find, ["secondary-f"];
     "pages.findNext", "Find Next", DOCUMENT, FindNext, ["secondary-g"];
     "pages.findPrevious", "Find Previous", DOCUMENT, FindPrevious, ["secondary-shift-g"];
     "pages.leave", "Select Nothing", DOCUMENT, Leave, ["escape"];

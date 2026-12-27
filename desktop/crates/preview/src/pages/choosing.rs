@@ -44,6 +44,10 @@ impl PagesView {
         Some(self.library.get(from.page)?.part(&range).to_owned())
     }
 
+    pub(super) fn is_chosen(&self) -> bool {
+        self.chosen.is_some_and(|(one, other)| one != other)
+    }
+
     pub(super) fn copy(&mut self, cx: &mut Context<Self>) {
         let Some((one, other)) = self.chosen.filter(|(one, other)| one != other) else { return };
         let (from, to) = (one.min(other), one.max(other));

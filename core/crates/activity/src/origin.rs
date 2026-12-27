@@ -66,6 +66,12 @@ pub struct Run {
 }
 
 impl Run {
+    /// What everything in a pane gets in its environment. `tag`: a name that no
+    /// other pane has had, of this run or another.
+    pub fn in_pane(&self, tag: &str) -> [(&'static str, String); 2] {
+        [(NAMES[0], tag.to_owned()), (NAMES[1], self.to_string())]
+    }
+
     /// What a program that Overterm starts for itself gets in its environment,
     /// in place of what it would inherit from another's pane.
     pub fn markers(&self, helper: &str) -> [(&'static str, String); 2] {
@@ -245,6 +251,9 @@ mod tests {
         let run = Run { kind: RunKind::Isolated, id: RUN };
         assert_eq!(run.to_string(), "isolated.4242.1767225600123456");
         assert_eq!(run.to_string().parse(), Ok(run));
+        let pane = run.in_pane("7").map(|(name, value)| format!("{name}={value}\0")).concat();
+        let markers = Markers::read(pane.as_bytes());
+        assert_eq!((markers.tab.as_deref(), markers.run), (Some("7"), Some(run.to_string())));
         for text in ["", "release.1", "beta.1.2", "release.0.2", "release.-1.2", "release.1.2.3"] {
             assert_eq!(text.parse::<Run>(), Err(NotARun), "{text}");
         }

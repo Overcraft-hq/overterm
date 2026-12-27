@@ -1,6 +1,5 @@
 //! What the prompt of `cmd` tells the pane, from the one every Windows has.
 
-use super::protocols::steps;
 use super::told::*;
 use super::*;
 use ghostty_config::{ShellFeatures, ShellIntegration};
@@ -22,7 +21,7 @@ fn is_at_prompt(pane: &TerminalPane) -> bool {
 #[gpui::test]
 fn cmd_marks_its_prompts_and_says_its_folder_and_the_title(cx: &mut TestAppContext) {
     let (pane, cx) = open_cmd(TerminalSettings::default(), cx);
-    let (all, _watching) = steps(&pane, cx);
+    let all = pane.steps();
     let said = Arc::new(Mutex::new((PathBuf::new(), String::new())));
     let telling = Arc::clone(&said);
     let _watching_too = cx.update(|_, cx| {
@@ -102,7 +101,7 @@ fn cmd_can_be_left_alone(cx: &mut TestAppContext) {
         ..TerminalSettings::default()
     };
     let (pane, cx) = open_cmd(settings, cx);
-    let (all, _watching) = steps(&pane, cx);
+    let all = pane.steps();
     run(&pane, "set /a 40+2", cx);
     until(&pane, cx, |pane| pane.text().contains("\n42"));
     until(&pane, cx, |pane| pane.text().trim_end().ends_with("home>"));

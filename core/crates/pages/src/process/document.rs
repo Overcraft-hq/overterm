@@ -210,12 +210,12 @@ impl Document {
                 },
             };
             let Talk { started, fonts, was_used } = &mut talk;
-            let answer = started.turn(self.reader.bounds.time, cancel, |input, output| {
+            let answer = started.turn(self.reader.bounds.time, cancel, |input, output, clock| {
                 question.write(input)?;
                 loop {
                     let mut from = In::new(output);
                     match from.number()? {
-                        said::FONT => fonts.answer(&mut from, input)?,
+                        said::FONT => fonts.answer(&mut from, input, clock)?,
                         said::TOO_MUCH => return Ok(None),
                         what if what == answered => return Ok(Some(read(&mut from)?)),
                         _ => return Err(Lost),
@@ -252,7 +252,7 @@ impl Document {
         let request = Request { room: Room::from(bounds), password: self.password.clone() };
         let mut started = self.reader.program.start(bounds).map_err(refused)?;
         let mut is_unread = false;
-        let pages = started.turn(bounds.time, cancel, |input, output| {
+        let pages = started.turn(bounds.time, cancel, |input, output, _| {
             match request.write(input).and_then(|()| send(&mut file, input)) {
                 Err(error) if error.kind() == io::ErrorKind::Other => {
                     is_unread = true;

@@ -8,7 +8,8 @@ use gpui::{
     AnyView, App, ClickEvent, Context, Div, ElementId, FontWeight, Hsla, MouseButton, Role,
     SharedString, Stateful, Toggled, Window, div, prelude::*, px, rgb,
 };
-use gpui_base::input::InputEditorStyle;
+use gpui_base::input::{self as view, InputEditorStyle};
+use overterm_field::edit;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Look {
@@ -97,6 +98,19 @@ pub(crate) fn field_style(look: &Look) -> InputEditorStyle {
         caret: look.text,
         ..Default::default()
     }
+}
+
+/// Around such a field, for the Edit menu. What is secret is not copied.
+pub(crate) fn edited<E: InteractiveElement>(around: E, is_secret: bool) -> E {
+    let names: edit::Names = [
+        Some(Box::new(view::Undo)),
+        Some(Box::new(view::Redo)),
+        (!is_secret).then(|| Box::new(view::Cut) as _),
+        (!is_secret).then(|| Box::new(view::Copy) as _),
+        Some(Box::new(view::Paste)),
+        Some(Box::new(view::SelectAll)),
+    ];
+    edit::known_as(around, names)
 }
 
 /// Between two groups of controls.

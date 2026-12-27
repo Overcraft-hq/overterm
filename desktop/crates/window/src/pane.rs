@@ -4,16 +4,23 @@
 use std::any::Any;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ghostty_config::Action;
-use gpui::{AnyView, App, Context, Entity, FocusHandle, Focusable as _, SharedString};
+use gpui::{
+    AnyView, App, Bounds, Context, Entity, FocusHandle, Focusable as _, Pixels, SharedString,
+};
 use gpui::{Subscription, Task, Window};
-use overterm_layout::{Agent, Kind, PanePlace, PaneTitle, Program, Sidebar, Tile};
+use overterm_layout::{
+    Agent, Aside, GRACE, Kind, PanePlace, PaneTitle, Program, Sidebar, TabId, Tile,
+};
 use overterm_platform::is_this_machine;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
-use crate::{Panel, TellCheckout, Workspace};
+use crate::over::Over;
+use crate::session::LINES;
+use crate::suspending::Suspension;
+use crate::{Panel, Takes, TellCheckout, Workspace};
 
 /// How long a command runs before the tab shows what it is: `ls` is over
 /// sooner, and a mark that comes and goes with each is only noise.
@@ -31,6 +38,18 @@ pub trait Item: 'static {
     fn may_close(&self, window: &mut Window, cx: &mut App) -> Task<bool>;
     fn save(&self, window: &mut Window, cx: &mut App);
     fn apply(&self, settings: &TerminalSettings, window: &mut Window, cx: &mut App);
+    /// Where somebody types in it, in the window: a notice lies over none of
+    /// these.
+    fn typing_places(&self, _: &App) -> Vec<Bounds<Pixels>> {
+        Vec::new()
+    }
+    /// Why it can't go to another window just now, said after its name.
+    fn stays(&self, cx: &App) -> Option<&'static str>;
+    /// It is about to be another window's.
+    fn leave_window(&self, window: &mut Window, cx: &mut App);
+    /// It is this window's from now on, with all there is in it, and tells the
+    /// workspace here what it told the other.
+    fn enter_window(&self, window: &mut Window, cx: &mut Context<Workspace>);
     /// For the app, which knows what it made.
     fn as_any(&self) -> &dyn Any;
 }
@@ -46,6 +65,36 @@ pub const REVEAL: &str = if cfg!(target_os = "macos") {
 } else {
     "Show in File Manager"
 };
+
+/// What the app says of a terminal, beside what the window knows of it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Says {
+    /// A word in the pane's bar, and all of it for who rests on that.
+    pub bar: Option<(SharedString, SharedString)>,
+    /// A line of the pane's in the card under its tab. Where an agent has said
+    /// it, whoever hands it on says that in it.
+    pub card: Option<SharedString>,
+}
+
+/// What a person sets about tabs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Wishes {
+    /// Closing asks when nothing runs, too.
+    pub asks_always: bool,
+    /// What runs in a closed tab goes on for so long. Zero: it ends at once.
+    pub grace: Duration,
+    /// How many of a pane's last lines a closed tab has when it is opened again.
+    pub lines: usize,
+    /// A new tab is in the person's own folder, and not in that of the tab
+    /// beside it.
+    pub opens_at_home: bool,
+}
+
+impl Default for Wishes {
+    fn default() -> Self {
+        Self { asks_always: true, grace: GRACE, lines: LINES, opens_at_home: false }
+    }
+}
 
 /// What a window can't do itself: the app's part.
 pub trait Host: 'static {
@@ -77,6 +126,44 @@ pub trait Host: 'static {
         Task::ready(())
     }
 
+    /// How the person wants tabs to open and close.
+    fn wishes(&self, _: &App) -> Wishes {
+        Wishes::default()
+    }
+
+    /// Whether programs can be stopped where they are and go on from there. Not
+    /// on Windows.
+    fn can_suspend(&self) -> bool {
+        false
+    }
+
+    /// Stops all that runs in these terminals, or says why it stopped nothing.
+    fn suspend(&self, _: Vec<Entity<TerminalPane>>, _: &mut App) -> Task<Result<(), String>> {
+        Task::ready(Err("There is no way to.".into()))
+    }
+
+    /// What was stopped goes on.
+    fn resume(&self, _: Vec<Entity<TerminalPane>>, _: &mut App) {}
+
+    /// Asked as the window is drawn, so it says what the app has at hand and
+    /// reads nothing. When that is another, a `cx.notify()` of the
+    /// [`Workspace`] draws the bars, the strip and its cards anew.
+    fn says_of(&self, _: &Entity<TerminalPane>, _: &App) -> Says {
+        Says::default()
+    }
+
+    /// What a panel under a tab tells of it: made as the panel opens, and gone
+    /// with it. None where the app has nothing to tell.
+    fn tab_info(&self, _: TabId, _: &mut Context<Workspace>) -> Option<AnyView> {
+        None
+    }
+
+    /// The app's menus, for a system that has no bar of its own for them: the
+    /// strip has a button then that opens them as one.
+    fn menus(&self) -> Vec<gpui::Menu> {
+        Vec::new()
+    }
+
     /// The panels of a new window, in the rail's order, and the pages.
     fn panels(&self, _: &mut Window, _: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         Vec::new()
@@ -89,8 +176,19 @@ pub trait Host: 'static {
 
     fn keep_sidebar(&self, _: &Sidebar, _: &mut App) {}
 
+    /// What stood at the right, the same way.
+    fn aside(&self, _: &App) -> Aside {
+        Aside::default()
+    }
+
+    fn keep_aside(&self, _: &Aside, _: &mut App) {}
+
     /// A window is about to go, with the tabs it still has.
     fn window_goes(&self, _: &Workspace, _: &mut Context<Workspace>) {}
+
+    /// Opens another window for what goes there, a little beside this one:
+    /// `takes` is put into it as it opens.
+    fn open_with(&self, takes: Takes, beside: &Workspace, cx: &mut App);
 
     /// Shows a file or a folder where the system shows files.
     fn reveal(&self, path: &Path, cx: &mut App) {
@@ -113,14 +211,15 @@ pub(crate) enum Content {
 /// A command that runs now, by the shell's word.
 pub(crate) struct Running {
     line: String,
+    since: Instant,
     /// It ran long enough to be worth showing.
     pub settled: bool,
     pub _settling: Task<()>,
 }
 
 impl Running {
-    pub fn new(line: String, settling: Task<()>) -> Self {
-        Self { line, settled: false, _settling: settling }
+    pub fn new(line: String, since: Instant, settling: Task<()>) -> Self {
+        Self { line, since, settled: false, _settling: settling }
     }
 }
 
@@ -134,6 +233,12 @@ pub(crate) struct Pane {
     pub title: String,
     pub directory: Option<PathBuf>,
     pub running: Option<Running>,
+    pub suspension: Suspension,
+    /// What somebody asks about it.
+    pub over: Option<Over>,
+    /// The button that ends that. Its own, not the next one in the window: that
+    /// may be another pane's.
+    pub resumes: FocusHandle,
     /// Terraform showed what it keeps secret here. A bare value can't be told
     /// for one, so nothing of this pane is kept.
     has_secrets: bool,
@@ -149,6 +254,9 @@ impl Pane {
             title: String::new(),
             directory,
             running: None,
+            suspension: Suspension::None,
+            over: None,
+            resumes: cx.focus_handle().tab_stop(true),
             has_secrets: false,
             _listening: Vec::new(),
         }
@@ -171,6 +279,8 @@ impl Pane {
     /// What in it takes the keys.
     pub fn focus_handle(&self, cx: &App) -> FocusHandle {
         match &self.content {
+            // Its terminal hears nothing.
+            _ if self.is_suspended() => self.focus.clone(),
             Content::Terminal(pane) => pane.focus_handle(cx),
             Content::Item(item) => item.focus_handle(cx),
             Content::Failure(_) => self.focus.clone(),
@@ -192,8 +302,27 @@ impl Pane {
         self.agent().is_none() && !self.has_secrets
     }
 
-    fn command(&self) -> Option<&str> {
+    /// The command line that runs in it, once that is no matter of a moment.
+    pub fn command(&self) -> Option<&str> {
         self.running.as_ref().filter(|it| it.settled).map(|it| it.line.as_str())
+    }
+
+    pub fn runs_since(&self) -> Option<Instant> {
+        self.running.as_ref().filter(|it| it.settled).map(|it| it.since)
+    }
+
+    /// What runs in it: `Claude`, `Tests`, or a program by its own name.
+    pub fn runs_words(&self, cx: &App) -> String {
+        if let Some(item) = self.item() {
+            return item.name(cx).to_string();
+        }
+        match self.tile() {
+            Some(tile) => tile.name.to_owned(),
+            None => {
+                let called = self.command().and_then(Program::called);
+                called.unwrap_or_else(|| Kind::Shell.name().to_owned())
+            }
+        }
     }
 
     pub fn agent(&self) -> Option<Agent> {

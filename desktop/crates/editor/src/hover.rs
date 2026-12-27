@@ -181,6 +181,9 @@ impl EditorPane {
         cx: &mut Context<Self>,
     ) {
         self.leave_hover(cx);
+        if event.button == MouseButton::Middle {
+            self.paste_primary(event, window, cx);
+        }
         if event.button != MouseButton::Left {
             return;
         }

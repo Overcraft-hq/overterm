@@ -1,7 +1,6 @@
 //! What `overterm.bash` tells the pane from Git for Windows' bash, where
 //! somebody has it: nobody else's folders have the names that it gives them.
 
-use super::protocols::steps;
 use super::told::*;
 use super::*;
 use ghostty_vt::{CommandStep, CursorShape};
@@ -33,7 +32,7 @@ const PROFILE: (&str, &str) = (".bash_profile", "PS1='$ '\n");
 fn gits_bash_marks_its_prompts_and_commands(cx: &mut TestAppContext) {
     for shell in shells() {
         let (pane, cx) = open_shell_in(shell.to_str(), &[PROFILE], TerminalSettings::default(), cx);
-        let (all, _watching) = steps(&pane, cx);
+        let all = pane.steps();
         until(&pane, cx, |pane| prompts(pane, 1));
         let line = "sleep 0.05; (exit 7)";
         let one = told(&pane, line, &all, cx);
@@ -61,6 +60,7 @@ fn gits_bash_says_its_folder_the_title_and_has_a_bar_at_the_prompt(cx: &mut Test
             directory: Some(first.clone()),
             shell: Some(shell),
             started: Arc::default(),
+            variables: Vec::new(),
         };
         let (pane, cx) = open_launch(launch, TerminalSettings::default(), cx);
         let said = Arc::new(Mutex::new((PathBuf::new(), String::new())));

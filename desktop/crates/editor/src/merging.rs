@@ -51,6 +51,9 @@ pub(crate) struct Merging {
     /// How often the text was read.
     #[cfg(test)]
     pub read: usize,
+    /// How often the view asked for the shades.
+    #[cfg(test)]
+    pub shaded: std::cell::Cell<usize>,
 }
 
 struct Reading {
@@ -142,7 +145,10 @@ struct Shades(WeakEntity<EditorPane>);
 impl LineDecorationProvider for Shades {
     fn line_decorations(&self, rows: Range<usize>, cx: &App) -> Vec<LineDecoration> {
         let Some(pane) = self.0.upgrade() else { return Vec::new() };
-        let shades = pane.read(cx).shades(rows);
+        let pane = pane.read(cx);
+        #[cfg(test)]
+        pane.merging.shaded.update(|it| it + 1);
+        let shades = pane.shades(rows);
         shades
             .into_iter()
             .map(|(row, color)| LineDecoration::new(row).with_background(color))
@@ -186,6 +192,13 @@ impl EditorPane {
         self.merging.reading = Some(Reading { cancel, _task: task });
     }
 
+    /// It is another file: one's marks may be of another size there, and whoever
+    /// has a file marked resolved meant the one it was.
+    pub(crate) fn read_conflicts_anew(&mut self, cx: &mut Context<Self>) {
+        (self.merging.size, self.merging.offers) = (None, false);
+        self.read_conflicts(cx);
+    }
+
     fn set_conflicts(&mut self, mut conflicts: Vec<MergeConflict>, cx: &mut Context<Self>) {
         let merging = &mut self.merging;
         let is_alone = |one: &MergeConflict| one.sides == Err(Unclear::Alone);
@@ -197,11 +210,7 @@ impl EditorPane {
         if merging.conflicts != conflicts {
             merging.conflicts = conflicts;
             if merging.shades.is_none() {
-                let shades = Rc::new(Shades(cx.weak_entity()));
-                merging.shades =
-                    Some(self.view.update(cx, |view, cx| {
-                        view.create_line_decorations_collection(shades, cx)
-                    }));
+                self.shade_lines(cx);
             }
             // The lines are shaded otherwise.
             self.view.update(cx, |_, cx| cx.notify());
@@ -210,6 +219,20 @@ impl EditorPane {
         let left = self.merging.conflicts.len();
         if std::mem::replace(&mut self.merging.told, left) != left {
             cx.emit(EditorEvent::Conflicts(left));
+        }
+    }
+
+    fn shade_lines(&mut self, cx: &mut Context<Self>) {
+        let shades = Rc::new(Shades(cx.weak_entity()));
+        let shades =
+            self.view.update(cx, |view, cx| view.create_line_decorations_collection(shades, cx));
+        self.merging.shades = Some(shades);
+    }
+
+    /// Another view: the lines are shaded in that.
+    pub(crate) fn merging_enters(&mut self, cx: &mut Context<Self>) {
+        if self.merging.shades.is_some() {
+            self.shade_lines(cx);
         }
     }
 

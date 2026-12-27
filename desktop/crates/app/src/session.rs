@@ -9,15 +9,16 @@ use std::fs::{self, File, TryLockError};
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{App, AppContext as _, Context, Entity, EntityId, WeakEntity};
 use jiff::{Timestamp, ZonedDateTime};
 use overterm_layout::{PaneId, Session, trimmed};
 use overterm_platform::{Folder, Platform};
-use overterm_window::{LINES, Recalled, Workspace};
+use overterm_window::{Recalled, Workspace};
 
 use crate::kept::write;
+use crate::settings::{Changed, Settings};
 
 const FILE: &str = "session.json";
 const LOCK: &str = "session.lock";
@@ -28,11 +29,17 @@ const LAST: &str = "-last";
 const SOON: Duration = Duration::from_secs(1);
 /// From one look at what was printed to the next.
 const PASS: Duration = Duration::from_secs(30);
-/// More than [`LINES`] of a wide screen. A larger file isn't ours.
+/// The app was quit and is started again at once: the one before writes its last
+/// word for so long. A program it starts just then has the lock, too, until it
+/// is one of its own.
+const LEAVES: Duration = Duration::from_millis(500);
+/// More than the lines there can be of a wide screen. A larger file isn't ours.
 const LARGEST: u64 = 16 << 20;
 
 /// What the app keeps of its windows. One for all of them.
 pub struct Keeper {
+    /// What of it is wanted.
+    settings: Entity<Settings>,
     disk: Arc<Mutex<Disk>>,
     /// In the order they were opened, which is the file's.
     windows: Vec<WeakEntity<Workspace>>,
@@ -69,6 +76,7 @@ struct Copy {
 struct Due {
     pane: PaneId,
     prints: u64,
+    lines: usize,
     read: Box<dyn FnOnce() -> Option<String> + Send>,
 }
 
@@ -78,7 +86,7 @@ fn lock<T>(it: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Keeper {
     /// Reads what was left, which blocks: once, as the app starts.
-    pub fn open(platform: &Platform, cx: &mut App) -> Entity<Self> {
+    pub fn open(platform: &Platform, settings: &Entity<Settings>, cx: &mut App) -> Entity<Self> {
         let (disk, left) = Disk::open(platform);
         cx.new(|cx: &mut Context<Self>| {
             // What was printed says nothing to the window.
@@ -111,7 +119,9 @@ impl Keeper {
                 }
             })
             .detach();
+            cx.subscribe(settings, |this, _, _: &Changed, cx| this.changed(cx)).detach();
             Self {
+                settings: settings.clone(),
                 disk: Arc::new(Mutex::new(disk)),
                 windows: Vec::new(),
                 copies: HashMap::new(),
@@ -137,15 +147,20 @@ impl Keeper {
     }
 
     /// The windows of the last time that have something to open. Once.
-    pub fn left(&mut self) -> Vec<Session> {
-        let windows = std::mem::take(&mut self.left.session).windows();
+    pub fn left(&mut self, cx: &App) -> Vec<Session> {
+        let left = std::mem::take(&mut self.left.session);
+        if !self.settings.read(cx).restores().tabs {
+            return Vec::new();
+        }
+        let windows = left.windows();
         windows.into_iter().filter(Session::opens_any).collect()
     }
 
     /// What was printed in a pane of theirs, now that it is open again. Its
     /// file stays the pane's until there is a newer one.
-    pub fn recall(&mut self, pane: PaneId, name: &str) -> Option<Recalled> {
-        let text = self.left.texts.remove(name)?;
+    pub fn recall(&mut self, pane: PaneId, name: &str, cx: &App) -> Option<Recalled> {
+        let lines = self.settings.read(cx).restores().lines?;
+        let text = trimmed(&self.left.texts.remove(name)?, lines);
         self.copies.insert(pane, Copy { name: Some(name.to_owned()), prints: 0 });
         Some(Recalled { text, note: self.left.note.clone() })
     }
@@ -169,7 +184,8 @@ impl Keeper {
     }
 
     /// The app ends: everything as it is now, before anything else is done.
-    pub fn quits(&mut self, cx: &App) {
+    pub fn quits(&mut self, cx: &mut App) {
+        look_at_places(cx);
         let open = self.open_windows();
         let open: Vec<&Workspace> = open.iter().map(|it| it.read(cx)).collect();
         self.finish(&open, cx);
@@ -202,6 +218,8 @@ impl Keeper {
             loop {
                 cx.background_executor().timer(SOON).await;
                 let Ok((session, disk)) = this.update(cx, |this, cx| {
+                    // One that went into full screen says so when it is there.
+                    look_at_places(cx);
                     this.again = false;
                     let open = this.open_windows();
                     let open: Vec<&Workspace> = open.iter().map(|it| it.read(cx)).collect();
@@ -227,6 +245,10 @@ impl Keeper {
 
     /// The shells that printed something since their copy was made.
     fn due(&mut self, open: &[&Workspace], cx: &App) -> Vec<Due> {
+        let Some(lines) = self.settings.read(cx).restores().lines else {
+            self.copies.clear();
+            return Vec::new();
+        };
         let mut due = Vec::new();
         let mut there = HashSet::new();
         for (pane, terminal) in open.iter().flat_map(|it| it.shells()) {
@@ -234,7 +256,7 @@ impl Keeper {
             let terminal = terminal.read(cx);
             let prints = terminal.prints();
             if self.copies.get(&pane).map_or(0, |it| it.prints) != prints {
-                due.push(Due { pane, prints, read: Box::new(terminal.printed(LINES)) });
+                due.push(Due { pane, prints, lines, read: Box::new(terminal.printed(lines)) });
             }
         }
         // An agent's by now, closed, or with a secret in it.
@@ -243,10 +265,11 @@ impl Keeper {
     }
 
     fn session(&self, open: &[&Workspace], cx: &App) -> Session {
+        let keeps = self.settings.read(cx).restores().lines.is_some();
         let windows = open.iter().map(|window| {
             let shells: HashSet<PaneId> = window.shells().map(|it| it.0).collect();
             let name = |pane: PaneId| {
-                self.copies.get(&pane).filter(|_| shells.contains(&pane))?.name.clone()
+                self.copies.get(&pane).filter(|_| keeps && shells.contains(&pane))?.name.clone()
             };
             window.session(name, cx)
         });
@@ -256,13 +279,20 @@ impl Keeper {
     }
 }
 
+/// Each window says where it is now.
+fn look_at_places(cx: &mut App) {
+    for window in overterm_window::windows(cx) {
+        let _ = window.update(cx, |it, window, cx| it.look_at_place(window, cx));
+    }
+}
+
 /// Reads the texts and writes them. A pane whose text can't be had now, as a
 /// program has the screen for itself, keeps the copy it has.
 fn copy(due: Vec<Due>, disk: &Mutex<Disk>) -> Vec<(PaneId, Copy)> {
     let mut copies = Vec::new();
-    for Due { pane, prints, read } in due {
+    for Due { pane, prints, lines, read } in due {
         let Some(text) = read() else { continue };
-        let text = trimmed(&text, LINES);
+        let text = trimmed(&text, lines);
         let text = overterm_masking::scrub_printed(&text);
         if let Some(name) = lock(disk).keep(pane, &text) {
             copies.push((pane, Copy { name: Some(name).filter(|it| !it.is_empty()), prints }));
@@ -307,10 +337,19 @@ impl Disk {
         // to.
         let lock = self.folder.join(LOCK);
         let held = File::options().create(true).write(true).truncate(false).open(lock)?;
-        match held.try_lock() {
-            Err(TryLockError::WouldBlock) => return Err(io::Error::other("another has it open")),
-            // A disk that knows no locks has no others to be told of, either.
-            Ok(()) | Err(TryLockError::Error(_)) => self.lock = Some(held),
+        let begun = Instant::now();
+        loop {
+            match held.try_lock() {
+                Err(TryLockError::WouldBlock) if begun.elapsed() < LEAVES => {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err(TryLockError::WouldBlock) => {
+                    return Err(io::Error::other("another has it open"));
+                }
+                // A disk that knows no locks has no others to be told of,
+                // either.
+                Ok(()) | Err(TryLockError::Error(_)) => break self.lock = Some(held),
+            }
         }
         fs::create_dir_all(self.folder.join(TEXTS))?;
         let session = match self.read() {
@@ -378,7 +417,7 @@ impl Disk {
         let mut text = Vec::new();
         File::open(self.file(name)?).ok()?.take(LARGEST).read_to_end(&mut text).ok()?;
         // Whoever wrote it: it is printed again, and says no more than text.
-        Some(trimmed(&String::from_utf8_lossy(&text), LINES))
+        Some(String::from_utf8_lossy(&text).into_owned())
     }
 
     /// Writes a pane's text and says its name: an empty one for no text, none

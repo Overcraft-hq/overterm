@@ -188,6 +188,20 @@ fn file_number(about: &Metadata) -> u64 {
     std::os::unix::fs::MetadataExt::ino(about)
 }
 
+#[cfg(unix)]
+fn is_one(path: &Path, other: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    let place = |path| fs::metadata(path).ok().map(|about: Metadata| (about.dev(), about.ino()));
+    place(path).is_some_and(|one| Some(one) == place(other))
+}
+
+/// A path that was asked of the system has the capitals that the disk has.
+#[cfg(windows)]
+fn is_one(path: &Path, other: &Path) -> bool {
+    let real = |path: &Path| path.canonicalize().ok();
+    real(path).is_some_and(|one| Some(one) == real(other))
+}
+
 /// The number itself takes opening the file.
 #[cfg(windows)]
 fn file_number(about: &Metadata) -> u64 {
@@ -252,6 +266,31 @@ impl TextFile {
     /// The same file under another name, renamed from here.
     pub fn moved_to(&mut self, path: impl Into<PathBuf>) {
         self.path = path.into();
+    }
+
+    /// Whether `path` is this file too, and not another that has its bytes.
+    pub(crate) fn is_at(&self, path: &Path) -> bool {
+        let real = |path: &Path| path.canonicalize().ok();
+        let Some((own, other)) = real(&self.path).zip(real(path)) else { return false };
+        own == other || self.differs_in_capitals(path) && is_one(&own, &other)
+    }
+
+    /// In the same folder, by the same name in small letters.
+    fn differs_in_capitals(&self, path: &Path) -> bool {
+        let small = |path: &Path| Some(path.file_name()?.to_str()?.to_lowercase());
+        let folders = self.path.parent().zip(path.parent());
+        self.path.file_name() != path.file_name()
+            && small(&self.path).is_some_and(|name| Some(name) == small(path))
+            && folders.is_some_and(|(own, other)| own == other || is_one(own, other))
+    }
+
+    /// The same file by its name `path`, which the disk has then too when it is
+    /// the old one in other capitals.
+    pub(crate) fn named(&self, path: &Path) -> io::Result<Self> {
+        if self.differs_in_capitals(path) && self.path.symlink_metadata().is_ok() {
+            fs::rename(&self.path, path)?;
+        }
+        Ok(Self { path: path.to_owned(), ..self.clone() })
     }
 
     /// Someone else's file, taken as read.

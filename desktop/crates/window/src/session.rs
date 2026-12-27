@@ -11,7 +11,7 @@ use overterm_terminal::TerminalPane;
 use crate::pane::{Content, Pane};
 use crate::workspace::Workspace;
 
-/// How many of a pane's lines come back with it.
+/// How many of a pane's lines come back with it, where nobody says.
 pub const LINES: usize = 2000;
 
 const REOPENED: &str = "reopened: the text only, nothing that ran in it came back";
@@ -37,7 +37,8 @@ impl Workspace {
     /// The window as it is now. `scrollback` has the name of the file a pane's
     /// text is in, where it is in one.
     pub fn session(&self, scrollback: impl Fn(PaneId) -> Option<String>, cx: &App) -> Session {
-        Session::of(&self.tabs, |id| self.saved(id, scrollback(id), cx))
+        let tabs = Session::of(&self.tabs, |id| self.saved(id, scrollback(id), cx));
+        Session { window: self.place().cloned(), ..tabs }
     }
 
     fn saved(&self, id: PaneId, scrollback: Option<String>, cx: &App) -> SavedPane {
@@ -59,10 +60,11 @@ impl Workspace {
 
     /// A tab that goes, with what its shells printed.
     pub(crate) fn closed(&self, tab: &Tab, after: Option<TabId>, cx: &App) -> Closed {
+        let lines = self.host.wishes(cx).lines;
         let text = |id: PaneId| {
             let pane = self.panes.get(&id).filter(|it| it.keeps_text())?;
-            let text = pane.terminal()?.read(cx).printed(LINES)()?;
-            Some(trimmed(&text, LINES)).filter(|it| !it.is_empty())
+            let text = pane.terminal()?.read(cx).printed(lines)()?;
+            Some(trimmed(&text, lines)).filter(|it| !it.is_empty())
         };
         let saved = SavedTab::of(tab, &|id| self.saved(id, text(id), cx));
         Closed { tab: saved, after, group: tab.group() }
@@ -77,6 +79,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The system may be a moment in having it there.
+        self.place = session.window.clone().or(self.place.take());
         let mut tabs = std::mem::take(&mut self.tabs);
         let made = |pane: SavedPane| self.open_pane(pane, &mut recalled, window, cx);
         session.open(&mut tabs, made, SystemTime::now());

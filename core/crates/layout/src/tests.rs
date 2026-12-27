@@ -2,9 +2,14 @@
 //! what has to hold.
 
 mod activity;
+mod aside;
 mod closing;
+mod dropping;
+mod glance;
 mod groups;
+mod hover;
 mod list;
+mod moving;
 mod names;
 mod random;
 mod session;

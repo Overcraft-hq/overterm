@@ -169,6 +169,43 @@ impl Tabs {
         self.drawn().contains(&id)
     }
 
+    /// Why some tabs aren't in the strip, for a question about them:
+    /// `“shop-api” (stashed)`, `“web” (collapsed)`, `“docs”, 2 loose tabs
+    /// (outside the focused “api”)`. Nothing of those that are.
+    pub fn why_hidden(&self, tabs: &[TabId]) -> Vec<String> {
+        let drawn = self.drawn();
+        let hidden = self.tabs.iter().filter(|it| tabs.contains(&it.id) && !drawn.contains(&it.id));
+        let (mut said, mut outside, mut loose) = (Vec::new(), Vec::new(), 0);
+        let mut seen = Vec::new();
+        let focused = self.focused_group();
+        for tab in hidden {
+            let Some(group) = self.group_of(tab.id) else {
+                loose += 1;
+                continue;
+            };
+            if seen.contains(&group.id) {
+                continue;
+            }
+            seen.push(group.id);
+            if group.is_stashed() {
+                said.push(format!("“{}” (stashed)", group.name));
+            } else if focused.is_some_and(|it| it.id != group.id) {
+                outside.push(format!("“{}”", group.name));
+            } else {
+                said.push(format!("“{}” (collapsed)", group.name));
+            }
+        }
+        match loose {
+            0 => {}
+            1 => outside.push("a loose tab".into()),
+            count => outside.push(format!("{count} loose tabs")),
+        }
+        if let Some(focused) = focused.filter(|_| !outside.is_empty()) {
+            said.push(format!("{} (outside the focused “{}”)", outside.join(", "), focused.name));
+        }
+        said
+    }
+
     /// The island a tab opened in `directory` should join: the one bound to
     /// that folder or to one above it, the nearest of them.
     pub fn group_for(&self, directory: Option<&Path>) -> Option<GroupId> {

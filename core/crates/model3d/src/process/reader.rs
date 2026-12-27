@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use overterm_platform::process::Processes;
 use overterm_reader::wire::{In, send, send_bytes};
-use overterm_reader::{Bounds, Cancel, Ended, Lost, Program, Room};
+use overterm_reader::{Bounds, Cancel, Clock, Ended, Lost, Program, Room};
 
 use super::answer::Request;
 use super::said;
@@ -80,7 +80,7 @@ impl Reader {
             limits: self.limits.clone(),
             room: Room::from(&self.bounds),
         };
-        let talk = |input, output| {
+        let talk = |input, output, _: &Clock| {
             Talk { input, output, limits: &self.limits }.whole(&request, file, siblings)
         };
         self.program

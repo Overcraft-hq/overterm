@@ -96,6 +96,21 @@ pub fn close_words(busy: usize, grace: Duration, back: &str) -> String {
     format!("{first} for {time}: {back} brings them back. {last}")
 }
 
+/// What the question says of the tabs that the same verb would reach but for
+/// the strip hiding them. `why`: where they are.
+pub fn hidden_words(count: usize, busy: usize, why: &[String]) -> String {
+    let (more, they) = match count {
+        1 => ("a tab".into(), "It stays"),
+        _ => (format!("{count} more tabs"), "They stay"),
+    };
+    let runs = match busy {
+        0 => "",
+        _ if busy == count => ", still running",
+        _ => &format!(", {busy} still running"),
+    };
+    format!("The strip hides {more}: {}{runs}. {they} unless you close all.", why.join("; "))
+}
+
 /// What a window's close and quitting say of the tabs still in their grace:
 /// they end with it.
 pub fn ending_words(titles: &[&str]) -> String {
@@ -127,6 +142,11 @@ impl<T> Recent<T> {
     pub fn push(&mut self, closed: T) {
         self.0.push(closed);
         self.0.drain(..self.0.len().saturating_sub(Self::LIMIT));
+    }
+
+    /// What another window has closed, as if it were after this one's.
+    pub fn extend(&mut self, other: Self) {
+        other.0.into_iter().for_each(|it| self.push(it));
     }
 
     pub fn pop(&mut self) -> Option<T> {

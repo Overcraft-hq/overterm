@@ -46,6 +46,7 @@ pub mod wsl;
 
 pub use checkout::{checkout_of, watched_from};
 pub use deleted::is_deleted;
+pub use environment::is_a_way_in;
 pub use folders::{App, Folder, Folders};
 pub use machine::is_this_machine;
 pub use platform::{ISOLATED, Platform};
