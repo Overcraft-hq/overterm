@@ -1,0 +1,18 @@
+{"answer":true,"input":{"query":"deadbeef"}}
+{"answer":true,"input":{"query":"DEADBEEF00"}}
+{"answer":true,"input":{"query":"fix login"}}
+{"answer":true,"input":{"query":"FIX"}}
+{"answer":true,"input":{"query":"cafe"}}
+{"answer":true,"input":{"query":"resume"}}
+{"answer":true,"input":{"query":"ayla"}}
+{"answer":true,"input":{"query":"author:kaya"}}
+{"answer":true,"input":{"query":"author:EXAMPLE.COM"}}
+{"answer":false,"input":{"query":"author:deniz fix"}}
+{"answer":false,"input":{"query":"path:a.swift"}}
+{"answer":false,"input":{"query":"since:1.day fix"}}
+{"answer":false,"input":{"query":"nothing"}}
+{"answer":true,"input":{"query":""}}
+{"answer":false,"input":{"query":"fix nothing"}}
+{"answer":true,"input":{"query":"deadbeef0011"}}
+{"answer":true,"input":{"query":"Kaya café"}}
+{"answer":false,"input":{"query":"ayla@example"}}

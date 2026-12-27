@@ -1,0 +1,7 @@
+{"answer":{"ahead":2,"behind":5,"upstream":"origin/main"},"input":{"counts":"2\t5\n","upstream":"origin/main\n"}}
+{"answer":{"ahead":0,"behind":0,"upstream":"origin/main"},"input":{"counts":null,"upstream":"origin/main"}}
+{"answer":{"ahead":0,"behind":0,"upstream":null},"input":{"counts":"1\t1","upstream":null}}
+{"answer":{"ahead":0,"behind":0,"upstream":null},"input":{"counts":"1\t1","upstream":"  \n"}}
+{"answer":{"ahead":3,"behind":0,"upstream":"up/x"},"input":{"counts":"x 3","upstream":"up/x"}}
+{"answer":{"ahead":7,"behind":0,"upstream":"up/x"},"input":{"counts":"7","upstream":"up/x"}}
+{"answer":{"ahead":4,"behind":-2,"upstream":"up/x"},"input":{"counts":"+4\t-2","upstream":"up/x"}}

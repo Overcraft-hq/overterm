@@ -1,10 +1,13 @@
 //! What git prints, read as the Swift app reads it (`GitStatus`,
 //! `UnifiedDiff`, `Worktree`, `CommitLog`, `Refs`, `Stashes`, `GitRemoteURL`,
-//! `GraphLayout`), and the person's own `git`, run ([`program`]). Git keeps
+//! `GraphLayout`; Overgit's `CommitShow`, `LineBlame`, `CommitSearch`,
+//! `BranchLog`, `GitInProgress`, `BranchTracking`, `OvergitRewrite`), and the person's own `git`, run ([`program`]). Git keeps
 //! its credentials; a remote's address is never shown with any.
 //! `Tests/Answers/git` holds every reader to Swift's answers
 //! (docs/rust-answers.md), and a garbled output only ever reads as less.
 
+pub mod blame;
+pub mod branch_log;
 pub mod diff;
 pub mod graph;
 pub mod log;
@@ -12,7 +15,10 @@ pub mod order;
 pub mod program;
 pub mod refs;
 pub mod remote;
+pub mod search;
+pub mod show;
 pub mod stash;
+pub mod state;
 pub mod status;
 pub mod worktree;
 
@@ -29,4 +35,31 @@ pub(crate) fn int(text: &str) -> Option<i64> {
 /// A Unix time as `TimeInterval(_:)` reads it, 0 when it isn't one; whole seconds.
 pub(crate) fn seconds(text: &str) -> i64 {
     text.parse::<f64>().ok().filter(|it| it.is_finite()).map_or(0, |it| it as i64)
+}
+
+/// A number as Swift's `Double(_:)` reads one; none for anything else.
+pub(crate) fn double(text: &str) -> Option<f64> {
+    if text.is_empty()
+        || text.starts_with(char::is_whitespace)
+        || text.ends_with(char::is_whitespace)
+    {
+        return None;
+    }
+    text.parse().ok()
+}
+
+/// The lines of `text` as Swift splits a string on `"\n"`: a `\r\n` is one
+/// character there, and no line end.
+pub(crate) fn lines(text: &str) -> Vec<&str> {
+    let mut lines = Vec::new();
+    let mut start = 0;
+    for (at, _) in text.match_indices('\n') {
+        if at > 0 && text.as_bytes()[at - 1] == b'\r' {
+            continue;
+        }
+        lines.push(&text[start..at]);
+        start = at + 1;
+    }
+    lines.push(&text[start..]);
+    lines
 }
