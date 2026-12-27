@@ -180,6 +180,11 @@ fn picture(dark: bool) {
     };
     until(&mut cx, "an init", &over);
     shoot(&mut cx, "init");
+    super::jobs::has_state(&desk);
+    run(&mut cx, Job::State);
+    until(&mut cx, "a state", &|cx| matches!(plans.read(cx).shows, Shows::State(..)));
+    cx.update(|cx| plans.update(cx, |it, cx| it.press_object("acme_disk.a", cx)));
+    shoot(&mut cx, "state");
     run(&mut cx, Job::Test(None));
     let over = |cx: &gpui::App| match &plans.read(cx).shows {
         Shows::Test(run, _) => run.is_over(),

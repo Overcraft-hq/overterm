@@ -13,6 +13,7 @@ use gpui::{
     AnyView, App, ClickEvent, Context, Entity, FocusHandle, Pixels, Point, ScrollHandle,
     SharedString, Subscription, Task, WeakEntity, Window, prelude::*,
 };
+use overterm_field::here;
 use overterm_platform::watch::{Change, Following, Reach, Watchers};
 use overterm_platform::{Platform, checkout_of};
 use overterm_terraform_run::{Scope, is_backends};
@@ -21,7 +22,7 @@ use overterm_window::{About, ChromeTheme, Entry, Front, Icon, MenuItem, Panel, S
 use crate::jobs::{Job, Wanted};
 use crate::known::Terraform;
 use crate::plan::{PLAN, PlanView, Plans, Want};
-use crate::reading::{Opened, Overview, is_ours};
+use crate::reading::{Named, Opened, Overview, is_ours, name as called};
 
 pub static ROOTS: About = About {
     id: "terraform",
@@ -128,6 +129,12 @@ pub(crate) struct RootsPanel {
     /// The files with values or with the backend's settings that the person has chosen, by
     /// checkout and root.
     chosen: HashMap<(PathBuf, String), Vec<String>>,
+    /// The workspaces that a backend has said it has, by checkout and root.
+    there: HashMap<(PathBuf, String), Vec<Named>>,
+    /// Asks for those, or has the root be in another.
+    choosing: Option<Task<()>>,
+    /// Of that: which it is, or why it isn't. Of the root that is open.
+    pub says: Option<SharedString>,
     /// Examples are folded from the start, the others open.
     pub turned: Vec<Fold>,
     placing: Option<Task<()>>,
@@ -173,6 +180,9 @@ impl RootsPanel {
             open: None,
             card: None,
             chosen: HashMap::new(),
+            there: HashMap::new(),
+            choosing: None,
+            says: None,
             turned: Vec::new(),
             placing: None,
             reading: None,
@@ -299,7 +309,9 @@ impl RootsPanel {
             return;
         };
         // What stands there is of the same root, or goes.
-        self.card.take_if(|it| it.path != path);
+        if self.card.take_if(|it| it.path != path).is_some() {
+            (self.choosing, self.says) = (None, None);
+        }
         let (overview, files) = (overview.clone(), self.files(&path));
         let shared = self.app.read(cx).shared.clone();
         let opened = cx.background_executor();
@@ -315,6 +327,10 @@ impl RootsPanel {
 
     pub fn is_opening(&self) -> bool {
         self.opening.is_some()
+    }
+
+    pub fn is_choosing(&self) -> bool {
+        self.choosing.is_some()
     }
 
     // Hearing of changes.
@@ -490,7 +506,7 @@ impl RootsPanel {
             Entry::Item(runs("Init…".into(), Job::Init)),
             Entry::Item(runs("Validate".into(), Job::Validate)),
             Entry::Item(tests),
-            typed("State", "state list"),
+            Entry::Item(runs("State".into(), Job::State)),
             typed("Terminal", ""),
         ];
         // Each below what takes them, the last first.
@@ -514,29 +530,110 @@ impl RootsPanel {
         self.open_menu(entries, event.position(), window, cx);
     }
 
-    /// The workspaces that are known here. Another one is selected in a terminal, whose line
-    /// the person runs: every run after it goes there.
+    /// The workspaces that are known here, and those that the backend has once it was asked.
+    /// Another one is where every terraform goes from then on, one in a terminal too.
     pub fn workspaces(&mut self, event: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let (Seen::Is(overview), Some(card)) = (&self.seen, self.card.clone()) else { return };
-        let folder = overview.folder(&card.path);
-        let command = self.command();
-        let entries = card.card.workspaces.iter().map(|name| {
-            let is_selected = card.card.workspace.as_ref() == Some(name);
-            let line = format!("{command} workspace select {name}");
-            let (this, folder) = (cx.weak_entity(), folder.clone());
-            let item = MenuItem::new(name.clone(), move |window, cx| {
-                let (folder, line) = (folder.clone(), line.clone());
-                let _ = this.update(cx, |this, cx| {
-                    let type_in = this.type_in.clone();
-                    this.ask(window, cx, move |it, window, cx| {
-                        type_in(it, folder, line, window, cx);
-                    });
-                });
+        self.workspaces_menu(event.position(), window, cx);
+    }
+
+    fn workspaces_menu(&mut self, at: Point<Pixels>, window: &Window, cx: &mut Context<Self>) {
+        let (Some(top), Some(card)) = (self.top.clone(), self.card.clone()) else { return };
+        let may = self.cannot().is_none() && self.choosing.is_none();
+        let there = self.there.get(&(top, card.path.clone()));
+        let selected = card.card.workspace.as_ref();
+        let badge = |name: &String| {
+            let all = there.into_iter().flatten().chain(&card.others);
+            all.filter(|it| it.0 == *name).find_map(|it| it.1)
+        };
+        let mut names = card.card.workspaces.clone();
+        let more = there.into_iter().flatten().map(|it| it.0.clone());
+        let more: Vec<_> = more.filter(|it| !names.contains(it)).collect();
+        names.extend(more);
+        let item = |name: &String| {
+            let is_selected = selected == Some(name);
+            let (this, choice) = (cx.weak_entity(), name.clone());
+            let item = MenuItem::new(called(name), move |_, cx| {
+                let choice = choice.clone();
+                let _ = this.update(cx, |this, cx| this.select(choice, cx));
             });
-            Entry::Item(item.checked(is_selected).enabled(!is_selected && is_plain(name)))
-        });
-        let entries = entries.collect();
-        self.open_menu(entries, event.position(), window, cx);
+            let badge = badge(name).filter(|_| !is_selected);
+            let item = item.detail(badge.map(|it| it.to_string().into()));
+            Entry::Item(item.checked(is_selected).enabled(!is_selected && may))
+        };
+        let mut entries: Vec<Entry> = names.iter().map(item).collect();
+        // Those of a state in a file are all here, and HCP Terraform's are its own.
+        let backend = card.root.backend();
+        let has_others =
+            backend.is_some_and(|it| !matches!(&*it.kind, "local" | "cloud" | "remote"));
+        if has_others && there.is_none() {
+            let this = cx.weak_entity();
+            let item = MenuItem::new("Ask the Backend for Others", move |window, cx| {
+                let _ = this.update(cx, |this, cx| this.look_for_workspaces(at, window, cx));
+            });
+            entries.extend([Entry::Line, Entry::Item(item.enabled(may))]);
+        }
+        let words = "A terminal’s terraform in this root goes there too";
+        entries.extend([Entry::Line, Entry::Item(MenuItem::new(words, |_, _| {}).enabled(false))]);
+        self.open_menu(entries, at, window, cx);
+    }
+
+    /// And opens the menu again with them.
+    pub fn look_for_workspaces(
+        &mut self,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (Seen::Is(overview), Some(top), Some(card)) = (&self.seen, &self.top, &self.card)
+        else {
+            return;
+        };
+        let (overview, key) = (overview.clone(), (top.clone(), card.path.clone()));
+        let (path, files) = (card.path.clone(), self.files(&card.path));
+        let shared = self.app.read(cx).shared.clone();
+        self.says = Some("Asking for the workspaces…".into());
+        let asked = cx.background_executor();
+        let asked = asked.spawn(async move { overview.workspaces(&shared, &path, &files).await });
+        self.choosing = Some(cx.spawn_in(window, async move |this, cx| {
+            let answer = asked.await;
+            let _ = here::update(&this, cx, |this, window, cx| {
+                this.choosing = None;
+                match answer {
+                    Ok(names) => {
+                        this.says = None;
+                        this.there.insert(key, names);
+                        this.workspaces_menu(at, window, cx);
+                    }
+                    Err(why) => this.says = Some(why.into()),
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    pub fn select(&mut self, workspace: String, cx: &mut Context<Self>) {
+        let (Seen::Is(overview), Some(card)) = (&self.seen, &self.card) else { return };
+        if self.cannot().is_some() || self.choosing.is_some() {
+            return;
+        }
+        let (overview, path) = (overview.clone(), card.path.clone());
+        let shared = self.app.read(cx).shared.clone();
+        self.says = Some(format!("Going to {}…", called(&workspace)).into());
+        let selected = cx.background_executor();
+        let selected =
+            selected.spawn(async move { overview.select(&shared, &path, &workspace).await });
+        self.choosing = Some(cx.spawn(async move |this, cx| {
+            let selected = selected.await;
+            let _ = this.update(cx, |this, cx| {
+                this.choosing = None;
+                this.says = selected.err().map(Into::into);
+                // Every window's panel shows where it is now.
+                this.app.update(cx, |_, cx| cx.notify());
+                cx.notify();
+            });
+        }));
+        cx.notify();
     }
 
     /// Terragrunt's folders are its own to run.
@@ -576,12 +673,6 @@ impl RootsPanel {
     }
 }
 
-/// A name that every shell takes as it is, and no program for an option.
-fn is_plain(name: &str) -> bool {
-    let is_plain = |it: char| it.is_ascii_alphanumeric() || "._-".contains(it);
-    !name.starts_with('-') && !name.is_empty() && name.chars().all(is_plain)
-}
-
 /// Follows the checkout until what comes back is dropped. Linux watches folder by folder:
 /// there only its top is followed, and what is deeper is read again when the tab in front is
 /// another, or as the person asks.
@@ -597,15 +688,4 @@ fn hear(
         }
     };
     watchers.follow(top, reach, hear).map_err(|error| error.to_string())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::is_plain;
-
-    #[test]
-    fn only_a_name_no_shell_reads_is_typed() {
-        assert!(["default", "eu-west_1", "a.b"].into_iter().all(is_plain));
-        assert!(!["", "-force", "a b", "$(id)", "a;b", "ä"].into_iter().any(is_plain));
-    }
 }

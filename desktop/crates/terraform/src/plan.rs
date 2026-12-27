@@ -16,6 +16,7 @@ use overterm_terraform::carried::Carried;
 use overterm_terraform::cause::Chains;
 use overterm_terraform::diagnostic::Validation;
 use overterm_terraform::disk::Checkout;
+use overterm_terraform::drift::Drift;
 use overterm_terraform::marked::Judged;
 use overterm_terraform::rows::{Chip, Id, Query, Shown as Filter};
 use overterm_terraform_run::session::{InitRun, Place, PlanNow, PlanRun, Session, Shown, TestRun};
@@ -29,6 +30,7 @@ use crate::jobs::Wanted;
 use crate::known::{Shared, Terraform};
 use crate::lines::{Line, lines};
 use crate::reading::{Overview, chains, name};
+use crate::state::{self, StateLine, StateRead};
 
 pub static PLAN: About = About {
     id: "terraform-plan",
@@ -105,6 +107,7 @@ pub(crate) enum Shows {
     Init(InitRun, Wanted),
     Checked(Validation, Wanted),
     Test(TestRun, Wanted),
+    State(StateRead, Wanted),
 }
 
 /// A plan that is done, with what was read for it beside.
@@ -137,6 +140,10 @@ pub(crate) struct PlanView {
     pub chips: BTreeSet<Chip>,
     pub open: BTreeSet<Id>,
     pub lines: Vec<Line>,
+    /// The same of a state: which objects are open, by their addresses.
+    pub find: Entity<Field>,
+    pub open_objects: BTreeSet<String>,
+    pub state_lines: Vec<StateLine>,
     /// What a press had for an answer, until the next one.
     pub says: Option<SharedString>,
     /// The person is asked about what is shown.
@@ -149,14 +156,18 @@ pub(crate) struct PlanView {
     looking: Option<Task<()>>,
     aging: Option<Task<()>>,
     applying: Option<Task<()>>,
-    _listening: gpui::Subscription,
+    _listening: [gpui::Subscription; 2],
 }
 
 impl PlanView {
     fn new(app: Entity<Terraform>, window: WeakEntity<Workspace>, cx: &mut Context<Self>) -> Self {
         let filter =
             cx.new(|cx| Field::new("Filter: aws_s3, action:replace, line:prod.tfvars", cx));
-        let listening = cx.subscribe(&filter, |this, filter, event, cx| match event {
+        let find = cx.new(|cx| Field::new("Filter: aws_s3, module.net", cx));
+        let listens = |this: &mut Self,
+                       filter: Entity<Field>,
+                       event: &FieldEvent,
+                       cx: &mut Context<Self>| match event {
             FieldEvent::Changed => this.set_lines(cx),
             FieldEvent::Escaped => filter.update(cx, |it, cx| it.set_text("", cx)),
             // As everywhere in the window: the clipboard is the workspace's.
@@ -167,7 +178,8 @@ impl PlanView {
                 });
             }
             FieldEvent::Entered(_) => {}
-        });
+        };
+        let listening = [cx.subscribe(&filter, listens), cx.subscribe(&find, listens)];
         Self {
             app,
             window,
@@ -183,6 +195,9 @@ impl PlanView {
             chips: BTreeSet::new(),
             open: BTreeSet::new(),
             lines: Vec::new(),
+            find,
+            open_objects: BTreeSet::new(),
+            state_lines: Vec::new(),
             says: None,
             is_asking: false,
             is_applying: false,
@@ -199,7 +214,9 @@ impl PlanView {
         let theme = self.theme;
         let selection = theme.accent.opacity(0.4);
         let colors = FieldColors { text: theme.text, dim: theme.text3, selection };
-        self.filter.update(cx, |it, _| it.colors = colors);
+        for field in [&self.filter, &self.find] {
+            field.update(cx, |it, _| it.colors = colors);
+        }
     }
 
     pub fn session(&self, cx: &App) -> Session {
@@ -269,6 +286,10 @@ impl PlanView {
                 self.ask_whether_old(run.clone(), cx);
                 false
             }
+            Shows::State(read, _) => {
+                read.look_again(&self.app.read(cx).shared.session);
+                false
+            }
             Shows::Nothing | Shows::Refused(..) | Shows::Checked(..) => false,
         }
     }
@@ -328,7 +349,11 @@ impl PlanView {
         self.open.clear();
         self.lines.clear();
         self.chips.clear();
-        self.filter.update(cx, |it, cx| it.set_text("", cx));
+        self.open_objects.clear();
+        self.state_lines.clear();
+        for field in [&self.filter, &self.find] {
+            field.update(cx, |it, cx| it.set_text("", cx));
+        }
         self.look(cx);
         cx.notify();
     }
@@ -344,6 +369,11 @@ impl PlanView {
     // The rows.
 
     pub fn set_lines(&mut self, cx: &mut Context<Self>) {
+        if let Shows::State(read, _) = &self.shows {
+            self.state_lines =
+                state::lines(&read.contents, self.find.read(cx).text(), &self.open_objects);
+            return cx.notify();
+        }
         let Shows::Plan(_, Some(page)) = &self.shows else { return };
         let query = Query::read(self.filter.read(cx).text());
         let filter = Filter { query, chips: self.chips.clone() };
@@ -441,7 +471,7 @@ impl PlanView {
 
     /// Why the plan that is shown isn't applied, before anything is asked.
     pub fn held_back(&self) -> Option<SharedString> {
-        let Shows::Plan(_, Some(page)) = &self.shows else {
+        let Shows::Plan(run, Some(page)) = &self.shows else {
             return Some("There is no plan".into());
         };
         if let Some(old) = self.old {
@@ -450,6 +480,13 @@ impl PlanView {
         let plan = &page.shown.plan;
         if plan.has_errored {
             return Some("The plan ended with an error".into());
+        }
+        if *run.scope() == Scope::Drift {
+            let Some(drift) = Drift::of(plan) else {
+                return Some("It would change more than the state".into());
+            };
+            let has_any = drift.can_be_accepted();
+            return (!has_any).then(|| "There is nothing to accept".into());
         }
         let has_state_alone = plan.counts().drift > 0;
         (!page.shown.has_changes && !has_state_alone).then(|| "Nothing changes".into())

@@ -277,9 +277,25 @@ impl Session {
         self.all().tests.iter().find(|run| run.is_of(place)).cloned()
     }
 
-    /// What a person has just read of the state at `place`. An agent may be answered from it.
-    pub fn keep_state(&self, place: Place, contents: Contents) {
+    /// Taken before a state is read, for [`was_written`](Self::was_written).
+    pub fn clock(&self) -> usize {
+        self.all().clock
+    }
+
+    /// Whether the state at `place` was written since that.
+    pub fn was_written(&self, place: &Place, since: usize) -> bool {
+        self.all().writes.iter().any(|it| it.place == *place && it.at > since)
+    }
+
+    /// What a person has just read of the state at `place`, begun at `since` of the
+    /// [`clock`](Self::clock). An agent may be answered from it, unless it was written
+    /// meanwhile.
+    pub fn keep_state(&self, place: Place, contents: Contents, since: usize) {
+        let was_written = self.was_written(&place, since);
         let mut all = self.all();
+        if was_written {
+            return;
+        }
         all.states.retain(|(one, ..)| *one != place);
         all.states.push((place, Instant::now(), Arc::new(contents)));
     }

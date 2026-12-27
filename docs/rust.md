@@ -3090,9 +3090,19 @@ thread that draws, and shown.
 - **A test that makes real things is asked about each time**, with what it reaches; on
   production the root's name is typed, and where `terraform.roots` says that a root isn't
   written to, none runs.
-- *Typed and not run* are a list of the state and another workspace: a terminal opens with
-  the line. An init that is on its way when the app
-  quits ends with it: the quit says so and waits for nothing.
+- An init that is on its way when the app quits ends with it: the quit says so and waits for
+  nothing.
+- **Another workspace is chosen in the card.** Those that are here come at once; the backend
+  is asked for the others only when the person wants them. One that is or may be production
+  says so. `terraform workspace select` goes there, which never makes one; every terraform in
+  that root follows, one in a terminal too, and the menu says that.
+- **State shows what is in it**: the outputs, and the objects by module, each with its values
+  once it is opened, everything sensitive masked. The addresses are read first, which starts
+  no provider: where the repository brings those, the values are read after a yes. It says
+  when the state was written since. An agent is answered from it for 15 minutes, and not where
+  it was written while it was read.
+- **Check Drift** is a plan that only looks; what it found stands over its rows in words, and
+  Accept writes the state alone, through all that an apply is checked by.
 
 ### In the editor
 

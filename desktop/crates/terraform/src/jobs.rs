@@ -25,6 +25,7 @@ use overterm_terraform_run::{no_init, no_test};
 use crate::known::Shared;
 use crate::plan::{PlanView, Shows, scope, sentence};
 use crate::reading::{Overview, name};
+use crate::state::StateRead;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Job {
@@ -32,6 +33,11 @@ pub(crate) enum Job {
     Validate,
     /// One file, or all of them.
     Test(Option<String>),
+    /// What is in the state: with the values, or its addresses alone where these would start
+    /// providers that the repository brings.
+    State,
+    /// With the values all the same, once the person has said yes to those.
+    Values,
 }
 
 /// What a person has pressed it for.
@@ -60,6 +66,7 @@ enum Went {
     Init(InitRun),
     Checked(Validation),
     Test(TestRun),
+    State(StateRead),
 }
 
 impl PlanView {
@@ -76,6 +83,7 @@ impl PlanView {
             Job::Init => format!("Looking what {root} needs…"),
             Job::Validate => format!("Validating {root}…"),
             Job::Test(_) => format!("Looking what the tests of {root} do…"),
+            Job::State | Job::Values => format!("Reading the state of {root}…"),
         };
         self.show(Shows::Starting(words), cx);
         let shared = self.app.read(cx).shared.clone();
@@ -96,6 +104,10 @@ impl PlanView {
                     }
                     Ok(Went::Checked(validation)) => Shows::Checked(validation, wanted),
                     Ok(Went::Test(run)) => Shows::Test(run, wanted),
+                    Ok(Went::State(read)) => {
+                        this.show(Shows::State(read, wanted), cx);
+                        return this.set_lines(cx);
+                    }
                     Ok(Went::Asks(question, told)) => {
                         this.shows = Shows::Nothing;
                         return this.ask_first(&question, told, wanted, window, cx);
@@ -179,6 +191,33 @@ async fn go(shared: &Shared, wanted: &Wanted, yes: Option<Told>) -> Result<Went,
                 return Ok(Went::Asks(Box::new(question), told));
             }
             program().await?.validate().await.map(Went::Checked).map_err(|why| said(&why))
+        }
+        Job::State | Job::Values => {
+            let carried = shared.carried(&folder, true);
+            if *job == Job::Values
+                && let Some(carried) = carried
+            {
+                let question = Question {
+                    title: format!("Start the providers of {}?", name(path)),
+                    scope: scope(&judged, &place),
+                    lines: vec![
+                        "The state’s values are read by its providers, with your credentials. \
+                         Nothing is changed."
+                            .to_owned(),
+                        carries(&carried),
+                    ],
+                    typed: None,
+                    moves: None,
+                    button: "Read Values",
+                    is_production,
+                    is_destructive: false,
+                };
+                let told = Told { carried: Some(carried), ..Told::default() };
+                return Ok(Went::Asks(Box::new(question), told));
+            }
+            let has_values = carried.is_none();
+            let read = StateRead::read(shared, &program().await?, &root, place, has_values).await;
+            read.map(Went::State)
         }
         Job::Test(only) => {
             if let Some(going) = shared.session.last_test(&place).filter(|it| !it.is_over()) {

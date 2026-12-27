@@ -19,7 +19,12 @@ const DRAWN: usize = 400;
 /// What a button here does.
 type Does = fn(&mut PlanView, Wanted, &mut Window, &mut Context<PlanView>);
 
-fn again(view: &mut PlanView, wanted: Wanted, window: &mut Window, cx: &mut Context<PlanView>) {
+pub(crate) fn again(
+    view: &mut PlanView,
+    wanted: Wanted,
+    window: &mut Window,
+    cx: &mut Context<PlanView>,
+) {
     view.run(wanted, None, window, cx);
 }
 
@@ -41,7 +46,7 @@ impl PlanView {
     }
 
     /// With what is shown.
-    fn does(
+    pub fn does(
         &self,
         label: &'static str,
         is_first: bool,
@@ -51,8 +56,10 @@ impl PlanView {
         push(label, is_first, &self.theme)
             .debug_selector(move || label.to_lowercase())
             .on_click(cx.listener(move |this, _, window, cx| {
-                let (Shows::Init(_, wanted) | Shows::Checked(_, wanted) | Shows::Test(_, wanted)) =
-                    &this.shows
+                let (Shows::Init(_, wanted)
+                | Shows::Checked(_, wanted)
+                | Shows::Test(_, wanted)
+                | Shows::State(_, wanted)) = &this.shows
                 else {
                     return;
                 };
@@ -249,6 +256,6 @@ impl PlanView {
     }
 }
 
-fn several(count: usize, one: &str) -> String {
+pub(crate) fn several(count: usize, one: &str) -> String {
     if count == 1 { format!("1 {one}") } else { format!("{count} {one}s") }
 }

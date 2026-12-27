@@ -44,6 +44,29 @@ fn the_person_reads_it_with_their_credentials_and_masked() {
 }
 
 #[test]
+fn another_workspace_is_selected_and_none_is_made() {
+    let desk = Desk::new();
+    let root = desk.root("envs/dev", S3);
+    let select = |name: &str| block_on(desk.terraform().select(&root, name));
+    for odd in ["-or-create", "", "a b", ".."] {
+        assert!(matches!(select(odd), Err(Refused::NoWorkspace(_))), "{odd}");
+    }
+    let hcp = desk.root("envs/hcp", "terraform {\n  cloud {}\n}\n");
+    let there = block_on(desk.terraform().select(&hcp, "live"));
+    assert!(matches!(there, Err(Refused::RunsElsewhere)));
+    assert!(desk.calls().is_empty());
+
+    select("live").unwrap();
+    let calls = desk.calls();
+    assert_eq!(calls[0].all("argument"), ["workspace", "select", "live"]);
+    assert!(!calls[0].all("variable").contains(&"TF_WORKSPACE"), "it would refuse any");
+    desk.says("workspace-select-live.stderr", "\nWorkspace \"live\" doesn't exist.\n");
+    desk.says("workspace-select-live.exit", "1");
+    let why = select("live").unwrap_err().to_string();
+    assert!(why.contains("as it was") && why.contains("doesn't exist"), "{why}");
+}
+
+#[test]
 fn an_agent_reads_a_file_of_its_checkout_with_no_credential() {
     let desk = Desk::new();
     has_state(&desk);

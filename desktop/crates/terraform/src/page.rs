@@ -5,9 +5,11 @@ use std::time::Duration;
 
 use gpui::accesskit::Role;
 use gpui::{
-    AnyElement, Context, Div, FontWeight, Hsla, MouseButton, MouseDownEvent, Render, SharedString,
-    Window, div, prelude::*, px, uniform_list,
+    AnyElement, Context, Div, Entity, FontWeight, Hsla, MouseButton, MouseDownEvent, Render,
+    SharedString, Window, div, prelude::*, px, uniform_list,
 };
+use overterm_field::Field;
+use overterm_terraform::drift::Drift;
 use overterm_terraform::rows::Chip;
 
 use overterm_terraform_run::session::{PlanNow, PlanRun, Progress};
@@ -19,7 +21,7 @@ use crate::lines::{Line, Tone};
 use crate::plan::{PLAN, Page, PlanView, Shows, sentence};
 use crate::reading::name;
 
-const HIGH: f32 = 20.0;
+pub(crate) const HIGH: f32 = 20.0;
 /// So many steps of an apply are drawn, those that run or failed first.
 const STEPS: usize = 400;
 /// And so many of its last lines.
@@ -68,6 +70,7 @@ impl PlanView {
             Shows::Init(..) => ("Terraform Init", "What it has fetched"),
             Shows::Checked(..) => ("Terraform Validate", "What is wrong with the code"),
             Shows::Test(..) => ("Terraform Test", "The runs of its tests"),
+            Shows::State(..) => ("Terraform State", "What is in it, its secrets masked"),
             _ => (PLAN.name, "The last plan of a root, and its apply"),
         };
         panel_header(title, about, theme).child(close)
@@ -201,10 +204,14 @@ impl PlanView {
         let mut all: Vec<AnyElement> = Vec::new();
         let title = self.title(run.place().name(), says, vec![apply.into_any_element()]);
         all.push(title.into_any_element());
-        all.push(
-            wide(format!("{}   {}", counts.bar(), counts.sentence()), theme.text)
-                .into_any_element(),
-        );
+        let drift = Some(run.scope()).filter(|it| **it == Scope::Drift).and(Drift::of(plan));
+        let words = match drift {
+            Some(drift) => sentence(&drift.to_string()),
+            None => format!("{}   {}", counts.bar(), counts.sentence()),
+        };
+        let sum = words.clone();
+        let words = wide(words, theme.text).debug_selector(move || format!("sum {sum}"));
+        all.push(words.into_any_element());
         // What holds it back.
         let mut warns = |words: String| all.push(wide(words, theme.orange_text).into_any_element());
         if let Some(old) = self.old {
@@ -234,6 +241,20 @@ impl PlanView {
         all
     }
 
+    pub(crate) fn framed(&self, field: &Entity<Field>) -> Div {
+        let theme = &self.theme;
+        div()
+            .px(px(8.0))
+            .py(px(4.0))
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(theme.menu_edge)
+            .bg(theme.term)
+            // Its presses are its own.
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(field.clone())
+    }
+
     fn filters(&self, cx: &mut Context<Self>) -> Div {
         let theme = &self.theme;
         let chip = |chip: Chip| {
@@ -254,16 +275,7 @@ impl PlanView {
                 .on_click(cx.listener(move |this, _, _, cx| this.press_chip(chip, cx)))
         };
         let chips: Vec<_> = Chip::ALL.into_iter().map(chip).collect();
-        let field = div()
-            .px(px(8.0))
-            .py(px(4.0))
-            .rounded(px(6.0))
-            .border_1()
-            .border_color(theme.menu_edge)
-            .bg(theme.term)
-            // Its presses are its own.
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(self.filter.clone());
+        let field = self.framed(&self.filter);
         div()
             .flex()
             .flex_none()
@@ -526,6 +538,7 @@ impl Render for PlanView {
             Shows::Init(run, _) => self.init_drawn(run, cx),
             Shows::Checked(validation, _) => self.checked_drawn(validation, cx),
             Shows::Test(run, _) => self.test_drawn(run, cx),
+            Shows::State(read, _) => self.state_drawn(read, cx),
         };
         let applies = self.applies_drawn(cx);
         let says = self.says.clone().map(|it| {

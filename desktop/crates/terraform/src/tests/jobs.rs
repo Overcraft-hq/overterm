@@ -257,3 +257,170 @@ fn real_tests_are_asked_about_each_time(cx: &mut TestAppContext) {
         stage.click("again");
     }
 }
+
+fn menu(stage: &mut Stage) -> Vec<String> {
+    let window = stage.window.clone();
+    stage.cx.update(|_, cx| window.read(cx).menu_labels(cx)).unwrap_or_default()
+}
+
+/// The backend is asked only when the person wants others than are here.
+#[gpui::test]
+fn another_workspace_is_chosen(cx: &mut TestAppContext) {
+    let has = |desk: &Desk| {
+        desk.says("workspace-list.stdout", "* default\n  live\n");
+        desk.says("workspace-select-live.then", "\n");
+    };
+    let Some(mut stage) = ready(cx, Marked::default(), has) else { return };
+    stage.click("workspace");
+    let there = menu(&mut stage);
+    assert!(there.iter().any(|it| it.contains("Ask the Backend")), "{there:?}");
+    assert!(!there.iter().any(|it| it.contains("live")), "{there:?}");
+    assert_eq!(calls(&stage, "workspace").0, 0);
+    // As the menu does.
+    let at = gpui::point(gpui::px(100.0), gpui::px(100.0));
+    let roots = stage.roots.clone();
+    stage.cx.update(|w, cx| roots.update(cx, |it, cx| it.look_for_workspaces(at, w, cx)));
+    stage.until("they are there", |it| menu(it).iter().any(|it| it.contains("live")));
+    assert!(!menu(&mut stage).iter().any(|it| it.contains("Ask the Backend")));
+
+    stage.roots(|it, cx| it.select("live".into(), cx));
+    stage.until("terraform is asked", |it| calls(it, "workspace").0 == 2);
+    let call = calls(&stage, "workspace").1;
+    assert!(call.contains("argument select\nargument live\n"), "{call}");
+    stage.desk.has("envs/dev/.terraform/environment", "live");
+    stage.desk.says("workspace-select-live.go", "");
+    stage.until("the card says so", |it| {
+        it.roots(|it, _| {
+            it.card.as_ref().is_some_and(|it| it.card.workspace.as_deref() == Some("live"))
+        })
+    });
+    // And where it isn't gone to, why.
+    stage.desk.says("workspace-select-gone.stderr", "Workspace \"gone\" doesn't exist.\n");
+    stage.desk.says("workspace-select-gone.exit", "1");
+    stage.roots(|it, cx| it.select("gone".into(), cx));
+    stage.until("it says why", |it| {
+        it.roots(|it, _| it.says.as_ref().is_some_and(|it| it.contains("doesn't exist")))
+    });
+}
+
+const STATE: &str = r#"{"format_version":"1.0","values":{
+    "outputs":{"password":{"sensitive":true,"type":"string","value":"acme-hunter2"},
+        "url":{"sensitive":false,"type":"string","value":"https://acme.test"}},
+    "root_module":{"resources":[{"address":"acme_disk.a","mode":"managed","type":"acme_disk",
+        "name":"a","provider_name":"acme","sensitive_values":{"key":true},"tainted":true,
+        "values":{"key":"acme-hunter2","note":"is acme-hunter2","size":10}}]}}}"#;
+
+pub fn has_state(desk: &Desk) {
+    desk.says("state-list.stdout", "acme_disk.a\nmodule.net.acme_disk.b[0]\n");
+    desk.says("show.stdout", STATE);
+}
+
+#[track_caller]
+fn state(stage: &mut Stage) -> String {
+    stage.until("it is read", |it| it.plans(|it, _, _| matches!(it.shows, Shows::State(..))));
+    stage.plans(|it, _, _| format!("{:?}", it.state_lines))
+}
+
+#[gpui::test]
+fn a_state_is_shown_without_its_secrets(cx: &mut TestAppContext) {
+    let Some(mut stage) = ready(cx, production("envs/dev"), has_state) else { return };
+    press(&mut stage, Job::State);
+    let said = state(&mut stage);
+    assert!(asks(&mut stage).is_none(), "to read is no change");
+    for part in ["https://acme.test", "\"module.net\"", "Root module", "tainted", "is_masked: true"]
+    {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    assert!(!said.contains("size"), "it is closed");
+    stage.click("object acme_disk.a");
+    let said = state(&mut stage);
+    assert!(said.contains("size: 10") && said.contains("note: "), "{said}");
+    assert!(!said.contains(SECRET), "{said}");
+    let found = stage.plans(|it, _, cx| {
+        it.find.update(cx, |it, cx| it.set_text("module.net", cx));
+        it.set_lines(cx);
+        format!("{:?}", it.state_lines)
+    });
+    assert!(found.contains("acme_disk.b[0]") && !found.contains("acme_disk.a"), "{found}");
+
+    // An agent may be answered from it, until the state is another.
+    let place = stage.plans(|it, _, cx| {
+        let session = it.session(cx);
+        let Shows::State(read, _) = &it.shows else { unreachable!() };
+        assert!(session.state(read.place(), std::time::Duration::from_secs(60)).is_some());
+        session.state_was_written(read.place(), None);
+        read.place().clone()
+    });
+    assert_eq!(place.root, "envs/dev");
+    stage.until("it says so", |it| {
+        it.plans(|it, _, _| matches!(&it.shows, Shows::State(read, _) if read.is_old()))
+    });
+}
+
+/// Its addresses need none of them.
+#[gpui::test]
+fn a_state_starts_the_repositorys_providers_after_a_yes(cx: &mut TestAppContext) {
+    let brings = |desk: &Desk| {
+        has_state(desk);
+        desk.has("envs/dev/.terraform/providers/x/provider", "one");
+    };
+    let Some(mut stage) = ready(cx, Marked::default(), brings) else { return };
+    press(&mut stage, Job::State);
+    let said = state(&mut stage);
+    assert!(said.contains("acme_disk.a") && !said.contains("https://"), "{said}");
+    assert_eq!((calls(&stage, "state").0, calls(&stage, "show").0), (1, 0));
+    stage.click("read values…");
+    let question = asked(&mut stage);
+    assert!(question.lines.join("\n").contains("came with the repository"));
+    stage.click("say yes");
+    stage.until("its values are read", |it| {
+        it.plans(|it, _, _| format!("{:?}", it.state_lines).contains("https://"))
+    });
+    assert_eq!(calls(&stage, "show").0, 1);
+}
+
+/// It is a plan that only looks, and to accept it writes the state alone.
+#[gpui::test]
+fn drift_is_checked_and_accepted(cx: &mut TestAppContext) {
+    let has = |desk: &Desk| {
+        let mut plan: serde_json::Value = serde_json::from_str(&super::support::plan()).unwrap();
+        let mut all = plan["resource_changes"].take();
+        plan["resource_changes"] = serde_json::json!([]);
+        plan["resource_drift"] = serde_json::json!([all[0].take()]);
+        desk.says("show.stdout", &plan.to_string());
+    };
+    let Some(mut stage) = ready(cx, Marked::default(), has) else { return };
+    let roots = stage.roots.clone();
+    let drift = overterm_terraform_run::Scope::Drift;
+    stage.cx.update(|w, cx| roots.update(cx, |it, cx| it.plan(drift, w, cx)));
+    planned(&mut stage);
+    assert!(calls(&stage, "plan").1.contains("argument -refresh-only\n"));
+    assert!(stage.is_drawn("sum 1 object changed outside Terraform."));
+    stage.click("apply");
+    let question = asked(&mut stage);
+    assert_eq!(question.title, "Accept what changed into the state of envs/dev?");
+    assert_eq!(question.button, "Accept");
+    stage.click("say yes");
+    stage.until("it has ended", |it| {
+        it.plans(|it, _, _| matches!(&it.shows, Shows::Apply(run) if run.is_over()))
+    });
+}
+
+#[gpui::test]
+fn without_drift_there_is_nothing_to_accept(cx: &mut TestAppContext) {
+    let has = |desk: &Desk| {
+        let mut plan: serde_json::Value = serde_json::from_str(&super::support::plan()).unwrap();
+        plan["resource_changes"] = serde_json::json!([]);
+        plan["applyable"] = false.into();
+        desk.says("show.stdout", &plan.to_string());
+        desk.says("plan.exit", "0");
+    };
+    let Some(mut stage) = ready(cx, Marked::default(), has) else { return };
+    let roots = stage.roots.clone();
+    let drift = overterm_terraform_run::Scope::Drift;
+    stage.cx.update(|w, cx| roots.update(cx, |it, cx| it.plan(drift, w, cx)));
+    planned(&mut stage);
+    assert!(stage.is_drawn("sum No drift."));
+    let why = stage.plans(|it, _, _| it.held_back());
+    assert_eq!(why.as_deref(), Some("There is nothing to accept"));
+}
