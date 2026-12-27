@@ -345,6 +345,7 @@ impl EditorPane {
         let added = lines_added_above(&applied.splices, top);
         let at = view.scroll_y_f64() - added as f64 * line;
         self.follow(applied, window, cx);
+        self.aim_ends();
         self.view.update(cx, |view, cx| view.set_scroll_y_f64(at, cx));
     }
 
