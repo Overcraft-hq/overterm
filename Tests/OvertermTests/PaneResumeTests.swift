@@ -27,6 +27,19 @@ final class PaneResumeTests: XCTestCase {
         XCTAssertNil(ClaudeProcessSession.sessionID(in: Data("nope".utf8), pid: 42))
     }
 
+    /// Typed after `--resume`, a flag in an id's place would be read as one:
+    /// `-c` goes on with the last conversation, whosever that is.
+    func testAnIdNeverBeginsWithADash() {
+        for flag in ["-c", "-", "--", "-d", "-a1b2", "--add"] {
+            XCTAssertFalse(ClaudeSession.isValidID(flag), flag)
+            XCTAssertNil(Agent.claudeResume(session: flag), flag)
+            XCTAssertEqual(AgentResume(agent: .claude, session: flag).command(AgentLaunch()), "claude --continue", flag)
+            XCTAssertNil(ProcessArguments.resumedSession(in: ["claude", "--resume", flag]), flag)
+            XCTAssertNil(ClaudeProcessSession.sessionID(in: Data(#"{"pid":42,"sessionId":"\#(flag)"}"#.utf8), pid: 42), flag)
+        }
+        for id in ["0b3c4d5e-1111-4222-8333-944445555666", "a", "c-"] { XCTAssertTrue(ClaudeSession.isValidID(id), id) }
+    }
+
     func testTheFileIsReadFromTheSessionsFolder() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
