@@ -22,6 +22,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/lsp` | the language servers: found, started, told of a text's edits, asked, ended |
 | `core/crates/vim` | Vim's keys over a text: what each one does, for the editor to do |
 | `core/crates/notes` | a vault of notes as Obsidian keeps one: its files, links, index, renames, search, bases, drawings |
+| `core/crates/kube-rows` | a cluster's lists and watches as rows: what to ask, reading, following, sorting, filtering |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
@@ -957,6 +958,66 @@ On an M1 Max in release, with 10,000 made-up notes of 1.5 KB and 70,000 links:
 
 `cargo run --release -p overterm-notes --example measure_notes` says them again, in a
 temporary folder. No test and no measurement opens a person's vault.
+
+## A cluster's lists
+
+`core/crates/kube-rows` (`overterm-kube-rows`) reads the API server's lists and
+watches, with no connection and no interface: asks are values, answers are
+bytes. `cargo doc -p overterm-kube-rows --open` has all of it; its front page
+follows a list from the ask to the screen. The Swift app decides what a list
+shows, `kubectl` how it says it.
+
+- **Rows are asked for, not objects.** The server makes the cells (`as=Table`),
+  a hundredth of the bytes. A Secret's list is never more than its rows, and
+  never the plain list a server without Tables would send, for that has the
+  values.
+- **A row is one block of bytes**: its name, its cells as they came, and of its
+  metadata only what is used. Of 10,000 rows 40 are drawn, so a cell's text is
+  made when it is asked for. Copying a row counts one reference.
+- **A row has a number while its object is in the list** (`Rows`). The order by
+  namespace and name is a list of those numbers, and so is every view: a change
+  moves a number, never a row. An object that is deleted and made again under
+  the same name is another row.
+- **There is one way to change.** One row, a namespace's list and a whole list
+  asked for again are all sorted changes laid over the order. So a list after a
+  lost watch says only what differs, and what is selected stays selected.
+- **What changed is written down**, the row's number and its cells, in a
+  journal that has an end. A view reads on from where it was, looks again only at
+  those rows, and says which came, went and moved, and which cells to draw
+  (`Drawn`). One that was away too long makes itself anew. That way any number of
+  views follow one list, none is told anything, and one nobody looks at costs
+  nothing.
+- **Ages are moments.** A row is sorted by when it was made and its age is said
+  when it is drawn, so no change is needed for time to go by, and an age never
+  goes back.
+- **The cluster's bytes are not to be trusted.** Rows, columns, labels, a cell
+  and an event each have a limit, and a list that was cut says so (`is_cut`).
+  Broken events end the watch, what came before them stands.
+- **Nothing is production by its name.** Whether something is well is read off
+  its cells; that it is production only a person says, and not here.
+- **What is left out**: `last-applied-configuration` and all other annotations
+  but Argo CD's mark, of which only that it is there is kept; `managedFields`;
+  the user and password in a Flux source's URL.
+
+Not here: the connection, when to ask again after a failure, which kinds a
+server has, and the masking of secrets, through which a cell goes before it is
+spoken, logged or given to an agent.
+
+On an M1 Max in release, 10,000 pods with 12 columns; the medians of five runs:
+
+| | |
+|---|---|
+| A list read, 1.7 MB | 5.0 to 5.2 ms; 2.3 MB kept |
+| The same with 11 KB of metadata an object, 107 MB | 161 to 167 ms; 3.0 MB kept |
+| The order, and a sorted and filtered view | 0.3 MB more |
+| One row changed: read, applied, the view right again | 15 µs |
+| A hundred rows changed | 0.42 ms |
+| The same list again, nothing changed | 3.2 ms |
+| All sorted; all filtered | 0.9 ms; 0.9 ms |
+| The text of 40 rows | 9 µs |
+
+`cargo run --release -p overterm-kube-rows --example measure_rows` says them again, in half
+a minute. The clusters in the tests are made up, and no test looks for a real one.
 
 ## 3D files (`overterm-model3d`)
 

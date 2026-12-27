@@ -14,6 +14,7 @@ use overterm_kube_rows::scope::Scope;
 use overterm_kube_rows::selectors::Selectors;
 use overterm_kube_rows::status::Status;
 use overterm_kube_rows::table::{Columns, Table};
+use overterm_kube_rows::view::{Drawn, View};
 use overterm_kube_rows::watch::{Event, What};
 use serde_json::{Value, json};
 
@@ -287,6 +288,14 @@ fn a_list_may_come_as_events() {
     assert_eq!(shown(&list), some(&["payments/web-1", "shop/b", "shop/d"]));
     list.take(SHOP, vec![bookmark("9", true)], &columns(), NOW).expect("events");
     assert_eq!(shown(&list), some(&["payments/web-1", "shop/d"]));
+
+    // Once more, all of it in one piece: it is the same row, not another.
+    let mut view = View::default();
+    view.refresh(list.rows().expect("shown"), NOW);
+    list.begin(SHOP);
+    list.take(SHOP, vec![put("shop", "d", "9"), bookmark("9", true)], &columns(), NOW)
+        .expect("events");
+    assert_eq!(view.refresh(list.rows().expect("shown"), NOW), Drawn::Same);
 
     // Ended half way: what came is taken, and there is nothing to go on from.
     list.begin(SHOP);

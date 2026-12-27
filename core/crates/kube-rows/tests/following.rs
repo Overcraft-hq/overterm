@@ -571,3 +571,22 @@ fn a_list_that_was_long_gives_its_room_back() {
     assert!(matches!(view.refresh(&rows, NOW), Drawn::Some(_)));
     assert_eq!((view.len(), shown(&view, &rows)[0].as_str()), (100, "a/p9"));
 }
+
+#[test]
+fn a_view_stays_right_while_a_long_list_empties() {
+    let names: Vec<String> = (0..1_500).map(|at| format!("p{at:04}")).collect();
+    let cells: Vec<_> =
+        names.iter().map(|name| ("a", json!([name, "1/1", "Running", 0, "5m"]))).collect();
+    let mut rows = listed(&cells);
+    let mut view = View::new(Filter::default(), by(ColumnId::Cell(0), true));
+    view.refresh(&rows, NOW);
+    // A few at a time, so the view always knows what went; on the way the list
+    // gives its empty places back.
+    for (at, some) in names.chunks(50).enumerate() {
+        rows.change(some.iter().map(|name| gone("a", name)).collect(), NOW);
+        view.refresh(&rows, NOW);
+        let left: Vec<_> =
+            names[(at + 1) * 50..].iter().rev().map(|name| format!("a/{name}")).collect();
+        assert_eq!(shown(&view, &rows), left);
+    }
+}
