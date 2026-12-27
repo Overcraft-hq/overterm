@@ -1,0 +1,14 @@
+{"answer":{},"input":{"elicitation":false,"piece":"capabilities","roots":false,"sampling":false}}
+{"answer":{"roots":{"listChanged":true}},"input":{"elicitation":false,"piece":"capabilities","roots":true,"sampling":false}}
+{"answer":{"sampling":{}},"input":{"elicitation":false,"piece":"capabilities","roots":false,"sampling":true}}
+{"answer":{"roots":{"listChanged":true},"sampling":{}},"input":{"elicitation":false,"piece":"capabilities","roots":true,"sampling":true}}
+{"answer":{"elicitation":{"form":{}}},"input":{"elicitation":true,"piece":"capabilities","roots":false,"sampling":false}}
+{"answer":{"elicitation":{"form":{}},"roots":{"listChanged":true}},"input":{"elicitation":true,"piece":"capabilities","roots":true,"sampling":false}}
+{"answer":{"elicitation":{"form":{}},"sampling":{}},"input":{"elicitation":true,"piece":"capabilities","roots":false,"sampling":true}}
+{"answer":{"elicitation":{"form":{}},"roots":{"listChanged":true},"sampling":{}},"input":{"elicitation":true,"piece":"capabilities","roots":true,"sampling":true}}
+{"answer":{"name":"b","uri":"file:///a/b"},"input":{"name":"b","piece":"root","uri":"file:///a/b"}}
+{"answer":{"uri":"file:///a"},"input":{"name":"","piece":"root","uri":"file:///a"}}
+{"answer":{"uri":"file:///c"},"input":{"name":null,"piece":"root","uri":"file:///c"}}
+{"answer":["file:///tmp/Some%20Folder","Some Folder"],"input":{"folder":"/tmp/Some Folder","piece":"folder"}}
+{"answer":["file:///tmp/b/","b"],"input":{"folder":"/tmp/a/../b/","piece":"folder"}}
+{"answer":["file:///","/"],"input":{"folder":"/","piece":"folder"}}

@@ -136,9 +136,23 @@ pub struct Root {
 }
 
 impl Root {
-    /// A folder as Foundation writes its file URL: percent-encoded, a
-    /// slash at its end, named by its last part.
+    /// A folder as Foundation writes its file URL: `.` and `..` taken out,
+    /// percent-encoded, a slash at its end, named by its last part (`/`
+    /// the root's).
     pub fn folder(path: &Path) -> Root {
+        let mut standardized = std::path::PathBuf::new();
+        for part in path.components() {
+            match part {
+                std::path::Component::CurDir => {}
+                std::path::Component::ParentDir => {
+                    if !standardized.pop() {
+                        standardized.push("..");
+                    }
+                }
+                other => standardized.push(other),
+            }
+        }
+        let path = standardized.as_path();
         let text = path.to_string_lossy();
         let mut uri = String::from("file://");
         for byte in text.bytes() {
@@ -152,7 +166,10 @@ impl Root {
         if !uri.ends_with('/') {
             uri.push('/');
         }
-        let name = path.file_name().map(|it| it.to_string_lossy().into_owned());
+        let name = path
+            .file_name()
+            .map(|it| it.to_string_lossy().into_owned())
+            .or_else(|| path.has_root().then(|| "/".to_owned()));
         Root { uri, name }
     }
 
