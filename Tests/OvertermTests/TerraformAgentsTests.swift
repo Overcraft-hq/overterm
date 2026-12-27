@@ -751,6 +751,30 @@ final class TerraformPromptBlockTests: XCTestCase {
         XCTAssertEqual(TerraformPrompt.parse(continued)?.line.operation, "destroy")
     }
 
+    /// A command of several lines: each is one, and a comment is none.
+    func testACommandOfSeveralLines() throws {
+        func parse(_ lines: [String]) -> TerraformPrompt? {
+            let box = lines.map { "│   " + $0 + " │\n" }.joined()
+            return TerraformPrompt.parse("│ Bash command │\n│ │\n" + box + "│ │\n│ Do you want to proceed? │\n│ ❯ 1. Yes │\n│   2. No │\n")
+        }
+        let base = URL(fileURLWithPath: "/w/acme-live")
+        let prompt = try XCTUnwrap(parse(["cd envs/prod", "terraform apply -auto-approve", "Apply the change"]))
+        XCTAssertEqual(prompt.line.operation, "apply")
+        XCTAssertEqual(prompt.command, "cd envs/prod\nterraform apply -auto-approve")
+        XCTAssertEqual(TerraformPrompt.folder(of: prompt.command!, line: prompt.line, base: base).path, "/w/acme-live/envs/prod")
+        XCTAssertEqual(TerraformAsk(prompt: prompt, warning: nil).preview.prefix(2), ["$ cd envs/prod", "  terraform apply -auto-approve"])
+        XCTAssertEqual(parse(["terraform init", "terraform apply"])?.line.operation, "apply")
+        let commented = try XCTUnwrap(parse(["# It's time; see cd x", "cd envs/prod", "terraform \\", "  destroy"]))
+        XCTAssertEqual(commented.line.operation, "destroy")
+        XCTAssertEqual(TerraformPrompt.folder(of: commented.command!, line: commented.line, base: base).path, "/w/acme-live/envs/prod")
+        XCTAssertNil(parse(["terraform plan # ; terraform apply", "Plan it"]))
+        // A text, not a command.
+        XCTAssertNil(parse(["cat > notes.md <<'EOF'", "terraform apply", "EOF"]))
+        XCTAssertNil(parse(["git commit -m \"docs: when to run", "terraform apply\""]))
+        // Prose above a question that names no command.
+        XCTAssertNil(TerraformPrompt.parse("The next step is\nterraform apply -auto-approve\n\nDo you want to proceed?\n❯ 1. Yes\n  2. No\n"))
+    }
+
     /// A `terraform apply` said earlier in the chat is no ask for an `ls`.
     func testNothingAboveTheBlockIsRead() {
         let screen = """

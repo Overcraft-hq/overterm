@@ -118,7 +118,10 @@ package struct TerraformCommandLine: Equatable, Sendable {
 
     /// Every terraform-family command of a line, in order: `terraform plan
     /// && terraform apply` is a plan and an apply (3.3 reads them all).
-    package static func all(in line: String) -> [TerraformCommandLine] { all(in: ShellCommandLine.commands(in: line)) }
+    /// `comments`: as `ShellCommandLine.commands` has it.
+    package static func all(in line: String, comments: Bool = false) -> [TerraformCommandLine] {
+        all(in: ShellCommandLine.commands(in: line, comments: comments))
+    }
 
     private static func all(in commands: [ShellCommandLine.Command]) -> [TerraformCommandLine] {
         commands.filter { tools.contains($0.tool) }.map { make($0) }
