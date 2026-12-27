@@ -6,6 +6,7 @@
 use overterm_api::response::{format, status_text};
 
 use crate::execution::RunResult;
+use crate::line_diff::{self, Unified};
 
 /// How many responses a request keeps.
 pub const PER_REQUEST: usize = 20;
@@ -79,4 +80,22 @@ impl Entry {
 /// `list` with `entry` in front, the oldest past [`PER_REQUEST`] dropped.
 pub fn adding(entry: Entry, list: &[Entry]) -> Vec<Entry> {
     std::iter::once(entry).chain(list.iter().cloned()).take(PER_REQUEST).collect()
+}
+
+/// The difference from `older` to `newer`, as the changes pane writes one —
+/// "response at <time>" on each side, `time` saying a response's time as the
+/// menu does (the computer's own way: Swift's `APIHistory.time`) — with three
+/// lines of context; empty text when they are the same.
+pub fn difference(
+    older: &Entry,
+    newer: &Entry,
+    time: impl Fn(jiff::Timestamp) -> String,
+) -> Unified {
+    line_diff::unified(
+        &older.comparable(),
+        &newer.comparable(),
+        &format!("response at {}", time(older.sent)),
+        &format!("response at {}", time(newer.sent)),
+        3,
+    )
 }

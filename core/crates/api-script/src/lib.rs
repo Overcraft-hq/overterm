@@ -22,6 +22,7 @@ pub mod execution;
 pub mod grpc;
 pub mod history;
 pub mod identity;
+pub mod line_diff;
 pub mod mcp;
 pub mod mcp_sign_in;
 pub mod protoc;

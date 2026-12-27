@@ -246,3 +246,39 @@ fn a_result_and_a_run_as_an_agent_reads_them() {
     );
     assert!(agent::run_busy("Smoke").starts_with("A run of “Smoke” is going on"));
 }
+
+#[test]
+fn a_unified_diff_by_line() {
+    load("api", "line-diff").check(|input| {
+        let context = input["context"].as_u64().expect("context") as usize;
+        let diff = overterm_api_script::line_diff::unified(
+            text(input, "before"),
+            text(input, "after"),
+            "old",
+            "new",
+            context,
+        );
+        json!({"text": diff.text, "added": diff.added, "removed": diff.removed})
+    });
+}
+
+#[test]
+fn two_responses_compared() {
+    let entry = |status: u16, body: &str, at: i64| {
+        let result = RunResult {
+            response: Some(response(status, &[("X-A", "1")], body)),
+            ..RunResult::default()
+        };
+        HistoryEntry::new(&result, jiff::Timestamp::from_second(at).unwrap())
+    };
+    let time = |at: jiff::Timestamp| format!("t{}", at.as_second());
+    let older = entry(200, "plain", 10);
+    let newer = entry(404, "plain", 20);
+    let diff = history::difference(&older, &newer, time);
+    assert_eq!(
+        diff.text,
+        "--- response at t10\n+++ response at t20\n@@ -1,4 +1,4 @@\n-200 OK\n+404 Not Found\n X-A: 1\n \n plain\n\\ No newline at end of file\n"
+    );
+    assert_eq!((diff.added, diff.removed), (1, 1));
+    assert_eq!(history::difference(&older, &older.clone(), time), Default::default());
+}
