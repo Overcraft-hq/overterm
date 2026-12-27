@@ -64,6 +64,8 @@ impl Host for Editing {
             | EditorEvent::Changed
             | EditorEvent::Selected
             | EditorEvent::Saved
+            | EditorEvent::Conflicts(_)
+            | EditorEvent::Resolved
             | EditorEvent::Entered { .. } => {}
         })
         .detach();

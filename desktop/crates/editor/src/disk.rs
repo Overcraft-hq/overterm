@@ -10,7 +10,7 @@ use std::time::Duration;
 use futures::StreamExt as _;
 use futures::channel::{mpsc, oneshot};
 use gpui::{
-    AnyElement, Context, PromptLevel, Role, SharedString, Task, Window, div, prelude::*, px,
+    AnyElement, Context, Pixels, PromptLevel, Role, SharedString, Task, Window, div, prelude::*, px,
 };
 use overterm_platform::watch::{Change, Concern, Following, Reach, Watchers};
 use overterm_text::{Conflict, Disk as Found, OpenError, Outcome, Resolution, SaveError};
@@ -21,6 +21,8 @@ use crate::pane::{EditorEvent, EditorPane};
 /// How often a file is looked at that the system doesn't watch for us, while
 /// its window is the one in use. It asks for the file's date and size.
 const POLL: Duration = Duration::from_secs(2);
+/// What the words of a bar have at least, before its buttons go under them.
+const WORDS: Pixels = px(220.);
 
 #[derive(Default)]
 pub(crate) struct Disk {
@@ -456,8 +458,11 @@ impl EditorPane {
             .aria_label(words.clone())
             .flex()
             .flex_none()
+            // Where there is little room the buttons are under the words.
+            .flex_wrap()
             .items_center()
-            .gap(px(8.))
+            .gap_x(px(8.))
+            .gap_y(px(4.))
             .min_h(px(30.))
             .px(px(12.))
             .py(px(4.))
@@ -465,11 +470,11 @@ impl EditorPane {
             .border_color(self.look.border)
             .text_size(px(12.))
             .line_height(px(18.))
-            .child(div().flex_1().min_w_0().child(words))
+            .child(div().flex_grow(1.).flex_shrink(1.).flex_basis(WORDS).min_w_0().child(words))
             .children(buttons)
     }
 
-    fn choice(
+    pub(crate) fn choice(
         &self,
         id: &'static str,
         name: &'static str,
@@ -481,6 +486,7 @@ impl EditorPane {
             .border_1()
             .border_color(self.look.border)
             .text_color(self.look.text)
+            .debug_selector(|| id.to_owned())
             .on_click(cx.listener(move |pane, _, window, cx| does(pane, window, cx)))
             .into_any_element()
     }
