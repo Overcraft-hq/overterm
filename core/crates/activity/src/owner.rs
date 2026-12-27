@@ -340,7 +340,12 @@ impl<'a> Builder<'a> {
         let agent = pane
             .agent
             .filter(|(agent, _)| id == *agent || self.snapshot.table.descends(id, *agent));
-        let reason = if !in_tree {
+        // On Windows a program whose parent has ended may have a place in the
+        // terminal as before: Git's shells start each that way.
+        let left_terminal = !in_tree && self.snapshot.os != Os::Windows;
+        let reason = if !in_tree && !left_terminal {
+            format!("carries {words}’s tag: what started it has ended")
+        } else if !in_tree {
             format!("carries {words}’s tag: it left its terminal (nohup, disown)")
         } else if pane.root == Some(id) {
             format!("the session of {words}")
@@ -353,7 +358,7 @@ impl<'a> Builder<'a> {
             }
         };
         let mut owner = Owner::because(place, reason);
-        owner.marks = Marks { left_terminal: !in_tree, ..marks };
+        owner.marks = Marks { left_terminal, ..marks };
         owner.tab = Some(pane.tab);
         owner.agent = agent;
         owner.pane_role = Some(self.pane_role(process, pane, agent));

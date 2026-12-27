@@ -387,6 +387,39 @@ fn linux_and_windows_say_what_they_know() {
     assert_eq!((placed.reason(20), placed.reason(24)), ("its parent has ended", "parent acme.exe"));
 }
 
+/// Git's bash on Windows: each program is started by a process that is gone by
+/// then, whose number may be a stranger's since.
+#[test]
+fn a_pane_on_windows_has_what_its_shell_no_longer_leads_to() {
+    let windows = Computer::new(Os::Windows);
+    let stranger = 1_150;
+    for program in [
+        Program::new(APP, 4, "Overterm.exe"),
+        Program::new(1_101, APP, "bash.exe"),
+        Program::new(1_120, 1_110, "sleep.exe").tag("pane-a"),
+        Program::new(1_130, stranger, "node.exe").tag("pane-a").listens("127.0.0.1", 3_000),
+        Program::new(stranger, 4, "globex.exe"),
+        Program::new(1_160, stranger, "globex-helper.exe"),
+        Program::new(1_170, 1_111, "acme-old.exe").tag("pane-gone"),
+    ] {
+        windows.add(program);
+    }
+    let mut context = Context::new(APP);
+    context.tabs = vec![tab(WEB, "web")];
+    context.panes = vec![Pane { terminal: None, ..pane("pane-a", WEB, 1_101, 0) }];
+    let placed = Placed::of(&windows, &context);
+    for pid in [1_120, 1_130] {
+        assert_eq!(*placed.place(pid), a_pane("pane-a"));
+        assert_eq!(placed.reason(pid), "carries “web”’s tag: what started it has ended");
+        assert!(!placed.owner(pid).marks.left_terminal);
+    }
+    // Strangers, though one has the number of what started one of them, and one
+    // a tag that this Overterm knows nothing of.
+    for pid in [stranger, 1_160, 1_170] {
+        assert_eq!(*placed.place(pid), Place::Elsewhere, "{pid}");
+    }
+}
+
 #[test]
 fn a_program_that_becomes_another_is_placed_by_the_new_one() {
     let (mac, context) = mac();
