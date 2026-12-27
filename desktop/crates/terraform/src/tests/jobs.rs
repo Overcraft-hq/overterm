@@ -25,7 +25,7 @@ fn press(stage: &mut Stage, job: Job) {
 }
 
 /// How often terraform was started as `command`, and with what the last time.
-fn calls(stage: &Stage, command: &str) -> (usize, String) {
+pub fn calls(stage: &Stage, command: &str) -> (usize, String) {
     let calls = (0..).map_while(|at| {
         std::fs::read_to_string(stage.desk.bin.join("calls").join(at.to_string())).ok()
     });

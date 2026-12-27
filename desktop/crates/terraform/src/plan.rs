@@ -2,7 +2,7 @@
 //! it to the end. What goes on does so in the session; here it is looked at while the place
 //! is on screen.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -32,6 +32,7 @@ use crate::known::{Shared, Terraform};
 use crate::lines::{Line, lines};
 use crate::reading::{Overview, chains, name};
 use crate::state::{self, StateLine, StateRead};
+use crate::unlocking::Unlocking;
 
 pub static PLAN: About = About {
     id: "terraform-plan",
@@ -133,6 +134,8 @@ pub(crate) struct PlanView {
     is_shown: bool,
     pub shows: Shows,
     begun: Vec<Begun>,
+    /// What has become of the locks that stopped them, by the plans' names.
+    pub unlocks: HashMap<String, Unlocking>,
     /// Applies that go on or whose end nobody has seen, the last first.
     pub applies: Vec<ApplyRun>,
     /// The plan isn't of what is there any more.
@@ -190,6 +193,7 @@ impl PlanView {
             is_shown: false,
             shows: Shows::Nothing,
             begun: Vec::new(),
+            unlocks: HashMap::new(),
             applies: Vec::new(),
             old: None,
             filter,
@@ -293,6 +297,10 @@ impl PlanView {
             }
             Shows::Nothing | Shows::Refused(..) | Shows::Checked(..) => false,
         }
+    }
+
+    pub fn is_begun_here(&self, run: &PlanRun) -> bool {
+        self.begun.iter().any(|it| it.id == run.id())
     }
 
     fn files_of(&self, run: &PlanRun) -> Vec<String> {
@@ -514,7 +522,7 @@ impl PlanView {
         cx.notify();
     }
 
-    fn root_of(&self, run: &PlanRun) -> Of {
+    pub fn root_of(&self, run: &PlanRun) -> Of {
         let begun = self.begun.iter().find(|it| it.id == run.id());
         Of {
             place: run.place().clone(),
@@ -778,23 +786,23 @@ async fn begin(shared: &Shared, want: &Want, is_agreed: bool) -> Result<Started,
     run.map(Started::Is).map_err(|why| sentence(&why.to_string()))
 }
 
-/// The root of a plan, for its apply.
-struct Of {
-    place: Place,
+/// The root of a plan, for its apply, and for the lock that stopped it.
+pub(crate) struct Of {
+    pub place: Place,
     /// As it was planned from. Its files are read anew.
     overview: Option<Arc<Overview>>,
     files: Vec<String>,
 }
 
 impl Of {
-    fn overview(&self, shared: &Shared) -> Option<Arc<Overview>> {
+    pub fn overview(&self, shared: &Shared) -> Option<Arc<Overview>> {
         // Of a plan that an agent began, or another window.
         let read = || Overview::read(shared, &self.place.checkout).map(Arc::new);
         self.overview.clone().or_else(read)
     }
 
     /// Asked last, with the marks as they are by then.
-    fn judged(&self, shared: &Shared, overview: &Overview) -> Judged {
+    pub fn judged(&self, shared: &Shared, overview: &Overview) -> Judged {
         overview.judge(shared, &self.place.root, None, &self.files)
     }
 

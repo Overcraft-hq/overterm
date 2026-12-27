@@ -3040,9 +3040,11 @@ The http backend is told no ID, and whichever lock is there goes (`Held::is_any`
 Neither command is stopped by whoever waits no longer. A `force-unlock` that didn't end
 by itself says that the lock may be gone or not.
 
-*The app's:* to offer it only for a lock that a plan named, to a person and never to an
-agent, to have the root's name typed, and to say what isn't known (`Held::not_known`)
-before that. A terraform of which nobody can say what state it is on doesn't refuse, but
+The question is made here too (`Held::question`), and `unlock` takes what was typed: the
+root's name, whether it is production or not. A root that is only planned
+(`terraform.roots`, `writable: false`) keeps its lock. It is offered only for a lock that a
+plan named, to a person and never to an agent, and what isn't known (`Held::not_known`) is
+said before the name is typed. A terraform of which nobody can say what state it is on doesn't refuse, but
 is told of: its settings have to be worked out, or the system doesn't tell its folder, as
 Windows never does. The sentence says that it can't be known, not that nobody has the lock.
 
@@ -3100,6 +3102,10 @@ thread that draws, and shown.
   Return is a no where something goes, but in the field once the name is typed.
 - **An apply is shown until its end was seen**, also one of an app that is gone: the panel
   says that there is one, whichever checkout it is of.
+- **A lock that somebody left behind** is taken away from the plan that it stopped, with Force
+  Unlock…, and only in the window that began that plan. Who may hold it is looked at before
+  the question and again after it. What came of it stands under the plan as long as the window
+  is there, and nowhere else.
 - **An init is asked about each time**, with all that it gets from elsewhere
   (`Checkout::fetches`): the providers with the versions that are locked, and each module of
   no folder here, those first that may be another the next time (a branch, no version, plain

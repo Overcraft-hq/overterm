@@ -5508,6 +5508,7 @@ dependencies = [
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
  "image",
+ "jiff 1.1.1",
  "overterm-field",
  "overterm-fonts",
  "overterm-git",

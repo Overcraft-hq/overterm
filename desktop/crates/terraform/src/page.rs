@@ -161,13 +161,15 @@ impl PlanView {
             }
             (PlanNow::Planned(_), Some(page)) => all.extend(self.planned(run, page, says, cx)),
             (PlanNow::Failed(failure), _) => {
-                all.push(self.title(place.name(), says, Vec::new()).into_any_element());
+                let unlock = self.unlock_button(cx).into_iter().collect();
+                all.push(self.title(place.name(), says, unlock).into_any_element());
                 all.push(wide(sentence(&failure.why), failed).into_any_element());
                 for one in &failure.told.diagnostics {
                     all.push(wide(one.said(), theme.text2).into_any_element());
                 }
                 let left = failure.left_behind.clone();
                 all.extend(left.map(|it| wide(it, theme.orange_text).into_any_element()));
+                all.extend(self.lock_drawn());
             }
             (PlanNow::Stopped, _) => {
                 all.push(self.title(place.name(), says, Vec::new()).into_any_element());

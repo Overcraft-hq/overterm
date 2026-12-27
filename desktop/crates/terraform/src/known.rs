@@ -13,6 +13,7 @@ use overterm_platform::{Folder, Folders, Platform};
 use overterm_terraform::backend::Identity;
 use overterm_terraform::carried::{self, Carried};
 use overterm_terraform::marked::{About, By, Judged, Marked, States};
+use overterm_terraform::running::Running;
 use overterm_terraform::version::Version;
 use overterm_terraform_run::environment;
 use overterm_terraform_run::session::Session;
@@ -20,6 +21,10 @@ use overterm_terraform_run::{Asked, Finding, Runs, Terraform as Program};
 use serde::{Deserialize, Serialize};
 
 const STATES: &str = "terraform-states.json";
+
+/// Looks which terraforms run on this computer. `None` where nobody can tell. It may take a
+/// second.
+pub type Looks = Arc<dyn Fn() -> Option<Running> + Send + Sync>;
 
 /// What the app's settings say.
 #[derive(Clone, Debug, Default)]
@@ -50,6 +55,7 @@ pub(crate) struct Shared {
     program: Arc<Mutex<Option<PathBuf>>>,
     pub judge: Judge,
     versions: Arc<Mutex<HashMap<PathBuf, Version>>>,
+    pub looks: Looks,
 }
 
 /// Which roots are production, for the panel, the questions and the tools of agents alike:
@@ -93,6 +99,7 @@ impl Terraform {
         runs: Runs,
         session: Session,
         known: Known,
+        looks: Looks,
         cx: &mut App,
     ) -> Entity<Self> {
         let environment = platform.environment();
@@ -110,6 +117,7 @@ impl Terraform {
                 folders: platform.folders().clone(),
             },
             versions: Arc::default(),
+            looks,
         };
         shared.say(known.marked, known.program);
         let runs = shared.runs.clone();

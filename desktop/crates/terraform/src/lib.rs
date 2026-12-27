@@ -36,12 +36,13 @@ mod plan;
 mod reading;
 mod results;
 mod state;
+mod unlocking;
 mod worktree;
 
 #[cfg(test)]
 mod tests;
 
-pub use known::{Judge, Known, Terraform};
+pub use known::{Judge, Known, Looks, Terraform};
 pub use panel::{ROOTS, Roots, TypeIn};
 pub use plan::{PLAN, Plans};
 pub use worktree::Preparing;

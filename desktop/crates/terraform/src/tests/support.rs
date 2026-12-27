@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use ghostty_config::Action;
@@ -12,6 +13,7 @@ use overterm_platform::process::warden::Guard;
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_terraform::marked::{Marked, Set};
+use overterm_terraform::running::Running;
 use overterm_terraform_run::Runs;
 use overterm_terraform_run::session::Session;
 use overterm_window::{Host, Item, Panel, Takes, Workspace};
@@ -136,6 +138,8 @@ pub struct Desk {
     pub platform: Platform,
     pub top: PathBuf,
     pub bin: PathBuf,
+    /// The terraforms that run on it, as far as anybody can tell.
+    pub running: Arc<Mutex<Option<Running>>>,
     program: Option<PathBuf>,
     processes: Processes,
 }
@@ -161,7 +165,8 @@ impl Desk {
         fs::create_dir_all(top.join(".git")).unwrap();
         fs::create_dir_all(&bin).unwrap();
         let processes = Processes::new(Guard::Nobody).unwrap();
-        let desk = Self { platform, top, bin, program: None, processes };
+        let running = Arc::new(Mutex::new(Some(Running::default())));
+        let desk = Self { platform, top, bin, running, program: None, processes };
         for root in ["envs/dev", "envs/prod"] {
             desk.has(
                 &format!("{root}/main.tf"),
@@ -215,7 +220,9 @@ impl Desk {
     pub fn app(&self, marked: Option<Marked>, cx: &mut App) -> Entity<Terraform> {
         let (environment, session) = (self.platform.environment(), Session::default());
         let runs = Runs::new(&self.platform, &self.processes, &environment, &session);
-        Terraform::new(&self.platform, &self.processes, runs, session, self.known(marked), cx)
+        let (known, running) = (self.known(marked), self.running.clone());
+        let looks = Arc::new(move || running.lock().unwrap().clone());
+        Terraform::new(&self.platform, &self.processes, runs, session, known, looks, cx)
     }
 }
 
