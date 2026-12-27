@@ -35,6 +35,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/kube-prometheus` | a cluster's Prometheus: found, asked what it holds, and asked no more than it can bear |
 | `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
 | `core/crates/settings` | what a person can set, and their keys: `settings.json` and `keybindings.json` read, edited in place, and what of a change is held back |
+| `core/crates/themes` | Settings ▸ Themes without a window: a Ghostty theme file read for drawing it, the catalogue (the person's folder before Ghostty's own table from `ghostty-config`), the gallery's filter, grid and Back, a theme file edited in place, a VS Code theme imported. A crate of its own: `ghostty-config` reads a configuration by Ghostty's rules for the terminal; this is the settings page's, which draws, filters and writes theme files |
 | `core/crates/terraform-run` | what starts terraform: which program, with which variables, and the few command lines there are |
 | `core/crates/terraform-agents` | what an agent may ask of Terraform, as the bridge's tools |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |

@@ -6123,6 +6123,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-themes"
+version = "0.0.0"
+dependencies = [
+ "ghostty-config",
+ "overterm-answers",
+ "overterm-settings",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-typefaces"
 version = "0.0.0"
 dependencies = [
