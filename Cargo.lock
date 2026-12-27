@@ -5133,6 +5133,7 @@ dependencies = [
  "overterm-command-line",
  "overterm-masking",
  "overterm-platform",
+ "overterm-text",
  "serde_json",
  "tempfile",
  "unicode-segmentation",
