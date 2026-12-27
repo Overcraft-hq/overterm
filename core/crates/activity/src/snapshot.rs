@@ -337,22 +337,25 @@ pub struct Snapshot {
     /// The names of those who have processes, where they are known.
     pub users: HashMap<User, Arc<str>>,
     pub history: Arc<Ring>,
-    pub limits: SystemLimits,
+    pub constants: Constants,
     pub cost: Cost,
 }
 
-/// What the system is set to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SystemLimits {
+/// What stays as it is while the computer runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Constants {
     /// Where the ports begin that are given to whoever asks for none.
     pub first_ephemeral_port: u16,
     /// How many processes this user may have, where that is a number.
     pub processes: Option<u32>,
+    /// Which start of the computer this is, where a process's start is counted
+    /// from it: an [`Id`] means nothing after the next.
+    pub boot: Option<Arc<str>>,
 }
 
-impl Default for SystemLimits {
+impl Default for Constants {
     fn default() -> Self {
-        Self { first_ephemeral_port: 49_152, processes: None }
+        Self { first_ephemeral_port: 49_152, processes: None, boot: None }
     }
 }
 

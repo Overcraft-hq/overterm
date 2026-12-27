@@ -23,7 +23,7 @@ use crate::origin::Markers;
 use crate::process::{Id, Os, Process, User};
 use crate::ring::Ring;
 use crate::snapshot::{
-    Cost, Demand, Facts, Folder, PaneSlice, Program, Responsible, Snapshot, SystemLimits,
+    Constants, Cost, Demand, Facts, Folder, PaneSlice, Program, Responsible, Snapshot,
 };
 use crate::sockets::{SocketReader, Sockets};
 use crate::system::{Identity, Listed, System, Wants};
@@ -110,7 +110,7 @@ pub(crate) struct Reader {
     users: HashMap<User, Option<Arc<str>>>,
     history: Arc<Ring>,
     pace: Pace,
-    system_limits: SystemLimits,
+    constants: Constants,
 }
 
 /// The new programs that a reading may take on.
@@ -125,7 +125,7 @@ impl Reader {
     pub fn new(system: Arc<dyn System>, masker: Arc<dyn Masker>, limits: Limits) -> Self {
         let sockets = system.sockets();
         let folders = Folders::new(system.clone());
-        let system_limits = system.limits();
+        let constants = system.constants();
         Self {
             system,
             masker,
@@ -141,7 +141,7 @@ impl Reader {
             users: HashMap::new(),
             history: Arc::default(),
             pace: Pace::default(),
-            system_limits,
+            constants,
         }
     }
 
@@ -384,7 +384,7 @@ impl Reader {
             terminals,
             users,
             history: Arc::default(),
-            limits: self.system_limits,
+            constants: self.constants.clone(),
             cost,
         };
         Arc::make_mut(&mut self.history).merge(&snapshot);

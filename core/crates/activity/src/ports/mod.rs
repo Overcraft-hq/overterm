@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::IpAddr;
 use std::sync::Arc;
 
+use crate::column::{Column, MISSING};
 use crate::context::{Context, Published, Tab, TabId, Title};
 use crate::list::Scope;
 use crate::owner::{Place, is_published};
@@ -12,7 +13,7 @@ use crate::process::{Id, Os};
 use crate::row::{Calendar, Note, Row};
 use crate::snapshot::Snapshot;
 use crate::sockets::{Families, Foreign, Protocol, Socket};
-use crate::text::{count, file_name, folder_name};
+use crate::text::{bytes, count, file_name, folder_name};
 
 mod collisions;
 mod connections;
@@ -248,6 +249,23 @@ impl PortRow {
         }
     }
 
+    /// The same for an agent: without the address, and without the name of
+    /// what publishes it.
+    pub(crate) fn plain_reach(&self) -> &'static str {
+        match self.reach {
+            _ if self.published_by.is_some() => "published by a tunnel",
+            Reach::ThisComputer => "This computer",
+            Reach::Network => "Network",
+            Reach::Address => "one address",
+        }
+    }
+
+    /// Its URL for an agent: none where it would have the computer's address
+    /// in the network.
+    pub(crate) fn plain_url(&self) -> Option<&str> {
+        self.url.as_deref().filter(|_| self.reach != Reach::Address)
+    }
+
     pub(crate) fn said_name(&self) -> &str {
         if self.process.is_empty() { "a process the system doesn’t name" } else { &self.process }
     }
@@ -310,6 +328,19 @@ pub struct Container {
     /// 100 is one core. `None` until it was read.
     pub cpu: Option<f64>,
     pub memory: Option<u64>,
+}
+
+impl Container {
+    /// The words of a column. What is a process's alone is empty.
+    pub fn cell(&self, column: Column) -> String {
+        let number = |known: Option<String>| known.unwrap_or_else(|| MISSING.to_owned());
+        match column {
+            Column::Name => self.name.clone(),
+            Column::Cpu => number(self.cpu.map(|cpu| format!("{cpu:.1}"))),
+            Column::Memory => number(self.memory.map(bytes)),
+            _ => String::new(),
+        }
+    }
 }
 
 /// What launchd was told, on macOS.
@@ -415,7 +446,7 @@ pub(crate) fn ports(rows: &[Arc<Row>], inputs: &Inputs) -> Ports {
         } else if let Some(process) = row.holder.and_then(|id| by_id.get(&id)) {
             row.note = Note::of_port(&process.notes, row.port);
         }
-        row.is_folded = row.port >= inputs.snapshot.limits.first_ephemeral_port
+        row.is_folded = row.port >= inputs.snapshot.constants.first_ephemeral_port
             && row.tab.is_none()
             && row.owner.is_folded();
     }

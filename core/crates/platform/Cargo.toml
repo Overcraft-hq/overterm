@@ -15,8 +15,8 @@ thiserror = "2"
 zeroize.workspace = true
 
 [target.'cfg(unix)'.dependencies]
-libc = "0.2"
-rustix = { version = "1", features = ["event", "fs", "pipe", "process", "pty", "termios"] }
+libc.workspace = true
+rustix = { workspace = true, features = ["event", "fs", "pipe", "process", "pty", "termios"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # GPUI's own choice for the Secret Service, with the same features. Only its

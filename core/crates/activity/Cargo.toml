@@ -12,5 +12,10 @@ workspace = true
 [dependencies]
 # What a row says of time is said in the person's.
 jiff.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
 # Command lines hold passwords until they are masked.
 zeroize.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["fs", "process"] }

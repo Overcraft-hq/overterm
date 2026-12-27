@@ -30,11 +30,13 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std"] 
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std"] }
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std"] }
+libc = "0.2"
 proptest = "1"
 # The time zone is the computer's: no table of our own but on Windows, which has
 # none.
 jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
 regex = "1"
+rustix = "1"
 serde_json = "1"
 sha2 = "0.11"
 tempfile = "3"

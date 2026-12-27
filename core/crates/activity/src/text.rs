@@ -100,6 +100,11 @@ impl ForAgents<'_> {
         cut(self.whole(text), AGENT_FIELD)
     }
 
+    /// The same with another end: `most` characters.
+    pub fn at_most(&self, most: usize, text: &str) -> String {
+        cut(self.whole(text), most)
+    }
+
     /// Overterm's own, which aren't cut.
     pub fn whole(&self, text: &str) -> String {
         on_one_line(&with_home(self.home, &title(self.masker, text)))
@@ -127,15 +132,20 @@ pub fn with_home(home: &str, text: &str) -> String {
     if home.is_empty() || home == "/" {
         return text.to_owned();
     }
+    with_folder(home, "~", text)
+}
+
+/// `folder` as `word`, wherever a path is it or in it.
+pub(crate) fn with_folder(folder: &str, word: &str, text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
-    while let Some(at) = rest.find(home) {
-        let after = &rest[at + home.len()..];
+    while let Some(at) = rest.find(folder) {
+        let after = &rest[at + folder.len()..];
         let ends = after.chars().next().is_none_or(|next| {
             next.is_whitespace() || matches!(next, '/' | '\\' | '"' | '\'' | ')' | ',' | ';' | ':')
         });
         out.push_str(&rest[..at]);
-        out.push_str(if ends { "~" } else { home });
+        out.push_str(if ends { word } else { folder });
         rest = after;
     }
     out.push_str(rest);

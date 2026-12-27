@@ -152,6 +152,35 @@ impl Census {
     }
 }
 
+/// The three lists of the page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Section {
+    Processes,
+    Listening,
+    LeftBehind,
+}
+
+impl Section {
+    pub const ALL: [Self; 3] = [Self::Processes, Self::Listening, Self::LeftBehind];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Processes => "Processes",
+            Self::Listening => "Listening",
+            Self::LeftBehind => "Left Behind",
+        }
+    }
+
+    /// As files have it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Processes => "processes",
+            Self::Listening => "listening",
+            Self::LeftBehind => "leftBehind",
+        }
+    }
+}
+
 /// How the person looks at it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct View {
@@ -380,7 +409,7 @@ impl Census {
             energy: own().filter_map(|row| row.rates()?.energy).reduce(|one, two| one + two),
             zombies: own().filter(|row| row.process.is_zombie()).count(),
             stopped: stopped.map(|row| row.id()).take(Summary::STOPPED).collect(),
-            limit: self.snapshot.limits.processes,
+            limit: self.snapshot.constants.processes,
             unread: self.snapshot.unread,
             has_rates: self.rows.iter().any(|row| row.rates().is_some()),
             ..Summary::default()
