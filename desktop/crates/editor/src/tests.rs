@@ -14,6 +14,7 @@ mod following;
 mod going;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod measure;
+mod menu;
 mod navigating;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
@@ -34,6 +35,9 @@ use crate::{EditorPane, Look, Options};
 
 pub(crate) const APP: App =
     App { id: "io.github.overcraft-hq.overterm.tests", name: "Overterm Tests", folder: "tests" };
+
+/// Commands of the text that give the keyboard to something else.
+const LEAVE_THE_TEXT: [&str; 2] = ["editor.characters", "editor.showMenu"];
 
 /// One in a window of its own, with the keyboard.
 pub(crate) fn with(

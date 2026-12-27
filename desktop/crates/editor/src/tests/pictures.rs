@@ -231,6 +231,31 @@ fn where_the_caret_is() {
     }
 }
 
+/// The menu, and one that has no room below the pointer nor beside it.
+#[test]
+fn what_a_right_click_offers() {
+    let look = Look::default();
+    for (at, name) in [((160., 60.), "menu"), ((690., 290.), "menu-in-the-corner")] {
+        let Some(mut stage) = Stage::new((700., 300.), |window, cx| {
+            EditorPane::with_text(SAMPLE, rust(), Look::default(), window, cx)
+        }) else {
+            return;
+        };
+        let words = SAMPLE.find("words").unwrap();
+        stage.update(|pane, _, cx| pane.select(&[words..words + 5], cx));
+        stage.settle();
+        let before = stage.picture("menu-before");
+        stage.update(|pane, window, cx| {
+            pane.open_menu(gpui::point(px(at.0), px(at.1)), window, cx);
+            pane.menu.as_mut().unwrap().go(1);
+        });
+        stage.settle();
+        let picture = stage.picture(name);
+        let raised = count(&picture, look.raised);
+        assert!(raised > count(&before, look.raised) + 40_000, "{raised}");
+    }
+}
+
 #[test]
 fn found_and_composed_and_asked() {
     let look = Look::default();

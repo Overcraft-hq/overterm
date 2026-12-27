@@ -36,6 +36,7 @@ mod input;
 mod keys;
 mod look;
 mod matching;
+mod menu;
 mod pane;
 mod picker;
 mod places;

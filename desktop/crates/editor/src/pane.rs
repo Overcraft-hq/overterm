@@ -1,6 +1,7 @@
 //! The editor: the view and all that is around it, put together.
 
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, AppContext as _, Bounds, Context, Entity, EventEmitter, FocusHandle,
@@ -29,6 +30,7 @@ use crate::hover::{Hover, Pointer};
 use crate::input::{Composing, Typing};
 use crate::keys;
 use crate::look::Look;
+use crate::menu::Menu;
 use crate::picker::Picker;
 use crate::places::{Target, top};
 use crate::problems::ProblemsOf;
@@ -174,6 +176,7 @@ pub struct EditorPane {
     pub(crate) search: Option<Search>,
     /// A list of places, to go to one.
     pub(crate) picker: Option<Picker>,
+    pub(crate) menu: Option<Menu>,
     /// What its file's language server knows.
     pub(crate) service: Service,
     /// What the word at the caret may become.
@@ -309,6 +312,7 @@ impl EditorPane {
     ) -> Self {
         let colors = Colors::default();
         let is_line = options.shape == Shape::Line;
+        let pane = cx.weak_entity();
         let view = cx.new(|cx| {
             let mut view = EditorState::new(window, cx)
                 .line_number(options.line_numbers && !is_line)
@@ -319,12 +323,14 @@ impl EditorPane {
                 .folding(false)
                 .indent_guides(!is_line)
                 .tab_size(TabSize { tab_size: options.tab_width, hard_tabs: false })
-                .context_menu(false)
                 .scroll_beyond_last_line(is_line.then_some(0))
                 .placeholder(options.placeholder.clone());
             view.set_highlighter_factory(colors.reader(), cx);
             // For good: what is typed goes to the buffer, and comes from there.
             view.set_readonly(true, cx);
+            view.on_context_menu(Rc::new(move |_, _, at, window, cx| {
+                let _ = pane.update(cx, |pane, cx| pane.open_menu(at, window, cx));
+            }));
             view
         });
         let focus = view.focus_handle(cx);
@@ -352,6 +358,7 @@ impl EditorPane {
             options,
             search: None,
             picker: None,
+            menu: None,
             service: Service::default(),
             completing: None,
             hover: None,
@@ -672,6 +679,7 @@ impl EditorPane {
                 cx.listener(|pane, _, _, cx| pane.go_through(false, cx)),
             )
             .on_modifiers_changed(cx.listener(Self::modifiers_change))
+            .on_action(cx.listener(Self::show_menu))
             .when(typing, |area| {
                 area.on_action(cx.listener(Self::undo))
                     .on_action(cx.listener(Self::redo))
@@ -754,7 +762,7 @@ impl Focusable for EditorPane {
 }
 
 impl Render for EditorPane {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = &self.look;
         let pane = div()
             .key_context(keys::EDITOR)
@@ -786,7 +794,9 @@ impl Render for EditorPane {
             .on_action(cx.listener(Self::go_to_line))
             .on_action(cx.listener(Self::go_to_file));
         if self.is_line() {
-            return pane.h(self.line_height()).child(self.text_area(cx)).into_any_element();
+            let menu = self.menu_box(window, cx);
+            let pane = pane.h(self.line_height()).child(self.text_area(cx));
+            return pane.children(menu).into_any_element();
         }
         let failed = match &self.stage {
             Stage::Failed(why) => Some(div().p(px(16.)).text_color(look.dim).child(why.clone())),
@@ -808,6 +818,7 @@ impl Render for EditorPane {
                 }
             }))
             .children(self.foot(cx))
+            .children(self.menu_box(window, cx))
             .into_any_element()
     }
 }

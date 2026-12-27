@@ -962,6 +962,13 @@ the interface; it is one type, `EditorPane`.
   along with the edits until then, and the caret's is looked up when it has
   rested for 60 ms: a key costs the same with it, in 7.9 MB with 12,900 symbols
   too.
+- **A right click**, Shift-F10 or the Menu key opens a menu (`menu.rs`) with what
+  can be done at the caret, which goes there first unless what is selected was
+  clicked. Its commands are those of `keys.rs`, by their names, with the keys
+  they have; what can't be done, for want of a language server say, is grey.
+  GPUI has no system menus, so it is drawn, and does what one does: arrows,
+  Return, a command's first letter, Esc. A line has only Cut, Copy, Paste and
+  Select All, and the fields over the text have none.
 - **Go to File** (`files.rs`: ⌘P, or Ctrl-P) finds a file of the checkout by
   some letters of its name or its path, `name:12:4` at a line of it. `git
   ls-files` says which there are, each time, without those that are ignored and
@@ -983,12 +990,12 @@ in the editor or in a preview (below); until there are settings,
 Swift app's `settings.json`: `languageServers` and `formatOnSave` too.
 
 What it doesn't do: replace, compare the two sides of a conflict, fold without
-Vim's keys, list the blocks of a Terraform file, a context menu, a middle
-click's paste on Linux, a file that isn't there yet, or letting assistive
-programs change the text (they read it, and type as a keyboard does). A line over 10,000 bytes has no colours, and a text with one is
-never wrapped: at 5 MB in one line a key took 160 ms wrapped. Several carets
-work as the view has them (Option- or Alt-click, one above or below, the next
-occurrence).
+Vim's keys, list the blocks of a Terraform file, a middle click's paste on
+Linux, a file that isn't there yet, or letting assistive programs change the
+text (they read it, and type as a keyboard does). A line over 10,000 bytes has
+no colours, and a text with one is never wrapped: at 5 MB in one line a key took
+160 ms wrapped. Several carets work as the view has them (Option- or Alt-click,
+one above or below, the next occurrence).
 
 On an M1 Max in release, milliseconds of the interface's thread, half of them
 below the first number and all below the second:
@@ -1058,6 +1065,7 @@ Wayland.
 | After a click with ⌘ (Ctrl) held into another file: back and forward by the keys and by the mouse's side buttons | The window one came from is in front with the caret where it was, and the other one again |
 | ⇧⌘M (Ctrl-Shift-M) with two files open in two windows, one with a mistake; Return on it | Both files' problems are there, the errors first; the other window comes to the front, at the place |
 | The caret through a file's functions, by the arrows held down and by clicks; the window made narrow | The line over the text follows when the caret rests, without a flicker; what it loses is its beginning |
+| A right click on a word, on something selected, and near the window's corner; there arrows, a letter, Return, Esc, a click elsewhere; the Menu key on Windows and Linux; with VoiceOver on | The menu is whole in the window; it does what a system's menu does, and the text has the keyboard afterwards; each command is said as it is chosen |
 | ⌘P (Ctrl-P) in a big repository, some letters at once and Return right after; again, and Return alone | The list is there at once and the files soon after; it goes to what was typed; it goes back to the file before |
 | VoiceOver (Mac), Orca (Linux) | It says the file's name and that it is a text; reads by letter, word and line as the caret moves, and what is selected; in the find bar the count |
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |

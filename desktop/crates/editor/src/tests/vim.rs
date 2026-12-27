@@ -16,7 +16,7 @@ use proptest::prelude::*;
 use proptest::sample::{Index, select as select_of};
 use serde_json::Value;
 
-use super::{APP, of_file, of_text, select, take_all_back};
+use super::{APP, LEAVE_THE_TEXT, of_file, of_text, select, take_all_back};
 use crate::{Command, EditorEvent, EditorPane, Look, Options, Place, VimMemory, VimMode};
 use model::read;
 
@@ -712,11 +712,10 @@ enum Step {
 
 fn step() -> impl Strategy<Value = Step> {
     let keys = select_of(KEYS.split(' ').map(str::to_owned).collect::<Vec<_>>());
-    // Not the ones for other parts of the editor.
     // Those of the parts around the text take the keyboard.
     let commands = Command::all().iter().filter(|command| command.place != Place::Editor);
     let commands: Vec<_> =
-        commands.map(|command| command.id).filter(|id| *id != "editor.characters").collect();
+        commands.map(|command| command.id).filter(|id| !LEAVE_THE_TEXT.contains(id)).collect();
     prop_oneof![
         40 => keys.prop_map(Step::Keys),
         3 => select_of(commands).prop_map(Step::Command),
