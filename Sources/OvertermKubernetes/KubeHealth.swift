@@ -552,13 +552,19 @@ package enum KubeHealth {
     /// not (kubectl's `error when applying patch:` and the patch), one with
     /// something in it as Go prints an object (`data:map[pin:…]`), or the
     /// piece of JSON an older decoder quotes around what it couldn't read.
+    /// The groups are what a cell asks for (`cellCutAtManifest`): `line`, a
+    /// field that begins one; `under`, `object` and `map`, that it has
+    /// something under it; `bytes`, the decoder's.
     private static let manifestStart: NSRegularExpression = {
         let field = "(?:apiVersion|kind|data|stringData|binaryData|metadata)"
-        let line = #"(?:^|\\r|\\n)[ \t]*"#
-        let yaml = "\(line)(?:-[ \\t]+)?\(field):|\(line)---"
-        let json = #"(?:\{\s{0,64})?\\{0,7}""# + field + #"\\{0,7}"\s{0,64}:"#
-        let go = "(?<![A-Za-z0-9_])" + field + #":map\[[^\]]"#
-        let decoder = "error found in #[0-9]+ byte of"
+        let line = #"(?:^|\\r\\n|\\r|\\n)[ \t]*"#
+        let end = #"(?:[\r\n\u0085\u2028\u2029]|\\r\\n|\\r|\\n)"#
+        let full = #"\{\s*+[^\}\s]"#
+        let map = #"map\[[^\]]"#
+        let yaml = "\(line)(?:-[ \\t]+)?(?<line>\(field)):(?<under>[ \\t]*(?:\(end)|\(full)))?|\(line)---"
+        let json = #"(?:\{\s{0,64})?\\{0,7}""# + field + #"\\{0,7}"\s{0,64}:"# + "(?<object>\\s*+(?:\(full)|\(map)))?"
+        let go = "(?<![A-Za-z0-9_])\(field):(?<map>\(map))"
+        let decoder = "(?<bytes>error found in #[0-9]+ byte of)"
         // A pattern of ours, compiled by the tests.
         return try! NSRegularExpression(pattern: "\(yaml)|\(json)|\(go)|\(decoder)", options: .anchorsMatchLines)
     }()
@@ -568,18 +574,49 @@ package enum KubeHealth {
     /// quotes it whole, a Secret's too.
     package static func cutAtManifest(_ message: String) -> String {
         guard let start = manifestStart.firstMatch(in: message, range: NSRange(location: 0, length: message.utf16.count)) else { return message }
-        let before = (message as NSString).substring(to: start.range.location).trimmingCharacters(in: .whitespacesAndNewlines)
+        return cut(message, at: start.range.location)
+    }
+
+    private static func cut(_ text: String, at start: Int) -> String {
+        let before = (text as NSString).substring(to: start).trimmingCharacters(in: .whitespacesAndNewlines)
         return before.isEmpty ? "… manifest omitted" : before + " … manifest omitted"
     }
 
-    /// Whether a list's cell may quote a manifest at all — a line's end, a
-    /// quote, a backslash or a `[` in it —: ten thousand rows have few that
-    /// do, and `kind: web` in a column stays.
-    package static func mayQuoteManifest(_ cell: String) -> Bool {
+    /// A list's cell up to where it surely quotes a manifest; nil for one
+    /// that stays. A message loses a few words at worst, but a cell may be
+    /// anything — `data: 3 keys`, or a reference to an object, whose JSON
+    /// has a `kind` too — and is there to be read. So it takes a field with
+    /// something under it, two fields that each begin a line, or the
+    /// decoder's piece of JSON.
+    package static func cellCutAtManifest(_ cell: String) -> String? {
+        guard mayQuoteManifest(cell) else { return nil }
+        let text = cell as NSString
+        var start: Int?
+        var first: String?
+        var isSure = false
+        manifestStart.enumerateMatches(in: cell, range: NSRange(location: 0, length: text.length)) { match, _, stop in
+            guard let match else { return }
+            if start == nil { start = match.range.location }
+            isSure = ["under", "object", "map", "bytes"].contains { match.range(withName: $0).location != NSNotFound }
+            let line = match.range(withName: "line")
+            if line.location != NSNotFound {
+                let field = text.substring(with: line)
+                if let first, first != field { isSure = true }
+                first = first ?? field
+            }
+            if isSure { stop.pointee = true }
+        }
+        guard isSure, let start else { return nil }
+        return cut(cell, at: start)
+    }
+
+    /// Whether a list's cell may quote a manifest at all, by the characters
+    /// that none does without: ten thousand rows have few that do.
+    private static func mayQuoteManifest(_ cell: String) -> Bool {
         cell.utf8.contains { byte in
             switch byte {
             // U+0085 and U+2028 end a line too: C2 85, E2 80 A8.
-            case 0x0A, 0x0D, UInt8(ascii: "\""), UInt8(ascii: "\\"), UInt8(ascii: "#"), UInt8(ascii: "["), 0xC2, 0xE2: true
+            case 0x0A, 0x0D, UInt8(ascii: "\""), UInt8(ascii: "\\"), UInt8(ascii: "#"), UInt8(ascii: "["), UInt8(ascii: "{"), 0xC2, 0xE2: true
             default: false
             }
         }

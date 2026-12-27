@@ -431,6 +431,46 @@ final class KubeHealthTests: XCTestCase {
     }
 
 
+    /// A message loses a few words at worst; a cell is there to be read, and
+    /// may hold anything.
+    func testACellIsCutOnlyWhereItSurelyQuotesAManifest() {
+        let omitted = "… manifest omitted"
+        for (quoted, left) in [
+            ("\napiVersion: v1\nkind: Secret\nstringData:\n  pin: hunter22", ""), ("\n  apiVersion: v1\n  kind: Secret\n  data:\n    pin: hunter22", ""),
+            ("\r\napiVersion: v1\r\nstringData:\r\n  pin: hunter22", ""), ("\u{2028}data:\u{2028}  pin: hunter22", ""),
+            ("\u{85}kind: Secret\u{85}stringData: |\u{85}  pin: hunter22", ""), ("\n---\nkind: Secret\nstringData:\n  pin: hunter22", ""),
+            ("\n- apiVersion: v1\n  stringData: {pin: hunter22}", ""), ("\nstringData: {pin: hunter22}", ""),
+            ("\nmetadata:\n  annotations: {pin: hunter22}", ""), ("\nkind: Secret\nstringData: # its pin\n  pin: hunter22", ""),
+            ("\nstringData: \t\n  pin: hunter22", ""), (#"\napiVersion: v1\nstringData:\n  pin: hunter22"#, ""),
+            (#" \r\n  data:\r\n    pin: hunter22"#, ""), (#" \r  binaryData:\r    pin: hunter22"#, ""),
+            ("\n{\"stringData\":{\"pin\":\"hunter22\"}}\nto:", ""), (#" {"apiVersion":"v1","data":{"pin":"hunter22"},"kind":"Secret"}"#, ""),
+            (#" {"spec":1, "stringData" : { "pin":"hunter22"}}"#, #" {"spec":1,"#), (#" "{\"data\":{\"pin\":\"hunter22\"}}""#, " \""),
+            (#" &{map["apiVersion":"v1" "data":map["pin":"hunter22"]]}"#, " &{map["),
+            (" map[apiVersion:v1 data:map[pin:hunter22] kind:Secret]", " map[apiVersion:v1"),
+            (#" error found in #10 byte of ...|{"pin":"hunter22"},"kind|..., bigger"#, ""), (" error found in #9 byte of ...|=hunter22|...", ""),
+        ] {
+            for before in ["", "it failed"] {
+                let cell = before + quoted
+                let kept = before + left
+                let cut = kept.isEmpty ? omitted : kept.trimmingCharacters(in: .whitespaces) + " " + omitted
+                XCTAssertEqual(KubeHealth.cellCutAtManifest(cell), cut, cell)
+                XCTAssertEqual(KubeHealth.cutAtManifest(cell), cut, "a message, too: \(cell)")
+            }
+        }
+        XCTAssertEqual(KubeHealth.cellCutAtManifest("kind: Shop\n---\ndata: 3 keys"), omitted, "two fields, whatever is between them")
+        for cell in [
+            "data: 3 keys", "kind:x", "kind: Secret", "data:", "data: {}", "metadata: ok, kind: ok", "kind: Role\nkind: ClusterRole", "ready\ndata: 3 keys",
+            "---", "--- \nnone", "4 (2m ago)", "registry.acme.example:5000/acme/data:1.2", "kinds: 3, data: 7",
+            #"{"apiVersion":"apps/v1","kind":"Deployment","name":"web"}"#, #"{"data":[{"secretKey":"pin"}],"metadata":{}}"#, #"{"data":"3 keys"}"#,
+            "map[data:map[] kind:Shop]", "Secret.data of type map[string][]uint8", "https://acme.example/kind:\n/data", "",
+        ] {
+            XCTAssertNil(KubeHealth.cellCutAtManifest(cell), cell)
+        }
+        for message in ["kind: Secret", "metadata: x", "---", "data:"] {
+            XCTAssertEqual(KubeHealth.cutAtManifest(message), omitted, "a message's one field is enough")
+        }
+    }
+
     // MARK: What needs another object
 
     func testAServiceSelectingNothingAndAnIngressToNothing() {
