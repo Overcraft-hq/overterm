@@ -16,5 +16,6 @@ pub mod ksql;
 pub mod neo4j;
 pub mod observability;
 pub mod rabbit;
+pub mod rabbit_monitor;
 pub mod rest;
 pub mod search;
