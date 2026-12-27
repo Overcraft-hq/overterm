@@ -45,8 +45,12 @@ pub(crate) fn after(first: &Keystroke, cx: &App) -> Vec<(String, &'static str)> 
 
 /// The name a panel's key has in the file of a person's keys.
 fn command_of(about: &About) -> String {
-    let is_tabs = about.id == crate::TAB_LIST.id;
-    if is_tabs { "tabs.list".into() } else { format!("{}.show", about.id) }
+    match about.id {
+        id if id == crate::TAB_LIST.id => "tabs.list".into(),
+        // The shipped app's overview is of the same tasks.
+        "tasks" => "agents.overview".into(),
+        id => format!("{id}.show"),
+    }
 }
 
 fn panel_keys(about: &About, cx: &App) -> Vec<String> {
@@ -340,6 +344,35 @@ mod tests {
         bound.predicate().is_some_and(|it| it.to_string() == NOWHERE)
     }
 
+    /// The decided list's, for Linux and Windows (docs/rust.md, Keys). Those that aren't
+    /// here are Ghostty's there, or have none.
+    #[test]
+    fn the_keys_off_the_mac_are_the_decided_ones() {
+        let ours = commands::all().iter().filter_map(|it| Some((it.id, it.elsewhere()?)));
+        let ours: Vec<_> = ours.filter(|it| !it.0.starts_with("groups.goto")).collect();
+        let decided = [
+            ("tabs.newClaude", "ctrl-shift-x c"),
+            ("tabs.newCodex", "ctrl-shift-x x"),
+            ("tabs.newOpencode", "ctrl-shift-x shift-o"),
+            ("tasks.new", "ctrl-shift-x shift-n"),
+            ("tabs.reopenClosed", "ctrl-shift-r"),
+            ("tabs.nextAttention", "ctrl-shift-y"),
+            ("tabs.info", "ctrl-shift-x t"),
+            ("tabs.peek", "ctrl-shift-x o"),
+            ("sidebar.toggle", "ctrl-shift-b"),
+            ("groups.new", "ctrl-shift-g n"),
+            ("groups.switcher", "ctrl-shift-g g"),
+            ("groups.focus", "ctrl-shift-g f"),
+            ("groups.stash", "ctrl-shift-g s"),
+            ("groups.broadcast", "ctrl-shift-g b"),
+            ("splits.equalize", "ctrl-shift-g ="),
+            ("columns.sidebar", "ctrl-shift-s"),
+            ("tabs.back", "ctrl-shift-["),
+            ("tabs.forward", "ctrl-shift-]"),
+        ];
+        assert_eq!(ours, decided);
+    }
+
     #[gpui::test]
     fn two_keys_one_after_the_other(cx: &mut gpui::TestAppContext) {
         let theirs = Keybinds::new();
@@ -355,7 +388,8 @@ mod tests {
         } else {
             assert_eq!(new, Some("Ctrl+Shift+G N".into()));
             assert!(islands.contains(&("N".into(), "Group Selected Tabs")));
-            assert_eq!(islands.len(), 14);
+            assert!(islands.contains(&("=".into(), "Equalize Panes")));
+            assert_eq!(islands.len(), 15);
         }
         assert!(leads("ctrl-shift-r", cx).is_empty());
     }

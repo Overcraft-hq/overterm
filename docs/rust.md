@@ -2146,8 +2146,8 @@ takes it back; any other key goes to the program, the first one before it.
 | | Mac | Linux, Windows | |
 |---|---|---|---|
 | New tab | ⌘T | Ctrl+Shift+T | Ghostty's |
-| New Claude tab, Codex tab, opencode tab | ⌥⌘C, ⌥⌘X, ⌥⌘O | Ctrl+Shift+X, then C, X; none | ours |
-| New task | ⇧⌘N | Ctrl+Shift+X, then N | ours |
+| New Claude tab, Codex tab, opencode tab | ⌥⌘C, ⌥⌘X, ⌥⌘O | Ctrl+Shift+X, then C, X, Shift+O | ours |
+| New task | ⇧⌘N | Ctrl+Shift+X, then Shift+N | ours; N is the notes’ |
 | Close the pane, or the tab | ⌘W | Ctrl+Shift+W | Ghostty's; it closes the tab there |
 | Next, previous tab | ⇧⌘], ⇧⌘[ | Ctrl+Tab, Ctrl+Shift+Tab; Ctrl+Page Down, Ctrl+Page Up | Ghostty's |
 | Tab 1 to 8, the last | ⌘1 … ⌘9 | Alt+1 … Alt+9 | Ghostty's |
@@ -2165,7 +2165,7 @@ takes it back; any other key goes to the program, the first one before it.
 | Next, previous pane | ⌘], ⌘[ | Ctrl+Super+], Ctrl+Super+[ | Ghostty's |
 | The pane beside it | ⌥⌘ and an arrow | Ctrl+Alt and an arrow | Ghostty's |
 | The pane alone, and back | ⇧⌘↩ | Ctrl+Shift+Enter | Ghostty's |
-| A pane's size | ⌃⌘ and an arrow; ⌃⌘= all the same | Ctrl+Shift+Super and an arrow | Ghostty's |
+| A pane's size | ⌃⌘ and an arrow; ⌃⌘= all the same | Ctrl+Shift+Super and an arrow; Ctrl+Shift+G, = | Ghostty's; the last ours |
 | New window | ⌘N | Ctrl+Shift+N | Ghostty's |
 | The window minimized; the app hidden, the others | ⌘M; ⌘H, ⌥⌘H | — | ours; the system's elsewhere |
 | Every unsaved file saved | ⌥⌘S | — | ours |
@@ -2246,7 +2246,7 @@ it.
 | | Quit Overterm | ⌘Q G | always | Ctrl+Shift+Q |
 | File | New Window; New Tab | ⌘N G; ⌘T G | always, with no window too; in a window | the same keys with Ctrl+Shift, the strip's + and its menu |
 | | New Claude Tab; New Codex Tab; New opencode Tab; New pi Tab; New Gemini Tab | ⌥⌘C; ⌥⌘X; ⌥⌘O | in a window | the strip's menu |
-| | New Task… | ⇧⌘N | in a window | Ctrl+Shift+X, then N; the menu of the strip's + |
+| | New Task… | ⇧⌘N | in a window | Ctrl+Shift+X, then Shift+N; the menu of the strip's + |
 | | Pin / Unpin Tab; Mute / Unmute Tab; Mark Tab as Unread | | a tab is there; the last: it isn't marked | the tab's menu |
 | | Suspend / Resume Tab | | a terminal is in the tab; not on Windows | the tab's menu |
 | | Save | ⌘S | the file isn't saved, or a save formats it | Ctrl+S |
