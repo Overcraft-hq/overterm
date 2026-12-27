@@ -1,0 +1,11 @@
+{"answer":{"name":"vite","place":":5173","via":""},"input":{"container":null,"endpoint":"127.0.0.1:5173","forward":false,"port":5173,"process":"vite"}}
+{"answer":{"name":"node","place":":3000","via":""},"input":{"container":null,"endpoint":"localhost:3000","forward":false,"port":3000,"process":"node"}}
+{"answer":{"name":"server","place":":8080","via":""},"input":{"container":null,"endpoint":"[::1]:8080","forward":false,"port":8080,"process":""}}
+{"answer":{"name":"rails","place":"0.0.0.0:3000","via":""},"input":{"container":null,"endpoint":"0.0.0.0:3000","forward":false,"port":3000,"process":" rails "}}
+{"answer":{"name":"postgres","place":":5432","via":"docker"},"input":{"container":"db-1","endpoint":"127.0.0.1:5432","forward":false,"port":5432,"process":"postgres"}}
+{"answer":{"name":"cache","place":":6379","via":"docker"},"input":{"container":"cache","endpoint":"127.0.0.1:6379","forward":false,"port":6379,"process":""}}
+{"answer":{"name":"svc/web","place":":8080","via":"port-forward"},"input":{"container":null,"endpoint":"127.0.0.1:8080","forward":true,"port":8080,"process":"svc/web"}}
+{"answer":{"name":"forward","place":":9090","via":"port-forward"},"input":{"container":null,"endpoint":"localhost:9090","forward":true,"port":9090,"process":""}}
+{"answer":{"name":"api","place":"192.168.1.4:8000","via":"port-forward"},"input":{"container":"api-1","endpoint":"192.168.1.4:8000","forward":true,"port":8000,"process":"api"}}
+{"answer":{"name":"server","place":"10.0.0.2:80","via":""},"input":{"container":null,"endpoint":"10.0.0.2:80","forward":false,"port":80,"process":""}}
+{"answer":{"name":"x","place":"127.0.0.2:1","via":""},"input":{"container":null,"endpoint":"127.0.0.2:1","forward":false,"port":1,"process":"x"}}
