@@ -1414,8 +1414,16 @@ over. The pane header says what is under the pointer instead.
 A column of everything waiting on you, to the right of the terminal. The
 marks in the strip say *which* tab wants you; the inbox puts the question
 in front of you — what the agent is asking, the diff or command it is
-about, and its own choices as buttons. Answering types the number and
-Return into that pane.
+about, and its own choices as buttons. Answering presses one key in that
+pane (`AgentPrompt.press`): Return for the choice the agent has marked,
+else the choice's digit — a key, never text: text is a bracketed paste,
+which Codex's list drops, and the Return that used to follow took the
+marked "Yes" for a Deny. A Return after the digit only when the same
+question is still there, read twice, with that choice marked now
+(`isMarked`): a list that took the digit may show its next question,
+which nobody has seen. A reply in words gets its Return once the words
+are on the pane's screen (`InboxModel.arrived`), and isn't offered at a
+dialog whose choices weren't read (`AgentPrompt.showsDialog`).
 
 It only ever offers choices it **read off that pane's screen**
 (`Inbox/AgentPrompt`, pure): the last run of numbered lines, the sentence
@@ -1427,7 +1435,7 @@ something different is the one mistake this must not make. "Deny" and
 A tab reaches the inbox only when `TabActivity` says it needs you; the
 inbox is the attention list, not a screen scraper — for an agent that
 sends no signal, the screen check (Agents) is what marks it. Gemini CLI
-takes the digit alone (`confirmsOnKey`); opencode's dialog, with no
+gets the digit alone, whichever is marked (`confirmsOnKey`); opencode's dialog, with no
 numbers, is said and never answered. It polls (1.5 s) only
 while it is open, because reading a question means reading the screen.
 
@@ -2346,7 +2354,7 @@ A popover per tab, live while open (`TabInfoModel`, `Sources/Overterm/Info/`):
 | Location | tab cwd → checkout, branch, worktree-of, changed files (git) |
 | Running | The census's light slice for its tab (`ActivityMonitor`, docs/design/activity/analysis.md 6.12), every second while it is open — no scan of its own: each pane's tree under its `login` (paired to its surface by `SurfaceProcesses`, since libghostty doesn't expose the pid), and what carries the pane's `OVERTERM_TAB_ID` outside it. A split tab is a group a pane, labelled by what the pane runs (`CommandLedger.running`), else its title, masked; the shell its group's dimmed root; what left its terminal (nohup, disown) under its pane, marked ↗. CPU% since the census's last sample ("—" for a first one), a pane's baselines kept while its processes live, so a split tab reads every pane's; Memory the footprint, Activity Monitor's, real memory (RSS) in the tooltip. A row's tooltip: the command masked as it was read, its folder, its start. |
 | Listening | The census's socket walk of the tab's processes (`ListeningPorts.of(_:in:)`), no lsof — a process's sockets on one port one entry, with their families, scope and the holder's start; then its checkout's containers' and its forwards' ports, a forward's scope from the address kubectl listens on; the address said beside a port bound to one address that isn't loopback, and beside a forward that isn't this Mac's alone (`TabInfoView.address(of:)`: one to the whole network never looks like a loopback one); Open → where it listens (`ListeningPort.url`, Live ports and links); each row says "tcp · v4 + v6 · This Mac" (`TabInfoView.portWords`), its ⋯ Copy URL and Show in Activity. The header's gauge and a process's menu show it in Activity too (`showInActivity`); Tab Info itself signals nothing |
-| Agent session | The tab's agent (ACT-G4, `TabInfoModel.agentSession`): the first agent process in its panes, else the tab's own. Claude Code: `ClaudeUsageReader` on `~/.claude/projects/<cwd as ->/<session>.jsonl`: streamed, incremental, ends-of-line byte search, replies de-duplicated by id | Codex: its rollout (`TabInfoModel.codexRollout` — its id when the pane's resume knows it, else the newest of the last week whose `session_meta` names the folder), read backwards to the last `token_count` carrying `total_token_usage`, the session's running total (`CodexSessionUsage`, the cached part taken out of the input); the money at list prices, labelled an estimate; its quota window with the line's age, "rolled over" past its reset. opencode, pi and Gemini CLI: a sentence saying their usage isn't read |
+| Agent session | The tab's agent (ACT-G4, `TabInfoModel.agentSession`): the first agent process in its panes, else the tab's own. Claude Code: `ClaudeUsageReader` on `~/.claude/projects/<cwd as ->/<session>.jsonl`: streamed, incremental, ends-of-line byte search, replies de-duplicated by id | Codex: its rollout (`TabInfoModel.codexRollout` — its id when the pane's resume knows it, else the newest of the last week whose `session_meta` names the folder), read backwards to the last `token_count` carrying `total_token_usage`, the session's running total (`CodexSessionUsage`, the cached parts taken out of the input, a fork's parent's total taken off); the money at list prices, labelled an estimate, each turn at its own model's (`UsageTailScanner`, as the usage pane reads it), none where a turn's model has no price; its quota window with the line's age, "rolled over" past its reset. opencode, pi and Gemini CLI: a sentence saying their usage isn't read |
 | Disk | The checkout from the disk census (`DiskCensus`, below): one walk the app shares with the Disk page, kept a minute, stopped when the popover closes and nobody else wants it. By class — Build output, Dependencies, Cache, Source and git, Other (`DiskClassReport`) — with "frees about" where Frees differs from Size by more than 5%; "By Folder" for the root's largest entries; Claude's transcripts of the checkout and the worktrees New Task made from it, sized, never opened (`DiskAgentLines`); the volume's line, the guard's figure; Show in Disk opens the Disk page's Folders at the checkout from the same reading. Read only |
 
 macOS hides the environment of Apple-signed binaries (zsh, sleep, git) from
@@ -3827,8 +3835,8 @@ their own numbers down.
 | | Where it comes from |
 |---|---|
 | Claude's windows | `~/.claude.json` → `cachedUsageUtilization`: `five_hour`, `seven_day`, and whatever code-named allowance is live beside them (one of them is a real $250). Claude Code caches the API's answer there and refreshes it only while it runs, so `fetchedAtMs` is shown as an age. The newer `limits` array wins when it is there. These are **account-wide** — the same file's breakdown counts chat and the desktop app — which is why the pane says "Claude", not "Claude Code". |
-| Codex's windows | the last `event_msg`/`token_count` in the newest `~/.codex/sessions/**/rollout-*.jsonl`: `rate_limits` with `used_percent`, `window_minutes` and `resets_at`, plus `plan_type`. Which window is which is read off the minutes — "primary" is the weekly one early in a session. |
-| What it cost | the tokens in those same logs, priced by `ModelPricing` (list prices, the two cache TTLs apart, an unknown model left unpriced rather than free). |
+| Codex's windows | the `event_msg`/`token_count` written last in the newest `~/.codex/sessions/**/rollout-*.jsonl` — by the line's own time: of two sessions at once, the file written last may hold the older numbers —: `rate_limits` with `used_percent`, `window_minutes` and `resets_at`, plus `plan_type`. Which window is which is read off the minutes — "primary" is the weekly one early in a session. A line under another `limit_id` than `codex` holds what one model has left, and is passed over. |
+| What it cost | the tokens in those same logs, priced by `ModelPricing`: both companies' list prices as their pages said them on the day the file names. A model is found by its whole name (a date after it is ignored); any other is left unpriced, never priced as one like it. The two cache TTLs are apart, and so is a long request, which costs more as a whole past 100,000 or 272,000 input tokens: that is told a reply at a time (`UsageCharge`), before the hours are added up. |
 
 `UsageTailScanner` reads a log **backwards** in 256 KB steps and stops at the
 first line with usage older than the window — a day costs about 0.1 MB a
@@ -3837,13 +3845,24 @@ to. It is safe because the lines that carry usage are written in order;
 other lines are not, by up to five hours, so only those may stop the walk.
 A scan is kept against the file's size and modification date.
 
-Three ways to count the same tokens twice, all of them avoided and all of
-them tested: Claude repeats a reply once per content block (deduped by
-`message.id`), a Task agent's tokens are in `…/<session>/subagents/*.jsonl`
-and nowhere else (walked as well), and Codex's `total_token_usage` is a
-running total for the session with `cached_input_tokens` *inside*
-`input_tokens` (so the per-turn `last_token_usage` is what counts, cached
-part taken out and charged at the cache rate).
+The ways to count the same tokens twice, all of them avoided and all of
+them tested. Claude repeats a reply once per content block (deduped by
+`message.id`); a Task agent's tokens are in `…/<session>/subagents/*.jsonl`
+and nowhere else (walked as well). Codex's `total_token_usage` is a running
+total for the session with `cached_input_tokens` and
+`cache_write_input_tokens` *inside* `input_tokens`, so the per-turn
+`last_token_usage` is what counts, both parts taken out and charged at their
+own rates. Codex writes a session's last count again when its limits change,
+on another day too: the running total beside it is its id, and it counts
+when it was written first. And a forked session (`forked_from_id` in its
+first line) begins with its parent's lines, dated to the fork: what is
+dated within five seconds of it is the parent's, for the limits too, and Tab
+Info takes the parent's total off the session's. A `token_count` doesn't
+name its model either: the `turn_context` before it does, so on the way back
+a reply waits for one (`UsageTailScanner.slices`' `model`), past the
+stretch's beginning where it must; a count said again under another model
+stays the first's. The Rust crate
+(`core/crates/usage`) gives the same answers for the same files.
 
 `UsageModel` reads in two tiers: the meters whenever the app is in front
 (for the strip's gauge), the walk over the logs only while the pane shows.
@@ -3861,7 +3880,8 @@ read but the agents' own logs. Settings ▸ General ▸ Usage ▸ Notify when a
 limit is nearly used (`general.usageWarnAt`, off by default): `UsageAlert`
 (pure) picks the windows past it from the meters as read — never one whose
 reset has passed, nor one with no reset to tell — once a window (by its
-reset, `UsageModel.alerted`, app-wide), and the notice says how old the
+reset, ten minutes either way: an agent works it out anew each time —
+`UsageModel.alerted`, app-wide), and the notice says how old the
 figures are (`AttentionNotifier.notifyUsage`, under Notifications'
 switch).
 
@@ -3871,11 +3891,12 @@ dollars at list prices, 0 none) and Offer to stop an agent past its task
 budget (`general.usageBudgetStop`, off) — all four of the group's caps
 held when edited outside the page. `UsageBudget` (pure) reads a week's
 `UsageBreakdown`: today's spend against the day's cap, each session's
-(its logs together, a week) against the task's; a breach once a day or a
-session (`sent`), every sentence an estimate, tokens with no price named
-and never counted; `concerns` says which tabs — a task's by its session
-id, else its agent and folder (a subfolder's log counts), the day's by the
-folders that spent today. `UsageBudgetWatch` (OvertermShell, one for the
+(its logs together, a week) against the task's, while it goes on today; a
+breach once a day or a session (`sent`, as old as the app's run), every
+sentence an estimate, tokens with no price named and never counted;
+`concerns` says which agents spent it — by the session where a tab knows
+it, and then no other in that folder; else by the agent and its folder (a
+subfolder's log counts). `UsageBudgetWatch` (OvertermShell, one for the
 app): while a cap is set, every two minutes, its own `UsageTailScanner`
 over both agents' logs off the main thread — no network —; a breach is
 posted (`notifyUsage`), its tabs marked (`TabActivity.budgetPassed`,

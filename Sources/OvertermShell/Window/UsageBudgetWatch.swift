@@ -73,24 +73,21 @@ package final class UsageBudgetWatch {
         }
     }
 
-    /// The tabs a breach is about, in every window: those with an agent.
+    /// Whether one of a tab's agents spent it: those that run in its panes,
+    /// and the one it was opened for, whose session nobody has seen yet.
+    package static func isAbout(_ breach: UsageBudget.Breach, _ tab: Tab) -> Bool {
+        var agents = tab.paneResumes.values.map { (agent: $0.agent, session: $0.session) }
+        if let own = tab.agent, !agents.contains(where: { $0.agent == own }) { agents.append((own, nil)) }
+        let folder = tab.agentDirectory ?? tab.workingDirectory
+        return agents.contains { UsageBudget.concerns(breach, agent: $0.agent, session: $0.session, folder: folder) }
+    }
+
+    /// The tabs a breach is about, in every window.
     package static func tabs(for breach: UsageBudget.Breach) -> [(TerminalWindowController, Tab)] {
         var found: [(TerminalWindowController, Tab)] = []
         for window in (NSApp as NSApplication?)?.windows ?? [] {
             guard let controller = window.windowController as? TerminalWindowController else { continue }
-            for tab in controller.store.tabs {
-                let agents = Set([tab.agent].compactMap { $0 } + tab.paneResumes.values.map(\.agent))
-                guard !agents.isEmpty || tab.agentDirectory != nil else { continue }
-                let sessions = tab.paneResumes.values.compactMap(\.session)
-                let folder = tab.agentDirectory ?? tab.workingDirectory
-                let agent = agents.first { agent in
-                    if case .task(let provider, _, _) = breach.kind { return agent.rawValue == provider.rawValue }
-                    return true
-                }
-                if UsageBudget.concerns(breach, folder: folder, agent: agent ?? tab.agent, sessions: sessions) {
-                    found.append((controller, tab))
-                }
-            }
+            found += controller.store.tabs.filter { isAbout(breach, $0) }.map { (controller, $0) }
         }
         return found
     }

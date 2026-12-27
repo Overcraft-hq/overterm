@@ -6,6 +6,22 @@ version ([SemVer](https://semver.org)): a commit that changes the app bumps it
 `Scripts/bump-version.sh`, which adds the line here. The commit that brings a
 version is tagged `v<version>`.
 
+## 2.0.5 — 2026-12-27
+
+- Agents: Deny, given in the Inbox, Tab Peek, the overview or a notification, could allow what it refused: the choice was typed as a paste, which Codex's list drops, and the Return after it took the marked Yes. An answer is one key press now, a Return never reaches a question you haven't seen, and a reply in words isn't sent into a dialog that takes keys
+- Inbox: a card shows all of the command it offers to allow, empty lines too, and says how many lines don't fit; the Agents overview shows it over its answers, and a notification begins with its first line
+- Inbox: passwords and tokens in an agent's question are masked on the cards, in Tab Peek, the overview, the strip and notifications; Deny is only a choice that says "no", and a "no, and don't ask again" is never the Always button
+- Tabs: a write that waits for your yes keeps its mark while its agent goes on working
+- Usage: money is at today's list prices, GPT-5.6 and Sonnet 5.5 among them (GPT-5.6 was shown at a quarter of its price); a long request costs what its model asks for long ones, and a model without a known price says so
+- Usage: a Codex turn isn't counted again when only its limits changed, nor its cache writes twice; a forked session isn't charged with its parent's use; a session whose model was changed is priced turn by turn, in Tab Info too
+- Usage: Codex's limits are the newest of all its sessions, one model's own limit is no longer shown as everybody's, and a limit that is nearly used is said once a window
+- Budgets: a session that ended before today isn't announced again at each start, and only the tab of the session that spent the money is marked
+- Tab Info: a cache that Claude keeps for an hour is priced at its own rate
+- Docker: a container made while the list was being read no longer stays missing from it
+- Kubernetes: a manifest quoted in Go's form is cut from messages and cells too, and a column that only names or refers to an object is readable again
+- Masking: tokens and keys are found as the Rust app finds them — Google's `ya29.` tokens, `?code=` and `&sig=` in an address, camel-case names (`idToken`, `X-Amz-Signature`), a value right after `=`, a PGP key block, a password with a space in an address — and a path or a name made of words (`HorizontalPodAutoscaler/acme-web`) is no longer masked as a key
+- Settings: a settings.json with a name broken over two lines inside a value written over several lines could take the app down when a setting was changed
+
 ## 2.0.4 — 2026-12-26
 
 - Editor: Join Lines over an empty line or one of blanks, Return over two selections among the same blanks, and ⌥↑/⌥↓ on a line selected with its ending could garble the text or the selection
@@ -22,6 +38,14 @@ version is tagged `v<version>`.
 - Terraform: a plan with a part Overterm can't read, or with an action it doesn't know, never reads as one without changes; imports by identity are counted, and what forces a replace is found in a module with `count` too
 - Terraform: more of what is secret is masked in a plan and a state — what only the state before it marks, a value inside a JSON text, a Kubernetes Secret in a manifest, and names such as `ssh_private_key`
 - Kubernetes: an Argo CD app read from its marks isn't Healthy when nothing could be told of its only workload
+- Kubernetes: a Secret that Flux or Argo CD couldn't apply, quoted in their error, is left out wherever that error is shown and in every answer to an agent — conditions, events and lists had it whole
+- Terraform and Kubernetes: a command is seen, and its pane marked, behind a wrapper's full path (`/usr/bin/env`, `/usr/bin/time -l`), in `eval`, `chamber exec` and `find -exec`, over several lines that end in a backslash, and after a quoted text that begins with a combining accent
+- Terraform: more commands count as writes, for a pane's mark, an agent's ask and the question at closing — Terragrunt's behind its own words and flags (`run state rm`, `--working-dir envs/prod apply`, `exec -- terraform apply`), `env delete`, `init -migrate-state=true`, and one the shell works out (`terraform $ACTION`); `make TOKEN=… apply` no longer shows the token
+- Terraform: an agent asking to run several lines, `terraform apply` one of them, is marked as asking for a write
+- Terraform: an apply's log hides more of what is secret — a line cut off as terraform was stopped, a value at the end of a long text, and a key that a provisioner prints line by line
+- Terraform: a root's backend is found in a file with Windows line ends or a byte order mark, and an override file's is the one that counts — the root looked local, or on another backend; every `required_version` counts, not the last alone
+- Terraform: a folder that doesn't validate is never said to be valid because a diagnostic couldn't be read, and a lock's ID is the one Terraform names, whatever its Info says
+- Terraform: a password, a token or a key in a module's source isn't shown before an init, in a plan's risks or in a pull request's comment; a release candidate (`1.10.0-rc1`) is no mismatch with `>= 1.10`
 
 ## 2.0.3 — 2026-12-26
 

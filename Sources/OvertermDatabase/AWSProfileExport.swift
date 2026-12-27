@@ -21,8 +21,8 @@ extension AWSProfile {
 
     /// Makes sure `load(name)` answers: from the file, a cached export, or
     /// a new one; throws, in the user's words, when none can.
-    package static func prepare(_ name: String) async throws {
-        guard !name.isEmpty, load(name) == nil else { return }
+    package static func prepare(_ name: String, home: URL = FileManager.default.homeDirectoryForCurrentUser) async throws {
+        guard !name.isEmpty, load(name, home: home) == nil else { return }
         guard !AppEnvironment.isIsolated, !AppEnvironment.isUnitTest else {
             throw DatabaseError.failed("No access key for the AWS profile “\(name)” in ~/.aws/credentials — a test run doesn't ask the AWS CLI.")
         }
@@ -30,7 +30,6 @@ extension AWSProfile {
             throw DatabaseError.failed(
                 "The AWS profile “\(name)” has no access key in ~/.aws/credentials, and the AWS CLI isn't installed to resolve it (SSO, credential_process).")
         }
-        let home = FileManager.default.homeDirectoryForCurrentUser
         let output: String
         do {
             output = try await Git.run(

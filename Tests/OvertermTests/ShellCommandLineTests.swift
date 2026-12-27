@@ -174,6 +174,63 @@ final class ShellCommandLineTests: XCTestCase {
         XCTAssertEqual(tools(line), [])
     }
 
+    /// A shell reads bytes: a combining mark after a quote or a separator
+    /// is a character of the next word, never one with it — read by
+    /// `Character`, the rest of the line was in the quote.
+    func testAMarkSwallowsNoQuoteAndNoSeparator() {
+        let lines = { (line: String) in ShellCommandLine.commands(in: line).map { [$0.tool] + $0.arguments } }
+        XCTAssertEqual(lines("echo \"\u{301}a\"; terraform apply"), [["echo", "\u{301}a"], ["terraform", "apply"]])
+        XCTAssertEqual(lines("echo '\u{301}a'; terraform apply"), [["echo", "\u{301}a"], ["terraform", "apply"]])
+        XCTAssertEqual(lines("echo 'x'\u{301}; terraform apply"), [["echo", "x\u{301}"], ["terraform", "apply"]])
+        XCTAssertEqual(lines("terraform plan;\u{301} terraform apply"), [["terraform", "plan"], ["\u{301}", "terraform", "apply"]], "the mark is a command")
+        XCTAssertEqual(ShellCommandLine.assignment("TOKEN=\u{301}acme"), .init(name: "TOKEN", value: "\u{301}acme"))
+        XCTAssertEqual(lines("terraform plan\r\nterraform apply\r\n"), [["terraform", "plan"], ["terraform", "apply"]])
+    }
+
+    /// `\` at a line's end: the command goes on in the next one.
+    func testALineGoesOnAfterABackslash() {
+        let command = ShellCommandLine.commands(in: "terraform \\\n  -chdir=envs/prod \\\n  apply").first
+        XCTAssertEqual(command?.arguments, ["-chdir=envs/prod", "apply"])
+    }
+
+    func testAWrapperByItsPath() {
+        for line in ["/usr/bin/env terraform apply", "/usr/bin/sudo -u root terraform apply", "/usr/bin/time -l terraform apply"] {
+            let command = ShellCommandLine.commands(in: line).first
+            XCTAssertEqual(command?.tool, "terraform", line)
+            XCTAssertEqual(command?.arguments, ["apply"], line)
+        }
+        XCTAssertEqual(ShellCommandLine.commands(in: "/usr/bin/env kubectl get pods").first?.wrappers, ["env"])
+        XCTAssertEqual(KubeCommandLine.parse("/usr/bin/env KUBECONFIG=/tmp/a kubectl --context fake-prod delete pod a")?.context, "fake-prod")
+    }
+
+    /// `eval`, `chamber exec`, and what `find` runs for each file.
+    func testWhatElseRunsACommand() {
+        let lines = { (line: String) in ShellCommandLine.commands(in: line).map { ([$0.tool] + $0.arguments).joined(separator: " ") } }
+        XCTAssertEqual(lines("eval 'cd envs/prod && terraform apply'"), ["cd envs/prod", "terraform apply"])
+        XCTAssertEqual(lines("eval \"$(direnv hook zsh)\""), ["direnv hook zsh"], "no command named $")
+        XCTAssertEqual(lines("chamber exec acme net -- terraform apply"), ["terraform apply"])
+        XCTAssertEqual(lines("chamber list acme"), ["chamber list acme"])
+        XCTAssertEqual(
+            lines("find . -name main.tf -execdir terraform apply \\; -print"), ["find . -name main.tf -execdir terraform apply ; -print", "terraform apply"])
+        XCTAssertEqual(lines("find . -exec sh -c 'cd {} && terraform apply' \\;").last, "terraform apply")
+        XCTAssertEqual(lines("find . -name '*.tf'"), ["find . -name *.tf"])
+    }
+
+    /// zsh reads no comment at its prompt (`INTERACTIVE_COMMENTS` is off):
+    /// there what follows a `#` runs, and a pane's line says so. A shell
+    /// that runs a string or a script does.
+    func testACommentIsOneOnlyWhereAShellReadsIt() {
+        let lines = { (line: String, comments: Bool) in
+            ShellCommandLine.commands(in: line, comments: comments).map { ([$0.tool] + $0.arguments).joined(separator: " ") }
+        }
+        let line = "terraform plan # ; terraform apply"
+        XCTAssertEqual(lines(line, false), ["terraform plan #", "terraform apply"])
+        XCTAssertEqual(lines(line, true), ["terraform plan"])
+        XCTAssertEqual(lines("bash -c '\(line)'", false), ["terraform plan"])
+        XCTAssertEqual(lines("eval '\(line)'", false), ["terraform plan #", "terraform apply"], "eval's is this shell's")
+        XCTAssertEqual(lines("# Apply it.\nterraform plan a#b '#c' # ; ls\nterraform apply", true), ["terraform plan a#b #c", "terraform apply"])
+    }
+
     /// Kubernetes reads through it unchanged.
     func testKubectlIsReadThroughIt() {
         XCTAssertEqual(KubeCommandLine.parse("cd x && KUBECONFIG=/tmp/a sudo -E kubectl --context fake-prod get pods")?.context, "fake-prod")

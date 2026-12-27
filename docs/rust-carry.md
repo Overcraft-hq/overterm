@@ -32,3 +32,19 @@ Each line: the pull request, what changed, the area and its issue, who.
 - [x] #535 Credentials that stayed readable are masked: Swift's `scrubCredentials` and the Rust `masking` crate are one rule now, the best of both, on `main` too (Masking, #156, Bahattin)
 - [ ] #535 An agent's hidden write is asked about. Databases (#173, Bahattin), API client (#176, Bahattin), Disk (#177, Ali), Kubernetes (#171, Ali)
 - [x] #504 Tests only: no test leaves a plist in ~/Library/Preferences. Nothing to carry
+
+## Merged into `main` as 2.0.4's last and 2.0.5's first, merged into `rust` at 39dd95f4
+
+- [x] #551 A command is seen behind a wrapper's path, in `eval`, `chamber exec` and `find -exec`, over lines that end in a backslash; comments where a shell has them: `overterm-command-line`, `overterm-terraform` (#175, Ali)
+- [x] #551 A manifest that an error quotes is cut from its text before it is shown: `overterm-kube-rows::manifest` (#171, Ali)
+- [ ] #551 The same in a condition, an event and a list, for people and agents. Kubernetes page (#172, Ali)
+- [x] #551 What Terraform's files, stream, diagnostics and lock say, and a write behind Terragrunt's words, a flag's value or a variable: `overterm-terraform` (#175, Ali)
+- [ ] #551 An agent's prompt of several lines is read line by line (`overterm-agents`), and its tab marked. Terraform (#175, Ali)
+- [x] #567 One rule for credentials in a text, in both apps: `overterm-masking` (#156, Bahattin)
+- [x] #584 A name in settings.json over two lines is no edit in place; found by the Rust side's own test: `overterm-settings`
+- [ ] #570 An answer to an agent is one key press, and no Return goes to a question that nobody has seen; a card shows the whole command that it offers to allow, without its passwords. `overterm-agents` has the rules; what types and what shows them: Inbox, overview, notifications (#162, Ali)
+- [ ] #570 A write that waits for a person's yes keeps its tab's mark while its agent works. Window (#162, Ali)
+- [x] #570 Prices by exact name, a long request's own; Codex's limits as written last, a repeated count and a fork's lines counted once; a budget said for who spent it; a limit said once a window: `overterm-usage` (#184, Ali)
+- [ ] #570 Tab Info prices a cache that Claude keeps for an hour as one. Tab Info (#184, Ali)
+- [ ] #570 A container made while the list is read is seen. Docker (#169, Bahattin)
+- [x] #570 A cell that only names a manifest's field is read whole, and a manifest that Go printed is cut from a message: `overterm-kube-rows::manifest` (#171, Ali)

@@ -17,7 +17,7 @@ import Foundation
 /// Read off the screen's last lines; never run. Pure.
 package struct TerraformPrompt: Equatable, Sendable {
     package enum Shape: Equatable, Sendable {
-        /// An agent asks to run `command` (one line, as its prompt shows it).
+        /// An agent asks to run `command` (its lines, as its prompt shows them).
         case agent(command: String)
         /// Terraform itself asks `question` (its own words), in `workspace` when it says one.
         case terraform(question: String, workspace: String?)
@@ -106,31 +106,33 @@ package struct TerraformPrompt: Equatable, Sendable {
         // The choices are the newest thing on screen (a hint line at most
         // under them): one scrolled up under a shell's prompt is answered.
         guard lines[(lastChoice + 1)...].filter({ !$0.isEmpty }).count <= 1 else { return nil }
-        for block in commandBlocks(lines, question: question, firstChoice: firstChoice) {
-            guard let (command, line) = writeCommand(inBlock: block) else { continue }
+        for (block, isCommand) in commandBlocks(lines, question: question, firstChoice: firstChoice) {
+            guard let (command, line) = writeCommand(inBlock: block, isCommand: isCommand) else { continue }
             return TerraformPrompt(shape: .agent(command: TerraformPlanText.cut(masked(command), to: 300)), line: line)
         }
         return nil
     }
 
-    /// The candidate command blocks of a prompt, each its run of lines.
-    package static func commandBlocks(_ lines: [String], question: Int, firstChoice: Int) -> [[String]] {
-        var blocks: [[String]] = []
+    /// The candidate command blocks of a prompt, each its run of lines, and
+    /// whether the prompt says that it is the command: the lines just above
+    /// a question may be prose.
+    private static func commandBlocks(_ lines: [String], question: Int, firstChoice: Int) -> [(lines: [String], isCommand: Bool)] {
+        var blocks: [(lines: [String], isCommand: Bool)] = []
         // Codex: between the question and the choices, from its `$ ` line.
         for run in runs(Array(lines[(question + 1)..<firstChoice])) {
-            if let dollar = run.firstIndex(where: { $0.hasPrefix("$ ") }) { blocks.append(Array(run[dollar...])) } else { blocks.append(run) }
+            if let dollar = run.firstIndex(where: { $0.hasPrefix("$ ") }) { blocks.append((Array(run[dollar...]), true)) } else { blocks.append((run, false)) }
         }
         // Claude Code: its header, then the command and its description.
         let floor = max(0, question - 40)
         if let header = lines[floor..<question].lastIndex(where: { $0.hasPrefix("Bash command") }) {
-            if let run = runs(Array(lines[(header + 1)..<question])).first { blocks.append(run) }
+            if let run = runs(Array(lines[(header + 1)..<question])).first { blocks.append((run, true)) }
         } else {
             // No header: the run just above the question, and no further.
             var end = question
             while end > floor, lines[end - 1].isEmpty { end -= 1 }
             var start = end
             while start > floor, !lines[start - 1].isEmpty, start > end - 12 { start -= 1 }
-            if start < end { blocks.append(Array(lines[start..<end])) }
+            if start < end { blocks.append((Array(lines[start..<end]), false)) }
         }
         return blocks
     }
@@ -155,19 +157,25 @@ package struct TerraformPrompt: Equatable, Sendable {
     /// line, then two, … — so a wrapped command is read whole and the
     /// description under it, when the command already parses, is not.
     /// A trailing `\` is a continuation; a word cut by the wrap is tried
-    /// joined without a space too.
-    package static func writeCommand(inBlock block: [String]) -> (String, TerraformCommandLine)? {
-        var words = block.map { line -> String in
+    /// joined without a space too, and lines of their own (`cd envs/prod`
+    /// over `terraform apply`) each as a command, where the block is one.
+    private static func writeCommand(inBlock block: [String], isCommand: Bool) -> (String, TerraformCommandLine)? {
+        var goesOn: [Bool] = []
+        let words = block.prefix(12).map { line -> String in
             var text = line
             if text.hasPrefix("$ ") { text.removeFirst(2) }
+            goesOn.append(text.hasSuffix("\\"))
             if text.hasSuffix("\\") { text.removeLast() }
             return text.trimmingCharacters(in: .whitespaces)
         }
-        words = Array(words.prefix(12))
         guard !words.isEmpty else { return nil }
         for count in 1...words.count {
             let part = words.prefix(count)
-            let joins = count == 1 ? [part.joined()] : [part.joined(separator: " "), part.joined()]
+            var joins = count == 1 ? [part.joined()] : [part.joined(separator: " "), part.joined()]
+            // What stands under a `<<EOF` is a text, no command.
+            if count > 1, isCommand, !part.dropLast().contains(where: { $0.contains("<<") }) {
+                joins.append(part.indices.map { part[$0] + (goesOn[$0] ? " " : "\n") }.joined().trimmingCharacters(in: .whitespacesAndNewlines))
+            }
             let found = joins.compactMap { joined in writeCommand(in: joined).map { (joined, $0) } }
             // A wrap between words, or inside one (`terraform a` / `pply`):
             // the reading whose operation is one Terraform has.
@@ -176,18 +184,9 @@ package struct TerraformPrompt: Equatable, Sendable {
         return nil
     }
 
-    /// The words Terraform, OpenTofu and Terragrunt take as a command.
-    package static let subcommands: Set<String> = [
-        "apply", "destroy", "import", "taint", "untaint", "force-unlock", "state", "workspace", "refresh", "test", "init", "plan", "show", "output",
-        "validate", "fmt", "console", "providers", "get", "graph", "login", "logout", "metadata", "modules", "version", "query", "run", "run-all",
-        "run --all", "apply-all", "destroy-all", "stack",
-    ]
-
     private static func isKnown(_ line: TerraformCommandLine) -> Bool {
-        guard let operation = line.operation else { return false }
-        if subcommands.contains(operation) { return true }
-        return subcommands.contains(String(operation.split(separator: " ").first ?? ""))
-            || (operation.hasPrefix("run --all") && subcommands.contains(String(operation.split(separator: " ").dropFirst(2).first ?? "")))
+        guard let first = line.verb?.split(separator: " ").first else { return false }
+        return TerraformCommandLine.subcommands.contains(String(first)) || ["run", "run-all", "stack"].contains(first)
     }
 
     /// `❯ 1. Yes`, `› 1. Yes, proceed (y)`, `2. No…`.
@@ -198,9 +197,10 @@ package struct TerraformPrompt: Equatable, Sendable {
         return text[text.index(after: dot)...].hasPrefix(" ")
     }
 
-    /// The first terraform-family command of `text` that writes (3.3's list).
-    package static func writeCommand(in text: String) -> TerraformCommandLine? {
-        TerraformCommandLine.all(in: text).first(where: \.isWrite)
+    /// The first terraform-family command of `text` that writes (3.3's
+    /// list). An agent's command is run by a shell that reads comments.
+    private static func writeCommand(in text: String) -> TerraformCommandLine? {
+        TerraformCommandLine.all(in: text, comments: true).first(where: \.isWrite)
     }
 
     /// The command as the Inbox and the header may show it (5.6): every
@@ -253,7 +253,7 @@ package struct TerraformPrompt: Equatable, Sendable {
     /// for an absolute or `~` path it can't settle. Pure.
     package static func folder(of command: String, line: TerraformCommandLine, base: URL) -> URL {
         var folder = base
-        for part in ShellCommandLine.commands(in: command) {
+        for part in ShellCommandLine.commands(in: command, comments: true) {
             if part.tool == "cd", let target = part.arguments.first, !target.hasPrefix("~"), !target.hasPrefix("-") {
                 folder = target.hasPrefix("/") ? URL(fileURLWithPath: target, isDirectory: true) : folder.appendingPathComponent(target, isDirectory: true)
             }
@@ -293,7 +293,8 @@ package struct TerraformAsk: Equatable, Sendable {
     package var preview: [String] {
         var lines: [String] = []
         switch prompt.shape {
-        case .agent(let command): lines.append("$ " + command)
+        case .agent(let command):
+            for (index, line) in command.split(separator: "\n").enumerated() { lines.append((index == 0 ? "$ " : "  ") + line) }
         case .terraform(let question, _): lines.append(question)
         }
         if let warning { lines.append(warning.label) }

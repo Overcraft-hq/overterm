@@ -10,7 +10,9 @@ import Foundation
 /// runs is only known by its title (`CommandLedger`) and a process's argv;
 /// Kubernetes' pane header (`KubeCommandLine`), a tab's kind (`TabKind`)
 /// and Terraform's (`TerraformCommandLine`) read it through this one
-/// splitter, so they agree on what a line says. Pure.
+/// splitter, so they agree on what a line says. Read by Unicode scalars, as
+/// a shell reads bytes: to `Character`, a combining mark is one with the quote
+/// or the `;` before it, and what follows was no command. Pure.
 package enum ShellCommandLine {
     /// A `NAME=value` before the command (`KUBECONFIG=/tmp/a kubectl …`,
     /// `env TF_WORKSPACE=prod terraform …`).
@@ -91,9 +93,16 @@ package enum ShellCommandLine {
             subcommands: ["run"], lines: ["--command"]),
         "mise": Wrapper(valued: ["-j", "--jobs", "-C", "--cd", "-E", "--env"], subcommands: ["exec", "x"], positionals: .max, lines: ["-c", "--command"]),
         "asdf": Wrapper(subcommands: ["exec"]),
+        "chamber": Wrapper(
+            valued: ["-b", "--backend", "-r", "--retries", "--min-throttle-delay", "--retry-mode", "--backend-s3-bucket", "--kms-key-alias"], subcommands: ["exec"],
+            positionals: .max),
         "direnv": Wrapper(subcommands: ["exec"], positionals: 1),
         "command": Wrapper(), "nohup": Wrapper(), "noglob": Wrapper(), "nocorrect": Wrapper(), "builtin": Wrapper(),
+        "eval": Wrapper(viaShell: true),
     ]
+
+    /// `find`'s options that run the words after them, up to `;` or `+`.
+    package static let findExecutes: Set<String> = ["-exec", "-execdir", "-ok", "-okdir"]
 
     /// The shells whose `-c` string is read as a line of its own (`bash -c
     /// 'terraform apply'`, `zsh -lc …`); without `-c` the shell is the command.
@@ -125,8 +134,14 @@ package enum ShellCommandLine {
 
     /// Every command of the line that has one, in order — a `bash -c`
     /// string's, `env -S`'s, `doppler run --command`'s among them.
-    package static func commands(in line: String) -> [Command] {
-        commands(inLine: line, depth: 0)
+    ///
+    /// `comments`: from a word's `#` on, the rest of its line is one. So a
+    /// shell reads a script or a `-c` string, as an agent's commands are run;
+    /// zsh doesn't at its prompt (`INTERACTIVE_COMMENTS` is off), where
+    /// `terraform plan # ; terraform apply` applies: a pane's line is read
+    /// without.
+    package static func commands(in line: String, comments: Bool = false) -> [Command] {
+        commands(inLine: line, depth: 0, comments: comments)
     }
 
     /// The (first) command of one segment's words: past reserved words,
@@ -134,31 +149,35 @@ package enum ShellCommandLine {
     /// when there is none (only assignments, a wrapper with nothing after
     /// it, a `for` header).
     package static func command(in words: [String]) -> Command? {
-        commands(of: words, depth: 0).first
+        commands(of: words, depth: 0, comments: false).first
     }
 
     /// How deep strings inside strings are read (`bash -c "env -S '…'"`).
     private static let maximumDepth = 4
 
-    private static func commands(inLine line: String, depth: Int) -> [Command] {
+    private static func commands(inLine line: String, depth: Int, comments: Bool) -> [Command] {
         guard depth <= maximumDepth else { return [] }
-        return segments(of: line).flatMap { commands(of: $0, depth: depth) }
+        return tokens(line, splitting: true, comments: comments).flatMap { commands(of: $0, depth: depth, comments: comments) }
     }
 
     /// The command of one segment, or the commands of the string it runs.
-    private static func commands(of segment: [String], depth: Int) -> [Command] {
+    private static func commands(of segment: [String], depth: Int, comments: Bool) -> [Command] {
         var words = segment
         var index = 0
         var assignments: [Assignment] = []
         var through: [String] = []
-        /// The commands of a line run inside this one, behind what came before.
-        func inner(_ line: String, behind wrapper: String) -> [Command] {
-            commands(inLine: line, depth: depth + 1).map { command in
+        /// `commands` run inside this one, behind what came before.
+        func behind(_ wrapper: String, _ commands: [Command]) -> [Command] {
+            commands.map { command in
                 var command = command
                 command.assignments = assignments + command.assignments
                 command.wrappers = through + [wrapper] + command.wrappers
                 return command
             }
+        }
+        /// A line of its own: another shell's, or (`eval`) this one's.
+        func inner(_ line: String, behind wrapper: String) -> [Command] {
+            behind(wrapper, commands(inLine: line, depth: depth + 1, comments: comments || wrapper != "eval"))
         }
         while index < words.count {
             let word = words[index]
@@ -174,7 +193,9 @@ package enum ShellCommandLine {
                 index += 1
                 continue
             }
-            guard let wrapper = wrappers[word] else { break }
+            // `/usr/bin/env` is `env`.
+            let name = (word as NSString).lastPathComponent
+            guard let wrapper = wrappers[name] else { break }
             var at = index + 1
             if !wrapper.subcommands.isEmpty {
                 // `op run`, `aws-vault exec`: its own options, then the subcommand; any other, and it is the command.
@@ -182,7 +203,7 @@ package enum ShellCommandLine {
                 guard at < words.count, wrapper.subcommands.contains(words[at]) else { break }
                 at += 1
             }
-            through.append(word)
+            through.append(name)
             index = at
             var positionals = wrapper.positionals
             phase: while index < words.count {
@@ -215,16 +236,19 @@ package enum ShellCommandLine {
                 return inner(words[index...].joined(separator: " "), behind: through.removeLast())
             }
         }
-        guard index < words.count else { return [] }
+        // `$` alone is what stands before a `$(…)`, whose commands are segments of their own.
+        guard index < words.count, words[index] != "$" else { return [] }
         let executable = words[index]
         let tool = (executable as NSString).lastPathComponent
         if shells.contains(tool), let line = shellString(Array(words[(index + 1)...])) {
             return inner(line, behind: tool)
         }
-        return [
-            Command(
-                assignments: assignments, wrappers: through, executable: executable, tool: tool, arguments: Array(words[(index + 1)...]))
-        ]
+        let arguments = Array(words[(index + 1)...])
+        let command = Command(assignments: assignments, wrappers: through, executable: executable, tool: tool, arguments: arguments)
+        // `find . -name '*.tf' -exec terraform fmt {} \;`: what it runs too.
+        guard tool == "find", depth < maximumDepth, let at = arguments.firstIndex(where: findExecutes.contains) else { return [command] }
+        let run = arguments[(at + 1)...].prefix { $0 != ";" && $0 != "+" }
+        return [command] + behind(tool, commands(of: Array(run), depth: depth + 1, comments: comments))
     }
 
     /// A word that is an option: `-x`, `--long`, `--long=value` (not `-`, not `--`).
@@ -274,25 +298,27 @@ package enum ShellCommandLine {
 
     /// `NAME=value`, a name being letters, digits and `_`.
     package static func assignment(_ word: String) -> Assignment? {
-        guard let equals = word.firstIndex(of: "="), equals != word.startIndex,
-            word[..<equals].allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" })
+        let scalars = word.unicodeScalars
+        guard let equals = scalars.firstIndex(of: "="), equals != scalars.startIndex,
+            scalars[..<equals].allSatisfy({ $0.properties.isAlphabetic || $0.properties.numericType != nil || $0 == "_" })
         else { return nil }
-        return Assignment(name: String(word[..<equals]), value: String(word[word.index(after: equals)...]))
+        return Assignment(name: String(scalars[..<equals]), value: String(scalars[scalars.index(after: equals)...]))
     }
 
     /// The tokenizer both read through. `splitting`: operators and
     /// newlines end a segment; otherwise there is one segment and a
     /// newline is a space.
-    private static func tokens(_ line: String, splitting: Bool) -> [[String]] {
+    private static func tokens(_ line: String, splitting: Bool, comments: Bool = false) -> [[String]] {
         var segments: [[String]] = []
         var words: [String] = []
-        var word = ""
+        var word = String.UnicodeScalarView()
         var inWord = false
-        var quote: Character?
+        var inComment = false
+        var quote: Unicode.Scalar?
         var escaped = false
         func endWord() {
-            if inWord { words.append(word) }
-            word = ""
+            if inWord { words.append(String(word)) }
+            word = String.UnicodeScalarView()
             inWord = false
         }
         func endSegment() {
@@ -300,43 +326,48 @@ package enum ShellCommandLine {
             if !words.isEmpty { segments.append(words) }
             words = []
         }
-        for character in line {
+        for scalar in line.unicodeScalars {
+            if inComment, scalar != "\n" { continue }
+            inComment = false
             if escaped {
-                word.append(character)
-                inWord = true
                 escaped = false
+                // The line goes on in the next: `terraform \` over `apply`.
+                if scalar == "\n" { continue }
+                word.append(scalar)
+                inWord = true
                 continue
             }
             if let open = quote {
-                if character == open {
+                if scalar == open {
                     quote = nil
-                } else if character == "\\", open == "\"" {
+                } else if scalar == "\\", open == "\"" {
                     escaped = true
                 } else {
-                    word.append(character)
+                    word.append(scalar)
                 }
                 continue
             }
-            switch character {
+            switch scalar {
             case "\\":
                 escaped = true
-                inWord = true
             case "'", "\"":
-                quote = character
+                quote = scalar
                 inWord = true
+            case "#" where comments && !inWord:
+                inComment = true
             case " ", "\t", "\r":
                 endWord()
-            case "\n", "\r\n":
+            case "\n":
                 if splitting { endSegment() } else { endWord() }
             case "|", "&", ";", "(", ")":
                 if splitting {
                     endSegment()
                 } else {
-                    word.append(character)
+                    word.append(scalar)
                     inWord = true
                 }
             default:
-                word.append(character)
+                word.append(scalar)
                 inWord = true
             }
         }

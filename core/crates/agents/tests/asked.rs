@@ -135,6 +135,28 @@ fn what_terraform_is_asked_to_write_is_not_answered_from_here() {
     }
 }
 
+/// Nobody allows what he wasn't shown.
+#[test]
+fn a_yes_needs_all_of_it_shown() {
+    let command: Vec<String> = (0..20).map(|it| format!("echo {it}")).collect();
+    let long = question(&codex(&command.join("\n    "), 1));
+    let lines = long.about.len();
+    assert!(lines >= 20, "{lines}");
+    // Yes, always and no, by how much of it was in sight.
+    let may = |question: &Question, shown| [1, 2, 3].map(|it| question.may_take(it, shown));
+    assert_eq!(may(&long, 0), [false, false, true]);
+    assert_eq!(may(&long, lines - 1), [false, false, true]);
+    assert_eq!(may(&long, lines), [true, true, true]);
+    assert_eq!([0, 4].map(|it| long.may_take(it, lines)), [false; 2], "it isn't among them");
+    // More may stand above the screen.
+    let mut above = long.clone();
+    above.begins_above = true;
+    assert_eq!(may(&above, usize::MAX), [false, false, true]);
+    let terraform = question(&codex("terraform apply", 1));
+    assert!(terraform.terraform.is_some());
+    assert_eq!(may(&terraform, usize::MAX), [false; 3], "in its pane alone");
+}
+
 #[test]
 fn a_reply_waits_for_its_words() {
     let before = screen("What should it be called?\n\n> ");

@@ -9,9 +9,7 @@ import AppKit
 extension E2ERunner {
     func notificationAnswerChecks(agent: Tab, shell: Tab, promptFile: URL) async {
         // The question on the agent's screen again, the tab waiting.
-        agent.terminal.insertText("clear; cat \(promptFile.path)")
-        agent.terminal.pressReturn()
-        _ = await eventually(10) { (agent.terminal.visibleText ?? "").contains("3. No, and tell") }
+        await printAgain(promptFile, in: agent.terminal)
         agent.activity.seen()
         agent.activity.handle(.notification(title: "Claude", body: "needs your permission"), visible: false)
         guard let answers = app.notificationAnswers(for: agent), let asked = answers.prompt else {
@@ -41,15 +39,10 @@ extension E2ERunner {
         check("a press for another question types nothing", !app.answerFromNotification(.choice("1"), tab: agent.id, asked: other))
         check("a choice the question doesn't offer types nothing", !app.answerFromNotification(.choice("7"), tab: agent.id, asked: asked))
 
-        // The button: typed into the agent's pane, as the Inbox's is.
-        check("a button answers the agent", app.answerFromNotification(.choice("1"), tab: agent.id, asked: asked))
-        check(
-            "typed into the pane that asks",
-            await eventually(8) {
-                let text = agent.terminal.visibleText ?? ""
-                return text.contains("command not found: 1") || text.contains("no such entry in dir stack")
-            },
-            String((agent.terminal.visibleText ?? "").suffix(60)).debugDescription)
+        // The button: pressed in the agent's pane, as the Inbox's is.
+        await digitArrives("2", in: agent.terminal, "pressed in the pane that asks") {
+            check("a button answers the agent", app.answerFromNotification(.choice("2"), tab: agent.id, asked: asked))
+        }
 
         // No question read: a reply in words, where the Inbox takes one.
         agent.terminal.insertText("clear")
