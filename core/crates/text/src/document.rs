@@ -58,6 +58,9 @@ pub enum SaveError {
     Conflict(Box<Conflict>),
     /// Someone else put there what can't be read as text. Nothing was written.
     NotText,
+    /// Another file has the name that was asked for. Nothing was written: to
+    /// replace it is the person's to say.
+    Taken,
     /// No file to write, or a text that may not be written: why.
     ReadOnly(&'static str),
     Io(io::Error),
@@ -68,6 +71,7 @@ impl fmt::Display for SaveError {
         match self {
             Self::Conflict(_) => f.write_str("The file changed on disk since it was opened."),
             Self::NotText => f.write_str("The file on disk isn't a text any more."),
+            Self::Taken => f.write_str("There is a file of that name already."),
             Self::ReadOnly(why) => f.write_str(why),
             Self::Io(error) => error.fmt(f),
         }
@@ -82,8 +86,15 @@ pub struct Save {
     file: TextFile,
     text: Rope,
     state: State,
-    /// The person chose this place: whatever is there goes.
-    is_new_place: bool,
+    /// It is to go to another place than it is from.
+    moves: Option<Moves>,
+}
+
+#[derive(Debug)]
+struct Moves {
+    from: TextFile,
+    /// The person said yes to losing the file that is there.
+    replaces: bool,
 }
 
 /// A save that was made, for [`Document::saved`].
@@ -97,24 +108,40 @@ impl Save {
     /// Looks at the file, and writes it if nobody else has. Off the
     /// interface's thread.
     pub fn run(mut self) -> Result<Saved, SaveError> {
-        if !self.is_new_place {
-            match self.file.look() {
-                Ok(Disk::Same) => {}
-                Ok(Disk::Changed(theirs)) => {
-                    return Err(SaveError::Conflict(Box::new(Conflict { theirs })));
-                }
-                Ok(Disk::Lost) => {
-                    // Deleted: it is made again. Anything else there stays.
-                    if self.file.path().exists() {
-                        return Err(SaveError::NotText);
-                    }
-                }
-                Err(OpenError::Io(error)) => return Err(SaveError::Io(error)),
-                Err(_) => return Err(SaveError::NotText),
+        match &self.moves {
+            // Its own file by another name: a link to it, or on most disks the
+            // same name in other capitals.
+            Some(Moves { from, .. }) if from.is_at(self.file.path()) => {
+                look(from)?;
+                self.file = from.named(self.file.path()).map_err(SaveError::Io)?;
             }
+            Some(Moves { replaces, .. }) => match std::fs::metadata(self.file.path()) {
+                Ok(there) if !there.is_file() => {
+                    let is = if there.is_dir() { "is a folder" } else { "isn't a file" };
+                    let why = format!("What has that name already {is}.");
+                    return Err(SaveError::Io(io::Error::other(why)));
+                }
+                Ok(_) if !replaces => return Err(SaveError::Taken),
+                Ok(_) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(SaveError::Io(error)),
+            },
+            None => look(&self.file)?,
         }
         self.file.write(&self.text).map_err(SaveError::Io)?;
         Ok(Saved { file: self.file, state: self.state })
+    }
+}
+
+/// Whether it may be written, for all that others did to it.
+fn look(file: &TextFile) -> Result<(), SaveError> {
+    match file.look() {
+        Ok(Disk::Same) => Ok(()),
+        Ok(Disk::Changed(theirs)) => Err(SaveError::Conflict(Box::new(Conflict { theirs }))),
+        // Deleted: it is made again. Anything else there stays.
+        Ok(Disk::Lost) if !file.path().exists() => Ok(()),
+        Err(OpenError::Io(error)) => Err(SaveError::Io(error)),
+        Ok(Disk::Lost) | Err(_) => Err(SaveError::NotText),
     }
 }
 
@@ -170,25 +197,26 @@ impl Document {
     /// To run on another thread; then [`Document::saved`].
     pub fn save(&mut self) -> Result<Save, SaveError> {
         let file = self.file.clone().ok_or(SaveError::ReadOnly("Nothing here to save"))?;
-        self.save_to(file, false)
+        self.save_to(file, None)
     }
 
-    /// Under another name, which the document follows once it is written. The
-    /// person has said yes to a file already there.
-    pub fn save_as(&mut self, path: impl Into<PathBuf>) -> Result<Save, SaveError> {
-        let file = self.file.as_ref().ok_or(SaveError::ReadOnly("Nothing here to save"))?;
-        let file = TextFile::to_be_made(path, file.encoding());
-        self.save_to(file, true)
+    /// Under another name, which the document follows once it is written. A
+    /// file that is there is [`SaveError::Taken`], unless this `replaces` it:
+    /// the person has said so.
+    pub fn save_as(&mut self, path: impl Into<PathBuf>, replaces: bool) -> Result<Save, SaveError> {
+        let from = self.file.clone().ok_or(SaveError::ReadOnly("Nothing here to save"))?;
+        let file = TextFile::to_be_made(path, from.encoding());
+        self.save_to(file, Some(Moves { from, replaces }))
     }
 
-    fn save_to(&mut self, file: TextFile, is_new_place: bool) -> Result<Save, SaveError> {
+    fn save_to(&mut self, file: TextFile, moves: Option<Moves>) -> Result<Save, SaveError> {
         if let Some(why) = file.encoding().read_only() {
             return Err(SaveError::ReadOnly(why));
         }
         // What is typed from now on isn't in what is written.
         self.buffer.end_step();
         let (text, state) = (self.buffer.text().clone(), self.buffer.state());
-        Ok(Save { file, text, state, is_new_place })
+        Ok(Save { file, text, state, moves })
     }
 
     /// The file has what was written; what was typed since is still unsaved.

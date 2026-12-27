@@ -1,0 +1,8 @@
+{"answer":["src/a.swift","b.swift"],"input":{"output":"4b825dc642cb6eb9a060e54bf8d69288fbee4904\u0000src/a.swift\u0000b.swift\u0000src/a.swift\u0000"}}
+{"answer":[],"input":{"output":"4b825dc642cb6eb9a060e54bf8d69288fbee4904\n\u0000"}}
+{"answer":["c.swift"],"input":{"output":"4b825dc642cb6eb9a060e54bf8d69288fbee4904\u0000\nc.swift\n\u0000"}}
+{"answer":null,"input":{"output":"4b825dc642cb6eb9a060e54bf8d69288fbee490\u0000a\u0000"}}
+{"answer":null,"input":{"output":"fatal: not something we can merge\n"}}
+{"answer":null,"input":{"output":""}}
+{"answer":null,"input":{"output":"4b825dc642cb6eb9a060e54bf8d69288fbee4904zz\u0000a\u0000"}}
+{"answer":["a"],"input":{"output":"\u00004b825dc642cb6eb9a060e54bf8d69288fbee4904\u0000a\u0000"}}

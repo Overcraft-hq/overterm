@@ -1,0 +1,7 @@
+{"answer":{"seen":{"PR_1":"2026-09-20T10:00:00Z"},"unread":[false,true,true,true,true,true,true,true]},"input":{"file":"{\"seen\":{\"PR_1\":\"2026-09-20T10:00:00Z\"}}"}}
+{"answer":{"seen":{},"unread":[true,true,true,true,true,true,true,true]},"input":{"file":"{\"seen\":{}}"}}
+{"answer":{"seen":{},"unread":[true,true,true,true,true,true,true,true]},"input":{"file":"{}"}}
+{"answer":{"seen":{},"unread":[true,true,true,true,true,true,true,true]},"input":{"file":"not json"}}
+{"answer":{"seen":{},"unread":[true,true,true,true,true,true,true,true]},"input":{"file":"{\"seen\":{\"a\":1}}"}}
+{"answer":{"seen":{},"unread":[true,true,true,true,true,true,true,true]},"input":{"file":""}}
+{"answer":{"encoded":"{\"seen\":{\"PR_1\":\"2026-09-20T10:00:00Z\",\"PR_2\":\"2026-09-19T10:00:00Z\",\"PR_9\":\"2026-01-01T00:00:00Z\"}}","seen":{"PR_1":"2026-09-20T10:00:00Z","PR_2":"2026-09-19T10:00:00Z","PR_9":"2026-01-01T00:00:00Z"},"unread":[false,false,true,true,true,true,true,true]},"input":{"file":"looked"}}

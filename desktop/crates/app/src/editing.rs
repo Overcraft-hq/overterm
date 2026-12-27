@@ -5,12 +5,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui::{App, Entity};
-use overterm_editor::{Files, Options, Servers, Serving, VimMemory};
+use overterm_editor::{Files, Options, Others, Servers, Serving, VimMemory};
 use overterm_terminal::Launch;
 
 use crate::checkouts::Checkouts;
 use crate::config::Configuration;
 use crate::kept::Kept;
+use crate::panes::Panes;
 use crate::session::Keeper;
 
 /// The file the program was started with.
@@ -39,6 +40,7 @@ pub struct Editing {
     pub checkouts: Option<Checkouts>,
     pub kept: Kept,
     pub session: Entity<Keeper>,
+    pub panes: Entity<Panes>,
 }
 
 impl Editing {
@@ -52,10 +54,13 @@ impl Editing {
         let environment = launch.platform.environment();
         let checkouts = Checkouts::new(&launch.platform, &launch.processes, environment.clone());
         let files = Files::new(&launch.platform, &launch.processes, environment);
-        let options = Options { files: Some(files), ..options(&asked, servers) };
+        let shares_selection = !launch.platform.is_isolated();
+        let options = Options { files: Some(files), shares_selection, ..options(&asked, servers) };
         let kept = Kept::open(&launch.platform);
         let session = Keeper::open(&launch.platform, cx);
-        Self { launch, configuration, options, checkouts: Some(checkouts), kept, session }
+        let panes = Panes::new(&launch.platform, cx);
+        let checkouts = Some(checkouts);
+        Self { launch, configuration, options, checkouts, kept, session, panes }
     }
 
     /// Nothing of the person's, and no server but one a test sets.
@@ -67,8 +72,9 @@ impl Editing {
         let servers = Servers::new(&launch.platform, launch.processes.clone(), nothing);
         let kept = Kept::open(&launch.platform);
         let session = Keeper::open(&launch.platform, cx);
+        let panes = Panes::new(&launch.platform, cx);
         let options = options("", &Arc::new(servers));
-        Self { launch, configuration, options, checkouts: None, kept, session }
+        Self { launch, configuration, options, checkouts: None, kept, session, panes }
     }
 }
 
@@ -91,6 +97,7 @@ fn options(asked: &str, servers: &Arc<Servers>) -> Options {
         completions: is_on("completions", true),
         format_on_save: is_on("formatOnSave", false),
         git_marks: is_on("gitGutter", true),
+        others: Others::new(|file, asks, cx| crate::host::is_open_elsewhere(file, asks, cx)),
         ..Options::default()
     }
 }

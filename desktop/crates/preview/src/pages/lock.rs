@@ -6,7 +6,7 @@ use gpui::{
 use gpui_base::input::{Enter, Input, InputAccessibility, InputState};
 use overterm_pages::Password;
 
-use crate::look::{Look, control, empty, field_style};
+use crate::look::{Look, control, edited, empty, field_style};
 
 /// The password somebody typed: whoever hears it tries it, and keeps it only
 /// as long as the document is open.
@@ -54,6 +54,15 @@ impl Lock {
         }
         field.update(cx, |field, _| field.set_editor_style(field_style(&look)));
         field.clone()
+    }
+
+    pub fn typing_places(&self, cx: &gpui::App) -> Vec<gpui::Bounds<gpui::Pixels>> {
+        self.field.iter().map(|field| field.read(cx).input_bounds()).collect()
+    }
+
+    /// The next window makes its own.
+    pub fn leave_window(&mut self) {
+        (self.field, self.is_wanted) = (None, true);
     }
 
     /// What was typed isn't it, or the file is another one by now.
@@ -114,6 +123,7 @@ impl Render for Lock {
                     .border_color(look.border)
                     .bg(look.raised)
                     .overflow_hidden()
+                    .map(|it| edited(it, true))
                     .child(Input::new(&field)),
             )
             .child(

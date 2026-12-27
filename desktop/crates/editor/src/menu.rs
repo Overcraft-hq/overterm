@@ -8,10 +8,12 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    Anchor, AnyElement, App, Bounds, Context, FocusHandle, Focusable as _, KeyDownEvent,
-    MouseDownEvent, Pixels, Point, Role, SharedString, Subscription, Task, Window, anchored,
-    canvas, deferred, div, point, prelude::*, px,
+    Action, Anchor, AnyElement, App, Bounds, Context, Div, FocusHandle, Focusable as _,
+    KeyDownEvent, MouseDownEvent, Pixels, Point, Role, SharedString, Subscription, Task, Window,
+    anchored, canvas, deferred, div, point, prelude::*, px,
 };
+use gpui_base::input as view;
+use overterm_field::edit;
 use overterm_syntax::Language;
 
 use crate::keys::{self, Command};
@@ -74,6 +76,7 @@ const ALL: &[&[Item]] = &[
         Item::Does("editor.showOldLines", EditorPane::is_at_change),
         Item::Does("editor.revertHunk", |pane, cx| pane.can_edit() && pane.is_at_change(cx)),
     ],
+    &[Item::Does("file.saveAs", |pane, _| pane.can_go_elsewhere())],
     TEXTS,
 ];
 
@@ -183,6 +186,23 @@ impl EditorPane {
         self.standing(cx).iter().any(|(one, _)| !one.is_empty())
     }
 
+    /// What the app's Edit menu can have of it now, done as its keys do it. With
+    /// the keyboard in a field over the text it is that one's.
+    pub(crate) fn edited(&self, around: Div, window: &Window, cx: &App) -> Div {
+        let in_text = self.view.focus_handle(cx).is_focused(window);
+        let buffer = self.document.buffer();
+        let (edits, selects) = (self.can_edit(), self.has_selection(cx));
+        let known: [(bool, Box<dyn Action>); 6] = [
+            (edits && buffer.can_undo(), Box::new(view::Undo)),
+            (edits && buffer.can_redo(), Box::new(view::Redo)),
+            (edits && selects, Box::new(view::Cut)),
+            (selects, Box::new(view::Copy)),
+            (edits, Box::new(view::Paste)),
+            (true, Box::new(view::SelectAll)),
+        ];
+        edit::known_as(around, known.map(|(can, name)| (can || !in_text).then_some(name)))
+    }
+
     fn has_server(&self) -> bool {
         self.service.server.is_some()
     }
@@ -259,7 +279,7 @@ impl EditorPane {
         })
     }
 
-    fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(menu) = self.menu.take() else { return };
         // Unless it went elsewhere already.
         if menu.focus.is_focused(window) {

@@ -203,10 +203,17 @@ impl EditorPane {
             .spawn(async move { Made::of(&query, &text, &parts, &with, &cancelled) });
         let task = cx.spawn_in(window, async move |pane, cx| {
             let made = made.await;
-            let _ = pane.update_in(cx, |pane, window, cx| pane.made(version, made, window, cx));
+            let _ =
+                Self::in_window(&pane, cx, |pane, window, cx| pane.made(version, made, window, cx));
         });
         replacing.working = Some(Working { cancel, _task: task });
         cx.notify();
+    }
+
+    /// Whether what is to be put in is still being made.
+    pub(crate) fn is_replacing(&self) -> bool {
+        let replacing = self.search.as_ref().and_then(|search| search.replacing.as_ref());
+        replacing.is_some_and(|replacing| replacing.working.is_some())
     }
 
     pub(crate) fn made(

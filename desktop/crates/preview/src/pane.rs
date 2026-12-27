@@ -11,6 +11,7 @@ use gpui::{
     AnyElement, App, Context, Entity, FocusHandle, Focusable, SharedString, Task, Window, div,
     prelude::*,
 };
+use overterm_field::here;
 use overterm_pages::{Document, Password, Refused};
 use overterm_platform::process::Processes;
 use overterm_platform::{Folder, Platform};
@@ -220,6 +221,39 @@ impl PreviewPane {
         }
     }
 
+    /// Where somebody types, in the window.
+    pub fn typing_places(&self, cx: &App) -> Vec<gpui::Bounds<gpui::Pixels>> {
+        match &self.shown {
+            Shown::Pages(view) => view.read(cx).typing_places(cx),
+            Shown::Locked(view) => view.read(cx).typing_places(cx),
+            _ => Vec::new(),
+        }
+    }
+
+    /// It is about to be another window's.
+    pub fn leave_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        (self.watching, self.polling) = (None, None);
+        match &self.shown {
+            Shown::Nothing | Shown::Table(_) => {}
+            Shown::Model(view) => {
+                let surface = view.read(cx).surface().clone();
+                surface.update(cx, |surface, _| surface.leave_window(window));
+            }
+            Shown::Picture(view) => {
+                let surface = view.read(cx).surface().clone();
+                surface.update(cx, |surface, _| surface.leave_window(window));
+            }
+            Shown::Pages(view) => view.update(cx, |view, cx| view.leave_window(window, cx)),
+            Shown::Locked(view) => view.update(cx, |view, _| view.leave_window()),
+        }
+    }
+
+    /// It is this window's from now on, as it is.
+    pub fn enter_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.follow(window, cx);
+        cx.notify();
+    }
+
     /// For a check, and for whoever wants to say it: what is shown.
     pub fn is_ready(&self) -> bool {
         !matches!(self.shown, Shown::Nothing | Shown::Locked(_))
@@ -292,6 +326,8 @@ impl PreviewPane {
     /// Reads it, and from now on whenever it changes.
     fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.look_at_file(cx);
+        // The asking goes on in the window that it is in by now.
+        self.polling = None;
         let (file, home) = (self.path.clone(), self.home.clone());
         let (told, mut changes) = mpsc::unbounded();
         let started =
@@ -300,14 +336,14 @@ impl PreviewPane {
             let (_watcher, is_whole) = started.await;
             let mut is_watched = is_whole;
             loop {
-                let looked = pane.update_in(cx, |pane, window, cx| {
+                let looked = here::update(&pane, cx, |pane, window, cx| {
                     if !is_watched {
                         pane.poll(window, cx);
                     }
                     // Also for what changed before the watching began.
                     pane.look_at_file(cx);
                 });
-                if looked.is_err() {
+                if looked.is_none() {
                     return;
                 }
                 let Some(told) = changes.next().await else { return };
@@ -324,12 +360,12 @@ impl PreviewPane {
         self.polling = Some(cx.spawn_in(window, async move |pane, cx| {
             loop {
                 cx.background_executor().timer(POLL).await;
-                let looked = pane.update_in(cx, |pane, window, cx| {
+                let looked = here::update(&pane, cx, |pane, window, cx| {
                     if window.is_window_active() {
                         pane.look_at_file(cx);
                     }
                 });
-                if looked.is_err() {
+                if looked.is_none() {
                     return;
                 }
             }

@@ -104,10 +104,10 @@ fn by_their_keys(cx: &mut TestAppContext) {
     // The one in it is as it was.
     press("editor.unfold", cx);
     assert_eq!((hidden(&pane, cx), said(&pane, cx)), (vec![2, 3], None));
+    // There is nothing to open where it is now.
     press("editor.unfold", cx);
-    assert_eq!(said(&pane, cx).as_deref(), Some("No fold here"));
+    assert_eq!((hidden(&pane, cx), said(&pane, cx)), (vec![2, 3], None));
     cx.simulate_keystrokes("down");
-    assert_eq!(said(&pane, cx), None);
     // The next one down is over it.
     cx.simulate_keystrokes("down");
     assert_eq!(shown(&pane, cx), TEXT.replacen("    }", "    }|", 1));
@@ -303,6 +303,55 @@ fn arrows_are_there_for_the_pointer(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert_eq!(arrows(&pane, cx), [0usize; 0]);
+}
+
+/// What a language's signs mark is folded too: comments to their first line, and
+/// a region with its end.
+#[gpui::test]
+fn comments_and_regions(cx: &mut TestAppContext) {
+    const TEXT: &str = "\
+//#region Greetings
+// Says hello,
+// and to whom.
+fn hello() {
+    a
+}
+//#endregion
+
+b
+";
+    let options = Options { language: Language::named("rust"), ..Options::default() };
+    let (pane, cx) = of_text(TEXT, options, cx);
+    let over = arrow_at(&pane, 0, cx);
+    cx.simulate_mouse_move(over, None, Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(arrows(&pane, cx), [0, 1, 3]);
+    // The nearest first, from within a comment.
+    go(&pane, "whom", cx);
+    press("editor.fold", cx);
+    assert_eq!(hidden(&pane, cx), [2]);
+    assert_eq!(shown(&pane, cx), TEXT.replace("hello,", "hello,|"));
+    press("editor.fold", cx);
+    assert_eq!(hidden(&pane, cx), [1, 2, 3, 4, 5, 6]);
+    assert_eq!(shown(&pane, cx), TEXT.replace("Greetings", "Greetings|"));
+    press("editor.unfold", cx);
+    assert_eq!(hidden(&pane, cx), [2]);
+    // What is written in the first line leaves it.
+    go(&pane, "Greetings", cx);
+    press("editor.fold", cx);
+    cx.simulate_input("All ");
+    assert_eq!(hidden(&pane, cx), [1, 2, 3, 4, 5, 6]);
+    dispatch("editor.unfoldAll", cx);
+    cx.simulate_click(over, Modifiers::none());
+    assert_eq!(hidden(&pane, cx), [1, 2, 3, 4, 5, 6]);
+    dispatch("editor.unfoldAll", cx);
+    dispatch("editor.foldLevel2", cx);
+    assert_eq!(hidden(&pane, cx), [2, 4]);
+    // As text of no language only what is deeper is, and what C# writes.
+    dispatch("editor.unfoldAll", cx);
+    pane.update(cx, |pane, cx| pane.set_language(None, cx));
+    dispatch("editor.foldAll", cx);
+    assert_eq!(hidden(&pane, cx), [4]);
 }
 
 /// What stands behind the first line for those that aren't seen.

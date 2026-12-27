@@ -15,7 +15,7 @@
 //!   to sort by, a [`filter`] and those that were [`saved`], the [`ports`] with
 //!   what [`beside`] the processes is read for them, [`export`] as text.
 //!   [`detail`] and [`open`]: one process, closely. [`ended`]: those that did.
-//!   [`switcher`], [`checkout`], [`watch`]: the same said elsewhere.
+//!   [`switcher`], [`checkout`], [`watch`], [`tab`]: the same said elsewhere.
 //! - [`policy`]: what each verb does to each kind of process; [`question`],
 //!   what the person is asked before; [`subject`], what both go by.
 //!   [`signals::Signals`] is the one way to change a process. [`several`],
@@ -81,6 +81,7 @@ pub mod subject;
 pub mod survivors;
 pub mod switcher;
 pub mod system;
+pub mod tab;
 pub mod table;
 pub mod terraform;
 pub mod text;

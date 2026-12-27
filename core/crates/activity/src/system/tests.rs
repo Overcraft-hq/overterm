@@ -149,3 +149,16 @@ fn the_computer_says_how_it_is() {
     assert!(constants.processes.unwrap() > 100 && constants.first_ephemeral_port > 1_024);
     assert_eq!(system.user_name(User::ROOT).as_deref(), Some("root"));
 }
+
+/// The app names its own by the platform's ids, and readings by theirs.
+#[test]
+fn one_of_ours_is_known_by_both_names() {
+    use overterm_platform::process::ProcessId;
+    let own = ProcessId::current();
+    assert_eq!(super::id_of(own), Some(me(&*here()).id));
+    // Its number with another start is another.
+    let text = own.to_string();
+    let mut parts: Vec<String> = text.split('.').map(ToOwned::to_owned).collect();
+    parts[1] = "5".into();
+    assert_eq!(super::id_of(parts.join(".").parse().unwrap()), None);
+}

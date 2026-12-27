@@ -2,7 +2,10 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::command::Write;
+use crate::policy::words;
 use crate::process::{Id, Process};
+use crate::signal::Aim;
 use crate::snapshot::{PaneSlice, Snapshot};
 
 /// Why a process that a pane shows isn't in its set.
@@ -80,6 +83,36 @@ impl PaneSet {
     }
 }
 
+impl PaneSet {
+    /// What is stopped to suspend a pane, in that order: its shell first. If that
+    /// saw its job stop it would take the terminal back, and the job would go on
+    /// in the background. `Err`: why nothing is, in words.
+    pub fn to_suspend(
+        slice: &PaneSlice,
+        snapshot: &Snapshot,
+        checkouts: &[String],
+    ) -> Result<Vec<Aim>, &'static str> {
+        // The shell may be what was started in the pane, or be under a `login`,
+        // which is the system's.
+        let shell = slice.root.filter(|root| snapshot.name(*root) != "login");
+        let members = Self::of(slice, snapshot, None, checkouts).members;
+        let is_ours = |id: &Id| {
+            let process = snapshot.table.get(*id);
+            process.is_some_and(|it| it.is_wholly_own(snapshot.user) && !it.is_zombie())
+        };
+        let ids: Vec<Id> = shell.into_iter().chain(members).filter(is_ours).collect();
+        let writes = |id: &Id| {
+            let command = snapshot.program(*id).and_then(|it| it.command.as_ref());
+            matches!(command.and_then(|it| it.write()), Some(Write::Terraform(_)))
+        };
+        if ids.iter().any(writes) {
+            return Err(words::TERRAFORM_SUSPEND);
+        }
+        let path = |id| snapshot.program(id).and_then(|it| it.path.clone());
+        Ok(ids.into_iter().map(|id| Aim::new(id, path(id))).collect())
+    }
+}
+
 fn exclusion(
     process: &Process,
     snapshot: &Snapshot,
@@ -118,4 +151,68 @@ fn exclusion(
         return Some(Exclusion::Detached);
     }
     words.is_some_and(|words| words.is_app_outside(checkouts)).then_some(Exclusion::App)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::*;
+    use crate::made::{Computer, Done, Program, Readings, one_pane};
+    use crate::process::Os;
+    use crate::signal::Signal;
+    use crate::signals::{Signals, Started};
+
+    fn to_suspend(
+        computer: &Computer,
+        context: &crate::context::Context,
+    ) -> Result<Vec<u32>, &'static str> {
+        let snapshot = Readings::of(computer).everything(context);
+        let aims = PaneSet::to_suspend(&snapshot.panes[0], &snapshot, &[])?;
+        Ok(aims.into_iter().map(|it| it.id.pid).collect())
+    }
+
+    /// Stopped the other way round, the shell would see its job stop.
+    #[test]
+    fn the_shell_stops_first_and_goes_on_last() {
+        for has_login in [true, false] {
+            let (computer, mut context) = one_pane(Os::Mac);
+            if !has_login {
+                // It is what was started in the pane.
+                let snapshot = Readings::of(&computer).everything(&context);
+                context.panes[0].root = snapshot.table.with_pid(1_101).map(|it| it.id);
+            }
+            computer.add(Program::new(1_102, 1_101, "job").on(3));
+            computer.add(Program::new(1_103, 1_102, "worker").on(3));
+            computer.add(Program::new(1_104, 1_101, "other").on(3));
+            // It chose to go on without the pane.
+            computer.add(Program::new(1_200, 1, "server").tag("pane-a").nohup());
+            let snapshot = Readings::of(&computer).everything(&context);
+            let aims = PaneSet::to_suspend(&snapshot.panes[0], &snapshot, &[]).unwrap();
+            assert_eq!(
+                aims[0].path.as_deref(),
+                snapshot.program(aims[0].id).unwrap().path.as_deref()
+            );
+            let started = Started::of(&context, HashSet::new());
+            let signals = Signals::made(&computer, 1_000, move || started.clone(), false);
+            signals.suspend(&aims);
+            signals.send_to_each(Signal::Continue, &aims);
+            let order = [1_101, 1_102, 1_103, 1_104];
+            let stops = order.map(|pid| Done::Sent(pid, Signal::Stop));
+            let mut goes_on = order.map(|pid| Done::Sent(pid, Signal::Continue));
+            goes_on.reverse();
+            assert_eq!(computer.done(), [stops, goes_on].concat(), "{has_login}");
+        }
+    }
+
+    /// Stopped, it would hold its state's lock for as long.
+    #[test]
+    fn a_terraform_write_is_left_alone() {
+        let (computer, context) = one_pane(Os::Mac);
+        assert_eq!(to_suspend(&computer, &context), Ok(vec![1_101]));
+        computer.add(Program::new(1_102, 1_101, "terraform").on(3).words("terraform plan"));
+        assert_eq!(to_suspend(&computer, &context), Ok(vec![1_101, 1_102]));
+        computer.add(Program::new(1_103, 1_101, "terraform").on(3).words("terraform apply"));
+        assert_eq!(to_suspend(&computer, &context), Err(words::TERRAFORM_SUSPEND));
+    }
 }

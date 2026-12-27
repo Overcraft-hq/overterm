@@ -163,6 +163,27 @@ pub const COMMANDS: [&str; 12] = [
 ];
 /// Kafka's own limit on a topic's name.
 pub const LONGEST_NAME: usize = 249;
+/// What a new console starts with: the commands, as comments.
+pub const HELP: &str = "# Kafka — a command a line; # starts a comment. Names with spaces in \"double quotes\".
+#   TOPICS                                   every topic: partitions, replicas, messages
+#   DESCRIBE <topic>                         its partitions: leader, replicas, in sync, offsets
+#   PEEK <topic> [n] [PARTITION p] [FROM BEGINNING | FROM <offset>]
+#                                            the newest n messages (10) — read as no group: nobody's offset moves
+#   TAIL <topic> [PARTITION p] [FROM BEGINNING | FROM <offset> | FROM 2026-12-05T10:00 | FROM -15m]
+#                                            its new messages as they come, followed in the tab — as no group too
+#   PUBLISH <topic> [PARTITION p] [KEY <key>] <value>
+#                                            the value is the rest, as written; a key picks the partition as producers do
+#   GROUPS                                   consumer groups: state, members
+#   LAG <group>                              each partition's committed offset, end and lag
+#   CONFIGS <topic>                          its configs, each with where its value comes from
+#   CREATE TOPIC <name> [PARTITIONS n] [REPLICATION r] [CONFIG retention.ms=86400000]…
+#   ALTER TOPIC <name> SET retention.ms=3600000 | RESET retention.ms
+#   DELETE TOPIC <name>                      the topic and its messages — its name typed to confirm
+#   RESET OFFSETS <group> [TOPIC t] TO EARLIEST | LATEST | TIMESTAMP 2026-12-01T09:00:00Z | OFFSET 42
+#                                            what would move where; add EXECUTE to move it — only while
+#                                            the group is empty, its old → new shown and asked first
+";
+
 pub const TOPICS_SCHEMA: &str = "topics";
 pub const GROUPS_SCHEMA: &str = "groups";
 

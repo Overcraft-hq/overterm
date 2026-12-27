@@ -1,0 +1,8 @@
+{"answer":{"author":"Ayla Kaya","date":1700000000,"isUncommitted":false,"sha":"0123456789abcdef0123456789abcdef01234567","summary":"Fix the login"},"input":{"output":"0123456789abcdef0123456789abcdef01234567 12 12 1\nauthor Ayla Kaya\nauthor-mail <ayla@example.com>\nauthor-time 1700000000\nauthor-tz +0300\nsummary Fix the login\nfilename a.swift\n\tlet x = 1\n"}}
+{"answer":{"author":"Not Committed Yet","date":1700000000,"isUncommitted":true,"sha":"0000000000000000000000000000000000000000","summary":"Version of a.swift from a.swift"},"input":{"output":"0000000000000000000000000000000000000000 3 3 1\nauthor Not Committed Yet\nauthor-time 1700000000.5\nsummary Version of a.swift from a.swift\n\tx\n"}}
+{"answer":{"author":"","date":null,"isUncommitted":false,"sha":"0123456789abcdef0123456789abcdef01234567","summary":""},"input":{"output":"0123456789abcdef0123456789abcdef01234567 1 1\nauthor-time soon\n"}}
+{"answer":{"author":"","date":null,"isUncommitted":false,"sha":"0123456789ABCDEF0123456789ABCDEF01234567","summary":""},"input":{"output":"0123456789ABCDEF0123456789ABCDEF01234567 1 1\nauthor \nsummary \n"}}
+{"answer":null,"input":{"output":"0123 1 1\nauthor A\n"}}
+{"answer":null,"input":{"output":"0123456789abcdef0123456789abcdef01234567g 1 1\n"}}
+{"answer":null,"input":{"output":""}}
+{"answer":{"author":"A","date":null,"isUncommitted":false,"sha":"0123456789abcdef0123456789abcdef01234567","summary":""},"input":{"output":"0123456789abcdef0123456789abcdef01234567\nauthor A\n\tauthor B\nsummary late\n"}}

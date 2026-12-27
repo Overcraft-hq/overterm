@@ -20,6 +20,8 @@
 //! ```
 
 mod aiming;
+mod blame;
+mod blamed;
 mod breadcrumb;
 mod bridge;
 mod change;
@@ -27,6 +29,7 @@ mod colors;
 mod completion;
 mod disk;
 mod editing;
+mod elsewhere;
 mod files;
 mod filling;
 mod folding;
@@ -42,10 +45,13 @@ mod marks;
 mod matching;
 mod menu;
 mod merging;
+mod missing;
+mod moving;
 mod pane;
 mod picker;
 mod places;
 mod popup;
+mod primary;
 mod problems;
 mod prose;
 mod renaming;
@@ -54,17 +60,19 @@ mod room;
 mod search;
 mod servers;
 mod signature;
+mod signs;
 #[cfg(test)]
 mod tests;
 mod vim;
 
+pub use elsewhere::Others;
 pub use files::Files;
 pub use history::History;
 pub use keys::{
     Command, Complete, CopyLinesDown, CopyLinesUp, DeleteLines, Find, FindNext, FindPrevious,
     FindReferences, FormatDocument, GoBack, GoForward, GoToDefinition, GoToFile, GoToLine,
     GoToSymbol, InsertLineAbove, InsertLineBelow, JoinLines, ListProblems, MoveLinesDown,
-    MoveLinesUp, NextProblem, Place, PreviousProblem, RenameSymbol, RestartServer, Save,
+    MoveLinesUp, NextProblem, Place, PreviousProblem, RenameSymbol, RestartServer, Save, SaveAs,
     SelectAllMatches, SelectNextMatch, ShowHover, ShowSignature, ToggleComment, ToggleWrap,
     bind_keys,
 };

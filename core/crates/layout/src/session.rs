@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::color::TabColor;
 use crate::groups::{Group, Piece};
 use crate::ids::{GroupId, PaneId};
+use crate::screens::WindowPlace;
 use crate::splits::{Axis, SplitTree};
 use crate::tabs::{Tab, Tabs};
 
@@ -27,6 +28,9 @@ pub struct Session {
     /// its own by the place in this list.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<SavedGroup>,
+    /// Where the window is. Ours: the Swift app has the system keep that.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window: Option<WindowPlace>,
     /// Set while the app runs: the panes' texts are copies made as it went,
     /// none of them older than this. In a session that is read it says that
     /// no quitting ended it.
@@ -270,6 +274,7 @@ impl Session {
             tabs: tabs.iter().map(saved).collect(),
             selected_index: tabs.selected_id().and_then(|it| tabs.index(it)),
             groups: groups.into_iter().map(SavedGroup::of).collect(),
+            window: None,
             scrollback_saved_at: None,
             other_windows: Vec::new(),
         }

@@ -40,9 +40,9 @@ impl Stage {
         self.click(name);
     }
 
-    /// What is over a tab's name when the pointer rests on it: all it says.
+    /// The branch a tab says.
     fn says(&mut self, tab: TabId) -> String {
-        self.read(|it, cx| Card::of(it.tabs.get(tab).unwrap(), it, cx).says().to_string())
+        self.read(|it, cx| Card::of(it.tabs.get(tab).unwrap(), it, cx).branch().to_owned())
     }
 }
 
@@ -55,22 +55,22 @@ fn only_the_tab_in_front_says_its_branch(cx: &mut TestAppContext) {
     assert_eq!(stage.asked(), Vec::<PathBuf>::new());
     stage.goes_to(ids[1], "site/src");
     assert_eq!(stage.asked(), [at("site/src")]);
-    assert!(!stage.says(ids[1]).contains("main"));
+    assert_eq!(stage.says(ids[1]), "");
     stage.hears("site", Some("main"));
-    assert!(stage.says(ids[1]).ends_with("\nmain"));
+    assert_eq!(stage.says(ids[1]), "main");
     stage.hears("site", Some("fix/cart"));
-    assert!(stage.says(ids[1]).ends_with("\nfix/cart"));
+    assert_eq!(stage.says(ids[1]), "fix/cart");
 
     stage.selects(ids[0]);
     assert_eq!(stage.asked(), [at("shop")]);
-    assert!(!stage.says(ids[1]).contains("fix/cart"));
-    assert!(!stage.says(ids[0]).contains("fix/cart"));
+    assert_eq!(stage.says(ids[1]), "");
+    assert_eq!(stage.says(ids[0]), "");
     // Back again it says what it did, until it is told anew.
     stage.selects(ids[1]);
     assert_eq!(stage.asked(), [at("site/src")]);
-    assert!(stage.says(ids[1]).ends_with("\nfix/cart"));
+    assert_eq!(stage.says(ids[1]), "fix/cart");
     stage.hears("site", None);
-    assert!(!stage.says(ids[1]).contains("fix/cart"));
+    assert_eq!(stage.says(ids[1]), "");
 }
 
 #[gpui::test]
@@ -82,11 +82,11 @@ fn in_another_folder_it_never_says_the_last_ones_branch(cx: &mut TestAppContext)
     // Not gone and back again at every step inside of it.
     stage.goes_to(tab, "site/src");
     assert_eq!(stage.asked(), [at("site/src")]);
-    assert!(stage.says(tab).ends_with("\nmain"));
+    assert_eq!(stage.says(tab), "main");
     stage.goes_to(tab, "site-two");
-    assert!(!stage.says(tab).contains("main"));
+    assert_eq!(stage.says(tab), "");
     stage.hears("site-two", Some("next"));
-    assert!(stage.says(tab).ends_with("\nnext"));
+    assert_eq!(stage.says(tab), "next");
     // A pinned tab is an icon.
     stage.update(|it, window, cx| {
         it.tabs.set_pinned(tab, true);
@@ -114,9 +114,9 @@ fn where_nobody_tells_any_more_a_command_may_have_changed_it(cx: &mut TestAppCon
     drop(last);
     stage.host.asked.borrow_mut().clear();
     stage.cx.run_until_parked();
-    assert!(!stage.says(tab).contains("main"));
+    assert_eq!(stage.says(tab), "");
     runs(&mut stage, "git%20init");
     assert_eq!(stage.asked(), [at("new")]);
     stage.hears("new", Some("trunk"));
-    assert!(stage.says(tab).ends_with("\ntrunk"));
+    assert_eq!(stage.says(tab), "trunk");
 }

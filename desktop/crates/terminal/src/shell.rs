@@ -29,6 +29,7 @@ pub fn login_shell(
     asked: Option<&ghostty_config::Command>,
     directory: Option<PathBuf>,
     integration: Integration,
+    variables: Vec<(String, String)>,
 ) -> Result<Command, String> {
     let home = platform.folders().path(Folder::Home).to_owned();
     let mut environment = platform.environment();
@@ -44,6 +45,8 @@ pub fn login_shell(
         environment.set("PWD", &directory);
     }
     prepare(&mut environment, terminfo.as_deref());
+    // After those of another pane, that the app was started from, are gone.
+    variables.into_iter().for_each(|(name, value)| environment.set(name, value));
     let scripts = Scripts {
         integration,
         support: platform.folders().make(Folder::Support).ok(),

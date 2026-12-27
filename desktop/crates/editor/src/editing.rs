@@ -205,6 +205,7 @@ impl EditorPane {
         self.seen = self.places(cx);
         self.whole_word = whole_word;
         self.vim_looks(cx);
+        self.primary_looks(cx);
         cx.notify();
     }
 
@@ -218,6 +219,9 @@ impl EditorPane {
         if places != self.seen {
             self.stay();
             self.aim_looks(cx);
+            // What can be copied, or opened, a menu says.
+            let selects = |all: &[Place]| all.iter().any(|(one, _)| !one.is_empty());
+            let is_told = selects(&places) != selects(&self.seen) || !self.folds.is_empty();
             if self.reveal(&places, cx) {
                 self.aim_at_caret(cx);
             }
@@ -225,18 +229,20 @@ impl EditorPane {
             self.whole_word = false;
             self.document.buffer_mut().end_step();
             self.vim_looks(cx);
+            self.primary_looks(cx);
             self.completion_looks(cx);
             self.signature_looks(cx);
             self.leave_hover(cx);
             self.breadcrumb_looks(cx);
             cx.emit(EditorEvent::Selected);
-            // The foot says what is wrong where the caret is, and the bar over
-            // the text which conflict that is.
+            // The foot says what is wrong where the caret is, or whose line it
+            // is, and the bar over the text which conflict that is.
             let says = self.said.is_some()
                 || !self.service.problems.is_empty()
+                || self.tells_who()
                 || self.tells_of_conflicts();
             self.go_on();
-            if self.options.relative_line_numbers || says {
+            if is_told || self.options.relative_line_numbers || says {
                 cx.notify();
             }
         }
@@ -537,7 +543,7 @@ impl EditorPane {
         }
     }
 
-    fn selected_texts(&self, cx: &App) -> Vec<String> {
+    pub(crate) fn selected_texts(&self, cx: &App) -> Vec<String> {
         let selections = sorted(&self.standing(cx));
         let text = |one: &Selection| self.text().slice(one.clone()).to_string();
         selections.iter().filter(|one| !one.is_empty()).map(text).collect()

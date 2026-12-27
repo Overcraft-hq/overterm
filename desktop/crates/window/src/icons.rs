@@ -84,6 +84,18 @@ impl Icon {
     pub const UNZOOM: Self =
         Self(line!("<path d='M20 4l-6.5 6.5M19 10.5h-5.5V5M4 20l6.5-6.5M5 13.5h5.5V19'/>"));
 
+    pub const PAUSED: Self =
+        Self(line!("<circle cx='12' cy='12' r='8.5'/><path d='M9.8 8.8v6.4M14.2 8.8v6.4'/>"));
+    /// The branch something is on.
+    pub const BRANCH: Self = Self(line!(
+        "<circle cx='6.5' cy='5.5' r='2.2'/><circle cx='6.5' cy='18.5' r='2.2'/><circle cx='17.5' cy='8' r='2.2'/><path d='M6.5 7.7v8.6M17.5 10.2c0 3.6-3.4 4-6.5 4.4-2.6.4-4.5.8-4.5 1.7'/>"
+    ));
+    /// Where the groups are that were put away.
+    pub const SHELF: Self = Self(line!(
+        "<path d='M3.5 5h17v4h-17zM5 9v9.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V9M10 12.5h4'/>"
+    ));
+    /// All the menus as one.
+    pub const MENU: Self = Self(line!("<path d='M4.5 7h15M4.5 12h15M4.5 17h15'/>"));
     pub const PLUS: Self = Self(line!("<path d='M12 4.5v15M4.5 12h15'/>"));
     pub const CLOSE: Self = Self(line!(bold "<path d='M6 6l12 12M18 6L6 18'/>"));
     pub const CHECK: Self = Self(line!(bold "<path d='M5 12.5l4.5 4.5L19 7.5'/>"));
@@ -92,6 +104,8 @@ impl Icon {
     /// A tab closed a moment ago, still there.
     pub const BACK_IN_TIME: Self =
         Self(line!("<path d='M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5M12 8v4.5l3 2'/>"));
+    pub const BELL: Self =
+        Self(line!("<path d='M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10.5 21h3'/>"));
     pub const MUTED: Self =
         Self(line!("<path d='M6 16V11a6 6 0 0 1 9.5-4.9M18 11v5l1.5 2H8M10.5 21h3M4 4l16 16'/>"));
 

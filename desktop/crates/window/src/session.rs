@@ -37,7 +37,8 @@ impl Workspace {
     /// The window as it is now. `scrollback` has the name of the file a pane's
     /// text is in, where it is in one.
     pub fn session(&self, scrollback: impl Fn(PaneId) -> Option<String>, cx: &App) -> Session {
-        Session::of(&self.tabs, |id| self.saved(id, scrollback(id), cx))
+        let tabs = Session::of(&self.tabs, |id| self.saved(id, scrollback(id), cx));
+        Session { window: self.place().cloned(), ..tabs }
     }
 
     fn saved(&self, id: PaneId, scrollback: Option<String>, cx: &App) -> SavedPane {
@@ -77,6 +78,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The system may be a moment in having it there.
+        self.place = session.window.clone().or(self.place.take());
         let mut tabs = std::mem::take(&mut self.tabs);
         let made = |pane: SavedPane| self.open_pane(pane, &mut recalled, window, cx);
         session.open(&mut tabs, made, SystemTime::now());

@@ -261,7 +261,7 @@ impl EditorPane {
                     question.await
                 }
             };
-            let _ = pane.update_in(cx, |pane, window, cx| {
+            let _ = Self::in_window(&pane, cx, |pane, window, cx| {
                 pane.said = None;
                 then(pane, answer, window, cx);
                 cx.notify();
@@ -325,7 +325,7 @@ impl EditorPane {
         let found = cx.background_executor().spawn(async move { found(locations, own, &text) });
         self.asking = Some(cx.spawn_in(window, async move |pane, cx| {
             let mut found = found.await;
-            let _ = pane.update_in(cx, |pane, window, cx| {
+            let _ = Self::in_window(&pane, cx, |pane, window, cx| {
                 if title == "Definitions" && found.len() == 1 {
                     pane.go_as(found.remove(0).goes, cx);
                     return;
@@ -351,7 +351,7 @@ impl EditorPane {
                 // To Vim what is selected is its visual mode.
                 let is_vim = self.vim.is_some();
                 let place = if is_vim { place.start..place.start } else { place };
-                self.go(vec![(place, false)], cx);
+                self.show(vec![(place, false)], cx);
             }
             Goes::There(target) if self.file() == Some(target.file()) => self.go_to(&target, cx),
             Goes::There(target) => cx.emit(EditorEvent::GoTo(target)),
@@ -385,7 +385,7 @@ impl EditorPane {
         self.choose_from(title, "Looking for symbols…", Order::Ranked, Vec::new(), window, cx);
         let asking: Task<()> = cx.spawn_in(window, async move |pane, cx| {
             let answer = answer.await;
-            let _ = pane.update_in(cx, |pane, window, cx| match answer {
+            let _ = Self::in_window(&pane, cx, |pane, window, cx| match answer {
                 Ok(symbols) => {
                     pane.symbols_came(&symbols, cx);
                     pane.pick_if_told(window, cx);

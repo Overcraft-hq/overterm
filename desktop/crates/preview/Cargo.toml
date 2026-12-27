@@ -11,6 +11,7 @@ futures.workspace = true
 gpui.workspace = true
 gpui-base.workspace = true
 image.workspace = true
+overterm-field = { path = "../field" }
 overterm-fonts = { path = "../fonts" }
 overterm-model3d = { path = "../../../core/crates/model3d" }
 overterm-pages = { path = "../../../core/crates/pages" }

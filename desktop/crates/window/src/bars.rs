@@ -7,12 +7,12 @@ use gpui::{
     AnyElement, Context, Entity, Focusable as _, FontWeight, IntoElement, Pixels, SharedString,
     Subscription, Window, div, prelude::*, px,
 };
-use overterm_field::{Field, FieldEvent};
+use overterm_field::{Field, FieldEvent, here};
 use overterm_layout::{Group, GroupId, Mark, Tab};
 
 use crate::card::tip;
+use crate::commands::FocusGroup;
 use crate::icons::{Icon, icon};
-use crate::keys::{self, FocusGroup};
 use crate::pane::Pane;
 use crate::theme::{color, status};
 use crate::workspace::Workspace;
@@ -24,9 +24,9 @@ pub(crate) struct Broadcast {
 }
 
 /// Which of an island's tabs a line goes to, and why not to the others.
-struct Reach<'a> {
+pub(crate) struct Reach<'a> {
     to: Vec<&'a Tab>,
-    held: Vec<(&'a Tab, &'static str)>,
+    pub held: Vec<(&'a Tab, &'static str)>,
 }
 
 impl Reach<'_> {
@@ -44,12 +44,14 @@ impl Reach<'_> {
 
 impl Workspace {
     /// Asked anew at every line: tabs come and go, and an agent begins to ask.
-    fn reach(&self, group: GroupId) -> Reach<'_> {
+    pub(crate) fn reach(&self, group: GroupId) -> Reach<'_> {
         let mut reach = Reach { to: Vec::new(), held: Vec::new() };
         for tab in self.tabs.in_group(group) {
             let pane = self.panes.get(&tab.focused);
             if pane.and_then(Pane::terminal).is_none() {
                 reach.held.push((tab, "a file"));
+            } else if pane.is_some_and(Pane::is_suspended) {
+                reach.held.push((tab, "it is suspended"));
             } else if tab.activity.mark() == Mark::Waiting {
                 // Return would take the answer that is marked.
                 reach.held.push((tab, "it asks something"));
@@ -70,7 +72,7 @@ impl Workspace {
         let field = cx.new(|cx| Field::new("Type a line for every tab in the group", cx));
         self.color_field(&field, cx);
         let listening =
-            cx.subscribe_in(&field, window, |this, field, event, window, cx| match event {
+            here::subscribe(&field, window, cx, |this, field, event, window, cx| match event {
                 FieldEvent::Entered(_) => this.send_line(cx),
                 FieldEvent::Escaped => this.end_broadcast(window, cx),
                 event => this.field_said(field, event, cx),
@@ -169,7 +171,7 @@ impl Workspace {
         } else {
             "Held until you leave focus. What waits for you always comes through."
         };
-        let key = keys::words_of_own::<FocusGroup>(cx).unwrap_or_default();
+        let key = self.key_of::<FocusGroup>(cx).unwrap_or_default();
         let leave = self.way_out("leave focus", "Leave", key, cx, move |it, window, cx| {
             it.toggle_focus(id, window, cx);
         });

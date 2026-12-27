@@ -89,14 +89,46 @@ fn closing_the_others_asks_once(cx: &mut TestAppContext) {
     });
     stage.runs(ids[2]);
     let others = stage.read(|it, _| it.closable(ids[1], false));
-    assert_eq!(others, ids[2..]);
-    assert_eq!(stage.read(|it, _| it.closable(ids[3], true)), ids[4..]);
-    stage.update(|it, window, cx| it.close_tabs(others, window, cx));
+    assert_eq!(others, (ids[2..].to_vec(), vec![]));
+    assert_eq!(stage.read(|it, _| it.closable(ids[3], true)).0, ids[4..]);
+    stage.update(|it, window, cx| it.close_others(ids[1], false, window, cx));
     let (asks, says) = stage.question().unwrap();
     assert_eq!(asks, "Close 3 tabs?");
     assert!(says.starts_with("Still running: “tab 3”."), "{says}");
     stage.answer("Close 3 Tabs");
     assert_eq!(stage.titles(), ["tab 1", "tab 2"]);
+    assert_eq!(stage.read(|it, _| it.tabs.closing().len()), 1);
+}
+
+/// What the strip hides is said, and goes by an answer of its own.
+#[gpui::test]
+fn closing_the_others_leaves_what_nobody_sees(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 5);
+    let ids = stage.ids();
+    let island = stage.island(&ids[2..4], "shop");
+    stage.update(|it, window, cx| it.stash(island, window, cx));
+    stage.runs(ids[2]);
+    let ask = |stage: &mut Stage| {
+        stage.update(|it, window, cx| it.close_others(ids[0], false, window, cx));
+        stage.question().unwrap()
+    };
+    let (asks, says) = ask(&mut stage);
+    assert_eq!(asks, "Close 2 tabs?");
+    let known = "Their shells are idle.\n\nThe strip hides 2 more tabs: “shop” (stashed), 1 still running. They stay unless you close all.";
+    assert_eq!(says, known);
+    stage.answer("Cancel");
+    assert_eq!(stage.ids().len(), 5);
+    ask(&mut stage);
+    stage.answer("Close 2 Tabs");
+    assert_eq!(stage.ids().len(), 3);
+    // Those that are left have no other in the strip.
+    let left = stage.read(|it, _| it.closable(ids[0], false));
+    assert_eq!(left, (vec![], ids[2..4].to_vec()));
+    stage.update(|it, window, cx| it.new_tab(window, cx));
+    ask(&mut stage);
+    stage.answer("Close All 3 Tabs");
+    assert_eq!(stage.titles(), ["tab 1"]);
+    // What ran in them runs on, as with any other.
     assert_eq!(stage.read(|it, _| it.tabs.closing().len()), 1);
 }
 
