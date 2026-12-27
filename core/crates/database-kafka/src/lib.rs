@@ -9,9 +9,13 @@
 //! committed offset moves. The tree: topics (partitions below, their
 //! offsets) and consumer groups (their lag).
 //!
+//! Topics are made, deleted and their configs read and changed (CreateTopics,
+//! DeleteTopics, DescribeConfigs, IncrementalAlterConfigs); an empty group's
+//! offsets are reset — the plan first, EXECUTE commits it as an admin's
+//! OffsetCommit, never as a member.
+//!
 //! Not here yet, each said when asked: OAUTHBEARER and GSSAPI, a client
-//! certificate, the Schema Registry's decoding, TAIL, and the admin
-//! statements (CONFIGS, CREATE/ALTER/DELETE TOPIC, RESET OFFSETS).
+//! certificate, the Schema Registry's decoding, and TAIL.
 
 pub mod compression;
 
@@ -24,7 +28,7 @@ use std::time::{Duration, Instant};
 use overterm_database::completion::{CatalogColumn, CatalogTable};
 use overterm_database::connection::SslMode;
 use overterm_database::console::kafka::{
-    self as text, Command, GROUPS_SCHEMA, Start, TOPICS_SCHEMA,
+    self as text, Command, ConfigChange, GROUPS_SCHEMA, NewTopic, ResetTarget, Start, TOPICS_SCHEMA,
 };
 use overterm_database::driver::{Answer, Driver};
 use overterm_database::kafka_wire::{
@@ -1135,6 +1139,342 @@ impl Session {
         ))
     }
 
+    // MARK: Topics' admin (Swift's KafkaDriver: createTopic … alterTopic)
+
+    /// The controller's link, where topics are made and deleted; the
+    /// bootstrap's when the metadata names none.
+    async fn controller(&self, state: &mut State) -> Result<To, DatabaseError> {
+        self.link(state, To::Bootstrap).await?;
+        let metadata = self.refresh(state).await?;
+        let known = metadata.brokers.iter().any(|it| it.id == metadata.controller);
+        Ok(if metadata.controller >= 0 && known {
+            To::Broker(metadata.controller)
+        } else {
+            To::Bootstrap
+        })
+    }
+
+    async fn create_topic(
+        &self,
+        state: &mut State,
+        topic: &NewTopic,
+    ) -> Result<QueryResult, DatabaseError> {
+        let to = self.controller(state).await?;
+        let (body, version) = self
+            .call(
+                state,
+                Api::CreateTopics,
+                None,
+                |v| wire::create_topics_request(v, topic, false),
+                to,
+            )
+            .await?;
+        let (partitions, replication) = wire::create_topics(&body, version).map_err(failed)?;
+        self.refresh(state).await?;
+        let partitions = partitions.or((topic.partitions > 0).then_some(topic.partitions));
+        let replication = replication.or((topic.replication > 0).then_some(topic.replication));
+        let mut message = format!("Created topic {}", topic.name);
+        if let Some(n) = partitions {
+            message += &format!(": {n} partition{}", if n == 1 { "" } else { "s" });
+        }
+        if let Some(n) = replication {
+            message += &format!(", replication {n}");
+        }
+        message.push('.');
+        Ok(QueryResult { affected: Some(1), message: Some(message), ..QueryResult::default() })
+    }
+
+    async fn delete_topic(
+        &self,
+        state: &mut State,
+        name: &str,
+    ) -> Result<QueryResult, DatabaseError> {
+        self.topic(state, name).await?;
+        let to = self.controller(state).await?;
+        let (body, version) = self
+            .call(state, Api::DeleteTopics, None, |v| wire::delete_topics_request(v, name), to)
+            .await?;
+        wire::delete_topics(&body, version).map_err(failed)?;
+        self.refresh(state).await?;
+        Ok(QueryResult {
+            affected: Some(1),
+            message: Some(format!("Deleted topic {name}.")),
+            ..QueryResult::default()
+        })
+    }
+
+    /// A topic's configs: every one, its value (a sensitive one never
+    /// shown), where it comes from, whether it can be changed.
+    async fn configs(&self, state: &mut State, name: &str) -> Result<QueryResult, DatabaseError> {
+        self.topic(state, name).await?;
+        let (body, version) = self
+            .call(
+                state,
+                Api::DescribeConfigs,
+                None,
+                |v| wire::describe_configs_request(v, name),
+                To::Bootstrap,
+            )
+            .await?;
+        let mut configs = wire::describe_configs(&body, version).map_err(failed)?;
+        // Those set on the topic first, then the rest by name.
+        configs.sort_by(|a, b| (!a.is_own(), &a.name).cmp(&(!b.is_own(), &b.name)));
+        let rows = configs
+            .iter()
+            .map(|config| {
+                vec![
+                    Some(config.name.clone()),
+                    if config.sensitive {
+                        Some("(sensitive — not shown)".into())
+                    } else {
+                        config.value.clone()
+                    },
+                    Some(config.origin().into()),
+                    Some(config.read_only.to_string()),
+                ]
+            })
+            .collect();
+        Ok(table(
+            &[
+                ("config", "string"),
+                ("value", "string"),
+                ("source", "string"),
+                ("read-only", "bool"),
+            ],
+            rows,
+        ))
+    }
+
+    async fn alter_topic(
+        &self,
+        state: &mut State,
+        name: &str,
+        changes: &[ConfigChange],
+    ) -> Result<QueryResult, DatabaseError> {
+        self.topic(state, name).await?;
+        let (body, version) = self
+            .call(
+                state,
+                Api::IncrementalAlterConfigs,
+                None,
+                |v| wire::incremental_alter_configs_request(v, name, changes, false),
+                To::Bootstrap,
+            )
+            .await?;
+        wire::incremental_alter_configs(&body, version).map_err(failed)?;
+        let said: Vec<String> = changes
+            .iter()
+            .map(|change| match change {
+                ConfigChange::Set(key, value) => format!("{key}={value}"),
+                ConfigChange::Reset(key) => format!("{key} reset to what it inherits"),
+            })
+            .collect();
+        Ok(QueryResult {
+            affected: Some(changes.len() as u64),
+            message: Some(format!("Changed {name}: {}.", said.join(", "))),
+            ..QueryResult::default()
+        })
+    }
+
+    // MARK: A group's offsets reset (Swift's KafkaDriver.resetOffsets)
+
+    /// The group as its coordinator describes it; `None` when it can't.
+    async fn describe_group(
+        &self,
+        state: &mut State,
+        group: &str,
+    ) -> Result<Option<wire::Group>, DatabaseError> {
+        let to = self.coordinator(state, group).await?;
+        let groups = [group.to_string()];
+        let (body, version) = self
+            .call(
+                state,
+                Api::DescribeGroups,
+                None,
+                |v| wire::describe_groups_request(v, &groups),
+                to,
+            )
+            .await?;
+        Ok(wire::describe_groups(&body, version).map_err(failed)?.into_iter().next())
+    }
+
+    /// Why the group's offsets can't be moved now; nothing when it is empty.
+    /// DescribeGroups' state, or for a group the classic API doesn't describe
+    /// (KIP-848's), ListGroups'.
+    async fn require_empty(&self, state: &mut State, group: &str) -> Result<(), DatabaseError> {
+        let Some(listing) = self.group_list(state).await?.into_iter().find(|it| it.id == group)
+        else {
+            return Err(DatabaseError::failed(format!(
+                "No consumer group “{group}” in this cluster."
+            )));
+        };
+        if let Ok(Some(described)) = self.describe_group(state, group).await
+            && described.error == 0
+            && !described.state.is_empty()
+            && described.state != "Dead"
+        {
+            return match wire::reset_refusal(group, Some(&described.state), described.members.len())
+            {
+                Some(why) => Err(DatabaseError::failed(why)),
+                None => Ok(()),
+            };
+        }
+        match wire::reset_refusal(group, listing.state.as_deref(), 0) {
+            Some(why) => Err(DatabaseError::failed(why)),
+            None => Ok(()),
+        }
+    }
+
+    /// What moves where, read from the group's commits and each partition's
+    /// bounds — then, with EXECUTE, committed as an admin's OffsetCommit.
+    /// Only while the group is empty, checked again just before the commit;
+    /// refused on a read-only connection before this. Never a member of the
+    /// group: the commit is generation -1's.
+    async fn reset_offsets(
+        &self,
+        state: &mut State,
+        group: &str,
+        name: Option<&str>,
+        to: &ResetTarget,
+        execute: bool,
+    ) -> Result<QueryResult, DatabaseError> {
+        self.require_empty(state, group).await?;
+        let metadata = self.refresh(state).await?;
+        let current = self.committed(state, group).await?;
+        let mut partitions: BTreeMap<String, Vec<Partition>> = BTreeMap::new();
+        if let Some(name) = name {
+            partitions.insert(name.to_string(), self.topic(state, name).await?.partitions);
+        } else {
+            if current.is_empty() {
+                return Err(DatabaseError::failed(format!(
+                    "“{group}” has committed no offsets — RESET OFFSETS {} TOPIC <topic> TO … names the topic to start it on.",
+                    text::quoted(group)
+                )));
+            }
+            for topic in &metadata.topics {
+                if current.contains_key(&topic.name) && topic.error == 0 {
+                    partitions.insert(topic.name.clone(), topic.partitions.clone());
+                }
+            }
+        }
+        let leaderless: Vec<String> = partitions
+            .iter()
+            .flat_map(|(topic, list)| {
+                list.iter().filter(|p| p.leader < 0).map(move |p| format!("{topic}[{}]", p.index))
+            })
+            .collect();
+        if !leaderless.is_empty() {
+            return Err(DatabaseError::failed(format!(
+                "No leader for {} — nothing is reset while a partition can't be read.",
+                leaderless.join(", ")
+            )));
+        }
+        let earliest = self.offsets(state, &partitions, wire::EARLIEST).await?;
+        let latest = self.offsets(state, &partitions, wire::LATEST).await?;
+        let found = match to {
+            ResetTarget::Timestamp(ms) => self.offsets(state, &partitions, *ms).await?,
+            _ => BTreeMap::new(),
+        };
+        let indexes: BTreeMap<String, Vec<i32>> = partitions
+            .iter()
+            .map(|(topic, list)| (topic.clone(), list.iter().map(|p| p.index).collect()))
+            .collect();
+        let moves = wire::reset_plan(&indexes, &current, &earliest, &latest, &found, to);
+        let wanted: usize = indexes.values().map(Vec::len).sum();
+        if moves.len() != wanted {
+            return Err(DatabaseError::failed(format!(
+                "Only {} of {wanted} partitions' offsets could be read — nothing is reset on a part of the group.",
+                moves.len()
+            )));
+        }
+        // Topics it committed for that are gone: said, not moved.
+        let gone: Vec<&String> = if name.is_none() {
+            current.keys().filter(|it| !partitions.contains_key(*it)).collect()
+        } else {
+            Vec::new()
+        };
+        let rows = moves
+            .iter()
+            .map(|it| {
+                vec![
+                    Some(it.topic.clone()),
+                    Some(it.partition.to_string()),
+                    it.current.map(|c| c.to_string()),
+                    Some(it.new.to_string()),
+                    it.current.map(|c| signed(it.new - c)),
+                ]
+            })
+            .collect();
+        let mut result = table(
+            &[
+                ("topic", "string"),
+                ("partition", "int"),
+                ("current", "int"),
+                ("new", "int"),
+                ("change", "int"),
+            ],
+            rows,
+        );
+        let place = match to {
+            ResetTarget::Earliest => "the earliest".to_string(),
+            ResetTarget::Latest => "the latest".into(),
+            ResetTarget::Timestamp(ms) => format!("the first at or after {}", time(*ms)),
+            ResetTarget::Offset(n) => format!("offset {n} (or the nearest each partition holds)"),
+        };
+        let gone_note = if gone.is_empty() {
+            String::new()
+        } else {
+            let names: Vec<&str> = gone.iter().map(|it| it.as_str()).collect();
+            format!(" Not moved: {}, no longer in the cluster.", names.join(", "))
+        };
+        if !execute {
+            result.message = Some(format!(
+                "What would move to {place} — nothing moved yet; EXECUTE moves it.{gone_note}"
+            ));
+            return Ok(result);
+        }
+        // Checked again just before: a consumer may have joined since.
+        self.require_empty(state, group).await?;
+        let mut commit: BTreeMap<String, BTreeMap<i32, i64>> = BTreeMap::new();
+        for it in &moves {
+            commit.entry(it.topic.clone()).or_default().insert(it.partition, it.new);
+        }
+        let coordinator = self.coordinator(state, group).await?;
+        let (body, version) = self
+            .call(
+                state,
+                Api::OffsetCommit,
+                None,
+                |v| wire::offset_commit_request(v, group, &commit),
+                coordinator,
+            )
+            .await?;
+        let refused = wire::offset_commit(&body, version).map_err(failed)?;
+        if !refused.is_empty() {
+            let which: Vec<String> = refused
+                .iter()
+                .map(|(topic, partition, code)| {
+                    format!("{topic}[{partition}]: {}", wire::error(*code))
+                })
+                .collect();
+            return Err(DatabaseError::failed(format!(
+                "{} of {} partitions weren't moved — {}{}. LAG {} shows where it is now.",
+                refused.len(),
+                moves.len(),
+                which[..which.len().min(5)].join("; "),
+                if which.len() > 5 { "…" } else { "" },
+                text::quoted(group)
+            )));
+        }
+        result.affected = Some(moves.len() as u64);
+        result.message = Some(format!(
+            "Reset “{group}”: {} partition{} moved to {place}.{gone_note}",
+            moves.len(),
+            if moves.len() == 1 { "" } else { "s" }
+        ));
+        Ok(result)
+    }
+
     async fn run(
         &self,
         state: &mut State,
@@ -1169,11 +1509,13 @@ impl Session {
             Command::Groups => self.groups(state).await,
             Command::Lag(group) => self.lag(state, &group).await,
             Command::Tail { .. } => Err(not_yet("TAIL")),
-            Command::Configs(_) => Err(not_yet("CONFIGS")),
-            Command::CreateTopic(_) => Err(not_yet("CREATE TOPIC")),
-            Command::AlterTopic(..) => Err(not_yet("ALTER TOPIC")),
-            Command::DeleteTopic(_) => Err(not_yet("DELETE TOPIC")),
-            Command::ResetOffsets { .. } => Err(not_yet("RESET OFFSETS")),
+            Command::Configs(name) => self.configs(state, &name).await,
+            Command::CreateTopic(topic) => self.create_topic(state, &topic).await,
+            Command::AlterTopic(name, changes) => self.alter_topic(state, &name, &changes).await,
+            Command::DeleteTopic(name) => self.delete_topic(state, &name).await,
+            Command::ResetOffsets { group, topic, to, execute } => {
+                self.reset_offsets(state, &group, topic.as_deref(), &to, execute).await
+            }
         }
     }
 }
@@ -1192,6 +1534,11 @@ fn listed(metadata: Metadata) -> Vec<Topic> {
     let mut topics: Vec<Topic> = metadata.topics.into_iter().filter(|it| it.error == 0).collect();
     topics.sort_by(|a, b| (a.is_internal, &a.name).cmp(&(b.is_internal, &b.name)));
     topics
+}
+
+/// A change as the grid shows it: `+3`, `-40`, `0`.
+fn signed(n: i64) -> String {
+    if n > 0 { format!("+{n}") } else { n.to_string() }
 }
 
 fn table(columns: &[(&str, &str)], rows: Vec<Vec<Option<String>>>) -> QueryResult {
