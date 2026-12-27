@@ -153,6 +153,20 @@ fn one_app_at_a_time_has_it() {
     assert_eq!(begun(&root).1.session, session(&["a"]));
 }
 
+/// Quit, and started again before the first is done: it waits a moment.
+#[test]
+fn one_that_is_leaving_is_waited_for() {
+    let root = tempfile::tempdir().unwrap();
+    let (first, _) = begun(&root);
+    lock(&first).write(session(&["a"]));
+    let leaves = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        lock(&first).end(session(&["b"]));
+    });
+    assert_eq!(begun(&root).1.session, session(&["b"]));
+    leaves.join().unwrap();
+}
+
 /// A name is a file's in our folder, whatever the session says.
 #[test]
 fn a_name_is_no_path() {

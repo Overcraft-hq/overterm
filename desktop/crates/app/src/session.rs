@@ -9,7 +9,7 @@ use std::fs::{self, File, TryLockError};
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{App, AppContext as _, Context, Entity, EntityId, WeakEntity};
 use jiff::{Timestamp, ZonedDateTime};
@@ -28,6 +28,10 @@ const LAST: &str = "-last";
 const SOON: Duration = Duration::from_secs(1);
 /// From one look at what was printed to the next.
 const PASS: Duration = Duration::from_secs(30);
+/// The app was quit and is started again at once: the one before writes its last
+/// word for so long. A program it starts just then has the lock, too, until it
+/// is one of its own.
+const LEAVES: Duration = Duration::from_millis(500);
 /// More than [`LINES`] of a wide screen. A larger file isn't ours.
 const LARGEST: u64 = 16 << 20;
 
@@ -317,10 +321,19 @@ impl Disk {
         // to.
         let lock = self.folder.join(LOCK);
         let held = File::options().create(true).write(true).truncate(false).open(lock)?;
-        match held.try_lock() {
-            Err(TryLockError::WouldBlock) => return Err(io::Error::other("another has it open")),
-            // A disk that knows no locks has no others to be told of, either.
-            Ok(()) | Err(TryLockError::Error(_)) => self.lock = Some(held),
+        let begun = Instant::now();
+        loop {
+            match held.try_lock() {
+                Err(TryLockError::WouldBlock) if begun.elapsed() < LEAVES => {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err(TryLockError::WouldBlock) => {
+                    return Err(io::Error::other("another has it open"));
+                }
+                // A disk that knows no locks has no others to be told of,
+                // either.
+                Ok(()) | Err(TryLockError::Error(_)) => break self.lock = Some(held),
+            }
         }
         fs::create_dir_all(self.folder.join(TEXTS))?;
         let session = match self.read() {

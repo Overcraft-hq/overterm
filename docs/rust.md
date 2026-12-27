@@ -1398,7 +1398,8 @@ has that isn't here yet is passed over, and a pane that is a file is ours.
 - **The shells start as they are looked at**, each at its pane's first drawing,
   so twenty tabs are one shell at first.
 - **One app has the file.** A second beside it opens a terminal and keeps
-  nothing (`session.lock`). A file that can't be read is set aside, never
+  nothing (`session.lock`). One that was quit a moment ago is waited for, half a
+  second at most. A file that can't be read is set aside, never
   written over.
 - A window closed while others are open is gone, with its tabs. The last one
   keeps them, as quitting does. A group can be left out (Restore on Launch).
