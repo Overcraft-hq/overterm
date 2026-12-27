@@ -14,6 +14,7 @@ use unicode_segmentation::UnicodeSegmentation as _;
 pub mod chosen;
 pub mod edit;
 pub mod here;
+pub mod keyboard;
 mod past;
 
 use past::Past;

@@ -112,6 +112,13 @@ impl ProcessId {
         Self::of(self.pid) == Some(*self)
     }
 
+    /// Its parent, while that still runs.
+    pub fn parent(&self) -> Option<Self> {
+        let parent = everyone().iter().find(|one| one.pid == self.pid)?.parent;
+        // One younger than its child has the number of the one before.
+        Self::of(parent).filter(|parent| parent.start <= self.start)
+    }
+
     /// The program it runs.
     pub fn program(&self) -> Option<PathBuf> {
         let process = open(self.pid, PROCESS_QUERY_LIMITED_INFORMATION)?;
@@ -121,9 +128,17 @@ impl ProcessId {
         program(raw(&process))
     }
 
+    /// Whether it is the host that the system starts beside a program for its console. It is
+    /// the system's own by where its file is, and goes with the program; nobody has started
+    /// it.
+    pub(super) fn is_a_consoles_host(&self) -> bool {
+        let host = super::script::system().join("conhost.exe");
+        self.program().is_some_and(|program| program.as_os_str().eq_ignore_ascii_case(&host))
+    }
+
     /// This process and what it started, and what those did, as far as each
-    /// one's parent still runs: Windows has no sessions to ask for. Empty when
-    /// it has ended.
+    /// one's parent still runs: Windows has no sessions to ask for. Without
+    /// the system's own hosts of their consoles. Empty when it has ended.
     pub fn session(&self) -> Vec<Self> {
         if !self.is_running() {
             return Vec::new();
@@ -136,7 +151,8 @@ impl ProcessId {
             let children = everyone.iter().filter(|one| one.parent == parent.pid);
             for child in children.filter_map(|one| Self::of(one.pid)) {
                 // One older than its parent had another, whose number it was.
-                if child.start >= parent.start && !found.contains(&child) {
+                let is_older = child.start < parent.start;
+                if !(is_older || found.contains(&child) || child.is_a_consoles_host()) {
                     found.push(child);
                 }
             }
@@ -156,15 +172,15 @@ impl ProcessId {
     /// Kills each of [`session`](Self::session)'s processes. `false` when none
     /// is left.
     pub fn kill_session(&self) -> bool {
-        let mut any = false;
-        for id in self.session() {
-            let rights = PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION;
-            let Some(process) = open(id.pid, rights) else { continue };
-            if started(raw(&process)) == Some(id.start) {
-                // SAFETY: the handle is open, with the right to do this.
-                any |= unsafe { TerminateProcess(raw(&process), KILLED) }.is_ok();
-            }
-        }
-        any
+        self.session().into_iter().fold(false, |any, id| any | id.kill())
+    }
+
+    /// Kills this process alone. `false` when it has ended, or can't be.
+    pub fn kill(&self) -> bool {
+        let rights = PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION;
+        let Some(process) = open(self.pid, rights) else { return false };
+        // SAFETY: the handle is open, with the right to do this.
+        started(raw(&process)) == Some(self.start)
+            && unsafe { TerminateProcess(raw(&process), KILLED) }.is_ok()
     }
 }

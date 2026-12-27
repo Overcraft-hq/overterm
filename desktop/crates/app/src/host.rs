@@ -13,6 +13,8 @@ use gpui::{
     FocusHandle, Focusable as _, Pixels, SharedString, Subscription, Task, Window, WindowHandle,
     WindowOptions,
 };
+use overterm_activity::agent::Agent;
+use overterm_agents::start::Conversation;
 use overterm_editor::{EditorEvent, Target};
 use overterm_field::here;
 use overterm_files::{FILES, Files};
@@ -22,7 +24,7 @@ use overterm_layout::{Aside, FilePlace, Opening, Session, Sidebar, TabId};
 use overterm_platform::Folder;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{
-    About, Host, Item, Panel, Says, TAB_LIST, TabList, Takes, TellCheckout, Where, Wishes,
+    About, Host, Item, Panel, Says, TAB_LIST, TabList, Takes, TellCheckout, Where, Wishes, Word,
     Workspace,
 };
 
@@ -73,6 +75,18 @@ impl Host for Editing {
         Ok(pane)
     }
 
+    fn new_agent(
+        &self,
+        agent: Agent,
+        directory: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Result<Entity<TerminalPane>, String> {
+        let pane = self.terminal(directory, window, cx)?;
+        self.agents.update(cx, |it, cx| it.start(&pane, agent, Conversation::New, cx));
+        Ok(pane)
+    }
+
     fn file(&self, file: &Path, window: &mut Window, cx: &mut Context<Workspace>) -> Rc<dyn Item> {
         let document = cx.new(|cx| Document::open(file.to_owned(), self, window, cx));
         let listening = RefCell::new(Some(listen(&document, window, cx)));
@@ -119,6 +133,10 @@ impl Host for Editing {
 
     fn says_of(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Says {
         self.agents.read(cx).says_of(terminal)
+    }
+
+    fn word_pressed(&self, terminal: &Entity<TerminalPane>, _: &Word, cx: &mut App) {
+        self.agents.update(cx, |it, cx| it.start_again(terminal, cx));
     }
 
     fn can_suspend(&self) -> bool {

@@ -20,7 +20,9 @@
 
 pub mod address;
 pub mod agent;
+pub mod apply;
 pub mod backend;
+pub mod closing;
 pub mod command;
 pub mod compare;
 pub mod config;
@@ -31,6 +33,7 @@ mod hcl;
 pub mod hidden;
 mod json;
 pub mod lock;
+pub mod marked;
 pub mod names;
 pub mod plan;
 mod read;

@@ -9,6 +9,8 @@ use std::collections::HashMap;
 
 use gpui::{App, Global};
 
+use crate::keyboard;
+
 /// What was said of a command.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Said {
@@ -82,16 +84,21 @@ pub fn is_same(one: &str, other: &str) -> bool {
 }
 
 /// The key as GPUI hears of it: with Shift, a sign's key is the other sign on it.
-/// By the American keyboard, from which GPUI finds the place on the one in use.
-pub fn heard(key: &str) -> String {
+/// By the American keyboard, from which GPUI finds the place on the one in use, or by the
+/// one in use where it doesn't ([`keyboard`]).
+pub fn heard(key: &str, cx: &App) -> String {
     const SIGNS: &str = "`~1!2@3#4$5%6^7&8*9(0)-_=+[{]}\\|;:'\",<.>/?";
     let one = |key: &str| {
         let (held, sign) = parts(key);
         let mut signs = SIGNS.chars().step_by(2).zip(SIGNS.chars().skip(1).step_by(2));
         let other = held[2].then(|| signs.find(|it| sign.chars().eq([it.0]))).flatten();
         let Some((_, other)) = other else { return key.to_owned() };
-        let held = HELD.iter().zip(held).filter(|(it, held)| *held && **it != "shift-");
-        held.map(|it| *it.0).collect::<String>() + &other.to_string()
+        let other = other.to_string();
+        let here = sign.chars().next().and_then(|it| keyboard::with_shift(it, cx));
+        let (other, says_shift) = here.unwrap_or((&other, false));
+        let is_said = |it: &str| says_shift || it != "shift-";
+        let held = HELD.iter().zip(held).filter(|(it, held)| *held && is_said(it));
+        held.map(|it| *it.0).collect::<String>() + other
     };
     key.split(' ').map(one).collect::<Vec<_>>().join(" ")
 }
@@ -100,8 +107,8 @@ pub fn heard(key: &str) -> String {
 mod tests {
     use super::*;
 
-    #[test]
-    fn shift_makes_another_sign() {
+    #[gpui::test]
+    fn shift_makes_another_sign(cx: &mut gpui::TestAppContext) {
         for (key, is) in [
             ("ctrl-shift-[", "ctrl-{"),
             ("shift-cmd-/", "cmd-?"),
@@ -114,7 +121,7 @@ mod tests {
             // One that no American keyboard has.
             ("cmd-shift-ş", "cmd-shift-ş"),
         ] {
-            assert_eq!(heard(key), is, "{key}");
+            assert_eq!(cx.update(|cx| heard(key, cx)), is, "{key}");
         }
     }
 

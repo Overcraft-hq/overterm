@@ -15,6 +15,7 @@ use gpui::{
     prelude::*,
 };
 use overterm_agents::attention::Attention;
+use overterm_agents::card::Agent;
 use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_layout::{
     Aside, Event, GroupId, History, Opening, PaneId, Place, Placement, Recent, Sidebar, Tab, TabId,
@@ -366,6 +367,22 @@ impl Workspace {
         self.open_terminal(directory, Opening::Here, after, window, cx)
     }
 
+    /// A tab with an agent in it, in the folder of the one in front.
+    pub fn new_agent_tab(
+        &mut self,
+        agent: Agent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> TabId {
+        let after = self.tabs.selected_id();
+        // Also where a new tab opens at home: an agent is for what is worked on here.
+        let directory = self.directory().map(Path::to_owned);
+        let opened = self.host.clone().new_agent(agent, directory.clone(), window, cx);
+        let pane = self.add_pane(Content::of(opened), directory.clone(), window, cx);
+        let placement = self.tabs.placement(Opening::Here, after, directory.as_deref());
+        self.add_tab(Tab::new(pane, directory), placement, after, window, cx)
+    }
+
     pub fn open_terminal(
         &mut self,
         directory: Option<PathBuf>,
@@ -398,11 +415,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> PaneId {
-        let content = match self.host.terminal(directory.clone(), window, cx) {
-            Ok(terminal) => Content::Terminal(terminal),
-            Err(error) => Content::Failure(error.into()),
-        };
-        self.add_pane(content, directory, window, cx)
+        let opened = self.host.terminal(directory.clone(), window, cx);
+        self.add_pane(Content::of(opened), directory, window, cx)
     }
 
     /// The file in a tab, the one that has it already if one does.

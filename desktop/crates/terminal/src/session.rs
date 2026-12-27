@@ -222,6 +222,16 @@ impl Session {
         }
     }
 
+    /// Whether that shell reads letter by letter, as it does once it waits for a line.
+    /// Before that the terminal puts lines together for it, and cuts a long one.
+    pub fn reads_letters(&self) -> impl Fn() -> bool + Send + use<> {
+        let (shared, is_shells) = (Arc::downgrade(&self.shared), self.is_shells());
+        move || {
+            let pty = shared.upgrade().and_then(|shared| lock(&shared.pty).clone());
+            is_shells() && pty.is_some_and(|pty| !pty.takes_whole_lines())
+        }
+    }
+
     /// Tells the program its size. Blocks for a moment: not on the interface's
     /// thread.
     pub fn resizer(&self) -> impl Fn(Size) + Send + use<> {

@@ -58,6 +58,7 @@ fn a_finding_is_kept_without_the_values_beside_its_code() {
         end: Some(Position { line: 7, column: 23 }),
         code: Some("  input = var.acme_nme".into()),
         address: None,
+        own: None,
     };
     assert_eq!(validation.diagnostics, [expected]);
     assert_kept_back(&format!("{validation:?}"), &SECRETS);
@@ -133,6 +134,7 @@ fn at(start: (usize, usize), end: Option<(usize, usize)>) -> Diagnostic {
         end: end.map(position),
         code: None,
         address: None,
+        own: None,
     }
 }
 

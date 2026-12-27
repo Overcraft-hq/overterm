@@ -32,6 +32,7 @@ pub enum Does {
     Plan,
     Test,
     Unlock,
+    Apply,
 }
 
 impl fmt::Display for Does {
@@ -41,6 +42,7 @@ impl fmt::Display for Does {
             Self::Plan => "plan",
             Self::Test => "test",
             Self::Unlock => "force-unlock",
+            Self::Apply => "apply",
         })
     }
 }

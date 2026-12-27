@@ -3,6 +3,7 @@
 
 mod common;
 
+use overterm_terraform::diagnostic::Own;
 use overterm_terraform::hidden::Hidden;
 use overterm_terraform::plan::Plan;
 use overterm_terraform::stream::{Counts, Lines, Message, Status, Step, TestMessage};
@@ -362,5 +363,53 @@ proptest! {
     #[test]
     fn any_bytes_are_read(line in prop::collection::vec(any::<u8>(), 0..60)) {
         let _ = Lines::new(&Hidden::default()).read(&line).said();
+    }
+}
+
+#[test]
+fn what_may_have_a_value_in_it_is_held_back() {
+    let read =
+        |line: serde_json::Value| Lines::new(&Hidden::default()).read(line.to_string().as_bytes());
+    let resource = json!({"addr": "acme_disk.a"});
+    let provision = |step: &str| {
+        json!({"type": format!("provision_{step}"), "hook": {"resource": resource,
+            "provisioner": "local-exec", "output": "acme-hunter2"}})
+    };
+    let diagnostic = |summary: &str, detail: &str| {
+        json!({"type": "diagnostic", "diagnostic": {"severity": "error", "summary": summary,
+            "detail": detail, "snippet": {"code": "key = \"acme-hunter2\""}}})
+    };
+    for (line, is_shown) in [
+        (provision("progress"), false),
+        (json!({"type": "log", "@message": "acme-hunter2"}), false),
+        (diagnostic("No room", "acme-hunter2 was refused"), true),
+        (diagnostic("CREATE USER a PASSWORD 'acme-hunter2'", ""), true),
+    ] {
+        let (shown, is_whole) = read(line).held_back();
+        assert_eq!((shown.is_some(), is_whole), (is_shown, false));
+        assert!(!format!("{shown:?}").contains("hunter2"), "{shown:?}");
+    }
+    let own = read(diagnostic(Own::NotInTheBackend.text(), "")).held_back().0;
+    let is_own = |it: &Message| matches!(it, Message::Diagnostic(it) if it.own.is_some());
+    assert!(own.is_some_and(|own| is_own(&own) && own.said().contains("Failed to persist")));
+    let start = json!({"type": "apply_start", "hook": {"resource": resource, "action": "create"}});
+    assert!(read(start).held_back().1);
+    // Who has a lock stands in an error's detail.
+    let lock =
+        "state blob is already locked\n\nLock Info:\n  ID:        abc\n  Who:       a@acme\n";
+    let (shown, is_whole) = read(diagnostic("Error acquiring the state lock", lock)).held_back();
+    assert!(is_whole && format!("{shown:?}").contains("a@acme"));
+}
+
+/// Nobody's secret takes terraform's own words from whoever has to act on them.
+#[test]
+fn a_secret_that_is_a_word_of_terraforms_hides_none_of_its_own() {
+    for own in [Own::NotSaved, Own::NotInAFile, Own::Locked, Own::Overrides] {
+        let line = json!({"type": "diagnostic", "diagnostic": {"severity": "error",
+            "summary": own.text(), "detail": "the state of acme"}});
+        let read = hiding("state").read(line.to_string().as_bytes());
+        let Message::Diagnostic(read) = read else { panic!("{read:?}") };
+        assert_eq!((read.own, &*read.summary), (Some(own), own.text()));
+        assert!(!read.detail.contains("state"), "{}", read.detail);
     }
 }

@@ -4600,6 +4600,7 @@ dependencies = [
  "overterm-ask",
  "overterm-bridge",
  "overterm-bundle",
+ "overterm-command-line",
  "overterm-disk",
  "overterm-editor",
  "overterm-field",
@@ -4620,6 +4621,7 @@ dependencies = [
  "overterm-settings",
  "overterm-terminal",
  "overterm-terraform",
+ "overterm-terraform-agents",
  "overterm-terraform-run",
  "overterm-text",
  "overterm-window",
@@ -4865,6 +4867,7 @@ version = "0.0.0"
 dependencies = [
  "gpui",
  "unicode-segmentation",
+ "xkbcommon",
 ]
 
 [[package]]
@@ -5438,12 +5441,15 @@ name = "overterm-terraform"
 version = "0.0.0"
 dependencies = [
  "jiff 1.1.1",
+ "overterm-answers",
  "overterm-command-line",
  "overterm-masking",
  "proptest",
+ "regex",
  "same-file",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "toml 1.2.3+spec-1.1.0",
  "unicode-segmentation",
@@ -5469,9 +5475,12 @@ name = "overterm-terraform-run"
 version = "0.0.0"
 dependencies = [
  "futures",
+ "jiff 1.1.1",
  "overterm-masking",
  "overterm-platform",
  "overterm-terraform",
+ "serde",
+ "serde_json",
  "tempfile",
 ]
 

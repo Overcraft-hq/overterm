@@ -27,6 +27,7 @@ use windows::Win32::Storage::FileSystem::{
 };
 
 use super::{Sealed, SealedError};
+use crate::private;
 
 /// How long somebody else may have a file open: what looks at each new one, for
 /// viruses or for a search, has it for a moment.
@@ -65,9 +66,10 @@ pub(super) fn take(path: &Path) -> io::Result<File> {
 pub(super) fn lend(sealed: &Sealed, folder: &Path) -> Result<Lent, SealedError> {
     // Kept in memory while there is room for it, and out of the system's search.
     let attributes = FILE_ATTRIBUTE_TEMPORARY | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED;
-    let mut how = File::options();
-    how.write(true).create_new(true).share_mode(FILE_SHARE_NONE.0).attributes(attributes.0);
-    let copy = tempfile::Builder::new().prefix("lent-").make_in(folder, |path| how.open(path))?;
+    // This user's, whatever the folder hands down: every secret of the plan is in it.
+    let copy = tempfile::Builder::new()
+        .prefix("lent-")
+        .make_in(folder, |path| private::create_file(path, attributes))?;
     let (mut file, path) = copy.into_parts();
     io::copy(&mut sealed.reader(), &mut file)?;
     drop(file);

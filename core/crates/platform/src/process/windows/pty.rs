@@ -119,6 +119,12 @@ impl Pty {
         false
     }
 
+    /// Always `false`, for the same reason. What is typed waits in the console, however
+    /// long it is.
+    pub fn takes_whole_lines(&self) -> bool {
+        false
+    }
+
     /// Always empty: a pseudoconsole has no name.
     pub fn device(&self) -> &Path {
         Path::new("")

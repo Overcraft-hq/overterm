@@ -32,7 +32,7 @@ use ghostty_config::Keybinds;
 use gpui::{App, Entity, actions};
 use host::First;
 use overterm_editor::Servers;
-use overterm_field::chosen;
+use overterm_field::{chosen, keyboard};
 use overterm_platform::Platform;
 use overterm_platform::process::{Processes, warden};
 use overterm_terminal::Launch;
@@ -68,6 +68,13 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
     cx.subscribe(&settings, move |settings, _: &KeysChanged, cx| {
         bind_keys(&settings, &of, cx);
         // Menus and tips say what a key is.
+        cx.refresh_windows();
+    })
+    .detach();
+    // On another keyboard a sign is on another key.
+    let (own, of) = (settings.clone(), configuration.clone());
+    cx.on_keyboard_layout_change(move |cx| {
+        bind_keys(&own, &of, cx);
         cx.refresh_windows();
     })
     .detach();
@@ -144,6 +151,7 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
 fn bind_keys(settings: &Entity<Settings>, configuration: &Entity<Configuration>, cx: &mut App) {
     let said: Vec<_> = settings.read(cx).keys().said().collect();
     chosen::choose(said, cx);
+    keyboard::learn(cx);
     let configuration = configuration.read(cx);
     let quits = configuration.quits();
     let keybinds = configuration.settings().keybinds.clone();

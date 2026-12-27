@@ -27,14 +27,12 @@ use super::line::Word;
 use super::script::Start;
 use super::spawn::{How, Plan, Started};
 use super::warden::press;
-use crate::process::{Command, Environment, Exit, Outcome, ProcessError, ProcessId, Stream};
+use crate::process::outcome::{Listed, One, end_the_rest};
+use crate::process::{Began, Command, Environment, Exit, Outcome, ProcessError, ProcessId, Stream};
 use crate::sealed::Lent;
 use crate::win32::{Event, inheritable, owned, raw, wait_for};
 
 pub(super) const ARGUMENT: &str = "--overterm-launch";
-
-/// How long what is ended may take to be gone.
-const MOST: Duration = Duration::from_secs(1);
 
 /// How long a program may take from its start to its console.
 const CONSOLE: Duration = Duration::from_secs(2);
@@ -63,6 +61,7 @@ pub(super) fn plan(
     launcher: &Path,
     mut command: Command,
     outcome: &Path,
+    helpers: &str,
 ) -> Result<(Plan, Option<Lent>), ProcessError> {
     if command.confined.is_some() {
         return Err(ProcessError::Refused("a confined program ends with the app"));
@@ -80,6 +79,7 @@ pub(super) fn plan(
     let mut words: Vec<Word> = [
         ARGUMENT.into(),
         outcome.into(),
+        helpers.into(),
         copy,
         number.to_string().into(),
         OsString::from(command.program),
@@ -106,22 +106,25 @@ pub(super) fn launch(mut arguments: impl Iterator<Item = OsString>) -> i32 {
     // Its streams are the program's, and get no word of its own.
     std::panic::set_hook(Box::new(|_| {}));
     let mut next = || arguments.next();
-    let (Some(file), Some(copy), Some(number), Some(program)) = (next(), next(), next(), next())
+    let (Some(file), Some(helpers), Some(copy), Some(number), Some(program)) =
+        (next(), next(), next(), next(), next())
     else {
         return 125;
     };
+    let (file, helpers) = (PathBuf::from(file), helpers.to_string_lossy());
     let number = number.to_str().and_then(|number| number.parse::<usize>().ok()).unwrap_or(0);
     // SAFETY: the app had this process inherit the handle for this alone, and
     // tells nobody else of its number.
     let open = (number != 0).then(|| unsafe { owned(HANDLE(number as *mut _)) });
-    let outcome = run(&PathBuf::from(program), arguments, open);
+    let (outcome, left) = run(&PathBuf::from(program), arguments, open, &file, &helpers);
     if !copy.is_empty() {
         // Nobody has it open any more. If somebody has, it is for who empties
         // the run's folder.
         let _ = crate::sealed::remove(Path::new(&copy));
     }
-    // Nobody is there to be told that it can't be written.
-    let _ = outcome.write(&PathBuf::from(file));
+    // Nobody is there to be told that it can't be written. An app that is still there
+    // sees the code.
+    let _ = outcome.write(&file, &left);
     outcome.code()
 }
 
@@ -129,35 +132,51 @@ fn run(
     program: &Path,
     arguments: impl Iterator<Item = OsString>,
     open: Option<OwnedHandle>,
-) -> Outcome {
+    file: &Path,
+    helpers: &str,
+) -> (Outcome, Vec<ProcessId>) {
     let started =
         bell(&ProcessId::current()).map_err(ProcessError::io("listen")).and_then(|bell| {
             if bell.is_rung() {
                 return Ok(None);
             }
+            // Whoever comes after couldn't tell otherwise whether it had started.
+            Began::Starting.write(file).map_err(ProcessError::io("write it down"))?;
             let (started, job) = start(program, arguments, open)?;
             Ok(Some((bell, started, job)))
         });
     let (bell, started, job) = match started {
         Ok(Some(started)) => started,
-        Ok(None) => return Outcome::Interrupted,
-        Err(error) => return Outcome::NotStarted(number(&error)),
+        Ok(None) => return (Outcome::Interrupted, Vec::new()),
+        Err(error) => return (Outcome::NotStarted(number(&error)), Vec::new()),
     };
+    if let Some(id) = ProcessId::of(started.pid) {
+        let _ = Began::As(id).write(file);
+    }
+    let mut was_interrupted = false;
     loop {
         match wait_for(&[raw(&started.process), bell.raw()], None) {
             Some(0) => break,
-            Some(_) => interrupt_program(&started),
+            Some(_) => {
+                was_interrupted = true;
+                interrupt_program(&started);
+            }
             None => {}
         }
     }
     let exit = code(raw(&started.process));
-    // What it left behind.
-    let _ = job.terminate();
-    let until = Instant::now() + MOST;
-    while !job.is_empty() && Instant::now() < until {
-        std::thread::sleep(Duration::from_millis(5));
+    let outcome = Outcome::Ended(exit.map_or(Exit::Unknown, |code| Exit::Code(code.cast_signed())));
+    if helpers.is_empty() {
+        let _ = job.terminate();
     }
-    Outcome::Ended(exit.map_or(Exit::Unknown, |code| Exit::Code(code.cast_signed())))
+    end_the_rest(outcome, was_interrupted, file, program, helpers, || {
+        let listed = job.listed();
+        let rest = listed.pids.into_iter().filter_map(ProcessId::of);
+        let rest = rest.filter(|id| !id.is_a_consoles_host());
+        // Where nobody is to stay, those too that can't be asked about.
+        let is_whole = listed.is_whole && (!helpers.is_empty() || job.is_empty());
+        Listed { all: rest.map(One::of).collect(), is_whole }
+    })
 }
 
 fn start(

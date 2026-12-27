@@ -94,6 +94,15 @@ impl Disk {
         self.is_known.get()
     }
 
+    /// The file as it was read last.
+    pub fn last(&self) -> Option<String> {
+        self.last.borrow().clone()
+    }
+
+    pub fn is_whole(&self) -> bool {
+        read::object(self.last.borrow().as_deref().unwrap_or("")).is_ok()
+    }
+
     /// Where a change to the files is heard of: their folder, and those of what they
     /// are links to, as with a person's dotfiles. Made, to be listened to.
     pub fn folders(&self) -> BTreeSet<PathBuf> {

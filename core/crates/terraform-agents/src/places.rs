@@ -1,7 +1,7 @@
 //! Where a call works: the checkout of its pane, the roots there, and the one that is meant.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use overterm_bridge::{Call, ToolError};
 use overterm_git::worktree;
@@ -12,7 +12,7 @@ use overterm_terraform::said::escaped;
 use overterm_terraform_run::session::Place;
 use overterm_terraform_run::{Asked, Terraform};
 
-use crate::{About, Agents, Mark};
+use crate::{About, Agents, Files, Mark, Marks};
 
 /// The checkout of a call, as it is now.
 pub(crate) struct Here {
@@ -37,6 +37,18 @@ pub(crate) struct At {
 impl At {
     pub(crate) fn name(&self) -> String {
         name(&self.path)
+    }
+
+    /// That it is production, or counts as it, in words. `None` where it isn't.
+    pub(crate) fn production(&self) -> Option<String> {
+        let words = match self.mark {
+            Mark { is_not_known: true, .. } => {
+                "counts as production, for it can't be told whether the person has marked it"
+            }
+            Mark { is_production: true, .. } => "is production",
+            _ => return None,
+        };
+        Some(format!("{} {words}", self.name()))
     }
 
     /// Terraform would read a root of OpenTofu's as another one.
@@ -75,10 +87,14 @@ pub(crate) fn name(path: &str) -> String {
 /// What git says, or that it says nothing.
 impl Agents {
     pub(crate) fn git(&self, call: &Call, checkout: &Checkout, asked: &[&str]) -> Option<String> {
+        self.git_in(call, checkout.top(), asked)
+    }
+
+    fn git_in(&self, call: &Call, folder: &Path, asked: &[&str]) -> Option<String> {
         let cancel = Cancel::new();
         let press = cancel.clone();
         let _given_up = call.on_cancel(move || press.cancel());
-        let said = self.git.as_ref()?.run(checkout.top(), asked, &cancel).ok()?;
+        let said = self.git.as_ref()?.run(folder, asked, &cancel).ok()?;
         (!said.cut).then_some(said.text)
     }
 
@@ -90,36 +106,25 @@ impl Agents {
             )
         })?;
         let unread = || ToolError::refused("Your checkout isn't one that Overterm can list.");
-        let checkout = Checkout::open(&top, &self.home).ok_or_else(unread)?;
-        let listing = match self.git(call, &checkout, &LIST) {
-            Some(listed) => Listing::read(listed.as_bytes()),
-            None => checkout.walk().ok_or_else(unread)?,
-        };
-        let read = checkout.read(&listing);
-        let folders = roots::guess(&listing, &read);
-        let roots = folders.iter().filter(|it| it.kind == Kind::Root).map(|it| &*it.path);
-        let callers = roots::callers(roots, &roots::calls(&read));
-        let callers = callers.into_iter().map(|(module, by)| {
-            (module, by.into_iter().map(str::to_owned).collect::<BTreeSet<_>>())
-        });
-        Ok(Here { checkout, callers: callers.collect(), is_cut: listing.is_cut, folders })
+        let here = Here::read(&top, &self.home, |asked| self.git_in(call, &top, asked));
+        let here = here.ok_or_else(unread)?;
+        // A root is production by its state too, which may be known by another root alone:
+        // the one that is marked. So each is asked about, whichever the call is about.
+        if matches!(self.host.marks(), Marks::These(_)) {
+            for root in here.roots() {
+                self.at(&here, &root.path);
+            }
+        }
+        Ok(here)
     }
 
     /// What is said of the root at `path` now.
     pub(crate) fn at(&self, here: &Here, path: &str) -> Option<At> {
         let root = here.checkout.root(path)?;
         let folder = here.checkout.top().join(path);
-        let backend = root.backend();
-        let workspace = root.workspace.name();
-        let identity =
-            backend.as_ref().zip(workspace).and_then(|(it, name)| it.identity(name, &folder));
-        let mark = self.host.mark(&About {
-            checkout: here.checkout.top(),
-            root: path,
-            workspace,
-            backend: backend.as_ref(),
-            identity: identity.as_ref(),
-        });
+        let profile = self.profile.as_deref();
+        let about = here.about(path, Files::Of(&root), root.workspace.name(), profile);
+        let mark = self.host.mark(&about);
         Some(At { path: path.to_owned(), folder, root, mark })
     }
 
@@ -158,6 +163,49 @@ impl Agents {
 }
 
 impl Here {
+    /// The checkout at `top`, listed by `git` there or, where that can't, by its folders.
+    /// `None` where neither can.
+    pub(crate) fn read(
+        top: &Path,
+        home: &Path,
+        git: impl Fn(&[&str]) -> Option<String>,
+    ) -> Option<Self> {
+        let checkout = Checkout::open(top, home)?;
+        let listing = match git(&LIST) {
+            Some(listed) => Listing::read(listed.as_bytes()),
+            None => checkout.walk()?,
+        };
+        let read = checkout.read(&listing);
+        let folders = roots::guess(&listing, &read);
+        let roots = folders.iter().filter(|it| it.kind == Kind::Root).map(|it| &*it.path);
+        let callers = roots::callers(roots, &roots::calls(&read));
+        let callers = callers.into_iter().map(|(module, by)| {
+            (module, by.into_iter().map(str::to_owned).collect::<BTreeSet<_>>())
+        });
+        Some(Self { checkout, callers: callers.collect(), is_cut: listing.is_cut, folders })
+    }
+
+    pub(crate) fn about<'a>(
+        &'a self,
+        root: &'a str,
+        files: Files<'a>,
+        workspace: Option<&'a str>,
+        profile: Option<&'a str>,
+    ) -> About<'a> {
+        let is_terragrunts = roots::is_terragrunts(&self.folders);
+        let checkout = self.checkout.top();
+        About {
+            checkout,
+            root,
+            workspace,
+            files,
+            var_files: &[],
+            profile,
+            is_terragrunts,
+            states: &[],
+        }
+    }
+
     pub(crate) fn roots(&self) -> impl Iterator<Item = &Folder> {
         self.folders.iter().filter(|folder| folder.kind == Kind::Root)
     }

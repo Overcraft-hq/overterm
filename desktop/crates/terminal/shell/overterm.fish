@@ -35,7 +35,9 @@ if status is-interactive
             printf '\e]7;file://%s%s\a\e]133;A\a' $hostname (string escape --style=url -- $PWD)
         end
         function __overterm_started --on-event fish_preexec
-            printf '\e]133;C;cmdline_url=%s\a' (string escape --style=url -- "$argv")
+            # The terminal leaves out a mark of more than 2,048 bytes.
+            printf '\e]133;C;cmdline_url=%s\a' (string escape --style=url -- "$argv" |
+                string sub -l 1900 | string replace -r '%.?$' '')
         end
         function __overterm_ended --on-event fish_postexec
             printf '\e]133;D;%s\a\e[=0u' $status

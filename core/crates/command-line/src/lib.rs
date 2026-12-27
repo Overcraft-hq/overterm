@@ -13,6 +13,7 @@
 
 pub mod quote;
 mod tokens;
+pub mod typed;
 mod wrappers;
 
 #[cfg(test)]

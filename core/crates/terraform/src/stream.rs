@@ -14,7 +14,7 @@ use std::borrow::Cow;
 use serde_json::value::RawValue;
 
 pub use self::test_run::{Status, Tally, TestMessage};
-use crate::diagnostic::{Diagnostic, Severity};
+use crate::diagnostic::{Diagnostic, Own, Severity};
 use crate::hidden::Hidden;
 use crate::json::Json;
 use crate::read::Reader;
@@ -25,6 +25,9 @@ const LONGEST_LINE: usize = 1 << 20;
 /// How much is kept of a text and of a name.
 const LONGEST: usize = 16 * 1024;
 const LONGEST_NAME: usize = 1024;
+
+/// In place of an error's words that aren't shown.
+pub const HELD_BACK: &str = "(not shown: it may have a secret in it)";
 
 /// How far a thing that takes a while has come.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -265,6 +268,29 @@ impl Read<'_, '_> {
 }
 
 impl Message {
+    /// What is left of it where nobody knows which values are secret, and whether that is
+    /// all of it: what becomes of which address, and that there is an error and where. A
+    /// program's output has values in it, an error's words may have too, some providers put
+    /// a whole statement of SQL in the summary, and so may what this doesn't read. `None`:
+    /// nothing is left.
+    pub fn held_back(self) -> (Option<Self>, bool) {
+        match self {
+            Self::Provision { output: Some(_), .. } | Self::Other { .. } | Self::Raw(_) => {
+                (None, false)
+            }
+            Self::Diagnostic(diagnostic) => {
+                // Who holds a lock is in the detail, and it has no value of a plan's.
+                if crate::lock::Lock::of(&diagnostic).is_some() {
+                    return (Some(Self::Diagnostic(diagnostic)), true);
+                }
+                let summary = diagnostic.own.map_or(HELD_BACK, Own::text).to_owned();
+                let shown = Diagnostic { summary, detail: String::new(), code: None, ..diagnostic };
+                (Some(Self::Diagnostic(shown)), false)
+            }
+            other => (Some(other), true),
+        }
+    }
+
     /// The line that a log has for it.
     pub fn said(&self) -> Cow<'_, str> {
         let said = match self {

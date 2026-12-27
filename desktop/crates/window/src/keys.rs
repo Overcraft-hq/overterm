@@ -31,7 +31,7 @@ pub(crate) fn here(mac: &'static str, other: Option<&'static str>) -> Option<&'s
 /// does then.
 pub(crate) fn after(first: &Keystroke, cx: &App) -> Vec<(String, &'static str)> {
     let is_it = |key: &str| {
-        let key = Keystroke::parse_with_os(&chosen::heard(key), cx.platform_info().os);
+        let key = Keystroke::parse_with_os(&chosen::heard(key, cx), cx.platform_info().os);
         key.is_ok_and(|key| key.key == first.key && key.modifiers == first.modifiers)
     };
     let all = commands::all().iter();
@@ -63,7 +63,7 @@ pub fn has(id: &str, panels: &[&'static About]) -> bool {
 /// is the key that is there.
 fn binding(key: &str, action: Box<dyn gpui::Action>, cx: &App) -> Option<KeyBinding> {
     let place = KeyBindingContextPredicate::parse(CONTEXT).expect("a name").into();
-    KeyBinding::load(&chosen::heard(key), action, Some(place), true, None, cx).ok()
+    KeyBinding::load(&chosen::heard(key, cx), action, Some(place), true, None, cx).ok()
 }
 
 /// The same key as Ghostty writes it; of two, the first.
@@ -389,7 +389,7 @@ mod tests {
             // Ours for something else gives way.
             let goes = command::<GoBack>().own_keys(cx).remove(0);
             say(&[("tabs.reopenClosed", Said::On(goes.clone()))], cx);
-            assert_eq!(does(&chosen::heard(&goes), cx), Some("window::ReopenTab"));
+            assert_eq!(does(&chosen::heard(&goes, cx), cx), Some("window::ReopenTab"));
             assert_eq!(key_of::<GoBack>(&theirs, cx), None);
             // None at all.
             say(

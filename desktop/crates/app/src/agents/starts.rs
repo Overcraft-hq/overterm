@@ -1,0 +1,562 @@
+//! How an agent is started in a pane: the one way there is, for a new one as for one that
+//! goes on with a conversation. What it is refused is found out here each time, so that
+//! nobody who starts one can forget it (`overterm-agents`, `overterm-terraform-agents`).
+//!
+//! The person's own shell runs it, as if he had typed its line: with his `PATH`, his
+//! aliases and the folder that his files went to, and it is there again once the agent has
+//! ended. So the line is typed only when that shell waits for one ([`waits`]): before that
+//! the system cuts what is longer than 1,024 bytes on macOS and than 4,096 on Linux, and an
+//! agent's line has some 9,000. It isn't typed at all behind words of the person's, after
+//! [`PATIENCE`], or where what the agent is refused can't be said. The pane's bar says so
+//! then, and a press on that tries again.
+//!
+//! [`waits`]: TerminalPane::waits_for_a_line
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use futures::future::{Either, select};
+use ghostty_vt::{CommandMark, CommandStep, Event, Key, Modifiers};
+use gpui::{App, AsyncApp, Context, Entity, EntityId, Subscription, Task, WeakEntity};
+use overterm_activity::agent::Agent;
+use overterm_activity::system;
+use overterm_agents::guards::{self, Kind};
+use overterm_agents::hooks;
+use overterm_agents::start::{Conversation, NoConversation, NoWords, Start, Tools, words};
+use overterm_command_line::typed::Shell;
+use overterm_platform::process::Environment;
+use overterm_platform::{Folder, checkout_of, kept};
+use overterm_settings::value::Value;
+use overterm_terminal::{Launch, PaneEvent, TerminalPane};
+use overterm_terraform_agents::{Guards, Marks};
+use overterm_window::{Word, WordIs, windows};
+
+use super::{Agents, Known};
+
+/// From when the pane has its shell: a home whose files take longer is slow every day.
+/// By the clock, not by a count of [`MOMENT`]s: what is asked in between takes its time.
+pub(super) const PATIENCE: Duration = Duration::from_secs(20);
+const MOMENT: Duration = Duration::from_millis(50);
+/// Before this nothing says that one is on its way.
+const LONG: Duration = Duration::from_secs(1);
+/// What a shell doesn't know it says at once.
+const AT_ONCE: Duration = Duration::from_secs(2);
+/// A shell's word for a program that isn't there.
+const NOT_FOUND: i32 = 127;
+
+/// What a pane's agent finds the bridge by.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Found {
+    address: Option<String>,
+    config: Option<String>,
+}
+
+impl Found {
+    pub(super) fn of(given: &[(String, String)]) -> Self {
+        let named = |name: &str| given.iter().find(|it| it.0 == name).map(|it| it.1.clone());
+        Self { address: named("OVERTERM_MCP_URL"), config: named("OVERTERM_MCP_CONFIG") }
+    }
+
+    fn tools(&self) -> Option<Tools<'_>> {
+        Some(Tools { address: self.address.as_deref()?, config: self.config.as_deref()? })
+    }
+}
+
+/// An agent in a pane, from when it was asked for until it has ended.
+pub(super) struct Started {
+    agent: Agent,
+    conversation: Conversation,
+    stands: Stands,
+    /// Over when it was typed, or won't be.
+    _going: Option<Task<()>>,
+    _heard: Option<Subscription>,
+    /// With the pane all of this ends.
+    _gone: Subscription,
+}
+
+#[cfg(test)]
+impl Started {
+    pub(super) fn runs(&self) -> bool {
+        matches!(self.stands, Stands::Runs { .. })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Stands {
+    Going {
+        is_long: bool,
+    },
+    /// Typed. What it should be refused and isn't.
+    Runs {
+        unguarded: Option<Unguarded>,
+    },
+    Not(Why),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Unguarded {
+    word: &'static str,
+    says: String,
+}
+
+/// Why an agent isn't started.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Why {
+    Arguments(NoWords),
+    Conversation(NoConversation),
+    /// One of the files that its line names couldn't be written.
+    File(String),
+    /// Nobody here knows how this one takes its words.
+    Shell(String),
+    /// A character in one of its words that this one can't be typed.
+    Letter(String),
+    Waited,
+    /// The person was first.
+    TypedInto,
+    NotFound,
+}
+
+impl Why {
+    fn words(&self, agent: Agent) -> String {
+        match self {
+            Self::Arguments(why) => {
+                format!("Its arguments in Settings can’t be read: {why}.")
+            }
+            Self::Conversation(why) => format!("It can’t go on with that conversation: {why}."),
+            Self::File(error) => format!("A file that it is started with isn’t there: {error}."),
+            Self::Shell(name) => format!("Overterm doesn’t know how to type its line into {name}."),
+            Self::Letter(name) => {
+                format!("Its line has a character in it that can’t be typed into {name}.")
+            }
+            Self::Waited => {
+                let seconds = PATIENCE.as_secs();
+                format!("The shell didn’t wait for a line within {seconds} seconds.")
+            }
+            Self::TypedInto => "Something was typed into the shell before it was ready.".into(),
+            Self::NotFound => format!("The shell knows no “{}”.", agent.command()),
+        }
+    }
+}
+
+/// What a line goes by. Where one of these is another by the time that it can be typed, it
+/// is made again.
+#[derive(Clone, Debug, PartialEq)]
+struct Ground {
+    /// The shell's, which its own files may have left the first one for.
+    folder: PathBuf,
+    arguments: String,
+    mode: Option<String>,
+    hears_hooks: bool,
+    refused: Vec<Kind>,
+    /// A cluster that is marked as production may be what `kubectl` talks to.
+    reaches_a_cluster: bool,
+    /// None: the person lets agents write with Terraform.
+    marks: Option<Marks>,
+}
+
+/// What else there is to a line, and no other from one moment to the next.
+#[derive(Clone)]
+struct Making {
+    agent: Agent,
+    conversation: Conversation,
+    found: Found,
+    shell: String,
+    starts: Arc<Starts>,
+}
+
+struct Made {
+    line: String,
+    unguarded: Option<Unguarded>,
+}
+
+/// What every start needs, once for the app.
+pub(super) struct Starts {
+    /// This run's, for the files that a line names.
+    folder: Option<PathBuf>,
+    home: PathBuf,
+    /// The app's own, not the login shell's: what is set in that one's files isn't seen.
+    environment: Environment,
+    is_isolated: bool,
+    guards: Guards,
+}
+
+impl Starts {
+    pub(super) fn new(folder: Option<PathBuf>, known: &Arc<Known>, launch: &Launch) -> Self {
+        let environment = launch.platform.environment();
+        Self {
+            folder,
+            home: launch.platform.folders().path(Folder::Home).to_owned(),
+            is_isolated: launch.platform.is_isolated(),
+            guards: Guards::new(known.clone(), &launch.platform, &launch.processes, &environment),
+            environment,
+        }
+    }
+
+    fn variable(&self, name: &str) -> Option<&str> {
+        self.environment.get(name)?.to_str()
+    }
+
+    /// Reads the checkout, and writes the files that the line names.
+    fn make(&self, making: &Making, ground: &Ground) -> Result<Made, Why> {
+        let shell = Shell::named(&making.shell).ok_or_else(|| Why::Shell(making.shell.clone()))?;
+        let is_windows = cfg!(windows);
+        let words = words(&ground.arguments, is_windows, |name| {
+            if name == "HOME" {
+                return Some(self.home.to_string_lossy().into_owned());
+            }
+            self.variable(name).map(str::to_owned)
+        });
+        let terraform = ground.marks.is_some().then(|| {
+            let top = checkout_of(&ground.folder, Some(&self.home));
+            // Each time: another branch may have been checked out since.
+            self.guards.look(&top);
+            self.guards.applies(&top)
+        });
+        let terraform = terraform == Some(true);
+        let denials = guards::denials(&ground.refused, ground.reaches_a_cluster)
+            .after(terraform.then(guards::terraform));
+        let folder = self.folder.as_deref().unwrap_or(Path::new("")).to_string_lossy();
+        let gemini = Gemini::here(self);
+        let start = Start {
+            conversation: making.conversation.clone(),
+            mode: ground.mode.as_deref(),
+            words: words.map_err(Why::Arguments)?,
+            tools: making.found.tools(),
+            settings: ground.hears_hooks.then(|| hooks::settings(is_windows)).flatten(),
+            denials,
+            folder: &folder,
+            config_content: self.variable("OPENCODE_CONFIG_CONTENT"),
+            permission: self.variable("OPENCODE_PERMISSION"),
+            has_system_defaults: gemini.has_defaults,
+            has_system_policies: gemini.has_policies,
+        };
+        let started = start.of(making.agent).map_err(Why::Conversation)?;
+        for file in &started.files {
+            if self.folder.is_none() {
+                return Err(Why::File("there is no folder for it".into()));
+            }
+            let written = kept::write(Path::new(&file.path), file.text.as_bytes());
+            written.map_err(|error| Why::File(error.to_string()))?;
+        }
+        let variables: Vec<_> = started.variables.iter().map(|it| (it.0, it.1.as_str())).collect();
+        let line = shell.line(&variables, started.program, &started.words);
+        let word = if terraform { "terraform writes not guarded" } else { "not guarded" };
+        Ok(Made {
+            line: line.ok_or_else(|| Why::Letter(making.shell.clone()))?,
+            unguarded: started.unguarded.map(|says| Unguarded { word, says }),
+        })
+    }
+}
+
+/// What an administrator has set for Gemini CLI on this computer.
+struct Gemini {
+    has_defaults: bool,
+    has_policies: bool,
+}
+
+impl Gemini {
+    fn here(starts: &Starts) -> Self {
+        let folder = if cfg!(target_os = "macos") {
+            "/Library/Application Support/GeminiCli"
+        } else if cfg!(windows) {
+            r"C:\ProgramData\gemini-cli"
+        } else {
+            "/etc/gemini-cli"
+        };
+        let folder = Path::new(folder);
+        let is_policy = |it: std::fs::DirEntry| it.path().extension() == Some("toml".as_ref());
+        let mut policies = std::fs::read_dir(folder.join("policies")).into_iter().flatten();
+        let is_set = starts.environment.get("GEMINI_CLI_SYSTEM_DEFAULTS_PATH").is_some();
+        let is_looked_for = !starts.is_isolated;
+        Self {
+            has_defaults: is_set || (is_looked_for && folder.join("system-defaults.json").exists()),
+            has_policies: is_looked_for && policies.any(|it| it.is_ok_and(is_policy)),
+        }
+    }
+}
+
+impl Agents {
+    /// Starts an agent in a pane, as soon as its shell waits for a line.
+    pub fn start(
+        &mut self,
+        pane: &Entity<TerminalPane>,
+        agent: Agent,
+        conversation: Conversation,
+        cx: &mut Context<Self>,
+    ) {
+        self.begin(pane, agent, conversation, false, cx);
+    }
+
+    /// The word that says that it wasn't started was pressed.
+    pub fn start_again(&mut self, pane: &Entity<TerminalPane>, cx: &mut Context<Self>) {
+        let Some(started) = self.started.get(&pane.entity_id()) else { return };
+        if matches!(started.stands, Stands::Not(_)) {
+            let (agent, conversation) = (started.agent, started.conversation.clone());
+            self.begin(pane, agent, conversation, true, cx);
+        }
+    }
+
+    fn begin(
+        &mut self,
+        pane: &Entity<TerminalPane>,
+        agent: Agent,
+        conversation: Conversation,
+        is_again: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let asked = (agent, conversation.clone());
+        let terminal = pane.downgrade();
+        // From now on: the shell isn't there yet, and what the person types waits for it.
+        let typed = pane.read(cx).typed_into();
+        let going = cx.spawn(async move |this, cx| {
+            let end = types(&this, &terminal, asked, (typed, is_again), cx).await;
+            let stands = match end {
+                Some(Ok(unguarded)) => Stands::Runs { unguarded },
+                Some(Err(why)) => Stands::Not(why),
+                // The pane is gone.
+                None => return,
+            };
+            let _ = this.update(cx, |this, cx| this.stands(&terminal, stands, cx));
+        });
+        let stands = Stands::Going { is_long: false };
+        let id = pane.entity_id();
+        let gone = cx.observe_release(pane, move |this, _, _| {
+            this.started.remove(&id);
+        });
+        let (_going, _heard) = (Some(going), None);
+        let started = Started { agent, conversation, stands, _going, _heard, _gone: gone };
+        self.started.insert(id, started);
+        redraw(cx);
+    }
+
+    fn stands(&mut self, pane: &WeakEntity<TerminalPane>, stands: Stands, cx: &mut Context<Self>) {
+        let Some(pane) = pane.upgrade() else { return };
+        let heard = matches!(stands, Stands::Runs { .. })
+            .then(|| cx.subscribe(&pane, |this, pane, event, cx| this.said(&pane, event, cx)));
+        let Some(started) = self.started.get_mut(&pane.entity_id()) else { return };
+        (started.stands, started._heard) = (stands, heard);
+        redraw(cx);
+    }
+
+    /// The shell says that the agent has ended, or that there is none.
+    fn said(&mut self, pane: &Entity<TerminalPane>, event: &PaneEvent, cx: &mut Context<Self>) {
+        // Without how long it ran it is a prompt that nothing was run at.
+        let PaneEvent::Said(Event::Command(CommandMark {
+            step: CommandStep::End { exit_code, ran: Some(ran) },
+            ..
+        })) = event
+        else {
+            return;
+        };
+        if *exit_code == Some(NOT_FOUND) && *ran < AT_ONCE {
+            self.stands(&pane.downgrade(), Stands::Not(Why::NotFound), cx);
+        } else if self.started.remove(&pane.entity_id()).is_some() {
+            redraw(cx);
+        }
+    }
+
+    /// What the bar of a pane says of the agent that is started in it.
+    pub(super) fn says_of_start(&self, pane: EntityId) -> Option<Word> {
+        let started = self.started.get(&pane)?;
+        let product = started.agent.product();
+        Some(match &started.stands {
+            Stands::Going { is_long: false } | Stands::Runs { unguarded: None } => return None,
+            Stands::Going { is_long: true } => Word {
+                word: format!("Starting {product}…").into(),
+                says: "As soon as the shell waits for a line.".into(),
+                is: WordIs::Quiet,
+            },
+            Stands::Runs { unguarded: Some(Unguarded { word, says }) } => {
+                Word { word: (*word).into(), says: says.clone().into(), is: WordIs::Quiet }
+            }
+            Stands::Not(why) => Word {
+                word: format!("{product} wasn’t started").into(),
+                says: format!("{} Press to try again.", why.words(started.agent)).into(),
+                is: WordIs::Pressed,
+            },
+        })
+    }
+
+    fn takes_long(&mut self, pane: EntityId, cx: &mut Context<Self>) {
+        let Some(started) = self.started.get_mut(&pane) else { return };
+        if started.stands == (Stands::Going { is_long: false }) {
+            started.stands = Stands::Going { is_long: true };
+            redraw(cx);
+        }
+    }
+
+    fn found_of(&self, pane: EntityId) -> Found {
+        self.names.get(&pane).and_then(|tag| self.found.get(tag)).cloned().unwrap_or_default()
+    }
+
+    /// What a line would go by now.
+    fn ground(
+        &self,
+        agent: Agent,
+        pane: &Entity<TerminalPane>,
+        folder: Option<PathBuf>,
+        cx: &App,
+    ) -> Ground {
+        let settings = self.settings.read(cx);
+        // Off only by the person's own word for it.
+        let is_on = |key: &str| settings.value(key).and_then(|it| it.as_bool()) != Some(false);
+        let text =
+            |key: String| settings.value(&key).as_ref().and_then(Value::as_str).map(str::to_owned);
+        let name = agent.command();
+        let said = || {
+            let mut windows = windows(cx).into_iter();
+            windows.find_map(|it| it.read(cx).ok()?.folder_of(pane).map(Path::to_owned))
+        };
+        let guards_terraform = is_on("terraform.enabled") && is_on("terraform.agentWriteGuard");
+        Ground {
+            folder: folder.or_else(said).unwrap_or_else(|| self.starts.home.clone()),
+            arguments: text(format!("agents.{name}Arguments")).unwrap_or_default(),
+            mode: text(format!("agents.{name}PermissionMode")),
+            hears_hooks: is_on("agents.hooks") && agent == Agent::Claude,
+            refused: Kind::ALL.into_iter().filter(|it| is_on(it.setting())).collect(),
+            reaches_a_cluster: is_on("kubernetes.enabled")
+                && self.known.set().marked.may_reach_a_cluster(),
+            marks: guards_terraform.then(|| self.known.set().marked.marks),
+        }
+    }
+}
+
+/// Types an agent's line. What it isn't refused though it should be, or why there is no
+/// line. None: the pane is gone, or the app.
+async fn types(
+    this: &WeakEntity<Agents>,
+    pane: &WeakEntity<TerminalPane>,
+    (agent, conversation): (Agent, Conversation),
+    (mut typed, is_again): (u64, bool),
+    cx: &mut AsyncApp,
+) -> Option<Result<Option<Unguarded>, Why>> {
+    // A pane that nobody has seen yet has no shell.
+    let shell = loop {
+        let shell = pane.read_with(cx, |it, _| it.root().and(it.program()).map(str::to_owned));
+        match shell.ok()? {
+            Some(shell) => break shell,
+            None => cx.background_executor().timer(MOMENT).await,
+        }
+    };
+    let making = this.read_with(cx, |this, _| Making {
+        agent,
+        conversation,
+        found: this.found_of(pane.entity_id()),
+        shell,
+        starts: this.starts.clone(),
+    });
+    let making = making.ok()?;
+    let patience = this.read_with(cx, |this, _| this.patience).ok()?;
+    let begun = Instant::now();
+    let limit = begun + patience;
+    // What the person had typed stands in the shell's line, and this would come behind it.
+    let mut is_cleared = !is_again;
+    let mut made: Option<(Ground, Made)> = None;
+    loop {
+        if limit < Instant::now() {
+            return Some(Err(Why::Waited));
+        }
+        if LONG < begun.elapsed() {
+            this.update(cx, |this, cx| this.takes_long(pane.entity_id(), cx)).ok()?;
+        }
+        let look = pane.read_with(cx, |it, _| (it.typed_into(), it.waits_for_a_line(), it.root()));
+        let (typed_now, waits, root) = look.ok()?;
+        if typed_now != typed {
+            return Some(Err(Why::TypedInto));
+        }
+        let look = cx.background_executor().spawn(async move {
+            let id = root.and_then(system::id_of);
+            (waits(), id.and_then(|id| system::here().folder(id)).map(PathBuf::from))
+        });
+        let Some((waits, folder)) = within(look, limit, cx).await else {
+            return Some(Err(Why::Waited));
+        };
+        let ground = {
+            let (pane, folder) = (pane.upgrade()?, folder.clone());
+            this.read_with(cx, |this, cx| this.ground(agent, &pane, folder, cx)).ok()?
+        };
+        // While the shell reads its files there is time for this.
+        if made.as_ref().is_none_or(|it| it.0 != ground) {
+            let (making, of) = (making.clone(), ground.clone());
+            let make = async move { making.starts.make(&making, &of) };
+            match within(cx.background_executor().spawn(make), limit, cx).await {
+                Some(Ok(it)) => made = Some((ground, it)),
+                Some(Err(why)) => return Some(Err(why)),
+                None => return Some(Err(Why::Waited)),
+            }
+            continue;
+        }
+        if !waits {
+            cx.background_executor().timer(MOMENT).await;
+            continue;
+        }
+        if !std::mem::replace(&mut is_cleared, true) {
+            typed = clears(pane, limit, cx).await?;
+            continue;
+        }
+        let Some((_, Made { line, unguarded })) = &made else { continue };
+        // At once with the last look, so that nobody types in between.
+        let is_typed = this.update(cx, |this, cx| {
+            let pane = pane.upgrade()?;
+            let is_same = pane.read(cx).typed_into() == typed
+                && made.as_ref().is_some_and(|it| it.0 == this.ground(agent, &pane, folder, cx));
+            if is_same {
+                pane.update(cx, |pane, cx| {
+                    pane.paste_text(line, cx);
+                    pane.press(Key::Enter, Modifiers::NONE, cx);
+                });
+            }
+            Some(is_same)
+        });
+        if is_typed.ok()?? {
+            return Some(Ok(unguarded.clone()));
+        }
+    }
+}
+
+/// Takes back what stands in the shell's line, and says how often it was typed into by then.
+async fn clears(pane: &WeakEntity<TerminalPane>, limit: Instant, cx: &mut AsyncApp) -> Option<u64> {
+    let pressed = pane.update(cx, |it, cx| {
+        let printed = (!it.is_free()).then(|| it.prints());
+        if printed.is_some() {
+            it.press(Key::C, Modifiers::CONTROL, cx);
+        }
+        (printed, it.typed_into())
+    });
+    let (printed, typed) = pressed.ok()?;
+    let Some(printed) = printed else { return Some(typed) };
+    // Its next prompt. Until that is there it still says that it waits.
+    while Instant::now() < limit {
+        let is_there = pane.read_with(cx, |it, _| match it.marks_prompts() {
+            true => it.is_free(),
+            false => it.prints() != printed,
+        });
+        if is_there.ok()? {
+            break;
+        }
+        cx.background_executor().timer(MOMENT).await;
+    }
+    Some(typed)
+}
+
+/// What a task gives, if it does by then.
+async fn within<T: Unpin + 'static>(mut task: Task<T>, limit: Instant, cx: &AsyncApp) -> Option<T> {
+    loop {
+        match select(task, cx.background_executor().timer(MOMENT)).await {
+            Either::Left((done, _)) => return Some(done),
+            Either::Right(_) if limit < Instant::now() => return None,
+            Either::Right((_, rest)) => task = rest,
+        }
+    }
+}
+
+/// The bars say something else.
+fn redraw(cx: &mut App) {
+    // Not yet: it may be asked from a window at work.
+    cx.defer(|cx| {
+        for window in windows(cx) {
+            let _ = window.update(cx, |_, _, cx| cx.notify());
+        }
+    });
+}

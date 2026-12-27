@@ -5,15 +5,16 @@
 
 use std::fs;
 use std::io::{Read, Write};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use overterm_platform::process::warden::Guard;
 use overterm_platform::process::{
-    Cancel, Command, Environment, Exit, Finished, Keep, Leftovers, Outcome, Pool, ProcessError,
-    ProcessId, Processes, PtySize, Ready, Run, Runner, Service, ServiceError, ServiceStart, Signal,
-    Stopped, Stream, find_program,
+    Began, Cancel, Command, Environment, Exit, Finished, Keep, Leftovers, Outcome, Pool,
+    ProcessError, ProcessId, Processes, PtySize, Ready, Run, Runner, Service, ServiceError,
+    ServiceStart, Signal, Stopped, Stream, find_program,
 };
 
 const HELPER: &str = env!("CARGO_BIN_EXE_overterm-platform-helper");
@@ -411,7 +412,7 @@ fn a_held_one_runs_only_when_let_go_and_is_found_again_by_its_id() {
     assert!(!folder.path().join("ran").exists());
 
     let held = processes.hold_detached(command()).unwrap();
-    assert!(held.outlives_the_app());
+    assert!(held.outlives_the_app() && processes.can_outlive_the_app());
     let kept = held.id().to_string();
     let detached = held.release().unwrap();
     assert_eq!(written(&folder.path().join("ran")), detached.id());
@@ -457,7 +458,7 @@ fn a_launched_program_has_all_that_is_its_own_and_its_end_is_written_down() {
         .stdout(Stream::File(fs::File::create(at("out")).unwrap()))
         .stderr(Stream::File(fs::File::create(at("err")).unwrap()));
     let processes = launching();
-    let held = processes.hold_launched(command, &at("outcome")).unwrap();
+    let held = processes.hold_launched(command, &at("outcome"), "").unwrap();
     std::thread::sleep(Duration::from_millis(50));
     assert_eq!(Outcome::read(&at("outcome")).unwrap(), None);
     let launched = held.release().unwrap();
@@ -469,7 +470,7 @@ fn a_launched_program_has_all_that_is_its_own_and_its_end_is_written_down() {
     assert_eq!(fs::read_to_string(at("err")).unwrap(), "err\n");
     assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 4, "and nothing else is there");
 
-    let again = processes.hold_launched(shell("true"), &at("outcome"));
+    let again = processes.hold_launched(shell("true"), &at("outcome"), "");
     assert!(matches!(again, Err(ProcessError::Refused(_))), "it would be taken for this one's");
 }
 
@@ -480,7 +481,7 @@ fn a_launcher_hears_the_interrupt_and_waits_for_the_program() {
     let script = "trap 'sleep 0.3; exit 7' INT; echo $$ > ran; while :; do sleep 0.02; done";
     let processes = launching();
     let launched = processes
-        .hold_launched(shell(script).directory(folder.path()), &outcome)
+        .hold_launched(shell(script).directory(folder.path()), &outcome, "")
         .unwrap()
         .release()
         .unwrap();
@@ -501,7 +502,7 @@ fn an_interrupt_before_the_start_lets_nothing_start() {
     let outcome = folder.path().join("outcome");
     let processes = launching();
     let command = shell("echo ran > ran").directory(folder.path());
-    let held = processes.hold_launched(command, &outcome).unwrap();
+    let held = processes.hold_launched(command, &outcome, "").unwrap();
     // It makes its session first.
     eventually("sent", || processes.signal_session(&held.id(), Signal::Interrupt).unwrap());
     held.release().unwrap().wait();
@@ -517,9 +518,9 @@ fn what_a_launched_program_leaves_ends_before_its_outcome_is_there() {
     // has ended names no process any more.
     let script = "sh -c 'trap \"\" INT TERM; echo $$ > one; while :; do sleep 1; done' &
         perl -e 'setpgrp; open F, \">two\"; print F $$; close F; sleep 1000' &
-        while [ ! -e seen ]; do sleep 0.02; done; kill -9 $$";
+        n=0; while [ ! -e seen ] && [ $n -lt 1500 ]; do n=$((n+1)); sleep 0.02; done; kill -9 $$";
     let launched = launching()
-        .hold_launched(shell(script).directory(folder.path()), &outcome)
+        .hold_launched(shell(script).directory(folder.path()), &outcome, "")
         .unwrap()
         .release()
         .unwrap();
@@ -531,16 +532,108 @@ fn what_a_launched_program_leaves_ends_before_its_outcome_is_there() {
     assert_eq!(launched.wait(), Exit::Code(137));
 }
 
+/// Its helpers are nothing without it. What else it leaves is wanted: a tunnel that a
+/// provisioner has opened.
+#[test]
+fn only_a_launched_programs_helpers_end_with_it() {
+    let folder = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let outcome = folder.path().join("outcome");
+    let helper = folder.path().join("acme-provider-net_v1");
+    // Linux starts no program that is open for writing, which a copy may still be in a
+    // child of another test. macOS says of a link whichever name it likes.
+    let is_linked = cfg!(target_os = "linux") && fs::hard_link(HELPER, &helper).is_ok();
+    if !is_linked {
+        fs::copy(HELPER, &helper).unwrap();
+    }
+    let script = "./acme-provider-net_v1 read-later none never & echo $! > one
+        sleep 1000 & echo $! > two; n=0; while [ ! -e seen ] && [ $n -lt 1500 ]; do n=$((n+1)); sleep 0.02; done";
+    let command = shell(script).directory(folder.path());
+    let launched = launching().hold_launched(command, &outcome, "acme-provider-").unwrap();
+    let launched = launched.release().unwrap();
+    let [helper, other] = ["one", "two"].map(|name| written(&folder.path().join(name)));
+    eventually("it is the helper", || {
+        helper.program().is_some_and(|program| program.ends_with("acme-provider-net_v1"))
+    });
+    fs::write(folder.path().join("seen"), "").unwrap();
+    assert_eq!(launched.wait(), Exit::Code(0));
+    assert!(!helper.is_running() && other.is_running());
+    assert_eq!(Outcome::left(&outcome).unwrap(), [other]);
+    assert_eq!(Began::read(&outcome).unwrap(), Began::No, "the outcome says it");
+    end(other);
+}
+
+/// Its exit code is its own, and what it left may run for days.
+#[test]
+fn one_of_its_own_name_that_a_program_leaves_is_not_waited_for() {
+    let folder = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let outcome = folder.path().join("outcome");
+    let command = Command::new(HELPER, environment()).args(["starts", HELPER, "go"]);
+    let command = command.directory(folder.path());
+    let launched = launching().hold_launched(command, &outcome, "acme-provider-").unwrap();
+    let launched = launched.release().unwrap();
+    let other = written(&folder.path().join("started"));
+    fs::write(folder.path().join("go"), "").unwrap();
+    let exit = launched.wait_for(Duration::from_secs(10));
+    let is_there = other.is_running();
+    end(other);
+    assert_eq!(exit, Some(Exit::Code(0)));
+    assert_eq!(Outcome::read(&outcome).unwrap(), Some(Outcome::Ended(Exit::Code(0))));
+    assert_eq!(Outcome::left(&outcome).unwrap(), [other]);
+    assert!(is_there);
+}
+
+/// A script by the same name that starts it and doesn't become it. An interrupt ends the
+/// script alone, and its helpers are of use as long as the program is there.
+#[test]
+fn a_program_behind_a_script_is_waited_for() {
+    let folder = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let at = |name: &str| folder.path().join(name);
+    let outcome = at("outcome");
+    let copy = |name: &str| {
+        fs::create_dir_all(at(name).parent().unwrap()).unwrap();
+        fs::copy(HELPER, at(name)).unwrap();
+        at(name)
+    };
+    let (real, provider) = (copy("real/acme"), copy("real/acme-provider"));
+    // The provider belongs to the program, which it was started by.
+    let script = format!(
+        "#!/bin/sh\ncd '{}'; trap 'exit 130' INT\n'{}' starts '{}' go &\necho $! > ran\nwait\n",
+        folder.path().display(),
+        real.display(),
+        provider.display(),
+    );
+    fs::write(at("acme"), script).unwrap();
+    fs::set_permissions(at("acme"), fs::Permissions::from_mode(0o700)).unwrap();
+    let command = Command::new(at("acme"), environment());
+    let launched = launching().hold_launched(command, &outcome, "acme-provider").unwrap();
+    let launched = launched.release().unwrap();
+    let program = written(&at("ran"));
+    let helper = written(&at("started"));
+    launched.signal(Signal::Interrupt).unwrap();
+    eventually("the program is the one", || {
+        Began::read(&outcome).unwrap() == Began::As(program) || !program.is_running()
+    });
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(program.is_running() && helper.is_running() && launched.id().is_running());
+    assert_eq!(Outcome::read(&outcome).unwrap(), None);
+    fs::write(at("go"), "").unwrap();
+    launched.wait();
+    assert_eq!(Outcome::read(&outcome).unwrap(), Some(Outcome::Ended(Exit::Unknown)));
+    assert!(!program.is_running() && !helper.is_running());
+}
+
 #[test]
 fn a_launched_program_outlives_its_launcher() {
     let folder = tempfile::tempdir().unwrap();
     let outcome = folder.path().join("outcome");
     let command = shell("echo $$ > ran; exec sleep 1000").directory(folder.path());
-    let launched = launching().hold_launched(command, &outcome).unwrap().release().unwrap();
+    let launched = launching().hold_launched(command, &outcome, "").unwrap().release().unwrap();
     let program = written(&folder.path().join("ran"));
+    eventually("it is written down", || Began::read(&outcome).unwrap() == Began::As(program));
     end(launched.id());
     assert_eq!(launched.wait(), Exit::Signal(9));
     assert_eq!(launched.id().session(), [program]);
+    assert_eq!(Began::read(&outcome).unwrap(), Began::As(program));
     assert_eq!(Outcome::read(&outcome).unwrap(), None);
     assert!(processes().signal_session(&launched.id(), Signal::Kill).unwrap());
     eventually("it ends", || !program.is_running());
@@ -551,20 +644,20 @@ fn a_launched_program_that_cannot_start_is_told_before_or_in_the_outcome() {
     let folder = tempfile::tempdir().unwrap();
     let outcome = folder.path().join("outcome");
     let processes = launching();
-    let launch = |command| processes.hold_launched(command, &outcome).map(|_| ());
+    let launch = |command| processes.hold_launched(command, &outcome, "").map(|_| ());
     let missing = launch(Command::new("/nonexistent/x", environment())).unwrap_err();
     assert!(matches!(missing, ProcessError::Start { .. }));
     let nowhere = launch(shell("true").directory("/nonexistent")).unwrap_err();
     assert!(matches!(nowhere, ProcessError::NoFolder { .. }));
-    let relative = processes.hold_launched(shell("true"), Path::new("outcome")).map(|_| ());
+    let relative = processes.hold_launched(shell("true"), Path::new("outcome"), "").map(|_| ());
     assert!(matches!(relative, Err(ProcessError::Refused(_))));
-    let nobody = self::processes().hold_launched(shell("true"), &outcome).map(|_| ());
+    let nobody = self::processes().hold_launched(shell("true"), &outcome, "").map(|_| ());
     assert!(matches!(nobody, Err(ProcessError::Refused(_))));
 
     let plain = folder.path().join("plain");
     fs::write(&plain, "").unwrap();
     let command = Command::new(plain, environment());
-    processes.hold_launched(command, &outcome).unwrap().release().unwrap().wait();
+    processes.hold_launched(command, &outcome, "").unwrap().release().unwrap().wait();
     assert_eq!(Outcome::read(&outcome).unwrap(), Some(Outcome::NotStarted(libc::EACCES)));
 }
 
@@ -832,4 +925,27 @@ fn an_isolated_child_has_its_own_home_and_git_no_way_to_the_keychain() {
             2
         );
     }
+}
+
+/// As it is while it is installed, or while another start has forked and not gone on.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_program_that_is_being_written_is_waited_for() {
+    let folder = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let program = folder.path().join("acme");
+    fs::copy(HELPER, &program).unwrap();
+    let writer = fs::File::options().append(true).open(&program).unwrap();
+    let closes = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        drop(writer);
+    });
+    let command = || Command::new(&program, environment()).args(["read", "/dev/null"]);
+    let ended = processes().run(Run::new(command()), &Cancel::new()).unwrap();
+    assert_eq!(ended.exit, Exit::Code(0));
+    closes.join().unwrap();
+
+    // For good, it is an error after a while.
+    let _writer = fs::File::options().append(true).open(&program).unwrap();
+    let refused = processes().run(Run::new(command()), &Cancel::new());
+    assert!(matches!(refused, Err(ProcessError::Start { .. })), "{refused:?}");
 }
