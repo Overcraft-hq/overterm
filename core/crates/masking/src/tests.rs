@@ -23,6 +23,7 @@ fn a_credential_is_known_by_its_shape() {
         ("ya29.a0AfFakeFake x".into(), "ya29.•••••• x".into()),
         (format!("value {BLOB} in a line"), "value •••••• in a line".into()),
         (format!("value={BLOB}"), "value=••••••".into()),
+        (format!("{BLOB}next, {BLOB}{BLOB}"), "••••••next, ••••••••••••".into()),
         (
             KEY.to_owned() + " x",
             concat!("-----BEGIN EC PRIV", "ATE KEY----- •••••• -----END EC PRIV", "ATE KEY----- x")

@@ -119,9 +119,7 @@ fn without_blobs(text: &str) -> Option<String> {
         let start = at;
         at += bytes[at..].iter().take_while(|byte| in_blob(**byte)).count();
         let end = at + bytes[at..].iter().take_while(|byte| **byte == b'=').count();
-        // `NAME=value`: a name, however long it is.
-        let is_name = end > at && bytes.get(end).is_some_and(|byte| in_blob(*byte));
-        if !is_name && is_blob(&bytes[start..at]) {
+        if is_blob(&bytes[start..at]) {
             out.push_str(&text[taken..start]);
             out.push_str(MASK);
             taken = end;
