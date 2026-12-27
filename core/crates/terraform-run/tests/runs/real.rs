@@ -324,6 +324,19 @@ fn a_state_that_is_refused_is_pushed_as_a_person_is_told() {
     assert!(office.is_settled());
 }
 
+#[test]
+fn a_lock_that_isnt_released_is_named_by_the_next_plan() {
+    let server = Server::new();
+    let Some(office) = Office::new(&(server.config() + &data("one"))) else { return };
+    let (_, end) = office.applies(Scope::All, || server.refuses(Some("UNLOCK")));
+    assert_eq!((&end.how, &end.unsaved), (&ApplyHow::StillLocked, &None), "{end:?}");
+    assert!(server.has_a_state());
+    server.refuses(None);
+    let next = office.plans(Scope::All);
+    let PlanNow::Failed(why) = next else { panic!("{next:?}") };
+    assert!(why.told.lock.is_some(), "{why:?}");
+}
+
 /// The state is there once, on a line of what terraform has said. The file that it belongs
 /// in is cut as well, and terraform pushes nothing into that.
 #[test]
@@ -353,7 +366,7 @@ fn a_disk_without_room_for_a_state_leaves_it_in_the_words() {
 fn a_full_disk_leaves_a_piece_that_nobody_is_told_to_push() {
     let Some(office) = Office::new(&(LOCAL.to_owned() + &large())) else { return };
     let (_, end) = office.applies(Scope::All, || office.has(Room::Little));
-    assert!(!matches!(end.how, ApplyHow::Applied), "{:?}", end.how);
+    assert!(!matches!(end.how, ApplyHow::Applied | ApplyHow::StillLocked), "{:?}", end.how);
     let Some(Unsaved::NotKnown(Some(piece))) = &end.unsaved else { panic!("{:?}", end.unsaved) };
     assert!(serde_json::from_slice::<Value>(&fs::read(piece).unwrap()).is_err());
     let said = end.left_behind.unwrap();

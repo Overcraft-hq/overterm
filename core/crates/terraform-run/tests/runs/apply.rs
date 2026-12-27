@@ -1432,6 +1432,40 @@ fn a_backend_without_workspaces_is_asked_to_select_none() {
     assert!(!said.contains("workspace select"), "{said}");
 }
 
+/// It lets go of the lock last. Whatever fails before that has an error of its own.
+#[test]
+fn a_lock_that_isnt_released_is_no_failure_of_the_apply() {
+    let locked = error("Error releasing the state lock");
+    let office = Office::new();
+    office.desk.says("apply.stdout", format!("{STARTS}\n{DONE}\n{locked}"));
+    office.desk.says("apply.exit", "1");
+    let run = office.applied();
+    let end = ended(&run).end.unwrap();
+    assert_eq!((&end.how, &end.unsaved), (&ApplyHow::StillLocked, &None));
+    let said = end.left_behind.unwrap();
+    assert!(said.contains("the state is saved") && said.contains("names the lock"), "{said}");
+    assert_eq!(is_in_the_way(&office, &twin(&office)), None);
+    // The next app sees the same.
+    office.leaves();
+    let (_session, found) = office.found();
+    assert_eq!(how(&found[0]), ApplyHow::StillLocked);
+
+    // With anything else in what it said, or something missing from it, nobody can say that.
+    let not_saved = error("Failed to save state");
+    for (said, is_unsaved) in [
+        (format!("{STARTS}\n{}{locked}", error("No room")), false),
+        (format!("{STARTS}\n{not_saved}{locked}"), true),
+        (format!("{STARTS}\n{}\n{locked}", &DONE[..20]), true),
+    ] {
+        let office = Office::new();
+        office.desk.says("apply.stdout", &said);
+        office.desk.says("apply.exit", "1");
+        let end = ended(&office.applied()).end.unwrap();
+        assert!(matches!(end.how, ApplyHow::Failed(_)), "{said}: {:?}", end.how);
+        assert_eq!(end.unsaved.is_some(), is_unsaved, "{said}");
+    }
+}
+
 /// It ends at the interrupt itself, as something does that isn't terraform. What it has said
 /// by then says that it had begun.
 #[test]

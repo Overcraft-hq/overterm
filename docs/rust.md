@@ -3213,7 +3213,9 @@ it does last, once the state is saved. 0 alone may be a script's that never wait
 terraform, or a full disk has cut the words short: then how it ended is *not known*. So it
 is where there is no exit code, for the launcher or terraform was killed or the computer
 restarted, and after a crash, by any code but 0 and 1. That is never said as "failed" or as
-"went well". 1 is a failure that terraform has said. The person hears that the state may
+"went well". 1 is a failure that terraform has said, but for one: it lets go of the state's
+lock last, and where that is its only error, the plan was applied and the state is saved
+(`ApplyHow::StillLocked`). The person hears that the state may
 still be locked, and to plan again, for then terraform names the lock. On a full disk the
 launcher can't write the code down. An app that has started it sees the code that the launcher ends with itself; the
 next app doesn't know, and on Windows no app, where a killed launcher may end with any code.
