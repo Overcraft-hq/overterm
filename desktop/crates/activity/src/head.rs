@@ -9,6 +9,7 @@ use gpui::{
 use overterm_activity::list::{Grouping, Scope};
 use overterm_activity::page::{Section, Summary, thousands};
 use overterm_activity::text::count;
+use overterm_resource_list::filter_box;
 use overterm_window::{Entry, Icon, MenuItem, button, icon, tip};
 
 use crate::keys::{Does, seconds};
@@ -151,22 +152,11 @@ impl ActivityPage {
 
     fn filter_box(&self) -> impl IntoElement + use<> {
         let theme = &self.theme;
-        div()
+        filter_box(&self.filter, Icon::SEARCH, theme)
             .id("filter")
             .flex_shrink(1.0)
             .min_w(px(90.0))
             .w(px(200.0))
-            .h(px(24.0))
-            .px(px(8.0))
-            .flex()
-            .items_center()
-            .gap(px(6.0))
-            .rounded(px(6.0))
-            .border_1()
-            .border_color(theme.border)
-            .bg(theme.card)
-            .child(icon(Icon::SEARCH, px(12.0), theme.text3))
-            .child(div().flex_1().min_w_0().child(self.filter.clone()))
             .tooltip(tip(
                 "name:node|bun cpu:>50 mem:>1g age:<5m port:3000 is:agent -user:root\nEvery word: ?",
                 theme,

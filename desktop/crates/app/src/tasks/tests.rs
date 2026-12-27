@@ -431,7 +431,9 @@ here=${0%/*}
 case "$1" in init)
   { pwd; echo "$*"; } > "$here/asked"
   mv "$here/asked" "$here/init"
-  while [ ! -e "$here/go" ]; do sleep 0.02; done ;;
+  # Not for ever: a test that failed never says so.
+  left=3000
+  while [ ! -e "$here/go" ] && [ $left -gt 0 ]; do sleep 0.02; left=$((left - 1)); done ;;
 esac
 "#;
 

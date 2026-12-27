@@ -2,10 +2,9 @@
 
 use gpui::accesskit::Role;
 use gpui::{
-    AnyElement, Context, Div, Entity, FontWeight, Hsla, MouseButton, Render, SharedString,
-    Stateful, Window, div, prelude::*, px,
+    AnyElement, Context, Div, FontWeight, Hsla, MouseButton, Render, SharedString, Stateful,
+    Window, div, prelude::*, px,
 };
-use overterm_field::Field;
 use overterm_kube::settings::Class;
 use overterm_kube::{Auth, Heading, Stand};
 use overterm_kube_rows::export::{self, Format};
@@ -14,7 +13,7 @@ use overterm_kube_rows::health::says_what_is_wrong;
 use overterm_kube_rows::problem::SignIn;
 use overterm_kube_rows::scope::Scope;
 use overterm_kube_rows::shown::Layout;
-use overterm_resource_list::{list, with_detail};
+use overterm_resource_list::{filter_box, list, with_detail};
 use overterm_window::{ChromeTheme, Entry, Icon, MenuItem, button, color, icon, push, status, tip};
 
 use crate::catalog::{Offered, Section};
@@ -76,22 +75,6 @@ pub fn greyed(
         .cursor_default()
         .tooltip(tip(why, theme))
         .aria_description(why)
-}
-
-pub fn field(field: &Entity<Field>, picture: Icon, theme: &ChromeTheme) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(6.0))
-        .h(px(24.0))
-        .px(px(8.0))
-        .rounded(px(6.0))
-        .border_1()
-        .border_color(theme.menu_edge)
-        .bg(theme.term)
-        .text_size(px(12.0))
-        .child(icon(picture, px(12.0), theme.text3))
-        .child(div().flex_1().min_w_0().child(field.clone()))
 }
 
 fn heading(words: impl Into<SharedString>, theme: &ChromeTheme) -> Div {
@@ -275,7 +258,7 @@ impl Page {
             return all;
         };
         let find = div().px(px(8.0)).pt(px(2.0)).pb(px(4.0));
-        let find = find.child(field(&self.finds, Icon::SEARCH, &theme));
+        let find = find.child(filter_box(&self.finds, Icon::SEARCH, &theme));
         let mut all = all.child(heading("Resources", &theme)).child(find);
         let typed = self.finds.read(cx).text().to_owned();
         if !typed.trim().is_empty() {
@@ -530,7 +513,7 @@ impl Page {
                 let at = event.position();
                 let _ = this.window.update(cx, |it, cx| it.open_menu(entries, at, window, cx));
             }));
-        let filter = field(&self.filters, Icon::SEARCH, &theme).w(px(240.0)).child(words);
+        let filter = filter_box(&self.filters, Icon::SEARCH, &theme).w(px(240.0)).child(words);
         let kubectl = button("kubectl", Icon::LIST, px(24.0), "Copy as kubectl  k", &theme)
             .on_click(cx.listener(|this, _, window, cx| {
                 this.press("k", window, cx);

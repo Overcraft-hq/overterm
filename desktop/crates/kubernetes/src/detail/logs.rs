@@ -531,7 +531,7 @@ impl Page {
         ));
         let tools = bar(&theme)
             .child(
-                crate::view::field(&self.log.filters, Icon::SEARCH, &theme)
+                overterm_resource_list::filter_box(&self.log.filters, Icon::SEARCH, &theme)
                     .flex_1()
                     .min_w(px(90.0)),
             )

@@ -49,17 +49,8 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 9] = [
-    &FILES,
-    &TAB_LIST,
-    &INBOX,
-    &BOARD,
-    &COMPARISON,
-    &ACTIVITY,
-    &KUBERNETES,
-    &ROOTS,
-    &PLAN,
-];
+pub static PANELS: [&About; 9] =
+    [&FILES, &TAB_LIST, &INBOX, &BOARD, &COMPARISON, &ACTIVITY, &KUBERNETES, &ROOTS, &PLAN];
 
 impl Host for Editing {
     fn terminal(

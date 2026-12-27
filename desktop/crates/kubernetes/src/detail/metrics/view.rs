@@ -225,7 +225,11 @@ impl Page {
         let theme = &self.theme;
         let Some(dates) = self.charts().and_then(|it| it.dates.as_ref()) else { return div() };
         let field = |label: &'static str, field| {
-            let field = crate::view::field(field, overterm_window::Icon::BACK_IN_TIME, theme);
+            let field = overterm_resource_list::filter_box(
+                field,
+                overterm_window::Icon::BACK_IN_TIME,
+                theme,
+            );
             let field = field.w(px(170.0));
             div().flex().items_center().gap(px(6.0)).child(label).child(field)
         };

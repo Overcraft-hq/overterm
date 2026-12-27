@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, Context, FocusHandle, FontWeight, Hsla, Pixels, Point, Window, canvas, div, fill,
-    font, point, prelude::*, px, size,
+    AnyElement, Context, FocusHandle, FontWeight, Hsla, Pixels, Point, Window, div, font,
+    prelude::*, px,
 };
 use overterm_activity::chips::{Chip, Tone};
 use overterm_activity::column::{Column, MISSING, PortColumn, ports};
@@ -18,7 +18,6 @@ use overterm_activity::ring::Key;
 use overterm_activity::role::Role;
 use overterm_activity::row::Row;
 use overterm_activity::text::size as bytes;
-use overterm_chart::strip::{Heat, strip};
 use overterm_resource_list::{self as resource_list, Cell, Listing, Lists, Look, Sort};
 use overterm_window::{ChromeTheme, Entry, MenuItem, color, status, tip};
 use serde::{Deserialize, Serialize};
@@ -215,20 +214,10 @@ impl ActivityPage {
             let read = read.len();
             format!("CPU over 15 min: at most {most:.1}%, {read} of {} cells read", cells.len())
         };
-        let theme = self.theme;
-        let picture = canvas(
-            |_, _, _| {},
-            move |bounds, (), window, _| {
-                window.paint_quad(fill(bounds, theme.text3.opacity(0.08)));
-                let (wide, high) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-                for bar in strip(&cells, 100.0, (wide, high)) {
-                    let from = bounds.origin + point(px(bar.x), px(bar.y));
-                    let place = gpui::bounds(from, size(px(bar.width), px(bar.height)));
-                    window.paint_quad(fill(place, heat(bar.heat, &theme)));
-                }
-            },
-        );
-        Cell::drawn(div().size_full().py(px(5.0)).child(picture.size_full())).help(help)
+        let shade = self.theme.text3.opacity(0.08);
+        let picture = overterm_chart_view::cells(cells.into(), 100.0, &self.theme);
+        let picture = div().size_full().bg(shade).child(picture.size_full());
+        Cell::drawn(div().size_full().py(px(5.0)).child(picture)).help(help)
     }
 
     fn port_cell(&self, row: &PortRow, column: PortColumn) -> Cell {
@@ -325,16 +314,6 @@ impl ActivityPage {
 }
 
 /// A bar's: the busier, the louder.
-fn heat(heat: Option<Heat>, theme: &ChromeTheme) -> Hsla {
-    match heat {
-        None => theme.text3.opacity(0.3),
-        Some(Heat::Low) => color(status::DONE).opacity(0.75),
-        Some(Heat::Middle) => color(status::SIGNAL),
-        Some(Heat::High) => color(status::WAITING),
-        Some(Heat::Over) => color(status::FAILED),
-    }
-}
-
 fn chip(place: usize, chip: Chip, theme: &ChromeTheme) -> impl IntoElement + use<> {
     let shade = match chip.tone {
         Tone::Plain => theme.text3,

@@ -443,10 +443,10 @@ impl Glance {
             let strips = [("CPU", &node.cpu), ("Memory", &node.memory)].map(|(what, strip)| {
                 let Some(strip) = strip else { return self.small("–").w(wide) };
                 let now = strip.now().map_or("–".into(), |it| format!("{:.0}%", it * 100.0));
-                let size = (px(CELLS.0), px(CELLS.1));
                 let said = strip_said(&node.name, what, strip);
                 let drawn = div().id(what).aria_label(said.clone()).tooltip(tip(said, theme));
-                let drawn = drawn.child(cells(strip.cells.clone().into(), 1.0, size, theme));
+                let bars = cells(strip.cells.clone().into(), 1.0, theme);
+                let drawn = drawn.child(bars.flex_none().w(px(CELLS.0)).h(px(CELLS.1)));
                 let now = self.small(now).w(px(38.0)).text_right().text_color(theme.text2);
                 div().flex_none().w(wide).flex().items_center().gap(px(5.0)).child(drawn).child(now)
             });

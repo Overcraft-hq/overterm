@@ -2,20 +2,20 @@
 
 use std::sync::Arc;
 
-use gpui::{IntoElement, Pixels, bounds, canvas, fill, point, prelude::*, px, size};
+use gpui::{IntoElement, bounds, canvas, fill, point, prelude::*, px, size};
 use overterm_chart::strip::strip;
 use overterm_window::ChromeTheme;
 
 use crate::colors;
 
 /// What something used, a bar for each stretch of time, the oldest first. `cells`: parts of
-/// `whole`. Where nothing was measured there is only a line at the foot.
+/// `whole`. Where nothing was measured there is only a line at the foot. Whoever draws it
+/// gives it its size.
 pub fn cells(
     cells: Arc<[Option<f64>]>,
     whole: f64,
-    (width, height): (Pixels, Pixels),
     theme: &ChromeTheme,
-) -> impl IntoElement + use<> {
+) -> impl IntoElement + Styled + use<> {
     let (is_dark, none) = (theme.is_dark, theme.text3.opacity(0.5));
     canvas(
         |_, _, _| (),
@@ -30,7 +30,4 @@ pub fn cells(
             }
         },
     )
-    .flex_none()
-    .w(width)
-    .h(height)
 }
