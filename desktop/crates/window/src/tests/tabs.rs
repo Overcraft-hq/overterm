@@ -448,13 +448,15 @@ fn an_agent_has_a_tab_beside_the_one_it_came_from(cx: &mut TestAppContext) {
     let mut stage = Stage::new(cx, 2);
     let ids = stage.ids();
     stage.update(|it, window, cx| it.go_to(ids[0], window, cx));
-    stage.feed(ids[0], "\x1b]7;file:///tmp/shop\x07");
+    let folder = if cfg!(windows) { "C:/tmp/shop" } else { "/tmp/shop" };
+    let from_the_top = folder.trim_start_matches('/');
+    stage.feed(ids[0], &format!("\x1b]7;file:///{from_the_top}\x07"));
     let (claude, codex) = match cfg!(target_os = "macos") {
         true => ("alt-cmd-c", "alt-cmd-x"),
         false => ("ctrl-shift-x c", "ctrl-shift-x x"),
     };
     stage.cx.simulate_keystrokes(claude);
-    let shop = || Some(PathBuf::from("/tmp/shop"));
+    let shop = || Some(PathBuf::from(folder));
     assert_eq!(stage.host.agents.take(), [(Agent::Claude, shop())]);
     let now = stage.ids();
     assert_eq!((now[0], now[2]), (ids[0], ids[1]));
