@@ -4594,6 +4594,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-docker"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "overterm-masking",
+ "regex",
+ "serde",
+ "serde_json",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "overterm-editor"
 version = "0.0.0"
 dependencies = [
@@ -4726,6 +4738,19 @@ version = "0.0.0"
 dependencies = [
  "serde_json",
  "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
+name = "overterm-logs"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "icu_normalizer",
+ "overterm-answers",
+ "regex",
+ "serde_json",
+ "tempfile",
+ "unicode-segmentation",
 ]
 
 [[package]]

@@ -1,0 +1,10 @@
+{"answer":{"lines":["line 4"],"marked":0,"title":"Pinned line"},"input":{"text":"line 4"}}
+{"answer":null,"input":{"text":"  \n"}}
+{"answer":null,"input":{"text":""}}
+{"answer":{"lines":["a","b"],"marked":null,"title":"Pinned 2 lines"},"input":{"text":"a\nb"}}
+{"answer":{"lines":["a",""],"marked":null,"title":"Pinned 2 lines"},"input":{"text":"a\n"}}
+{"answer":null,"input":{"text":"\t "}}
+{"answer":{"lines":["x\r\ny"],"marked":0,"title":"Pinned line"},"input":{"text":"x\r\ny"}}
+{"answer":{"lines":["","","z"],"marked":null,"title":"Pinned 3 lines"},"input":{"text":"\n\nz"}}
+{"answer":{"lines":["a\r\n\r\nb"],"marked":0,"title":"Pinned line"},"input":{"text":"a\r\n\r\nb"}}
+{"answer":null,"input":{"text":" 　 "}}
