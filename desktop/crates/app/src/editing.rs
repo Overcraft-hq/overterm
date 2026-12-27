@@ -48,7 +48,8 @@ impl Editing {
         let asked = std::env::var("OVERTERM_EDITOR").unwrap_or_default();
         let environment = launch.platform.environment();
         let files = Files::new(&launch.platform, &launch.processes, environment);
-        let options = Options { files: Some(files), ..options(&asked, servers) };
+        let shares_selection = !launch.platform.is_isolated();
+        let options = Options { files: Some(files), shares_selection, ..options(&asked, servers) };
         let kept = Kept::open(&launch.platform);
         let session = Keeper::open(&launch.platform, cx);
         Self { launch, configuration, options, kept, session }

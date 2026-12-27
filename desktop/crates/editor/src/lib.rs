@@ -50,6 +50,7 @@ mod pane;
 mod picker;
 mod places;
 mod popup;
+mod primary;
 mod problems;
 mod prose;
 mod renaming;

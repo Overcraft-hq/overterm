@@ -205,6 +205,7 @@ impl EditorPane {
         self.seen = self.places(cx);
         self.whole_word = whole_word;
         self.vim_looks(cx);
+        self.primary_looks(cx);
         cx.notify();
     }
 
@@ -225,6 +226,7 @@ impl EditorPane {
             self.whole_word = false;
             self.document.buffer_mut().end_step();
             self.vim_looks(cx);
+            self.primary_looks(cx);
             self.completion_looks(cx);
             self.signature_looks(cx);
             self.leave_hover(cx);
@@ -538,7 +540,7 @@ impl EditorPane {
         }
     }
 
-    fn selected_texts(&self, cx: &App) -> Vec<String> {
+    pub(crate) fn selected_texts(&self, cx: &App) -> Vec<String> {
         let selections = sorted(&self.standing(cx));
         let text = |one: &Selection| self.text().slice(one.clone()).to_string();
         selections.iter().filter(|one| !one.is_empty()).map(text).collect()

@@ -351,7 +351,7 @@ impl EditorPane {
                 // To Vim what is selected is its visual mode.
                 let is_vim = self.vim.is_some();
                 let place = if is_vim { place.start..place.start } else { place };
-                self.go(vec![(place, false)], cx);
+                self.show(vec![(place, false)], cx);
             }
             Goes::There(target) if self.file() == Some(target.file()) => self.go_to(&target, cx),
             Goes::There(target) => cx.emit(EditorEvent::GoTo(target)),

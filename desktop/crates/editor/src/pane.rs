@@ -42,6 +42,7 @@ use crate::merging::Merging;
 use crate::missing::{self, NoText, Opened};
 use crate::picker::Picker;
 use crate::places::Target;
+use crate::primary::Selecting;
 use crate::problems::ProblemsOf;
 use crate::renaming::Renaming;
 use crate::room::Room;
@@ -102,6 +103,9 @@ pub struct Options {
     pub git_marks: bool,
     /// Whether a file is open in another pane, for Save As.
     pub others: Others,
+    /// What is selected can be pasted with the middle button, on Linux. Not from
+    /// an app that is to touch nothing of the person's.
+    pub shares_selection: bool,
     /// The app's language servers: a file's is started as it is opened.
     pub servers: Option<Serving>,
     /// Whether what a word may become is offered as one types; asked for, it
@@ -129,6 +133,7 @@ impl Default for Options {
             files: None,
             git_marks: true,
             others: Others::default(),
+            shares_selection: true,
             servers: None,
             completions: true,
             format_on_save: false,
@@ -239,6 +244,7 @@ pub struct EditorPane {
     pub(crate) seen: Vec<Place>,
     /// Whether the next match added is to be a whole word.
     pub(crate) whole_word: bool,
+    pub(crate) selecting: Selecting,
     pub(crate) has_long_lines: bool,
     pub(crate) wraps: bool,
     /// Where the view was last told to go, until a frame has shown it.
@@ -426,6 +432,7 @@ impl EditorPane {
             vim: None,
             seen: Vec::new(),
             whole_word: false,
+            selecting: Selecting::default(),
             has_long_lines: false,
             wraps,
             aim: Cell::default(),
@@ -577,7 +584,7 @@ impl EditorPane {
         if self.is_reading() || self.is_missing() {
             self.asked_for = Some(Box::new(places));
         } else {
-            self.go(self.valid(&places(self.text())), cx);
+            self.show(self.valid(&places(self.text())), cx);
         }
     }
 

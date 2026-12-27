@@ -1113,6 +1113,12 @@ the interface; it is one type, `EditorPane`.
   - An end is a region's only if it is as far in as the region, and nothing between
     them is less far in: so it doesn't fold half of a function. One without an
     end has no arrow. A comment written from the first column on ends no block.
+- **The middle button pastes on Linux** (`primary.rs`) what is selected, in this
+  program or in another, at the pointer; what was copied stays what it is. What a
+  person selects here can be pasted elsewhere 100 ms after it came to rest, up to
+  1 MB of it. A match or a definition that is only shown to them takes nothing
+  from what they selected before, nor does an isolated app read or write any of
+  it (`Options::shares_selection`). Elsewhere the button does nothing.
 - **Back and forward** (`history.rs`: Ctrl-minus and Ctrl-Shift-minus on a Mac,
   Alt with ← and → elsewhere, a mouse's side buttons) go to where one was before
   a definition, a reference, a symbol, a problem or another file. The app's
@@ -1157,10 +1163,9 @@ and `formatOnSave` too.
 What it doesn't do: show beside each other what is on the disk and what is here,
 when a file was changed under an edit (that wants the diff view, #163); open the
 commit that last changed a line (there is no view of a commit yet); list the
-blocks of a Terraform file, a middle click's paste on Linux, or letting assistive
-programs change the text (they read it, and type as a keyboard does). A line over
-10,000 bytes has no colours, and a text with one is never wrapped: at 5 MB in one
-line a key took 160 ms wrapped. Several carets work as the view has them (Option- or Alt-click,
+blocks of a Terraform file; or let assistive programs change the text (they read
+it, and type as a keyboard does). A line over 10,000 bytes has no colours, and a
+text with one is never wrapped: at 5 MB in one line a key took 160 ms wrapped. Several carets work as the view has them (Option- or Alt-click,
 one above or below, the next occurrence).
 
 On an M1 Max in release, milliseconds of the interface's thread, half of them
@@ -1256,6 +1261,7 @@ Wayland.
 | After a click with ⌘ (Ctrl) held into another file: back and forward by the keys and by the mouse's side buttons | The tab one came from is in front with the caret where it was, and the other one again |
 | ⇧⌘M (Ctrl-Shift-M) with two files open in two tabs, one with a mistake; Return on it | Both files' problems are there, the errors first; the other tab comes to the front, at the place |
 | The caret through a file's functions, by the arrows held down and by clicks; the window made narrow | The line over the text follows when the caret rests, without a flicker; what it loses is its beginning |
+| Linux, on X11 and on Wayland: a word selected in another program, then the middle button in the text; a word selected here, then the button in a terminal and in another program; Ctrl-F and a word it finds, then the button | Each time what was selected last by hand arrives where the pointer is, and Ctrl-V still pastes what was copied |
 | ⌥⌘[ (Ctrl-K Ctrl-[) a few times in a function, then type at the end of the line that stays; Enter some lines over it; ⌥⌘] (Ctrl-K Ctrl-]) | It folds what is around the caret, then what is around that; it stays folded, and goes down with its line; it opens |
 | A file with a merge's conflicts: Alt-F8 a few times, on GNOME too; Accept Ours, then Accept Both; undo twice; in a narrow pane; with a screen reader on | It goes round them, and the line over the text says which; each is taken and comes back; the buttons go under the words; the reader says where one is, without cutting in. GNOME resizes the window with Alt-F8 unless that is turned off: then it needs another key there |
 | The pointer beside the text, a press on an arrow, on the "⋯", and a search for something folded | Arrows come and go with the pointer; the press folds and opens without the text being selected; the match is seen |
