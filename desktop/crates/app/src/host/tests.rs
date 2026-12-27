@@ -1,3 +1,4 @@
+use ghostty_config::{Binding, Keybinds};
 use gpui::{AnyWindowHandle, Keystroke, TestAppContext, VisualTestContext};
 use overterm_editor::{EditorPane, VimMemory};
 use overterm_lsp::{Encoding, Location, Position, Range};
@@ -172,6 +173,59 @@ fn the_window_and_the_editor_share_no_key(cx: &mut TestAppContext) {
             assert_eq!(clash, [name], "{keys:?}");
         }
     });
+}
+
+/// The keys that the window does something with because they are Ghostty's, and
+/// that the editor has as well. **In a file they are the editor's**, by these
+/// names; in every other tab, and in the sidebar, Ghostty's. On a Mac it is so in
+/// the Swift app. A new one is added here and to docs/rust.md, Keys, or gets
+/// another key.
+const THE_EDITORS_IN_A_FILE: &[(&str, &str)] = if cfg!(target_os = "macos") {
+    &[
+        ("cmd-enter", "editor.insertLineBelow"),
+        ("cmd-shift-enter", "editor.insertLineAbove"),
+        ("cmd-]", "editor.indent"),
+        ("cmd-[", "editor.outdent"),
+        ("cmd-d", "editor.selectNext"),
+    ]
+} else if cfg!(windows) {
+    &[
+        ("ctrl-enter", "editor.insertLineBelow"),
+        ("ctrl-shift-enter", "editor.insertLineAbove"),
+        ("ctrl-alt-up", "editor.addCaretAbove"),
+        ("ctrl-alt-down", "editor.addCaretBelow"),
+        ("ctrl-shift-o", "editor.goToSymbol"),
+        ("ctrl-shift-left", "editor.selectWordLeft"),
+        ("ctrl-shift-right", "editor.selectWordRight"),
+    ]
+} else {
+    &[
+        ("ctrl-enter", "editor.insertLineBelow"),
+        ("ctrl-shift-enter", "editor.insertLineAbove"),
+        ("ctrl-shift-o", "editor.goToSymbol"),
+        ("ctrl-shift-left", "editor.selectWordLeft"),
+        ("ctrl-shift-right", "editor.selectWordRight"),
+    ]
+};
+
+#[test]
+fn a_key_of_ghosttys_that_the_editor_has_is_named() {
+    let theirs = TerminalSettings::keys();
+    let is_theirs = |key: &'static str| {
+        // As Ghostty writes it; a key it has no name for is none of its.
+        let Keystroke { modifiers: held, key, .. } = pressed(&Keystroke::parse(key).unwrap());
+        let signs = [(held.control, "ctrl+"), (held.alt, "alt+"), (held.shift, "shift+")];
+        let signs = signs.into_iter().chain([(held.platform, "super+")]);
+        let held: String = signs.filter(|(is_held, _)| *is_held).map(|(_, sign)| sign).collect();
+        let own = Keybinds::of(&[&format!("{held}{}=ignore", key.replace("page", "page_"))]);
+        let performs = |it: &Binding| it.actions.iter().all(overterm_window::performs);
+        own.iter().any(|own| theirs.iter().any(|it| it.trigger == own.trigger && performs(it)))
+    };
+    assert!(is_theirs(if cfg!(target_os = "macos") { "cmd-w" } else { "ctrl-pagedown" }));
+    let all = overterm_editor::Command::all().iter();
+    let all = all.flat_map(|it| it.keys().iter().map(|key| (*key, it.id)));
+    let both: Vec<_> = all.filter(|(key, _)| !key.contains(' ') && is_theirs(key)).collect();
+    assert_eq!(both, THE_EDITORS_IN_A_FILE);
 }
 
 /// Back is where one was, over tabs: also over windows, and when the tab has

@@ -1418,10 +1418,23 @@ What is still to be built, and where it will be:
 | The commands run in this pane | ⇧⌘H | Ctrl+Shift+H | ours |
 | Clear the screen | ⇧⌘K | Ctrl+Shift+K | ours, in a terminal; in a file it deletes the line |
 
-Left free: Ctrl+Shift with Z, but for the editor, which has Redo there. None of
-these is a key of the editor's, which is nearer to the keyboard and would have
-it. With Shift the systems tell of the other sign on a key: Ctrl+Shift+[ is
-`ctrl-{`, and on Linux it needs a keyboard that has one there.
+Left free: Ctrl+Shift with Z, but for the editor, which has Redo there. With
+Shift the systems tell of the other sign on a key: Ctrl+Shift+[ is `ctrl-{`, and
+on Linux it needs a keyboard that has one there.
+
+**In a file the editor is nearer to the keyboard**, and what both have is the
+editor's there. Of the window's own keys that is none. Of Ghostty's it is these,
+and a test in the app (`THE_EDITORS_IN_A_FILE`) fails for one that isn't named:
+
+| Mac | Linux, Windows | In a file | Elsewhere |
+|---|---|---|---|
+| ⌘D | — | the next match selected too | split right |
+| ⌘], ⌘[ | — | indent, outdent | next, previous pane |
+| ⌘↩ | Ctrl+Enter | a line below | full screen |
+| ⇧⌘↩ | Ctrl+Shift+Enter | a line above | the pane alone, and back |
+| — | Ctrl+Shift+O | Go to Symbol | split right |
+| — | Ctrl+Shift+←, → | a word more selected | previous, next tab |
+| — | Ctrl+Alt+↑, ↓, on Windows only | a caret above, below | the pane above, below |
 
 ## The notes
 
