@@ -3762,13 +3762,20 @@ interface. It asks neither git nor an agent; what is learnt elsewhere is noted.
 - **An archived task keeps its place in the list**, also when another task takes its
   folder: `archive::place` finds one beside it when it is taken up again.
 - **Deleted is a worktree that is gone from a disk that is there**
-  (`overterm_platform::is_deleted`). The task of one on a disk that nobody has
-  plugged in stays, however long.
+  (`overterm_platform::is_deleted`), and that stays in this computer: the system's
+  own, one built in (`DRIVE_FIXED` on Windows), one that `/etc/fstab` names by its
+  UUID. The task of one on a disk that nobody has plugged in stays, however long;
+  so does one on a stick that is there, since another may have its name.
 - **What a new one begins with** is the person's own, by repository, in three files
   beside it: `setup` (files to copy, a command before the agent starts, the ones for Run
   and before a worktree goes), `ports` and `presets`. A command that came with the
   repository would be somebody else's. Files are copied (`copy`) only out of the
   repository and only into the worktree, whatever links are there, and over nothing.
+- **Its dependencies are cloned** (`overterm_disk::clone`), never copied: `node_modules`
+  and the like share what is on the disk with the checkout's own until one changes.
+  Only what a rule names dependencies and Git ignores on both sides; one file that
+  can't be cloned, and none of that folder is there. APFS, Btrfs and XFS can. On
+  Windows nothing is cloned yet, not on a Dev Drive either.
 - **A block of ports** (`ports`) lies where no system takes one for a connection by
   itself: from 42000, and on Linux, which begins with that at 32768, from 20000.
 - **An agent's idea is never taken for the person's** (`is_an_agents`), also when the
@@ -3817,6 +3824,31 @@ agent's turn ended, before Overterm typed to one, and before another was put bac
 40,000 files of 5 KB and 20,000 ignored ones: 6.8 s for the first, which reads every
 file, then 0.3 s with nothing changed, 0.5 s for a turn of twelve files, for the
 question and for the restore each; the store took 3 MB.
+
+## An agent that is isolated
+
+`overterm_agents::isolation` turns on the sandbox that an agent's own program has, for
+one start (`Start::isolated`). Its commands then write in their checkout and in what git
+needs, and read neither the person's credentials nor another task's worktree.
+
+- **It is held, or it isn't started.** Where it can't be held, nobody starts it but the
+  person (`NotStarted::NotIsolated`), also when a session comes back. Start Anyway
+  (`Asked::anyway`) is for one start. The pane says "Not isolated" for as long as that
+  agent lives (`Started::isolation`), and the agent is told once (`Isolation::told`).
+- **Nothing says "isolated" that wasn't seen** (`was_seen`). Codex on macOS and Linux
+  is tried by `tests/isolation.rs` with the real program: a made-up key, another
+  worktree, git's hooks and config are refused, and the same commands work without it.
+  GitHub installs one for that; elsewhere `OVERTERM_CODEX` says where one is, or the test
+  skips. Claude Code's settings are made (`isolation::claude`) and not given to anybody
+  until somebody saw them hold. On Windows neither was seen.
+- **opencode and pi have no sandbox**, and Gemini CLI's wasn't tried: `offered` says why.
+- **A mode of Codex's that only reads stays its own.** It is the stricter one for
+  writing and reads everything, which the pane says too.
+- **What the person writes for an agent decides before Overterm** (`own_sandbox`). A
+  flag of his that picks a sandbox or a profile makes it "not isolated", since what
+  holds then isn't known.
+- **Linux** may lack bubblewrap, socat or the right to make namespaces (`linux_lacks`,
+  pure: who asks has looked).
 
 ## The agents' bridge
 
