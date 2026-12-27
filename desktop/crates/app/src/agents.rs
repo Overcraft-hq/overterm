@@ -31,8 +31,8 @@ use overterm_layout::PaneId;
 use overterm_platform::process::ProcessId;
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::{Launch, PaneEvent, TerminalPane};
-use overterm_terraform::marked::States;
 use overterm_terraform_agents::Agents as Terraform;
+use overterm_terraform_view::Judge;
 use overterm_window::{ChromeTheme, Says, Word, WordIs, Workspace, window_of, windows};
 
 use crate::settings::{Changed, Settings};
@@ -49,8 +49,8 @@ struct Known {
     panes: Mutex<HashMap<Arc<str>, Pane>>,
     set: Mutex<Set>,
     changed: UnboundedSender<()>,
-    /// The states that a mark has made production, for as long as the app runs.
-    states: Mutex<States>,
+    /// What is production, as the panel and its questions say it.
+    judge: Judge,
     home: PathBuf,
 }
 
@@ -97,10 +97,6 @@ impl Known {
 
     fn set(&self) -> MutexGuard<'_, Set> {
         self.set.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn states(&self) -> MutexGuard<'_, States> {
-        self.states.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn tell(&self) {
@@ -200,6 +196,7 @@ impl Agents {
         launch: &Launch,
         settings: &Entity<Settings>,
         terraforms: &Entity<Terraforms>,
+        judge: Judge,
         cx: &mut App,
     ) -> Entity<Self> {
         let platform = &launch.platform;
@@ -209,7 +206,7 @@ impl Agents {
             panes: Mutex::default(),
             set,
             changed,
-            states: Mutex::default(),
+            judge,
             home: launch.platform.folders().path(Folder::Home).to_owned(),
         });
         let terraform = terraform(&known, launch, terraforms.read(cx));

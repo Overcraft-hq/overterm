@@ -27,9 +27,10 @@ pub(crate) fn said(words: impl Into<SharedString>, theme: &ChromeTheme) -> Div {
 pub(crate) fn badge(badge: Badge, theme: &ChromeTheme) -> Div {
     let tone: Hsla = match badge {
         Badge::Production => color(status::FAILED),
-        Badge::MayBeProduction => theme.orange_text,
+        Badge::MayBeProduction | Badge::MarksNotRead => theme.orange_text,
     };
     div()
+        .debug_selector(move || format!("badge {badge}"))
         .flex_none()
         .px(px(5.0))
         .rounded(px(4.0))
@@ -109,23 +110,21 @@ impl RootsPanel {
             .bg(theme.row_selected)
             .text_size(px(11.5));
         let Some(opened) = self.card.clone() else {
-            let words = if self.is_opening() {
-                "Reading…"
-            } else if self.app.read(cx).shared.marked().is_none() {
-                "What you have marked as production isn’t read yet: Settings ▸ Terraform."
-            } else {
-                "It can’t be read."
-            };
+            let words = if self.is_opening() { "Reading…" } else { "It can’t be read." };
             return frame.text_color(theme.text3).child(words).into_any_element();
         };
         let Opened { card, .. } = &*opened;
         let marks = card.marks.as_ref().map(|words| {
             let tone = match card.badge {
                 Some(Badge::Production) => color(status::FAILED),
-                Some(Badge::MayBeProduction) => theme.orange_text,
+                Some(Badge::MayBeProduction | Badge::MarksNotRead) => theme.orange_text,
                 None => theme.text3,
             };
-            div().text_color(tone).child(words.clone())
+            let said = words.clone();
+            div()
+                .debug_selector(move || format!("marks {said}"))
+                .text_color(tone)
+                .child(words.clone())
         });
         let workspace = card.workspace.clone().unwrap_or_else(|| "?".to_owned());
         let hovered = theme.row_hovered;

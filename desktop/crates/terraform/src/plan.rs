@@ -15,7 +15,7 @@ use overterm_terraform::apply::Question;
 use overterm_terraform::carried::Carried;
 use overterm_terraform::cause::Chains;
 use overterm_terraform::disk::Checkout;
-use overterm_terraform::marked::{Answer, Judged, Unknown};
+use overterm_terraform::marked::Judged;
 use overterm_terraform::rows::{Chip, Id, Query, Shown as Filter};
 use overterm_terraform_run::session::{Place, PlanNow, PlanRun, Session, Shown};
 use overterm_terraform_run::{
@@ -663,7 +663,6 @@ enum Started {
 }
 
 async fn begin(shared: &Shared, want: &Want, is_agreed: bool) -> Result<Started, String> {
-    let marked = shared.marked().ok_or("What you have marked as production isn’t read yet.")?;
     let gone = || format!("{} can’t be read.", name(&want.path));
     let root = want.overview.checkout.root(&want.path).ok_or_else(gone)?;
     let place = want.overview.place(&want.path, &root);
@@ -672,7 +671,7 @@ async fn begin(shared: &Shared, want: &Want, is_agreed: bool) -> Result<Started,
         return Ok(Started::Is(going.clone()));
     }
     let folder = want.overview.folder(&want.path);
-    let judged = want.overview.judge(shared, &marked, &want.path, None, &want.files);
+    let judged = want.overview.judge(shared, &want.path, None, &want.files);
     let mark = judged.mark();
     let is_first = mark.is_production && plans.is_empty() && !is_agreed;
     // On every root, and each time that there are others.
@@ -728,14 +727,7 @@ impl Of {
 
     /// Asked last, with the marks as they are by then.
     fn judged(&self, shared: &Shared, overview: &Overview) -> Judged {
-        let not_known = || Judged {
-            answer: Answer::NotKnown(Unknown::Files(Vec::new())),
-            is_writable: None,
-            has_marks: true,
-        };
-        shared.marked().map_or_else(not_known, |marked| {
-            overview.judge(shared, &marked, &self.place.root, None, &self.files)
-        })
+        overview.judge(shared, &self.place.root, None, &self.files)
     }
 
     async fn ready(&self, shared: &Shared, run: &PlanRun) -> Result<Ready, NotApplied> {

@@ -131,6 +131,8 @@ pub enum Badge {
     Production,
     /// A mark may mean it, and nobody can say.
     MayBeProduction,
+    /// Nor what his marks are.
+    MarksNotRead,
 }
 
 impl fmt::Display for Badge {
@@ -138,6 +140,7 @@ impl fmt::Display for Badge {
         out.write_str(match self {
             Self::Production => "PRODUCTION",
             Self::MayBeProduction => "MAY BE PRODUCTION",
+            Self::MarksNotRead => "MARKS NOT READ",
         })
     }
 }
@@ -173,6 +176,8 @@ pub enum Why {
 /// What isn't known, and may be what is marked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unknown {
+    /// All that he has marked: it wasn't read, or one of it is nothing that can be read.
+    Marks,
     /// `terraform.productionPattern` is no pattern.
     Pattern,
     /// This one in `terraform.productionAccounts` is no account.
@@ -491,6 +496,11 @@ impl Marked {
 }
 
 impl Judged {
+    /// While nobody knows what he has marked.
+    pub fn not_read() -> Self {
+        Self { answer: Answer::NotKnown(Unknown::Marks), is_writable: None, has_marks: true }
+    }
+
     pub fn mark(&self) -> Mark {
         Mark {
             is_production: !matches!(self.answer, Answer::NotMarked { .. }),
@@ -502,6 +512,7 @@ impl Judged {
     pub fn badge(&self) -> Option<Badge> {
         match self.answer {
             Answer::Marked(_) => Some(Badge::Production),
+            Answer::NotKnown(Unknown::Marks) => Some(Badge::MarksNotRead),
             Answer::NotKnown(_) => Some(Badge::MayBeProduction),
             Answer::NotMarked { .. } => None,
         }
@@ -666,6 +677,7 @@ impl fmt::Display for Why {
 impl fmt::Display for Unknown {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Marks => out.write_str("what you have marked as production isn't read"),
             Self::Pattern => {
                 out.write_str("terraform.productionPattern isn't a pattern that Overterm can read")
             }

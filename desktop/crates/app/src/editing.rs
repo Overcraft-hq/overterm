@@ -77,8 +77,8 @@ impl Editing {
         let checkouts = Checkouts::new(&launch.platform, &launch.processes, environment.clone());
         let files = Files::new(&launch.platform, &launch.processes, environment);
         let shares_selection = !launch.platform.is_isolated();
-        let terraform = known::terraform(&launch, &settings, cx);
         let terraforms = Terraforms::new(&launch, &settings, servers, cx);
+        let terraform = known::terraform(&launch, &settings, &terraforms, cx);
         let kept = Kept::open(&launch.platform);
         let options = options(servers, &terraforms, &kept);
         let options = Options { files: Some(files), shares_selection, ..options };
@@ -90,7 +90,8 @@ impl Editing {
             Glance::new(&launch.platform, &settings, &readings, cx)
         };
         let told = Told::new(&launch.platform, &settings, cx);
-        let agents = Agents::new(&launch, &settings, &terraforms, cx);
+        let judge = terraform.read(cx).judge().clone();
+        let agents = Agents::new(&launch, &settings, &terraforms, judge, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
         Self {
@@ -146,8 +147,8 @@ impl Editing {
         let kept = Kept::open(&launch.platform);
         let panes = Panes::new(&launch.platform, cx);
         let servers = Arc::new(servers);
-        let terraform = known::terraform(&launch, &settings, cx);
         let terraforms = Terraforms::new(&launch, &settings, &servers, cx);
+        let terraform = known::terraform(&launch, &settings, &terraforms, cx);
         let (options, memory) = (options(&servers, &terraforms, &kept), VimMemory::default());
         let logs = logs(&launch.platform);
         #[cfg(target_os = "macos")]
@@ -156,7 +157,8 @@ impl Editing {
             Glance::new(&launch.platform, &settings, &readings, cx)
         };
         let told = Told::new(&launch.platform, &settings, cx);
-        let agents = Agents::new(&launch, &settings, &terraforms, cx);
+        let judge = terraform.read(cx).judge().clone();
+        let agents = Agents::new(&launch, &settings, &terraforms, judge, cx);
         let session = Keeper::open(&launch.platform, &settings, &agents, &panes, cx);
         let checkouts = None;
         Self {

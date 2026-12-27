@@ -218,7 +218,13 @@ impl Render for Asking {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(question.title.clone()),
             )
-            .child(div().text_color(head).child(question.scope.clone()))
+            .child({
+                let scope = question.scope.clone();
+                div()
+                    .debug_selector(move || format!("scope {scope}"))
+                    .text_color(head)
+                    .child(question.scope.clone())
+            })
             .children(self.again.map(|it| div().text_color(theme.orange_text).child(it)))
             .child(
                 div()

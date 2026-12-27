@@ -34,6 +34,6 @@ mod reading;
 #[cfg(test)]
 mod tests;
 
-pub use known::{Known, Terraform};
+pub use known::{Judge, Known, Terraform};
 pub use panel::{ROOTS, Roots, TypeIn};
 pub use plan::{PLAN, Plans};

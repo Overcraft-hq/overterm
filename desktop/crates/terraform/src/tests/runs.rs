@@ -159,6 +159,8 @@ fn what_changed_since_the_plan_holds_it_back(cx: &mut TestAppContext) {
     assert_eq!(stage.plans(|it, _, _| it.held_back()), None);
     stage.desk.has("envs/dev/more.tf", "variable \"more\" {}\n");
     stage.until("it is old", |it| it.plans(|it, _, _| it.old.is_some()));
+    // The button says so: it isn't only refused once it is pressed.
+    assert!(stage.plans(|it, _, _| it.held_back()).is_some_and(|it| it.contains("plan again")));
     stage.click("apply");
     assert!(asks(&mut stage).is_none());
     assert!(!stage.plans(|it, _, _| it.is_applying));

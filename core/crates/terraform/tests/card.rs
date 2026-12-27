@@ -45,12 +45,14 @@ fn it_says_what_the_question_says() {
     };
     let production = of(Answer::Marked(Why::Set), true);
     let may_be = of(Answer::NotKnown(Unknown::Workspace), true);
+    let not_read = Judged::not_read();
     let of_judged = |judged: &Judged, others: &[(String, Judged)]| {
         Card::of(&root(""), Beside { judged, others, ..beside(Path::new(FOLDER), &[]) })
     };
     for (judged, badge, starts) in [
         (&production, Some(Badge::Production), Some("Production: set by hand")),
         (&may_be, Some(Badge::MayBeProduction), Some("May be production: which workspace")),
+        (&not_read, Some(Badge::MarksNotRead), Some("May be production: what you have marked")),
         (&unmarked(&[], true), None, Some("Not marked as production")),
         (&unmarked(&["backend key"], true), None, Some("Not marked as production by what")),
         // One who marks none is told nothing of marks.

@@ -94,8 +94,15 @@ impl Overview {
             others,
             checkout,
         };
-        if let Some(marked) = shared.marked().filter(|it| !it.is_nothing()) {
-            overview.judge_all(shared, &marked);
+        match shared.judge.marked() {
+            Some(marked) if marked.is_nothing() => {}
+            Some(marked) => overview.judge_all(shared, &marked),
+            // Each says it in its card. A badge on every one would say nothing of any.
+            None => overview.marks.push(
+                "What you have marked as production isn’t read, or part of it is nothing that \
+                 can be read: every root counts as production. See Settings."
+                    .to_owned(),
+            ),
         }
         Some(overview)
     }
@@ -109,18 +116,14 @@ impl Overview {
             .filter_map(|row| Some((row.path.clone(), self.checkout.root(&row.path)?)))
             .collect();
         // First what each says itself: another may be on the same state.
-        shared.learn(|states| {
-            for (path, root) in &read {
-                states.learn(marked, &self.about(path, root, profile.as_deref(), &[]));
-            }
-        });
-        let states = shared.states(marked);
+        for (path, root) in &read {
+            shared.judge.learn(&self.about(path, root, profile.as_deref()));
+        }
         let badges = read.iter().filter_map(|(path, root)| {
-            let about = self.about(path, root, profile.as_deref(), &states);
-            Some((path.clone(), marked.judge(&about).badge()?))
+            let judged = shared.judge.judge(&self.about(path, root, profile.as_deref()));
+            Some((path.clone(), judged.badge()?))
         });
         self.badges = badges.collect();
-        self.marks.extend(marked.misread().map(|it| format!("Settings: {it}.")));
         let unmet = marked.unmet(self.checkout.top());
         if !unmet.is_empty() {
             let named: Vec<_> = unmet.iter().map(|it| name(it)).collect();
@@ -129,13 +132,7 @@ impl Overview {
         }
     }
 
-    fn about<'a>(
-        &'a self,
-        path: &'a str,
-        root: &'a Root,
-        profile: Option<&'a str>,
-        states: &'a [overterm_terraform::backend::Identity],
-    ) -> About<'a> {
+    fn about<'a>(&'a self, path: &'a str, root: &'a Root, profile: Option<&'a str>) -> About<'a> {
         About {
             checkout: self.checkout.top(),
             root: path,
@@ -144,7 +141,7 @@ impl Overview {
             var_files: &[],
             profile,
             is_terragrunts: roots::is_terragrunts(&self.folders),
-            states,
+            states: &[],
         }
     }
 
@@ -153,39 +150,29 @@ impl Overview {
     pub fn judge(
         &self,
         shared: &Shared,
-        marked: &Marked,
         path: &str,
         workspace: Option<&str>,
         files: &[String],
     ) -> Judged {
         let profile = shared.variable("AWS_PROFILE");
-        let states = shared.states(marked);
         let root = self.checkout.root(path);
         let empty = Root::default();
-        let mut about =
-            self.about(path, root.as_ref().unwrap_or(&empty), profile.as_deref(), &states);
+        let mut about = self.about(path, root.as_ref().unwrap_or(&empty), profile.as_deref());
         if root.is_none() {
             (about.files, about.workspace) = (Files::NotRead, None);
         }
         about.workspace = workspace.or(about.workspace);
         about.var_files = files;
-        marked.judge(&about)
+        shared.judge.judge(&about)
     }
 
-    /// The root at `path` with all that its card says. `None` where it can't be read, or
-    /// nobody knows yet what the person has marked.
+    /// The root at `path` with all that its card says. `None` where it can't be read.
     pub async fn open(&self, shared: &Shared, path: &str, files: &[String]) -> Option<Opened> {
-        let marked = shared.marked()?;
         let root = self.checkout.root(path)?;
-        shared.learn(|states| {
-            let profile = shared.variable("AWS_PROFILE");
-            states.learn(&marked, &self.about(path, &root, profile.as_deref(), &[]));
-        });
-        let judged = self.judge(shared, &marked, path, None, files);
+        let judged = self.judge(shared, path, None, files);
         let selected = root.workspace.name();
         let others = root.local_workspaces.iter().filter(|it| Some(it.as_str()) != selected);
-        let others =
-            others.map(|name| (name.clone(), self.judge(shared, &marked, path, Some(name), files)));
+        let others = others.map(|name| (name.clone(), self.judge(shared, path, Some(name), files)));
         let others: Vec<(String, Judged)> = others.collect();
         let twins = self.twins(path, selected);
 

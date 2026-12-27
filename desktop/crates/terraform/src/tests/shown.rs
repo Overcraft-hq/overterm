@@ -1,6 +1,7 @@
 //! What the panel says of a checkout.
 
 use gpui::TestAppContext;
+use overterm_layout::Opening;
 use overterm_terraform::marked::{Badge, Marked};
 
 use super::support::{Desk, Stage, production, stage};
@@ -56,14 +57,26 @@ fn what_is_marked_later_is_said_at_once(cx: &mut TestAppContext) {
     assert_eq!(badges(&mut stage).len(), 1);
 }
 
+/// Neither while nobody knows them, nor while one is nothing that can be read.
 #[gpui::test]
-fn nothing_is_planned_while_the_marks_arent_read(cx: &mut TestAppContext) {
-    let mut stage = stage(cx, Desk::new(), None);
-    stage.until("it is listed", |it| paths(it).len() == 2);
-    stage.roots(|it, cx| it.press("envs/dev", cx));
-    stage.until("it was looked at", |it| it.roots(|it, _| !it.is_opening()));
-    assert!(stage.roots(|it, _| it.card.is_none() && it.cannot().is_some()));
-    assert!(!stage.is_drawn("plan"));
+fn marks_that_arent_read_make_every_root_count_as_production(cx: &mut TestAppContext) {
+    let odd = Marked::new([], "", ["12345678901".to_owned()], []);
+    for marked in [None, Some(odd)] {
+        let mut stage = stage(cx, Desk::new(), marked);
+        stage.open("envs/dev");
+        let (badge, words) = stage.roots(|it, _| {
+            let card = &it.card.as_ref().unwrap().card;
+            (card.badge, card.marks.clone())
+        });
+        assert_eq!(badge, Some(Badge::MarksNotRead));
+        assert!(words.unwrap().contains("isn't read"));
+        assert!(stage.is_drawn("plan"));
+        let said = stage.roots(|it, _| match &it.seen {
+            Seen::Is(overview) => overview.marks.clone(),
+            _ => Vec::new(),
+        });
+        assert_eq!(said.len(), 1, "once for all: {said:?}");
+    }
 }
 
 #[gpui::test]
@@ -76,6 +89,20 @@ fn it_reads_only_while_it_is_shown(cx: &mut TestAppContext) {
     std::fs::create_dir_all(top.join("envs/new")).unwrap();
     std::fs::write(top.join("envs/new/main.tf"), super::support::S3).unwrap();
     stage.roots(|it, cx| it.read(cx));
+    assert_eq!(stage.roots(|it, _| it.reads), before);
+    // Nor for another tab, nor back at this one.
+    let (elsewhere, window) = (stage.desk.bin.clone(), stage.window.clone());
+    stage.cx.update(|w, cx| {
+        window.update(cx, |it, cx| it.open_terminal(Some(elsewhere), Opening::Here, None, w, cx));
+    });
+    stage.cx.run_until_parked();
+    stage.cx.update(|w, cx| {
+        window.update(cx, |it, cx| {
+            let first = it.tabs().iter().next().unwrap().id;
+            it.go_to(first, w, cx);
+        });
+    });
+    stage.cx.run_until_parked();
     assert_eq!(stage.roots(|it, _| it.reads), before);
     stage.roots(|it, cx| it.set_shown(true, cx));
     stage.until("it is there", |it| paths(it).len() == 3);

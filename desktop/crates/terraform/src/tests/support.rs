@@ -7,11 +7,13 @@ use std::time::{Duration, Instant};
 use ghostty_config::Action;
 use gpui::{App, Context, Entity, Modifiers, TestAppContext, VisualTestContext, Window, px, size};
 use overterm_layout::Opening;
+use overterm_platform::process::Processes;
 use overterm_platform::process::warden::Guard;
-use overterm_platform::process::{Environment, Processes};
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_terraform::marked::{Marked, Set};
+use overterm_terraform_run::Runs;
+use overterm_terraform_run::session::Session;
 use overterm_window::{Host, Item, Panel, Takes, Workspace};
 
 use crate::panel::RootsPanel;
@@ -133,7 +135,7 @@ impl Host for Scripted {
 pub struct Desk {
     pub platform: Platform,
     pub top: PathBuf,
-    bin: PathBuf,
+    pub bin: PathBuf,
     program: Option<PathBuf>,
     processes: Processes,
 }
@@ -211,8 +213,9 @@ impl Desk {
     }
 
     pub fn app(&self, marked: Option<Marked>, cx: &mut App) -> Entity<Terraform> {
-        let environment: Environment = self.platform.environment();
-        Terraform::new(&self.platform, &self.processes, &environment, self.known(marked), cx)
+        let (environment, session) = (self.platform.environment(), Session::default());
+        let runs = Runs::new(&self.platform, &self.processes, &environment, &session);
+        Terraform::new(&self.platform, &self.processes, runs, session, self.known(marked), cx)
     }
 }
 

@@ -12,7 +12,7 @@ use overterm_platform::process::{Cancel, Environment, Processes};
 use overterm_platform::{Folder, Folders, Platform};
 use overterm_terraform::backend::Identity;
 use overterm_terraform::carried::{self, Carried};
-use overterm_terraform::marked::{By, Marked, States};
+use overterm_terraform::marked::{About, By, Judged, Marked, States};
 use overterm_terraform::version::Version;
 use overterm_terraform_run::environment;
 use overterm_terraform_run::session::Session;
@@ -47,20 +47,24 @@ pub(crate) struct Shared {
     git: Option<Git>,
     pub home: PathBuf,
     environment: Environment,
-    said: Arc<Mutex<Said>>,
-    states: Arc<Mutex<Option<States>>>,
-    /// Held while they are written: the last to get it writes the latest.
-    writing: Arc<Mutex<()>>,
-    folders: Folders,
+    program: Arc<Mutex<Option<PathBuf>>>,
+    pub judge: Judge,
     versions: Arc<Mutex<HashMap<PathBuf, Version>>>,
     /// The providers of a repository that the person has agreed to.
     agreed: Arc<Mutex<HashSet<String>>>,
 }
 
-#[derive(Default)]
-struct Said {
-    marked: Option<Arc<Marked>>,
-    program: Option<PathBuf>,
+/// Which roots are production, for the panel, the questions and the tools of agents alike:
+/// what the person has marked, and the states that a mark has made production. Clones are
+/// the same one, and any thread may ask.
+#[derive(Clone)]
+pub struct Judge {
+    /// `None` while they aren't read, and while one of them is nothing that can be read.
+    marked: Arc<Mutex<Option<Arc<Marked>>>>,
+    states: Arc<Mutex<Option<States>>>,
+    /// Held while they are written: the last to get it writes the latest.
+    writing: Arc<Mutex<()>>,
+    folders: Folders,
 }
 
 /// A state and the mark that made it production, as they are written down.
@@ -88,21 +92,25 @@ impl Terraform {
     pub fn new(
         platform: &Platform,
         processes: &Processes,
-        environment: &Environment,
+        runs: Runs,
+        session: Session,
         known: Known,
         cx: &mut App,
     ) -> Entity<Self> {
-        let session = Session::default();
+        let environment = platform.environment();
         let shared = Shared {
-            runs: Runs::new(platform, processes, environment, &session),
+            runs,
             session,
-            git: Git::new(processes, environment),
+            git: Git::new(processes, &environment),
             home: platform.folders().path(Folder::Home).to_owned(),
-            environment: environment.clone(),
-            said: Arc::default(),
-            states: Arc::default(),
-            writing: Arc::default(),
-            folders: platform.folders().clone(),
+            environment,
+            program: Arc::default(),
+            judge: Judge {
+                marked: Arc::default(),
+                states: Arc::default(),
+                writing: Arc::default(),
+                folders: platform.folders().clone(),
+            },
             versions: Arc::default(),
             agreed: Arc::default(),
         };
@@ -141,9 +149,13 @@ impl Terraform {
 
     /// What it goes by.
     pub fn knows(&self) -> Known {
-        let said = lock(&self.shared.said);
-        let marked = said.marked.as_deref().cloned();
-        Known { is_on: self.is_on, marked, program: said.program.clone() }
+        let marked = self.shared.judge.marked().as_deref().cloned();
+        Known { is_on: self.is_on, marked, program: lock(&self.shared.program).clone() }
+    }
+
+    /// For whoever else asks what is production.
+    pub fn judge(&self) -> &Judge {
+        &self.shared.judge
     }
 
     /// Where the app's plans and applies are.
@@ -158,14 +170,8 @@ impl Terraform {
 
 impl Shared {
     fn say(&self, marked: Option<Marked>, program: Option<PathBuf>) {
-        let mut said = lock(&self.said);
-        // Marks that were known once count until there are others.
-        said.marked = marked.map(Arc::new).or(said.marked.take());
-        said.program = program;
-    }
-
-    pub fn marked(&self) -> Option<Arc<Marked>> {
-        lock(&self.said).marked.clone()
+        self.judge.set(marked);
+        *lock(&self.program) = program;
     }
 
     pub fn variable(&self, name: &str) -> Option<String> {
@@ -193,7 +199,7 @@ impl Shared {
     }
 
     pub async fn program(&self, folder: &Path, is_pinned: bool) -> Result<Program, String> {
-        let setting = lock(&self.said).program.clone();
+        let setting = lock(&self.program).clone();
         let asked = Asked { setting: setting.as_deref(), is_pinned };
         self.runs.find(folder, asked).await.map_err(|why| format!("Terraform can't be run: {why}."))
     }
@@ -211,19 +217,43 @@ impl Shared {
         }
         Some(version)
     }
+}
 
-    // The states that are production.
-
-    /// Those that a mark which stands has made production. It reads the disk the first time.
-    pub fn states(&self, marked: &Marked) -> Vec<Identity> {
-        self.with_states(|states| states.under(marked))
+impl Judge {
+    fn set(&self, marked: Option<Marked>) {
+        let marked = marked.filter(|it| it.misread().is_none());
+        *lock(&self.marked) = marked.map(Arc::new);
     }
 
-    /// `learn` adds to them, and what is new is written down.
-    pub fn learn(&self, learn: impl FnOnce(&mut States)) {
+    /// `None`: any root may be marked.
+    pub fn marked(&self) -> Option<Arc<Marked>> {
+        lock(&self.marked).clone()
+    }
+
+    /// What is said of a root now, with the states that are known for production: those of
+    /// `root` count for nothing. It asks the disk, so not where a window is drawn.
+    pub fn judge(&self, root: &About<'_>) -> Judged {
+        let Some(marked) = self.marked() else { return Judged::not_read() };
+        self.learns(&marked, root);
+        let states = self.with_states(|states| states.under(&marked));
+        marked.judge(&About { states: &states, ..*root })
+    }
+
+    /// Its state is production where a mark says so of it: another root may reach the same.
+    pub fn learn(&self, root: &About<'_>) {
+        if let Some(marked) = self.marked() {
+            self.learns(&marked, root);
+        }
+    }
+
+    /// What is new is written down.
+    fn learns(&self, marked: &Marked, root: &About<'_>) {
+        // The disk is asked with nothing held: one that sleeps would keep the others.
+        let mut own = States::default();
+        own.learn(marked, root);
         let is_new = self.with_states(|states| {
             let before = states.clone();
-            learn(states);
+            own.iter().for_each(|(state, by)| states.keep(state.clone(), by.clone()));
             *states != before
         });
         if is_new {

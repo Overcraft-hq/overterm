@@ -1,23 +1,28 @@
 //! What the settings say for Terraform's panel, and that it hears of others.
 
-use std::collections::BTreeMap;
-
 use gpui::{App, Entity};
-use overterm_settings::value::Value;
 use overterm_terminal::Launch;
-use overterm_terraform::marked::{Marked, Set};
 use overterm_terraform_view::{Known, Terraform};
 
-use super::program;
-use crate::settings::{self, Changed, MARKS, Marks, Settings};
+use super::{Terraforms, program};
+use crate::settings::{Changed, MARKS, Marks, Settings};
 
 const OWN: [&str; 2] = ["terraform.enabled", "terraform.path"];
 
-/// The app's one, for every window.
-pub fn terraform(launch: &Launch, settings: &Entity<Settings>, cx: &mut App) -> Entity<Terraform> {
+/// The app's one, for every window, over the runs and the session that the app has of them.
+pub fn terraform(
+    launch: &Launch,
+    settings: &Entity<Settings>,
+    terraforms: &Entity<Terraforms>,
+    cx: &mut App,
+) -> Entity<Terraform> {
     let platform = &launch.platform;
+    let (runs, session) = {
+        let own = terraforms.read(cx);
+        (own.runs().clone(), own.session().clone())
+    };
     let known = read(settings.read(cx));
-    let made = Terraform::new(platform, &launch.processes, &platform.environment(), known, cx);
+    let made = Terraform::new(platform, &launch.processes, runs, session, known, cx);
     let own = made.downgrade();
     cx.subscribe(settings, move |settings, Changed(keys), cx| {
         if OWN.iter().chain(&MARKS).any(|it| keys.contains(it)) {
@@ -34,38 +39,16 @@ fn read(settings: &Settings) -> Known {
         is_on: settings.is_on("terraform.enabled"),
         marked: match settings.marks() {
             Marks::NotRead => None,
-            Marks::Read(marked) => Some(marks(marked)),
+            Marks::Read(marked) => Some(marked.of_roots()),
         },
         program: program(settings),
     }
 }
 
-/// As Terraform's part takes it.
-fn marks(marked: settings::Marked) -> Marked {
-    let entries = |value| match value {
-        Value::Entries(entries) => entries,
-        _ => BTreeMap::new(),
-    };
-    let is_production = |fields: &BTreeMap<String, Value>| {
-        let class = fields.get("class").and_then(Value::as_str);
-        class.is_some_and(|it| it.trim() == "production")
-    };
-    let root = |(path, fields): (String, BTreeMap<String, Value>)| {
-        let is_writable = fields.get("writable").and_then(Value::as_bool);
-        (path, Set { is_production: is_production(&fields), is_writable })
-    };
-    let contexts = entries(marked.contexts).into_iter();
-    Marked::new(
-        entries(marked.roots).into_iter().map(root),
-        &marked.production_pattern,
-        marked.production_accounts,
-        contexts.filter(|(_, fields)| is_production(fields)).map(|(name, _)| name),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use gpui::TestAppContext;
+    use overterm_terraform::marked::Marked;
 
     use super::*;
     use crate::editing::Editing;

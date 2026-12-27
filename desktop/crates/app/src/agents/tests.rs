@@ -18,6 +18,7 @@ use crate::host::{First, workspace};
 
 mod again;
 mod starting;
+mod together;
 
 /// What the agent of a pane has: its address and its key.
 #[derive(Clone)]
@@ -94,7 +95,13 @@ impl Stage {
     }
 
     fn with(settings: Option<&str>, directory: Option<&Path>, cx: &mut TestAppContext) -> Self {
-        let (editing, window, folder) = Self::pane(settings, directory, cx);
+        Self::over(Self::pane(settings, directory, cx), cx)
+    }
+
+    fn over(
+        (editing, window, folder): (Editing, WindowHandle<Workspace>, tempfile::TempDir),
+        cx: &mut TestAppContext,
+    ) -> Self {
         let tab = window.update(cx, |it, _, _| it.tabs().selected_id().unwrap()).unwrap();
         let agent = Agent::of(&folder.path().join("made"));
         Self { editing, window, tab, agent, _folder: folder }
@@ -108,7 +115,15 @@ impl Stage {
     ) -> (Editing, WindowHandle<Workspace>, tempfile::TempDir) {
         cx.executor().allow_parking();
         cx.update(overterm_editor::init);
-        let mut editing = cx.update(|cx| Editing::isolated_with(settings, cx));
+        let editing = cx.update(|cx| Editing::isolated_with(settings, cx));
+        Self::pane_of(editing, directory, cx)
+    }
+
+    fn pane_of(
+        mut editing: Editing,
+        directory: Option<&Path>,
+        cx: &mut TestAppContext,
+    ) -> (Editing, WindowHandle<Workspace>, tempfile::TempDir) {
         editing.launch.shell = Some("/bin/sh".into());
         let first = First::Terminal(directory.map(Path::to_owned));
         let window = cx.add_window(|window, cx| workspace(&editing, first, window, cx));

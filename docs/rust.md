@@ -3031,10 +3031,16 @@ thread that draws, and shown.
   followed: for the rest there is Read Again.
 - **A badge is a mark of the person's and nothing else**: PRODUCTION, or MAY BE PRODUCTION
   where a mark exists that can't be ruled out. With no mark anywhere nothing is said about
-  it. Until the marks are read nothing is planned here. Settings that can't be read for a
-  moment leave what was known. The states that a mark has made production are written down
+  it. MARKS NOT READ is said of every root while nobody knows the marks, and while one of them
+  is nothing that can be read: each counts as production, so the person is asked before a plan
+  and types the name for an apply, and an agent has none of the tools. The states that a mark has made production are written down
   (`terraform-states.json` among what the app remembers), so that the same state under
   another folder's name is still known after a restart.
+- **One place says what is production** (`Judge`): to the card, to the questions and to the
+  tools of agents, so that none of them knows of a mark, or of a state that one has made
+  production, before the others do. The runs and the session are the app's as well: a plan of
+  the person's and one of an agent's on the same state wait for each other, an apply makes the
+  plans of both old, and an agent reads what the person has planned.
 - **A plan** begins with a press and never by itself. Before the first of a production root
   in this run of the app the person is asked, with all that its code runs or reaches; and on
   any root where the repository brings its own providers (`terraform::carried`), for those
