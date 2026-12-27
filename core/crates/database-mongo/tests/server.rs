@@ -17,7 +17,14 @@ use overterm_platform::process::warden::Guard;
 use overterm_platform::process::{Cancel, Command, Processes, Ready, Service, ServiceStart};
 use overterm_platform::{App, Platform};
 
+/// `OVERTERM_MONGOD` names a `mongod` of the person's choice (MongoDB's own
+/// archive, unpacked anywhere); else Homebrew's.
 fn mongod() -> Option<PathBuf> {
+    if let Some(named) =
+        std::env::var_os("OVERTERM_MONGOD").map(PathBuf::from).filter(|it| it.exists())
+    {
+        return Some(named);
+    }
     ["/opt/homebrew/opt", "/usr/local/opt"]
         .iter()
         .flat_map(|prefix| {
@@ -30,7 +37,9 @@ fn mongod() -> Option<PathBuf> {
 #[test]
 fn a_real_server_answers() {
     let Some(mongod) = mongod() else {
-        eprintln!("no Homebrew mongod here: the real server's test is skipped");
+        eprintln!(
+            "no Homebrew mongod here and no OVERTERM_MONGOD: the real server's test is skipped"
+        );
         return;
     };
     let folder = tempfile::tempdir().expect("a folder");
