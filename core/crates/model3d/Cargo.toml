@@ -13,7 +13,7 @@ workspace = true
 image = { workspace = true, features = ["bmp", "jpeg", "png", "tga", "webp"] }
 miniz_oxide = "0.9"
 overterm-platform = { path = "../platform" }
-serde = { version = "1", features = ["derive"] }
+serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 # Constrained Delaunay triangulations, for the faces of STEP, IGES and BREP.
 spade = "2"
