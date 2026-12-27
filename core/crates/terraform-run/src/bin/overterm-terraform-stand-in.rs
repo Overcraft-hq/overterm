@@ -4,7 +4,8 @@
 //!
 //! - `plan.stdout`, `plan.stderr`, `plan.exit`: what it says, and its exit code.
 //! - `plan.out`: goes where `-out=` tells.
-//! - `plan.leaves`: programs beside it that it starts and leaves running, one on a line.
+//! - `plan.leaves`: programs beside it that it starts and leaves running, one on a line. One
+//!   with a word after its name does what the files of that word say, and any other sleeps.
 //! - `plan.then`: said after the rest, once there is a `plan.go`. It waits once there is a
 //!   `plan.ready`.
 //! - `plan.hears`: meanwhile an interrupt doesn't end it, and `plan.heard` says how many
@@ -104,8 +105,9 @@ fn main() {
     }
     #[allow(clippy::zombie_processes, reason = "leaving them is the point")]
     for left in String::from_utf8(said("leaves").unwrap_or_default()).unwrap().lines() {
+        let (left, word) = left.split_once(' ').unwrap_or((left, "--sleeps"));
         let left = here.join(format!("{left}{}", std::env::consts::EXE_SUFFIX));
-        std::process::Command::new(left).arg("--sleeps").spawn().unwrap();
+        std::process::Command::new(left).arg(word).spawn().unwrap();
     }
     if let Ok(more) = said("then") {
         let beside = |of: &str| here.join(format!("{name}.{of}"));

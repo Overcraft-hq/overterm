@@ -1,9 +1,11 @@
 //! An apply on its way, whether this app has started it or one before it.
 //!
 //! Both follow it alike: the file that it writes to is read as it grows, until nothing of it
-//! runs any more. Then the launcher has written down terraform's exit code, and that says how
-//! it ended. **Without one it is not known**: never that it went well, and never that it
-//! failed. What terraform says may be cut short by a full disk, and decides nothing.
+//! runs any more. Then the launcher has written down an exit code. **It went well where that
+//! is 0 and terraform has said so too**: its last words are what it did, once the state was
+//! saved. A script before it may end with 0 while terraform is still at it, and what it says
+//! may be cut short by a full disk. Without either **it is not known** how it ended: never that
+//! it went well, and never that it failed.
 //!
 //! **Nothing here kills an apply.** It hears one interrupt when a person says so, and a
 //! second when they have been told what that does. That it was interrupted is written down
@@ -32,7 +34,7 @@ use overterm_terraform::said::escaped;
 use overterm_terraform::stream::{Counts, HELD_BACK, Lines};
 
 use super::NotApplied;
-use super::kept::{Kept, Life, Marker, Other, State, applies, is_provider};
+use super::kept::{Kept, Life, Marker, Other, State, applies, is_provider, is_terraforms};
 use super::progress::Progress;
 use super::unsaved::{Ended, Lying, Unsaved};
 use crate::heard::{Board, Ears, Told};
@@ -82,6 +84,9 @@ struct Inner {
 #[derive(Clone, Debug)]
 pub struct ApplyNow {
     pub progress: Progress,
+    /// Why nobody can stop it, in words that name its process. [`stop`](ApplyRun::stop) does
+    /// nothing then, and isn't to be offered.
+    pub out_of_reach: Option<String>,
     /// `None` while it runs.
     pub end: Option<ApplyEnd>,
 }
@@ -123,7 +128,11 @@ pub enum Unsaid {
     Killed,
     /// It ended with a code that terraform hasn't got for an apply: it has crashed.
     Crashed(i32),
-    /// Its launcher was killed, or the disk had no room for a line.
+    /// It ended with 0 and hasn't said what it did: a full disk had no room for that, or it
+    /// was a script and terraform was never there.
+    NotSaid,
+    /// Its launcher was killed, or the disk had no room for a line, or what was started had
+    /// ended before terraform: what that ended with says nothing of it.
     NotWrittenDown,
 }
 
@@ -205,7 +214,7 @@ impl ApplyRun {
             was_stopped: AtomicBool::new(kept.was_interrupted(false)),
             was_cut_off: AtomicBool::new(kept.was_interrupted(true)),
             kept: kept.clone(),
-            now: Watched::new(ApplyNow { progress, end: None }),
+            now: Watched::new(ApplyNow { progress, out_of_reach: None, end: None }),
         }))
     }
 
@@ -411,10 +420,11 @@ impl ApplyRun {
         loop {
             let began = Began::read(&self.0.kept.outcome());
             if !self.launcher_runs() {
-                // Killed: whatever is left of its session hears it.
+                // Killed, or gone with what it had started: whatever is left of its session
+                // hears it.
                 let rest = self.0.launcher.session();
                 return match began {
-                    Ok(Began::No) => false,
+                    Ok(Began::No) => rest.iter().any(|one| self.is_terraforms(one)),
                     // Not another's, which has the launcher's number by now.
                     Ok(Began::As(terraform)) => rest.contains(&terraform),
                     Ok(Began::Starting) | Err(_) => !rest.is_empty(),
@@ -440,6 +450,9 @@ impl ApplyRun {
         let mut file = File::open(self.0.kept.out()).ok();
         let mut buffer = vec![0; 64 << 10];
         let mut providers = Vec::new();
+        let mut has_ended = false;
+        let mut was_behind = false;
+        let mut begins_until = None;
         let mut is_over = false;
         loop {
             match file.as_mut().map_or(Ok(0), |file| file.read(&mut buffer)) {
@@ -457,11 +470,24 @@ impl ApplyRun {
             if is_over {
                 break;
             }
-            match self.0.kept.life(&self.0.launcher, self.launcher_runs()) {
+            let launcher_runs = self.launcher_runs();
+            if !launcher_runs && !has_ended {
+                // All that it said itself is read before anything is made of its end.
+                has_ended = true;
+                continue;
+            }
+            let life = self.0.kept.life(&self.0.launcher, launcher_runs, &self.0.marker.tool);
+            match life {
                 Life::Launched => self.pause(),
-                Life::Alone => {
+                Life::Behind if self.has_said_its_end(&board) => is_over = true,
+                Life::Alone | Life::Behind => {
+                    was_behind |= life == Life::Behind;
+                    self.note_who_goes_on();
                     self.note_providers(&mut providers);
                     thread::sleep(SLOW);
+                }
+                Life::Over if self.may_begin_yet(&board, &mut begins_until) => {
+                    thread::sleep(PAUSE);
                 }
                 Life::Over => is_over = true,
             }
@@ -487,11 +513,11 @@ impl ApplyRun {
         self.tell(&board);
         let mut told = board.told();
         told.is_cut |= is_gone;
-        let end = self.end(&told, hidden);
+        let end = self.end(&told, hidden, was_behind);
         // Not before it is known what has become of the state. Whoever hears of the end finds
         // it free.
         drop(turn);
-        self.0.now.change(|now| now.end = Some(end));
+        self.0.now.change(|now| (now.out_of_reach, now.end) = (None, Some(end)));
         while self.is_in_danger() {
             thread::sleep(UNWATCHED);
             self.look_after();
@@ -509,9 +535,53 @@ impl ApplyRun {
         self.0.now.change(|now| now.progress.held_back = held_back);
     }
 
+    /// Whether terraform has come to its end by its own last words: it has said what it did,
+    /// or it has failed and said why. Whoever has its name then was left by a provisioner,
+    /// and isn't waited for.
+    fn has_said_its_end(&self, board: &Board) -> bool {
+        let has_failed = || !matches!(self.outcome(), Some(Outcome::Ended(Exit::Code(0))));
+        self.read(|now| now.progress.counts.is_some())
+            || (board.so_far(|told| told.has_said_why) && has_failed())
+    }
+
+    /// Whether somebody that was left is about to become terraform, or to start it: what a
+    /// script has put in the background has the script's name for a moment. Not once anything
+    /// was said, for then terraform was there and had its own.
+    fn may_begin_yet(&self, board: &Board, until: &mut Option<Instant>) -> bool {
+        let is_somebody = || self.0.kept.left(&self.0.launcher).iter().any(|one| !is_provider(one));
+        !board.so_far(|told| told.has_begun)
+            && Instant::now() < *until.get_or_insert_with(|| Instant::now() + BEGINS)
+            && is_somebody()
+    }
+
+    fn is_terraforms(&self, process: &ProcessId) -> bool {
+        is_terraforms(process, &self.0.marker.tool)
+    }
+
+    /// The terraform that goes on without its launcher can't be interrupted on Windows, and
+    /// is by its session elsewhere.
+    fn note_who_goes_on(&self) {
+        if !cfg!(windows) || self.read(|now| now.out_of_reach.is_some()) {
+            return;
+        }
+        let its_own = match Began::read(&self.0.kept.outcome()) {
+            Ok(Began::As(terraform)) => Some(terraform),
+            _ => None,
+        };
+        let left = self.0.kept.left(&self.0.launcher);
+        let it = its_own.or_else(|| left.into_iter().find(|one| self.is_terraforms(one)));
+        let name = it.as_ref().and_then(name).unwrap_or_else(|| "terraform".to_owned());
+        let why = format!(
+            "Overterm can't stop it: Windows asks a program to end only through what has started \
+             it, and that is gone. It is {name}, and goes on until it is done."
+        );
+        self.0.now.change(|now| now.out_of_reach = Some(why));
+    }
+
     /// Which providers a terraform has whose launcher is gone.
     fn note_providers(&self, providers: &mut Vec<ProcessId>) {
         let mut all = self.0.launcher.session();
+        all.extend(self.0.kept.left(&self.0.launcher));
         if let Ok(Began::As(terraform)) = Began::read(&self.0.kept.outcome()) {
             // Windows knows nobody's session but by whose children they are.
             all.extend(terraform.session());
@@ -556,7 +626,8 @@ impl ApplyRun {
         }
     }
 
-    fn end(&self, told: &Told, hidden: Option<&Hidden>) -> ApplyEnd {
+    /// `was_behind`: terraform went on after what was started had ended.
+    fn end(&self, told: &Told, hidden: Option<&Hidden>, was_behind: bool) -> ApplyEnd {
         /// What an interrupt ends a program with that doesn't hear them yet: a signal, or on
         /// Windows a code (`STATUS_CONTROL_C_EXIT`).
         const INTERRUPTED: Exit = match cfg!(windows) {
@@ -568,8 +639,17 @@ impl ApplyRun {
         let _ = kept.plan_is_in_use();
         let outcome = self.outcome();
         let said_beside = last_error(&kept.errors(), hidden);
+        let counts = self.read(|now| now.progress.counts.clone());
         let how = match outcome {
-            Some(Outcome::Ended(Exit::Code(0))) => ApplyHow::Applied,
+            // The code is another's, and its last words are its own.
+            Some(Outcome::Ended(_)) if was_behind => match counts {
+                Some(_) => ApplyHow::Applied,
+                None => ApplyHow::NotKnown(Unsaid::NotWrittenDown),
+            },
+            Some(Outcome::Ended(Exit::Code(0))) => match counts {
+                Some(_) => ApplyHow::Applied,
+                None => ApplyHow::NotKnown(Unsaid::NotSaid),
+            },
             Some(Outcome::Ended(Exit::Code(1))) if self.was_stopped() => ApplyHow::Stopped,
             Some(Outcome::Ended(Exit::Code(1))) => {
                 ApplyHow::Failed(why(told, said_beside.as_deref()))
@@ -598,7 +678,6 @@ impl ApplyRun {
                 })
             }
         };
-        let counts = self.read(|now| now.progress.counts.clone());
         let unsaved = match how {
             ApplyHow::Applied | ApplyHow::NeverBegan(_) => None,
             // One that was told of already may be half mended.
@@ -629,7 +708,7 @@ impl ApplyRun {
     /// What the person has to know of what it left.
     fn left_behind(&self, end: &ApplyEnd) -> Option<String> {
         let was_cut_off = self.0.was_cut_off.load(Ordering::Acquire);
-        let said = end.how.leaves(end.counts.is_some(), was_cut_off, end.unsaved.is_some());
+        let said = end.how.leaves(was_cut_off, end.unsaved.is_some());
         let mut said: Vec<String> = said.into_iter().collect();
         if let Some(unsaved) = &end.unsaved {
             said.push(unsaved.way(self.0.marker.belongs()));
@@ -698,17 +777,11 @@ fn why(told: &Told, beside: Option<&str>) -> String {
 impl ApplyHow {
     /// What the person has to know of it. To plan again is good advice only where the state
     /// is where it belongs.
-    fn leaves(&self, has_counts: bool, was_cut_off: bool, is_unsaved: bool) -> Option<String> {
+    fn leaves(&self, was_cut_off: bool, is_unsaved: bool) -> Option<String> {
         const LOCK: &str = "Plan it again: if the state is still locked, terraform names the \
                             lock, and you can look at it there.";
         let (said, then) = match self {
-            Self::NeverBegan(_) | Self::Failed(_) => return None,
-            Self::Applied if has_counts => return None,
-            Self::Applied => (
-                "It went well. What it did isn't in what it has said, which ends before that."
-                    .to_owned(),
-                "",
-            ),
+            Self::Applied | Self::NeverBegan(_) | Self::Failed(_) => return None,
             Self::Stopped if was_cut_off => (
                 "It was cut off: what it was making may be there and in no state, and the state \
                  may be locked in your name."
@@ -730,6 +803,9 @@ impl ApplyHow {
                     Unsaid::Crashed(code) => {
                         format!("Terraform has crashed: it ended with {code}.")
                     }
+                    Unsaid::NotSaid => {
+                        "It ended with 0 and never said that it was done.".to_owned()
+                    }
                     Unsaid::NotWrittenDown => "It has ended, and nobody wrote down how.".to_owned(),
                 };
                 let said = format!(
@@ -739,7 +815,7 @@ impl ApplyHow {
                 (said, LOCK)
             }
         };
-        Some(if is_unsaved || then.is_empty() { said } else { format!("{said} {then}") })
+        Some(if is_unsaved { said } else { format!("{said} {then}") })
     }
 }
 

@@ -263,7 +263,7 @@ fn the_plan_that_was_shown_is_applied_once() {
     assert_eq!(office.count(), 0, "a question starts nothing");
 
     let run = office.applies(&ready, Yes::default()).unwrap();
-    let ApplyNow { progress, end } = ended(&run);
+    let ApplyNow { progress, end, .. } = ended(&run);
     let end = end.unwrap();
     assert_eq!((end.how, end.counts.unwrap().add, end.left_behind), (ApplyHow::Applied, 1, None));
     assert_eq!((progress.rows[0].state, progress.rows[0].seconds), (State::Done, Some(2)));
@@ -521,13 +521,21 @@ fn an_error_is_its_summary_and_its_address() {
     assert!(matches!(next.wait(LONG), PlanNow::Planned(_)));
 }
 
+/// The disk was full, or it was a script that never started terraform.
 #[test]
-fn a_log_that_ends_too_soon_leaves_it_to_the_exit_code() {
-    let office = Office::new();
-    office.desk.says("apply.stdout", format!("{STARTS}\n{}", &DONE[..20]));
-    let end = ended(&office.applied()).end.unwrap();
-    assert_eq!((end.how, end.counts), (ApplyHow::Applied, None));
-    assert!(end.left_behind.unwrap().contains("ends before that"));
+fn a_zero_alone_doesnt_say_that_it_was_applied() {
+    for said in [format!("{STARTS}\n{}", &DONE[..20]), format!("{STARTS}\n{DONE}\n"), String::new()]
+    {
+        let office = Office::new();
+        office.desk.says("apply.stdout", &said);
+        let end = ended(&office.applied()).end.unwrap();
+        assert_eq!((end.how, end.counts), (ApplyHow::NotKnown(Unsaid::NotSaid), None), "{said}");
+        let left_behind = end.left_behind.unwrap();
+        assert!(left_behind.contains("never said that it was done"), "{left_behind}");
+        // So its state may not have been saved either.
+        assert_eq!(end.unsaved, Some(Unsaved::NotKnown(None)));
+        assert!(is_in_the_way(&office, &office.desk.checkout()).is_some());
+    }
 }
 
 /// The line belongs to the session: the person's variables have changed, and there are
@@ -985,6 +993,151 @@ fn a_launcher_that_was_killed_leaves_terraform_followed_and_its_end_unknown() {
     assert!(!office.has_a_copy(), "whoever sees the end deletes it");
 }
 
+/// An apply that is a script: it starts this one, which says that it is at it and waits, and
+/// ends with `exit` at once.
+fn leaves_behind(name: &str, exit: &str) -> (Office, ApplyRun) {
+    let office = Office::new();
+    if name != "terraform" {
+        office.desk.program("bin", name);
+    }
+    office.desk.says("apply.stdout", "");
+    office.desk.says("apply.leaves", format!("{name} behind"));
+    office.desk.says("apply.exit", exit);
+    office.desk.says("behind.stdout", format!("{STARTS}\n"));
+    office.desk.says("behind.then", format!("{DONE}\n{SUMMARY}\n"));
+    office.desk.says("behind.hears", "");
+    let run = office.applied();
+    office.desk.waits("behind");
+    // Longer than it takes to look what runs.
+    std::thread::sleep(Duration::from_millis(1_200));
+    (office, run)
+}
+
+/// By its number, as the stand-in has written it down.
+fn behind(office: &Office) -> ProcessId {
+    let calls = office.desk.calls();
+    let call = calls.iter().find(|call| call.all("argument") == ["behind"]).unwrap();
+    ProcessId::of(call.one("process").parse().unwrap()).unwrap()
+}
+
+/// This one alone.
+fn kill(process: &ProcessId) {
+    let number = process.pid().to_string();
+    let (program, words) = match cfg!(windows) {
+        true => ("taskkill", ["/F", "/PID"]),
+        false => ("/bin/kill", ["-9", "--"]),
+    };
+    let killed = std::process::Command::new(program).args(words).arg(number).output().unwrap();
+    assert!(killed.status.success(), "{killed:?}");
+    eventually("it is gone", || !process.is_running());
+}
+
+#[test]
+fn a_terraform_behind_a_script_that_has_ended_holds_its_state() {
+    for (name, exit) in [("terraform", "0"), ("terraform-1.17.1", "0"), ("terraform-1.17.1", "1")] {
+        let (office, run) = leaves_behind(name, exit);
+        assert!(!run.is_over(), "terraform goes on");
+        assert_eq!(office.session.going().0.len(), 1, "it is asked about before quitting");
+        // Whoever plans there waits for it, and nobody applies.
+        let next = planned(&office.desk, &office.runs, &office.session, &Ask::default(), NONE);
+        assert!(matches!(next.now(), PlanNow::Waiting(Some(who)) if who.does == Does::Apply));
+        let other = Session::default();
+        let runs = office.desk.runs_of(&["bin"], &other);
+        let next_apps = planned(&office.desk, &runs, &other, &Ask::default(), NONE);
+        assert!(matches!(next_apps.now(), PlanNow::Waiting(Some(who)) if who.does == Does::Apply));
+        kill(&behind(&office));
+        let end = ended(&run).end.unwrap();
+        assert_eq!(end.how, ApplyHow::NotKnown(Unsaid::NotWrittenDown), "{name} {exit}");
+        assert_eq!(end.unsaved, Some(Unsaved::NotKnown(None)));
+        assert!(office.session.going().0.is_empty());
+        assert!(is_in_the_way(&office, &office.desk.checkout()).is_some());
+    }
+}
+
+/// Its last words are its own, whatever the script ended with.
+#[test]
+fn one_behind_a_script_is_applied_once_it_says_so() {
+    for exit in ["0", "1"] {
+        let (office, run) = leaves_behind("terraform-1.17.1", exit);
+        // By the next app too.
+        office.leaves();
+        let (session, found) = office.found();
+        std::thread::sleep(Duration::from_millis(1_200));
+        assert!(!found[0].is_over() && session.going().0.len() == 1);
+        office.desk.says("behind.go", "");
+        for run in [&run, &found[0]] {
+            let end = ended(run).end.unwrap();
+            assert_eq!((end.how, end.counts.unwrap().add), (ApplyHow::Applied, 1), "{exit}");
+            assert_eq!((end.unsaved, end.left_behind), (None, None));
+        }
+        let refused = refusal(&office, &office.desk.checkout());
+        assert!(refused.is_none(), "{refused:?}");
+    }
+}
+
+/// On Windows nobody can, and that is said before anybody presses.
+#[test]
+fn one_behind_a_script_is_stopped_where_it_can_be() {
+    let (office, run) = leaves_behind("terraform-1.17.1", "0");
+    let why = run.now().out_of_reach;
+    if cfg!(windows) {
+        let named = format!("terraform-1.17.1.exe (process {})", behind(&office).pid());
+        assert!(why.unwrap().contains(&named));
+        assert!(matches!(run.stop(), Stop::NotHeard(None)));
+        assert!(!run.was_stopped());
+    } else {
+        assert_eq!(why, None);
+        assert!(matches!(run.stop(), Stop::Asked));
+        assert_eq!(office.desk.heard("behind", 1), 1);
+    }
+    office.desk.says("behind.go", "");
+    let now = ended(&run);
+    assert_eq!((now.end.unwrap().how, now.out_of_reach), (ApplyHow::Applied, None));
+}
+
+/// A provisioner may leave whatever it likes, and by whatever name.
+#[test]
+fn a_terraform_that_a_provisioner_has_left_holds_nothing() {
+    let error = error("No room for it");
+    for (said, exit) in [(format!("{STARTS}\n{DONE}\n{SUMMARY}\n"), "0"), (error, "1")] {
+        let office = Office::new();
+        office.desk.program("bin", "terraform-1.17.1");
+        office.desk.says("apply.stdout", said);
+        office.desk.says("apply.leaves", "terraform-1.17.1 behind");
+        office.desk.says("behind.then", "");
+        office.desk.says("apply.exit", exit);
+        let end = ended(&office.applied()).end.unwrap();
+        office.desk.waits("behind");
+        let left = behind(&office);
+        assert!(left.is_running(), "it isn't waited for");
+        assert_eq!(matches!(end.how, ApplyHow::Applied), exit == "0", "{:?}", end.how);
+        assert_eq!(matches!(end.how, ApplyHow::Failed(_)), exit == "1", "{:?}", end.how);
+        let named = format!("(process {})", left.pid());
+        assert!(end.still_running[0].ends_with(&named), "{:?}", end.still_running);
+        assert!(office.session.going().0.is_empty());
+        let refused = refusal(&office, &office.desk.checkout());
+        assert!(refused.is_none(), "{refused:?}");
+        kill(&left);
+    }
+}
+
+/// A shell's copy of itself, which has terraform's name only once it has started that.
+#[cfg(unix)]
+#[test]
+fn a_script_that_puts_terraform_in_the_background_is_seen() {
+    let office = Office::new();
+    office.desk.program("bin", "terraform-1.17.1");
+    office.desk.does("apply", "(/bin/sleep 0.8; exec ./terraform-1.17.1 behind) & exit 0");
+    office.desk.says("behind.stdout", format!("{STARTS}\n"));
+    office.desk.says("behind.then", format!("{DONE}\n{SUMMARY}\n"));
+    let run = office.applied();
+    office.desk.waits("behind");
+    std::thread::sleep(Duration::from_millis(700));
+    assert!(!run.is_over());
+    office.desk.says("behind.go", "");
+    assert_eq!(how(&run), ApplyHow::Applied);
+}
+
 #[test]
 fn an_app_that_goes_before_anything_starts_has_started_nothing() {
     let office = Office::new();
@@ -1014,13 +1167,7 @@ fn what_it_leaves_running_is_named_and_goes_on() {
     let number = left.split("process ").nth(1).unwrap().trim_end_matches(')').parse().unwrap();
     let tunnel = ProcessId::of(number).unwrap();
     assert!(tunnel.is_running());
-    let (program, words) = match cfg!(windows) {
-        true => ("taskkill", ["/F", "/PID"]),
-        false => ("/bin/kill", ["-9", "--"]),
-    };
-    let number = number.to_string();
-    std::process::Command::new(program).args(words).arg(number).output().unwrap();
-    eventually("it ends", || !tunnel.is_running());
+    kill(&tunnel);
 }
 
 // A state that couldn't be saved
@@ -1767,7 +1914,7 @@ mod unix {
     }
 
     #[test]
-    fn a_full_disk_cuts_its_words_and_not_its_end() {
+    fn a_full_disk_leaves_nobody_who_knows_whether_it_was_done() {
         let office = Office::new();
         // As far as it goes: a file of this program may have 1 KB.
         office.does(&format!(
@@ -1775,17 +1922,21 @@ mod unix {
              n=$((n+1)); done; echo '{SUMMARY}' 2>/dev/null; exit 0"
         ));
         let end = ended(&office.applied()).end.unwrap();
-        assert_eq!((end.how, end.counts), (ApplyHow::Applied, None));
+        assert_eq!((end.how, end.counts), (ApplyHow::NotKnown(Unsaid::NotSaid), None));
+        assert_eq!(end.unsaved, Some(Unsaved::NotKnown(None)));
         assert!(end.left_behind.is_some());
     }
 
     /// Nor has the launcher room for a line: whoever has started it sees its own code.
     #[test]
     fn an_end_that_cannot_be_written_down_is_seen_by_the_app_that_is_there() {
-        for (code, expected) in [("0", ApplyHow::Applied), ("1", ApplyHow::Failed(ONE.to_owned()))]
-        {
+        for (says, code, expected) in [
+            (SUMMARY, "0", ApplyHow::Applied),
+            ("", "0", ApplyHow::NotKnown(Unsaid::NotSaid)),
+            ("", "1", ApplyHow::Failed(ONE.to_owned())),
+        ] {
             let office = Office::new();
-            office.waits("", code);
+            office.waits(says, code);
             let run = office.applied();
             office.desk.waits("apply");
             let set = |mode| fs::set_permissions(office.kept(), fs::Permissions::from_mode(mode));

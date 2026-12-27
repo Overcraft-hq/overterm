@@ -2354,13 +2354,13 @@ another app has some. All of it is deleted once the person has seen how it ended
 (`ApplyRun::seen`); until then every start tells them.
 
 The app that started it and the next one follow it alike, by reading the file as it
-grows. **The exit code says how it ended, and nothing else does.** Where it was 0 and
-terraform's own summary is missing, the disk was full or the file was taken away: it went
-well, and what it did isn't known. 1 is a failure that terraform has said, and any other a
-crash of its own. Where there is no exit code, the launcher or terraform was killed or the
-computer restarted: then how it ended is *not known*, as after a crash, which is never said
-as "failed" or as "went well". The person hears that the state may still be locked, and to
-plan again, for then terraform names the lock. On a full disk the launcher can't write the
+grows. **It went well where the exit code is 0 and terraform has said what it did**, which
+it does last, once the state is saved. 0 alone may be a script's that never waited for
+terraform, or a full disk has cut the words short: then how it ended is *not known*. So it
+is where there is no exit code, for the launcher or terraform was killed or the computer
+restarted, and after a crash, by any code but 0 and 1. That is never said as "failed" or as
+"went well". 1 is a failure that terraform has said. The person hears that the state may
+still be locked, and to plan again, for then terraform names the lock. On a full disk the launcher can't write the
 code down. An app that has started it sees the code that the launcher ends with itself; the
 next app doesn't know, and on Windows no app, where a killed launcher may end with any code.
 That it never began is said only where the launcher hadn't written down that it was about
@@ -2371,6 +2371,12 @@ interrupts before it says anything.
 waits dies of the interrupt that terraform still tidies up after. The launcher finds the
 real one by its name and waits for it. How that ends nobody can know. *Not seen* is that
 script's terraform once the launcher was killed too.
+**A script that ends and leaves terraform at it** hasn't ended the apply. The launcher names
+who is left. As long as terraform hasn't said its last words, what it did or why it failed,
+and one of them has its name, it is followed on, its state stays held for every Overterm, and
+quitting asks. What the script ended with says nothing of it: its own summary does, or nobody
+knows. Once those words are there it is over, for a provisioner may leave a program of that
+name too. That one is named, and holds nothing.
 
 **What it leaves running goes on**, and is named at the end: a tunnel or a server that a
 provisioner has started on purpose. Only terraform's providers end with it, and of those
@@ -2400,7 +2406,9 @@ beside it. A plan's folder is gone with its app so that nothing of its secrets i
 - The plan is a copy in the apply's folder while it runs, which a program of the same user
   can read, and the question says so. The launcher deletes it. If that was killed, the
   next start does, or whoever sees the end.
-- With the launcher killed nobody can interrupt terraform any more. Whether it runs is
+- With the launcher gone, killed or with a script before terraform, nobody can interrupt
+  terraform any more. `ApplyNow::out_of_reach` says so and names its process, for a Stop that
+  is grey: one that can be pressed would look as if it had been sent. Whether it runs is
   known by the process that the launcher has written down, and where it couldn't, by the
   copy: terraform has it open, so as long as that can't be deleted the apply isn't over.
 - A stop is heard only in the logon that the apply was started in. From another one it

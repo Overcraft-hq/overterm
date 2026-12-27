@@ -167,6 +167,11 @@ impl Board {
     }
 
     /// After the end.
+    /// What it has told so far, which stays there.
+    pub(crate) fn so_far<T>(&self, look: impl FnOnce(&Told) -> T) -> T {
+        look(&self.notes().told)
+    }
+
     pub(crate) fn told(&self) -> Told {
         std::mem::take(&mut self.notes().told)
     }

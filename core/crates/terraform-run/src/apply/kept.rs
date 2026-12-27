@@ -25,7 +25,7 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use overterm_platform::process::{Began, Exit, Outcome, ProcessId};
+use overterm_platform::process::{Began, Outcome, ProcessId};
 use overterm_platform::{Folder, Folders, this_machine};
 use overterm_terraform::backend::Identity;
 use serde::{Deserialize, Serialize};
@@ -136,6 +136,9 @@ pub(crate) enum Life {
     Launched,
     /// Its launcher was killed, and terraform goes on.
     Alone,
+    /// What was started has ended, and one that has terraform's name goes on: what was started
+    /// was a script that didn't wait for it, or a provisioner has left it.
+    Behind,
     Over,
 }
 
@@ -246,13 +249,15 @@ impl Kept {
         let _ = fs::remove_file(self.interrupted(is_again));
     }
 
-    /// `launcher_runs` is said by who may know it better than its number tells.
-    pub(crate) fn life(&self, launcher: &ProcessId, launcher_runs: bool) -> Life {
+    /// `launcher_runs` is said by who may know it better than its number tells. `tool` is
+    /// what was started, by name.
+    pub(crate) fn life(&self, launcher: &ProcessId, launcher_runs: bool, tool: &str) -> Life {
         if launcher_runs {
             return Life::Launched;
         }
         if Outcome::read(&self.outcome()).is_ok_and(|outcome| outcome.is_some()) {
-            return Life::Over;
+            let goes_on = self.left(launcher).iter().any(|one| is_terraforms(one, tool));
+            return if goes_on { Life::Behind } else { Life::Over };
         }
         let goes_on = match Began::read(&self.outcome()) {
             Ok(Began::No) => false,
@@ -263,6 +268,25 @@ impl Kept {
             }
         };
         if goes_on { Life::Alone } else { Life::Over }
+    }
+
+    /// Who still runs of those that what was started had left, by its launcher's word, and of
+    /// those that they have started since.
+    pub(crate) fn left(&self, launcher: &ProcessId) -> Vec<ProcessId> {
+        let left = Outcome::left(&self.outcome()).unwrap_or_default();
+        if left.is_empty() {
+            return left;
+        }
+        let mut all = launcher.session();
+        for one in left.into_iter().filter(ProcessId::is_running) {
+            // Windows knows nobody's session but by whose children they are.
+            for one in one.session().into_iter().chain([one]) {
+                if !all.contains(&one) {
+                    all.push(one);
+                }
+            }
+        }
+        all
     }
 
     /// Deletes the copy of the plan that Windows' terraform reads, which its launcher does
@@ -310,22 +334,27 @@ impl Kept {
 
     /// What has become of its state, once it is over.
     pub(crate) fn state(&self) -> State {
-        let read = match fs::read(self.beside(".state")) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-            read => Some(read.ok().and_then(|json| serde_json::from_slice(&json).ok())),
+        let state = || match (Outcome::read(&self.outcome()), Began::read(&self.outcome())) {
+            (Ok(Some(Outcome::NotStarted(_) | Outcome::Interrupted)), _)
+            | (Ok(None), Ok(Began::No)) => State::Saved,
+            // Not even one that has ended with 0 says by that alone that it was done.
+            _ => State::NotLooked,
         };
-        match read {
-            Some(Some(None)) => State::Saved,
-            Some(Some(Some(unsaved))) => State::Unsaved(unsaved),
+        self.noted_state().unwrap_or_else(state)
+    }
+
+    /// The same as it was written down, which nobody does before it is over.
+    fn noted_state(&self) -> Option<State> {
+        let json = match fs::read(self.beside(".state")) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return None,
+            read => read.ok(),
+        };
+        Some(match json.and_then(|json| serde_json::from_slice(&json).ok()) {
+            Some(None) => State::Saved,
+            Some(Some(unsaved)) => State::Unsaved(unsaved),
             // It says something, and not what.
-            Some(None) => State::Unsaved(Unsaved::NotKnown(None)),
-            None => match (Outcome::read(&self.outcome()), Began::read(&self.outcome())) {
-                (Ok(Some(Outcome::Ended(Exit::Code(0)))), _)
-                | (Ok(Some(Outcome::NotStarted(_) | Outcome::Interrupted)), _)
-                | (Ok(None), Ok(Began::No)) => State::Saved,
-                _ => State::NotLooked,
-            },
-        }
+            None => State::Unsaved(Unsaved::NotKnown(None)),
+        })
     }
 
     /// Puts what it has said among what the app remembers: the system may empty the other
@@ -473,11 +502,15 @@ impl Kept {
     fn seen_by_another(&self, marker: Marker, is_ours: bool) -> Other {
         let machine = marker.elsewhere();
         let has_ended = match (&machine, marker.launcher()) {
+            // Who is left by then has nothing to do with it.
+            _ if self.noted_state().is_some() => true,
             // Its outcome is all that can be seen from here.
             (Some(_), _) | (_, None) => {
                 Outcome::read(&self.outcome()).is_ok_and(|outcome| outcome.is_some())
             }
-            (None, Some(launcher)) => self.life(&launcher, launcher.is_running()) == Life::Over,
+            (None, Some(launcher)) => {
+                self.life(&launcher, launcher.is_running(), &marker.tool) == Life::Over
+            }
         };
         let (goes_on, unsaved) = match self.state() {
             _ if !has_ended => (true, None),
@@ -545,8 +578,22 @@ pub enum Unseen {
 }
 
 pub(crate) fn is_provider(process: &ProcessId) -> bool {
-    let name = process.program().and_then(|path| Some(path.file_name()?.to_owned()));
-    name.is_some_and(|name| name.to_string_lossy().starts_with(PROVIDERS))
+    name(process).is_some_and(|name| name.starts_with(PROVIDERS))
+}
+
+/// Whether it may be terraform itself, by its name: that of `tool`, which was started, or one
+/// that has its name in it, as `terraform-1.17.3` and `.terraform-wrapped`.
+pub(crate) fn is_terraforms(process: &ProcessId, tool: &str) -> bool {
+    let Some(name) = name(process).filter(|name| !name.starts_with(PROVIDERS)) else {
+        return false;
+    };
+    let name = name.to_lowercase();
+    let is_tools = !tool.is_empty() && name.starts_with(&tool.to_lowercase());
+    is_tools || ["terraform", "tofu"].iter().any(|its| name.contains(its))
+}
+
+fn name(process: &ProcessId) -> Option<String> {
+    Some(process.program()?.file_name()?.to_string_lossy().into_owned())
 }
 
 /// A file to write to that is this user's alone.
@@ -859,8 +906,31 @@ mod tests {
         assert_eq!(other.unsaved, Some(Unsaved::NotKnown(None)), "it blocks");
 
         fs::remove_file(path.with_file_name("abc.state")).unwrap();
+        // Nor is one that ended with 0 done before somebody has read what it said.
         fs::write(path.with_file_name("abc.outcome"), "code 0\n").unwrap();
+        assert!(Kept::others(folders, None).unwrap()[0].goes_on);
+        fs::write(path.with_file_name("abc.state"), "null").unwrap();
         assert!(!Kept::others(folders, None).unwrap()[0].goes_on);
+    }
+
+    /// Whoever is left, whatever they are called: this program has terraform's name in its own.
+    #[test]
+    fn one_that_goes_on_after_it_holds_the_state_until_it_is_said_what_became_of_that() {
+        let desk = tempfile::tempdir().unwrap();
+        let platform = Platform::isolated_in(App::OVERTERM, desk.path()).unwrap();
+        let folders = platform.folders();
+        let (path, _) = left(folders, "abc");
+        let this = ProcessId::current();
+        assert!(is_terraforms(&this, "") && !is_provider(&this));
+        fs::write(path.with_file_name("abc.outcome"), format!("code 0\nleft {this}\n")).unwrap();
+        let [(kept, marker)] = &take_over(folders, &[])[..] else { panic!("one") };
+        let life = || kept.life(&marker.launcher().unwrap(), false, &marker.tool);
+        assert_eq!((life(), kept.state()), (Life::Behind, State::NotLooked));
+        assert!(Kept::others(folders, None).unwrap()[0].goes_on);
+        kept.note_state(None).unwrap();
+        assert!(!Kept::others(folders, None).unwrap()[0].goes_on);
+        fs::write(path.with_file_name("abc.outcome"), "code 0\n").unwrap();
+        assert_eq!(life(), Life::Over);
     }
 
     #[test]
