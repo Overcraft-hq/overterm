@@ -368,6 +368,7 @@ package struct TerraformApplySheet: Equatable, Sendable {
         case .forget: "⊘"
         case .read: "≤"
         case .noop: "·"
+        case .unknown: "?"
         }
     }
 

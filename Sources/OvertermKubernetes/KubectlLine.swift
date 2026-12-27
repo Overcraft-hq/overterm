@@ -136,7 +136,7 @@ package enum KubectlLine {
         if bare { return word }
         // A control character is never on the line raw (`ShellWord`).
         if ShellWord.hasControl(word) { return ShellWord.ansiC(word) }
-        return "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        return "'" + word.replacingOccurrences(of: "'", with: "'\\''", options: .literal) + "'"
     }
 
     /// What stays bare: no glob, expansion, history, quote or separator character.

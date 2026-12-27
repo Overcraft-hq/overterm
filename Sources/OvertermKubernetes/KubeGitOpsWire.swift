@@ -247,7 +247,7 @@ package enum KubeGitOpsWire {
             url = (try? c.decodeIfPresent(String.self, forKey: .url)).flatMap { $0.map(GitRemoteURL.withoutUserinfo) }
             // An Argo source's `ref` is a word; a GitRepository's an object.
             ref = try? c.decodeIfPresent(GitRef.self, forKey: .ref)
-            endpoint = try? c.decodeIfPresent(String.self, forKey: .endpoint)
+            endpoint = (try? c.decodeIfPresent(String.self, forKey: .endpoint)).flatMap { $0.map(GitRemoteURL.withoutUserinfo) }
         }
     }
 

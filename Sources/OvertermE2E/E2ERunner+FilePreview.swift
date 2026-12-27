@@ -40,7 +40,7 @@ extension E2ERunner {
         check(
             "as its pages", await eventually(4) { editor.active?.filePart?.summary == "pdf 2 pages" },
             editor.active?.filePart?.summary ?? "no preview")
-        check("in PDFKit's view", Self.descendants(of: editor.fileHost).contains { $0.accessibilityIdentifier() == "editorPDF" })
+        check("in PDFKit's view", await eventually(2) { Self.descendants(of: editor.fileHost).contains { $0.accessibilityIdentifier() == "editorPDF" } })
 
         app.openInEditor(csv)
         check("the CSV opens", await eventually(3) { editor.active?.url == csv })

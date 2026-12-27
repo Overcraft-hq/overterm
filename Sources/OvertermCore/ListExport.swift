@@ -19,7 +19,8 @@ package enum ListExport {
 
     /// A cell that a spreadsheet opens as text.
     package static func inert(_ cell: String) -> String {
-        guard let first = cell.first else { return cell }
+        // By scalar: a `\r\n` in front is one Character, and neither of the two.
+        guard let first = cell.unicodeScalars.first else { return cell }
         switch first {
         case "=", "+", "@", "\t", "\r": return "'" + cell
         case "-" where cell.count > 1 && Double(cell) == nil: return "'" + cell

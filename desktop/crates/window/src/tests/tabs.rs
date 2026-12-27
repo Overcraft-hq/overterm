@@ -12,7 +12,7 @@ fn a_new_tab_lies_beside_the_one_in_front(cx: &mut TestAppContext) {
     assert_eq!(stage.titles(), ["tab 1", "tab 2", "tab 3"]);
     assert_eq!(stage.selected(), "tab 3");
     let first = stage.ids()[0];
-    stage.update(|it, window, cx| it.select(first, window, cx));
+    stage.update(|it, window, cx| it.go_to(first, window, cx));
     let new = stage.update(|it, window, cx| it.new_tab(window, cx));
     stage.title(new, "new");
     assert_eq!(stage.titles(), ["tab 1", "new", "tab 2", "tab 3"]);
@@ -40,7 +40,7 @@ fn only_the_pane_in_front_is_shown_and_has_the_keyboard(cx: &mut TestAppContext)
     let mut stage = Stage::new(cx, 3);
     let ids = stage.ids();
     for id in [ids[0], ids[2], ids[1]] {
-        stage.update(|it, window, cx| it.select(id, window, cx));
+        stage.update(|it, window, cx| it.go_to(id, window, cx));
         let pane = stage.pane(id);
         let focused = stage.cx.update(|window, cx| pane.focus_handle(cx).is_focused(window));
         assert!(focused);
@@ -88,7 +88,7 @@ fn a_key_that_has_nothing_to_do_is_left_to_the_program(cx: &mut TestAppContext) 
 fn back_and_forward_over_the_tabs(cx: &mut TestAppContext) {
     let mut stage = Stage::new(cx, 3);
     let ids = stage.ids();
-    stage.update(|it, window, cx| it.select(ids[0], window, cx));
+    stage.update(|it, window, cx| it.go_to(ids[0], window, cx));
     let back = if cfg!(target_os = "macos") { "ctrl-cmd-[" } else { "ctrl-{" };
     let forward = if cfg!(target_os = "macos") { "ctrl-cmd-]" } else { "ctrl-}" };
     stage.cx.simulate_keystrokes(back);
@@ -186,6 +186,8 @@ fn a_tabs_menu_does_what_it_says(cx: &mut TestAppContext) {
             "Color",
             "-",
             "New Tab to the Right",
+            "-",
+            "Add Tab to New Group",
             "-",
             "Close Tab",
             "Close Other Tabs",

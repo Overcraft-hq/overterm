@@ -29,7 +29,7 @@ package struct SQLDialect: Equatable, Sendable {
     /// `"a""b"`, MySQL's `` `a``b` ``, ClickHouse's and BigQuery's `` `a\`b` ``.
     package func identifier(_ name: String) -> String {
         if escapesWithBackslash { return "`" + Self.backslashed(name, quote: "`") + "`" }
-        return isMySQL ? "`" + name.replacingOccurrences(of: "`", with: "``") + "`" : "\"" + name.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+        return isMySQL ? "`" + name.replacingOccurrences(of: "`", with: "``", options: .literal) + "`" : "\"" + name.replacingOccurrences(of: "\"", with: "\"\"", options: .literal) + "\""
     }
 
     /// `'it''s'` — MySQL's backslashes doubled too while they escape;
@@ -37,15 +37,16 @@ package struct SQLDialect: Equatable, Sendable {
     package func literal(_ text: String) -> String {
         if escapesWithBackslash { return "'" + Self.backslashed(text, quote: "'") + "'" }
         var body = text
-        if isMySQL, backslashEscapes { body = body.replacingOccurrences(of: "\\", with: "\\\\") }
-        return "'" + body.replacingOccurrences(of: "'", with: "''") + "'"
+        if isMySQL, backslashEscapes { body = body.replacingOccurrences(of: "\\", with: "\\\\", options: .literal) }
+        return "'" + body.replacingOccurrences(of: "'", with: "''", options: .literal) + "'"
     }
 
     /// The backslash, the quote and control characters escaped — a BigQuery
-    /// string may not hold a raw newline.
-    private static func backslashed(_ text: String, quote: Character) -> String {
+    /// string may not hold a raw newline. By scalar: `\r\n` is one Character,
+    /// and so is a quote with a combining mark after it.
+    private static func backslashed(_ text: String, quote: Unicode.Scalar) -> String {
         var out = ""
-        for c in text {
+        for c in text.unicodeScalars {
             switch c {
             case "\\": out += "\\\\"
             case quote: out += "\\" + String(quote)
@@ -53,7 +54,7 @@ package struct SQLDialect: Equatable, Sendable {
             case "\r": out += "\\r"
             case "\t": out += "\\t"
             case "\0": out += "\\x00"
-            default: out.append(c)
+            default: out.unicodeScalars.append(c)
             }
         }
         return out

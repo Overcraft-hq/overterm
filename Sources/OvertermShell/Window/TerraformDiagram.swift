@@ -35,7 +35,7 @@ package enum TerraformDiagram {
 
     /// An instance's address as its configuration names it: no `[0]`, no `["a"]`.
     package static func configAddress(_ address: String) -> String {
-        address.replacingOccurrences(of: #"\[[^\]]*\]"#, with: "", options: .regularExpression)
+        TerraformPlanText.configAddress(address)
     }
 
     /// `module.a.module.b` of `module.a.module.b.aws_x.y`; empty at the root.

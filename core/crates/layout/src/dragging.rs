@@ -94,6 +94,18 @@ impl Tabs {
         self.keep_selection_drawn();
     }
 
+    /// The same while it is still held, so that what is seen is what letting
+    /// go gives; the island it is over then. A collapsed one takes it only
+    /// when it is let go: in it, it would be out of sight.
+    pub fn drag_tab(&mut self, id: TabId, at: f32, frames: &Frames) -> Option<GroupId> {
+        let loose = self.get(id).is_some_and(|it| !it.pinned) && self.focused.is_none();
+        let over = self.island_at(at, frames).filter(|_| loose);
+        if !over.and_then(|it| self.group(it)).is_some_and(|it| it.is_collapsed()) {
+            self.drop_tab(id, at, frames);
+        }
+        over
+    }
+
     /// A whole island dragged by its chip, past loose tabs and other islands
     /// alike. Moving its first tab alone left it where the rest of it was: it
     /// could go left and never right.

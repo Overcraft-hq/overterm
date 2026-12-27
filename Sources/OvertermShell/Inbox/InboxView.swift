@@ -110,6 +110,7 @@ private struct InboxCard: View {
 
     private var glyph: (String, Color) {
         if entry.approval?.show != nil { return ("eye.fill", TabStatusStyle.waiting) }
+        if entry.approval?.proposesTask == true { return ("arrow.triangle.branch", TabStatusStyle.waiting) }
         if let approval = entry.approval {
             return ("hand.raised.fill", approval.confirmation.production ? WriteConfirmationColors.production : TabStatusStyle.waiting)
         }
@@ -125,6 +126,7 @@ private struct InboxCard: View {
     /// The glyph in words (AGT-U11): a write asked, Terraform's ask, else the mark's.
     private var glyphWords: String {
         if entry.approval?.show != nil { return "Offers to show you something" }
+        if entry.approval?.proposesTask == true { return "Proposes a task" }
         if let approval = entry.approval { return approval.confirmation.production ? "Asks for a write on production" : "Asks for a write" }
         if let ask = entry.terraform { return ask.isProduction ? "Terraform write on production asked" : "Terraform write asked" }
         return StatusWords.mark(entry.mark) ?? "No mark"
@@ -376,8 +378,15 @@ private struct MCPApprovalCard: View {
                 // An agent's question (ERA-N8): its words, never Overterm's.
                 Text(verbatim: AgentQuestion.wordsNote).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
             }
+            if confirmation.words != nil {
+                // Overterm's words, then the agent's under their own line.
+                Text(verbatim: confirmation.detail).font(ChromeText.body.font()).foregroundStyle(theme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("inbox.approval.says")
+                Text(verbatim: AgentQuestion.wordsNote).font(.system(size: ChromeMetrics.text(11))).foregroundStyle(theme.text3)
+            }
             ScrollView {
-                Text(verbatim: confirmation.detail)
+                Text(verbatim: confirmation.words ?? confirmation.detail)
                     .font(.system(size: ChromeMetrics.text(11.5), design: .monospaced))
                     .foregroundStyle(theme.text2)
                     .frame(maxWidth: .infinity, alignment: .leading)

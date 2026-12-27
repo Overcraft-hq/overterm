@@ -119,13 +119,14 @@ fn a_place_in_another_file_has_its_tab(cx: &mut TestAppContext) {
     assert_eq!(selected.first(), Some(&(0..1)));
 }
 
-/// The window's own keys are nothing else's in a file, but those said here: the
-/// editor is nearer to the keyboard, and would have them.
+/// The window's own keys are nothing else's in a file: the editor is nearer to
+/// the keyboard, and would have them. Of its own that are two, one after the
+/// other, several begin alike, but none is where another begins.
 #[gpui::test]
 fn the_window_and_the_editor_share_no_key(cx: &mut TestAppContext) {
     cx.update(|cx| {
         cx.clear_key_bindings();
-        overterm_window::bind_keys(&overterm_terminal::TerminalSettings::keys(), cx);
+        overterm_window::bind_keys(&overterm_terminal::TerminalSettings::keys(), &PANELS, cx);
         overterm_editor::bind_keys(cx);
         let keys = cx.key_bindings();
         let keys = keys.borrow();
@@ -138,9 +139,13 @@ fn the_window_and_the_editor_share_no_key(cx: &mut TestAppContext) {
         let own = of("window");
         assert!(own.len() > 3);
         for (keys, name) in own {
-            let others = all.iter().filter(|it| it.keystrokes().first() == keys.first());
-            let others: Vec<_> = others.map(|it| it.action().name()).collect();
-            assert_eq!(others, [name], "{keys:?}");
+            let clash = all.iter().filter(|it| {
+                let (its, is_own) = (it.keystrokes(), it.action().name().starts_with("window::"));
+                let begins = its.starts_with(&keys) || keys.starts_with(its);
+                begins || (!is_own && its.first() == keys.first())
+            });
+            let clash: Vec<_> = clash.map(|it| it.action().name()).collect();
+            assert_eq!(clash, [name], "{keys:?}");
         }
     });
 }
@@ -405,4 +410,33 @@ fn shells_in_tabs(cx: &mut TestAppContext) {
     enter("exit 0", cx);
     until(cx, |cx| cx.windows().is_empty());
     assert!(!cx.has_pending_prompt());
+}
+
+/// The rail has the files, a press on a row of theirs opens a tab, and the
+/// sidebar is the next window's as it was left.
+#[gpui::test]
+fn the_sidebar_is_as_it_was_left(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("a.txt");
+    std::fs::write(&file, "one\n").unwrap();
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let editing = cx.update(Editing::isolated);
+    let open = |cx: &mut TestAppContext| {
+        let (editing, first) = (editing.clone(), First::File(file.clone()));
+        cx.add_window(move |window, cx| workspace(&editing, first, window, cx))
+    };
+    let shown = |window: WindowHandle<Workspace>, cx: &mut TestAppContext| {
+        window.read_with(cx, |it, _| it.shown_panel().map(|it| it.about().id)).unwrap()
+    };
+    let window = open(cx);
+    cx.run_until_parked();
+    assert_eq!(shown(window, cx), Some("files"));
+    window.update(cx, |it, window, cx| it.toggle_sidebar(window, cx)).unwrap();
+    cx.run_until_parked();
+    assert_eq!(shown(window, cx), None);
+    let another = open(cx);
+    assert_eq!(shown(another, cx), None);
+    let kept = crate::kept::Kept::open(&editing.launch.platform);
+    assert!(!kept.sidebar().is_open);
 }

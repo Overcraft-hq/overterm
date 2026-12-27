@@ -11,6 +11,7 @@ mod diagnose;
 mod document;
 mod editing;
 mod host;
+mod kept;
 
 use config::Configuration;
 use editing::Editing;
@@ -71,7 +72,7 @@ fn bind_keys(configuration: &Entity<Configuration>, cx: &mut App) {
     let quits = configuration.quits();
     let keybinds = configuration.settings().keybinds.clone();
     cx.clear_key_bindings();
-    overterm_window::bind_keys(&keybinds, cx);
+    overterm_window::bind_keys(&keybinds, &host::PANELS, cx);
     overterm_editor::bind_keys(cx);
     overterm_preview::bind_keys(cx);
     let context = Some(document::CONTEXT);

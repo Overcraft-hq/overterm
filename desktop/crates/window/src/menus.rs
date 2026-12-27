@@ -3,9 +3,9 @@
 
 use ghostty_config::Action;
 use gpui::{App, Context, Pixels, Point, Window, point, px};
-use overterm_layout::{Mark, TabColor, TabId, grace_words};
+use overterm_layout::{Mark, TabId, grace_words};
 
-use crate::keys::{self, NextAttention, ReopenTab};
+use crate::keys::{self, NextAttention, ReopenTab, ToggleSidebar};
 use crate::menu::{Entry, MenuItem};
 use crate::theme::{color, status};
 use crate::title_bar;
@@ -13,7 +13,7 @@ use crate::workspace::Workspace;
 
 impl Workspace {
     /// A line that does something of the window's.
-    pub(crate) fn line(
+    pub fn line(
         label: impl Into<gpui::SharedString>,
         cx: &Context<Self>,
         does: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
@@ -25,7 +25,7 @@ impl Workspace {
     }
 
     /// Under a tab, for what is said of it.
-    pub(crate) fn under(&self, id: TabId) -> Point<Pixels> {
+    pub(crate) fn below(&self, id: TabId) -> Point<Pixels> {
         let place = self.places.get(id);
         place.map_or(point(px(20.0), title_bar::HEIGHT), |it| {
             point(it.left(), it.bottom() + px(4.0))
@@ -73,17 +73,10 @@ impl Workspace {
         });
         let unread = unread.enabled(!tab.activity.needs_attention());
         entries.extend([pin.into(), mute.into(), unread.into()]);
-        let mut colors: Vec<Entry> = Vec::new();
-        for one in TabColor::ALL {
-            let is_it = tab.color == Some(one);
-            let line = Self::line(one.name(), cx, move |it, window, cx| {
-                it.change(id, |tab| tab.color = (!is_it).then_some(one), window, cx);
-            });
-            // A mark is told from the colour it is beside by a check in its
-            // place.
-            let line = if is_it { line.checked(true) } else { line.dot(color(one.rgb())) };
-            colors.push(line.into());
-        }
+        let now = tab.color;
+        let mut colors = self.colors(now, cx, move |it, one, window, cx| {
+            it.change(id, |tab| tab.color = (now != Some(one)).then_some(one), window, cx);
+        });
         let none = Self::line("None", cx, move |it, window, cx| {
             it.change(id, |tab| tab.color = None, window, cx);
         });
@@ -93,6 +86,8 @@ impl Workspace {
             it.new_tab_after(Some(id), window, cx);
         });
         entries.extend([beside.into(), Entry::Line]);
+        entries.extend(self.grouping(tab, cx));
+        entries.push(Entry::Line);
         let close = Self::line("Close Tab", cx, move |it, window, cx| {
             it.close_tabs(vec![id], window, cx);
         });
@@ -141,12 +136,24 @@ impl Workspace {
         let other = Self::line("New Window", cx, |it, window, cx| {
             it.perform(&Action::NewWindow, window, cx);
         });
-        let entries = vec![
+        let mut entries = vec![
             new.key(key(&Action::NewTab)).into(),
             again.into(),
             Entry::Line,
             other.key(key(&Action::NewWindow)).into(),
         ];
+        let shelf = self.shelf(cx);
+        if !shelf.is_empty() {
+            entries.push(Entry::Line);
+            entries.extend(shelf);
+        }
+        // The rail's own button for it goes with the rail.
+        if let (true, is_open) = self.has_sidebar() {
+            let name = if is_open { "Hide Sidebar" } else { "Show Sidebar" };
+            let line = Self::line(name, cx, Self::toggle_sidebar);
+            let line = line.key(keys::words_of_own::<ToggleSidebar>(cx));
+            entries.extend([Entry::Line, line.into()]);
+        }
         self.open_menu(entries, at, window, cx);
     }
 
@@ -173,10 +180,7 @@ impl Workspace {
                 Some(said) => format!("{}: {said}", tab.title()),
                 None => tab.title().to_owned(),
             };
-            let line = Self::line(label, cx, move |it, window, cx| {
-                it.tabs.reveal(id);
-                it.settle(window, cx);
-            });
+            let line = Self::line(label, cx, move |it, window, cx| it.go_to(id, window, cx));
             let key = key.clone().filter(|_| index == 0);
             entries.push(line.dot(color(tone)).key(key).into());
         }

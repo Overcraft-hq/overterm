@@ -3,6 +3,10 @@
 //! Mac app's own.
 #![allow(dead_code, reason = "each test takes what it needs")]
 
+pub mod apps;
+pub mod lists;
+pub mod page;
+
 use std::time::Duration;
 
 use overterm_kube_gitops::object::{Object, Role};

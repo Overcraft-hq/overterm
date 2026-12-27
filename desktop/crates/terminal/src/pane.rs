@@ -33,8 +33,8 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 actions!(terminal, [Copy, Paste, SelectAll, Find]);
@@ -134,6 +134,8 @@ pub struct TerminalPane {
     wanted: Size,
     resizing: Option<Task<()>>,
     title: String,
+    /// What it was started with, once it is.
+    program: Arc<OnceLock<String>>,
     modes: Modes,
     pointer: PointerShape,
     focused: bool,
@@ -173,7 +175,7 @@ pub struct TerminalPane {
     stats: PaneStats,
     _subscriptions: Vec<Subscription>,
     _listening: Task<()>,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     written: std::cell::RefCell<Vec<u8>>,
     #[cfg(test)]
     asks: Option<Asks>,
@@ -262,6 +264,7 @@ impl TerminalPane {
             wanted: Size::default(),
             resizing: None,
             title: String::new(),
+            program: Arc::default(),
             modes: Modes::default(),
             pointer: PointerShape::Text,
             focused: false,
@@ -291,7 +294,7 @@ impl TerminalPane {
             stats: PaneStats::default(),
             _subscriptions: subscriptions,
             _listening: listening,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             written: std::cell::RefCell::default(),
             #[cfg(test)]
             asks: None,
@@ -337,6 +340,11 @@ impl TerminalPane {
 
     pub fn title(&self) -> &str {
         &self.title
+    }
+
+    /// What it was started with, by name: `zsh`. None before that.
+    pub fn program(&self) -> Option<&str> {
+        self.program.get().map(String::as_str)
     }
 
     pub fn stats(&self) -> PaneStats {
@@ -597,7 +605,7 @@ impl TerminalPane {
     // MARK: What the person types
 
     fn write(&self, bytes: Vec<u8>) {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         self.written.borrow_mut().extend(&bytes);
         if let Some(session) = &self.session {
             session.write(bytes);
@@ -639,6 +647,20 @@ impl TerminalPane {
         let press = KeyPress { text, ..KeyPress::default() };
         let bytes = self.terminal.with(|terminal| terminal.encode_key(&press));
         self.typed(bytes, cx);
+    }
+
+    /// A line put in from inside the app: whole, where the program takes a
+    /// paste so. An agent reads letters and a Return that come at once as a
+    /// text of two lines.
+    pub fn paste_text(&mut self, line: &str, cx: &mut Context<Self>) {
+        let bytes = self.terminal.with(|terminal| terminal.paste(line, true));
+        self.typed(bytes.unwrap_or_default(), cx);
+    }
+
+    /// What was typed into it, for the tests of what types.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn written(&self) -> Vec<u8> {
+        self.written.borrow().clone()
     }
 
     /// A key pressed from inside the app.
@@ -1326,8 +1348,15 @@ impl TerminalPane {
                 let first = !started.swap(true, Ordering::Relaxed);
                 let initial = self.settings.initial_command.as_ref().filter(|_| first);
                 let asked = initial.or(self.settings.command.as_ref()).cloned();
+                let program = self.program.clone();
                 let command = move || {
-                    shell::login_shell(&platform, shell, asked.as_ref(), directory, integration)
+                    let asked = asked.as_ref();
+                    let command =
+                        shell::login_shell(&platform, shell, asked, directory, integration)?;
+                    if let Some(name) = command.program().file_stem() {
+                        let _ = program.set(name.to_string_lossy().into_owned());
+                    }
+                    Ok(command)
                 };
                 let terminal = self.terminal.clone();
                 self.session = Some(Session::start(terminal, processes, self.size, command, wake));

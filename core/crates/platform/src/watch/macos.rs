@@ -175,9 +175,12 @@ impl Heard {
                 }
                 continue;
             }
-            let is_folder =
-                self.detail == Detail::Folders || has(fs::kFSEventStreamEventFlagItemIsDir);
-            if self.is_skipped(path, is_folder, &roots) {
+            let came_or_went = has(fs::kFSEventStreamEventFlagItemCreated
+                | fs::kFSEventStreamEventFlagItemRemoved
+                | fs::kFSEventStreamEventFlagItemRenamed);
+            let is_about_itself = self.detail == Detail::Folders
+                || has(fs::kFSEventStreamEventFlagItemIsDir) && !came_or_went;
+            if self.is_skipped(path, is_about_itself, &roots) {
                 continue;
             }
             if has(fs::kFSEventStreamEventFlagMustScanSubDirs) {
@@ -211,12 +214,13 @@ impl Heard {
         }
     }
 
-    /// Whether it is in a skipped folder, or is one: below its root only.
-    fn is_skipped(&self, path: &Path, is_folder: bool, roots: &[PathBuf]) -> bool {
+    /// Whether it is in a skipped folder, or is one of which something else is
+    /// told than that it came or went: below its root only.
+    fn is_skipped(&self, path: &Path, is_about_itself: bool, roots: &[PathBuf]) -> bool {
         let Some(skip) = &self.skip else { return false };
         path.ancestors()
             .take_while(|above| !roots.iter().any(|root| root == above))
-            .skip(usize::from(!is_folder))
+            .skip(usize::from(!is_about_itself))
             .any(|above| skip(above))
     }
 }

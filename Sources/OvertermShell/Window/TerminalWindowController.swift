@@ -343,6 +343,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// What takes the keyboard in the sidebar's panel on screen (A11Y-U2):
     /// its list's key view; set as the panel shows.
     package var sidebarKeyTarget: (() -> NSView?)?
+    /// Space on a Files or Notes row (`SidebarQuickLook`).
+    package private(set) lazy var quickLook = SidebarQuickLook(window: self)
     /// The note each tab was marked with for an agent's MCP write it asks
     /// (MCPApprovals), until that request is answered.
     package var mcpMarked: [UUID: String] = [:]
@@ -404,6 +406,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package var reviewSubmitRecorder: (([ReviewDraftComment]) -> (ReviewComments.Event, String)?)?
     /// A scenario's: a New Task text not sent is said here, not in a sheet.
     package var taskTextRecorder: ((TaskTextOutcome) -> Void)?
+    /// A scenario's: the stand-in typed in place of a new task's agent.
+    package var taskStandInAgent: String?
     /// What opening a task again typed to start its agent (ERA-N1), for the scenarios.
     package var taskReopenRecorder: ((String?) -> Void)?
     /// A scenario's: what New Task's setup didn't copy, said here.
@@ -1681,6 +1685,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             newAPIRequest: { [weak self] port in if let url = port.url { self?.newAPIRequest(to: url) } },
             askWhy: { [weak self] pane in self?.askWhyFailed(in: pane) },
             rename: { [weak self] pane in self?.showPaneRename(for: pane) },
+            allowTaskProposals: { AgentTaskMCP.allowAgain(pane: $0.processTag) },
             needs: { [weak self, weak tab] pane, need in tab.flatMap { self?.host(of: $0) }?.setNeed(need, of: pane) })
     }
 
@@ -2349,7 +2354,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                     zoomedPane: tab.isSplit ? tab.zoomed.flatMap { zoomed in tab.terminals.firstIndex { $0 === zoomed } } : nil,
                     paneQueues: savedPaneQueues(tab),
                     browserMarks: browserPages(of: tab)?.savedMarks, paneNames: Self.savedPaneNames(tab),
-                    isMuted: tab.isMuted ? true : nil)
+                    isMuted: tab.isMuted ? true : nil, paneStartedByAgent: Self.savedStartedByAgent(tab))
             },
             selectedIndex: store.selectedIndex,
             groups: ordered.isEmpty
@@ -2637,6 +2642,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // Scheduled prompts come back, paused unless their agent is resumed.
         for (index, pane) in (made.isEmpty ? [terminal] : made).enumerated() {
             pane.givenName = saved.name(ofPane: index)
+            pane.startedByAgent = saved.startedByAgent(ofPane: index)
             restorePromptQueue(saved.queue(ofPane: index), in: pane, resumesAgent: resumesAgents && saved.resume(ofPane: index) != nil)
         }
         tab.customTitle = saved.customTitle
@@ -3267,10 +3273,25 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 action: (title: "Open Folder…", run: { [weak self] in self?.openFolder(nil) }))
             return
         }
-        presentSheet { close in
+        presentNewTask(repo: repo, base: base ?? Self.newTaskBase(main: worktrees.main), preset: preset)
+    }
+
+    /// Where New Task's From starts: Settings ▸ Agents', else the main checkout's branch.
+    package static func newTaskBase(main: Worktree?) -> String {
+        Settings.shared.taskBase.isEmpty ? main?.branch ?? "HEAD" : Settings.shared.taskBase
+    }
+
+    /// The New Task sheet for `repo`. `proposal`: what an agent proposed
+    /// (`task_start`), its fields filled in; `startedBy` marks what Create
+    /// makes, `made` hears it, `ended` runs once the sheet is gone.
+    package func presentNewTask(
+        repo: URL, base: String, preset: String? = nil, proposal: NewTaskProposal? = nil, startedBy: TaskRecord.StartedByAgent? = nil,
+        made: (@MainActor (NewTaskRequest) -> Void)? = nil, ended: (@MainActor () -> Void)? = nil
+    ) {
+        presentSheet(ended: ended) { close in
             NewTaskView(
                 repo: repo,
-                defaultBase: base ?? (Settings.shared.taskBase.isEmpty ? worktrees.main?.branch ?? "HEAD" : Settings.shared.taskBase),
+                defaultBase: base,
                 defaultAgent: Settings.shared.defaultTaskAgent,
                 location: Settings.shared.worktreeLocation,
                 composeFile: Settings.shared.dockerEnabled ? ComposeProjects.composeFile(in: repo)?.lastPathComponent : nil,
@@ -3280,6 +3301,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 layouts: SavedLayouts.load(),
                 presets: TaskPresetStore.presets(for: repo),
                 initialPreset: preset,
+                proposal: proposal,
                 branchNoteBrief: Settings.shared.notesEnabled ? { [weak self] branch in await self?.branchNoteBrief(repo: repo, branch: branch) } : nil,
                 macOSProject: AgentSandbox.isMacOSProject(repo),
                 container: { await Self.agentContainerOffer() },
@@ -3307,7 +3329,9 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                         if request.agents.count > 1 {
                             try await self.createComparison(
                                 repo: repo, branch: request.branch, base: request.base, agents: request.agents, kubeContext: request.kubeContext,
-                                task: request.task, setup: setup, isolation: request.isolation, containerNetwork: request.containerNetwork)
+                                task: request.task, setup: setup, isolation: request.isolation, containerNetwork: request.containerNetwork,
+                                startedBy: startedBy)
+                            made?(request)
                             close()
                             return nil
                         }
@@ -3315,11 +3339,13 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                             repo: repo, branch: request.branch, base: request.base, agent: request.agent, startStack: request.startStack,
                             kubeContext: request.kubeContext, task: request.task, setup: setup, layout: request.layout, arguments: request.arguments,
                             permissionMode: request.permissionMode, isolation: request.isolation, containerNetwork: request.containerNetwork,
-                            cloneDependencies: request.cloneDependencies)
+                            cloneDependencies: request.cloneDependencies, startedBy: startedBy)
+                        made?(request)
                         close()
                         return nil
                     } catch let problem as AgentContainerNotOpened {
                         // The worktree is made: the sheet is done, and what stopped its container is said.
+                        made?(request)
                         close()
                         self.tellAgentContainerNotOpened(problem)
                         return nil
@@ -5298,13 +5324,15 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// do, typed into it once it is up (`sendTaskText`); nothing for a shell.
     /// `comparison`: the Try with… it is a sibling of (ERA-N9), kept in its
     /// record. `startAgent: false` opens its agent's tab without typing
-    /// the agent's command or its task (the scenarios). Returns its tab.
+    /// the agent's command or its task (the scenarios). `startedBy`: the
+    /// agent that proposed it — its panes and record marked, its text sent
+    /// under a line saying so. Returns its tab.
     @discardableResult
     package func createTask(
         repo: URL, branch: String, base: String, agent: Agent?, startStack: Bool = false, kubeContext: String? = nil, task: String = "",
         setup: TaskSetup = TaskSetup(), layout: SavedLayout? = nil, arguments: String = "", comparison: String? = nil, startAgent: Bool = true,
         permissionMode: String? = nil, isolation: AgentIsolation = .none, containerNetwork: AgentContainerNetwork? = nil,
-        cloneDependencies: Bool = false
+        cloneDependencies: Bool = false, startedBy: TaskRecord.StartedByAgent? = nil
     ) async throws -> Tab? {
         if let problem = TaskSetup.commandProblem(setup.command) { throw TaskSetupProblem(message: problem) }
         var checked: (pin: KubeTerminalPin, kubeconfigs: [URL])?
@@ -5359,17 +5387,24 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 mode: permissionMode, isolation: isolation)
         } else {
             newTab(
-                in: path, agent: agent, startAgent: startAgent, setup: setup.command, arguments: arguments, mode: permissionMode, isolation: isolation)
+                in: path, agent: agent, startAgent: startAgent, command: agent == nil ? nil : taskStandInAgent, setup: setup.command, arguments: arguments,
+                mode: permissionMode, isolation: isolation)
         }
         if !contained { made = store.selected }
+        // Before its agent can ask for its tools.
+        if startedBy != nil { made?.terminals.forEach { $0.startedByAgent = true } }
         made?.customTitle = branch
         // Its record, which outlives the tab (ERA-N1).
         TaskRecords.shared.started(
             TaskRecord(
                 worktree: TaskRecord.key(path), repo: TaskRecord.key(repo), branch: branch, base: base,
-                task: task.trimmingCharacters(in: .whitespacesAndNewlines), agent: agent, comparison: comparison))
+                task: task.trimmingCharacters(in: .whitespacesAndNewlines), agent: agent, comparison: comparison,
+                startedByAgent: startedBy))
         // A saved layout's tabs beside it, in the worktree, one island named after the branch (TERM-N2).
-        if let layout, let tab = made { openLayout(layout, in: path, island: branch, joining: tab, isolation: contained ? .none : isolation) }
+        if let layout, let tab = made {
+            let opened = openLayout(layout, in: path, island: branch, joining: tab, isolation: contained ? .none : isolation)
+            if startedBy != nil { opened.flatMap(\.terminals).forEach { $0.startedByAgent = true } }
+        }
         if let copied, !copied.skipped.isEmpty { tellTaskSetupSkipped(copied, branch: branch) }
         if let cloned { tellDependencyClone(cloned, branch: branch) }
         // Its text waits for the agent on its own: the sheet closes now. A
@@ -5377,7 +5412,8 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // Not into a container: its agent's start can't be seen from here yet.
         if agent != nil, startAgent, !contained, let text = TaskPromptWait.text(task), let tab = made {
             let timeout = setup.command.isEmpty ? TaskPromptWait.timeout : TaskPromptWait.timeoutAfterSetup
-            Task { @MainActor [weak self] in await self?.sendTaskText(text, to: tab, branch: branch, timeout: timeout) }
+            let sent = startedBy.map { AgentTaskProposal.sent(text, by: $0.agent) } ?? text
+            Task { @MainActor [weak self] in await self?.sendTaskText(sent, to: tab, branch: branch, timeout: timeout) }
         }
         Start.shared.note(.taskCreated)
         await worktrees.refresh()
@@ -5516,6 +5552,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     /// trailing space so the next word can follow.
     package func insertPath(_ url: URL) {
         guard let terminal = store.selected?.terminal else { return }
+        terminal.leaveCopyMode()
         terminal.insertText(Self.shellQuoted(relativePath(url)) + " ")
         focusSelectedTerminal()
     }
@@ -6075,6 +6112,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             MCPCallLog.shared.forget(pane: pane.processTag)
             MCPToolListings.shared.forget(pane: pane.processTag)
             AgentToolGate.shared.forget(pane: pane.processTag)
+            AgentTaskMCP.forget(pane: pane.processTag)
             retireForLeftBehind(pane, of: tab)
             pane.close()
             pane.removeFromSuperview()
@@ -6224,6 +6262,21 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     @objc package func selectPreviousPane(_ sender: Any?) { focusSplit(from: nil, .previous) }
     @objc package func equalizePanes(_ sender: Any?) { equalizeSplits(nil) }
     @objc package func togglePaneZoom(_ sender: Any?) { toggleSplitZoom(nil) }
+
+    /// Edit ▸ Copy Mode: over the pane with the keyboard, or away again.
+    @objc package func toggleCopyMode(_ sender: Any?) {
+        guard let tab = store.selected, !store.pageShowing else { return NSSound.beep() }
+        let pane = tab.terminal
+        if pane.copyMode != nil { return pane.leaveCopyMode() }
+        pane.onCopyMode = { [weak self, weak pane] in
+            guard let self, let pane else { return }
+            self.tab(containing: pane)?.objectWillChange.send()
+            // The strip over a selection goes with Ghostty's, or comes with this one's end.
+            pane.onSelectionChanged?()
+        }
+        guard pane.enterCopyMode() else { return NSSound.beep() }
+        window?.makeFirstResponder(pane)
+    }
 
     /// Panes ▸ Lock Pane Input (TERM-N3): the pane with the keyboard.
     @objc package func togglePaneInputLock(_ sender: Any?) {
@@ -6722,6 +6775,10 @@ extension TerminalWindowController: NSMenuItemValidation {
         if menuItem.action == #selector(goBackInTabs(_:)) { return store.pageShowing || canStepInTabs(-1) }
         if menuItem.action == #selector(goForwardInTabs(_:)) { return canStepInTabs(1) }
         if menuItem.action == #selector(markTabUnread(_:)) { return store.selected?.activity.needsAttention == false }
+        if menuItem.action == #selector(toggleCopyMode(_:)) {
+            menuItem.state = store.selected?.terminal.copyMode != nil ? .on : .off
+            return store.selected != nil && !store.pageShowing
+        }
         if menuItem.action == #selector(togglePaneInputLock(_:)) {
             menuItem.state = store.selected?.terminal.inputLocked == true ? .on : .off
             return store.selected != nil

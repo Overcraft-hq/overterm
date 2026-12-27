@@ -40,7 +40,8 @@ extension TerminalWindowController {
             browserPages: pages?.urls.map(\.absoluteString), browserPage: pages?.active,
             kubeContext: tab.isSplit ? nil : Self.savedKubePin(tab.terminal),
             paneKubeContexts: tab.isSplit && panes.contains { Self.savedKubePin($0) != nil } ? panes.map(Self.savedKubePin) : nil,
-            browserMarks: pages?.savedMarks, paneNames: Self.savedPaneNames(tab), isMuted: tab.isMuted ? true : nil)
+            browserMarks: pages?.savedMarks, paneNames: Self.savedPaneNames(tab), isMuted: tab.isMuted ? true : nil,
+            paneStartedByAgent: Self.savedStartedByAgent(tab))
         let index = store.index(of: tab)
         let before = closing?.after ?? index.flatMap { $0 > 0 ? store.tabs[$0 - 1].id : nil }
         return ClosedTab(state: state, texts: texts, groupID: tab.groupID, after: before, title: tab.title)

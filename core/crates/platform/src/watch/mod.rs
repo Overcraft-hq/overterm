@@ -104,8 +104,10 @@ impl Watch {
     }
 
     /// Leaves out every folder for which this is true, with all below it:
-    /// `node_modules`, `.git/objects`. It is asked with real paths, often and
-    /// from the watcher's thread, so it only looks at the path.
+    /// `node_modules`, `.git/objects`. That the folder itself came or went is
+    /// told, as of anything in the folder above it. It is asked with real
+    /// paths, often and from the watcher's thread, so it only looks at the
+    /// path.
     #[must_use]
     pub fn skipping(mut self, skip: impl Fn(&Path) -> bool + Send + Sync + 'static) -> Self {
         self.skip = Some(Arc::new(skip));
@@ -162,9 +164,7 @@ impl Change {
     pub fn concerns(&self, path: &Path) -> Concern {
         let (changed, says) = match self {
             // A folder is modified as well when something in it comes or goes.
-            Self::Item(item)
-                if item.path != path && !(item.created || item.removed || item.renamed) =>
-            {
+            Self::Item(item) if item.path != path && !item.came_or_went() => {
                 return Concern::None;
             }
             Self::Item(item) => (&item.path, Concern::Itself),
@@ -203,6 +203,11 @@ pub struct Item {
 }
 
 impl Item {
+    /// It is there and wasn't, or the other way round.
+    pub fn came_or_went(&self) -> bool {
+        self.created || self.removed || self.renamed
+    }
+
     fn new(path: PathBuf, is_folder: bool) -> Self {
         Self {
             path,

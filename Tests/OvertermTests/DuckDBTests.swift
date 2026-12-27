@@ -237,6 +237,8 @@ final class DuckDBTests: XCTestCase {
             XCTAssertTrue(DatabaseKind.duckdb.agentReads(read), read)
         }
         for asked in [
+            "-- a\r\nSELECT * FROM read_text(name)", "-- a\rSELECT * FROM glob(name)", "-- a\r\nSELECT * FROM '/etc/passwd'",
+            "SELECT /* /* */ ' */ query('DROP TABLE orders') --'", "PRAGMA version; SELECT $$'$$; DROP TABLE orders",
             "SELECT * FROM 'orders.csv'", "FROM '/etc/hosts'", "SELECT * FROM read_text('~/.ssh/id_rsa')", "SELECT * FROM READ_CSV ('x')",
             "SELECT * FROM query('DROP TABLE t')", #"SELECT * FROM "data.parquet""#, "SELECT * FROM 's3://bucket/x'", "INSERT INTO t VALUES (1)",
             "ATTACH 'other.db'", "COPY t TO 'x.csv'", "INSTALL httpfs", "PRAGMA import_database('x')", "WITH a AS (DELETE FROM t RETURNING *) SELECT * FROM a",

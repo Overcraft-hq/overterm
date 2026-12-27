@@ -12,14 +12,19 @@ use gpui::{
     size,
 };
 use overterm_editor::{EditorEvent, Target};
-use overterm_layout::Opening;
+use overterm_files::{FILES, Files};
+use overterm_layout::{Opening, Sidebar};
+use overterm_platform::Folder;
 use overterm_terminal::{TerminalPane, TerminalSettings};
-use overterm_window::{Host, Item, Workspace};
+use overterm_window::{About, Host, Item, Panel, TAB_LIST, TabList, Workspace};
 
 use crate::NAME;
 use crate::config::Configuration;
 use crate::document::Document;
 use crate::editing::Editing;
+
+/// What a window's sidebar has, before there is a window: their keys.
+pub const PANELS: [&About; 2] = [&FILES, &TAB_LIST];
 
 impl Host for Editing {
     fn terminal(
@@ -63,6 +68,26 @@ impl Host for Editing {
         })
         .detach();
         Rc::new(OpenFile(document))
+    }
+
+    fn home(&self) -> Option<PathBuf> {
+        Some(self.launch.platform.folders().path(Folder::Home).to_owned())
+    }
+
+    fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
+        let files = Files::new(self.launch.platform.clone(), cx);
+        vec![Rc::new(files), Rc::new(TabList::new(cx))]
+    }
+
+    fn sidebar(&self, _: &App) -> Sidebar {
+        self.kept.sidebar()
+    }
+
+    fn keep_sidebar(&self, sidebar: &Sidebar, cx: &mut App) {
+        if self.kept.keep_sidebar(sidebar) {
+            let kept = self.kept.clone();
+            cx.background_executor().spawn(async move { kept.write() }).detach();
+        }
     }
 
     fn perform(&self, action: &Action, asked: &Workspace, cx: &mut App) {

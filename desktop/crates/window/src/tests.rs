@@ -2,9 +2,12 @@
 //! of the person's is read.
 
 mod closing;
+mod islands;
+mod list;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
 mod random;
+mod sidebar;
 mod strip;
 mod support;
 mod tabs;

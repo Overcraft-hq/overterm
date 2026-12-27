@@ -260,12 +260,6 @@ impl Tree {
             None if is_root => folder,
             None => return,
         };
-        if is_folder
-            && self.skip.as_ref().is_some_and(|skip| skip(&path))
-            && !self.roots.contains(&path)
-        {
-            return;
-        }
         let item = Item {
             created: flags.contains(ReadFlags::CREATE),
             removed: flags.contains(ReadFlags::DELETE),
@@ -274,6 +268,13 @@ impl Tree {
             metadata: flags.contains(ReadFlags::ATTRIB),
             ..Item::new(path.clone(), is_folder)
         };
+        if is_folder
+            && !item.came_or_went()
+            && self.skip.as_ref().is_some_and(|skip| skip(&path))
+            && !self.roots.contains(&path)
+        {
+            return;
+        }
         self.pending.add(self.detail, item, &self.roots);
         if is_folder {
             if flags.intersects(ReadFlags::DELETE | ReadFlags::MOVED_FROM) {

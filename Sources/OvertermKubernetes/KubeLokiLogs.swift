@@ -48,7 +48,7 @@ package enum KubeLokiLogs {
 
     /// A LogQL string literal: backslashes and quotes escaped.
     package static func quoted(_ value: String) -> String {
-        "\"" + value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+        "\"" + value.replacingOccurrences(of: "\\", with: "\\\\", options: .literal).replacingOccurrences(of: "\"", with: "\\\"", options: .literal) + "\""
     }
 
     /// The plan for the lines before `oldest` (the first one shown; none:

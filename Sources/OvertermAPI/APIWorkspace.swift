@@ -597,7 +597,10 @@ package final class APIWorkspace: ObservableObject {
     /// of Overterm's secrets (`PasteboardMarks`), kept by no clipboard history.
     package func holdsSecret(_ text: String) -> Bool {
         let values = allSecretValues() + collections.flatMap { secretValues(of: $0) }
-        return values.contains { $0.count >= 4 && text.contains($0) } || ClipboardPrivacy.looksLikeSecret(text)
+        // As curl's line has it too, an apostrophe in quotes of its own.
+        let plain = text.replacingOccurrences(of: #"'\''"#, with: "'", options: .literal)
+        func holds(_ value: String) -> Bool { [text, plain].contains { $0.range(of: value, options: .literal) != nil || $0.contains(value) } }
+        return values.contains { $0.count >= 4 && holds($0) } || ClipboardPrivacy.looksLikeSecret(text)
     }
 
     /// Every secret value the checkout's collections could fill in — each
