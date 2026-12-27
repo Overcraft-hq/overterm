@@ -6,6 +6,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{Entity, Modifiers, Pixels, Point, TestAppContext, VisualTestContext, point, px};
+use overterm_syntax::Language;
 use serde_json::{Value, json};
 
 use super::completing::put;
@@ -320,8 +321,7 @@ fn the_symbols_of_the_file(cx: &mut TestAppContext) {
     let bench = Bench::answering(|_| json!({"textDocument/documentSymbol": symbols}));
     let text = "func One\ntype Two\nfunc lateOne\n";
     let (pane, cx) = bench.open("a.go", text, bench.options(), cx);
-    let key = if cfg!(target_os = "macos") { "cmd-shift-o" } else { "ctrl-shift-o" };
-    cx.simulate_keystrokes(key);
+    cx.simulate_keystrokes(SYMBOLS);
     let (one, two) = ("fn|One|function · line 1", "T|Two|struct · line 2");
     let late = "fn|lateOne|function · line 3";
     until("symbols", cx, |cx| rows(&pane, cx).is_some_and(|rows| rows == [two, late, one]));
@@ -331,9 +331,46 @@ fn the_symbols_of_the_file(cx: &mut TestAppContext) {
     assert_eq!(shown(&pane, cx), "func «One»\ntype Two\nfunc lateOne\n");
     // What is typed before they are here is looked for in them, and in
     // nobody's text.
-    cx.simulate_keystrokes(key);
+    cx.simulate_keystrokes(SYMBOLS);
     cx.simulate_input("two");
     until("symbols", cx, |cx| rows(&pane, cx).is_some_and(|rows| rows == [two]));
     cx.simulate_keystrokes("enter");
     assert_eq!(shown(&pane, cx), "func One\ntype «Two»\nfunc lateOne\n");
+}
+
+const SYMBOLS: &str = if cfg!(target_os = "macos") { "cmd-shift-o" } else { "ctrl-shift-o" };
+
+/// Where no server says it, the grammar does.
+#[gpui::test]
+fn the_symbols_without_a_server(cx: &mut TestAppContext) {
+    let options = Options { language: Language::named("go"), ..Options::default() };
+    let (pane, cx) = of_text(DEFINED, options, cx);
+    defined_here(&pane, cx);
+    // One whose grammar knows no definitions.
+    let options = Options { language: Language::named("json"), ..Options::default() };
+    let (pane, cx) = of_text("{}\n", options, cx);
+    cx.simulate_keystrokes(SYMBOLS);
+    assert_eq!(said(&pane, cx).as_deref(), Some("No language server is there for this file"));
+    assert!(rows(&pane, cx).is_none());
+}
+
+/// And where one has no answer.
+#[gpui::test]
+fn the_symbols_beside_a_server(cx: &mut TestAppContext) {
+    let bench = Bench::answering(|_| json!({"textDocument/documentSymbol": []}));
+    let (pane, cx) = bench.open("a.go", DEFINED, bench.options(), cx);
+    defined_here(&pane, cx);
+}
+
+const DEFINED: &str = "// One.\nfunc One() {\n}\n\ntype Two int\n\nfunc (t Two) one() {\n}\n";
+
+fn defined_here(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) {
+    let (one, two) = ("fn|One|function · line 2", "T|Two|type · line 5");
+    let method = "fn|one|method · line 7";
+    cx.simulate_keystrokes(SYMBOLS);
+    until("symbols", cx, |cx| rows(pane, cx).is_some_and(|rows| rows == [one, two, method]));
+    cx.simulate_input("two");
+    assert_eq!(rows(pane, cx).unwrap(), [two]);
+    cx.simulate_keystrokes("enter");
+    assert_eq!(shown(pane, cx), DEFINED.replace("type Two", "type «Two»"));
 }

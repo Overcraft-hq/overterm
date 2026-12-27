@@ -917,7 +917,9 @@ the interface; it is one type, `EditorPane`.
     Shift-F12 lists the references (`places.rs`). A place in another file is an
     event for the app, `EditorEvent::GoTo`: the window that has the file, or a
     new one, gives the place to its pane's `go_to`, and shows the text also
-    where it showed the file's preview. ⇧⌘O, or Ctrl-Shift-O, lists the symbols.
+    where it showed the file's preview. ⇧⌘O, or Ctrl-Shift-O, lists the symbols:
+    the server's, or what the grammar knows (`Tree::symbols`) where there is no
+    server or it has none to say.
     What was asked is let go when the caret or the text moves on, and what
     found nothing, or takes long, is said at the foot.
   - F2 gives what the caret is on another name (`renaming.rs`), which the Swift
@@ -953,10 +955,10 @@ the interface; it is one type, `EditorPane`.
   ls-files` says which there are, each time, without those that are ignored and
   without a program the repository names (`core.fsmonitor`). The names are
   looked through on another thread (200,000 in 70 ms), so a key waits for none
-  of them, and Return waits for what was typed before it. Those shown last come first, so that ⌘P
-  and Return go back to the one before; `Options::files` keeps them for all the
-  app's panes, in `recent-files.json`, as the Swift app does. With Vim's keys on
-  Ctrl-P is Vim's in normal mode.
+  of them, and Return waits for what was typed before it. Those shown last come
+  first, so that ⌘P and Return go back to the one before; `Options::files` keeps
+  them for all the app's panes, in `recent-files.json`, as the Swift app does.
+  With Vim's keys on Ctrl-P is Vim's in normal mode.
 - **Go to Line** (Ctrl-G) takes `12` or `12:4`, a character of the line, and
   shows the line before one goes there; past the end it is the last one.
 - **Others embed it** with `EditorPane::with_text` and `Options`: a language, a
@@ -969,10 +971,9 @@ in the editor or in a preview (below); until there are settings,
 Swift app's `settings.json`: `languageServers` and `formatOnSave` too.
 
 What it doesn't do: replace, compare the two sides of a conflict, fold without
-Vim's keys, list a file's symbols without a language
-server, a context menu, a middle click's paste on Linux, a file that isn't there
-yet, or letting assistive programs change the text (they read it, and type as a
-keyboard does). A line over 10,000 bytes has no colours, and a text with one is
+Vim's keys, list the blocks of a Terraform file, a context menu, a middle
+click's paste on Linux, a file that isn't there yet, or letting assistive
+programs change the text (they read it, and type as a keyboard does). A line over 10,000 bytes has no colours, and a text with one is
 never wrapped: at 5 MB in one line a key took 160 ms wrapped. Several carets
 work as the view has them (Option- or Alt-click, one above or below, the next
 occurrence).

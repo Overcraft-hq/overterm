@@ -1,5 +1,5 @@
 //! Going places: to a definition, to one of the references, to a symbol of the
-//! file. Its language server knows them. What is in another file is for the
+//! file. Its language server knows them; the symbols its grammar too. What is in another file is for the
 //! owner to open ([`EditorEvent::GoTo`]).
 
 use std::collections::HashMap;
@@ -193,6 +193,13 @@ fn kind(kind: u8) -> (&'static str, &'static str, fn(&Look) -> gpui::Hsla) {
     }
 }
 
+fn as_a_servers(symbol: overterm_syntax::Symbol) -> Symbol {
+    let overterm_syntax::Symbol { name, kind: word, range, name_range, depth } = symbol;
+    // What has no kind of its own there is a macro.
+    let kind = (1..=26).find(|&number| kind(number).1 == word).unwrap_or(12);
+    Symbol { name, kind, detail: None, range, name_range, depth }
+}
+
 impl EditorPane {
     /// Goes to a place in this file; if it isn't read yet, once it is. For
     /// [`EditorEvent::GoTo`], when the file is open.
@@ -369,10 +376,9 @@ impl EditorPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(server) = &self.service.server else {
+        let Some(answer) = self.symbols(cx) else {
             return self.say_fault(&Fault::NoServer, cx);
         };
-        let answer = server.symbols();
         self.go_on();
         // There at once: what is typed next is looked for, and in no text.
         let title = format!("Symbols in {}", self.name());
@@ -393,6 +399,28 @@ impl EditorPane {
         if let Some(picker) = &mut self.picker {
             picker.wait(asking);
         }
+    }
+
+    /// What the file defines, as its language server says, or where none does as
+    /// its grammar does. None: there is neither.
+    fn symbols(&self, cx: &Context<Self>) -> Option<Task<Result<Vec<Symbol>, Fault>>> {
+        let answer = self.service.server.as_ref().map(|server| server.symbols());
+        let by_grammar = self.colors.definitions(self.text());
+        if answer.is_none() && by_grammar.is_none() {
+            return None;
+        }
+        Some(cx.background_executor().spawn(async move {
+            let said = match answer {
+                Some(answer) => answer.await,
+                None => Err(Fault::NoServer),
+            };
+            match by_grammar {
+                Some(by_grammar) if said.as_ref().map_or(true, Vec::is_empty) => {
+                    Ok(by_grammar().into_iter().map(as_a_servers).collect())
+                }
+                _ => said,
+            }
+        }))
     }
 
     fn symbols_came(&mut self, symbols: &[Symbol], cx: &mut Context<Self>) {
