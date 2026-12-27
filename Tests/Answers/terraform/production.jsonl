@@ -1,0 +1,111 @@
+{"answer":null,"input":{"path":"","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":""}}
+{"answer":"path prod","input":{"path":"prod","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"prod"}}
+{"answer":"path acme-api/prod","input":{"path":"acme-api/prod","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"acme-api/prod"}}
+{"answer":"path infra/envs/PRD/eks","input":{"path":"infra/envs/PRD/eks","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"infra/envs/PRD/eks"}}
+{"answer":"path prod1","input":{"path":"prod1","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"prod1"}}
+{"answer":"path prd01","input":{"path":"prd01","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"prd01"}}
+{"answer":"path envs/production2","input":{"path":"envs/production2","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"envs/production2"}}
+{"answer":"path envs/prod-copy","input":{"path":"envs/prod-copy","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"envs/prod-copy"}}
+{"answer":"path envs/prod2-eu","input":{"path":"envs/prod2-eu","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"envs/prod2-eu"}}
+{"answer":"path live","input":{"path":"live","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"live"}}
+{"answer":null,"input":{"path":"live","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","terragrunt":true}}
+{"answer":"path live/dev","input":{"path":"live/dev","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"live/dev"}}
+{"answer":null,"input":{"path":"live/dev","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","terragrunt":true}}
+{"answer":"path live/acme-prod/net","input":{"path":"live/acme-prod/net","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"live/acme-prod/net"}}
+{"answer":"path live/acme-prod/net","input":{"path":"live/acme-prod/net","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","terragrunt":true}}
+{"answer":"path live-eu/net","input":{"path":"live-eu/net","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"live-eu/net"}}
+{"answer":"path live-eu/net","input":{"path":"live-eu/net","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","terragrunt":true}}
+{"answer":null,"input":{"path":"product-catalog","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"product-catalog"}}
+{"answer":null,"input":{"path":"delivery","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"delivery"}}
+{"answer":null,"input":{"path":"envs/staging","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"envs/staging"}}
+{"answer":null,"input":{"path":"reproduce","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"reproduce"}}
+{"answer":null,"input":{"path":"envs/dev","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"envs/dev"}}
+{"answer":null,"input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","workspace":"default"}}
+{"answer":"workspace prod","input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","workspace":"prod"}}
+{"answer":null,"input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","workspace":"dev"}}
+{"answer":"workspace Production","input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","workspace":"Production"}}
+{"answer":"backend bucket acme-prod","input":{"backends":[{"settings":{"bucket":"acme-prod"},"type":"s3"}],"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","providers":[{"name":"aws","settings":{"bucket":"acme-prod"}}]}}
+{"answer":"backend key prod/net.tfstate","input":{"backends":[{"settings":{"key":"prod/net.tfstate"},"type":"s3"}],"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","providers":[{"name":"aws","settings":{"key":"prod/net.tfstate"}}]}}
+{"answer":"backend prefix prd/","input":{"backends":[{"settings":{"prefix":"prd/"},"type":"s3"}],"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","providers":[{"name":"aws","settings":{"prefix":"prd/"}}]}}
+{"answer":"backend workspace_key_prefix live","input":{"backends":[{"settings":{"workspace_key_prefix":"live"},"type":"s3"}],"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","providers":[{"name":"aws","settings":{"workspace_key_prefix":"live"}}]}}
+{"answer":"backend organization globex-prod","input":{"backends":[{"settings":{"organization":"globex-prod"},"type":"s3"}],"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","providers":[{"name":"aws","settings":{"organization":"globex-prod"}}]}}
+{"answer":"backend hostname tfe.prod.globex.example","input":{"backends":[{"settings":{"hostname":"tfe.prod.globex.example"},"type":"s3"}],"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","providers":[{"name":"aws","settings":{"hostname":"tfe.prod.globex.example"}}]}}
+{"answer":"backend address https://state.prod.globex.example/x","input":{"backends":[{"settings":{"address":"https://state.prod.globex.example/x"},"type":"s3"}],"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","providers":[{"name":"aws","settings":{"address":"https://state.prod.globex.example/x"}}]}}
+{"answer":"backend container_name prod","input":{"backends":[{"settings":{"container_name":"prod"},"type":"s3"}],"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","providers":[{"name":"aws","settings":{"container_name":"prod"}}]}}
+{"answer":"backend storage_account_name acme-prd","input":{"backends":[{"settings":{"storage_account_name":"acme-prd"},"type":"s3"}],"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","providers":[{"name":"aws","settings":{"storage_account_name":"acme-prd"}}]}}
+{"answer":"backend profile acme-prod-admin","input":{"backends":[{"settings":{"profile":"acme-prod-admin"},"type":"s3"}],"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":"provider aws profile acme-prod-admin","input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","providers":[{"name":"aws","settings":{"profile":"acme-prod-admin"}}]}}
+{"answer":"backend role_arn arn:aws:iam::123456789012:role/prod/x","input":{"backends":[{"settings":{"role_arn":"arn:aws:iam::123456789012:role/prod/x"},"type":"s3"}],"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":"provider aws role_arn arn:aws:iam::123456789012:role/prod/x","input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","providers":[{"name":"aws","settings":{"role_arn":"arn:aws:iam::123456789012:role/prod/x"}}]}}
+{"answer":"backend secret_suffix prod","input":{"backends":[{"settings":{"secret_suffix":"prod"},"type":"s3"}],"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","providers":[{"name":"aws","settings":{"secret_suffix":"prod"}}]}}
+{"answer":"backend namespace acme-prod","input":{"backends":[{"settings":{"namespace":"acme-prod"},"type":"s3"}],"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","providers":[{"name":"aws","settings":{"namespace":"acme-prod"}}]}}
+{"answer":"backend config_context acme-prod","input":{"backends":[{"settings":{"config_context":"acme-prod"},"type":"s3"}],"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":"provider aws config_context acme-prod","input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","providers":[{"name":"aws","settings":{"config_context":"acme-prod"}}]}}
+{"answer":"backend path prod/terraform.tfstate","input":{"backends":[{"settings":{"path":"prod/terraform.tfstate"},"type":"s3"}],"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","providers":[{"name":"aws","settings":{"path":"prod/terraform.tfstate"}}]}}
+{"answer":null,"input":{"backends":[{"settings":{"region":"prod-1"},"type":"s3"}],"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","providers":[{"name":"aws","settings":{"region":"prod-1"}}]}}
+{"answer":null,"input":{"backends":[{"settings":{"dynamodb_table":"prod"},"type":"s3"}],"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","providers":[{"name":"aws","settings":{"dynamodb_table":"prod"}}]}}
+{"answer":null,"input":{"backends":[{"settings":{"endpoint":"https://s3.prod.globex.example"},"type":"s3"}],"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":null,"input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","providers":[{"name":"aws","settings":{"endpoint":"https://s3.prod.globex.example"}}]}}
+{"answer":"provider google project globex-prd","input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","providers":[{"name":"google","settings":{"project":"globex-prd"}}]}}
+{"answer":"provider google subscription_id prod-1","input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","providers":[{"name":"google","settings":{"subscription_id":"prod-1"}}]}}
+{"answer":"backend workspace net-prod","input":{"backends":[{"settings":{},"type":"remote","workspace":"net-prod"}],"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":"backend workspaces prod-*","input":{"backends":[{"prefix":"prod-","settings":{},"type":"remote"}],"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":"backend bucket acme-prod","input":{"backends":[{"settings":{"bucket":"acme"},"type":"s3"},{"settings":{"bucket":"acme-prod"},"type":"s3"}],"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":"var file prod.auto.tfvars","input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","varFiles":["terraform.tfvars","prod.auto.tfvars"]}}
+{"answer":"AWS_PROFILE acme-prod-admin","input":{"path":"x","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)","profile":"acme-prod-admin"}}
+{"answer":null,"input":{"path":"x","profile":"acme-prod-admin"}}
+{"answer":"AWS_PROFILE acme-blue","input":{"path":"x","pattern":"blue","profile":"acme-blue"}}
+{"answer":"path envs/Blue","input":{"path":"envs/Blue","pattern":" blue "}}
+{"answer":"account 123456789012","input":{"accountIDs":["123456789012"],"accounts":["123456789012"],"path":"x"}}
+{"answer":null,"input":{"accountIDs":["123456789013"],"accounts":["123456789012"],"path":"x"}}
+{"answer":"account 123456789012","input":{"accounts":["123456789012"],"backends":[{"settings":{"role_arn":"arn:aws:iam::123456789012:role/x"},"type":"s3"}],"path":"x"}}
+{"answer":"provider kubernetes config_context globex-main, a Kubernetes context marked production","input":{"contexts":["globex-main"],"path":"x","providers":[{"name":"kubernetes","settings":{"config_context":"globex-main"}}]}}
+{"answer":null,"input":{"contexts":["globex-main"],"path":"x","providers":[{"name":"kubernetes","settings":{"config_context":"globex"}}]}}
+{"answer":"backend config_context globex-main, a Kubernetes context marked production","input":{"backends":[{"settings":{"config_context":"globex-main"},"type":"kubernetes"}],"contexts":["globex-main"],"path":"x"}}
+{"answer":"set by hand in terraform.roots","input":{"class":"production","path":"x"}}
+{"answer":null,"input":{"class":"remote","path":"x"}}
+{"answer":"path envs/prod","input":{"class":"remote","path":"envs/prod","pattern":"(^|[-_/.])(prod|prd|production|live)\\d*([-_/.]|$)"}}
+{"answer":"its state is one you marked production in another root or worktree (s3)","input":{"backends":[{"settings":{"bucket":"acme","key":"net"},"type":"s3"}],"path":"x","states":[{"settings":{"bucket":"acme","key":"net"},"type":"s3"}]}}
+{"answer":null,"input":{"backends":[{"settings":{"bucket":"acme","key":"other"},"type":"s3"}],"path":"x","states":[{"settings":{"bucket":"acme","key":"net"},"type":"s3"}]}}
+{"answer":"its state is one you marked production in another root or worktree (s3)","input":{"backends":[{"settings":{"bucket":"acme","key":"net"},"type":"s3"},{"settings":{"bucket":"acme","key":"other"},"type":"s3"}],"path":"x","states":[{"settings":{"bucket":"acme","key":"net"},"type":"s3"}]}}
+{"answer":null,"input":{"backends":[{"settings":{"bucket":"acme","key":"other"},"type":"s3"},{"settings":{"bucket":"acme","key":"net"},"type":"s3"}],"path":"x","states":[{"settings":{"bucket":"acme","key":"net"},"type":"s3"}]}}
+{"answer":"set by hand in terraform.roots","input":{"path":"envs/prod","roots":["envs/prod"]}}
+{"answer":null,"input":{"path":"envs/prod","roots":["./envs/prod/"]}}
+{"answer":null,"input":{"path":"envs/prod","roots":["envs"]}}
+{"answer":"set by hand in terraform.roots","input":{"path":"","roots":["."]}}
+{"answer":null,"input":{"accountIDs":["123456789012"],"accounts":["1234-5678-9012"],"path":"x"}}
+{"answer":"path envs/prod","input":{"path":"envs/prod","pattern":"prod(?!uct)"}}
+{"answer":null,"input":{"path":"product","pattern":"prod(?!uct)"}}
+{"answer":null,"input":{"path":"envs/prod","pattern":"(prod"}}

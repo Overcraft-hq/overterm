@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use futures::executor::block_on;
 use overterm_platform::Folder;
-use overterm_terraform::apply::Mark;
+use overterm_terraform::marked::Mark;
 use overterm_terraform::state::Listed;
 use overterm_terraform::stream::Status;
 use overterm_terraform_run::session::{Contents, How, Place, PlanNow, PlanRun, Session};

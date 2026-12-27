@@ -2,12 +2,14 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use overterm_bridge::{Feature, Question, Reply, Trial};
 use overterm_git::program::Git;
 use overterm_platform::process::{Cancel, Environment};
-use overterm_terraform_agents::{About, Agents, Host, Mark};
+use overterm_terraform::marked::Marked;
+use overterm_terraform_agents::{About, Agents, Guards, Host, Mark, Marks};
 use overterm_terraform_run::Runs;
 use overterm_terraform_run::session::{Place, Session};
 use serde_json::{Value, json};
@@ -24,6 +26,12 @@ pub const LOCK: &str =
 pub struct App {
     checkout: Mutex<Option<PathBuf>>,
     marks: Mutex<HashMap<String, Mark>>,
+    /// Which of those hold in one workspace alone.
+    workspaces: Mutex<HashMap<String, String>>,
+    /// All of them, as the settings have them, in place of those.
+    marked: Mutex<Option<Marked>>,
+    changes: AtomicU64,
+    has_not_read: AtomicBool,
 }
 
 impl Host for App {
@@ -32,7 +40,24 @@ impl Host for App {
     }
 
     fn mark(&self, root: &About<'_>) -> Mark {
-        self.marks.lock().unwrap().get(root.root).copied().unwrap_or_default()
+        if let Some(marked) = &*self.marked.lock().unwrap() {
+            return marked.mark(root);
+        }
+        let mark = self.marks.lock().unwrap().get(root.root).copied().unwrap_or_default();
+        let only = self.workspaces.lock().unwrap().get(root.root).cloned();
+        let is_it = only.zip(root.workspace).is_none_or(|(only, workspace)| only == workspace);
+        if is_it { mark } else { Mark::default() }
+    }
+
+    fn marks(&self) -> Marks {
+        if self.has_not_read.load(Ordering::Relaxed) {
+            return Marks::NotRead;
+        }
+        if self.marked.lock().unwrap().is_some() {
+            return Marks::These(self.changes.load(Ordering::Relaxed));
+        }
+        let is_any = self.marks.lock().unwrap().values().any(|mark| *mark != Mark::default());
+        if is_any { Marks::These(self.changes.load(Ordering::Relaxed)) } else { Marks::Nothing }
     }
 }
 
@@ -101,12 +126,34 @@ impl Office {
         self.git(&[&own[..], &commit].concat());
     }
 
+    /// Whether the app has read what the person said.
+    pub fn has_read_marks(&self, has_read: bool) {
+        self.app.has_not_read.store(!has_read, Ordering::Relaxed);
+    }
+
     pub fn mark(&self, root: &str, mark: Mark) {
         self.app.marks.lock().unwrap().insert(root.to_owned(), mark);
+        self.app.changes.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// What was said of it holds in `workspace` alone.
+    pub fn only_in(&self, root: &str, workspace: &str) {
+        self.app.workspaces.lock().unwrap().insert(root.to_owned(), workspace.to_owned());
+    }
+
+    /// What the person has marked, as their settings say it.
+    pub fn marked(&self, marked: Marked) {
+        *self.app.marked.lock().unwrap() = Some(marked);
+        self.app.changes.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn guards(&self) -> Guards {
+        let environment = environment(&self.desk);
+        Guards::new(self.app.clone(), &self.desk.platform, &self.desk.processes, &environment)
     }
 
     pub fn production(&self, root: &str) {
-        self.mark(root, Mark { is_production: true, is_writable: None });
+        self.mark(root, Mark { is_production: true, ..Mark::default() });
     }
 
     pub fn works_nowhere(&self) {

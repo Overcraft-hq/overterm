@@ -12,11 +12,11 @@ use std::time::{Duration, Instant, SystemTime};
 
 use futures::executor::block_on;
 use overterm_platform::process::Environment;
-use overterm_terraform::apply::Mark;
 use overterm_terraform::backend::{Backend, Identity};
 use overterm_terraform::closing::Ours;
 use overterm_terraform::disk::{Checkout, Root};
 use overterm_terraform::hidden::Hidden;
+use overterm_terraform::marked::Mark;
 use overterm_terraform::plan::Plan;
 use overterm_terraform::state::{Listed, State};
 use overterm_terraform::stream::Message;

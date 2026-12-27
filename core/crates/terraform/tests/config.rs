@@ -674,3 +674,15 @@ proptest! {
         prop_assert!(config(&all).backend.is_some());
     }
 }
+
+/// Whoever asks whose credentials a provider has is told that there is an answer, and that it
+/// isn't here.
+#[test]
+fn a_provider_says_what_it_leaves_to_terraform() {
+    let text = "provider \"aws\" {\n  profile = var.profile\n  region = \"eu-1\"\n  \
+                max_retries = var.retries\n  assume_role {\n    role_arn = local.role\n  }\n}\n";
+    let config = Config::read([("main.tf", text.as_bytes())]);
+    let provider = &config.providers[0];
+    assert_eq!(provider.unsaid, ["profile", "role_arn"]);
+    assert_eq!(provider.settings.keys().collect::<Vec<_>>(), [&"region"]);
+}

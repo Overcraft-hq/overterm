@@ -1,10 +1,11 @@
 //! What refuses a plan, and what a person is asked before one is applied.
 
-use overterm_terraform::apply::{Beside, Mark, Place, Planned, Purpose, Question, Unfit, unfit};
+use overterm_terraform::apply::{Beside, Place, Planned, Purpose, Question, Unfit, unfit};
+use overterm_terraform::marked::Mark;
 use overterm_terraform::plan::Plan;
 use serde_json::{Value, json};
 
-const PRODUCTION: Mark = Mark { is_production: true, is_writable: None };
+const PRODUCTION: Mark = Mark { is_production: true, is_not_known: false, is_writable: None };
 
 fn object(address: &str, actions: &[&str], before: Value, after: Value) -> Value {
     let (kind, name) = address.split_once('.').unwrap();
@@ -59,7 +60,7 @@ fn what_is_never_applied() {
     let none = Mark::default();
     assert_eq!(change(&[], none), None);
     assert_eq!(change(&[], PRODUCTION), None, "production is asked about, and not refused");
-    let only_planned = Mark { is_production: false, is_writable: Some(false) };
+    let only_planned = Mark { is_writable: Some(false), ..Mark::default() };
     assert!(change(&[], only_planned).unwrap().contains("only planned"));
     assert!(change(&[("errored", json!(true))], none).unwrap().contains("error"));
     assert!(change(&[("applyable", json!(false))], none).unwrap().contains("terraform says"));

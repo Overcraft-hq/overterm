@@ -8,8 +8,9 @@ use std::time::Duration;
 use futures::executor::block_on;
 use overterm_platform::Folder;
 use overterm_platform::process::ProcessId;
-use overterm_terraform::apply::{Mark, Unfit};
+use overterm_terraform::apply::Unfit;
 use overterm_terraform::disk::Checkout;
+use overterm_terraform::marked::Mark;
 use overterm_terraform_run::session::{Place, PlanNow, PlanRun, Session};
 use overterm_terraform_run::{
     ApplyHow, ApplyNow, ApplyRun, Ask, Does, Moved, NotApplied, Now, Old, Ready, Runs, Scope,
@@ -28,8 +29,8 @@ const SAVED: &str = "PK\u{3}\u{4}the plan";
 const STATE: &str =
     r#"{"version":4,"serial":7,"lineage":"0b1c-acme","resources":[{"secret":"acme-hunter2"}]}"#;
 const LONG: Duration = Duration::from_secs(20);
-const NONE: Mark = Mark { is_production: false, is_writable: None };
-const PRODUCTION: Mark = Mark { is_production: true, is_writable: None };
+const NONE: Mark = Mark { is_production: false, is_not_known: false, is_writable: None };
+const PRODUCTION: Mark = Mark { is_production: true, is_not_known: false, is_writable: None };
 
 const STARTS: &str =
     r#"{"type":"apply_start","hook":{"resource":{"addr":"acme_disk.a"},"action":"create"}}"#;

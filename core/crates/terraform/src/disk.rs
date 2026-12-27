@@ -19,7 +19,7 @@ use crate::config::{
     Config, Installed, Locked, installed, is_as_written, is_config, is_tofu, locked,
 };
 use crate::risks::{self, Risk};
-use crate::roots::{self, Listing, is_passed, is_terraforms};
+use crate::roots::{self, Listing, is_passed, is_taken_by_itself, is_terraforms};
 use crate::testing::{self, Code, Module, Reach, TestFile, Tests};
 use crate::version::{FILES, OpenTofu, Pin, Tool, Wanted, pinned};
 
@@ -120,6 +120,8 @@ pub struct Root {
     /// Whether a local backend's state is there. `None` for another backend's,
     /// and for a file outside the checkout, which isn't looked for.
     pub has_local_state: Option<bool>,
+    /// The files of values that every run takes without being told to, by name.
+    pub var_files: Vec<String>,
     pub wanted: Wanted,
     pub tofu: Option<OpenTofu>,
     /// Files of `init`'s that are there and weren't read.
@@ -183,6 +185,17 @@ impl Root {
         }
     }
 
+    /// Every backend that a run here may use: that one, and the one that the files name by
+    /// now, which the next `init` takes.
+    pub fn backends(&self) -> Vec<Backend> {
+        let is_whole = self.config.unread.is_empty();
+        let named = self.config.backend.clone();
+        let named = named.or_else(|| is_whole.then(|| Backend::new("local")));
+        let mut all: Vec<_> = self.written_down.iter().cloned().chain(named).collect();
+        all.dedup();
+        all
+    }
+
     /// Whether the configuration names another backend than `init` wrote down.
     pub fn has_changed_since_init(&self) -> bool {
         let both = self.config.backend.as_ref().zip(self.written_down.as_ref());
@@ -191,7 +204,7 @@ impl Root {
 }
 
 const ENVIRONMENT: &str = ".terraform/environment";
-const WRITTEN_DOWN: &str = ".terraform/terraform.tfstate";
+pub(crate) const WRITTEN_DOWN: &str = ".terraform/terraform.tfstate";
 const MANIFEST: &str = ".terraform/modules/modules.json";
 const LOCK: &str = ".terraform.lock.hcl";
 
@@ -511,15 +524,17 @@ impl Checkout {
     /// All that is known of the root at `path`, from the top.
     pub fn root(&self, path: &str) -> Option<Root> {
         let folder = self.folder(path)?;
-        let mut names: Vec<String> = fs::read_dir(&folder)
+        let mut all: Vec<String> = fs::read_dir(&folder)
             .ok()?
             .flatten()
             .filter_map(|entry| entry.file_name().into_string().ok())
-            .filter(|name| is_config(name))
             .collect();
-        names.sort();
-        let mut root =
-            Root { config: self.config(&folder, &names, &mut { ALL_CONFIGS }), ..Root::default() };
+        all.sort();
+        let var_files = all.iter().filter(|name| is_taken_by_itself(name)).cloned().collect();
+        all.retain(|name| is_config(name));
+        let names = all;
+        let config = self.config(&folder, &names, &mut { ALL_CONFIGS });
+        let mut root = Root { config, var_files, ..Root::default() };
         let mut unread = Vec::new();
         let mut file = |name: &'static str, most| {
             let read = self.file(&folder.join(name), most);

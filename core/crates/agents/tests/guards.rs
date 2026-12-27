@@ -2,9 +2,11 @@
 //! models of the agents' matchers and not their own code.
 
 use overterm_agents::card::Agent;
-use overterm_agents::guards::{Keeps, Kind, denials, keeps};
+use overterm_agents::denials::Denials;
+use overterm_agents::guards::{Keeps, Kind, denials, keeps, terraform};
 use overterm_agents::start::{Start, Started};
 use overterm_command_line as line;
+use overterm_terraform::command::{self, WRITES};
 use regex::Regex;
 use serde_json::{Value, json};
 
@@ -15,8 +17,14 @@ fn started(agent: Agent, on: &[Kind]) -> Started {
 
 /// `*` for anything, over the whole command.
 fn fits(pattern: &str, command: &str) -> bool {
-    let pattern = regex::escape(pattern).replace(r"\*", ".*");
-    Regex::new(&format!("(?s)^{pattern}$")).unwrap().is_match(command)
+    let Some((start, rest)) = pattern.split_once('*') else { return pattern == command };
+    let (parts, end) = rest.rsplit_once('*').unwrap_or(("", rest));
+    let inner = command.strip_prefix(start).and_then(|it| it.strip_suffix(end));
+    // The first place of each is as good as any later one.
+    let next = |left: &str, part| left.split_once(part).map(|(_, left)| left.to_owned());
+    inner.is_some_and(|it| {
+        parts.split('*').try_fold(it.to_owned(), |it, part| next(&it, part)).is_some()
+    })
 }
 
 /// Each command of a chain, as it is written.
@@ -84,9 +92,17 @@ fn gemini_refuses(policy: &str, command: &str) -> bool {
 
 /// Which of the three refuse `command`.
 fn refused(kind: Kind, command: &str) -> [bool; 3] {
-    let claude = started(Agent::Claude, &[kind]);
-    let opencode = started(Agent::Opencode, &[kind]);
-    let gemini = started(Agent::Gemini, &[kind]);
+    refused_by(denials(&[kind], true), command)
+}
+
+fn refused_by(denials: Denials, command: &str) -> [bool; 3] {
+    let started = |agent| {
+        let denials = denials.clone();
+        Start { denials, folder: "/support", ..Start::default() }.of(agent).unwrap()
+    };
+    let claude = started(Agent::Claude);
+    let opencode = started(Agent::Opencode);
+    let gemini = started(Agent::Gemini);
     let policy = gemini.files.iter().find(|it| it.path.ends_with(".toml")).unwrap();
     [
         claude_refuses(claude.words.last().unwrap(), command),
@@ -205,6 +221,105 @@ fn what_each_guard_refuses_and_what_it_lets_be() {
             }
         }
     }
+}
+
+#[test]
+fn terraforms_writes_are_refused_and_its_plans_are_not() {
+    let refused = |command: &str| refused_by([terraform()].into_iter().collect(), command);
+    for command in [
+        "terraform apply",
+        "terraform apply -auto-approve",
+        "terraform apply saved.tfplan",
+        "terraform -chdir=envs/prod apply",
+        "terraform -chdir=envs/prod apply -input=false",
+        "terraform destroy",
+        "terraform state rm a.b",
+        "terraform -chdir=envs/prod state push x.tfstate",
+        "terraform state show aws_db.main",
+        "terraform workspace delete acme",
+        "terraform force-unlock 1",
+        "terraform refresh",
+        "terraform test",
+        "terraform untaint a.b",
+        "terraform import a.b c",
+        "terraform init -migrate-state",
+        "terraform init --force-copy",
+        "terraform plan -auto-approve",
+        "tofu apply",
+        "/opt/homebrew/bin/terraform apply",
+        "TF_WORKSPACE=prod terraform apply",
+        "env TF_WORKSPACE=prod terraform -chdir=envs/prod destroy",
+        "aws-vault exec prod -- terraform apply",
+        "aws-vault exec \"acme prod\" -- terraform apply",
+        "cd envs/prod && terraform init && terraform apply",
+        "terragrunt apply",
+        "terragrunt apply-all",
+        "terragrunt run --all apply",
+        "terragrunt run-all destroy --non-interactive",
+        "terragrunt run -- apply",
+        "terragrunt backend migrate a b",
+    ] {
+        assert_eq!(refused(command), [true; 3], "{command}");
+        let is_known = command::command(command.split("&& ").last().unwrap()).unwrap();
+        let only_reads = command.contains("state show");
+        assert_eq!(is_known.is_write(), !only_reads, "it is a write everywhere: {command}");
+    }
+    for command in [
+        "terraform plan",
+        "terraform plan -destroy",
+        "terraform plan -out=apply.tfplan",
+        "terraform plan -target=module.test",
+        "terraform validate",
+        "terraform fmt -check",
+        "terraform init",
+        "terraform init -upgrade",
+        "terraform show -json acme.tfplan",
+        "terraform output state_bucket",
+        "terraform workspace select test",
+        "terraform -chdir=envs/test plan",
+        "terraform -chdir=state-bucket plan",
+        "terragrunt run --all plan",
+        "terragrunt plan",
+        "cat terraform/apply.md",
+        "npm test",
+    ] {
+        assert_eq!(refused(command), [false; 3], "{command}");
+    }
+}
+
+/// Whoever adds one there adds it here.
+#[test]
+fn every_write_that_is_known_is_refused() {
+    for write in WRITES {
+        // Terragrunt's own aren't Terraform's.
+        let own = write.starts_with("backend ");
+        for tool in command::TOOLS.into_iter().filter(|tool| !own || *tool == "terragrunt") {
+            for line in [format!("{tool} {write}"), format!("{tool} {write} -input=false x")] {
+                let denials = [terraform()].into_iter().collect();
+                assert_eq!(refused_by(denials, &line), [true; 3], "{line}");
+            }
+        }
+    }
+}
+
+#[test]
+fn terraforms_guard_goes_beside_the_others() {
+    let both = denials(&[Kind::ForcePush], false).after(Some(terraform()));
+    assert_eq!(both.what(), "Terraform's writes and git force-push");
+    assert_eq!(refused_by(both.clone(), "terraform apply"), [true; 3]);
+    assert_eq!(refused_by(both.clone(), "git push -f"), [true; 3]);
+    let start = |agent| {
+        let denials = both.clone();
+        Start { denials, folder: "/support", ..Start::default() }.of(agent).unwrap()
+    };
+    let claude = start(Agent::Claude);
+    assert_eq!(claude.words.len(), 2, "one word after its flag");
+    for rule in claude.words[1].strip_suffix(')').unwrap().split("),") {
+        assert!(rule.starts_with("Bash(") && !rule.contains([',', '\'']), "{rule}");
+    }
+    let unguarded = start(Agent::Codex).unguarded.unwrap();
+    assert!(unguarded.contains("Terraform's writes"), "{unguarded}");
+    assert_eq!(both, both.clone().after(None));
 }
 
 /// Claude Code takes off what is before a program, and the others have to be told.

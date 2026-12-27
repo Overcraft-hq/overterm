@@ -44,6 +44,13 @@ impl FromIterator<Guard> for Denials {
 }
 
 impl Denials {
+    /// With what `guard` refuses first, where there is one.
+    #[must_use]
+    pub fn after(mut self, guard: Option<Guard>) -> Self {
+        self.0.splice(..0, guard);
+        self
+    }
+
     /// `Terraform's writes, git force-push and docker prune`.
     pub fn what(&self) -> String {
         let all: Vec<&str> = self.0.iter().map(|it| it.what.as_str()).collect();

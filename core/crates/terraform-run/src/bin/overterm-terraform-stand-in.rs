@@ -196,8 +196,8 @@ mod app {
     use overterm_platform::process::Processes;
     use overterm_platform::process::warden::Guard;
     use overterm_platform::{App, Folder, Platform};
-    use overterm_terraform::apply::Mark;
     use overterm_terraform::disk::Checkout;
+    use overterm_terraform::marked::Mark;
     use overterm_terraform_run::session::{Place, PlanNow, Session};
     use overterm_terraform_run::{Ask, Asked, Now, Runs, Yes};
 

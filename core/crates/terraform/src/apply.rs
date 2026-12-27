@@ -11,18 +11,11 @@
 use std::fmt;
 
 use crate::drift::Drift;
+use crate::marked::Mark;
 use crate::plan::{Action, Plan, ResourceChange};
 use crate::said::escaped;
 use crate::value::{Step, Value};
 use crate::version::Version;
-
-/// What a person has said of a root. Nothing else makes one production.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Mark {
-    pub is_production: bool,
-    /// Whether things may be made there, where the person has said so either way.
-    pub is_writable: Option<bool>,
-}
 
 /// What a plan was asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
