@@ -1790,8 +1790,10 @@ of. It only reads: nothing in it can change anything in a cluster.
   the person's kubeconfig as well. The folder's own rights decide nothing, but the
   file takes them over as it is made. `proxy/tests/rights.rs` holds Windows to that,
   as another user too, where `OVERTERM_TEST_OTHER_USERS` is set on GitHub's machines.
-  Until the file's rights can be looked at before the first request, and
-  `overterm-net` can connect to one, only the tests start a proxy there.
+  Until `overterm-net` can connect to one, only the tests start a proxy there.
+- **The socket is looked at before the first request** (`is_ours_alone`), on every
+  system: if others may open it, for a person or a policy opened the folder, the proxy
+  is ended and it is said which folder it was (`Problem::OpenToOthers`).
 
 ### What is asked
 

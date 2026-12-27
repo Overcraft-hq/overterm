@@ -10,8 +10,11 @@ use std::time::Duration;
 
 use socket2::{Domain, SockAddr, Socket, Type};
 
+use overterm_kube_rows::problem::Problem;
+
 use super::World;
 use super::server::Server;
+use crate::ways::tests::until;
 use crate::{Proxy, Way};
 
 /// A server and a proxy to it; `None` where there is no `kubectl`.
@@ -91,6 +94,27 @@ fn only_reading_goes_through_and_never_into_what_runs_there() {
     drop(proxy);
     assert!(!socket.exists() && std::fs::symlink_metadata(&socket).is_err(), "it is removed");
     assert!(connect(&socket).is_err());
+}
+
+/// `kubectl` makes it. On Unix it keeps the socket to the person itself; on Windows the
+/// folder says who may open it.
+#[test]
+fn a_socket_in_a_folder_of_everybodys_is_used_only_where_it_is_ours_yet() {
+    let world = World::new(super::PLAIN);
+    let Some(kubectl) = world.has_kubectl() else { return };
+    let folder = world.home.join("everybodys");
+    std::fs::create_dir(&folder).unwrap();
+    super::open_to_everybody(&folder);
+    let shop = world.context("shop");
+    let cancel = overterm_platform::process::Cancel::new();
+    let opened = Proxy::open_in(&folder, &world.processes, &kubectl, &shop, &cancel);
+    if cfg!(windows) {
+        let folder = folder.display().to_string();
+        assert_eq!(opened.unwrap_err(), Problem::OpenToOthers { folder });
+        until("it is ended", || world.processes.running().is_empty());
+    } else {
+        assert!(opened.is_ok(), "{opened:?}");
+    }
 }
 
 /// `overterm-net` has no unix sockets on Windows, because tokio has none. A socket
