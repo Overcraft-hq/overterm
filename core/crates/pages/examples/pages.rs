@@ -1,4 +1,4 @@
-//! What a document is and how long it takes, the process and all: `read
+//! What a document is and how long it takes, the process and all: `pages
 //! <reader> <pixels a point> <file>…`, the reader being `overterm-page`. Each
 //! page is drawn once; `words` in place of the number says what is on them.
 
@@ -12,7 +12,7 @@ use overterm_reader::Cancel;
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let [reader, scale, files @ ..] = &*arguments else {
-        panic!("read <reader> <pixels a point> <file>…")
+        panic!("pages <reader> <pixels a point> <file>…")
     };
     let reader = Reader::new(Processes::new(Guard::Nobody).expect("processes"), reader);
     let cancel = Cancel::new();

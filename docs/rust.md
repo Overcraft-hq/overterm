@@ -1591,13 +1591,13 @@ the others. 600,000 files damaged at random gave no panic; one took 13 seconds.
 Not chosen: PDFium, which is C++ and
 comes as a binary to download, MuPDF (AGPL) and Poppler (GPL).
 
-**Its process** is a third program, `overterm-page` (6.5 MB): what reads
+**Its process** is a third program, `overterm-page` (6.7 MB): what reads
 pictures has no PDF in it, nor what mistakes that may have, and one program for
 both would be about 1 MB less in all. It is closed off as the others are, but answers
 more than once: it holds the file for as long as somebody looks, and is asked
 for a page's part at a size, or its words. A minute without a question ends it;
 the next one starts it again, if the file is still the one it was.
-`cargo run --release -p overterm-pages --example read` measures.
+`cargo run --release -p overterm-pages --example pages` measures.
 
 **What is asked for**: first what is seen, then the words of those pages, then
 half a view more above and below, then what a search or a copy wants. A page is
