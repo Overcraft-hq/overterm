@@ -1411,7 +1411,9 @@ cleaned.
   one that is marked as production and the system's own folders are known by what
   a path leads to: through a link, in other capitals, by a short name of Windows
   they are the same. Git is asked in any capitals where the disk takes `Dist` for
-  `dist`, for it goes on tracking the first when the folder is the second.
+  `dist`, for it goes on tracking the first when the folder is the second. It
+  folds no letter outside ASCII: there it names what may be meant, and the disk
+  says whether it is.
 - **Everything is tested over a made-up disk**, the rules of all three systems on
   each of them; what the systems really say, and all that is moved or deleted,
   in folders the tests make. An isolated run moves nothing outside its own.
