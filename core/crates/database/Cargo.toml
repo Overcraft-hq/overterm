@@ -10,6 +10,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# Look-arounds, as the Swift app's regular expressions have them.
+fancy-regex = "0.14"
 hmac = "0.13"
 icu_normalizer.workspace = true
 jiff.workspace = true
