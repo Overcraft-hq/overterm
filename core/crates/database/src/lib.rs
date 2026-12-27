@@ -26,6 +26,8 @@ pub mod row_count;
 pub mod s3;
 pub mod scanner;
 pub mod sql;
+pub mod sql_schema_change;
+pub mod sql_target;
 pub mod store;
 pub mod transactions;
 mod units;

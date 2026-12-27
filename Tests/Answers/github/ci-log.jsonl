@@ -1,0 +1,14 @@
+{"answer":"── Set up job ──\nStarting\nReady\n── Run tests ──\nFAIL TestA\npostgres://u:••••••@db.example/x","input":{"maxBytes":24000,"maxLines":200,"raw":"build\tSet up job\t2026-11-27T10:00:00.1234567Z Starting\nbuild\tSet up job\t2026-11-27T10:00:01.0000000Z Ready\nbuild\tRun tests\t2026-11-27T10:00:02.0000000Z \u001b[31mFAIL\u001b[0m TestA\nbuild\tRun tests\tpostgres://u:made-up-pw@db.example/x\n\n  \n"}}
+{"answer":"plain line\nanother\twith one tab\nshort stamp\n2026-11-27X10:00:00Z not a stamp","input":{"maxBytes":24000,"maxLines":200,"raw":"plain line\nanother\twith one tab\n2026-11-27T10:00:00Z short stamp\n2026-11-27X10:00:00Z not a stamp\n"}}
+{"answer":"0;title\u0007textmore","input":{"maxBytes":24000,"maxLines":200,"raw":"\u001b]0;title\u0007text\u001b[1;2Hmore\u001b"}}
+{"answer":"","input":{"maxBytes":24000,"maxLines":200,"raw":""}}
+{"answer":"","input":{"maxBytes":24000,"maxLines":200,"raw":"\n\n"}}
+{"answer":"── b ──\nc\td","input":{"maxBytes":24000,"maxLines":200,"raw":"a\tb\tc\td"}}
+{"answer":"token=•••••• ok","input":{"maxBytes":24000,"maxLines":200,"raw":"token=ghp_abcdefghijklmnopqrstuvwxyz0123456789 ok"}}
+{"answer":"ünïcode ✓ red","input":{"maxBytes":24000,"maxLines":200,"raw":"ünïcode ✓ \u001b[38;5;196mred\u001b[m"}}
+{"answer":"… 7 earlier lines\nline 8\nline 9\nline 10\nline 11\nline 12","input":{"maxBytes":24000,"maxLines":5,"raw":"line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12"}}
+{"answer":"line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12","input":{"maxBytes":24000,"maxLines":12,"raw":"line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12"}}
+{"answer":"…11\nline 12","input":{"maxBytes":10,"maxLines":5,"raw":"line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12"}}
+{"answer":"… 12","input":{"maxBytes":3,"maxLines":200,"raw":"line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12"}}
+{"answer":"… 12 earlier lines","input":{"maxBytes":100,"maxLines":0,"raw":"line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12"}}
+{"answer":"…�ç","input":{"maxBytes":3,"maxLines":200,"raw":"ççççç"}}

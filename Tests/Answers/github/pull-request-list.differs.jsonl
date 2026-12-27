@@ -1,0 +1,1 @@
+{"input":{"output":"[{\"number\":1,\"title\":\"T\",\"headRefName\":\"x\",\"state\":\"OPEN\"},]"},"rust":null,"why":"A trailing comma isn't JSON: Foundation's reader lets one by, serde_json refuses the answer. gh never writes one, so Rust keeps to JSON's rule rather than guess what a broken answer meant."}

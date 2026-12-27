@@ -1,0 +1,8 @@
+{"answer":"Not logged in to GitHub — run gh auth login.","input":{"stderr":"To get started with GitHub CLI, please run:  gh auth login"}}
+{"answer":"Not logged in to GitHub — run gh auth login.","input":{"stderr":"You are not logged into any GitHub hosts."}}
+{"answer":"This repository has no GitHub remote.","input":{"stderr":"failed to run git: fatal: no git remotes found"}}
+{"answer":"This repository has no GitHub remote.","input":{"stderr":"none of the git remotes configured for this repository point to a known GitHub host."}}
+{"answer":"No pull request for this branch.","input":{"stderr":"no pull requests found for branch \"x\""}}
+{"answer":"gh failed.","input":{"stderr":"  \n"}}
+{"answer":"gh failed.","input":{"stderr":""}}
+{"answer":"HTTP 502: Bad Gateway","input":{"stderr":"  HTTP 502: Bad Gateway \n"}}

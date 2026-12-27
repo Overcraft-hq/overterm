@@ -1,0 +1,9 @@
+{"answer":{"job":456,"run":123},"input":{"url":"https://github.com/acme/shop/actions/runs/123/job/456"}}
+{"answer":{"job":null,"run":123},"input":{"url":"https://github.com/acme/shop/actions/runs/123"}}
+{"answer":{"job":null,"run":123},"input":{"url":"https://github.com/acme/shop/actions/runs/123/job/"}}
+{"answer":null,"input":{"url":"https://github.com/acme/shop/actions/runs/x/job/4"}}
+{"answer":null,"input":{"url":"https://github.com/acme/shop/runs/123/job/4"}}
+{"answer":{"job":null,"run":123},"input":{"url":"https://github.com/acme/shop/actions/runs/123/job/45x"}}
+{"answer":{"job":9,"run":123},"input":{"url":"https://github.com/acme/shop/actions/runs/123/attempts/2/job/9?pr=4#step:3:1"}}
+{"answer":null,"input":{"url":"https://ci.example/build/7"}}
+{"answer":null,"input":{"url":""}}
