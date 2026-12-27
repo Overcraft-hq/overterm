@@ -1,0 +1,14 @@
+{"answer":"web","input":{"checkout":"/w/shop","path":"/w/shop/web"}}
+{"answer":"web/src","input":{"checkout":"/w/shop/","path":"/w/shop/web/src/"}}
+{"answer":"","input":{"checkout":"/w/shop","path":"/w/shop"}}
+{"answer":"","input":{"checkout":"/w/shop","path":null}}
+{"answer":"","input":{"checkout":"/w/shop","path":""}}
+{"answer":"/w/shop-two/web","input":{"checkout":"/w/shop","path":"/w/shop-two/web"}}
+{"answer":"/var/log","input":{"checkout":"/w/shop","path":"/var/log"}}
+{"answer":"web","input":{"checkout":"/w/shop","path":"/w//shop/./web"}}
+{"answer":"api","input":{"checkout":"/w/shop","path":"/w/shop/web/../api"}}
+{"answer":"","input":{"checkout":"/w/shop","path":"/w/shop/"}}
+{"answer":"relative/x","input":{"checkout":"/w/shop","path":"relative/x"}}
+{"answer":"","input":{"checkout":"/","path":"/"}}
+{"answer":"a","input":{"checkout":"/","path":"/a"}}
+{"answer":"a b/c","input":{"checkout":"/w/shop","path":"/w/shop/a b/c"}}

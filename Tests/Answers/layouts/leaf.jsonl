@@ -1,0 +1,4 @@
+{"answer":{"command":null,"isolation":null},"input":{"agent":null,"command":null,"isolation":null}}
+{"answer":{"command":null,"isolation":"sandbox"},"input":{"agent":"claude","command":"   ","isolation":"sandbox"}}
+{"answer":{"command":"npm run dev","isolation":null},"input":{"agent":null,"command":"npm run dev","isolation":"sandbox"}}
+{"answer":{"command":" x ","isolation":null},"input":{"agent":"pi","command":" x ","isolation":null}}
