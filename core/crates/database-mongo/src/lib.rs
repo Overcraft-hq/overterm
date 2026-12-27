@@ -235,10 +235,12 @@ impl Connection {
                     )));
                 }
             }
-            let mut chunk = [0u8; 16 * 1024];
-            match self.socket.read(&mut chunk).await {
+            // Read into the heap: a buffer on the stack would sit in every
+            // future that awaits this one.
+            self.buffer.reserve(16 * 1024);
+            match self.socket.read_buf(&mut self.buffer).await {
                 Ok(0) | Err(_) => return Err(closed(self.product)),
-                Ok(read) => self.buffer.extend_from_slice(&chunk[..read]),
+                Ok(_) => {}
             }
         }
     }
