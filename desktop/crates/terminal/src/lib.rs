@@ -15,7 +15,7 @@
 //! | `settings`, `pane::binds` | the person's configuration, and what their keys do |
 //! | `select`, `drops`, `questions` | selecting, dropped files, what is asked |
 //! | `addresses` | addresses written as plain text |
-//! | `pane::search`, `field` | finding text, and the line it is typed in |
+//! | `pane::search` | finding text |
 //! | `pane::secure_input` | the keyboard kept from other programs at a password prompt |
 //! | `session`, `shell`, `asked` | the program's threads; the person's shell, or what they start instead |
 //! | `accessible` | the screen for a screen reader |
@@ -29,7 +29,6 @@ mod asked;
 mod clipboard;
 mod drops;
 mod element;
-mod field;
 mod icons;
 mod ink;
 mod input;
@@ -48,6 +47,6 @@ mod shell;
 mod sprites;
 
 pub use pane::{
-    Copy, Find, Launch, PaneEvent, PaneStats, Paste, SelectAll, TerminalPane, performs,
+    Copy, Find, Launch, PaneEvent, PaneStats, Paste, SelectAll, TerminalPane, binding, performs,
 };
 pub use settings::{Padding, TerminalSettings};

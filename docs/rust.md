@@ -932,9 +932,9 @@ the interface; it is one type, `EditorPane`.
     says when the call is over.
   - F12, or a click with ⌘ (Ctrl elsewhere) held, goes to a definition, and
     Shift-F12 lists the references (`places.rs`). A place in another file is an
-    event for the app, `EditorEvent::GoTo`: the window that has the file, or a
-    new one, gives the place to its pane's `go_to`, and shows the text also
-    where it showed the file's preview. ⇧⌘O, or Ctrl-Shift-O, lists the symbols:
+    event for the app, `EditorEvent::GoTo`: the tab that has the file, in
+    whichever window, or a new one gives the place to its pane's `go_to`, and
+    shows the text also where it showed the file's preview. ⇧⌘O, or Ctrl-Shift-O, lists the symbols:
     the server's, or what the grammar knows (`Tree::symbols`) where there is no
     server or it has none to say.
     What was asked is let go when the caret or the text moves on, and what
@@ -964,7 +964,7 @@ the interface; it is one type, `EditorPane`.
 - **Back and forward** (`history.rs`: Ctrl-minus and Ctrl-Shift-minus on a Mac,
   Alt with ← and → elsewhere, a mouse's side buttons) go to where one was before
   a definition, a reference, a symbol, a problem or another file. The app's
-  panes share one `Options::history`, so the way leads through its windows; a
+  panes share one `Options::history`, so the way leads through its tabs; a
   place goes with the edits of its file. Whoever takes the person elsewhere
   calls `leave_place` first.
 - **The line over the text** (`breadcrumb.rs`, `Options::breadcrumb`, on in the
@@ -996,10 +996,10 @@ the interface; it is one type, `EditorPane`.
   line or a whole area, read-only, no line numbers. `EditorEvent` tells of
   changes and, for a line, of Return.
 
-Until there are tabs, `overterm-app <file>` opens a file in a window of its own,
-in the editor or in a preview (below); until there are settings,
-`OVERTERM_EDITOR="vimMode completions=false"` has them, by their names in the
-Swift app's `settings.json`: `languageServers` and `formatOnSave` too.
+`overterm-app <file>` opens a file in a tab, in the editor or in a preview
+(below). Until there are settings, `OVERTERM_EDITOR="vimMode completions=false"`
+has them, by their names in the Swift app's `settings.json`: `languageServers`
+and `formatOnSave` too.
 
 What it doesn't do: replace, compare the two sides of a conflict, fold without
 Vim's keys, list the blocks of a Terraform file, a middle click's paste on
@@ -1072,10 +1072,10 @@ Wayland.
 | The same with Japanese or Chinese on: `dw` in normal mode, then `i` and a word | The letters are commands where the method lets them through, else what it puts together is at the foot and not in the text; after `i` it composes at the caret |
 | The same, and `Ctrl-F`, `Ctrl-D`, `Ctrl-[` on Linux and Windows; `Ctrl-C` with a word selected by the mouse | A page, half a page, Esc; the word is copied |
 | `:%s/e/E/g` in 50 MB of source, and keys right after it; again, and Esc | The foot says it works; the keys come after it; Esc leaves the text as it was |
-| In a project with its language server: the pointer on a name; ⌘ (Ctrl) held over it, and a click; into the box that is shown, and out | What it is after half a second; it is underlined and the click goes there, into another window if need be; the box stays while the pointer is in it |
-| There, F2 on a name that other files have too, one of them open in another window with something unsaved | What will change is listed before anything does; the window's text changes with one undo, the rest are written |
-| After a click with ⌘ (Ctrl) held into another file: back and forward by the keys and by the mouse's side buttons | The window one came from is in front with the caret where it was, and the other one again |
-| ⇧⌘M (Ctrl-Shift-M) with two files open in two windows, one with a mistake; Return on it | Both files' problems are there, the errors first; the other window comes to the front, at the place |
+| In a project with its language server: the pointer on a name; ⌘ (Ctrl) held over it, and a click; into the box that is shown, and out | What it is after half a second; it is underlined and the click goes there, into another tab if need be; the box stays while the pointer is in it |
+| There, F2 on a name that other files have too, one of them open in another tab with something unsaved | What will change is listed before anything does; that tab's text changes with one undo, the rest are written |
+| After a click with ⌘ (Ctrl) held into another file: back and forward by the keys and by the mouse's side buttons | The tab one came from is in front with the caret where it was, and the other one again |
+| ⇧⌘M (Ctrl-Shift-M) with two files open in two tabs, one with a mistake; Return on it | Both files' problems are there, the errors first; the other tab comes to the front, at the place |
 | The caret through a file's functions, by the arrows held down and by clicks; the window made narrow | The line over the text follows when the caret rests, without a flicker; what it loses is its beginning |
 | A right click on a word, on something selected, and near the window's corner; there arrows, a letter, Return, Esc, a click elsewhere; the Menu key on Windows and Linux; with VoiceOver on | The menu is whole in the window; it does what a system's menu does, and the text has the keyboard afterwards; each command is said as it is chosen |
 | ⌘P (Ctrl-P) in a big repository, some letters at once and Return right after; again, and Return alone | The list is there at once and the files soon after; it goes to what was typed; it goes back to the file before |
