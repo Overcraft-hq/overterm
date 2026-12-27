@@ -20,7 +20,7 @@ pub static ACTIVITY: About = About {
         PanelCommand {
             id: SWITCH,
             title: "Activity Switcher",
-            key: Some(("ctrl-cmd-a", "ctrl-shift-x s")),
+            key: Some(("ctrl-cmd-a", "ctrl-shift-g a")),
         },
         PanelCommand { id: LISTENING, title: "Activity: Listening", key: None },
         PanelCommand { id: FREE, title: "Free a Port…", key: None },

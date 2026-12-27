@@ -9,7 +9,7 @@ use super::verbs::{Desk, OPENS, desk};
 use super::*;
 use crate::switcher::Switcher;
 
-const KEY: &str = if cfg!(target_os = "macos") { "ctrl-cmd-a" } else { "ctrl-shift-x s" };
+const KEY: &str = if cfg!(target_os = "macos") { "ctrl-cmd-a" } else { "ctrl-shift-g a" };
 
 impl Desk {
     fn switcher(&mut self) -> Option<Entity<Switcher>> {

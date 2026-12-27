@@ -2187,7 +2187,7 @@ takes it back; any other key goes to the program, the first one before it.
 | Files: to the trash | ⌘⌫ | Delete | ours |
 | Files: the row's menu | M | M | ours |
 | Activity | ⌥⌘A | Ctrl+Shift+X, then A | ours; the page's own keys are under `?` |
-| Its switcher: a port or a busy process, to show, open or free | ⌃⌘A | Ctrl+Shift+X, then S | ours |
+| Its switcher: a port or a busy process, to show, open or free | ⌃⌘A | Ctrl+Shift+G, then A | ours |
 
 What is still to be built, and where it will be:
 
@@ -2268,7 +2268,7 @@ it.
 | | Tab Peek | ⇧⌘E | the strip has two tabs | Ctrl+Shift+X, then O |
 | | Toggle Sidebar; Files; Tab List | ⌘B | always | Ctrl+Shift+B; the rail |
 | | Inbox | ⌘I | always | Ctrl+Shift+X, then I; the tray at the strip's end |
-| | Activity; Activity Switcher; Activity: Listening; Free a Port… | ⌥⌘A; ⌃⌘A | always | Ctrl+Shift+X, then A, S; the rail's foot |
+| | Activity; Activity Switcher; Activity: Listening; Free a Port… | ⌥⌘A; ⌃⌘A | always | Ctrl+Shift+X, then A; Ctrl+Shift+G, then A; the rail's foot |
 | Groups | Go to Group 1 … 9 | ⌃⌘1 … ⌃⌘9 | there is one at that place | Ctrl+Shift+G, 1 … 9 |
 | | Group Selected Tabs; Group Switcher; Focus on This Group; Stash Group; Broadcast Input to Group… | ⌃⌘N; ⌃⌘G; ⌃⌘F; ⌃⌘S; ⌃⌘B | a tab is there; a group; the tab is in one | Ctrl+Shift+G, then N, G, F, S, B |
 | Panes | Split Right; Split Down; Split Best Fit | ⌘D G; ⇧⌘D G; | a tab is there | Ctrl+Shift+O; Ctrl+Shift+E; the pane's menu |
