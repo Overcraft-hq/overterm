@@ -117,7 +117,8 @@ fn each_pane_with_what_runs_and_where(cx: &mut TestAppContext) {
     let panes: Vec<_> = said.panes.iter().map(|it| (it.name.as_str(), it.state.as_str())).collect();
     // One the table of programs doesn't know is called by its own name.
     assert_eq!(panes, [("frobnicate", "Running · 2 min"), ("Shell", "Idle")]);
-    let shop = PathBuf::from(if cfg!(windows) { "C:/work/shop" } else { "/work/shop" });
+    // As the system writes it, which a shell on Windows may not.
+    let shop = PathBuf::from(if cfg!(windows) { r"C:\work\shop" } else { "/work/shop" });
     assert_eq!(said.panes[0].folder, Some(shop.display().to_string()));
     assert_eq!(said.panes[0].branch, None);
     assert!(said.notes.iter().any(|it| it.starts_with("Muted")), "{:?}", said.notes);
