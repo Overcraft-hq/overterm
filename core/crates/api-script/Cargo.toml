@@ -13,6 +13,8 @@ overterm-database-tls = { path = "../database-tls" }
 overterm-net = { path = "../net" }
 overterm-platform = { path = "../platform" }
 getrandom.workspace = true
+p12-keystore = "0.4"
+pkcs8 = { version = "0.11", features = ["encryption", "pem"] }
 miniz_oxide.workspace = true
 serde_json.workspace = true
 sha1.workspace = true
@@ -29,4 +31,6 @@ hyper = { workspace = true, features = ["http2", "server"] }
 hyper-util = { workspace = true, features = ["tokio"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "net", "macros"] }
 overterm-answers = { path = "../answers" }
+rustls = { workspace = true, features = ["ring", "std", "tls12"] }
 tempfile.workspace = true
+tokio-rustls = { workspace = true, features = ["ring", "tls12"] }

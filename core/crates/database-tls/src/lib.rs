@@ -1,15 +1,17 @@
 //! TLS for the database drivers' own sockets, with rustls: what a
 //! connection's TLS mode trusts — any certificate (encrypted, not checked,
 //! as libpq's Require and Swift's `certificateVerification = .none`), the
-//! system's certificates, or a private CA's bundle — and the handshake.
+//! system's certificates, or a private CA's bundle — the identity a client
+//! presents when the server asks for one (mTLS), and the handshake.
 
 use std::sync::Arc;
 
-pub use rustls::ClientConfig;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::{CryptoProvider, verify_tls12_signature, verify_tls13_signature};
 use rustls::pki_types::pem::PemObject;
-use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+pub use rustls::pki_types::{CertificateDer, PrivateKeyDer};
+use rustls::pki_types::{ServerName, UnixTime};
+pub use rustls::{ClientConfig, pki_types};
 use rustls::{DigitallySignedStruct, Error, RootCertStore, SignatureScheme};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_rustls::TlsConnector;
@@ -25,6 +27,14 @@ pub enum Trust {
     System,
     /// A private CA's bundle (a PEM file), and the host's name.
     Bundle(String),
+}
+
+/// A client's certificate chain and its key, presented when the server
+/// asks (mTLS). Held in memory only.
+#[derive(Debug)]
+pub struct Identity {
+    pub chain: Vec<CertificateDer<'static>>,
+    pub key: PrivateKeyDer<'static>,
 }
 
 /// Believes any certificate; checks only that the handshake's signatures
@@ -69,28 +79,35 @@ impl ServerCertVerifier for Unchecked {
 
 /// The client's TLS for `trust`, its failures in words.
 pub fn client(trust: &Trust) -> Result<Arc<ClientConfig>, String> {
+    client_with(trust, None)
+}
+
+/// The client's TLS for `trust`, presenting `identity` when the server asks
+/// for a certificate; its failures in words.
+pub fn client_with(
+    trust: &Trust,
+    identity: Option<&Identity>,
+) -> Result<Arc<ClientConfig>, String> {
     // The provider the system's verifier is built with: ring, as the
     // workspace's features have it.
     let system = {
         use rustls_platform_verifier::ConfigVerifierExt;
         ClientConfig::with_platform_verifier().map_err(|it| it.to_string())?
     };
-    if *trust == Trust::System {
+    if *trust == Trust::System && identity.is_none() {
         return Ok(Arc::new(system));
     }
     let provider = system.crypto_provider().clone();
     let builder = ClientConfig::builder_with_provider(provider.clone())
         .with_safe_default_protocol_versions()
         .map_err(|it| it.to_string())?;
-    let config = match trust {
-        Trust::System => return Ok(Arc::new(system)),
-        Trust::Any { sni } => {
-            let mut config = builder
-                .dangerous()
-                .with_custom_certificate_verifier(Arc::new(Unchecked(provider)))
-                .with_no_client_auth();
-            config.enable_sni = *sni;
-            config
+    let wants_identity = match trust {
+        Trust::System => {
+            use rustls_platform_verifier::BuilderVerifierExt;
+            builder.with_platform_verifier().map_err(|it| it.to_string())?
+        }
+        Trust::Any { .. } => {
+            builder.dangerous().with_custom_certificate_verifier(Arc::new(Unchecked(provider)))
         }
         Trust::Bundle(file) => {
             let mut roots = RootCertStore::empty();
@@ -103,9 +120,18 @@ pub fn client(trust: &Trust) -> Result<Arc<ClientConfig>, String> {
                     format!("The CA file holds a certificate that can't be used: {error}")
                 })?;
             }
-            builder.with_root_certificates(roots).with_no_client_auth()
+            builder.with_root_certificates(roots)
         }
     };
+    let mut config = match identity {
+        None => wants_identity.with_no_client_auth(),
+        Some(identity) => wants_identity
+            .with_client_auth_cert(identity.chain.clone(), identity.key.clone_key())
+            .map_err(|error| format!("The client certificate can't be used: {error}"))?,
+    };
+    if let Trust::Any { sni } = trust {
+        config.enable_sni = *sni;
+    }
     Ok(Arc::new(config))
 }
 
