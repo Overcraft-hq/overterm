@@ -3,6 +3,9 @@
 //! it. Its parts answer as the Swift app's do (`Tests/Answers/api`).
 
 pub mod bru;
+pub mod curl;
+pub mod http_file;
+pub mod import;
 pub mod plan;
 pub mod request;
 pub mod url;
