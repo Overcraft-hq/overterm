@@ -4565,6 +4565,7 @@ dependencies = [
  "overterm-cli",
  "overterm-masking",
  "overterm-net",
+ "overterm-platform",
  "overterm-settings",
  "regex",
  "serde_json",
