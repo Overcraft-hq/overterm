@@ -229,6 +229,8 @@ fn on_a_terminal_its_path_is_typed(cx: &mut TestAppContext) {
     stage.let_go(point(px(700.), px(300.)), Modifiers::default());
     stage.until("its path", |it| written(it).len() > before.len());
     let typed = written(&mut stage);
-    assert!(typed.trim_end().ends_with("readme"), "{typed:?}");
+    // As the shell of this system wants it, in quotation marks or not.
+    let name = typed.trim_end_matches([' ', '"', '\'']);
+    assert!(name.ends_with("readme"), "{typed:?}");
     assert!(!typed.contains('\r'));
 }
