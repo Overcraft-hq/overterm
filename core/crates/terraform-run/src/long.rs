@@ -8,7 +8,7 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use overterm_platform::process::{
-    Cancel, Command, Exit, Finished, Keep, ProcessError, Run, Runner, Running, Signal,
+    Cancel, Command, Environment, Exit, Finished, Keep, ProcessError, Run, Runner, Running, Signal,
 };
 use overterm_terraform::disk::Root;
 use overterm_terraform::hidden::Hidden;
@@ -139,6 +139,7 @@ impl Terraform {
         let workspace_said = (is_named || W::DOES == Does::Plan).then_some(workspace);
         let purpose = Purpose::Reaching { workspace: workspace_said };
         let environment = self.environment(purpose, self.folder());
+        let cache = (W::DOES == Does::Init).then(|| cache(&environment, self.folder())).flatten();
         let command =
             Command::new(self.program(), environment).args(arguments).directory(self.folder());
         let run = Run::new(command)
@@ -146,16 +147,26 @@ impl Terraform {
             .stopped_by(Signal::Interrupt, GRACE)
             .keep_stdout(Keep::First(0));
         let identity = backend.and_then(|it| it.identity(workspace, self.folder()));
-        let shared =
+        let state =
             identity.map_or_else(|| Shared::Folder(self.folder().to_owned()), Shared::State);
+        let shares = [Some(state), cache].into_iter().flatten().collect();
         let who = Who { does: W::DOES, folder: self.folder().to_owned() };
-        let place = self.runs().turns.line_up(shared, who);
+        let place = self.runs().turns.line_up(shares, who);
         let runner = self.runs().long.clone();
         Ok(Waiting(Some(Ready { runner, run, work, place })))
     }
 }
 
-/// A run that waits until no other is at its state. Ready, it is started. Dropped, it
+/// The folder that inits leave the providers in for each other, by where it really is: it
+/// isn't sure to stand two at a time. One that the person's CLI configuration names isn't
+/// seen, for nobody opens that file.
+fn cache(environment: &Environment, folder: &Path) -> Option<Shared> {
+    let named = environment.get("TF_PLUGIN_CACHE_DIR").filter(|named| !named.is_empty())?;
+    let cache = folder.join(named);
+    Some(Shared::Cache(cache.canonicalize().unwrap_or(cache)))
+}
+
+/// A run that waits until no other is at its state, nor another init at its providers. Ready, it is started. Dropped, it
 /// never is, and leaves the line.
 #[must_use = "it starts when it is waited for"]
 pub struct Waiting<W>(Option<Ready<W>>);

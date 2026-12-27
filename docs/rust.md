@@ -1459,6 +1459,9 @@ workspaces, an init and a plan. The apply is still to come.
 - **Who waits for a run holds it**: let go of, it gets an interrupt, and two seconds
   later its end.
 
+*Later:* the empty home is a second one beside that which `lsp` gives terraform-ls. One
+for both is enough.
+
 An isolated run looks for terraform only in its own home, so no test finds the
 person's. The tests have a program of their own in its place, which writes down how it
 was started (`src/bin/overterm-terraform-stand-in.rs`).
@@ -1492,6 +1495,12 @@ two worktrees may share one. The second run waits, and says for whom
 (`Waiting::behind`). Its turn is over when terraform is gone, not when nobody waits for
 it any more. Everybody else is kept out by terraform's own lock, which is always taken.
 Where the settings don't say which state it is, the folder stands for it.
+
+**Inits with one plugin cache go one after the other too** (`TF_PLUGIN_CACHE_DIR`, by the
+folder it really is): Terraform's documentation doesn't promise that the cache stands
+several at once. *Not seen* is a cache that the person's CLI configuration names
+(`plugin_cache_dir` in `~/.terraformrc`). Of that file Overterm asks only whether it is
+there and never opens it, for it may hold credentials.
 
 **Not run at all** is a root of HCP Terraform's, one whose backend changed since init,
 and one whose selected workspace isn't there any more: terraform would make it, and plan

@@ -14,8 +14,15 @@ use std::path::Path;
 
 /// The variables whose values are written down: ours, and none with a secret in it. Of
 /// the others only the name.
-const VALUES: [&str; 6] =
-    ["CHECKPOINT_DISABLE", "HOME", "TF_CLI_CONFIG_FILE", "TF_DATA_DIR", "TF_INPUT", "TF_WORKSPACE"];
+const VALUES: [&str; 7] = [
+    "CHECKPOINT_DISABLE",
+    "HOME",
+    "TF_CLI_CONFIG_FILE",
+    "TF_DATA_DIR",
+    "TF_INPUT",
+    "TF_PLUGIN_CACHE_DIR",
+    "TF_WORKSPACE",
+];
 
 fn main() {
     let program = std::env::current_exe().unwrap();

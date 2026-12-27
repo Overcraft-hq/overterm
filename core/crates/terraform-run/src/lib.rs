@@ -13,8 +13,8 @@
 //!   reads also at its time. It is asked with an interrupt, on which terraform gives its
 //!   lock back. What it says is read to a bound.
 //! - **One plan or init for a state at a time** ([`Waiting`]), whichever folder it is
-//!   in. The state is free when terraform is gone, and its exit code alone says how it
-//!   ended ([`Outcome`]).
+//!   in, and one init for a plugin cache. The state is free when terraform is gone, and
+//!   its exit code alone says how it ended ([`Outcome`]).
 //! - **An error quotes no code.** Terraform's own summary and the line it names, and
 //!   not the lines beside it: there the values stand.
 //! - **In an isolated run nobody's terraform is looked for**, only one in the run's own

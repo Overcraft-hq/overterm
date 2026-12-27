@@ -215,7 +215,7 @@ mod tests {
 
     fn ears() -> (Board, Ears) {
         let who = Who { does: Does::Plan, folder: "acme".into() };
-        let place = Turns::default().line_up(Shared::Folder("acme".into()), who);
+        let place = Turns::default().line_up(vec![Shared::Folder("acme".into())], who);
         let board = Board::default();
         let ears = Ears::new(&board, &Hidden::default(), place);
         (board, ears)

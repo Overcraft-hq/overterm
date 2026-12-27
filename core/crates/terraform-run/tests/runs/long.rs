@@ -222,6 +222,37 @@ fn two_folders_with_one_state_go_one_after_the_other() {
 }
 
 #[test]
+fn inits_with_one_cache_go_one_after_the_other() {
+    let desk = Desk::new();
+    let dns = S3.replace("net", "dns");
+    let roots = [("envs/dev", S3), ("envs/dns", &*dns)];
+    let roots = roots.map(|(folder, config)| (folder, root(&desk, folder, config)));
+    fs::create_dir_all(desk.checkout().join("providers")).unwrap();
+    // From each root another path, and one folder.
+    let environment = desk.environment(&["bin"]).with("TF_PLUGIN_CACHE_DIR", "../../providers");
+    let runs = Runs::new(&desk.platform, &desk.processes, &environment);
+    let [net, dns] = roots.each_ref().map(|(folder, _)| find(&desk, &runs, folder));
+    let first = block_on(net.init(&roots[0].1)).unwrap();
+    let mut second = block_on(dns.init(&roots[1].1)).unwrap();
+    let plan = line_up(&desk, &net, &roots[0].1).unwrap();
+    assert!(is_ready(&mut second).is_none());
+    let who = Who { does: Does::Init, folder: desk.checkout().join("envs/dev") };
+    assert_eq!((second.behind().as_ref(), plan.behind().as_ref()), (Some(&who), Some(&who)));
+    block_on(block_on(first).ended()).unwrap();
+    assert_eq!(second.behind(), None);
+    // A plan only uses what is there.
+    block_on(block_on(plan).ended()).unwrap();
+    block_on(block_on(second).ended()).unwrap();
+    assert_eq!(desk.calls()[0].one("TF_PLUGIN_CACHE_DIR"), "../../providers");
+
+    let without = desk.runs(&["bin"]);
+    let [net, dns] = roots.each_ref().map(|(folder, _)| find(&desk, &without, folder));
+    let first = block_on(net.init(&roots[0].1)).unwrap();
+    assert!(is_ready(&mut block_on(dns.init(&roots[1].1)).unwrap()).is_some(), "none is shared");
+    drop(first);
+}
+
+#[test]
 fn one_that_waits_no_longer_is_never_started() {
     let desk = Desk::new();
     let root = root(&desk, "envs/dev", S3);
