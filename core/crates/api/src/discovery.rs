@@ -40,9 +40,16 @@ impl Kind {
 /// Something to start from.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Source {
-    File { path: PathBuf, kind: Kind },
+    File {
+        path: PathBuf,
+        kind: Kind,
+    },
     /// `spec` answered with an OpenAPI document titled `title`; `base` is the server.
-    Server { base: String, spec: String, title: String },
+    Server {
+        base: String,
+        spec: String,
+        title: String,
+    },
 }
 
 impl Source {
@@ -56,8 +63,10 @@ impl Source {
     pub fn title(&self) -> String {
         match self {
             Source::File { path, kind } => {
-                let name =
-                    path.file_name().map(|it| it.to_string_lossy().into_owned()).unwrap_or_default();
+                let name = path
+                    .file_name()
+                    .map(|it| it.to_string_lossy().into_owned())
+                    .unwrap_or_default();
                 format!("{}: {name}", kind.title())
             }
             Source::Server { base, title, .. } => {

@@ -71,6 +71,7 @@ tempfile = "3"
 tokio = "1"
 tokio-rustls = { version = "0.26", default-features = false }
 toml = "1"
+unicode-normalization = "0.1"
 unicode-segmentation = "1.12"
 zeroize = "1"
 # GPUI's own version of it.

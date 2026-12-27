@@ -10,15 +10,18 @@ publish.workspace = true
 boa_engine = { version = "0.22", default-features = false }
 overterm-api = { path = "../api" }
 overterm-database-tls = { path = "../database-tls" }
+overterm-masking = { path = "../masking" }
 overterm-net = { path = "../net" }
 overterm-platform = { path = "../platform" }
 futures = { workspace = true, features = ["executor"] }
 getrandom.workspace = true
+jiff.workspace = true
 p12-keystore = "0.4"
 pkcs8 = { version = "0.11", features = ["encryption", "pem"] }
 miniz_oxide.workspace = true
 serde_json.workspace = true
 sha1.workspace = true
+unicode-normalization.workspace = true
 
 [lints]
 workspace = true

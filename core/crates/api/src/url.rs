@@ -182,6 +182,11 @@ pub fn make(address: &str, encode_url: bool) -> Option<String> {
     parse(&encode(address, query_allowed, false)).map(|(url, _, _)| url)
 }
 
+/// `addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)`.
+pub fn query_encode(text: &str) -> String {
+    encode(text, |c| pchar(c) || matches!(c, '/' | '?'), false)
+}
+
 /// application/x-www-form-urlencoded, as Bruno's (qs) writes it.
 pub fn form_encode(text: &str) -> String {
     encode(text, unreserved, false)

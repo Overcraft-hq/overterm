@@ -5029,10 +5029,12 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "jiff 1.1.1",
  "miniz_oxide 0.9.1",
  "overterm-answers",
  "overterm-api",
  "overterm-database-tls",
+ "overterm-masking",
  "overterm-net",
  "overterm-platform",
  "p12-keystore",
@@ -5043,6 +5045,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-rustls",
+ "unicode-normalization",
 ]
 
 [[package]]
