@@ -32,6 +32,8 @@ pub fn version() -> String {
 pub fn answer(isolated: bool, cx: &mut App) {
     // The window it is asked in can't be reached until that is done.
     cx.on_action(|_: &About, cx| cx.defer(about));
+    cx.on_action(|_: &Quit, cx| cx.defer(overterm_window::quit));
+    cx.on_action(|_: &QuitWhenAgentsFinish, cx| cx.defer(overterm_window::quit_when_done));
     if MAC {
         cx.on_action(|_: &Hide, cx| cx.hide());
         cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());

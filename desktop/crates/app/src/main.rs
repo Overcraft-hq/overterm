@@ -218,11 +218,6 @@ fn main() {
             eprintln!("overterm: the app's own fonts can't be used: {error}");
         }
         overterm_editor::init(cx);
-        cx.on_action(|_: &Quit, cx| overterm_window::quit(cx));
-        cx.on_action(|_: &QuitWhenAgentsFinish, cx| {
-            // It may be asked by a key, in a window that can't be read before that is done.
-            cx.defer(overterm_window::quit_when_done);
-        });
         menu_bar::answer(platform.is_isolated(), cx);
         // None starts before a file is open that has one.
         let servers = Servers::new(&platform, processes.clone(), platform.environment());
