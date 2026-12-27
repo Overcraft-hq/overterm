@@ -49,6 +49,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
+| `desktop/packaging/macos` | the app as a Mac's bundle: its programs, its icon, what it says of itself, signed |
 | `core/crates/command-line` | a command line read as a shell splits it, never run: its commands, and the program behind `sudo` and the like |
 | `core/crates/layout` | what a window holds and by which rules: tabs, their order and islands, panes, the sidebar |
 | `desktop/crates/window` | the app's window: the strip in the title bar, the sidebar, panes, menus, keys |
@@ -207,6 +208,7 @@ make rust-lint    # formatting and clippy as CI has them; FIX=1 formats
 make rust-deny    # licences and known vulnerabilities
 make rust-licenses # the licence texts the app shows; CHECK=1 only checks
 make rust         # the release build; CONFIG=debug the debug one
+make rust-app     # a Mac's bundle, "Overterm Preview.app"; CONFIG=debug the debug one
 make rust-clean   # this checkout's Rust builds
 ```
 
@@ -259,8 +261,9 @@ linker and the Windows SDK. Git is only needed for the repository itself.
 ## Ten minutes by hand
 
 What no test can show and would hurt most if it were wrong, the worst first. On
-a Mac, from this checkout: `make rust-run FILE="$PWD/README.md"`. It opens with
-that file. It has folders of its own, apart from the Swift app's, and reads your
+a Mac, from this checkout: `make rust-run FILE="$PWD/README.md"`. Or, since the
+Dock, the menu bar and ⌘-Tab know only a bundle by its name, `make rust-app` and
+`open "Overterm Preview.app" --args "$PWD/README.md"`. It opens with that file. It has folders of its own, apart from the Swift app's, and reads your
 Ghostty configuration. The whole lists are in "To try by hand" of the terminal,
 the editor, the window and the previews.
 
@@ -3580,6 +3583,50 @@ into the file, if it did.
 | Pull the window onto a screen of another scale | Sharp there too |
 | Change the theme while one is open | Its ground and bars follow |
 | VoiceOver (Mac), Orca (Linux) | A table's name, its rows and columns, and which are chosen; a PDF's pages with their numbers and words; a model's name, size and from where it is seen; each control's name and whether it is on |
+
+## The Mac's bundle
+
+`make rust-app` builds the app in release and puts "Overterm Preview.app" into
+this checkout; open it there, or drag it where you like. `overterm-bundle`
+(`desktop/packaging/macos`) makes it.
+
+- **It touches nothing of the shipped app's.** Its names are `App::PREVIEW` in
+  `overterm-platform`, the one place for them: another name in the menus, folders,
+  sockets, a cache and keychain items of its own. Both run beside each other.
+- **It claims nothing.** macOS gives a kind of file, a link or a service to any
+  bundle it has seen that asks for it, so the preview asks for none: no Open
+  With, no `overterm://`, no line in the Finder's menu, no login item. It isn't
+  installed, and nothing tells the system about it.
+- **What is in it**: the app and the three programs that read files in
+  `Contents/MacOS`, which is where the app looks for them; the `overterm` command
+  in `Contents/Helpers`, a folder that can be on a `PATH` without the others; the
+  licences and the icon. Fonts, themes, grammars and the terminal's description
+  are inside the app's own program. 80 MB in all, 58 of them the app: what its
+  functions are called stays in, so that a crash report can be read.
+- **Its icon is the shipped one turned to light**, made from the same drawing each
+  time.
+- **It is for macOS 15.4 and later**, as the shipped app is: nobody has tried an
+  older one. Each program's own head says which system it was linked for and which
+  libraries it loads; one that asks for a newer macOS, or loads a library that no
+  other Mac has, isn't packed. The bundle is for the kind of Mac it was built on.
+- **Signed with `SIGN_IDENTITY`**, from the environment or an untracked `local.mk`,
+  else by nobody (ad hoc). By nobody, every build is another app to macOS, and it
+  asks again for the microphone and the like. There is no notarization: on another
+  Mac the first start has to be allowed in System Settings.
+- The bundle before stays until the new one is whole, and only a bundle with our id
+  is replaced. The new one is asked for its version (`--version`, which opens
+  nothing) from where it lies, so one that doesn't load isn't handed out.
+
+The tests pack stand-ins and ask macOS about the bundle. That the real app starts
+from one is tried by hand.
+
+| Try | Look for |
+|---|---|
+| Open it beside the shipped app; ⌘-Tab, the Dock, the menu bar | Two apps, by name and icon; its own tabs, none of the other's |
+| A 3D file, a PDF and a picture | Each shown: its reader was found |
+| `ls ~/Library/Application\ Support` before and after | One new folder, "Overterm Preview" |
+| Finder's Open With on a text file, and a web link in Mail | No preview among them |
+| A second `make rust-app`, then open it again | The same tabs, the same settings |
 
 ## Licences and advisories
 

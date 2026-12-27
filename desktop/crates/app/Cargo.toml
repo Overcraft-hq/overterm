@@ -68,6 +68,7 @@ windows = { workspace = true, features = ["Win32_System_ProcessStatus", "Win32_S
 futures = { workspace = true, features = ["executor"] }
 ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
 gpui = { workspace = true, features = ["test-support"] }
+overterm-bundle = { path = "../../packaging/macos" }
 overterm-lsp = { path = "../../../core/crates/lsp" }
 
 [lints]

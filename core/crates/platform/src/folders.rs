@@ -36,6 +36,15 @@ impl App {
     /// own and only reads these.
     pub const OVERTERM: Self =
         Self { id: "io.github.overcraft-hq.overterm", name: "Overterm", folder: "overterm" };
+
+    /// This one, while it isn't finished: beside the app people have now, it
+    /// writes nothing into that one's folders or keychain items. The one place
+    /// for its names: the app's, its bundle's, its folders'.
+    pub const PREVIEW: Self = Self {
+        id: "io.github.overcraft-hq.overterm.preview",
+        name: "Overterm Preview",
+        folder: "overterm-preview",
+    };
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

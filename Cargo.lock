@@ -4582,6 +4582,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
  "overterm-activity",
+ "overterm-bundle",
  "overterm-disk",
  "overterm-editor",
  "overterm-field",
@@ -4636,6 +4637,15 @@ dependencies = [
  "tempfile",
  "tokio",
  "zeroize",
+]
+
+[[package]]
+name = "overterm-bundle"
+version = "0.0.0"
+dependencies = [
+ "image",
+ "overterm-platform",
+ "tempfile",
 ]
 
 [[package]]

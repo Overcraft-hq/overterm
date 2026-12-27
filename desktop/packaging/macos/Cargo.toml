@@ -1,0 +1,17 @@
+[package]
+name = "overterm-bundle"
+description = "Puts the built app and the programs it starts into a macOS bundle (docs/rust.md, The Mac's bundle)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+image = { workspace = true, features = ["png"] }
+overterm-platform = { path = "../../../core/crates/platform" }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
