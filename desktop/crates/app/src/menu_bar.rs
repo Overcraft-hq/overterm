@@ -12,7 +12,7 @@ use overterm_window::commands::{self, *};
 use overterm_window::{ShowPanel, is_free, only_shown, written};
 
 use crate::host::PANELS;
-use crate::{NAME, Quit, taking};
+use crate::{NAME, Quit, QuitWhenAgentsFinish, taking};
 
 actions!(overterm, [About, Hide, HideOthers, Website]);
 
@@ -129,7 +129,11 @@ pub fn menus() -> Vec<Menu> {
     let app = [MenuItem::action(format!("About {NAME}"), About), or()].into_iter();
     let app = app.chain([MenuItem::action(taking::NAME, taking::FromOverterm), or()]);
     let app = app.chain(hides.into_iter().filter(|_| MAC));
-    let app = app.chain([MenuItem::action(format!("Quit {NAME}"), Quit)]);
+    let quits = [
+        MenuItem::action("Quit When Agents Finish", QuitWhenAgentsFinish),
+        MenuItem::action(format!("Quit {NAME}"), Quit),
+    ];
+    let app = app.chain(quits);
     let app = Menu::new(NAME).items(app);
     let file = Menu::new("File").items([
         line::<NewWindow>(),

@@ -3,6 +3,7 @@
 
 use std::any::Any;
 use std::cell::RefCell;
+use std::hash::{DefaultHasher, Hasher as _};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
@@ -352,6 +353,15 @@ impl Item for OpenFile {
 
     fn is_unsaved(&self, cx: &App) -> bool {
         self.document.read(cx).editor().is_some_and(|editor| editor.read(cx).is_unsaved())
+    }
+
+    fn unsaved(&self, cx: &App) -> Option<u64> {
+        let editor = self.document.read(cx).editor()?.read(cx);
+        editor.is_unsaved().then(|| {
+            let mut hasher = DefaultHasher::new();
+            editor.text().chunks().for_each(|it| hasher.write(it.as_bytes()));
+            hasher.finish()
+        })
     }
 
     fn may_close(&self, window: &mut Window, cx: &mut App) -> Task<bool> {

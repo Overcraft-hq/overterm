@@ -34,7 +34,8 @@ pub struct Agent<Id> {
 }
 
 impl<Id> Agent<Id> {
-    fn said(&self) -> String {
+    /// `Claude Code in “api”`.
+    pub fn said(&self) -> String {
         format!("{} in “{}”", self.name, shown::line(&self.title))
     }
 }
@@ -151,6 +152,22 @@ impl<Id> Agents<Id> {
             said += " only one with a time is kept for the next launch.";
         }
         Some(said)
+    }
+
+    /// What is said where the person quits during the wait; `None` where nothing is cut
+    /// off any more.
+    pub fn cut_off(&self) -> Option<String>
+    where
+        Id: Clone,
+    {
+        let all: Vec<_> = self.work.iter().chain(&self.ask).cloned().collect();
+        let (have, them) = match &all[..] {
+            [] => return None,
+            [_] => ("hasn't", "it"),
+            _ => ("haven't", "them"),
+        };
+        let all = listed(&all);
+        Some(format!("{all} {have} finished: this cuts {them} off. Cancel goes on waiting."))
     }
 }
 
@@ -367,6 +384,12 @@ mod tests {
              for the next launch."
         );
         assert!(all.question(1).unwrap().contains("The queued prompt isn't sent"));
+        assert_eq!(
+            all.cut_off().unwrap(),
+            "Claude Code in “api”, Codex in “web” and Codex in “db\\u{202E}” haven't finished: \
+             this cuts them off. Cancel goes on waiting."
+        );
+        assert_eq!(agents(&[(4, Doing::SaysNothing)]).cut_off(), None);
         assert_eq!(agents(&[(1, Doing::Asks), (2, Doing::SaysNothing)]).question(3), None);
         let five: Vec<_> = (1..=5).map(|it| (it, Doing::Works)).collect();
         let said = agents(&five).question(0).unwrap();

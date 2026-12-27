@@ -34,6 +34,8 @@ pub(crate) struct Note {
     view: Entity<Page>,
     focus: FocusHandle,
     pub unsaved: Cell<bool>,
+    /// Which text that is.
+    pub text: Cell<u64>,
     /// What the person says to being asked about it.
     pub may_close: Cell<bool>,
     pub asked: Cell<usize>,
@@ -61,6 +63,10 @@ impl Item for Note {
 
     fn is_unsaved(&self, _: &App) -> bool {
         self.unsaved.get()
+    }
+
+    fn unsaved(&self, _: &App) -> Option<u64> {
+        self.unsaved.get().then(|| self.text.get())
     }
 
     fn may_close(&self, _: &mut Window, _: &mut App) -> Task<bool> {
@@ -266,6 +272,7 @@ impl Host for Scripted {
             view: cx.new(|_| Page(focus.clone())),
             focus,
             unsaved: Cell::new(false),
+            text: Cell::new(0),
             may_close: Cell::new(false),
             asked: Cell::new(0),
             stays: Cell::new(None),

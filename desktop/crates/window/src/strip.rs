@@ -548,6 +548,27 @@ impl Strip {
         Some(chip)
     }
 
+    /// That the app ends once its agents have finished.
+    fn quitting(&self, it: &Workspace, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        let (words, is_held) = Workspace::waits_to_quit(cx)?;
+        let theme = it.theme;
+        let ground = color(status::WAITING).opacity(if theme.is_dark { 0.16 } else { 0.18 });
+        let (picture, ink, ground) = match is_held {
+            true => (Icon::WAITS, theme.orange_text, ground),
+            false => (Icon::BACK_IN_TIME, theme.text, theme.tab),
+        };
+        let says = format!("{words}. Press for who they are, Quit Now and Don’t Quit");
+        // A tab's title may be as long as it likes.
+        let chip = chip("quitting", picture, words, ink, ground)
+            .max_w(px(210.0))
+            .debug_selector(|| "quitting".into())
+            .tooltip(tip(says, &theme))
+            .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                this.tell(cx, |it, cx| it.quitting_menu(event.position(), window, cx));
+            }));
+        Some(chip)
+    }
+
     /// Tabs closed a moment ago, and how long the newest can still come back.
     fn closing(&self, it: &Workspace, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
         let closing = it.tabs.closing();
@@ -589,7 +610,7 @@ fn chip(
         .text_color(ink)
         .font_weight(FontWeight::SEMIBOLD)
         .child(icon(picture, px(12.0), ink))
-        .child(words)
+        .child(div().min_w_0().truncate().child(words))
 }
 
 /// A tab as it is drawn, taken from the window's.
@@ -866,6 +887,7 @@ impl Render for Strip {
             .child(row)
             .child(self.reveal(selected, cx))
             .child(self.new_tab(it, cx))
+            .children(self.quitting(it, cx))
             .children(self.closing(it, cx))
             .children(self.attention(it, cx))
             .children(self.suspended(it, cx))

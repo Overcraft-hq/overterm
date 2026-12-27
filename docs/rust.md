@@ -2212,6 +2212,7 @@ it.
 | Overterm | About Overterm | | always | — |
 | | From Overterm… (What a person has already) | | always | — |
 | | Hide Overterm; Hide Others | ⌘H; ⌥⌘H | always | the window's button; the system's |
+| | Quit When Agents Finish | | always | the strip's chip while it waits |
 | | Quit Overterm | ⌘Q G | always | Ctrl+Shift+Q |
 | File | New Window; New Tab | ⌘N G; ⌘T G | always, with no window too; in a window | the same keys with Ctrl+Shift, the strip's + and its menu |
 | | New Claude Tab; New Codex Tab; New opencode Tab; New pi Tab; New Gemini Tab | ⌥⌘C; ⌥⌘X; ⌥⌘O | in a window | the strip's menu |
@@ -2307,6 +2308,7 @@ Mac by hand.
 | Run… with a terminal beside the file, at its prompt in the file's folder; again with a letter typed there; again with an agent in it, and with one that was begun by `exec`; on Windows in PowerShell, cmd and Git's bash | Into that terminal the first time; into a new tab the other times, and the terminal beside it is as it was |
 | Claude Code in two tabs, each asked to run something that needs a yes; ⌘I; read, Return; ⌫ on the other; then one whose command is longer than twelve lines; and one answered in its tab with the Inbox open | Each answer arrives once, and the agent does what was chosen; the long one takes no Return before all of it was read; the card of the one answered elsewhere goes within two seconds; the keyboard is the tab's after the last |
 | Claude Code in two tabs of one folder, each asked something else, and Codex in a third; quit, start, look at each; then `/clear` in one, ask it something, and quit half a minute later | Each has its own conversation again, Codex its folder's last; nothing starts before its tab is looked at; after `/clear` the new one comes back |
+| Claude Code at something long in one tab; ⌘Q, Quit When Agents Finish; the chip, its menu; the same with a file changed after that; with Claude asking for a yes | The app ends five seconds after the turn; the chip counts down; the changed file is asked about at the end; the question holds it, in orange |
 | A new tab for an agent that isn't installed | The window asks first; Open the Tab Anyway opens it, and the shell says that it knows no such program |
 | VoiceOver on, and a notice comes in the corner | It is read, and the keyboard stays where it was. GPUI has no word for a region that speaks by itself: if it isn't read, that is why |
 
@@ -4024,6 +4026,25 @@ session has each pane's agent (`paneAgents`, as the Swift app's file has it).
   terminal.
 - A tab that is closed and opened again has a shell alone, as in the Swift app. Taking the
   Swift app's tabs over takes no agents: they go on there.
+
+**Quitting can wait for the agents** (`desktop/crates/window/src/quitting.rs`; the rules
+are `overterm_agents::quit`'s). Where one is in the middle of a turn, the question at
+quitting has Quit When Agents Finish first, then Quit Now. The menu has a line for it,
+`app.quitWhenAgentsFinish`, without a key of ours.
+
+- Every window's strip says it meanwhile: "Quits when 2 agents finish", in orange
+  "Waiting: … needs you" while one asks, and the last five seconds. A press there has
+  the agents to go to, Don't Quit and Quit Now….
+- All must have been quiet for five seconds. A question of an agent's holds it.
+- An agent that never says when it works isn't waited for, and the question says so.
+  One whose tab is suspended counts as one of those.
+- **Unsaved files are asked about first**, and at the end again only if they were changed
+  since (`Item::unsaved`). One that is to stay open ends the wait. While any of these
+  questions stands, nothing ends by itself.
+- It is written down nowhere. When the system logs the person out it doesn't come
+  through here, and nothing is offered.
+- *Not yet:* closing the last window doesn't offer it, as the Swift app's does. What
+  terraform or an apply has to say at a quit isn't joined to the window yet.
 
 ## The notices
 
