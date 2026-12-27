@@ -1,0 +1,24 @@
+[package]
+name = "overterm-kube-gitops"
+description = "Argo CD's and Flux's objects: what each deploys, from where, and how it goes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# A cluster's kinds, scopes and times, and its JSON read as it goes by.
+overterm-kube-rows = { path = "../kube-rows" }
+# A message is an error somebody quotes, and says what it failed on.
+overterm-masking = { path = "../masking" }
+# Where in a message a manifest begins.
+regex.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true
