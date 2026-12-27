@@ -6,6 +6,7 @@
 use std::collections::{BTreeSet, HashSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::said::escaped;
 
@@ -33,12 +34,28 @@ pub struct Carried {
     settings: Option<String>,
 }
 
-impl Carried {
+/// What the person has said yes to, until the app ends: files as they were then, whoever
+/// asked. Clones are the same one.
+#[derive(Clone, Debug, Default)]
+pub struct Agreed(Arc<Mutex<HashSet<String>>>);
+
+impl Agreed {
     /// Whether the person said yes to all of them.
-    pub fn is_among(&self, agreed: &HashSet<String>) -> bool {
-        self.files.iter().all(|it| agreed.contains(it))
+    pub fn has(&self, carried: &Carried) -> bool {
+        let agreed = self.files();
+        carried.files.iter().all(|it| agreed.contains(it))
     }
 
+    pub fn add(&self, carried: &Carried) {
+        self.files().extend(carried.files.iter().cloned());
+    }
+
+    fn files(&self) -> MutexGuard<'_, HashSet<String>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Carried {
     /// In a question that has said already what they are.
     pub fn said(&self) -> String {
         if self.is_unsure {
@@ -321,6 +338,21 @@ mod tests {
             "",
         ];
         assert_eq!(others.map(inside), [None; 6]);
+    }
+
+    #[test]
+    fn a_yes_is_for_the_same_files_alone() {
+        let of = |files: &[&str]| Carried {
+            files: files.iter().map(|it| (*it).to_owned()).collect(),
+            is_unsure: false,
+            places: BTreeSet::new(),
+            settings: None,
+        };
+        let (agreed, other) = (Agreed::default(), Agreed::default());
+        agreed.clone().add(&of(&["a 1", "b 1"]));
+        assert!(agreed.has(&of(&["a 1"])) && agreed.has(&of(&["a 1", "b 1"])));
+        assert!(!agreed.has(&of(&["a 2"])) && !agreed.has(&of(&["a 1", "c 1"])));
+        assert!(!other.has(&of(&["a 1"])));
     }
 
     #[test]

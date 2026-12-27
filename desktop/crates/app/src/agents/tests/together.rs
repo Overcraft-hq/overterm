@@ -317,3 +317,42 @@ fn a_quit_says_what_goes_on_and_what_is_lost(cx: &mut TestAppContext) {
         })
     });
 }
+
+/// Whoever asked first. An empty `.git` answers nothing: nobody can say whose they are.
+#[gpui::test]
+fn one_yes_to_a_repositorys_providers_is_for_both(cx: &mut TestAppContext) {
+    const ANY: &str = "they may be any program";
+    for is_agent_first in [false, true] {
+        let Some(both) = Both::new(json!({}), cx) else { return };
+        let init = both.bin.parent().unwrap().join("shop/envs/lab/.terraform");
+        fs::create_dir_all(&init).unwrap();
+        let agents = |cx: &mut TestAppContext| {
+            let call = both.stage.agent.calls("tf_plan", json!({ "root": "envs/lab" }));
+            until(cx, "its card", |cx| both.stage.has_card(cx));
+            let agents = both.stage.editing.agents.clone();
+            let asked = agents.read_with(cx, |it, cx| {
+                let shown = it.shown.values().next().unwrap();
+                shown.card.read(cx).request().question.detail.clone()
+            });
+            both.stage.clicks("answer-1", cx);
+            assert!(answer(call, cx).starts_with("Planning"));
+            asked
+        };
+        both.presses("root envs/lab", cx);
+        if is_agent_first {
+            let asked = agents(cx);
+            assert!(asked.contains(ANY) && asked.contains("for your own plans too"), "{asked}");
+            until(cx, "it is planned", |cx| both.stand(cx).0 == 1);
+            both.plans(cx);
+            until(cx, "it isn't asked", |cx| both.stand(cx).0 == 2);
+        } else {
+            both.plans(cx);
+            assert_eq!(both.asked(cx), "envs/lab · default");
+            both.presses("say yes", cx);
+            until(cx, "it is planned", |cx| both.stand(cx).0 == 1);
+            // Its own question about a first plan stays.
+            let asked = agents(cx);
+            assert!(!asked.contains(ANY), "{asked}");
+        }
+    }
+}

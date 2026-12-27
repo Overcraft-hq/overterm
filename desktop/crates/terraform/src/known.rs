@@ -1,7 +1,7 @@
 //! What the app has one of: the plans and applies that were begun, what the person has
 //! marked, and the states that a mark has made production.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -50,8 +50,6 @@ pub(crate) struct Shared {
     program: Arc<Mutex<Option<PathBuf>>>,
     pub judge: Judge,
     versions: Arc<Mutex<HashMap<PathBuf, Version>>>,
-    /// The providers of a repository that the person has agreed to.
-    agreed: Arc<Mutex<HashSet<String>>>,
 }
 
 /// Which roots are production, for the panel, the questions and the tools of agents alike:
@@ -112,7 +110,6 @@ impl Terraform {
                 folders: platform.folders().clone(),
             },
             versions: Arc::default(),
-            agreed: Arc::default(),
         };
         shared.say(known.marked, known.program);
         let runs = shared.runs.clone();
@@ -191,11 +188,7 @@ impl Shared {
         let settings = environment::settings(&self.environment);
         let git = |folder: &Path, asked: &[&str]| self.git(folder, asked);
         let found = carried::carried(folder, false, settings.as_deref(), git);
-        found.filter(|it| !it.is_among(&lock(&self.agreed)))
-    }
-
-    pub fn agree(&self, carried: Carried) {
-        lock(&self.agreed).extend(carried.files);
+        found.filter(|it| !self.session.agreed().has(it))
     }
 
     pub async fn program(&self, folder: &Path, is_pinned: bool) -> Result<Program, String> {

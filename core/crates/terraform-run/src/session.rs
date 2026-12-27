@@ -13,6 +13,7 @@ use std::time::{Duration, Instant, SystemTime};
 use futures::executor::block_on;
 use overterm_platform::process::Environment;
 use overterm_terraform::backend::{Backend, Identity};
+use overterm_terraform::carried::Agreed;
 use overterm_terraform::closing::Ours;
 use overterm_terraform::disk::{Checkout, Root};
 use overterm_terraform::hidden::Hidden;
@@ -58,6 +59,8 @@ pub struct Session(Arc<Kept>);
 struct Kept {
     all: Mutex<All>,
     turns: Turns,
+    /// The providers of a repository that the person has said yes to.
+    agreed: Agreed,
     /// Held while applies are looked for.
     finding: Mutex<()>,
 }
@@ -103,6 +106,11 @@ pub struct Contents {
 impl Session {
     pub(crate) fn all(&self) -> MutexGuard<'_, All> {
         self.0.all.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// One yes for whoever starts them: the person's own plan, and an agent's tools.
+    pub fn agreed(&self) -> &Agreed {
+        &self.0.agreed
     }
 
     pub(crate) fn turns(&self) -> &Turns {

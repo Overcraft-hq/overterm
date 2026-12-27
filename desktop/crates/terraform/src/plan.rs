@@ -379,7 +379,9 @@ impl PlanView {
                                   window: &mut Window,
                                   cx: &mut Context<Self>| {
                                 if yes {
-                                    carried.into_iter().for_each(|it| shared.agree(it));
+                                    if let Some(carried) = &carried {
+                                        shared.session.agreed().add(carried);
+                                    }
                                     this.start(want, true, window, cx);
                                 }
                             };
@@ -674,11 +676,12 @@ async fn begin(shared: &Shared, want: &Want, is_agreed: bool) -> Result<Started,
         let risks = want.overview.checkout.risks(&folder).ok_or_else(gone)?;
         let badge = judged.badge().map(|it| format!("{it} · ")).unwrap_or_default();
         let mut lines = vec![
-            "A plan changes nothing. It runs the root’s code and its providers with your \
-             credentials, and takes the state’s lock."
+            "You plan it, not an agent. A plan changes nothing. It runs the root’s code and its \
+             providers with your credentials, and takes the state’s lock."
                 .to_owned(),
         ];
-        lines.extend(carried.as_ref().map(ToString::to_string));
+        let carries = |it| format!("{it} Your yes is for the tools of your agents too.");
+        lines.extend(carried.as_ref().map(carries));
         lines.extend(judged.words());
         lines.extend(risks.iter().map(|it| format!("  {it}")));
         let question = Question {
