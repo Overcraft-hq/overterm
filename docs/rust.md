@@ -23,6 +23,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/vim` | Vim's keys over a text: what each one does, for the editor to do |
 | `core/crates/notes` | a vault of notes as Obsidian keeps one: its files, links, index, renames, search, bases, drawings |
 | `core/crates/kube-rows` | a cluster's lists and watches as rows: what to ask, reading, following, sorting, filtering |
+| `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables |
@@ -368,7 +369,8 @@ what is otherwise there.
   as that closes; a helper without a console stays. It isn't only for tabs with
   Git's bash in them: an agent in a PowerShell tab may run its commands with
   it, and a server it sent to the background may stay. Activity's list of what
-  was left behind is to find them, once it is there. A job that nobody may
+  was left behind has the server (`node`, `python`), but not Git's own programs
+  (`ssh-agent`, `tail`): What runs on the computer. A job that nobody may
   leave isn't the answer: a program that asks to leave without looking whether
   it may would not start at all, which is worse than one that stays.
 - **Heavy output is as fast as the console**, not as the pane:
@@ -1132,6 +1134,113 @@ On an M1 Max in release, 10,000 pods with 12 columns; the medians of five runs:
 
 `cargo run --release -p overterm-kube-rows --example measure_rows` says them again, in half
 a minute. The clusters in the tests are made up, and no test looks for a real one.
+
+## What runs on the computer
+
+`core/crates/activity` (`overterm-activity`) is Activity with no interface: what
+runs, which pane and checkout it belongs to, what it uses, which ports it holds,
+what was left behind, and what may be done to it. `cargo doc -p
+overterm-activity --open` has all of it; its front page says which module does
+what. The Swift app decides what is shown and asked.
+
+- **Nobody looks, nothing is read.** There is one `Sampler` for the app.
+  Whoever looks holds a `Want`; one reading serves them all, and with the last
+  `Want` dropped its thread ends. A question (`census`, `look_up`) is answered
+  by the last reading while that is young, else by one made on the thread that
+  asks.
+- **A process is its number and its start** (`Id`). Whatever is read of it is
+  checked to be of that one, and so is whatever is sent to it, just before, by
+  `Signals`: the only way out of this crate to change a process. It sends
+  nothing to the system's first processes, to Overterm, to another user's, or to
+  one that runs another program than the person was shown.
+- **A command line leaves through a `Masker`**, which the app passes in, or not
+  at all: `RawArguments` prints nothing and is wiped.
+- **What isn't known is said so**, and never 0: `Option`, "Unread", "Unknown".
+- **What a process may be asked is a table** (`policy`), what the person is asked
+  is another (`question`); each case of them is a test. Kill always asks.
+- **Everything is tested over a made-up computer** (`made::Computer`), the rules
+  of all three systems on each of them. What the systems really say is tested
+  with children of the tests' own. No test touches another process.
+
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| read by | `sysctl`, `proc_pidinfo`, `proc_pidfdinfo` | `/proc` alone | one `NtQuerySystemInformation`, `GetExtendedTcpTable` |
+| memory shown | the footprint, as Activity Monitor | resident without what is shared | the private working set, as Task Manager |
+| others' processes | names; no use, no words | use and names; no words | use and names; no words |
+| others' listeners | `nettop`, every 10 s while asked for | with the user, not the process | with the process |
+| a process's folder | yes | yes | no: it is only in its memory |
+| energy, wakeups, who keeps the computer awake | yes | no | no |
+| a process's disk use | yes | one's own | yes |
+| Suspend, a group's signals | yes | yes | no: `Kill` alone |
+| Run in the Background | yes, and back | no: only a new priority, and that not back | yes, and back |
+
+**What was left behind** is known by marks in the environment that every
+program of a pane inherits (`OVERTERM_TAB_ID`, `OVERTERM_RUN`), never by its parent
+or by Windows' job: a server put in the background by a `bash -c` that is over
+has no parent any more, and Git's bash on Windows starts each program outside
+of the job and through a process that is gone at once, whose number may be a
+stranger's by then. Of an environment these names alone are kept and the rest
+is wiped. Where one can't be read (an administrator's program on Windows, one
+of the Mac's own), nothing is guessed: it isn't listed as left behind, and the page
+says how many there are of it (`Summary::untold_words`).
+
+**Git's own programs on Windows are among those that don't say.** They are built
+on Cygwin (as MSYS2's are), whose programs hand their environment to each other in
+a way of their own: when Git's bash starts `sleep`, `ssh-agent` or a script's
+`sh`, Windows is told `PATH`, `MSYSTEM`, `SYSTEMDRIVE`, `SYSTEMROOT` and `WINDIR`
+alone, by which such a process is known (`Markers::read_wide`). A program that is
+Windows' own (`node`, `python`, `cargo`) gets all of it, also from a script that
+doesn't say.
+
+Windows has no call for another process's environment, so it is read out of
+its memory (`ReadProcessMemory`), of this user's programs alone. Security
+software may take an interest in that.
+
+Beside `ps`, `top` and `lsof` on a Mac with 857 of this user's processes, and
+`ps` and `ss` on Linux with 89, everything was the same: parent, start, nice value,
+threads, resident memory, footprint (to the megabyte that `top` rounds to),
+processor time (to the hundredth of a second that `ps` rounds to, on Linux a
+second), and every TCP listener. `… --example measure_activity compare`
+writes the columns for it.
+
+In release, on an M1 Max with 1,240 processes and on a Core i7-6700 of 2015
+with Linux and 318; the last two rows on the M1 Max:
+
+| | M1 Max | Linux |
+|---|---|---|
+| The first reading, with every name | 110 to 140 ms, 3.7 MB held | 48 ms, 0.8 MB |
+| Everything, as a page asks every two seconds | 7 to 8 ms | 16 ms |
+| The panes alone, as a window asks | 1.0 ms | 7 ms |
+| Whose each is, and the rows | 1.0 ms | 0.2 ms |
+| The lists, after a sort or a filter | 0.3 ms | 0.1 ms |
+| Sampling: a page; a window; nobody | 0.6 %; 0.2 %; 0 of a core | 0.8 %; 0.4 %; 0 |
+| 2,000 made-up processes: read; rows; lists | 1.6 ms; 2.0 ms; 0.7 ms | |
+| 10,000 | 14 ms; 10 ms; 4 ms | |
+
+An hour's history holds 1.3 MB for 2,000 processes and is kept under 4 MB
+however many there are: with 10,000 the 3,300 that did most have one.
+`cargo run --release -p overterm-activity --example measure_activity` says them
+again; `… cpu` takes four minutes.
+
+Later: systemd's user services on Linux, as launchd's jobs are on a Mac; which
+processes make one app, on Linux and Windows.
+
+### To compare by hand on Windows
+
+Its half compiles and is tested on GitHub's Windows machine alone. A person
+should see that
+
+- a program put in the background in PowerShell, `cmd` and Git's bash is under
+  Left Behind once its tab is closed, and a stranger's never; that one of Git's
+  own is counted among those that don't say who started them;
+- with more than 64 processors, all of them are there;
+- memory and processor use are Task Manager's, ports those of `netstat -ano`;
+- an administrator's program is under "Other users and administrators" and
+  can't be ended;
+- command lines with quotes and spaces read as they were typed;
+- a suspended app of the Store's is said to be stopped;
+- the computer's memory, page file and network are Task Manager's;
+- security software says nothing.
 
 ## 3D files (`overterm-model3d`)
 

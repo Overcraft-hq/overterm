@@ -1,0 +1,17 @@
+# What a filter finds of the ports of the same computer: 5173 on this computer
+# alone, by the tab's server; 8080 and 5353/udp on every address, by one of the
+# user's elsewhere.
+#
+# words => ports
+
+proto:udp => 5353
+scope:lan => 5353 8080
+is:local => 5173
+owner:tab => 5173
+owner:elsewhere proto:tcp => 8080
+family:4 => 5173 5353 8080
+port:<6000 => 5173 5353
+globex => 5353 8080
+:5173 => 5173
+tab:web => 5173
+-port:5173|8080 => 5353
