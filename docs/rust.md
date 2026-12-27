@@ -22,6 +22,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/lsp` | the language servers: found, started, told of a text's edits, asked, ended |
 | `core/crates/vim` | Vim's keys over a text: what each one does, for the editor to do |
 | `core/crates/notes` | a vault of notes as Obsidian keeps one: its files, links, index, renames, search, bases, drawings |
+| `core/crates/masking` | what must not be read in a text somebody else wrote: credentials, an address's password |
 | `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
@@ -1039,10 +1040,9 @@ The Swift app decides what a list shows, `kubectl` how it says it.
   the user and password in a Flux source's URL.
 
 Not here: the connection, which has to bound an answer it takes whole and to tell
-a sign-in that is needed from a server that failed (`Heard::Stopped`); opening and
-closing the ways to clusters, of which only the rules are here (`slots`); and the
-masking of secrets, through which a cell goes before it is spoken, logged or given
-to an agent.
+a sign-in that is needed from a server that failed (`Heard::Stopped`); and opening
+and closing the ways to clusters, of which only the rules are here (`slots`). Before a cell is spoken,
+logged or given to an agent, whoever does so puts it through `overterm-masking`.
 
 On an M1 Max in release, 10,000 pods with 12 columns; the medians of five runs:
 

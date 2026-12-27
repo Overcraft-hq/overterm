@@ -31,8 +31,8 @@
 //!
 //! All a cluster says may be wrong, broken or hostile. Nothing here panics over
 //! it, and each thing kept has an end. What a cell says is the cluster's text:
-//! before it leaves the list for an agent, a log or a voice, it goes through the
-//! program's masking of secrets, which is not here.
+//! before it leaves the list for an agent, a log or a voice, it goes through
+//! `overterm-masking`.
 
 pub mod ask;
 pub mod cluster;
@@ -54,7 +54,7 @@ pub mod slots;
 pub mod status;
 pub mod table;
 pub mod time;
-pub mod url;
+pub use overterm_masking::url;
 pub mod view;
 pub mod walk;
 pub mod watch;

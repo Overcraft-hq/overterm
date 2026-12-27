@@ -4187,6 +4187,7 @@ dependencies = [
 name = "overterm-kube-rows"
 version = "0.0.0"
 dependencies = [
+ "overterm-masking",
  "serde",
  "serde_json",
 ]
@@ -4209,6 +4210,14 @@ dependencies = [
  "regex",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "overterm-masking"
+version = "0.0.0"
+dependencies = [
+ "proptest",
+ "regex",
 ]
 
 [[package]]

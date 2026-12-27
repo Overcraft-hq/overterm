@@ -10,7 +10,10 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# No address's password is kept, and no plugin's token said.
+overterm-masking = { path = "../masking" }
 # Its visitors: a row is made as its JSON is read, with no tree of it between.
 serde.workspace = true
 # A cell's own text, before a number or a list in it is anything else.
 serde_json = { workspace = true, features = ["raw_value"] }
+
