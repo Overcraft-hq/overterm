@@ -212,16 +212,35 @@ impl Session {
         place: Place,
         settings: &[String],
     ) -> Result<InitRun, Refused> {
-        let waiting = terraform.init(root, settings).await?;
+        self.follow_init(terraform.init(root, settings).await?, place, true)
+    }
+
+    /// The same of [`Terraform::prepare`].
+    pub async fn prepare(
+        &self,
+        terraform: &Terraform,
+        root: &Root,
+        place: Place,
+    ) -> Result<InitRun, Refused> {
+        self.follow_init(terraform.prepare(root).await?, place, false)
+    }
+
+    fn follow_init(
+        &self,
+        waiting: Waiting<Init>,
+        place: Place,
+        has_backend: bool,
+    ) -> Result<InitRun, Refused> {
         let run = InitRun(Arc::new(InitInner {
             place,
+            has_backend,
             began: SystemTime::now(),
             stopper: OnceLock::new(),
             now: Watched::new(InitNow { behind: waiting.behind(), ..InitNow::default() }),
         }));
         {
             let mut all = self.all();
-            all.inits.retain(|one| !one.place().is_the_root_of(run.place()));
+            all.inits.retain(|one| !one.is_over() || !one.place().is_the_root_of(run.place()));
             all.inits.push(run.clone());
         }
         let own = run.clone();
@@ -235,7 +254,7 @@ impl Session {
 
     /// The last init of the root at `place`.
     pub fn last_init(&self, place: &Place) -> Option<InitRun> {
-        self.all().inits.iter().find(|run| run.place().is_the_root_of(place)).cloned()
+        self.all().inits.iter().rev().find(|run| run.place().is_the_root_of(place)).cloned()
     }
 
     /// Runs the tests of `root` as [`Terraform::test`] does, and keeps how they ended until
@@ -646,6 +665,7 @@ pub struct InitRun(Arc<InitInner>);
 
 struct InitInner {
     place: Place,
+    has_backend: bool,
     began: SystemTime,
     stopper: OnceLock<Stopper>,
     now: Watched<InitNow>,
@@ -670,6 +690,11 @@ impl InitRun {
 
     pub fn began(&self) -> SystemTime {
         self.0.began
+    }
+
+    /// Without it a plan still needs an init.
+    pub fn has_backend(&self) -> bool {
+        self.0.has_backend
     }
 
     pub fn now(&self) -> InitNow {

@@ -60,17 +60,33 @@ pub(crate) struct Opened {
     pub tests: Vec<String>,
 }
 
-impl Overview {
+/// What there is of Terraform in a checkout.
+pub(crate) struct Listed {
+    pub checkout: Checkout,
+    listing: Listing,
+    read: roots::Read,
+    pub folders: Vec<Folder>,
+}
+
+impl Listed {
     /// `None` where neither git nor the disk can list what is there.
     pub fn read(shared: &Shared, top: &Path) -> Option<Self> {
         let checkout = Checkout::open(top, &shared.home)?;
-        let git = |asked: &[&str]| shared.git(checkout.top(), asked);
-        let listing = match git(&LIST) {
+        let listing = match shared.git(checkout.top(), &LIST) {
             Some(listed) => Listing::read(listed.as_bytes()),
             None => checkout.walk()?,
         };
         let read = checkout.read(&listing);
         let folders = roots::guess(&listing, &read);
+        Some(Self { checkout, listing, read, folders })
+    }
+}
+
+impl Overview {
+    /// `None` where neither git nor the disk can list what is there.
+    pub fn read(shared: &Shared, top: &Path) -> Option<Self> {
+        let Listed { checkout, listing, read, folders } = Listed::read(shared, top)?;
+        let git = |asked: &[&str]| shared.git(checkout.top(), asked);
         let is_any = !folders.is_empty();
         let ask = |asked: &[&str]| is_any.then(|| git(asked)).flatten();
         let changed = ask(&["status", "--porcelain=v1", "-z", "--untracked-files=all"]);

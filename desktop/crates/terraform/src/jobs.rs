@@ -140,6 +140,9 @@ impl PlanView {
     }
 }
 
+pub(crate) const IS_INITIALISING: &str =
+    "An init of this root is on its way: press again once it is done.";
+
 async fn go(shared: &Shared, wanted: &Wanted, yes: Option<Told>) -> Result<Went, String> {
     let Wanted { overview, path, files, settings, job } = wanted;
     let gone = || format!("{} can’t be read.", name(path));
@@ -151,9 +154,12 @@ async fn go(shared: &Shared, wanted: &Wanted, yes: Option<Told>) -> Result<Went,
     let judged = overview.judge(shared, path, None, &named);
     let is_production = judged.mark().is_production;
     let program = || shared.program(&folder, root.wanted.pin.is_some());
+    let going = shared.session.last_init(&place).filter(|it| !it.is_over());
     match job {
+        // Any other needs what it is getting.
+        _ if going.is_some() && *job != Job::Init => Err(IS_INITIALISING.to_owned()),
         Job::Init => {
-            if let Some(going) = shared.session.last_init(&place).filter(|it| !it.is_over()) {
+            if let Some(going) = going.filter(|it| it.has_backend()) {
                 return Ok(Went::Init(going));
             }
             if let Some(why) = no_init(&root) {

@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use futures::StreamExt as _;
 use futures::channel::{mpsc, oneshot};
+use futures::future::select;
 use ghostty_vt::{CommandMark, CommandStep, Event};
 use gpui::{App, AppContext as _, AsyncApp, Context, Entity, WeakEntity, Window};
 use jiff::Timestamp;
@@ -33,11 +34,16 @@ use overterm_tasks::words::{EVERY, Look, Step, Waits, typed};
 use overterm_tasks::{Task, Tasks};
 use overterm_tasks_view::{NewTask, Offer, Request, TaskEvent};
 use overterm_terminal::{PaneEvent, TerminalPane};
+use overterm_terraform_view::{Preparing, Terraform};
 use overterm_window::{Answered, Corner, Question, Workspace, windows};
 
 use crate::agents::Agents;
 use crate::editing::Editing;
 use crate::host::types;
+
+/// So long do the setup and the agent wait for Terraform's providers. An init goes on behind
+/// them.
+const PATIENCE: Duration = Duration::from_secs(3 * 60);
 
 /// What New Task keeps: the tasks it began, and what each repository's new worktrees begin
 /// with. Read once somebody asks for it. Its functions block.
@@ -201,10 +207,32 @@ fn begin(
     let (began, noted) = (editing.began.clone(), request.clone());
     let kept = cx.background_executor().spawn(async move { began.note(task, &noted) });
     let lacks = made.lacks();
+    let is_wanted = editing.settings.read(cx).is_on("terraform.newWorktreeInit");
+    let prepares = |it: &Terraform| it.prepare(made.worktree.clone(), request.repository.clone());
+    let preparing = is_wanted.then(|| prepares(editing.terraform.read(cx)));
+    let (over, is_over) = oneshot::channel::<()>();
     cx.spawn_in(window, async move |this, cx| {
+        // What is said takes the place of what was: so all of it, each time.
         let words: Vec<String> = lacks.into_iter().chain(kept.await).collect();
         if !words.is_empty() {
             here::update(&this, cx, |it, window, cx| say(it, words.join("\n"), window, cx));
+        }
+        let Some(Preparing { begins, lacks }) = preparing else { return drop(over) };
+        if let Ok(roots) = begins.await {
+            let begins = format!(
+                "Terraform gets the providers of {}. What comes next here waits for that, {} \
+                 minutes at most.",
+                named(&roots),
+                PATIENCE.as_secs() / 60
+            );
+            let words = [&words[..], &[begins]].concat().join("\n");
+            here::update(&this, cx, |it, window, cx| say(it, words, window, cx));
+        }
+        let lacks = lacks.await.unwrap_or_default();
+        drop(over);
+        if !lacks.is_empty() {
+            let words = [words, lacks].concat().join("\n");
+            here::update(&this, cx, |it, window, cx| say(it, words, window, cx));
         }
     })
     .detach();
@@ -212,7 +240,21 @@ fn begin(
     let agents = editing.agents.clone();
     // The app's: the tab may be another window's before the end of it.
     let app: &mut App = cx;
-    app.spawn(async move |cx| goes_on(&agents, &terminal, &request, cx).await).detach();
+    app.spawn(async move |cx| {
+        // The setup's command and the agent may go by it.
+        let late = cx.background_executor().timer(PATIENCE);
+        select(is_over, late).await;
+        goes_on(&agents, &terminal, &request, cx).await
+    })
+    .detach();
+}
+
+/// So many are named.
+fn named(roots: &[String]) -> String {
+    const NAMED: usize = 3;
+    let more = roots.len().saturating_sub(NAMED);
+    let names = roots.iter().take(NAMED).cloned().collect::<Vec<_>>().join(", ");
+    if more == 0 { names } else { format!("{names} and {more} more") }
 }
 
 fn say(workspace: &mut Workspace, words: String, window: &mut Window, cx: &mut Context<Workspace>) {

@@ -91,3 +91,28 @@ fn what_isnt_understood_is_said() {
     let unread: Vec<_> = said.unread.iter().map(String::as_str).collect();
     assert_eq!(unread, ["b.tf.json", "c.tftest.json", "d.tftest.hcl", "main.tf"]);
 }
+
+/// It is asked about as soon as it isn't what the person has already.
+#[test]
+fn what_is_new_beside_the_main_checkout() {
+    const MAIN: &str = "terraform {\n  required_providers {\n    acme = { source = \"acme/acme\" }\n  }\n}\nmodule \"net\" {\n  source = \"acme/net/aws\"\n  version = \"1.2.0\"\n}\n";
+    let lock = |version: &str| {
+        format!("provider \"registry.terraform.io/acme/acme\" {{\n  version = \"{version}\"\n}}\n")
+    };
+    let of = |main: &str, lock: &str| {
+        fetches(&[("envs/dev/main.tf", main), ("envs/dev/.terraform.lock.hcl", lock)])
+    };
+    let known = of(MAIN, &lock("1.0.0"));
+    assert_eq!(known.is_new_beside(&known), None);
+    let why = |main: &str, lock: &str| of(main, lock).is_new_beside(&known).expect("it asks");
+    assert!(why(MAIN, &lock("6.6.6")).contains("the provider"));
+    assert!(why(MAIN, "").contains("acme/acme"), "nothing locks it");
+    let other = |from: &str, to: &str| why(&MAIN.replace(from, to), &lock("1.0.0"));
+    assert!(other("1.2.0", "1.3.0").contains("another than in the main checkout"));
+    assert!(other("acme/net/aws", "evil/net/aws").contains("evil/net/aws"));
+    assert!(other("\"1.2.0\"", "\"~> 1.2\"").contains("no exact version"));
+    let git = "module \"a\" {\n  source = \"git::https://git.acme.test/a.git?ref=v1.0.0\"\n}\n";
+    let git = [MAIN, git].concat();
+    let why = of(&git, &lock("1.0.0")).is_new_beside(&of(&git, &lock("1.0.0")));
+    assert!(why.unwrap().contains("outside the registry"), "whether it is known or not");
+}

@@ -83,6 +83,38 @@ impl Fetches {
         self.providers.is_empty() && self.modules.is_empty() && self.unread.is_empty()
     }
 
+    /// Why the person is asked before an init of this, though they have run one of `known`:
+    /// a new worktree's, beside the checkout it was made from. What is new to them is a
+    /// program that they haven't said yes to, and a module of no registry comes by git,
+    /// perhaps with their keys. `None`: all of it is fixed, and known.
+    pub fn is_new_beside(&self, known: &Self) -> Option<String> {
+        let shown = |text: &str| cut(&escaped(text), SHORT).into_owned();
+        if let Some(one) = self.unread.first() {
+            return Some(format!("{} couldn't be read", shown(one)));
+        }
+        if let Some(name) = self.unlocked().next() {
+            return Some(format!("its lock file has no {}", shown(&name.to_string())));
+        }
+        for module in &self.modules {
+            let source = shown(&module.source);
+            if let Some(loose) = &module.loose {
+                return Some(format!("the module {source} has {loose}"));
+            }
+            if !is_registrys(&module.source) {
+                return Some(format!("the module {source} comes from outside the registry"));
+            }
+            if !known.modules.contains(module) {
+                return Some(format!("the module {source} is another than in the main checkout"));
+            }
+        }
+        let new = self.providers.iter().find(|(name, version)| {
+            version.as_ref().is_none_or(|it| it.is_empty())
+                || known.providers.get(name) != Some(*version)
+        })?;
+        let name = shown(&new.0.to_string());
+        Some(format!("the provider {name} is another than in the main checkout"))
+    }
+
     /// The providers that an init which leaves the lock file as it is refuses.
     pub fn unlocked(&self) -> impl Iterator<Item = &Address> {
         self.providers.iter().filter(|it| it.1.is_none()).map(|it| it.0)

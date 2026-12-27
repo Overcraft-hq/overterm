@@ -26,6 +26,7 @@ use overterm_terraform_run::{
 use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
 
 use crate::asking::{self, confirmation};
+use crate::jobs::IS_INITIALISING;
 use crate::jobs::Wanted;
 use crate::known::{Shared, Terraform};
 use crate::lines::{Line, lines};
@@ -733,6 +734,9 @@ async fn begin(shared: &Shared, want: &Want, is_agreed: bool) -> Result<Started,
     let plans = shared.session.plans(&place);
     if let Some(going) = plans.iter().find(|run| !run.is_over()) {
         return Ok(Started::Is(going.clone()));
+    }
+    if shared.session.last_init(&place).is_some_and(|it| !it.is_over()) {
+        return Err(IS_INITIALISING.to_owned());
     }
     let folder = want.overview.folder(&want.path);
     let judged = want.overview.judge(shared, &want.path, None, &want.files);

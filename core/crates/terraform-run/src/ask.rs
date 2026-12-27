@@ -11,6 +11,10 @@ use crate::run::Refused;
 /// The lock file is read and left as it is, and the backend's state where it is.
 const INIT: [&str; 4] = ["init", "-input=false", "-json", "-lockfile=readonly"];
 
+/// Its backend isn't asked, nor its state.
+pub(crate) const PREPARE: [&str; 5] =
+    ["init", "-input=false", "-json", "-lockfile=readonly", "-backend=false"];
+
 /// The exit code tells changes from none.
 const PLAN: [&str; 5] = ["plan", "-input=false", "-json", "-detailed-exitcode", "-lock=true"];
 

@@ -3126,6 +3126,13 @@ thread that draws, and shown.
   no provider: where the repository brings those, the values are read after a yes. It says
   when the state was written since. An agent is answered from it for 15 minutes, and not where
   it was written while it was read.
+- **A new worktree's roots are got ready for validate** once New Task has made it, before its
+  setup's command and its agent, which wait 3 minutes at most: `init -backend=false
+  -lockfile=readonly`, with no credential, no key for git and no SSH. Nobody is asked, so it is
+  only for a root that is initialised in the main checkout and gets exactly what is locked and
+  called there: another version, a module that isn't the registry's or has no exact version,
+  and it says why and leaves it for Init…. Never a root of HCP Terraform's. A plan there needs
+  an Init first. `terraform.newWorktreeInit` turns it off.
 - **Check Drift** is a plan that only looks; what it found stands over its rows in words, and
   Accept writes the state alone, through all that an apply is checked by.
 

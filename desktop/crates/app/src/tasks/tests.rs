@@ -67,7 +67,12 @@ impl Rig {
     fn new(cx: &mut TestAppContext) -> Self {
         cx.executor().allow_parking();
         cx.update(overterm_editor::init);
-        let mut editing = cx.update(Editing::isolated);
+        let launch = crate::isolated();
+        let home = launch.platform.folders().make(Folder::Home).unwrap();
+        let settings = launch.platform.folders().make(Folder::Settings).unwrap();
+        let path = format!(r#"{{ "terraform.path": "{}" }}"#, home.join("bin/terraform").display());
+        std::fs::write(settings.join("settings.json"), path).unwrap();
+        let mut editing = cx.update(|cx| Editing::isolated_in(launch, cx));
         editing.launch.shell = Some("/bin/bash".into());
         let home = editing.launch.platform.folders().path(Folder::Home).to_owned();
         let (bin, shop) = (home.join("bin"), home.join("shop"));
@@ -212,4 +217,50 @@ fn in_no_repository_there_is_nothing_to_begin(cx: &mut TestAppContext) {
     let words = rig.reads(cx, |it| it.corner_words().unwrap());
     assert!(words.starts_with("Open a tab inside a git repository first"), "{words}");
     assert!(!rig.reads(cx, Workspace::has_sheet));
+}
+
+/// It says where it is and how it is asked, and ends once there is `go` beside it.
+const TERRAFORM: &str = r#"#!/bin/sh
+here=${0%/*}
+case "$1" in init)
+  { pwd; echo "$*"; } > "$here/asked"
+  mv "$here/asked" "$here/init"
+  while [ ! -e "$here/go" ]; do sleep 0.02; done ;;
+esac
+"#;
+
+/// The agent may ask for a validate at once: what that needs is there first.
+#[gpui::test]
+fn the_agent_waits_for_the_providers(cx: &mut TestAppContext) {
+    let rig = Rig::new(cx);
+    let program = rig.home.join("bin/terraform");
+    std::fs::write(&program, TERRAFORM).unwrap();
+    let may_run = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+    std::fs::set_permissions(&program, may_run).unwrap();
+    let live = rig.shop.join("live");
+    std::fs::create_dir_all(live.join(".terraform")).unwrap();
+    std::fs::write(rig.shop.join(".gitignore"), ".terraform/\n").unwrap();
+    std::fs::write(live.join("main.tf"), "resource \"acme_disk\" \"a\" {}\n").unwrap();
+    let lock = "provider \"registry.terraform.io/hashicorp/acme\" {\n  version = \"1.0.0\"\n}\n";
+    std::fs::write(live.join(".terraform.lock.hcl"), lock).unwrap();
+    git(&rig.shop, &["add", "."]);
+    git(&rig.shop, &["commit", "-q", "-m", "live"]);
+
+    rig.asks_for("feat/cart", "", "", cx);
+    until(cx, "it is initialised", |_| rig.has("bin/init"));
+    let said = rig.says("bin/init");
+    assert!(said.contains("shop-wt-feat-cart/live\n") && said.contains("-backend=false"), "{said}");
+    until(cx, "it is said", |cx| {
+        let words = rig.reads(cx, |it| it.corner_words());
+        words.is_some_and(|it| it.starts_with("Terraform gets the providers of live."))
+    });
+    // Longer than an agent takes to start.
+    for _ in 0..50 {
+        std::thread::sleep(Duration::from_millis(20));
+        cx.executor().advance_clock(Duration::from_millis(200));
+        cx.run_until_parked();
+    }
+    assert!(!rig.has("claude.where"));
+    std::fs::write(rig.home.join("bin/go"), "").unwrap();
+    until(cx, "the agent runs", |_| rig.has("claude.where"));
 }

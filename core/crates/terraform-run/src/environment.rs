@@ -17,6 +17,10 @@ pub enum Purpose {
     /// This list says what stays. One of what goes would always miss a credential, and
     /// `validate` starts every provider of a checkout that may be anybody's.
     Reading,
+    /// To download what is locked, and nothing else: as for reading, but by settings that
+    /// take it from its registry, into the folder that the person shares between roots. Git
+    /// gets a registry's modules over HTTPS alone, with no settings and no key of theirs.
+    Fetching,
     /// To ask the backend and the clouds, as in the person's terminal: with their
     /// credentials, passed on unread, and without what is in [`changes_unseen`].
     Reaching,
@@ -76,6 +80,11 @@ const MANAGERS: [&str; 24] = [
     "TFENV_TERRAFORM_VERSION",
     "TFENV_VERSION_FILE",
 ];
+
+/// Its helper for passwords is in the computer's settings, and ssh finds the person's keys
+/// wherever `HOME` is.
+const GITS: [(&str, &str); 3] =
+    [("GIT_CONFIG_NOSYSTEM", "1"), ("GIT_TERMINAL_PROMPT", "0"), ("GIT_ALLOW_PROTOCOL", "https")];
 
 fn is_same(one: &str, other: &str) -> bool {
     if cfg!(windows) { one.eq_ignore_ascii_case(other) } else { one == other }
@@ -141,8 +150,10 @@ pub(crate) fn of(
 ) -> Environment {
     let mut environment = base.clone();
     match purpose {
-        Purpose::Reading => {
-            environment.retain(|name, _| is_kept(name));
+        Purpose::Reading | Purpose::Fetching => {
+            let is_fetching = purpose == Purpose::Fetching;
+            environment
+                .retain(|name, _| is_kept(name) || (is_fetching && name == "TF_PLUGIN_CACHE_DIR"));
             full_path(&mut environment);
             // Its versions are in the home it would now look for in ours.
             let home = base.get(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
@@ -154,7 +165,13 @@ pub(crate) fn of(
             for name in ["TENV_AUTO_INSTALL", "TFENV_AUTO_INSTALL"] {
                 environment.set(name, "false");
             }
-            environment.set("TF_CLI_CONFIG_FILE", scratch.settings());
+            let settings = if is_fetching { scratch.fetching() } else { scratch.settings() };
+            environment.set("TF_CLI_CONFIG_FILE", settings);
+            if is_fetching {
+                for (name, value) in GITS {
+                    environment.set(name, value);
+                }
+            }
             let homes: &[&str] = match cfg!(windows) {
                 true => &["HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"],
                 false => &["HOME"],
@@ -301,6 +318,19 @@ mod tests {
         "TF_REATTACH_PROVIDERS",
         "TF_WORKSPACE",
     ];
+
+    #[test]
+    fn what_downloads_has_no_credential_either() {
+        let scratch = Scratch::new(root().join("scratch"));
+        let of = |purpose| super::of(purpose, None, &hostile(), &root(), &scratch);
+        let (reading, fetching) = (names(&of(Purpose::Reading)), names(&of(Purpose::Fetching)));
+        let more: Vec<_> = fetching.difference(&reading).map(String::as_str).collect();
+        let gits = ["GIT_ALLOW_PROTOCOL", "GIT_CONFIG_NOSYSTEM", "GIT_TERMINAL_PROMPT"];
+        assert_eq!(more, [&gits[..], &["TF_PLUGIN_CACHE_DIR"]].concat());
+        assert!(reading.is_subset(&fetching));
+        let settings = of(Purpose::Fetching).get("TF_CLI_CONFIG_FILE").unwrap().to_owned();
+        assert_eq!(Path::new(&settings), scratch.fetching());
+    }
 
     fn root() -> PathBuf {
         Path::new(if cfg!(windows) { r"C:\work\acme" } else { "/work/acme" }).to_owned()

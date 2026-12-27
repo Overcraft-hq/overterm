@@ -22,6 +22,7 @@
 //! | `plan`, `page` | the place at the right, and how it is drawn |
 //! | `jobs`, `results` | an init, a validate and tests in the same place, and how they are drawn |
 //! | `state` | what is in a state, masked, in that place too |
+//! | `worktree` | a new worktree's roots, got ready for `validate` |
 //! | `asking` | its questions as the window asks them |
 
 mod asking;
@@ -35,6 +36,7 @@ mod plan;
 mod reading;
 mod results;
 mod state;
+mod worktree;
 
 #[cfg(test)]
 mod tests;
@@ -42,3 +44,4 @@ mod tests;
 pub use known::{Judge, Known, Terraform};
 pub use panel::{ROOTS, Roots, TypeIn};
 pub use plan::{PLAN, Plans};
+pub use worktree::Preparing;

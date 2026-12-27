@@ -7,3 +7,4 @@ mod pictures;
 mod runs;
 mod shown;
 mod support;
+mod worktree;

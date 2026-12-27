@@ -114,7 +114,16 @@ impl Terraform {
     /// Downloads what `root` needs, by its lock file, which is left as it is. `root` is
     /// what this folder says now. `settings` are files with its backend's, from the folder.
     pub async fn init(&self, root: &Root, settings: &[String]) -> Result<Waiting<Init>, Refused> {
-        self.line_up(root, Init(()), ask::init(settings)?).await
+        self.line_up(root, Init(()), ask::init(settings)?, Purpose::Reaching).await
+    }
+
+    /// The same without its backend and without anything of the person's: enough for a
+    /// validate, and nobody is asked. The caller has seen that there is nothing in it to ask
+    /// about ([`Fetches::is_new_beside`](overterm_terraform::fetch::Fetches::is_new_beside)).
+    pub async fn prepare(&self, root: &Root) -> Result<Waiting<Init>, Refused> {
+        self.runs().scratch.make().map_err(Refused::Scratch)?;
+        let arguments = ask::PREPARE.map(std::ffi::OsString::from).into();
+        self.line_up(root, Init(()), arguments, Purpose::Fetching).await
     }
 
     /// Plans `root`, which is what this folder says now, into `out`.
@@ -125,7 +134,13 @@ impl Terraform {
         out: O,
     ) -> Result<Waiting<Plan<O>>, Refused> {
         let arguments = ask.arguments(out.path())?;
-        self.line_up(root, Plan { out, ground: self.ground(), before: None }, arguments).await
+        self.line_up(
+            root,
+            Plan { out, ground: self.ground(), before: None },
+            arguments,
+            Purpose::Reaching,
+        )
+        .await
     }
 
     async fn line_up<W: Work>(
@@ -133,6 +148,7 @@ impl Terraform {
         root: &Root,
         work: W,
         arguments: Vec<std::ffi::OsString>,
+        purpose: Purpose,
     ) -> Result<Waiting<W>, Refused> {
         let backend = root.backend();
         if backend.as_ref().is_some_and(is_hcp) {
@@ -141,9 +157,9 @@ impl Terraform {
         self.reads(root)?;
         let workspace = self.workspace(root).await?;
         // Nobody may choose another while it waits. Before the first init there is none.
-        let is_said = root.workspace.is_named() || W::DOES == Does::Plan;
-        let environment =
-            self.environment(Purpose::Reaching, is_said.then_some(workspace), self.folder());
+        let is_said =
+            purpose == Purpose::Reaching && (root.workspace.is_named() || W::DOES == Does::Plan);
+        let environment = self.environment(purpose, is_said.then_some(workspace), self.folder());
         let is_init = W::DOES == Does::Init;
         let cache = is_init.then(|| cache(&environment, self.folder())).flatten();
         let command =

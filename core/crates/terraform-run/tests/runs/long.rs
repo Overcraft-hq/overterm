@@ -202,6 +202,44 @@ fn an_init_is_kept_with_what_it_said() {
     assert_eq!(desk.calls().len(), 2);
 }
 
+/// A new worktree's: nobody is asked, so it has nothing of the person's.
+#[test]
+fn an_init_without_its_backend_has_no_credential() {
+    let desk = Desk::new();
+    let root = desk.root("envs/dev", S3);
+    let session = Session::default();
+    let terraform = desk.find(&desk.runs_of(&["bin"], &session), "envs/dev");
+    let place = Place {
+        checkout: desk.checkout(),
+        root: "envs/dev".to_owned(),
+        workspace: "default".to_owned(),
+    };
+    desk.says("init.then", "");
+    let first = block_on(session.prepare(&terraform, &root, place.clone())).unwrap();
+    desk.waits("init");
+    // The person's own is another, and waits for it.
+    let own = block_on(session.init(&terraform, &root, place.clone(), &[])).unwrap();
+    assert!(!first.has_backend() && own.has_backend());
+    assert_eq!(session.setting_up().len(), 2, "neither is forgotten");
+    assert!(session.last_init(&place).unwrap().has_backend());
+    desk.says("init.go", "");
+    for run in [&first, &own] {
+        assert_eq!(run.wait(Duration::from_secs(30)).end.unwrap().how, How::Passed);
+    }
+    let calls = desk.calls();
+    let line = "init -input=false -json -lockfile=readonly -backend=false";
+    assert_eq!(calls[0].all("argument").join(" "), line);
+    let names = calls[0].all("variable");
+    assert!(names.contains(&"GIT_ALLOW_PROTOCOL") && names.contains(&"TF_CLI_CONFIG_FILE"));
+    assert!(!names.contains(&"AWS_SECRET_ACCESS_KEY") && !names.contains(&"TF_WORKSPACE"));
+    assert_ne!(Path::new(calls[0].one("HOME")), desk.home());
+    assert!(calls[1].all("variable").contains(&"AWS_SECRET_ACCESS_KEY"), "this one is theirs");
+
+    let hcp = desk.root("envs/hcp", "terraform {\n  cloud {}\n}\n");
+    let hcp = block_on(session.prepare(&terraform, &hcp, place));
+    assert!(matches!(hcp, Err(Refused::RunsElsewhere)));
+}
+
 #[test]
 fn who_has_the_lock_is_told() {
     let desk = Desk::new();
