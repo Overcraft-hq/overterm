@@ -4825,11 +4825,13 @@ name = "overterm-api-script"
 version = "0.0.0"
 dependencies = [
  "boa_engine",
+ "getrandom 0.4.4",
  "overterm-answers",
  "overterm-api",
  "overterm-database-tls",
  "overterm-net",
  "serde_json",
+ "sha1",
 ]
 
 [[package]]

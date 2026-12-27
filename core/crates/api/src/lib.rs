@@ -22,4 +22,5 @@ pub mod response;
 pub mod secrets;
 pub mod url;
 pub mod variables;
+pub mod websocket;
 pub mod yaml;

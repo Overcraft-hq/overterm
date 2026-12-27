@@ -22,7 +22,9 @@ mod response;
 
 pub use address::{Address, Finder};
 pub use cancel::Cancel;
-pub use client::{Limits, Net, Request, Stream, Transport, Upgraded};
+pub use client::{
+    Limits, Net, Request, Stream, Transport, Upgraded, UpgradedReader, UpgradedWriter,
+};
 pub use error::Error;
 /// A request's method: `Method::POST`.
 pub use http::Method;

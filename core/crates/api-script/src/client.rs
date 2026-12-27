@@ -40,13 +40,13 @@ pub struct Client {
     pub on_event: Option<OnEvent>,
 }
 
-struct Target {
-    address: Address,
-    host_header: String,
-    path: String,
+pub(crate) struct Target {
+    pub(crate) address: Address,
+    pub(crate) host_header: String,
+    pub(crate) path: String,
 }
 
-fn target(address: &str, options: &Options) -> Result<Target, String> {
+pub(crate) fn target(address: &str, options: &Options) -> Result<Target, String> {
     let parts = url::components(address).ok_or_else(|| format!("{address} isn't a URL."))?;
     let scheme = parts.scheme.clone().unwrap_or_default().to_lowercase();
     let host = parts.bare_host().unwrap_or_default().to_owned();
