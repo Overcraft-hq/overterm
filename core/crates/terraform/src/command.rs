@@ -53,6 +53,25 @@ const COMMANDS: [&str; 30] = [
 /// Terragrunt's own, which the command to run may stand behind.
 const OVER: [&str; 5] = ["exec", "graph", "run", "run-all", "stack"];
 
+/// And the rest of its own, which Terraform hasn't got.
+const TERRAGRUNTS: [&str; 15] = [
+    "catalog",
+    "dag",
+    "find",
+    "graph-dependencies",
+    "hcl",
+    "hclfmt",
+    "hclvalidate",
+    "info",
+    "list",
+    "output-module-groups",
+    "render",
+    "render-json",
+    "scaffold",
+    "terragrunt-info",
+    "validate-inputs",
+];
+
 /// The word after these is what they do.
 const GROUPS: [&str; 5] = ["backend", "metadata", "providers", "state", "workspace"];
 
@@ -135,14 +154,41 @@ pub struct Command {
 
 /// Every command of `line` that is Terraform's, in order.
 pub fn commands(line: &str) -> Vec<Command> {
-    shell::commands(line).iter().filter_map(|command| of(command, DEEPEST)).collect()
+    split(line).iter().filter_map(|command| of(command, DEEPEST)).collect()
 }
 
 /// The first of them, or else what probably runs one.
 pub fn command(line: &str) -> Option<Command> {
-    let all = shell::commands(line);
+    let all = split(line);
     let sure = all.iter().find_map(|command| of(command, DEEPEST));
     sure.or_else(|| all.iter().find_map(probable))
+}
+
+/// The line's commands, without where the shell sends what they say.
+fn split(line: &str) -> Vec<shell::Command> {
+    let mut all = shell::commands(line);
+    for command in &mut all {
+        let mut words = std::mem::take(&mut command.arguments).into_iter();
+        while let Some(mut word) = words.next() {
+            let Some(at) = word.find(['<', '>']) else {
+                command.arguments.push(word);
+                continue;
+            };
+            // `> log`: the file is the next word. `<(sops -d acme.enc)` has none and
+            // stays, for whoever takes it to know that it is no file's name.
+            let is_apart = word[at..].bytes().all(|byte| matches!(byte, b'<' | b'>'));
+            if is_apart && words.next().is_none() && &word[at..] == "<" {
+                command.arguments.push(word);
+                continue;
+            }
+            word.truncate(at);
+            // `2>log`: the number is of what is sent.
+            if !word.bytes().all(|byte| byte.is_ascii_digit()) {
+                command.arguments.push(word);
+            }
+        }
+    }
+    all
 }
 
 /// What a process was started with, its own name first: `terraform apply`, or a shell
@@ -156,7 +202,7 @@ pub fn of_process(arguments: &[String]) -> Option<Command> {
     let mut name = tool(first)?;
     if SHELLS.contains(&&*name) {
         /// Their options that have the next word.
-        const VALUED: [&str; 5] = ["+o", "-o", "-O", "--init-file", "--rcfile"];
+        const VALUED: [&str; 6] = ["+O", "+o", "-O", "-o", "--init-file", "--rcfile"];
         let mut script;
         loop {
             (script, rest) = rest.split_first()?;
@@ -235,6 +281,9 @@ fn words<'a>(arguments: &'a [String], valued: &[&str], is_named: bool) -> Vec<&'
         let name = if is_named { plain_name(word) } else { word };
         if valued.contains(&name) {
             all.next();
+        } else if word == "--set" && !is_named {
+            // `just --set token …`.
+            all.nth(1);
         }
     }
     words
@@ -280,14 +329,18 @@ impl Command {
 
     /// The same behind Terragrunt's own.
     fn behind(&mut self, words: &[&str]) -> Option<String> {
-        // A flag nobody listed may have left its value here.
+        // A flag nobody listed may have left its value here, `$ENV` too.
         let known = |word: &&str| {
-            let word = word.strip_suffix("-all").unwrap_or(word);
-            COMMANDS.contains(&word) || OVER.contains(&word) || is_worked_out(word)
+            let one = word.strip_suffix("-all").unwrap_or(word);
+            COMMANDS.contains(&one) || OVER.contains(&one) || TERRAGRUNTS.contains(word)
+        };
+        let start = |words: &[&str]| {
+            let worked_out = || words.iter().position(|word| is_worked_out(word));
+            words.iter().position(known).or_else(worked_out).unwrap_or(0)
         };
         let mut words = words;
         for _ in 0..DEEPEST {
-            words = &words[words.iter().position(known).unwrap_or(0)..];
+            words = &words[start(words)..];
             let Some(first) = words.first() else { break };
             let is_graph = *first == "graph" && words[1..].iter().any(known);
             if *first == "run" || *first == "run-all" || *first == "stack" || is_graph {
