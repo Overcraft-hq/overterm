@@ -284,6 +284,10 @@ fn what_was_wanted_last_is_remembered_longest() {
     reader.read(&panes(), &context, false).unwrap();
     assert_eq!(reader.known.len(), 12);
     assert!(members.iter().all(|id| reader.known.contains_key(id)));
+    // Those that there is no room for aren't read again at each reading.
+    computer.asked("identity");
+    let snapshot = reader.read(&Demand::everything(), &context, false).unwrap();
+    assert_eq!((snapshot.unread, computer.asked("identity")), (0, 0));
     // One that ended is forgotten, however much room there is.
     computer.remove(1_110);
     reader.read(&panes(), &context, false).unwrap();

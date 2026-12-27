@@ -11,7 +11,7 @@ use std::str::FromStr;
 pub struct Id {
     // First, so that the older comes first.
     /// In microseconds of the system's process clock
-    /// ([`System::clock`](crate::system::System::clock)): since 1970 on macOS
+    /// ([`Now::clock`](crate::snapshot::Now::clock)): since 1970 on macOS
     /// and Windows, since the computer started on Linux.
     pub start: u64,
     pub pid: u32,

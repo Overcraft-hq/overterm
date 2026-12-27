@@ -39,8 +39,9 @@ mod here {
     use crate::system::{Arguments, Holds, Identity, Listed, Open, System, Wants};
     use crate::usage::Usage;
 
-    /// No file of a few lines has more.
+    /// No file of a few lines has more, and hardly any as much as the second.
     const SMALL: usize = 64 * 1024;
+    const FEW: usize = 4 * 1024;
     /// What a process may be given at its start, at most.
     const ENVIRONMENT: usize = 6 * 1024 * 1024;
 
@@ -65,9 +66,21 @@ mod here {
             rustix::fs::openat(&self.0, name, flags, Mode::empty()).map(File::from)
         }
 
+        /// A file of a few lines, which the system writes as one: a read that
+        /// fills less than it could has it all. Three calls a file and not
+        /// eight, some thousands of times a reading.
         pub fn read(&self, name: &str) -> Option<Vec<u8>> {
-            let mut found = Vec::new();
-            self.file(name).ok()?.take(SMALL as u64).read_to_end(&mut found).ok()?;
+            let file = self.file(name).ok()?;
+            let mut found = Vec::with_capacity(FEW);
+            loop {
+                match rustix::io::read(&file, rustix::buffer::spare_capacity(&mut found)) {
+                    Ok(0) => break,
+                    Ok(_) if found.len() < found.capacity() || found.len() >= SMALL => break,
+                    Ok(_) => found.reserve(found.capacity()),
+                    Err(Errno::INTR) => {}
+                    Err(_) => return None,
+                }
+            }
             Some(found)
         }
 
@@ -167,14 +180,13 @@ mod here {
             (folder.stat()?.id(self.ticks) == id).then_some(folder)
         }
 
-        fn read(&self, pid: u32, with_usage: bool) -> Option<Listed> {
+        fn read(&self, pid: u32) -> Option<Process> {
             let folder = Folder::open(pid)?;
             let owner = folder.owner()?;
             let stat = folder.stat()?;
             let is_own = owner == self.user;
             let about = is_own.then(|| About::read(&folder.read("status")?)).flatten();
-            let usage = with_usage.then(|| self.measure(&folder, &stat)).flatten();
-            Some(Listed { process: stat.process(self.ticks, owner, about), usage })
+            Some(stat.process(self.ticks, owner, about))
         }
 
         fn measure(&self, folder: &Folder, stat: &Stat) -> Option<Usage> {
@@ -215,22 +227,21 @@ mod here {
         fn processes(&self) -> Option<Vec<Listed>> {
             let listed = fs::read_dir("/proc").ok()?.map_while(Result::ok).filter_map(|entry| {
                 // One that ends meanwhile isn't there.
-                self.read(entry.file_name().to_str()?.parse().ok()?, true)
+                let process = self.read(entry.file_name().to_str()?.parse().ok()?)?;
+                Some(Listed { process, usage: None })
             });
             Some(listed.collect::<Vec<_>>()).filter(|listed| !listed.is_empty())
         }
 
         fn process(&self, pid: u32) -> Option<Process> {
             // A thread's number has a folder too, which the list leaves out.
-            self.read(pid, false).map(|read| read.process).filter(|process| process.pid() == pid)
+            self.read(pid).filter(|process| process.pid() == pid)
         }
 
-        fn usage(&self, id: Id, listed: Option<&Usage>) -> Option<Usage> {
-            let folder = self.of(id)?;
-            let mut usage = match listed {
-                Some(listed) => *listed,
-                None => self.measure(&folder, &folder.stat()?)?,
-            };
+        fn usage(&self, id: Id, _: Option<&Usage>) -> Option<Usage> {
+            let folder = Folder::open(id.pid)?;
+            let stat = folder.stat().filter(|stat| stat.id(self.ticks) == id)?;
+            let mut usage = self.measure(&folder, &stat)?;
             // Of another user's process nobody else may read it.
             if let Some(disk) = folder.read("io").and_then(|io| text::transfer(&io)) {
                 usage.disk_read = Some(disk.into);

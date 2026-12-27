@@ -11,7 +11,7 @@ use crate::process::Id;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Usage {
     /// When it was read, in nanoseconds of a clock that only goes on
-    /// ([`System::uptime`](crate::system::System::uptime)).
+    /// ([`Now::uptime`](crate::snapshot::Now::uptime)).
     pub time: u64,
     /// Processor time so far, the program's and the system's for it, in
     /// nanoseconds.

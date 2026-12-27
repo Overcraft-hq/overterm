@@ -1,4 +1,36 @@
-//! Activity's core.
+//! What runs on the computer, with no interface: what of it belongs to which
+//! pane and checkout, what it uses, which ports it holds, what was left
+//! behind, and what may be done to it.
+//!
+//! - [`sampler::Sampler`]: one for the app. It reads the computer for whoever
+//!   looks, and not at all when nobody does.
+//! - [`snapshot::Snapshot`]: one reading: every [`process`], the panes' trees,
+//!   what a [`program`] is by its path and its [`command`] line, what it uses
+//!   ([`usage`], [`meters`], over an hour in [`ring`]), its [`sockets`].
+//!   [`context::Context`] is what the app adds: its tabs, panes, checkouts.
+//! - [`owner`]: whose each process is and why; [`role`], what it is there.
+//!   [`left_behind`]: what outlived its tab, its agent or its Overterm, by the
+//!   marks that [`origin`] reads.
+//! - [`page::Page`]: what the screen shows: [`row`]s in [`list`]s, [columns](mod@column)
+//!   to sort by, a [`filter`] and those that were [`saved`], the [`ports`] with
+//!   what [`beside`] the processes is read for them, [`export`] as text.
+//!   [`detail`] and [`open`]: one process, closely. [`ended`]: those that did.
+//!   [`switcher`], [`checkout`], [`watch`]: the same said elsewhere.
+//! - [`policy`]: what each verb does to each kind of process; [`question`],
+//!   what the person is asked before; [`subject`], what both go by.
+//!   [`signals::Signals`] is the one way to change a process. [`several`],
+//!   [`port_free`], [`pane_set`], [`survivors`], [`inside`]: more than one at
+//!   once, a port, a pane, a close, a folder that goes. [`held`] and [`kept`]:
+//!   what is remembered of it.
+//! - [`tools`] and [`brief`]: what agents may ask and are told; [`agent_stop`],
+//!   what they may stop.
+//! - [`system`]: what is asked of the computer. [`made`] is one that is made
+//!   up, for tests and for measuring.
+//!
+//! A process is its number and its start together ([`process::Id`]): a number
+//! alone may be another's a moment later. What a system doesn't tell is
+//! `None` or said to be unknown, never 0. A command line may hold a password:
+//! it leaves [`command`] through a [`command::Masker`] or not at all.
 
 pub mod agent;
 pub mod agent_stop;
@@ -13,7 +45,7 @@ pub mod ended;
 pub mod export;
 mod files;
 pub mod filter;
-pub mod folders;
+mod folders;
 pub mod held;
 pub mod inside;
 pub mod kept;
@@ -32,7 +64,7 @@ pub mod ports;
 pub mod process;
 pub mod program;
 pub mod question;
-pub mod reader;
+mod reader;
 pub mod ring;
 pub mod role;
 pub mod row;

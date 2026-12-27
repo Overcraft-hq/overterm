@@ -38,7 +38,8 @@ pub(crate) struct Limits {
     /// How long those may take: masking is most of it.
     pub panes_time: Duration,
     pub all_time: Duration,
-    /// Programs that are remembered.
+    /// Programs that are remembered. Of a computer that runs more, those that
+    /// nobody asked for are named shortly.
     pub known: usize,
     pub folders: usize,
     /// New processes a pane's tree reads at once: most of a build's end
@@ -52,7 +53,7 @@ impl Default for Limits {
             programs: 200,
             panes_time: Duration::from_millis(4),
             all_time: Duration::from_millis(24),
-            known: 8_192,
+            known: 32_768,
             folders: 200,
             new_in_pane: 16,
         }
@@ -207,7 +208,8 @@ impl Reader {
         let time = if demand.everything { self.limits.all_time } else { self.limits.panes_time };
         let mut budget = Budget {
             left: self.limits.programs,
-            until: now.uptime + time.as_nanos() as u64,
+            // The list alone may have taken as long.
+            until: system.now().uptime + time.as_nanos() as u64,
             unread: HashSet::new(),
         };
         // Only where the last reading was just now is what it hadn't new.
@@ -249,17 +251,22 @@ impl Reader {
         for process in first.iter().filter_map(|id| table.get(*id)) {
             self.learn(process, reads(&process.id, true), &mut budget, &mut cost);
         }
+        let has_room = |reader: &Self, id: &Id| {
+            reader.known.len() < reader.limits.known || reader.known.contains_key(id)
+        };
         if demand.reads_panes() {
             for process in table.processes() {
                 let id = &process.id;
-                if process.is_own(user) && !seen.contains(id) && !in_trees.contains(id) {
+                let is_first = seen.contains(id) || in_trees.contains(id);
+                if process.is_own(user) && !is_first && has_room(self, id) {
                     self.learn(process, reads(id, demand.everything), &mut budget, &mut cost);
                 }
             }
         }
         if demand.everything {
             for process in table.processes() {
-                if !process.is_own(user) && !seen.contains(&process.id) {
+                let is_first = seen.contains(&process.id);
+                if !process.is_own(user) && !is_first && has_room(self, &process.id) {
                     self.learn(process, Wants::default(), &mut budget, &mut cost);
                 }
             }
@@ -624,7 +631,9 @@ fn reads_at_once(process: &Process) -> bool {
 
 /// What Overterm started but for the panes, with everything below.
 fn helpers(context: &Context, table: &Table) -> Vec<Id> {
-    let Some(app) = table.with_pid(context.app) else { return Vec::new() };
+    // A context without an app would have everything below the first process.
+    let app = table.with_pid(context.app).filter(|app| app.pid() > 1);
+    let Some(app) = app else { return Vec::new() };
     let roots: HashSet<Id> = context.panes.iter().filter_map(|pane| pane.root).collect();
     table
         .children(app.id)
