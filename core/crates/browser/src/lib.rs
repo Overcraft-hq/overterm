@@ -3,6 +3,7 @@
 //! app's does (`Tests/Answers/browser`). The view itself — WebKit,
 //! WebView2, WebKitGTK — is the desktop's.
 
+pub mod links;
 pub mod tab_row;
 pub mod toolbar;
 pub mod url;
