@@ -22,7 +22,9 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/lsp` | the language servers: found, started, told of a text's edits, asked, ended |
 | `core/crates/vim` | Vim's keys over a text: what each one does, for the editor to do |
 | `core/crates/notes` | a vault of notes as Obsidian keeps one: its files, links, index, renames, search, bases, drawings |
+| `core/crates/masking` | what must not be read in a text somebody else wrote: credentials, an address's password |
 | `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |
+| `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
@@ -1173,6 +1175,19 @@ The Swift app decides what a list shows, `kubectl` how it says it.
   heard of is given up. A 403 leaves out its part. A 401, a 404 and a sign-in
   that is needed stop the rest until a person says to try again. While nobody
   looks nothing is asked, and it goes on from there after.
+- **A way that opens again is tried at once** where something tells of it, for a
+  wait may last half a minute: `retry` is called when a person presses for it,
+  when the window comes to the front and when the network is another, and is told
+  which (`Occasion`). The last two ask only for what nothing answered. A sign-in
+  that is needed, credentials that failed and a program that isn't installed are
+  tried again on a press alone (`Problem::retries_on`): each try runs the
+  person's program, and may open a browser.
+- **Why there is no way is said in our own words** (`problem`). `kubectl proxy`
+  answers for itself, in plain text, when a sign-in is needed, credentials
+  failed or nothing was reached. A sign-in only a person can put right, so nothing
+  more is asked; a way that is missing comes back. What a program printed is
+  looked through for what is known, and never shown: it may have a token in it,
+  and no masking knows all of those. A terminal says the rest.
 - **A list that can't be watched is read every half a minute**, and one that isn't
   worth a watch as often as is said (`Follow::listed_every`): a person may look at
   more kinds than a server likes watches (`slots::share`).
@@ -1193,11 +1208,10 @@ The Swift app decides what a list shows, `kubectl` how it says it.
   but Argo CD's mark, of which only that it is there is kept; `managedFields`;
   the user and password in a Flux source's URL.
 
-Not here: the connection, which has to bound an answer it takes whole and to tell
-a sign-in that is needed from a server that failed (`Heard::Stopped`); opening and
-closing the ways to clusters, of which only the rules are here (`slots`); and the
-masking of secrets, through which a cell goes before it is spoken, logged or given
-to an agent.
+Not here: the connection, which has to bound an answer it takes whole and to ask
+`problem` about one that isn't the server's; and opening and closing the ways to
+clusters, of which only the rules are here (`slots`). Before a cell is spoken,
+logged or given to an agent, whoever does so puts it through `overterm-masking`.
 
 On an M1 Max in release, 10,000 pods with 12 columns; the medians of five runs:
 
@@ -1215,6 +1229,38 @@ On an M1 Max in release, 10,000 pods with 12 columns; the medians of five runs:
 
 `cargo run --release -p overterm-kube-rows --example measure_rows` says them again, in half
 a minute. The clusters in the tests are made up, and no test looks for a real one.
+
+## What Argo CD and Flux deploy
+
+`core/crates/kube-gitops` (`overterm-kube-gitops`) reads their objects, from
+bytes: an Application, a Kustomization, a HelmRelease, their sources. It asks
+for nothing, runs nothing and is handed the time.
+
+- **What is read is a list of keys**, all of them in `wire`. These objects have
+  secrets in odd places: values given to a chart, parameters, patches, Argo CD's
+  copies of all that in its `status`. What isn't on the list is passed over
+  before it is held. A key that is new fails a test until somebody went through
+  it, another holds each to Argo CD's and Flux's own definitions, and a third
+  puts a secret under every forbidden name in every object there is.
+- **A message may quote what failed**, a Secret too, so it ends where a manifest
+  begins, whether in YAML, in JSON or in quotes. An address loses what signs in
+  to it as it is read.
+- **One state for both tools** (`ladder`): the first rule that holds, from
+  failed to ready. The times in the rules are the objects' own, so the same
+  objects are judged again as time goes by, with nothing read, and what waits
+  for another is seen from those that were read.
+- **A mark counts only for the object it names** (`tracking`, `owner`). Copies
+  on a ReplicaSet say nothing of who deploys it. A label a chart may have too
+  says only "probably".
+- **A cluster's text is data.** What ends as an argument for git is a type that
+  only a checked text becomes: `git::Commit`, `git::Ref`, `path::Inside`. Paths
+  are given as they are written, never as patterns, and after the last option. A
+  path is followed part by part and refused where it leaves the checkout, by `..`
+  or by a link.
+
+Not here: who runs git, whose words are read in English (`LC_ALL=C`), and the
+page's own sentences. The objects in the tests are made up, and git runs there in
+a folder of its own with nobody's configuration.
 
 ## What runs on the computer
 

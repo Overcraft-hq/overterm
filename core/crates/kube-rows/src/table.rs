@@ -144,6 +144,18 @@ impl fmt::Display for Malformed {
 
 impl std::error::Error for Malformed {}
 
+impl From<serde_json::Error> for Malformed {
+    fn from(error: serde_json::Error) -> Self {
+        Self(format!("line {}, column {}", error.line(), error.column()))
+    }
+}
+
+impl From<std::str::Utf8Error> for Malformed {
+    fn from(error: std::str::Utf8Error) -> Self {
+        Self(error.to_string())
+    }
+}
+
 /// Reads the lists of one kind, each asked for in one namespace or across all.
 #[derive(Clone, Debug)]
 pub struct Reader {
@@ -162,13 +174,10 @@ impl Reader {
     /// A Table; or, from a server that has none for the kind, its plain list
     /// as names and times. `kept`: the columns of an earlier page.
     pub fn read(&self, bytes: &[u8], kept: Option<&Arc<Columns>>) -> Result<Table, Malformed> {
-        let text = str::from_utf8(bytes).map_err(|error| Malformed(error.to_string()))?;
+        let text = str::from_utf8(bytes)?;
         let mut read = Reading::new(self, kept.cloned().unwrap_or_default());
         let mut json = serde_json::Deserializer::from_str(text);
-        let done = Given(&mut read).deserialize(&mut json).and_then(|()| json.end());
-        done.map_err(|error| {
-            Malformed(format!("line {}, column {}", error.line(), error.column()))
-        })?;
+        Given(&mut read).deserialize(&mut json).and_then(|()| json.end())?;
         read.table()
     }
 }

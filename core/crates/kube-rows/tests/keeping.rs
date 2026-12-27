@@ -14,7 +14,7 @@ use overterm_kube_rows::kind::Kind;
 use overterm_kube_rows::list::List;
 use overterm_kube_rows::scope::Scope;
 use overterm_kube_rows::status::Status;
-use overterm_kube_rows::wire::{Heard, Now, Request, Step};
+use overterm_kube_rows::wire::{Heard, Now, Occasion, Request, Step};
 use server::{Answer, Asked, Server, Streams, Watch, failure, ms, refusal};
 
 /// A follow, its server, and the connections between them.
@@ -610,7 +610,7 @@ fn what_a_person_has_to_see_to_is_said_once() {
             "{code}"
         );
         assert_eq!(world.rows().len(), if watches { 3 } else { 0 }, "what was there stays");
-        world.follow.retry();
+        world.follow.retry(Occasion::Press);
         world.settle();
         assert_eq!((world.rows(), world.follow.stopped()), (world.server.truth(&[]), None));
     }
@@ -637,7 +637,7 @@ fn a_namespace_that_refuses_is_left_out() {
     let asks = world.asks();
     assert_eq!(asks.iter().filter(|ask| ask.starts_with("payments")).count(), 1, "{asks:?}");
     world.server.refuses.clear();
-    world.follow.retry();
+    world.follow.retry(Occasion::Press);
     world.settle();
     assert_eq!(world.rows(), world.server.truth(&[]));
     assert_eq!(
@@ -660,7 +660,7 @@ fn a_person_who_tries_again_doesnt_wait() {
     world.pass_refusing(seconds(60), |world, request| world.refuse(request, 503, None));
     let since = world.since;
     assert!(world.follow.again_at().expect("it waits") > since + seconds(1));
-    world.follow.retry();
+    world.follow.retry(Occasion::Press);
     world.drive();
     world.refuse(world.waiting()[0], 503, None);
     world.drive();
@@ -671,10 +671,82 @@ fn a_person_who_tries_again_doesnt_wait() {
     world.pass(seconds(60));
     world.server.refuses_watches = false;
     world.asks();
-    world.follow.retry();
+    world.follow.retry(Occasion::Press);
     world.settle();
     assert_eq!(world.asks(), ["shop: watch 4"]);
     assert!(!world.follow.is_read_again());
+}
+
+#[test]
+fn a_window_or_a_network_brings_back_only_what_was_cut_off() {
+    for occasion in [Occasion::Front, Occasion::Network] {
+        // The way was missing, and the wait has grown long.
+        let mut world = World::new(shop(), follow(&["shop", "payments"], &Known::default()));
+        world.pass_refusing(seconds(300), World::breaks);
+        let since = world.since;
+        assert!(world.follow.again_at().expect("it waits") > since + seconds(1));
+        world.asks();
+        world.follow.retry(occasion);
+        world.drive();
+        // A tunnel takes a moment, so the next wait is short again.
+        world.breaks(world.waiting()[0]);
+        assert!(world.follow.again_at().is_none_or(|at| at <= since + ms(200)));
+        world.follow.retry(occasion);
+        world.settle();
+        assert_eq!((world.since, world.rows()), (since, world.server.truth(&[])));
+        // Nothing waits: what is open stays open.
+        world.asks();
+        let open = world.watches();
+        world.follow.retry(occasion);
+        world.settle();
+        assert_eq!((world.asks(), world.watches()), (vec![], open));
+
+        // What a person has to see to.
+        let stopped = Heard::Stopped("Sign in first.");
+        let answer = |code| Heard::Answer { code, retry_after: None, body: b"" };
+        for heard in [stopped, answer(401), answer(404), answer(302)] {
+            let mut world = World::new(shop(), follow(&["shop", "payments"], &Known::default()));
+            let request = world.waiting()[0];
+            world.open.remove(&request);
+            world.heard(request, heard);
+            world.drive();
+            world.asks();
+            world.follow.retry(occasion);
+            world.pass(HOUR);
+            assert_eq!(world.asks(), [""; 0], "{heard:?}");
+            assert!(world.follow.stopped().is_some() && world.follow.wakes().is_none());
+            world.follow.retry(Occasion::Press);
+            world.settle();
+            assert_eq!(world.rows(), world.server.truth(&[]));
+        }
+
+        // A server that said how long, and one that said no.
+        let mut world = World::new(shop(), follow(&["shop", "payments"], &Known::default()));
+        let asked = world.waiting();
+        world.breaks(asked[0]);
+        world.refuse(asked[1], 403, None);
+        world.drive();
+        world.since = world.follow.wakes().expect("one waits");
+        world.drive();
+        world.refuse(world.waiting()[0], 503, Some("50"));
+        world.asks();
+        world.follow.retry(occasion);
+        world.pass(seconds(49));
+        assert_eq!(world.asks(), [""; 0]);
+        world.follow.retry(Occasion::Press);
+        world.drive();
+        assert_eq!(world.asks().len(), 2);
+
+        // One that is read every so often is not read for each look at the window.
+        let every = follow(&["shop"], &Known::default()).listed_every(seconds(300));
+        let mut world = World::new(shop(), every);
+        world.breaks(world.waiting()[0]);
+        world.pass(seconds(60));
+        world.asks();
+        world.follow.retry(occasion);
+        world.pass(seconds(60));
+        assert_eq!(world.asks(), [""; 0]);
+    }
 }
 
 /// A role may read a list and not watch it.
@@ -726,7 +798,7 @@ fn a_list_may_be_read_every_so_often() {
         assert!((10..=12).contains(&asks.len()), "{asks:?}");
         assert!(asks.iter().all(|ask| ask == "shop: list"), "{asks:?}");
         // A person asks for it, and nothing is watched for that.
-        world.follow.retry();
+        world.follow.retry(Occasion::Press);
         world.settle();
         world.pass(seconds(299));
         assert_eq!(world.asks(), ["shop: list"]);
@@ -965,8 +1037,9 @@ fn whatever_goes_wrong_the_rows_are_the_servers_in_the_end() {
         let mut world = World::new(server, Follow::new(list, seed).knowing(&known));
         world.is_careless = true;
         let mut looked = true;
-        // When each part may be asked again, after it failed.
-        let mut waits = BTreeMap::<Option<String>, Duration>::new();
+        // When each part may be asked again, after it failed, and whether that was
+        // because nothing answered.
+        let mut waits = BTreeMap::<Option<String>, (Duration, bool)>::new();
         let mut happens = |what| *seen.entry(what).or_default() += 1;
         for _ in 0..250 {
             let from = world.asked.len();
@@ -988,19 +1061,20 @@ fn whatever_goes_wrong_the_rows_are_the_servers_in_the_end() {
                         let Open::Waits(ask) = &world.open[request] else { unreachable!() };
                         let asked = Asked::of(&ask.path);
                         let since = world.since;
-                        let mut failed =
-                            |wait: u64| waits.insert(asked.namespace.clone(), since + ms(wait));
+                        let mut failed = |wait: u64, is_cut_off| {
+                            waits.insert(asked.namespace.clone(), (since + ms(wait), is_cut_off))
+                        };
                         match chance.below(14) {
                             0 => {
-                                failed(100);
+                                failed(100, false);
                                 world.refuse(*request, *chance.one(&[500, 503, 504]), None);
                             }
                             1 => {
-                                failed(2000);
+                                failed(2000, false);
                                 world.refuse(*request, 429, Some("2"));
                             }
                             2 => {
-                                failed(100);
+                                failed(100, true);
                                 world.breaks(*request);
                             }
                             3 => {
@@ -1067,8 +1141,14 @@ fn whatever_goes_wrong_the_rows_are_the_servers_in_the_end() {
                     world.follow.look(looked, world.now());
                 }
                 18 if refuses && chance.below(3) == 0 => {
-                    world.follow.retry();
+                    world.follow.retry(Occasion::Press);
                     waits.clear();
+                }
+                18 => {
+                    let was_stopped = world.follow.stopped().cloned();
+                    world.follow.retry(*chance.one(&[Occasion::Front, Occasion::Network]));
+                    assert_eq!(world.follow.stopped(), was_stopped.as_ref(), "seed {seed}");
+                    waits.retain(|_, (_, is_cut_off)| !*is_cut_off);
                 }
                 _ => {
                     let to = *chance.one(&[ms(30), ms(300), seconds(3), seconds(40)]);
@@ -1080,7 +1160,8 @@ fn whatever_goes_wrong_the_rows_are_the_servers_in_the_end() {
             assert!(looked || world.open.is_empty(), "seed {seed}: open, and nobody looks");
             for (at, path) in &world.asked[from..] {
                 assert!(looked && world.follow.stopped().is_none(), "seed {seed}");
-                let not_before = waits.get(&Asked::of(path).namespace).copied().unwrap_or_default();
+                let wait = waits.get(&Asked::of(path).namespace).copied();
+                let (not_before, _) = wait.unwrap_or_default();
                 assert!(
                     *at >= not_before,
                     "seed {seed}: {path} at {at:?}, not before {not_before:?}"
@@ -1094,7 +1175,7 @@ fn whatever_goes_wrong_the_rows_are_the_servers_in_the_end() {
         // anything. The longest anything may take is a watch that went silent.
         world.follow.look(true, world.now());
         if refuses {
-            world.follow.retry();
+            world.follow.retry(Occasion::Press);
         }
         world.pass(seconds(700));
         world.pass(seconds(700));
