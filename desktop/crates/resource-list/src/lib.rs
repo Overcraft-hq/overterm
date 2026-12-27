@@ -30,7 +30,7 @@ pub use chosen::Chosen;
 pub use columns::{Column, Columns, Kept, Sort};
 pub use detail::{Detail, with_detail};
 pub use hold::{Hold, held};
-pub use keys::{key, typed};
+pub use keys::{below_lead, key, typed};
 pub use view::list;
 
 /// Every row's.

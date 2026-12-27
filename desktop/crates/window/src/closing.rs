@@ -336,9 +336,10 @@ impl Workspace {
         window.remove_window();
     }
 
-    /// A shell ended by itself, or was made to: nothing is asked. Its pane
-    /// goes, and with a tab's last one the tab.
-    pub(crate) fn pane_ended(&mut self, id: PaneId, window: &mut Window, cx: &mut Context<Self>) {
+    /// A shell ended by itself, or was made to, or the person said yes to its end
+    /// already: nothing is asked. Its pane goes, and with a tab's last one the
+    /// tab.
+    pub fn pane_ended(&mut self, id: PaneId, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.tabs.of_pane(id).map(|it| it.id) else { return };
         let split = self.tabs.live_mut(tab).filter(|it| it.is_split());
         if let Some(split) = split {

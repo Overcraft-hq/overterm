@@ -96,11 +96,19 @@ fn fold<T: Lists>(page: &mut T, opens: bool, window: &mut Window, cx: &mut Conte
 
 /// Asks what to do to those chosen, below the one that leads.
 fn ask<T: Lists>(page: &mut T, at: usize, window: &mut Window, cx: &mut Context<T>) {
+    menu(page, below(page, at), window, cx);
+}
+
+/// Below the row that leads: where a menu opens that a key asked for.
+pub fn below_lead<T: Lists>(page: &T) -> Option<Point<Pixels>> {
+    lead(page).map(|at| below(page, at))
+}
+
+fn below<T: Lists>(page: &T, at: usize) -> Point<Pixels> {
     let list = page.listing().scroll.0.borrow().base_handle.clone();
     let bounds = list.bounds();
     let below = bounds.top() + list.offset().y + ROW * (at + 1) as f32;
-    let at = point(bounds.left() + px(24.0), below.clamp(bounds.top(), bounds.bottom()));
-    menu(page, at, window, cx);
+    point(bounds.left() + px(24.0), below.clamp(bounds.top(), bounds.bottom()))
 }
 
 pub(crate) fn menu<T: Lists>(

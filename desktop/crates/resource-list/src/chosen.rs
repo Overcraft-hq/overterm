@@ -69,7 +69,8 @@ impl<K: Clone + Eq + Hash> Chosen<K> {
         is_news
     }
 
-    pub(crate) fn toggle(&mut self, name: K) {
+    /// One more, or one fewer.
+    pub fn toggle(&mut self, name: K) {
         if !self.names.remove(&name) {
             self.names.insert(name.clone());
         }
