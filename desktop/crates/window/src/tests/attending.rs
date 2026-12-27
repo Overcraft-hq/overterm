@@ -65,6 +65,14 @@ fn an_agent_that_says_nothing_is_looked_at(cx: &mut TestAppContext) {
     stage.feed(quiet, ASKS);
     pass(4, &mut stage);
     assert_eq!(says(quiet, &mut stage), asked());
+    // Or it says itself that it goes on: at once.
+    stage.feed(quiet, "\x1b]9;4;3;0\x07");
+    assert_eq!(says(quiet, &mut stage), NOTHING);
+    stage.feed(quiet, "\x1b]133;D;0\x07");
+    runs("codex", quiet, &mut stage);
+    stage.feed(quiet, ASKS);
+    pass(4, &mut stage);
+    assert_eq!(says(quiet, &mut stage), asked());
     // Looked at, it isn't marked again for the same question.
     stage.update(|it, window, cx| it.go_to(quiet, window, cx));
     pass(4, &mut stage);

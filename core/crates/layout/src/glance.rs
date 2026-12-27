@@ -56,6 +56,8 @@ pub struct Row {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Does {
     GoTo(TabId),
+    /// The list of all that waits.
+    Inbox,
     NewWindow,
 }
 
@@ -386,6 +388,8 @@ fn needs_you(wanted: &[Wanted], now: Instant) -> Rows {
     };
     let mut rows: Vec<Row> = wanted.iter().take(MOST_IN_MENU).map(row).collect();
     rows.extend(more(wanted.len(), MOST_IN_MENU));
+    let inbox = Row::says("inbox", "Open Inbox");
+    rows.push(Row { symbol: Some("tray"), does: Some(Does::Inbox), ..inbox });
     Rows { title: Some(format!("Needs You — {}", wanted_words(wanted))), rows }
 }
 

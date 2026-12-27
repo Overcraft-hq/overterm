@@ -4584,6 +4584,7 @@ dependencies = [
  "overterm-files",
  "overterm-fonts",
  "overterm-git",
+ "overterm-inbox",
  "overterm-info",
  "overterm-layout",
  "overterm-lsp",
@@ -4804,6 +4805,25 @@ dependencies = [
  "overterm-platform",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "overterm-inbox"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "ghostty-config",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "overterm-activity",
+ "overterm-agents",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-layout",
+ "overterm-terminal",
+ "overterm-window",
 ]
 
 [[package]]

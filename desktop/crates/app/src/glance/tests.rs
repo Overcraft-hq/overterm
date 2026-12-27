@@ -149,4 +149,13 @@ fn a_line_goes_to_its_tab(cx: &mut TestAppContext) {
         until(cx, "and seen", |_| stage.figures().as_deref() == Some(""));
     }
     assert_eq!(stage.titles(0), ["Nothing needs you"]);
+
+    // And to the list of all of them, twice: it doesn't put it away.
+    for _ in 0..2 {
+        stage.hears(Heard::Picked(Does::Inbox), cx);
+        let has = |it: &mut Workspace, window: &mut gpui::Window, cx: &mut Context<Workspace>| {
+            it.shown_aside().is_some_and(|it| it.focus_handle(cx).contains_focused(window, cx))
+        };
+        assert!(stage.window.update(cx, has).unwrap());
+    }
 }

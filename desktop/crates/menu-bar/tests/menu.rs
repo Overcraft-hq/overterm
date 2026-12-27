@@ -58,6 +58,7 @@ mod mac {
             "Needs You — 2 waiting",
             "tab 1",
             "tab 2",
+            "Open Inbox",
             "",
             "This Mac",
             "CPU —",
@@ -71,8 +72,8 @@ mod mac {
         ];
         assert_eq!(titles, wanted);
         let can: Vec<usize> = (0..all.len()).filter(|at| all[*at].action().is_some()).collect();
-        assert_eq!(can, [1, 2, 12]);
-        assert!(all[1].isEnabled() && !all[5].isEnabled());
+        assert_eq!(can, [1, 2, 3, 13]);
+        assert!(all[1].isEnabled() && !all[6].isEnabled());
         assert!(all[1].image().is_some());
 
         // As the system presses one.
@@ -83,14 +84,14 @@ mod mac {
             let () = unsafe { msg_send![&*target, pick: line] };
         };
         press(&all[2]);
-        press(&all[12]);
+        press(&all[13]);
         let picked = [Does::GoTo(first.wanted[1].tab), Does::NewWindow].map(Heard::Picked);
         assert_eq!(heard(&mut hears), picked);
 
         // A figure comes: the same lines say it. Another tab is another menu.
         let then = Known { cpu: Some(0.5), ..first.clone() };
         menu.set(item_menu(&then, now));
-        assert_eq!(all[5].title().to_string(), "CPU 50%");
+        assert_eq!(all[6].title().to_string(), "CPU 50%");
         assert!(lines(&menu).iter().zip(&all).all(|(one, other)| one == other));
         menu.set(item_menu(&known(3), now));
         assert_eq!(lines(&menu).len(), all.len() + 1);

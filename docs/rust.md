@@ -38,6 +38,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
+| `desktop/crates/inbox` | all that waits for the person in one list, and answered there |
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
 | `core/crates/command-line` | a command line read as a shell splits it, never run: its commands, and the program behind `sudo` and the like |
@@ -1673,6 +1674,29 @@ What came of it is always said (`Answered::says`), by whoever gave the answer. I
 goes on where the pane goes to another window meanwhile. `host/tests/answers.rs`
 has a made-up agent in a real shell that writes down every key it gets.
 
+### The Inbox
+
+⌘I (Ctrl+Shift+X, then I): all that waits for the person, of every window, at the
+right. Each card has the question, what it is about, the agent's own choices, and
+how long it waits; who waits comes first, the longest before the others. Which
+card says what is `overterm_agents::inbox`, the list and the view are
+`desktop/crates/inbox`, and an answer goes by `Workspace::answer` alone.
+
+- **It reads only while it is on screen**: the windows after each change of any
+  of them, and every 1.5 seconds the screens of the tabs that wait, where
+  something was printed since.
+- **A yes is there once every line was in sight** (`sight`). A card has twelve of
+  them at first; "9 more lines" opens the rest in place, and what is scrolled
+  away wasn't seen. Return on such a card opens it and presses nothing. A no and
+  Open Tab always are. Commands are drawn without ligatures: `->` stays two
+  signs.
+- An agent that takes words has a field for them. What can't be read for certain,
+  and every write that Terraform is asked for, is answered in the tab.
+- **What came of an answer is said on the card** where it wasn't taken: that it
+  asks something else by now, that its words were typed and not sent.
+- After the last answer the keyboard is the tab's again.
+- The choices stand in the agent's order, by their numbers as on its screen.
+
 ### What the app says of a pane
 
 `Host::says_of` gives a word for a pane's bar, with all of it over the word, and
@@ -1703,7 +1727,7 @@ left, the agents, and New Window. A muted tab is in neither.
 - **An open menu changes in place** as long as it has the same lines, so nothing
   moves under the pointer.
 - **A line leads somewhere or only says something.** The Swift app's lines for
-  the Inbox, Activity, Disk, the usage, the clipboard and the settings come with
+  Activity, Disk, the usage, the clipboard and the settings come with
   those pages (`Does`), and the agents' limits (`Known::limits`) with what reads
   them.
 - The settings aren't read here yet: it is as it is by default.
@@ -2017,6 +2041,7 @@ it.
 | | Tab Info | ⌃⌘I | a tab is there | Ctrl+Shift+X, then T; the tab's menu |
 | | Tab Peek | ⇧⌘E | the strip has two tabs | Ctrl+Shift+X, then O |
 | | Toggle Sidebar; Files; Tab List | ⌘B | always | Ctrl+Shift+B; the rail |
+| | Inbox | ⌘I | always | Ctrl+Shift+X, then I; the tray at the strip's end |
 | Groups | Go to Group 1 … 9 | ⌃⌘1 … ⌃⌘9 | there is one at that place | Ctrl+Shift+G, 1 … 9 |
 | | Group Selected Tabs; Group Switcher; Focus on This Group; Stash Group; Broadcast Input to Group… | ⌃⌘N; ⌃⌘G; ⌃⌘F; ⌃⌘S; ⌃⌘B | a tab is there; a group; the tab is in one | Ctrl+Shift+G, then N, G, F, S, B |
 | Panes | Split Right; Split Down; Split Best Fit | ⌘D G; ⇧⌘D G; | a tab is there | Ctrl+Shift+O; Ctrl+Shift+E; the pane's menu |
@@ -2089,6 +2114,7 @@ Mac by hand.
 | The pointer on a tab, then along the others, down into the card, off the strip; typing while it is there | The card comes under each, never in the way of a press; typing takes it away and arrives |
 | Take hold of a tab that isn't in front and drag it down over the panes, slowly; let go at an edge; again, and Esc | The five places are drawn over the pane under the pointer, and the tab follows it. It becomes a pane there; with Esc nothing changes, and the program hears of no Esc |
 | `sleep 5; printf '\a'` in two tabs of two windows, then another app in front; the tray in the menu bar; its menu, left open for ten seconds; a line of it; the app's picture in the Dock, held; a line there | The tray with a 2, light on a dark bar and dark on a light one; CPU, memory and the disk within a second, changing while it is open; each line goes to its tab, also in the other window and with the app hidden; the tray is gone with the last of them |
+| Claude Code in two tabs, each asked to run something that needs a yes; ⌘I; read, Return; ⌫ on the other; then one whose command is longer than twelve lines; and one answered in its tab with the Inbox open | Each answer arrives once, and the agent does what was chosen; the long one takes no Return before all of it was read; the card of the one answered elsewhere goes within two seconds; the keyboard is the tab's after the last |
 | VoiceOver on, and a notice comes in the corner | It is read, and the keyboard stays where it was. GPUI has no word for a region that speaks by itself: if it isn't read, that is why |
 
 

@@ -2,11 +2,14 @@
 //! window, so it is for the app and never for a window that is being drawn
 //! (`overterm_field::here`).
 
-use gpui::{App, WindowHandle};
-use overterm_layout::{Mark, TabId, Wanted, wanted_first};
+use gpui::{App, Context, Entity, Hsla, WindowHandle};
+use overterm_agents::attention::{Attention, Source};
+use overterm_layout::{Agent, Mark, PaneId, TabId, Wanted, wanted_first};
+use overterm_terminal::TerminalPane;
 
 use crate::closing::windows;
 use crate::pane::Pane;
+use crate::theme::color;
 use crate::workspace::Workspace;
 
 /// How the agents are, a tab each.
@@ -48,6 +51,61 @@ pub fn wanted(cx: &App) -> (Vec<Wanted>, Agents) {
     }
     wanted_first(&mut all);
     (all, agents)
+}
+
+/// A tab that has something to say, for a list of all that waits.
+#[derive(Clone)]
+pub struct Waits {
+    pub tab: TabId,
+    /// The one of its panes that says it.
+    pub pane: PaneId,
+    pub title: String,
+    pub attention: Attention,
+    /// That runs in this pane.
+    pub agent: Option<Agent>,
+    pub terminal: Option<Entity<TerminalPane>>,
+    pub group: Option<(String, Hsla)>,
+    /// Which window it is in, from 1, where there are several.
+    pub window: Option<usize>,
+}
+
+/// All of them, in the order of the windows and their tabs. A muted one too: who
+/// looks at the list asks for it.
+pub fn waits(cx: &App) -> Vec<Waits> {
+    const STANDING: [Source; 3] = [Source::Tool, Source::Terraform, Source::Checks];
+    let windows = windows(cx);
+    let mut all = Vec::new();
+    for (at, window) in windows.iter().enumerate() {
+        let Ok(it) = window.read(cx) else { continue };
+        for tab in it.tabs.iter() {
+            let Some(attention) = it.attention(tab.id) else { continue };
+            let stands = STANDING.iter().any(|from| attention.standing(*from).is_some());
+            if !attention.needs_you() && !stands {
+                continue;
+            }
+            let pane = tab.told_by();
+            let about = it.panes.get(&pane);
+            let group = tab.group().and_then(|id| it.tabs.group(id));
+            all.push(Waits {
+                tab: tab.id,
+                pane,
+                title: tab.title().to_owned(),
+                attention: attention.clone(),
+                agent: about.and_then(Pane::agent),
+                terminal: about.and_then(|it| it.terminal().cloned()),
+                group: group.map(|it| (it.name.clone(), color(it.color.rgb()))),
+                window: (windows.len() > 1).then_some(at + 1),
+            });
+        }
+    }
+    all
+}
+
+impl Workspace {
+    /// What the tab says is let go of, as if the person had looked at it.
+    pub fn let_go(&mut self, tab: TabId, cx: &mut Context<Self>) {
+        self.look_at(tab, cx);
+    }
 }
 
 /// To a tab in whichever window it is, with the app in front.

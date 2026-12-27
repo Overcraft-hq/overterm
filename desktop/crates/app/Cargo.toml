@@ -36,6 +36,7 @@ overterm-field = { path = "../field" }
 overterm-files = { path = "../files" }
 overterm-fonts = { path = "../fonts" }
 overterm-git = { path = "../../../core/crates/git" }
+overterm-inbox = { path = "../inbox" }
 overterm-info = { path = "../info" }
 overterm-layout = { path = "../../../core/crates/layout" }
 overterm-masking = { path = "../../../core/crates/masking" }

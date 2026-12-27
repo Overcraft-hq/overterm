@@ -65,6 +65,10 @@ impl Workspace {
             // An agent that says so much says too when it asks.
             it.gives_signs |= !matches!(event, Event::Bell | Event::CommandEnded { .. });
         }
+        // It goes on: what its screen asked was answered.
+        if matches!(event, Event::Working(_)) {
+            self.unlook(pane, window, cx);
+        }
         let Some(id) = self.tabs.of_pane(pane).map(|it| it.id) else { return };
         let (how, now) = (Listening::new(self.is_seen(id, window)), now(cx));
         self.by(pane, id, |it| it.hear(event, how, now), cx);
@@ -117,8 +121,12 @@ impl Workspace {
         if self.page.is_none()
             && let Some(id) = self.tabs.selected_id()
         {
-            self.attend(id, Attention::look, cx);
+            self.look_at(id, cx);
         }
+    }
+
+    pub(crate) fn look_at(&mut self, id: TabId, cx: &mut Context<Self>) {
+        self.attend(id, Attention::look, cx);
     }
 
     pub(crate) fn mark_unread(&mut self, id: TabId, cx: &mut Context<Self>) {
@@ -222,9 +230,15 @@ impl Workspace {
     /// Another program begins in a pane, or what ran there has ended: what its
     /// screen asked is over.
     pub(crate) fn forget_looked(&mut self, id: PaneId, window: &Window, cx: &mut Context<Self>) {
-        let Some(pane) = self.panes.get_mut(&id) else { return };
-        pane.gives_signs = false;
-        let had = pane.looked.take().is_some_and(|it| it.asks.says().is_some());
+        if let Some(pane) = self.panes.get_mut(&id) {
+            pane.gives_signs = false;
+        }
+        self.unlook(id, window, cx);
+    }
+
+    fn unlook(&mut self, id: PaneId, window: &Window, cx: &mut Context<Self>) {
+        let looked = self.panes.get_mut(&id).and_then(|it| it.looked.take());
+        let had = looked.is_some_and(|it| it.asks.says().is_some());
         if let Some(tab) = self.tabs.of_pane(id).map(|it| it.id).filter(|_| had) {
             self.say_what_is_asked(tab, window, cx);
         }

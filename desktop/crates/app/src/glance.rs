@@ -17,6 +17,7 @@ use overterm_activity::sampler::Want;
 use overterm_activity::snapshot::{Demand, Level};
 use overterm_disk::space::{Level as Left, Line};
 use overterm_disk::system::{Computer, Files as _};
+use overterm_inbox::INBOX;
 use overterm_info::Readings;
 use overterm_layout::{
     Does, Figure, Known, Room, Row, Rows, Shows, TabId, dock_menu, figures, item_label, item_menu,
@@ -26,7 +27,7 @@ use overterm_menu_bar::{Heard, Item};
 use overterm_platform::{Folder, Platform};
 use overterm_settings::schema;
 use overterm_window::commands::NewWindow;
-use overterm_window::{Workspace, go_to_tab, wanted};
+use overterm_window::{ShowPanel, Workspace, go_to_tab, wanted, windows};
 
 use crate::NAME;
 
@@ -298,6 +299,7 @@ impl Glance {
             }
             Heard::Picked(does) => cx.defer(move |cx| match does {
                 Does::GoTo(tab) => go_to_tab(tab, cx),
+                Does::Inbox => open_inbox(cx),
                 Does::NewWindow => {
                     cx.activate(true);
                     cx.dispatch_action(&NewWindow);
@@ -307,9 +309,28 @@ impl Glance {
     }
 }
 
+/// In the window that was in front, with the keyboard.
+fn open_inbox(cx: &mut App) {
+    cx.activate(true);
+    let front = cx.active_window().and_then(|it| it.downcast::<Workspace>());
+    let Some(front) = front.or_else(|| windows(cx).pop()) else { return };
+    let _ = front.update(cx, |it, window, cx| {
+        window.activate_window();
+        let is_there = it.shown_aside().is_some_and(|it| it.about().id == INBOX.id);
+        // Its key would put it away where it has the keyboard already.
+        if is_there {
+            let focus = it.shown_aside().map(|it| it.focus_handle(cx));
+            focus.into_iter().for_each(|it| window.focus(&it, cx));
+        } else {
+            it.show_panel(INBOX.id, window, cx);
+        }
+    });
+}
+
 fn line(row: &Row) -> MenuItem {
     match row.does {
         Some(Does::GoTo(tab)) => MenuItem::action(row.title.clone(), GoToTab(tab)),
+        Some(Does::Inbox) => MenuItem::action(row.title.clone(), ShowPanel(INBOX.id)),
         Some(Does::NewWindow) => MenuItem::action(row.title.clone(), NewWindow),
         None => MenuItem::action(row.title.clone(), Says).disabled(true),
     }
