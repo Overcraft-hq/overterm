@@ -90,6 +90,8 @@ struct Word {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Attention {
     terminal: Activity,
+    /// Since when it works.
+    working: Option<Instant>,
     /// One of each at most.
     words: Vec<Word>,
     /// What was there when the person last looked, for Mark as Unread; until the
@@ -124,7 +126,9 @@ impl Attention {
             }
             event => event,
         };
-        self.terminal.handle(event, how, now) && self.mark() > before
+        let is_raised = self.terminal.handle(event, how, now);
+        self.working = self.working.or(Some(now)).filter(|_| self.terminal.is_working());
+        is_raised && self.mark() > before
     }
 
     /// `from` says that the tab failed, is done or waits. `is_visible`: it is in
@@ -252,6 +256,10 @@ impl Attention {
 
     pub fn is_working(&self) -> bool {
         self.terminal.is_working()
+    }
+
+    pub fn working_since(&self) -> Option<Instant> {
+        self.working
     }
 
     /// How far along, 0 to 100, where it is said.

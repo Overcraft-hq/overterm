@@ -139,7 +139,7 @@ impl Question {
 }
 
 /// So far up from the end a list is looked for, if it isn't at the end.
-const NEAR: usize = 40;
+pub(crate) const NEAR: usize = 40;
 /// So many rows may stand between a question and its choices, and so many where
 /// they are what a dialog is about.
 const BETWEEN: usize = 8;
@@ -320,7 +320,7 @@ fn is_newest(screen: &Screen, list: &List) -> bool {
 
 /// `Esc to cancel · Tab to amend`, `Press enter to confirm or esc to cancel`: a
 /// row that begins with keys and what they are for.
-fn is_hint(text: &str) -> bool {
+pub(crate) fn is_hint(text: &str) -> bool {
     const KEYS: [&str; 20] = [
         "alt",
         "arrow",
