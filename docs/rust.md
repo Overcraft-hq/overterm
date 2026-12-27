@@ -324,8 +324,10 @@ crate; its `lib.rs` says which module does what. What holds it together:
     PSReadLine's reader, throws nothing (each error would stay in their
     `$Error`) and works in strict mode. It names each cmdlet with its module:
     a name alone is looked for in every module there is, and with hundreds the
-    first prompt took more than 20 s. Without PSReadLine prompts are told
-    and commands aren't. Only signed scripts allowed by an administrator, or
+    first prompt took more than 20 s. A person's own first command may wait for
+    that, as in any terminal: the modules are theirs, and PowerShell keeps what
+    it learnt of them in their home. Without PSReadLine prompts are told and
+    commands aren't. Only signed scripts allowed by an administrator, or
     PowerShell's constrained language: none of it.
   - **`cmd`** reads no file and runs nothing at its prompt, but the prompt is
     text with words of its own, from `PROMPT`: the marks, the folder (OSC 9;9)
