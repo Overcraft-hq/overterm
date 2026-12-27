@@ -5,12 +5,16 @@ use gpui::{TestAppContext, point, px, size};
 use super::support::{RIGHT, Scripted, Stage};
 use crate::commands::{NextColumn, PreviousColumn};
 
+/// A terminal and a view beside it have room here, whatever the system's font:
+/// eighty letters aren't as wide on each.
+const WIDE: f32 = 1_800.0;
+
 fn stage(cx: &mut TestAppContext) -> Stage {
     let host = Scripted::colored(true);
     host.boards.set(&RIGHT);
     let mut stage = Stage::with(host, cx, 1);
     stage.host.told.borrow_mut().clear();
-    wide(1_400.0, &mut stage);
+    wide(WIDE, &mut stage);
     stage
 }
 
@@ -102,7 +106,7 @@ fn the_terminal_keeps_eighty_columns(cx: &mut TestAppContext) {
     // The window gets narrower: the view first, down to its least, and the
     // terminal never has less than it needs, while they are beside each other.
     let (mut before, mut was_over) = (400.0, false);
-    for width in (600..1_300).rev().step_by(25) {
+    for width in (600..1_700).rev().step_by(25) {
         wide(width as f32, &mut stage);
         let (_, Some((view, is_over))) = lies(&mut stage) else { panic!() };
         if is_over {
@@ -135,7 +139,7 @@ fn its_edge_is_dragged(cx: &mut TestAppContext) {
         stage.cx.run_until_parked();
         lies(stage).1.unwrap().0
     };
-    let edge = |width: f32| point(px(1_400.0 - 10.0 - width - 5.0), px(300.0));
+    let edge = |width: f32| point(px(WIDE - 10.0 - width - 5.0), px(300.0));
     assert_eq!(width(&mut stage), 400.0);
     stage.press(edge(400.0), 1);
     stage.move_to(edge(450.0));
