@@ -100,8 +100,8 @@ pub(crate) struct Doors {
     /// Whether they go on though they were given up.
     pub are_deaf: bool,
     pub cancelled: usize,
-    /// What each has printed when it is opened.
-    pub printed: String,
+    /// What each prints when it is asked.
+    pub prints: String,
 }
 
 #[derive(Default)]
@@ -109,6 +109,7 @@ pub(crate) struct Door {
     is_dead: Mutex<bool>,
     is_closed: Mutex<bool>,
     printed: Mutex<String>,
+    prints: Mutex<String>,
 }
 
 pub(crate) struct Opener(pub Arc<Mutex<Doors>>);
@@ -141,8 +142,8 @@ impl Opens for Opener {
                 if let Some(problem) = doors.problems.get(&name) {
                     return Err(problem.clone());
                 }
-                let printed = Mutex::new(doors.printed.clone());
-                let door = Arc::new(Door { printed, ..Door::default() });
+                let prints = Mutex::new(doors.prints.clone());
+                let door = Arc::new(Door { prints, ..Door::default() });
                 doors.opened.push((name, door.clone()));
                 return Ok(Box::new(Open(doors.to[&context.name], door)));
             }
@@ -153,7 +154,9 @@ impl Opens for Opener {
 }
 
 impl Way for Open {
+    /// Whoever wants to know it asks now.
     fn address(&self) -> Address {
+        self.1.printed.lock().unwrap().push_str(&self.1.prints.lock().unwrap());
         Address::Tcp { host: self.0.ip().to_string(), port: self.0.port() }
     }
 
@@ -161,8 +164,12 @@ impl Way for Open {
         !*self.1.is_dead.lock().unwrap()
     }
 
-    fn printed(&self) -> String {
-        self.1.printed.lock().unwrap().clone()
+    fn printed(&self) -> u64 {
+        self.1.printed.lock().unwrap().len() as u64
+    }
+
+    fn printed_since(&self, length: u64) -> String {
+        self.1.printed.lock().unwrap()[length as usize..].to_owned()
     }
 
     fn close(&self) {
@@ -317,10 +324,9 @@ fn a_program_that_fails_to_sign_in_isnt_run_again() {
     let said =
         "Get \"https://shop\": getting credentials: exec: executable aws failed with exit code 255";
     world.fake.says("/version", Some(Reply::words(500, said)));
-    world.doors.lock().unwrap().printed = format!("Error while proxying request: {said}\n");
+    world.doors.lock().unwrap().prints = format!("Error while proxying request: {said}\n");
     let expired = Problem::AwsSignIn { profile: Some("acme".into()) };
     assert_eq!(no_way(world.asks("aws")), expired);
-    *world.door(0).printed.lock().unwrap() = "hunter22".into();
     assert_eq!(world.ways.stand("aws"), Stand::Failed(expired.clone()));
     for _ in 0..3 {
         assert_eq!(no_way(world.asks("aws")), expired);
@@ -490,7 +496,7 @@ fn a_stream_may_be_refused_or_break() {
 fn whoever_may_ask_and_waits_too_long_opens_nothing() {
     let world = World::new();
     let shop = world.context("shop").clone();
-    let asking = block_on(world.ways.enter(shop, To::cluster("shop"), For::Page)).unwrap();
+    let mut asking = block_on(world.ways.enter(shop, To::cluster("shop"), For::Page)).unwrap();
     world.ways.tell(&contexts("contexts: []"));
     let Err(why) = block_on(asking.way()) else { panic!() };
     assert_eq!(why, Problem::Closed);
@@ -686,8 +692,8 @@ const EXPIRED: &str = "getting credentials: exec: executable aws failed with exi
 impl Charts {
     fn new() -> Self {
         let world = World::new();
-        // Something else went wrong before.
-        world.doors.lock().unwrap().printed = "Error while proxying request: EOF\n".into();
+        // Something else goes wrong each time.
+        world.doors.lock().unwrap().prints = "Error while proxying request: EOF\n".into();
         assert!(world.asks("aws").is_ok());
         Self { world, ask: prometheus().instant("up", None) }
     }
@@ -722,8 +728,11 @@ impl Charts {
     /// `kubectl` says this, and prints it.
     fn kubectl_says(&self, words: &str) -> Problem {
         let printed = format!("Error while proxying request: {words}\n");
-        *self.world.door(1).printed.lock().unwrap() = printed;
-        no_way(block_on(self.asks(Reply::words(500, words))))
+        let door = self.world.door(self.world.opened().len() - 1);
+        let before = std::mem::replace(&mut *door.prints.lock().unwrap(), printed);
+        let problem = no_way(block_on(self.asks(Reply::words(500, words))));
+        *door.prints.lock().unwrap() = before;
+        problem
     }
 }
 
@@ -743,6 +752,28 @@ fn kubectls_words_are_believed_only_where_it_printed_them() {
     let problem = charts.kubectl_says(EXPIRED);
     assert!(problem.stops(), "{problem:?}");
     assert_eq!(charts.world.ways.stand("aws"), Stand::Failed(problem));
+}
+
+/// It can be guessed what `kubectl` said, and said again once somebody is signed in.
+#[test]
+fn what_kubectl_printed_for_another_request_isnt_said_of_this_one() {
+    let charts = Charts::new();
+    charts.is_its_own(Reply::json(200, "{}"));
+    // The page and a chart ask, and what they ask is answered after all.
+    let to = To { prometheus: Some(prometheus()), ..To::cluster("aws") };
+    let asking = [To::cluster("aws"), to].map(|to| {
+        let enters = charts.world.ways.enter(charts.world.context("aws").clone(), to, For::Page);
+        block_on(enters).unwrap()
+    });
+    assert!(charts.kubectl_says(EXPIRED).stops());
+    for mut asking in asking {
+        asking.answered();
+    }
+    assert_eq!(charts.world.ways.stand("aws"), Stand::Open);
+    charts.is_its_own(Reply::json(200, "{}"));
+    charts.is_its_own(Reply::words(500, EXPIRED));
+    assert_eq!(charts.world.opened().len(), 2, "by the same ways all the time");
+    assert!(charts.kubectl_says(EXPIRED).stops(), "it prints it again, and is believed");
 }
 
 #[test]

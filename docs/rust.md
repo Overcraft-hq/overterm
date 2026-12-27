@@ -2492,7 +2492,8 @@ of. It only reads: nothing in it can change anything in a cluster.
   with, and closes like the others.
 - **What a Prometheus says is no news of the cluster.** Whoever put it there may answer in
   `kubectl`'s words, or with a 401. It is believed only where `kubectl` printed the same
-  itself. A sign-in that failed there stops both ways, anything else only that one.
+  itself since the request went out. A sign-in that failed there stops both ways, anything
+  else only that one.
 - **What failed is remembered for all.** After a sign-in that failed nobody asks
   before the person presses Try Again, since each request would run their program
   again; then the old proxy is ended, for its program may wait for a browser yet. A

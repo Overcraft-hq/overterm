@@ -56,8 +56,10 @@ pub trait Opens: Send + Sync + 'static {
 pub trait Way: Send + Sync + 'static {
     fn address(&self) -> Address;
     fn is_running(&self) -> bool;
-    /// The last of what it printed: why a sign-in failed.
-    fn printed(&self) -> String;
+    /// How much it has printed by now, and the last of what it printed after so much: why a
+    /// sign-in failed.
+    fn printed(&self) -> u64;
+    fn printed_since(&self, length: u64) -> String;
     /// Ends it, though somebody waits for an answer by it. Returns at once.
     fn close(&self);
 }
@@ -214,6 +216,8 @@ struct Asking {
     /// `None` once it is handed back.
     leave: Option<Leave>,
     context: Context,
+    /// How much its way had printed before it asked.
+    printed: u64,
 }
 
 /// Gives a request up when it is dropped: one that was sent goes on by itself
@@ -407,7 +411,12 @@ impl Ways {
             });
             match told {
                 Ok(leave) => {
-                    return Ok(Asking { ways: self.clone(), leave: Some(leave?), context });
+                    return Ok(Asking {
+                        ways: self.clone(),
+                        leave: Some(leave?),
+                        context,
+                        printed: 0,
+                    });
                 }
                 Err(news) => news.await,
             }
@@ -554,10 +563,14 @@ impl Asking {
         self.leave.as_ref().expect("handed back only when it is dropped")
     }
 
-    async fn way(&self) -> Result<Arc<dyn Way>, Problem> {
+    /// Its way, to be asked now.
+    async fn way(&mut self) -> Result<Arc<dyn Way>, Problem> {
         loop {
             match self.ways.way(&self.context, self.leave())? {
-                Ok(way) => return Ok(way),
+                Ok(way) => {
+                    self.printed = way.printed();
+                    return Ok(way);
+                }
                 Err(opened) => opened.await?,
             }
         }
@@ -601,12 +614,13 @@ impl Asking {
         });
     }
 
-    /// What the way printed, once that is all it has to say of this answer.
+    /// What the way printed since this was asked, once that is all it has to say of the
+    /// answer. What it said before was of others: somebody may be signed in again since.
     async fn printed(&self, way: &dyn Way, body: &[u8]) -> String {
         let clock = self.ways.clock();
         let until = clock.now().since + PRINTS;
         loop {
-            let (printed, now) = (way.printed(), clock.now().since);
+            let (printed, now) = (way.printed_since(self.printed), clock.now().since);
             if told::has_said(&printed, body) || now >= until || !self.is_held() {
                 return printed;
             }

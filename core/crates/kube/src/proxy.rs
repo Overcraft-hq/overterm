@@ -96,8 +96,12 @@ impl Way for Proxy {
         self.service.is_running()
     }
 
-    fn printed(&self) -> String {
-        self.service.stderr()
+    fn printed(&self) -> u64 {
+        self.service.stderr_length()
+    }
+
+    fn printed_since(&self, length: u64) -> String {
+        self.service.stderr_since(length)
     }
 
     fn close(&self) {
