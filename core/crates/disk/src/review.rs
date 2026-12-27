@@ -217,6 +217,7 @@ mod tests {
     use jiff::Timestamp;
 
     use super::*;
+    use crate::text::slashed;
     use crate::tree::Identity;
 
     const HOME: &str = "/h";
@@ -265,12 +266,12 @@ mod tests {
         one.item.comes_back = Some("npm run build");
         let asked = ask(std::slice::from_ref(&one), Some(4_900_000_000));
         assert_eq!(asked.title, "Move “dist” to the Trash?");
-        assert_eq!(asked.scope, "In ~/code/shop");
+        assert_eq!(slashed(&asked.scope), "In ~/code/shop");
         let expected = "~/code/shop/dist\n\nBuild output — it comes back by npm run build. 5 GB in \
                         81,400 files; frees about 4.9 GB once the Trash is emptied.\n\nIt goes to \
                         the Trash — nothing is freed until it is emptied, and it can be put back \
                         until then. Nothing is deleted here.";
-        assert_eq!(asked.detail, expected);
+        assert_eq!(slashed(&asked.detail), expected);
         let asked = ask(std::slice::from_ref(&one), Some(1_000_000_000));
         let shared = "5 GB here; 4 GB of it is shared with files outside it, so this frees about \
                       1 GB once";
@@ -289,9 +290,9 @@ mod tests {
         let asked = question(&rows, Some(9_000), typed, &left, (Os::Windows, Path::new(HOME)));
         assert_eq!(asked.title, "Move 22 folders to the Recycle Bin?");
         assert_eq!(asked.typed.as_deref(), Some("22 folders"));
-        let detail = &asked.detail;
+        let detail = slashed(&asked.detail);
         let first = "~/code/shop/node_modules — Dependencies in “shop” · 3 KB · frees about 2 KB\n";
-        assert!(detail.replace('\\', "/").starts_with(first), "{detail}");
+        assert!(detail.starts_with(first), "{detail}");
         assert!(detail.contains(
             "…and 2 more\n\n22 folders in 2 checkouts · 24 KB · frees about 9 KB once the Recycle \
              Bin is emptied.\n\nThey go to the Recycle Bin — "

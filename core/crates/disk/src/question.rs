@@ -150,6 +150,7 @@ pub(crate) fn goes(is_one: bool, trash: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::text::slashed;
 
     const HOME: &str = "/h";
 
@@ -174,10 +175,11 @@ mod tests {
         let left: Vec<Left> = (0..12).map(|_| Left::new(&home.join("w/x"), "it runs")).collect();
         let title = "Move 22 folders?".to_owned();
         let asked = moving(title, &paths, Some(5_000_000), "Caches", &left, (Os::Mac, home));
-        assert_eq!((&*asked.scope, &*asked.button), ("In ~/w", "Move to Trash"));
+        assert_eq!((&*slashed(&asked.scope), &*asked.button), ("In ~/w", "Move to Trash"));
         assert!(asked.detail.contains("…and 2 more\n\nCaches. Together they hold 5 MB on disk. "));
         assert!(asked.detail.contains("They go to the Trash — nothing is freed until"));
-        assert!(asked.detail.ends_with("~/w/x: it runs\n…and 2 more"), "{}", asked.detail);
+        let detail = slashed(&asked.detail);
+        assert!(detail.ends_with("~/w/x: it runs\n…and 2 more"), "{detail}");
         let asked = moving(String::new(), &paths[..1], None, "", &[], (Os::Windows, home));
         assert!(asked.detail.contains("isn’t known. It goes to the Recycle Bin"));
         let two = [Path::new("/h/a/x"), Path::new("/h/b/x")];

@@ -1,5 +1,6 @@
 use super::*;
 use crate::made::{Disk, MB};
+use crate::text::slashed;
 
 fn now() -> Timestamp {
     "2026-12-01T12:00:00Z".parse().unwrap()
@@ -48,10 +49,8 @@ fn only_what_is_there_is_listed_each_with_what_cleans_it() {
     assert_eq!(*clean("cargo"), Clean::Trash(paths(&["/h/.cargo/registry/cache"])));
     let derived = paths(&["/h/Library/Developer/Xcode/DerivedData/Shop-a"]);
     assert_eq!(*clean("xcode-derived"), Clean::Trash(derived));
-    assert_eq!(
-        clean("gradle").said(Path::new("/h"), Os::Mac),
-        "Move ~/.gradle/caches to the Trash"
-    );
+    let said = clean("gradle").said(Path::new("/h"), Os::Mac);
+    assert_eq!(slashed(&said), "Move ~/.gradle/caches to the Trash");
     assert!(!clean("lib-caches").cleans() && !clean(DOWNLOADS).cleans());
 }
 

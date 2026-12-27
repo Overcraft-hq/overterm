@@ -233,11 +233,11 @@ pub struct Facts<'a> {
 }
 
 /// The rule that a folder meets by its name and marker, before Git is asked.
+/// The tag counts only where no name does: Cargo tags every `target`, and uv
+/// every `.venv`, and those are what their own rules say.
 pub fn rule_for(facts: &Facts<'_>) -> Option<&'static Rule> {
-    if facts.inside.contains(CACHE_TAG) {
-        return Some(&TAGGED);
-    }
-    RULES.iter().find(|rule| rule.is_named(facts.name) && rule.is_met(facts))
+    let named = RULES.iter().find(|rule| rule.is_named(facts.name) && rule.is_met(facts));
+    named.or_else(|| facts.inside.contains(CACHE_TAG).then_some(&TAGGED))
 }
 
 /// Kept nowhere else, but for the two in it that a rule knows.

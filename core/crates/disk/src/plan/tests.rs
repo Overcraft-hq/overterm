@@ -1,6 +1,7 @@
 use super::*;
 use crate::caches::Cache;
 use crate::made::GB;
+use crate::text::slashed;
 
 const HOME: &str = "/h";
 
@@ -119,7 +120,8 @@ fn the_question_says_of_each_what_happens() {
         "Together up to 3.5 GB could go. Nothing is deleted here.",
         "Left out, read just now:\n~/x: something runs in it",
     ] {
-        assert!(asked.detail.contains(part), "{part}\n---\n{}", asked.detail);
+        let detail = slashed(&asked.detail);
+        assert!(detail.contains(part), "{part}\n---\n{detail}");
     }
     let said = "2 commands typed in a new tab, not run — press Return there, then Measure Again. \
                 One is a dry run: Clean again types the command itself.";

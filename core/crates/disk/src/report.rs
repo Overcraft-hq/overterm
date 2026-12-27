@@ -151,7 +151,8 @@ impl Report {
                 continue;
             };
             sum.folders.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-            let folders = sum.folders.iter().take(3).map(|(path, _)| relative(path, &scan.path));
+            let folders =
+                sum.folders.iter().take(3).map(|(path, _)| text::inside(path, &scan.path));
             let is_known = scan.is_whole() && class != Class::Source && !sum.paths.is_empty();
             rows.push(Row {
                 class,
@@ -213,11 +214,6 @@ impl Report {
         };
         Some(together.removal())
     }
-}
-
-/// `path` from `top` on, as it is read.
-pub(crate) fn relative(path: &Path, top: &Path) -> String {
-    text::shown(&path.strip_prefix(top).unwrap_or(path).to_string_lossy())
 }
 
 #[cfg(test)]

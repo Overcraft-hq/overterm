@@ -89,7 +89,7 @@ fn folders(reading: &Reading, others: &HashSet<PathBuf>) -> Vec<Listed> {
     all.extend(unknown.map(|path| (scan.path.join(path), Class::NotRecognised)));
     let listed = |(path, class): (PathBuf, Class)| {
         let folder = scan.folder(&path)?;
-        let path = crate::report::relative(&path, &scan.path);
+        let path = text::inside(&path, &scan.path);
         let frees = scan.is_whole().then(|| folder.frees());
         Some(Listed { path, class, size: folder.size, frees })
     };
@@ -327,18 +327,14 @@ impl ForAgents {
         }
         lines.extend(moved.iter().map(|item| {
             let of = item.size.map(|bytes| format!(" — {}", size(bytes)));
-            format!(
-                "• {}/{}",
-                crate::report::relative(&item.path, checkout),
-                of.unwrap_or_default()
-            )
+            format!("• {}/{}", text::inside(&item.path, checkout), of.unwrap_or_default())
         }));
         if !left.is_empty() {
             lines.push("Not moved:".to_owned());
         }
         lines.extend(left.iter().map(|one| {
             let why = self.without_paths(&one.why, checkout);
-            format!("• {}/: {why}", crate::report::relative(&one.path, checkout))
+            format!("• {}/: {why}", text::inside(&one.path, checkout))
         }));
         lines.push(
             "Nothing was deleted permanently; only the person deletes, on the Disk page."
@@ -351,12 +347,14 @@ impl ForAgents {
     /// on, the home folder as `~`.
     pub(super) fn without_paths(&self, why: &str, checkout: &Path) -> String {
         let mut said = why.to_owned();
-        for (path, instead) in [(checkout, "."), (&*self.home, "~")] {
+        let separators: &[char] = if cfg!(windows) { &['\\', '/'] } else { &['/'] };
+        for (path, itself, inside) in [(checkout, ".", ""), (&*self.home, "~", "~/")] {
             let path = path.to_string_lossy();
             if path.len() > 1 {
-                let inside = format!("{path}{}", std::path::MAIN_SEPARATOR);
-                said = said.replace(&inside, if instead == "." { "" } else { "~/" });
-                said = said.replace(&*path, instead);
+                for separator in separators {
+                    said = said.replace(&format!("{path}{separator}"), inside);
+                }
+                said = said.replace(&*path, itself);
             }
         }
         said

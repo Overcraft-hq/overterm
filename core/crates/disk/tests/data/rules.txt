@@ -40,5 +40,7 @@ venv | src | | | -
 infra/modules | main.tf | | | -
 .swiftpm | Package.swift | | | cache
 anything | | CACHEDIR.TAG | | cache
-target | Cargo.toml | CACHEDIR.TAG | | cache
+target | Cargo.toml | CACHEDIR.TAG | | build
+target | src | CACHEDIR.TAG | | cache
+.venv | src | CACHEDIR.TAG,pyvenv.cfg | | dependencies
 src | package.json | | | -

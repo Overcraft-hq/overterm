@@ -16,7 +16,6 @@ use crate::cleaner::{self, Around};
 use crate::place::{Facts, Known, Place};
 use crate::question::{Left, Question};
 use crate::reclaim::{Item, Policy, Source};
-use crate::report::relative;
 use crate::review::{self, Row};
 use crate::rules::Class;
 use crate::system::{Computer, Os};
@@ -69,7 +68,7 @@ impl Now {
             "Overterm asks the person to type a name before “{}” goes (dependencies in a checkout \
              with a tab open, or a checkout marked as production): ask them to move it on the Disk \
              page.",
-            relative(&item.path, checkout)
+            text::inside(&item.path, checkout)
         ))
     }
 }
@@ -222,7 +221,7 @@ fn question(checkout: &Path, rows: &[Row], frees: Option<u64>, home: &Path) -> Q
         let size = row.item.size.map_or_else(|| "size not known".to_owned(), text::size);
         let mut line = format!(
             "• {}/ — {} {size}",
-            relative(&row.item.path, checkout),
+            text::inside(&row.item.path, checkout),
             review::comes_back(&row.item)
         );
         if let Some(frees) = row.frees {

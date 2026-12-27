@@ -310,10 +310,8 @@ pub fn repositories_inside(files: &dyn Files, folder: &Path, bounds: Bounds) -> 
             ControlFlow::Continue(())
         });
         if holds {
-            let from = path.strip_prefix(folder).unwrap_or(&path);
-            let is_itself = from.as_os_str().is_empty();
-            let shown = text::shown(&from.to_string_lossy());
-            inside.found.push(if is_itself { ".".to_owned() } else { shown });
+            let from = text::inside(&path, folder);
+            inside.found.push(if from.is_empty() { ".".to_owned() } else { from });
             if inside.found.len() >= bounds.found {
                 return inside;
             }

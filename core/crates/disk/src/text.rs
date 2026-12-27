@@ -90,6 +90,13 @@ pub fn path(path: &Path, home: &Path) -> String {
     }
 }
 
+/// `path` from `top` on, with `/` on every system, as Git and agents have it.
+pub fn inside(path: &Path, top: &Path) -> String {
+    let inside = path.strip_prefix(top).unwrap_or(path);
+    let names: Vec<_> = inside.iter().map(|name| name.to_string_lossy()).collect();
+    shown(&names.join("/"))
+}
+
 /// The last part of a path as a person reads it, or all of it when it has
 /// none.
 pub fn name(path: &Path) -> String {
@@ -149,6 +156,12 @@ pub fn cut(text: String, most: usize) -> String {
         return text;
     }
     text.chars().take(most.saturating_sub(1)).chain(['…']).collect()
+}
+
+/// Paths with `/` in a text of any system, for a test to compare.
+#[cfg(test)]
+pub(crate) fn slashed(text: &str) -> String {
+    if cfg!(windows) { text.replace('\\', "/") } else { text.to_owned() }
 }
 
 #[cfg(test)]
