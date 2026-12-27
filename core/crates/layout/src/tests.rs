@@ -4,10 +4,12 @@
 mod activity;
 mod closing;
 mod groups;
+mod list;
 mod names;
 mod random;
 mod sidebar;
 mod splits;
+mod switcher;
 mod tabs;
 mod tiles;
 
