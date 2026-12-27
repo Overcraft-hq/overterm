@@ -83,6 +83,28 @@ jobs:
       - name: Every shipped crate has its licence text (make rust-licenses)
         run: cargo run --quiet --locked --package overterm-licenses -- --check
 
+  # Each push to `rust` that moved Cargo.lock left caches of 1.5 GB a system. They
+  # filled the repository's 10 GB, and GitHub dropped main's: its next run built
+  # Ghostty anew, and failed where a host it fetches from didn't answer. Of each
+  # system the newest one stays; pull requests read no other. Also after a red
+  # run: it saved its caches all the same.
+  caches:
+    if: always() && github.event_name == 'push'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write  # to delete them
+    steps:
+      - name: Only the newest cache of each system stays
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/heads/rust&key=v0-rust-&sort=created_at&direction=desc&per_page=100" \
+            --jq '.actions_caches[] | [.id, .key] | @tsv' |
+            awk -F'\t' '{ kind = $2; gsub(/^v0-rust-[0-9a-f]+-|(-[0-9a-f]+)+$/, "", kind); if (seen[kind]++) print $1 }' |
+            while read -r id; do gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id"; done
+
   test:
     if: github.event.action != 'closed' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     strategy:
