@@ -172,7 +172,8 @@ final class AgentsTests: XCTestCase {
         XCTAssertEqual(
             TerraformAgentGuard.command("gemini", launch: .denied, agent: .gemini, geminiPolicy: "/s/a b/deny.toml"),
             "gemini --admin-policy '/s/a b/deny.toml'")
-        XCTAssertEqual(TerraformAgentGuard.command("gemini", launch: .denied, agent: .gemini, geminiPolicy: nil), "gemini")
+        XCTAssertEqual(TerraformAgentGuard.command("gemini", launch: .denied, agent: .gemini, geminiPolicy: nil), "", "never without its file")
+        XCTAssertEqual(TerraformAgentGuard.command("gemini", launch: .none, agent: .gemini, geminiPolicy: nil), "gemini")
     }
 
     /// opencode's matcher, as its source has it: the whole command, `*`

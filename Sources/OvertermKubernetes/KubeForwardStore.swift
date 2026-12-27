@@ -13,10 +13,10 @@ package enum KubeForwardStore {
         var forwards: [KubeForwardSpec]
     }
 
-    /// What was kept; nothing for a missing or unreadable file, or one of a later version.
+    /// What was kept; nothing for a missing file, or for an unreadable one
+    /// or one of a later version, which is set aside.
     package static func load(from url: URL = file) -> [KubeForwardSpec] {
-        guard let data = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode(Saved.self, from: data), saved.version == 1 else { return [] }
-        return saved.forwards
+        UnreadableFile.read(Saved.self, from: url, accepts: { $0.version == 1 })?.forwards ?? []
     }
 
     package static func save(_ specs: [KubeForwardSpec], to url: URL = file) {

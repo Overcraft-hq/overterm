@@ -210,12 +210,12 @@ package final class BrowserAddressStore: ObservableObject {
         book = Self.load(file) ?? BrowserAddressBook()
     }
 
-    /// The file's book; nil when there is none or it can't be read.
+    /// The file's book; nil when there is none or it can't be read — then
+    /// set aside: the pages saved in it are the person's.
     package static func load(_ file: URL) -> BrowserAddressBook? {
-        guard let data = try? Data(contentsOf: file) else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return try? decoder.decode(BrowserAddressBook.self, from: data)
+        return UnreadableFile.read(BrowserAddressBook.self, from: file, decoder: decoder)
     }
 
     package func pin(_ url: URL, title: String, profile: String? = nil) {

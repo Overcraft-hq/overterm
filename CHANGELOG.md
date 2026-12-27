@@ -6,9 +6,17 @@ version ([SemVer](https://semver.org)): a commit that changes the app bumps it
 `Scripts/bump-version.sh`, which adds the line here. The commit that brings a
 version is tagged `v<version>`.
 
-## 2.0.5 — 2026-12-27
+## 2.0.6 — 2026-12-27
 
 - Agents: Deny, given in the Inbox, Tab Peek, the overview or a notification, could allow what it refused: the choice was typed as a paste, which Codex's list drops, and the Return after it took the marked Yes. An answer is one key press now, a Return never reaches a question you haven't seen, and a reply in words isn't sent into a dialog that takes keys
+- Checkpoints: Restore keeps a file that was ignored when the checkpoint was made, such as `.env`; it was taken for a new one and removed. Old checkpoints free their space, those from before this version too
+- Tasks, checkpoints and agent containers of a checkout on a disk that isn't connected are kept; they were forgotten, and the containers removed from Docker
+- Files of Overterm's own that can't be read (tasks, presets, MCP servers, Kubernetes bindings, Terraform roots, agent containers…) are set aside and said, never taken for empty and written over
+- Terraform: an apply that couldn't save its state said "state saved" after a Stop, and deleted the only copy where Terraform could only print it; it says where the state is and how to push it now, and nothing more is applied while `errored.tfstate` lies in the root. Of one that nobody knows the workspace of, it says what the file says of itself and gives no command
+- Terraform: opening a planned change crashed the app when two lines of a long value changed with one unchanged line between them, as a policy's `Action` and `Resource` do
+- Terraform: a `-target` plan of an older Terraform, which doesn't say that it is partial, could be applied to production as a whole one
+- Agents: Codex starts again in the "asks first" and "auto" permission modes, which its newer versions refused; after a restart no two agents in one folder go on with the same conversation, you pick
+- Agents: Gemini isn't started when Overterm can't write down what it is denied; the pane says so and offers to try again. Your own `--settings` for Claude Code is used as it is
 - Inbox: a card shows all of the command it offers to allow, empty lines too, and says how many lines don't fit; the Agents overview shows it over its answers, and a notification begins with its first line
 - Inbox: passwords and tokens in an agent's question are masked on the cards, in Tab Peek, the overview, the strip and notifications; Deny is only a choice that says "no", and a "no, and don't ask again" is never the Always button
 - Tabs: a write that waits for your yes keeps its mark while its agent goes on working

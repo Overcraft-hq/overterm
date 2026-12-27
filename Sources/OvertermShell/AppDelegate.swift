@@ -72,11 +72,13 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotifica
         // is one window —, only those with a tab to bring back.
         let windows = Settings.shared.restoreTabs ? (SessionState.load()?.windows ?? []).filter(\.restoresAnyTab) : []
         var others: [TerminalWindowController] = []
+        // Which conversation each pane's agent goes on with: over all of them, before any starts.
+        let beginnings = TerminalWindowController.agentBeginnings(of: windows)
         if let first = windows.first {
-            controller.restore(first)
-            for saved in windows.dropFirst() {
+            controller.restore(first, beginnings: beginnings[0])
+            for (saved, beginnings) in zip(windows, beginnings).dropFirst() {
                 let other = TerminalWindowController()
-                other.restore(saved)
+                other.restore(saved, beginnings: beginnings)
                 others.append(other)
             }
         } else if AppEnvironment.isIsolated {

@@ -157,6 +157,9 @@ package enum AgentSandbox {
     /// Overterm turns on. Made from `AgentLaunch.make`.
     package static func added(_ agent: Agent, facts: AgentLaunch.Facts = .init()) -> String? {
         var plain = facts
+        // What it takes, whatever this launch's arguments say (`conflict`).
+        plain.arguments = ""
+        plain.taskArguments = ""
         plain.claudeSandboxSettings = nil
         plain.codexSandbox = nil
         let with = AgentLaunch.make(agent, asked(plain))
@@ -191,17 +194,26 @@ package enum AgentSandbox {
         return .sandboxed(profile)
     }
 
-    /// The flag in `arguments` that picks `agent`'s sandbox itself; nil
-    /// when none does. Only Codex's are read: Claude Code's sandbox has no
-    /// flag of its own, and its settings merge.
+    /// The flag in `arguments` that leaves no room for Overterm's sandbox:
+    /// one that picks Codex's itself, or a settings file of the person's own
+    /// for Claude Code, whose sandbox is in Overterm's. Nil when none does.
     package static func conflict(_ agent: Agent, arguments: String) -> String? {
-        agent == .codex ? codexOwnSandbox(arguments) : nil
+        switch agent {
+        case .codex: codexOwnSandbox(arguments)
+        case .claude: AgentLaunch.bringsOwnSettings(arguments) ? AgentLaunch.settingsFlag : nil
+        case .opencode, .pi, .gemini: nil
+        }
     }
 
     /// Why a conflicting launch has no sandbox, in the pane's, New Task's
     /// and Settings' words.
     package static func conflictNote(_ agent: Agent, flag: String) -> String {
-        "\(agent.productName)'s arguments pick its sandbox themselves (\(flag)), so Overterm's isn't added and \(agent.productName) runs as they say — remove it from the permission mode, Settings ▸ Agents' arguments or the task's to have it"
+        let why =
+            agent == .claude
+            ? "name your own settings file (\(flag)), and a launch has one"
+            : "pick its sandbox themselves (\(flag))"
+        return "\(agent.productName)'s arguments \(why), so Overterm's isn't added and \(agent.productName) runs as they say — "
+            + "remove it from the permission mode, Settings ▸ Agents' arguments or the task's to have it"
     }
 
     // MARK: Claude Code

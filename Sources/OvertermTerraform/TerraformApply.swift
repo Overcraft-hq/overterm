@@ -51,6 +51,9 @@ package struct TerraformApplyFacts: Sendable {
     package var staleReason: String?
     /// Another run holds this state's turn.
     package var busy: String?
+    /// What `errored.tfstate` in the root's folder is, where one lies
+    /// there: its last state was never saved.
+    package var unsavedState: TerraformUnsavedState?
 
     package init(
         plan: TerraformPlan, mode: TerraformPlanMode = .normal, recordSHA: String, recordBinary: String, recordVersion: String? = nil, recordWorkspace: String, recordDataDir: String,
@@ -120,7 +123,7 @@ package enum TerraformApplyCheck {
         if let why = TerraformProcessCheck.refused(mode.verb, rootClass: rootClass, writable: writable) { return why }
         if let why = TerraformDrift.nothingToAccept(plan, mode: mode) { return why }
         if !plan.applyable || plan.errored { return plan.errored ? "The plan errored: it can't be applied." : "Terraform says this plan can't be applied." }
-        if !plan.complete, rootClass == .production {
+        if isPartial(plan, mode: mode), rootClass == .production {
             return "A partial plan (-target, or deferred changes) isn't applied on production: plan the whole root."
         }
         if plan.partlyUnderstood {
@@ -154,8 +157,13 @@ package enum TerraformApplyCheck {
         if !plan.applyable || plan.errored {
             return .refused(plan.errored ? "The plan errored: it can't be applied." : "Terraform says this plan can't be applied.")
         }
-        if !plan.complete, facts.rootClass == .production {
+        let partial = isPartial(plan, mode: facts.mode)
+        if partial, facts.rootClass == .production {
             return .refused("A partial plan (-target, or deferred changes) isn't applied on production: plan the whole root.")
+        }
+        // Terraform's own warning: another apply forks a state it couldn't save.
+        if let unsaved = facts.unsavedState {
+            return .refused(unsaved.refusal)
         }
         // 2. Same plan: the descriptor still holds what was hashed.
         guard let sha = facts.descriptorSHA, sha == facts.recordSHA else {
@@ -204,7 +212,15 @@ package enum TerraformApplyCheck {
         let everything = !facts.mode.isRefreshOnly && createsEverything(plan: plan, workspace: facts.recordWorkspace, stateElsewhere: facts.stateElsewhere)
         // 9. The risk list is the sheet's.
         let typed = facts.rootClass == .production || facts.mode.isDestroy || everything
-        return .ask(typed: typed, versionMove: move, partial: !plan.complete, createsEverything: everything)
+        return .ask(typed: typed, versionMove: move, partial: partial, createsEverything: everything)
+    }
+
+    /// Whether changes are missing from it: by the plan's word, or by what
+    /// was asked for — an older Terraform has no `complete` in its plans,
+    /// and a `-target` one would read as whole.
+    package static func isPartial(_ plan: TerraformPlan, mode: TerraformPlanMode) -> Bool {
+        if case .targets = mode { return true }
+        return !plan.complete
     }
 
     /// The names whose values differ between two environments, sorted:

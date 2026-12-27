@@ -32,7 +32,7 @@ package final class TerraformRootStore {
 
     private func load() -> File {
         if let file { return file }
-        let read = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(File.self, from: $0) } ?? File()
+        let read = UnreadableFile.read(File.self, from: url) ?? File()
         file = read
         return read
     }

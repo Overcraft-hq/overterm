@@ -1,6 +1,9 @@
 import XCTest
 
 @testable import Overterm
+@testable import OvertermCore
+@testable import OvertermShell
+@testable import OvertermTerraform
 
 /// ACT-N3: agents launched with mass process kills denied — the rules, read
 /// through the tests' model of each agent's matcher, and the launch line.
@@ -120,5 +123,63 @@ final class AgentKillGuardTests: XCTestCase {
         let spec = try XCTUnwrap(SettingsSchema.all.first { $0.key == "agents.killGuard" })
         XCTAssertEqual(spec.defaultValue, .bool(true))
         XCTAssertTrue(spec.heldWhenEditedOutside)
+    }
+
+    // MARK: A file that can't be written
+
+    /// Gemini CLI takes what it is denied from a file alone: one that
+    /// can't be written is no denial, and it isn't started without it.
+    func testGeminiIsNotStartedWithoutTheFileOfWhatItIsDenied() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("ot-refusal-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let denials = AgentKillGuard.denials
+        let folder = root.appendingPathComponent("agents", isDirectory: true)
+        let file = folder.appendingPathComponent(denials.geminiFile.name)
+
+        XCTAssertEqual(
+            try denials.line("gemini --resume latest", agent: .gemini, in: folder), "gemini --resume latest --admin-policy '\(file.path)'")
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), denials.geminiFile.text)
+
+        // Something in its place that can't be written over.
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file.appendingPathComponent("kept"), withIntermediateDirectories: true)
+        XCTAssertThrowsError(try denials.line("gemini", agent: .gemini, in: folder)) { error in
+            guard let refusal = error as? AgentRefusal else { return XCTFail("\(error)") }
+            XCTAssertEqual(refusal.agent, .gemini)
+            XCTAssertEqual(refusal.file, file.path)
+            XCTAssertFalse(refusal.why.isEmpty)
+            XCTAssertTrue(refusal.help.contains(refusal.why) && refusal.help.contains(denials.geminiFile.name), refusal.help)
+            XCTAssertEqual(refusal.text, "Gemini not started: what it is denied couldn't be written")
+        }
+        // Try Again, once it can be: the same line as at first.
+        try FileManager.default.removeItem(at: file)
+        XCTAssertEqual(try denials.line("gemini", agent: .gemini, in: folder), "gemini --admin-policy '\(file.path)'")
+
+        // Nowhere to write: only the agent whose guard is a file is held back,
+        // and only when something is denied it.
+        let nowhere = root.appendingPathComponent("a-file")
+        try Data("x".utf8).write(to: nowhere)
+        XCTAssertThrowsError(try denials.line("gemini", agent: .gemini, in: nowhere))
+        XCTAssertEqual(try AgentDenials().line("gemini", agent: .gemini, in: nowhere), "gemini")
+        XCTAssertTrue(try denials.line("claude", agent: .claude, in: nowhere).hasPrefix("claude --disallowedTools '"))
+        XCTAssertTrue(try denials.line("opencode", agent: .opencode, in: nowhere).hasPrefix("OPENCODE_PERMISSION='"))
+        for agent in [Agent.codex, .pi] { XCTAssertEqual(try denials.line(agent.command, agent: agent, in: nowhere), agent.command) }
+    }
+
+    /// A refused start types nothing, claims no guard, and keeps what it
+    /// was asked for, which is what Try Again asks for.
+    func testARefusedStartTypesNothingAndKeepsWhatWasAsked() {
+        let request = AgentStartRequest(
+            agent: .gemini, base: "gemini --resume latest", directory: URL(fileURLWithPath: "/r"), arguments: "--model x", mode: "auto_edit")
+        let start = AgentStart(refused: AgentRefusal(agent: .gemini, file: "/s/deny.toml", why: "No space left."), request: request)
+        XCTAssertNil(start.line)
+        XCTAssertEqual(start.command, "", "typed unasked, it starts nothing")
+        XCTAssertEqual(start.kills, .none)
+        XCTAssertEqual(start.launch, .none)
+        XCTAssertEqual(start.policy, .none)
+        XCTAssertEqual(start.request.base, "gemini --resume latest")
+        XCTAssertEqual(start.request.mode, "auto_edit")
+        XCTAssertEqual(TaskSetup.firstLine(setup: "npm ci", agent: start.line), "npm ci", "a task's setup still runs")
     }
 }

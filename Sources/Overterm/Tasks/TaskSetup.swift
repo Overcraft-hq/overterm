@@ -110,8 +110,7 @@ package struct TaskSetup: Codable, Equatable, Sendable {
 /// `AppEnvironment.taskSetupsFile`, 0600.
 package enum TaskSetupStore {
     package static func load(file: URL = AppEnvironment.taskSetupsFile) -> [String: TaskSetup] {
-        guard let data = try? Data(contentsOf: file) else { return [:] }
-        return (try? JSONDecoder().decode([String: TaskSetup].self, from: data)) ?? [:]
+        UnreadableFile.read([String: TaskSetup].self, from: file) ?? [:]
     }
 
     package static func setup(for repo: URL, file: URL = AppEnvironment.taskSetupsFile) -> TaskSetup {

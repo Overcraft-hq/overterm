@@ -351,6 +351,10 @@ package enum AppEnvironment {
     /// only, never a value. In the support directory, an isolated run's own.
     package static var terraformRootsFile: URL { supportDirectory.appendingPathComponent("terraform-roots.json") }
 
+    /// What an apply printed whose state could be saved nowhere else
+    /// (`TerraformUnsavedState`): the person's to delete.
+    package static var terraformUnsavedDirectory: URL { supportDirectory.appendingPathComponent("Terraform Unsaved States", isDirectory: true) }
+
     /// The pull request inbox's "last looked": each pull request's id and
     /// the `updatedAt` it had when looked at — nothing of its content
     /// (`PullRequestInboxSeen`). In the support directory, an isolated run's own.

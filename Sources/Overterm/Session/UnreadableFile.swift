@@ -7,6 +7,24 @@ import os
 package enum UnreadableFile {
     private static let logger = Logger(subsystem: AppEnvironment.bundleIdentifier, category: "state")
 
+    /// What `url` holds; nil where there is no file. One that is there and
+    /// can't be read — `accepts` refuses a version it doesn't know — is set
+    /// aside: its store begins empty, and its next save would write over it.
+    package static func read<T: Decodable>(
+        _ type: T.Type, from url: URL, decoder: JSONDecoder = JSONDecoder(), accepts: (T) -> Bool = { _ in true }
+    ) -> T? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        if let data = try? Data(contentsOf: url), let value = try? decoder.decode(type, from: data), accepts(value) { return value }
+        setAside(url)
+        return nil
+    }
+
+    /// Whether a file of `url`'s name was set aside and still lies there.
+    package static func isAnyAside(of url: URL) -> Bool {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path)) ?? []
+        return names.contains { $0.hasPrefix(url.deletingPathExtension().lastPathComponent + ".unreadable-") }
+    }
+
     /// `snippets.json` → `snippets.unreadable-2026-09-27-143005.json`, next to
     /// it — `…-143005-2.json` when one was set aside that second already.
     /// Returns where it went (nil if it couldn't be moved).

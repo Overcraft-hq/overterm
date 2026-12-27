@@ -361,7 +361,7 @@ package struct MCPAddedServers {
     }
 
     package func load() -> [MCPServerConfig] {
-        guard let data = try? Data(contentsOf: file), let stored = try? JSONDecoder().decode([Stored].self, from: data) else { return [] }
+        guard let stored = UnreadableFile.read([Stored].self, from: file) else { return [] }
         return stored.map { item in
             let id = "overterm:\(item.name)"
             func values(_ names: [String]?) -> [String: String] {

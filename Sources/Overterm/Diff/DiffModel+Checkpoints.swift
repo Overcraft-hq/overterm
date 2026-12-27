@@ -55,6 +55,7 @@ extension DiffModel {
             checkpoint = reading.picked
             checkpointNow = reading.now
             checkpointFiles = reading.files
+            checkpointLeft = reading.left
             if reading.checkpoints.isEmpty {
                 checkpointNote =
                     read.skipped

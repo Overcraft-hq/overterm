@@ -27,7 +27,7 @@ package final class APIEnvironmentOverrides {
 
     private func load() -> Table {
         if let table { return table }
-        let read = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Table.self, from: $0) } ?? [:]
+        let read = UnreadableFile.read(Table.self, from: url) ?? [:]
         table = read
         return read
     }

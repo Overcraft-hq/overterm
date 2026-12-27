@@ -105,7 +105,7 @@ package final class WorkingSetStore {
         if let table { return table }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        let read = (try? Data(contentsOf: url)).flatMap { try? decoder.decode([String: WorkingSet].self, from: $0) } ?? [:]
+        let read = UnreadableFile.read([String: WorkingSet].self, from: url, decoder: decoder) ?? [:]
         table = read
         return read
     }

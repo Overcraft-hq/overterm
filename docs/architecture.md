@@ -686,7 +686,10 @@ checkpointed (`TerminalWindowController+Checkpoints`, never waited for).
   after which git may prune an unreachable object of the user's that a
   checkpoint borrows. A store goes with its worktree: after the window
   removes one, and at launch for any whose folder is gone
-  (`Checkpoints.pruneGone`, by the store's `overterm-worktree` file).
+  (`Checkpoints.pruneGone`, by the store's `overterm-worktree` file). Gone is
+  a folder that was deleted (`GoneFolder`): one on a disk that isn't
+  connected keeps its store, as it does its task, its port block, its
+  stack's ports and names, and its agent's container.
 - **Since Checkpoint**, the pane's third scope: the checkout as it is now
   made a tree in the store, `diff-tree -M` against the checkpoint's
   (`Checkpoints.read`), read only while it shows. It starts on the newest
@@ -698,6 +701,9 @@ checkpointed (`TerminalWindowController+Checkpoints`, never waited for).
   as it is ("Before Restore", unless the newest already is it), writes back
   each file that differs (`checkout-index` from a scratch index of the
   checkpoint's tree) and removes those made since, and their empty folders.
+  A file that the checkpoint's own `.gitignore`s leave out wasn't made since:
+  it came into view as its line went (`CheckpointPlace.ignored`, `git
+  check-ignore` in a folder with only those files), so it stays, said.
   A folder where the checkpoint had a file stops it, said. HEAD, the index
   and the stashes are left alone: git status shows what it changed.
 - **The trial** (D-20's), on a synthetic checkout of 40,013 tracked files
@@ -1055,7 +1061,9 @@ Tasks (ERA-N1): New Task keeps a record of the task apart from its tab —
 `TaskRecord` (`Sources/Overterm/Tasks/TaskRecord.swift`): its text, branch,
 base, worktree, agent, the agent's conversation and its pull request, one a
 worktree, in `AppEnvironment.taskRecordsFile` (0600, Overterm's folder,
-never the repository — D-7 (a)). `TaskRecords` (the app's) learns what it
+never the repository — D-7 (a)); one that can't be read is set aside, never
+written over (`UnreadableFile.read`, as every store of what a person made).
+`TaskRecords` (the app's) learns what it
 holds from what the window already reads: the conversation from the
 census's `notePaneAgents` (`noteTaskAgent`), the pull request from
 `WorktreeModel.pullRequests`; a worktree gone from disk takes its record
@@ -1443,7 +1451,10 @@ while it is open, because reading a question means reading the screen.
 docs/design/agent-hooks/spike.md): Claude Code started from Overterm gets
 `--settings` with Overterm's `claude-hooks.json` (`AgentHooks.claudeSettings`,
 `AgentLaunchFiles`) — merged with the user's own hooks, nothing written into
-`~/.claude`, no token in it. Its `UserPromptSubmit`, `PreToolUse`,
+`~/.claude`, no token in it. A `--settings` of the person's own, in
+Settings ▸ Agents' arguments or the task's, stays the launch's only one
+(`AgentLaunch.bringsOwnSettings`): ours is left out, and the pane is read
+off its screen, as one without hooks is. Its `UserPromptSubmit`, `PreToolUse`,
 `PermissionRequest`, `Notification` and `Stop` hooks are `async` and run one
 fixed line (`AgentHooks.command`) that posts the hook's JSON to the pane's
 `OVERTERM_HOOK_URL` — `POST /hook/<pane>` on the bridge, the pane's token
@@ -3258,9 +3269,18 @@ and its launch's handoffs (`AgentLaunch`). The menus (File, the arrow by +,
 Overgit's worktree menu), ⌘K, New Task's picker and Settings list
 `Agent.allCases`. An agent starts by typing its command into a fresh login
 shell (`initial_input`), so quitting it leaves a shell. Restore types
-`resumeCommand`, each CLI's own: `claude --continue`, `codex resume --last`,
-`opencode --continue`, `pi --continue` (the directory's newest session),
-`gemini --resume latest` (sessions are per project).
+what `AgentRestore.beginnings` (pure) finds for each pane, counted over
+every window's panes before any starts (`SessionState.agentBeginnings`): no
+two go on with one conversation. Its own by its id where that is known
+(`claude --resume <id>`, read off Claude's session file); alone in its
+folder with its agent, the folder's last (`resumeCommand`, each CLI's own:
+`claude --continue`, `codex resume --last`, `opencode --continue`, `pi
+--continue`, `gemini --resume latest`); beside another of its kind, the
+agent's own list, for the person to pick (`chooseCommand`: `claude
+--resume`, `codex resume`, `pi --resume`) — opencode and Gemini have none as
+they start, so the first goes on and the others begin anew. A pane that
+asks, or whose agent wasn't started, comes back with its scheduled prompts
+paused.
 
 **Recognised** (`Agent.of(processName:)`, `Agent.of(arguments:)`, pure) by
 process name — `claude`, `codex` (its npm wrapper execs the native binary),
@@ -3462,7 +3482,12 @@ command or a pipe found (`kill -9 $(lsof -ti :3000)`, a backquoted one,
 (`AgentDenials`): Claude Code's in one `--disallowedTools` word, last (it
 takes every word after it); opencode's in one `OPENCODE_PERMISSION`;
 Gemini's in one `--admin-policy` file named by the guards in it
-(`gemini-terraform-kill-deny.toml`). Codex and pi have no per-command deny:
+(`gemini-terraform-kill-deny.toml`). Where that file can't be written
+Gemini isn't started (`AgentDenials.line` throws an `AgentRefusal`, the
+`AgentStart` has no line): its pane is a plain shell whose header says why
+with Try Again (`startAgentAgain`: the same `AgentStartRequest`, typed only
+at the shell's prompt), in every way an agent starts. The others' denials
+need no file. Codex and pi have no per-command deny:
 `.notGuarded`, their pane's header says "kills not guarded"
 (`KillsNotGuardedLabel`); Settings ▸ Agents' table has a row for it.
 The spike, read in Claude Code 2.1.322's bundled code (not run: a session
@@ -3506,7 +3531,10 @@ or `make`.
 
 The permission mode is picked, not typed: `Agent.permissionModes`
 (Claude Code's `--permission-mode acceptEdits`/`plan`, Codex's
-`--sandbox read-only`, `--ask-for-approval untrusted`, `--full-auto`,
+`--sandbox read-only`, the same with `--ask-for-approval on-request`,
+`--sandbox workspace-write --ask-for-approval on-request` — words every
+Codex read takes, 0.60.1 to 0.180.0; `--full-auto` went with 0.126, the
+policy `untrusted` with 0.149, and a Codex given either doesn't start —,
 Gemini CLI's `--approval-mode auto_edit`, each agent's own default first and
 adding nothing), `agents.<agent>PermissionMode` (a choice, held), and New
 Task's Permissions picker for one task (`NewTaskRequest.permissionMode`,
@@ -3564,7 +3592,8 @@ themselves — `-s`/`--sandbox`, `--full-auto`, `--yolo`,
 the permission mode, Settings ▸ Agents' arguments or the task's
 (`codexOwnSandbox`) — make the launch `.conflicting(flag)`: Overterm's
 profile isn't added (which would win was never checked), the chip says "no
-sandbox · <flag>", New Task says it in red under the picker and Settings ▸
+sandbox · <flag>" (Claude Code's own `--settings` leaves Overterm's out the
+same way, the sandbox being in it: `conflict`), New Task says it in red under the picker and Settings ▸
 Agents' row says it for Settings' own arguments; a restore still asks for
 the sandbox. Gemini
 CLI is stage 3; opencode and pi have none (Y3). Scenario: `agents`'
@@ -3676,8 +3705,8 @@ with the container's shell; if Docker refuses, the host shell stays with
 Docker's words. An isolated run never types the line: it is kept in
 `TerminalView.containerCommand`. Inside, the agent's launch is
 `AgentLaunch.make` with its arguments and the bridge's config alone — no
-hooks file, no host sandbox settings — and a restore's is `claude
---continue` (`codex resume --last`).
+hooks file, no host sandbox settings — and a restore's is what
+`AgentRestore` finds, the containers' panes counted apart from this Mac's.
 
 The pane's fact is `AgentSandbox.Launch.contained(AgentContainerPane)`:
 its header's chip says "container · " and its network ("network: open,
@@ -3755,7 +3784,8 @@ starts at Open in Container or a restore.
 
 The launch sweep (`sweepAgentContainersAtLaunch`, outside isolated runs,
 only where `agent-containers/` exists): the containers whose worktree is
-gone (`pruneGone`), then `AgentContainers.leftovers` (pure) — those labelled
+gone (`pruneGone`), then — unless records that couldn't be read lie set
+aside, whose containers nobody can tell — `AgentContainers.leftovers` (pure) — those labelled
 with this app's `overterm.owner` (its support folder, hashed, so Overterm
 and Overterm Dev never sweep each other's) that no record wants. An
 unlabelled one, another app's, and the identity volumes are kept.

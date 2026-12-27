@@ -104,6 +104,8 @@ package final class Checkpoints {
         /// The tree the checkout is now.
         package var now: String?
         package var files: [ChangedFile]
+        /// Of `files`, those a Restore leaves (`CheckpointPlace.ignored`).
+        package var left: Set<String> = []
     }
 
     package func read(at folder: URL, pick: @escaping @Sendable ([Checkpoint], String) -> Checkpoint?) async -> Result<Reading, CheckpointError> {
@@ -119,7 +121,10 @@ package final class Checkpoints {
             case .success(let now):
                 let picked = pick(checkpoints, now)
                 guard let picked else { return .success(Reading(checkpoints: checkpoints, picked: nil, now: now, files: [])) }
-                return .success(Reading(checkpoints: checkpoints, picked: picked, now: now, files: await place.changes(from: picked.tree, to: now)))
+                let files = await place.changes(from: picked.tree, to: now)
+                let made = files.filter { $0.kind == .added || $0.kind == .untracked }.map(\.path)
+                let left = (try? await place.ignored(made, by: picked.tree)) ?? []
+                return .success(Reading(checkpoints: checkpoints, picked: picked, now: now, files: files, left: left))
             }
         }
     }
@@ -153,10 +158,14 @@ package final class Checkpoints {
     // MARK: Cleaning up
 
     /// Removes the stores of checkouts that are gone (a worktree removed):
-    /// at launch, and after the window removes a worktree.
+    /// at launch, and after the window removes a worktree. And has the
+    /// others give back what an earlier version kept (`cutParents`).
     package func pruneGone() {
         let base = self.base
-        Task.detached(priority: .utility) { CheckpointPlace.removeGone(in: base) }
+        Task.detached(priority: .utility) {
+            CheckpointPlace.removeGone(in: base)
+            await CheckpointPlace.cutParents(in: base)
+        }
     }
 
     /// One call at a time for `place`'s store, in the order asked.
@@ -315,12 +324,13 @@ package struct CheckpointPlace: Sendable {
         let sequence = (existing.first?.sequence ?? 0) + 1
         do {
             let message = Checkpoint.message(reason: reason, turn: turn, agent: agent)
-            let parent = existing.first.map { ["-p", $0.id] } ?? []
             let identity = [
                 "GIT_AUTHOR_NAME": "Overterm", "GIT_AUTHOR_EMAIL": "checkpoints@overterm.invalid", "GIT_COMMITTER_NAME": "Overterm",
                 "GIT_COMMITTER_EMAIL": "checkpoints@overterm.invalid",
             ]
-            let commit = try await git(["commit-tree", tree] + parent + ["-m", message], environment: identity)
+            // Without a parent: one that names the checkpoint before it keeps that
+            // one, and all before it, when their refs go — nothing was ever pruned.
+            let commit = try await git(["commit-tree", tree, "-m", message], environment: identity)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             _ = try await git(["update-ref", Checkpoint.ref(sequence), commit])
             let expired = Checkpoint.expired(await list(), keep: keep, maxAge: maxAge)
@@ -352,7 +362,9 @@ package struct CheckpointPlace: Sendable {
     func restore(_ checkpoint: Checkpoint) async -> Result<CheckpointRestorePlan, CheckpointError> {
         do {
             let now = try await git(["write-tree"]).trimmingCharacters(in: .whitespacesAndNewlines)
-            let plan = CheckpointRestorePlan(nameStatusZ: try await git(["diff-tree", "-r", "-z", "--name-status", "--no-renames", now, checkpoint.tree]))
+            var plan = CheckpointRestorePlan(nameStatusZ: try await git(["diff-tree", "-r", "-z", "--name-status", "--no-renames", now, checkpoint.tree]))
+            // Not made since: out of sight then, by the ignore files of then.
+            plan.leave(try await ignored(plan.remove, by: checkpoint.tree))
             // The checkpoint's files are written from an index of their own;
             // the store's keeps the tree saved before the Restore.
             let scratch = ["GIT_INDEX_FILE": store.appendingPathComponent("restore-index").path]
@@ -362,7 +374,7 @@ package struct CheckpointPlace: Sendable {
             for path in plan.remove { try removeFile(path) }
             if !plan.write.isEmpty {
                 _ = try await git(["read-tree", checkpoint.tree], environment: scratch)
-                for chunk in stride(from: 0, to: plan.write.count, by: 1000).map({ Array(plan.write[$0..<min($0 + 1000, plan.write.count)]) }) {
+                for chunk in Self.chunks(plan.write) {
                     for path in chunk { try clearWay(for: path) }
                     _ = try await git(["checkout-index", "-f", "--"] + chunk, environment: scratch)
                 }
@@ -373,6 +385,47 @@ package struct CheckpointPlace: Sendable {
         } catch {
             return .failure(.init(error.localizedDescription))
         }
+    }
+
+    /// Of `paths`, those that the checkpoint's own `.gitignore`s leave out:
+    /// a file in the checkout now and not in the checkpoint needn't have been
+    /// made since — an ignored `.env` comes into view when an agent takes its
+    /// line out of `.gitignore`. Asked of git, in a folder that holds only
+    /// those `.gitignore`s; the repository's `info/exclude` and the user's
+    /// excludes file count as they do for a checkpoint.
+    func ignored(_ paths: [String], by tree: String) async throws -> Set<String> {
+        guard !paths.isEmpty else { return [] }
+        let rules = store.appendingPathComponent("restore-rules", isDirectory: true)
+        let index = store.appendingPathComponent("rules-index")
+        let asked = store.appendingPathComponent("rules-asked")
+        let files = FileManager.default
+        defer {
+            for made in [rules, index, asked] { try? files.removeItem(at: made) }
+        }
+        try? files.removeItem(at: rules)
+        try files.createDirectory(at: rules, withIntermediateDirectories: true)
+        let there = ["GIT_WORK_TREE": rules.path, "GIT_INDEX_FILE": index.path]
+        let surroundings = environment.merging(there) { _, new in new }
+        let excludes = excludesFile.map { ["-c", "core.excludesFile=\($0)"] } ?? []
+        func ask(_ arguments: [String]) async throws -> String {
+            try await Git.run(excludes + arguments, in: rules, environment: surroundings)
+        }
+        let names = try await ask(["ls-tree", "-r", "-z", "--name-only", "--full-tree", tree]).split(separator: "\0").map(String.init)
+        let written = names.filter { $0 == ".gitignore" || $0.hasSuffix("/.gitignore") }
+        _ = try await ask(["read-tree", tree])
+        for chunk in Self.chunks(written) { _ = try await ask(["checkout-index", "-f", "--"] + chunk) }
+        // It says names as they are only for names it reads: from a file, by a shell.
+        try Data(paths.joined(separator: "\0").utf8).write(to: asked)
+        // 1: none of them is.
+        let found = try await Git.run(
+            URL(fileURLWithPath: "/bin/sh"),
+            ["-c", "file=$1; shift; exec \"$@\" < \"$file\"", "sh", asked.path, Git.executable.path] + excludes
+                + ["check-ignore", "--no-index", "-z", "--stdin"], in: rules, success: [0, 1], environment: surroundings)
+        return Set(found.split(separator: "\0").map(String.init))
+    }
+
+    private static func chunks(_ paths: [String]) -> [[String]] {
+        stride(from: 0, to: paths.count, by: 1000).map { Array(paths[$0..<min($0 + 1000, paths.count)]) }
     }
 
     /// Removes a file made since the checkpoint, and the folders it leaves
@@ -404,6 +457,29 @@ package struct CheckpointPlace: Sendable {
         throw CheckpointError("Stopped: \(path) is a folder now — restore “Before Restore” to undo what was written")
     }
 
+    /// Until 2.0.5 each checkpoint named the one before as its parent, and
+    /// so kept it. `shallow` is git's own list of commits whose parents it
+    /// doesn't follow: with those checkpoints in it, a prune frees all that
+    /// was let go of. Nothing in a store without one; git takes a line out
+    /// when its checkpoint goes.
+    nonisolated static func cutParents(in base: URL, olderThan age: String = "1.hour.ago") async {
+        let stores = (try? FileManager.default.contentsOfDirectory(at: base, includingPropertiesForKeys: nil)) ?? []
+        for store in stores where store.pathExtension == "git" {
+            // Its index named too: a prune keeps what that has.
+            let environment = [
+                "GIT_DIR": store.path, "GIT_INDEX_FILE": store.appendingPathComponent("overterm-index").path, "GIT_CONFIG_NOSYSTEM": "1",
+                "GIT_CONFIG_GLOBAL": "/dev/null",
+            ]
+            let listed = try? await Git.run(
+                ["for-each-ref", "--format=%(objectname) %(parent)", "refs/checkpoints/"], in: store, environment: environment)
+            let children = (listed ?? "").split(separator: "\n").map { $0.split(separator: " ") }.filter { $0.count > 1 }.map { String($0[0]) }
+            guard !children.isEmpty else { continue }
+            let list = children.joined(separator: "\n") + "\n"
+            guard (try? list.write(to: store.appendingPathComponent("shallow"), atomically: true, encoding: .utf8)) != nil else { continue }
+            _ = try? await Git.run(["prune", "--expire=\(age)"], in: store, environment: environment)
+        }
+    }
+
     /// Stores whose checkout is gone. Off the main thread.
     nonisolated static func removeGone(in base: URL) {
         let files = FileManager.default
@@ -411,7 +487,8 @@ package struct CheckpointPlace: Sendable {
         for store in stores where store.pathExtension == "git" {
             guard let named = try? String(contentsOf: store.appendingPathComponent(worktreeFile), encoding: .utf8) else { continue }
             let path = named.trimmingCharacters(in: .newlines)
-            guard !path.isEmpty, !files.fileExists(atPath: path) else { continue }
+            // One on a disk that isn't connected is there again with it.
+            guard !path.isEmpty, GoneFolder.isGone(path) else { continue }
             try? files.removeItem(at: store)
         }
     }

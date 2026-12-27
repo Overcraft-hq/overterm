@@ -137,6 +137,7 @@ extension TerminalWindowController {
             var facts = given
             let root = card.folder
             facts.descriptorSHA = TerraformPlanFile.sha256(of: record.file.descriptor, size: record.file.size)
+            facts.unsavedState = TerraformUnsavedState.lying(in: root)
             if let binary = TerraformCLI.binary(forRoot: root, settingPath: settingPath, hasVersionFile: card.facts.hasVersionFile) {
                 facts.binaryNow = binary.path
                 facts.versionNow = TerraformCLI.version(of: binary, in: root)
