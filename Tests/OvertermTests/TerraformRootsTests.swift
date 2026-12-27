@@ -508,9 +508,76 @@ final class TerraformCommandLineTests: XCTestCase {
         XCTAssertNil(TerraformCommandLine.parse("make apply", probable: false))
     }
 
+    /// Terragrunt's own words and flags stand before the command, and a
+    /// flag may be set where it isn't seen at first.
+    func testWritesBehindOtherWords() {
+        for (line, operation) in [
+            ("terragrunt --working-dir envs/prod apply", "apply"), ("terragrunt --terragrunt-working-dir envs/prod apply", "apply"),
+            ("terragrunt --a-flag-nobody-listed envs/prod apply", "apply"), ("terragrunt state rm a.b", "state rm"),
+            ("terragrunt run state rm a.b", "run state rm"), ("terragrunt run --all import a b", "run --all import"),
+            ("terragrunt run --all -- state push x", "run --all state push"), ("terragrunt run-all taint a.b", "run-all taint"),
+            ("terragrunt stack run apply", "stack run apply"), ("terragrunt graph destroy", "graph destroy"), ("terragrunt backend migrate a b", "backend migrate"),
+            ("terragrunt exec -- terraform apply", "apply"), ("terragrunt exec --working-dir envs/prod -- env A=b tofu destroy", "destroy"),
+            ("terraform env delete old", "workspace delete"), ("terraform init -migrate-state=true", "init"), ("terraform init --force-copy=1", "init"),
+            ("TF_CLI_ARGS_init=-migrate-state terraform init", "init"), ("TF_CLI_ARGS='-no-color -auto-approve' terraform plan", "plan"),
+            ("terraform $ACTION", "$ACTION"), ("terragrunt run --all $ACTION", "run --all $ACTION"), ("terraform -chdir=envs/prod \"${ACTION}\"", "${ACTION}"),
+            ("terraform state `cat verb` a.b", "state `cat"),
+            ("terraform >log apply", "apply"), ("terraform apply>log", "apply"),
+        ] {
+            let read = TerraformCommandLine.parse(line, probable: false)
+            XCTAssertEqual(read?.operation, operation, line)
+            XCTAssertEqual(read?.isWrite, true, line)
+        }
+    }
+
+    /// And none of that makes a write of what only reads.
+    func testReadsStayReads() {
+        for line in [
+            "terraform plan", "terraform plan -out=apply.tfplan", "terraform -chdir=envs/apply plan", "terraform plan -var action=apply", "terraform plan -auto-approve=false",
+            "terraform plan -auto-approve=0", "terraform init -migrate-state=false", "terraform init -backend-config=prod.hcl", "terraform validate",
+            "terraform fmt -check", "terraform state list", "terraform state show a.b", "terraform output -json db", "terraform workspace select $ENV",
+            "terraform plan > apply", "terraform plan>apply.txt", "terraform providers > providers.txt", "terraform show 2>/dev/null", "terraform state list >$OUT",
+            "terragrunt plan", "terragrunt --working-dir apply plan", "terragrunt --a-flag-nobody-listed $X plan", "terragrunt run --all plan", "terragrunt run-all validate",
+            "terragrunt stack generate",
+            "terragrunt find --queue-include-dir test", "terragrunt hcl fmt", "terragrunt exec -- terraform plan", "terragrunt state list", "terragrunt run --all output",
+            "TF_CLI_ARGS_apply=-auto-approve terraform plan", "terraform", "terragrunt run", "terraform -help",
+        ] {
+            XCTAssertEqual(TerraformCommandLine.parse(line, probable: false)?.isWrite, false, line)
+        }
+    }
+
+    /// Where it runs, and the files it names; never a setting's value.
+    func testWhereACommandRunsAndWhatItNames() {
+        XCTAssertEqual(TerraformCommandLine.parse("terragrunt --working-dir envs/prod apply")?.chdir, "envs/prod")
+        XCTAssertEqual(TerraformCommandLine.parse("terragrunt --terragrunt-working-dir=envs/prod run-all apply")?.chdir, "envs/prod")
+        XCTAssertEqual(TerraformCommandLine.parse("TF_WORKSPACE=prod terragrunt exec --working-dir envs/prod -- terraform apply")?.chdir, "envs/prod")
+        XCTAssertEqual(TerraformCommandLine.parse("TF_WORKSPACE=prod terragrunt exec -- terraform apply")?.workspace, "prod")
+        XCTAssertEqual(TerraformCommandLine.parse("terraform plan -var-file=<(sops -d prod.enc.tfvars)")?.varFiles, [])
+        XCTAssertEqual(TerraformCommandLine.parse("terraform plan -var-file $FILE")?.varFiles, [])
+        // `=` and an accent after it are one `Character`.
+        let accented = TerraformCommandLine.parse("terraform init -backend-config=token=\u{301}acme-hunter2")
+        XCTAssertEqual(accented?.backendConfigFiles, [])
+        XCTAssertFalse(String(reflecting: accented).contains("hunter2"))
+        XCTAssertEqual(TerraformCommandLine.parse(arguments: ["terraform", "init", "-backend-config", "token=\u{301}acme-hunter2"])?.backendConfigFiles, [])
+    }
+
+    /// `make`'s target: no flag's value, and never a setting's.
+    func testTheTargetOfAMake() {
+        for line in [
+            "make -C envs/prod apply", "make TOKEN=acme-hunter2 apply", "make TOKEN=\u{301}acme-hunter2 apply", "make -j 4 -f Makefile.tf apply",
+            "just --set token acme-hunter2 apply", "task -d envs/prod apply",
+        ] {
+            let read = TerraformCommandLine.parse(line)
+            XCTAssertEqual(read?.operation, "apply", line)
+            XCTAssertEqual(read?.probably, true, line)
+        }
+        XCTAssertNil(TerraformCommandLine.parse("make TOKEN=acme-hunter2")?.operation)
+    }
+
     func testWhatAProcessSays() {
         XCTAssertEqual(TerraformCommandLine.parse(arguments: ["/opt/homebrew/bin/terraform", "apply", "-input=false"])?.operation, "apply")
         XCTAssertEqual(TerraformCommandLine.parse(arguments: ["/bin/bash", "-p", "/tmp/acme/bin/terraform", "console"])?.operation, "console")
+        XCTAssertEqual(TerraformCommandLine.parse(arguments: ["/bin/bash", "-o", "pipefail", "/tmp/acme/bin/terraform", "apply"])?.operation, "apply")
         XCTAssertNil(TerraformCommandLine.parse(arguments: ["/bin/bash", "/tmp/acme/build.sh"]))
         XCTAssertNil(TerraformCommandLine.parse(arguments: ["/usr/bin/git", "status"]))
     }

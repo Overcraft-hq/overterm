@@ -176,18 +176,9 @@ package struct TerraformPrompt: Equatable, Sendable {
         return nil
     }
 
-    /// The words Terraform, OpenTofu and Terragrunt take as a command.
-    package static let subcommands: Set<String> = [
-        "apply", "destroy", "import", "taint", "untaint", "force-unlock", "state", "workspace", "refresh", "test", "init", "plan", "show", "output",
-        "validate", "fmt", "console", "providers", "get", "graph", "login", "logout", "metadata", "modules", "version", "query", "run", "run-all",
-        "run --all", "apply-all", "destroy-all", "stack",
-    ]
-
     private static func isKnown(_ line: TerraformCommandLine) -> Bool {
-        guard let operation = line.operation else { return false }
-        if subcommands.contains(operation) { return true }
-        return subcommands.contains(String(operation.split(separator: " ").first ?? ""))
-            || (operation.hasPrefix("run --all") && subcommands.contains(String(operation.split(separator: " ").dropFirst(2).first ?? "")))
+        guard let first = line.verb?.split(separator: " ").first else { return false }
+        return TerraformCommandLine.subcommands.contains(String(first)) || ["run", "run-all", "stack"].contains(first)
     }
 
     /// `❯ 1. Yes`, `› 1. Yes, proceed (y)`, `2. No…`.

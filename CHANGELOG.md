@@ -23,6 +23,7 @@ version is tagged `v<version>`.
 - Terraform: more of what is secret is masked in a plan and a state — what only the state before it marks, a value inside a JSON text, a Kubernetes Secret in a manifest, and names such as `ssh_private_key`
 - Kubernetes: an Argo CD app read from its marks isn't Healthy when nothing could be told of its only workload
 - Terraform and Kubernetes: a command is seen, and its pane marked, behind a wrapper's full path (`/usr/bin/env`, `/usr/bin/time -l`), in `eval`, `chamber exec` and `find -exec`, over several lines that end in a backslash, and after a quoted text that begins with a combining accent
+- Terraform: more commands count as writes, for a pane's mark, an agent's ask and the question at closing — Terragrunt's behind its own words and flags (`run state rm`, `--working-dir envs/prod apply`, `exec -- terraform apply`), `env delete`, `init -migrate-state=true`, and one the shell works out (`terraform $ACTION`); `make TOKEN=… apply` no longer shows the token
 
 ## 2.0.3 — 2026-12-26
 

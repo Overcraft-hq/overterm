@@ -207,6 +207,7 @@ final class TerraformPromptTests: XCTestCase {
         for (command, operation) in [
             ("terraform state rm terraform_data.acme", "state rm"), ("tofu workspace delete acme-old", "workspace delete"),
             ("terragrunt run --all apply", "run --all apply"), ("terraform force-unlock 1234", "force-unlock"),
+            ("terragrunt state rm terraform_data.acme", "state rm"), ("terraform $ACTION", "$ACTION"), ("terragrunt stack run apply", "stack run apply"),
         ] {
             let screen = "Bash command\n\n  \(command)\n\nDo you want to proceed?\n❯ 1. Yes\n  2. No\n"
             XCTAssertEqual(try XCTUnwrap(TerraformPrompt.parse(screen), command).line.operation, operation)
@@ -215,7 +216,10 @@ final class TerraformPromptTests: XCTestCase {
     }
 
     func testWhatPrintsSecrets() {
-        for line in ["terraform output", "terraform output -json db_password", "terraform show", "tofu console", "terraform state show a.b", "terraform state pull"] {
+        for line in [
+            "terraform output", "terraform output -json db_password", "terraform show", "tofu console", "terraform state show a.b", "terraform state pull",
+            "terragrunt state pull", "terragrunt run-all output", "terragrunt run --all show", "terragrunt stack output", "terragrunt --working-dir envs/prod output",
+        ] {
             XCTAssertTrue(TerraformCommandLine.all(in: line).contains(where: \.printsSecrets), line)
         }
         for line in ["terraform plan", "terraform state list", "terraform validate"] {
@@ -338,7 +342,8 @@ final class TerraformAgentGuardTests: XCTestCase {
             "tofu apply", "terragrunt run --all apply", "terragrunt apply-all", "terraform workspace delete acme", "terraform force-unlock 1",
             "TF_WORKSPACE=prod terraform apply", "env TF_WORKSPACE=prod terraform -chdir=envs/prod destroy", "terraform refresh",
             "terraform -chdir=envs/prod refresh", "terraform test", "terraform init -migrate-state", "terraform init -force-copy",
-            "terraform plan -auto-approve", "terraform untaint a.b",
+            "terraform plan -auto-approve", "terraform untaint a.b", "terraform env delete acme", "terraform init -migrate-state=true",
+            "terragrunt --working-dir envs/prod apply", "terragrunt run state rm a.b", "terragrunt exec -- terraform apply",
         ] {
             XCTAssertTrue(TerraformAgentGuard.denies(command), command)
             XCTAssertTrue(TerraformCommandLine.all(in: command).contains(where: \.isWrite), "marked too: \(command)")
