@@ -33,6 +33,7 @@ jiff.workspace = true
 overterm-editor = { path = "../editor" }
 overterm-files = { path = "../files" }
 overterm-fonts = { path = "../fonts" }
+overterm-git = { path = "../../../core/crates/git" }
 overterm-layout = { path = "../../../core/crates/layout" }
 overterm-masking = { path = "../../../core/crates/masking" }
 overterm-platform = { path = "../../../core/crates/platform" }
@@ -57,6 +58,7 @@ raw-window-handle = "0.6"
 windows = { workspace = true, features = ["Win32_System_ProcessStatus", "Win32_System_Threading"], optional = true }
 
 [dev-dependencies]
+futures = { workspace = true, features = ["executor"] }
 ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
 gpui = { workspace = true, features = ["test-support"] }
 overterm-lsp = { path = "../../../core/crates/lsp" }

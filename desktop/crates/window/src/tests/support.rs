@@ -14,7 +14,8 @@ use overterm_layout::{PaneId, Sidebar, TabId};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
 use crate::{
-    About, ChromeTheme, Front, Host, Icon, Item, Panel, Runs, Stands, TAB_LIST, TabList, Workspace,
+    About, ChromeTheme, Front, Host, Icon, Item, Panel, Runs, Stands, TAB_LIST, TabList,
+    TellCheckout, Workspace,
 };
 
 /// Where a file would be: it takes the keyboard, and that is all.
@@ -154,6 +155,8 @@ pub(crate) struct Scripted {
     pub told: Rc<RefCell<Vec<String>>>,
     pub sidebar: RefCell<Sidebar>,
     pub revealed: RefCell<Vec<PathBuf>>,
+    /// The folders whose checkouts were asked for, and who hears of them.
+    pub asked: RefCell<Vec<(PathBuf, TellCheckout)>>,
     /// How many tabs the windows had that went.
     pub gone: RefCell<Vec<usize>>,
 }
@@ -170,6 +173,7 @@ impl Scripted {
             told: Rc::default(),
             sidebar: RefCell::default(),
             revealed: RefCell::default(),
+            asked: RefCell::default(),
             gone: RefCell::default(),
         }
     }
@@ -204,6 +208,11 @@ impl Host for Scripted {
             may_close: Cell::new(false),
             asked: Cell::new(0),
         })
+    }
+
+    fn tell_checkout(&self, directory: PathBuf, tell: TellCheckout, _: &App) -> Task<()> {
+        self.asked.borrow_mut().push((directory, tell));
+        Task::ready(())
     }
 
     fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {

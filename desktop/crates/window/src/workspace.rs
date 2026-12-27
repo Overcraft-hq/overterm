@@ -23,6 +23,7 @@ use overterm_terminal::{PaneEvent, TerminalPane, TerminalSettings};
 
 use crate::bars::Broadcast;
 use crate::card::{GAP, card};
+use crate::checkout::{Checkout, Followed};
 use crate::groups::Under;
 use crate::keys::{
     self, CONTEXT, FocusFront, FocusSidebar, GoBack, GoForward, NextAttention, NextColumn,
@@ -99,6 +100,9 @@ pub struct Workspace {
     pub(crate) strip: Entity<Strip>,
     /// Where it drew the tabs.
     pub(crate) places: Places,
+    /// What was last heard of the tabs that were in front.
+    pub(crate) checkouts: HashMap<TabId, Checkout>,
+    pub(crate) followed: Option<Followed>,
     menu: Option<(Entity<Menu>, Subscription)>,
     pub(crate) renaming: Option<Renaming>,
     /// What stands under an island's chip.
@@ -206,6 +210,8 @@ impl Workspace {
             front: None,
             strip,
             places,
+            checkouts: HashMap::new(),
+            followed: None,
             menu: None,
             renaming: None,
             under: None,
@@ -477,6 +483,7 @@ impl Workspace {
             self.renaming = None;
         }
         self.tell_panels(window, cx);
+        self.follow_checkout(cx);
         cx.notify();
     }
 
@@ -667,6 +674,9 @@ impl Workspace {
                 }
                 let (exit_code, ran) = (*exit_code, ran.unwrap_or_default());
                 self.tell(id, Event::CommandEnded { exit_code, ran }, window, cx);
+                if let Some(tab) = self.tabs.of_pane(id).map(|it| it.id) {
+                    self.may_have_made_a_checkout(tab, cx);
+                }
             }
             _ => {}
         }

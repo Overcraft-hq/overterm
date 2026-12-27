@@ -16,7 +16,7 @@ use overterm_files::{FILES, Files};
 use overterm_layout::{Opening, Session, Sidebar};
 use overterm_platform::Folder;
 use overterm_terminal::{TerminalPane, TerminalSettings};
-use overterm_window::{About, Host, Item, Panel, TAB_LIST, TabList, Workspace};
+use overterm_window::{About, Host, Item, Panel, TAB_LIST, TabList, TellCheckout, Workspace};
 
 use crate::NAME;
 use crate::config::Configuration;
@@ -72,6 +72,13 @@ impl Host for Editing {
 
     fn home(&self) -> Option<PathBuf> {
         Some(self.launch.platform.folders().path(Folder::Home).to_owned())
+    }
+
+    fn tell_checkout(&self, directory: PathBuf, tell: TellCheckout, cx: &App) -> Task<()> {
+        match self.checkouts.clone() {
+            Some(it) => cx.background_executor().spawn(it.tell(directory, tell)),
+            None => Task::ready(()),
+        }
     }
 
     fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {

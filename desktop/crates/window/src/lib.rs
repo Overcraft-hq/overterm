@@ -16,7 +16,8 @@
 //! | `splits` | a tab's panes side by side, their bars and the lines between them |
 //! | `strip`, `tile` | the strip drawn, pressed and dragged; a tab's icon and its marks |
 //! | `groups`, `island` | what is done with an island of tabs; one drawn in the strip |
-//! | `popover`, `bars` | what stands under an island's chip; the bars of focus and broadcast |
+//! | `popover`, `bars` | what is asked under an island's chip or a pinned tab; the bars of focus and broadcast |
+//! | `checkout` | the branch the tab in front is on |
 //! | `switcher`, `tab_list` | the islands and their tabs to go to; the tabs down a list |
 //! | `title_bar` | the window's buttons, its moving and its edges, by system |
 //! | `menu`, `menus` | a menu, and those of the strip |
@@ -26,6 +27,7 @@
 
 mod bars;
 mod card;
+mod checkout;
 mod closing;
 mod files;
 mod groups;
@@ -52,6 +54,7 @@ mod workspace;
 mod tests;
 
 pub use card::{button, tip};
+pub use checkout::{Checkout, TellCheckout};
 pub use closing::{quit, windows};
 pub use files::OpenFile;
 pub use icons::{Icon, icon};

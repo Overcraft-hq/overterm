@@ -13,7 +13,7 @@ use overterm_layout::{Agent, Kind, PanePlace, PaneTitle, Program, Sidebar, Tile}
 use overterm_platform::is_this_machine;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
-use crate::{Panel, Workspace};
+use crate::{Panel, TellCheckout, Workspace};
 
 /// How long a command runs before the tab shows what it is: `ls` is over
 /// sooner, and a mark that comes and goes with each is only noise.
@@ -68,6 +68,13 @@ pub trait Host: 'static {
     /// The person's own folder, called `~` where one is named.
     fn home(&self) -> Option<PathBuf> {
         None
+    }
+
+    /// Tells which checkout a folder is in and what it is on, at once and
+    /// whenever that is other, until what comes back is dropped. Done with it,
+    /// it tells no more, and may be asked again.
+    fn tell_checkout(&self, _: PathBuf, _: TellCheckout, _: &App) -> Task<()> {
+        Task::ready(())
     }
 
     /// The panels of a new window, in the rail's order, and the pages.

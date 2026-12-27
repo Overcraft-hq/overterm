@@ -8,6 +8,7 @@ use gpui::{App, Entity};
 use overterm_editor::{Files, Options, Servers, Serving, VimMemory};
 use overterm_terminal::Launch;
 
+use crate::checkouts::Checkouts;
 use crate::config::Configuration;
 use crate::kept::Kept;
 use crate::session::Keeper;
@@ -34,6 +35,8 @@ pub struct Editing {
     /// Vim's memory, the servers, the checkouts' files and where the person
     /// was, all in it, are the same for all of them.
     pub options: Options,
+    /// None: no tab says its branch.
+    pub checkouts: Option<Checkouts>,
     pub kept: Kept,
     pub session: Entity<Keeper>,
 }
@@ -47,11 +50,12 @@ impl Editing {
     ) -> Self {
         let asked = std::env::var("OVERTERM_EDITOR").unwrap_or_default();
         let environment = launch.platform.environment();
+        let checkouts = Checkouts::new(&launch.platform, &launch.processes, environment.clone());
         let files = Files::new(&launch.platform, &launch.processes, environment);
         let options = Options { files: Some(files), ..options(&asked, servers) };
         let kept = Kept::open(&launch.platform);
         let session = Keeper::open(&launch.platform, cx);
-        Self { launch, configuration, options, kept, session }
+        Self { launch, configuration, options, checkouts: Some(checkouts), kept, session }
     }
 
     /// Nothing of the person's, and no server but one a test sets.
@@ -63,7 +67,8 @@ impl Editing {
         let servers = Servers::new(&launch.platform, launch.processes.clone(), nothing);
         let kept = Kept::open(&launch.platform);
         let session = Keeper::open(&launch.platform, cx);
-        Self { launch, configuration, options: options("", &Arc::new(servers)), kept, session }
+        let options = options("", &Arc::new(servers));
+        Self { launch, configuration, options, checkouts: None, kept, session }
     }
 }
 

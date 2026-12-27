@@ -1173,6 +1173,17 @@ the head of each crate's `lib.rs`.
 - **A panel off the screen reads nothing.** `set_shown` tells it, `look_at`
   what is in front. It asks the window for things with `window.defer`: what it
   asks may come back to it.
+- **The tab in front says its branch**, and no other does. The host tells it
+  (`Host::tell_checkout`; `checkouts` in `app`): the person's git is asked, on
+  other threads, when a tab comes to the front or goes to another folder, and
+  again when what is in the checkout's `HEAD` is other. On Windows that is
+  watched from the top of the repository, as a file is (The editor). At a
+  commit and in a rebase a checkout is on no branch, and a home folder kept in
+  git makes no checkout of what is in it. Until git has answered, a tab goes on
+  saying what it did, but not outside of that checkout.
+- **A file is shown where the system shows files** by GPUI (`Host::reveal`),
+  under each system's own words for it (`REVEAL`); `overterm-platform` has
+  nothing for that.
 - What the person did to the sidebar is in `window.json`, among the app's own
   files.
 

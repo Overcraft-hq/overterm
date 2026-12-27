@@ -14,10 +14,10 @@ use futures::channel::mpsc;
 use gpui::{Context, Hsla, Task, Window};
 use gpui_base::input::{GutterDecoration, GutterDecorationCollection};
 use overterm_platform::watch::{Change, Following, Watchers};
+use overterm_platform::watched_from;
 use overterm_text::{Cancel, ChangedLines, Fingerprint, Rope, Selection, Splice, position};
 
 use crate::bridge::moved;
-use crate::disk::place;
 use crate::files::Committed;
 use crate::keys;
 use crate::look::Look;
@@ -344,7 +344,7 @@ fn follow(
 ) -> Option<Following> {
     let folder = folder.canonicalize().ok()?;
     let home = home.canonicalize().ok();
-    let (root, reach) = place(&folder.join("HEAD"), home.as_deref(), cfg!(windows))?;
+    let (root, reach) = watched_from(&folder.join("HEAD"), home.as_deref(), cfg!(windows))?;
     let hears = move |changes: &[Change]| {
         let is_in = |change: &Change| match change {
             Change::Item(item) => item.path.parent() == Some(&folder),

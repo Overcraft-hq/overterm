@@ -5,6 +5,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod appearance;
+mod checkouts;
 mod config;
 #[cfg(feature = "diagnose")]
 mod diagnose;
