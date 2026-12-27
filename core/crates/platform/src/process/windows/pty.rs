@@ -304,15 +304,15 @@ mod tests {
             all.collect()
         }
 
-        fn named(&self, name: &str) -> Option<ProcessId> {
-            let mut all = self.all().into_iter();
-            let found =
-                all.find(|(.., program)| program.file_name().is_some_and(|file| file == name));
-            found.map(|(id, ..)| id)
+        /// The one of this name, and whether it is in the job.
+        fn named(&self, name: &str) -> Option<(ProcessId, bool)> {
+            let is_it = |program: &Path| program.file_name().is_some_and(|file| file == name);
+            let found = self.all().into_iter().find(|(.., program)| is_it(program));
+            found.map(|(id, _, is_in, _)| (id, is_in))
         }
 
-        /// Waits for the one of this name.
-        fn begun(&self, name: &str) -> ProcessId {
+        /// Waits for it.
+        fn begun(&self, name: &str) -> (ProcessId, bool) {
             self.until(&format!("{name} runs"), || self.named(name).is_some());
             self.named(name).unwrap()
         }
@@ -390,8 +390,12 @@ mod tests {
         shows("$ ");
         is("in front at the prompt", front(), shell.to_string());
 
+        // Git's bash has what it starts leave the job. If that is no longer
+        // so, the limit is gone that `hang_up` and docs/rust.md tell of.
+        let place = |is_in: bool| if is_in { "in the job" } else { "apart" }.to_owned();
         say("findstr.exe one\r");
-        let program = since.begun("findstr.exe");
+        let (program, is_in) = since.begun("findstr.exe");
+        is("Windows' own", place(is_in), place(false));
         is("in front, Windows' own", front(), program.pid.to_string());
         say("\x03");
         since.until("findstr ends", || !program.is_running());
@@ -402,12 +406,13 @@ mod tests {
         say("sed -u s/h/w/\r");
         say("hello\r");
         shows("wello");
-        let program = since.begun("sed.exe");
+        let (program, is_in) = since.begun("sed.exe");
+        is("Git's own", place(is_in), place(false));
         is("in front, Git's own", front(), shell.to_string());
         say("\x04");
         since.until("sed ends", || !program.is_running());
 
-        // What bash started isn't in the job. It ends with its console.
+        // They end with their console.
         say("sed -u s/h/w/ | findstr.exe one\r");
         let ends = ["sed.exe", "findstr.exe", "bash.exe"];
         since.begun("sed.exe");
