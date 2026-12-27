@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 use std::fs::{self, File};
+use std::io::Read as _;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -46,11 +47,94 @@ impl Claude {
     /// Every reply since then. It takes as long as the disk does the first time:
     /// not for a thread that draws.
     pub fn spending(&mut self, since: Timestamp, now: Timestamp, cancel: &AtomicBool) -> Spending {
-        let mut transcripts: Vec<(Listed, Whose)> =
+        let transcripts: Vec<(Listed, Whose)> =
             self.folders.iter().flat_map(|folder| transcripts(&folder.projects())).collect();
+        self.heads.forget_all_but(transcripts.iter().map(|(file, _)| file));
+        self.reader.forget_all_but(transcripts.iter().map(|(file, _)| file));
+        self.read(transcripts, since, now, cancel)
+    }
+
+    /// Every reply of one session and of the agents that it started, by its log.
+    /// `None`: there is no such log. The first time all of it is read, and after
+    /// that where it has grown: not for a thread that draws.
+    pub fn session(&mut self, log: &Path, now: Timestamp, cancel: &AtomicBool) -> Option<Spending> {
+        let own = Listed::at(log.to_owned())?;
+        let session = Whose::Session(log.file_stem()?.to_str()?.to_owned());
+        let mut transcripts = vec![(own, session.clone())];
+        // Older versions had an agent's beside it, among those of all others.
+        let agents = log.with_extension("").join("subagents");
+        below(&agents, 4, &mut |file| transcripts.push((file, session.clone())));
+        Some(self.read(transcripts, Timestamp::UNIX_EPOCH, now, cancel))
+    }
+
+    /// Where a conversation in `folder` is written down.
+    pub fn log_of(&self, session: &str, folder: &Path) -> Option<PathBuf> {
+        if !is_conversation(session) {
+            return None;
+        }
+        let name = format!("{session}.jsonl");
+        let mut logs = self.projects_of(folder).map(|it| it.join(&name));
+        logs.find(|it| it.is_file())
+    }
+
+    /// The logs of all conversations in `folder`, the one that was written to
+    /// last first.
+    pub fn newest_in(&self, folder: &Path) -> Vec<PathBuf> {
+        let is_one = |path: &PathBuf| {
+            let is_log = path.extension().is_some_and(|it| it == "jsonl");
+            is_log && path.file_stem().and_then(|it| it.to_str()).is_some_and(is_conversation)
+        };
+        let logs = self.projects_of(folder).flat_map(|it| entries(&it).collect::<Vec<_>>());
+        let mut logs: Vec<Listed> = logs.filter(is_one).filter_map(Listed::at).collect();
+        logs.sort_by_key(|it| std::cmp::Reverse(it.modified()));
+        logs.into_iter().map(|it| it.path).collect()
+    }
+
+    /// The conversation of the Claude Code that is process `pid` and began so many
+    /// microseconds after 1970: it writes that down itself while it runs.
+    pub fn conversation(&self, pid: u32, started: u64) -> Option<String> {
+        /// More than that is no such file.
+        const MOST: u64 = 256 << 10;
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Running {
+            pid: u32,
+            session_id: String,
+            /// In milliseconds since 1970.
+            started_at: Option<f64>,
+        }
+        self.folders.iter().find_map(|folder| {
+            let file = File::open(folder.folder.join("sessions").join(format!("{pid}.json")));
+            let mut text = Vec::new();
+            file.ok()?.take(MOST).read_to_end(&mut text).ok()?;
+            let it: Running = serde_json::from_slice(&text).ok()?;
+            // One that began earlier had the same number. It is written once the
+            // program has started, and the two clocks may differ a little.
+            let is_older = it.started_at.is_some_and(|at| at + 5e3 < started as f64 / 1e3);
+            (it.pid == pid && !is_older && is_conversation(&it.session_id)).then_some(it.session_id)
+        })
+    }
+
+    /// Its folder of logs in each of Claude Code's: named after it, with a dash
+    /// for all that is no letter and no digit.
+    fn projects_of(&self, folder: &Path) -> impl Iterator<Item = PathBuf> {
+        let folder = folder.to_string_lossy();
+        // An end that some write and some don't.
+        let folder = folder.strip_suffix(['/', '\\']).unwrap_or(&folder);
+        let dashed = |it: char| if it.is_ascii_alphanumeric() { it } else { '-' };
+        let name: String = folder.chars().map(dashed).collect();
+        self.folders.iter().map(move |it| it.projects().join(&name))
+    }
+
+    fn read(
+        &mut self,
+        mut transcripts: Vec<(Listed, Whose)>,
+        since: Timestamp,
+        now: Timestamp,
+        cancel: &AtomicBool,
+    ) -> Spending {
         transcripts
             .sort_by(|(one, _), (other, _)| (one.made, &one.path).cmp(&(other.made, &other.path)));
-        self.heads.forget_all_but(transcripts.iter().map(|(file, _)| file));
         let whose: HashMap<&Path, &Whose> =
             transcripts.iter().map(|(file, whose)| (file.path.as_path(), whose)).collect();
 
@@ -123,6 +207,11 @@ impl Claude {
     pub fn work(&self) -> Work {
         self.reader.work
     }
+}
+
+/// Whether it is what Claude Code calls a session: it goes into a path.
+fn is_conversation(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(|it| it.is_ascii_hexdigit() || it == '-')
 }
 
 /// Which session a transcript belongs to.
@@ -535,6 +624,78 @@ mod tests {
         let progress = r#"{"type":"progress","timestamp":"2026-10-15T14:23:45.123Z","data":{"message":{"type":"assistant","message":{"id":"x","model":"claude-opus-5","usage":{"input_tokens":5}}}}}"#;
         assert_eq!(spent(progress), None);
         assert_eq!(spent(r#"{"type":"assistant","message":{"usage":{"input_tokens":5}}}"#), None);
+    }
+
+    /// For a tab: its session alone, whenever it began, and read once.
+    #[test]
+    fn one_session_by_its_log() {
+        let home = Home::new();
+        let projects = ".claude/projects/-src-my-app";
+        let old = reply("a", "2025-01-01T09:00:00Z", 1, 2);
+        let log = home.write(&format!("{projects}/a1.jsonl"), &old);
+        let agent = format!("{projects}/a1/subagents/agent-1.jsonl");
+        home.write(&agent, &reply("b", "2026-10-15T09:00:00Z", 10, 0));
+        home.write(&format!("{projects}/b2.jsonl"), &reply("c", "2026-10-15T09:00:00Z", 100, 0));
+        let mut claude = home.claude();
+        let mut session = |home: &Home, more: &str| {
+            home.write(&format!("{projects}/a1.jsonl"), more);
+            let found = claude.session(&log, now(), &NEVER).unwrap();
+            let models: Vec<_> = found.replies().map(|it| it.model.unwrap().to_owned()).collect();
+            assert!(models.iter().all(|it| it == "claude-opus-5"), "{models:?}");
+            (found.replies().len(), found.tokens().total(), claude.work())
+        };
+        let (replies, tokens, first) = session(&home, "");
+        assert_eq!((replies, tokens), (2, 13));
+        // Nothing new: nothing is read.
+        assert_eq!(session(&home, ""), (2, 13, first));
+        let (replies, tokens, _) = session(&home, &reply("d", "2026-10-15T10:00:00Z", 1000, 0));
+        assert_eq!((replies, tokens), (3, 1013));
+        assert!(claude.session(&log.with_file_name("c3.jsonl"), now(), &NEVER).is_none());
+        // One of them after the other forgets neither.
+        let other = log.with_file_name("b2.jsonl");
+        claude.session(&other, now(), &NEVER).unwrap();
+        let before = claude.work();
+        claude.session(&log, now(), &NEVER).unwrap();
+        claude.session(&other, now(), &NEVER).unwrap();
+        assert_eq!(claude.work(), before);
+    }
+
+    #[test]
+    fn whose_conversation_it_is_and_where_its_log_is() {
+        let home = Home::new();
+        let (first, second) = ("0b1c-1", "0b1c-2");
+        let log = |id| format!(".claude/projects/-src-my-app/{id}.jsonl");
+        let one = home.write(&log(first), "{}\n");
+        let two = home.write(&log(second), "{}\n");
+        home.write(".claude/projects/-src-my-app/notes.jsonl", "{}\n");
+        let old = moment::on_disk(time("2026-10-14T09:00:00Z"));
+        File::options().append(true).open(&one).unwrap().set_modified(old).unwrap();
+        let claude = home.claude();
+        for folder in ["/src/my app", "/src/my.app/"] {
+            assert_eq!(claude.newest_in(Path::new(folder)), [two.clone(), one.clone()], "{folder}");
+            assert_eq!(claude.log_of(first, Path::new(folder)), Some(one.clone()));
+        }
+        assert!(claude.newest_in(Path::new("/src/my")).is_empty());
+        assert_eq!(claude.log_of("0b1c-3", Path::new("/src/my app")), None);
+        // It goes into a path, whoever wrote it.
+        assert_eq!(claude.log_of("../-src-my-app/0b1c-1", Path::new("/src/my app")), None);
+
+        const AT: u64 = 1_792_000_000_000;
+        let runs = |pid: u32, says: Value| {
+            home.write(&format!(".claude/sessions/{pid}.json"), &says.to_string());
+        };
+        runs(70, json!({"pid": 70, "sessionId": first, "startedAt": AT, "cwd": "/src/my app"}));
+        runs(71, json!({"pid": 72, "sessionId": first, "startedAt": AT}));
+        runs(73, json!({"pid": 73, "sessionId": "../x", "startedAt": AT}));
+        runs(74, json!({"pid": 74, "sessionId": second}));
+        let at = |pid, seconds: i64| {
+            claude.conversation(pid, (AT * 1000).saturating_add_signed(seconds * 1_000_000))
+        };
+        assert_eq!(at(70, -2), Some(first.into()), "it writes that as it is up");
+        assert_eq!(at(70, 3), Some(first.into()));
+        assert_eq!(at(70, 60), None, "that was another process");
+        assert_eq!([at(71, 0), at(73, 0), at(75, 0)], [None, None, None]);
+        assert_eq!(at(74, 0), Some(second.into()), "an older version says no time");
     }
 
     #[test]
