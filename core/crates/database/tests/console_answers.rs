@@ -85,3 +85,268 @@ mod dynamo_answers {
         });
     }
 }
+
+mod cypher_answers {
+    use overterm_answers::text;
+    use overterm_database::completion::CatalogTable;
+    use overterm_database::console::cypher;
+    use serde_json::{Value, json};
+
+    #[test]
+    fn cypher() {
+        let answers = overterm_answers::load("database", "console-cypher");
+        answers.check(|input| {
+            let statement = text(input, "statement");
+            json!({
+                "statements": cypher::statements(statement).iter().map(|it| json!([it.start, it.end - it.start])).collect::<Vec<_>>(),
+                "verb": cypher::verb(statement),
+                "only-reads": cypher::only_reads(statement),
+                "agent-reads": cypher::agent_reads(statement),
+                "danger": cypher::danger(statement),
+                "subject": cypher::subject(statement),
+                "stripped": cypher::stripped(statement),
+                "procedures": cypher::procedures(&cypher::stripped(statement)),
+                "use": cypher::use_database(statement).map(|(database, rest)| json!([database, rest])),
+            })
+        });
+        answers.survives("statement", 64, |it| {
+            (cypher::verb(it), cypher::agent_reads(it), cypher::danger(it), cypher::statements(it))
+        });
+        overterm_answers::load("database", "cypher-names").check(|input| {
+            let name = text(input, "name");
+            let database = if name == "Person" { "movies" } else { "" };
+            let schema = if name == "_x9" { "other" } else { "neo4j" };
+            let table = CatalogTable {
+                schema: schema.into(),
+                name: name.into(),
+                is_view: false,
+                detail: None,
+            };
+            json!({
+                "name": cypher::name(name),
+                "relationship": cypher::relationship_type(name),
+                "browse": cypher::browse(&table, database, 25),
+                "database": database,
+                "schema": schema,
+            })
+        });
+    }
+
+    #[test]
+    fn answers() {
+        let answers = overterm_answers::load("database", "neo4j-answers");
+        answers.check(|input| {
+            let data = text(input, "data").as_bytes();
+            match cypher::answer(data, input["limit"].as_u64().unwrap_or(0) as usize) {
+                Ok(parsed) => json!({
+                    "columns": parsed.result.columns,
+                    "types": parsed.result.types,
+                    "rows": parsed.result.rows,
+                    "truncated": parsed.result.truncated,
+                    "message": parsed.result.message,
+                    "errors": parsed.errors.iter().map(|(code, message)| json!([code, message])).collect::<Vec<_>>(),
+                    "raw-rows": cypher::raw_rows(data).len(),
+                }),
+                Err(error) => json!({"error": error.to_string()}),
+            }
+        });
+        answers.survives("data", 64, |it| cypher::answer(it.as_bytes(), 10).map(|it| it.result));
+        overterm_answers::load("database", "neo4j-errors").check(|input| {
+            Value::from(cypher::explain(text(input, "code"), text(input, "message")))
+        });
+    }
+}
+
+mod rabbit_answers {
+    use overterm_answers::text;
+    use overterm_database::completion::CatalogTable;
+    use overterm_database::console::rabbit::{self, Command};
+    use serde_json::{Map, Value, json};
+
+    fn command(statement: &str) -> Value {
+        match rabbit::parse(statement) {
+            Ok(Command::Use(vhost)) => json!({"use": vhost}),
+            Ok(Command::Peek { queue, count }) => json!({"peek": [queue, count]}),
+            Ok(Command::Publish { exchange, routing_key, payload }) => {
+                json!({"publish": [exchange, routing_key, payload]})
+            }
+            Ok(Command::Purge(queue)) => json!({"purge": queue}),
+            Ok(Command::Api { method, path, body }) => json!({"api": [method, path, body]}),
+            Err(problem) => json!({"problem": problem.0}),
+        }
+    }
+
+    fn table(name: &str, schema: &str) -> CatalogTable {
+        CatalogTable { schema: schema.into(), name: name.into(), is_view: false, detail: None }
+    }
+
+    #[test]
+    fn the_console() {
+        let answers = overterm_answers::load("database", "console-rabbit");
+        answers.check(|input| {
+            let statement = text(input, "statement");
+            json!({
+                "command": command(statement),
+                "verb": rabbit::verb(statement),
+                "only-reads": rabbit::only_reads(statement),
+                "agent-reads": rabbit::agent_reads(statement),
+                "danger": rabbit::danger(statement),
+                "subject": rabbit::subject(statement),
+            })
+        });
+        answers.survives("statement", 64, |it| (rabbit::parse(it), rabbit::agent_reads(it)));
+        overterm_answers::load("database", "rabbit-statements").check(|input| {
+            json!(
+                rabbit::statements(text(input, "text"))
+                    .iter()
+                    .map(|it| json!([it.start, it.end - it.start]))
+                    .collect::<Vec<_>>()
+            )
+        });
+        overterm_answers::load("database", "rabbit-names").check(|input| {
+            let name = text(input, "name");
+            json!({
+                "quoted": rabbit::quoted(name),
+                "segment": rabbit::segment(name),
+                "exchange": rabbit::exchange_name(name),
+                "browse-queue": rabbit::browse(&table(name, "/"), 500),
+                "browse-exchange": rabbit::browse(&table(&format!("exchange:{name}"), name), 5),
+            })
+        });
+    }
+
+    #[test]
+    fn the_answers() {
+        overterm_answers::load("database", "rabbit-queues").check(|input| {
+            let queue: Map<String, Value> =
+                serde_json::from_str(text(input, "queue")).unwrap_or_default();
+            json!(rabbit::queue_detail(&queue))
+        });
+        overterm_answers::load("database", "rabbit-bindings").check(|input| {
+            let bindings: Vec<Map<String, Value>> =
+                serde_json::from_str::<Vec<Value>>(text(input, "bindings"))
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter_map(|it| it.as_object().cloned())
+                    .collect();
+            json!(
+                rabbit::binding_columns(&bindings)
+                    .iter()
+                    .map(|it| json!([it.table, it.name, it.kind]))
+                    .collect::<Vec<_>>()
+            )
+        });
+        overterm_answers::load("database", "rabbit-messages").check(|input| {
+            let data = text(input, "data").as_bytes();
+            let messages = match rabbit::messages(data, input["limit"].as_u64().unwrap_or(0) as usize) {
+                Ok(result) => json!({"columns": result.columns, "types": result.types, "rows": result.rows, "truncated": result.truncated}),
+                Err(problem) => json!({"problem": problem.0}),
+            };
+            json!({"messages": messages, "ready": rabbit::ready_count(data)})
+        });
+        let rows = overterm_answers::load("database", "rabbit-rows");
+        rows.check(|input| match rabbit::rows(text(input, "data").as_bytes(), input["limit"].as_u64().unwrap_or(0) as usize) {
+            Ok(result) => json!({
+                "columns": result.columns, "types": result.types, "rows": result.rows, "truncated": result.truncated, "message": result.message,
+            }),
+            Err(_) => json!({"error": true}),
+        });
+        rows.survives("data", 64, |it| rabbit::rows(it.as_bytes(), 10));
+        overterm_answers::load("database", "rabbit-said").check(|input| {
+            json!(rabbit::said(
+                text(input, "data").as_bytes(),
+                input["status"].as_u64().unwrap_or(0) as u16
+            ))
+        });
+    }
+}
+
+mod influx_answers {
+    use overterm_answers::text;
+    use overterm_database::completion::CatalogTable;
+    use overterm_database::console::influx::{self, Version};
+    use serde_json::json;
+
+    #[test]
+    fn the_console() {
+        let answers = overterm_answers::load("database", "console-influx");
+        answers.check(|input| {
+            let statement = text(input, "statement");
+            json!({
+                "verb": influx::verb(statement),
+                "flux": influx::is_flux(statement),
+                "only-reads": influx::only_reads(statement),
+                "agent-reads": influx::agent_reads(statement),
+                "danger": influx::danger(statement),
+                "subject": influx::subject(statement),
+                "line-protocol": influx::line_protocol(statement),
+                "use": influx::use_database(statement).map(|(database, rest)| json!([database, rest])),
+            })
+        });
+        answers.survives("statement", 32, |it| {
+            (influx::agent_reads(it), influx::subject(it), influx::statements(it))
+        });
+        overterm_answers::load("database", "influx-statements").check(|input| {
+            json!(
+                influx::statements(text(input, "text"))
+                    .iter()
+                    .map(|it| json!([it.start, it.end - it.start]))
+                    .collect::<Vec<_>>()
+            )
+        });
+        overterm_answers::load("database", "influx-browse").check(|input| {
+            let table = CatalogTable {
+                schema: text(input, "schema").into(),
+                name: text(input, "name").into(),
+                is_view: false,
+                detail: None,
+            };
+            json!({
+                "v1": influx::browse(&table, Some(Version::V1), 7),
+                "v2": influx::browse(&table, Some(Version::V2), 7),
+                "quote": influx::quote(text(input, "name")),
+            })
+        });
+        overterm_answers::load("database", "influx-version").check(|input| {
+            json!(Version::from_header(Some(text(input, "header"))).map(Version::raw))
+        });
+    }
+
+    #[test]
+    fn the_answers() {
+        let queries = overterm_answers::load("database", "influx-query");
+        queries.check(|input| {
+            let limit = input["limit"].as_u64().unwrap_or(0) as usize;
+            match influx::influxql(text(input, "data").as_bytes()) {
+                Ok(statements) => json!(
+                    statements
+                        .iter()
+                        .map(|series| {
+                            let result = influx::rows(series, limit);
+                            json!({"columns": result.columns, "rows": result.rows, "truncated": result.truncated})
+                        })
+                        .collect::<Vec<_>>()
+                ),
+                Err(error) => json!({"error": error.to_string()}),
+            }
+        });
+        queries.survives("data", 32, |it| influx::influxql(it.as_bytes()));
+        let csv = overterm_answers::load("database", "influx-csv");
+        csv.check(|input| {
+            let text = text(input, "csv");
+            let limit = input["limit"].as_u64().unwrap_or(0) as usize;
+            let flux = match influx::flux(text, limit) {
+                Ok(result) => json!({"columns": result.columns, "types": result.types, "rows": result.rows, "truncated": result.truncated}),
+                Err(error) => json!({"error": error.to_string()}),
+            };
+            let plain = influx::plain_csv(text, limit);
+            json!({
+                "flux": flux,
+                "csv": influx::csv(text),
+                "plain": {"columns": plain.columns, "rows": plain.rows, "truncated": plain.truncated},
+                "column": influx::column("_value", &plain),
+            })
+        });
+        csv.survives("csv", 32, |it| (influx::flux(it, 10), influx::plain_csv(it, 10)));
+    }
+}

@@ -1,0 +1,2 @@
+{"answer":{"quote":"\"cpu\"","v1":"USE \"shop\"\nSELECT * FROM \"cpu\" ORDER BY time DESC LIMIT 7","v2":"from(bucket: \"shop\")\n  |> range(start: -1h)\n  |> filter(fn: (r) => r._measurement == \"cpu\")\n  |> limit(n: 7)"},"input":{"name":"cpu","schema":"shop"}}
+{"answer":{"quote":"\"a\\\"b\"","v1":"USE \"my \\\"db\\\"\"\nSELECT * FROM \"a\\\"b\" ORDER BY time DESC LIMIT 7","v2":"from(bucket: \"my \\\"db\\\"\")\n  |> range(start: -1h)\n  |> filter(fn: (r) => r._measurement == \"a\\\"b\")\n  |> limit(n: 7)"},"input":{"name":"a\"b","schema":"my \"db\""}}

@@ -1,0 +1,8 @@
+{"answer":"1","input":{"header":"1.8.10"}}
+{"answer":"2","input":{"header":"v2.7.11"}}
+{"answer":"2","input":{"header":"2.7.11"}}
+{"answer":"3","input":{"header":" 3.0.1 "}}
+{"answer":null,"input":{"header":"x"}}
+{"answer":null,"input":{"header":""}}
+{"answer":"1","input":{"header":"OSS v1"}}
+{"answer":null,"input":{"header":"4.0"}}

@@ -1,0 +1,7 @@
+{"answer":[[0,14],[16,10],[28,100]],"input":{"text":"SHOW DATABASES; SHOW USERS\n\nfrom(bucket: \"b\")\n  |> range(start: -1h)\n  |> filter(fn: (r) => r.host == \"a;b\") // a ; in a comment"}}
+{"answer":[[0,85],[87,8],[96,8]],"input":{"text":"WRITE cpu,host=a value=1 1700000000000000000\ncpu,host=b value=2;3 1700000000000000000\n\nSELECT 1;SELECT 2"}}
+{"answer":[],"input":{"text":""}}
+{"answer":[],"input":{"text":"\n \n"}}
+{"answer":[[0,24],[28,4]],"input":{"text":"USE x\r\nSELECT 'a;b' -- ;\r\n\r\nSHOW"}}
+{"answer":[[0,19],[21,15]],"input":{"text":"SELECT \"x;\" /* ; */; SELECT 'it\\'s;'"}}
+{"answer":[[0,3]],"input":{"text":"a b"}}
