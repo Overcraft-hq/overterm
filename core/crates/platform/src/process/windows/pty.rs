@@ -290,16 +290,21 @@ mod tests {
         found
     }
 
-    /// Those that began after `first`, with what `foreground` goes by. Other
-    /// tests' are among them.
+    /// Those that began after `first`, with what `foreground` goes by, and the
+    /// consoles this process has. Other tests' are among them.
     struct Since<'a>(&'a Member);
 
     impl Since<'_> {
         fn all(&self) -> Vec<(ProcessId, u32, bool, PathBuf)> {
             let leader = &self.0.leader;
             let all = everyone().into_iter().filter_map(|one| {
-                let id = ProcessId::of(one.pid).filter(|id| id.start >= leader.id.start)?;
-                Some((id, one.parent, One::of(one.pid)?.is_in(&leader.job), id.program()?))
+                let (id, is_ours) = (ProcessId::of(one.pid)?, one.parent == std::process::id());
+                let program = id.program()?;
+                let is_console = is_ours && program.ends_with("conhost.exe");
+                if id.start < leader.id.start && !is_console {
+                    return None;
+                }
+                Some((id, one.parent, One::of(one.pid)?.is_in(&leader.job), program))
             });
             all.collect()
         }
@@ -313,14 +318,16 @@ mod tests {
 
         /// Waits for it.
         fn begun(&self, name: &str) -> (ProcessId, bool) {
-            self.until(&format!("{name} runs"), || self.named(name).is_some());
+            self.until(format_args!("{name} runs"), || self.named(name).is_some());
             self.named(name).unwrap()
         }
 
-        fn until(&self, what: &str, is_so: impl Fn() -> bool) {
+        /// `what` is asked at the end, for what has come by then.
+        fn until(&self, what: impl fmt::Display, is_so: impl Fn() -> bool) {
             let begun = Instant::now();
             while !is_so() {
-                assert!(begun.elapsed() < Duration::from_secs(30), "not so: {what}\n{self}");
+                let is_late = begun.elapsed() > Duration::from_secs(30);
+                assert!(!is_late, "not so: {what}\n{self}");
                 std::thread::sleep(Duration::from_millis(10));
             }
         }
@@ -337,7 +344,7 @@ mod tests {
             let mut all = self.all();
             all.sort_by_key(|(id, ..)| id.start);
             for (id, parent, is_in, program) in all {
-                let after = (id.start - first.start) / 10;
+                let after = (id.start.cast_signed() - first.start.cast_signed()) / 10;
                 writeln!(f, "{} {parent} {after} µs {is_in} {}", id.pid, program.display())?;
             }
             Ok(())
@@ -364,17 +371,29 @@ mod tests {
         let since = Since(&member);
         let shell = pty.id().pid;
         // On a thread, so that what never comes is said and not waited for.
-        let said = Arc::new(Mutex::new(String::new()));
+        let said = Arc::new(Mutex::new((String::new(), None)));
         let (hearing, mut reader) = (said.clone(), pty.reader());
         let reads = std::thread::spawn(move || {
             let mut buffer = [0; 1024];
-            while let Ok(count @ 1..) = reader.read(&mut buffer) {
-                hearing.lock().unwrap().push_str(&String::from_utf8_lossy(&buffer[..count]));
+            loop {
+                match reader.read(&mut buffer) {
+                    Ok(count @ 1..) => {
+                        let text = String::from_utf8_lossy(&buffer[..count]);
+                        hearing.lock().unwrap().0.push_str(&text);
+                    }
+                    end => {
+                        hearing.lock().unwrap().1 = Some(end);
+                        return;
+                    }
+                }
             }
         });
         let shows = |word: &str| {
-            let what = || format!("{word:?} is in {:?}", said.lock().unwrap());
-            since.until(&what(), || said.lock().unwrap().contains(word));
+            let what = fmt::from_fn(|f| {
+                let (text, end) = &*said.lock().unwrap();
+                write!(f, "{word:?} is in {text:?}, whose reading ended: {end:?}")
+            });
+            since.until(what, || said.lock().unwrap().0.contains(word));
         };
         let mut writer = pty.writer();
         let mut say = |text: &str| writer.write_all(text.as_bytes()).unwrap();
