@@ -1,0 +1,34 @@
+{"answer":{"barePort":true,"looksLikeAddress":true},"input":":5173"}
+{"answer":{"barePort":true,"looksLikeAddress":true},"input":":51"}
+{"answer":{"barePort":true,"looksLikeAddress":true},"input":":5"}
+{"answer":{"barePort":true,"looksLikeAddress":true},"input":" :3000 "}
+{"answer":{"barePort":false,"looksLikeAddress":false},"input":":"}
+{"answer":{"barePort":false,"looksLikeAddress":false},"input":":abc"}
+{"answer":{"barePort":false,"looksLikeAddress":false},"input":"5173"}
+{"answer":{"barePort":true,"looksLikeAddress":true},"input":":30001"}
+{"answer":{"barePort":true,"looksLikeAddress":true},"input":":８０"}
+{"answer":{"barePort":true,"looksLikeAddress":true},"input":":0"}
+{"answer":{"barePort":false,"looksLikeAddress":true},"input":"localhost"}
+{"answer":{"barePort":false,"looksLikeAddress":true},"input":"localhost:3000"}
+{"answer":{"barePort":false,"looksLikeAddress":true},"input":"localhost/x"}
+{"answer":{"barePort":false,"looksLikeAddress":false},"input":"localhostx"}
+{"answer":{"barePort":false,"looksLikeAddress":false},"input":"https://"}
+{"answer":{"barePort":false,"looksLikeAddress":true},"input":"https://a"}
+{"answer":{"barePort":false,"looksLikeAddress":true},"input":"http://x.test"}
+{"answer":{"barePort":false,"looksLikeAddress":true},"input":"file:///tmp/a"}
+{"answer":{"barePort":false,"looksLikeAddress":false},"input":"www."}
+{"answer":{"barePort":false,"looksLikeAddress":false},"input":"www.a"}
+{"answer":{"barePort":false,"looksLikeAddress":true},"input":"www.example.test"}
+{"answer":{"barePort":false,"looksLikeAddress":true},"input":"192.168.1.2"}
+{"answer":{"barePort":false,"looksLikeAddress":true},"input":"192.168.1.2:8080/x"}
+{"answer":{"barePort":false,"looksLikeAddress":false},"input":"256.1.1.1"}
+{"answer":{"barePort":false,"looksLikeAddress":false},"input":"1.2.3"}
+{"answer":{"barePort":false,"looksLikeAddress":false},"input":"1.2.3.4.5"}
+{"answer":{"barePort":false,"looksLikeAddress":false},"input":"notes.md"}
+{"answer":{"barePort":false,"looksLikeAddress":false},"input":"hello world"}
+{"answer":{"barePort":false,"looksLikeAddress":false},"input":""}
+{"answer":{"barePort":false,"looksLikeAddress":false},"input":"  "}
+{"answer":{"barePort":false,"looksLikeAddress":true},"input":"HTTPS://EXAMPLE.TEST"}
+{"answer":{"barePort":false,"looksLikeAddress":false},"input":"::1"}
+{"answer":{"barePort":false,"looksLikeAddress":true},"input":"10.0.0.1/"}
+{"answer":{"barePort":false,"looksLikeAddress":false},"input":":5173/path"}

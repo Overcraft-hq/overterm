@@ -1,0 +1,29 @@
+{"answer":{"parts":[],"shows":{"always open":true,"always shut":true,"auto open":true,"auto shut":false,"never open":true,"never shut":false},"text":""},"input":{"actions":0,"actionsFailed":0,"agentsReach":true,"errors":0,"failed":0,"logged":0,"name":"quiet","networkAvailable":true,"refused":0,"requests":0,"warnings":0}}
+{"answer":{"parts":[],"shows":{"always open":true,"always shut":true,"auto open":true,"auto shut":false,"never open":true,"never shut":false},"text":""},"input":{"actions":0,"actionsFailed":0,"agentsReach":true,"errors":0,"failed":0,"logged":4,"name":"logged only","networkAvailable":true,"refused":0,"requests":0,"warnings":0}}
+{"answer":{"parts":[{"alarming":true,"tab":"console","text":"✕ 1"}],"shows":{"always open":true,"always shut":true,"auto open":true,"auto shut":true,"never open":true,"never shut":false},"text":"✕ 1"},"input":{"actions":0,"actionsFailed":0,"agentsReach":true,"errors":1,"failed":0,"logged":9,"name":"one error","networkAvailable":true,"refused":0,"requests":0,"warnings":0}}
+{"answer":{"parts":[{"alarming":false,"tab":"console","text":"⚠ 3"}],"shows":{"always open":true,"always shut":true,"auto open":true,"auto shut":true,"never open":true,"never shut":false},"text":"⚠ 3"},"input":{"actions":0,"actionsFailed":0,"agentsReach":true,"errors":0,"failed":0,"logged":0,"name":"warnings","networkAvailable":true,"refused":0,"requests":0,"warnings":3}}
+{"answer":{"parts":[{"alarming":true,"tab":"console","text":"✕ 2  ⚠ 5"}],"shows":{"always open":true,"always shut":true,"auto open":true,"auto shut":true,"never open":true,"never shut":false},"text":"✕ 2  ⚠ 5"},"input":{"actions":0,"actionsFailed":0,"agentsReach":true,"errors":2,"failed":0,"logged":0,"name":"both","networkAvailable":true,"refused":0,"requests":0,"warnings":5}}
+{"answer":{"parts":[{"alarming":false,"tab":"network","text":"1 request"}],"shows":{"always open":true,"always shut":true,"auto open":true,"auto shut":true,"never open":true,"never shut":false},"text":"1 request"},"input":{"actions":0,"actionsFailed":0,"agentsReach":true,"errors":0,"failed":0,"logged":0,"name":"one request","networkAvailable":true,"refused":0,"requests":1,"warnings":0}}
+{"answer":{"parts":[{"alarming":true,"tab":"network","text":"127 requests, 3 failed"}],"shows":{"always open":true,"always shut":true,"auto open":true,"auto shut":true,"never open":true,"never shut":false},"text":"127 requests, 3 failed"},"input":{"actions":0,"actionsFailed":0,"agentsReach":true,"errors":0,"failed":3,"logged":0,"name":"failures","networkAvailable":true,"refused":0,"requests":127,"warnings":0}}
+{"answer":{"parts":[{"alarming":false,"tab":"network","text":"requests unavailable"}],"shows":{"always open":true,"always shut":true,"auto open":true,"auto shut":true,"never open":true,"never shut":false},"text":"requests unavailable"},"input":{"actions":0,"actionsFailed":0,"agentsReach":true,"errors":0,"failed":0,"logged":0,"name":"no network","networkAvailable":false,"refused":0,"requests":0,"warnings":0}}
+{"answer":{"parts":[{"alarming":true,"tab":"agent","text":"✦ 6 actions · 1 refused · 1 failed"}],"shows":{"always open":true,"always shut":true,"auto open":true,"auto shut":true,"never open":true,"never shut":false},"text":"✦ 6 actions · 1 refused · 1 failed"},"input":{"actions":6,"actionsFailed":1,"agentsReach":true,"errors":0,"failed":0,"logged":0,"name":"actions","networkAvailable":true,"refused":1,"requests":0,"warnings":0}}
+{"answer":{"parts":[{"alarming":false,"tab":"agent","text":"✦ 1 action"}],"shows":{"always open":true,"always shut":true,"auto open":true,"auto shut":true,"never open":true,"never shut":false},"text":"✦ 1 action"},"input":{"actions":1,"actionsFailed":0,"agentsReach":true,"errors":0,"failed":0,"logged":0,"name":"one action","networkAvailable":true,"refused":0,"requests":0,"warnings":0}}
+{"answer":{"parts":[],"shows":{"always open":true,"always shut":true,"auto open":true,"auto shut":false,"never open":true,"never shut":false},"text":""},"input":{"actions":4,"actionsFailed":0,"agentsReach":false,"errors":0,"failed":0,"logged":0,"name":"actions unreached","networkAvailable":true,"refused":0,"requests":0,"warnings":0}}
+{"answer":{"parts":[{"alarming":true,"tab":"console","text":"✕ 1  ⚠ 1"},{"alarming":true,"tab":"network","text":"2 requests, 2 failed"},{"alarming":false,"tab":"agent","text":"✦ 2 actions · 2 refused"}],"shows":{"always open":true,"always shut":true,"auto open":true,"auto shut":true,"never open":true,"never shut":false},"text":"✕ 1  ⚠ 1  ·  2 requests, 2 failed  ·  ✦ 2 actions · 2 refused"},"input":{"actions":2,"actionsFailed":0,"agentsReach":true,"errors":1,"failed":2,"logged":0,"name":"everything","networkAvailable":true,"refused":2,"requests":2,"warnings":1}}
+{"answer":["console","network","storage","agent"],"input":{"tabs":true}}
+{"answer":["console","network","storage"],"input":{"tabs":false}}
+{"answer":"Console","input":{"tabTitle":"console"}}
+{"answer":"Network","input":{"tabTitle":"network"}}
+{"answer":"Storage","input":{"tabTitle":"storage"}}
+{"answer":"Agent","input":{"tabTitle":"agent"}}
+{"answer":"When the page has something to say","input":{"modeLabel":"auto"}}
+{"answer":"Always","input":{"modeLabel":"always"}}
+{"answer":"Never","input":{"modeLabel":"never"}}
+{"answer":"0 logged","input":{"console":[0,0,0]}}
+{"answer":"1 logged","input":{"console":[0,0,1]}}
+{"answer":"✕ 1  ⚠ 1","input":{"console":[1,1,0]}}
+{"answer":"0 requests","input":{"requests":[0,0,true]}}
+{"answer":"1 request, 1 failed","input":{"requests":[1,1,true]}}
+{"answer":"requests unavailable","input":{"requests":[5,0,false]}}
+{"answer":"✦ 0 actions","input":{"actions":[0,0,0]}}
+{"answer":"✦ 1 action · 3 failed","input":{"actions":[1,0,3]}}
