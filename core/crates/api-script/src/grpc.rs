@@ -732,12 +732,27 @@ impl Outcome {
     }
 }
 
-/// A connection to `plan`'s server, and the path prefix its address gives
-/// the methods.
+/// A connection to `plan`'s server, its client certificate presented if it
+/// has one, and the path prefix its address gives the methods.
 pub fn connect(net: &Net, plan: &Plan) -> Result<(Connection, String), Failure> {
     let endpoint = endpoint(&plan.address)
         .ok_or_else(|| Failure::new(format!("The URL isn't an address: “{}”.", plan.address)))?;
-    let trust = if plan.verify_tls { Trust::System } else { Trust::Any };
+    let trust = match &plan.client_certificate {
+        // A client certificate only over TLS, presented when the server asks.
+        Some(source) if endpoint.tls => {
+            let identity = crate::identity::load(source).map_err(|it| Failure::new(it.message))?;
+            let checked = if plan.verify_tls {
+                overterm_database_tls::Trust::System
+            } else {
+                overterm_database_tls::Trust::Any { sni: true }
+            };
+            let config = crate::identity::tls(&checked, Some(&identity))
+                .map_err(|it| Failure::new(it.message))?;
+            Trust::With(config)
+        }
+        _ if plan.verify_tls => Trust::System,
+        _ => Trust::Any,
+    };
     let connection = Connection::new(net.clone(), &endpoint, &trust)?;
     Ok((connection, endpoint.prefix))
 }
