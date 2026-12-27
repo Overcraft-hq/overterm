@@ -643,7 +643,7 @@ impl Unanswered {
     pub fn heard<'a>(&self, words: &'a str) -> Heard<'a> {
         match self {
             Self::NoWay(problem) => problem.heard(words),
-            Self::TooLong { .. } => Heard::Stopped(words),
+            Self::TooLong { .. } => Heard::TooLong(words),
         }
     }
 }

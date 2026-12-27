@@ -75,6 +75,10 @@ pub enum Heard<'a> {
     /// why, in words. Each request would only run their program for it again,
     /// so nothing is asked until someone says so.
     Stopped(&'a str),
+    /// The answer is longer than any that is taken, and would be again. Who asked for
+    /// several objects at once may ask for fewer; for anybody else it is
+    /// [`Stopped`](Self::Stopped).
+    TooLong(&'a str),
 }
 
 /// Why something is tried again before its time.

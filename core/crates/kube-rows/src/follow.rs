@@ -417,7 +417,7 @@ impl Follow {
             |part: &Part| matches!(&part.doing, Doing::Asked(asked) if asked.request == request);
         let Some(at) = self.parts.iter().position(is_its) else { return };
         match heard {
-            Heard::Stopped(why) => {
+            Heard::Stopped(why) | Heard::TooLong(why) => {
                 self.over(at, now);
                 self.stop(Status::unanswered(why), now);
             }

@@ -126,6 +126,11 @@ impl<'a> Peers<'a> {
     pub fn get(&self, key: &Key) -> Option<&'a Object> {
         self.0.get(key).copied()
     }
+
+    /// In no order.
+    pub fn iter(&self) -> impl Iterator<Item = &'a Object> {
+        self.0.values().copied()
+    }
 }
 
 impl Verdict {
@@ -152,7 +157,7 @@ impl Verdict {
 }
 
 /// How long ago; none for what is yet to come by this computer's clock.
-fn age(now: i64, then: i64) -> String {
+pub(crate) fn age(now: i64, then: i64) -> String {
     time::said(now.saturating_sub(then).max(0) / SECOND)
 }
 

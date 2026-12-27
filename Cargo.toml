@@ -58,6 +58,8 @@ rustix = "1"
 rustls = { version = "0.23", default-features = false }
 rustls-platform-verifier = "0.6"
 same-file = "1"
+# YAML as events, so that nothing of a file is kept but what is asked for: no tree of it
+# is made. Pure Rust with no unsafe code, and it bounds how deep a file may nest.
 saphyr-parser = "0.5"
 serde = "1"
 serde_json = "1"

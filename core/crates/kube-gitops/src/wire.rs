@@ -321,6 +321,23 @@ records! {
     HealthStatus {
         status: String = "status",
     }
+
+    // What an Application manages, one by one: only to look one up.
+
+    Managing {
+        status: ManagingStatus = "status",
+    }
+
+    ManagingStatus {
+        resources: ManagedNames = "resources",
+    }
+
+    ManagedName {
+        group: String = "group",
+        kind: String = "kind",
+        namespace: String = "namespace",
+        name: String = "name",
+    }
 }
 
 /// `revisions` where it has any, else the one `revision`: an Application with
@@ -454,6 +471,17 @@ impl Field for Resources {
             all.to_prune += usize::from(entry.needs_pruning == Some(true));
         })?;
         Ok(read.map(|()| all))
+    }
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct ManagedNames(pub(crate) Vec<ManagedName>);
+
+impl Field for ManagedNames {
+    fn read<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Self>, D::Error> {
+        let mut all = Vec::new();
+        let read = entries(value, |entry: Option<ManagedName>| all.extend(entry))?;
+        Ok(read.map(|()| Self(all)))
     }
 }
 
@@ -600,6 +628,9 @@ mod tests {
         ("WholeResult", "resources"),
         ("Resource", "group version kind namespace name status requiresPruning health"),
         ("HealthStatus", "status"),
+        ("Managing", "status"),
+        ("ManagingStatus", "resources"),
+        ("ManagedName", "group kind namespace name"),
     ];
 
     #[test]

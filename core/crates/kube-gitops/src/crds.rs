@@ -68,10 +68,12 @@ const PLACES: &[(&str, &str, &str)] = &[
     ("WholeResult", APPLICATIONS, "status.operationState.syncResult"),
     ("Resource", APPLICATIONS, "status.resources.[]"),
     ("HealthStatus", APPLICATIONS, "status.resources.[].health"),
+    ("ManagingStatus", APPLICATIONS, "status"),
+    ("ManagedName", APPLICATIONS, "status.resources.[]"),
 ];
 /// Every object has these, or the server makes them, or their keys are anybody's.
 const NOT_THEIRS: &str = "Object List ListMetadata Metadata Labels Annotations OwnerReference \
-                          ManagedField OwnedFields OwnedSpec ArtifactMetadata Whole";
+                          ManagedField OwnedFields OwnedSpec ArtifactMetadata Whole Managing";
 
 /// Each definition's own name, with the paths of all its keys: `/` between them,
 /// a list's entries where the list is.
