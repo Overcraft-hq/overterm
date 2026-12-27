@@ -62,7 +62,9 @@ fn found(locations: Vec<Location>, own: Option<PathBuf>, text: &Rope) -> Vec<Fou
             }
         };
         let is_own = Some(&*path) == own.as_ref();
-        let shown = top.and_then(|top| path.strip_prefix(top).ok()).unwrap_or(path);
+        // One outside of it as the server names it: Windows' own word for a
+        // real path is not a person's.
+        let shown = top.and_then(|top| path.strip_prefix(top).ok()).unwrap_or(&location.path);
         let place = theirs.as_ref().map(|text| location.bytes(text));
         let words = place.as_ref().zip(theirs.as_ref()).map(|(place, text)| {
             let line = Line::at(text, place.start);
@@ -70,8 +72,9 @@ fn found(locations: Vec<Location>, own: Option<PathBuf>, text: &Rope) -> Vec<Fou
             let words = text.slice(line.start..end).to_string();
             words.trim().chars().take(LINE_AT_MOST).collect()
         });
+        let shown = shown.display().to_string();
         Found {
-            path: shown.display().to_string(),
+            path: shown,
             line: location.range.start.line as usize + 1,
             text: words.unwrap_or_default(),
             goes: match place.filter(|_| is_own) {

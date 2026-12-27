@@ -1,6 +1,7 @@
 //! The pane and a language server: the core's tests' one, `overterm-lsp-fake`,
 //! which this test program plays when it is started again.
 
+use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -42,18 +43,38 @@ impl Drop for Bench {
 impl Bench {
     /// With the arguments of the fake; `FILE` in one is the folder.
     pub fn new(arguments: &[&str]) -> Self {
-        let folder = tempfile::tempdir().unwrap();
-        fs::create_dir_all(folder.path().join("repo/.git")).unwrap();
+        let bench = Self::made(tempfile::tempdir().unwrap(), "".into(), |servers| servers);
+        bench.serve("go", arguments);
+        bench
+    }
+
+    /// With the servers that are installed here. They get nothing of the
+    /// person's but the `PATH`: their home is in the folder.
+    pub fn with_installed() -> Self {
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        // By its real path: macOS's temporary folder is behind a link, and
+        // clangd has what is behind one twice.
+        let folder = std::env::temp_dir().canonicalize().unwrap();
+        Self::made(tempfile::tempdir_in(folder).unwrap(), path, Servers::with_installed)
+    }
+
+    fn made(
+        folder: tempfile::TempDir,
+        path: OsString,
+        servers: impl FnOnce(Servers) -> Servers,
+    ) -> Self {
+        for below in ["repo/.git", "home"] {
+            fs::create_dir_all(folder.path().join(below)).unwrap();
+        }
         let platform = Platform::isolated(APP).unwrap();
         let processes = Processes::new(Guard::Nobody).unwrap();
         let windows = std::env::var_os("SystemRoot").map(|folder| ("SystemRoot", folder));
-        let environment = Environment::empty().with("PATH", "");
+        let home = folder.path().join("home");
+        let environment = Environment::empty().with("PATH", path).with("HOME", home);
         let environment =
             windows.into_iter().fold(environment, |all, (name, value)| all.with(name, value));
-        let servers = Servers::new(&platform, processes.clone(), environment);
-        let bench = Self { folder, platform, processes, servers: Arc::new(servers) };
-        bench.serve("go", arguments);
-        bench
+        let servers = servers(Servers::new(&platform, processes.clone(), environment));
+        Self { folder, platform, processes, servers: Arc::new(servers) }
     }
 
     /// One that gives what is made for its checkout, by the method.

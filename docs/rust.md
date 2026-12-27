@@ -903,12 +903,14 @@ the interface; it is one type, `EditorPane`.
     which waits 3 s for it and then writes the text as it is, and says so.
   - What is shown at a place of the text (`popup.rs`) lies over everything, on
     the side of the line that has room, inside the window whatever its size,
-    and never has the keyboard: a list's keys are taken before the text's
-    while it is there.
+    and never has the keyboard, but for the field a new name is typed in: a
+    list's keys are taken before the text's while it is there.
   - The foot also says how it stands with the server: starting, running, which
     program was looked for and isn't here, or why it stopped (`foot.rs`).
   - The tests' server is the core's, `overterm-lsp-fake`: the test program plays
-    it when it is started again (`tests/serving.rs`).
+    it when it is started again (`tests/serving.rs`). `OVERTERM_LSP_TESTS=1 cargo
+    test -p overterm-editor real` does all of it with clangd, where that is
+    installed.
 - **Others embed it** with `EditorPane::with_text` and `Options`: a language, a
   line or a whole area, read-only, no line numbers. `EditorEvent` tells of
   changes and, for a line, of Return.
@@ -934,7 +936,7 @@ below the first number and all below the second:
 |---|---|---|---|
 | A key and its frame | 0.6, 2.7 | 1.1, 1.6 | 3.2, 4.3 |
 | The same in Vim's insert mode | 1.0, 2.1 | 1.3, 2.2 | 3.1, 4.5 |
-| The same with a language server | 0.8, 1.5 | 1.4, 3.6 | — |
+| The same with a language server | 0.8, 1.4 | 1.3, 2.0 | — |
 | A letter with 1,500 completions, and with 10,000 | 1.6; 6.3 | 2.2; 7.3 | — |
 | Vim's `j`, `w`, `x`, `dd`, `u`, `.`, `^D`, and a frame | 1.4, 6.0 | 1.6, 2.7 | 4.1, 11 |
 | Scrolled three lines, a frame | 0.7, 0.9 | 0.7, 0.9 | 0.1, 0.2 |

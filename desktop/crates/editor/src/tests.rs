@@ -17,6 +17,7 @@ mod measure;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
 mod random;
+mod real;
 mod renaming;
 mod serving;
 mod typing;
