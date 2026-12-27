@@ -61,3 +61,37 @@ pub fn true_colors(window: &Window) {
     #[cfg(not(target_os = "macos"))]
     let _ = window;
 }
+
+/// Where a Mac's three buttons are, from the window's top left: left, top,
+/// width and height.
+#[cfg(feature = "diagnose")]
+pub fn lights(window: &Window) -> Vec<(&'static str, [f64; 4])> {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::{NSView, NSWindowButton};
+        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        let Ok(handle) = HasWindowHandle::window_handle(window) else { return Vec::new() };
+        let RawWindowHandle::AppKit(handle) = handle.as_raw() else { return Vec::new() };
+        // SAFETY: as in `true_colors`.
+        let view: &NSView = unsafe { handle.ns_view.cast().as_ref() };
+        let Some(window) = view.window() else { return Vec::new() };
+        let height = window.frame().size.height;
+        let buttons = [
+            ("close", NSWindowButton::CloseButton),
+            ("minimize", NSWindowButton::MiniaturizeButton),
+            ("zoom", NSWindowButton::ZoomButton),
+        ];
+        let place = |button| {
+            let button = window.standardWindowButton(button)?;
+            let place = button.convertRect_toView(button.bounds(), None);
+            let (at, size) = (place.origin, place.size);
+            Some([at.x, height - at.y - size.height, size.width, size.height])
+        };
+        buttons.into_iter().filter_map(|(name, button)| Some((name, place(button)?))).collect()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = window;
+        Vec::new()
+    }
+}

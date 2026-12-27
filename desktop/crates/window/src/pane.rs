@@ -56,8 +56,9 @@ pub trait Host: 'static {
     fn file(&self, file: &Path, window: &mut Window, cx: &mut Context<Workspace>) -> Rc<dyn Item>;
 
     /// Of what a key asks, what is the whole app's: another window, quitting,
-    /// reading the configuration again.
-    fn perform(&self, action: &Action, window: &mut Window, cx: &mut App);
+    /// reading the configuration again. `asked` is the window it was asked in,
+    /// which can't be reached through the app meanwhile.
+    fn perform(&self, action: &Action, asked: &Workspace, cx: &mut App);
 }
 
 pub(crate) enum Content {

@@ -138,7 +138,7 @@ impl Host for Scripted {
         })
     }
 
-    fn perform(&self, action: &Action, _: &mut Window, _: &mut App) {
+    fn perform(&self, action: &Action, _: &Workspace, _: &mut App) {
         self.performed.borrow_mut().push(action.clone());
     }
 }

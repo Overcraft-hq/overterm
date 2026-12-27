@@ -17,7 +17,7 @@ use overterm_layout::{
     Event, History, Listening, Opening, PaneId, Place, Placement, Recent, Tab, TabId, Tabs, Tile,
 };
 use overterm_platform::is_this_machine;
-use overterm_terminal::{PaneEvent, TerminalSettings};
+use overterm_terminal::{PaneEvent, TerminalPane, TerminalSettings};
 
 use crate::card::{GAP, card};
 use crate::closing::Closed;
@@ -179,6 +179,11 @@ impl Workspace {
         self.panes.iter().filter_map(|(id, pane)| Some((*id, pane.item()?)))
     }
 
+    /// The folder of the tab in front: where another window begins.
+    pub fn directory(&self) -> Option<&Path> {
+        self.tabs.selected()?.directory.as_deref()
+    }
+
     /// The pane with the keyboard, or that gets it back: the selected tab's.
     pub fn front(&self) -> Option<PaneId> {
         self.tabs.selected().map(|it| it.focused)
@@ -187,6 +192,10 @@ impl Workspace {
     /// What it is, when that isn't a terminal.
     pub fn front_item(&self) -> Option<&Rc<dyn Item>> {
         self.panes.get(&self.front()?)?.item()
+    }
+
+    pub fn front_terminal(&self) -> Option<&Entity<TerminalPane>> {
+        self.panes.get(&self.front()?)?.terminal()
     }
 
     pub(crate) fn tiles(&self, tab: &Tab) -> Vec<Tile> {
@@ -618,7 +627,7 @@ impl Workspace {
             Action::ToggleFullscreen => window.toggle_fullscreen(),
             Action::ToggleMaximize => window.zoom_window(),
             Action::NewWindow | Action::Quit | Action::ReloadConfig => {
-                self.host.clone().perform(action, window, cx);
+                self.host.clone().perform(action, self, cx);
                 return true;
             }
             _ => return false,
