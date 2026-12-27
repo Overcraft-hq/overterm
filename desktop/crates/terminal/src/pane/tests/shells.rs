@@ -288,3 +288,44 @@ fn a_click_moves_the_cursor_in_a_real_shell(cx: &mut TestAppContext) {
         assert_eq!(*bells.lock().unwrap(), 0, "{shell}");
     }
 }
+
+/// What the app types is one line, and an agent's is a long one. While a shell reads its
+/// files the terminal keeps no more than 1,024 bytes of one on macOS.
+#[gpui::test]
+fn a_line_of_any_length_arrives_once_the_shell_waits_for_one(cx: &mut TestAppContext) {
+    // oh-my-zsh's two, which look at a paste letter by letter.
+    let magic = "autoload -Uz bracketed-paste-magic url-quote-magic\n\
+                 zle -N bracketed-paste bracketed-paste-magic\n\
+                 zle -N self-insert url-quote-magic\n";
+    let slow = "echo reads; while [ ! -e ~/go ]; do sleep 0.02; done\n";
+    for (shell, file) in shells() {
+        let is_zsh = shell.ends_with("zsh");
+        for more in ["", magic].into_iter().take(if is_zsh { 2 } else { 1 }) {
+            let settings = format!("{PROMPT}{slow}{more}");
+            let files = [(file, &*settings)];
+            let (pane, cx) = open_shell_in(Some(shell), &files, TerminalSettings::default(), cx);
+            let waits = |pane: &TerminalPane| pane.waits_for_a_line()();
+            until(&pane, cx, |pane| pane.text().contains("reads"));
+            assert!(!pane.update(cx, |pane, _| waits(pane)), "{shell} reads its files");
+            std::fs::write(home(&pane, cx).join("go"), "").unwrap();
+            for count in [200, 450] {
+                until(&pane, cx, waits);
+                let rules = (0..count).map(|at| format!("Bash(* apply {at}*)"));
+                let rules: Vec<_> = rules.collect();
+                let words: String = rules.iter().map(|it| format!(" '{it}'")).collect();
+                assert!(words.len() > count * 20, "{}", words.len());
+                let before = pane.update(cx, |pane, _| pane.typed_into());
+                pane.update(cx, |pane, cx| {
+                    pane.paste_text(&format!("printf '%s|'{words} > ~/{count}; sleep 0.3"), cx);
+                    pane.press(Key::Enter, Modifiers::NONE, cx);
+                });
+                assert_ne!(pane.update(cx, |pane, _| pane.typed_into()), before);
+                let file = home(&pane, cx).join(count.to_string());
+                until(&pane, cx, |_| std::fs::read(&file).is_ok_and(|it| it.ends_with(b"|")));
+                assert!(!pane.update(cx, |pane, _| waits(pane)), "{shell} runs something");
+                let came = std::fs::read_to_string(&file).unwrap();
+                assert_eq!(came, rules.join("|") + "|", "{shell}");
+            }
+        }
+    }
+}

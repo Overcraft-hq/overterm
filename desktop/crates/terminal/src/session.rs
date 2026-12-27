@@ -206,6 +206,18 @@ impl Session {
         }
     }
 
+    /// Whether the shell has the terminal and reads each letter by itself, which it does
+    /// as it waits for a line. Not on the interface's thread.
+    pub fn reads_letters(&self) -> impl Fn() -> bool + Send + use<> {
+        let shared = Arc::downgrade(&self.shared);
+        move || {
+            let pty = shared.upgrade().and_then(|shared| lock(&shared.pty).clone());
+            pty.is_some_and(|pty| {
+                pty.foreground() == Some(pty.id().pid()) && !pty.takes_whole_lines()
+            })
+        }
+    }
+
     /// Tells the program its size. Blocks for a moment: not on the interface's
     /// thread.
     pub fn resizer(&self) -> impl Fn(Size) + Send + use<> {

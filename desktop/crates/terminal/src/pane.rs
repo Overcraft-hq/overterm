@@ -182,6 +182,8 @@ pub struct TerminalPane {
     owed: f32,
     pictures: HashMap<Name, Option<Arc<RenderImage>>>,
     asking: bool,
+    /// How often something was typed into it.
+    typed: u64,
     ended: bool,
     guard: secure_input::Guard,
     can: Option<Can>,
@@ -296,6 +298,7 @@ impl TerminalPane {
             owed: 0.0,
             pictures: HashMap::new(),
             asking: false,
+            typed: 0,
             ended: false,
             guard: secure_input::Guard::new(secure),
             can: None,
@@ -349,6 +352,25 @@ impl TerminalPane {
     pub fn runs_something(&self) -> impl Fn() -> bool + Send + use<> {
         let session = self.session.as_ref().map(Session::runs_something);
         move || session.as_ref().is_some_and(|runs| runs())
+    }
+
+    /// Whether the shell waits for a line, so that one of any length can be typed: it
+    /// shows its prompt, or takes a paste as one, and nothing else runs. Never for a
+    /// shell that says neither. It looks at the system's processes: not on the
+    /// interface's thread.
+    pub fn waits_for_a_line(&self) -> impl FnOnce() -> bool + Send + use<> {
+        let shows = self.terminal.with(|terminal| {
+            let modes = terminal.modes();
+            !modes.alternate_screen && (terminal.is_at_prompt() || modes.bracketed_paste)
+        });
+        let reads = self.session.as_ref().map(Session::reads_letters);
+        move || shows && reads.is_some_and(|reads| reads())
+    }
+
+    /// Another number than before when something was typed into it since, by the person
+    /// or from inside the app.
+    pub fn typed_into(&self) -> u64 {
+        self.typed
     }
 
     /// What was started in it, once it is: the shell most often.
@@ -728,6 +750,7 @@ impl TerminalPane {
         if bytes.is_empty() {
             return;
         }
+        self.typed += 1;
         self.write(bytes);
         self.link = None;
         self.rest();
