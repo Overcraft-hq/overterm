@@ -6,6 +6,8 @@ use std::sync::Arc;
 
 use gpui::{App, Entity};
 use overterm_editor::{Files, Options, Others, Servers, Serving, VimMemory};
+use overterm_info::Logs;
+use overterm_platform::{Folder, Platform};
 use overterm_terminal::Launch;
 
 use crate::checkouts::Checkouts;
@@ -43,6 +45,8 @@ pub struct Editing {
     pub kept: Kept,
     pub session: Entity<Keeper>,
     pub panes: Entity<Panes>,
+    /// Of the agents, for whoever tells what they used.
+    pub logs: Logs,
     #[cfg(target_os = "macos")]
     pub glance: Entity<Glance>,
 }
@@ -63,6 +67,7 @@ impl Editing {
         let kept = Kept::open(&launch.platform);
         let session = Keeper::open(&launch.platform, cx);
         let panes = Panes::new(&launch.platform, cx);
+        let logs = logs(&launch.platform);
         #[cfg(target_os = "macos")]
         let glance = Glance::new(&launch.platform, &panes.read(cx).readings().clone(), cx);
         let checkouts = Some(checkouts);
@@ -74,6 +79,7 @@ impl Editing {
             kept,
             session,
             panes,
+            logs,
             #[cfg(target_os = "macos")]
             glance,
         }
@@ -95,6 +101,7 @@ impl Editing {
         let kept = Kept::open(&launch.platform);
         let session = Keeper::open(&launch.platform, cx);
         let panes = Panes::new(&launch.platform, cx);
+        let logs = logs(&launch.platform);
         let options = options("", &Arc::new(servers));
         #[cfg(target_os = "macos")]
         let glance = Glance::new(&launch.platform, &panes.read(cx).readings().clone(), cx);
@@ -106,10 +113,18 @@ impl Editing {
             kept,
             session,
             panes,
+            logs,
             #[cfg(target_os = "macos")]
             glance,
         }
     }
+}
+
+fn logs(platform: &Platform) -> Logs {
+    let home = platform.folders().path(Folder::Home).to_owned();
+    // Another folder of theirs, where the person names one.
+    let environment = platform.environment();
+    Logs::new(home, move |name| environment.get(name).map(ToOwned::to_owned))
 }
 
 /// The settings as `asked` has them, by their names in settings.json without

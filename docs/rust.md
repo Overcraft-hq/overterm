@@ -1485,9 +1485,19 @@ The window only has the place for it (`Host::tab_info`).
   everywhere.
 - **Of the window it reads its own tab alone.** GPUI takes what is read while a
   window is drawn for that window's, so nobody reads another's then.
-- It lacks what the Swift app has besides: the agent's tokens and what they cost;
-  what the checkout takes on the disk (`overterm-disk`); containers, Terraform,
-  an agent's calls; the last 15 minutes as a strip, and the way to Activity.
+- **What its agents have used**, each in its conversation, comes from the logs
+  that Claude Code and Codex write themselves (`Logs`, over `overterm-usage`):
+  read while the panel shows, every 3 seconds at most, on a thread of their own,
+  the first time as a whole and then where they have grown. The agents that a
+  Claude Code started count with it. The money is an estimate at list prices, and
+  says so.
+- **Nobody is shown another's conversation.** Claude Code writes down which one
+  a process has; where it doesn't, and another one runs anywhere, nothing is
+  shown. Two Codex in one folder can't be told apart: both show the one that was
+  written to last.
+- It lacks what the Swift app has besides: what the checkout takes on the disk
+  (`overterm-disk`); containers, Terraform, an agent's calls; the last 15 minutes
+  as a strip, and the way to Activity.
 
 ### A tab that is suspended
 
@@ -2033,6 +2043,7 @@ Mac by hand.
 | `vim` with something unsaved and, in a split beside it, a file with something unsaved; Move Tab to New Window; type in both; then Move Tab to Window, back | The same `vim` and the same text, each time in a window in front that has the keyboard. The first window goes when that was its last tab |
 | The same with a PDF at some page, a picture and a model, to a window on a screen of another scale | At the same page; sharp on the other screen |
 | A server started in a tab, and Tab Info there; the pointer on its rows; Open; the server ended | It is there with its port within a second or two, its folder and command over the row, the page in the browser; gone from the list when it ended |
+| Claude Code at work in two tabs of one folder, Tab Info in each, left open while it answers | Each has its own numbers, going up; opened again they are there at once |
 | Several tabs, one that prints all the while (`while :; do date; sleep 0.2; done`), one with `vim`; ⇧⌘E; letters, Backspace, arrows, Return; again, and a card pressed | Every tab small and as it is now, the date going on; what isn't found is dimmed where it is; `vim` has its size when it is gone to |
 | `vim` with something unsaved; right click on its tab, Suspend Tab; type; Resume; then a build that takes a while, suspended and resumed with ⌃C after it | Vim is as it was and has nothing of what was typed; the build stands still, goes on, and ⌃C ends it, not the shell |
 | Windows, Linux: the same three | The same. On Wayland the system places the windows |

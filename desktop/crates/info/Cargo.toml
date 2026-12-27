@@ -11,13 +11,17 @@ futures.workspace = true
 gpui.workspace = true
 jiff.workspace = true
 overterm-activity = { path = "../../../core/crates/activity" }
+overterm-agents = { path = "../../../core/crates/agents" }
 overterm-masking = { path = "../../../core/crates/masking" }
+overterm-usage = { path = "../../../core/crates/usage" }
 overterm-window = { path = "../window" }
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
 image = { workspace = true, features = ["png"] }
 overterm-fonts = { path = "../fonts" }
+serde_json.workspace = true
+tempfile.workspace = true
 
 # What draws a picture where there is no screen.
 [target.'cfg(target_os = "macos")'.dev-dependencies]

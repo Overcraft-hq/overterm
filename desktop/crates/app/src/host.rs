@@ -115,7 +115,8 @@ impl Host for Editing {
         cx.defer(move |cx| panes.update(cx, Panes::tell));
         let id = overterm_activity::context::TabId(tab.number());
         let readings = self.panes.read(cx).readings().clone();
-        Some(cx.new(|cx| TabInfo::new(id, &readings, seen, cx)).into())
+        let logs = self.logs.clone();
+        Some(cx.new(|cx| TabInfo::new(id, &readings, logs, seen, cx)).into())
     }
 
     fn menus(&self) -> Vec<gpui::Menu> {
