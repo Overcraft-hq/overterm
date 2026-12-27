@@ -1725,6 +1725,12 @@ is still a shell. Anything else would be given the line, an agent or a program t
 waits for a "yes", so what isn't known counts as a no and a new terminal is opened. A
 shell that makes no marks (`sh`) always has a new one.
 
+In a new terminal the line waits until the shell does (`host::type_in`): what the shell
+reads first may ask something, as oh-my-zsh does of its updates, and would take the line
+for the answer. A shell that never says so, `sh`, is given it once it has printed
+something and nothing else runs in it. After twenty seconds, or when something else was
+typed there first, it isn't typed and a corner says so.
+
 The repository chose the names. One with a character in it that a terminal acts on isn't
 offered, nor one that begins with `-`, and the others are quoted.
 

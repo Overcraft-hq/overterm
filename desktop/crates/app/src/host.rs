@@ -6,13 +6,13 @@ use std::cell::RefCell;
 use std::hash::{DefaultHasher, Hasher as _};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ghostty_config::Action;
 use gpui::{
-    AnyView, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Context, Entity, EntityId,
-    FocusHandle, Focusable as _, Pixels, SharedString, Subscription, Task, Window, WindowHandle,
-    WindowOptions,
+    AnyView, AnyWindowHandle, App, AppContext as _, AsyncApp, AsyncWindowContext, Bounds, Context,
+    Entity, EntityId, FocusHandle, Focusable as _, Pixels, SharedString, Subscription, Task,
+    WeakEntity, Window, WindowHandle, WindowOptions,
 };
 use overterm_activity::agent::Agent;
 use overterm_agents::start::Conversation;
@@ -25,8 +25,8 @@ use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Si
 use overterm_platform::Folder;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{
-    About, Host, Item, Left, Panel, Recalled, Says, TAB_LIST, TabList, Takes, TellCheckout, Where,
-    Wishes, Word, Workspace,
+    About, Corner, Host, Item, Left, Panel, Recalled, Says, TAB_LIST, TabList, Takes, TellCheckout,
+    Where, Wishes, Word, Workspace,
 };
 
 use crate::NAME;
@@ -39,8 +39,8 @@ use crate::session::Keeper;
 use crate::settings::{Changed, Settings};
 use crate::terraform::Pressed;
 
-/// A new shell is waited for so many of these: five seconds.
-const PATIENCE: usize = 100;
+/// How long a new shell is waited for: a home whose files take longer is slow every day.
+const PATIENCE: Duration = Duration::from_secs(20);
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
@@ -302,7 +302,9 @@ fn listen(
     })
 }
 
-/// A line in a new terminal, for the person to run.
+/// A line in a new terminal, for the person to run. Only its shell gets it, once that waits
+/// for one: a file that the shell reads first may ask something, and would take the line for
+/// the answer. Where it isn't typed, a corner says so.
 pub fn type_in(
     workspace: &mut Workspace,
     folder: PathBuf,
@@ -313,18 +315,52 @@ pub fn type_in(
     let after = workspace.tabs().selected_id();
     workspace.open_terminal(Some(folder), Opening::Here, after, window, cx);
     let Some(terminal) = workspace.front_terminal().map(Entity::downgrade) else { return };
-    // Once its shell has said something: typed before, it is on the screen twice.
-    cx.spawn(async move |_, cx| {
-        for _ in 0..PATIENCE {
-            let is_there = terminal.read_with(cx, |it, _| it.prints() > 0);
-            if !matches!(is_there, Ok(false)) {
-                break;
-            }
-            cx.background_executor().timer(MOMENT).await;
-        }
-        let _ = terminal.update(cx, |it, cx| it.type_text(line.as_ref(), cx));
+    cx.spawn_in(window, async move |this, cx| {
+        let Some(why) = types(&terminal, line.as_ref(), cx).await else { return };
+        here::update(&this, cx, |workspace, window, cx| {
+            let words = format!("“{}” wasn’t typed: {why}", line.as_ref());
+            let corner = Corner { title: "Terminal".into(), words: words.into(), open: None };
+            workspace.show_corner(corner, |_, _, _| (), window, cx);
+        });
     })
     .detach();
+}
+
+/// Types it, or says why not. None too where the terminal is gone.
+async fn types(
+    terminal: &WeakEntity<TerminalPane>,
+    line: &str,
+    cx: &mut AsyncWindowContext,
+) -> Option<String> {
+    let typed = terminal.read_with(cx, |it, _| it.typed_into()).ok()?;
+    let begun = Instant::now();
+    loop {
+        let waits = terminal.read_with(cx, |it, _| {
+            let (says_so, prints) = (it.says_when_it_waits(), it.prints() > 0);
+            let (waits, runs) = (it.waits_for_a_line(), it.runs_something());
+            // Of one that never says so this is all there is to go by.
+            move || waits() || (!says_so && prints && !runs())
+        });
+        // It looks at the system's processes.
+        let waits =
+            cx.background_executor().spawn(async move { waits.ok().map(|it| it()) }).await?;
+        let is_typed = terminal.update(cx, |it, cx| {
+            let is_untouched = it.typed_into() == typed;
+            if waits && is_untouched {
+                it.paste_text(line, cx);
+            }
+            is_untouched.then_some(waits)
+        });
+        match is_typed.ok()? {
+            Some(true) => return None,
+            None => return Some("something else was typed there first".into()),
+            Some(false) if begun.elapsed() > PATIENCE => {
+                let seconds = PATIENCE.as_secs();
+                return Some(format!("the shell didn’t wait for a line within {seconds} seconds"));
+            }
+            Some(false) => cx.background_executor().timer(MOMENT).await,
+        }
+    }
 }
 
 /// A file in a tab.

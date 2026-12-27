@@ -14,7 +14,7 @@ use crate::settings::{Padding, TerminalSettings, rgb};
 use crate::{addresses, drops, records, shell};
 use futures::StreamExt as _;
 use futures::channel::mpsc;
-use ghostty_config::{Action, CellColor, ClipboardAccess, CopyOnSelect};
+use ghostty_config::{Action, CellColor, ClipboardAccess, CopyOnSelect, ShellIntegration};
 use ghostty_vt::{
     Clipboard, Colors, CursorShape, Error, Event, Frame, Key, KeyAction, KeyPress, Link, Mark,
     Modes, Modifiers, MouseAction, MouseButton, MouseEvent, MouseTracking, Options, Output,
@@ -367,6 +367,19 @@ impl TerminalPane {
         let shows = shows && !self.asking;
         let reads = self.session.as_ref().map(Session::reads_letters);
         move || shows && reads.is_some_and(|reads| reads())
+    }
+
+    /// Whether [`waits_for_a_line`](Self::waits_for_a_line) is ever so for the shell that is
+    /// started here. A plain `sh` marks no prompt and takes no paste as one, and nor do some
+    /// others while the person has shell integration off.
+    pub fn says_when_it_waits(&self) -> bool {
+        let is_marked = self.settings.shell_integration != ShellIntegration::None;
+        let name = self.program().unwrap_or_default();
+        match name.strip_suffix(".exe").unwrap_or(name) {
+            "zsh" | "fish" => true,
+            "bash" | "pwsh" | "powershell" | "cmd" => is_marked,
+            _ => false,
+        }
     }
 
     /// Whether the shell is at a prompt by a mark of its own, whatever is typed there.
