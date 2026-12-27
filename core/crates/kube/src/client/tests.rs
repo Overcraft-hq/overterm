@@ -15,6 +15,10 @@ use super::*;
 use crate::Stand;
 use crate::ways::tests::{World, until};
 
+/// Where `overterm-net` can connect to a unix socket.
+#[cfg(unix)]
+mod real;
+
 const PODS: &str = "/api/v1/pods";
 const DEFINITIONS: &str = "/apis/apiextensions.k8s.io/v1/customresourcedefinitions";
 

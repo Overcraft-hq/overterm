@@ -479,6 +479,18 @@ fn a_way_nobody_uses_is_closed_after_a_while() {
 }
 
 #[test]
+fn ways_that_nobody_has_any_more_are_closed() {
+    let world = World::new();
+    assert!(world.asks("shop").is_ok());
+    let door = world.door(0);
+    let World { ways, pool, hands, .. } = world;
+    until("they are kept", || hands.is_awaited(Duration::from_secs(600)));
+    drop(ways);
+    until("it is closed", || *door.is_closed.lock().unwrap());
+    drop(pool);
+}
+
+#[test]
 fn the_page_gets_a_way_and_another_is_closed_for_it() {
     let world = World::new();
     for name in ["shop", "payments", "aws"] {

@@ -238,22 +238,26 @@ impl Ways {
     }
 
     /// Closes what nobody used for too long, and says when a sign-in takes too
-    /// long: to be run for as long as the ways are used.
+    /// long: to be run for as long as the ways are there. It doesn't hold them, and
+    /// is over when the last who does lets go, which closes them all.
     pub fn keep(&self) -> impl Future<Output = ()> + Send + 'static {
-        let ways = self.clone();
+        let ways = Arc::downgrade(&self.0);
         async move {
             loop {
-                let now = ways.now();
+                let Some(there) = ways.upgrade().map(Self) else { return };
+                let now = there.now();
                 let (wakes, news) = {
-                    let mut all = ways.lock();
+                    let mut all = there.lock();
                     (all.rules.wakes(now), all.news())
                 };
                 let sleep = match wakes {
-                    Some(at) => ways.0.clock.sleep(at.saturating_sub(now)),
+                    Some(at) => there.0.clock.sleep(at.saturating_sub(now)),
                     None => future::pending().boxed(),
                 };
+                drop(there);
                 future::select(sleep, news).await;
-                ways.change(|all, now| {
+                let Some(there) = ways.upgrade().map(Self) else { return };
+                there.change(|all, now| {
                     let idle = all.rules.idle(now);
                     all.close(&idle);
                 });

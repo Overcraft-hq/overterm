@@ -12,10 +12,9 @@ use socket2::{Domain, SockAddr, Socket, Type};
 
 use super::World;
 use super::server::Server;
-use crate::{Kubectl, Proxy, Way};
+use crate::{Proxy, Way};
 
-/// A server and a proxy to it; `None` where there is no `kubectl`. But GitHub's
-/// machines for Linux and Windows have one, and are where this is found out.
+/// A server and a proxy to it; `None` where there is no `kubectl`.
 fn proxy() -> Option<(World, Server, Proxy)> {
     let server = Server::start();
     let world = World::new(&format!(
@@ -24,12 +23,7 @@ fn proxy() -> Option<(World, Server, Proxy)> {
          users: [{{name: nobody, user: {{}}}}]\n",
         server.address
     ));
-    let Ok(kubectl) = Kubectl::find(&world.platform, &world.environment, None) else {
-        let must = std::env::var_os("GITHUB_ACTIONS").is_some() && !cfg!(target_os = "macos");
-        assert!(!must, "there is no kubectl on this machine");
-        eprintln!("not tried: there is no kubectl");
-        return None;
-    };
+    let kubectl = world.has_kubectl()?;
     let proxy = world.open(&kubectl, "shop").expect("kubectl makes a socket");
     Some((world, server, proxy))
 }

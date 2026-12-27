@@ -10,7 +10,7 @@ use overterm_platform::process::{Cancel, Environment, Processes};
 use overterm_platform::{App, Folder, Platform};
 
 use super::Proxy;
-use crate::{Context, Kubeconfigs, Kubectl, told};
+use crate::{Context, Contexts, Kubeconfigs, Kubectl, told};
 
 mod real;
 #[cfg(windows)]
@@ -18,15 +18,15 @@ mod rights;
 mod server;
 
 /// A run of the test's own, with contexts of its own.
-struct World {
-    platform: Platform,
-    processes: Processes,
-    home: PathBuf,
-    environment: Environment,
+pub(crate) struct World {
+    pub platform: Platform,
+    pub processes: Processes,
+    pub home: PathBuf,
+    pub environment: Environment,
 }
 
 impl World {
-    fn new(kubeconfig: &str) -> Self {
+    pub fn new(kubeconfig: &str) -> Self {
         let platform = Platform::isolated(App::OVERTERM).unwrap();
         let home = platform.folders().make(Folder::Home).unwrap();
         std::fs::write(home.join("contexts"), kubeconfig).unwrap();
@@ -34,10 +34,25 @@ impl World {
         Self { processes: Processes::new(Guard::Nobody).unwrap(), platform, home, environment }
     }
 
-    fn context(&self, name: &str) -> Context {
+    pub fn contexts(&self) -> Contexts {
         let mut files = Kubeconfigs::of(&self.platform, &self.environment, &[]);
-        let contexts = files.read(&BTreeMap::new(), SystemTime::now()).contexts;
-        contexts.get(name).expect("such a context").clone()
+        files.read(&BTreeMap::new(), SystemTime::now()).contexts
+    }
+
+    fn context(&self, name: &str) -> Context {
+        self.contexts().get(name).expect("such a context").clone()
+    }
+
+    /// The `kubectl` that is installed. GitHub's machines for Linux and Windows have
+    /// one, and there it is a fault to have none.
+    pub fn has_kubectl(&self) -> Option<Kubectl> {
+        let found = Kubectl::find(&self.platform, &self.environment, None).ok();
+        let must = std::env::var_os("GITHUB_ACTIONS").is_some() && !cfg!(target_os = "macos");
+        assert!(found.is_some() || !must, "there is no kubectl on this machine");
+        if found.is_none() {
+            eprintln!("not tried: there is no kubectl");
+        }
+        found
     }
 
     fn open(&self, kubectl: &Kubectl, context: &str) -> Result<Proxy, Problem> {

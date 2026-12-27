@@ -97,4 +97,4 @@ fn socket(platform: &Platform) -> Result<PathBuf, Problem> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
