@@ -34,7 +34,7 @@ use crate::dropping::Dropping;
 use crate::files::{Unsaved, note_unsaved};
 use crate::groups::Under;
 use crate::info::Info;
-use crate::keys::{self, CONTEXT, ShowPanel};
+use crate::keys::{self, AskPanel, CONTEXT, ShowPanel};
 use crate::menu::{Entry, Menu};
 use crate::pane::{Content, Host, Item, Pane, Running, SETTLED};
 use crate::panel::{Front, Panel};
@@ -1275,6 +1275,13 @@ impl Render for Workspace {
             .on_key_down(cx.listener(Self::key))
             .on_action(cx.listener(|this, show: &ShowPanel, window, cx| {
                 this.show_panel(show.0, window, cx);
+            }))
+            .on_action(cx.listener(|this, asked: &AskPanel, window, cx| {
+                let does =
+                    |it: &&Rc<dyn Panel>| it.about().commands.iter().any(|it| it.id == asked.0);
+                if let Some(panel) = this.panels.iter().find(does).cloned() {
+                    panel.run(asked.0, window, cx);
+                }
             }))
             .map(|it| self.answers(it, window, cx))
             .size_full()

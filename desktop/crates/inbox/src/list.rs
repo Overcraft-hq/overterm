@@ -33,6 +33,7 @@ pub static INBOX: About = About {
     icon: Icon::INBOX,
     key: Some(("cmd-i", "ctrl-shift-x i")),
     stands: Stands::Right,
+    commands: &[],
 };
 
 /// The list as a window has it.

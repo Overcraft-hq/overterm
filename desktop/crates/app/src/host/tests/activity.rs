@@ -1,7 +1,8 @@
 //! The Activity page in a window of the app, over what really runs.
 
-use gpui::{TestAppContext, VisualTestContext};
-use overterm_window::ShowPanel;
+use gpui::{Context, TestAppContext, VisualTestContext, Window};
+use overterm_activity_page::Link;
+use overterm_window::{AskPanel, Host as _, ShowPanel, Workspace};
 
 use super::open_of;
 use crate::editing::Editing;
@@ -40,6 +41,33 @@ fn the_page_reads_while_it_shows(cx: &mut TestAppContext) {
     std::thread::sleep(std::time::Duration::from_millis(2_500));
     cx.run_until_parked();
     assert!(latest(cx) <= last.map(|it| it + 1));
+}
+
+/// From a tab's menu and by the page's own command: it is opened, and stays.
+#[gpui::test]
+fn it_is_led_to(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("a.txt");
+    std::fs::write(&file, "one\n").unwrap();
+    let editing = cx.update(Editing::isolated);
+    let window = open_of(&editing, file, cx);
+    let tab = window.update(cx, |it, _, _| it.tabs().selected_id().unwrap()).unwrap();
+    assert_eq!(cx.update(|cx| editing.tab_lines(tab, cx).len()), 1);
+    let is_there = |cx: &mut TestAppContext| {
+        let shown = |it: &mut Workspace, _: &mut Window, _: &mut Context<Workspace>| {
+            it.shown_page().map(|it| it.about().id)
+        };
+        window.update(cx, shown).unwrap() == Some("activity")
+    };
+    assert!(!is_there(cx));
+    let mut inside = VisualTestContext::from_window(window.into(), cx);
+    let link = Link::Tab(overterm_activity::context::TabId(tab.number()));
+    inside.update(|window, cx| overterm_activity_page::show(link, window, cx));
+    inside.dispatch_action(AskPanel("activity.listening"));
+    inside.run_until_parked();
+    assert!(is_there(cx));
 }
 
 /// Nothing is suspended from the page: quitting asks nothing of it.

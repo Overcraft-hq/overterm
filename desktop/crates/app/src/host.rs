@@ -16,19 +16,19 @@ use gpui::{
     WeakEntity, Window, WindowHandle, WindowOptions,
 };
 use overterm_activity::agent::Agent;
-use overterm_activity_page::{ACTIVITY, Activity};
+use overterm_activity_page::{ACTIVITY, Activity, Link};
 use overterm_agents::start::Conversation;
 use overterm_editor::{EditorEvent, Target};
 use overterm_field::here;
 use overterm_files::{FILES, Files};
 use overterm_inbox::{INBOX, Inbox};
-use overterm_info::{Seen, TabInfo};
+use overterm_info::{Seen, Shown, TabInfo};
 use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Sidebar, TabId};
 use overterm_platform::Folder;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{
-    About, Corner, Host, Item, Left, Panel, Recalled, Says, TAB_LIST, TabList, Takes, TellCheckout,
-    Where, Wishes, Word, Workspace,
+    About, Corner, Host, Item, Left, MenuItem, Panel, Recalled, Says, TAB_LIST, TabList, Takes,
+    TellCheckout, Where, Wishes, Word, Workspace,
 };
 
 use crate::NAME;
@@ -193,7 +193,23 @@ impl Host for Editing {
         let id = overterm_activity::context::TabId(tab.number());
         let readings = self.panes.read(cx).readings().clone();
         let logs = self.logs.clone();
-        Some(cx.new(|cx| TabInfo::new(id, &readings, logs, seen, cx)).into())
+        let shows = move |shown: Shown, window: &mut Window, cx: &mut App| {
+            let link = match shown {
+                Shown::Tab => Link::Tab(id),
+                Shown::Process(process) => Link::Process(process, Some(id)),
+                Shown::Port(port, protocol) => Link::Port { port, protocol, tab: Some(id) },
+            };
+            overterm_activity_page::show(link, window, cx);
+        };
+        let info = cx.new(|cx| TabInfo::new(id, &readings, logs, seen, cx).showing(shows));
+        Some(info.into())
+    }
+
+    fn tab_lines(&self, tab: TabId, _: &App) -> Vec<MenuItem> {
+        let link = Link::Tab(overterm_activity::context::TabId(tab.number()));
+        vec![MenuItem::new("Show in Activity", move |window, cx| {
+            overterm_activity_page::show(link, window, cx);
+        })]
     }
 
     fn menus(&self) -> Vec<gpui::Menu> {

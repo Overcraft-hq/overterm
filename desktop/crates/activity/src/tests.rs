@@ -40,6 +40,7 @@ mod pictures;
 mod closer;
 mod errands;
 mod left_behind;
+mod links;
 mod verbs;
 
 pub fn theme(dark: bool) -> ChromeTheme {

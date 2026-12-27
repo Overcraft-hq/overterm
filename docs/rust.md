@@ -1489,6 +1489,8 @@ the head of each crate's `lib.rs`.
 - **A panel says itself what it is** (`About`: its name, icon, key, whether it
   stands beside the tabs or over them), and the host lists them (`PANELS`).
   The rail, the keys and the menu come of that. A new one adds itself there.
+  What it does besides, shown or not, is in `About::commands`: each has a name in
+  the person's keys and a line under the panel's own, and comes to `Panel::run`.
 - **A panel off the screen reads nothing.** `set_shown` tells it, `look_at`
   what is in front. It asks the window for things with `window.defer`: what it
   asks may come back to it.
@@ -1557,9 +1559,11 @@ The window only has the place for it (`Host::tab_info`).
   a process has; where it doesn't, and another one runs anywhere, nothing is
   shown. Two Codex in one folder can't be told apart: both show the one that was
   written to last.
+- **It leads to Activity** (`TabInfo::showing`): the tab, a process, a port. It
+  knows nothing of that page; the app says where to go.
 - It lacks what the Swift app has besides: what the checkout takes on the disk
   (`overterm-disk`); containers, Terraform, an agent's calls; the last 15 minutes
-  as a strip, and the way to Activity.
+  as a strip.
 
 ### A tab that is suspended
 
@@ -2263,6 +2267,7 @@ it.
 | | Tab Peek | ⇧⌘E | the strip has two tabs | Ctrl+Shift+X, then O |
 | | Toggle Sidebar; Files; Tab List | ⌘B | always | Ctrl+Shift+B; the rail |
 | | Inbox | ⌘I | always | Ctrl+Shift+X, then I; the tray at the strip's end |
+| | Activity; Activity: Listening | ⌥⌘A | always | Ctrl+Shift+X, then A; the rail's foot |
 | Groups | Go to Group 1 … 9 | ⌃⌘1 … ⌃⌘9 | there is one at that place | Ctrl+Shift+G, 1 … 9 |
 | | Group Selected Tabs; Group Switcher; Focus on This Group; Stash Group; Broadcast Input to Group… | ⌃⌘N; ⌃⌘G; ⌃⌘F; ⌃⌘S; ⌃⌘B | a tab is there; a group; the tab is in one | Ctrl+Shift+G, then N, G, F, S, B |
 | Panes | Split Right; Split Down; Split Best Fit | ⌘D G; ⇧⌘D G; | a tab is there | Ctrl+Shift+O; Ctrl+Shift+E; the pane's menu |
@@ -3565,6 +3570,10 @@ has it.
 - **Each section has its own** filter, scope, columns and choice.
 - **Led to a process** (`reveal`), nothing hides it: the filter goes, the scope
   widens where it must, what is above it unfolds.
+- **Other views lead here with a `Link`** (`links::show`): a tab, a process, a
+  port. The page is opened if it isn't there. What was seen elsewhere a moment
+  ago may be in no whole reading yet, so only a reading newer than the link says
+  that it is gone; a key, a choice or another filter ends the waiting.
 - **What a system can't tell is a dash** or a sentence, never a zero.
 - **One row is looked at closely** (`Closer`): of a process its command, where
   it belongs and why, its tree, ports, files and the last quarter of an hour;

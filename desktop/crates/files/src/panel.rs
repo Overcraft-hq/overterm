@@ -19,8 +19,14 @@ use crate::follow::{Follower, News, Read, Way};
 use crate::tree::Tree;
 use crate::verbs::Naming;
 
-pub static FILES: About =
-    About { id: "files", name: "Files", icon: Icon::FILES, key: None, stands: Stands::Beside };
+pub static FILES: About = About {
+    id: "files",
+    name: "Files",
+    icon: Icon::FILES,
+    key: None,
+    stands: Stands::Beside,
+    commands: &[],
+};
 
 /// Between two readings of a folder that goes on changing, at least this many
 /// times as long as one takes.

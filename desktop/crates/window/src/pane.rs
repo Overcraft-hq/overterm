@@ -179,6 +179,11 @@ pub trait Host: 'static {
         Wishes::default()
     }
 
+    /// What a tab's menu has besides, after Tab Info.
+    fn tab_lines(&self, _: TabId, _: &App) -> Vec<crate::MenuItem> {
+        Vec::new()
+    }
+
     /// Whether programs can be stopped where they are and go on from there. Not
     /// on Windows.
     fn can_suspend(&self) -> bool {

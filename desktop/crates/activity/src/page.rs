@@ -26,6 +26,7 @@ use overterm_window::{ChromeTheme, Workspace};
 use crate::closer::{Closer, Named, offers_of};
 use crate::detail::{Drawn, Files};
 use crate::keys::NOTHING_CHOSEN;
+use crate::links::Wanted;
 use crate::making::{At, Fresh, Job, Made};
 use crate::reads::Reads;
 use crate::remembering::Looks;
@@ -86,7 +87,7 @@ pub(crate) struct ActivityPage {
     has_said_everyone: bool,
     pub connections: bool,
     asks_others: bool,
-    folds: Folds,
+    pub folds: Folds,
     /// The chosen row stays in sight wherever it moves.
     pub follows: bool,
     /// What a key couldn't do, until the next key or the next choice.
@@ -129,6 +130,11 @@ pub(crate) struct ActivityPage {
     is_asked: bool,
     /// A process that the person is led to.
     reveal: Option<Id>,
+    /// The reading at hand when that was asked for: only one after it says that
+    /// the process has ended.
+    after: u64,
+    /// A port that the person is led to.
+    pub wanted: Option<Wanted>,
     /// How it is remembered now.
     pub looks: Looks,
     _hearing: [Subscription; 3],
@@ -201,6 +207,8 @@ impl ActivityPage {
             is_due: false,
             is_asked: false,
             reveal: None,
+            after: 0,
+            wanted: None,
             looks: Looks::default(),
             _hearing: hearing,
         };
@@ -240,6 +248,7 @@ impl ActivityPage {
             (self.done, self.watching) = (None, None);
             (self.shows_keys, self.bar) = (false, None);
             (self.is_due, self.is_asked, self.reveal) = (false, false, None);
+            self.wanted = None;
             (self.making, self.releasing) = (None, None);
             (self.files, self.reading_files) = (None, None);
             let charts = [&mut self.charts, &mut self.under, &mut self.computer];
@@ -368,7 +377,7 @@ impl ActivityPage {
             return;
         }
         let is_asked = std::mem::take(&mut self.is_asked);
-        let leads = self.reveal.is_some();
+        let (leads, wants_port) = (self.reveal.is_some(), self.wanted.is_some());
         let job = Job {
             snapshot,
             context: self.reads.readings.read(cx).sampler().context(),
@@ -392,6 +401,10 @@ impl ActivityPage {
                 this.look_closely(closer, cx);
                 if leads {
                     this.lead(cx);
+                }
+                if wants_port {
+                    this.lead_to_port();
+                    this.look_closely(None, cx);
                 }
                 if std::mem::take(&mut this.is_due) {
                     this.make(cx);
@@ -499,7 +512,7 @@ impl ActivityPage {
     }
 
     pub fn chose_another(&mut self, cx: &mut Context<Self>) {
-        self.said = None;
+        (self.said, self.wanted) = (None, None);
         self.look_closely(None, cx);
     }
 
@@ -547,22 +560,39 @@ impl ActivityPage {
 
     /// To a process, wherever it is: nothing hides it.
     pub fn reveal(&mut self, id: Id, cx: &mut Context<Self>) {
+        self.reveal_after(id, 0, cx);
+    }
+
+    /// `after`: the reading that is too old to say that it has ended.
+    pub(crate) fn reveal_after(&mut self, id: Id, after: u64, cx: &mut Context<Self>) {
         self.go(Section::Processes, cx);
         self.set_filter("", cx);
-        if let Some((row, census)) = self.row(id).zip(self.census.as_ref()) {
-            let (is_own, is_in) = (row.is_own, self.part().scope.has(row, &census.context));
-            self.everyone |= !is_own;
-            if !is_in {
-                self.part_mut().scope = Scope::Computer;
-            }
-        }
-        if let Some(snapshot) = &self.snapshot {
-            let above = snapshot.table.ancestors(id).map(|it| (Fold::Process(it.id), false));
-            self.folds.extend(above);
-        }
+        self.widen_to(id);
         // Last: rows that were asked for before this don't lead to it.
-        self.reveal = Some(id);
+        (self.reveal, self.after) = (Some(id), after);
         self.ask(cx);
+    }
+
+    /// Nothing hides it that hides others too. Whether anything did.
+    fn widen_to(&mut self, id: Id) -> bool {
+        let Some((row, census)) = self.row(id).zip(self.census.as_ref()) else { return false };
+        let is_others = !row.is_own && !self.everyone;
+        let is_out = !self.part().scope.has(row, &census.context);
+        let above = census.snapshot.table.ancestors(id).map(|it| Fold::Process(it.id));
+        let above = above.filter(|it| self.folds.get(it) != Some(&false));
+        let above: Vec<_> = above.map(|it| (it, false)).collect();
+        let is_folded = !above.is_empty();
+        self.folds.extend(above);
+        self.everyone |= is_others;
+        if is_out {
+            self.part_mut().scope = Scope::Computer;
+        }
+        is_others || is_out || is_folded
+    }
+
+    /// The rows that are being made are made once more, whatever is held.
+    pub(crate) fn again(&mut self) {
+        (self.is_asked, self.is_due) = (true, true);
     }
 
     /// The row that was asked for is chosen, and what is around it stays open.
@@ -581,14 +611,20 @@ impl ActivityPage {
                 .filter(|it| self.folds.get(it) != Some(&false))
                 .map(|it| (it, false))
                 .collect();
-            if self.row(id).is_none() {
+            let number = made.census.snapshot.number;
+            if self.row(id).is_none() && number <= self.after {
+                self.reveal = Some(id);
+            } else if self.widen_to(id) {
+                self.reveal = Some(id);
+                self.again();
+            } else if self.row(id).is_none() {
                 self.said = Some("It has ended.".into());
             } else if more.is_empty() {
                 self.said = Some("The list doesn’t show it now.".into());
             } else {
                 self.folds.extend(more);
                 self.reveal = Some(id);
-                (self.is_asked, self.is_due) = (true, true);
+                self.again();
             }
             return;
         };
@@ -670,6 +706,7 @@ impl ActivityPage {
     // What the person does.
 
     pub fn go(&mut self, section: Section, cx: &mut Context<Self>) {
+        self.wanted = None;
         if self.section != section {
             self.section = section;
             self.said = None;
@@ -681,6 +718,7 @@ impl ActivityPage {
     }
 
     pub fn set_filter(&mut self, filter: &str, cx: &mut Context<Self>) {
+        self.wanted = None;
         if self.part().filter != filter {
             filter.clone_into(&mut self.part_mut().filter);
             self.ask(cx);
@@ -735,6 +773,7 @@ impl ActivityPage {
     }
 
     pub fn set_scope(&mut self, scope: Scope, cx: &mut Context<Self>) {
+        self.wanted = None;
         if self.part().scope != scope {
             self.part_mut().scope = scope;
             self.ask(cx);

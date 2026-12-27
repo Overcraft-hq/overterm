@@ -11,6 +11,7 @@
 //! | `doing` | a verb from the key to its end: asked, read again, sent, watched |
 //! | `hands` | what a process is changed with, one for the app |
 //! | `holding` | what was stopped or kept from here, and what the closed panes left; its file |
+//! | `links` | from another view to a tab, a process or a port here |
 //! | `keys` | every key of its own, what each does, and why it can't |
 //! | `rows` | the lists: their columns, a row, a cell |
 //! | `closer`, `detail` | the chosen row: what is made of it, with its charts, and how it is drawn |
@@ -24,6 +25,7 @@ mod hands;
 mod head;
 mod holding;
 mod keys;
+mod links;
 mod making;
 mod page;
 mod panel;
@@ -38,6 +40,7 @@ mod verbs;
 
 pub use hands::Hands;
 pub use holding::Holding;
+pub use links::{Link, show};
 pub use page::Wishes;
 pub use panel::{ACTIVITY, Activity};
 pub use reads::Reads;

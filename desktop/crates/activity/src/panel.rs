@@ -3,8 +3,10 @@
 use std::rc::Rc;
 
 use gpui::{AnyView, App, Context, Entity, FocusHandle, Window, prelude::*};
-use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
+use overterm_activity::page::Section;
+use overterm_window::{About, ChromeTheme, Front, Icon, Panel, PanelCommand, Stands, Workspace};
 
+use crate::links;
 use crate::page::{ActivityPage, Wishes};
 use crate::reads::Reads;
 
@@ -14,7 +16,10 @@ pub static ACTIVITY: About = About {
     icon: Icon::ACTIVITY,
     key: Some(("alt-cmd-a", "ctrl-shift-x a")),
     stands: Stands::Over,
+    commands: &[PanelCommand { id: LISTENING, title: "Activity: Listening", key: None }],
 };
+
+const LISTENING: &str = "activity.listening";
 
 pub struct Activity(pub(crate) Entity<ActivityPage>);
 
@@ -53,5 +58,11 @@ impl Panel for Activity {
 
     fn apply(&self, theme: &ChromeTheme, cx: &mut App) {
         self.0.update(cx, |it, cx| it.apply(theme, cx));
+    }
+
+    fn run(&self, command: &'static str, window: &mut Window, cx: &mut App) {
+        if command == LISTENING {
+            links::on_page(window, cx, |page, cx| page.go(Section::Listening, cx));
+        }
     }
 }
