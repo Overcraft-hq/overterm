@@ -230,10 +230,11 @@ impl EditorPane {
             self.leave_hover(cx);
             self.breadcrumb_looks(cx);
             cx.emit(EditorEvent::Selected);
-            // The foot says what is wrong where the caret is, and the bar over
-            // the text which conflict that is.
+            // The foot says what is wrong where the caret is, or whose line it
+            // is, and the bar over the text which conflict that is.
             let says = self.said.is_some()
                 || !self.service.problems.is_empty()
+                || self.tells_who()
                 || self.tells_of_conflicts();
             self.go_on();
             if self.options.relative_line_numbers || says {

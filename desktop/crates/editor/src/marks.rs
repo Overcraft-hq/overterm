@@ -134,9 +134,14 @@ impl Marks {
         self.is_due = Some(Due::Now);
     }
 
+    /// They are of the text as it is, and of the commit that git told of last.
+    pub fn is_compared(&self) -> bool {
+        self.comparing.is_none() && self.is_due.is_none()
+    }
+
     /// Git has answered, and the marks are of the text as it is.
     pub fn is_settled(&self) -> bool {
-        self.asking.is_none() && self.comparing.is_none() && !self.asks && self.is_due.is_none()
+        self.asking.is_none() && !self.asks && self.is_compared()
     }
 }
 
@@ -147,7 +152,8 @@ impl EditorPane {
         let strip = self
             .view
             .update(cx, |view, cx| view.create_gutter_decorations_collection(Vec::new(), cx));
-        let committed = Committed { id: String::new(), lines: std::sync::Arc::new(lines) };
+        let lines = std::sync::Arc::new(lines);
+        let committed = Committed { commit: String::new(), id: String::new(), lines };
         self.marks = Marks {
             strip: Some(strip),
             committed: Some(committed),
@@ -189,6 +195,8 @@ impl EditorPane {
         if marks.committed.is_some() {
             marks.comparing = None;
             marks.is_due = marks.is_due.or(Some(Due::Soon));
+            // Someone types: that can wait.
+            self.blamed.ask_later();
         }
         if marks.opened.is_some() {
             self.set_spacers(cx);
@@ -247,6 +255,8 @@ impl EditorPane {
                     // What it shows is another text's.
                     pane.close_change(cx);
                 }
+                let commit = answer.file.as_ref().map(|one| &*one.commit);
+                pane.blamed.is_of(commit.unwrap_or_default());
                 let marks = &mut pane.marks;
                 marks.committed = answer.file;
                 if marks.committed.is_none() {

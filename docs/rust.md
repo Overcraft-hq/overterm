@@ -1014,6 +1014,17 @@ the interface; it is one type, `EditorPane`.
   lines are compared (`Fingerprint`, in the core) beside the interface 300 ms
   after the last key; until then the marks go along with the edits. What a line
   ends with is no change.
+- **Who last changed the caret's line** (`blamed.rs`) is at the foot, dim: the
+  author, how long ago, and what the commit says, with its short name in the tip
+  over it. `git blame` is asked about the last commit's text and not about the
+  file: the marks know which of its lines this one was, so it is right in a text
+  that isn't saved, no filter runs, and a line within a mark is "Not committed
+  yet" without asking. It is asked 250 ms after the caret came to rest, about 64
+  lines at once (which takes git as long as one), one question at a time, and
+  not while the marks are still to be compared, nor behind another tab; what it
+  said is kept until there is another commit. Without the marks there is none of
+  it. `blame.rs` reads what git prints and knows nothing of the editor: if a
+  second place needs a blame, it can move to `core/crates/git` as it is.
 - **A press on a mark** (`change.rs`), or Show Old Lines at the caret, shows what
   the lines were under what they are, in rows the text keeps free for them; those
   of lines that are gone are where these were. A press again, Esc or × closes
@@ -1113,7 +1124,8 @@ has them, by their names in the Swift app's `settings.json`: `languageServers`
 and `formatOnSave` too.
 
 What it doesn't do: show beside each other what is on the disk and what is here,
-when a file was changed under an edit (that wants the diff view, #163); fold runs
+when a file was changed under an edit (that wants the diff view, #163); open the
+commit that last changed a line (there is no view of a commit yet); fold runs
 of comments and `#region`, list the blocks of a Terraform file, a middle click's
 paste on Linux, a file that isn't there yet, or letting assistive programs change
 the text (they read it, and type as a keyboard does). A line over 10,000 bytes has
@@ -1223,6 +1235,7 @@ Wayland.
 | ⌥⇧⌘F (Ctrl-H) with three lines selected, "Sel", a word, Tab, another; Return a few times, then All; Esc and undo | Only those lines are tinted and searched; Return goes from one to the next; All is one undo step; with VoiceOver each field and button has its name, and the count is said |
 | ⌘F with the caret in the first line, for something at the right end of the first lines; Return and Shift-Return through them; ⌥⇧⌘F; Esc | No match is ever under the bar, nor under its second row; nothing jumps when the bar comes or goes |
 | A file of a repository changed here and there, then `git commit` in a terminal; Alt-F5 a few times before it | Green, yellow and red beside the numbers, as `git diff` has it; the foot says each one; the commit takes them away without a click |
+| The caret held down through a long file of a repository, then left; the pointer over what the foot says | Nothing stutters; who last changed the line a moment after it rests, as `git blame` has it; the whole summary and the commit's short name |
 | There, a press on a mark of each colour; the wheel over many old lines and over few; Revert, undo, Copy; Esc; the same with lines wrapped, and in the last lines of the window | The old lines are under the new ones and nothing else jumps; many scroll by themselves, few with the text; one undo brings the change back; `git status` says what it said |
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |

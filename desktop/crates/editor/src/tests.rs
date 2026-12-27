@@ -3,6 +3,7 @@
 #![allow(clippy::single_range_in_vec_init, reason = "one selection is a list of one range")]
 
 mod aiming;
+mod blamed;
 mod changes;
 mod completing;
 mod disk;

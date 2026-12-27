@@ -434,6 +434,25 @@ fn what_is_changed_since_the_last_commit() {
     assert!(strip(look.removed) >= 4, "nothing says that a line is gone");
 }
 
+/// At the foot, and dim: it is there all the time.
+#[test]
+fn whose_line_it_is() {
+    for (look, name) in looks() {
+        let Some((_checkout, mut stage)) = changed_sample(look.clone()) else { return };
+        let begun = std::time::Instant::now();
+        while stage.update(|pane, _, cx| pane.who(0, cx).is_none()) {
+            assert!(begun.elapsed() < Duration::from_secs(20), "git never answered");
+            stage.cx.advance_clock(Duration::from_secs(1));
+            stage.settle();
+        }
+        stage.settle();
+        let picture = stage.picture(&format!("blame-{name}"));
+        let (is_dim, foot) = (is_color(look.dim), picture.height() / 480 * 455);
+        let named = picture.enumerate_pixels().filter(|(_, y, one)| *y > foot && is_dim(one));
+        assert!(named.count() > 20, "nobody is named");
+    }
+}
+
 /// The old lines of a change under what they are now, and of lines that are
 /// gone where they were.
 #[test]

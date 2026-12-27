@@ -21,6 +21,7 @@ use overterm_text::{Document, IndentStyle, OpenError, Query, Rope, Selection, po
 use overterm_vim::Memory;
 
 use crate::aiming::Aim;
+use crate::blamed::Blamed;
 use crate::breadcrumb::Breadcrumb;
 use crate::bridge::{Place, longest_line, sorted};
 use crate::colors::{Colors, LONG_LINE};
@@ -195,6 +196,7 @@ pub struct EditorPane {
     /// What the last find bar looked for, and what it put there.
     pub(crate) marks: Marks,
     pub(crate) merging: Merging,
+    pub(crate) blamed: Blamed,
     pub(crate) folds: Folds,
     pub(crate) room: Room,
     pub(crate) looked_for: Query,
@@ -396,6 +398,7 @@ impl EditorPane {
             search: None,
             marks: Marks::default(),
             merging: Merging::default(),
+            blamed: Blamed::default(),
             folds: Folds::default(),
             room: Room::default(),
             looked_for: Query::default(),
@@ -698,6 +701,7 @@ impl EditorPane {
             || this.lacks_strip(&seen)
             || this.lacks_arrows(&seen)
             || this.lacks_highlight(&seen)
+            || this.lacks_blame(cx)
         {
             let pane = pane.clone();
             window.defer(cx, move |_, cx| {
@@ -707,6 +711,7 @@ impl EditorPane {
                     pane.draw_strip(&seen, cx);
                     pane.draw_arrows(&seen, cx);
                     pane.mark_highlight(&seen, cx);
+                    pane.ask_who(cx);
                 });
             });
         }
