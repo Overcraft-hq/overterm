@@ -7,7 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-memchr = "2.8"
+memchr.workspace = true
 overterm-text = { path = "../text" }
 # A line's keys and values as they are read, with no tree of it between.
 serde.workspace = true
