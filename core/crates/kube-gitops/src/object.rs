@@ -6,6 +6,7 @@ use std::fmt;
 
 use overterm_kube_rows::kind::Kind;
 use overterm_kube_rows::table::Malformed;
+use serde_json::value::RawValue;
 
 use crate::message;
 use crate::owner::{Marks, Owner};
@@ -115,7 +116,7 @@ impl Role {
 }
 
 /// What names an object among those of Argo CD and Flux.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Key {
     pub role: Role,
     pub namespace: Option<String>,
@@ -359,6 +360,18 @@ impl Object {
     /// nothing is kept, and for one without a name.
     pub fn read(answer: &[u8], read_at: i64) -> Result<Option<Self>, Malformed> {
         Ok(read::<wire::Object>(answer)?.and_then(|object| Self::of(object, read_at)))
+    }
+
+    /// Which version of an object `metadata` is of, and when its `spec` was last
+    /// changed.
+    pub(crate) fn version(metadata: &RawValue) -> (Option<String>, Option<i64>) {
+        // It was read once, so it is read again without a fault.
+        let metadata = serde_json::from_str::<Read<wire::Metadata>>(metadata.get());
+        let metadata = metadata.ok().and_then(|metadata| metadata.0).unwrap_or_default();
+        let fields = metadata.fields.unwrap_or_default().into_iter();
+        let of_spec = fields
+            .filter(|field| field.fields.as_ref().is_some_and(|fields| fields.spec.is_some()));
+        (metadata.resource_version, of_spec.filter_map(|field| at(field.time)).max())
     }
 
     pub fn application(&self) -> Option<&Application> {
