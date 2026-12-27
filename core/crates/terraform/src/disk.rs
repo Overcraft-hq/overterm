@@ -3,17 +3,20 @@
 //! file of the person's, and the name of a workspace is shown. A state is never
 //! opened, only looked for.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ffi::OsString;
+use std::fmt;
 use std::fs;
 use std::io::{ErrorKind, Read as _};
 use std::path::Component::Normal;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use crate::backend::{self, Backend, DEFAULT, without_dots};
 use crate::config::{
     Config, Installed, Locked, installed, is_as_written, is_config, is_tofu, locked,
 };
+use crate::risks::{self, Risk};
 use crate::roots::{self, Listing, is_passed, is_terraforms};
 use crate::testing::{self, Code, Module, Reach, TestFile, Tests};
 use crate::version::{FILES, OpenTofu, Pin, Tool, Wanted, pinned};
@@ -51,6 +54,41 @@ const PASSED: [&str; 10] = [
     "vendor",
     "venv",
 ];
+
+/// Why a path that somebody named isn't followed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotOurs {
+    /// A path from the top is a name after a name: no `..`, no `~`, no disk.
+    NoPath,
+    Missing,
+    /// By a link.
+    Outside,
+    NoFile,
+    NoFolder,
+}
+
+impl fmt::Display for NotOurs {
+    fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
+        out.write_str(match self {
+            Self::NoPath => "it has to be a path inside your checkout, from its top, without “..”",
+            Self::Missing => "there is no such thing in the checkout",
+            Self::Outside => "it leads out of your checkout",
+            Self::NoFile => "it is no file",
+            Self::NoFolder => "it is no folder",
+        })
+    }
+}
+
+impl std::error::Error for NotOurs {}
+
+/// `path` where it can only lead down, as it is written. `.` and nothing are the top.
+fn within(path: &str) -> Result<&Path, NotOurs> {
+    let is_down = |part| matches!(part, Normal(_) | std::path::Component::CurDir);
+    // Windows takes the one for the other, and elsewhere no such name is Terraform's.
+    let is_odd = path.len() > 1024 || path.starts_with('~') || path.contains(['\0', '\\', ':']);
+    let path = Path::new(path);
+    if is_odd || !path.components().all(is_down) { Err(NotOurs::NoPath) } else { Ok(path) }
+}
 
 /// The top folder of a checkout.
 #[derive(Clone, Debug)]
@@ -300,6 +338,80 @@ impl Checkout {
             TestFile { path: path.clone(), reaches }
         };
         Some(Tests { files: paths.iter().filter(is_asked).enumerate().map(file).collect() })
+    }
+
+    /// What a plan of the code in `folder` runs or reaches, that of every module that
+    /// `init` put there too. `None` where it isn't a folder of the checkout.
+    pub fn risks(&self, folder: &Path) -> Option<BTreeSet<Risk>> {
+        let folder = folder.canonicalize().ok().filter(|folder| folder.starts_with(&self.top))?;
+        let mut left = ALL_CONFIGS;
+        let mut root = self.code(&folder, "", &mut left);
+        let modules = self.modules(&folder, &mut left).unwrap_or_else(|Unread| {
+            root.unread.push(MANIFEST.to_owned());
+            Vec::new()
+        });
+        let lock = self.file(&folder.join(LOCK), RECORD).unwrap_or_else(|Unread| {
+            root.unread.push(LOCK.to_owned());
+            None
+        });
+        let locked = locked(&String::from_utf8_lossy(&lock.unwrap_or_default()));
+        let code = std::iter::once(&root).chain(modules.iter().map(|module| &module.code));
+        Some(risks::risks(code, &locked))
+    }
+
+    /// Opens a file at `path`, from the top, for whoever may have named another by it: an
+    /// agent. What is read then is the file that was looked at, whatever becomes of the
+    /// path meanwhile.
+    pub fn open_file(&self, path: &str) -> Result<fs::File, NotOurs> {
+        let path = self.top.join(within(path)?);
+        // Not by opening it: a pipe would wait for somebody to write.
+        let about = path.symlink_metadata().map_err(|_| NotOurs::Missing)?;
+        if !about.is_file() && !about.is_symlink() {
+            return Err(NotOurs::NoFile);
+        }
+        let real = |path: &Path| {
+            let real = path.canonicalize().map_err(|_| NotOurs::Missing)?;
+            if real.starts_with(&self.top) { Ok(real) } else { Err(NotOurs::Outside) }
+        };
+        let file = fs::File::open(real(&path)?).map_err(|_| NotOurs::Missing)?;
+        // A folder on the way may have become a link since.
+        let is_same = same_file::Handle::from_file(file.try_clone().map_err(|_| NotOurs::Missing)?)
+            .is_ok_and(|opened| {
+                real(&path).is_ok_and(|now| {
+                    same_file::Handle::from_path(now).is_ok_and(|now| now == opened)
+                })
+            });
+        match file.metadata() {
+            _ if !is_same => Err(NotOurs::Outside),
+            Ok(about) if about.is_file() => Ok(file),
+            _ => Err(NotOurs::NoFile),
+        }
+    }
+
+    /// A folder at `path`, from the top, which somebody else has named: by where it really
+    /// is, from the top too.
+    pub fn named_folder(&self, path: &str) -> Result<String, NotOurs> {
+        let real = self.top.join(within(path)?).canonicalize().map_err(|_| NotOurs::Missing)?;
+        let inside = real.strip_prefix(&self.top).map_err(|_| NotOurs::Outside)?;
+        if !real.is_dir() {
+            return Err(NotOurs::NoFolder);
+        }
+        let parts = inside.components().map(|part| part.as_os_str().to_str());
+        Ok(parts.collect::<Option<Vec<_>>>().ok_or(NotOurs::Missing)?.join("/"))
+    }
+
+    /// When a file that a plan of `folder` reads was last written: code, values and the
+    /// lock file, those of its modules too.
+    pub fn last_written(&self, folder: &Path) -> Option<SystemTime> {
+        let folder = folder.canonicalize().ok().filter(|folder| folder.starts_with(&self.top))?;
+        let modules = self.file(&folder.join(MANIFEST), MODULES).ok().flatten();
+        let modules = modules.and_then(|json| installed(&json).ok()).unwrap_or_default();
+        let folders = modules.into_iter().take(MOST_MODULES).map(|one| folder.join(one.folder));
+        let folders: BTreeSet<PathBuf> = folders.chain([folder.clone()]).collect();
+        let files = folders.iter().filter_map(|folder| fs::read_dir(folder).ok()).flatten();
+        let ours =
+            files.flatten().filter(|file| is_terraforms(&file.file_name().to_string_lossy()));
+        ours.filter_map(|file| file.metadata().ok()?.modified().ok()).max()
     }
 
     /// The code of every module that `init` put somewhere for `root`: terraform loads them

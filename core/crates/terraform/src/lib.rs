@@ -34,6 +34,7 @@ pub mod lock;
 pub mod names;
 pub mod plan;
 mod read;
+pub mod risks;
 pub mod roots;
 pub mod running;
 pub mod said;

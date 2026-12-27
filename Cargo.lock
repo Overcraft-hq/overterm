@@ -4920,6 +4920,7 @@ dependencies = [
  "overterm-command-line",
  "overterm-masking",
  "proptest",
+ "same-file",
  "serde",
  "serde_json",
  "tempfile",
