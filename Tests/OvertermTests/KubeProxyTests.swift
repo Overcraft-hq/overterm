@@ -286,6 +286,12 @@ final class KubeProxyTests: XCTestCase {
                 stderr: "", signIn: .aws(profile: nil)),
             .pluginMissing("aws", hint: nil))
 
+        // What a plugin printed, quoted by client-go: a token in it is never shown.
+        let odd = #"getting credentials: decoding stdout: couldn't get version/kind; json parse error: "{\"token\":\"made up 1\"""#
+        XCTAssertEqual(
+            KubeProxyProblem.classify(status: 500, contentType: "text/plain", text: odd, stderr: "", signIn: .plugin("own-plugin")),
+            .credentials(#"getting credentials: decoding stdout: couldn't get version/kind; json parse error: "{\"token\":\"••••••\""#))
+
         let dial = "dial tcp 10.0.0.10:6443: i/o timeout"
         XCTAssertEqual(KubeProxyProblem.classify(status: 500, contentType: "text/plain", text: dial, stderr: "", signIn: .none), .unreachable(dial))
         XCTAssertFalse(KubeProxyProblem.unreachable(dial).stopsRequests, "the VPN comes back")
