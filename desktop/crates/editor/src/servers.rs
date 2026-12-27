@@ -177,6 +177,8 @@ impl EditorPane {
     /// Says how it stands with the server, how the last one ended and what it
     /// wrote last, and offers another.
     pub(crate) fn ask_about_server(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // As it stands now: what it told last may not have been heard yet.
+        self.hear(cx);
         let (Some(server), Some((_, words))) = (&self.service.server, self.server_words()) else {
             return;
         };
