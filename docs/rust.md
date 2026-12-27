@@ -3834,15 +3834,27 @@ its worktree, a tab in it and an agent at work there. The sheet is `desktop/crat
 - **One step waits for the one before.** The setup's command is typed once the shell waits
   for a line. The agent is started by `Agents::start`, as every other is, after the command
   ended with 0; ended otherwise, or in a shell that doesn't say when one is over, the window
-  asks first.
-- **What the agent is to do goes to the agent alone** (`words::Waits`, `Workspace::reply`):
-  once its screen has stood still and asks nothing. Whether a new folder is trusted is the
+  asks first. `cmd` is one of those: it marks its prompts and never says how a command
+  ended (`TerminalPane::says_how_one_ends`). In it, as in `sh`, no agent is started: nobody
+  here knows how they take a word with quotes in it, and the pane's bar says so.
+- **What the agent is to do goes to the agent alone** (`words::Waits`, `Workspace::reply_with_lines`):
+  once its screen has stood still and asks nothing. An agent that hasn't yet said that it
+  takes a paste may not have drawn its screen: it gets ten seconds instead of one and a half,
+  so that the task doesn't answer a question that is about to come. Whether a new folder is trusted is the
   person's to say, however long that takes. Where he typed something else first, or it isn't
   ready within a minute, it isn't sent, and the window offers to copy it.
+- **Several lines go as one paste**, and only to an agent that has said it takes one (the
+  terminal's bracketed paste). To any other each Return would send a part of it, so nothing
+  is typed and the window says why. More than 8,000 letters are refused in the sheet, never
+  cut.
+- **A preset** fills the sheet and starts nothing: branch and base, agent, arguments,
+  isolation, files, command, text. They are in Swift's `task-presets.json`, a repository's
+  each. What one has that isn't done here yet (its layout, its Compose stack) is named under
+  it and kept in the file. Its setup is its own and doesn't become the repository's.
 - The setup is `agents.newTaskAgent`, `agents.worktreeLocation` and
   `agents.cloneDependencies` in the settings.
-- **Not there yet**: ports, a Compose stack or a cluster of its own, presets and layouts, the
-  board, several tasks at once, agents compared, and more than one line of words.
+- **Not there yet**: ports, a Compose stack or a cluster of its own, a preset's layout, the
+  board, several tasks at once, and agents compared.
 
 ## The checkpoints
 
@@ -4798,7 +4810,8 @@ it starts, before it reads anything of its own (`taking` in the app).
   one, and take from one that can't be written to. A run that is isolated has a
   made-up one too, so no test sees a person's.
 - **What is taken**: `settings.json`, `keybindings.json`, `snippets.json`,
-  `layouts.json` and the database's `connections.json`. Another file is a line in
+  `layouts.json`, New Task's `task-presets.json` and `task-setups.json`, and the
+  database's `connections.json`. Another file is a line in
   `What`, once something here reads it. One that is broken is left and said.
 - **What isn't**: SQLite's files, as even who reads one may write beside it; the
   command history, as commands hold passwords; tokens, sockets and the folders of

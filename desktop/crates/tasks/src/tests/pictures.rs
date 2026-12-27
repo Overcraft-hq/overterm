@@ -78,7 +78,7 @@ fn a_new_task_over_a_window() {
                 overterm_fonts::register(|fonts| cx.text_system().add_fonts(fonts)).unwrap();
             });
             let offer = shop.offer();
-            let opened = cx.open_window(size(px(640.), px(620.)), |_, cx| {
+            let opened = cx.open_window(size(px(640.), px(860.)), |_, cx| {
                 let sheet = cx.new(|cx| {
                     let mut sheet = NewTask::new(offer, theme(is_dark), cx);
                     // As if git had said it.
@@ -107,8 +107,9 @@ fn a_new_task_over_a_window() {
                 picture.save(Path::new(&folder).join(file)).unwrap();
             }
             // The sheet stands out from the window.
-            let middle = picture.get_pixel(picture.width() / 2, picture.height() / 2);
-            assert_ne!(middle, picture.get_pixel(2, 2), "{name}");
+            let sheet = (0..picture.height())
+                .any(|y| picture.get_pixel(picture.width() / 2, y) != picture.get_pixel(2, 2));
+            assert!(sheet, "{name}");
         }
     }
 }

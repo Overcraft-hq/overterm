@@ -275,7 +275,7 @@ fn how_far_a_branch_is_behind_is_said_of_the_last_fetch() {
 fn words_wait_until_the_agent_does() {
     const MOMENT: Duration = Duration::from_millis(400);
     let start = Instant::now();
-    let look = Look { runs: true, asks: false, typed: 3, screen: "> " };
+    let look = Look { runs: true, asks: false, takes_a_paste: true, typed: 3, screen: "> " };
     let mut waits = Waits::new(start);
     let mut at = start;
     let mut see = |waits: &mut Waits, look: Look<'_>, after: Duration| {
@@ -296,6 +296,12 @@ fn words_wait_until_the_agent_does() {
     assert_eq!(see(&mut waits, answered, SETTLES), Sends::Deliver);
     // He was first.
     assert_eq!(see(&mut waits, Look { typed: 5, ..look }, MOMENT), Sends::Typed);
+    // One whose own screen isn't up: a question of its may be about to come.
+    let slow = Look { takes_a_paste: false, screen: "$ claude", ..look };
+    let mut waits = Waits::new(start);
+    for (after, step) in [(0, Sends::Wait), (9, Sends::Wait), (10, Sends::Deliver)] {
+        assert_eq!(waits.look(slow, start + Duration::from_secs(after)), step, "{after}");
+    }
     let mut waits = Waits::new(start);
     let shell = Look { runs: false, ..look };
     assert_eq!(waits.look(shell, start + Duration::from_secs(61)), Sends::Late);

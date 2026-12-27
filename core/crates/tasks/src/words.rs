@@ -2,11 +2,17 @@
 //! they wait until it runs, its screen has stopped changing and it asks nothing: what is
 //! typed at a question is an answer to it, and in a new folder an agent may ask first
 //! whether it is trusted. Once, and never after a time: at a shell they would be run.
+//!
+//! One that is slow to begin shows nothing of its own yet, and its question may come a
+//! moment later. That its own screen is up is known by its taking a paste as one, which a
+//! shell doesn't while it runs something. Of any other nobody can tell, and it gets longer.
 
 use std::time::{Duration, Instant};
 
 /// How long the screen stays as it is.
 pub const SETTLES: Duration = Duration::from_millis(1500);
+/// The same for one that doesn't take a paste as one, or doesn't yet.
+pub const SETTLES_SLOWLY: Duration = Duration::from_secs(10);
 /// How long the agent has to be ready.
 pub const PATIENCE: Duration = Duration::from_secs(60);
 /// How often one looks.
@@ -28,6 +34,8 @@ pub struct Look<'a> {
     pub runs: bool,
     /// It asks the person something.
     pub asks: bool,
+    /// It takes a paste as one.
+    pub takes_a_paste: bool,
     /// How often somebody typed into it.
     pub typed: u64,
     pub screen: &'a str,
@@ -66,7 +74,8 @@ impl Waits {
         }
         match &self.settled {
             Some((screen, since)) if screen == look.screen => {
-                let is_settled = now.saturating_duration_since(*since) >= SETTLES;
+                let settles = if look.takes_a_paste { SETTLES } else { SETTLES_SLOWLY };
+                let is_settled = now.saturating_duration_since(*since) >= settles;
                 if is_settled { Step::Deliver } else { Step::Wait }
             }
             _ => {

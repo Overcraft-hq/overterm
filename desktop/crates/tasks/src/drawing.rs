@@ -15,7 +15,7 @@ use crate::NewTask;
 const LISTED: usize = 60;
 
 impl NewTask {
-    fn boxed(&self, id: &'static str, field: &Entity<Field>) -> Div {
+    pub(crate) fn boxed(&self, id: &'static str, field: &Entity<Field>) -> Div {
         let theme = &self.theme;
         div()
             .debug_selector(move || id.into())
@@ -30,7 +30,7 @@ impl NewTask {
             .child(field.clone())
     }
 
-    fn row(&self, label: impl Into<SharedString>, content: Vec<AnyElement>) -> Div {
+    pub(crate) fn row(&self, label: impl Into<SharedString>, content: Vec<AnyElement>) -> Div {
         let label = label.into();
         let label = div().flex_none().w(px(84.0)).pt(px(5.0)).child(label);
         let content = div().flex_1().min_w_0().flex().flex_col().gap(px(5.0)).children(content);
@@ -39,7 +39,7 @@ impl NewTask {
     }
 
     /// A line under something, all of it however long it is.
-    fn line(&self, words: impl Into<SharedString>, is_problem: bool) -> Div {
+    pub(crate) fn line(&self, words: impl Into<SharedString>, is_problem: bool) -> Div {
         let tone = if is_problem { self.theme.orange_text } else { self.theme.text3 };
         div().text_size(px(11.0)).text_color(tone).child(words.into())
     }
@@ -160,9 +160,13 @@ impl NewTask {
         Some(self.row("Isolation", vec![content.into_any_element()]).into_any_element())
     }
 
-    fn setup_rows(&self, cx: &Context<Self>) -> Vec<AnyElement> {
+    pub(crate) fn repository_name(&self) -> String {
         let name = self.offer.repository.file_name();
-        let name = name.map(|it| it.to_string_lossy().into_owned()).unwrap_or_default();
+        name.map(|it| it.to_string_lossy().into_owned()).unwrap_or_default()
+    }
+
+    fn setup_rows(&self, cx: &Context<Self>) -> Vec<AnyElement> {
+        let name = self.repository_name();
         let copies = "Files that git doesn’t have, copied into the worktree and never read.";
         let copies = vec![
             self.boxed("copy", &self.copy).into_any_element(),
@@ -251,6 +255,12 @@ impl Render for NewTask {
             let label = format!("What {} should do", agent.name());
             self.row(label, vec![self.boxed("text", &self.text).into_any_element()])
         });
+        let arguments = self.agent.map(|agent| {
+            let words =
+                format!("After those that {} has in Settings, for this task.", agent.name());
+            let field = self.boxed("arguments", &self.arguments).into_any_element();
+            self.row("Arguments", vec![field, self.line(words, false).into_any_element()])
+        });
         let content = div()
             .id("what it is made of")
             .track_scroll(&self.scroll)
@@ -260,13 +270,17 @@ impl Render for NewTask {
             .min_h_0()
             .gap(px(10.0))
             .overflow_y_scroll()
+            .children(self.preset_row(cx))
             .child(self.row("Branch", branch))
             .child(self.from(cx))
             .child(self.agents(cx))
-            .children(self.isolation(cx))
+            // Above what is seldom touched: in a low window the rest is scrolled to.
             .children(text)
+            .children(self.isolation(cx))
+            .children(arguments)
             .children(self.setup_rows(cx))
-            .children(self.setup_problem(cx).map(|it| self.line(it, true)));
+            .children(self.setup_problem(cx).map(|it| self.line(it, true)))
+            .child(self.keeping_row(cx));
         let said = match (&self.step, &self.error) {
             (Some(step), _) => Some(self.line(step.words(), false)),
             (None, Some(error)) => {
