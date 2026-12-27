@@ -31,6 +31,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
 | `core/crates/kube-metrics` | what a cluster's pods and nodes use, from metrics-server while somebody looks, and what objects say of themselves in numbers |
 | `core/crates/kube-prometheus` | a cluster's Prometheus: found, asked what it holds, and asked no more than it can bear |
+| `core/crates/kube-charts` | what a cluster's numbers look like: its charts, when a volume is full, what a container should ask for |
 | `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
 | `core/crates/settings` | what a person can set, and their keys: `settings.json` and `keybindings.json` read, edited in place, and what of a change is held back |
 | `core/crates/terraform-run` | what starts terraform: which program, with which variables, and the few command lines there are |
@@ -2519,6 +2520,16 @@ of. It only reads: nothing in it can change anything in a cluster.
 - **One proxy to a cluster** (`Ways`), however many ask: opened by the first, four at
   most, closed after ten minutes without use. What a person looks at always gets
   one, and one that only a watch uses is closed for it (`kube-rows`' `slots`).
+- **A second one to its Prometheus, and to nothing else** (`Ways::get_of`): `GET` of the
+  two paths that ask a query, of one Service, by a pattern that holds for the whole
+  path. The Service's name is checked as Kubernetes would before it is in a pattern. The
+  cluster's own API is refused there, and every Service on the first one. It opens with the
+  first chart, counts among the four, never takes the place of the page it is looked at
+  with, and closes like the others.
+- **What a Prometheus says is no news of the cluster.** Whoever put it there may answer in
+  `kubectl`'s words, or with a 401. It is believed only where `kubectl` printed the same
+  itself since the request went out. A sign-in that failed there stops both ways, anything
+  else only that one.
 - **What failed is remembered for all.** After a sign-in that failed nobody asks
   before the person presses Try Again, since each request would run their program
   again; then the old proxy is ended, for its program may wait for a browser yet. A
@@ -2759,9 +2770,60 @@ what is shown goes in, and what was read comes out.
   lines are no chart.
 - **No answer is believed to be short**: 8 MB, 2,000 series and 2,000 points of each are
   read, and what is left out is said.
-- **It needs a proxy of its own**, which `overterm-kube` doesn't have yet: the one for a
-  cluster's objects refuses every path through a Service. A second one may let through the
-  two that `service` makes, and those alone.
+- **It is asked by a proxy of its own** (A context's proxy), which lets through the two paths
+  that `service` makes, and those alone. `Client::prometheus` reads for as long as somebody
+  shows something. Nobody goes where an answer sends them.
+- **What it says goes through the same masks as a cluster's messages**: errors, notes and the
+  values of labels, before anything is kept.
+- **A week is read once** (`sizing`), when a person asks what a container should ask for, and
+  never again by itself, not even after it failed. Without recording rules the pods are
+  listed first, from what is cheap to read, and only those are read, 50 at most.
+
+## A cluster's charts
+
+`core/crates/kube-charts` (`overterm-kube-charts`) makes what is shown out of those numbers:
+a `Panel` is a chart, its newest value, and in a word or two what that means. It asks for
+nothing and draws nothing.
+
+- **A chart is the same from either place**, metrics-server's samples or Prometheus, and
+  says which it was. Whoever draws it needn't know.
+- **What wasn't read is never nought.** Where the chart would be stands why. All that nodes
+  have together is said only where it is known of each.
+- **A cluster goes in wider steps than a page** (30 s, 3 min, 12 min, 1 h), for each point
+  adds up all there is.
+- **A volume without a size is never full.** EFS says 8 EiB: no share of it is said and no
+  forecast.
+- **What a container should ask for is advice.** It is each pod's own usage, of those the
+  highest, and 15 in 100 more: for CPU of what it stayed under for 95 samples of 100, for
+  memory of the most there was. No CPU limit is suggested. It can be copied as a manifest, in
+  which a name from Prometheus can't be anything but a name.
+
+An object's own page (`page`) is a pod's, a workload's, an autoscaler's, a node's or a
+namespace's:
+
+- **It is made once, of whatever is there** (`Numbers`). With both, what the last quarter of
+  an hour used is from the samples, and what only Prometheus has stands beside it: held back
+  CPU, network, restarts, GPUs.
+- **What costs a lot is a group of its own** (`page::later`): a node's largest pods, its disks,
+  a person's saved queries. It is read only while it is on screen, and is known to be there
+  before it is read, for one that went away once it was would come back when it isn't seen,
+  and be read again.
+- **A sum is said only of what is a sum.** A pod of which one container has no limit has
+  none, and of shares and durations the smaller lines are counted, not added up.
+- **A GPU that somebody holds and nobody uses is said**, for it is paid for.
+
+**What changed is marked** (`marks`): what the object's history says, its events, how its
+containers ended. Nothing is read for it but the pods. A pod keeps only the last end of each
+container, with its moment; `kube-metrics`' `restarts` holds two readings against each other
+and knows of those between them, and Prometheus of older kills, each to a step. A container's
+marks are on its own charts and on those that say what the pods use.
+
+**For an agent a chart is words** (`text`): of each line its lowest, its middle, its highest
+and its newest, against its request and limit, and the newest marks. A gap is said and is
+never nought. It has at most 4 KB and masks nothing: whoever hands it on does, as with all
+else that an agent gets.
+
+These numbers are held to Swift's by shared answers. How a tick or a tip is said is not yet.
 
 ## Terraform
 

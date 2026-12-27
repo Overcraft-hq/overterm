@@ -5004,6 +5004,7 @@ dependencies = [
  "futures",
  "mio",
  "overterm-kube-fake",
+ "overterm-kube-prometheus",
  "overterm-kube-rows",
  "overterm-masking",
  "overterm-net",
@@ -5013,6 +5014,19 @@ dependencies = [
  "saphyr-parser",
  "socket2",
  "zeroize",
+]
+
+[[package]]
+name = "overterm-kube-charts"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "overterm-chart",
+ "overterm-kube-metrics",
+ "overterm-kube-prometheus",
+ "overterm-kube-rows",
+ "proptest",
+ "serde_json",
 ]
 
 [[package]]

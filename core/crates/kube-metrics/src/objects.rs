@@ -16,6 +16,7 @@ use serde_json::value::RawValue;
 
 use crate::loose;
 use crate::quantity;
+use crate::restarts::Pods;
 use crate::samples::Resources;
 use crate::usage::Usage;
 
@@ -303,6 +304,53 @@ fn read(written: &str) -> Option<f64> {
     }
 }
 
+// A workload's pods, before there are any.
+
+/// What each pod of a workload is to be, and how many there are now.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Template {
+    pub containers: Vec<Container>,
+    pub replicas: i64,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct TemplateSpec {
+    #[serde(deserialize_with = "loose::field")]
+    template: Option<TemplateOf>,
+}
+
+#[derive(Deserialize)]
+struct TemplateOf {
+    #[serde(default, deserialize_with = "loose::field")]
+    spec: Option<PodSpec>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct RunningStatus {
+    #[serde(deserialize_with = "loose::field")]
+    replicas: Option<i64>,
+    #[serde(deserialize_with = "loose::field")]
+    current_number_scheduled: Option<i64>,
+    #[serde(deserialize_with = "loose::field")]
+    active: Option<i64>,
+}
+
+/// The pods that a workload of `kind` makes.
+pub fn template(answer: &[u8], kind: &str) -> Result<Template, Malformed> {
+    let object: Object<TemplateSpec, RunningStatus> = serde_json::from_slice(answer)?;
+    let status = object.status.unwrap_or_default();
+    let replicas = match kind {
+        "Job" => status.active,
+        "DaemonSet" => status.current_number_scheduled,
+        _ => status.replicas,
+    };
+    let spec = object.spec.and_then(|spec| spec.template?.spec);
+    let pod = &mut PodObject { metadata: None, spec, status: None };
+    Ok(Template { containers: pod.containers(), replicas: replicas.unwrap_or(0) })
+}
+
 // A pod's containers.
 
 /// A container that runs for as long as its pod does, as the pod's object says it.
@@ -442,6 +490,22 @@ pub fn containers(answer: &[u8]) -> Result<Vec<Container>, Malformed> {
     Ok(serde_json::from_slice::<PodObject>(answer)?.containers())
 }
 
+/// At most `most` pods, of a list or of one pod.
+pub(crate) fn by_pod(answer: &[u8], most: usize) -> Result<Pods, Malformed> {
+    let mut list: List<PodObject> = serde_json::from_slice(answer)?;
+    let is_cut = list.next().is_some() || list.items.len() > most;
+    if list.items.is_empty() {
+        // A list has no name.
+        list.items.push(serde_json::from_slice(answer)?);
+    }
+    let pod = |mut pod: PodObject| {
+        let name = pod.metadata.take()?.name?;
+        Some((name, pod.containers()))
+    };
+    let containers = list.items.into_iter().take(most).filter_map(pod).collect();
+    Ok(Pods { containers, is_cut })
+}
+
 /// What is said of each of `containers` together; `None` where one of them says nothing, for
 /// a part of the sum would look like all of it.
 pub fn together(containers: &[Container], of: impl Fn(&Container) -> Option<f64>) -> Option<f64> {
@@ -532,6 +596,86 @@ pub fn rooms(answer: &[u8]) -> Result<Page<(String, Room)>, Malformed> {
         Some((node.metadata?.name?, room))
     };
     Ok(Page { items: list.items.into_iter().filter_map(room).collect(), next })
+}
+
+/// A node as its object says it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Machine {
+    pub room: Room,
+    /// How many pods it takes.
+    pub pods: Option<i64>,
+    pub spells: Vec<Spell>,
+}
+
+/// Something that isn't as it should be with a node, now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Spell {
+    /// `MemoryPressure`, `Cordoned`.
+    pub title: &'static str,
+    /// In milliseconds since 1970, where it is said.
+    pub since: Option<i64>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct MachineSpec {
+    #[serde(deserialize_with = "loose::field")]
+    unschedulable: Option<bool>,
+    #[serde(deserialize_with = "loose::list")]
+    taints: Vec<Taint>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Taint {
+    key: String,
+    #[serde(default, deserialize_with = "loose::field")]
+    time_added: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct MachineStatus {
+    #[serde(deserialize_with = "loose::field")]
+    allocatable: Option<Resources>,
+    #[serde(deserialize_with = "loose::field")]
+    capacity: Option<Resources>,
+    #[serde(deserialize_with = "loose::list")]
+    conditions: Vec<ConditionOf>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ConditionOf {
+    #[serde(rename = "type")]
+    kind: String,
+    status: String,
+    #[serde(default, deserialize_with = "loose::field")]
+    last_transition_time: Option<String>,
+}
+
+/// Reads one node.
+pub fn machine(answer: &[u8]) -> Result<Machine, Malformed> {
+    let object: Object<MachineSpec, MachineStatus> = serde_json::from_slice(answer)?;
+    let (spec, status) = (object.spec.unwrap_or_default(), object.status.unwrap_or_default());
+    let since = |time: Option<&String>| time.and_then(|time| time::parse(time));
+    let mut spells = Vec::new();
+    for title in ["MemoryPressure", "DiskPressure", "PIDPressure"] {
+        let is_it = |it: &&ConditionOf| it.kind == title && it.status == "True";
+        if let Some(condition) = status.conditions.iter().find(is_it) {
+            spells.push(Spell { title, since: since(condition.last_transition_time.as_ref()) });
+        }
+    }
+    if spec.unschedulable == Some(true) {
+        let is_it = |taint: &&Taint| taint.key == "node.kubernetes.io/unschedulable";
+        let taint = spec.taints.iter().find(is_it);
+        let since = since(taint.and_then(|taint| taint.time_added.as_ref()));
+        spells.push(Spell { title: "Cordoned", since });
+    }
+    let pods = status.allocatable.as_ref().and_then(|room| room.pods.as_ref()?.0);
+    let of = |resources: Option<Resources>| resources.and_then(|it| it.usage());
+    let room = Room { allocatable: of(status.allocatable), capacity: of(status.capacity) };
+    Ok(Machine { room, pods: pods.map(|pods| pods as i64), spells })
 }
 
 // A namespace's pods.

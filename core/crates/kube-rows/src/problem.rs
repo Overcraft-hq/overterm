@@ -92,8 +92,8 @@ pub enum Problem {
     },
     /// The way was closed while somebody waited for it to open.
     Closed,
-    /// As many clusters are reached at once as may be, and none of those ways can
-    /// be closed for this one.
+    /// As many ways are open at once as may be, and none of them can be closed for this
+    /// one. A cluster has a second one while its Prometheus is read.
     AllInUse {
         most: usize,
     },
@@ -412,12 +412,13 @@ impl Problem {
             Self::Closed => {
                 "The connection to the cluster was closed while it opened. Try again.".into()
             }
-            Self::AllInUse { most: 1 } => "Another cluster is in use, and only one may be at a \
-                                           time (Settings ▸ Kubernetes)."
+            Self::AllInUse { most: 1 } => "Another connection to a cluster is in use, and only \
+                                           one may be open at a time (Settings ▸ Kubernetes)."
                 .into(),
-            Self::AllInUse { most } => {
-                format!("{most} clusters are in use, as many as may be (Settings ▸ Kubernetes).")
-            }
+            Self::AllInUse { most } => format!(
+                "{most} connections to clusters are in use, as many as may be open at a time \
+                 (Settings ▸ Kubernetes)."
+            ),
         }
     }
 }

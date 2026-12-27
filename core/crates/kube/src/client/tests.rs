@@ -7,6 +7,9 @@ use futures::task::SpawnExt;
 use overterm_kube_fake::Reply;
 use overterm_kube_fake::api::acme;
 use overterm_kube_fake::lists::{Streams, refusal};
+use overterm_kube_prometheus::reads::{Shown, What, When};
+use overterm_kube_prometheus::span::Range;
+use overterm_kube_prometheus::turns::Asker;
 use overterm_kube_rows::kind::Kind;
 use overterm_kube_rows::list::List;
 use overterm_kube_rows::scope::Scope;
@@ -290,4 +293,34 @@ fn a_client_that_is_gone_asks_nothing_more() {
     until("it is kept", || rows(&kept) == truth(&world));
     drop(kept);
     until("nothing is open", || world.fake.watches() == 0);
+}
+
+#[test]
+fn a_prometheus_is_read_only_while_somebody_looks() {
+    let (world, client) = acme_world();
+    let service = Service::new("monitoring", "prometheus", "9090").unwrap();
+    let paths = service.paths();
+    let one = r#"{"status":"success","data":{"resultType":"vector","result":[]}}"#;
+    world.fake.says("/api/v1/namespaces/monitoring", Some(Reply::json(200, one)));
+    let (reads, runs) = client.prometheus(service, || {});
+    world.pool.spawn(runs).unwrap();
+    let asked = || asked(&world, "/services/");
+    for _ in 0..20 {
+        world.hands.go(60);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(asked(), 0);
+    let shown = Shown { what: What::Cluster, when: When::Last(Range::Hour) };
+    reads.with(|reads, now| reads.show(1, Asker::Page, vec![shown], now));
+    until("it is asked what it holds", || asked() >= 1);
+    until("it is read", || reads.with(|reads, _| reads.profile().is_some()));
+    reads.with(|reads, now| reads.show(1, Asker::Page, Vec::new(), now));
+    let its = world.fake.asked().into_iter().filter(|path| path.contains("/services/"));
+    for path in its {
+        let path = path.strip_prefix("GET ").unwrap().split_once('?').unwrap().0.to_owned();
+        assert!(paths.contains(&path), "{path}");
+    }
+    let mut opened = world.opened();
+    opened.sort();
+    assert_eq!(opened, ["shop", "shop monitoring/prometheus:9090"], "each its own way");
 }

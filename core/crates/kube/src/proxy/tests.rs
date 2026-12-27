@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
+use overterm_kube_prometheus::service::Service;
 use overterm_kube_rows::problem::{Problem, Why};
 use overterm_platform::process::warden::Guard;
 use overterm_platform::process::{Cancel, Environment, Processes};
@@ -15,7 +16,7 @@ use crate::{Context, Contexts, Kubeconfigs, Kubectl, told};
 mod real;
 #[cfg(windows)]
 mod rights;
-mod server;
+pub(crate) mod server;
 
 /// A run of the test's own, with contexts of its own.
 pub(crate) struct World {
@@ -64,8 +65,18 @@ impl World {
     }
 
     fn open(&self, kubectl: &Kubectl, context: &str) -> Result<Proxy, Problem> {
+        self.open_to(kubectl, context, None)
+    }
+
+    fn open_to(
+        &self,
+        kubectl: &Kubectl,
+        context: &str,
+        prometheus: Option<&Service>,
+    ) -> Result<Proxy, Problem> {
         let context = self.context(context);
-        Proxy::open(&self.platform, &self.processes, kubectl, &context, &Cancel::new())
+        let cancel = Cancel::new();
+        Proxy::open(&self.platform, &self.processes, kubectl, &context, prometheus, &cancel)
     }
 
     /// A program that says something and ends.
