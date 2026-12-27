@@ -10,7 +10,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-# What fonts there are; `usvg` has it already, and what reads them.
+# What fonts there are; `usvg` has it already.
 fontdb = { version = "0.24", default-features = false, features = ["fontconfig", "fs", "memmap"] }
 overterm-reader = { path = "../reader" }
-ttf-parser = "0.25"
+skrifa.workspace = true

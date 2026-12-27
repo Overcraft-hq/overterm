@@ -5,6 +5,10 @@ use std::sync::LazyLock;
 use fontdb::{Database, FaceInfo, ID, Source};
 use overterm_reader::Lost;
 use overterm_reader::wire::{In, Out, send_bytes};
+use skrifa::instance::{LocationRef, Size};
+use skrifa::outline::{DrawSettings, OutlinePen};
+use skrifa::raw::TableProvider as _;
+use skrifa::{FontRef, MetadataProvider as _};
 
 use crate::{FILE, Face, Family, Generic, Script, Style, Wanted, answer};
 
@@ -134,16 +138,7 @@ fn query(
 fn having(letter: char, ids: impl Iterator<Item = ID>) -> Option<ID> {
     let mut blank = None;
     for id in ids {
-        let has = FONTS.with_face_data(id, |data, index| {
-            let face = ttf_parser::Face::parse(data, index).ok()?;
-            let glyph = face.glyph_index(letter).filter(|glyph| glyph.0 != 0)?;
-            Some(
-                face.outline_glyph(glyph, &mut Nowhere).is_some()
-                    || face.is_color_glyph(glyph)
-                    || face.glyph_svg_image(glyph).is_some()
-                    || face.glyph_raster_image(glyph, u16::MAX).is_some(),
-            )
-        });
+        let has = FONTS.with_face_data(id, |data, index| draws(data, index, letter));
         match has.flatten() {
             Some(true) => return Some(id),
             Some(false) => blank = blank.or(Some(id)),
@@ -153,14 +148,42 @@ fn having(letter: char, ids: impl Iterator<Item = ID>) -> Option<ID> {
     blank
 }
 
-/// Asked only whether there is an outline.
-struct Nowhere;
+/// Whether a font has a picture of a letter; none if it doesn't know it.
+fn draws(data: &[u8], index: u32, letter: char) -> Option<bool> {
+    let font = FontRef::from_index(data, index).ok()?;
+    // A font of symbols has them in the letters' places: a hand for an "a".
+    let letters = Some(font.charmap()).filter(|letters| !letters.is_symbol())?;
+    let glyph = letters.map(letter).filter(|glyph| glyph.to_u32() != 0)?;
+    let has_outline = || {
+        let mut pen = Asked(false);
+        let settings = DrawSettings::unhinted(Size::unscaled(), LocationRef::default());
+        let outline = font.outline_glyphs().get(glyph)?;
+        outline.draw(settings, &mut pen).ok()?;
+        pen.0.then_some(())
+    };
+    let in_svg = || font.svg().ok()?.glyph_data(glyph).ok()?;
+    Some(
+        has_outline().is_some()
+            || font.color_glyphs().get(glyph).is_some()
+            || in_svg().is_some()
+            || font.bitmap_strikes().glyph_for_size(Size::unscaled(), glyph).is_some(),
+    )
+}
 
-impl ttf_parser::OutlineBuilder for Nowhere {
+/// Asked only whether there is an outline.
+struct Asked(bool);
+
+impl OutlinePen for Asked {
     fn move_to(&mut self, _: f32, _: f32) {}
-    fn line_to(&mut self, _: f32, _: f32) {}
-    fn quad_to(&mut self, _: f32, _: f32, _: f32, _: f32) {}
-    fn curve_to(&mut self, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32) {}
+    fn line_to(&mut self, _: f32, _: f32) {
+        self.0 = true;
+    }
+    fn quad_to(&mut self, _: f32, _: f32, _: f32, _: f32) {
+        self.0 = true;
+    }
+    fn curve_to(&mut self, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32) {
+        self.0 = true;
+    }
     fn close(&mut self) {}
 }
 
@@ -347,6 +370,19 @@ mod tests {
             assert!(called(name).is_some() && called(&name.to_uppercase()).is_some(), "{name}");
             let family = &info.families[0].0;
             assert!(called(family).is_some() && called(&format!("{family},Bold")).is_some());
+        }
+    }
+
+    /// Where they are installed: in the order of the fonts they come before
+    /// many that have the letter.
+    #[test]
+    fn a_font_of_symbols_has_no_letters() {
+        for info in FONTS.faces() {
+            let name = &info.post_script_name;
+            if ["Webdings", "Wingdings"].iter().any(|symbols| name.starts_with(symbols)) {
+                let has = FONTS.with_face_data(info.id, |data, index| draws(data, index, 'ß'));
+                assert_eq!(has, Some(None), "{name}");
+            }
         }
     }
 
