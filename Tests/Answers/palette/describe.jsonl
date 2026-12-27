@@ -1,0 +1,17 @@
+{"answer":"On","input":"on"}
+{"answer":"Off","input":"off"}
+{"answer":"14","input":"int"}
+{"answer":"-3","input":"negative"}
+{"answer":"1.5","input":"double"}
+{"answer":"12","input":"whole double"}
+{"answer":"—","input":"empty string"}
+{"answer":"Dracula","input":"string"}
+{"answer":"abcdefghijabcdefghijabcdefghijabcdefghij…","input":"long string"}
+{"answer":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","input":"forty"}
+{"answer":"none","input":"empty list"}
+{"answer":"a, b","input":"list"}
+{"answer":"a, b, c +2","input":"long list"}
+{"answer":"1 entry","input":"entries"}
+{"answer":"2 entries","input":"two entries"}
+{"answer":"2","input":"records"}
+{"answer":"—","input":"none"}

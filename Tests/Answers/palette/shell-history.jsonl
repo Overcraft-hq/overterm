@@ -1,0 +1,12 @@
+{"answer":["make"],"input":{"limit":1,"text":"git status\nls\ngit status\nmake\n"}}
+{"answer":["make","git status","ls"],"input":{"limit":2000,"text":"git status\nls\ngit status\nmake\n"}}
+{"answer":["git log"],"input":{"limit":1,"text":": 1699999999:0;git log\n: 1700000000:0;ls -la\n: 1700000001:0;git log\n"}}
+{"answer":["git log","ls -la"],"input":{"limit":2000,"text":": 1699999999:0;git log\n: 1700000000:0;ls -la\n: 1700000001:0;git log\n"}}
+{"answer":[],"input":{"limit":1,"text":""}}
+{"answer":[],"input":{"limit":2000,"text":""}}
+{"answer":[],"input":{"limit":1,"text":"\n\n"}}
+{"answer":[],"input":{"limit":2000,"text":"\n\n"}}
+{"answer":["cargo build"],"input":{"limit":1,"text":"export TOKEN=abc\ncargo build\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n"}}
+{"answer":["cargo build"],"input":{"limit":2000,"text":"export TOKEN=abc\ncargo build\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n"}}
+{"answer":["b\r"],"input":{"limit":1,"text":"a\r\nb\r\n"}}
+{"answer":["b\r","a\r"],"input":{"limit":2000,"text":"a\r\nb\r\n"}}

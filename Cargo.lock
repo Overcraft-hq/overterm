@@ -5856,6 +5856,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-palette"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "overterm-command-line",
+ "overterm-masking",
+ "overterm-search",
+ "overterm-settings",
+ "regex",
+ "serde_json",
+]
+
+[[package]]
 name = "overterm-pictures"
 version = "0.0.0"
 dependencies = [
