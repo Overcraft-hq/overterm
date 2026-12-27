@@ -61,7 +61,8 @@ pub(crate) struct Host {
     pub(crate) programs: Mutex<HashMap<String, Launch>>,
     pub(crate) terraform: Mutex<Option<PathBuf>>,
     found: Mutex<HashMap<&'static str, Launch>>,
-    deaths: Mutex<HashMap<&'static str, u32>>,
+    /// How often each one's servers died, and why the last did.
+    deaths: Mutex<HashMap<&'static str, (u32, String)>>,
     is_over: AtomicBool,
 }
 
@@ -110,17 +111,21 @@ impl Host {
         Some(launch)
     }
 
-    pub(crate) fn is_given_up(&self, spec: &Spec) -> bool {
-        lock(&self.deaths).get(spec.id).is_some_and(|&deaths| deaths >= MOST_DEATHS)
+    /// Why no other is started, if that is so.
+    pub(crate) fn given_up(&self, spec: &Spec) -> Option<String> {
+        let deaths = lock(&self.deaths);
+        let (_, why) = deaths.get(spec.id).filter(|(deaths, _)| *deaths >= MOST_DEATHS)?;
+        Some(why.clone())
     }
 
-    pub(crate) fn count_death(&self, spec: &Spec, ran: Duration) {
+    pub(crate) fn count_death(&self, spec: &Spec, ran: Duration, why: &str) {
         let mut deaths = lock(&self.deaths);
-        let deaths = deaths.entry(spec.id).or_default();
+        let (deaths, last) = deaths.entry(spec.id).or_default();
         if ran >= self.limits.proven {
             *deaths = 0;
         }
         *deaths += 1;
+        why.clone_into(last);
     }
 
     pub(crate) fn forgive(&self, id: &str) {

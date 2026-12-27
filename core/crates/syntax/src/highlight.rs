@@ -21,7 +21,7 @@ const INJECTED_TIME: Duration = Duration::from_millis(200);
 /// How many of those are kept for the next time.
 const MAX_KEPT: usize = 1000;
 /// How many matches a query may have begun at once.
-const MATCHES: u32 = 2048;
+pub(crate) const MATCHES: u32 = 2048;
 
 /// Bytes of the text, and Helix's name for what they are:
 /// `keyword.control.return`. A theme that doesn't know a name takes the
@@ -235,12 +235,12 @@ fn ranges(node: Node, children: Children) -> Vec<tree_sitter::Range> {
     ranges
 }
 
-fn node_text(text: &Rope, node: Node) -> String {
+pub(crate) fn node_text(text: &Rope, node: Node) -> String {
     RopeText(text).text(node).collect()
 }
 
 /// The text a query's predicates read.
-struct RopeText<'a>(&'a Rope);
+pub(crate) struct RopeText<'a>(pub &'a Rope);
 
 impl<'a> TextProvider<&'a str> for RopeText<'a> {
     type I = overterm_text::Chunks<'a>;

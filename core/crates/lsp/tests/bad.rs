@@ -58,6 +58,52 @@ fn one_that_dies_is_started_again_once() {
 }
 
 #[test]
+fn a_person_starts_one_again() {
+    let bench = bench(&["die=textDocument/hover", "once=FILEdied"]);
+    let mut editor = bench.open("repo/a.go", "bad");
+    until("bad", || editor.bad() == ["bad"]);
+    assert_eq!(editor.server.last_end(), None);
+    // One that runs, and what is asked of it meanwhile.
+    editor.server.restart();
+    editor.put(3, "!");
+    let folds = editor.server.folds();
+    assert_eq!(folds.wait(), Ok(vec![]));
+    until("another", || bench.starts() == 2 && editor.is_running());
+    until("bad again", || editor.bad() == ["bad"]);
+    assert_eq!(bench.told("textDocument/didOpen").len(), 2);
+    assert_eq!(bench.told("exit").len(), 1);
+
+    // One that was given up on, and says why in every checkout.
+    let why = "exit code 3: fake: I can't go on";
+    for _ in 0..2 {
+        let _ = fs::remove_file(bench.path("died"));
+        assert_eq!(editor.server.hover(0).wait(), Err(Fault::Ended(why.to_owned())));
+    }
+    until("failed", || editor.server.status() == Status::Failed(why.to_owned()));
+    fs::create_dir_all(bench.path("other/.git")).unwrap();
+    let other = bench.open("other/a.go", "");
+    until("given up", || other.server.status() == Status::Failed(why.to_owned()));
+    editor.server.restart();
+    assert_eq!(editor.served(), "bad!");
+    assert_eq!(editor.server.last_end().as_deref(), Some(why));
+    assert_eq!(bench.starts(), 4);
+    other.server.restart();
+    assert_eq!(other.served(), "");
+}
+
+#[test]
+fn one_that_hangs_is_started_again() {
+    let bench = bench_with(&["mute"], short());
+    let editor = bench.open("repo/a.go", "a");
+    until("it starts", || bench.starts() == 1);
+    bench.serve("go", &[]);
+    editor.server.restart();
+    assert_eq!(editor.server.status(), Status::Starting);
+    assert_eq!(editor.served(), "a");
+    assert_eq!(bench.starts(), 2);
+}
+
+#[test]
 fn all_that_was_asked_is_answered_when_it_dies() {
     let arguments = ["silent=textDocument/hover", "die=textDocument/documentSymbol"];
     let bench = bench(&arguments);

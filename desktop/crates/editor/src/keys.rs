@@ -5,7 +5,10 @@
 
 use std::rc::Rc;
 
-use gpui::{Action, App, KeyBinding, KeyBindingContextPredicate, actions};
+use gpui::{
+    Action, App, KeyBinding, KeyBindingContextPredicate, KeybindingKeystroke, Keystroke, Modifiers,
+    actions,
+};
 use gpui_base::actions as moves;
 use gpui_base::input::{self as view, Enter};
 
@@ -39,6 +42,12 @@ actions!(
         GoToSymbol,
         RenameSymbol,
         FormatDocument,
+        RestartServer,
+        GoBack,
+        GoForward,
+        GoToLine,
+        GoToFile,
+        ShowMenu,
     ]
 );
 
@@ -94,9 +103,63 @@ impl Command {
         }
     }
 
+    /// The one of its keys to show: the first we give it if that is among
+    /// them, else the one that counts most. The view brings keys of its own.
+    pub(crate) fn main_of<'a>(&self, bound: &'a [KeyBinding]) -> Option<&'a KeyBinding> {
+        let first = self.keys().first().and_then(|keys| Keystroke::parse(keys).ok());
+        let is_first = |one: &&KeyBinding| match (one.keystrokes(), &first) {
+            ([only], Some(first)) => only.inner() == first,
+            _ => false,
+        };
+        bound.iter().find(is_first).or(bound.last())
+    }
+
     pub fn all() -> &'static [Self] {
         ALL
     }
+
+    pub fn named(id: &str) -> Option<&'static Self> {
+        ALL.iter().find(|one| one.id == id)
+    }
+}
+
+/// Keys as this system's menus write them.
+pub(crate) fn shown(keys: &[KeybindingKeystroke]) -> String {
+    let is_mac = cfg!(target_os = "macos");
+    let all = keys.iter().map(|one| written(one.modifiers(), one.key(), is_mac));
+    all.collect::<Vec<_>>().join(" ")
+}
+
+/// `⌥⇧F` on a Mac, `Alt+Shift+F` elsewhere.
+fn written(held: &Modifiers, key: &str, is_mac: bool) -> String {
+    let platform = if cfg!(windows) { "Win+" } else { "Super+" };
+    let signs = [
+        (held.control, "⌃", "Ctrl+"),
+        (held.alt, "⌥", "Alt+"),
+        (held.shift, "⇧", "Shift+"),
+        (held.platform, "⌘", platform),
+    ];
+    let held = signs.into_iter().filter(|(is_held, ..)| *is_held);
+    let mut all: String = held.map(|(_, mac, other)| if is_mac { mac } else { other }).collect();
+    let sign = match key {
+        "up" => "↑",
+        "down" => "↓",
+        "left" => "←",
+        "right" => "→",
+        "enter" if is_mac => "↩",
+        "tab" if is_mac => "⇥",
+        "escape" if is_mac => "⎋",
+        "backspace" if is_mac => "⌫",
+        "delete" if is_mac => "⌦",
+        _ => "",
+    };
+    all += sign;
+    if sign.is_empty() {
+        let mut letters = key.chars();
+        all.extend(letters.next().into_iter().flat_map(char::to_uppercase));
+        all += letters.as_str();
+    }
+    all
 }
 
 /// The keys of every command. The app calls it again after it has cleared its
@@ -159,12 +222,12 @@ const ALL: &[Command] = commands![
     "editor.outdent", "Outdent", Text, view::Outdent, ["cmd-["], ["ctrl-["], ["ctrl-["];
     "editor.selectNext", "Add Next Match to Selection", Text, SelectNextMatch, ["cmd-d"], ["ctrl-d"], ["ctrl-d"];
     "editor.selectAll", "Select All Matches", Text, SelectAllMatches, ["cmd-shift-l"], ["ctrl-shift-l"], ["ctrl-shift-l"];
-    "editor.addCaretAbove", "Add Caret Above", Text, view::AddCursorAbove, ["cmd-alt-up"], ["ctrl-alt-up"], ["shift-alt-up"];
-    "editor.addCaretBelow", "Add Caret Below", Text, view::AddCursorBelow, ["cmd-alt-down"], ["ctrl-alt-down"], ["shift-alt-down"];
+    "editor.addCaretAbove", "Add Caret Above", Text, view::AddCursorAbove, ["ctrl-shift-up"], ["ctrl-alt-up"], ["shift-alt-up"];
+    "editor.addCaretBelow", "Add Caret Below", Text, view::AddCursorBelow, ["ctrl-shift-down"], ["ctrl-alt-down"], ["shift-alt-down"];
     "editor.toggleSoftWrap", "Toggle Soft Wrap", Text, ToggleWrap, ["alt-z"], ["alt-z"], ["alt-z"];
     "editor.nextProblem", "Next Problem", Text, NextProblem, ["f8"], ["f8"], ["f8"];
     "editor.previousProblem", "Previous Problem", Text, PreviousProblem, ["shift-f8"], ["shift-f8"], ["shift-f8"];
-    "editor.problems", "Problems in File…", Editor, ListProblems, ["cmd-shift-m"], ["ctrl-shift-m"], ["ctrl-shift-m"];
+    "editor.problems", "Problems in Open Files…", Editor, ListProblems, ["cmd-shift-m"], ["ctrl-shift-m"], ["ctrl-shift-m"];
     "editor.complete", "Show Completions", Text, Complete, ["ctrl-space"], ["ctrl-space"], ["ctrl-space"];
     "editor.parameterHints", "Show Parameter Hints", Text, ShowSignature, [], ["ctrl-shift-space"], ["ctrl-shift-space"];
     "editor.showHover", "Show Hover", Text, ShowHover, ["alt-f1"], ["ctrl-f1"], ["ctrl-f1"];
@@ -172,6 +235,13 @@ const ALL: &[Command] = commands![
     "editor.findReferences", "Find All References", Text, FindReferences, ["shift-f12"], ["shift-f12"], ["shift-f12"];
     "editor.renameSymbol", "Rename Symbol…", Text, RenameSymbol, ["f2"], ["f2"], ["f2"];
     "editor.formatDocument", "Format Document", Text, FormatDocument, ["shift-alt-f"], ["shift-alt-f"], ["ctrl-shift-i"];
+    "editor.goBack", "Go Back", Editor, GoBack, ["ctrl--"], ["alt-left"], ["alt-left", "ctrl-alt--"];
+    // With Shift the key gives another sign, and is known by that.
+    "editor.goForward", "Go Forward", Editor, GoForward, ["ctrl-_"], ["alt-right"], ["alt-right", "ctrl-_"];
+    "editor.goToFile", "Go to File…", Editor, GoToFile, ["cmd-p"], ["ctrl-p"], ["ctrl-p"];
+    "editor.goToLine", "Go to Line…", Editor, GoToLine, ["ctrl-g"], ["ctrl-g"], ["ctrl-g"];
+    "editor.showMenu", "Show Context Menu", Text, ShowMenu, ["shift-f10"], ["shift-f10", "menu"], ["shift-f10", "menu"];
+    "editor.restartServer", "Restart Language Server", Editor, RestartServer, [], [], [];
     "editor.goToSymbol", "Go to Symbol in File…", Editor, GoToSymbol, ["cmd-shift-o"], ["ctrl-shift-o"], ["ctrl-shift-o"];
 
     "editor.newLine", "New Line", Field, Enter { secondary: false, shift: false }, ["enter"], ["enter"], ["enter"];
@@ -231,6 +301,24 @@ mod tests {
         });
     }
 
+    #[test]
+    fn keys_as_a_menu_writes_them() {
+        let as_written = |key: &'static str, is_mac| {
+            let key = gpui::Keystroke::parse(key).unwrap();
+            written(&key.modifiers, &key.key, is_mac)
+        };
+        for (key, mac, other) in [
+            ("shift-alt-f", "⌥⇧F", "Alt+Shift+F"),
+            ("ctrl-/", "⌃/", "Ctrl+/"),
+            ("shift-f12", "⇧F12", "Shift+F12"),
+            ("alt-left", "⌥←", "Alt+←"),
+            ("ctrl-pageup", "⌃Pageup", "Ctrl+Pageup"),
+        ] {
+            assert_eq!((&*as_written(key, true), &*as_written(key, false)), (mac, other));
+        }
+        assert_eq!(as_written("cmd-x", true), "⌘X");
+    }
+
     /// Two columns that are easily taken for one another.
     #[test]
     fn linux_differs_from_windows_where_vs_code_does() {
@@ -246,6 +334,8 @@ mod tests {
                 ("editor.addCaretAbove", "ctrl-alt-up", "shift-alt-up"),
                 ("editor.addCaretBelow", "ctrl-alt-down", "shift-alt-down"),
                 ("editor.formatDocument", "shift-alt-f", "ctrl-shift-i"),
+                ("editor.goBack", "alt-left", "alt-left ctrl-alt--"),
+                ("editor.goForward", "alt-right", "alt-right ctrl-_"),
             ]
         );
     }

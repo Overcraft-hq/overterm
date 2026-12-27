@@ -57,6 +57,7 @@ impl EditorPane {
         let (places, is_cut) = self
             .view
             .update(cx, |view, cx| bridge::follow(view, text, &applied, whole, most, window, cx));
+        self.aim_at_caret(cx);
         self.fill(Going { places, scrolled: is_cut.then_some(scrolled) }, window, cx);
         self.followed(&applied.splices, window, cx);
     }
@@ -91,9 +92,11 @@ impl EditorPane {
             self.parse(cx);
             self.server_follows(splices, &text);
             self.picker_follows(splices);
+            self.history_follows(splices);
             self.renaming_follows(splices);
             self.completion_follows(splices);
             self.signature_follows(splices);
+            self.breadcrumb_follows(splices, cx);
             self.go_on();
             self.hover_goes();
             self.search_followed(splices, cx);
@@ -211,6 +214,7 @@ impl EditorPane {
         }
         if places != self.seen {
             self.stay();
+            self.aim_looks(cx);
             self.seen = places;
             self.whole_word = false;
             self.document.buffer_mut().end_step();
@@ -218,6 +222,7 @@ impl EditorPane {
             self.completion_looks(cx);
             self.signature_looks(cx);
             self.leave_hover(cx);
+            self.breadcrumb_looks(cx);
             cx.emit(EditorEvent::Selected);
             // The foot says what is wrong where the caret is.
             let said = self.said.is_some();

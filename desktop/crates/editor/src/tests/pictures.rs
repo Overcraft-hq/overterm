@@ -5,6 +5,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui::{
     AnyWindowHandle, AppContext as _, Entity, Focusable as _, HeadlessAppContext, Hsla, Rgba, px,
@@ -12,12 +13,14 @@ use gpui::{
 };
 use image::RgbaImage;
 use overterm_lsp::{Completion, Diagnostic, Severity, Status};
+use overterm_platform::Platform;
 use overterm_syntax::Language;
 use overterm_text::{Rope, position};
 use serde_json::json;
 
 use super::Shown;
 use super::serving::Bench;
+use crate::problems::ProblemsOf;
 use crate::{EditorPane, Look, Options, Shape};
 
 pub(crate) struct Stage {
@@ -190,6 +193,69 @@ fn a_text_in_its_colours() {
     assert!(count(&picture, look.background) > 100_000);
 }
 
+/// The line over the text, whole and in a window with no room for it.
+#[test]
+fn where_the_caret_is() {
+    let folder = tempfile::tempdir().unwrap();
+    let source = folder.path().join("overterm").join("desktop").join("src");
+    std::fs::create_dir_all(folder.path().join("overterm").join(".git")).unwrap();
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(source.join("greeting.rs"), SAMPLE).unwrap();
+    let platform = Platform::isolated(super::APP).unwrap();
+    let look = Look::default();
+    for (width, name) in [(700., "breadcrumb"), (200., "breadcrumb-narrow")] {
+        let (path, options) = (source.join("greeting.rs"), Options { breadcrumb: true, ..rust() });
+        let Some(mut stage) = Stage::new((width, 300.), |window, cx| {
+            EditorPane::open(path, &platform, options, Look::default(), window, cx)
+        }) else {
+            return;
+        };
+        let begun = std::time::Instant::now();
+        while stage.update(|pane, _, _| pane.is_reading()) {
+            assert!(begun.elapsed() < Duration::from_secs(20), "it is not read");
+            stage.settle();
+        }
+        let words = SAMPLE.find("words").unwrap();
+        stage.update(|pane, _, cx| pane.select(&[words..words], cx));
+        let is_known = |pane: &EditorPane| pane.breadcrumb_words().0.ends_with("say");
+        while !stage.update(|pane, _, _| is_known(pane)) {
+            assert!(begun.elapsed() < Duration::from_secs(20), "it is not known");
+            stage.cx.background_executor().advance_clock(Duration::from_millis(100));
+            stage.settle();
+        }
+        let picture = stage.picture(name);
+        let scale = picture.width() as f32 / width;
+        let line = image::imageops::crop_imm(&picture, 0, 0, picture.width(), (26. * scale) as u32);
+        let line = line.to_image();
+        assert!(count(&line, look.text) > 20 && count(&line, look.dim) > 20);
+    }
+}
+
+/// The menu, and one that has no room below the pointer nor beside it.
+#[test]
+fn what_a_right_click_offers() {
+    let look = Look::default();
+    for (at, name) in [((160., 60.), "menu"), ((690., 290.), "menu-in-the-corner")] {
+        let Some(mut stage) = Stage::new((700., 300.), |window, cx| {
+            EditorPane::with_text(SAMPLE, rust(), Look::default(), window, cx)
+        }) else {
+            return;
+        };
+        let words = SAMPLE.find("words").unwrap();
+        stage.update(|pane, _, cx| pane.select(&[words..words + 5], cx));
+        stage.settle();
+        let before = stage.picture("menu-before");
+        stage.update(|pane, window, cx| {
+            pane.open_menu(gpui::point(px(at.0), px(at.1)), window, cx);
+            pane.menu.as_mut().unwrap().go(1);
+        });
+        stage.settle();
+        let picture = stage.picture(name);
+        let raised = count(&picture, look.raised);
+        assert!(raised > count(&before, look.raised) + 40_000, "{raised}");
+    }
+}
+
 #[test]
 fn found_and_composed_and_asked() {
     let look = Look::default();
@@ -295,7 +361,7 @@ fn what_is_wrong_is_marked() {
     for (color, name) in [(look.error, "error"), (look.caution, "warning"), (look.note, "note")] {
         assert!(count(&picture, color) > count(&plain, color) + 40, "no {name} is marked");
     }
-    stage.update(|pane, window, cx| pane.list_problems(window, cx));
+    stage.update(|pane, window, cx| pane.list_problems(ProblemsOf::File, window, cx));
     stage.settle();
     let picture = stage.picture("problems-list");
     assert!(count(&picture, look.raised) > 20_000, "there is no list");
@@ -467,9 +533,7 @@ fn what_is_known_is_seen() {
         }
         stage.settle();
     };
-    until(&mut stage, |pane| {
-        pane.service.server.as_ref().is_some_and(|server| server.status() == Status::Running)
-    });
+    until(&mut stage, |pane| pane.server_status() == Some(Status::Running));
     // The eleventh line, of the 22 there is room for.
     let at = SAMPLE.find("String::new").unwrap();
     stage.update(|pane, _, cx| {
