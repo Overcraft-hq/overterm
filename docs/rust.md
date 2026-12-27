@@ -62,7 +62,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/net` | HTTP/1.1 — or HTTP/2 (`Protocol::Http2`: prior knowledge over TCP or a unix socket, ALPN `h2` over TLS) — to a server over TCP, TLS (the system's certificates, or a configuration of the caller's) or a unix socket: bounded, cancellable, streamed, upgraded into bytes both ways; a body written as it goes beside its answer read as it comes (`duplex`), an answer's trailers |
 | `core/crates/api` | the API client's files and plans: Bruno's `.bru` written back byte for byte, a request, variables, the plan that goes out, AWS SigV4, the importers (cURL, `.http`, Postman, OpenAPI in JSON or YAML), GraphQL's schema, Protobuf by descriptor, saved examples, the mock server's answers, a collection on disk, cookies, MCP servers' configs and OAuth's pure parts, an environment's secrets, a WebSocket's plan, a gRPC request's plan (`grpc`: metadata, auth, messages, .proto files, the client certificate bruno.json names), what a checkout offers to start from (`discovery`: OpenAPI, Postman and .http files) |
 | `core/crates/api-script` | the API client running: Bruno's scripts in Boa over the Swift app's own prelude, a request from start to end, the HTTP client over `overterm-net`, the collection runner, WebSockets; the MCP client (`mcp`: JSON-RPC over a process's stdio started by `overterm-platform`, Streamable HTTP and the 2024 SSE transport, the server's own requests answered, refused or waited on) and MCP authorization's network side (`mcp_sign_in`: discovery, registration, the loopback redirect, the token exchange and refresh); gRPC (`grpc`: over `overterm-net`'s HTTP/2, unary and every stream, length-prefixed messages by `overterm_api::protobuf`, gzip read, status and trailers, server reflection, a call left open; mTLS — `identity`: bruno.json's files read, a PEM certificate and key, PKCS#8 encrypted or not, or a PKCS#12 bundle, by `overterm-database-tls`'s loader and presented through it; `protoc`: a collection's .proto files compiled by the machine's protoc, run through `overterm-platform`, its descriptor set read by `overterm_api::protobuf::file_set`); an API a tab serves, found at the paths frameworks publish OpenAPI at (`discovery`); the agents' `api_` tools as far as they are pure (`agent`: their definitions, arguments, what an agent is told — credentials masked, secrets taken out) and a request's responses this session (`history`) |
-| `core/crates/database` | the database client's core: SQL's text and dialects, completion, export, every console language and the per-kind dispatcher, connections and their secrets, table edits, S3's signer, the SSH tunnel, Kafka's wire, BSON and Mongo's sign-in |
+| `core/crates/database` | the database client's core: SQL's text and dialects, completion, export, every console language and the per-kind dispatcher, connections and their secrets, table edits, S3's signer, the SSH tunnel, Kafka's wire, BSON and Mongo's sign-in; sizes in `ByteCountFormatter`'s English words (`byte_count`: a file's in thousands, a server's in 1,024s, pinned to Swift's answers) |
 | `core/crates/database-sqlite` | SQLite through its C library, bundled: the one database crate with `unsafe`, each block with its reason; a file of the app's own beside the client (`file`: opened only if there, never through a link, values bound, rows as SQLite holds them) |
 | `core/crates/database-postgres` | PostgreSQL's protocol: SCRAM, TLS, cancel, the catalog, values as the server writes them |
 | `core/crates/database-kafka` | Kafka over `KafkaWire` on a socket: SASL PLAIN, SCRAM and OAUTHBEARER (the client credentials grant at the token URL, its token kept until 80 % of its life), TLS with a client certificate when the connection names one (`identity`: the PEM chain's file, the key or PKCS#12 bundle and its passphrase the keychain's — Swift's `KafkaClientIdentity`), each partition's leader, topics, PEEK by offset (gzip, Snappy, LZ4, zstd), PUBLISH, groups and their lag; topics created, deleted, their configs read and changed; an empty group's offsets reset, the plan first, EXECUTE an admin's OffsetCommit; a Schema Registry's values (`schema`: Confluent's five-byte frame, the schema fetched by id over `overterm-net` and kept for the connection, a failure a minute; Avro's binary encoding and Protobuf's wire format against the registry's own text — both read here, every count and nesting bounded —, JSON Schema as text, a `schema` column saying how) |
@@ -2526,6 +2526,68 @@ and a test in the app (`THE_EDITORS_ON_A_MAC` and two more) fails for one that i
 
 A key whose command can't be done now does nothing. It isn't typed into the
 terminal, where a program that asked for every key would hear of it.
+
+#### Every command's default, decided (#161)
+
+The tables above are the window's. Every command's default on Linux and
+Windows, all 308 of them beside the Mac's, is one table in `core/crates/settings`
+(`keybindings/other.rs`, `OTHER_KEYS`; `Command::key_on(System)`,
+`Command::place`; `Keybindings::load_on` reads the file over a system's
+defaults). The Swift app had none; the owner left the decision to this work,
+and this is it. A person changes any of them in `keybindings.json`, as on the
+Mac; the defaults themselves change in that table, whose tests say what may not
+be done.
+
+- **Kept as decided**: every key of the window's and the editor's above
+  (`overterm-window`'s commands, `overterm-editor`'s VS Code keys), Ghostty's own
+  for its actions (Ctrl+Shift+T, Ctrl+Shift+O, Ctrl+Tab, Ctrl+Super+], Alt+F4…).
+- **Ctrl+Shift+X, then the ⌥⌘ letter**: every panel and page, and Claude's and
+  Codex's tabs (C, X). **With Shift** after it: a ⇧⌘ command whose Ctrl+Shift
+  key is already Ghostty's or the window's — New Task (N: Ctrl+Shift+N is a new
+  window), the agents' overview (A: Select All), Review Branch (R: Reopen Closed
+  Tab), the browser (B: the sidebar), Copy Output (C: Copy) — and the two ⌥⌘
+  letters the window had given away before: opencode's tab (O, every tab at once)
+  and today's note (T, Tab Info). History is Ctrl+Shift+X, Y (⌘Y; the browsers'
+  Ctrl+H is Backspace in a terminal). Find in Files is Ctrl+Shift+X, F
+  (Ctrl+Shift+F is the terminal's search).
+- **Ctrl+Shift+G, then the ⌃⌘ letter**: the groups as before, and now the
+  switchers (Docker P, Kubernetes J, Activity A, Terraform E), the browser's
+  address (L), Mirror Keys (M), Equalize Panes (=), and with Shift presentation
+  (⇧⌃⌘P).
+- **Two keys of Ctrl+Shift left free were taken**: L for Rerun (⌘R; R reopens a
+  tab) and M for Copy Mode (⇧⌘X; X leads, and M is Windows Terminal's mark mode).
+  In the editor both are VS Code's (Select All Matches, Problems), as are O, K
+  and Enter: the tests name each key the editor or the browser has over the
+  window's, and fail at a new one.
+- **Where text is typed**, the system's own (`Place::Text`: Ctrl+Z, Ctrl+Y,
+  Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A, Ctrl+F, Ctrl+S), heard in a field and the
+  editor and never taken from a terminal, where Ghostty's Ctrl+Shift+C and V
+  copy and paste.
+- **The browser, while it has the keyboard**, the browsers' own: Ctrl+T, Ctrl+W,
+  Ctrl+Shift+T, Ctrl+L, Ctrl+R, Ctrl+Shift+R, Alt+←/→, Ctrl+P, Ctrl+D, Ctrl+F,
+  Ctrl+Shift+I (inspector), Ctrl+Shift+J (console), Ctrl+Shift+C (pick an
+  element), Ctrl+U (source).
+- **No key** off the Mac, each for a reason beside it in the table: Hide and Hide
+  Others, Minimize (the desktop's); the columns' ⌃⌥⌘ digits and F6 (AltGr; the
+  programs'); Git's eight ⌃⌥⌘ commands (no counterpart, and both leading keys
+  full: ≡, ⌘K and Overgit have them); Save All; a private page (Ctrl+Shift+X
+  Shift+N is New Task); the timeline; Stop (Esc would be the page's).
+- **Linux apart from Windows**, where a desktop holds VS Code's key: Next and
+  Previous Conflict are Ctrl+F8 and Ctrl+Shift+F8 (Alt+F8 resizes the window on
+  GNOME and KDE), Next and Previous Change F7 and Shift+F7 (Alt+F5 restores it on
+  GNOME), Duplicate Line has none (Ctrl+Shift+Alt+↑↓ moves the window to another
+  workspace on GNOME), Format is Ctrl+Shift+I.
+
+What the tests hold (`keybindings/other/tests.rs`): every command has its row,
+in order; every key is one the file can write; no two commands share a key where
+both are heard (the window, the editor with fields, the browser), and a leading
+key is nothing else there; no default is on a key the system or a desktop holds
+(`RESERVED_LINUX`, `RESERVED_WINDOWS`, Super, Ctrl+Alt, Ctrl+Shift and a digit),
+but Ghostty's own six (`GHOSTTY_KEPT`); every key of the window's has Ctrl and
+Shift; none is one Ghostty has for another action (the window gives way to
+those), but Close Tab's and the palette's, the same purpose; a Mac key left
+without one is named. `overterm-window` and `overterm-editor` still have their
+own lists; moving them onto this one is theirs to do.
 
 ### The menus: a Mac's bar, and ≡ elsewhere
 

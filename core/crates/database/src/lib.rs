@@ -4,6 +4,7 @@
 //! in it as UTF-16 offsets, as the editor and Swift's `NSRange` count them.
 
 pub mod bson;
+pub mod byte_count;
 mod collation;
 pub mod completion;
 pub mod connection;
