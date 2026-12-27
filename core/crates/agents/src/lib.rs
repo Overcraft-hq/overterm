@@ -13,6 +13,7 @@
 //!   first. [`logs`]: whose log is whose.
 //! - [`hooks`]: what Claude Code says of itself while it runs.
 //! - [`queue::Queue`]: the prompts that wait for a pane's agent.
+//! - [`told`]: what an agent tells the person and the other agents by itself.
 //! - [`watch`]: the agents that say nothing, which are read and which have gone quiet.
 //! - [`start::Start`]: how an agent is started, and which conversation it goes on
 //!   with; [`denials`], the commands that it is refused.
@@ -35,4 +36,5 @@ pub mod queue;
 pub mod screen;
 pub mod shown;
 pub mod start;
+pub mod told;
 pub mod watch;
