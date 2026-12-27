@@ -4465,6 +4465,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-agents"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "overterm-command-line",
+ "overterm-masking",
+ "overterm-terraform",
+ "proptest",
+ "serde_json",
+ "unicode-width",
+]
+
+[[package]]
 name = "overterm-answers"
 version = "0.0.0"
 dependencies = [
