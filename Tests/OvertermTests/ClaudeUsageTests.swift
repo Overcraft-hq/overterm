@@ -77,8 +77,10 @@ final class ClaudeUsageTests: XCTestCase {
     }
 
     /// The real transcripts, when there are any: parse without error and add
-    /// up to something. Catches Claude Code changing its format.
+    /// up to something. Catches Claude Code changing its format. Only when
+    /// asked for (`UsageOnThisMacTests.skipUnlessAsked`).
     func testReadsARealTranscriptIfPresent() throws {
+        try UsageOnThisMacTests.skipUnlessAsked()
         // The biggest transcript: a short one may be a session abandoned
         // before any reply.
         let fm = FileManager.default

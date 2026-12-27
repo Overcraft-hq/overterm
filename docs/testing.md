@@ -130,6 +130,18 @@ The same script starts an S3 server (RustFS, :59000) for
 `StorageClientTests` (`OVERTERM_DB_TESTS=1`) and the `storage` scenario,
 which skips itself when nothing answers there.
 
+### The agents' own logs
+
+No test reads your `~/.claude` or `~/.codex`: the usage tests write logs of
+their own in the agents' shape. Three canaries do read yours, only when
+asked, to see that the format hasn't moved:
+
+```
+OVERTERM_USAGE_TESTS=1 swift test --filter 'UsageOnThisMacTests|testReadsARealTranscriptIfPresent'
+```
+
+They only read, and an agent that isn't on this Mac is skipped.
+
 ### Docker
 
 `DockerTransportTests`, `DockerModelTests` and the `docker` scenario talk to `FakeDockerEngine`

@@ -511,10 +511,17 @@ final class ClaudeConfigFoldersTests: XCTestCase {
 
 /// Canaries: the real files on this Mac, when they are there. They are what
 /// catches a format that has moved — the fixtures above only prove we read
-/// the format we wrote down.
+/// the format we wrote down. They are the person's own, so they are opened
+/// only with OVERTERM_USAGE_TESTS=1.
 final class UsageOnThisMacTests: XCTestCase {
-    /// The real folders, read only: the test process is isolated
-    /// (AppEnvironment.isUnderTest), and these are what it may look at.
+    static func skipUnlessAsked() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["OVERTERM_USAGE_TESTS"] == "1", "OVERTERM_USAGE_TESTS=1 reads your own ~/.claude and ~/.codex")
+    }
+
+    override func setUpWithError() throws { try Self.skipUnlessAsked() }
+
+    /// The real folders, read only: `AppEnvironment` gives an isolated
+    /// process its own.
     static let home = FileManager.default.homeDirectoryForCurrentUser
     static var claudeConfigFile: URL {
         if let dir = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"], !dir.isEmpty {
