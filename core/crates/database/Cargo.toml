@@ -15,6 +15,7 @@ fancy-regex = "0.14"
 hmac = "0.13"
 icu_normalizer.workspace = true
 jiff.workspace = true
+overterm-masking = { path = "../masking" }
 overterm-platform = { path = "../platform" }
 regex.workspace = true
 serde_json.workspace = true
