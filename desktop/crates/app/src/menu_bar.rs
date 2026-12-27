@@ -220,7 +220,8 @@ fn about(_: &mut App) {
 #[cfg(not(target_os = "macos"))]
 fn about(cx: &mut App) {
     let words = format!("Version {} ({COMMIT})", VERSION.trim());
-    let Some(front) = cx.active_window() else { return };
+    let any = || overterm_window::windows(cx).first().map(|it| (*it).into());
+    let Some(front) = cx.active_window().or_else(any) else { return };
     let _ = front.update(cx, |_, window, cx| {
         let said = window.prompt(gpui::PromptLevel::Info, NAME, Some(&words), &["OK"], cx);
         cx.background_executor().spawn(said).detach();
