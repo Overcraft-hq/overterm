@@ -3571,7 +3571,10 @@ gitdir's `commondir`; no git run), whether it is a macOS project
 `agents.sandboxLoopback` (held when edited outside) — and
 `AgentLaunchFiles.facts` writes one `--settings` file in the hooks file's
 place: the hooks' settings with a `sandbox` block beside them —
-`enabled`, `filesystem.denyWrite` of `.git/info` (Claude already refuses
+`enabled`, `failIfUnavailable` (a sandbox that can't start, or fails later in
+the session, would otherwise leave the commands without one while the chip
+says "sandbox"; so Claude Code doesn't start, or refuses them),
+`filesystem.denyWrite` of `.git/info` (Claude already refuses
 `config` and `hooks`, Spike H1; Y4) and `network.allowLocalBinding` (Y6).
 It is named by its content's hash (`claude-sandbox-<hash>.json`, 0600, in
 `AppEnvironment.supportDirectory`'s `agents/`), so two checkouts' never
