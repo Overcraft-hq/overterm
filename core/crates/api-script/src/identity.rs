@@ -12,15 +12,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use overterm_api::grpc::IdentitySource;
-use overterm_database_tls::pki_types::pem::PemObject;
-use overterm_database_tls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+use overterm_database_tls::identity::{self as shared, Unreadable};
 use overterm_database_tls::{ClientConfig, Identity, Trust};
-use p12_keystore::{KeyStore, Pkcs12ImportPolicy};
-use pkcs8::EncryptedPrivateKeyInfoRef;
-use pkcs8::der::Decode;
 
 /// The largest certificate, key or bundle read: a real one is a few KB.
-pub const LARGEST: u64 = 1 << 20;
+pub use overterm_database_tls::identity::LARGEST;
 
 /// Why the identity can't be presented, in words for the person.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,7 +59,9 @@ fn read(path: Option<&Path>, what: &str, source: &IdentitySource) -> Result<Vec<
     Ok(bytes)
 }
 
-/// The certificate chain and key, read now.
+/// The certificate chain and key, read now through the loader the database
+/// drivers share (`overterm_database_tls::identity`), said in the API
+/// client's words.
 pub fn load(source: &IdentitySource) -> Result<Identity, Problem> {
     // An unfilled {{name}} is no passphrase: said, not tried.
     if source.passphrase.contains("{{") {
@@ -75,73 +73,39 @@ pub fn load(source: &IdentitySource) -> Result<Identity, Problem> {
     let secret = source.passphrase.as_str();
     if source.bundle.is_some() {
         let bytes = read(source.bundle.as_deref(), "PKCS#12 bundle", source)?;
-        return bundle(&bytes, secret);
+        return shared::from_pkcs12(&bytes, secret).map_err(|it| said(it, secret));
     }
-    let chain_bytes = read(source.certificate.as_deref(), "certificate", source)?;
-    let key_bytes = read(source.key.as_deref(), "key", source)?;
-    let chain = CertificateDer::pem_slice_iter(&chain_bytes)
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| {
-            Problem::new(format!("The client certificate file has no PEM certificate ({error})."))
-        })?;
-    if chain.is_empty() {
-        return Err(Problem::new("The client certificate file has no PEM certificate."));
-    }
-    let key = key(&key_bytes, secret).map_err(|error| {
-        let hint = if secret.is_empty() {
-            "if it is encrypted, give its passphrase"
-        } else {
-            "the passphrase may be wrong"
-        };
-        Problem::new(format!("The client key couldn't be read — {hint} ({error})."))
-    })?;
-    Ok(Identity { chain, key })
+    let chain = read(source.certificate.as_deref(), "certificate", source)?;
+    let key = read(source.key.as_deref(), "key", source)?;
+    shared::from_pem(&chain, &key, secret).map_err(|it| said(it, secret))
 }
 
-/// A PEM key: PKCS#8, PKCS#1 or SEC1 as written, or PKCS#8 encrypted with
-/// `secret`. OpenSSL's older encrypted PEM (`Proc-Type: 4,ENCRYPTED`) isn't
-/// read: `openssl pkcs8 -topk8` writes one that is.
-fn key(bytes: &[u8], secret: &str) -> Result<PrivateKeyDer<'static>, String> {
-    let text = String::from_utf8_lossy(bytes);
-    if text.contains("Proc-Type: 4,ENCRYPTED") {
-        return Err(
-            "a key in OpenSSL's older encrypted PEM; `openssl pkcs8 -topk8` writes it as PKCS#8"
-                .into(),
-        );
-    }
-    if text.contains("-----BEGIN ENCRYPTED PRIVATE KEY-----") {
-        let (label, der) = pkcs8::der::pem::decode_vec(bytes).map_err(|it| it.to_string())?;
-        if label != "ENCRYPTED PRIVATE KEY" {
-            return Err(format!("a {label} where an encrypted key was"));
+fn said(unreadable: Unreadable, secret: &str) -> Problem {
+    match unreadable {
+        Unreadable::NoCertificate(None) => {
+            Problem::new("The client certificate file has no PEM certificate.")
         }
-        let info = EncryptedPrivateKeyInfoRef::from_der(&der).map_err(|it| it.to_string())?;
-        let document = info.decrypt(secret).map_err(|it| it.to_string())?;
-        return Ok(PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(document.as_bytes().to_vec())));
+        Unreadable::NoCertificate(Some(error)) => {
+            Problem::new(format!("The client certificate file has no PEM certificate ({error})."))
+        }
+        Unreadable::Key(error) => {
+            let hint = if secret.is_empty() {
+                "if it is encrypted, give its passphrase"
+            } else {
+                "the passphrase may be wrong"
+            };
+            Problem::new(format!("The client key couldn't be read — {hint} ({error})."))
+        }
+        Unreadable::Bundle(error) => {
+            let hint = if secret.is_empty() {
+                "it may need its passphrase"
+            } else {
+                "the passphrase may be wrong"
+            };
+            Problem::new(format!("The PKCS#12 bundle couldn't be opened — {hint} ({error})."))
+        }
+        Unreadable::EmptyBundle => Problem::new("The PKCS#12 bundle holds no certificate."),
     }
-    PrivateKeyDer::from_pem_slice(bytes).map_err(|it| it.to_string())
-}
-
-fn bundle(bytes: &[u8], secret: &str) -> Result<Identity, Problem> {
-    let failed = |error: String| {
-        let hint = if secret.is_empty() {
-            "it may need its passphrase"
-        } else {
-            "the passphrase may be wrong"
-        };
-        Problem::new(format!("The PKCS#12 bundle couldn't be opened — {hint} ({error})."))
-    };
-    let store = KeyStore::from_pkcs12(bytes, secret, Pkcs12ImportPolicy::Relaxed)
-        .map_err(|error| failed(error.to_string()))?;
-    let Some((_, chain)) = store.private_key_chain() else {
-        return Err(Problem::new("The PKCS#12 bundle holds no certificate."));
-    };
-    if chain.certs().is_empty() {
-        return Err(Problem::new("The PKCS#12 bundle holds no certificate."));
-    }
-    Ok(Identity {
-        chain: chain.certs().iter().map(|it| CertificateDer::from(it.as_der().to_vec())).collect(),
-        key: PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(chain.key().as_der().to_vec())),
-    })
 }
 
 /// The TLS a call to a host goes over: its server checked as `trust` says,

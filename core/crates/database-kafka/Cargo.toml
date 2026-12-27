@@ -1,6 +1,6 @@
 [package]
 name = "overterm-database-kafka"
-description = "Apache Kafka as a database connection: its protocol over TCP or TLS, SASL PLAIN and SCRAM, topics, PEEK by offset, PUBLISH, consumer groups and their lag"
+description = "Apache Kafka as a database connection: its protocol over TCP or TLS (a client certificate too), SASL PLAIN and SCRAM, topics, PEEK by offset, PUBLISH, consumer groups and their lag"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -28,4 +28,6 @@ zeroize.workspace = true
 
 [dev-dependencies]
 futures = { workspace = true, features = ["executor"] }
+rustls = { workspace = true, features = ["ring", "std", "tls12"] }
 tokio = { workspace = true, features = ["rt-multi-thread"] }
+tokio-rustls = { workspace = true, features = ["ring", "tls12"] }

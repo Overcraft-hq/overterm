@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use futures::channel::oneshot;
-use overterm_database::connection::{Connection, Kind};
+use overterm_database::connection::{ClientCertificate, Connection, Kind};
 use overterm_database::driver::Driver;
 use overterm_database::result::DatabaseError;
 use overterm_database::tunnel::{self, Kept, Ssh, Tunnels};
@@ -28,6 +28,7 @@ use overterm_database_http::neo4j::Neo4j;
 use overterm_database_http::observability::Observability;
 use overterm_database_http::rabbit::RabbitMq;
 use overterm_database_http::search::Search;
+use overterm_database_kafka::identity::ClientIdentity;
 use overterm_database_kafka::oauth::OAuth;
 use overterm_database_kafka::{KafkaConfig, KafkaDriver};
 use overterm_database_mongo::dns::Resolver;
@@ -49,6 +50,10 @@ pub struct Secrets {
     pub service_account: Option<Zeroizing<String>>,
     /// The SSH password or key passphrase.
     pub ssh: Option<Zeroizing<String>>,
+    /// Kafka's mTLS: the PEM key or the PKCS#12 bundle (base64), and its
+    /// passphrase (`SecretKind::ClientKey`, `ClientPassphrase`).
+    pub client_key: Option<Zeroizing<String>>,
+    pub client_passphrase: Option<Zeroizing<String>>,
 }
 
 /// What every driver is made with: the app's network, runtime and processes.
@@ -97,6 +102,24 @@ fn kafka_oauth(
 
 fn not_yet(kind: Kind) -> DatabaseError {
     DatabaseError::failed(format!("{} isn't in this version of Overterm yet.", kind.title()))
+}
+
+/// Kafka's client certificate, when the connection names one: the PEM
+/// chain's file under `home`, the key or bundle and passphrase the keychain's.
+fn kafka_identity(
+    connection: &Connection,
+    secrets: &Secrets,
+    home: &std::path::Path,
+) -> Option<ClientIdentity> {
+    if connection.client_certificate == ClientCertificate::None {
+        return None;
+    }
+    Some(ClientIdentity {
+        format: connection.client_certificate,
+        chain_file: expanded(connection.client_certificate_file.trim(), home),
+        stored: secrets.client_key.clone(),
+        passphrase: secrets.client_passphrase.clone(),
+    })
 }
 
 /// `~/…` as `home` makes it.
@@ -195,6 +218,7 @@ impl Drivers {
                     // Through a tunnel only the address given is reachable.
                     one_address: connection.uses_tunnel(),
                     oauth: kafka_oauth(net, connection, secrets)?,
+                    client_identity: kafka_identity(connection, secrets, &self.home),
                 },
                 self.runtime.clone(),
             )),

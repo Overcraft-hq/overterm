@@ -4,23 +4,26 @@
 //! (record batches as Produce writes them, one compressed with gzip),
 //! Produce, a group's coordinator, description and committed offsets, and
 //! the admin APIs: CreateTopics, DeleteTopics, DescribeConfigs,
-//! IncrementalAlterConfigs and an admin's OffsetCommit. No real broker,
-//! nothing beyond 127.0.0.1.
+//! IncrementalAlterConfigs and an admin's OffsetCommit — in plain, or over
+//! TLS asking for a client certificate (throwaway ones made for the tests,
+//! `database-tls/tests/fixtures/mtls`). No real broker, nothing beyond
+//! 127.0.0.1.
 
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 
 use futures::executor::block_on;
-use overterm_database::connection::SslMode;
+use overterm_database::connection::{ClientCertificate, SslMode};
 use overterm_database::driver::Driver;
 use overterm_database::kafka_wire::{self as wire, Api, Reader, Writer};
 use overterm_database::mongo::{Mechanism, Scram};
 use overterm_database::result::DatabaseError;
+use overterm_database_kafka::identity::{self, ClientIdentity};
 use overterm_database_kafka::oauth::OAuth;
 use overterm_database_kafka::{KafkaConfig, KafkaDriver};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::net::TcpListener;
 use zeroize::Zeroizing;
 
 /// partition → (value, timestamp) at each offset.
@@ -462,7 +465,7 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
-async fn serve(mut socket: TcpStream, broker: Broker) {
+async fn serve<S: AsyncRead + AsyncWrite + Unpin>(mut socket: S, broker: Broker) {
     let mut buffer: Vec<u8> = Vec::new();
     let mut scram = None;
     let mut chunk = [0u8; 8192];
@@ -501,6 +504,11 @@ struct Standin {
 
 impl Standin {
     fn start(mechanism: &'static str) -> Standin {
+        Standin::start_with(mechanism, None)
+    }
+
+    /// Over TLS when `tls` is given: the handshake first, then Kafka.
+    fn start_with(mechanism: &'static str, tls: Option<Arc<rustls::ServerConfig>>) -> Standin {
         let runtime = tokio::runtime::Runtime::new().expect("a runtime");
         let listener = runtime.block_on(TcpListener::bind("127.0.0.1:0")).expect("a port");
         let port = listener.local_addr().unwrap().port();
@@ -533,7 +541,18 @@ impl Standin {
         let serving = broker.clone();
         runtime.spawn(async move {
             while let Ok((socket, _)) = listener.accept().await {
-                tokio::spawn(serve(socket, serving.clone()));
+                let serving = serving.clone();
+                match &tls {
+                    None => drop(tokio::spawn(serve(socket, serving))),
+                    Some(config) => {
+                        let acceptor = tokio_rustls::TlsAcceptor::from(config.clone());
+                        tokio::spawn(async move {
+                            if let Ok(socket) = acceptor.accept(socket).await {
+                                serve(socket, serving).await;
+                            }
+                        });
+                    }
+                }
             }
         });
         Standin { runtime, broker }
@@ -556,6 +575,7 @@ impl Standin {
             read_only: false,
             one_address: false,
             oauth: None,
+            client_identity: None,
         }
     }
 }
@@ -626,6 +646,7 @@ fn oauth_driver(standin: &Standin, token_port: u16) -> KafkaDriver {
         mechanism: "OAUTHBEARER".into(),
         password: Some(Zeroizing::new("s3cret".into())),
         oauth: Some(Arc::new(source)),
+        client_identity: None,
         ..standin.config("s3cret")
     };
     KafkaDriver::new(config, standin.runtime.handle().clone())
@@ -910,4 +931,156 @@ fn a_group_with_members_or_none_is_never_reset() {
     };
     assert_eq!(said, "No consumer group “nobody” in this cluster.");
     assert!(!standin.broker.seen.lock().unwrap().iter().any(|it| it == "OffsetCommit"));
+}
+
+// MARK: A broker that asks for a client certificate
+
+fn fixture(name: &str) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../database-tls/tests/fixtures/mtls")
+        .join(name)
+}
+
+fn text(name: &str) -> Zeroizing<String> {
+    Zeroizing::new(std::fs::read_to_string(fixture(name)).unwrap())
+}
+
+/// TLS that refuses a client without a certificate the test CA signed.
+fn mtls_config() -> Arc<rustls::ServerConfig> {
+    use overterm_database_tls::pki_types::pem::PemObject;
+    use overterm_database_tls::pki_types::{CertificateDer, PrivateKeyDer};
+    // The provider the client's TLS is built with.
+    let provider = overterm_database_tls::client(&overterm_database_tls::Trust::System)
+        .unwrap()
+        .crypto_provider()
+        .clone();
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(CertificateDer::from_pem_file(fixture("ca.pem")).unwrap()).unwrap();
+    let verifier = rustls::server::WebPkiClientVerifier::builder_with_provider(
+        Arc::new(roots),
+        provider.clone(),
+    )
+    .build()
+    .unwrap();
+    let chain = vec![CertificateDer::from_pem_file(fixture("server.pem")).unwrap()];
+    let key = PrivateKeyDer::from_pem_file(fixture("server.key")).unwrap();
+    let config = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_client_cert_verifier(verifier)
+        .with_single_cert(chain, key)
+        .unwrap();
+    Arc::new(config)
+}
+
+fn mtls_driver(standin: &Standin, identity: Option<ClientIdentity>) -> KafkaDriver {
+    let config = KafkaConfig {
+        mechanism: String::new(),
+        ssl_mode: SslMode::VerifyFull,
+        ca_file: fixture("ca.pem").display().to_string(),
+        client_identity: identity,
+        ..standin.config("")
+    };
+    KafkaDriver::new(config, standin.runtime.handle().clone())
+}
+
+fn pem(key: &str, passphrase: &str) -> ClientIdentity {
+    ClientIdentity {
+        format: ClientCertificate::Pem,
+        chain_file: fixture("client.pem"),
+        stored: Some(text(key)),
+        passphrase: Some(Zeroizing::new(passphrase.into())),
+    }
+}
+
+fn pkcs12(bundle: &str, passphrase: &str) -> ClientIdentity {
+    let bytes = std::fs::read(fixture(bundle)).unwrap();
+    ClientIdentity {
+        format: ClientCertificate::Pkcs12,
+        chain_file: bundle.into(),
+        stored: Some(identity::stored(&bytes, ClientCertificate::Pkcs12).unwrap()),
+        passphrase: Some(Zeroizing::new(passphrase.into())),
+    }
+}
+
+#[test]
+fn a_broker_asking_for_a_certificate_hears_the_one_given() {
+    let standin = Standin::start_with("", Some(mtls_config()));
+    for identity in [
+        pem("client.key", ""),
+        pem("client-encrypted.key", "s3cret"),
+        pkcs12("client.p12", "s3cret"),
+        pkcs12("client-legacy.p12", "s3cret"),
+    ] {
+        let said = format!("{identity:?}");
+        let topics = run(&mtls_driver(&standin, Some(identity)), "TOPICS");
+        assert_eq!(column(&topics, "topic"), [Some("orders".to_string())], "{said}");
+    }
+    // Without one the broker ends the handshake, and that is what is said.
+    let refused = block_on(mtls_driver(&standin, None).connect()).expect_err("refused");
+    assert!(refused.to_string().contains("the broker asks for a client certificate"), "{refused}");
+}
+
+#[test]
+fn a_client_certificate_that_cant_be_read_is_said_before_connecting() {
+    let standin = Standin::start_with("", Some(mtls_config()));
+    let said = |identity: ClientIdentity| {
+        block_on(mtls_driver(&standin, Some(identity)).connect()).expect_err("refused").to_string()
+    };
+    let wrong = said(pem("client-encrypted.key", "nope"));
+    assert!(
+        wrong.starts_with("The private key couldn't be read — the passphrase may be wrong ("),
+        "{wrong}"
+    );
+    let none = said(pem("client-encrypted.key", ""));
+    assert!(
+        none.starts_with(
+            "The private key couldn't be read — if it is encrypted, give its passphrase ("
+        ),
+        "{none}"
+    );
+    let bundle = said(pkcs12("client.p12", ""));
+    assert!(
+        bundle.starts_with("The PKCS#12 bundle couldn't be opened — it may need its passphrase ("),
+        "{bundle}"
+    );
+    let missing = ClientIdentity { stored: None, ..pem("client.key", "") };
+    assert_eq!(
+        said(missing),
+        "The client certificate's private key isn't in the keychain — choose it again in Edit Connection…."
+    );
+    let damaged =
+        ClientIdentity { stored: Some(Zeroizing::new("%%".into())), ..pkcs12("client.p12", "") };
+    assert_eq!(said(damaged), "The keychain's PKCS#12 bundle is damaged — choose it again.");
+    let gone = ClientIdentity { chain_file: fixture("missing.pem"), ..pem("client.key", "") };
+    assert_eq!(
+        said(gone),
+        format!(
+            "The client certificate {} can't be read — choose it again in Edit Connection….",
+            fixture("missing.pem").display()
+        )
+    );
+    // Over plain TCP there is nothing to present it in, and nothing is read.
+    let plain = Standin::start("");
+    let config = KafkaConfig {
+        mechanism: String::new(),
+        client_identity: Some(ClientIdentity { stored: None, ..pem("client.key", "") }),
+        ..plain.config("")
+    };
+    let topics = run(&KafkaDriver::new(config, plain.runtime.handle().clone()), "TOPICS");
+    assert_eq!(column(&topics, "topic"), [Some("orders".to_string())]);
+}
+
+#[test]
+fn what_the_keychain_keeps_for_a_file_picked() {
+    let key = std::fs::read(fixture("client.key")).unwrap();
+    assert_eq!(*identity::stored(&key, ClientCertificate::Pem).unwrap(), *text("client.key"));
+    let not_a_key = identity::stored(b"hello", ClientCertificate::Pem).err().unwrap();
+    assert_eq!(
+        not_a_key.to_string(),
+        "That file has no PEM private key (-----BEGIN … PRIVATE KEY-----)."
+    );
+    let big = vec![b'x'; (1 << 20) + 1];
+    let over = identity::stored(&big, ClientCertificate::Pkcs12).err().unwrap();
+    assert_eq!(over.to_string(), "That file is over 1 MB — it isn't a key or a PKCS#12 bundle.");
 }

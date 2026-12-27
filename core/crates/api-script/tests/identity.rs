@@ -2,7 +2,7 @@
 //! encrypted PKCS#8 key, PKCS#12 (AES and the legacy 3DES/RC2) — and
 //! presented to a gRPC server of the test's own on 127.0.0.1 that asks for
 //! one, its certificates throwaway ones made for these tests
-//! (`tests/fixtures/mtls`, signed by "Overterm Test CA").
+//! (`database-tls/tests/fixtures/mtls`, signed by "Overterm Test CA").
 
 use std::convert::Infallible;
 use std::path::{Path, PathBuf};
@@ -24,7 +24,8 @@ use rustls::RootCertStore;
 use rustls::server::WebPkiClientVerifier;
 
 fn fixture(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mtls").join(name)
+    // The database drivers' loader is the same one: its fixtures.
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../database-tls/tests/fixtures/mtls").join(name)
 }
 
 fn pem(certificate: &str, key: &str, passphrase: &str) -> IdentitySource {
