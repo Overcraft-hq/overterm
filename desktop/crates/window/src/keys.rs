@@ -45,8 +45,12 @@ pub(crate) fn after(first: &Keystroke, cx: &App) -> Vec<(String, &'static str)> 
 
 /// The name a panel's key has in the file of a person's keys.
 fn command_of(about: &About) -> String {
-    let is_tabs = about.id == crate::TAB_LIST.id;
-    if is_tabs { "tabs.list".into() } else { format!("{}.show", about.id) }
+    match about.id {
+        id if id == crate::TAB_LIST.id => "tabs.list".into(),
+        // The Mac app's own name for it, which is in people's files.
+        "kubernetes" => "kubernetes.page".into(),
+        id => format!("{id}.show"),
+    }
 }
 
 fn panel_keys(about: &About, cx: &App) -> Vec<String> {

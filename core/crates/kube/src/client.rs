@@ -151,6 +151,12 @@ impl<A> Kept<A> {
         self.poke.wake();
         result
     }
+
+    /// Looks at it, or takes its news, and leaves what is wanted as it is: nobody is
+    /// woken, so whoever draws may do it for every cell.
+    pub fn read<R>(&self, read: impl FnOnce(&mut A) -> R) -> R {
+        read(&mut self.asks.lock().unwrap_or_else(PoisonError::into_inner))
+    }
 }
 
 impl Client {

@@ -1,0 +1,384 @@
+//! The clusters, for all windows of the app: the contexts there are, and one way to each
+//! that somebody looks at.
+//!
+//! - **Nothing is read before a page is on screen.** No kubeconfig, and no `kubectl` is
+//!   started: with the feature off, never. While one is, its files are looked at every few
+//!   seconds, which costs a look at their dates.
+//! - **What a cluster needs to be reached is made once** ([`Reach`]), beside the interface:
+//!   the login shell may take a second to say its environment. Another `kubectl` or other
+//!   limits in the settings make it anew, and whoever used the old one goes over.
+
+use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime};
+
+use futures::StreamExt as _;
+use futures::channel::mpsc;
+use futures::future::{BoxFuture, FutureExt as _};
+use gpui::{App, BackgroundExecutor, Context, Entity, EntityId, Task, prelude::*};
+use overterm_kube::settings::{ContextSettings, of_contexts};
+use overterm_kube::{
+    Clock, Contexts, Kubeconfigs, Kubectls, Limits, Opens, Reading, Unread, Way, Ways,
+};
+use overterm_kube_prometheus::service::Service;
+use overterm_kube_rows::problem::Problem;
+use overterm_kube_rows::wire::{Now, Occasion};
+use overterm_net::Net;
+use overterm_platform::Platform;
+use overterm_platform::process::{Cancel, Environment, Processes};
+use overterm_settings::value::Value;
+
+use crate::remembered::Remembered;
+
+/// `kubectl proxy` listens on a socket that only the person's own programs can open. The
+/// other way it has is a port, which any program on the computer could use, and any page in
+/// a browser: that is not a way out.
+pub const NOT_ON_WINDOWS: &str = "On Windows the page can't connect to a cluster yet: the way \
+     it reaches one, a private socket of kubectl's, can't be opened there by this version. \
+     Your contexts are listed; nothing is asked of them.";
+
+/// Between two looks at the files while a page is on screen.
+const LOOKS: Duration = Duration::from_secs(3);
+
+/// What the person set, as much of it as the page needs.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Options {
+    /// `kubernetes.enabled`.
+    pub is_on: bool,
+    pub kubeconfigs: Vec<String>,
+    pub contexts: BTreeMap<String, ContextSettings>,
+    pub pinned: Vec<String>,
+    pub favourites: Vec<String>,
+    pub kubectl: Option<String>,
+    pub most: usize,
+    pub idle: Duration,
+}
+
+impl Options {
+    /// Read from the settings by their keys.
+    pub fn of(value: impl Fn(&str) -> Option<Value>) -> Self {
+        let list = |key| value(key).and_then(|it| Some(it.as_list()?.to_vec())).unwrap_or_default();
+        let number = |key, or: f64| value(key).and_then(|it| it.as_number()).unwrap_or(or);
+        let kubectl = value("kubernetes.kubectlPath").and_then(|it| Some(it.as_str()?.to_owned()));
+        Self {
+            is_on: value("kubernetes.enabled").and_then(|it| it.as_bool()) == Some(true),
+            kubeconfigs: list("kubernetes.kubeconfigs"),
+            contexts: of_contexts(value("kubernetes.contexts").as_ref()),
+            pinned: list("kubernetes.pinnedContexts"),
+            favourites: list("kubernetes.favoriteKinds"),
+            kubectl: kubectl.filter(|path| !path.trim().is_empty()),
+            most: number("kubernetes.maxProxies", 4.0).clamp(1.0, 64.0) as usize,
+            idle: Duration::from_secs_f64(
+                number("kubernetes.proxyIdleMinutes", 10.0).clamp(0.1, 1_440.0) * 60.0,
+            ),
+        }
+    }
+}
+
+/// The time as the app's executor has it, which a test's goes on by itself.
+struct Executors {
+    executor: BackgroundExecutor,
+    began: Instant,
+}
+
+impl Clock for Executors {
+    fn now(&self) -> Now {
+        let since = self.executor.now().saturating_duration_since(self.began);
+        Now { since, clock: wall() }
+    }
+
+    fn sleep_until(&self, then: Duration) -> BoxFuture<'static, ()> {
+        self.executor.timer(then.saturating_sub(self.now().since)).boxed()
+    }
+}
+
+/// Milliseconds since 1970.
+pub fn wall() -> i64 {
+    let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default();
+    i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
+}
+
+/// Who opens a way: the `kubectl` that is installed, or a test's own.
+pub type Opener = Arc<dyn Fn(&Environment, &Options) -> Box<dyn Opens> + Send + Sync>;
+
+struct Boxed(Box<dyn Opens>);
+
+impl Opens for Boxed {
+    fn open(
+        &self,
+        context: &overterm_kube::Context,
+        prometheus: Option<&Service>,
+        cancel: &Cancel,
+    ) -> Result<Box<dyn Way>, Problem> {
+        self.0.open(context, prometheus, cancel)
+    }
+}
+
+/// What it takes to ask a cluster.
+struct Reach {
+    environment: Environment,
+    files: Option<Kubeconfigs>,
+    net: Net,
+    ways: Ways,
+    _keeps: Task<()>,
+}
+
+pub struct Clusters {
+    platform: Platform,
+    opener: Opener,
+    options: Options,
+    reach: Option<Reach>,
+    /// Goes up with each new [`Reach`]: what was asked by the old one is to be asked anew.
+    pub generation: u64,
+    pub contexts: Contexts,
+    pub unread: Vec<Unread>,
+    /// The files were read at least once.
+    pub is_read: bool,
+    /// Why nothing could be reached: what failed as the app looked.
+    pub failed: Option<String>,
+    /// Why no cluster can be reached on this system, whatever its files say.
+    pub cannot: Option<&'static str>,
+    pub remembered: Remembered,
+    shown: HashSet<EntityId>,
+    reading: Option<Task<()>>,
+    writing: Option<Task<()>>,
+    tells: mpsc::UnboundedSender<()>,
+    _told: Task<()>,
+}
+
+impl Clusters {
+    pub fn new(
+        platform: &Platform,
+        processes: &Processes,
+        options: Options,
+        cx: &mut App,
+    ) -> Entity<Self> {
+        let (of, processes) = (platform.clone(), processes.clone());
+        let opener: Opener = Arc::new(move |environment, options| {
+            Box::new(Kubectls {
+                platform: of.clone(),
+                processes: processes.clone(),
+                environment: environment.clone(),
+                set: options.kubectl.clone(),
+            })
+        });
+        Self::opened_by(platform, opener, options, cx)
+    }
+
+    /// With ways that somebody else opens.
+    pub fn opened_by(
+        platform: &Platform,
+        opener: Opener,
+        options: Options,
+        cx: &mut App,
+    ) -> Entity<Self> {
+        let platform = platform.clone();
+        cx.new(|cx: &mut Context<Self>| {
+            let (tells, mut told) = mpsc::unbounded::<()>();
+            let _told = cx.spawn(async move |this, cx| {
+                while told.next().await.is_some() {
+                    while told.try_recv().is_ok() {}
+                    if this.update(cx, |_, cx| cx.notify()).is_err() {
+                        return;
+                    }
+                }
+            });
+            Self {
+                platform,
+                opener,
+                options,
+                reach: None,
+                generation: 0,
+                contexts: Contexts::default(),
+                unread: Vec::new(),
+                is_read: false,
+                failed: None,
+                cannot: cfg!(windows).then_some(NOT_ON_WINDOWS),
+                remembered: Remembered::default(),
+                shown: HashSet::new(),
+                reading: None,
+                writing: None,
+                tells,
+                _told,
+            }
+        })
+    }
+
+    pub fn options(&self) -> &Options {
+        &self.options
+    }
+
+    pub fn platform(&self) -> &Platform {
+        &self.platform
+    }
+
+    /// The ways there are; `None` until the first reading is over.
+    pub fn ways(&self) -> Option<&Ways> {
+        self.reach.as_ref().map(|reach| &reach.ways)
+    }
+
+    /// The settings are these now.
+    pub fn set(&mut self, options: Options, cx: &mut Context<Self>) {
+        if self.options == options {
+            return;
+        }
+        let before = std::mem::replace(&mut self.options, options);
+        let of = |it: &Options| (it.kubectl.clone(), it.most, it.idle);
+        if !self.options.is_on {
+            // Off is off: no contexts, no ways, and nothing remembered of them.
+            (self.reach, self.is_read) = (None, false);
+            (self.contexts, self.unread) = Default::default();
+            self.generation += 1;
+        } else if of(&before) != of(&self.options) {
+            self.renew(cx);
+        }
+        if let Some(reach) =
+            self.reach.as_mut().filter(|_| before.kubeconfigs != self.options.kubeconfigs)
+        {
+            reach.files = None;
+        }
+        self.reading = None;
+        self.read(cx);
+        cx.notify();
+    }
+
+    /// New ways in place of the old ones, for whoever is told of the generation.
+    fn renew(&mut self, cx: &mut Context<Self>) {
+        let Some(old) = self.reach.take() else { return };
+        self.generation += 1;
+        self.reach = Some(self.reach(old.environment, old.net, cx));
+        if let Some(ways) = self.ways() {
+            ways.tell(&self.contexts);
+        }
+    }
+
+    fn reach(&self, environment: Environment, net: Net, cx: &mut Context<Self>) -> Reach {
+        let executor = cx.background_executor().clone();
+        let clock = Arc::new(Executors { began: executor.now(), executor });
+        let limits = Limits { most: self.options.most, idle: self.options.idle };
+        let opens = Boxed((self.opener)(&environment, &self.options));
+        let tells = self.tells.clone();
+        let tell = move || drop(tells.unbounded_send(()));
+        let ways = Ways::new(net.clone(), clock, opens, limits, tell);
+        let _keeps = cx.background_executor().spawn(ways.keep());
+        Reach { environment, files: None, net, ways, _keeps }
+    }
+
+    /// A page came on screen, or went from it.
+    pub fn show(&mut self, page: EntityId, is_shown: bool, cx: &mut Context<Self>) {
+        let changed = if is_shown { self.shown.insert(page) } else { self.shown.remove(&page) };
+        if !changed {
+            return;
+        }
+        if self.shown.is_empty() {
+            self.reading = None;
+        } else if self.reading.is_none() {
+            self.read(cx);
+        }
+    }
+
+    /// Reads the files now, and every few seconds for as long as a page is on screen.
+    fn read(&mut self, cx: &mut Context<Self>) {
+        if self.shown.is_empty() || !self.options.is_on {
+            self.reading = None;
+            return;
+        }
+        self.reading = Some(cx.spawn(async move |this, cx| {
+            loop {
+                let Ok(begun) = this.update(cx, |this, cx| this.look(cx)) else { return };
+                let read = begun.await;
+                let Ok(again) = this.update(cx, |this, cx| this.take(read, cx)) else { return };
+                cx.background_executor().timer(again.unwrap_or(LOOKS).min(LOOKS)).await;
+            }
+        }));
+    }
+
+    fn look(&mut self, cx: &mut Context<Self>) -> Task<Read> {
+        let (platform, options) = (self.platform.clone(), self.options.clone());
+        let known = self.reach.as_mut().map(|it| (it.environment.clone(), it.files.take()));
+        let is_first = known.is_none();
+        cx.background_executor().spawn(async move {
+            let (environment, files) = known.unwrap_or_else(|| (platform.environment(), None));
+            let mut files = files
+                .unwrap_or_else(|| Kubeconfigs::of(&platform, &environment, &options.kubeconfigs));
+            let reading = files.read(&options.contexts, SystemTime::now());
+            let remembered = is_first.then(|| Remembered::read(&platform));
+            let net = is_first.then(|| Net::new().map_err(|error| error.to_string()));
+            Read { environment, files, reading, remembered, net }
+        })
+    }
+
+    fn take(&mut self, read: Read, cx: &mut Context<Self>) -> Option<Duration> {
+        let Read { environment, files, reading, remembered, net } = read;
+        match net {
+            Some(Ok(net)) if self.reach.is_none() => {
+                self.reach = Some(self.reach(environment, net, cx));
+                self.generation += 1;
+                self.failed = None;
+                cx.notify();
+            }
+            Some(Err(why)) => {
+                self.failed = Some(why);
+                cx.notify();
+            }
+            _ => {}
+        }
+        if let Some(reach) = &mut self.reach {
+            reach.files.get_or_insert(files);
+        }
+        // Left alone while they were read elsewhere.
+        if let Some(remembered) = remembered.filter(|_| !self.is_read) {
+            self.remembered = remembered;
+        }
+        let Reading { contexts, unread, again } = reading;
+        if !self.is_read || (&self.contexts, &self.unread) != (&contexts, &unread) {
+            (self.contexts, self.unread, self.is_read) = (contexts, unread, true);
+            // Before anybody asks for one of them.
+            if let Some(ways) = self.ways() {
+                ways.tell(&self.contexts);
+            }
+            cx.notify();
+        }
+        again
+    }
+
+    /// A person asks for what failed to be tried again.
+    pub fn retry(&mut self, context: &str, on: Occasion) {
+        if let Some(ways) = self.ways() {
+            ways.retry(Some(context), on);
+        }
+    }
+
+    /// Changes what is remembered; it is written beside the interface when it says that
+    /// something is another.
+    pub fn remember(
+        &mut self,
+        change: impl FnOnce(&mut Remembered) -> bool,
+        cx: &mut Context<Self>,
+    ) {
+        if !change(&mut self.remembered) {
+            return;
+        }
+        let (kept, platform) = (self.remembered.clone(), self.platform.clone());
+        let before = self.writing.take();
+        self.writing = Some(cx.background_executor().spawn(async move {
+            // One after the other: the last is what is there in the end.
+            if let Some(before) = before {
+                before.await;
+            }
+            if let Err(error) = kept.write(&platform) {
+                eprintln!("overterm: the Kubernetes page isn't remembered: {error}");
+            }
+        }));
+    }
+}
+
+/// What a look at the files came to.
+struct Read {
+    environment: Environment,
+    files: Kubeconfigs,
+    reading: Reading,
+    remembered: Option<Remembered>,
+    /// Made once.
+    net: Option<Result<Net, String>>,
+}

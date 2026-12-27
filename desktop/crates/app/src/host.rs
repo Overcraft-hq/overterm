@@ -20,6 +20,7 @@ use overterm_field::here;
 use overterm_files::{FILES, Files};
 use overterm_inbox::{INBOX, Inbox};
 use overterm_info::{Seen, TabInfo};
+use overterm_kubernetes::{KUBERNETES, Kubernetes};
 use overterm_layout::{Aside, FilePlace, Opening, Session, Sidebar, TabId};
 use overterm_platform::Folder;
 use overterm_terminal::{TerminalPane, TerminalSettings};
@@ -42,7 +43,7 @@ const PATIENCE: usize = 100;
 const MOMENT: Duration = Duration::from_millis(50);
 
 /// What a window has beside its tabs, before there is a window: their keys.
-pub static PANELS: [&About; 3] = [&FILES, &TAB_LIST, &INBOX];
+pub static PANELS: [&About; 4] = [&FILES, &TAB_LIST, &INBOX, &KUBERNETES];
 
 impl Host for Editing {
     fn terminal(
@@ -126,9 +127,19 @@ impl Host for Editing {
         }
     }
 
-    fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
+    fn panels(&self, window: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         let files = Files::new(self.launch.platform.clone(), cx);
-        vec![Rc::new(files), Rc::new(TabList::new(cx)), Rc::new(Inbox::new(cx))]
+        let home = self.launch.platform.folders().path(Folder::Home).to_owned();
+        let types: overterm_kubernetes::Types = Rc::new(move |workspace, line, window, cx| {
+            type_in(workspace, home.clone(), line, window, cx);
+        });
+        let kubernetes = Kubernetes::new(self.clusters.clone(), types, window, cx);
+        vec![
+            Rc::new(files),
+            Rc::new(TabList::new(cx)),
+            Rc::new(Inbox::new(cx)),
+            Rc::new(kubernetes),
+        ]
     }
 
     fn says_of(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Says {

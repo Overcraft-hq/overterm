@@ -56,6 +56,9 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
+| `desktop/crates/resource-list` | the list of any page that shows many of one kind: columns, sort, choice and keys, its rows the page's |
+| `desktop/crates/chart-view` | a chart over time, drawn: one for every page that has any |
+| `desktop/crates/kubernetes` | the Kubernetes page: contexts, every kind of a cluster as a list; it only reads |
 | `desktop/crates/inbox` | all that waits for the person in one list, and answered there |
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
@@ -2122,6 +2125,7 @@ takes it back; any other key goes to the program, the first one before it.
 | Move the tab | — | Ctrl+Shift+Page Up, Page Down | Ghostty's |
 | Open the closed tab again | ⇧⌘T | Ctrl+Shift+R | ours |
 | Tab Info | ⌃⌘I | Ctrl+Shift+X, T | ours |
+| Kubernetes | ⌥⌘J | Ctrl+Shift+X, J | ours |
 | Every tab at once | ⇧⌘E | Ctrl+Shift+X, O | ours |
 | Back, forward over tabs | ⌃⌘[, ⌃⌘] | Ctrl+Shift+[, Ctrl+Shift+] | ours |
 | The next that needs you | ⌥⌘↓ | Ctrl+Shift+Y | ours |
@@ -2156,7 +2160,7 @@ What is still to be built, and where it will be:
 | Command palette | ⌘K | Ctrl+Shift+P | Ghostty's |
 | Settings | ⌘, | Ctrl+, | Ghostty's |
 | Overgit, API client, notes, database | ⌥⌘G, R, N, B | Ctrl+Shift+X, then G, R, N, B | ours |
-| Docker, Kubernetes, Terraform | ⌥⌘P, J, E | Ctrl+Shift+X, then P, J, E | ours |
+| Docker, Terraform | ⌥⌘P, E | Ctrl+Shift+X, then P, E | ours |
 | Activity, disk, usage, changes | ⌥⌘A, V, U, D | Ctrl+Shift+X, then A, V, U, D | ours |
 | Inbox | ⌘I | Ctrl+Shift+X, then I | ours |
 | Ask an agent about the selection | ⌘L | Ctrl+Shift+D | ours; L selects all matches in a file |
@@ -2706,6 +2710,14 @@ as well, for a colour alone tells nothing to some, and a marker has a tone.
   as in the other lists that can be copied.
 - The caller says what a clock on the wall shows (`Zone`); the CSV's times are UTC.
 
+### Drawn (`overterm-chart-view`)
+
+`desktop/crates/chart-view` is that one drawing. A page keeps a `ChartView` for each chart
+and gives it the next `Chart` when there is one; an equal one draws nothing. Charts that are
+read together share a `Pointer`, so that the same moment is said in each. What a person does
+comes back as a `ChartEvent`: a mark that was pressed, a stretch that was dragged over. What
+that opens is the page's.
+
 ## What a cluster uses
 
 `core/crates/kube-metrics` (`overterm-kube-metrics`) asks metrics-server while somebody
@@ -2817,6 +2829,28 @@ never nought. It has at most 4 KB and masks nothing: whoever hands it on does, a
 else that an agent gets.
 
 These numbers are held to Swift's by shared answers. How a tick or a tip is said is not yet.
+
+## The Kubernetes page (`overterm-kubernetes`)
+
+`desktop/crates/kubernetes` is the page (⌥⌘J, or Ctrl+Shift+X and J). `Clusters` is the
+app's: the contexts, the settings, the ways to the clusters. `Page` is a window's: which
+cluster, kind and namespaces it looks at.
+
+- **It follows what it shows, and only while it shows.** One kind's list, and the
+  namespaces' names for as long as something asks for them. A page that goes from the screen
+  closes all it has open and keeps its rows; the proxy goes when nobody used it for a while.
+- **It only reads.** No write, no shell, no port forward. Each of their keys, and each line
+  of a row's menu, is there, greyed, and says why (`keys`). So does what isn't built yet.
+- **Production is what the person marked** in `kubernetes.contexts`, and nothing else is
+  called so. Without a mark a context is local by its name (kind, minikube…), or remote.
+- **A command is copied, never run.** `k` copies what `kubectl` would be asked, always with
+  its context and namespace, quoted for a shell.
+- **On Windows it says why it can't connect yet**: the way there is a socket that `net`
+  doesn't open there.
+- **What it remembers** is which context, which namespaces of each, and each kind's columns
+  and sort (`remembered`): names and no more.
+
+The tests go to the stand-in server (`overterm-kube-fake`) through a kubeconfig of their own.
 
 ## Terraform
 

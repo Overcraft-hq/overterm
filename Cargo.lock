@@ -4610,6 +4610,7 @@ dependencies = [
  "overterm-import",
  "overterm-inbox",
  "overterm-info",
+ "overterm-kubernetes",
  "overterm-layout",
  "overterm-lsp",
  "overterm-masking",
@@ -5097,6 +5098,34 @@ dependencies = [
  "overterm-masking",
  "proptest",
  "regex",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "overterm-kubernetes"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "ghostty-config",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "overterm-command-line",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-kube",
+ "overterm-kube-fake",
+ "overterm-kube-prometheus",
+ "overterm-kube-rows",
+ "overterm-net",
+ "overterm-platform",
+ "overterm-resource-list",
+ "overterm-search",
+ "overterm-settings",
+ "overterm-terminal",
+ "overterm-window",
  "serde",
  "serde_json",
 ]

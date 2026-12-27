@@ -1,0 +1,119 @@
+//! What the page shows as `kubectl` says it: text to be copied, never run from here. Always
+//! with `--context`, so that it goes where the page looks and not to the current one.
+
+use overterm_command_line::quote::quoted;
+use overterm_kube_rows::discovery::{Discovery, Served};
+use overterm_kube_rows::row::Id;
+use overterm_kube_rows::scope::Scope;
+use overterm_kube_rows::selectors::Selectors;
+
+use crate::catalog::is_built_in;
+
+/// What `kubectl` is told the kind is: a short name where that can mean only this, else
+/// `plural.group`.
+pub fn resource(served: &Served, discovery: &Discovery) -> String {
+    let (kind, short) = (&served.kind, served.short.first());
+    if kind.group.is_empty() {
+        return short.unwrap_or(&kind.resource).clone();
+    }
+    if !is_built_in(&kind.group) {
+        return kind.to_string();
+    }
+    let is_claimed = |name: &String| {
+        let mut others = discovery.kinds().iter().filter(|other| {
+            (&other.kind.group, &other.kind.resource) != (&kind.group, &kind.resource)
+        });
+        others
+            .any(|it| it.kind.resource == *name || it.singular == *name || it.short.contains(name))
+    };
+    match short.filter(|name| !is_claimed(name)) {
+        Some(short) => short.clone(),
+        None if is_claimed(&kind.resource) => kind.to_string(),
+        None => kind.resource.clone(),
+    }
+}
+
+/// The list; one line for each of several namespaces, for `-n` takes one.
+pub fn list(
+    context: &str,
+    served: &Served,
+    discovery: &Discovery,
+    scope: &Scope,
+    selectors: &Selectors,
+    is_wide: bool,
+) -> String {
+    let what = quoted(&resource(served, discovery));
+    let line = |place: &str| {
+        let mut line = format!("kubectl --context {} get {what}{place}", quoted(context));
+        for (flag, selector) in [("-l", &selectors.label), ("--field-selector", &selectors.field)] {
+            if let Some(selector) = selector {
+                line += &format!(" {flag} {}", quoted(selector));
+            }
+        }
+        if is_wide { line + " -o wide" } else { line }
+    };
+    match () {
+        () if !served.kind.namespaced => line(""),
+        () if scope.is_all() => line(" -A"),
+        () => {
+            let lines = scope.names().map(|name| line(&format!(" -n {}", quoted(name))));
+            lines.collect::<Vec<_>>().join("\n")
+        }
+    }
+}
+
+/// One object. A Secret is described, which says how long its values are: `-o yaml` would
+/// print them.
+pub fn object(context: &str, served: &Served, discovery: &Discovery, id: Id) -> String {
+    let what = quoted(&resource(served, discovery));
+    let mut line = format!("kubectl --context {}", quoted(context));
+    if let Some(namespace) = id.namespace {
+        line += &format!(" -n {}", quoted(namespace));
+    }
+    let name = quoted(id.name);
+    if is_secret(served) {
+        format!("{line} describe {what} {name}")
+    } else {
+        format!("{line} get {what} {name} -o yaml")
+    }
+}
+
+pub fn is_secret(served: &Served) -> bool {
+    served.kind.group.is_empty() && served.kind.resource == "secrets"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::discovery;
+
+    #[test]
+    fn a_line_goes_where_the_page_looks() {
+        let discovery = discovery();
+        let served = |name: &str| discovery.find(name).unwrap();
+        let selectors = Selectors { label: Some("app in (web)".into()), field: None };
+        let several = Scope::of(["pay", "shop"]);
+        let line = list("fake dev", served("deployments"), &discovery, &several, &selectors, true);
+        let wanted = "kubectl --context 'fake dev' get deploy -n pay -l 'app in (web)' -o wide\n\
+                      kubectl --context 'fake dev' get deploy -n shop -l 'app in (web)' -o wide";
+        assert_eq!(line, wanted);
+        let nothing = Selectors::default();
+        let of = |name| list("dev", served(name), &discovery, &Scope::all(), &nothing, false);
+        assert_eq!(of("pods"), "kubectl --context dev get po -A");
+        assert_eq!(of("nodes"), "kubectl --context dev get no");
+        assert_eq!(
+            of("events.events.k8s.io"),
+            "kubectl --context dev get events.events.k8s.io -A",
+            "the core's have both of its names",
+        );
+        let id = Id { namespace: Some("shop"), name: "db" };
+        assert_eq!(
+            object("dev", served("secrets"), &discovery, id),
+            "kubectl --context dev -n shop describe secrets db",
+        );
+        assert_eq!(
+            object("dev", served("pods"), &discovery, id),
+            "kubectl --context dev -n shop get po db -o yaml",
+        );
+    }
+}

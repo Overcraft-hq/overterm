@@ -1,0 +1,255 @@
+//! The kind that is shown, as rows: what each cell says, and what can be done to a row.
+
+use gpui::{Context, FocusHandle, FontWeight, Pixels, Point, Window, div, prelude::*, px};
+use overterm_kube_rows::health::Tone;
+use overterm_kube_rows::label;
+use overterm_kube_rows::row::RowId;
+use overterm_kube_rows::shown::{ColumnId, Layout, Shown};
+use overterm_kube_rows::view as rows;
+use overterm_resource_list::{Cell, Column, Kept, Listing, Lists, Look, Sort};
+use overterm_window::{ChromeTheme, Entry, MenuItem, color, status};
+
+use crate::clusters::wall;
+use crate::keys;
+use crate::page::Page;
+
+/// How wide a column is that nobody made wider or narrower.
+fn width(column: &Shown) -> f32 {
+    match &*column.title.to_lowercase() {
+        "namespace" => 140.0,
+        "status" | "reason" | "type" => 150.0,
+        "restarts" => 120.0,
+        "message" | "images" | "selector" | "hosts" | "ports" => 260.0,
+        "node" | "ip" | "cluster-ip" | "external-ip" => 160.0,
+        _ if column.numeric => 80.0,
+        _ => 130.0,
+    }
+}
+
+/// The list's columns: the name first, which stays while the others go sideways.
+pub fn columns(shown: &[Shown], name: ColumnId) -> Vec<Column<ColumnId>> {
+    let named = shown.iter().filter(|it| it.id == name);
+    let others = shown.iter().filter(|it| it.id != name);
+    let made = named.chain(others).map(|it| {
+        let is_name = it.id == name;
+        let made = Column::new(it.id, it.title.clone(), if is_name { 320.0 } else { width(it) });
+        let made = if it.help.is_empty() { made } else { made.help(it.help.clone()) };
+        let made = if is_name { made.least(160.0) } else { made };
+        if it.numeric { made.number() } else { made }
+    });
+    made.collect()
+}
+
+pub fn sort(sort: rows::Sort) -> Sort<ColumnId> {
+    Sort { column: sort.column, is_descending: sort.descending }
+}
+
+/// What the person made of the columns, as the list has it.
+pub fn kept(layout: &Layout) -> Kept<ColumnId> {
+    let widths = layout.widths.iter();
+    let hidden = layout.hidden.iter().filter_map(|id| Some((id.parse().ok()?, false)));
+    Kept {
+        widths: widths.filter_map(|(id, wide)| Some((id.parse().ok()?, *wide as f32))).collect(),
+        shown: hidden.collect(),
+    }
+}
+
+/// And as it is remembered.
+pub fn remembered(kept: &Kept<ColumnId>, layout: &Layout) -> Layout {
+    let hidden = kept.shown.iter().filter(|(_, is_shown)| !is_shown);
+    Layout {
+        widths: kept.widths.iter().map(|(id, wide)| (id.to_string(), f64::from(*wide))).collect(),
+        hidden: hidden.map(|(id, _)| id.to_string()).collect(),
+        ..layout.clone()
+    }
+}
+
+/// Only what is wrong or waits has a colour in its words; the rest has a dot.
+fn tones(tone: Tone, theme: &ChromeTheme) -> (gpui::Hsla, gpui::Hsla) {
+    match tone {
+        Tone::Good => (color(status::DONE), theme.text2),
+        Tone::Failed => (color(status::FAILED), color(status::FAILED)),
+        Tone::Waiting => (color(status::WAITING), theme.orange_text),
+        Tone::Done => (theme.text3, theme.text2),
+    }
+}
+
+impl Lists for Page {
+    type Name = RowId;
+    type Column = ColumnId;
+
+    fn listing(&self) -> &Listing<RowId, ColumnId> {
+        &self.listing
+    }
+
+    fn listing_mut(&mut self) -> &mut Listing<RowId, ColumnId> {
+        &mut self.listing
+    }
+
+    fn theme(&self) -> &ChromeTheme {
+        &self.theme
+    }
+
+    fn focus(&self) -> &FocusHandle {
+        &self.focus
+    }
+
+    fn count(&self) -> usize {
+        self.view.len()
+    }
+
+    fn name(&self, at: usize) -> Option<RowId> {
+        self.row(at, |row, _| row.id().to_owned())
+    }
+
+    fn place(&self, name: &RowId) -> Option<usize> {
+        let rows = |follow: &mut overterm_kube_rows::follow::Follow| {
+            self.view.place_of(follow.list().rows()?, name.as_ref())
+        };
+        self.follow()?.read(rows)
+    }
+
+    fn look(&self, at: usize, _: &Context<Self>) -> Look {
+        let kind = self.offered().map_or("", |it| &it.served.name);
+        let spoken = self.row(at, |row, now| label::said(row, kind, now)).unwrap_or_default();
+        Look { spoken: spoken.into(), ..Look::default() }
+    }
+
+    fn cell(&self, at: usize, column: &ColumnId, _: &Context<Self>) -> Cell {
+        let theme = &self.theme;
+        let said = self.row(at, |row, now| {
+            let columns = row.list().columns();
+            let is_status = *column == ColumnId::Status || Some(*column) == columns.of_status();
+            let is_name = *column == columns.of_name();
+            let tone = row.tone().filter(|_| is_status);
+            (row.text(*column, now).into_owned(), tone, is_name)
+        });
+        // Gone since the last look: the next one closes the gap.
+        let Some((words, tone, is_name)) = said else { return Cell::words("") };
+        if let Some(tone) = tone {
+            let (dot, ink) = tones(tone, theme);
+            let weight = if tone == Tone::Failed { FontWeight::MEDIUM } else { FontWeight::NORMAL };
+            let drawn = div()
+                .flex()
+                .min_w_0()
+                .items_center()
+                .gap(px(6.0))
+                .child(div().flex_none().size(px(7.0)).rounded_full().bg(dot))
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .font_weight(weight)
+                        .text_color(ink)
+                        .child(words.clone()),
+                );
+            return Cell::drawn(drawn).help(words);
+        }
+        let ink = if is_name { theme.text } else { theme.text2 };
+        // A long one is cut where its column ends.
+        let help = (words.chars().count() > 16).then(|| words.clone());
+        let cell = Cell::words(words).color(ink);
+        match help {
+            Some(help) => cell.help(help),
+            None => cell,
+        }
+    }
+
+    fn sorted(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        let sort = self.listing.sort;
+        let sort = sort.map(|it| rows::Sort { column: it.column, descending: it.is_descending });
+        self.sort_by(sort, cx);
+    }
+
+    fn opened(&mut self, _: usize, _: &mut Window, cx: &mut Context<Self>) {
+        self.say_why("↩", cx);
+    }
+
+    fn peeked(&mut self, _: usize, _: &mut Window, cx: &mut Context<Self>) {
+        self.say_why("Space", cx);
+    }
+
+    fn arranged(&mut self, cx: &mut Context<Self>) {
+        let layout = remembered(self.listing.columns.kept(), &self.layout);
+        self.set_layout(layout, cx);
+    }
+
+    fn menu(&self, chosen: &[RowId], cx: &Context<Self>) -> Vec<Entry> {
+        let this = cx.weak_entity();
+        let copies = |label: &'static str, text: Option<String>, says: &'static str| {
+            let (this, is_there) = (this.clone(), text.is_some());
+            let item = MenuItem::new(label, move |_, cx| {
+                let Some(text) = text.clone() else { return };
+                let _ = this.update(cx, |it, cx| {
+                    it.copy(text, cx);
+                    it.say(says, cx);
+                });
+            });
+            item.enabled(is_there)
+        };
+        let lines = |each: &dyn Fn(&RowId) -> String| {
+            Some(chosen.iter().map(each).collect::<Vec<_>>().join("\n"))
+        };
+        let names = if chosen.len() == 1 { "Copy Name" } else { "Copy Names" };
+        let mut entries: Vec<Entry> = vec![
+            copies(names, lines(&|id| id.as_ref().name.to_owned()), "Copied.").into(),
+            copies("Copy Namespace/Name", lines(&|id| id.as_ref().to_string()), "Copied.").into(),
+            Entry::Line,
+            copies("Copy as kubectl", self.as_kubectl(), "Copied as kubectl.")
+                .key(Some("k".into()))
+                .into(),
+            copies("Copy List as kubectl", self.list_as_kubectl(), "Copied as kubectl.").into(),
+            Entry::Line,
+        ];
+        // What isn't there yet is there to be read, and why.
+        let kind = &*self.kind;
+        let is_run = matches!(kind, "pods" | "deployments.apps" | "statefulsets.apps");
+        let not: [(&str, &str, bool); 8] = [
+            ("Ask an Agent Why…", "a", true),
+            ("Shell in a Tab", "e", kind == "pods"),
+            ("Attach in a Tab", "A", kind == "pods"),
+            ("Port-Forward…", "f", is_run || kind == "services"),
+            ("Restart…", "r", is_run || kind == "daemonsets.apps"),
+            ("Scale…", "=", is_run && kind != "pods"),
+            ("Edit YAML", "y", true),
+            ("Delete…", "⌫", true),
+        ];
+        entries.extend(not.into_iter().filter(|it| it.2).map(|(label, sign, _)| {
+            let why = keys::find(sign).and_then(|key| key.why).unwrap_or_default();
+            let item = MenuItem::new(label, |_, _| {}).enabled(false).key(Some(sign.into()));
+            Entry::from(item.detail(Some(why.into())))
+        }));
+        entries
+    }
+
+    fn open_menu(
+        &mut self,
+        entries: Vec<Entry>,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let _ = self.window.update(cx, |it, cx| it.open_menu(entries, at, window, cx));
+    }
+}
+
+impl Page {
+    /// The row at a place, read while its list is locked: for a moment.
+    pub fn row<R>(
+        &self,
+        at: usize,
+        read: impl FnOnce(overterm_kube_rows::rows::Listed, i64) -> R,
+    ) -> Option<R> {
+        let view = &self.view;
+        self.follow()?.read(|follow| {
+            let row = view.row(follow.list().rows()?, at)?;
+            Some(read(row, wall()))
+        })
+    }
+
+    pub fn say_why(&mut self, sign: &str, cx: &mut Context<Self>) {
+        if let Some(why) = keys::find(sign).and_then(|key| key.why) {
+            self.say(why, cx);
+        }
+    }
+}
