@@ -30,7 +30,7 @@ package enum DynamoText: KindConsoleText {
     }
 
     /// `"orders"` — PartiQL quotes a name with double quotes.
-    package static func quote(_ name: String) -> String { "\"" + name.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
+    package static func quote(_ name: String) -> String { "\"" + name.replacingOccurrences(of: "\"", with: "\"\"", options: .literal) + "\"" }
 
     /// The panel's Select Top: PartiQL has no LIMIT — the driver stops at the row limit.
     package static func browse(_ table: String) -> String { "SELECT * FROM \(quote(table))" }

@@ -100,7 +100,7 @@ package enum BrowserNetworkText {
 
     /// `text` in single quotes for a shell, a quote inside closed and reopened.
     package static func quoted(_ text: String) -> String {
-        "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        "'" + text.replacingOccurrences(of: "'", with: "'\\''", options: .literal) + "'"
     }
 
     // MARK: For agents

@@ -107,11 +107,11 @@ package struct TableStructure: Equatable, Sendable {
         }
     }
 
-    package static func pgIdentifier(_ name: String) -> String { "\"" + name.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
-    package static func mysqlIdentifier(_ name: String) -> String { "`" + name.replacingOccurrences(of: "`", with: "``") + "`" }
+    package static func pgIdentifier(_ name: String) -> String { "\"" + name.replacingOccurrences(of: "\"", with: "\"\"", options: .literal) + "\"" }
+    package static func mysqlIdentifier(_ name: String) -> String { "`" + name.replacingOccurrences(of: "`", with: "``", options: .literal) + "`" }
     /// MySQL reads a backslash in a string as an escape: doubled, with the quote.
     package static func mysqlLiteral(_ text: String) -> String {
-        "'" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "''") + "'"
+        "'" + text.replacingOccurrences(of: "\\", with: "\\\\", options: .literal).replacingOccurrences(of: "'", with: "''", options: .literal) + "'"
     }
 
     // MARK: Reading the answers

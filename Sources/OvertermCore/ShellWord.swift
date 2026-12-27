@@ -31,7 +31,7 @@ package enum ShellWord {
     package static func quoted(_ word: String) -> String {
         if hasControl(word) { return ansiC(word) }
         if !word.isEmpty, word.unicodeScalars.allSatisfy(isPlain) { return word }
-        return "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        return "'" + word.replacingOccurrences(of: "'", with: "'\\''", options: .literal) + "'"
     }
 
     private static func isPlain(_ scalar: Unicode.Scalar) -> Bool {

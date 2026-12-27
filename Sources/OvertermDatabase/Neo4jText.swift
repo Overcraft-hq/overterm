@@ -220,7 +220,7 @@ package enum CypherText: KindConsoleText {
     /// A label or type as Cypher writes it: bare when it can be.
     package static func name(_ text: String) -> String {
         text.range(of: #"^[A-Za-z_][A-Za-z0-9_]*$"#, options: .regularExpression) != nil
-            ? text : "`" + text.replacingOccurrences(of: "`", with: "``") + "`"
+            ? text : "`" + text.replacingOccurrences(of: "`", with: "``", options: .literal) + "`"
     }
 
     /// Relationship types in the tree are `[:TYPE]`; labels bare.

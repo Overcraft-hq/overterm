@@ -370,7 +370,7 @@ package enum TerraformImportBlocks {
     package static func quoted(_ text: String) -> String? {
         guard text.count <= 1_024, !text.unicodeScalars.contains(where: { $0.properties.generalCategory == .control || $0.properties.generalCategory == .format })
         else { return nil }
-        let escaped = text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        let escaped = text.replacingOccurrences(of: "\\", with: "\\\\", options: .literal).replacingOccurrences(of: "\"", with: "\\\"", options: .literal)
             .replacingOccurrences(of: "${", with: "$${").replacingOccurrences(of: "%{", with: "%%{")
         return "\"" + escaped + "\""
     }

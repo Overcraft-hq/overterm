@@ -188,7 +188,7 @@ package enum InfluxText: KindConsoleText {
         let body = use(statement)?.rest ?? statement
         if let lines = lineProtocol(body) {
             let first = lines.prefix { $0 != "\n" }
-            return String(first.prefix { $0 != "," && $0 != " " }).replacingOccurrences(of: "\\", with: "")
+            return String(first.prefix { $0 != "," && $0 != " " }).replacingOccurrences(of: "\\", with: "", options: .literal)
         }
         if isFlux(body) {
             for pattern in [#"_measurement\s*==\s*"([^"]+)""#, #"bucket\s*:\s*"([^"]+)""#] {
@@ -250,7 +250,7 @@ package enum InfluxText: KindConsoleText {
     // MARK: The panel's
 
     /// `"cpu"` in InfluxQL and SQL; Flux's strings are JSON's.
-    package static func quote(_ name: String) -> String { "\"" + name.replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
+    package static func quote(_ name: String) -> String { "\"" + name.replacingOccurrences(of: "\"", with: "\\\"", options: .literal) + "\"" }
 
     /// A measurement's latest points: Flux on 2.x, else InfluxQL/SQL (the same words).
     package static func browse(_ table: CatalogTable, connection: DatabaseConnection, limit: Int) -> String {

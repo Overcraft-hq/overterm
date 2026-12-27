@@ -303,7 +303,7 @@ package enum OracleText: KindConsoleText {
     /// what an unquoted name becomes, else quoted.
     package static func quoted(_ name: String) -> String {
         if name.range(of: #"^[A-Z][A-Z0-9_$#]*$"#, options: .regularExpression) != nil { return name }
-        return "\"" + name.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+        return "\"" + name.replacingOccurrences(of: "\"", with: "\"\"", options: .literal) + "\""
     }
 
     /// The panel's Select Top.

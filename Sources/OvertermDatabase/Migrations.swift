@@ -58,7 +58,7 @@ package enum MigrationTool: String, CaseIterable, Sendable {
 
     /// A word as the shell reads it: plain, else in single quotes.
     package static func word(_ text: String) -> String {
-        text.range(of: #"^[A-Za-z0-9_./-]+$"#, options: .regularExpression) != nil ? text : "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        text.range(of: #"^[A-Za-z0-9_./-]+$"#, options: .regularExpression) != nil ? text : "'" + text.replacingOccurrences(of: "'", with: "'\\''", options: .literal) + "'"
     }
 }
 

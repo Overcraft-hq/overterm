@@ -346,7 +346,7 @@ package final class AgentOverviewModel: ObservableObject {
 
     /// A long text said on one line, shortened: a card's summary is a gist.
     private nonisolated static func oneLine(_ text: String, limit: Int = 160) -> String {
-        let line = text.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")
+        let line = text.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "", options: .literal)
             .trimmingCharacters(in: .whitespaces)
         return line.count > limit ? String(line.prefix(limit)) + "…" : line
     }

@@ -41,7 +41,7 @@ package enum APIRunReport {
     }
 
     package static func markdown(_ run: Run, secrets: [String]) -> String {
-        func cell(_ text: String) -> String { text.replacingOccurrences(of: "|", with: "\\|").replacingOccurrences(of: "\n", with: " ") }
+        func cell(_ text: String) -> String { text.replacingOccurrences(of: "|", with: "\\|", options: .literal).replacingOccurrences(of: "\n", with: " ") }
         let tests = run.entries.compactMap(\.result).reduce((0, 0)) { ($0.0 + $1.passed, $0.1 + $1.tests.count) }
         var line = [
             "Environment: \(run.environment ?? "none")",
@@ -73,8 +73,10 @@ package enum APIRunReport {
 
     package static func junit(_ run: Run, secrets: [String]) -> String {
         func escape(_ text: String) -> String {
-            text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
-                .replacingOccurrences(of: "\"", with: "&quot;").replacingOccurrences(of: "'", with: "&apos;")
+            text.replacingOccurrences(of: "&", with: "&amp;", options: .literal).replacingOccurrences(of: "<", with: "&lt;", options: .literal).replacingOccurrences(
+                of: ">", with: "&gt;", options: .literal
+            )
+            .replacingOccurrences(of: "\"", with: "&quot;", options: .literal).replacingOccurrences(of: "'", with: "&apos;", options: .literal)
         }
         func seconds(_ value: Double) -> String { String(format: "%.3f", value) }
         let skipped = run.entries.count - run.done.count

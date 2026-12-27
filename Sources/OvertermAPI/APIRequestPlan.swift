@@ -356,12 +356,12 @@ package struct APIRequestPlan: Equatable, Sendable {
         for part in parts {
             data.append(Data("--\(boundary)\r\n".utf8))
             if let file = part.file {
-                let name = part.name.replacingOccurrences(of: "\"", with: "%22")
+                let name = part.name.replacingOccurrences(of: "\"", with: "%22", options: .literal)
                 data.append(Data("Content-Disposition: form-data; name=\"\(name)\"; filename=\"\(file.lastPathComponent)\"\r\n".utf8))
                 data.append(Data("Content-Type: \(part.contentType ?? "application/octet-stream")\r\n\r\n".utf8))
                 data.append(try Data(contentsOf: file))
             } else {
-                data.append(Data("Content-Disposition: form-data; name=\"\(part.name.replacingOccurrences(of: "\"", with: "%22"))\"\r\n".utf8))
+                data.append(Data("Content-Disposition: form-data; name=\"\(part.name.replacingOccurrences(of: "\"", with: "%22", options: .literal))\"\r\n".utf8))
                 if let type = part.contentType { data.append(Data("Content-Type: \(type)\r\n".utf8)) }
                 data.append(Data("\r\n".utf8))
                 data.append(Data((part.value ?? "").utf8))
@@ -376,7 +376,7 @@ package struct APIRequestPlan: Equatable, Sendable {
 
     /// The request as a cURL command, one option a line.
     package var curl: String {
-        func quote(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        func quote(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "'\\''", options: .literal) + "'" }
         var lines = ["curl -X \(method) \(quote(url.absoluteString))"]
         for header in headers where !(header.name.lowercased() == "content-type" && !multipart.isEmpty) {
             lines.append("-H \(quote("\(header.name): \(header.value)"))")
