@@ -607,6 +607,51 @@ fn the_systems_own_group_is_named_after_it() {
     assert_eq!(names, ["macOS", "The kernel", "Windows"]);
 }
 
+/// Sorted by what they use, and the person has the pointer on one.
+#[test]
+fn a_page_is_held_in_its_order() {
+    let mut shown = Shown::new(small());
+    let view = View { grouping: Grouping::None, is_tree: false, ..View::default() };
+    shown.next();
+    let work = |shown: &mut Shown, pid| {
+        shown.computer.advance(Duration::from_secs(2));
+        shown.computer.work(pid, Duration::from_millis(900));
+    };
+    work(&mut shown, 1_102);
+    shown.next();
+    let first = shown.page(&view);
+    let names = |page: &Page| -> Vec<String> {
+        page.items.iter().filter_map(|it| Some(it.row()?.name().to_owned())).collect()
+    };
+    assert_eq!(names(&first)[0], "node");
+    work(&mut shown, 1_103);
+    shown.computer.remove(1_104);
+    shown.computer.add(Program::new(1_105, 1_101, "late").on(3));
+    shown.next();
+    // Gone, it is said to have ended for one reading, then not at all.
+    let page = shown.page(&view);
+    let held = first.held(&page);
+    let ended = |page: &Page, name: &str| {
+        page.items.iter().filter_map(Item::row).any(|row| row.name() == name && row.is_ended)
+    };
+    assert!(ended(&held, "acme-job"));
+    work(&mut shown, 1_103);
+    shown.next();
+    let page = shown.page(&view);
+    let held = held.held(&page);
+    assert_eq!(names(&page)[0], "python3");
+    assert_eq!(names(&held), names(&first), "nothing moved, came or went");
+    assert!(ended(&held, "acme-job"));
+    let cpu = |page: &Page| {
+        page.items.iter().filter_map(Item::row).find(|row| row.name() == "python3")?.cpu()
+    };
+    assert!(cpu(&held).is_some() && cpu(&held) == cpu(&page), "what it says is new");
+    assert!(names(&page).contains(&"late".into()) && held.summary == page.summary);
+    let places = Page::places(&held.items);
+    assert_eq!(places.len(), held.items.len());
+    assert!(held.items.iter().enumerate().all(|(at, it)| places[&it.name()] == at));
+}
+
 /// A reading may come before the system has said which process a pane's shell is.
 #[test]
 fn nothing_is_said_to_have_left_a_pane_that_isnt_known_yet() {
@@ -624,4 +669,28 @@ fn nothing_is_said_to_have_left_a_pane_that_isnt_known_yet() {
     assert_eq!(has_left(&mut shown), (false, false, Some(WEB)));
     shown.context.panes[0].root = root;
     assert_eq!(has_left(&mut shown), (true, false, Some(WEB)));
+}
+
+#[test]
+fn what_is_said_beside_a_name() {
+    let mut shown = Shown::new(small());
+    let tagged = Program::new(1_110, 1, "left").tag("pane-a").nohup();
+    shown.computer.add(tagged);
+    shown.computer.update(1_103, |it| it.process.status = Status::Stopped);
+    let stopped = shown.next().snapshot.table.with_pid(1_103).unwrap().id;
+    shown.known.stopped.insert(stopped);
+    shown.next();
+    let page = shown.page(&View::default());
+    let calendar = &shown.census.as_ref().unwrap().calendar;
+    let chips = |pid| {
+        let line = page.items.iter().find_map(|item| match item {
+            Item::Process(line) if line.row.id().pid == pid => Some(line),
+            _ => None,
+        });
+        let chips = line.unwrap().chips(Timestamp::UNIX_EPOCH, calendar);
+        chips.into_iter().map(|it| it.text).collect::<Vec<_>>()
+    };
+    assert_eq!(chips(1_103), ["suspended here"]);
+    assert!(chips(1_110).contains(&"nohup".to_owned()), "{:?}", chips(1_110));
+    assert!(chips(1_102).is_empty());
 }

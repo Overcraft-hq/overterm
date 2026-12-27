@@ -308,7 +308,52 @@ pub enum Item {
     },
 }
 
+/// What an item is, whatever it says by now.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Name {
+    Fold(Fold),
+    /// By its id.
+    Container(String),
+}
+
+impl Name {
+    pub fn process(&self) -> Option<Id> {
+        match self {
+            Self::Fold(Fold::Process(id)) => Some(*id),
+            _ => None,
+        }
+    }
+}
+
 impl Item {
+    pub fn name(&self) -> Name {
+        match self {
+            Self::Group(group) => Name::Fold(group.key.clone()),
+            Self::Process(line) => Name::Fold(Fold::Process(line.row.id())),
+            Self::More { key, .. } => Name::Fold(key.clone()),
+            Self::Container(container) => Name::Container(container.id.clone()),
+        }
+    }
+
+    pub fn depth(&self) -> usize {
+        match self {
+            Self::Group(group) => group.depth,
+            Self::Process(line) => line.depth,
+            Self::More { depth, .. } => *depth,
+            Self::Container(_) => 1,
+        }
+    }
+
+    /// Whether what is under it is hidden; `None` where there is nothing.
+    pub fn is_folded(&self) -> Option<bool> {
+        match self {
+            Self::Group(group) => Some(group.is_folded),
+            Self::Process(line) => line.has_children.then_some(line.is_folded),
+            Self::More { .. } => Some(true),
+            Self::Container(_) => None,
+        }
+    }
+
     pub fn key(&self) -> Option<Fold> {
         match self {
             Self::Group(group) => Some(group.key.clone()),
