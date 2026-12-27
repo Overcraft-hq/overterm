@@ -2476,8 +2476,10 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     }
 
     /// Rebuilds saved tabs: a fresh shell in each old directory (home if it
-    /// is gone), agents resuming their last conversation there.
-    package func restore(_ state: SessionState) {
+    /// is gone), agents resuming their conversations (`beginnings`: by tab
+    /// and pane, counted over every window that comes back).
+    package func restore(_ state: SessionState, beginnings: [[AgentBeginning?]]? = nil) {
+        let beginnings = beginnings ?? Self.agentBeginnings(of: [state])[0]
         // The islands first, so each tab can point at one as it is made.
         let groups: [TabGroup] = (state.groups ?? []).map {
             let group = TabGroup(
@@ -2494,16 +2496,16 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         // read once, only when a saved pane was pinned.
         let kube = state.tabs.contains { $0.hasKubeContext } ? Self.kubernetesRestoreList() : nil
         var lost: [KubeTerminalLost] = []
-        for saved in state.tabs {
+        for (saved, beginnings) in zip(state.tabs, beginnings) {
             // Settings ▸ the group's own switch: an island marked not to
             // come back brings none of its tabs with it.
-            if let i = saved.group, groups.indices.contains(i), !groups[i].restoresOnLaunch { continue }
+            guard state.restores(saved) else { continue }
             // The island is the one the session saved — never a decision
             // taken again at launch (NewTabGroup would ask).
             let island = saved.group.flatMap { groups.indices.contains($0) ? groups[$0].id : nil }
             // A session no quit ended: each pane's text says how old it is.
             let note = state.scrollbackSavedAt.map { Scrollback.crashNote(savedAt: $0) }
-            rebuildTab(saved, island: island, after: store.tabs.last, resumesAgents: true, kube: kube, lost: &lost, note: note)
+            rebuildTab(saved, island: island, after: store.tabs.last, resumesAgents: true, beginnings: beginnings, kube: kube, lost: &lost, note: note)
         }
         store.restoring = false
         store.normalize()
@@ -2541,21 +2543,33 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         if !hasFiles, !opens { editor.restoredNote = nil }
     }
 
+    /// `SessionState.agentBeginnings` with the folders as they are now: a
+    /// pane whose folder is gone starts in the home folder, as others may.
+    package static func agentBeginnings(of windows: [SessionState]) -> [[[AgentBeginning?]]] {
+        SessionState.agentBeginnings(of: windows) { path in
+            let folder = path.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil } ?? NSHomeDirectory()
+            return URL(fileURLWithPath: folder, isDirectory: true).resolvingSymlinksInPath().standardizedFileURL.path
+        }
+    }
+
     /// One saved tab built again at the end of `after`'s run: a fresh
     /// shell in each old folder (home if it is gone), its text printed
     /// again, its pins looked up again in `kube`. `resumesAgents`: at
     /// launch, each pane's agent resumes; a reopened tab's never does.
+    /// `beginnings`: what each goes on with; the tab's own panes counted when nil.
     /// `note`: the line under a pane's text, the launcher's own when nil.
     @discardableResult
     package func rebuildTab(
-        _ saved: SessionState.TabState, island: TabGroup.ID?, after anchor: Tab?, resumesAgents: Bool,
+        _ saved: SessionState.TabState, island: TabGroup.ID?, after anchor: Tab?, resumesAgents: Bool, beginnings: [AgentBeginning?]? = nil,
         kube: (files: [URL], list: KubeContextList)?, lost: inout [KubeTerminalLost], note: String? = nil
     ) -> Tab? {
         func existing(_ path: String?) -> String? { path.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil } }
+        let beginnings = beginnings ?? Self.agentBeginnings(of: [SessionState(tabs: [saved])])[0][0]
+        func beginning(_ index: Int) -> AgentBeginning { (beginnings.indices.contains(index) ? beginnings[index] : nil) ?? .last }
         // A resumed agent is started as a new one is: Terraform's writes denied where they apply (3.4).
         // A sandboxed one comes back sandboxed (`AgentResume.isolation`).
-        func resuming(_ resume: AgentResume?, in path: String?, kube: KubeTerminalRestore.Outcome? = nil) -> (start: AgentStart?, contained: AgentSandbox.Launch?) {
-            guard resumesAgents, let resume else { return (nil, nil) }
+        func resuming(_ index: Int, in path: String?, kube: KubeTerminalRestore.Outcome? = nil) -> (start: AgentStart?, contained: AgentSandbox.Launch?) {
+            guard resumesAgents, let resume = saved.resume(ofPane: index) else { return (nil, nil) }
             let agent = resume.agent
             let folder = URL(fileURLWithPath: path ?? FileManager.default.homeDirectoryForCurrentUser.path, isDirectory: true)
             let isolation = resume.isolation ?? .none
@@ -2563,13 +2577,13 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
             if isolation == .container { return (nil, containerRestore(resume, in: path)) }
             let launch = sandboxedLaunch(for: agent, in: folder, isolation: isolation).0
             let made = agentCommand(
-                agent, base: resume.command(launch), in: folder, kubePin: kube?.pin, kubeLost: kube?.lost != nil, isolation: isolation)
+                agent, base: resume.command(launch, beginning: beginning(index)), in: folder, kubePin: kube?.pin, kubeLost: kube?.lost != nil, isolation: isolation)
             return (made, nil)
         }
-        func resumed(_ pane: TerminalView, with made: (start: AgentStart?, contained: AgentSandbox.Launch?)) {
+        func resumed(_ pane: TerminalView, at index: Int, with made: (start: AgentStart?, contained: AgentSandbox.Launch?)) {
             self.note(made.start, in: pane)
             if let contained = made.contained { pane.sandbox = contained }
-            reattachContainerPane(pane)
+            reattachContainerPane(pane, beginning: beginning(index))
             if AppEnvironment.isIsolated, let line = made.start?.line { restoredAgentCommands[ObjectIdentifier(pane)] = line + "\n" }
         }
         func input(_ made: (start: AgentStart?, contained: AgentSandbox.Launch?)) -> String? {
@@ -2596,17 +2610,17 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         var made: [TerminalView] = []
         let layout = saved.panes?.tree { directory, scrollback -> TerminalView in
             let kube = pinned(saved.kubeContext(ofPane: made.count))
-            let start = resuming(saved.resume(ofPane: made.count), in: existing(directory), kube: kube)
+            let start = resuming(made.count, in: existing(directory), kube: kube)
             let text = Scrollback.file(named: scrollback)
             let pane = TerminalView(
                 workingDirectory: existing(directory), initialInput: input(start), fontSize: saved.fontSize,
                 restoring: text, environment: environment(kube, restoring: text), kubePin: kube?.pin, kubePinLost: kube?.lost)
-            resumed(pane, with: start)
+            resumed(pane, at: made.count, with: start)
             made.append(pane)
             return pane
         }
         let single = made.isEmpty ? pinned(saved.kubeContext) : nil
-        let start = made.isEmpty ? resuming(saved.resume(ofPane: 0), in: existing(saved.workingDirectory), kube: single) : (nil, nil)
+        let start = made.isEmpty ? resuming(0, in: existing(saved.workingDirectory), kube: single) : (nil, nil)
         let singleText = made.isEmpty ? Scrollback.file(named: saved.scrollback) : nil
         let terminal =
             made.first
@@ -2614,7 +2628,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 workingDirectory: existing(saved.workingDirectory), initialInput: input(start), fontSize: saved.fontSize,
                 restoring: singleText, environment: environment(single, restoring: singleText), kubePin: single?.pin,
                 kubePinLost: single?.lost)
-        if made.isEmpty { resumed(terminal, with: start) }
+        if made.isEmpty { resumed(terminal, at: 0, with: start) }
         let agent = resumesAgents ? saved.agent ?? saved.paneAgents?.lazy.compactMap({ $0?.agent }).first : nil
         addTab(terminal, agent: agent, after: anchor, joining: island.map { NewTabGroup.Placement.join($0) } ?? .loose)
         guard let tab = tab(containing: terminal) else { return nil }
@@ -2635,17 +2649,25 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
                 refreshHost(tab)
             }
         }
-        // Until the light tick reads them running, each pane keeps what it resumes.
+        // Until the light tick reads them running, each pane keeps what it resumes
+        // — the id only of the one conversation that is its own again.
         if resumesAgents {
             for (index, pane) in (made.isEmpty ? [terminal] : made).enumerated() {
-                if let resume = saved.resume(ofPane: index) { tab.paneResumes[ObjectIdentifier(pane)] = resume }
+                guard var resume = saved.resume(ofPane: index) else { continue }
+                if beginning(index) != .own { resume.session = nil }
+                tab.paneResumes[ObjectIdentifier(pane)] = resume
             }
         }
-        // Scheduled prompts come back, paused unless their agent is resumed.
+        // Scheduled prompts come back, paused unless their agent is resumed:
+        // one that asks which conversation would take a prompt for the answer.
+        func goesOn(_ index: Int, _ pane: TerminalView) -> Bool {
+            guard resumesAgents, saved.resume(ofPane: index) != nil, blocks(of: pane).refusedStart == nil else { return false }
+            return beginning(index) == .own || beginning(index) == .last
+        }
         for (index, pane) in (made.isEmpty ? [terminal] : made).enumerated() {
             pane.givenName = saved.name(ofPane: index)
             pane.startedByAgent = saved.startedByAgent(ofPane: index)
-            restorePromptQueue(saved.queue(ofPane: index), in: pane, resumesAgent: resumesAgents && saved.resume(ofPane: index) != nil)
+            restorePromptQueue(saved.queue(ofPane: index), in: pane, resumesAgent: goesOn(index, pane))
         }
         tab.customTitle = saved.customTitle
         tab.color = saved.color.flatMap(TabColor.init(rawValue:))

@@ -114,6 +114,9 @@ package struct SessionState: Codable, Equatable {
             return queues[index]
         }
 
+        /// Each pane's folder, in reading order.
+        package var paneFolders: [String?] { panes?.folders ?? [workingDirectory] }
+
         /// What pane `index` (reading order) resumes. A file from before
         /// panes had their own: the tab's agent, in the first pane alone,
         /// its folder's last conversation.
@@ -182,6 +185,14 @@ package struct SessionState: Codable, Equatable {
             switch self {
             case .pane(_, let scrollback): scrollback.map { [$0] } ?? []
             case .split(_, _, let first, let second): first.scrollbackFiles + second.scrollbackFiles
+            }
+        }
+
+        /// Each pane's directory, in reading order.
+        package var folders: [String?] {
+            switch self {
+            case .pane(let directory, _): [directory]
+            case .split(_, _, let first, let second): first.folders + second.folders
             }
         }
 
@@ -275,11 +286,33 @@ package struct SessionState: Codable, Equatable {
 
     /// Whether restoring it brings back any tab: one in no island, or in
     /// an island that comes back on launch. A window with none isn't opened.
-    package var restoresAnyTab: Bool {
-        tabs.contains { tab in
-            guard let index = tab.group, let groups, groups.indices.contains(index) else { return true }
-            return groups[index].restoresOnLaunch
+    package var restoresAnyTab: Bool { tabs.contains(where: restores) }
+
+    /// What each pane's agent goes on with, by window, tab and pane (reading
+    /// order): counted over every window's panes that come back
+    /// (`AgentRestore`), so no two of them go on with one conversation.
+    /// `folder`: where a saved path's pane starts.
+    package static func agentBeginnings(of windows: [SessionState], folder: (String?) -> String) -> [[[AgentBeginning?]]] {
+        var kept: [AgentRestore.Kept] = []
+        // Each pane's place in `kept`; nil for one with no agent to resume.
+        let places: [[[Int?]]] = windows.map { window in
+            window.tabs.map { tab in
+                tab.paneFolders.enumerated().map { index, path in
+                    guard window.restores(tab), let resume = tab.resume(ofPane: index) else { return nil }
+                    let contained = resume.isolation == .container
+                    kept.append(.init(agent: resume.agent, folder: (contained ? "container " : "") + folder(path), session: contained ? nil : resume.session))
+                    return kept.count - 1
+                }
+            }
         }
+        let beginnings = AgentRestore.beginnings(kept)
+        return places.map { $0.map { $0.map { place in place.map { beginnings[$0] } } } }
+    }
+
+    /// Whether `tab` comes back: in no island, or in one that comes back on launch.
+    package func restores(_ tab: TabState) -> Bool {
+        guard let index = tab.group, let groups, groups.indices.contains(index) else { return true }
+        return groups[index].restoresOnLaunch
     }
 
     /// Every saved text any window points at.

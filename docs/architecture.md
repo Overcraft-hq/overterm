@@ -3258,9 +3258,18 @@ and its launch's handoffs (`AgentLaunch`). The menus (File, the arrow by +,
 Overgit's worktree menu), ⌘K, New Task's picker and Settings list
 `Agent.allCases`. An agent starts by typing its command into a fresh login
 shell (`initial_input`), so quitting it leaves a shell. Restore types
-`resumeCommand`, each CLI's own: `claude --continue`, `codex resume --last`,
-`opencode --continue`, `pi --continue` (the directory's newest session),
-`gemini --resume latest` (sessions are per project).
+what `AgentRestore.beginnings` (pure) finds for each pane, counted over
+every window's panes before any starts (`SessionState.agentBeginnings`): no
+two go on with one conversation. Its own by its id where that is known
+(`claude --resume <id>`, read off Claude's session file); alone in its
+folder with its agent, the folder's last (`resumeCommand`, each CLI's own:
+`claude --continue`, `codex resume --last`, `opencode --continue`, `pi
+--continue`, `gemini --resume latest`); beside another of its kind, the
+agent's own list, for the person to pick (`chooseCommand`: `claude
+--resume`, `codex resume`, `pi --resume`) — opencode and Gemini have none as
+they start, so the first goes on and the others begin anew. A pane that
+asks, or whose agent wasn't started, comes back with its scheduled prompts
+paused.
 
 **Recognised** (`Agent.of(processName:)`, `Agent.of(arguments:)`, pure) by
 process name — `claude`, `codex` (its npm wrapper execs the native binary),
@@ -3684,8 +3693,8 @@ with the container's shell; if Docker refuses, the host shell stays with
 Docker's words. An isolated run never types the line: it is kept in
 `TerminalView.containerCommand`. Inside, the agent's launch is
 `AgentLaunch.make` with its arguments and the bridge's config alone — no
-hooks file, no host sandbox settings — and a restore's is `claude
---continue` (`codex resume --last`).
+hooks file, no host sandbox settings — and a restore's is what
+`AgentRestore` finds, the containers' panes counted apart from this Mac's.
 
 The pane's fact is `AgentSandbox.Launch.contained(AgentContainerPane)`:
 its header's chip says "container · " and its network ("network: open,
