@@ -85,3 +85,74 @@ mod dynamo_answers {
         });
     }
 }
+
+mod cypher_answers {
+    use overterm_answers::text;
+    use overterm_database::completion::CatalogTable;
+    use overterm_database::console::cypher;
+    use serde_json::{Value, json};
+
+    #[test]
+    fn cypher() {
+        let answers = overterm_answers::load("database", "console-cypher");
+        answers.check(|input| {
+            let statement = text(input, "statement");
+            json!({
+                "statements": cypher::statements(statement).iter().map(|it| json!([it.start, it.end - it.start])).collect::<Vec<_>>(),
+                "verb": cypher::verb(statement),
+                "only-reads": cypher::only_reads(statement),
+                "agent-reads": cypher::agent_reads(statement),
+                "danger": cypher::danger(statement),
+                "subject": cypher::subject(statement),
+                "stripped": cypher::stripped(statement),
+                "procedures": cypher::procedures(&cypher::stripped(statement)),
+                "use": cypher::use_database(statement).map(|(database, rest)| json!([database, rest])),
+            })
+        });
+        answers.survives("statement", 64, |it| {
+            (cypher::verb(it), cypher::agent_reads(it), cypher::danger(it), cypher::statements(it))
+        });
+        overterm_answers::load("database", "cypher-names").check(|input| {
+            let name = text(input, "name");
+            let database = if name == "Person" { "movies" } else { "" };
+            let schema = if name == "_x9" { "other" } else { "neo4j" };
+            let table = CatalogTable {
+                schema: schema.into(),
+                name: name.into(),
+                is_view: false,
+                detail: None,
+            };
+            json!({
+                "name": cypher::name(name),
+                "relationship": cypher::relationship_type(name),
+                "browse": cypher::browse(&table, database, 25),
+                "database": database,
+                "schema": schema,
+            })
+        });
+    }
+
+    #[test]
+    fn answers() {
+        let answers = overterm_answers::load("database", "neo4j-answers");
+        answers.check(|input| {
+            let data = text(input, "data").as_bytes();
+            match cypher::answer(data, input["limit"].as_u64().unwrap_or(0) as usize) {
+                Ok(parsed) => json!({
+                    "columns": parsed.result.columns,
+                    "types": parsed.result.types,
+                    "rows": parsed.result.rows,
+                    "truncated": parsed.result.truncated,
+                    "message": parsed.result.message,
+                    "errors": parsed.errors.iter().map(|(code, message)| json!([code, message])).collect::<Vec<_>>(),
+                    "raw-rows": cypher::raw_rows(data).len(),
+                }),
+                Err(error) => json!({"error": error.to_string()}),
+            }
+        });
+        answers.survives("data", 64, |it| cypher::answer(it.as_bytes(), 10).map(|it| it.result));
+        overterm_answers::load("database", "neo4j-errors").check(|input| {
+            Value::from(cypher::explain(text(input, "code"), text(input, "message")))
+        });
+    }
+}

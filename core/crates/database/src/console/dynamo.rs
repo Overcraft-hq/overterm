@@ -185,7 +185,7 @@ pub fn rows(
 pub fn error_type(data: &[u8]) -> Option<(String, String)> {
     let object: Map<String, Value> = serde_json::from_slice(data).ok()?;
     let raw = object.get("__type")?.as_str()?;
-    let kind = raw.split('#').filter(|it| !it.is_empty()).next_back().unwrap_or(raw).to_string();
+    let kind = raw.split('#').rfind(|it| !it.is_empty()).unwrap_or(raw).to_string();
     let message = object
         .get("message")
         .or_else(|| object.get("Message"))
