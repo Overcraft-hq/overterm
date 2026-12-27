@@ -651,8 +651,11 @@ fn uses_that_come_while_one_opens_share_it_and_a_dead_one_is_opened_again() {
     let uses: Vec<_> = uses.into_iter().map(|used| used.join().unwrap()).collect();
     assert!(uses.iter().all(|used| used.child().id() == uses[0].child().id()));
     assert_eq!(*opened.lock().unwrap(), 1);
+    assert_eq!(pool.existing(&"host").unwrap().child().id(), uses[0].child().id());
+    assert!(pool.existing(&"other").is_none(), "nothing is opened by asking");
     end(uses[0].child().id());
     uses[0].child().wait();
+    assert!(pool.existing(&"host").is_none(), "a dead one isn't handed out");
     let again = using()();
     assert_ne!(again.child().id(), uses[0].child().id());
     pool.close_all();
