@@ -163,6 +163,7 @@ fn measure() {
     })
     .say("a key and its frame, the bar open");
     marked(&mut stage);
+    in_conflict(&mut stage);
     replace_all(&mut stage);
     once("an indented whole", || {
         stage.update(|pane, window, cx| {
@@ -183,6 +184,45 @@ fn measure() {
         stage.update(|pane, window, cx| pane.undo(&gpui_base::input::Undo, window, cx));
     });
     fill(&mut stage);
+}
+
+/// A thousand conflicts more, and the caret in one of them.
+fn in_conflict(stage: &mut Stage) {
+    let one = "<<<<<<< HEAD\nlet a = 1;\n=======\nlet a = 2;\n>>>>>>> other\n";
+    let rest = stage.update(|pane, _, _| pane.text().len());
+    let begun = Instant::now();
+    stage.update(|pane, window, cx| {
+        pane.select(&[0..0], cx);
+        pane.put(&one.repeat(1_000), window, cx);
+    });
+    while stage.update(|pane, _, _| pane.merging.conflicts.is_empty()) {
+        assert!(begun.elapsed() < Duration::from_secs(20));
+        stage.cx.run_until_parked();
+    }
+    println!("  1,000 conflicts put in and read {:14.0} ms", begun.elapsed().as_secs_f64() * 1e3);
+    let read = stage.update(|pane, _, cx| {
+        let at = pane.text().to_string().find("let a").unwrap();
+        pane.select(&[at..at], cx);
+        pane.merging.read
+    });
+    stage.settle();
+    Times::of(100, || {
+        stage.update(|pane, window, cx| pane.type_text(None, "x", window, cx));
+        stage.frame_only();
+    })
+    .say("a key and its frame, in a conflict");
+    assert_eq!(stage.update(|pane, _, _| pane.merging.read), read);
+    Times::of(20, || {
+        stage.update(|pane, window, cx| pane.accept_ours(&keys::AcceptOurs, window, cx));
+        stage.frame_only();
+    })
+    .say("a side taken, and its frame");
+    stage.update(|pane, window, cx| {
+        let put = 0..pane.text().len() - rest;
+        pane.select(&[put], cx);
+        pane.put("", window, cx);
+    });
+    stage.settle();
 }
 
 /// The marks beside the lines, with a change every hundred lines.

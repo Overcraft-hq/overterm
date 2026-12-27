@@ -1032,6 +1032,29 @@ the interface; it is one type, `EditorPane`.
     text has (Copy: that the commit has).
   - Unlike the Swift app it doesn't ask before it reverts, for the old lines are
     seen, and by the command it takes only the change at the caret, never the next.
+- **A merge's conflicts** (`merging.rs`) are resolved in the file. Each side has
+  its shade, and over the text it says which one this is, "Conflict 1 of 2 · ours
+  HEAD, theirs cart", with Accept Ours, Theirs and Both beside it. Each takes the
+  marks away with what isn't wanted, is one step to undo, and goes to the next.
+  Alt-F8 and ⇧ with it go round all of them.
+  - What reads the marks is `overterm_text::MergeConflict`, without a pane, and is
+    there for the conflict screen too. It knows git's three ways to write one,
+    `\r\n`, and a mark longer than seven signs: `.gitattributes` may say so, and
+    git is asked for that once a file, when a line begins like a mark. A text that
+    only shows some, as a page about git does, looks like one with conflicts until
+    it has a longer mark there.
+  - One that is broken, or has another within it, is shaded as such, the line says
+    why, and there is nothing to accept. The Swift app takes a side of one with two
+    `=======` as well; here it isn't clear which of them is git's.
+  - The text is read when it is opened and after an edit that touches a mark or
+    brings one, on another thread; any other edit only moves what is known.
+  - **Nothing is told to git from here.** Whoever knows that the file is in a merge,
+    the conflict screen (#190), calls `EditorPane::offer_mark_resolved(true)`. The
+    line then stays when no conflict is left and has Mark Resolved, which saves the
+    file and sends `EditorEvent::Resolved`; `git add` is the owner's, and then
+    `offer_mark_resolved(false)`. `EditorEvent::Conflicts` tells how many are left.
+    Nobody calls it yet, so the button isn't seen. Nor is Three Panes there, which
+    the Swift app has in its line: it is that screen's.
 - **Folding** (`folds.rs`) hides the lines under one that are further in than it
   (`folding.rs`); the line after them, a closing bracket's say, stays. ⌥⌘[ and
   ⌥⌘] fold and open what the caret is in, as in the Swift app; elsewhere they are
@@ -1092,10 +1115,11 @@ the interface; it is one type, `EditorPane`.
 has them, by their names in the Swift app's `settings.json`: `languageServers`
 and `formatOnSave` too.
 
-What it doesn't do: compare the two sides of a conflict, fold runs of comments
-and `#region`, list the blocks of a Terraform file, a middle click's paste on
-Linux, a file that isn't there yet, or letting assistive programs change the
-text (they read it, and type as a keyboard does). A line over 10,000 bytes has
+What it doesn't do: show beside each other what is on the disk and what is here,
+when a file was changed under an edit (that wants the diff view, #163); fold runs
+of comments and `#region`, list the blocks of a Terraform file, a middle click's
+paste on Linux, a file that isn't there yet, or letting assistive programs change
+the text (they read it, and type as a keyboard does). A line over 10,000 bytes has
 no colours, and a text with one is never wrapped: at 5 MB in one line a key took
 160 ms wrapped. Several carets work as the view has them (Option- or Alt-click,
 one above or below, the next occurrence).
@@ -1194,6 +1218,7 @@ Wayland.
 | ⇧⌘M (Ctrl-Shift-M) with two files open in two tabs, one with a mistake; Return on it | Both files' problems are there, the errors first; the other tab comes to the front, at the place |
 | The caret through a file's functions, by the arrows held down and by clicks; the window made narrow | The line over the text follows when the caret rests, without a flicker; what it loses is its beginning |
 | ⌥⌘[ (Ctrl-K Ctrl-[) a few times in a function, then type at the end of the line that stays; Enter some lines over it; ⌥⌘] (Ctrl-K Ctrl-]) | It folds what is around the caret, then what is around that; it stays folded, and goes down with its line; it opens |
+| A file with a merge's conflicts: Alt-F8 a few times, on GNOME too; Accept Ours, then Accept Both; undo twice; in a narrow pane; with a screen reader on | It goes round them, and the line over the text says which; each is taken and comes back; the buttons go under the words; the reader says where one is, without cutting in. GNOME resizes the window with Alt-F8 unless that is turned off: then it needs another key there |
 | The pointer beside the text, a press on an arrow, on the "⋯", and a search for something folded | Arrows come and go with the pointer; the press folds and opens without the text being selected; the match is seen |
 | A right click on a word, on something selected, and near the window's corner; the pointer on Folding, and slantwise into its list; there arrows, a letter, Return, Esc, a click elsewhere; the Menu key on Windows and Linux; with VoiceOver on | The menu is whole in the window; it does what a system's menu does, and the text has the keyboard afterwards; each command is said as it is chosen |
 | ⌘P (Ctrl-P) in a big repository, some letters at once and Return right after; again, and Return alone | The list is there at once and the files soon after; it goes to what was typed; it goes back to the file before |
@@ -1318,9 +1343,9 @@ the panes over.
   in the old one, `enter_window` ties the pane to the new one. That is what a
   pane hears (focus, activation), textures, and the text view under the editor,
   which can't change its window: the editor gets another and tells it all
-  again. A task that works for a pane asks the pane for its window, or ends in
-  `leave_window`. What is open over a text closes, and the find bar knows what
-  it looked for.
+  again, so what a new feature marks in the view has its line there. A task that
+  works for a pane asks the pane for its window, or ends in `leave_window`. What
+  is open over a text closes, and the find bar knows what it looked for.
 - **One that can't go says why** in the menu, and stays: its program asks
   something in this window, or the file is being read, saved or changed by a
   long command at that moment. A window that has the same file already doesn't
@@ -1497,10 +1522,23 @@ What is still to be built, and where it will be:
 | The commands run in this pane | ⇧⌘H | Ctrl+Shift+H | ours |
 | Clear the screen | ⇧⌘K | Ctrl+Shift+K | ours, in a terminal; in a file it deletes the line |
 
-Left free: Ctrl+Shift with Z, but for the editor, which has Redo there. None of
-these is a key of the editor's, which is nearer to the keyboard and would have
-it. With Shift the systems tell of the other sign on a key: Ctrl+Shift+[ is
-`ctrl-{`, and on Linux it needs a keyboard that has one there.
+Left free: Ctrl+Shift with Z, but for the editor, which has Redo there. With
+Shift the systems tell of the other sign on a key: Ctrl+Shift+[ is `ctrl-{`, and
+on Linux it needs a keyboard that has one there.
+
+**In a file the editor is nearer to the keyboard**, and what both have is the
+editor's there. Of the window's own keys that is none. Of Ghostty's it is these,
+and a test in the app (`THE_EDITORS_IN_A_FILE`) fails for one that isn't named:
+
+| Mac | Linux, Windows | In a file | Elsewhere |
+|---|---|---|---|
+| ⌘D | — | the next match selected too | split right |
+| ⌘], ⌘[ | — | indent, outdent | next, previous pane |
+| ⌘↩ | Ctrl+Enter | a line below | full screen |
+| ⇧⌘↩ | Ctrl+Shift+Enter | a line above | the pane alone, and back |
+| — | Ctrl+Shift+O | Go to Symbol | split right |
+| — | Ctrl+Shift+←, → | a word more selected | previous, next tab |
+| — | Ctrl+Alt+↑, ↓, on Windows only | a caret above, below | the pane above, below |
 
 A key whose command can't be done now does nothing. It isn't typed into the
 terminal, where a program that asked for every key would hear of it.

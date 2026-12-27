@@ -41,6 +41,7 @@ mod look;
 mod marks;
 mod matching;
 mod menu;
+mod merging;
 mod moving;
 mod pane;
 mod picker;

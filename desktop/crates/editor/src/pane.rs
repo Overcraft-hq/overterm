@@ -36,6 +36,7 @@ use crate::keys;
 use crate::look::Look;
 use crate::marks::Marks;
 use crate::menu::Menu;
+use crate::merging::Merging;
 use crate::picker::Picker;
 use crate::places::{Target, top};
 use crate::problems::ProblemsOf;
@@ -143,6 +144,13 @@ pub enum EditorEvent {
     /// Whether closing it now would lose something.
     Unsaved(bool),
     Saved,
+    /// So many of a merge's conflicts are left in the text: another number
+    /// than before.
+    Conflicts(usize),
+    /// None is left, the text is saved, and the person says it is what they
+    /// want of the merge. Git hears of it from the owner, if it was offered
+    /// ([`EditorPane::offer_mark_resolved`]).
+    Resolved,
     /// Return in a field of one line.
     Entered {
         shift: bool,
@@ -186,6 +194,7 @@ pub struct EditorPane {
     pub(crate) search: Option<Search>,
     /// What the last find bar looked for, and what it put there.
     pub(crate) marks: Marks,
+    pub(crate) merging: Merging,
     pub(crate) folds: Folds,
     pub(crate) room: Room,
     pub(crate) looked_for: Query,
@@ -343,6 +352,7 @@ impl EditorPane {
             options,
             search: None,
             marks: Marks::default(),
+            merging: Merging::default(),
             folds: Folds::default(),
             room: Room::default(),
             looked_for: Query::default(),
@@ -464,6 +474,7 @@ impl EditorPane {
                 self.take(read, window, cx);
                 self.follow_file(window, cx);
                 self.has_marks(cx);
+                self.read_conflicts(cx);
                 self.serve(cx);
                 self.is_used(cx);
                 cx.emit(EditorEvent::Opened);
@@ -805,6 +816,9 @@ impl EditorPane {
                     .on_action(cx.listener(Self::delete_lines))
                     .on_action(cx.listener(Self::join_lines))
                     .on_action(cx.listener(Self::revert_hunk))
+                    .on_action(cx.listener(Self::accept_ours))
+                    .on_action(cx.listener(Self::accept_theirs))
+                    .on_action(cx.listener(Self::accept_both))
             })
             .when(!self.is_line(), |area| Self::fold_keys(area, cx))
             // The view would take what it has for all there is.
@@ -894,6 +908,9 @@ impl Render for EditorPane {
             .on_action(cx.listener(Self::next_change))
             .on_action(cx.listener(Self::previous_change))
             .on_action(cx.listener(Self::replace_all))
+            .on_action(cx.listener(Self::next_conflict))
+            .on_action(cx.listener(Self::previous_conflict))
+            .on_action(cx.listener(Self::mark_resolved))
             .on_action(cx.listener(|pane, _: &keys::ListProblems, window, cx| {
                 pane.list_problems(ProblemsOf::OpenFiles, window, cx);
             }))
@@ -917,6 +934,7 @@ impl Render for EditorPane {
             .when(failed.is_some(), |pane| pane.track_focus(&self.view.focus_handle(cx)))
             .children(self.breadcrumb_line(cx))
             .children(self.notice(cx))
+            .children(self.merge_bar(cx))
             .child(div().relative().flex_1().min_h_0().map(|area| {
                 match failed {
                     Some(failed) => area.child(failed).children(self.picker_box(cx)),

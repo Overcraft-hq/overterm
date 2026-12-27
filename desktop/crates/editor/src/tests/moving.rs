@@ -6,6 +6,7 @@ use overterm_syntax::Language;
 
 use super::disk::{Files, look};
 use super::folding::hidden;
+use super::serving::until;
 use super::{Shown, of_file, of_text, select, shown};
 use crate::{EditorPane, Options, VimMemory, Wraps};
 
@@ -123,6 +124,25 @@ fn what_is_folded_and_vims_mode_stay(cx: &mut TestAppContext) {
     assert!(pane.read_with(&second, |pane, _| pane.text().to_string()).contains('x'));
     second.simulate_keystrokes("u");
     assert_eq!(pane.read_with(&second, |pane, _| pane.text().to_string()), text);
+}
+
+/// What is marked in a view is marked in the next one too.
+#[gpui::test]
+fn a_merges_conflicts_are_shaded_there_too(cx: &mut TestAppContext) {
+    let files = Files::new();
+    let path = files.write("a", "<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> cart\n");
+    let (pane, inside) = of_file(&path, &files.platform, cx);
+    let mut first = inside.clone();
+    until("the conflict is read", &mut first, |cx| {
+        pane.read_with(cx, |pane, _| pane.merging.conflicts.len()) == 1
+    });
+    let mut second = go(&pane, &mut first, 500., cx);
+    let shaded = |cx: &VisualTestContext| pane.read_with(cx, |pane, _| pane.merging.shaded.get());
+    let before = shaded(&second);
+    second.update(|window, _| window.refresh());
+    second.run_until_parked();
+    assert!(shaded(&second) > before, "the view doesn't ask for them");
+    assert_eq!(pane.read_with(&second, |pane, _| pane.merging.conflicts.len()), 1);
 }
 
 /// The find bar closes, and knows what it looked for.

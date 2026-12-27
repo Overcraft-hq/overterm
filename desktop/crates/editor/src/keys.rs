@@ -26,6 +26,12 @@ actions!(
         PreviousChange,
         ShowOldLines,
         RevertHunk,
+        NextConflict,
+        PreviousConflict,
+        AcceptOurs,
+        AcceptTheirs,
+        AcceptBoth,
+        MarkResolved,
         InsertLineBelow,
         InsertLineAbove,
         ToggleComment,
@@ -231,6 +237,12 @@ const ALL: &[Command] = commands![
     "editor.previousChange", "Previous Change", Editor, PreviousChange, ["shift-alt-f5"], ["shift-alt-f5"], ["shift-alt-f5"];
     "editor.showOldLines", "Show Old Lines", Text, ShowOldLines, [], [], [];
     "editor.revertHunk", "Revert Hunk", Text, RevertHunk, [], [], [];
+    "editor.nextConflict", "Next Conflict", Editor, NextConflict, ["alt-f8"], ["alt-f8"], ["alt-f8"];
+    "editor.previousConflict", "Previous Conflict", Editor, PreviousConflict, ["shift-alt-f8"], ["shift-alt-f8"], ["shift-alt-f8"];
+    "editor.acceptOurs", "Accept Ours", Text, AcceptOurs, [], [], [];
+    "editor.acceptTheirs", "Accept Theirs", Text, AcceptTheirs, [], [], [];
+    "editor.acceptBoth", "Accept Both", Text, AcceptBoth, [], [], [];
+    "editor.markResolved", "Mark Resolved", Editor, MarkResolved, [], [], [];
     "editor.toggleComment", "Toggle Line Comment", Text, ToggleComment, ["cmd-/"], ["ctrl-/"], ["ctrl-/"];
     "editor.moveLineUp", "Move Line Up", Text, MoveLinesUp, ["alt-up"], ["alt-up"], ["alt-up"];
     "editor.moveLineDown", "Move Line Down", Text, MoveLinesDown, ["alt-down"], ["alt-down"], ["alt-down"];

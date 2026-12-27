@@ -102,6 +102,7 @@ impl EditorPane {
             self.hover_goes();
             self.search_followed(splices, cx);
             self.marks_follow(splices, cx);
+            self.conflicts_follow(splices, cx);
             cx.emit(EditorEvent::Changed);
         }
         self.tell_unsaved(cx);
@@ -232,11 +233,13 @@ impl EditorPane {
             self.leave_hover(cx);
             self.breadcrumb_looks(cx);
             cx.emit(EditorEvent::Selected);
-            // The foot says what is wrong where the caret is.
-            let said = self.said.is_some();
+            // The foot says what is wrong where the caret is, and the bar over
+            // the text which conflict that is.
+            let says = self.said.is_some()
+                || !self.service.problems.is_empty()
+                || self.tells_of_conflicts();
             self.go_on();
-            let is_told = is_told || self.options.relative_line_numbers;
-            if is_told || !self.service.problems.is_empty() || said {
+            if is_told || self.options.relative_line_numbers || says {
                 cx.notify();
             }
         }

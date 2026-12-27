@@ -4,6 +4,9 @@
 //! gets another, which is told all of it again. What is open over the text (a
 //! menu, a list, the find bar) closes; the find bar comes back with what was
 //! looked for.
+//!
+//! Whoever has the view mark or draw something, or a task of the pane's keep a
+//! window, adds it to one of the two here.
 
 use gpui::{Context, Window};
 
@@ -69,6 +72,7 @@ impl EditorPane {
         self.set_spacers(cx);
         self.folds_enter(cx);
         self.marks_enter(cx);
+        self.merging_enters(cx);
         self.vim_enters(window, cx);
         self.colors.repaint();
         self.follow_file(window, cx);

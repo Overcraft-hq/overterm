@@ -31,7 +31,7 @@ impl EditorPane {
     }
 
     /// How high the text over a place is, and a row of it.
-    fn height_above(&self, at: usize, cx: &App) -> Option<(f64, f64)> {
+    pub(crate) fn height_above(&self, at: usize, cx: &App) -> Option<(f64, f64)> {
         let view = self.view.read(cx);
         let height = f64::from(f32::from(view.line_height()?));
         let row = view.display_map().offset_to_display_row(at.min(view.text().len()), false);
