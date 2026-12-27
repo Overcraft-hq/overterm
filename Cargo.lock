@@ -4384,14 +4384,20 @@ dependencies = [
  "objc2-quartz-core 0.3.2",
  "overterm-editor",
  "overterm-fonts",
+ "overterm-layout",
  "overterm-lsp",
  "overterm-platform",
  "overterm-preview",
  "overterm-terminal",
+ "overterm-window",
  "raw-window-handle",
  "tempfile",
  "windows 0.62.2",
 ]
+
+[[package]]
+name = "overterm-command-line"
+version = "0.0.0"
 
 [[package]]
 name = "overterm-editor"
@@ -4412,6 +4418,14 @@ dependencies = [
  "proptest",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "overterm-field"
+version = "0.0.0"
+dependencies = [
+ "gpui",
+ "unicode-segmentation",
 ]
 
 [[package]]
@@ -4450,6 +4464,14 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "overterm-layout"
+version = "0.0.0"
+dependencies = [
+ "overterm-command-line",
+ "proptest",
 ]
 
 [[package]]
@@ -4638,6 +4660,7 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
+ "overterm-field",
  "overterm-fonts",
  "overterm-platform",
  "unicode-properties",
@@ -4676,6 +4699,23 @@ dependencies = [
  "serde_json",
  "tempfile",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-window"
+version = "0.0.0"
+dependencies = [
+ "ghostty-config",
+ "ghostty-vt",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "overterm-field",
+ "overterm-fonts",
+ "overterm-layout",
+ "overterm-platform",
+ "overterm-terminal",
 ]
 
 [[package]]

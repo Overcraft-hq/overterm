@@ -1,5 +1,6 @@
-//! A line of text to type in, for the pane's find bar. What is put on the
-//! clipboard and taken from it is the owner's to do.
+//! One line of text to type in: a search, a name. What is put on the clipboard
+//! and taken from it is the owner's to do, and so are the keys that mean
+//! something to the owner.
 
 use gpui::{
     App, Bounds, Context, CursorStyle, ElementInputHandler, Entity, EntityInputHandler,
@@ -13,7 +14,7 @@ use unicode_segmentation::UnicodeSegmentation as _;
 /// The text, where the cursor is, and what an input method is still making.
 /// Places are bytes, always between two characters.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub struct Line {
+struct Line {
     text: String,
     /// The selection's fixed end, and the one that moves.
     anchor: usize,
@@ -108,6 +109,7 @@ fn bytes(text: &str, units: usize) -> usize {
     end.map_or(text.len(), |(at, _)| at)
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FieldEvent {
     Changed,
     /// Return, and whether with Shift.
@@ -145,7 +147,7 @@ impl Focusable for Field {
 }
 
 impl Field {
-    pub fn new(placeholder: &'static str, cx: &mut Context<Self>) -> Self {
+    pub fn new(placeholder: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         Self {
             line: Line::default(),
             placeholder: placeholder.into(),
@@ -164,6 +166,22 @@ impl Field {
     /// Whether an input method is making text in it.
     pub fn is_composing(&self) -> bool {
         self.line.composing.is_some()
+    }
+
+    /// Another text, the cursor after it. It isn't told of: the owner knows.
+    pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.line = Line::default();
+        self.line.put(None, text);
+        cx.notify();
+    }
+
+    /// Selects a part of it, in bytes: a file's name without its ending.
+    pub fn select(&mut self, range: Range<usize>, cx: &mut Context<Self>) {
+        let within = |at: usize| (0..=at.min(self.line.text.len())).rev();
+        let whole = |at: usize| within(at).find(|at| self.line.text.is_char_boundary(*at));
+        let range = whole(range.start).unwrap_or(0)..whole(range.end).unwrap_or(0);
+        self.line.select(range);
+        cx.notify();
     }
 
     pub fn select_all(&mut self, cx: &mut Context<Self>) {

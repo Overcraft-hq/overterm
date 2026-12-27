@@ -1,0 +1,38 @@
+//! What a window holds, without the window: its tabs in their order, which is
+//! selected, the islands some of them stand in, each tab's panes, and what a
+//! tab says of itself (its name, its colour, its icon, whether it wants you).
+//!
+//! Plain values and the rules that change them, each rule one method of
+//! [`Tabs`] or [`SplitTree`]: `desktop/crates/window` draws them and turns
+//! presses and keys into calls. Nothing here knows what a pane shows, so a
+//! rule is tested without a terminal, and where something is drawn is handed
+//! in ([`Frames`]) by whoever drew it.
+
+mod activity;
+mod closing;
+mod color;
+mod dragging;
+mod groups;
+mod history;
+mod ids;
+mod name;
+mod placement;
+mod splits;
+mod tabs;
+mod tile;
+
+#[cfg(test)]
+mod tests;
+
+pub use activity::{Activity, Event, Listening, Mark};
+pub use closing::{Closing, GRACE, Recent, close_words, ending_words, grace_words};
+pub use color::{Rgb, TabColor, Tint};
+pub use dragging::{Frames, Span};
+pub use groups::{Group, Piece};
+pub use history::{History, Place};
+pub use ids::{GroupId, PaneId, TabId};
+pub use name::{custom_title, shortened};
+pub use placement::{Opening, Placement, placement};
+pub use splits::{Axis, Direction, Divider, Focus, Rect, SplitTree};
+pub use tabs::{Tab, Tabs};
+pub use tile::{Agent, Glyph, Kind, Program, Symbol, Tile};

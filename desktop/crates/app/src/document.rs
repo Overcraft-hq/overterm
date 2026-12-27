@@ -24,8 +24,7 @@ pub const CONTEXT: &str = "OvertermDocument";
 pub const SWITCH: &str = if cfg!(target_os = "macos") { "cmd-shift-v" } else { "ctrl-shift-v" };
 const SWITCH_WORDS: &str = if cfg!(target_os = "macos") { "⇧⌘V" } else { "Ctrl+Shift+V" };
 
-/// What the editor says goes on to the owner, but what is unsaved: that is
-/// said of the window here.
+/// What the editor says goes on to the owner.
 pub struct Document {
     file: PathBuf,
     launch: Launch,
@@ -167,12 +166,11 @@ impl Document {
             let options = self.options.clone();
             EditorPane::open(self.file.clone(), &self.launch.platform, options, look, window, cx)
         });
-        cx.subscribe_in(&editor, window, |document, _, event, window, cx| match event {
-            EditorEvent::Unsaved(is_unsaved) => {
-                window.set_window_edited(*is_unsaved);
+        cx.subscribe(&editor, |document, _, event, cx| {
+            if matches!(event, EditorEvent::Unsaved(_)) {
                 document.tell_unsaved(cx);
             }
-            event => cx.emit(event.clone()),
+            cx.emit(event.clone());
         })
         .detach();
         self.editor = Some(editor);
