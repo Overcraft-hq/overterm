@@ -6,6 +6,8 @@ mod calls;
 mod control;
 mod counters;
 mod iokit;
+pub(crate) mod launchd;
+mod port;
 mod record;
 
 use std::collections::HashMap;
@@ -20,7 +22,7 @@ use super::{Arguments, Holds, Identity, Listed, Open, System, Wants};
 use crate::meters::{Counters, SleepHold};
 use crate::process::{Id, Os, Process, Signing, User};
 use crate::snapshot::{Constants, Now};
-use crate::sockets::{Descriptors, Scan, Socket, SocketReader};
+use crate::sockets::{Descriptors, Protocol, Scan, Socket, SocketReader};
 use crate::usage::Usage;
 
 /// Of `proc_pidfdinfo`.
@@ -193,6 +195,10 @@ impl System for Mac {
 
     fn sockets(&self) -> Box<dyn SocketReader> {
         Box::new(Scan::new(Files))
+    }
+
+    fn is_taken(&self, port: u16, protocol: Protocol) -> Option<bool> {
+        Some(port::is_taken(port, protocol))
     }
 
     fn counters(&self) -> Option<Counters> {

@@ -4,6 +4,8 @@
 
 use std::collections::HashMap;
 
+use serde_json::Value;
+
 use crate::process::{Id, User};
 use crate::sockets::Protocol;
 use crate::table::Table;
@@ -84,6 +86,9 @@ pub fn runs(holder: Id, job: Option<u32>, table: &Table) -> bool {
 /// Whose a job is that launchd holds a socket for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Domain {
+    /// Part of macOS, whatever its label begins with: SSH's is
+    /// `com.openssh.sshd`.
+    MacOs,
     /// The computer's.
     System,
     /// The computer's, loaded for every user.
@@ -113,6 +118,43 @@ pub struct SocketEntry {
     pub is_datagram: bool,
     /// It has a `SockPathName`: no port.
     pub is_file: bool,
+}
+
+/// What a property list says of a job, as JSON: its program, and the sockets
+/// that are held for it. Only the job of the user's own files is looked for by
+/// its program.
+pub fn read_job(
+    list: &Value,
+    domain: Domain,
+    services: &Services,
+) -> (Option<JobFile>, Vec<HeldSocket>) {
+    let Some(label) = list["Label"].as_str().filter(|label| !label.is_empty()) else {
+        return (None, Vec::new());
+    };
+    let program = list["Program"].as_str().or_else(|| list["ProgramArguments"][0].as_str());
+    let program = program.filter(|program| program.starts_with('/'));
+    let job =
+        program.map(|program| JobFile { label: label.to_owned(), program: program.to_owned() });
+    // One of a name, or several.
+    let entries =
+        list["Sockets"].as_object().into_iter().flatten().flat_map(|(_, entry)| {
+            entry.as_array().map_or(std::slice::from_ref(entry), Vec::as_slice)
+        });
+    let entry = |entry: &Value| {
+        let service = &entry["SockServiceName"];
+        let service = service
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| service.as_u64().map(|number| number.to_string()));
+        let kind = entry["SockType"].as_str().unwrap_or("");
+        SocketEntry {
+            service: service.unwrap_or_default(),
+            is_datagram: kind.eq_ignore_ascii_case("dgram"),
+            is_file: !entry["SockPathName"].is_null(),
+        }
+    };
+    let entries: Vec<_> = entries.map(entry).collect();
+    (job, HeldSocket::of(label, &entries, domain, services))
 }
 
 /// A port by its name, from `/etc/services`.
@@ -183,7 +225,7 @@ impl HeldSocket {
     }
 
     pub fn is_apple(&self) -> bool {
-        self.label.starts_with("com.apple.")
+        self.domain == Domain::MacOs || self.label.starts_with("com.apple.")
     }
 
     /// `launchd holds :8021 for com.apple.ftp-proxy, part of macOS`.
@@ -204,7 +246,7 @@ impl HeldSocket {
                 format!(", your own job: its own stop is `launchctl bootout gui/{uid}/{label}`")
             }
             Domain::Mine => format!(", your own job{unusual}"),
-            Domain::System if self.is_apple() => {
+            Domain::MacOs | Domain::System if self.is_apple() => {
                 ", part of macOS: turned off where macOS sets it (System Settings ▸ General ▸ \
                  Sharing for Remote Login)"
                     .to_owned()
@@ -212,7 +254,7 @@ impl HeldSocket {
             Domain::System if is_plain => {
                 format!(", another’s job: `sudo launchctl bootout system/{label}` stops it")
             }
-            Domain::System => format!(", another’s job{unusual}"),
+            Domain::MacOs | Domain::System => format!(", another’s job{unusual}"),
             Domain::EveryUser if self.is_apple() => ", part of macOS".to_owned(),
             Domain::EveryUser => {
                 let how = if is_plain {
@@ -319,5 +361,19 @@ odd              99/sctp
         assert_eq!(on(&[]), None);
         let apple = held("com.apple.ftp-proxy", Domain::System).sentence(user);
         assert!(apple.contains("part of macOS") && !apple.contains('`'), "{apple}");
+    }
+
+    #[test]
+    fn what_macos_brings_along_is_never_somebody_elses() {
+        let ssh = held("com.openssh.sshd", Domain::MacOs).sentence(User(501));
+        assert!(ssh.contains("part of macOS") && !ssh.contains("bootout"), "{ssh}");
+        let list = serde_json::json!({
+            "Label": "com.example.a", "Program": "bin/relative", "Sockets": { "A": [
+                { "SockServiceName": "ssh" }, { "SockServiceName": 99_999 }, { "SockPathName": "/a" },
+            ] },
+        });
+        let (job, sockets) = read_job(&list, Domain::Mine, &Services::read(SERVICES));
+        assert!(job.is_none() && sockets.len() == 1 && sockets[0].port == 22);
+        assert_eq!(read_job(&Value::Null, Domain::Mine, &Services::default()), (None, vec![]));
     }
 }

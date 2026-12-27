@@ -5,7 +5,7 @@
 pub(crate) mod child;
 pub(crate) mod control;
 #[cfg(target_os = "macos")]
-mod mac;
+pub(crate) mod mac;
 #[cfg(unix)]
 mod unix;
 
@@ -18,7 +18,7 @@ use crate::meters::{Counters, SleepHold};
 use crate::origin::Markers;
 use crate::process::{Id, Os, Process, Signing, User};
 use crate::snapshot::{Constants, Now};
-use crate::sockets::{Socket, SocketReader};
+use crate::sockets::{Protocol, Socket, SocketReader};
 use crate::usage::Usage;
 
 /// The computer this runs on.
@@ -85,6 +85,14 @@ pub trait System: Send + Sync {
 
     /// Reads sockets, with a memory of its own for what the last reading saw.
     fn sockets(&self) -> Box<dyn SocketReader>;
+
+    /// Whether somebody has this port, whoever it is. Asked before a decision
+    /// and never to watch a port: on macOS it is tried for a moment, and
+    /// whoever starts to listen just then is refused. `None`: it can't be
+    /// told.
+    fn is_taken(&self, _port: u16, _protocol: Protocol) -> Option<bool> {
+        None
+    }
 
     /// The computer as a whole.
     fn counters(&self) -> Option<Counters>;

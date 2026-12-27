@@ -2,6 +2,7 @@
 
 pub mod agent;
 pub mod agent_stop;
+pub mod beside;
 pub mod brief;
 pub mod checkout;
 pub mod column;

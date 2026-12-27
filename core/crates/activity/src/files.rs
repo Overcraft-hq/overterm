@@ -10,6 +10,30 @@ use jiff::ZonedDateTime;
 /// A file of this user's that isn't a link and isn't larger than `most`.
 /// `None`: there is none.
 pub(crate) fn read(path: &Path, most: u64) -> io::Result<Option<Vec<u8>>> {
+    read_of(path, most, is_own)
+}
+
+/// The same of whosever it is.
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn read_anyones(path: &Path, most: u64) -> io::Result<Option<Vec<u8>>> {
+    read_of(path, most, |_| true)
+}
+
+#[cfg(unix)]
+fn is_own(found: &fs::Metadata) -> bool {
+    std::os::unix::fs::MetadataExt::uid(found) == rustix::process::geteuid().as_raw()
+}
+
+#[cfg(not(unix))]
+fn is_own(_: &fs::Metadata) -> bool {
+    true
+}
+
+fn read_of(
+    path: &Path,
+    most: u64,
+    is_right: impl Fn(&fs::Metadata) -> bool,
+) -> io::Result<Option<Vec<u8>>> {
     let mut options = File::options();
     options.read(true);
     #[cfg(unix)]
@@ -28,14 +52,7 @@ pub(crate) fn read(path: &Path, most: u64) -> io::Result<Option<Vec<u8>>> {
         file => file?,
     };
     let found = file.metadata()?;
-    #[cfg(unix)]
-    let is_own = {
-        let user = std::os::unix::fs::MetadataExt::uid(&found);
-        user == rustix::process::geteuid().as_raw()
-    };
-    #[cfg(not(unix))]
-    let is_own = true;
-    if !found.is_file() || !is_own || found.len() > most {
+    if !found.is_file() || !is_right(&found) || found.len() > most {
         return Err(refused());
     }
     let mut bytes = Vec::new();

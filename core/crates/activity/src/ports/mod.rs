@@ -27,7 +27,8 @@ mod typed;
 pub use collisions::Collision;
 pub use known::KnownHolder;
 pub use launchd::{
-    Domain, HeldSocket, Job, JobFile, Services, SocketEntry, is_plain_label, job_process, runs,
+    Domain, HeldSocket, Job, JobFile, Services, SocketEntry, is_plain_label, job_process, read_job,
+    runs,
 };
 pub use others::{
     Asked, Expected, NETTOP, NETTOP_ARGUMENTS, Others, Outcome, expected, read_nettop,

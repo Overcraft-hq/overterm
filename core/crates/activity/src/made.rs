@@ -522,6 +522,18 @@ impl System for Computer {
         Box::new(Scan::new(self.clone()))
     }
 
+    fn is_taken(&self, port: u16, protocol: Protocol) -> Option<bool> {
+        let state = self.ask("is taken");
+        let mut sockets = state.programs.values().flat_map(|program| program.sockets.values());
+        Some(sockets.any(|socket| {
+            socket.local_port == port
+                && match protocol {
+                    Protocol::Tcp => socket.is_listening(),
+                    Protocol::Udp => socket.is_bound_udp(),
+                }
+        }))
+    }
+
     fn counters(&self) -> Option<Counters> {
         self.ask("counters").counters.clone()
     }

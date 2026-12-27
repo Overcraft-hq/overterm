@@ -5,6 +5,7 @@
 
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::io;
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV6};
 use std::ptr;
 use std::sync::OnceLock;
 
@@ -295,6 +296,48 @@ pub fn nanoseconds(ticks: u64) -> u64 {
         (u64::from(base[0]).max(1), u64::from(base[1]).max(1))
     });
     u64::try_from(u128::from(ticks) * u128::from(up) / u128::from(down)).unwrap_or(u64::MAX)
+}
+
+/// The addresses of this computer's interfaces, an IPv6 one with its scope.
+pub fn addresses() -> Vec<SocketAddr> {
+    let mut first = ptr::null_mut();
+    // SAFETY: it fills the pointer with a list that is given back below.
+    if unsafe { libc::getifaddrs(&raw mut first) } != 0 {
+        return Vec::new();
+    }
+    let mut found = Vec::new();
+    let mut next = first;
+    while !next.is_null() {
+        // SAFETY: one of the list, which is there until it is given back.
+        let one = unsafe { &*next };
+        next = one.ifa_next;
+        if one.ifa_addr.is_null() {
+            continue;
+        }
+        // SAFETY: every address begins with its length and its family.
+        let family = c_int::from(unsafe { (*one.ifa_addr).sa_family });
+        if family == libc::AF_INET {
+            // SAFETY: of this family it is this structure, wherever it lies.
+            let v4 = unsafe { ptr::read_unaligned(one.ifa_addr.cast::<libc::sockaddr_in>()) };
+            let address = Ipv4Addr::from(u32::from_be(v4.sin_addr.s_addr));
+            found.push(SocketAddr::new(address.into(), 0));
+        } else if family == libc::AF_INET6 {
+            // SAFETY: as above.
+            let v6 = unsafe { ptr::read_unaligned(one.ifa_addr.cast::<libc::sockaddr_in6>()) };
+            let mut octets = v6.sin6_addr.s6_addr;
+            let mut scope = v6.sin6_scope_id;
+            if octets[0] == 0xfe && octets[1] & 0xc0 == 0x80 {
+                // The kernel keeps the interface's number within the address.
+                let inside = u32::from(u16::from_be_bytes([octets[2], octets[3]]));
+                scope = if scope == 0 { inside } else { scope };
+                [octets[2], octets[3]] = [0, 0];
+            }
+            found.push(SocketAddrV6::new(octets.into(), 0, 0, scope).into());
+        }
+    }
+    // SAFETY: the list from above, not looked at again.
+    unsafe { libc::freeifaddrs(first) };
+    found
 }
 
 pub fn device_name(device: i32) -> Option<String> {
