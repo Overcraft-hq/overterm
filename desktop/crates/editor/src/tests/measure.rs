@@ -237,7 +237,7 @@ fn replace_all(stage: &mut Stage) {
     println!("  {}", stage.update(|pane, _, _| pane.search.as_ref().unwrap().count()));
     let query = Query { text: "e".to_owned(), match_case: true, ..Default::default() };
     let made = once("every e replaced, beside the interface", || {
-        Made::of(&query, &text, 0..text.len(), "E", &Cancel::default())
+        Made::of(&query, &text, &[0..text.len()], "E", &Cancel::default())
     });
     once("  given to the text", || {
         stage.update(|pane, window, cx| pane.made(version, made, window, cx));

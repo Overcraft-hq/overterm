@@ -984,16 +984,17 @@ the interface; it is one type, `EditorPane`.
   something else is selected; Replace All (⌥⌘Return, Ctrl-Alt-Return) is one
   undo step. In a regular expression `$1`, `${name}`, `\n` and `\t` mean what
   they say, a new line being the file's own kind. "Sel" looks only in what is
-  selected, or in the lines that were when the bar was opened, and goes along
-  with the edits. All of them are looked for beside the interface; when the
-  text was edited meanwhile, or the bar closed, nothing is replaced. More than
-  5,000 are given to the text as 5,000 larger changes. The bar has its last
-  query and replacement again when it is opened with nothing selected, and goes
-  nowhere until it is asked to. A match that lies under the bar is scrolled out
-  from under it (`room.rs`), as any place one goes to while the bar is there.
-  For the first lines the text has some empty rows over its first one until the
-  bar closes, which nobody sees who doesn't scroll there: what is on the screen
-  stays where it is when the bar comes and goes.
+  selected, in all of it when there are several places, or in what was when the
+  bar was opened, and goes along with the edits. All of them are looked for
+  beside the interface; when the text was edited meanwhile, or the bar closed,
+  nothing is replaced. More than 5,000 are given to the text as 5,000 larger
+  changes. The bar has its last query and replacement again when it is opened
+  with nothing selected, and goes nowhere until it is asked to. A match that
+  lies under the bar is scrolled out from under it (`room.rs`), as any place one
+  goes to while the bar is there. For the first lines the text has some empty
+  rows over its first one until the bar closes, which nobody sees who doesn't
+  scroll there: what is on the screen stays where it is when the bar comes and
+  goes.
 - **The marks beside the lines** (`marks.rs`, `Options::git_marks`) say which
   were added or changed since the last commit, and where some were taken away.
   Alt-F5 and Shift-Alt-F5 go from one to the next, and the foot says what it
@@ -1081,13 +1082,13 @@ the interface; it is one type, `EditorPane`.
 has them, by their names in the Swift app's `settings.json`: `languageServers`
 and `formatOnSave` too.
 
-What it doesn't do: compare the two sides of a conflict, list the blocks of a
-Terraform file, a middle click's paste on Linux, a file that isn't there yet, or
-letting assistive programs change the text (they read it, and type as a keyboard
-does). A line over 10,000 bytes has no colours, and a text with one is never
-wrapped: at 5 MB in one line a key took 160 ms wrapped. Several carets work as
-the view has them (Option- or Alt-click, one above or below, the next
-occurrence).
+What it doesn't do: compare the two sides of a conflict, fold runs of comments
+and `#region`, list the blocks of a Terraform file, a middle click's paste on
+Linux, a file that isn't there yet, or letting assistive programs change the
+text (they read it, and type as a keyboard does). A line over 10,000 bytes has
+no colours, and a text with one is never wrapped: at 5 MB in one line a key took
+160 ms wrapped. Several carets work as the view has them (Option- or Alt-click,
+one above or below, the next occurrence).
 
 On an M1 Max in release, milliseconds of the interface's thread, half of them
 below the first number and all below the second:

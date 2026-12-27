@@ -1,6 +1,6 @@
 //! Finding in the text: the bar, the matches marked, and the way from one to
-//! the next. The text is searched beside the interface, all of it or what was
-//! selected, and what was asked is let go of at the next key. Its second row
+//! the next. The text is searched beside the interface, all of it or whatever
+//! was selected, and what was asked is let go of at the next key. Its second row
 //! is `replacing.rs`.
 
 use std::ops::Range;
@@ -14,9 +14,9 @@ use gpui_base::input::{
     Enter, Input, InputAccessibility, InputEvent, InputState, RangeDecoration,
     RangeDecorationCollection, RangeDecorationStyle,
 };
-use overterm_text::{Cancel, Finder, Query, Selection, Splice, position};
+use overterm_text::{Cancel, Finder, Query, Rope, Selection, Splice, position};
 
-use crate::bridge::{Moved, moved};
+use crate::bridge::{Moved, Place, moved, sorted};
 use crate::pane::EditorPane;
 use crate::picker::{field_style, raised};
 use crate::replacing::{self, Replacing};
@@ -39,11 +39,12 @@ pub(crate) struct Search {
     /// There are more than `matches`, past the last of them.
     more: bool,
     pub(crate) chosen: Option<Selection>,
-    /// Only what is in it is looked for.
-    pub(crate) scope: Option<Selection>,
-    /// Lines that were selected when the bar was opened: what is found has
-    /// taken the selection since.
-    opened_on: Option<Selection>,
+    /// Only what is in one of these is looked for; in all of the text when
+    /// there is none. In the text's order, and none touches the next.
+    pub(crate) scope: Vec<Selection>,
+    /// Lines that were selected when the bar was opened, or several places:
+    /// what is found has taken the selection since.
+    opened_on: Vec<Selection>,
     pub(crate) replacing: Option<Replacing>,
     /// Where the looking began: the first match is the one after it, however
     /// the query changes.
@@ -58,12 +59,24 @@ pub(crate) struct Search {
 }
 
 /// What is marked in the view: which of the matches, the one in another
-/// colour, and the part of the scope that is seen.
+/// colour, and what is seen of the scope.
 #[derive(PartialEq)]
 struct Marked {
     matches: Range<usize>,
     chosen: Option<Selection>,
-    scope: Option<Selection>,
+    scope: Vec<Selection>,
+}
+
+/// Those that touch are one, so that nothing is found in two of them.
+fn joined(places: impl Iterator<Item = Selection>) -> Vec<Selection> {
+    let mut all: Vec<Selection> = Vec::new();
+    for place in places {
+        match all.last_mut() {
+            Some(last) if place.start <= last.end => last.end = last.end.max(place.end),
+            _ => all.push(place),
+        }
+    }
+    all
 }
 
 impl Drop for Search {
@@ -118,13 +131,33 @@ impl Search {
     }
 
     fn wanted(&self, seen: &Range<usize>) -> Marked {
-        let scope = self.scope.as_ref();
-        let scope = scope.map(|scope| scope.start.max(seen.start)..scope.end.min(seen.end));
+        let first = self.scope.partition_point(|one| one.end <= seen.start);
+        let scope = self.scope[first..].iter().take_while(|one| one.start < seen.end);
+        let scope = scope.map(|one| one.start.max(seen.start)..one.end.min(seen.end));
         Marked {
             matches: self.within(seen),
             chosen: self.chosen.clone(),
-            scope: scope.filter(|scope| scope.start < scope.end),
+            scope: scope.filter(|one| !one.is_empty()).take(MARKED).collect(),
         }
+    }
+
+    /// Where it is looked.
+    pub(crate) fn parts(&self, text: &Rope) -> Vec<Selection> {
+        if self.scope.is_empty() {
+            return std::iter::once(0..text.len()).collect();
+        }
+        self.scope.clone()
+    }
+
+    /// Of what is selected that in which something can be looked for: not what
+    /// was found.
+    fn to_look_in(&self, places: &[Place]) -> Vec<Selection> {
+        let is_match = |place: &Selection| {
+            let at = self.matches.binary_search_by_key(&place.start, |one| one.start);
+            self.chosen.as_ref() == Some(place) || at.is_ok_and(|at| self.matches[at] == *place)
+        };
+        let places = sorted(places).into_iter();
+        joined(places.filter(|place| !place.is_empty() && !is_match(place)))
     }
 }
 
@@ -161,8 +194,8 @@ impl EditorPane {
                 matches: Vec::new(),
                 more: false,
                 chosen: None,
-                scope: None,
-                opened_on: None,
+                scope: Vec::new(),
+                opened_on: Vec::new(),
                 replacing: None,
                 origin: 0,
                 looking: None,
@@ -173,7 +206,10 @@ impl EditorPane {
                 _events: events,
             });
         }
-        let selected = self.places(cx).swap_remove(0).0;
+        let mut places = self.places(cx);
+        let several = self.search.as_ref().map(|search| search.to_look_in(&places));
+        let several = several.filter(|several| several.len() > 1);
+        let selected = places.swap_remove(0).0;
         let text = self.text().slice(selected.clone());
         // A word or some; not what somebody selected to look at.
         let wanted = (1..=200).contains(&text.len()) && !text.chars().any(char::is_control);
@@ -187,8 +223,10 @@ impl EditorPane {
         // The last one is there to be looked for again, or typed over; nobody
         // asked yet to go to it.
         let goes = wanted.is_some() || last.is_none();
-        if is_lines {
-            search.opened_on = Some(selected);
+        if let Some(several) = several {
+            search.opened_on = several;
+        } else if is_lines {
+            search.opened_on = std::iter::once(selected).collect();
         }
         let field = search.field.clone();
         if let Some(text) = wanted.or(last) {
@@ -231,16 +269,18 @@ impl EditorPane {
 
     /// Looks only in what is selected, or in all of the text again.
     pub(crate) fn toggle_scope(&mut self, cx: &mut Context<Self>) {
-        let active = self.places(cx).swap_remove(0).0;
+        let places = self.places(cx);
         let Some(search) = &mut self.search else { return };
-        if search.scope.take().is_none() {
-            let is_theirs = !active.is_empty() && search.chosen.as_ref() != Some(&active);
-            search.scope = if is_theirs { Some(active) } else { search.opened_on.clone() };
-            let Some(scope) = &search.scope else {
+        if std::mem::take(&mut search.scope).is_empty() {
+            let selected = search.to_look_in(&places);
+            if !selected.is_empty() {
+                search.opened_on = selected;
+            }
+            search.scope.clone_from(&search.opened_on);
+            let Some(first) = search.scope.first() else {
                 return self.say("Select what to look in first", cx);
             };
-            search.origin = scope.start;
-            search.opened_on.clone_from(&search.scope);
+            search.origin = first.start;
         }
         self.search_again(Duration::ZERO, true, cx);
     }
@@ -261,7 +301,7 @@ impl EditorPane {
         search.cancel.cancel();
         search.cancel = Cancel::default();
         let (query, cancel) = (search.query.clone(), search.cancel.clone());
-        let within = search.scope.clone().unwrap_or(0..text.len());
+        let parts = search.parts(&text);
         search.going = None;
         let executor = cx.background_executor().clone();
         let found = cx.background_executor().spawn(async move {
@@ -273,7 +313,7 @@ impl EditorPane {
             }
             let found = match Finder::new(&query) {
                 Ok(Some(finder)) => {
-                    let found = finder.find_all(&text, within, LIMIT, &cancel);
+                    let found = finder.find_in(&text, &parts, LIMIT, &cancel);
                     Ok(Some((finder, found)))
                 }
                 Ok(None) => Ok(None),
@@ -351,10 +391,13 @@ impl EditorPane {
         let Some(finder) = search.finder.clone() else { return };
         let cancel = search.cancel.clone();
         let from = active.end.max(active.start + 1);
-        let within = search.scope.clone().unwrap_or(0..text.len());
+        let parts = search.parts(&text);
         let found = cx.background_executor().spawn(async move {
-            let first = |range| finder.find_all(&text, range, 1, &cancel).matches.pop();
-            first(from.min(within.end)..within.end).or_else(|| first(within))
+            let first =
+                |parts: &[Selection]| finder.find_in(&text, parts, 1, &cancel).matches.pop();
+            let ahead = parts.iter().filter(|one| one.end >= from);
+            let ahead: Vec<_> = ahead.map(|one| one.start.max(from)..one.end).collect();
+            first(&ahead).or_else(|| first(&parts))
         });
         search.going = Some(cx.spawn(async move |pane, cx| {
             let found = found.await;
@@ -381,12 +424,14 @@ impl EditorPane {
             search.chosen.as_ref().and_then(|one| follow(&mut Moved::new(splices), one));
         search.origin = moved(splices, search.origin, false);
         // What is put in at its edges is in it.
-        let keep = |place: Selection| {
-            let start = moved(splices, place.start, false);
-            start..moved(splices, place.end, true).max(start)
-        };
-        search.scope = search.scope.take().map(keep);
-        search.opened_on = search.opened_on.take().map(keep);
+        for places in [&mut search.scope, &mut search.opened_on] {
+            let mut all = Moved::new(splices);
+            let kept = places.iter().map(|place| {
+                let start = all.go(place.start, false);
+                start..all.go(place.end, true).max(start)
+            });
+            *places = joined(kept);
+        }
         search.marked = None;
         self.search_again(SETTLE, false, cx);
     }
@@ -441,7 +486,7 @@ impl EditorPane {
             ),
             switch("pattern", ".*", "Regular Expression", query.regex)
                 .on_click(cx.listener(|pane, _, _, cx| pane.toggle(|query| &mut query.regex, cx))),
-            switch("scope", "Sel", "Find in Selection", search.scope.is_some())
+            switch("scope", "Sel", "Find in Selection", !search.scope.is_empty())
                 .on_click(cx.listener(|pane, _, _, cx| pane.toggle_scope(cx))),
         ];
         let first = div()
