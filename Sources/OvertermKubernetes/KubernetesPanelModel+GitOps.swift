@@ -1594,7 +1594,7 @@ package final class KubePanelGitOps: ObservableObject {
     /// and D from the listing — an Argo CD owner whose Application isn't
     /// read here said as its app, with its health, in place of "not in".
     private func compute() {
-        guard let facts, let context else { return }
+        guard let facts, let context, let binding else { return }
         let objects: [KubeGitOpsObject.Key: KubeGitOpsObject]
         if let held {
             objects = held
@@ -1616,7 +1616,8 @@ package final class KubePanelGitOps: ObservableObject {
             reads[owner].map { (owner: owner, workloads: refs, read: $0) }
         }
         var found = KubeGitOpsMatch.found(
-            owned: owners, objects: objects, workloads: workloads.map { ($0.ref, $0.images) }, checkout: facts, context: context.name)
+            owned: owners, objects: objects, workloads: workloads.map { ($0.ref, $0.images) }, namespace: binding.namespace, checkout: facts,
+            context: context.name)
         let now = clock()
 
         // A: the bound workloads whose own marks name an app whose Application isn't

@@ -376,7 +376,7 @@ extension KubeMCP {
         objects.merge(owners.objects) { _, owner in owner }
         let owned = named.compactMap { owner, refs in owners.reads[owner].map { (owner: owner, workloads: refs, read: $0) } }
         var found = KubeGitOpsMatch.found(
-            owned: owned, objects: objects, workloads: workloads.map { ($0.ref, $0.images) }, checkout: facts, context: context.name)
+            owned: owned, objects: objects, workloads: workloads.map { ($0.ref, $0.images) }, namespace: binding.namespace, checkout: facts, context: context.name)
         // Their owners' "not in" lines are their apps' now — where those apps are said: kind all and kind marks.
         // Kind application keeps the owner's own line, never "nothing found" for an owner it read.
         if marksShown {
