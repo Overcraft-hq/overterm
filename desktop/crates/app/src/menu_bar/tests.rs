@@ -189,11 +189,15 @@ impl Stage {
 fn the_edit_menu_is_the_files(cx: &mut TestAppContext) {
     let stage = Stage::new(cx);
     assert_eq!(stage.can("Edit", cx), ["Paste", "Select All", "Find…"]);
-    assert!(!stage.can("File", cx).contains(&"Save All".to_owned()));
+    let saves = |cx: &mut TestAppContext| {
+        let can = stage.can("File", cx);
+        ["Save", "Save All"].map(|it| can.iter().any(|can| can == it))
+    };
+    assert_eq!(saves(cx), [false, false]);
     stage.inside(cx).simulate_input("new ");
+    assert_eq!(saves(cx), [true, true]);
     assert_eq!(stage.text(cx), "new one two\n");
     assert_eq!(stage.can("Edit", cx), ["Undo", "Paste", "Select All", "Find…"]);
-    assert!(stage.can("File", cx).contains(&"Save All".to_owned()));
     stage.choose("Undo", cx);
     assert_eq!(stage.text(cx), "one two\n");
     assert_eq!(stage.can("Edit", cx), ["Redo", "Paste", "Select All", "Find…"]);
@@ -208,7 +212,7 @@ fn the_edit_menu_is_the_files(cx: &mut TestAppContext) {
     assert_eq!(stage.text(cx), "new one two\n");
     stage.choose("Save", cx);
     let begun = std::time::Instant::now();
-    while stage.can("File", cx).contains(&"Save All".to_owned()) {
+    while saves(cx) != [false, false] {
         assert!(begun.elapsed().as_secs() < 20);
     }
 }
@@ -276,7 +280,7 @@ fn whoever_does_it_says_when(cx: &mut TestAppContext) {
         .filter(|it| !can.contains(it))
         .collect();
     let numbered = (1..=9).map(|it| format!("Go to Group {it}"));
-    let known = ["Save All", "Reopen Closed Tab", "Undo", "Redo", "Cut", "Copy"];
+    let known = ["Save", "Save All", "Reopen Closed Tab", "Undo", "Redo", "Cut", "Copy"];
     let known = known.into_iter().chain(["Unfold", "Unfold All"]);
     let groups = ["Focus on This Group", "Group Switcher", "Stash Group"];
     let groups = groups.into_iter().chain(["Broadcast Input to Group…"]);

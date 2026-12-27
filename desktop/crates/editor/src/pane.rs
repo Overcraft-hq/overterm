@@ -943,9 +943,12 @@ impl Render for EditorPane {
             .text_size(px(look.font_size))
             .line_height(relative(look.line_height))
             .map(|it| self.edited(it, window, cx))
-            .on_action(cx.listener(|pane, _: &keys::Save, window, cx| {
-                pane.save(window, cx).detach();
-            }))
+            // Grey in the menus while it would do nothing: a save formats too.
+            .when(self.is_unsaved() || self.options.format_on_save, |it| {
+                it.on_action(cx.listener(|pane, _: &keys::Save, window, cx| {
+                    pane.save(window, cx).detach();
+                }))
+            })
             .on_action(cx.listener(|pane, _: &keys::Find, window, cx| pane.find(window, cx)))
             .on_action(cx.listener(|pane, _: &keys::FindNext, window, cx| {
                 pane.choose(true, window, cx);

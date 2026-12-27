@@ -1870,7 +1870,7 @@ it.
 | File | New Window; New Tab | ⌘N G; ⌘T G | always, with no window too; in a window | the same keys with Ctrl+Shift, the strip's + and its menu |
 | | Pin / Unpin Tab; Mute / Unmute Tab; Mark Tab as Unread | | a tab is there; the last: it isn't marked | the tab's menu |
 | | Suspend / Resume Tab | | a terminal is in the tab; not on Windows | the tab's menu |
-| | Save | ⌘S | the file isn't saved | Ctrl+S |
+| | Save | ⌘S | the file isn't saved, or a save formats it | Ctrl+S |
 | | Save As… | ⇧⌘S | the file is there and can be written | the menu of a right click |
 | | Save All | ⌥⌘S | any file in any window isn't | — |
 | | Close; Reopen Closed Tab; Close Window | ⌘W G; ⇧⌘T; ⇧⌘W G | a tab is there; one was closed; always | Ctrl+Shift+W; Ctrl+Shift+R; Alt+F4 |
