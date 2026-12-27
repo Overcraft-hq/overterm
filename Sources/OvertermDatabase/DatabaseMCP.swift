@@ -97,8 +97,9 @@ package enum DatabaseMCP {
                             throw BrowserMCP.ToolError.result(
                                 message: "\(outside) Agents only read the database itself here. The user can allow more in Settings ▸ Database — each asked first.")
                         }
-                        throw BrowserMCP.ToolError.result(
-                            message: "Agents only read here: \(target.kind.verb(of: statement)) writes. The user can allow writes in Settings ▸ Database.")
+                        let verb = target.kind.verb(of: statement)
+                        let why = target.kind.onlyReads(statement) ? "this \(verb) may write, or can't be told from one that does" : "\(verb) writes"
+                        throw BrowserMCP.ToolError.result(message: "Agents only read here: \(why). The user can allow writes in Settings ▸ Database.")
                     }
                     // A DuckDB read of a file is asked, not refused, on a read-only
                     // connection: DuckDB keeps the database itself read-only.

@@ -239,8 +239,8 @@ package enum RabbitText: KindConsoleText {
 
     /// A name as the console takes it: quoted only when it has to be.
     package static func quoted(_ name: String) -> String {
-        if !name.isEmpty, !name.contains(where: { $0.isWhitespace || $0 == "\"" || $0 == "\\" }), !name.hasPrefix("#") { return name }
-        return "\"" + name.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+        if !name.isEmpty, !name.unicodeScalars.contains(where: { $0.properties.isWhitespace || $0 == "\"" || $0 == "\\" }), !name.hasPrefix("#") { return name }
+        return "\"" + name.replacingOccurrences(of: "\\", with: "\\\\", options: .literal).replacingOccurrences(of: "\"", with: "\\\"", options: .literal) + "\""
     }
 
     /// A path segment as the API takes it: everything but unreserved

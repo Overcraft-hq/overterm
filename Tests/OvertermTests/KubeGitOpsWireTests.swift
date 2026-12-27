@@ -189,6 +189,19 @@ final class KubeGitOpsWireTests: XCTestCase {
         XCTAssertFalse(String(reflecting: summary).contains("ghp_fakeDestination"))
     }
 
+    /// So does a Bucket's endpoint; a host alone, as most are, stays as it is.
+    func testABucketsEndpointLosesItsUserinfo() throws {
+        for (endpoint, kept) in [("https://minio:ghp_fakeBucket@s3.acme.example", "https://s3.acme.example"), ("s3.acme.example:9000", "s3.acme.example:9000")] {
+            let data = try JSONSerialization.data(withJSONObject: [
+                "apiVersion": "source.toolkit.fluxcd.io/v1", "kind": "Bucket", "metadata": ["name": "b", "namespace": "flux-system"],
+                "spec": ["endpoint": endpoint, "interval": "5m"], "status": ["conditions": [["type": "Ready", "status": "True"]]],
+            ])
+            XCTAssertEqual(try KubeGitOpsWire.object(data).spec?.endpoint, kept)
+            let summary = try XCTUnwrap(try KubeGitOpsSummary.object(data, readAt: Date()))
+            XCTAssertFalse(String(reflecting: summary).contains("ghp_fakeBucket"))
+        }
+    }
+
     /// History: only its ends are decoded — Argo CD's last, a HelmRelease's first.
     func testOnlyTheEndsOfHistoryAreRead() throws {
         let data = try JSONSerialization.data(withJSONObject: [

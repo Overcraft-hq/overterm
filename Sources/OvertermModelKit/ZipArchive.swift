@@ -91,7 +91,7 @@ package final class ZipArchive {
     /// Part names start with a slash in 3MF and with none in the zip, and are
     /// the same in either case.
     private static func normal(_ name: String) -> String {
-        name.replacingOccurrences(of: "\\", with: "/").drop { $0 == "/" }.lowercased()
+        name.replacingOccurrences(of: "\\", with: "/", options: .literal).drop { $0 == "/" }.lowercased()
     }
 
     package func contains(_ name: String) -> Bool { entries[Self.normal(name)] != nil }

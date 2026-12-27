@@ -286,10 +286,16 @@ jobs:
   # On its own machine and token: only this job may write issues.
   report:
     needs: e2e
-    if: failure() && needs.e2e.result == 'failure' && github.ref == 'refs/heads/main'
+    # 'cancelled' too: it is what GitHub calls a job no runner took within 15
+    # minutes, or one past its timeout-minutes — two nights failed so with
+    # nothing said. A person's cancel is the run's own: cancelled().
+    if: >-
+      !cancelled() && contains(fromJSON('["failure", "cancelled"]'), needs.e2e.result)
+      && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      actions: read
       issues: write
     steps:
       - name: Open or comment on "Nightly E2E failed"
@@ -297,11 +303,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SUMMARY: ${{ needs.e2e.outputs.summary }}
+          RESULT: ${{ needs.e2e.result }}
+          RUN_ID: ${{ github.run_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title="Nightly E2E failed"
-          body="${SUMMARY:-The nightly E2E run failed: $RUN_URL}"
-          body+=$'\n\n'"Logs and pictures: the run's \`e2e-logs\` artifact (kept 14 days). Run one scenario as the nightly does: \`make app CONFIG=debug && OVERTERM_E2E_TESTS=1 swift test --filter OvertermE2ETests.E2ETests/test<Name>\` (docs/testing.md, Nightly in CI)."
+          if [[ -n "$SUMMARY" ]]; then
+            body="$SUMMARY"
+          elif [[ "$RESULT" == cancelled ]]; then
+            # No runner's name: the job never started.
+            runner="$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" \
+              -q '.jobs[] | select(.name == "e2e") | .runner_name // empty' || echo unread)"
+            if [[ -z "$runner" ]]; then
+              unstarted=1
+              body="No scenario ran: GitHub gave the job no xcode-27 runner. Nothing is known of main from this night; run the workflow by hand, or wait for the next. $RUN_URL"
+            else
+              body="The nightly E2E job was stopped before it could say which scenarios failed (its time limit, or the runner was lost): $RUN_URL"
+            fi
+          else
+            body="The nightly E2E run failed: $RUN_URL"
+          fi
+          # A job that never started left neither.
+          [[ -n "${unstarted:-}" ]] || body+=$'\n\n'"Logs and pictures: the run's \`e2e-logs\` artifact (kept 14 days). Run one scenario as the nightly does: \`make app CONFIG=debug && OVERTERM_E2E_TESTS=1 swift test --filter OvertermE2ETests.E2ETests/test<Name>\` (docs/testing.md, Nightly in CI)."
           existing="$(gh issue list -R "$REPO" --state open --search "in:title \"$title\"" --json number,title \
             -q "map(select(.title == \"$title\")) | .[0].number // empty")"
           if [[ -n "$existing" ]]; then

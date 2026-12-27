@@ -84,6 +84,66 @@ final class AgentSQLTests: XCTestCase {
         XCTAssertFalse(SQLText.agentReads("SELECT * INTO backup FROM users"))
         XCTAssertFalse(SQLText.agentReads("UPDATE users SET name = 'x'"))
         XCTAssertFalse(SQLText.agentReads("EXPLAIN ANALYZE DELETE FROM users"))
+        XCTAssertFalse(SQLText.agentReads("EXPLAIN ANALYZE REFRESH MATERIALIZED VIEW totals"))
+        XCTAssertFalse(SQLText.agentReads("WITH t AS (SELECT 1) SELECT * INTO backup FROM t"))
+        XCTAssertFalse(SQLText.agentReads("WITH t AS (SELECT 1) REPLACE INTO kept SELECT * FROM t"))
+        XCTAssertFalse(SQLText.agentReads("WITH t AS (SELECT 1) DELETE/**/FROM users"), "a comment is a space")
+        XCTAssertFalse(SQLText.agentReads("SELECT 1; SET ROLE admin"))
+        XCTAssertTrue(SQLText.agentReads("SELECT 1;"))
+        XCTAssertTrue(SQLText.agentReads("-- counted\r\nSELECT count(*) FROM users"), "a Windows line's end")
+    }
+
+    /// What one engine reads as a string or a comment another runs: an
+    /// agent's statement is let through only where all of them read it alike.
+    func testAnAgentsWriteIsNotHiddenByAnotherEnginesReading() {
+        let hidden = [
+            // PostgreSQL ends a string at `\'`, MySQL goes on.
+            #"SELECT '\'; DELETE FROM users; --'"#, #"WITH t AS (SELECT '\') DELETE FROM users WHERE name = ''"#,
+            // MySQL runs what is in here.
+            "SELECT 1 /*! INTO OUTFILE '/tmp/x' */", "/*! DELETE FROM users */ SELECT 1", "SELECT 1 /*M! INTO @x */",
+            // PostgreSQL's comments nest, and its lines end at a lone carriage return.
+            "SELECT 1 /* /* */ ' */ ; DELETE FROM users --'", "DELETE FROM users --\nSELECT 1", "-- a\rDELETE FROM users --\nSELECT 1",
+            "WITH t AS (SELECT 1) -- a\r'\nDELETE FROM users WHERE name = ''",
+            // `$$'$$`, `[']` and "`'`" are a string, SQLite's name and MySQL's.
+            "WITH t AS (SELECT $$'$$) DELETE FROM users WHERE name = ''", "WITH t AS (SELECT $a$'$a$) DELETE FROM users WHERE name = ''",
+            "WITH t AS (SELECT 1 AS [']) DELETE FROM users WHERE name = ''", "WITH t AS (SELECT 1 AS `'`) DELETE FROM users WHERE name = ''",
+            // A comment to MySQL only, a sum to MySQL only.
+            "WITH t AS (SELECT 1) # '\nDELETE FROM users WHERE name = ''", "WITH t AS (SELECT 5--'\n) DELETE FROM users WHERE name = ''",
+            // BigQuery's long string, ClickHouse's quotes.
+            "SELECT '''a'b'''; DROP TABLE users; SELECT ''", "SELECT ‘'’; DROP TABLE users; SELECT ''",
+        ]
+        for statement in hidden { XCTAssertFalse(SQLText.agentReads(statement), statement) }
+        // The same marks with nothing behind them stay a read.
+        for statement in [
+            #"SELECT * FROM users WHERE path LIKE 'C:\\%'"#, "SELECT data #> '{a,b}' FROM t", "SELECT ARRAY['a','b'][1]", "SELECT $1::int",
+            "SELECT `select`, `a b` FROM t", "SELECT a -- b's\nFROM t", "SELECT a --b\nFROM t", "SELECT 7 // 2", "SELECT 'it''s'", "SELECT ''",
+            "SELECT \"it's\" FROM t /* that's all */",
+        ] {
+            XCTAssertTrue(SQLText.agentReads(statement), statement)
+        }
+    }
+
+    /// Each bracket was followed to its end, and there are as many as an
+    /// agent writes: 50,000 took more than a billion steps.
+    func testManyBracketsAreReadOnce() {
+        let started = ContinuousClock.now
+        XCTAssertTrue(SQLText.agentReads("SELECT " + String(repeating: "[", count: 200_000) + "1]"))
+        XCTAssertTrue(SQLText.agentReads("SELECT [[1, 2], [3]], a[1]"))
+        XCTAssertFalse(SQLText.readsAlike("SELECT [[1], [']]"))
+        XCTAssertLessThan(ContinuousClock.now - started, .seconds(5))
+    }
+
+    func testAnAgentsPragmaOnlyLooksUp() {
+        for read in ["PRAGMA table_info(users)", "PRAGMA main.index_list('users')", "PRAGMA user_version", "PRAGMA foreign_key_check;", "pragma journal_mode"] {
+            XCTAssertTrue(SQLText.agentReads(read), read)
+        }
+        for write in [
+            "PRAGMA user_version = 5", "PRAGMA user_version(5)", "PRAGMA main.journal_mode=off", "PRAGMA writable_schema = 1", "PRAGMA optimize",
+            "PRAGMA wal_checkpoint(TRUNCATE)", "PRAGMA/**/user_version/**/=/**/5", "PRAGMA \"main\".user_version = 5",
+            "PRAGMA main.\"user_version\" = 5", "PRAGMA main.\"user_version\"(5)", "PRAGMA main.[user_version] = 5", "PRAGMA main.`user_version` = 5",
+        ] {
+            XCTAssertFalse(SQLText.agentReads(write), write)
+        }
     }
 }
 

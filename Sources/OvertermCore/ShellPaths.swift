@@ -14,6 +14,6 @@ package enum ShellPaths {
         let safe = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "/._-+,:@%"))
         if path.unicodeScalars.allSatisfy(safe.contains) { return path }
         if ShellWord.hasControl(path) { return ShellWord.ansiC(path) }
-        return "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        return "'" + path.replacingOccurrences(of: "'", with: "'\\''", options: .literal) + "'"
     }
 }

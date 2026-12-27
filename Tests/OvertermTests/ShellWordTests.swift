@@ -92,6 +92,10 @@ final class ShellWordTests: XCTestCase {
         XCTAssertEqual(ShellWord.quoted("it's"), "'it'\\''s'")
         XCTAssertEqual(ShellWord.quoted(""), "''")
         XCTAssertEqual(ShellWord.quoted("x\u{15}y"), "$'x\\x15y'")
+        XCTAssertEqual(ShellWord.quoted("x\u{85}y"), "$'x\\xC2\\x85y'", "its bytes: macOS's bash knows no \\u")
+        XCTAssertEqual(ShellWord.quoted("\u{202E}"), "$'\\xE2\\x80\\xAE'")
+        XCTAssertEqual(ShellWord.quoted("=ls"), "'=ls'", "zsh reads it as /bin/ls")
+        XCTAssertEqual(ShellWord.quoted("a=ls"), "a=ls")
         XCTAssertFalse(Self.raw(ShellWord.quoted(Self.hostile[0])))
     }
 }

@@ -149,5 +149,5 @@ package enum OvergitHistoryEdit: Equatable {
         return (what, detail)
     }
 
-    private static func shellQuoted(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+    private static func shellQuoted(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "'\\''", options: .literal) + "'" }
 }

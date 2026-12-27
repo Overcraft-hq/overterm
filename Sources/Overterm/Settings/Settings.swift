@@ -813,6 +813,10 @@ package final class Settings: ObservableObject {
     /// a file or a review opened beside the terminal, never the keyboard
     /// taken; held when edited outside the page.
     package var agentOpensInFront: Bool { bool("agents.openInFront") }
+    /// Agents' `task_start` (AgentTaskMCP): a task proposed on a card that
+    /// opens New Task filled in, the person's to create. Off by default;
+    /// held when edited outside the page.
+    package var agentStartsTasks: Bool { bool(AgentTaskProposal.settingKey) }
     /// Per-turn checkpoints of agents' checkouts (ERA-N2).
     package var checkpoints: Bool { bool("agents.checkpoints") }
     /// Keep the Mac awake while an agent's turn runs (`AgentTurnAwake`).
