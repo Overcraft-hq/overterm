@@ -1,0 +1,1 @@
+{"answer":{"ancestor":["merge-base","--is-ancestor","origin/main","HEAD"],"count":["rev-list","--count","HEAD","^origin/main"],"tracking":["rev-parse","--abbrev-ref","--symbolic-full-name","@{u}"],"trackingCount":["rev-list","--left-right","--count","HEAD...@{u}"],"unpushed":["rev-list","--count","HEAD","^origin/main","--not","--remotes"]},"input":{"base":"origin/main"}}

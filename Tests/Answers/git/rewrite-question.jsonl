@@ -1,0 +1,20 @@
+{"answer":{"detail":"1 commit of feat/a already on a remote will be made again as new ones. Pushing after needs --force, and anyone who has it is left with the old ones.","title":"Rebase feat/a onto origin/main?"},"input":{"command":"rebase","current":"feat/a","pushed":1}}
+{"answer":{"detail":"3 commits of feat/a already on a remote will be made again as new ones. Pushing after needs --force, and anyone who has them is left with the old ones.","title":"Rebase feat/a onto origin/main?"},"input":{"command":"rebase","current":"feat/a","pushed":3}}
+{"answer":{"detail":"2 commits of HEAD already on a remote will be made again as new ones. Pushing after needs --force, and anyone who has them is left with the old ones.","title":"Rebase HEAD onto origin/main?"},"input":{"command":"rebase","current":null,"pushed":2}}
+{"answer":null,"input":{"command":"rebase","current":"feat/a","pushed":0}}
+{"answer":{"detail":"1 commit already on a remote will leave feat/a; their changes stay in the files, staged. Pushing after needs --force.","title":"Reset feat/a to 0123456?"},"input":{"command":"soft","current":"feat/a","pushed":1}}
+{"answer":{"detail":"3 commits already on a remote will leave feat/a; their changes stay in the files, staged. Pushing after needs --force.","title":"Reset feat/a to 0123456?"},"input":{"command":"soft","current":"feat/a","pushed":3}}
+{"answer":{"detail":"2 commits already on a remote will leave HEAD; their changes stay in the files, staged. Pushing after needs --force.","title":"Reset HEAD to 0123456?"},"input":{"command":"soft","current":null,"pushed":2}}
+{"answer":null,"input":{"command":"soft","current":"feat/a","pushed":0}}
+{"answer":{"detail":"1 commit already on a remote will leave feat/a; their changes stay in the files, unstaged. Pushing after needs --force.","title":"Reset feat/a to 0123456?"},"input":{"command":"mixed","current":"feat/a","pushed":1}}
+{"answer":{"detail":"3 commits already on a remote will leave feat/a; their changes stay in the files, unstaged. Pushing after needs --force.","title":"Reset feat/a to 0123456?"},"input":{"command":"mixed","current":"feat/a","pushed":3}}
+{"answer":{"detail":"2 commits already on a remote will leave HEAD; their changes stay in the files, unstaged. Pushing after needs --force.","title":"Reset HEAD to 0123456?"},"input":{"command":"mixed","current":null,"pushed":2}}
+{"answer":null,"input":{"command":"mixed","current":"feat/a","pushed":0}}
+{"answer":null,"input":{"command":"hard","current":"feat/a","pushed":1}}
+{"answer":null,"input":{"command":"hard","current":"feat/a","pushed":3}}
+{"answer":null,"input":{"command":"hard","current":null,"pushed":2}}
+{"answer":null,"input":{"command":"hard","current":"feat/a","pushed":0}}
+{"answer":null,"input":{"command":"fetch","current":"feat/a","pushed":1}}
+{"answer":null,"input":{"command":"fetch","current":"feat/a","pushed":3}}
+{"answer":null,"input":{"command":"fetch","current":null,"pushed":2}}
+{"answer":null,"input":{"command":"fetch","current":"feat/a","pushed":0}}

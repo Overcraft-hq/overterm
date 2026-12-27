@@ -1,6 +1,6 @@
 [package]
 name = "overterm-git"
-description = "What git prints, read: status, line counts, a diff, worktrees, the log, refs, stashes, a remote's address, the graph's lanes; and the person's git, run"
+description = "What git prints, read: status, line counts, a diff, worktrees, the log, refs, stashes, a remote's address, the graph's lanes, a commit opened, a line's blame, the commit search; and the person's git, run"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,9 +10,12 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# The commit search matches without regard to accents.
+icu_normalizer.workspace = true
 # A remote's address shown without its userinfo: the one masking rule.
 overterm-masking = { path = "../masking" }
 overterm-platform = { path = "../platform" }
+unicode-segmentation.workspace = true
 
 [dev-dependencies]
 overterm-answers = { path = "../answers" }
