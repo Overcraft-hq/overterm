@@ -246,10 +246,10 @@ impl Workspace {
         let theme = self.theme;
         let title = div().text_size(px(15.0)).font_weight(FontWeight::SEMIBOLD).child("Suspended");
         let says = div().text_color(theme.text2).child("What runs in it is stopped where it was.");
-        let unheard = typed.then(|| {
-            let says = "Nothing hears what you type until it goes on.";
-            div().text_color(theme.orange_text).child(says)
-        });
+        // Its room is there before, so that the button stays where it is.
+        let unheard = div().h(px(18.0)).text_color(theme.orange_text);
+        let unheard =
+            unheard.when(typed, |it| it.child("Nothing hears what you type until it goes on."));
         let resume =
             push("Resume", true, &theme).on_click(cx.listener(move |this, _, window, cx| {
                 this.resume(tab, window, cx);
@@ -271,7 +271,7 @@ impl Workspace {
             .child(icon(Icon::PAUSED, px(22.0), theme.text2))
             .child(title)
             .child(says)
-            .children(unheard)
+            .child(unheard)
             .child(resume);
         Some(cover.into_any_element())
     }
