@@ -4612,6 +4612,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-database-redis"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "overterm-database",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
 name = "overterm-database-sqlite"
 version = "0.0.0"
 dependencies = [
