@@ -28,8 +28,11 @@ on:
     paths: *paths
   workflow_dispatch:
 
+# A push to `rust` waits for the one before it, and a newer one takes the place
+# of whatever still waits: with a run for each commit, ones that nobody needed
+# any more kept the few macOS machines from the pull requests and from main.
 concurrency:
-  group: rust-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: rust-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Least privilege: it only reads the repository.
