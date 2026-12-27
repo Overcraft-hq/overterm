@@ -1,0 +1,12 @@
+{"answer":["grep","-z","-n","-I","-F","-i","--no-color","--untracked","--max-count=4","-e","needle"],"input":{"matchCase":false,"query":"needle","regex":false,"wholeWord":false}}
+{"answer":["grep","-z","-n","-I","-F","-i","--no-color","--untracked","--max-count=4","-e","-rf"],"input":{"matchCase":false,"query":"-rf","regex":false,"wholeWord":false}}
+{"answer":["grep","-z","-n","-I","-F","-i","--no-color","--untracked","--max-count=4","-e","a(b"],"input":{"matchCase":false,"query":"a(b","regex":false,"wholeWord":false}}
+{"answer":["grep","-z","-n","-I","-F","--no-color","--untracked","--max-count=4","-e","needle"],"input":{"matchCase":true,"query":"needle","regex":false,"wholeWord":false}}
+{"answer":["grep","-z","-n","-I","-F","--no-color","--untracked","--max-count=4","-e","-rf"],"input":{"matchCase":true,"query":"-rf","regex":false,"wholeWord":false}}
+{"answer":["grep","-z","-n","-I","-F","--no-color","--untracked","--max-count=4","-e","a(b"],"input":{"matchCase":true,"query":"a(b","regex":false,"wholeWord":false}}
+{"answer":["grep","-z","-n","-I","-E","-i","-w","--no-color","--untracked","--max-count=4","-e","needle"],"input":{"matchCase":false,"query":"needle","regex":true,"wholeWord":true}}
+{"answer":["grep","-z","-n","-I","-E","-i","-w","--no-color","--untracked","--max-count=4","-e","-rf"],"input":{"matchCase":false,"query":"-rf","regex":true,"wholeWord":true}}
+{"answer":["grep","-z","-n","-I","-E","-i","-w","--no-color","--untracked","--max-count=4","-e","a(b"],"input":{"matchCase":false,"query":"a(b","regex":true,"wholeWord":true}}
+{"answer":["grep","-z","-n","-I","-E","-w","--no-color","--untracked","--max-count=4","-e","needle"],"input":{"matchCase":true,"query":"needle","regex":true,"wholeWord":true}}
+{"answer":["grep","-z","-n","-I","-E","-w","--no-color","--untracked","--max-count=4","-e","-rf"],"input":{"matchCase":true,"query":"-rf","regex":true,"wholeWord":true}}
+{"answer":["grep","-z","-n","-I","-E","-w","--no-color","--untracked","--max-count=4","-e","a(b"],"input":{"matchCase":true,"query":"a(b","regex":true,"wholeWord":true}}

@@ -5099,6 +5099,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-search"
+version = "0.0.0"
+dependencies = [
+ "icu_normalizer",
+ "overterm-answers",
+ "overterm-command-line",
+ "serde_json",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "overterm-settings"
 version = "0.0.0"
 dependencies = [

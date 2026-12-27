@@ -1,0 +1,19 @@
+[package]
+name = "overterm-search"
+description = "⌘F's and Go to File's rules: file names ranked by a fuzzy score, git grep's arguments and what it prints read back, the panes that printed a query, and which rows each scope shows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+icu_normalizer.workspace = true
+overterm-command-line = { path = "../command-line" }
+unicode-segmentation.workspace = true
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }
+serde_json.workspace = true
