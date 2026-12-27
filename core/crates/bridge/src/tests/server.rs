@@ -205,6 +205,8 @@ fn the_key_is_in_the_environment_and_nowhere_else() {
     let all =
         ["OVERTERM_MCP_CONFIG", "OVERTERM_MCP_URL", "OVERTERM_HOOK_URL", "OVERTERM_MCP_TOKEN"];
     assert_eq!(names, all);
+    // An app that is started from this terminal hands none of them on.
+    assert!(names.iter().all(|name| overterm_platform::is_a_way_in(name.as_ref())));
     let key = environment.get("OVERTERM_MCP_TOKEN").unwrap();
     assert_eq!(key, desk.one.key, "asked again, it is the same");
     let shown = format!("{environment:?} {:?}", desk.bridge);

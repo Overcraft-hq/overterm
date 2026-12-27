@@ -3,8 +3,8 @@ use std::path::PathBuf;
 use std::sync::LazyLock;
 
 use fontdb::{Database, FaceInfo, ID, Source};
-use overterm_reader::Lost;
 use overterm_reader::wire::{In, Out, send_bytes};
+use overterm_reader::{Clock, Lost};
 use skrifa::instance::{LocationRef, Size};
 use skrifa::outline::{DrawSettings, OutlinePen};
 use skrifa::raw::TableProvider as _;
@@ -39,11 +39,19 @@ pub struct Installed {
 impl Installed {
     /// A question is read, and its answer given: none too for a font that is
     /// too large, and when there were too many. What asked goes on without.
-    pub fn answer(&mut self, input: &mut In, to: &mut dyn io::Write) -> Result<(), Lost> {
+    ///
+    /// While the app looks, and reads the font from the disk, `clock` stands: the
+    /// first time that can take many seconds.
+    pub fn answer(
+        &mut self,
+        input: &mut In,
+        to: &mut dyn io::Write,
+        clock: &Clock,
+    ) -> Result<(), Lost> {
         let wanted = Wanted::read(input)?;
         self.questions += 1;
-        let found = if self.questions <= QUESTIONS { self.find(&wanted) } else { None };
-        let Some((path, index, id)) = found.and_then(place) else {
+        let found = (self.questions <= QUESTIONS).then(|| clock.stands(|| self.find(&wanted)));
+        let Some((path, index, id)) = found.flatten().and_then(place) else {
             return Ok(to.write_all(&answer::NONE.to_le_bytes())?);
         };
         let known = self.files.iter().position(|file| *file == path);
@@ -56,6 +64,7 @@ impl Installed {
                 return None;
             }
             self.bytes += length;
+            clock.stands(|| read_through(data));
             let said = say(answer::NEW, self.files.len(), index, to);
             Some(said.and_then(|()| send_bytes(data, to)))
         });
@@ -130,6 +139,13 @@ fn query(
             Style::Oblique => fontdb::Style::Oblique,
         },
     })
+}
+
+/// A file is mapped, and read where it is first looked at: here all of it is.
+fn read_through(data: &[u8]) {
+    /// No system reads less at once.
+    const PAGE: usize = 4096;
+    std::hint::black_box(data.iter().step_by(PAGE).fold(0, |all, byte| all ^ byte));
 }
 
 /// The first of `ids` that can draw `letter`; if none can, one that at least

@@ -54,10 +54,30 @@ const SYSTEMS_OWN: &[&str] = &[
 #[cfg(target_os = "macos")]
 const SYSTEMS_OWN: &[&str] = &[];
 
-/// The person's own, but for the switch: an Overterm started from a terminal
-/// of this one decides for itself.
+/// How the names begin of what a terminal of Overterm's has in its environment for
+/// its agent to reach the app by: the address and the key of that one terminal
+/// (`overterm-bridge`).
+const WAYS_IN: &[&str] = &["OVERTERM_MCP_", "OVERTERM_HOOK_"];
+
+/// Whether a variable of this name opens a terminal's way into the app that has it.
+/// An app that is started from such a terminal has them too, and none of them is its
+/// own to hand on.
+pub fn is_a_way_in(name: &OsStr) -> bool {
+    let name = name.to_string_lossy();
+    WAYS_IN.iter().any(|start| {
+        let head = name.get(..start.len()).unwrap_or_default();
+        if cfg!(windows) { head.eq_ignore_ascii_case(start) } else { head == *start }
+    })
+}
+
+/// The person's own, but for what an Overterm was given that was started from a
+/// terminal of another: the switch, since it decides for itself, and that terminal's
+/// key. With it the agents in all its panes would speak to the other app, in that
+/// terminal's name.
 pub(crate) fn persons(start: Environment) -> Environment {
-    start.without(ISOLATED)
+    let mut environment = start.without(ISOLATED);
+    environment.retain(|name, _| !is_a_way_in(name));
+    environment
 }
 
 /// What of `start` an isolated run in `root` hands on, and what it sets.
@@ -164,6 +184,8 @@ mod tests {
         "OneDrive",
         "HOMEPATH",
         "SOMETHING_NOBODY_THOUGHT_OF",
+        "OVERTERM_MCP_TOKEN",
+        "OVERTERM_HOOK_URL",
         // Near a kept one's name.
         "PATH_TO_KEY",
         "USER_TOKEN",
@@ -219,6 +241,27 @@ mod tests {
         let start: Environment =
             [("KUBECONFIG", "/k"), ("HOME", "/h"), (ISOLATED, "0")].into_iter().collect();
         assert_eq!(names(&persons(start)), ["HOME", "KUBECONFIG"]);
+    }
+
+    /// Started from a terminal of Overterm's, by hand or by an agent there.
+    #[test]
+    fn the_key_of_the_terminal_it_was_started_from_is_not_handed_on() {
+        let start: Environment = [
+            ("OVERTERM_MCP_CONFIG", "/pane.json"),
+            ("OVERTERM_MCP_TOKEN", "made-up"),
+            ("OVERTERM_MCP_URL", "http://127.0.0.1:1/pane"),
+            ("OVERTERM_HOOK_URL", "http://127.0.0.1:1/pane/hook"),
+            // Another's name, and what is only like ours.
+            ("CONTEXT7_MCP_TOKEN", "theirs"),
+            ("OVERTERM_MCP", "0"),
+            ("OVERTERM_EDITOR", "vimMode"),
+        ]
+        .into_iter()
+        .collect();
+        let expected = ["CONTEXT7_MCP_TOKEN", "OVERTERM_EDITOR", "OVERTERM_MCP"];
+        assert_eq!(names(&persons(start)), expected);
+        assert_eq!(is_a_way_in(OsStr::new("overterm_mcp_token")), cfg!(windows));
+        assert!(!is_a_way_in(OsStr::new("ÖVERTERM_MCP_TOKEN")) && !is_a_way_in(OsStr::new("")));
     }
 
     #[cfg(target_os = "linux")]

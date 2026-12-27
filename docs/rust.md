@@ -30,7 +30,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/terraform-run` | what starts terraform: which program, with which variables, and the few command lines there are |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
-| `core/crates/docker` | the Docker engine as Overterm speaks to it: found as the CLI finds it, reached over `overterm-net`, a fake engine of the tests' own; its answers, its log and JSON streams, archives, builds, Scout's reports, image names, stats, platforms, the lists' filter, Testcontainers' runs, Compose's projects — its files read, never written; what a resource page's state shares, `page-state.md` |
+| `core/crates/docker` | the Docker engine as Overterm speaks to it: found as the CLI finds it, reached over `overterm-net` (a remote one through the system's ssh forwarding its socket, started by `overterm-platform`), a fake engine of the tests' own; its answers, its log and JSON streams, archives, builds, Scout's reports, image names, stats, platforms, the lists' filter, Testcontainers' runs, Compose's projects — its files read, never written; what a resource page's state shares, `page-state.md` |
 | `core/crates/usage` | what the agents used and what is left, from the files that Claude Code and Codex write themselves |
 | `core/crates/bridge` | the server by which agents reach the app's tools, and the one place where a person is asked for a yes |
 | `core/crates/logs` | a log read and kept, whoever writes it (Docker, Kubernetes): lines, the feed's bounded store, errors and pins, the paths a line names, a source followed again |
@@ -120,6 +120,11 @@ one that stays. Folders, trash and secrets are then the run's own, and a child
 gets only the variables on the list in `platform/src/environment.rs`. One more
 is set by name, `platform.environment().with("KUBECONFIG", …)`. A mise or rustup
 shim finds nothing in the new home: use the tool's own folder.
+
+**An app that is started from a terminal of Overterm's** has that terminal's key to
+the agents' bridge in its environment. `Platform::environment` hands on all of the
+person's variables but those (`is_a_way_in`): with them the agents in the new app's
+panes would speak to the other app, in the name of the terminal it came from.
 
 **The folders it makes are the person's alone**, and the temporary and the
 runtime one are looked at each time: one that is somebody else's, a link, or
@@ -3340,6 +3345,12 @@ Beside macOS' own, Core Graphics and PDFKit, on an M1 Max in release:
 So the bound is 4 GB, 20 seconds a page and ten minutes of the processor; a
 page that takes more is a sentence in its place, and a new process goes on with
 the others. 600,000 files damaged at random gave no panic; one took 13 seconds.
+The 20 seconds are the program's own. While the app looks for a font that the file
+only names, and reads it from the disk, the clock stands (`Clock::stands`), for a
+picture as well. On GitHub's Windows the page with a run's first such font took a
+second as a rule, and once in forty runs more than 20; the search alone takes 0.05
+when the fonts have been read before, so it is the first reading that waits. The
+clock stands a minute at most for each question, since a file may ask 2,000 times.
 Not chosen: PDFium, which is C++ and
 comes as a binary to download, MuPDF (AGPL) and Poppler (GPL).
 

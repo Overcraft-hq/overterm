@@ -1,0 +1,3 @@
+{"answer":[["S","ID","BIGINT KEY"],["S","V","STRING"]],"input":{"data":"[{\"@type\": \"source_descriptions\", \"sourceDescriptions\": [{\"name\": \"S\", \"fields\": [{\"name\": \"ID\", \"schema\": {\"type\": \"BIGINT\"}, \"type\": \"KEY\"}, {\"name\": \"V\", \"schema\": {\"type\": \"STRING\"}}, {\"schema\": {}}]}, {\"fields\": []}]}]"}}
+{"answer":[],"input":{"data":"{}"}}
+{"answer":[],"input":{"data":"x"}}

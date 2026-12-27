@@ -16,6 +16,7 @@ use crate::models::{
     ContainerSummary, EngineInfo, Event, ImageSummary, NetworkSummary, PruneReport, VolumeList,
     VolumeSummary,
 };
+use crate::ssh::Forwards;
 use crate::stats::StatsSample;
 
 /// The engine's error status and its message, or (status 0) an engine that
@@ -163,14 +164,33 @@ fn query(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
 }
 
 impl Engine {
-    /// The engine at `endpoint`. A remote one over ssh, and Windows' pipe,
-    /// are reached by a transport the caller makes ([`Engine::with_transport`]);
-    /// here they fail as unreachable.
+    /// The engine at `endpoint`. A remote one over ssh is reached by
+    /// [`Engine::reaching`]; Windows' pipe by a transport the caller makes
+    /// ([`Engine::with_transport`]); here they fail as unreachable.
     pub fn new(net: &Net, endpoint: Endpoint) -> Engine {
-        let address = match &endpoint.address {
+        let address = Engine::address(&endpoint, None);
+        Engine::with_transport(endpoint, net.transport(address, "docker"))
+    }
+
+    /// The engine at `endpoint`, a remote one over ssh too: its socket is the
+    /// local end of `forwards`' forward to the host, opened at the first
+    /// connection and again when its ssh has gone.
+    pub fn reaching(net: &Net, endpoint: Endpoint, forwards: &Arc<Forwards>) -> Engine {
+        let address = Engine::address(&endpoint, Some(forwards));
+        Engine::with_transport(endpoint, net.transport(address, "docker"))
+    }
+
+    fn address(endpoint: &Endpoint, forwards: Option<&Arc<Forwards>>) -> NetAddress {
+        match &endpoint.address {
             Address::Unix(path) => NetAddress::Unix(PathBuf::from(path)),
             Address::Tcp { host, port } => {
                 NetAddress::Tcp { host: host.clone(), port: u16::try_from(*port).unwrap_or(2375) }
+            }
+            Address::Ssh(target) if let Some(forwards) = forwards => {
+                let (target, forwards) = (target.clone(), forwards.clone());
+                NetAddress::Found(Arc::new(move || {
+                    forwards.socket(&target).map_err(|error| std::io::Error::other(error.message))
+                }))
             }
             Address::Ssh(_) | Address::Pipe(_) | Address::Unsupported(_) => {
                 let host = endpoint.host();
@@ -180,8 +200,7 @@ impl Engine {
                     )))
                 }))
             }
-        };
-        Engine::with_transport(endpoint, net.transport(address, "docker"))
+        }
     }
 
     pub fn with_transport(endpoint: Endpoint, transport: Transport) -> Engine {
