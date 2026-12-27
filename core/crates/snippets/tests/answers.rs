@@ -302,3 +302,75 @@ fn snippets_about_a_file() {
         json!(on_file::typed(text(input, "command"), text(input, "root"), input["cwd"].as_str()))
     });
 }
+
+#[test]
+fn the_checkouts_entry_points() {
+    use overterm_snippets::tasks::{self, RepoTask, Tool};
+    load("snippets", "make-targets").check(|input| {
+        json!(
+            tasks::make_targets(text(input, "text"))
+                .iter()
+                .map(|it| json!({ "name": it.name, "comment": it.comment, "phony": it.phony }))
+                .collect::<Vec<_>>()
+        )
+    });
+    load("snippets", "package-scripts")
+        .check(|input| json!(tasks::package_scripts(text(input, "text").as_bytes())));
+    load("snippets", "package-runner").check(|input| {
+        let files = input["files"]
+            .as_array()
+            .expect("files")
+            .iter()
+            .map(|it| it.as_str().expect("a name").to_string())
+            .collect();
+        json!(
+            tasks::package_runner(&files, input["packageJSON"].as_str().map(str::as_bytes)).name()
+        )
+    });
+    load("snippets", "just-recipes").check(|input| {
+        json!(tasks::just_recipes(text(input, "text"))
+            .iter()
+            .map(|it| json!({ "name": it.name, "parameters": it.parameters, "comment": it.comment }))
+            .collect::<Vec<_>>())
+    });
+    load("snippets", "make-targets").survives("text", 64, tasks::make_targets);
+    load("snippets", "just-recipes").survives("text", 64, tasks::just_recipes);
+    load("snippets", "package-scripts")
+        .survives("text", 64, |it| tasks::package_scripts(it.as_bytes()));
+    load("snippets", "task-command").check(|input| {
+        let tool = Tool::from_name(text(input, "tool")).expect("a tool");
+        let task = RepoTask::new(tool, text(input, "name"), None);
+        json!({ "command": task.command(), "label": tool.label() })
+    });
+}
+
+/// The entry points read from a folder of the test's own: links need a Unix.
+#[cfg(unix)]
+#[test]
+fn the_entry_points_read_without_following() {
+    use overterm_snippets::tasks;
+    load("snippets", "tasks-read").check(|input| {
+        let base = tempfile::tempdir().expect("a folder");
+        let root = base.path().join("repo");
+        let outside = base.path().join("outside");
+        std::fs::create_dir_all(&root).expect("made");
+        std::fs::create_dir_all(&outside).expect("made");
+        for (name, text) in map_of(&input["files"]) {
+            std::fs::write(root.join(name), text).expect("written");
+        }
+        for (name, text) in map_of(&input["links"]) {
+            std::fs::write(outside.join(&name), text).expect("written");
+            std::os::unix::fs::symlink(outside.join(&name), root.join(&name)).expect("linked");
+        }
+        if let Some(large) = input["large"].as_str() {
+            let count = usize::try_from(tasks::MAX_BYTES).expect("small") / 3 + 10;
+            std::fs::write(root.join(large), "x:\n".repeat(count)).expect("written");
+        }
+        json!(
+            tasks::read(&root)
+                .iter()
+                .map(|it| json!([it.tool.name(), it.name, it.detail]))
+                .collect::<Vec<_>>()
+        )
+    });
+}

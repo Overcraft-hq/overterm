@@ -1,0 +1,16 @@
+{"answer":[],"input":{"text":""}}
+{"answer":[{"comment":"Build everything","name":"build","parameters":["target='debug'","*flags"]},{"comment":null,"name":"deploy","parameters":["env","region=\"eu-west-1\""]},{"comment":null,"name":"test","parameters":["+files"]}],"input":{"text":"set shell := [\"zsh\", \"-c\"]\nversion := \"1.0\"\nalias b := build\nimport 'other.just'\nmod tools\n\n# Build everything\nbuild target='debug' *flags:\n    cargo build {{flags}}\n\n@deploy env region=\"eu-west-1\": build\n    ./deploy.sh {{env}}\n\n_helper:\n    echo hidden\n\n[private]\nsecret:\n    echo hidden\n\n[group('ci')]\ntest +files:\n    cargo test {{files}}\n"}}
+{"answer":[{"comment":null,"name":"fmt","parameters":[]}],"input":{"text":"fmt:\n    cargo fmt\n"}}
+{"answer":[{"comment":null,"name":"x","parameters":[]}],"input":{"text":"#!/usr/bin/env just\nx:\n"}}
+{"answer":[{"comment":null,"name":"y","parameters":[]}],"input":{"text":"# doc\n\ny:\n"}}
+{"answer":[{"comment":null,"name":"v","parameters":[]}],"input":{"text":"[group('a'), private]\nz:\n[ private ]\nw:\nv:\n"}}
+{"answer":[],"input":{"text":"name = \"old\"\nn2 := 1\nexport X := 1\nset x\n"}}
+{"answer":[{"comment":null,"name":"set","parameters":[]},{"comment":null,"name":"alias","parameters":[]}],"input":{"text":"set:\nalias:\n"}}
+{"answer":[{"comment":null,"name":"a","parameters":["(b c)"]}],"input":{"text":"a (b c): d\n"}}
+{"answer":[{"comment":null,"name":"q","parameters":["x='a:b'","y=\"c d\""]}],"input":{"text":"q x='a:b' y=\"c d\":\n"}}
+{"answer":[{"comment":null,"name":"dup","parameters":[]}],"input":{"text":"dup:\ndup:\n"}}
+{"answer":[{"comment":null,"name":"ok-1","parameters":[]}],"input":{"text":"9bad:\nok-1:\n"}}
+{"answer":[],"input":{"text":"noColon\n"}}
+{"answer":[{"comment":null,"name":"win","parameters":[]}],"input":{"text":"win:\r\n# c\r\nw2:\r\n"}}
+{"answer":[{"comment":"doc after attr","name":"l","parameters":[]}],"input":{"text":"[linux]\n# doc after attr\nl:\n"}}
+{"answer":[],"input":{"text":"x:=1\nx2 :=1\n"}}

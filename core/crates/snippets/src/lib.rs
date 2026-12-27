@@ -4,12 +4,15 @@
 //! they may edit by hand too ([`Store`]); a repository's own are its
 //! `.overterm/snippets.json`, committed and shared ([`repo`]). Run… on a
 //! file offers both, `{{file}}`, `{{line}}` and `{{selection}}` filled from
-//! where it was chosen ([`on_file`]).
+//! where it was chosen ([`on_file`]), beside the checkout's own entry points:
+//! its Makefile's targets, package.json's scripts, its justfile's recipes
+//! ([`tasks`]).
 
 mod files;
 pub mod on_file;
 pub mod repo;
 mod store;
+pub mod tasks;
 
 use icu_normalizer::DecomposingNormalizerBorrowed;
 use unicode_segmentation::UnicodeSegmentation;
