@@ -81,7 +81,10 @@ impl Editing {
         let panes = Panes::new(&launch.platform, cx);
         let logs = logs(&launch.platform);
         #[cfg(target_os = "macos")]
-        let glance = Glance::new(&launch.platform, &panes.read(cx).readings().clone(), cx);
+        let glance = {
+            let readings = panes.read(cx).readings().clone();
+            Glance::new(&launch.platform, &settings, &readings, cx)
+        };
         let told = Told::new(&launch.platform, &settings, cx);
         let agents = Agents::new(&launch.platform, &settings, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
@@ -142,7 +145,10 @@ impl Editing {
         let (options, memory) = (options(&servers, &terraforms), VimMemory::default());
         let logs = logs(&launch.platform);
         #[cfg(target_os = "macos")]
-        let glance = Glance::new(&launch.platform, &panes.read(cx).readings().clone(), cx);
+        let glance = {
+            let readings = panes.read(cx).readings().clone();
+            Glance::new(&launch.platform, &settings, &readings, cx)
+        };
         let told = Told::new(&launch.platform, &settings, cx);
         let agents = Agents::new(&launch.platform, &settings, cx);
         let checkouts = None;

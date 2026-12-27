@@ -4,12 +4,14 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{TestAppContext, VisualTestContext, WindowHandle};
-use overterm_layout::{Opening, Presence};
+use overterm_layout::Opening;
 
 use super::*;
 use crate::editing::Editing;
 use crate::host::tests::moving::until;
 use crate::host::{First, workspace};
+
+const ALWAYS: &str = "{ \"general.menuBarItem\": \"always\" }";
 
 #[derive(Default)]
 struct Seen {
@@ -42,13 +44,15 @@ struct Stage {
     seen: Rc<RefCell<Seen>>,
     glance: Entity<Glance>,
     window: WindowHandle<Workspace>,
+    settings: Entity<Settings>,
 }
 
 impl Stage {
-    fn new(shows: Shows, cx: &mut TestAppContext) -> Self {
+    /// With what the person set.
+    fn new(settings: &str, cx: &mut TestAppContext) -> Self {
         cx.executor().allow_parking();
         cx.update(overterm_editor::init);
-        let mut editing = cx.update(Editing::isolated);
+        let mut editing = cx.update(|cx| Editing::isolated_with(Some(settings), cx));
         editing.launch.shell = Some("/bin/sh".into());
         let seen = Rc::new(RefCell::new(Seen::default()));
         let there = seen.clone();
@@ -58,13 +62,13 @@ impl Stage {
         };
         let readings = cx.update(|cx| editing.panes.read(cx).readings().clone());
         let home = editing.launch.platform.folders().path(Folder::Home).to_owned();
-        let glance = cx.update(|cx| Glance::with(make, shows, home, readings, cx));
+        let glance = cx.update(|cx| Glance::with(make, &editing.settings, home, readings, cx));
         editing.glance = glance.clone();
         let window =
             cx.add_window(|window, cx| workspace(&editing, First::Terminal(None), window, cx));
         cx.run_until_parked();
         window.update(cx, |_, window, _| window.activate_window()).unwrap();
-        Self { seen, glance, window }
+        Self { seen, glance, window, settings: editing.settings }
     }
 
     fn figures(&self) -> Option<String> {
@@ -102,7 +106,7 @@ impl Stage {
 
 #[gpui::test]
 fn it_is_there_while_a_tab_wants_the_person(cx: &mut TestAppContext) {
-    let stage = Stage::new(Shows::default(), cx);
+    let stage = Stage::new("{}", cx);
     let first = stage.selected(cx).unwrap();
     assert_eq!(stage.figures(), None);
     stage.asks("May I run the tests?", cx);
@@ -132,7 +136,7 @@ fn it_is_there_while_a_tab_wants_the_person(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_line_goes_to_its_tab(cx: &mut TestAppContext) {
-    let stage = Stage::new(Shows { presence: Presence::Always, ..Shows::default() }, cx);
+    let stage = Stage::new(ALWAYS, cx);
     let first = stage.selected(cx).unwrap();
     until(cx, "it is always there", |_| stage.figures().as_deref() == Some(""));
     for way in 0..2 {
@@ -158,4 +162,25 @@ fn a_line_goes_to_its_tab(cx: &mut TestAppContext) {
         };
         assert!(stage.window.update(cx, has).unwrap());
     }
+}
+
+#[gpui::test]
+fn it_follows_what_the_person_sets(cx: &mut TestAppContext) {
+    let stage = Stage::new(ALWAYS, cx);
+    until(cx, "it is there", |_| stage.figures().as_deref() == Some(""));
+    assert!(!stage.is_read(cx));
+    let writes = |text: &str, cx: &mut TestAppContext| {
+        let file = stage.settings.read_with(cx, |it, _| it.file().to_owned());
+        std::fs::write(file, text).unwrap();
+        stage.settings.update(cx, Settings::reload);
+    };
+    let with_memory = "{ \"general.menuBarItem\": \"always\", \"general.menuBarMemory\": true, \
+         \"disk.lowSpaceGB\": 7 }";
+    writes(with_memory, cx);
+    until(cx, "memory is beside it", |_| stage.figures().is_some_and(|it| !it.is_empty()));
+    assert!(stage.is_read(cx));
+    assert_eq!(stage.glance.read_with(cx, |it, _| it.line), Line { gigabytes: 7.0 });
+    writes("{ \"general.menuBarItem\": \"never\" }", cx);
+    until(cx, "it is gone", |_| stage.figures().is_none());
+    assert!(!stage.is_read(cx));
 }
