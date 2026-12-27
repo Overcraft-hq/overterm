@@ -116,6 +116,8 @@ pub struct Workspace {
     pub(crate) grace: Option<Task<()>>,
     /// Of an isolated run: the person's is not touched.
     pub(crate) clipboard: Option<Option<String>>,
+    /// What the system calls the window: in its list, where it has one.
+    named: String,
     /// The keyboard's when nothing in the window has it, so that its keys work.
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -226,6 +228,7 @@ impl Workspace {
             asking: false,
             grace: None,
             clipboard: isolated.then_some(None),
+            named: String::new(),
             focus,
             _subscriptions: subscriptions,
         };
@@ -1089,6 +1092,10 @@ impl Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(tab) = self.tabs.selected().filter(|it| it.title() != self.named) {
+            self.named = tab.title().to_owned();
+            window.set_window_title(&self.named);
+        }
         let theme = self.theme;
         let column = self.column(window, cx);
         let body = div().flex().flex_1().min_h_0().p(GAP).gap(GAP);

@@ -134,6 +134,20 @@ fn a_key_with_nothing_to_do_is_still_the_windows(cx: &mut TestAppContext) {
     assert_ne!(written(&mut stage), before);
 }
 
+/// The system lists the windows by it.
+#[gpui::test]
+fn a_window_is_called_what_is_in_front(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    assert_eq!(stage.cx.window_title().as_deref(), Some("tab 2"));
+    stage.cx.dispatch_action(PreviousTab);
+    stage.cx.run_until_parked();
+    assert_eq!(stage.cx.window_title().as_deref(), Some("tab 1"));
+    let first = stage.ids()[0];
+    stage.title(first, "make");
+    stage.cx.run_until_parked();
+    assert_eq!(stage.cx.window_title().as_deref(), Some("make"));
+}
+
 /// By the names that the Swift app gave them, which people's
 /// `keybindings.json` have. The words are its menus', and in these its page of
 /// keys says them otherwise.
