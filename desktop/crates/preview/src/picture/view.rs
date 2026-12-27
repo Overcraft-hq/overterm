@@ -3,17 +3,17 @@
 
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::mpsc::TryRecvError;
 use std::time::Duration;
 
 use gpui::{
     Bounds, Context, CursorStyle, Entity, FocusHandle, Pixels as Px, Point, Rgba, Role,
     SharedString, Subscription, Task, Window, div, prelude::*, px,
 };
+use overterm_pictures::{Moves, Playing, Reader};
 
-use super::decode::{Decoded, Frame, Moves};
+use super::Picture;
 use super::draw::{Drawer, Shown};
-use super::moving;
 use super::pixels::Pixels;
 use super::place::Place;
 use crate::keys::{self, *};
@@ -33,9 +33,12 @@ pub(crate) struct PictureView {
     pointer: Pointer,
     look: Look,
     focus: FocusHandle,
+    /// Plays it.
+    reader: Reader,
     moves: Option<Moves>,
-    /// What is left of it, while it is held or plays.
-    frames: Option<Rc<Receiver<Frame>>>,
+    /// What is left of it, while it is held or plays: a picture and how long
+    /// it stands.
+    frames: Option<Rc<Playing<(Pixels, Duration)>>>,
     playing: Option<Task<()>>,
     /// When it was hidden.
     was_playing: bool,
@@ -45,7 +48,8 @@ pub(crate) struct PictureView {
 impl PictureView {
     pub fn new(
         name: SharedString,
-        decoded: Decoded,
+        picture: Picture,
+        reader: Reader,
         look: Look,
         focus: FocusHandle,
         cx: &mut Context<Self>,
@@ -58,14 +62,15 @@ impl PictureView {
         });
         let mut view = Self {
             name,
-            place: Place::new(decoded.size),
-            line: said(&decoded).into(),
-            pixels: decoded.pixels,
+            place: Place::new(picture.size),
+            line: said(&picture).into(),
+            pixels: picture.pixels,
             surface,
             pointer: Pointer::default(),
             look,
             focus,
-            moves: decoded.moves,
+            reader,
+            moves: picture.moves,
             frames: None,
             playing: None,
             was_playing: false,
@@ -76,12 +81,12 @@ impl PictureView {
     }
 
     /// The file was written again.
-    pub fn replace(&mut self, decoded: Decoded, cx: &mut Context<Self>) {
+    pub fn replace(&mut self, picture: Picture, cx: &mut Context<Self>) {
         let was_held = self.moves.is_some() && self.playing.is_none() && self.frames.is_some();
-        self.line = said(&decoded).into();
-        self.place.set_size(decoded.size);
-        self.pixels = decoded.pixels;
-        self.moves = decoded.moves;
+        self.line = said(&picture).into();
+        self.place.set_size(picture.size);
+        self.pixels = picture.pixels;
+        self.moves = picture.moves;
         (self.frames, self.playing) = (None, None);
         if !was_held {
             self.play(cx);
@@ -116,20 +121,20 @@ impl PictureView {
     /// From where it was held, or from the first frame.
     fn play(&mut self, cx: &mut Context<Self>) {
         let Some(moves) = &self.moves else { return };
-        let frames =
-            self.frames.get_or_insert_with(|| Rc::new(moving::play(moves.clone()))).clone();
+        let start = || self.reader.play(moves, |frame| (Pixels::of(frame.bitmap), frame.lasts));
+        let frames = Rc::clone(self.frames.get_or_insert_with(|| Rc::new(start())));
         self.playing = Some(cx.spawn(async move |view, cx| {
             loop {
-                match frames.try_recv() {
-                    Ok(frame) => {
+                match frames.next() {
+                    Ok((pixels, lasts)) => {
                         let shown = view.update(cx, |view, cx| {
-                            view.pixels = Arc::new(frame.pixels);
+                            view.pixels = Arc::new(pixels);
                             cx.notify();
                         });
                         if shown.is_err() {
                             return;
                         }
-                        cx.background_executor().timer(frame.lasts).await;
+                        cx.background_executor().timer(lasts).await;
                     }
                     Err(TryRecvError::Empty) => cx.background_executor().timer(SOON).await,
                     Err(TryRecvError::Disconnected) => break,
@@ -226,10 +231,10 @@ impl PictureView {
 }
 
 /// "640 × 480 px — 12 KB", and what else there is to know.
-fn said(decoded: &Decoded) -> String {
-    let (width, height) = decoded.size;
-    let mut line = format!("{width} × {height} px — {}", overterm_model3d::size(decoded.bytes));
-    if let Some(note) = decoded.note {
+fn said(picture: &Picture) -> String {
+    let (width, height) = picture.size;
+    let mut line = format!("{width} × {height} px — {}", overterm_reader::size(picture.bytes));
+    if let Some(note) = &picture.note {
         line = format!("{line} — {note}");
     }
     line

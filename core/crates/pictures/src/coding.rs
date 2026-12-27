@@ -16,6 +16,24 @@ pub enum Coding {
 }
 
 impl Coding {
+    /// For the way to the process that reads.
+    pub(crate) const ALL: [Self; 9] = [
+        Self::Png,
+        Self::Jpeg,
+        Self::Gif,
+        Self::Webp,
+        Self::Tiff,
+        Self::Bmp,
+        Self::Ico,
+        Self::Heic,
+        Self::Svg,
+    ];
+
+    /// Why none of these is shown.
+    pub(crate) fn refused(self) -> Option<&'static str> {
+        (self == Self::Heic).then_some("Overterm can't show HEIC pictures here yet.")
+    }
+
     /// By the first bytes if they say so, whatever the file is called; by the
     /// name (its extension, in small letters) if they don't, but for text:
     /// that is no picture, except the one that is.

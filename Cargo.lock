@@ -4141,7 +4141,6 @@ dependencies = [
  "objc2-quartz-core 0.3.2",
  "overterm-editor",
  "overterm-fonts",
- "overterm-model3d",
  "overterm-platform",
  "overterm-preview",
  "overterm-terminal",
@@ -4236,6 +4235,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-pictures"
+version = "0.0.0"
+dependencies = [
+ "image",
+ "moxcms",
+ "overterm-platform",
+ "overterm-reader",
+ "resvg",
+ "simplecss",
+ "svgtypes",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-platform"
 version = "0.0.0"
 dependencies = [
@@ -4264,14 +4277,12 @@ dependencies = [
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
  "image",
- "moxcms",
  "overterm-fonts",
  "overterm-model3d",
+ "overterm-pictures",
  "overterm-platform",
+ "overterm-reader",
  "rayon",
- "resvg",
- "simplecss",
- "svgtypes",
  "tempfile",
 ]
 
