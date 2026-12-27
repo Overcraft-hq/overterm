@@ -3,25 +3,32 @@
 use std::borrow::Cow;
 use std::fmt;
 
+use jiff::Timestamp;
 use serde::Deserialize;
 use serde::de::{Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde_json::Value;
 
-use super::{Context, Seen, question, shown, tool};
+use super::{Context, Seen, Who, question, shown, tool};
 use crate::claude::Usage;
 use crate::json::{self, or_default};
+use crate::moment::moment;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Line {
+pub(crate) struct Line {
     #[serde(rename = "type", default, deserialize_with = "or_default")]
-    kind: String,
+    pub kind: String,
     #[serde(default, deserialize_with = "or_default")]
     subtype: String,
+    #[serde(default, deserialize_with = "or_default")]
+    timestamp: String,
     /// Said by or to an agent that this one started: older versions wrote that
     /// down in between.
     #[serde(default, deserialize_with = "or_default")]
-    is_sidechain: bool,
+    pub is_sidechain: bool,
+    /// Which of them.
+    #[serde(default, deserialize_with = "or_default")]
+    pub agent_id: String,
     /// Nobody typed it.
     #[serde(default, deserialize_with = "or_default")]
     is_meta: bool,
@@ -36,15 +43,72 @@ struct Line {
     #[serde(default, deserialize_with = "or_default")]
     git_branch: String,
     #[serde(default, deserialize_with = "or_default")]
-    cwd: String,
+    pub cwd: String,
     #[serde(default, deserialize_with = "or_default")]
-    ai_title: String,
+    pub ai_title: String,
+    #[serde(default, deserialize_with = "or_default")]
+    pub custom_title: String,
+    /// What the first versions had for a title.
+    #[serde(default, deserialize_with = "or_default")]
+    pub summary: String,
     #[serde(default, deserialize_with = "or_default")]
     last_prompt: String,
     #[serde(default, deserialize_with = "or_default")]
-    message: Message,
+    pub message: Message,
     #[serde(default, deserialize_with = "or_default")]
     attachment: Attachment,
+}
+
+/// What somebody asked of the agent with a line, or what Claude Code wrote in his name.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Asked {
+    Nothing,
+    Words(String, Who),
+    /// `/release 2.1`. `/model` asks the agent for nothing, and only the next line says
+    /// so.
+    Command(String, Who),
+    /// Claude Code's own answer to the command above it.
+    CommandAnswered,
+    /// It was stopped.
+    Interrupted,
+    /// What it had started is over, and it goes on without being asked.
+    Told,
+}
+
+impl Line {
+    pub(crate) fn at(&self) -> Option<Timestamp> {
+        moment(&self.timestamp)
+    }
+
+    /// Of a line of the kind `user`, or an `attachment`.
+    pub(crate) fn asked(&self) -> Asked {
+        if self.kind == "attachment" {
+            let Attachment { kind, command_mode, is_meta, prompt } = &self.attachment;
+            let is_typed = kind == "queued_command" && command_mode == "prompt" && !is_meta;
+            return if is_typed { asked(&prompt.text(), Who::Person) } else { Asked::Nothing };
+        }
+        if self.is_compact_summary || self.is_visible_in_transcript_only {
+            return Asked::Nothing;
+        }
+        let text = self.message.content.text();
+        match self.origin.kind.as_str() {
+            "task-notification" => Asked::Told,
+            // Another agent asked it, which is written like a note of its own.
+            "coordinator" | "peer" => asked(&text, Who::Another),
+            _ if self.is_meta => Asked::Nothing,
+            _ => asked(&text, Who::Person),
+        }
+    }
+
+    /// Claude Code talks to itself: not the agent's words. What went wrong is told
+    /// like that too.
+    pub(crate) fn is_its_own(&self) -> bool {
+        self.message.model.starts_with('<')
+    }
+
+    pub(crate) fn is_an_error(&self) -> bool {
+        self.is_api_error_message
+    }
 }
 
 #[derive(Deserialize, Default)]
@@ -68,17 +132,17 @@ struct Attachment {
 }
 
 #[derive(Deserialize, Default)]
-struct Message {
+pub(crate) struct Message {
     #[serde(default, deserialize_with = "or_default")]
     model: String,
     #[serde(default)]
-    content: Content,
+    pub content: Content,
     #[serde(default, deserialize_with = "or_default")]
     usage: Usage,
 }
 
 #[derive(Default)]
-enum Content {
+pub(crate) enum Content {
     #[default]
     Nothing,
     Text(String),
@@ -101,19 +165,19 @@ impl Content {
 
 /// Of a tool's answer, which may be a picture, only whose it is.
 #[derive(Deserialize)]
-struct Part {
+pub(crate) struct Part {
     #[serde(rename = "type", default, deserialize_with = "or_default")]
-    kind: String,
+    pub kind: String,
     #[serde(default, deserialize_with = "or_default")]
-    text: String,
+    pub text: String,
     #[serde(default, deserialize_with = "or_default")]
-    id: String,
+    pub id: String,
     #[serde(default, deserialize_with = "or_default")]
-    name: String,
+    pub name: String,
     #[serde(default, deserialize_with = "or_default")]
     tool_use_id: String,
     #[serde(default)]
-    input: Value,
+    pub input: Value,
 }
 
 impl<'de> Deserialize<'de> for Content {
@@ -162,37 +226,35 @@ pub(super) fn take(seen: &mut Seen, line: &[u8]) {
         seen.branch = shown(&line.git_branch, 160);
     }
     seen.ran_in(&line.cwd);
+    if let Some(turns) = &mut seen.turns {
+        turns.at = line.at();
+    }
     match line.kind.as_str() {
+        "custom-title" if seen.name.is_none() => seen.name = shown(&line.custom_title, 160),
         "ai-title" if seen.title.is_none() => seen.title = shown(&line.ai_title, 160),
         // It is written again when nothing was asked, so it ends no call.
         "last-prompt" if seen.request.is_none() => seen.request = shown(&line.last_prompt, 400),
         "system" if line.subtype == "compact_boundary" => seen.sent(None),
-        "attachment" => {
-            let Attachment { kind, command_mode, is_meta, prompt } = &line.attachment;
-            if kind == "queued_command" && command_mode == "prompt" && !is_meta {
-                asked(seen, &prompt.text());
-            }
-        }
-        "user" => user(seen, &line),
+        "attachment" | "user" => user(seen, &line),
         "assistant" => assistant(seen, line),
         _ => {}
     }
 }
 
 fn user(seen: &mut Seen, line: &Line) {
-    let content = &line.message.content;
-    if let Content::Parts(parts) = content {
+    if let Content::Parts(parts) = &line.message.content {
         parts.iter().for_each(|part| seen.answered(&part.tool_use_id));
     }
-    if line.is_compact_summary || line.is_visible_in_transcript_only {
-        return;
-    }
-    match line.origin.kind.as_str() {
-        "task-notification" => seen.is_settled = true,
-        // Another agent asked it, which is written like a note of its own.
-        "coordinator" | "peer" => asked(seen, &content.text()),
-        _ if line.is_meta => {}
-        _ => asked(seen, &content.text()),
+    match line.asked() {
+        Asked::Nothing => {}
+        Asked::Words(text, by) => seen.asked(&text, by),
+        Asked::Command(text, by) => {
+            if !std::mem::take(&mut seen.is_command_its_own) {
+                seen.asked(&text, by);
+            }
+        }
+        Asked::CommandAnswered => seen.is_command_its_own = true,
+        Asked::Interrupted | Asked::Told => seen.is_settled = true,
     }
 }
 
@@ -206,21 +268,22 @@ const NOTES: [&str; 6] = [
     "Caveat:",
 ];
 
-fn asked(seen: &mut Seen, text: &str) {
+fn asked(text: &str, by: Who) -> Asked {
     let text = text.trim();
     if text.starts_with("<local-command-std") {
-        seen.is_command_its_own = true;
+        Asked::CommandAnswered
     } else if text.starts_with("<command-") {
-        // `/model` asks the agent for nothing, `/release` does.
-        if !std::mem::take(&mut seen.is_command_its_own) {
-            let name = between(text, "command-name").unwrap_or_default();
-            let given = between(text, "command-args").unwrap_or_default();
-            seen.asked(&format!("{name} {given}"));
-        }
-    } else if text.starts_with("[Request interrupted") || text.starts_with("<task-notification>") {
-        seen.is_settled = true;
-    } else if !text.is_empty() && !NOTES.iter().any(|note| text.starts_with(note)) {
-        seen.asked(text);
+        let name = between(text, "command-name").unwrap_or_default();
+        let given = between(text, "command-args").unwrap_or_default();
+        Asked::Command(format!("{name} {given}"), by)
+    } else if text.starts_with("[Request interrupted") {
+        Asked::Interrupted
+    } else if text.starts_with("<task-notification>") {
+        Asked::Told
+    } else if text.is_empty() || NOTES.iter().any(|note| text.starts_with(note)) {
+        Asked::Nothing
+    } else {
+        Asked::Words(text.to_owned(), by)
     }
 }
 
@@ -231,11 +294,11 @@ fn between<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
 }
 
 fn assistant(seen: &mut Seen, line: Line) {
-    let Message { model, content, usage } = line.message;
-    // "<synthetic>": it talks to itself, but for what went wrong.
-    if model.starts_with('<') && !line.is_api_error_message {
+    // "<synthetic>", but for what went wrong.
+    if line.is_its_own() && !line.is_an_error() {
         return;
     }
+    let Message { content, usage, .. } = line.message;
     let sent = usage.tokens().sent();
     if sent > 0 {
         // Which window the model was asked for with isn't written down.

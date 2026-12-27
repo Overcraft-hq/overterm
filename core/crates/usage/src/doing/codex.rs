@@ -3,7 +3,7 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{Context, Seen, question, tool};
+use super::{Context, Seen, Who, question, tool};
 use crate::codex::{Line, Usage};
 use crate::json::{self, Number, or_default};
 
@@ -43,15 +43,19 @@ struct Info {
 }
 
 pub(super) fn take(seen: &mut Seen, line: &[u8]) {
-    let Some(Line { kind, payload, .. }) = json::object::<Line<Payload>>(line) else { return };
+    let Some(line) = json::object::<Line<Payload>>(line) else { return };
+    if let Some(turns) = &mut seen.turns {
+        turns.at = line.at();
+    }
+    let Line { kind, payload, .. } = line;
     let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
     let id = text(&payload.call_id);
     match (kind.as_str(), payload.kind.as_str()) {
         ("session_meta" | "turn_context", _) => seen.ran_in(&text(&payload.cwd)),
         ("event_msg", "user_message") => {
             let message = text(&payload.message);
-            if !NOTES.iter().any(|note| message.trim_start().starts_with(note)) {
-                seen.asked(&message);
+            if !is_a_note(&message) {
+                seen.asked(&message, Who::Person);
             }
         }
         ("event_msg", "agent_message") => seen.said(&text(&payload.message)),
@@ -91,7 +95,7 @@ pub(super) fn take(seen: &mut Seen, line: &[u8]) {
             seen.called(&id, tool("shell", command(&payload.action["command"]).as_deref()));
         }
         // The service searches: what it found is in what is said next.
-        ("response_item", "web_search_call") if !seen.is_settled => {
+        ("response_item", "web_search_call") => {
             seen.called("", tool("web_search", payload.action["query"].as_str()));
         }
         ("response_item", "function_call_output" | "custom_tool_call_output") => {
@@ -110,6 +114,11 @@ const NOTES: [&str; 6] = [
     "<user_shell_command>",
     "<turn_aborted>",
 ];
+
+pub(crate) fn is_a_note(text: &str) -> bool {
+    let text = text.trim_start();
+    NOTES.iter().any(|note| text.starts_with(note))
+}
 
 fn detail(given: &Value) -> Option<String> {
     let text = |name: &str| given[name].as_str().map(str::to_owned);

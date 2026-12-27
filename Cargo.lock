@@ -4535,6 +4535,7 @@ dependencies = [
 name = "overterm-agents"
 version = "0.0.0"
 dependencies = [
+ "icu_normalizer",
  "jiff 1.1.1",
  "overterm-activity",
  "overterm-answers",
@@ -5484,8 +5485,11 @@ dependencies = [
 name = "overterm-usage"
 version = "0.0.0"
 dependencies = [
+ "futures",
  "jiff 1.1.1",
  "memchr",
+ "overterm-database",
+ "overterm-database-sqlite",
  "overterm-masking",
  "proptest",
  "regex",

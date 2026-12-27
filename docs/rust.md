@@ -39,7 +39,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/runnables` | what a checkout has to run, by its Makefile, `package.json` and justfile: read, never run |
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
 | `core/crates/docker` | the Docker engine as Overterm speaks to it: found as the CLI finds it, reached over `overterm-net` (a remote one through the system's ssh forwarding its socket, started by `overterm-platform`), the `docker` CLI run through `overterm-platform` for what the API doesn't say (Compose's resolved files, buildx's history, Scout, a runtime's status), a fake engine of the tests' own; its answers, its log and JSON streams, archives, builds, Scout's reports, image names, stats, platforms, the lists' filter, Testcontainers' runs, Compose's projects — its files read, never written — and what they say (`facts`), an image older than its code (`stale`), a commit's plan, a volume's and a container's files, a tag's news from its registry, Apple's `container`, an agent's brief's parts; what a resource page's state shares, `page-state.md` |
-| `core/crates/usage` | what the agents used and what is left, from the files that Claude Code and Codex write themselves |
+| `core/crates/usage` | what the agents used and what is left, what they are doing, the conversations they kept and why they changed a file, from the files that they write themselves |
 | `core/crates/tasks` | what New Task began: each task's text, worktree, agent and pull request, kept beyond its tab; what a new one begins with, and one put away and taken up again |
 | `core/crates/checkpoints` | a checkout as it was at an agent's every turn, kept beside the repository; compared with, and put back |
 | `core/crates/bridge` | the server by which agents reach the app's tools, and the one place where a person is asked for a yes |
@@ -3404,6 +3404,38 @@ doing now. It asks no network and writes nothing. `cargo doc -p overterm-usage
   be seen in them (`plain`) and then every credential (`overterm-masking`), in this
   order: a mark of no width inside one would hide it. Not in a log are the size of
   Claude's context and an agent's asking whether a tool may run.
+- **The conversations of a checkout** (`conversations`) are those that were started
+  in it or below it, whichever agent had them. Where one was started says its log's
+  beginning, and only there an agent finds it again: the folders that Claude Code
+  names its projects after can't be told apart (`shop-api`, `shop/api`), and a log's
+  later lines name wherever the agent went. What it is called and what was asked last
+  stand at its end, 8 MB of which are looked at; farther up, it is what was asked
+  first. Not listed are an agent's own, those that were put away, those that Codex
+  has compressed, and one in which nothing was asked. The name that the person gave
+  comes before the agent's (`/rename`, in Claude Code's log and in Codex's
+  `session_index.jsonl`).
+- **opencode has them in a database** (`opencode`), of which this crate only has the
+  statements: whoever has SQLite asks them, reading only. Its second version keeps
+  them in tables of their own (`session_v2`) and leaves the first one's as they were.
+- **A conversation is read back** (`doing::page`) from its end, 400 turns or 4 MB at a
+  time: what was asked and said, and a line for each tool, never what one answered. A
+  page says where the one before it ends.
+- **Why a file changed** (`edits`) says the log of the agent that changed it: what the
+  agent said last before that, else what it was asked, else, after a command, what the
+  session is called. Never what it thought. An edit counts once the tool has answered
+  that it is done, at that time. Those of a checkout are of the sessions that were
+  started in it or below it, but not in another worktree inside it, and of those that
+  were started in the main worktree itself, from where an agent may have moved here; what
+  an agent did that another one started is the other's. A file is named as git names it,
+  with the links on the way to it followed. Only what stood before an edit explains it,
+  so a log is read from its beginning, once, and then only where it grew. Claude Code
+  writes down which lines an edit changed. Codex doesn't, nor do the logs of the agents
+  that Claude Code starts, and of opencode nothing is read.
+- **A reason can be committed alone** (`reasons`): each change that isn't staged goes to
+  the newest edit whose lines it touches, after the later edits have moved them. Where no
+  edit of a file has lines, the newest has all of it, as it has a file that git doesn't
+  know. What nobody's edit touches stands apart. The first line of a commit is the
+  reason's first sentence, without the way in which an agent begins one ("Now let me").
 - **A budget and a limit are said once** (`notices`): a budget for a day of all
   agents and one for a session over seven days, when what is known to have been
   spent reaches it; a window of a limit, when it is used to a given percentage and
@@ -3438,6 +3470,23 @@ with ext4, from the system's memory:
 It held 5 MB then and took 17 MB at most on the way; with the 5 GB, 34 MB.
 `cargo run --release -p overterm-usage --example measure_usage` says them again,
 `… long` the last row. Neither it nor a test opens anybody's own logs.
+
+The conversations of a checkout and why its files changed, on an M1 Max that had other
+work to do, in release, from the system's memory. For the first, a year's logs made up
+for it: 1,501 of Claude Code's, one of 1 GB, and 3,000 of Codex's in 84 folders. For the
+second, 60 of Claude Code's, 1.6 GB, with 13,460 edits of 300 files:
+
+| | |
+|---|---|
+| The newest 60 conversations of a checkout that has 601; again | 46 ms, 20 ms |
+| Of one that has 41, so that every log is asked | 81 ms |
+| All 4,501 of them, once | 0.34 s |
+| What was last said and done in the one of 1 GB | 2.4 ms |
+| Every edit in a checkout, for the first time; again | 1.1 s, 9 ms |
+| 9,000 changed places by what they were made for | 11 ms |
+
+The first took 18 MB at most, the second 20 MB. `measure_conversations` and
+`measure_edits` say them again, as `measure_usage` does its own.
 
 ## The tasks
 
