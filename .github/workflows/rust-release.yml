@@ -1,0 +1,248 @@
+# The Rust preview's release (docs/rust.md, Releasing the preview;
+# issue-tracker#181). Run it by hand only (Actions → Rust release → Run
+# workflow) on the `rust` commit to ship. Nothing triggers it otherwise: it
+# runs a macOS machine, which costs, and its end is a release.
+#
+# The version is the workspace's (Cargo.toml's [workspace.package] version),
+# a SemVer pre-release such as 3.0.0-preview.1, bumped in a commit first. It
+# builds the packages as rust-packages.yml does (called, with that version
+# and the update key's public half built in), the Mac's disk image here, then
+# signs SHA256SUMS with the update key and makes a DRAFT pre-release
+# `preview-v<version>` with every file attached. A draft is seen by nobody but
+# the repository's people and makes no tag: the owner reads it, writes what
+# works where into its notes, and publishes it. Published, it is still a
+# pre-release and never "latest", so the Swift app's update check
+# (`releases/latest`) never offers it.
+#
+# Needs, set by the owner: the secret UPDATE_SIGNING_KEY (the Ed25519 private
+# key, PEM) and the variable UPDATE_PUBLIC_KEY (its public half, base64 of its
+# 32 bytes) — docs/rust.md says how to make them. Without them it refuses,
+# unless `unsigned` is ticked: such a release can be downloaded by hand, but
+# no preview updates itself to it.
+name: Rust release
+
+on:
+  workflow_dispatch:
+    inputs:
+      unsigned:
+        description: "Release without the update signature: no preview will update itself to it"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: rust-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Version and key
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      signed: ${{ steps.key.outputs.signed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: The version, and that it isn't released yet
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/rust ]]; then
+            echo "::error::Run it on the rust branch, not $GITHUB_REF"; exit 1
+          fi
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
+          # A preview is a pre-release of a version; 3.0.0 itself is stage 9's.
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.]+$ ]]; then
+            echo "::error::Cargo.toml's version is $version: bump it to a pre-release such as 3.0.0-preview.1 in a commit first"; exit 1
+          fi
+          tag="preview-v$version"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "::error::$tag is tagged already: bump the version"; exit 1
+          fi
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::A release of $tag exists (a draft too): delete it or bump the version"; exit 1
+          fi
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+          echo "Releasing $tag from ${GITHUB_SHA:0:9}"
+
+      # Before anything is built: a key whose public half isn't the one the
+      # app is built with would sign a release no preview accepts.
+      - name: The update key
+        id: key
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          UPDATE_PUBLIC_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
+          UNSIGNED: ${{ inputs.unsigned }}
+        run: |
+          if [[ -z "$UPDATE_SIGNING_KEY" ]]; then
+            if [[ "$UNSIGNED" == "true" ]]; then
+              echo "::warning::Unsigned: no preview will update itself to this release"
+              echo "signed=false" >>"$GITHUB_OUTPUT"; exit 0
+            fi
+            echo "::error::No UPDATE_SIGNING_KEY secret (docs/rust.md, Releasing the preview), or run it with unsigned"; exit 1
+          fi
+          umask 077
+          key="$RUNNER_TEMP/update-key.pem"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$UPDATE_SIGNING_KEY" >"$key"
+          public="$(openssl pkey -in "$key" -pubout -outform DER | tail -c 32 | base64)"
+          if [[ "$public" != "$UPDATE_PUBLIC_KEY" ]]; then
+            echo "::error::UPDATE_PUBLIC_KEY isn't UPDATE_SIGNING_KEY's public half ($public)"; exit 1
+          fi
+          echo "signed=true" >>"$GITHUB_OUTPUT"
+
+  packages:
+    name: Linux and Windows
+    needs: prepare
+    uses: ./.github/workflows/rust-packages.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+    secrets: inherit
+
+  macos:
+    name: macOS (disk image)
+    needs: prepare
+    # Apple silicon: the preview is built for it alone (docs/rust.md, Updates).
+    runs-on: macos-latest
+    timeout-minutes: 120
+    env:
+      CARGO_TERM_COLOR: always
+      VERSION: ${{ needs.prepare.outputs.version }}
+      # The update key's public half, built in (verify::PUBLIC_KEY).
+      OVERTERM_UPDATE_PUBLIC_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install Rust
+        run: rustup toolchain install
+
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5
+        with:
+          install_args: zig
+
+      # The bundle, as make rust-app makes it: signed ad hoc (no Developer ID
+      # yet), "Overterm Preview.app".
+      - name: Build the bundle (make rust-app)
+        run: |
+          cargo build --locked --release --package overterm-app --package overterm-model3d --package overterm-pages --package overterm-pictures --package overterm-cli --bins
+          cargo run --quiet --locked --package overterm-licenses
+          mkdir -p stage
+          cargo run --quiet --locked --package overterm-bundle -- target/release stage
+          built="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "stage/Overterm Preview.app/Contents/Info.plist")"
+          [[ "$built" == "$VERSION" ]] || { echo "::error::the bundle says $built, not $VERSION"; exit 1; }
+
+      - name: The disk image
+        run: |
+          ln -s /Applications stage/Applications
+          mkdir -p dist
+          hdiutil create -quiet -volname "Overterm Preview $VERSION" -srcfolder stage -fs HFS+ -format UDZO -ov "dist/Overterm-Preview-$VERSION-arm64.dmg"
+          ls -l dist
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: overterm-macos-arm64
+          path: dist/*.dmg
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Draft release
+    needs: [prepare, packages, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      SIGNED: ${{ needs.prepare.outputs.signed }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          path: artifacts
+          pattern: overterm-*
+          merge-multiple: true
+
+      # Only the four packages, named as the update looks for them
+      # (overterm-update's target::pick).
+      - name: The files
+        run: |
+          mkdir dist
+          shopt -s nullglob
+          packages=(artifacts/*.dmg artifacts/*.AppImage artifacts/*.deb artifacts/*-setup.exe)
+          [[ ${#packages[@]} == 4 ]] || { echo "::error::expected 4 packages, found ${packages[*]}"; exit 1; }
+          mv "${packages[@]}" dist/
+          ls -l dist
+          (cd dist && sha256sum -- * >SHA256SUMS)
+          cat dist/SHA256SUMS
+
+      - name: Sign the checksums
+        if: env.SIGNED == 'true'
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          UPDATE_PUBLIC_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
+        run: |
+          umask 077
+          key="$RUNNER_TEMP/update-key.pem"
+          public="$RUNNER_TEMP/update-key.der"
+          trap 'rm -f "$key" "$public"' EXIT
+          printf '%s\n' "$UPDATE_SIGNING_KEY" >"$key"
+          openssl pkeyutl -sign -rawin -inkey "$key" -in dist/SHA256SUMS -out dist/SHA256SUMS.sig
+          # Checked as the app checks it: with the public half alone.
+          { printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00'; printf '%s' "$UPDATE_PUBLIC_KEY" | base64 -d; } >"$public"
+          openssl pkeyutl -verify -pubin -keyform DER -inkey "$public" -rawin -in dist/SHA256SUMS -sigfile dist/SHA256SUMS.sig
+          [[ "$(stat -c %s dist/SHA256SUMS.sig)" == 64 ]]
+
+      - name: The notes
+        run: |
+          {
+            echo "## Overterm Preview $VERSION"
+            echo
+            echo "A preview of the Rust app, from \`${GITHUB_SHA:0:9}\` on \`rust\`. It runs beside Overterm and touches none of its files."
+            echo
+            echo "### What works where"
+            echo
+            echo "<!-- The owner writes this before publishing: what works on macOS, Linux and Windows, and what doesn't yet. -->"
+            echo
+            echo "### Install"
+            echo
+            echo "- **macOS** (Apple silicon): open \`Overterm-Preview-$VERSION-arm64.dmg\` and drag **Overterm Preview** to Applications. It is signed ad hoc, not notarized: the first open is blocked as Overterm's is (README, The first open)."
+            echo "- **Linux** (x86-64; Ubuntu 22.04, Debian 12 or newer): the AppImage, made executable and run; or \`sudo apt install ./overterm_*_amd64.deb\`."
+            echo "- **Windows** (x64, Windows 10 1809 or newer): run the installer. It isn't signed yet, so SmartScreen warns."
+            echo
+            if [[ "$SIGNED" == "true" ]]; then
+              echo "A preview updates itself to the next one: \`SHA256SUMS\` is signed (\`SHA256SUMS.sig\`, Ed25519), and a file is used only when it matches."
+            else
+              echo "**Unsigned:** no preview will update itself to this release."
+            fi
+            echo
+            echo "### SHA-256"
+            echo
+            echo '```'
+            cat dist/SHA256SUMS
+            echo '```'
+          } >notes.md
+          cat notes.md
+
+      # A draft: no tag until it is published, seen by nobody else. Never
+      # "latest", so the Swift app's update check never offers it.
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "preview-v$VERSION" dist/* \
+            -R "$GITHUB_REPOSITORY" \
+            --draft --prerelease --latest=false \
+            --target "$GITHUB_SHA" \
+            --title "Overterm Preview $VERSION" \
+            --notes-file notes.md
+          {
+            echo "Drafted **preview-v$VERSION**. Before publishing it:"
+            echo
+            echo "1. Write what works where into its notes."
+            echo "2. Go through docs/rust.md, Releasing the preview: the list to try by hand."
+            echo "3. Publish it — as a pre-release, never latest."
+          } >>"$GITHUB_STEP_SUMMARY"

@@ -6109,6 +6109,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-update"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "futures",
+ "overterm-answers",
+ "overterm-command-line",
+ "overterm-net",
+ "overterm-onboarding",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-usage"
 version = "0.0.0"
 dependencies = [
