@@ -1,0 +1,5 @@
+{"answer":[3,10,2],"input":{"output":" 3 files changed, 10 insertions(+), 2 deletions(-)\n"}}
+{"answer":[1,1,0],"input":{"output":" 1 file changed, 1 insertion(+)"}}
+{"answer":[2,0,5],"input":{"output":" 2 files changed, 5 deletions(-)"}}
+{"answer":[0,0,0],"input":{"output":""}}
+{"answer":[0,0,0],"input":{"output":"garbage, x y"}}
