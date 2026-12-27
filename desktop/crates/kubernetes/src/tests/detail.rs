@@ -245,6 +245,24 @@ fn a_pod_opens_at_its_log(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn it_says_what_is_wrong_with_it(cx: &mut TestAppContext) {
+    let mut stage = Stage::spoken(cx);
+    stage.deployments();
+    stage.keys("down enter");
+    stage.types("i");
+    let findings = |it: &mut Stage| {
+        it.update(|it, _, _| {
+            let found = it.opened_detail()?.kept.read(|it| it.findings(clusters::wall()));
+            Some(found.iter().map(|it| it.check.code()).collect::<Vec<_>>())
+        })
+    };
+    stage.until("its object", |it| findings(it).is_some_and(|it| !it.is_empty()));
+    // One for each thing that each of its two containers lacks.
+    let found = findings(&mut stage).unwrap();
+    assert!(found.starts_with(&["K101", "K101", "K102", "K102"]), "{found:?}");
+}
+
+#[gpui::test]
 fn a_deployments_logs_are_its_pods(cx: &mut TestAppContext) {
     let mut stage = Stage::spoken(cx);
     stage.deployments();

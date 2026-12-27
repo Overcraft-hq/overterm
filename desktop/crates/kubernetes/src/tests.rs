@@ -34,6 +34,8 @@ mod glance;
 mod metrics;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod scale;
 
 /// The small cluster, with what a page wants besides.
 pub fn shop() -> Api {

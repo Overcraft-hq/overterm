@@ -7,6 +7,7 @@
 //! - Its charts are read by the same hand as an object's ([`Numbers`]), and it is somebody
 //!   of its own there: an object's charts beside it want something else.
 
+mod checks;
 mod view;
 
 use std::collections::HashMap;
@@ -94,6 +95,7 @@ pub struct Glance {
     made: i64,
     range: Option<Range>,
     usage: Usage,
+    checks: checks::Checks,
     pointer: Entity<Pointer>,
     drawn: HashMap<String, Entity<ChartView>>,
     /// How far down it was scrolled.
@@ -145,6 +147,7 @@ impl Glance {
             made: 0,
             range: None,
             usage: Usage::default(),
+            checks: checks::Checks::default(),
             pointer: cx.new(|_| Pointer::default()),
             drawn: HashMap::new(),
             scroll: ScrollHandle::new(),
@@ -173,6 +176,7 @@ impl Glance {
             };
             self.lists.push(list);
         }
+        self.check(checks::When::Anew, cx);
         self.make(cx);
     }
 
@@ -195,6 +199,7 @@ impl Glance {
             list.follow.with(|it, now| it.look(is_shown, now));
         }
         self.show_numbers(cx);
+        self.check(checks::When::Missing, cx);
         if is_shown {
             self.make(cx);
             self.draw(cx);
@@ -213,6 +218,7 @@ impl Glance {
         for list in &self.lists {
             list.follow.with(|it, _| it.retry(Occasion::Press));
         }
+        self.check(checks::When::Anew, cx);
         self.numbers.update(cx, |it, cx| it.retry(cx));
     }
 
@@ -224,7 +230,7 @@ impl Glance {
     }
 
     fn heard(&mut self, cx: &mut Cx<Self>) {
-        let mut is_new = false;
+        let mut is_new = self.checks.heard();
         for list in &self.lists {
             is_new |= list.follow.read(Follow::news) != News::Nothing;
         }
@@ -404,6 +410,11 @@ impl Glance {
     #[cfg(test)]
     pub fn panels(&self) -> Vec<String> {
         self.usage.panels.iter().map(|it| it.id.clone()).collect()
+    }
+
+    #[cfg(test)]
+    pub fn checked(&self) -> Option<&overterm_kube_detail::health::report::Report> {
+        self.checks.report.as_ref()
     }
 
     #[cfg(test)]

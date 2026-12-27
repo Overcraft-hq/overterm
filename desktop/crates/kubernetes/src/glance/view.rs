@@ -24,6 +24,8 @@ use crate::page::Page;
 
 /// What the card of what needs attention lists; the lists have the rest.
 const SHOWN: usize = 12;
+/// Each is a card: hundreds would take longer to draw than all the rest together.
+const APPLICATIONS: usize = 48;
 /// Two cards stand beside each other where each has as much.
 const HALF: f32 = 330.0;
 const CHART: f32 = 130.0;
@@ -82,22 +84,22 @@ impl Glance {
         div().flex_none().size(px(7.0)).rounded_full().bg(self.fill(tone))
     }
 
-    fn card(&self) -> Div {
+    pub(super) fn card(&self) -> Div {
         let theme = &self.theme;
         let card = div().flex().flex_col().gap(px(8.0)).p(px(14.0)).rounded(px(10.0));
         card.border_1().border_color(theme.border).bg(theme.term)
     }
 
-    fn small(&self, words: impl Into<SharedString>) -> Div {
+    pub(super) fn small(&self, words: impl Into<SharedString>) -> Div {
         div().text_size(px(11.0)).text_color(self.theme.text3).child(words.into())
     }
 
-    fn title(&self, words: &'static str) -> Div {
+    pub(super) fn title(&self, words: &'static str) -> Div {
         let title = div().text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD);
         title.text_color(self.theme.text).child(words)
     }
 
-    fn pill(&self, words: impl Into<SharedString>, tone: Tone) -> Div {
+    pub(super) fn pill(&self, words: impl Into<SharedString>, tone: Tone) -> Div {
         let ink = self.ink(tone);
         div()
             .flex_none()
@@ -125,7 +127,7 @@ impl Glance {
     }
 
     /// What is done on the page, once this view is no longer at work.
-    fn presses(
+    pub(super) fn presses(
         &self,
         does: impl Fn(&mut Page, &mut Context<Page>) + 'static,
     ) -> impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static {
@@ -153,7 +155,8 @@ impl Glance {
         let words = div().text_size(px(12.0)).font_weight(FontWeight::MEDIUM);
         let words = words.text_color(self.theme.text2).child(facts.join(" · "));
         let pill = self.overview.attention().map(|it| self.pill(it, Tone::Failed));
-        div().flex().flex_wrap().items_center().gap(px(8.0)).child(words).children(pill)
+        let line = div().flex().flex_wrap().items_center().gap(px(8.0)).child(words);
+        line.children(pill).children(self.health_pill())
     }
 
     fn counts(&self) -> Div {
@@ -486,20 +489,24 @@ impl Glance {
         }
         let head = div().flex().items_center().gap(px(8.0)).child(self.title("Applications"));
         let mut card = self.card().child(head.child(self.small("by app.kubernetes.io labels")));
-        for whole in all.chunk_by(|a, b| a.part_of == b.part_of) {
+        let shown = Application::first(all, APPLICATIONS);
+        let left = all.len() - shown.len();
+        for whole in shown.chunk_by(|a, b| a.part_of == b.part_of) {
             let name = whole.first().and_then(|it| it.part_of.clone());
             let name = name.map(|it| self.small(it).font_weight(FontWeight::SEMIBOLD));
             let each = whole.iter().map(|it| self.application(it));
             let each = div().flex().flex_wrap().gap(px(8.0)).children(each);
             card = card.children(name).child(each);
         }
+        let left = (left > 0)
+            .then(|| self.small(format!("and {left} more — the lists have their workloads")));
         let bare = (bare > 0).then(|| {
             let (them, carry) = if bare == 1 { ("", "carries") } else { ("s", "carry") };
             self.small(format!(
                 "{bare} workload{them} {carry} no app.kubernetes.io/name or instance label."
             ))
         });
-        Some(card.children(bare))
+        Some(card.children(left).children(bare))
     }
 
     fn application(&self, it: &Application) -> Stateful<Div> {
@@ -613,6 +620,7 @@ impl Render for Glance {
                 .child(self.facts(cx))
                 .child(self.counts())
                 .child(paired)
+                .children(self.health(cx))
                 .children(self.charts(cx))
                 .children(self.applications())
                 .children(self.warnings())

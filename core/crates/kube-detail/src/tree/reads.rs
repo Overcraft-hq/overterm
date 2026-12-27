@@ -98,7 +98,7 @@ pub(super) struct Names {
 }
 
 #[derive(Debug, Default)]
-pub(super) struct Objects {
+pub(crate) struct Objects {
     pub items: Vec<Value>,
     pub is_cut: bool,
 }
@@ -211,7 +211,7 @@ impl Reads {
         jobs
     }
 
-    pub(super) fn list(&self, what: What) -> Option<&Objects> {
+    pub(crate) fn list(&self, what: What) -> Option<&Objects> {
         self.objects.get(&what)
     }
 
@@ -287,7 +287,7 @@ impl Reads {
     }
 }
 
-pub(super) fn is_owned(object: &Value, owner: &Value) -> bool {
+pub(crate) fn is_owned(object: &Value, owner: &Value) -> bool {
     let uid = &owner["metadata"]["uid"];
     uid.is_string() && each(&object["metadata"]["ownerReferences"]).any(|it| it["uid"] == *uid)
 }

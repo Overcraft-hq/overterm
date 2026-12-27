@@ -158,9 +158,10 @@ impl Trouble {
 
     fn order(&self, other: &Self) -> Ordering {
         let first = self.subject.cmp(&other.subject).then(other.weight.cmp(&self.weight));
-        let name = |it: &Self| it.kind.to_string();
+        let resource = |it: &Self, other: &Self| it.kind.resource.cmp(&other.kind.resource);
         first
-            .then_with(|| name(self).cmp(&name(other)))
+            .then_with(|| resource(self, other))
+            .then_with(|| self.kind.group.cmp(&other.kind.group))
             .then_with(|| self.id.as_ref().cmp(&other.id.as_ref()))
     }
 }
@@ -188,6 +189,21 @@ impl Application {
     pub fn not_ready(&self) -> usize {
         self.members.iter().filter(|it| !it.is_ready).count()
     }
+
+    /// The first `most` of `all`, those that aren't ready before any other, and in the
+    /// order in which they are.
+    pub fn first(all: &[Self], most: usize) -> Vec<&Self> {
+        let is_failing = |it: &&Self| it.not_ready() > 0;
+        let failing = all.iter().filter(is_failing).count().min(most);
+        let mut left = [most - failing, failing];
+        let is_shown = |it: &&Self| {
+            let left = &mut left[usize::from(is_failing(it))];
+            let is_shown = *left > 0;
+            *left = left.saturating_sub(1);
+            is_shown
+        };
+        all.iter().filter(is_shown).collect()
+    }
 }
 
 /// An event that warns.
@@ -201,8 +217,6 @@ pub struct Warning {
     pub count: Option<i64>,
     /// When it was seen last, in milliseconds since 1970.
     pub at: Option<i64>,
-    /// The event's own name, by which two that say the same are told apart.
-    event: String,
 }
 
 /// What there is to say. Parts that couldn't be read aren't in it.
@@ -335,32 +349,28 @@ impl Overview {
         let at = |name| columns.find(name);
         let (kind, object, reason) = (at("Type"), at("Object"), at("Reason"));
         let (message, count) = (at("Message"), at("Count"));
-        for row in rows.iter() {
-            let text = |at: Option<usize>| at.map_or("", |at| row.row().cell(at).text);
+        fn text(row: Listed<'_>, at: Option<usize>) -> &str {
+            at.map_or("", |at| row.row().cell(at).text)
+        }
+        let is_shown = |row: &Listed| {
             // One that was changed since is no longer what was asked for.
-            if kind.is_some() && text(kind) != "Warning" {
-                continue;
-            }
-            if row.born().is_some_and(|at| now - at > RECENT) {
-                continue;
-            }
-            let object = Some(text(object)).filter(|it| !it.is_empty());
+            (kind.is_none() || text(*row, kind) == "Warning")
+                && row.born().is_none_or(|at| now - at <= RECENT)
+        };
+        let mut recent: Vec<_> = rows.iter().filter(is_shown).collect();
+        let newest = |row: &Listed| row.born().map_or(i64::MAX, |at| -at);
+        recent.sort_by(|a, b| newest(a).cmp(&newest(b)).then_with(|| a.id().cmp(&b.id())));
+        for row in recent.into_iter().take(WARNINGS) {
+            let object = Some(text(row, object)).filter(|it| !it.is_empty());
             self.warnings.push(Warning {
                 object: object.unwrap_or(row.id().name).into(),
                 namespace: row.id().namespace.map(ToOwned::to_owned),
-                reason: text(reason).into(),
-                message: text(message).trim().into(),
+                reason: text(row, reason).into(),
+                message: text(row, message).trim().into(),
                 count: count.and_then(|at| row.row().cell(at).whole()),
                 at: row.born(),
-                event: row.id().name.into(),
             });
         }
-        let key = |it: &Warning| {
-            let newest = it.at.map_or(i64::MAX, |at| -at);
-            (newest, it.namespace.clone(), it.event.clone())
-        };
-        self.warnings.sort_by_cached_key(key);
-        self.warnings.truncate(WARNINGS);
     }
 
     /// `3 need attention`.

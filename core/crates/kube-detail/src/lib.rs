@@ -15,11 +15,13 @@
 
 pub mod detail;
 pub mod events;
+pub mod health;
 pub mod history;
 pub mod log;
 pub mod object;
 pub mod overview;
 pub mod rollout;
+pub mod runs;
 pub mod tab;
 pub mod tree;
 pub mod visits;

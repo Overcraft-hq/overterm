@@ -10,7 +10,7 @@ use overterm_kube_prometheus::span::Range;
 use serde_json::{Value, json};
 
 use super::detail::speaks;
-use super::metrics::{measures, node, queried, scaler, served, with_prometheus};
+use super::metrics::{measures, node, queried, scaler, served, stamp, with_prometheus};
 use super::*;
 use crate::glance::Glance;
 
@@ -22,6 +22,10 @@ fn rows(names: &[&str], cells: &[Value]) -> Value {
     // The watch that comes after goes on from here.
     rows["metadata"]["resourceVersion"] = json!("1");
     rows
+}
+
+fn objects(items: &[Value]) -> Reply {
+    Reply::json(200, json!({ "metadata": {}, "items": items }).to_string())
 }
 
 /// Pods by their phase, a Deployment of an application, and events, of which one is old.
@@ -46,6 +50,14 @@ pub fn busy(fake: &Fake) {
         Reply::json(200, json!({ "kind": "NodeList", "items": [one] }).to_string())
     });
     fake.makes(&format!("{HERE}/pods?limit="), |path| {
+        if !path.contains("includeObject") {
+            return objects(&[json!({
+                "metadata": { "name": "desk-2b1", "namespace": "shop", "labels": { "app": "desk" } },
+                "spec": { "containers": [{ "name": "app", "image": "git.acme.example/desk" }] },
+                "status": { "phase": "Running", "containerStatuses": [{ "name": "app",
+                    "restartCount": 14, "lastState": { "terminated": { "reason": "OOMKilled",
+                        "finishedAt": stamp(clusters::wall() / 1_000 - 120) } } }] } })]);
+        }
         let all = [
             ("Running", json!(["cart-7f9", "1/1", "Running", 0])),
             ("Running", json!(["desk-2b1", "0/1", "CrashLoopBackOff", "14 (2m ago)"])),
@@ -57,7 +69,18 @@ pub fn busy(fake: &Fake) {
         let cells: Vec<_> = all.iter().filter(of).map(|it| it.1.clone()).collect();
         Reply::json(200, rows(&["Name", "Ready", "Status", "Restarts"], &cells).to_string())
     });
-    fake.makes("/apis/apps/v1/namespaces/shop/deployments?limit=", |_| {
+    let service = |name: &str, app: &str| {
+        json!({ "metadata": { "name": name, "namespace": "shop" },
+            "spec": { "selector": { "app": app }, "ports": [{ "port": 80 }] } })
+    };
+    let services = [service("desk", "desk"), service("till", "till")];
+    fake.makes(&format!("{HERE}/services?limit="), move |_| objects(&services));
+    fake.makes("/apis/apps/v1/namespaces/shop/deployments?limit=", |path| {
+        if !path.contains("includeObject") {
+            let bare = json!([{ "name": "app", "image": "git.acme.example/cart:1.4" }]);
+            return objects(&[json!({ "metadata": { "name": "cart", "namespace": "shop" },
+                "spec": { "template": { "spec": { "containers": bare } } } })]);
+        }
         let mut all = rows(&["Name", "Ready"], &[json!(["cart", "2/3"]), json!(["plain", "1/1"])]);
         for (at, name) in ["cart", "plain"].iter().enumerate() {
             let mut object = json!({ "kind": "PartialObjectMetadata",
@@ -91,7 +114,7 @@ impl Stage {
         stage
     }
 
-    fn glance<R>(&mut self, read: impl FnOnce(&Glance) -> R) -> Option<R> {
+    pub fn glance<R>(&mut self, read: impl FnOnce(&Glance) -> R) -> Option<R> {
         self.update(|it, _, cx| Some(read(it.looks.as_ref()?.glance.as_ref()?.read(cx))))
     }
 
@@ -108,6 +131,14 @@ impl Stage {
             glance.read(cx).scroll.set_offset(gpui::point(px(0.0), px(-down)));
             glance.update(cx, |_, cx| cx.notify());
         });
+    }
+
+    /// Scrolls down to it.
+    fn brings(&mut self, what: &'static str) {
+        self.scrolls(0.0);
+        self.cx.run_until_parked();
+        let place = self.cx.debug_bounds(what).unwrap_or_else(|| panic!("no {what}"));
+        self.scrolls((f32::from(place.center().y) - 300.0).max(0.0));
     }
 
     fn goes_by(&mut self, seconds: u64) {
@@ -177,8 +208,8 @@ fn what_is_pressed_opens(cx: &mut TestAppContext) {
     stage.keys("escape");
     assert_eq!(opened(&mut stage), None);
     stage.until("its nodes", |it| it.glance(|it| it.hot().len()) == Some(1));
-    // They stand further down than this window shows.
-    stage.scrolls(300.0);
+    stage.until("its health", |it| it.glance(|it| it.checked().is_some()) == Some(true));
+    stage.brings("node one");
     stage.press("node one");
     assert_eq!(opened(&mut stage).as_deref(), Some("one"));
     assert!(stage.update(|it, _, _| it.tab == Tab::Metrics));
@@ -190,6 +221,35 @@ fn what_is_pressed_opens(cx: &mut TestAppContext) {
     });
     assert_eq!(looks, (false, "pods".into(), "is:failing".into()));
     stage.until("the one", |it| it.names() == ["desk-2b1"]);
+}
+
+#[gpui::test]
+fn its_health_is_read_once_while_it_shows(cx: &mut TestAppContext) {
+    let mut stage = Stage::glancing(options(), cx);
+    let codes = |it: &mut Stage| {
+        let report = it.glance(|it| it.checked().cloned()).flatten()?;
+        let codes: Vec<_> =
+            report.findings.iter().map(|it| (it.check.code(), it.object())).collect();
+        Some(codes)
+    };
+    stage.until("the checks", |it| codes(it).is_some());
+    let found = codes(&mut stage).unwrap();
+    for one in [("K201", "service/till"), ("K501", "pod/desk-2b1"), ("K101", "deployment/cart")] {
+        assert!(found.iter().any(|it| (it.0, &*it.1) == one), "{one:?} in {found:?}");
+    }
+    let asked = stage.asked("/pods?limit=200");
+    stage.goes_by(120);
+    assert_eq!((asked, stage.asked("/pods?limit=200")), (1, 1));
+    let never = |it: &String| it.contains("/secrets?") || it.contains("/configmaps?");
+    assert!(!stage.fake.asked().iter().any(never));
+    // What is an error stands open, and leads to what it is about.
+    stage.brings("finding K201 0");
+    stage.press("finding K201 0");
+    let opened = stage.update(|it, _, _| (it.opened_detail().unwrap().place.name.clone(), it.tab));
+    assert_eq!(opened, ("till".into(), Tab::Overview));
+    stage.keys("escape");
+    stage.update(|it, _, cx| it.try_again(cx));
+    stage.until("again", |it| it.asked("/pods?limit=200") == 2);
 }
 
 #[gpui::test]

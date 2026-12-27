@@ -21,6 +21,7 @@ use serde_json::Value;
 
 use crate::JSON;
 use crate::events::{self, Event};
+use crate::health::{self, Finding};
 use crate::history::{self, History, Source};
 use crate::log::{self, Log, Merged, Wants};
 use crate::object::{Object, Place, asked};
@@ -87,6 +88,8 @@ struct TreeRead {
     out: usize,
     is_second: bool,
     tree: Option<Tree>,
+    /// What its lists say of the object.
+    findings: Vec<Finding>,
 }
 
 #[derive(Debug, Default)]
@@ -189,6 +192,14 @@ impl Detail {
     /// `None` until all of it was read, or of a kind that has none.
     pub fn tree(&self) -> Option<&Tree> {
         self.tree.as_ref()?.tree.as_ref()
+    }
+
+    /// What is wrong with it, the worst first; with what its tree's lists say, once they
+    /// were read.
+    pub fn findings(&self, now: i64) -> Vec<Finding> {
+        let Some(object) = &self.object else { return Vec::new() };
+        let related = self.tree.as_ref().map_or(&[][..], |it| &it.findings);
+        health::joined(health::of(object.json(), now), related)
     }
 
     pub fn has_tree(&self) -> bool {
@@ -379,6 +390,7 @@ impl Detail {
         }
         if read.waits.is_empty() && read.out == 0 {
             read.tree = Some(tree::build(root, object.json(), &read.reads));
+            read.findings = health::related(root, object.json(), &read.reads);
             self.news.tree += 1;
             return;
         }

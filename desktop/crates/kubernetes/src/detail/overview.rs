@@ -303,19 +303,27 @@ impl Page {
     }
 
     pub(super) fn overview(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let theme = &self.theme;
         let Some(opened) = self.opened_detail() else { return div().into_any_element() };
-        let (overview, has_tree, tree) = opened.kept.read(|it| {
+        let (overview, findings, has_tree, tree) = opened.kept.read(|it| {
             let overview = it.object().map(|object| Overview::of(object, wall()));
-            (overview.unwrap_or_default(), it.has_tree(), it.tree().cloned())
+            (overview.unwrap_or_default(), it.findings(wall()), it.has_tree(), it.tree().cloned())
         });
         let rollout = overview.rollout.as_ref().and_then(|it| self.rollout(it));
         let facts = overview.facts.iter().enumerate();
         let facts: Vec<_> = facts.map(|(at, it)| self.item(format!("fact {at}"), it, cx)).collect();
+        let health = (!findings.is_empty()).then(|| {
+            let lines = findings.iter().enumerate();
+            let lines =
+                lines.map(|(at, it)| crate::health::finding(at.to_string(), it, None, theme));
+            let all = div().flex_none().flex().flex_col().gap(px(5.0));
+            all.child(caption("Health checks", theme)).children(lines)
+        });
         let tree = has_tree.then(|| self.tree(tree.as_ref(), cx));
         let pods = self.pods_drawn(cx);
         let sections: Vec<_> = overview.sections.iter().map(|it| self.part(it, cx)).collect();
-        // The parts in their order: the tree is the second or the third.
-        let at_tree = usize::from(rollout.is_some()) + 1;
+        // The parts in their order: the tree comes after the facts and the health.
+        let at_tree = usize::from(rollout.is_some()) + usize::from(health.is_some()) + 1;
         let has_tree = tree.is_some();
         let Some(opened) = self.opened_detail_mut() else { return div().into_any_element() };
         if opened.reveals_tree && has_tree {
@@ -333,6 +341,7 @@ impl Page {
             .gap(px(14.0))
             .children(rollout)
             .child(div().flex_none().flex().flex_col().gap(px(5.0)).children(facts))
+            .children(health)
             .children(tree.map(|it| it.flex_none()))
             .children(pods.map(|it| it.flex_none()))
             .children(sections.into_iter().map(|it| it.flex_none()))

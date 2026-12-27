@@ -9,10 +9,10 @@
 
 mod build;
 mod health;
-mod reads;
+pub(crate) mod reads;
 #[cfg(test)]
 mod tests;
-mod uses;
+pub(crate) mod uses;
 
 pub(crate) use build::build;
 pub(crate) use reads::{Read, Reads, first};

@@ -37,7 +37,7 @@ fn unescaped(text: &str) -> String {
 }
 
 /// A time as Kubernetes writes it.
-fn stamp(at: i64) -> String {
+pub fn stamp(at: i64) -> String {
     let at = jiff::Timestamp::from_second(at).unwrap();
     at.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
 }

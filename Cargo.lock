@@ -5082,6 +5082,8 @@ dependencies = [
 name = "overterm-kube-detail"
 version = "0.0.0"
 dependencies = [
+ "overterm-kube-fake",
+ "overterm-kube-gitops",
  "overterm-kube-metrics",
  "overterm-kube-rows",
  "overterm-logs",

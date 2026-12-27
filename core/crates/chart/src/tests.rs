@@ -127,12 +127,25 @@ fn a_limit_goes_from_edge_to_edge() {
 }
 
 #[test]
-fn words_at_the_end_never_stand_on_each_other() {
+fn words_at_the_end_stand_on_no_line_and_not_on_each_other() {
     let flat = |name: &str, value| Series::level(Level::Whole, name, name, value);
+    let said = |all| {
+        let plot = plot(&chart(all));
+        let lines: Vec<_> = plot.held.iter().map(|it| it.stroke[0][1]).collect();
+        let said = plot.held.iter().filter(|it| !it.label.is_empty());
+        let said: Vec<_> = said.map(|it| (it.label.clone(), it.label_y)).collect();
+        for (at, (name, y)) in said.iter().enumerate() {
+            assert!(lines.iter().all(|line| (line - y).abs() >= 6.0), "{name}: {y} of {lines:?}");
+            let others = said.iter().enumerate().filter(|it| it.0 != at);
+            assert!(others.clone().all(|(_, it)| (it.1 - y).abs() >= 12.0), "{said:?}");
+        }
+        said.into_iter().map(|it| it.0).collect::<Vec<_>>()
+    };
     let all = vec![flat("allocatable", 4.0), flat("capacity", 4.0), flat("a", 3.9), flat("b", 1.0)];
-    let plot = plot(&chart(all));
-    let said: Vec<_> = plot.held.iter().map(|it| (&*it.label, it.label_y.round())).collect();
-    assert_eq!(said, [("allocatable = capacity", 15.0), ("", 15.0), ("a", 27.0), ("b", 76.0)]);
+    assert_eq!(said(all), ["allocatable = capacity", "a", "b"]);
+    // A line close under another has its words where neither is.
+    assert_eq!(said(vec![flat("capacity", 4.0), flat("allocatable", 3.6)]).len(), 2);
+    assert_eq!(said(vec![flat("capacity", 4.0), flat("a", 2.0), flat("b", 1.8)]).len(), 3);
 }
 
 #[test]
