@@ -225,6 +225,16 @@ impl EditorPane {
         }
     }
 
+    /// How it stands as far as the pane has heard, which is a moment after the
+    /// server itself knows.
+    #[cfg(test)]
+    pub(crate) fn server_status(&self) -> Option<Status> {
+        match &self.service.standing {
+            Standing::Is(status) => Some(status.clone()),
+            Standing::None | Standing::NotAllowed => None,
+        }
+    }
+
     /// How it stands with the server, in a few words for the foot and in
     /// whole ones for who asks. None where a server has nothing to do with
     /// the file.

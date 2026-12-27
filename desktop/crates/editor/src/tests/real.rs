@@ -78,7 +78,7 @@ fn go(pane: &Pane, words: &str, cx: &mut VisualTestContext) {
 }
 
 fn status(pane: &Pane, cx: &mut VisualTestContext) -> Option<Status> {
-    pane.read_with(cx, |pane, _| pane.service.server.as_ref().map(|server| server.status()))
+    pane.read_with(cx, |pane, _| pane.server_status())
 }
 
 fn hovered(pane: &Pane, cx: &mut VisualTestContext) -> String {
