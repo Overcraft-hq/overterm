@@ -225,6 +225,9 @@ pub enum OpenTofu {
 impl fmt::Display for OpenTofu {
     fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
         match self {
+            Self::Pinned(pin) if pin.file == ".opentofu-version" => {
+                write!(out, "pinned in {}", pin.file)
+            }
             Self::Pinned(pin) => write!(out, "tofu pinned in {}", pin.file),
             Self::Locked => out.write_str("registry.opentofu.org in its lock file"),
             Self::Files => out.write_str("it has .tofu files, which terraform doesn't read"),

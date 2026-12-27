@@ -1974,6 +1974,16 @@ the files changed since, that it was so then.
 
 `Tests/Answers/terraform` holds the three against Swift.
 
+**A root as the panel's list has it** (`card`): where its state is, on one line, and what
+to know before anything is run there, what may destroy something first: its state is in
+another worktree's folder; not all of its files can be read; the workspace that is selected
+is none; it is OpenTofu's; its backend has changed, or its lock file lacks a provider; its
+terraform is another version than it asks for; another worktree locks other providers, or
+has the same state. The other worktrees are read by `Checkout::twin`, and no more of them
+than the card says. A state is only looked for, never opened. *Beside it* stands whether
+the root is production, and by which mark. The words are Swift's, whose three parts that
+can be asked by themselves are held against it too.
+
 A root is read without terraform:
 
 - **Configuration is read for its shape** (`hcl`, private): blocks, labels and

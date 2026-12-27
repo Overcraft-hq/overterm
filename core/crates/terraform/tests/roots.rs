@@ -303,7 +303,7 @@ fn a_root_may_be_tofus() {
     assert_eq!(tofu("plain"), None);
     assert_eq!(tofu("files"), Some(OpenTofu::Files));
     assert_eq!(tofu("locked"), Some(OpenTofu::Locked));
-    assert_eq!(tofu("envs/dev").unwrap().to_string(), "tofu pinned in .opentofu-version");
+    assert_eq!(tofu("envs/dev").unwrap().to_string(), "pinned in .opentofu-version");
     assert_eq!(checkout.root("envs/dev").unwrap().wanted.pin, None);
     assert_eq!(tofu("both"), None, "who has both of them says nothing of this root");
 }

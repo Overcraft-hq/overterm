@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use crate::backend::{self, Backend, DEFAULT, without_dots};
+use crate::card::Twin;
 use crate::cause::Sources;
 use crate::config::{
     Config, Installed, Locked, installed, is_as_written, is_config, is_tofu, locked,
@@ -190,7 +191,7 @@ impl Root {
 const ENVIRONMENT: &str = ".terraform/environment";
 const WRITTEN_DOWN: &str = ".terraform/terraform.tfstate";
 const MANIFEST: &str = ".terraform/modules/modules.json";
-const LOCK: &str = ".terraform.lock.hcl";
+pub(crate) const LOCK: &str = ".terraform.lock.hcl";
 
 /// A file that is there and isn't read: too large, no file, or a link out of the
 /// checkout.
@@ -200,6 +201,15 @@ struct Unread;
 fn names(folder: &Path) -> Option<Vec<OsString>> {
     let entries = fs::read_dir(folder).ok()?;
     entries.map(|entry| entry.ok().map(|entry| entry.file_name())).collect()
+}
+
+/// The files with `folder`'s configuration, by name.
+fn configs(folder: &Path) -> Option<Vec<String>> {
+    let entries = fs::read_dir(folder).ok()?.flatten();
+    let names = entries.filter_map(|entry| entry.file_name().into_string().ok());
+    let mut names: Vec<_> = names.filter(|name| is_config(name)).collect();
+    names.sort();
+    Some(names)
 }
 
 /// What the root in `folder` says, wherever that is: read as one of the checkout that the
@@ -520,49 +530,69 @@ impl Checkout {
         Some((parts?.join("/"), String::from_utf8(bytes).ok()?))
     }
 
-    /// All that is known of the root at `path`, from the top.
-    pub fn root(&self, path: &str) -> Option<Root> {
+    /// What this checkout, the worktree `name` of a repository, says of the root at `path`,
+    /// for a card of the same root in another worktree that has `workspace` selected. Nothing
+    /// is read that the card doesn't say. `None` where the folder isn't there.
+    pub fn twin(&self, name: &str, path: &str, workspace: Option<&str>) -> Option<Twin> {
         let folder = self.folder(path)?;
-        let mut names: Vec<String> = fs::read_dir(&folder)
-            .ok()?
-            .flatten()
-            .filter_map(|entry| entry.file_name().into_string().ok())
-            .filter(|name| is_config(name))
-            .collect();
-        names.sort();
-        let mut root =
-            Root { config: self.config(&folder, &names, &mut { ALL_CONFIGS }), ..Root::default() };
-        let mut unread = Vec::new();
+        let mut root = Root::default();
+        self.read_what_init_left(&folder, &mut root);
+        // Terraform goes by what init wrote down, where it did.
+        if root.written_down.is_none() && !root.unread.contains(&WRITTEN_DOWN) {
+            root.config = self.config(&folder, &configs(&folder)?, &mut { ALL_CONFIGS });
+        }
+        let backend = root.backend();
+        let state = |workspace: &str| {
+            let backend = backend.as_ref().filter(|backend| backend.kind == "local")?;
+            self.inside(&backend.local_state(workspace, &folder)).ok()?
+        };
+        let selected = backend.as_ref().zip(root.workspace.name());
+        Some(Twin {
+            worktree: name.to_owned(),
+            state: selected.and_then(|(it, name)| it.identity(name, &folder)),
+            has_state: workspace.and_then(state).is_some(),
+            locked: root.locked,
+        })
+    }
+
+    /// The workspace that is selected in `folder`, the backend that init wrote down there, and
+    /// the lock file; and which of them can't be read.
+    fn read_what_init_left(&self, folder: &Path, root: &mut Root) {
         let mut file = |name: &'static str, most| {
-            let read = self.file(&folder.join(name), most);
-            read.unwrap_or_else(|Unread| {
-                unread.push(name);
+            self.file(&folder.join(name), most).unwrap_or_else(|Unread| {
+                root.unread.push(name);
                 None
             })
         };
-
         let environment = file(ENVIRONMENT, 4 * KB);
         let written_down = file(WRITTEN_DOWN, RECORD);
-        let modules = file(MANIFEST, MODULES);
         let lock = file(LOCK, RECORD);
         if let Some(name) = environment {
             root.workspace = Workspace::read(&name);
         }
-        if let Some(json) = written_down {
-            match backend::written_down(&json) {
-                Ok(backend) => root.written_down = backend,
-                Err(_) => unread.push(WRITTEN_DOWN),
-            }
+        if root.unread.contains(&ENVIRONMENT) {
+            root.workspace = Workspace::Odd;
         }
-        if let Some(json) = modules {
-            match installed(&json) {
-                Ok(modules) => root.installed = modules,
-                Err(_) => unread.push(MANIFEST),
-            }
+        match written_down.map(|json| backend::written_down(&json)) {
+            Some(Ok(backend)) => root.written_down = backend,
+            Some(Err(_)) => root.unread.push(WRITTEN_DOWN),
+            None => {}
         }
         root.locked = lock.map(|text| locked(&String::from_utf8_lossy(&text)));
-        if unread.contains(&ENVIRONMENT) {
-            root.workspace = Workspace::Odd;
+    }
+
+    /// All that is known of the root at `path`, from the top.
+    pub fn root(&self, path: &str) -> Option<Root> {
+        let folder = self.folder(path)?;
+        let names = configs(&folder)?;
+        let mut root =
+            Root { config: self.config(&folder, &names, &mut { ALL_CONFIGS }), ..Root::default() };
+        self.read_what_init_left(&folder, &mut root);
+        let modules = self.file(&folder.join(MANIFEST), MODULES).map_err(|Unread| ());
+        match modules.and_then(|json| json.map(|json| installed(&json).map_err(|_| ())).transpose())
+        {
+            Ok(modules) => root.installed = modules.unwrap_or_default(),
+            Err(()) => root.unread.push(MANIFEST),
         }
         match &root.locked {
             Some(locked) => {
@@ -571,11 +601,10 @@ impl Checkout {
             }
             None => {
                 root.lacks_init = !root.config.required_providers.is_empty()
-                    && !unread.contains(&LOCK)
+                    && !root.unread.contains(&LOCK)
                     && !folder.join(".terraform/providers").exists();
             }
         }
-        root.unread = unread;
         self.look_for_states(&folder, &mut root);
         let tofu = self.pins(&folder, &mut root.wanted);
         root.wanted.required = root.config.required_version.clone();

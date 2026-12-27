@@ -21,6 +21,7 @@
 pub mod address;
 pub mod agent;
 pub mod backend;
+pub mod card;
 pub mod cause;
 pub mod command;
 pub mod compare;
