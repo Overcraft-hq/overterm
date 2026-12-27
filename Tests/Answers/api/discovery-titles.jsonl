@@ -1,0 +1,4 @@
+{"answer":{"id":"http://localhost:8000/openapi.json","title":"Shop API on localhost:8000"},"input":{"base":"http://localhost:8000","spec":"http://localhost:8000/openapi.json","title":"Shop API"}}
+{"answer":{"id":"http://127.0.0.1:3000/v3/api-docs","title":"An API on 127.0.0.1:3000"},"input":{"base":"http://127.0.0.1:3000","spec":"http://127.0.0.1:3000/v3/api-docs","title":"An API"}}
+{"answer":{"id":"http://localhost/swagger.json","title":"No port on localhost:"},"input":{"base":"http://localhost","spec":"http://localhost/swagger.json","title":"No port"}}
+{"answer":["/openapi.json","/v3/api-docs","/swagger.json","/api-docs","/swagger/v1/swagger.json","/api/openapi.json","/docs/openapi.json","/api-docs.json","/openapi.yaml","/api/swagger.json"],"input":{"specPaths":true}}
