@@ -261,7 +261,7 @@ fn a_nodes_use_stands_beside_what_is_asked_for() {
         ["node_uname_info", "node_filesystem_avail_bytes", "node_network_receive_bytes_total"];
     let page = node_plan(&[&STATES[..], &exporter].concat());
     let cpu = text(&page, "cpu");
-    assert!(cpu.contains(r#",node="node-1"}[2m])),"overterm_s","usage""#), "{cpu}");
+    assert!(cpu.contains(r#",node="node-1"}[2m]))),"overterm_s","usage""#), "{cpu}");
     let requests = "(kube_pod_container_resource_requests{node=\"node-1\",resource=\"cpu\"}) \
                     * on(namespace,pod) group_left() max by (namespace,pod)\
                     (kube_pod_status_phase{phase=~\"Pending|Running\"} == 1))";

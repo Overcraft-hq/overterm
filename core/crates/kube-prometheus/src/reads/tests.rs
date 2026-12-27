@@ -83,7 +83,17 @@ impl World {
             let parts = query.split('&').filter_map(|part| part.split_once('='));
             parts.into_iter().find(|(its, _)| *its == name).map(|(_, value)| unescaped(value))
         };
-        let number = |name| of(name).map(|text| text.trim_end_matches('s').parse().unwrap());
+        // A moment, or a duration: `30s`, `5m`, `1h`.
+        let number = |name| {
+            let text = of(name)?;
+            let (text, unit) = match text.strip_suffix(['s', 'm', 'h']) {
+                Some(rest) if text.ends_with('m') => (rest, 60),
+                Some(rest) if text.ends_with('h') => (rest, 3_600),
+                Some(rest) => (rest, 1),
+                None => (&*text, 1),
+            };
+            Some(text.parse::<i64>().unwrap() * unit)
+        };
         let span = path.ends_with("_range").then(|| Span {
             start: number("start").unwrap(),
             end: number("end").unwrap(),

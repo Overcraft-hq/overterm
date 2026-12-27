@@ -189,7 +189,8 @@ impl Profile {
             let scope = self.containers("");
             let (by, window) = (format!("{label},namespace,pod,container"), self.window(step));
             let memory = highest(&format!("{MEMORY}{{{scope}}}"), step);
-            let cpu = format!("sum by ({label})(rate({CPU}{{{scope}}}[{window}]))");
+            let cpu = format!("sum by ({by})(rate({CPU}{{{scope}}}[{window}]))");
+            let cpu = format!("sum by ({label})({cpu})");
             let memory = format!("sum by ({label})(max by ({by})({memory}))");
             (Source::Containers, cpu, memory)
         };
@@ -257,8 +258,11 @@ pub fn volumes(namespaces: &[String]) -> Result<String, String> {
         return Err(why);
     }
     let of = |metric| {
-        let scope = picked(namespaces);
-        format!("sum by (namespace,persistentvolumeclaim)({metric}{{{scope}}})")
+        let scope = match namespaces {
+            [] => String::new(),
+            names => format!("{{{}}}", picked(names)),
+        };
+        format!("sum by (namespace, persistentvolumeclaim) ({metric}{scope})")
     };
     Ok(union(&[(of(USED), "used"), (of(CAPACITY), "capacity")]))
 }
@@ -375,7 +379,10 @@ mod tests {
         let raw = profile(&[(CPU, 9), REQUESTS]);
         let hour = raw.nodes(&cells(Range::Hour));
         let (cpu, memory) = (&hour.queries[0].1, &hour.queries[1].1);
-        assert!(cpu.starts_with("label_replace(sum by (instance)(rate(container_cpu_"), "{cpu}");
+        assert!(
+            cpu.starts_with("label_replace(sum by (instance)(sum by (instance,namespace,pod,"),
+            "{cpu}"
+        );
         assert!(cpu.contains(r#"max by (node)(kube_node_status_allocatable{resource="cpu"})"#));
         assert!(!memory.contains("max_over_time"));
         assert!(raw.nodes(&cells(Range::SixHours)).queries[1].1.contains("}[6m])"));
@@ -404,7 +411,7 @@ mod tests {
         );
         let shop = volumes(&["shop".into()]).unwrap();
         assert!(shop.contains("used_bytes{namespace=\"shop\"}"));
-        assert!(volumes(&[]).unwrap().contains("used_bytes{})"));
+        assert!(volumes(&[]).unwrap().contains("used_bytes)"));
     }
 
     #[test]

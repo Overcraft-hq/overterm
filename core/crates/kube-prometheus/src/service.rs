@@ -7,6 +7,7 @@ use overterm_kube_rows::kind::escaped;
 use serde::Deserialize;
 use serde_json::value::RawValue;
 
+use crate::query::{duration, pattern};
 use crate::span::Span;
 
 /// A Service and its port. Each is what Kubernetes allows and no more, so nothing in them can
@@ -65,6 +66,13 @@ impl Service {
         [format!("{root}/query"), format!("{root}/query_range")]
     }
 
+    /// Those two paths as a pattern of RE2's, for a proxy that lets nothing else through. It
+    /// has to hold for all of a path, which `kubectl proxy` has decoded by then: another
+    /// Service, one whose name begins the same, a `..` and what follows it aren't in it.
+    pub fn accepts(&self) -> String {
+        format!("^{}/(query|query_range)$", pattern(&self.root()))
+    }
+
     /// Asks what a query is at a moment, in seconds since 1970; now with `None`.
     pub fn instant(&self, query: &str, at: Option<i64>) -> Ask {
         let at = at.map(|at| format!("&time={at}")).unwrap_or_default();
@@ -78,8 +86,9 @@ impl Service {
         let Span { start, end, step } = span;
         let query = escaped(query);
         let path = format!(
-            "{}/query_range?query={query}&start={start}&end={end}&step={step}s&timeout={TIMEOUT}s",
-            self.root()
+            "{}/query_range?query={query}&start={start}&end={end}&step={}&timeout={TIMEOUT}s",
+            self.root(),
+            duration(*step)
         );
         Ask { path, accept: JSON }
     }
@@ -99,7 +108,8 @@ fn is_port(text: &str) -> bool {
     if text.bytes().all(|byte| byte.is_ascii_digit()) {
         return text.parse::<u16>().is_ok_and(|port| port > 0);
     }
-    text.len() <= 15 && is_label(text)
+    let has_letter = text.bytes().any(|byte| byte.is_ascii_lowercase());
+    text.len() <= 15 && is_label(text) && has_letter
 }
 
 /// Who may have installed one, in the order in which they are looked for.
