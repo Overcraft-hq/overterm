@@ -158,10 +158,14 @@ package final class Checkpoints {
     // MARK: Cleaning up
 
     /// Removes the stores of checkouts that are gone (a worktree removed):
-    /// at launch, and after the window removes a worktree.
+    /// at launch, and after the window removes a worktree. And has the
+    /// others give back what an earlier version kept (`cutParents`).
     package func pruneGone() {
         let base = self.base
-        Task.detached(priority: .utility) { CheckpointPlace.removeGone(in: base) }
+        Task.detached(priority: .utility) {
+            CheckpointPlace.removeGone(in: base)
+            await CheckpointPlace.cutParents(in: base)
+        }
     }
 
     /// One call at a time for `place`'s store, in the order asked.
@@ -451,6 +455,29 @@ package struct CheckpointPlace: Sendable {
         var info = stat()
         guard lstat(worktree.appendingPathComponent(path).path, &info) == 0, (info.st_mode & S_IFMT) == S_IFDIR else { return }
         throw CheckpointError("Stopped: \(path) is a folder now — restore “Before Restore” to undo what was written")
+    }
+
+    /// Until 2.0.5 each checkpoint named the one before as its parent, and
+    /// so kept it. `shallow` is git's own list of commits whose parents it
+    /// doesn't follow: with those checkpoints in it, a prune frees all that
+    /// was let go of. Nothing in a store without one; git takes a line out
+    /// when its checkpoint goes.
+    nonisolated static func cutParents(in base: URL, olderThan age: String = "1.hour.ago") async {
+        let stores = (try? FileManager.default.contentsOfDirectory(at: base, includingPropertiesForKeys: nil)) ?? []
+        for store in stores where store.pathExtension == "git" {
+            // Its index named too: a prune keeps what that has.
+            let environment = [
+                "GIT_DIR": store.path, "GIT_INDEX_FILE": store.appendingPathComponent("overterm-index").path, "GIT_CONFIG_NOSYSTEM": "1",
+                "GIT_CONFIG_GLOBAL": "/dev/null",
+            ]
+            let listed = try? await Git.run(
+                ["for-each-ref", "--format=%(objectname) %(parent)", "refs/checkpoints/"], in: store, environment: environment)
+            let children = (listed ?? "").split(separator: "\n").map { $0.split(separator: " ") }.filter { $0.count > 1 }.map { String($0[0]) }
+            guard !children.isEmpty else { continue }
+            let list = children.joined(separator: "\n") + "\n"
+            guard (try? list.write(to: store.appendingPathComponent("shallow"), atomically: true, encoding: .utf8)) != nil else { continue }
+            _ = try? await Git.run(["prune", "--expire=\(age)"], in: store, environment: environment)
+        }
     }
 
     /// Stores whose checkout is gone. Off the main thread.
