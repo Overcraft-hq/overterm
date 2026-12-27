@@ -60,6 +60,9 @@ pub struct Question {
     pub about: Vec<String>,
     /// Where that begins isn't on the screen: more may stand above it.
     pub begins_above: bool,
+    /// Something of it isn't shown as it stands on the screen: a password, or a
+    /// letter that nobody would see.
+    pub is_masked: bool,
     /// The write that saying yes would allow Terraform: `terraform apply`. Nobody
     /// answers such a one from anywhere but its pane.
     pub terraform: Option<String>,
@@ -107,6 +110,33 @@ impl Question {
             let label = choice.label.to_lowercase().replace('’', "'");
             !choice.is_no() && WORDS.iter().any(|it| label.contains(it))
         })
+    }
+
+    /// The one that allows this, once, and nothing else, by the words that agents have
+    /// for it. For who can't look at the pane: of a yes in other words nobody knows
+    /// how far it goes.
+    pub fn allow_once(&self) -> Option<&Choice> {
+        const WORDS: [&str; 5] =
+            ["yes", "yes, proceed", "yes, allow once", "yes, just this once", "allow once"];
+        self.certain_no()?;
+        self.only(|words| WORDS.contains(&words))
+    }
+
+    /// The one that is a no and can be nothing else. `No tests` may be an answer like
+    /// any other, and of two nobody knows which is meant.
+    pub fn certain_no(&self) -> Option<&Choice> {
+        self.only(|words| words == "no" || words.starts_with("no, "))
+    }
+
+    /// The one choice whose words `is_it` takes, without the key after them: `(esc)`.
+    fn only(&self, is_it: impl Fn(&str) -> bool) -> Option<&Choice> {
+        const KEYS: [&str; 5] = ["(y)", "(n)", "(esc)", "(enter)", "(return)"];
+        let mut found = self.choices.iter().filter(|choice| {
+            let label = choice.label.trim().to_lowercase();
+            let bare = KEYS.iter().find_map(|key| label.strip_suffix(key));
+            is_it(bare.unwrap_or(&label).trim_end())
+        });
+        found.next().filter(|_| found.next().is_none())
     }
 
     pub fn is_approval(&self) -> bool {
@@ -226,11 +256,14 @@ fn question(screen: &Screen) -> Option<Question> {
     let raw: Vec<String> = about.iter().map(|at| screen.rows[*at].text.clone()).collect();
     let goes_on =
         |at: usize| about.get(at + 1) == Some(&(about[at] + 1)) && screen.goes_on(about[at]);
+    let text = screen.joined(asked.start, asked.end - 1);
+    let (shown_text, about) = (shown::line(&text), shown::lines(&raw, goes_on));
     Some(Question {
-        text: shown::line(&screen.joined(asked.start, asked.end - 1)),
+        is_masked: shown_text != text || about != raw,
+        text: shown_text,
         choices: list.choices,
         terraform: terraform(&raw),
-        about: shown::lines(&raw, goes_on),
+        about,
         begins_above,
         identity: identity.finish(),
         takes_digits: list.mark == '●',
