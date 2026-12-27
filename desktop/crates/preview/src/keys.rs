@@ -1,0 +1,139 @@
+//! What a preview's keys do, in one list, as the editor's is: the shortcuts
+//! of the whole app will read it. They are those of the app people have now,
+//! the same on every system: a preview has no text for letters to go to.
+
+use std::rc::Rc;
+
+use gpui::{Action, App, KeyBinding, KeyBindingContextPredicate, actions};
+
+actions!(
+    preview,
+    [
+        Fit,
+        ActualSize,
+        Isometric,
+        Front,
+        Top,
+        Right,
+        ToggleEdges,
+        ToggleWireframe,
+        ToggleGrid,
+        ToggleProjection,
+        ToggleParts,
+        TogglePlaying,
+        ZoomIn,
+        ZoomOut,
+        TurnLeft,
+        TurnRight,
+        TurnUp,
+        TurnDown,
+        MoveLeft,
+        MoveRight,
+        MoveUp,
+        MoveDown,
+    ]
+);
+
+/// The names the previews have for the keyboard.
+pub(crate) const MODEL: &str = "OvertermModel";
+pub(crate) const PICTURE: &str = "OvertermPicture";
+
+pub struct Command {
+    pub id: &'static str,
+    /// As a menu would have it.
+    pub title: &'static str,
+    /// The preview it is for.
+    pub place: &'static str,
+    pub keys: &'static [&'static str],
+    action: fn() -> Box<dyn Action>,
+}
+
+impl Command {
+    pub fn action(&self) -> Box<dyn Action> {
+        (self.action)()
+    }
+
+    pub fn all() -> &'static [Self] {
+        ALL
+    }
+}
+
+/// The keys of every command. The app calls it again after it has cleared its
+/// own: GPUI only clears all of them at once.
+pub fn bind_keys(cx: &mut App) {
+    let mut bindings = Vec::new();
+    for command in ALL {
+        let place = KeyBindingContextPredicate::parse(command.place).map(Rc::new).expect("a name");
+        for keys in command.keys {
+            match KeyBinding::load(keys, command.action(), Some(place.clone()), false, None, cx) {
+                Ok(binding) => bindings.push(binding),
+                Err(error) => debug_assert!(false, "{keys}: {error}"),
+            }
+        }
+    }
+    cx.bind_keys(bindings);
+}
+
+macro_rules! commands {
+    ($($id:literal, $title:literal, $place:ident, $action:ident, $keys:expr;)*) => {
+        &[$(Command {
+            id: $id,
+            title: $title,
+            place: $place,
+            keys: &$keys,
+            action: || Box::new($action),
+        }),*]
+    };
+}
+
+#[rustfmt::skip]
+const ALL: &[Command] = commands![
+    "model.fit", "Fit", MODEL, Fit, ["f"];
+    "model.isometric", "Isometric", MODEL, Isometric, ["0"];
+    "model.front", "Front", MODEL, Front, ["1"];
+    "model.top", "Top", MODEL, Top, ["2"];
+    "model.right", "Right", MODEL, Right, ["3"];
+    "model.edges", "Edges", MODEL, ToggleEdges, ["e"];
+    "model.wireframe", "Wireframe", MODEL, ToggleWireframe, ["w"];
+    "model.grid", "Grid", MODEL, ToggleGrid, ["g"];
+    "model.projection", "Perspective or Orthographic", MODEL, ToggleProjection, ["o"];
+    "model.parts", "Parts", MODEL, ToggleParts, ["l"];
+    "model.zoomIn", "Zoom In", MODEL, ZoomIn, ["=", "+"];
+    "model.zoomOut", "Zoom Out", MODEL, ZoomOut, ["-", "_"];
+    "model.turnLeft", "Turn Left", MODEL, TurnLeft, ["left"];
+    "model.turnRight", "Turn Right", MODEL, TurnRight, ["right"];
+    "model.turnUp", "Turn Up", MODEL, TurnUp, ["up"];
+    "model.turnDown", "Turn Down", MODEL, TurnDown, ["down"];
+    "model.moveLeft", "Move Left", MODEL, MoveLeft, ["shift-left"];
+    "model.moveRight", "Move Right", MODEL, MoveRight, ["shift-right"];
+    "model.moveUp", "Move Up", MODEL, MoveUp, ["shift-up"];
+    "model.moveDown", "Move Down", MODEL, MoveDown, ["shift-down"];
+
+    "picture.fit", "Fit", PICTURE, Fit, ["f"];
+    "picture.actualSize", "Actual Size", PICTURE, ActualSize, ["1"];
+    "picture.play", "Play or Pause", PICTURE, TogglePlaying, ["space"];
+    "picture.zoomIn", "Zoom In", PICTURE, ZoomIn, ["=", "+"];
+    "picture.zoomOut", "Zoom Out", PICTURE, ZoomOut, ["-", "_"];
+    "picture.moveLeft", "Move Left", PICTURE, MoveLeft, ["left"];
+    "picture.moveRight", "Move Right", PICTURE, MoveRight, ["right"];
+    "picture.moveUp", "Move Up", PICTURE, MoveUp, ["up"];
+    "picture.moveDown", "Move Down", PICTURE, MoveDown, ["down"];
+];
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::*;
+
+    #[gpui::test]
+    fn every_key_can_be_bound(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let mut seen = HashSet::new();
+        for command in Command::all() {
+            for keys in command.keys {
+                assert!(seen.insert((command.place, *keys)), "{keys} is bound twice");
+            }
+        }
+    }
+}

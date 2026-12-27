@@ -8,15 +8,16 @@ mod appearance;
 mod config;
 #[cfg(feature = "diagnose")]
 mod diagnose;
+mod document;
 mod editing;
 
 use config::Configuration;
+use document::Document;
 use ghostty_config::Action;
 use gpui::{
     AnyView, App, Bounds, Context, Entity, Focusable as _, IntoElement, KeyBinding, Render, Rgba,
     TitlebarOptions, Window, WindowBounds, WindowOptions, actions, div, prelude::*, px, rgb, size,
 };
-use overterm_editor::EditorPane;
 use overterm_platform::Platform;
 use overterm_platform::process::{Processes, warden};
 use overterm_terminal::{Launch, PaneEvent, TerminalPane, TerminalSettings};
@@ -33,8 +34,8 @@ struct Workspace {
     content: AnyView,
     /// Behind it: the terminal's own.
     background: Rgba,
-    /// The same, when it is one: it may have something unsaved.
-    editor: Option<Entity<EditorPane>>,
+    /// The same, when it is a file: it may have something unsaved.
+    document: Option<Entity<Document>>,
 }
 
 fn background(settings: &TerminalSettings) -> Rgba {
@@ -75,7 +76,7 @@ impl Workspace {
             Err(error) => {
                 let words = format!("The terminal could not be opened: {error}.");
                 let content = cx.new(|_| Failure(words)).into();
-                return Self { content, background, editor: None };
+                return Self { content, background, document: None };
             }
         };
         window.focus(&pane.focus_handle(cx), cx);
@@ -98,7 +99,7 @@ impl Workspace {
             PaneEvent::Bell | PaneEvent::Said(_) => {}
         })
         .detach();
-        Self { content: pane.into(), background, editor: None }
+        Self { content: pane.into(), background, document: None }
     }
 }
 
@@ -164,7 +165,7 @@ fn open(launch: Launch, file: Option<PathBuf>, cx: &mut App) {
     let window = cx.open_window(options, |window, cx| {
         appearance::true_colors(window);
         cx.new(|cx| match file {
-            Some(file) => Workspace::editing(file, &launch.platform, &configuration, window, cx),
+            Some(file) => Workspace::editing(file, &launch, &configuration, window, cx),
             None => Workspace::new(launch, configuration, window, cx),
         })
     });
@@ -188,6 +189,9 @@ fn bind_keys(configuration: &Entity<Configuration>, cx: &mut App) {
     let (closes, quits) = (configuration.closes(), configuration.quits());
     cx.clear_key_bindings();
     overterm_editor::bind_keys(cx);
+    overterm_preview::bind_keys(cx);
+    let context = Some(document::CONTEXT);
+    cx.bind_keys([KeyBinding::new(document::SWITCH, document::SwitchView, context)]);
     if closes {
         cx.bind_keys([KeyBinding::new(key("cmd-w", "ctrl-shift-w"), CloseWindow, None)]);
     }
@@ -239,4 +243,16 @@ fn main() {
         }
         open(launch, editing::asked(), cx);
     });
+}
+
+/// Where a test starts from: nothing of the person's.
+#[cfg(test)]
+fn isolated() -> Launch {
+    Launch {
+        platform: Platform::isolated(APP).unwrap(),
+        processes: Processes::new(warden::Guard::Nobody).unwrap(),
+        directory: None,
+        shell: None,
+        started: Default::default(),
+    }
 }
