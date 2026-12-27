@@ -125,16 +125,19 @@ impl Reply {
     /// `None` where nothing is left to say, and where words can't go to the agent:
     /// a dialog drops them, and the Return after them takes what it has marked.
     pub fn new(text: &str, now: &Screen) -> Option<Self> {
-        let line = Self::one_line(text)?;
-        now.asks().takes_words().then(|| Self { line, before: now.clone(), looks: 0 })
+        Self::one_line(text).and_then(|line| Self::of(line, now))
+    }
+
+    /// The same of a prompt that a [queue](crate::queue) has given: with its lines.
+    pub fn of(prompt: String, now: &Screen) -> Option<Self> {
+        let is_taken = !prompt.is_empty() && now.asks().takes_words();
+        is_taken.then(|| Self { line: prompt, before: now.clone(), looks: 0 })
     }
 
     /// `text` as it is typed: on one line, without what a terminal would take for a
     /// key.
     pub fn one_line(text: &str) -> Option<String> {
-        let spaced = text.replace(['\n', '\r', '\t'], " ");
-        let kept: String = spaced.chars().filter(|it| !it.is_control()).collect();
-        let line: String = kept.trim().chars().take(Self::LONGEST).collect();
+        let line: String = without_keys(text).chars().take(Self::LONGEST).collect();
         (!line.is_empty()).then_some(line)
     }
 
@@ -171,6 +174,12 @@ impl Reply {
             .iter()
             .any(|part| now.matches(part).count() > before.matches(part).count())
     }
+}
+
+/// `text` on one line, and nothing in it that a terminal takes for a key.
+pub(crate) fn without_keys(text: &str) -> String {
+    let spaced = text.replace(['\n', '\r', '\t'], " ");
+    spaced.chars().filter(|it| !it.is_control()).collect::<String>().trim().to_owned()
 }
 
 fn without_spaces(text: &str) -> String {

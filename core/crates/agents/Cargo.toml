@@ -10,6 +10,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# A prompt goes at a time that the person says, on his clock.
+jiff.workspace = true
 # Which agents there are, and which one a process is.
 overterm-activity = { path = "../activity" }
 overterm-command-line = { path = "../command-line" }
@@ -19,7 +21,7 @@ overterm-layout = { path = "../layout" }
 overterm-masking = { path = "../masking" }
 # What a command would have Terraform do: nobody allows that from afar.
 overterm-terraform = { path = "../terraform" }
-serde.workspace = true
+serde = { workspace = true, features = ["derive"] }
 # What an agent takes as its settings for one start.
 serde_json = { workspace = true, features = ["raw_value"] }
 # What a session says of itself in its log.
