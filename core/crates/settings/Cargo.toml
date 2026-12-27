@@ -1,0 +1,16 @@
+[package]
+name = "overterm-settings"
+description = "settings.json and keybindings.json as VS Code has them: read as JSON5, and edited in place so what a person wrote stays"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json.workspace = true
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }
