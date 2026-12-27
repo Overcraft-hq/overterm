@@ -85,6 +85,11 @@ pub enum Problem {
     NoKubeconfig,
     /// `kubectl proxy` didn't start.
     NotStarted(Option<Why>),
+    /// Other users of the computer could have asked by the connection as well, for
+    /// the folder it is in is open to them.
+    OpenToOthers {
+        folder: String,
+    },
     /// The way was closed while somebody waited for it to open.
     Closed,
     /// As many clusters are reached at once as may be, and none of those ways can
@@ -308,7 +313,8 @@ impl Problem {
             | Self::NeedsTerminal
             | Self::SigningIn
             | Self::NoCredentials(_)
-            | Self::Refused { .. } => true,
+            | Self::Refused { .. }
+            | Self::OpenToOthers { .. } => true,
             Self::NobodySignedIn
             | Self::Unreachable
             | Self::Broken(_)
@@ -399,6 +405,10 @@ impl Problem {
             }
             Self::NoKubeconfig => "There is no kubeconfig to read.".into(),
             Self::NotStarted(why) => all("kubectl proxy didn't start", *why),
+            Self::OpenToOthers { folder } => format!(
+                "Other users of this computer could use the connection to the cluster, so it was \
+                 closed. Take their rights on {folder} away, then try again."
+            ),
             Self::Closed => {
                 "The connection to the cluster was closed while it opened. Try again.".into()
             }

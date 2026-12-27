@@ -92,7 +92,7 @@ package struct TerraformConfigFacts: Equatable, Sendable {
     package var types: Set<String> = []
     package var hasProvisioner = false
     package var remoteStates: [RemoteState] = []
-    /// Each `module` block's literal `source`.
+    /// Each `module` block's literal `source`, no credential in it (`withoutCredentials`).
     package var moduleSources: [String] = []
     /// A module source's literal `version`, when it has one (init's fetch list, 4.13).
     package var moduleVersions: [String: String] = [:]
@@ -121,10 +121,41 @@ package struct TerraformConfigFacts: Equatable, Sendable {
     /// The provider settings read; anything else in a provider block is not.
     package static let providerKeys: Set<String> = ["profile", "role_arn", "project", "subscription_id", "config_context", "host", "region"]
 
-    package static func read(_ texts: [String]) -> TerraformConfigFacts {
+    package static func read(_ texts: [String]) -> TerraformConfigFacts { read(texts.map { ("", $0) }) }
+
+    /// A folder's files as Terraform reads them: `override.tf` and
+    /// `*_override.tf` after all others, their backend and their version in
+    /// place of the others'.
+    package static func read(_ files: [(name: String, text: String)]) -> TerraformConfigFacts {
         var facts = TerraformConfigFacts()
-        for text in texts { facts.add(text) }
+        for file in files where !isOverride(file.name) { facts.add(file.text) }
+        for file in files where isOverride(file.name) {
+            let before = facts.requiredVersion
+            facts.requiredVersion = nil
+            facts.add(file.text)
+            facts.requiredVersion = facts.requiredVersion ?? before
+        }
         return facts
+    }
+
+    /// A module's source as it may be shown: who signs in to it left out,
+    /// and of its query only what says a version — git's takes a key
+    /// there, S3's a secret.
+    package static func withoutCredentials(_ source: String) -> String {
+        let halves = GitRemoteURL.withoutUserinfo(source).split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+        guard halves.count == 2 else { return String(halves[0]) }
+        let query = halves[1].split(separator: "&", omittingEmptySubsequences: false).map { pair -> String in
+            guard let equals = pair.firstIndex(of: "="), !shownInQuery.contains(String(pair[..<equals])) else { return String(pair) }
+            return pair[...equals] + Secrets.mask(String(pair[pair.index(after: equals)...]))
+        }
+        return halves[0] + "?" + query.joined(separator: "&")
+    }
+
+    private static let shownInQuery: Set<String> = ["archive", "checksum", "depth", "ref", "rev", "version"]
+
+    package static func isOverride(_ name: String) -> Bool {
+        let stem = (name as NSString).deletingPathExtension
+        return stem == "override" || stem.hasSuffix("_override")
     }
 
     private static let accountPattern = try! NSRegularExpression(pattern: #"arn:aws[a-z-]*:[a-z0-9-]+:[a-z0-9-]*:(\d{12}):"#)
@@ -180,7 +211,7 @@ package struct TerraformConfigFacts: Equatable, Sendable {
                     remoteStates.append(state)
                 }
             case "module":
-                if let source = block.attributes.first(where: { $0.name == "source" })?.value {
+                if let source = (block.attributes.first { $0.name == "source" }?.value).map(Self.withoutCredentials) {
                     moduleSources.append(source)
                     if let version = block.attributes.first(where: { $0.name == "version" })?.value { moduleVersions[source] = version }
                 }
@@ -195,7 +226,10 @@ package struct TerraformConfigFacts: Equatable, Sendable {
     }
 
     private mutating func readTerraformBlock(_ block: TerraformBlocks.Block, in text: String) {
-        if let version = block.attributes.first(where: { $0.name == "required_version" })?.value { requiredVersion = version }
+        if let version = block.attributes.first(where: { $0.name == "required_version" })?.value {
+            // Each file's holds: Terraform wants them all.
+            requiredVersion = [requiredVersion, version].compactMap { $0 }.joined(separator: ", ")
+        }
         guard let body = TerraformBlocks.body(of: block, in: text) else { return }
         let inner = TerraformBlocks.scan(body.text)
         for nested in inner.blocks {

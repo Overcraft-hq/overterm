@@ -101,6 +101,7 @@ final class TabInfoAgentSessionTests: XCTestCase {
         var usage = CodexSessionUsage(session: "s")
         usage.tokens = UsageTokens(input: 1000, output: 100, cacheRead: 0)
         usage.model = "gpt-5.5"
+        usage.dollars = 0.008
         usage.lastActivity = now.addingTimeInterval(-600)
         usage.meters = [UsageMeter(name: "5-hour", usedPercent: 42, resetsAt: now.addingTimeInterval(3600), isSession: true)]
         let lines = TabInfoView.codexLines(usage, now: now)

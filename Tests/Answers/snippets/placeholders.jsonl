@@ -1,0 +1,14 @@
+{"answer":[],"input":""}
+{"answer":[],"input":"ls"}
+{"answer":["service","env"],"input":"deploy {{service}} to {{ env }} then {{service}} again, {{bad name}} {{}}"}
+{"answer":["a","b"],"input":"{{a}}{{b}}{{a}}"}
+{"answer":[],"input":"{{ unclosed"}
+{"answer":["x"],"input":"}} {{x}}"}
+{"answer":["é_1-x"],"input":"{{é_1-x}}"}
+{"answer":["日本"],"input":"{{日本}}"}
+{"answer":["name"],"input":"{{\tname\t}}"}
+{"answer":[],"input":"{{a.b}}"}
+{"answer":[],"input":"{{{{x}}}}"}
+{"answer":[],"input":"{{x}"}
+{"answer":["x"],"input":"{{ x }} {{x}}"}
+{"answer":["é"],"input":"{{é}}"}

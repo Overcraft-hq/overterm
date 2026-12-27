@@ -1,0 +1,6 @@
+{"answer":true,"input":{"host":"a.example.com","name":"cluster0.example.com"}}
+{"answer":true,"input":{"host":"a.EXAMPLE.com","name":"cluster0.example.com."}}
+{"answer":false,"input":{"host":"example.com","name":"cluster0.example.com"}}
+{"answer":false,"input":{"host":"evil.com","name":"cluster0.example.com"}}
+{"answer":true,"input":{"host":"a.b.example.com","name":"x..example.com"}}
+{"answer":false,"input":{"host":"x","name":"x"}}

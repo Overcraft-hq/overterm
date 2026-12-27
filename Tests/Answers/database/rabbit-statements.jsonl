@@ -1,0 +1,6 @@
+{"answer":[[0,5],[6,6],[14,27],[49,15]],"input":{"text":"USE /\nPEEK q\n\nPUBLISH ex key {\n  \"a\": 1\n}\n# note\nGET /api/x\nmore\n"}}
+{"answer":[],"input":{"text":""}}
+{"answer":[],"input":{"text":"  \n\t\n"}}
+{"answer":[[0,19],[21,6]],"input":{"text":"PUBLISH a b c\r\nnext\r\nPEEK q"}}
+{"answer":[[0,18],[19,7]],"input":{"text":"loose line\nanother\nPURGE q"}}
+{"answer":[[0,10],[11,6]],"input":{"text":"GET /api/x PEEK q"}}

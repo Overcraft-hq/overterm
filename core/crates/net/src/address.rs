@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 /// Says where a socket is, asked at every connection: Docker's context may
-/// move it while the app runs.
+/// move it while the app runs, a remote engine's ssh forward may have to be
+/// opened again. It may block (on a thread of its own); its error is said as
+/// it is, so it says what was tried.
 pub type Finder = Arc<dyn Fn() -> std::io::Result<PathBuf> + Send + Sync>;
 
 /// A server's place.

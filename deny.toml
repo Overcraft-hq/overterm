@@ -44,6 +44,13 @@ version = 2
 unmaintained = "workspace"
 unsound = "all"
 yanked = "deny"
+ignore = [
+  # zbus 5 stops reading a D-Bus connection at a header field it doesn't
+  # know. Only Linux's accessibility and portals reach it (accesskit_unix,
+  # ashpd, atspi under gpui_platform_linux), which pin zbus 5; the fix is in
+  # 6. Taken out when gpui moves to zbus 6 — the owner's decision, 2026-12-27.
+  { id = "RUSTSEC-2026-0724", reason = "zbus 5 pinned by gpui's Linux accessibility layer; fixed in 6, waiting on gpui" },
+]
 
 [bans]
 multiple-versions = "allow"

@@ -1,0 +1,7 @@
+{"answer":null,"input":{"changes":0,"service":"web"}}
+{"answer":"web's image is probably older than 1 change here","input":{"changes":1,"service":"web"}}
+{"answer":"web's image is probably older than 3 changes here","input":{"changes":3,"service":"web"}}
+{"answer":"web's image is probably older than 99 changes here","input":{"changes":99,"service":"web"}}
+{"answer":"web's image is probably older than 100 or more changes here","input":{"changes":100,"service":"web"}}
+{"answer":"web's image is probably older than 100 or more changes here","input":{"changes":250,"service":"web"}}
+{"answer":null,"input":{"changes":-1,"service":"web"}}

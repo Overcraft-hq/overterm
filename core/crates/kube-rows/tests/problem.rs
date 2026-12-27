@@ -221,7 +221,8 @@ fn a_sign_in_is_tried_again_only_when_a_person_asks_for_it() {
         | Problem::NeedsTerminal
         | Problem::SigningIn
         | Problem::NoCredentials(_)
-        | Problem::Refused { .. } => false,
+        | Problem::Refused { .. }
+        | Problem::OpenToOthers { .. } => false,
         // Whoever asks for nobody runs no program, so there is nothing to spare.
         Problem::NobodySignedIn
         | Problem::Unreachable
@@ -248,6 +249,7 @@ fn a_sign_in_is_tried_again_only_when_a_person_asks_for_it() {
         Problem::NoKubectl,
         Problem::NoKubeconfig,
         Problem::NotStarted(None),
+        Problem::OpenToOthers { folder: "/tmp".into() },
         Problem::Closed,
         Problem::AllInUse { most: 4 },
     ] {

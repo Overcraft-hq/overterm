@@ -1,0 +1,6 @@
+{"answer":null,"input":{"firstLaunch":null,"steps":{}}}
+{"answer":"Opened a repository under a minute after the first launch","input":{"firstLaunch":0,"steps":{"repository":30}}}
+{"answer":"Opened a repository under a minute after the first launch · first task after 6 min · saw the changes after 25 h","input":{"firstLaunch":0,"steps":{"changes":90000,"repository":30,"task":400}}}
+{"answer":"Picked what works on it · answered a tab after under a minute","input":{"firstLaunch":null,"steps":{"agent":100,"answered":50}}}
+{"answer":"Saw the changes 1 h after the first launch","input":{"firstLaunch":3600,"steps":{"changes":7200}}}
+{"answer":"Opened a repository under a minute after the first launch","input":{"firstLaunch":20,"steps":{"repository":10}}}

@@ -208,7 +208,7 @@ extension TerminalWindowController {
         guard tab.screenAsk != question else { return }
         tab.screenAsk = question
         if let question {
-            if tab.activity.agentAsked(question, visible: isVisible(tab)) {
+            if tab.activity.agentAsked(AgentPrompt.masked(question), visible: isVisible(tab)) {
                 notifyUnlessHeld(tab)  // T1 too
             }
         } else if tab.activity.agentAnswered() {

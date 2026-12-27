@@ -232,7 +232,7 @@ package struct TerraformWorktreeRoot: Equatable, Sendable, Identifiable {
                 guard found.count < limit else { return nil }
                 var isFolder: ObjCBool = false
                 guard FileManager.default.fileExists(atPath: called.path, isDirectory: &isFolder), isFolder.boolValue else { return nil }
-                let read = TerraformConfigFacts.read(TerraformRootFacts.configTexts(in: called))
+                let read = TerraformConfigFacts.read(TerraformRootFacts.configFiles(in: called))
                 found.append(read)
                 queue.append((called, read))
             }

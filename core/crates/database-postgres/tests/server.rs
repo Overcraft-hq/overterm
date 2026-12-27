@@ -273,7 +273,7 @@ fn a_running_statement_is_cancelled_from_another_connection() {
 }
 
 #[test]
-fn tls_not_yet_is_said_and_never_sent_in_the_clear() {
+fn tls_as_libpq_has_it() {
     if !wanted() {
         return;
     }
@@ -281,13 +281,47 @@ fn tls_not_yet_is_said_and_never_sent_in_the_clear() {
     let mut prefer = config();
     prefer.ssl_mode = SslMode::Prefer;
     let driver = server.driver(prefer);
-    assert_eq!(run(&driver, "SELECT 1").rows.len(), 1, "Prefer goes on in plain text");
-    for mode in [SslMode::Require, SslMode::VerifyFull] {
-        let mut asked = config();
-        asked.ssl_mode = mode;
-        let driver = PostgresDriver::new(asked, server.runtime.handle().clone());
+    assert_eq!(run(&driver, "SELECT 1").rows.len(), 1, "Prefer connects, with TLS or without");
+    let mut require = config();
+    require.ssl_mode = SslMode::Require;
+    let driver = PostgresDriver::new(require, server.runtime.handle().clone());
+    let said = block_on(driver.connect());
+    let ssl = run(&server.driver(config()), "SHOW ssl").rows[0][0].clone();
+    if ssl.as_deref() == Some("off") {
         assert!(
-            matches!(block_on(driver.connect()), Err(DatabaseError::Failed(ref message, _)) if message.contains("can't speak TLS"))
+            matches!(said, Err(DatabaseError::Failed(ref message, _)) if message.contains("doesn't speak TLS")),
+            "{said:?}"
+        );
+    } else {
+        assert_eq!(said, Ok(()));
+        assert_eq!(
+            run(&driver, "SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()").rows,
+            [[Some("t".to_string())]]
         );
     }
+}
+
+/// Verify Full against a private CA's bundle: the test server's own CA,
+/// when `OVERTERM_PG_CA` names it; the system's certificates refuse it.
+#[test]
+fn verify_full_checks_the_certificate() {
+    if !wanted() {
+        return;
+    }
+    let Ok(ca) = std::env::var("OVERTERM_PG_CA") else { return };
+    let server = Server::new();
+    let mut verified = config();
+    verified.ssl_mode = SslMode::VerifyFull;
+    verified.ca_file = ca;
+    let driver = server.driver(verified.clone());
+    assert_eq!(
+        run(&driver, "SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()").rows,
+        [[Some("t".to_string())]]
+    );
+    let mut system = verified;
+    system.ca_file = String::new();
+    let refused = PostgresDriver::new(system, server.runtime.handle().clone());
+    assert!(
+        matches!(block_on(refused.connect()), Err(DatabaseError::Failed(ref message, _)) if message.starts_with("TLS failed"))
+    );
 }

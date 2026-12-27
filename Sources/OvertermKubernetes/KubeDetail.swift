@@ -351,7 +351,9 @@ package struct KubeEvent: Equatable, Sendable, Identifiable {
         let involved = item["involvedObject"] as? [String: Any] ?? [:]
         self.init(
             id: metadata["uid"] as? String ?? metadata["name"] as? String ?? UUID().uuidString, type: item["type"] as? String ?? "Normal",
-            reason: item["reason"] as? String ?? "", message: (item["message"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+            // Flux says in one what it couldn't apply, a Secret whole.
+            reason: item["reason"] as? String ?? "",
+            message: KubeHealth.cutAtManifest(item["message"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
             count: KubeRollout.int(item["count"]) ?? KubeRollout.int(series?["count"]) ?? 1, first: first, last: last,
             source: [component, host].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", "),
             objectKind: involved["kind"] as? String ?? "", object: involved["name"] as? String ?? "")

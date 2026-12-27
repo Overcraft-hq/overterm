@@ -185,3 +185,205 @@ pub fn with_query_item(url: &str, name: &str, value: &str) -> String {
     };
     joined + fragment
 }
+
+/// `URL(string:)`'s `host` and `path` (decoded), the address taken as
+/// Foundation takes it — relative too; `None` where Foundation refuses it.
+pub fn host_and_path(address: &str) -> Option<(Option<String>, String)> {
+    let (url, _, _) = parse(address)?;
+    let parts = split(&url);
+    let host = parts.authority.map(|authority| {
+        let host_port = authority.rsplit_once('@').map_or(authority, |(_, it)| it);
+        let host = if host_port.starts_with('[') {
+            host_port.split_once(']').map_or(host_port, |(it, _)| it).trim_start_matches('[')
+        } else {
+            host_port.rsplit_once(':').map_or(host_port, |(it, _)| it)
+        };
+        crate::import::percent_decode(host).unwrap_or_else(|| host.to_owned())
+    });
+    let path = crate::import::percent_decode(parts.path).unwrap_or_default();
+    Some((host.filter(|it| !it.is_empty()), path))
+}
+
+/// `&`, `#` and (in a key) `=` escaped so a query pair reads back whole.
+pub fn escape_delimiters(text: &str, in_key: bool) -> String {
+    let out = text.replace('&', "%26").replace('#', "%23");
+    if in_key { out.replace('=', "%3D") } else { out }
+}
+
+pub fn unescape_delimiters(text: &str) -> String {
+    text.replace("%26", "&").replace("%23", "#").replace("%3D", "=")
+}
+
+/// The pairs of an address's query, as the request's `params:query` holds them.
+pub fn query_pairs(address: &str) -> Vec<crate::bru::Pair> {
+    let Some(question) = address.find('?') else { return Vec::new() };
+    let mut query = &address[question + 1..];
+    if let Some(hash) = query.find('#') {
+        query = &query[..hash];
+    }
+    query
+        .split('&')
+        .filter(|it| !it.is_empty())
+        .map(|part| match part.split_once('=') {
+            Some((key, value)) => {
+                crate::bru::Pair::new(unescape_delimiters(key), unescape_delimiters(value))
+            }
+            None => crate::bru::Pair::new(unescape_delimiters(part), ""),
+        })
+        .collect()
+}
+
+/// `:id` in `/users/:id/posts`: whole path segments only, and not a port
+/// (`localhost:3000`) nor a variable's braces.
+pub fn path_param_names(address: &str) -> Vec<String> {
+    let mut path = address;
+    if let Some(end) = path.find(['?', '#']) {
+        path = &path[..end];
+    }
+    if let Some(scheme) = path.find("://") {
+        path = &path[scheme + 3..];
+    }
+    let mut names: Vec<String> = Vec::new();
+    for segment in path.split('/').filter(|it| !it.is_empty()).skip(1) {
+        let Some(name) = segment.strip_prefix(':') else { continue };
+        if name.is_empty() || names.iter().any(|it| it == name) {
+            continue;
+        }
+        if name.chars().all(|c| c.is_alphabetic() || c.is_numeric() || c == '_' || c == '-') {
+            names.push(name.to_owned());
+        }
+    }
+    names
+}
+
+/// The address with its query replaced by `pairs` (Swift's
+/// `APIRequestModel.url(_:withQuery:)`), its fragment kept.
+pub fn with_query(address: &str, pairs: &[crate::bru::Pair]) -> String {
+    let (base, fragment) = match address.find('#') {
+        Some(at) => (&address[..at], &address[at..]),
+        None => (address, ""),
+    };
+    let base = base.find('?').map_or(base, |at| &base[..at]);
+    let query = pairs
+        .iter()
+        .map(|it| {
+            format!("{}={}", escape_delimiters(&it.key, true), escape_delimiters(&it.value, false))
+        })
+        .collect::<Vec<_>>()
+        .join("&");
+    let question = if query.is_empty() { String::new() } else { format!("?{query}") };
+    format!("{base}{question}{fragment}")
+}
+
+/// A URL's parts as `URLComponents` holds them, after `URL(string:)`'s
+/// encoding: the path, query and fragment as written (encoded).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Components {
+    pub scheme: Option<String>,
+    pub user_info: Option<String>,
+    /// As written, an IPv6 address in its brackets.
+    pub host: Option<String>,
+    pub port: Option<String>,
+    pub path: String,
+    pub query: Option<String>,
+    pub fragment: Option<String>,
+}
+
+/// `URLComponents(url: URL(string: text))`; `None` where Foundation refuses the text.
+pub fn components(text: &str) -> Option<Components> {
+    let (url, _, _) = parse(text)?;
+    let parts = split(&url);
+    let mut out = Components {
+        scheme: parts.scheme.map(str::to_owned),
+        path: parts.path.to_owned(),
+        query: parts.query.map(str::to_owned),
+        fragment: parts.fragment.map(str::to_owned),
+        ..Components::default()
+    };
+    if let Some(authority) = parts.authority {
+        let (user_info, host_port) = match authority.rfind('@') {
+            Some(at) => (Some(&authority[..at]), &authority[at + 1..]),
+            None => (None, authority),
+        };
+        out.user_info = user_info.map(str::to_owned);
+        let (host, port) = if host_port.starts_with('[') {
+            match host_port.find(']') {
+                Some(close) => (&host_port[..=close], host_port[close + 1..].strip_prefix(':')),
+                None => (host_port, None),
+            }
+        } else {
+            match host_port.rfind(':') {
+                Some(at) => (&host_port[..at], Some(&host_port[at + 1..])),
+                None => (host_port, None),
+            }
+        };
+        out.host = Some(host.to_owned());
+        out.port = port.map(str::to_owned);
+    }
+    Some(out)
+}
+
+impl Components {
+    /// The path decoded, as `URLComponents.path` gives it.
+    pub fn decoded_path(&self) -> String {
+        crate::import::percent_decode(&self.path).unwrap_or_else(|| self.path.clone())
+    }
+
+    /// The path set from decoded text, encoded as `URLComponents.path`'s setter does.
+    pub fn set_path(&mut self, path: &str) {
+        self.path = encode(path, |c| pchar(c) || c == '/', false);
+    }
+
+    /// The host without an IPv6 address's brackets, as `URL.host` gives it.
+    pub fn bare_host(&self) -> Option<&str> {
+        self.host
+            .as_deref()
+            .map(|it| it.strip_prefix('[').and_then(|it| it.strip_suffix(']')).unwrap_or(it))
+    }
+
+    /// `URLComponents.string`.
+    pub fn string(&self) -> String {
+        let mut out = String::new();
+        if let Some(scheme) = &self.scheme {
+            out.push_str(scheme);
+            out.push(':');
+        }
+        if let Some(host) = &self.host {
+            out.push_str("//");
+            if let Some(user_info) = &self.user_info {
+                out.push_str(user_info);
+                out.push('@');
+            }
+            out.push_str(host);
+            if let Some(port) = &self.port {
+                out.push(':');
+                out.push_str(port);
+            }
+        }
+        out.push_str(&self.path);
+        if let Some(query) = &self.query {
+            out.push('?');
+            out.push_str(query);
+        }
+        if let Some(fragment) = &self.fragment {
+            out.push('#');
+            out.push_str(fragment);
+        }
+        out
+    }
+
+    /// `URLComponents.url`: none where a host is followed by a path that
+    /// doesn't start with `/`.
+    pub fn url(&self) -> Option<String> {
+        if self.host.is_some() && !self.path.is_empty() && !self.path.starts_with('/') {
+            return None;
+        }
+        Some(self.string())
+    }
+}
+
+/// `URL(string:)`'s `absoluteString`: the text with what its parts can't
+/// hold encoded; `None` where Foundation refuses it.
+pub fn foundation(text: &str) -> Option<String> {
+    parse(text).map(|(url, _, _)| url)
+}

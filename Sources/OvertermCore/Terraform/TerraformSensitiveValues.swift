@@ -174,24 +174,44 @@ package struct TerraformSensitiveValues: Sendable {
 /// a provisioner echoing a sensitive variable is that value. Every string
 /// of the apply's stream goes through `scrub`: a whole line equal to one,
 /// or one inside it, becomes ••••••, then `Secrets`' rules. The values in
-/// memory only, beside the record's environment; the apply's run folder
+/// memory only, beside the record's environment; a line of a longer one (a
+/// key, which a provisioner prints line by line) is hidden by itself too,
+/// unless it is as short as a word (`shortestLine`). The apply's run folder
 /// keeps them as salted digests (`TerraformHashedValues`) for an apply
 /// followed again after a crash. It never describes, reflects or prints a
 /// value, so a model holding it says nothing of them.
 package final class TerraformValueMask: Sendable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     package static let none = TerraformValueMask(.none)
 
+    /// The plan's, and their lines.
     private let values: TerraformSensitiveValues
+    private let wholes: Set<String>
     private let hashed: TerraformHashedValues?
 
+    package static let shortestLine = 8
+
     package init(_ values: TerraformSensitiveValues) {
-        self.values = values
+        wholes = values.exact
+        let lines = Self.lines(of: wholes)
+        self.values = lines.isEmpty ? values : TerraformSensitiveValues(wholes.union(lines))
         hashed = nil
+    }
+
+    private static func lines(of values: Set<String>) -> Set<String> {
+        var lines: Set<String> = []
+        for value in values where value.utf8.contains(0x0A) {
+            for line in value.unicodeScalars.split(whereSeparator: { $0 == "\n" || $0 == "\r" }) {
+                let line = String(line).trimmingCharacters(in: .whitespaces)
+                if line.utf8.count >= shortestLine { lines.insert(line) }
+            }
+        }
+        return lines
     }
 
     /// An apply's found again: its run folder's digests.
     package init(hashed: TerraformHashedValues) {
         values = .none
+        wholes = []
         self.hashed = hashed
     }
 
@@ -206,7 +226,7 @@ package final class TerraformValueMask: Sendable, CustomStringConvertible, Custo
     }
 
     /// What the run folder keeps: digests, salted, never a value.
-    package func digests() -> TerraformHashedValues { hashed ?? TerraformHashedValues(values.exact) }
+    package func digests() -> TerraformHashedValues { hashed ?? TerraformHashedValues(wholes, lines: values.exact.subtracting(wholes)) }
 
     /// Kept in `folder` (0600, a new file): the apply's, removed with it.
     package func write(to folder: URL) throws {
@@ -229,7 +249,7 @@ package final class TerraformValueMask: Sendable, CustomStringConvertible, Custo
         return TerraformValueMask(hashed: hashed)
     }
 
-    package var description: String { "TerraformValueMask(\(hashed?.exact.count ?? values.exact.count) values)" }
+    package var description: String { "TerraformValueMask(\(hashed?.exact.count ?? wholes.count) values)" }
     package var debugDescription: String { description }
     package var customMirror: Mirror { Mirror(self, children: [], displayStyle: .class) }
 }
@@ -239,7 +259,7 @@ package final class TerraformValueMask: Sendable, CustomStringConvertible, Custo
 /// Overterm crashed is masked as it was — never a value on disk. A whole
 /// string equal to one is masked; values at least `minimumSecret` long are
 /// hunted inside strings, window by window, by their lengths (the longest
-/// `maxLengths`). Pure.
+/// `maxLengths`; the lines' after the values', where there is room). Pure.
 package struct TerraformHashedValues: Codable, Equatable, Sendable {
     package static let file = "mask.json"
     package static let maxLengths = 32
@@ -251,16 +271,21 @@ package struct TerraformHashedValues: Codable, Equatable, Sendable {
     /// The hunted values' digests by their length in bytes.
     package var byLength: [Int: Set<Data>]
 
-    package init(_ values: Set<String>, salt: Data? = nil) {
+    package init(_ values: Set<String>, lines: Set<String> = [], salt: Data? = nil) {
         let salt = salt ?? Data((0..<16).map { _ in UInt8.random(in: 0...255) })
         self.salt = salt
         func digest(_ bytes: [UInt8]) -> Data { Self.digest(bytes[...], salt: salt) }
-        exact = Set(values.map { digest(Array($0.utf8)) })
+        exact = Set(values.union(lines).map { digest(Array($0.utf8)) })
         var byLength: [Int: Set<Data>] = [:]
-        for value in values.filter({ $0.utf8.count >= TerraformPlan.minimumSecret }).flatMap(TerraformSensitiveValues.forms) {
-            byLength[value.utf8.count, default: []].insert(digest(Array(value.utf8)))
+        var kept: Set<Int> = []
+        for set in [values, lines] {
+            var lengths: Set<Int> = []
+            for value in set.filter({ $0.utf8.count >= TerraformPlan.minimumSecret }).flatMap(TerraformSensitiveValues.forms) {
+                byLength[value.utf8.count, default: []].insert(digest(Array(value.utf8)))
+                lengths.insert(value.utf8.count)
+            }
+            kept.formUnion(lengths.subtracting(kept).sorted(by: >).prefix(Self.maxLengths - kept.count))
         }
-        let kept = byLength.keys.sorted(by: >).prefix(Self.maxLengths)
         self.byLength = byLength.filter { kept.contains($0.key) }
     }
 
@@ -278,18 +303,20 @@ package struct TerraformHashedValues: Codable, Equatable, Sendable {
         let trimmed = Array(text.trimmingCharacters(in: .whitespacesAndNewlines).utf8)
         if trimmed.count != all.count, exact.contains(Self.digest(trimmed[...], salt: salt)) { return TerraformPlan.redaction }
         guard !byLength.isEmpty else { return text }
-        let bytes = all.prefix(Self.maxHunted)
+        // One that begins before the cut is found whole.
+        let bytes = all.prefix(Self.maxHunted + (byLength.keys.max() ?? 1) - 1)
         var found: [(start: Int, length: Int)] = []
         for length in byLength.keys.sorted(by: >) where length <= bytes.count {
             guard let digests = byLength[length] else { continue }
             var start = 0
-            while start + length <= bytes.count {
+            while start < Self.maxHunted, start + length <= bytes.count {
                 if digests.contains(Self.digest(bytes[start..<(start + length)], salt: salt)) { found.append((start, length)) }
                 start += 1
             }
         }
-        let cut = all.count > bytes.count
+        let end = min(all.count, max(Self.maxHunted, found.map { $0.start + $0.length }.max() ?? 0))
+        let cut = all.count > end
         guard !found.isEmpty || cut else { return text }
-        return String(decoding: TerraformSensitiveValues.masked(bytes, found), as: UTF8.self) + (cut ? " (cut: too long to check)" : "")
+        return String(decoding: TerraformSensitiveValues.masked(all.prefix(end), found), as: UTF8.self) + (cut ? " (cut: too long to check)" : "")
     }
 }

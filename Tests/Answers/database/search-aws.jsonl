@@ -1,0 +1,5 @@
+{"answer":{"region":"eu-west-1","service":"es"},"input":{"host":"search-x-abc.eu-west-1.es.amazonaws.com"}}
+{"answer":{"region":"us-east-1","service":"aoss"},"input":{"host":"abc.us-east-1.aoss.amazonaws.com"}}
+{"answer":{"region":null,"service":"es"},"input":{"host":"es.amazonaws.com"}}
+{"answer":{"region":null,"service":"es"},"input":{"host":"localhost"}}
+{"answer":{"region":null,"service":"es"},"input":{"host":"x.es.example.com"}}
