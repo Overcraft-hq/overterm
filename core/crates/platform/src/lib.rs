@@ -46,3 +46,4 @@ pub use environment::is_a_way_in;
 pub use folders::{App, Folder, Folders};
 pub use machine::is_this_machine;
 pub use platform::{ISOLATED, Platform};
+pub use private::is_ours_alone;

@@ -1,0 +1,68 @@
+{"answer":{},"input":{"hex":"","type":".shop.Item"}}
+{"answer":{"itemId":"abc"},"input":{"hex":"0a03616263","type":".shop.Item"}}
+{"answer":{"itemId":"abc"},"input":{"hex":"0a03616263a00601","type":".shop.Item"}}
+{"answer":{},"input":{"hex":"f80601","type":".shop.Item"}}
+{"answer":{"error":"A field claims more bytes than the message has."},"input":{"hex":"8a010c0a017812011a","type":".shop.Item"}}
+{"answer":{"scores":[1,2,3]},"input":{"hex":"8a0103010203","type":".shop.Item"}}
+{"answer":{"error":"The message ends in the middle of a varint."},"input":{"hex":"88010188010288010380","type":".shop.Item"}}
+{"answer":{"kind":255},"input":{"hex":"780178ff01","type":".shop.Item"}}
+{"answer":{"kind":"NEGATIVE"},"input":{"hex":"78ffffffffffffffffff01","type":".shop.Item"}}
+{"answer":{"price":{"double":"1.5"}},"input":{"hex":"11000000000000f83f","type":".shop.Item"}}
+{"answer":{"price":"Infinity"},"input":{"hex":"11000000000000f07f","type":".shop.Item"}}
+{"answer":{"price":"NaN"},"input":{"hex":"11000000000000f8ff","type":".shop.Item"}}
+{"answer":{"ratio":{"double":"1.5"}},"input":{"hex":"1d0000c03f","type":".shop.Item"}}
+{"answer":{"big":"-1"},"input":{"hex":"28ffffffffffffffffff01","type":".shop.Item"}}
+{"answer":{"ubig":"18446744073709551615"},"input":{"hex":"30ffffffffffffffffff01","type":".shop.Item"}}
+{"answer":{"small":4294967295},"input":{"hex":"38ffffffff0f","type":".shop.Item"}}
+{"answer":{"fixed":4294967295},"input":{"hex":"45ffffffff","type":".shop.Item"}}
+{"answer":{"sfixed":-2},"input":{"hex":"4dfeffffff","type":".shop.Item"}}
+{"answer":{"sbig":"-2"},"input":{"hex":"51feffffffffffffff","type":".shop.Item"}}
+{"answer":{"zig":-3},"input":{"hex":"5805","type":".shop.Item"}}
+{"answer":{"zag":"-5"},"input":{"hex":"6009","type":".shop.Item"}}
+{"answer":{"flag":true},"input":{"hex":"6802","type":".shop.Item"}}
+{"answer":{"data":"aGkK"},"input":{"hex":"720368690a","type":".shop.Item"}}
+{"answer":{"kind":2},"input":{"hex":"7802","type":".shop.Item"}}
+{"answer":{"kind":99},"input":{"hex":"7863","type":".shop.Item"}}
+{"answer":{"error":"A field claims more bytes than the message has."},"input":{"hex":"92010a0a01611201620a0162","type":".shop.Item"}}
+{"answer":{"error":"A field claims more bytes than the message has."},"input":{"hex":"92010612047803","type":".shop.Item"}}
+{"answer":{"error":"A field claims more bytes than the message has."},"input":{"hex":"9a01020801","type":".shop.Item"}}
+{"answer":{"error":"A field claims more bytes than the message has."},"input":{"hex":"ba01080800100118","type":".shop.Item"}}
+{"answer":{"when":"2025-05-27T20:03:40Z"},"input":{"hex":"ba0106089cb5d8c106","type":".shop.Item"}}
+{"answer":{"error":"A field claims more bytes than the message has."},"input":{"hex":"ba010c08cff4b6cd0610809bee02","type":".shop.Item"}}
+{"answer":{"when":"1970-01-01T00:00:02Z"},"input":{"hex":"ba01020802","type":".shop.Item"}}
+{"answer":{"error":"A field claims more bytes than the message has."},"input":{"hex":"ca0110010000000000000002000000000000","type":".shop.Item"}}
+{"answer":{"error":"A field claims more bytes than the message has."},"input":{"hex":"d201020801","type":".shop.Item"}}
+{"answer":{"wrapped":5},"input":{"hex":"da01020805","type":".shop.Item"}}
+{"answer":{"weird":null},"input":{"hex":"e00101","type":".shop.Item"}}
+{"answer":{"error":"The message ends in the middle of a varint."},"input":{"hex":"0a","type":".shop.Item"}}
+{"answer":{"error":"A field claims more bytes than the message has."},"input":{"hex":"0a05ab","type":".shop.Item"}}
+{"answer":{"error":"The message ends in the middle of a varint."},"input":{"hex":"0b","type":".shop.Item"}}
+{"answer":{"error":"The message ends in the middle of a fixed64."},"input":{"hex":"11ff","type":".shop.Item"}}
+{"answer":{"error":"The message ends in the middle of a fixed32."},"input":{"hex":"1dff","type":".shop.Item"}}
+{"answer":{"error":"The message ends in the middle of a varint."},"input":{"hex":"80","type":".shop.Item"}}
+{"answer":{"error":"An unknown wire type 7."},"input":{"hex":"0f","type":".shop.Item"}}
+{"answer":{"child":{"name":"\u0010"}},"input":{"hex":"9a0103080110","type":".shop.Item"}}
+{"answer":{"error":"The message ends in the middle of a fixed64."},"input":{"hex":"0a0301000192010608051201019201060801120100","type":".shop.Flags"}}
+{"answer":{"error":"A field claims more bytes than the message has."},"input":{"hex":"12040805","type":".shop.Flags"}}
+{"answer":{"error":"The schema has no message shop.Missing."},"input":{"hex":"08","type":".shop.Missing"}}
+{"answer":"1.00000001s","input":{"hex":"0801100a","type":".google.protobuf.Duration"}}
+{"answer":"-1.00000001s","input":{"hex":"08ffffffffffffffffff0110f4ffffff0f","type":".google.protobuf.Duration"}}
+{"answer":"0s","input":{"hex":"","type":".google.protobuf.Duration"}}
+{"answer":"0.02s","input":{"hex":"1080dac409","type":".google.protobuf.Duration"}}
+{"answer":"2026-03-08T18:05:03Z","input":{"hex":"08cff4b6cd06","type":".google.protobuf.Timestamp"}}
+{"answer":"2026-03-08T18:05:03.705Z","input":{"hex":"08cff4b6cd061080e497d012","type":".google.protobuf.Timestamp"}}
+{"answer":"1970-01-01T00:00:00Z","input":{"hex":"","type":".google.protobuf.Timestamp"}}
+{"answer":"1969-12-31T23:59:59Z","input":{"hex":"08ffffffffffffffffff01","type":".google.protobuf.Timestamp"}}
+{"answer":{},"input":{"hex":"0801","type":".google.protobuf.Empty"}}
+{"answer":{"error":"A field claims more bytes than the message has."},"input":{"hex":"0a090a01611204100118","type":".google.protobuf.Struct"}}
+{"answer":"z","input":{"hex":"1a0278791a017a","type":".google.protobuf.Value"}}
+{"answer":1,"input":{"hex":"11000000000000f03f","type":".google.protobuf.Value"}}
+{"answer":{"error":"The message ends in the middle of a fixed64."},"input":{"hex":"2a0a0a080a01781203200101","type":".google.protobuf.Value"}}
+{"answer":[true,null],"input":{"hex":"0a0220010a020800","type":".google.protobuf.ListValue"}}
+{"answer":0,"input":{"hex":"","type":".google.protobuf.Int64Value"}}
+{"answer":"7","input":{"hex":"0807","type":".google.protobuf.Int64Value"}}
+{"answer":false,"input":{"hex":"","type":".google.protobuf.BoolValue"}}
+{"answer":"a","input":{"hex":"0a0161","type":".google.protobuf.StringValue"}}
+{"answer":"","input":{"hex":"","type":".google.protobuf.BytesValue"}}
+{"answer":4294967295,"input":{"hex":"08ffffffff0f","type":".google.protobuf.UInt32Value"}}
+{"answer":3,"input":{"hex":"0d00004040","type":".google.protobuf.FloatValue"}}

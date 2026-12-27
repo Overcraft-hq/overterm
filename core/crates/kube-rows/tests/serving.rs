@@ -1,17 +1,14 @@
 //! What a cluster serves: read either way, found by any name, and kept right.
 
-#[path = "common/api.rs"]
-mod api;
 mod common;
-#[path = "common/server.rs"]
-#[allow(dead_code, reason = "keeping.rs has use for the rest")]
-mod server;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use api::{Api, Resource, acme, resource, version};
 use common::Chance;
+use overterm_kube_fake::api::{Api, Resource, acme, resource, version};
+use overterm_kube_fake::lists::{Answer, Lists, Watch, ms, refusal};
+use overterm_kube_fake::{api, lists};
 use overterm_kube_rows::ask::Ask;
 use overterm_kube_rows::cluster::Cluster;
 use overterm_kube_rows::discovery::{Discovery, Stands, Verb, Version};
@@ -20,7 +17,6 @@ use overterm_kube_rows::status::Status;
 use overterm_kube_rows::walk::{Read, Walk};
 use overterm_kube_rows::wire::{Heard, Now, Occasion, Request, Step};
 use serde_json::{Value, json};
-use server::{Answer, Server, Watch, ms, refusal};
 
 fn at(since: Duration) -> Now {
     Now { since, clock: 1_793_700_000_000 + since.as_millis() as i64 }
@@ -458,7 +454,7 @@ fn hostile_answers_are_read_or_refused() {
 struct World {
     api: Api,
     /// The definitions of its own kinds, each the name of one of [`OWN`].
-    definitions: Server,
+    definitions: Lists,
     /// Those the server serves by now: it takes its time.
     is_served: Vec<(Duration, Vec<&'static str>)>,
     lag: Duration,
@@ -481,8 +477,8 @@ const OWN: [&str; 3] = ["widgets.acme.example", "gadgets.acme.example", "gizmos.
 
 impl World {
     fn new(api: Api) -> Self {
-        let mut definitions = Server::new();
-        definitions.streams = server::Streams::Serves;
+        let mut definitions = Lists::new();
+        definitions.streams = lists::Streams::Serves;
         Self {
             api,
             definitions,
@@ -547,7 +543,7 @@ impl World {
     fn answer(&mut self, request: Request) {
         let Some(Open::Waits(ask)) = self.open.remove(&request) else { panic!("nothing waits") };
         let (code, body) = if ask.path.contains("customresourcedefinitions") {
-            match self.definitions.answer(&ask) {
+            match self.definitions.answer(&ask.path) {
                 Answer::Whole(code, body) => {
                     self.is_told |= code == 200;
                     (code, body)
@@ -771,7 +767,7 @@ fn a_watch_that_is_refused_later_is_closed() {
     let mut world = World::new(acme());
     world.pass(seconds(60));
     let watch = *world.open.keys().next().expect("a watch");
-    world.heard(watch, Heard::Bytes(&server::failure(403, "Forbidden")));
+    world.heard(watch, Heard::Bytes(&lists::failure(403, "Forbidden")));
     world.drive();
     assert!(world.open.is_empty() && !world.cluster.is_stopped());
     world.readings();
@@ -783,7 +779,7 @@ fn a_watch_that_is_refused_later_is_closed() {
 #[test]
 fn a_server_that_refuses_to_stream_is_known_to() {
     let mut world = World::new(acme());
-    world.definitions.streams = server::Streams::Refuses;
+    world.definitions.streams = lists::Streams::Refuses;
     world.settle();
     assert!(world.cluster.version().is_some() && !world.cluster.streams().are_served());
 }
@@ -1054,8 +1050,7 @@ fn whatever_goes_wrong_what_is_served_is_known_in_the_end() {
         let mut world = World::new(Api { is_aggregated: chance.below(3) > 0, ..acme() });
         world.cluster = Cluster::new(seed);
         world.lag = *chance.one(&[Duration::ZERO, ms(500), seconds(4)]);
-        world.definitions.streams =
-            *chance.one(&[server::Streams::Serves, server::Streams::Refuses]);
+        world.definitions.streams = *chance.one(&[lists::Streams::Serves, lists::Streams::Refuses]);
         let mut looked = true;
         for _ in 0..150 {
             match chance.below(16) {

@@ -1,0 +1,10 @@
+{"answer":"index_not_found_exception: no such index [x] — other","input":{"data":"{\"error\": {\"type\": \"index_not_found_exception\", \"reason\": \"no such index [x]\", \"root_cause\": [{\"reason\": \"other\"}]}}","status":404}}
+{"answer":"search_phase_execution_exception: all shards failed — bad query — shard said","input":{"data":"{\"error\": {\"type\": \"search_phase_execution_exception\", \"reason\": \"all shards failed\", \"caused_by\": {\"reason\": \"bad query\"}, \"failed_shards\": [{\"reason\": {\"reason\": \"shard said\"}}]}}","status":400}}
+{"answer":"same","input":{"data":"{\"error\": {\"root_cause\": [{\"reason\": \"same\"}], \"reason\": \"same\"}}","status":400}}
+{"answer":"plain","input":{"data":"{\"error\": \"plain\"}","status":401}}
+{"answer":"m","input":{"data":"{\"message\": \"m\"}","status":403}}
+{"answer":"Not found (404).","input":{"data":"{\"found\": false}","status":404}}
+{"answer":"The server answered 500: {\"x\":1}","input":{"data":"{\"x\": 1}","status":500}}
+{"answer":"plain text","input":{"data":"  plain text  ","status":502}}
+{"answer":"The server answered 503.","input":{"data":"","status":503}}
+{"answer":"The server answered 400.","input":{"data":"{\"error\": {}}","status":400}}

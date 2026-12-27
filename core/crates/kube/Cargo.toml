@@ -10,10 +10,12 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+futures.workspace = true
 # How a context signs in, in the words its problems are said with.
 overterm-kube-rows = { path = "../kube-rows" }
 # A server's address without the password somebody wrote into it.
 overterm-masking = { path = "../masking" }
+overterm-net = { path = "../net" }
 # The person's home, and that a test has none of theirs.
 overterm-platform = { path = "../platform" }
 # What a person set for a context.
@@ -25,6 +27,8 @@ saphyr-parser = "0.5"
 zeroize.workspace = true
 
 [dev-dependencies]
+futures = { workspace = true, features = ["executor", "thread-pool"] }
+overterm-kube-fake = { path = "../kube-fake" }
 proptest.workspace = true
 # A unix socket on Windows too, where the standard library has none.
 socket2 = "0.6"

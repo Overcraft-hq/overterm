@@ -1,0 +1,9 @@
+{"answer":"4bf92f3577b34da6a3ce929d0e0e4736","input":{"labels":{},"line":"traceID=4bf92f3577b34da6a3ce929d0e0e4736 done"}}
+{"answer":"00f067aa0ba902b7","input":{"labels":{},"line":"{\"trace_id\":\"00f067aa0ba902b7\"}"}}
+{"answer":"ABCDEF0123456789ABCD","input":{"labels":{},"line":"trace-id: ABCDEF0123456789ABCD"}}
+{"answer":null,"input":{"labels":{},"line":"traceid=123"}}
+{"answer":"0123456789abcdef","input":{"labels":{"traceID":"0123456789abcdef"},"line":"x"}}
+{"answer":null,"input":{"labels":{"trace_id":"short"},"line":"x"}}
+{"answer":null,"input":{"labels":{},"line":"TraceId = \"0123456789abcdef0123456789abcdefff\""}}
+{"answer":null,"input":{"labels":{},"line":"no id here"}}
+{"answer":"０１２３４５６７８９ａｂｃｄｅｆ","input":{"labels":{"TraceId":"０１２３４５６７８９ａｂｃｄｅｆ"},"line":"x"}}

@@ -1,0 +1,1 @@
+{"answer":{"button":"Delete","destroys":true,"detail":"infra/deploy.sh web\n\nIt is removed from snippets.json; there is no undo.","title":"Delete the snippet “Deploy web”?"},"input":["00000000-0000-0000-0000-000000000001","Deploy web","infra/deploy.sh web"]}

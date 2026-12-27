@@ -1,0 +1,5 @@
+{"answer":{"label":"Text","symbol":"text.alignleft"},"input":"text"}
+{"answer":{"label":"Link","symbol":"link"},"input":"link"}
+{"answer":{"label":"Colour","symbol":"paintpalette"},"input":"color"}
+{"answer":{"label":"File","symbol":"doc"},"input":"file"}
+{"answer":{"label":"Image","symbol":"photo"},"input":"image"}

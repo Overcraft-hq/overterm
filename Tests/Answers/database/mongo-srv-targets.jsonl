@@ -1,0 +1,7 @@
+{"answer":{"host":"abc.example.com","port":27017},"input":{"rdata":[0,0,0,0,105,137,3,97,98,99,7,101,120,97,109,112,108,101,3,99,111,109,0]}}
+{"answer":{"host":"a","port":1},"input":{"rdata":[0,0,0,0,0,1,1,97]}}
+{"answer":null,"input":{"rdata":[0,0,0,0,0,1,0,0]}}
+{"answer":null,"input":{"rdata":[0,0,0,0,0,1,5,97]}}
+{"answer":null,"input":{"rdata":[0,0,0,0,0,1,64,97]}}
+{"answer":null,"input":{"rdata":[0,0,0,0,0,1,2]}}
+{"answer":{"host":"�","port":1},"input":{"rdata":[0,0,0,0,0,1,1,255,0]}}

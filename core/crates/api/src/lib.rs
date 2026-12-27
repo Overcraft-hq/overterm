@@ -3,11 +3,17 @@
 //! it. Its parts answer as the Swift app's do (`Tests/Answers/api`).
 
 pub mod bru;
+pub mod collection;
 pub mod curl;
+pub mod example;
+pub mod graphql;
 pub mod http_file;
 pub mod import;
+pub mod mock;
+pub mod openapi;
 pub mod plan;
 pub mod postman;
+pub mod protobuf;
 pub mod request;
 pub mod url;
 pub mod variables;

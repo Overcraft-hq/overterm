@@ -21,19 +21,27 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/syntax` | a text's language, its syntax tree kept up with the edits, highlights by line |
 | `core/crates/lsp` | the language servers: found, started, told of a text's edits, asked, ended |
 | `core/crates/vim` | Vim's keys over a text: what each one does, for the editor to do |
+| `core/crates/agents` | the coding agents in the panes: what each asks and does, how it is answered, started and picked up again, who needs the person first |
 | `core/crates/notes` | a vault of notes as Obsidian keeps one: its files, links, index, renames, search, bases, drawings |
 | `core/crates/masking` | what must not be read in a text somebody else wrote: credentials, an address's password |
 | `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |
 | `core/crates/kube` | the way to a cluster: a person's contexts from `kubectl`'s own files, and what is asked of one |
+| `core/crates/kube-fake` | a cluster's API server that is made up, for tests: as values, and over HTTP on 127.0.0.1 |
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
 | `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
 | `core/crates/terraform-run` | what starts terraform: which program, with which variables, and the few command lines there are |
+| `core/crates/terraform-agents` | what an agent may ask of Terraform, as the bridge's tools |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
-| `core/crates/docker` | the Docker engine as Overterm speaks to it: found as the CLI finds it, reached over `overterm-net` (a remote one through the system's ssh forwarding its socket, started by `overterm-platform`), the `docker` CLI run through `overterm-platform` for what the API doesn't say (Compose's resolved files, buildx's history, Scout, a runtime's status), a fake engine of the tests' own; its answers, its log and JSON streams, archives, builds, Scout's reports, image names, stats, platforms, the lists' filter, Testcontainers' runs, Compose's projects — its files read, never written; what a resource page's state shares, `page-state.md` |
+| `core/crates/docker` | the Docker engine as Overterm speaks to it: found as the CLI finds it, reached over `overterm-net` (a remote one through the system's ssh forwarding its socket, started by `overterm-platform`), the `docker` CLI run through `overterm-platform` for what the API doesn't say (Compose's resolved files, buildx's history, Scout, a runtime's status), a fake engine of the tests' own; its answers, its log and JSON streams, archives, builds, Scout's reports, image names, stats, platforms, the lists' filter, Testcontainers' runs, Compose's projects — its files read, never written — and what they say (`facts`), an image older than its code (`stale`), a commit's plan, a volume's and a container's files, a tag's news from its registry, Apple's `container`, an agent's brief's parts; what a resource page's state shares, `page-state.md` |
 | `core/crates/usage` | what the agents used and what is left, from the files that Claude Code and Codex write themselves |
 | `core/crates/bridge` | the server by which agents reach the app's tools, and the one place where a person is asked for a yes |
 | `core/crates/logs` | a log read and kept, whoever writes it (Docker, Kubernetes): lines, the feed's bounded store, errors and pins, the paths a line names, a source followed again |
+| `core/crates/blocks` | what a pane has run: the command ledger from the shell's titles, its exits and the scrollbar; the list of its commands, each one's output out of the scrollback, what is said of one; its whole output as it goes out |
+| `core/crates/clipboard` | the clipboard history's rules: what a copy is, whether it is kept and how — never Overterm's own secrets nor a password manager's, what looks like a credential only when asked —, how an item is said |
+| `core/crates/foundation` | the Swift app's state files as Foundation writes them: `JSONEncoder`'s pretty JSON byte for byte, a file written whole, one that can't be read set aside |
+| `core/crates/snippets` | saved commands and their `{{placeholders}}`: the person's in `snippets.json`, a repository's `.overterm/snippets.json` read and added to without moving the team's bytes |
+| `core/crates/saved-layouts` | an island kept by name, its tabs, panes, folders, agents and pins, in `layouts.json` as the Swift app writes it |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
@@ -2244,13 +2252,48 @@ of. It only reads: nothing in it can change anything in a cluster.
   (`~/.kube/kuberc`), so that is off.
 - **What is known to fail isn't started**: a sign-in program that isn't there, or
   one that wants a terminal, for a proxy has none.
+- **One proxy to a cluster** (`Ways`), however many ask: opened by the first, four at
+  most, closed after ten minutes without use. What a person looks at always gets
+  one, and one that only a watch uses is closed for it (`kube-rows`' `slots`).
+- **What failed is remembered for all.** After a sign-in that failed nobody asks
+  before the person presses Try Again, since each request would run their program
+  again; then the old proxy is ended, for its program may wait for a browser yet. A
+  cluster that isn't reached is asked by one, every 30 seconds, and at once in
+  another network. A connection that broke says nothing of the next.
+- **Eight seconds without an answer, where a program signs in, are said** as a
+  sign-in that is needed (`Stand::NeedsSignIn`), unless something else was answered
+  since. The request goes on: the person may be in the browser. Two contexts never
+  open a browser at once, and none is opened for a watch nobody asked for.
 - **The tests run the `kubectl` that is installed**, with a kubeconfig of their own
   that names a server of their own, and are passed over where there is none.
-- **On Windows none is started yet**, but by the tests. `kubectl` makes a socket
-  there, and it can be waited for as TCP's are (tokio has no unix sockets on
-  Windows). Who else could connect isn't known: the rights on the socket's file
-  should say, and in a first try they didn't. `who_may_connect_to_a_socket` asks,
-  and reports, where `OVERTERM_TEST_OTHER_USERS` is set on GitHub's machines.
+- **On Windows it is a unix socket too.** `kubectl` makes one there, and whoever may
+  write to its file may connect, and nobody else but an administrator, who can read
+  the person's kubeconfig as well. The folder's own rights decide nothing, but the
+  file takes them over as it is made. `proxy/tests/rights.rs` holds Windows to that,
+  as another user too, where `OVERTERM_TEST_OTHER_USERS` is set on GitHub's machines.
+  Until `overterm-net` can connect to one, only the tests start a proxy there.
+- **The socket is looked at before the first request** (`is_ours_alone`), on every
+  system: if others may open it, for a person or a policy opened the folder, the proxy
+  is ended and it is said which folder it was (`Problem::OpenToOthers`).
+
+### What is asked
+
+- **GETs, and nothing else can be asked**: an `Ask` is a path and what is accepted.
+  A refusal of the server's is an answer; `kubectl`'s own 500, in plain words, is a
+  `Problem`. A whole answer is 64 MB at the most, and one that is longer isn't asked
+  for again by itself. What an answer holds is never in `Debug`.
+- **`Kept` drives what asks** (`Cluster`, `Follow`) over a way: what to send, when,
+  and when to stop waiting is all theirs, so it is tested without a connection.
+  Dropped, its requests end. Whoever is told of news and reads it isn't told again
+  for that.
+- **A list that is gone (404) makes the cluster read again what it serves**, and a
+  server that refuses to stream one list isn't asked to stream the next.
+- **No thread waits, and there is no clock** in the crate: the app runs the futures
+  and gives the time (`Clock`). A thread of its own only has a `kubectl` that is
+  started. In the tests time goes on when it is told to.
+- **`overterm-kube-fake`** is the server the tests ask, by HTTP or as values. It can
+  be told to refuse, to hold its answers, to say something word for word, to cut
+  connections; and it keeps every request.
 
 ## What Argo CD and Flux deploy
 
@@ -2561,8 +2604,10 @@ written a plan file all the same.
 | an apply | in a session of its own | the same | in no job, with a console nobody sees |
 
 *Built are* the plan's and the init's lines, their turns, their stream, their end and
-the plan's file (`long`, `turns`, `heard`, `ending`, `plan_file`). *Still to come are*
-`show` and the apply, whose folder is none of the plans' and outlives the app with it.
+the plan's file, what is in a plan (`long`, `turns`, `heard`, `ending`, `plan_file`,
+`show`), and what is kept of all runs until the app ends (`session`): the last plans of a
+root, its last test, what a person has read of its state. *Still to come is* the apply,
+whose folder is none of the plans' and outlives the app with it.
 
 **What it says is read as it comes.** The thread that reads terraform's stream makes
 messages of it; who shows them takes all there are and asks again when it has drawn
@@ -2662,6 +2707,49 @@ own, which masks what looks like a secret. It is for a person's press: no agent,
 and no log may use it.
 
 *Not known:* what becomes of an apply when the person logs out.
+
+### What an agent may ask (`overterm-terraform-agents`)
+
+`core/crates/terraform-agents` has Terraform's tools for the bridge, fourteen, with the
+names, words and arguments that Swift's have (`Tests/Answers/bridge/tools.jsonl`). It asks
+the app for three things (`Host`): the checkout of a pane, what the person has marked, and
+the terraform they have set.
+
+- **Production is what the person has marked**, and an agent neither plans it, nor checks
+  its drift, nor makes real things there. It may read a plan that the person has made.
+- **A plan is asked about the first time**, for a root, its workspace and its backend, and
+  again once the code runs or reaches more than was agreed to (`Checkout::risks`): a
+  program that is started, an address, another root's state, a provider, a file that
+  couldn't be read. The modules that init put there count. What is there is read again
+  after the yes, for an agent may write while the person reads. *Between that reading and
+  terraform's own* lies a moment that nobody can close.
+- **No word of a line is the agent's.** It names a root, a file or an address. A path leads
+  only down from the checkout's top (`Checkout::open_file`, `named_folder`), and an address
+  is looked for in what was read.
+- **Providers start for an agent without a credential**, and only by the lock file that was
+  committed. That is told by its bytes against `HEAD`: git can be told to say nothing of a
+  file that has changed. An agent may commit a lock file of its own, so where it isn't the
+  base branch's, now or where this branch began, a person is asked once for that root and
+  for what stands in it: which version is another, which provider is new, or that the
+  hashes are others. A plan and a test with real providers have it in their own question.
+  With no other branch to compare with it is asked as well. *Not noticed* is an agent that
+  moves the base branch too, `origin/main` in this repository.
+- **A plan that an agent has saved** is copied and then read, so that it is the file that
+  was looked at.
+- **A state** answers from what the person has read in the last fifteen minutes. The agent's
+  own reading takes a state that is a file of the checkout and no other, and an object of a
+  production root isn't shown.
+- **A test with real providers is asked about each time**, runs on a root whose state is
+  elsewhere only where the person has said that it may be written to, and never on
+  production. One that is mocked runs at once.
+- **What it reads** is written from `agent::ForAgent` alone, and the bridge masks it once
+  more. A run is told only to an agent of the same checkout, and a plan is compared only
+  with those of the same repository's worktrees.
+
+*Not as in Swift:* a question doesn't say whether the commits are the person's own;
+`tf_plan_resource` names what forces a replacement but doesn't follow it to the line of a
+variable's file; `tf_why` has no lines of a log and knows of no init, since the session
+keeps neither.
 
 ## What runs on the computer
 

@@ -1,0 +1,12 @@
+{"answer":"local","input":{"absent":false,"check":null,"checking":false,"known":true,"local":null}}
+{"answer":"checking","input":{"absent":false,"check":null,"checking":true,"known":true,"local":["sha256:aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111"]}}
+{"answer":"local","input":{"absent":false,"check":null,"checking":false,"known":true,"local":[]}}
+{"answer":"unchecked","input":{"absent":false,"check":null,"checking":false,"known":true,"local":["sha256:aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111"]}}
+{"answer":"current","input":{"absent":false,"check":"remote","checking":false,"known":true,"local":["sha256:aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111"]}}
+{"answer":"current","input":{"absent":false,"check":"remote","checking":false,"known":true,"local":["sha256:cccc3333cccc3333cccc3333cccc3333cccc3333cccc3333cccc3333cccc3333"]}}
+{"answer":"available","input":{"absent":false,"check":"remote","checking":false,"known":true,"local":["sha256:9999000099990000999900009999000099990000999900009999000099990000"]}}
+{"answer":"differs","input":{"absent":false,"check":"remote","checking":false,"known":false,"local":["sha256:9999000099990000999900009999000099990000999900009999000099990000"]}}
+{"answer":"failed: Docker Hub has no such tag.","input":{"absent":false,"check":"failure","checking":false,"known":true,"local":["sha256:9999000099990000999900009999000099990000999900009999000099990000"]}}
+{"answer":"notInRegistry: Docker Hub has no such tag.","input":{"absent":true,"check":"failure","checking":false,"known":false,"local":["sha256:9999000099990000999900009999000099990000999900009999000099990000"]}}
+{"answer":"failed: Docker Hub has no such tag.","input":{"absent":true,"check":"failure","checking":false,"known":true,"local":["sha256:9999000099990000999900009999000099990000999900009999000099990000"]}}
+{"answer":"unchecked","input":{"absent":false,"check":"empty","checking":false,"known":true,"local":["sha256:9999000099990000999900009999000099990000999900009999000099990000"]}}

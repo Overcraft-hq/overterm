@@ -1,0 +1,7 @@
+{"answer":"deploy.sh release llm-service {{sha}}","input":{"command":"deploy.sh release {{service}} {{sha}}","values":{"service":"llm-service"}}}
+{"answer":"1 1","input":{"command":"{{a}} {{a}}","values":{"a":"1"}}}
+{"answer":"{{ a }}","input":{"command":"{{ a }}","values":{"a":"1"}}}
+{"answer":"no placeholders","input":{"command":"no placeholders","values":{"x":"y"}}}
+{"answer":"{{x}}","input":{"command":"{{x}}","values":{}}}
+{"answer":"","input":{"command":"{{x}}","values":{"x":""}}}
+{"answer":"$(rm -rf ~)","input":{"command":"{{x}}","values":{"x":"$(rm -rf ~)"}}}
