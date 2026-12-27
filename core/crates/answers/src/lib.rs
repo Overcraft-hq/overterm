@@ -173,6 +173,30 @@ impl Answers {
         }
     }
 
+    /// [`Answers::check`], with the parts of an answer that can't be the same
+    /// on both sides (a system's own error text) taken out of Swift's answer
+    /// and Rust's alike by `normalize`. Say at the call what it takes out and why.
+    pub fn check_normalized(
+        &self,
+        normalize: impl Fn(Value) -> Value,
+        answer: impl Fn(&Value) -> Value,
+    ) {
+        let normalized = Answers {
+            file: self.file.clone(),
+            cases: self
+                .cases
+                .iter()
+                .map(|case| Case {
+                    line: case.line,
+                    input: case.input.clone(),
+                    answer: normalize(case.answer.clone()),
+                })
+                .collect(),
+            differences: self.differences.clone(),
+        };
+        normalized.check(|input| normalize(answer(input)));
+    }
+
     /// [`Answers::check`]'s judgement: how many cases answered as a written
     /// difference says, or the report.
     pub fn compare(&self, answer: impl Fn(&Value) -> Value) -> Result<usize, String> {

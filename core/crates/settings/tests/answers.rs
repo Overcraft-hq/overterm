@@ -236,3 +236,173 @@ mod schema {
         answers.survives("text", 128, KeyCombo::parse);
     }
 }
+
+mod store {
+    use std::collections::BTreeMap;
+
+    use overterm_answers::text;
+    use overterm_settings::held::{BannerSummary, banner_lines};
+    use overterm_settings::store::{Files, Store};
+    use overterm_settings::value::Value;
+    use overterm_settings::visible;
+    use serde_json::{Map, Value as Json, json};
+
+    #[derive(Default)]
+    struct Memory {
+        settings: Option<String>,
+        confirmed: Option<String>,
+    }
+
+    impl Files for Memory {
+        fn settings(&self) -> Option<String> {
+            self.settings.clone()
+        }
+        fn write_settings(&mut self, text: &str) -> bool {
+            self.settings = Some(text.to_owned());
+            true
+        }
+        fn confirmed(&self) -> Option<String> {
+            self.confirmed.clone()
+        }
+        fn write_confirmed(&mut self, text: &str) {
+            self.confirmed = Some(text.to_owned());
+        }
+    }
+
+    fn json_value(json: &str) -> Option<Value> {
+        Value::from_json(&serde_json::from_str(json).ok()?)
+    }
+
+    fn opt_json(value: Option<&Value>) -> Json {
+        value.map_or(Json::Null, |value| json!(value.json()))
+    }
+
+    fn snapshot(store: Option<&Store<Memory>>, files: Option<&Memory>, watched: &[String]) -> Json {
+        let Some(store) = store else {
+            let files = files.expect("the files");
+            return json!({"file": files.settings, "confirmed": files.confirmed});
+        };
+        let mut values = Map::new();
+        let mut file_values = Map::new();
+        for key in watched {
+            values.insert(key.clone(), opt_json(store.value(key).as_ref()));
+            file_values.insert(key.clone(), opt_json(store.file_value(key).as_ref()));
+        }
+        let mut held = Map::new();
+        for (key, change) in store.held() {
+            let lines: Vec<Json> =
+                change.lines().into_iter().map(|line| json!([line.text, line.widens])).collect();
+            held.insert(
+                key.clone(),
+                json!({
+                    "current": opt_json(change.current.as_ref()),
+                    "proposed": opt_json(change.proposed.as_ref()),
+                    "before": opt_json(change.before.as_ref()),
+                    "written": opt_json(change.written.as_ref()),
+                    "lines": lines,
+                }),
+            );
+        }
+        let lines = banner_lines(store.held().values());
+        let summary = BannerSummary::new(&lines);
+        json!({
+            "values": values,
+            "fileValues": file_values,
+            "held": held,
+            "problems": store.problems(),
+            "file": store.files().settings,
+            "confirmed": store.files().confirmed,
+            "banner": {
+                "lines": lines,
+                "shown": summary.shown,
+                "hidden": summary.hidden,
+                "cut": summary.cut,
+                "keepInBanner": summary.keep_in_banner(),
+            },
+        })
+    }
+
+    /// The words after "until it does:" are Foundation's own, a JSON reader's
+    /// error, which Rust's reader can't say alike: taken out of both.
+    fn without_readers_words(value: Json) -> Json {
+        const PARSE: &str = "settings.json doesn't parse, so none of it applies until it does: ";
+        match value {
+            Json::String(text) if text.starts_with(PARSE) => json!(format!("{PARSE}…")),
+            Json::Array(items) => {
+                Json::Array(items.into_iter().map(without_readers_words).collect())
+            }
+            Json::Object(object) => Json::Object(
+                object
+                    .into_iter()
+                    .map(|(key, value)| (key, without_readers_words(value)))
+                    .collect(),
+            ),
+            other => other,
+        }
+    }
+
+    #[test]
+    fn the_stores_scenarios() {
+        overterm_answers::load("settings", "store").check_normalized(
+            without_readers_words,
+            |input| {
+                let watched = overterm_answers::texts(input, "watched");
+                let mut files = Some(Memory {
+                    settings: input["file"].as_str().map(str::to_owned),
+                    confirmed: None,
+                });
+                let mut store: Option<Store<Memory>> = None;
+                let mut snapshots = Vec::new();
+                for step in input["steps"].as_array().expect("steps") {
+                    if step.get("launch").is_some() {
+                        let taken = files
+                            .take()
+                            .or_else(|| store.take().map(Store::into_files))
+                            .expect("the files");
+                        store = Some(Store::launch(taken));
+                    } else if let Some(text) = step.get("write").and_then(Json::as_str) {
+                        match store.as_mut() {
+                            Some(store) => {
+                                store.files_mut().settings = Some(text.to_owned());
+                                store.reload();
+                            }
+                            None => {
+                                files.as_mut().expect("the files").settings = Some(text.to_owned())
+                            }
+                        }
+                    } else if let Some(text) = step.get("confirmed").and_then(Json::as_str) {
+                        match store.as_mut() {
+                            Some(store) => store.files_mut().confirmed = Some(text.to_owned()),
+                            None => {
+                                files.as_mut().expect("the files").confirmed = Some(text.to_owned())
+                            }
+                        }
+                    } else if let Some(store) = store.as_mut() {
+                        if let Some(key) = step.get("set").and_then(Json::as_str) {
+                            store.set(key, step["json"].as_str().and_then(json_value));
+                        } else if let Some(keys) = step.get("reset") {
+                            let keys = overterm_answers::texts(&json!({"keys": keys}), "keys");
+                            store.reset(&keys.iter().map(String::as_str).collect::<Vec<_>>());
+                        } else if let Some(text) = step.get("save").and_then(Json::as_str) {
+                            store.save(text);
+                        } else if step.get("keep").is_some() {
+                            let held: BTreeMap<_, _> = store.held().clone();
+                            store.keep(&held);
+                        } else if step.get("revert").is_some() {
+                            let held: BTreeMap<_, _> = store.held().clone();
+                            store.revert(&held);
+                        }
+                    }
+                    snapshots.push(snapshot(store.as_ref(), files.as_ref(), &watched));
+                }
+                Json::Array(snapshots)
+            },
+        );
+    }
+
+    #[test]
+    fn visible_text() {
+        overterm_answers::load("settings", "visible-text")
+            .check(|input| json!(visible::displayed(text(input, "text"))));
+    }
+}

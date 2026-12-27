@@ -246,6 +246,57 @@ impl Spec {
     pub fn problem(&self, value: &Value) -> Option<String> {
         problem(self.key, &self.kind, value)
     }
+
+    /// `value` with what doesn't fit left out, and why: an allow-listed
+    /// list's other names, an entry's fields it doesn't know or can't use.
+    /// A typo in one field must not drop a context's hand-set class with it;
+    /// anything else comes back as it is.
+    pub fn fitted(&self, value: Value) -> (Value, Vec<String>) {
+        if let (Kind::List { .. }, Some(allowed), Some(items)) =
+            (&self.kind, self.allowed_items, value.as_list())
+        {
+            let unknown: Vec<&String> =
+                items.iter().filter(|it| !allowed.contains(&it.as_str())).collect();
+            if unknown.is_empty() {
+                return (value, Vec::new());
+            }
+            let problems = unknown
+                .iter()
+                .map(|name| {
+                    format!(
+                        "\"{}\": \"{name}\" isn't one of the names it takes; it is ignored.",
+                        self.key
+                    )
+                })
+                .collect();
+            let kept = items.iter().filter(|it| allowed.contains(&it.as_str())).cloned().collect();
+            return (Value::List(kept), problems);
+        }
+        let (Kind::Entries { fields, .. }, Some(entries)) = (&self.kind, value.as_entries()) else {
+            return (value, Vec::new());
+        };
+        let mut kept = std::collections::BTreeMap::new();
+        let mut problems = Vec::new();
+        for (name, values) in entries {
+            let mut taken = std::collections::BTreeMap::new();
+            for (field, field_value) in values {
+                let place = format!("\"{}\" › \"{name}\": \"{field}\"", self.key);
+                let Some(spec) = fields.iter().find(|it| it.name == field.as_str()) else {
+                    problems.push(format!(
+                        "{place} isn't a field Overterm knows; it is left as it is."
+                    ));
+                    continue;
+                };
+                if let Some(problem) = problem(self.key, &spec.kind, field_value) {
+                    problems.push(format!("{place} {problem}; it is left out."));
+                    continue;
+                }
+                taken.insert(field.clone(), field_value.clone());
+            }
+            kept.insert(name.clone(), taken);
+        }
+        (Value::Entries(kept), problems)
+    }
 }
 
 fn quoted_list(choices: &[Choice]) -> String {
