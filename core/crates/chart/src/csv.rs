@@ -66,8 +66,8 @@ impl Unit {
         match self {
             Self::Count => "count",
             Self::Cores => "cores",
-            Self::Bytes => "bytes",
-            Self::BytesPerSecond => "bytes/s",
+            Self::Bytes | Self::Memory => "bytes",
+            Self::BytesPerSecond | Self::MemoryPerSecond => "bytes/s",
             Self::Ratio => "ratio",
             Self::PerSecond => "per second",
             Self::Seconds => "seconds",
