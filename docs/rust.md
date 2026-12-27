@@ -80,6 +80,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
 | `desktop/crates/quick-look` | a Mac's own preview of a file, for the files' panel |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
+| `desktop/crates/update` | is there a newer Overterm: versions compared, the preview's releases read and its file picked for this computer, the release's signed sums checked before a download is used, what each system does with it, what is said of it, the changelog's entries and the What's new chip (Building, Updates) |
 | `desktop/crates/import` | what the shipped app keeps for a person, copied into the preview's own folder |
 | `desktop/packaging/macos` | the app as a Mac's bundle: its programs, its icon, what it says of itself, signed |
 | `core/crates/command-line` | a command line read as a shell splits it, never run: its commands, and the program behind `sudo` and the like |
@@ -381,7 +382,8 @@ packager then has to do the following.
 
 The preview's packages are made by `.github/workflows/rust-packages.yml` on
 GitHub's machines, from a release build, checked from the package alone and
-kept as the run's artifacts for 14 days — never a release (#181 publishes).
+kept as the run's artifacts for 14 days — never a release: the release
+workflow calls it for one (Releasing the preview).
 It runs for a push to `rust` that changes the Rust code, a pull request that
 changes `desktop/packaging`, or by hand; it doesn't wait for `rust.yml`.
 
@@ -436,6 +438,147 @@ features, starts the app for 20 s, removes it, and checks that a file in
 - the programs have no icon of their own (no resource is linked into them): the
   shortcut and Apps & features show `overterm.ico`, the taskbar may not;
 - Narrator, and Turkish input.
+
+### Updates
+
+How the preview finds a newer preview, which file each system takes, and how
+that file is checked before it is used: `desktop/crates/update`
+(`overterm-update`, issue-tracker#181). Its rules and words that the Swift
+app has too (`UpdateChecker`, `Changelog`) answer as Swift's do
+(`Tests/Answers/updates`).
+
+**Its own releases, apart from the Swift app's.** A preview is released as
+a GitHub release tagged `preview-v<version>`, always a pre-release and never
+"latest". The Swift app asks `releases/latest`, which is neither, so it never
+sees one. The preview asks for the newest thirty releases and takes only its
+own tags, published and marked pre-release, so it never sees the Swift app's.
+Its version is the workspace's (`Cargo.toml`, `3.0.0-preview.N`), compared as
+SemVer: a pre-release comes before its release, and pre-releases compare by
+their identifiers (the one way it answers otherwise than Swift's
+`isNewer`). GitHub is asked without gh and without signing in: the
+repository is public, and gh is no tool a Linux or Windows machine has.
+
+**What a release carries.** The packages, named as the packaging names them,
+and the checksums signed:
+
+| File | For |
+|---|---|
+| `Overterm-Preview-<v>-arm64.dmg` | macOS, Apple silicon |
+| `Overterm-<v>-x86_64.AppImage` | Linux, run from the AppImage (`APPIMAGE` set) |
+| `overterm_<v>_amd64.deb` | Linux, installed by the .deb |
+| `Overterm-<v>-x64-setup.exe` | Windows |
+| `SHA256SUMS`, `SHA256SUMS.sig` | `sha256sum`'s lines for all of the above, and their Ed25519 signature |
+
+In both Linux names the version's `-` is a `~`, which Debian sorts before
+the release it precedes (`3.0.0~preview.1`). A system or processor with no
+file of its own (Intel Macs, Linux and Windows on ARM), or a release with
+two, is sent to the release's page.
+
+**The signature is Overterm's own.** Ed25519 over `SHA256SUMS`, made by the
+release workflow with a key only the repository's secrets hold
+(`UPDATE_SIGNING_KEY`), checked by the public half built into the app: the
+workflow builds with `OVERTERM_UPDATE_PUBLIC_KEY`, the repository's variable
+`UPDATE_PUBLIC_KEY` (`verify::PUBLIC_KEY`). One key, free, the same check on
+three systems — where each system's own code signing is another tool, two of
+them cost money, and none is bought yet; when one is, it signs the packages
+as well, and this check stays. A build without the key (`make rust`, the
+packages workflow's artifacts) checks for updates but downloads none: it
+sends the person to the page.
+
+**Checked before it is used, in this order**: the signature is the key's over
+the sums' exact bytes; the sums name the file once; GitHub's own digest of
+the file, where it says one, is the signed sum; the download is the size the
+release says and hashes to the sum. A download goes to a hidden file beside
+where it is going (`.overterm-update-*.part`), deleted at any failure or when
+the person gives it up, and takes its name only once all of that passed — so
+a file of that name already there stays whole until then. GitHub sends a
+download on to its storage once; redirects are followed five times at most,
+never from https to plain http.
+
+**What each system does with it** (`install::Plan`), so that an update that
+stops half-way leaves the app that runs as it was:
+
+- **macOS**: the disk image goes to Downloads and is opened; the person quits
+  the preview and drags the new one to Applications — as the Swift app's
+  update does. Installed by Homebrew, the preview's cask is
+  `overterm-preview`, never the Swift app's `overterm`, and its upgrade line
+  is typed into a tab, never run.
+- **Linux, AppImage**: downloaded beside the running AppImage and renamed
+  over it — one step on one disk; the running program keeps its file open
+  and runs on until it is started again. A folder it can't write in falls
+  the person is sent to the page.
+- **Linux, .deb**: downloaded to Downloads; `sudo apt install <file>` is typed
+  into a tab for the person to run, never run — it needs root. A repository
+  of our own for apt is a later step.
+- **Windows**: the installer goes to Downloads and is started with
+  `/SILENT /SUPPRESSMSGBOXES /NORESTART`; the app quits for it. Inno Setup
+  closes what is left of the app (`CloseApplications`), keeps the person's
+  choice of "for me" or "for everyone", and puts the old files back if it
+  fails part way.
+
+Not done yet: the app's side — Settings ▸ About's check and the strip's chip,
+the daily check (`updates.checkDaily`), and starting each plan through
+`overterm-platform`.
+
+### Releasing the preview
+
+`.github/workflows/rust-release.yml`, run by hand only (Actions → Rust
+release → Run workflow) on `rust`; nothing triggers it otherwise, since it
+runs a macOS machine and ends in a release. Bump the workspace's version
+(`Cargo.toml`, `[workspace.package]`) to the next pre-release in a commit
+first: it refuses a version that isn't one, or whose tag or release exists.
+It checks the update key before building, calls `rust-packages.yml` with the
+version (the .deb, the AppImage and the installer, each checked as on every
+push, built with the key's public half), makes the Mac's disk image itself,
+writes and signs `SHA256SUMS`, checks the signature with the public half alone,
+and makes a **draft** pre-release `preview-v<version>` with every file
+attached. A draft makes no tag and is seen by nobody but the repository's
+people.
+
+The owner sets the key once — free, and only theirs to make:
+
+```sh
+openssl genpkey -algorithm ed25519 -out update-key.pem
+gh secret set UPDATE_SIGNING_KEY < update-key.pem
+gh variable set UPDATE_PUBLIC_KEY --body "$(openssl pkey -in update-key.pem -pubout -outform DER | tail -c 32 | base64)"
+```
+
+and keeps `update-key.pem` somewhere safe off the computer. Lost, no preview
+updates itself again (each is installed by hand once, with a new key); out,
+anybody can sign an update, so a new key is made at once, and the previews
+built with the old one are installed by hand again. Ticking `unsigned` releases
+without it: downloaded by hand, never updated to.
+
+Then, before publishing the draft — publishing makes the tag, and it stays a
+pre-release, never "latest", so the Swift app never offers it:
+
+1. Write **What works where** into its notes: what works on macOS, Linux and
+   Windows, and what doesn't yet.
+2. Install each file on a clean machine: the disk image on a Mac (Apple
+   silicon), the .deb and the AppImage on Ubuntu 22.04 and 24.04, the installer
+   on Windows 11. Each opens, says this version in About, and runs a shell in a
+   tab; the Mac's runs beside Overterm and leaves its files alone.
+3. Overterm (the Swift app), on the same Mac, still checks for updates and
+   offers none of the preview's.
+
+Once published, from the previous preview on each of the three:
+
+4. It finds this version and updates to it: the AppImage in place, the .deb by
+   the `apt` line it types, the installer over the installed app, the disk
+   image opened. The updated app opens, says the new version, and the
+   person's settings are there.
+5. An update stopped half-way — the network cut, the app quit while it
+   downloads — leaves the old app running and opening, and no file of the
+   update behind but in Downloads.
+
+A step that fails before publishing: delete the draft. After: delete the
+release and its tag. Then fix, and run it again with the next version. Until the app's side of updates is done (Updates,
+Not done yet), 4 and 5 wait; 1–3 don't.
+
+What costs money or publishes is the owner's alone: running the workflow (a
+macOS machine), publishing the release, a Developer ID and notarization for
+the Mac, a certificate for Windows (Packages), and the preview's Homebrew
+cask, `overterm-preview`, in the tap.
 
 ## Ten minutes by hand
 

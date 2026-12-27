@@ -1,7 +1,7 @@
 # The Rust app's preview packages (docs/rust.md, Packages), built as they
 # would ship and checked from the package alone, then kept as the run's
-# artifacts for a person to try — never a release: publishing is
-# issue-tracker#181's.
+# artifacts for a person to try — never a release: rust-release.yml calls it
+# for one (`version` given), and publishes.
 #
 # Its own workflow, not a job of rust.yml: a package needs a release build of
 # its own, and a pull request that only changes code shouldn't wait for one.
@@ -29,9 +29,19 @@ on:
       - "desktop/packaging/**"
       - ".github/workflows/rust-packages.yml"
   workflow_dispatch:
+  # rust-release.yml's: the release's version, and the update key's public
+  # half built in (docs/rust.md, Updates).
+  workflow_call:
+    inputs:
+      version:
+        description: "The release's version (Cargo.toml's)"
+        required: true
+        type: string
 
+# Called, github.workflow is the caller's name: a release never cancels a
+# push's run, nor is cancelled by one.
 concurrency:
-  group: rust-packages-${{ github.ref }}
+  group: rust-packages-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -42,6 +52,9 @@ env:
   # A release without DuckDB's library builds otherwise (docs/rust.md, What
   # the packaging must do for DuckDB).
   OVERTERM_DUCKDB_REQUIRED: 1
+  # The update key's public half, for a release's build alone: any other
+  # build checks for updates but downloads none (docs/rust.md, Updates).
+  OVERTERM_UPDATE_PUBLIC_KEY: ${{ inputs.version != '' && vars.UPDATE_PUBLIC_KEY || '' }}
 
 jobs:
   linux:
@@ -89,13 +102,20 @@ jobs:
       - name: The licence texts it ships (make rust-licenses)
         run: cargo run --quiet --locked --package overterm-licenses
 
-      # 0.0.0 is the workspace's version until the Rust app has its own; the
-      # commit's date and hash after a `~`, which sorts before any release.
+      # A release's version as Debian sorts it, its `-` a `~` (before the
+      # release it precedes); else the workspace's, the commit's date and hash
+      # after a `~`, which sorts before any release.
       - name: Package
         id: package
+        env:
+          RELEASE: ${{ inputs.version }}
         run: |
-          version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "overterm-app") | .version')"
-          version="$version~git$(git log -1 --format=%cd --date=format:%Y%m%d).$(git rev-parse --short=9 HEAD)"
+          if [[ -n "$RELEASE" ]]; then
+            version="$(printf '%s' "$RELEASE" | sed 's/-/~/g')"
+          else
+            version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "overterm-app") | .version')"
+            version="$version~git$(git log -1 --format=%cd --date=format:%Y%m%d).$(git rev-parse --short=9 HEAD)"
+          fi
           desktop/packaging/linux/package.sh --version "$version" --duckdb "$RUNNER_TEMP/duckdb" --out dist
           echo "deb=$(ls dist/*.deb)" >>"$GITHUB_OUTPUT"
           echo "appimage=$(ls dist/*.AppImage)" >>"$GITHUB_OUTPUT"
@@ -180,9 +200,15 @@ jobs:
 
       - name: Version
         id: version
+        env:
+          RELEASE: ${{ inputs.version }}
         run: |
-          version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "overterm-app") | .version')"
-          echo "version=$version-git$(git log -1 --format=%cd --date=format:%Y%m%d).$(git rev-parse --short=9 HEAD)" >>"$GITHUB_OUTPUT"
+          if [[ -n "$RELEASE" ]]; then
+            echo "version=$RELEASE" >>"$GITHUB_OUTPUT"
+          else
+            version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "overterm-app") | .version')"
+            echo "version=$version-git$(git log -1 --format=%cd --date=format:%Y%m%d).$(git rev-parse --short=9 HEAD)" >>"$GITHUB_OUTPUT"
+          fi
 
       # Signed only when the repository has the certificate (docs/rust.md,
       # Packages); a pull request from a fork never has it.
