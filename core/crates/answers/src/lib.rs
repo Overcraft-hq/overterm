@@ -248,11 +248,18 @@ impl Answers {
             wrong.len(),
             self.cases.len()
         );
-        for item in wrong.iter().take(12) {
+        // Twelve, or every one with OVERTERM_ANSWERS_ALL set.
+        let shown =
+            if std::env::var_os("OVERTERM_ANSWERS_ALL").is_some() { usize::MAX } else { 12 };
+        for item in wrong.iter().take(shown) {
             let _ = writeln!(report, "{item}");
         }
-        if wrong.len() > 12 {
-            let _ = writeln!(report, "…and {} more", wrong.len() - 12);
+        if wrong.len() > shown {
+            let _ = writeln!(
+                report,
+                "…and {} more (OVERTERM_ANSWERS_ALL=1 shows them all)",
+                wrong.len() - shown
+            );
         }
         report.push_str(
             "If Rust is meant to answer otherwise, write the case to the .differs.jsonl file beside it with why (docs/rust-answers.md).",

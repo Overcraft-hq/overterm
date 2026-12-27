@@ -3,12 +3,30 @@
 use std::borrow::Cow;
 
 /// `url`, all of which is one address, without its whole userinfo:
-/// `https://user:token@host/x` is `https://host/x`, whatever the scheme and
-/// whatever stands before it. A userinfo has no `/`, `?` or `#` (RFC 3986), so
-/// the host ends at the first of them, and all is cut up to the last `@` before
-/// it: a password with an `@` or a space of its own goes too. The short form of
-/// ssh (`git@host:org/repo`) names a user, never a secret, and stays.
+/// `https://user:token@host/x` is `https://host/x`, whatever the scheme. A
+/// userinfo has no `/`, `?` or `#` (RFC 3986), so the host ends at the first
+/// of them, and all is cut up to the last `@` before it: a password with an
+/// `@` or a space of its own goes too. What doesn't start with a scheme
+/// (`1https://…`) is read as a text first ([`without_credentials`]), then its
+/// first host cut all the same. The short form of ssh (`git@host:org/repo`)
+/// names a user, never a secret, and stays. The Swift app's rule
+/// (`GitRemoteURL.withoutUserinfo`), the same.
 pub fn without_userinfo(url: &str) -> Cow<'_, str> {
+    let Some(at) = url.find("://") else { return Cow::Borrowed(url) };
+    let scheme = url[..at].trim_start_matches(char::is_whitespace);
+    let is_scheme = scheme.bytes().next().is_some_and(|b| b.is_ascii_alphabetic())
+        && scheme.bytes().all(in_scheme);
+    if is_scheme {
+        return without_first_userinfo(url);
+    }
+    match without_credentials(url) {
+        Cow::Borrowed(text) => without_first_userinfo(text),
+        Cow::Owned(text) => Cow::Owned(without_first_userinfo(&text).into_owned()),
+    }
+}
+
+/// The host after the first `://` cut at its last `@`, whatever stands before.
+fn without_first_userinfo(url: &str) -> Cow<'_, str> {
     let Some((before, rest)) = url.split_once("://") else { return Cow::Borrowed(url) };
     let host = &rest[..rest.find(AFTER_HOST).unwrap_or(rest.len())];
     match host.rfind('@') {
