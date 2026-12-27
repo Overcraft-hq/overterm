@@ -4142,7 +4142,9 @@ dependencies = [
  "overterm-editor",
  "overterm-fonts",
  "overterm-lsp",
+ "overterm-model3d",
  "overterm-platform",
+ "overterm-preview",
  "overterm-terminal",
  "raw-window-handle",
  "tempfile",
@@ -4255,6 +4257,26 @@ dependencies = [
  "windows 0.62.2",
  "windows-core 0.62.2",
  "zeroize",
+]
+
+[[package]]
+name = "overterm-preview"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "gpui",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "moxcms",
+ "overterm-fonts",
+ "overterm-model3d",
+ "overterm-platform",
+ "rayon",
+ "resvg",
+ "simplecss",
+ "svgtypes",
+ "tempfile",
 ]
 
 [[package]]

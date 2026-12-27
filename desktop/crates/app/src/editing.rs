@@ -5,15 +5,13 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use gpui::{AnyWindowHandle, App, Context, Entity, Focusable as _, Hsla, Window, prelude::*, rgb};
-use overterm_editor::{
-    EditorEvent, EditorPane, Location, Look, Options, Servers, Serving, VimMemory,
-};
-use overterm_platform::Platform;
-use overterm_terminal::TerminalSettings;
+use gpui::{AnyWindowHandle, App, Context, Entity, Focusable as _, Window, prelude::*};
+use overterm_editor::{EditorEvent, EditorPane, Location, Options, Servers, Serving, VimMemory};
+use overterm_terminal::Launch;
 
 use crate::Workspace;
 use crate::config::Configuration;
+use crate::document::Document;
 
 /// The file the program was started with.
 pub fn asked() -> Option<PathBuf> {
@@ -32,9 +30,31 @@ fn named(file: OsString) -> Option<PathBuf> {
 /// What every file's window is made with.
 #[derive(Clone)]
 pub struct Editing {
-    pub platform: Platform,
+    pub launch: Launch,
     pub configuration: Entity<Configuration>,
-    pub servers: Arc<Servers>,
+    /// Vim's memory and the servers in it are the same for all of them.
+    pub options: Options,
+}
+
+impl Editing {
+    pub fn new(
+        launch: Launch,
+        configuration: Entity<Configuration>,
+        servers: &Arc<Servers>,
+    ) -> Self {
+        let asked = std::env::var("OVERTERM_EDITOR").unwrap_or_default();
+        Self { launch, configuration, options: options(&asked, servers) }
+    }
+
+    /// Nothing of the person's, and no server but one a test sets.
+    #[cfg(test)]
+    pub fn isolated(cx: &mut App) -> Self {
+        let launch = crate::isolated();
+        let configuration = Configuration::open(&launch.platform, cx);
+        let nothing = overterm_platform::process::Environment::empty();
+        let servers = Servers::new(&launch.platform, launch.processes.clone(), nothing);
+        Self { launch, configuration, options: options("", &Arc::new(servers)) }
+    }
 }
 
 /// The settings as `asked` has them, by their names in settings.json without
@@ -58,22 +78,6 @@ fn options(asked: &str, servers: &Arc<Servers>) -> Options {
     }
 }
 
-/// The terminal's colours, until the app has a look of its own.
-pub fn look(settings: &TerminalSettings) -> Look {
-    let colors = &settings.colors;
-    let color = |(r, g, b)| -> Hsla { rgb(u32::from_be_bytes([0, r, g, b])).into() };
-    let palette = std::array::from_fn(|index| {
-        let one = colors.palette[index];
-        color((one.r, one.g, one.b))
-    });
-    let (behind, text) = (colors.background, colors.foreground);
-    Look::of_terminal(
-        color((behind.r, behind.g, behind.b)),
-        color((text.r, text.g, text.b)),
-        palette,
-    )
-}
-
 impl Workspace {
     pub fn editing(
         file: PathBuf,
@@ -81,13 +85,12 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let Editing { platform, configuration, servers } = editing;
+        let configuration = &editing.configuration;
         let settings = configuration.read(cx).settings().clone();
-        let look = look(&settings);
-        let options = options(&std::env::var("OVERTERM_EDITOR").unwrap_or_default(), servers);
-        let editor = cx.new(|cx| EditorPane::open(file, platform, options, look, window, cx));
-        window.focus(&editor.focus_handle(cx), cx);
-        window.set_window_title(&editor.read(cx).name());
+        let background = crate::background(&settings);
+        let document = cx.new(|cx| Document::open(file, editing, window, cx));
+        window.focus(&document.focus_handle(cx), cx);
+        window.set_window_title(&document.read(cx).name());
         window.on_window_should_close(cx, |window, cx| {
             let may = !is_unsaved(window, cx);
             if !may {
@@ -96,11 +99,8 @@ impl Workspace {
             may
         });
         let all = editing.clone();
-        cx.subscribe_in(&editor, window, move |_, editor, event, window, cx| match event {
-            EditorEvent::Unsaved(is_unsaved) => window.set_window_edited(*is_unsaved),
-            EditorEvent::SaveAll => {
-                editor.update(cx, |editor, cx| editor.save(window, cx)).detach();
-            }
+        cx.subscribe_in(&document, window, move |_, _, event, window, cx| match event {
+            EditorEvent::SaveAll => cx.defer(save_all),
             // Vim's. What is unsaved is asked about, `!` or not: as in the
             // app there is, closing always asks.
             EditorEvent::Close { .. } => window.defer(cx, close),
@@ -115,8 +115,8 @@ impl Workspace {
         cx.observe_in(configuration, window, |workspace, configuration, _, cx| {
             let settings = configuration.read(cx).settings().clone();
             workspace.background = crate::background(&settings);
-            if let Some(editor) = &workspace.editor {
-                editor.update(cx, |editor, cx| editor.set_look(self::look(&settings), cx));
+            if let Some(document) = &workspace.document {
+                document.update(cx, |document, cx| document.set_settings(settings, cx));
             }
             cx.notify();
         })
@@ -127,13 +127,16 @@ impl Workspace {
             configuration.update(cx, |configuration, cx| configuration.look(appearance, cx));
         })
         .detach();
-        let background = crate::background(&settings);
-        Self { content: editor.clone().into(), background, editor: Some(editor) }
+        Self { content: document.clone().into(), background, document: Some(document) }
     }
 }
 
+fn document(window: &Window, cx: &App) -> Option<Entity<Document>> {
+    window.root::<Workspace>().flatten()?.read(cx).document.clone()
+}
+
 fn editor(window: &Window, cx: &App) -> Option<Entity<EditorPane>> {
-    window.root::<Workspace>().flatten()?.read(cx).editor.clone()
+    document(window, cx)?.read(cx).editor().cloned()
 }
 
 fn is_unsaved(window: &Window, cx: &App) -> bool {
@@ -147,10 +150,10 @@ fn go_to(location: Location, editing: Editing, cx: &mut App) {
     let file = real(&location.path);
     for window in cx.windows() {
         let is_there = window.update(cx, |_, window, cx| {
-            let editor = editor(window, cx)?;
-            editor.read(cx).file().filter(|one| real(one) == file)?;
+            let document = document(window, cx)?;
+            Some(document.read(cx).file()).filter(|one| real(one) == file)?;
             window.activate_window();
-            editor.update(cx, |editor, cx| editor.go_to(&location, cx));
+            document.update(cx, |document, cx| document.go_to(&location, window, cx));
             Some(())
         });
         if let Ok(Some(())) = is_there {
@@ -161,8 +164,8 @@ fn go_to(location: Location, editing: Editing, cx: &mut App) {
         crate::appearance::true_colors(window);
         cx.new(|cx| {
             let workspace = Workspace::editing(location.path.clone(), &editing, window, cx);
-            if let Some(editor) = &workspace.editor {
-                editor.update(cx, |editor, cx| editor.go_to(&location, cx));
+            if let Some(document) = &workspace.document {
+                document.update(cx, |document, cx| document.go_to(&location, window, cx));
             }
             workspace
         })
@@ -173,6 +176,17 @@ fn go_to(location: Location, editing: Editing, cx: &mut App) {
         }
     })
     .detach();
+}
+
+/// Writes what is unsaved in every window.
+fn save_all(cx: &mut App) {
+    for window in cx.windows() {
+        let _ = window.update(cx, |_, window, cx| {
+            let editor = editor(window, cx).filter(|editor| editor.read(cx).is_unsaved())?;
+            editor.update(cx, |editor, cx| editor.save(window, cx)).detach();
+            Some(())
+        });
+    }
 }
 
 /// Closes the window, having asked about what is unsaved in it.
@@ -215,8 +229,6 @@ pub fn quit(cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use gpui::{TestAppContext, VisualTestContext};
-    use overterm_platform::process::warden::Guard;
-    use overterm_platform::process::{Environment, Processes};
 
     use super::*;
 
@@ -255,16 +267,11 @@ mod tests {
         assert_eq!(cx.windows().len(), 0);
     }
 
-    /// None of a person's starts in an isolated run.
-    fn servers() -> Arc<Servers> {
-        let platform = Platform::isolated(crate::APP).unwrap();
-        let processes = Processes::new(Guard::Nobody).unwrap();
-        Arc::new(Servers::new(&platform, processes, Environment::empty()))
-    }
-
     #[test]
     fn settings_by_their_names() {
-        let servers = servers();
+        let Launch { platform, processes, .. } = crate::isolated();
+        let nothing = overterm_platform::process::Environment::empty();
+        let servers = Arc::new(Servers::new(&platform, processes, nothing));
         let options = |asked: &str| {
             let one = options(asked, &servers);
             let (vim, servers) = (one.vim.is_some(), one.servers.is_some());
@@ -280,11 +287,9 @@ mod tests {
     fn open(file: PathBuf, cx: &mut TestAppContext) -> AnyWindowHandle {
         // Reading a file is a thread's, which a test's clock doesn't know.
         cx.executor().allow_parking();
-        let platform = Platform::isolated(crate::APP).unwrap();
         cx.update(overterm_editor::init);
         let window = cx.add_window(|window, cx| {
-            let configuration = Configuration::open(&platform, cx);
-            let editing = Editing { platform, configuration, servers: servers() };
+            let editing = Editing::isolated(cx);
             Workspace::editing(file, &editing, window, cx)
         });
         cx.run_until_parked();
@@ -318,16 +323,95 @@ mod tests {
             assert_eq!(selected.first(), Some(&(7..10)));
         };
         let new = go(cx);
-        let begun = std::time::Instant::now();
-        while new.read_with(cx, |editor, _| editor.is_reading()) {
-            assert!(begun.elapsed().as_secs() < 20);
-            cx.run_until_parked();
-        }
+        is_read(&new, cx);
         is_there(&new, cx);
         let start = 0..0;
         new.update(cx, |editor, cx| editor.select(&[start], cx));
         assert_eq!(go(cx), new);
         is_there(&new, cx);
+    }
+
+    fn is_read(editor: &Entity<EditorPane>, cx: &mut TestAppContext) {
+        let begun = std::time::Instant::now();
+        while editor.read_with(cx, |editor, _| editor.is_reading()) {
+            assert!(begun.elapsed().as_secs() < 20);
+            cx.run_until_parked();
+        }
+    }
+
+    /// A window that shows a file's preview turns to its text for a place in
+    /// it, and keeps what is unsaved there; a picture has no text to turn to.
+    #[gpui::test]
+    fn a_place_in_a_previewed_file_is_in_its_text(cx: &mut TestAppContext) {
+        use overterm_lsp::{Encoding, Position, Range};
+
+        let folder = tempfile::tempdir().unwrap();
+        let (text, drawing) = (folder.path().join("a.rs"), folder.path().join("b.svg"));
+        let (model, picture) = (folder.path().join("c.obj"), folder.path().join("d.png"));
+        std::fs::write(&text, "one\n").unwrap();
+        std::fs::write(&drawing, "<svg xmlns='http://www.w3.org/2000/svg'\n width='3'/>").unwrap();
+        std::fs::write(&model, "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n").unwrap();
+        std::fs::write(&picture, b"\x89PNG\r\n\x1a\n\0\0").unwrap();
+        let from = open(text, cx);
+        let go = |path: &Path, cx: &mut TestAppContext| {
+            let place = |character| Position { line: 1, character };
+            let range = Range { start: place(1), end: place(4) };
+            let location = Location { path: path.into(), range, encoding: Encoding::default() };
+            let from = cx.update_window(from, |_, window, cx| editor(window, cx).unwrap());
+            from.unwrap().update(cx, |_, cx| cx.emit(EditorEvent::GoTo(location)));
+            cx.run_until_parked();
+        };
+        let shown = |window: AnyWindowHandle, cx: &mut TestAppContext| {
+            cx.update_window(window, |_, window, cx| {
+                let document = document(window, cx).unwrap();
+                assert!(document.focus_handle(cx).is_focused(window));
+                let document = document.read(cx);
+                (document.shows_text(), document.editor().cloned())
+            })
+            .unwrap()
+        };
+        let is_there = |editor: &Entity<EditorPane>, begin, cx: &mut TestAppContext| {
+            is_read(editor, cx);
+            let selected = editor.read_with(cx, |editor, cx| editor.selections(cx));
+            assert_eq!(selected.first(), Some(&(begin..begin + 3)));
+        };
+
+        // One whose text has something unsaved, behind its preview.
+        let window = open(drawing.clone(), cx);
+        let (_, there) = shown(window, cx);
+        is_read(&there.unwrap(), cx);
+        let mut inside = VisualTestContext::from_window(window, cx);
+        inside.simulate_input("x");
+        inside.dispatch_action(crate::document::SwitchView);
+        assert!(!shown(window, cx).0);
+        go(&drawing, cx);
+        let (is_text, there) = shown(window, cx);
+        assert!(is_text);
+        let there = there.unwrap();
+        is_there(&there, 42, cx);
+        assert!(there.read_with(cx, |editor, _| editor.is_unsaved()));
+
+        // One that opened in its preview, and one that isn't open yet.
+        let window = open(model.clone(), cx);
+        let (is_text, none) = shown(window, cx);
+        assert!(!is_text && none.is_none());
+        go(&model, cx);
+        let (is_text, there) = shown(window, cx);
+        assert!(is_text);
+        is_there(&there.unwrap(), 9, cx);
+        assert_eq!(cx.windows().len(), 3);
+        let other = folder.path().join("e.obj");
+        std::fs::copy(&model, &other).unwrap();
+        go(&other, cx);
+        assert_eq!(cx.windows().len(), 4);
+        let (is_text, there) = shown(cx.windows()[3], cx);
+        assert!(is_text);
+        is_there(&there.unwrap(), 9, cx);
+
+        let window = open(picture.clone(), cx);
+        go(&picture, cx);
+        let (is_text, none) = shown(window, cx);
+        assert!(!is_text && none.is_none());
     }
 
     #[gpui::test]

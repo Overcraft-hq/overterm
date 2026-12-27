@@ -8,21 +8,22 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyWindowHandle, AppContext as _, AsyncApp, Entity, Keystroke, PlatformInput, ScrollDelta,
+    AnyWindowHandle, App, AppContext as _, AsyncApp, Entity, Keystroke, PlatformInput, ScrollDelta,
     ScrollEvent, WindowKind, point, px,
 };
-use overterm_editor::EditorPane;
 
 use super::{Diagnosis, Result, pause, usage};
 use crate::Workspace;
 use crate::config::Configuration;
+use crate::document::Document;
 use crate::editing::Editing;
 
 const SAMPLE: &str = include_str!("../editing.rs");
 
-struct Shown {
-    window: AnyWindowHandle,
-    editor: Entity<EditorPane>,
+/// A file in a window.
+pub(super) struct Shown {
+    pub window: AnyWindowHandle,
+    pub document: Entity<Document>,
 }
 
 impl Diagnosis {
@@ -61,7 +62,8 @@ impl Diagnosis {
         self.write("editor.txt", &report)
     }
 
-    async fn edit(
+    /// Opens a file as the app does.
+    pub(super) async fn edit(
         &self,
         file: &Path,
         size: (f32, f32),
@@ -69,25 +71,26 @@ impl Diagnosis {
         cx: &mut AsyncApp,
     ) -> Result<Shown> {
         let options = Self::options(size, kind, cx);
-        let (platform, file) = (self.launch.platform.clone(), PathBuf::from(file));
+        let (launch, file) = (self.launch.clone(), PathBuf::from(file));
         let servers = self.servers.clone();
         let made = Rc::new(OnceCell::new());
         let place = Rc::clone(&made);
         let opened = cx.update(|cx| {
-            let configuration = Configuration::open(&platform, cx);
-            let editing = Editing { platform, configuration, servers };
+            let configuration = Configuration::open(&launch.platform, cx);
+            crate::bind_keys(&configuration, cx);
+            let editing = Editing::new(launch, configuration, &servers);
             cx.open_window(options, move |window, cx| {
                 crate::appearance::true_colors(window);
                 cx.new(|cx| {
                     let workspace = Workspace::editing(file, &editing, window, cx);
-                    let _ = place.set(workspace.editor.clone());
+                    let _ = place.set(workspace.document.clone());
                     workspace
                 })
             })
         });
         let window = opened.await.map_err(|error| error.to_string())?.into();
-        let editor = made.get().cloned().flatten().ok_or("no editor in the window")?;
-        Ok(Shown { window, editor })
+        let document = made.get().cloned().flatten().ok_or("no file in the window")?;
+        Ok(Shown { window, document })
     }
 
     async fn measure_editor(
@@ -99,7 +102,7 @@ impl Diagnosis {
         let before = usage(&self.launch.processes, cx).await.1;
         let begun = Instant::now();
         let shown = self.edit(file, (1200., 800.), WindowKind::PopUp, cx).await?;
-        while cx.update(|cx| shown.editor.read(cx).is_reading()) {
+        while cx.update(|cx| shown.is_reading(cx)) {
             pause(cx, 1).await;
         }
         let _ = writeln!(
@@ -131,7 +134,12 @@ impl Diagnosis {
         Ok(())
     }
 
-    async fn editor_picture(&self, shown: &Shown, name: &str, cx: &mut AsyncApp) -> Result<()> {
+    pub(super) async fn editor_picture(
+        &self,
+        shown: &Shown,
+        name: &str,
+        cx: &mut AsyncApp,
+    ) -> Result<()> {
         shown.draw(cx);
         pause(cx, 200).await;
         shown.draw(cx);
@@ -180,7 +188,11 @@ fn line() -> String {
 }
 
 impl Shown {
-    fn draw(&self, cx: &mut AsyncApp) {
+    fn is_reading(&self, cx: &App) -> bool {
+        self.document.read(cx).editor().is_none_or(|editor| editor.read(cx).is_reading())
+    }
+
+    pub fn draw(&self, cx: &mut AsyncApp) {
         let _ = self.window.update(cx, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
@@ -188,7 +200,7 @@ impl Shown {
     }
 
     /// Through the window's own handling of keys. They reach nothing else.
-    fn keys(&self, keys: &str, cx: &mut AsyncApp) {
+    pub fn keys(&self, keys: &str, cx: &mut AsyncApp) {
         let os = cx.update(|cx| cx.platform_info().os);
         for key in keys.split_whitespace() {
             let Ok(mut stroke) = Keystroke::parse_with_os(key, os) else { continue };
@@ -212,7 +224,7 @@ impl Shown {
 
     /// How long frames took, and how long the window was held at most, with
     /// `act` done every 33 ms.
-    async fn sample(
+    pub async fn sample(
         &self,
         name: &str,
         milliseconds: u64,
@@ -261,7 +273,7 @@ impl Shown {
         report.push('\n');
     }
 
-    fn close(&self, cx: &mut AsyncApp) {
+    pub fn close(&self, cx: &mut AsyncApp) {
         let _ = self.window.update(cx, |_, window, _| window.remove_window());
     }
 }
