@@ -1,0 +1,31 @@
+{"answer":{"tools":"pane-a"},"input":{"authorization":"Bearer own","path":"/mcp/pane-a"}}
+{"answer":{"hook":"pane-a"},"input":{"authorization":"Bearer own","path":"/hook/pane-a"}}
+{"answer":{"refused":401},"input":{"authorization":"Bearer own","path":"/mcp/pane-b"}}
+{"answer":{"refused":401},"input":{"authorization":"Bearer own","path":"/mcp/pane-c"}}
+{"answer":{"refused":404},"input":{"authorization":"Bearer own","path":"/mcp/"}}
+{"answer":{"refused":404},"input":{"authorization":"Bearer own","path":"/mcp"}}
+{"answer":{"refused":404},"input":{"authorization":"Bearer own","path":"/"}}
+{"answer":{"refused":404},"input":{"authorization":"Bearer own","path":""}}
+{"answer":{"tools":"pane-a"},"input":{"authorization":"Bearer own","path":"/mcp/pane-a/"}}
+{"answer":{"tools":"pane-a"},"input":{"authorization":"Bearer own","path":"//mcp//pane-a"}}
+{"answer":{"refused":404},"input":{"authorization":"Bearer own","path":"/mcp/pane-a/x"}}
+{"answer":{"tools":"pane-a"},"input":{"authorization":"Bearer own","path":"/mcp/pane-a?x=1"}}
+{"answer":{"refused":404},"input":{"authorization":"Bearer own","path":"/mcp?/pane-a"}}
+{"answer":{"refused":404},"input":{"authorization":"Bearer own","path":"/MCP/pane-a"}}
+{"answer":{"refused":401},"input":{"authorization":"Bearer own","path":"/mcp/pane%2Da"}}
+{"answer":{"refused":404},"input":{"authorization":"Bearer own","path":"/tools/pane-a"}}
+{"answer":{"tools":"pane-a"},"input":{"authorization":"Bearer own","path":"mcp/pane-a"}}
+{"answer":{"refused":401},"input":{"authorization":"","path":"/mcp/pane-a"}}
+{"answer":{"refused":401},"input":{"authorization":"Bearer other","path":"/mcp/pane-a"}}
+{"answer":{"refused":401},"input":{"authorization":"bearer own","path":"/mcp/pane-a"}}
+{"answer":{"refused":401},"input":{"authorization":"Bearer  own","path":"/mcp/pane-a"}}
+{"answer":{"refused":401},"input":{"authorization":"Bearer own ","path":"/mcp/pane-a"}}
+{"answer":{"refused":401},"input":{"authorization":"Bearer","path":"/mcp/pane-a"}}
+{"answer":{"refused":401},"input":{"authorization":"Bearer ","path":"/mcp/pane-a"}}
+{"answer":{"refused":401},"input":{"authorization":"Basic own","path":"/mcp/pane-a"}}
+{"answer":{"refused":401},"input":{"authorization":"own","path":"/mcp/pane-a"}}
+{"answer":{"refused":401},"input":{"authorization":"Bearer ownown","path":"/mcp/pane-a"}}
+{"answer":{"refused":401},"input":{"authorization":"Bearer 0","path":"/mcp/pane-a"}}
+{"answer":{"refused":401},"input":{"authorization":"","path":"/hook/pane-a"}}
+{"answer":{"refused":401},"input":{"authorization":"Bearer other","path":"/hook/pane-a"}}
+{"answer":{"refused":404},"input":{"authorization":"","path":"/nowhere"}}

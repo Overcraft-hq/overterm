@@ -1,0 +1,2 @@
+{"input":{"authorization":"Bearer own","path":""},"rust":{"refused":400},"why":"what is no address at all is no request: hyper refuses it before anybody looks who it is for"}
+{"input":{"authorization":"Bearer own","path":"mcp/pane-a"},"rust":{"refused":400},"why":"a path begins with a slash (RFC 9112): without one it is no request, and hyper refuses it"}

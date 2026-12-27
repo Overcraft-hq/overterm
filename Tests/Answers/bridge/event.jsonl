@@ -1,0 +1,1 @@
+{"answer":"event: message\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\"}\n\n","input":{"message":{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}}}
