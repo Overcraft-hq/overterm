@@ -26,7 +26,7 @@ use super::leader::code;
 use super::line::Word;
 use super::script::Start;
 use super::spawn::{How, Plan, Started};
-use super::warden::press;
+use super::warden::{press, press_for};
 use crate::process::outcome::{Listed, One, end_the_rest};
 use crate::process::{Began, Command, Environment, Exit, Outcome, ProcessError, ProcessId, Stream};
 use crate::sealed::Lent;
@@ -176,7 +176,13 @@ fn run(
     if helpers.is_empty() {
         let _ = job.terminate();
     }
-    end_the_rest(outcome, was_interrupted, file, program, helpers, || {
+    // Who is behind a script is in its console, and in the group that it led.
+    let pass_on = |behind: &ProcessId| {
+        if bell.is_rung() {
+            press_for(behind.pid(), started.pid);
+        }
+    };
+    end_the_rest(outcome, was_interrupted, file, program, helpers, pass_on, || {
         let listed = job.listed();
         let rest = listed.pids.into_iter().filter_map(ProcessId::of);
         let rest = rest.filter(|id| !id.is_a_consoles_host());

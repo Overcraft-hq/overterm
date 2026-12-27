@@ -990,6 +990,13 @@ fn a_program_behind_another_by_its_name_is_waited_for() {
     std::thread::sleep(Duration::from_millis(200));
     assert!(program.is_running() && launched.id().is_running());
     assert_eq!(Outcome::read(&outcome).unwrap(), None);
+    // From here on it is the one that an interrupt is for, whoever it is that sends it.
+    let has_heard = |count: &str| fs::read_to_string(at("heard")).is_ok_and(|it| it == count);
+    eventually("the first is heard", || has_heard("1"));
+    launched.signal(Signal::Interrupt).unwrap();
+    eventually("the second is", || has_heard("2"));
+    assert!(self::processes().signal_session(&launched.id(), Signal::Interrupt).unwrap());
+    eventually("the next app's is", || has_heard("3"));
     fs::write(at("go"), "").unwrap();
     launched.wait();
     assert_eq!(Outcome::read(&outcome).unwrap(), Some(Outcome::Ended(Exit::Unknown)));

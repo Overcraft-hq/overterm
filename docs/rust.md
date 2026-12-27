@@ -3415,7 +3415,9 @@ Terraform 1.17.3; *not tried* are OpenTofu, and a backend but `local` and `http`
 
 **What was started may not be terraform**: a script of the same name that starts it and
 waits dies of the interrupt that terraform still tidies up after. The launcher finds the
-real one by its name and waits for it. How that ends nobody can know. *Not seen* is that
+real one by its name and waits for it. How that ends nobody can know. A second interrupt
+meanwhile is for that one: on Windows the launcher still hears it, and presses the key in the
+real one's console, for the group that the script led. *Not seen* is that
 script's terraform once the launcher was killed too.
 **A script that ends and leaves terraform at it** hasn't ended the apply. The launcher names
 who is left. As long as terraform hasn't said its last words, what it did or why it failed,
