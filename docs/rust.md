@@ -1351,6 +1351,25 @@ The window only has the place for it (`Host::tab_info`).
   what the checkout takes on the disk (`overterm-disk`); containers, Terraform,
   an agent's calls; the last 15 minutes as a strip, and the way to Activity.
 
+### Every tab at once
+
+Tab Peek: the strip's tabs as cards, each showing what the tab shows now, to go
+to one by the arrows, its number, a few letters of its name, or a press. Where
+the cards lie is `Peek` in `overterm-layout`; `peek` in `overterm-window` draws
+them in the place of the tab in front.
+
+- **GPUI draws nothing smaller than it is**, so a terminal draws a small picture
+  of itself: `TerminalSketch`, from the rows that it has shaped for its own size.
+  Nothing is laid out anew, and no program hears of another size.
+- **Meanwhile no tab is drawn for itself**, and none says that it has something
+  new: ten times a second it is looked whether one has (`TerminalPane::is_other`),
+  and only then the cards are drawn again.
+- A tab that wasn't seen since the app started has no picture: its shell begins
+  when it is first shown. A file has its name.
+- There is no three-finger gesture: GPUI tells of pinching and scrolling on a
+  trackpad, and not of how many fingers are on it. The answers to a question on a
+  card, as the Swift app has them, wait for the agents.
+
 ### Groups
 
 A group is an island in the strip: its chip, its tabs and a + of its own on a
@@ -1592,6 +1611,7 @@ takes it back; any other key goes to the program, the first one before it.
 | Move the tab | — | Ctrl+Shift+Page Up, Page Down | Ghostty's |
 | Open the closed tab again | ⇧⌘T | Ctrl+Shift+R | ours |
 | Tab Info | ⌃⌘I | Ctrl+Shift+X, T | ours |
+| Every tab at once | ⇧⌘E | Ctrl+Shift+X, O | ours |
 | Back, forward over tabs | ⌃⌘[, ⌃⌘] | Ctrl+Shift+[, Ctrl+Shift+] | ours |
 | The next that needs you | ⌥⌘↓ | Ctrl+Shift+Y | ours |
 | New group of the marked tabs | ⌃⌘N | Ctrl+Shift+G, N | ours; ⌘ or Ctrl and a click marks one |
@@ -1689,6 +1709,7 @@ it.
 | | Paste; Select All; Find… | ⌘V G; ⌘A G; ⌘F G | the text can be changed; always; there is something to search | Ctrl and the letter; in a terminal with Shift |
 | View | Next Failure or Tab That Needs You | ⌥⌘↓ | a command failed in the pane, or a tab does | Ctrl+Shift+Y |
 | | Tab Info | ⌃⌘I | a tab is there | Ctrl+Shift+X, then T; the tab's menu |
+| | Tab Peek | ⇧⌘E | the strip has two tabs | Ctrl+Shift+X, then O |
 | | Toggle Sidebar; Files; Tab List | ⌘B | always | Ctrl+Shift+B; the rail |
 | Groups | Go to Group 1 … 9 | ⌃⌘1 … ⌃⌘9 | there is one at that place | Ctrl+Shift+G, 1 … 9 |
 | | Group Selected Tabs; Group Switcher; Focus on This Group; Stash Group; Broadcast Input to Group… | ⌃⌘N; ⌃⌘G; ⌃⌘F; ⌃⌘S; ⌃⌘B | a tab is there; a group; the tab is in one | Ctrl+Shift+G, then N, G, F, S, B |
@@ -1752,6 +1773,7 @@ Mac by hand.
 | `vim` with something unsaved and, in a split beside it, a file with something unsaved; Move Tab to New Window; type in both; then Move Tab to Window, back | The same `vim` and the same text, each time in a window in front that has the keyboard. The first window goes when that was its last tab |
 | The same with a PDF at some page, a picture and a model, to a window on a screen of another scale | At the same page; sharp on the other screen |
 | A server started in a tab, and Tab Info there; the pointer on its rows; Open; the server ended | It is there with its port within a second or two, its folder and command over the row, the page in the browser; gone from the list when it ended |
+| Several tabs, one that prints all the while (`while :; do date; sleep 0.2; done`), one with `vim`; ⇧⌘E; letters, Backspace, arrows, Return; again, and a card pressed | Every tab small and as it is now, the date going on; what isn't found is dimmed where it is; `vim` has its size when it is gone to |
 | Windows, Linux: the same three | The same. On Wayland the system places the windows |
 | The pointer on a tab, then along the others, down into the card, off the strip; typing while it is there | The card comes under each, never in the way of a press; typing takes it away and arrives |
 | Take hold of a tab that isn't in front and drag it down over the panes, slowly; let go at an edge; again, and Esc | The five places are drawn over the pane under the pointer, and the tab follows it. It becomes a pane there; with Esc nothing changes, and the program hears of no Esc |

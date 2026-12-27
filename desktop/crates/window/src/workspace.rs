@@ -32,6 +32,7 @@ use crate::keys::{self, CONTEXT, ShowPanel};
 use crate::menu::{Entry, Menu};
 use crate::pane::{Content, Host, Item, Pane, Running, SETTLED};
 use crate::panel::{Front, Panel};
+use crate::peek::Peeking;
 use crate::session::Closed;
 use crate::splits::{Area, Held};
 use crate::strip::{Places, Strip};
@@ -119,6 +120,8 @@ pub struct Workspace {
     pub(crate) grace: Option<Task<()>>,
     /// A tab is dragged over a pane.
     pub(crate) dropping: Option<Dropping>,
+    /// Every tab at once, in the place of the one in front.
+    pub(crate) peek: Option<Peeking>,
     /// What is told of a tab, under it.
     pub(crate) info: Option<Info>,
     /// What is said in the corner.
@@ -240,6 +243,7 @@ impl Workspace {
             asking: false,
             grace: None,
             dropping: None,
+            peek: None,
             info: None,
             corner: None,
             body: Area::default(),
@@ -496,7 +500,11 @@ impl Workspace {
         if front.is_some_and(|it| before != Some(it.id)) {
             self.page = None;
         }
-        let shown = front.filter(|_| self.page.is_none()).map(Tab::shown).unwrap_or_default();
+        if self.peek.as_ref().is_some_and(|it| it.was != front.map(|it| it.id)) {
+            self.peek = None;
+        }
+        let is_seen = self.page.is_none() && self.peek.is_none();
+        let shown = front.filter(|_| is_seen).map(Tab::shown).unwrap_or_default();
         for (id, pane) in &self.panes {
             if let Some(terminal) = pane.terminal() {
                 let shown = shown.contains(id);
@@ -1134,6 +1142,11 @@ impl Workspace {
 
     fn body(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let place = |card: gpui::Div| card.flex_1().min_w_0().h_full().into_any_element();
+        if let Some(peek) = &self.peek {
+            let whole = gpui::StyleRefinement::default().size_full();
+            let view = peek.view.clone().cached(whole);
+            return Some(place(card(&self.theme, self.theme.win, view)));
+        }
         if let Some(page) = self.shown_page() {
             let whole = gpui::StyleRefinement::default().size_full();
             return Some(place(card(&self.theme, self.theme.card, page.view().cached(whole))));

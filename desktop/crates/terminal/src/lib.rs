@@ -46,5 +46,6 @@ mod settings;
 mod shell;
 mod sprites;
 
+pub use element::TerminalSketch;
 pub use pane::{Launch, PaneEvent, PaneStats, TerminalPane, binding, performs};
 pub use settings::{Padding, TerminalSettings};

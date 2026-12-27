@@ -11,7 +11,7 @@ use crate::theme::ChromeTheme;
 
 /// Between two cards, and around them all.
 pub(crate) const GAP: Pixels = px(10.0);
-const RADIUS: Pixels = px(10.0);
+pub(crate) const RADIUS: Pixels = px(10.0);
 
 /// Text of the window's own is this large.
 pub(crate) const TEXT: Pixels = px(12.0);

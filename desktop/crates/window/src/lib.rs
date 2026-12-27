@@ -19,6 +19,7 @@
 //! | `popover`, `bars` | what is asked under an island's chip or a pinned tab; the bars of focus and broadcast |
 //! | `info`, `hover` | what the app tells of a tab, in a panel under it; the card under the pointer |
 //! | `checkout` | the branch the tab in front is on |
+//! | `peek` | every tab at once, each as it is now, to go to one |
 //! | `switcher`, `tab_list` | the islands and their tabs to go to; the tabs down a list |
 //! | `title_bar` | the window's buttons, its moving and its edges, by system |
 //! | `menu`, `menus` | a menu, and those of the strip |
@@ -46,6 +47,7 @@ mod menus;
 mod moving;
 mod pane;
 mod panel;
+mod peek;
 mod place;
 mod popover;
 mod session;

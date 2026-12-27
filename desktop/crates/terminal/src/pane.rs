@@ -1539,15 +1539,9 @@ impl TerminalPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Drawing {
-        let scale = window.scale_factor();
-        if self.inks.as_ref().is_none_or(|inks| inks.metrics.scale != scale) {
-            self.inks =
-                Some(Inks::new(&self.settings, self.font_size(), &self.frame.colors, window));
-            self.rest();
-        }
-        let metrics = self.inks.as_ref().map(|inks| inks.metrics).expect("just made");
+        let metrics = self.measured(window);
         self.fit(bounds, &metrics, cx);
-        self.corner = self.settings.padding.corner(bounds.origin, scale);
+        self.corner = self.settings.padding.corner(bounds.origin, metrics.scale);
         let before = self.frame.scroll;
         // In this order: what comes after the frame is taken wakes the pane.
         self.awaiting = false;
@@ -1564,7 +1558,42 @@ impl TerminalPane {
         }
         self.keep_time(cx);
         self.show_pictures(window, cx);
+        self.gathered(metrics, window, cx)
+    }
 
+    /// What it shows, for a small picture of it: neither its size nor what it is
+    /// waiting for changes by that. None before anything has run in it.
+    pub(crate) fn sketch(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Drawing> {
+        if self.launch.is_some() {
+            return None;
+        }
+        let metrics = self.measured(window);
+        self.frame = self.terminal.frame();
+        self.show_pictures(window, cx);
+        Some(self.gathered(metrics, window, cx))
+    }
+
+    /// Whether it shows something else than when it was last drawn, at any size.
+    pub fn is_other(&self) -> bool {
+        !Arc::ptr_eq(&self.terminal.frame(), &self.frame)
+    }
+
+    /// Of the font on this screen.
+    fn measured(&mut self, window: &Window) -> Metrics {
+        let scale = window.scale_factor();
+        if self.inks.as_ref().is_none_or(|inks| inks.metrics.scale != scale) {
+            self.inks =
+                Some(Inks::new(&self.settings, self.font_size(), &self.frame.colors, window));
+            self.rest();
+        }
+        self.inks.as_ref().map(|inks| inks.metrics).expect("just made")
+    }
+
+    fn gathered(&mut self, metrics: Metrics, window: &Window, cx: &App) -> Drawing {
         let frame = Arc::clone(&self.frame);
         let inks = self.inks.as_mut().expect("made above");
         let rows = rows(inks, &frame, self.above.as_ref(), self.shift, window);

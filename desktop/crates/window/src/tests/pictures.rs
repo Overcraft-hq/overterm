@@ -129,16 +129,17 @@ impl Shot {
         self.update(|it, _, _| it.places.get(id)).unwrap()
     }
 
+    pub fn draw(&mut self) {
+        let draw = |window: &mut Window, cx: &mut App| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        };
+        self.cx.update_window(self.handle, |_, window, cx| draw(window, cx)).unwrap();
+        self.cx.run_until_parked();
+    }
+
     pub fn picture(&mut self, name: &str) -> RgbaImage {
-        for _ in 0..3 {
-            self.cx
-                .update_window(self.handle, |_, window, cx| {
-                    window.refresh();
-                    window.draw(cx).clear(cx);
-                })
-                .unwrap();
-            self.cx.run_until_parked();
-        }
+        (0..3).for_each(|_| self.draw());
         let picture = self.cx.capture_screenshot(self.handle).unwrap();
         if let Some(folder) = std::env::var_os("OVERTERM_PICTURES") {
             std::fs::create_dir_all(&folder).unwrap();
@@ -243,6 +244,50 @@ fn a_menu_over_the_window() {
         let whole = Bounds::new(gpui::point(px(0.), px(0.)), size(px(900.), px(560.)));
         let accent = ChromeTheme::of_terminal(&settings(dark)).accent;
         assert!(count(&picture, whole, 900.0, accent) > 1000, "nothing in the menu is chosen");
+    }
+}
+
+/// Seven tabs, one of them in two panes, one that waits and one that is a file.
+#[test]
+fn every_tab_at_once() {
+    for dark in [true, false] {
+        let Some(mut shot) = Shot::new((1200.0, 760.0), dark) else { return };
+        let folder = if cfg!(windows) { "/C:/work" } else { "/work" };
+        let at = |name: &str| format!("\x1b]7;file://localhost{folder}/{name}\x07{PROMPT}");
+        let log = |name: &str| {
+            let line = |it: usize| {
+                let tone = 31 + it % 6;
+                format!(
+                    "\x1b[{tone}m{name}\x1b[0m line {it}: \x1b[4mjust\x1b[0m some words of it\r\n"
+                )
+            };
+            (0..60).map(line).collect::<String>() + PROMPT
+        };
+        let names = ["shop", "site", "api", "docs", "infra"];
+        let ids = names.map(|name| shot.tab(&(at(name) + "\r\n" + &log(name))));
+        for id in ids {
+            // Each has had the window for itself.
+            shot.update(|it, window, cx| it.go_to(id, window, cx));
+            shot.draw();
+        }
+        shot.runs(ids[1], "claude");
+        shot.feed(ids[1], "\x1b]9;Claude needs your permission to use Bash\x07");
+        shot.update(|it, window, cx| {
+            it.open_file(Path::new("/work/shop/main.rs"), window, cx);
+            it.go_to(ids[2], window, cx);
+            let pane = it.tabs.get(ids[2]).unwrap().focused;
+            it.split(pane, Some(overterm_layout::Direction::Right), window, cx);
+        });
+        shot.draw();
+        shot.update(|it, window, cx| {
+            it.go_to(ids[3], window, cx);
+            it.toggle_peek(window, cx);
+        });
+        let picture = shot.picture(if dark { "peek-dark" } else { "peek-light" });
+        let whole = Bounds::new(gpui::point(px(0.), px(0.)), size(px(1200.), px(760.)));
+        let theme = ChromeTheme::of_terminal(&settings(dark));
+        assert!(count(&picture, whole, 1200.0, theme.accent) > 1500, "no card is chosen");
+        assert!(count(&picture, whole, 1200.0, theme.term) > 100_000, "no terminal is shown");
     }
 }
 
