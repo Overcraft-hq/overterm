@@ -63,8 +63,8 @@ fn one_question_names_who_goes_and_who_doesnt() {
         (Errand::Stop(Pick::Picked), check(Errand::Stop(Pick::Picked), Os::Mac));
     let names = [(SERVER, "acme-server"), (NOHUP, "acme-worker"), (KEPT_ONE, "acme-keep")]
         .map(|(pid, name)| (Id::new(pid, u64::from(pid) * 1_000), name.to_owned()));
-    let names = HashMap::from(names);
-    let asked = checked.question(errand, Os::Mac, &names).unwrap();
+    let told = Told { names: HashMap::from(names), ..Told::default() };
+    let asked = checked.question(errand, Os::Mac, &told).unwrap();
     assert_eq!((&*asked.title, &*asked.button), ("Stop 3 processes?", "Stop 3 Processes"));
     assert!(!asked.is_critical && asked.typed_count.is_none());
     for text in [
@@ -74,16 +74,16 @@ fn one_question_names_who_goes_and_who_doesnt() {
     ] {
         assert!(asked.detail.contains(text), "{text:?} isn't in\n{}", asked.detail);
     }
-    assert!(checked.question(Errand::ForceQuit, Os::Mac, &names).unwrap().is_critical);
+    assert!(checked.question(Errand::ForceQuit, Os::Mac, &told).unwrap().is_critical);
     let nobody = Checked { send: Vec::new(), ..checked };
-    assert_eq!(nobody.question(errand, Os::Mac, &names), None);
+    assert_eq!(nobody.question(errand, Os::Mac, &told), None);
 }
 
 #[test]
 fn many_are_typed_and_the_rest_counted() {
     let send = (1..=51).map(|pid| Aim::new(Id::new(pid + 100, 1), None)).collect();
     let checked = Checked { send, refused: Vec::new() };
-    let asked = checked.question(Errand::Suspend, Os::Mac, &HashMap::new()).unwrap();
+    let asked = checked.question(Errand::Suspend, Os::Mac, &Told::default()).unwrap();
     assert!(asked.is_critical);
     assert_eq!(asked.typed_count, Some(51));
     assert!(asked.detail.contains("…and 31 more"));

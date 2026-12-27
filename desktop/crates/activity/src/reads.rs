@@ -3,7 +3,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{App, AppContext as _, Entity};
+use gpui::Entity;
 use overterm_activity::beside::Sources;
 use overterm_activity::open::OpenFiles;
 use overterm_activity::system;
@@ -11,7 +11,8 @@ use overterm_info::Readings;
 use overterm_platform::Platform;
 use overterm_platform::process::Processes;
 
-use crate::hands::{Hands, Holding};
+use crate::hands::Hands;
+use crate::holding::Holding;
 
 /// One for the app: every window's page has the same.
 #[derive(Clone)]
@@ -31,12 +32,11 @@ impl Reads {
     pub fn new(
         readings: Entity<Readings>,
         hands: impl Hands,
+        holding: Entity<Holding>,
         platform: &Platform,
         processes: &Processes,
-        cx: &mut App,
     ) -> Self {
         let sources = Arc::new(Sources::new(platform, processes));
-        let holding = cx.new(|_| Holding::default());
         let files = OpenFiles::new(system::here());
         let is_isolated = platform.is_isolated();
         Self { readings, sources, files, hands: Rc::new(hands), holding, is_isolated }

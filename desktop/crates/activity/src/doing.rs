@@ -3,7 +3,7 @@
 //! falls under another rule, gets nothing, and that is said. What was asked
 //! about is what is sent to, by the number and the start that the list showed.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -17,7 +17,8 @@ use overterm_activity::port_free::{self, Freeing, Stopped, Stopping, interrupt_r
 use overterm_activity::ports::{self, AIR_PLAY_SETTINGS, Plan, PortRow, Step as Frees, holders};
 use overterm_activity::process::{Id, Os};
 use overterm_activity::question::{Closes, Question, Questions, TYPED_ABOVE, quoted, scope};
-use overterm_activity::several::{Checked, Errand, Pick, Refused};
+use overterm_activity::row::Row;
+use overterm_activity::several::{Checked, Errand, Pick, Refused, Told};
 use overterm_activity::signal::{Aim, Answer, Priority, Signal};
 use overterm_activity::signals::Signals;
 use overterm_activity::snapshot::{Demand, Snapshot};
@@ -26,11 +27,12 @@ use overterm_activity::subject::{Known as Held, Subject};
 use overterm_activity::text::{count, displayed, folder_name};
 use overterm_window::Confirmation;
 
-use crate::hands::{Holding, Place, place_of};
+use crate::hands::{Place, place_of};
+use crate::holding::Holding;
 use crate::keys::{NO_PROCESS_OF_YOURS, NOTHING_CHOSEN, ONE_ROW};
 use crate::page::ActivityPage;
 use crate::reads::Reads;
-use crate::verbs::{ELSEWHERE, Wish, is_there_already, refusal};
+use crate::verbs::{ELSEWHERE, NONE_CERTAIN, Wish, is_there_already, refusal};
 
 /// What came of it is said for so long.
 const SAID: Duration = Duration::from_secs(6);
@@ -132,6 +134,7 @@ impl ActivityPage {
             (_, 0) => self.refuse(NOTHING_CHOSEN, cx),
             ([id], 1) => self.act(wish, *id, window, cx),
             ([], _) => self.refuse(NO_PROCESS_OF_YOURS, cx),
+            (all, _) if wish == Wish::Keep => self.keep(all, window, cx),
             (all, _) => match together(wish) {
                 Some(errand) => self.act_on_all(errand, all, window, cx),
                 None => self.refuse(ONE_ROW, cx),
@@ -142,16 +145,53 @@ impl ActivityPage {
     /// Does what the person wants of one process, having asked where that is to
     /// be asked.
     pub(crate) fn act(&mut self, wish: Wish, id: Id, window: &Window, cx: &mut Context<Self>) {
-        self.run(window, cx, async move |run| run.act(wish, id).await);
+        match wish {
+            Wish::Keep => self.keep(&[id], window, cx),
+            Wish::StopCertain => self.stop_certain(id, window, cx),
+            _ => self.run(window, cx, async move |run| run.act(wish, id).await),
+        }
     }
 
     /// The same for every one of them, with one question.
     fn act_on_all(&mut self, errand: Errand, all: &[Id], window: &Window, cx: &mut Context<Self>) {
-        let rows = all.iter().filter_map(|it| self.row(*it));
-        let all: Vec<(Aim, String)> = rows
-            .map(|it| (Aim::new(it.id(), it.path().map(str::to_owned)), it.name().to_owned()))
-            .collect();
-        self.run(window, cx, async move |run| run.act_on_all(errand, all).await);
+        let rows: Vec<_> = all.iter().filter_map(|it| self.row(*it)).collect();
+        let aims = rows.iter().map(|it| aim(it)).collect();
+        let names = rows.iter().map(|it| (it.id(), it.name().to_owned())).collect();
+        let told = Told { names, ..Told::default() };
+        self.run(window, cx, async move |run| run.act_on_all(errand, aims, told).await);
+    }
+
+    /// All that was certainly left behind where that one is listed.
+    fn stop_certain(&mut self, id: Id, window: &Window, cx: &mut Context<Self>) {
+        let Some((census, row)) = self.census().cloned().zip(self.row(id).cloned()) else {
+            return self.refuse("It has ended", cx);
+        };
+        let all = census.certain_beside(&row);
+        if all.is_empty() {
+            return self.refuse(NONE_CERTAIN, cx);
+        }
+        let (aims, told) = (all.iter().map(|it| aim(it)).collect(), census.left_in(&row));
+        let told = Told::left_in(&told, &all);
+        let errand = Errand::Stop(Pick::Certain);
+        self.run(window, cx, async move |run| run.act_on_all(errand, aims, told).await);
+    }
+
+    /// Those of them that were left behind aren't any more, as long as they run.
+    fn keep(&mut self, ids: &[Id], window: &Window, cx: &mut Context<Self>) {
+        let left = ids.iter().filter_map(|it| self.row(*it)).filter(|it| it.is_left_behind());
+        let left: Vec<_> = left.map(|it| (it.id(), it.name().to_owned())).collect();
+        let said = match left.as_slice() {
+            [] => return self.refuse("Keep is for Left Behind’s rows: none is selected", cx),
+            [(id, name)] => format!("Kept {}: it is yours to keep running", quoted(name, *id)),
+            all => format!("Kept {} processes: they are yours to keep running", all.len()),
+        };
+        self.run(window, cx, async move |run| {
+            let ids: Vec<Id> = left.iter().map(|it| it.0).collect();
+            run.holding(|it| it.keep(&ids));
+            // Whoever reads knows of it by now.
+            let _ = run.page.update(&mut run.cx, |it, cx| it.ask(cx));
+            Ok(Some(said))
+        });
     }
 
     /// Whoever holds the port lets it go, by that one's own verb.
@@ -395,7 +435,7 @@ impl Run {
 
     fn holding<R>(&mut self, change: impl FnOnce(&mut Holding) -> R) -> R {
         let holding = self.reads.holding.clone();
-        self.app(|cx| holding.update(cx, |it, _| change(it)))
+        self.app(|cx| holding.update(cx, |it, cx| it.changes(cx, change)))
     }
 
     /// Has the lists show what was just done.
@@ -414,6 +454,8 @@ impl Run {
                 Wish::End => Verb::to_stop(&subject.target),
                 Wish::Verb(verb) => verb,
                 Wish::Lower(_) => Verb::LowerPriority,
+                // The page's own to do.
+                Wish::Keep | Wish::StopCertain => return Err(No::Asked),
             };
             let rule = now.rule(verb, &subject);
             if let Some(why) = refusal(&rule) {
@@ -808,16 +850,13 @@ impl Run {
         Ok((now, checked))
     }
 
-    async fn act_on_all(&mut self, errand: Errand, all: Vec<(Aim, String)>) -> Done {
-        let mut names: HashMap<Id, String> =
-            all.iter().map(|(aim, name)| (aim.id, name.clone())).collect();
-        let aims = all.into_iter().map(|it| it.0).collect();
+    async fn act_on_all(&mut self, errand: Errand, aims: Vec<Aim>, mut told: Told) -> Done {
         let (now, asked) = self.check(errand, aims).await?;
         for one in &asked.refused {
-            names.entry(one.aim.id).or_insert_with(|| one.name.clone());
+            told.names.entry(one.aim.id).or_insert_with(|| one.name.clone());
         }
         let os = now.snapshot.os;
-        let Some(question) = asked.question(errand, os, &names) else {
+        let Some(question) = asked.question(errand, os, &told) else {
             let lines: Vec<_> = asked.refused.iter().take(20).map(Refused::line).collect();
             return Err(No::Told(
                 "None of them can be done that together".into(),
@@ -845,7 +884,7 @@ impl Run {
                     Errand::Stop(_) => it.asked(aim.id),
                     Errand::ForceQuit => {}
                     Errand::Suspend => {
-                        let name = names.get(&aim.id).cloned().unwrap_or_default();
+                        let name = told.names.get(&aim.id).cloned().unwrap_or_default();
                         it.held.suspended(vec![((*aim).clone(), name)], clock);
                     }
                 }
@@ -861,6 +900,8 @@ impl Run {
             true => format!("{done} {}", count(total, "process", "processes")),
             false => format!("{done} {sent} of {total}"),
         };
+        let left = if told.place.is_some() { " left behind" } else { "" };
+        let said = said + left;
         self.show().await;
         let mut lines: Vec<_> =
             refused.iter().take(20).map(|it| format!("Not sent — {}", it.line())).collect();
@@ -968,6 +1009,10 @@ fn with_tree(done: &str, name: &str, count: usize) -> String {
         0 | 1 => format!("{done} {name}"),
         _ => format!("{done} {name} and {} of its tree", count - 1),
     }
+}
+
+fn aim(row: &Row) -> Aim {
+    Aim::new(row.id(), row.path().map(str::to_owned))
 }
 
 /// What the page can do to several with one question.

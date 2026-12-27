@@ -124,6 +124,11 @@ impl Census {
         Subject::read(id, &self.snapshot, &self.owners, &self.context, &self.known)
     }
 
+    /// Where a row that was left behind is listed.
+    pub fn left_in(&self, row: &Row) -> LeftIn {
+        LeftIn::of(row, &self.context)
+    }
+
     /// The rows that Stop All Certain takes where `row` is listed.
     pub fn certain_beside(&self, row: &Row) -> Vec<Arc<Row>> {
         let place = LeftIn::of(row, &self.context);

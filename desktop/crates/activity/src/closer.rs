@@ -16,7 +16,7 @@ use overterm_activity::subject::Reader;
 use overterm_chart::{Chart, Series, Unit, Window, Zone};
 
 use crate::making::At;
-use crate::verbs::{Offer, offers};
+use crate::verbs::{Offer, offers, offers_left};
 
 const SPAN: i64 = 15 * 60 * 1_000;
 
@@ -44,7 +44,9 @@ pub(crate) struct Closer {
 pub(crate) fn offers_of(id: Id, census: &Census) -> Vec<Offer> {
     let Census { snapshot, context, known, owners, .. } = census;
     let reader = Reader::new(snapshot, owners, context, known);
-    reader.subject(id).map(|it| offers(&it, reader.policy())).unwrap_or_default()
+    let mut all = reader.subject(id).map(|it| offers(&it, reader.policy())).unwrap_or_default();
+    all.extend(census.row(id).into_iter().flat_map(|it| offers_left(it, census)));
+    all
 }
 
 impl Closer {

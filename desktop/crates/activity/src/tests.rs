@@ -7,8 +7,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    Entity, EntityId, Modifiers, MouseButton, TestAppContext, VisualTestContext, WeakEntity, point,
-    px, size,
+    AppContext as _, Entity, EntityId, Modifiers, MouseButton, TestAppContext, VisualTestContext,
+    WeakEntity, point, px, size,
 };
 use overterm_activity::context::{Context, Pane, Tab, TabId, Title};
 use overterm_activity::list::{Grouping, Item, Scope};
@@ -27,6 +27,7 @@ use overterm_window::{ChromeTheme, Tone, Workspace};
 
 use crate::hands::Hands;
 use crate::head::{counts, why_empty};
+use crate::holding::Holding;
 use crate::keys::KEYS;
 use crate::making::At;
 use crate::page::{ActivityPage, Wishes};
@@ -38,6 +39,7 @@ mod pictures;
 
 mod closer;
 mod errands;
+mod left_behind;
 mod verbs;
 
 pub fn theme(dark: bool) -> ChromeTheme {
@@ -146,7 +148,8 @@ impl Hands for Made {
 /// With nothing of the person's: no other program is asked.
 pub fn reads(readings: Entity<Readings>, hands: Made, cx: &mut gpui::App) -> Reads {
     let platform = Platform::isolated(App::PREVIEW).unwrap();
-    Reads::new(readings, hands, &platform, &Processes::new(Guard::Nobody).unwrap(), cx)
+    let holding = cx.new(|_| Holding::default());
+    Reads::new(readings, hands, holding, &platform, &Processes::new(Guard::Nobody).unwrap())
 }
 
 struct Stage<'a> {

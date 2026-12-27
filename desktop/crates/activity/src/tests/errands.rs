@@ -3,7 +3,6 @@
 
 use std::cell::Cell;
 
-use gpui::AppContext as _;
 use overterm_activity::beside::Sources;
 use overterm_activity::made::Done;
 use overterm_activity::policy::Verb;

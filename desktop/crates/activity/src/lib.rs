@@ -9,7 +9,8 @@
 //! | `making` | a reading made into rows, away from the interface |
 //! | `verbs` | what can be done to a process, for its menu, its detail and the keys |
 //! | `doing` | a verb from the key to its end: asked, read again, sent, watched |
-//! | `hands` | what a process is changed with, one for the app; what was stopped from here |
+//! | `hands` | what a process is changed with, one for the app |
+//! | `holding` | what was stopped or kept from here, and what the closed panes left; its file |
 //! | `keys` | every key of its own, what each does, and why it can't |
 //! | `rows` | the lists: their columns, a row, a cell |
 //! | `closer`, `detail` | the chosen row: what is made of it, with its charts, and how it is drawn |
@@ -21,6 +22,7 @@ mod detail;
 mod doing;
 mod hands;
 mod head;
+mod holding;
 mod keys;
 mod making;
 mod page;
@@ -35,6 +37,7 @@ mod tests;
 mod verbs;
 
 pub use hands::Hands;
+pub use holding::Holding;
 pub use page::Wishes;
 pub use panel::{ACTIVITY, Activity};
 pub use reads::Reads;

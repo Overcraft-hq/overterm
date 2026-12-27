@@ -1,14 +1,11 @@
 //! What processes are changed with, one for the app: the core's one way to
-//! send a signal, what the app alone knows of its panes, and what was stopped
-//! or put in the background from here and waits for the person's word.
+//! send a signal, and what the app alone knows of its panes.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use gpui::{App, Context, Entity, Task, Window, WindowHandle};
-use overterm_activity::held::Held;
 use overterm_activity::process::{Id, Os};
 use overterm_activity::question::Questions;
 use overterm_activity::signal::{Aim, Signal};
@@ -36,36 +33,6 @@ pub trait Hands: 'static {
         window: &mut Window,
         cx: &mut Context<Workspace>,
     );
-}
-
-/// What was done from here and isn't over.
-#[derive(Default)]
-pub struct Holding {
-    pub(crate) held: Held,
-    /// When each was asked to stop. It was only just: Force Quit doesn't ask
-    /// whether to try that first.
-    asked: HashMap<Id, Instant>,
-    /// The person quits and wants these stopped still.
-    pub(crate) stays: HashSet<Id>,
-}
-
-impl Holding {
-    const RECENT: Duration = Duration::from_secs(120);
-
-    pub(crate) fn asked(&mut self, id: Id) {
-        self.asked.retain(|_, at| at.elapsed() < Self::RECENT);
-        self.asked.insert(id, Instant::now());
-    }
-
-    pub(crate) fn was_asked(&self, id: Id) -> bool {
-        self.asked.get(&id).is_some_and(|at| at.elapsed() < Self::RECENT)
-    }
-
-    /// Everything that is stopped from here, a tree's parents first.
-    pub(crate) fn members(&self) -> Vec<(Aim, String)> {
-        let all = self.held.suspensions().iter();
-        all.flat_map(|it| it.members.iter().cloned()).collect()
-    }
 }
 
 /// A pane of any window's.
@@ -102,10 +69,8 @@ impl crate::Reads {
         }
     }
 
-    /// What went on by itself, or ended, isn't held any more.
     pub(crate) fn observe(&self, snapshot: &Snapshot, cx: &mut App) {
-        let clock = snapshot.now.clock;
-        self.holding.update(cx, |it, _| it.held.observe(&snapshot.table, clock));
+        self.holding.update(cx, |it, cx| it.reads(snapshot, cx));
     }
 
     /// Lets those of them go on that are stopped from the page, and says which
@@ -126,7 +91,8 @@ impl crate::Reads {
                 (answers, sampler.latest().map_or(0, |it| it.now.clock))
             });
             let (answers, clock) = sent.await;
-            let left = holding.update(cx, |it, _| it.held.answered(&answers, clock));
+            let left =
+                holding.update(cx, |it, cx| it.changes(cx, |it| it.held.answered(&answers, clock)));
             let questions = Questions::here(Os::HERE);
             let failed = left.into_iter().filter_map(|(aim, answer)| {
                 let pid = aim.id.pid;
@@ -144,5 +110,6 @@ impl crate::Reads {
         let members = holding.members().into_iter().map(|it| it.0);
         let members: Vec<Aim> = members.filter(|it| !holding.stays.contains(&it.id)).collect();
         self.hands.signals(cx).send_to_each(Signal::Continue, &members);
+        self.holding.update(cx, |it, _| it.quits());
     }
 }

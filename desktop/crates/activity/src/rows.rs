@@ -568,17 +568,25 @@ impl ActivityPage {
             ([_], [id]) => entries.extend(self.entries(*id, &self.offers(*id), cx)),
             ([_], _) | (_, []) => {}
             _ => {
+                let row = |it: &Id| self.row(*it).is_some_and(|it| it.is_left_behind());
+                let left = processes.iter().filter(|it| row(it)).count();
+                let keep = match left {
+                    0 => None,
+                    1 => Some("Keep 1 Process".to_owned()),
+                    all => Some(format!("Keep {all} Processes")),
+                };
                 let several = [
-                    ("Stop…", "k", Wish::End),
-                    ("Force Quit…", "K", Wish::Verb(Verb::ForceQuit)),
-                    ("Suspend…", "p", Wish::Verb(Verb::Suspend)),
+                    (Some("Stop…".to_owned()), Some("k"), Wish::End),
+                    (Some("Force Quit…".into()), Some("K"), Wish::Verb(Verb::ForceQuit)),
+                    (Some("Suspend…".into()), Some("p"), Wish::Verb(Verb::Suspend)),
+                    (keep, None, Wish::Keep),
                 ];
-                entries.extend(several.map(|(title, key, wish)| {
+                entries.extend(several.into_iter().filter_map(|(title, key, wish)| {
                     let page = page.clone();
                     let does = move |window: &mut Window, cx: &mut gpui::App| {
                         let _ = page.update(cx, |it, cx| it.wish(wish, window, cx));
                     };
-                    MenuItem::new(title, does).key(Some(key.into())).into()
+                    Some(MenuItem::new(title?, does).key(key.map(Into::into)).into())
                 }));
             }
         }

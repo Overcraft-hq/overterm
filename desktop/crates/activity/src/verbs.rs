@@ -2,8 +2,11 @@
 //! keys have in common. What can't be done now is there all the same, and says
 //! why.
 
+use overterm_activity::list::LeftIn;
+use overterm_activity::page::Census;
 use overterm_activity::policy::{Policy, Route, Rule, Verb};
 use overterm_activity::process::Os;
+use overterm_activity::row::Row;
 use overterm_activity::signal::Signal;
 use overterm_activity::subject::Subject;
 
@@ -15,6 +18,10 @@ pub(crate) enum Wish {
     Verb(Verb),
     /// A lower priority, by a step.
     Lower(Step),
+    /// It isn't left behind: the person wants it.
+    Keep,
+    /// The end of all that was certainly left behind where it is listed.
+    StopCertain,
 }
 
 /// How much lower. The system lets nobody go back.
@@ -53,6 +60,10 @@ pub(crate) fn is_there_already(step: Step, nice: i8) -> Option<String> {
     (step.from(nice) <= nice)
         .then(|| format!("Its nice is already {nice}: nice can only be raised."))
 }
+
+pub(crate) const KEPT: &str = "Kept: it is yours to keep running";
+pub(crate) const NONE_CERTAIN: &str = "None here is certain: a probably row, a nohup’d, detached or \
+                                       kept one is picked by hand";
 
 pub(crate) const ELSEWHERE: &str = "Its owner’s own verb: on its own page.";
 
@@ -147,6 +158,31 @@ pub(crate) fn offers(subject: &Subject, policy: Policy) -> Vec<Offer> {
     let lower = steps(&offers);
     offers.all.push(more("Lower Priority", "n", lower));
     offers.all
+}
+
+/// What there is besides for one that was left behind, or was until the person
+/// kept it.
+pub(crate) fn offers_left(row: &Row, census: &Census) -> Vec<Offer> {
+    let is_kept = row.owner.as_ref().is_some_and(|it| it.is_kept);
+    let offer = |title: &str, why: Option<&str>, is_button, wish| Offer {
+        title: title.to_owned(),
+        key: None,
+        why: why.map(str::to_owned),
+        is_button,
+        does: Does::Wish(wish),
+    };
+    if is_kept {
+        return vec![offer("Kept", Some(KEPT), false, Wish::Keep)];
+    }
+    if !row.is_left_behind() {
+        return Vec::new();
+    }
+    let all = match census.left_in(row) {
+        LeftIn::Checkout(_) => "Stop All Certain in This Checkout…",
+        _ => "Stop All Certain Here…",
+    };
+    let why = census.certain_beside(row).is_empty().then_some(NONE_CERTAIN);
+    vec![offer("Keep", None, true, Wish::Keep), offer(all, why, false, Wish::StopCertain)]
 }
 
 /// What `p` does to it.

@@ -114,6 +114,59 @@ fn a_line_is_typed_and_not_run(cx: &mut TestAppContext) {
     until(cx, "it runs", |cx| text(cx).lines().any(|it| it.trim_end() == "at once"));
 }
 
+/// A tab is closed and gone, and what it started runs on: that is told of it, by
+/// what the tab was called. It ends by itself: one run apart from the person's
+/// app sends nothing to what isn't in a pane.
+#[cfg(unix)]
+#[gpui::test]
+fn what_a_closed_tab_leaves_is_known_as_left_by_it(cx: &mut TestAppContext) {
+    use overterm_activity::owner::{Owners, Place};
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let mut editing = cx.update(Editing::isolated);
+    editing.launch.shell = Some("/bin/sh".into());
+    let window = cx.add_window(|window, cx| workspace(&editing, First::Terminal(None), window, cx));
+    cx.run_until_parked();
+    let pane = window.update(cx, |it, window, cx| {
+        window.activate_window();
+        it.new_tab(window, cx);
+        it.front().unwrap()
+    });
+    cx.run_until_parked();
+    let own = std::env::current_exe().unwrap();
+    let mut inside = VisualTestContext::from_window(window.into(), cx);
+    let waits = "--exact host::tests::info::waits_a_while --ignored";
+    let own = own.display();
+    inside.simulate_input(&format!("(nohup '{own}' {waits} >/dev/null 2>&1 & echo it is $! .)"));
+    inside.simulate_keystrokes("enter");
+    let number = |cx: &mut TestAppContext| -> Option<u32> {
+        let text = |it: &mut Workspace, _: &mut Window, cx: &mut Context<Workspace>| {
+            it.front_terminal().unwrap().read(cx).text().replace('\n', "")
+        };
+        let text = window.update(cx, text).unwrap();
+        text.rsplit_once("it is ")?.1.split_once(" .")?.0.parse().ok()
+    };
+    until(cx, "the shell answers", |cx| number(cx).is_some());
+    let pid = number(cx).unwrap();
+    let place = |cx: &mut TestAppContext| {
+        let sampler =
+            editing.panes.read_with(cx, |it, cx| it.readings().read(cx).sampler().clone());
+        let snapshot = sampler.census(Duration::ZERO)?;
+        let id = snapshot.table.with_pid(pid)?.id;
+        let owners = Owners::of(&snapshot, &sampler.context());
+        let owner = owners.get(id)?;
+        Some((owner.place.clone(), owner.reason.clone().unwrap_or_default()))
+    };
+    until(cx, "it is the tab's", |cx| place(cx).is_some_and(|it| matches!(it.0, Place::Pane(_))));
+    window.update(cx, |it, window, cx| it.pane_ended(pane.unwrap(), window, cx)).unwrap();
+    until(cx, "it is left behind", |cx| {
+        place(cx).is_some_and(|it| it.0 == Place::LeftBehind && it.1.contains("closed at"))
+    });
+    let (_, reason) = place(cx).unwrap();
+    assert!(reason.starts_with("left by “"), "{reason}");
+    assert!(!reason.contains("“”"), "{reason}");
+}
+
 /// What readings are told of the app now.
 fn known(editing: &Editing, cx: &mut TestAppContext) -> overterm_activity::context::Context {
     editing.panes.update(cx, |it, cx| {

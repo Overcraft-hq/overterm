@@ -3593,6 +3593,17 @@ has it.
   (`quitting.rs`, over the window's `would_lose`). What the person leaves stopped
   is so for that quit alone: where the app stays after all, that word is
   forgotten.
+- **What a closed tab left is known by what the tab was** (`Panes` in `app`): each
+  pane is remembered as it was told of last, and retired into `Holding`'s
+  `Ledger` when it is gone. From there every reading's `Context` has it, whether
+  a page shows or not.
+- **Keep sends nothing.** What the person keeps isn't left behind for as long as
+  it runs. That, and what is stopped from here, is in `activity-identities.json`
+  in the app's own folder: only pids and starts, no names. The next start takes
+  over what is still so; after a crash Resume All knows what was stopped.
+- **Stop All Certain** takes those of one checkout that are certain, never one
+  that was kept, chose to outlive its terminal or is only probably left. The
+  question names each with its ports and why it is there.
 - **A tab whose checkout nobody can tell** is in a group that says so, not among
   those that are in none.
 - **It is as it was left** (`remembering.rs`): section, grouping, tree, each
