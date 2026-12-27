@@ -56,6 +56,8 @@ pub(crate) struct Fresh {
 pub(crate) struct Job {
     pub snapshot: Arc<Snapshot>,
     pub context: Arc<Context>,
+    /// Who stopped what, and what runs in the background.
+    pub known: Known,
     pub before: Option<Arc<Census>>,
     pub view: View,
     pub section: Section,
@@ -67,20 +69,21 @@ pub(crate) struct Job {
 
 impl Job {
     pub fn make(self) -> Fresh {
-        let Self { snapshot, context, before, view, section, sources, others, chosen } = self;
+        let Self { snapshot, context, known, before, view, section, sources, others, chosen } =
+            self;
         // The person sorted, folded or filtered: the rows are the same.
-        let is_same =
-            |it: &Arc<Census>| Arc::ptr_eq(&it.snapshot, &snapshot) && it.context == context;
+        let is_same = |it: &Arc<Census>| {
+            Arc::ptr_eq(&it.snapshot, &snapshot)
+                && it.context == context
+                && it.known.stopped == known.stopped
+                && it.known.suspended == known.suspended
+                && it.known.backgrounded == known.backgrounded
+        };
         let census = match before {
             Some(it) if is_same(&it) => it,
             before => {
                 let zone = TimeZone::system();
-                let known = Arc::new(Known {
-                    stopped: context.stopped.clone(),
-                    backgrounded: context.background.clone(),
-                    ..Known::default()
-                });
-                Arc::new(Census::new(snapshot, context, known, zone, before.as_deref()))
+                Arc::new(Census::new(snapshot, context, Arc::new(known), zone, before.as_deref()))
             }
         };
         let snapshot = &census.snapshot;

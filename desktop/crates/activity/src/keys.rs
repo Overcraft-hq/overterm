@@ -8,8 +8,10 @@ use gpui::{ClickEvent, Context, FontWeight, KeyDownEvent, Window, div, font, pre
 use overterm_activity::column::Column;
 use overterm_activity::filter::WORDS;
 use overterm_activity::list::Grouping;
-use overterm_activity::page::Section;
+use overterm_activity::page::{Census, Section};
+use overterm_activity::policy::Verb;
 use overterm_activity::process::Id;
+use overterm_activity::subject::Subject;
 use overterm_field::edit;
 use overterm_resource_list::{self as resource_list, Sort, typed};
 use overterm_window::{Icon, button, go_to_tab};
@@ -17,6 +19,7 @@ use overterm_window::{Icon, button, go_to_tab};
 use crate::closer::Closer;
 use crate::page::ActivityPage;
 use crate::rows::Col;
+use crate::verbs::{self, Offer, Wish, rests, runs_behind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Does {
@@ -36,6 +39,15 @@ pub(crate) enum Does {
     Invert,
     Open,
     Files,
+    Act(Wish),
+    /// Suspends, or resumes what is suspended.
+    Rest,
+    /// Into the background, or out of it.
+    Behind,
+    /// Asks which signal, or how much lower.
+    Signals,
+    Priorities,
+    Free,
 }
 
 pub(crate) struct Key {
@@ -55,7 +67,7 @@ const NAVIGATION: &str = "Navigation";
 const LIST: &str = "The list";
 const ROW: &str = "The row";
 
-pub(crate) const KEYS: [Key; 21] = [
+pub(crate) const KEYS: [Key; 28] = [
     key(SECTIONS, "1", Does::Show(Section::Processes), "Processes"),
     key(SECTIONS, "2", Does::Show(Section::Listening), "Listening"),
     key(
@@ -74,6 +86,13 @@ pub(crate) const KEYS: [Key; 21] = [
     key(NAVIGATION, "?", Does::Keys, "These keys"),
     key(ROW, "o", Does::Open, "Open its address in the browser"),
     key(ROW, "l", Does::Files, "What it has open: files and sockets, in its detail"),
+    key(ROW, "k", Does::Act(Wish::End), "Stop: whatever ends it with the least harm (⌫ too)"),
+    key(ROW, "K", Does::Act(Wish::Verb(Verb::ForceQuit)), "Force Quit"),
+    key(ROW, "x", Does::Signals, "Send a signal"),
+    key(ROW, "p", Does::Rest, "Suspend, or resume"),
+    key(ROW, "b", Does::Behind, "Run in the background, or normally again"),
+    key(ROW, "n", Does::Priorities, "Lower its priority"),
+    key(ROW, "f", Does::Free, "Listening: free the port"),
     key(LIST, "t", Does::Tree, "Tree or flat"),
     key(LIST, "G", Does::Group, "Group by checkout, tab, agent, app, user or none"),
     key(LIST, "[", Does::Narrower, "Narrower: all tabs, the checkout, the tab"),
@@ -115,6 +134,9 @@ const NOTE: &str = "t, F, Z, u and the sorts P M T N I are htop’s letters, kep
 
 pub(crate) const NOTHING_CHOSEN: &str = "Select a row first";
 pub(crate) const SEVERAL_CHOSEN: &str = "Select one row: it acts on one";
+pub(crate) const ONE_ROW: &str = "Select one row: it acts on one — k, K and p act on several";
+pub(crate) const NO_PROCESS_OF_YOURS: &str =
+    "Not for this row: it names no process of yours to act on";
 pub(crate) const NO_PROCESS: &str = "It is no process of its own";
 pub(crate) const NO_TAB: &str = "It runs in no tab";
 
@@ -143,7 +165,10 @@ impl ActivityPage {
             self.show_detail(false, cx);
             return cx.stop_propagation();
         }
-        let own = typed(event).and_then(|sign| KEYS.iter().find(|it| it.sign == sign));
+        let key = &event.keystroke;
+        let is_away = matches!(key.key.as_str(), "backspace" | "delete");
+        let sign = if is_away && !key.modifiers.modified() { Some("k") } else { typed(event) };
+        let own = sign.and_then(|sign| KEYS.iter().find(|it| it.sign == sign));
         if let Some(own) = own {
             self.said = None;
             self.does(own.does, window, cx);
@@ -158,9 +183,27 @@ impl ActivityPage {
         let section = self.section;
         match does {
             Does::Show(section) => self.go(section, cx),
-            Does::GoTo => self.go_to(window, cx),
+            Does::GoTo => self.go_to(cx),
             Does::Open => self.open_url(cx),
             Does::Files => self.turn_files(cx),
+            Does::Act(wish) => self.wish(wish, window, cx),
+            Does::Rest | Does::Behind => {
+                let is_rest = does == Does::Rest;
+                let shown = self.single().and_then(|id| self.subject(id));
+                let verb = match shown {
+                    Some(it) if is_rest => rests(&it).0,
+                    Some(it) => runs_behind(&it).0,
+                    None if is_rest => Verb::Suspend,
+                    None => Verb::Background,
+                };
+                self.wish(Wish::Verb(verb), window, cx);
+            }
+            Does::Signals => self.choose_of("x", window, cx),
+            Does::Priorities => self.choose_of("n", window, cx),
+            Does::Free if section != Section::Listening => {
+                self.refuse("f frees a port: select it in Listening (2)", cx);
+            }
+            Does::Free => self.free_chosen(window, cx),
             Does::Filter => {
                 window.focus(&gpui::Focusable::focus_handle(&self.filter, cx), cx);
                 self.filter.update(cx, |field, cx| field.select_all(cx));
@@ -222,7 +265,7 @@ impl ActivityPage {
     }
 
     /// To the tab that the chosen process runs in; from a port to its process.
-    pub(crate) fn go_to(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn go_to(&mut self, cx: &mut Context<Self>) {
         if self.part().listing.chosen.len() > 1 {
             return self.refuse(SEVERAL_CHOSEN, cx);
         }
@@ -235,13 +278,13 @@ impl ActivityPage {
         if self.section == Section::Listening {
             return self.reveal(id, cx);
         }
-        self.go_to_tab_of(id, window, cx);
+        self.go_to_tab_of(id, cx);
     }
 
     /// The tab of the process that is looked at closely.
-    pub(crate) fn go_to_its_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn go_to_its_tab(&mut self, cx: &mut Context<Self>) {
         if let Some(id) = self.closer.as_ref().and_then(Closer::id) {
-            self.go_to_tab_of(id, window, cx);
+            self.go_to_tab_of(id, cx);
         }
     }
 
@@ -258,19 +301,69 @@ impl ActivityPage {
         }
     }
 
-    fn go_to_tab_of(&mut self, id: Id, window: &mut Window, cx: &mut Context<Self>) {
+    fn go_to_tab_of(&mut self, id: Id, cx: &mut Context<Self>) {
         let Some(tab) = self.row(id).and_then(|it| it.shown_tab()) else {
             return self.refuse(NO_TAB, cx);
         };
-        let has = |it: &overterm_layout::TabId| it.number() == tab.0;
-        // It may be in another window.
-        let found = overterm_window::windows(cx).into_iter().find_map(|it| {
-            let it = it.read(cx).ok()?;
-            it.tabs().iter().map(|it| it.id).find(has)
+        let page = cx.entity().downgrade();
+        // It may be in another window, and this one can't be read while it is at
+        // work.
+        cx.defer(move |cx| {
+            let found = overterm_window::windows(cx).into_iter().find_map(|it| {
+                let it = it.read(cx).ok()?;
+                it.tabs().iter().map(|it| it.id).find(|it| it.number() == tab.0)
+            });
+            match found {
+                Some(tab) => go_to_tab(tab, cx),
+                None => drop(page.update(cx, |it, cx| it.refuse("Its tab is closed", cx))),
+            }
         });
-        match found {
-            Some(tab) => window.defer(cx, move |_, cx| go_to_tab(tab, cx)),
-            None => self.refuse("Its tab is closed", cx),
+    }
+
+    /// The one process that is chosen.
+    fn single(&self) -> Option<Id> {
+        let chosen = self.chosen();
+        (self.part().listing.chosen.len() == 1).then(|| chosen.first().copied())?
+    }
+
+    fn subject(&self, id: Id) -> Option<Subject> {
+        let Census { snapshot, owners, context, known, .. } = &**self.census()?;
+        Subject::read(id, snapshot, owners, context, known)
+    }
+
+    /// The menu behind that key, below the row. One in which nothing can be
+    /// chosen says why instead.
+    fn choose_of(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.single() else {
+            let why = match self.part().listing.chosen.len() {
+                0 => NOTHING_CHOSEN,
+                1 => NO_PROCESS_OF_YOURS,
+                _ => ONE_ROW,
+            };
+            return self.refuse(why, cx);
+        };
+        let offers = self.offers(id).into_iter().find(|it| it.key == Some(key));
+        let Some(Offer { does: verbs::Does::More(all), .. }) = offers else {
+            return self.refuse("It has ended", cx);
+        };
+        if let Some(why) = all.first().and_then(|it| it.why.clone())
+            && all.iter().all(|it| it.why.is_some())
+        {
+            return self.refuse(why, cx);
+        }
+        let Some(at) = resource_list::below_lead(self) else { return };
+        let entries = self.entries(id, &all, cx);
+        self.with_window(window, cx, move |it, window, cx| it.open_menu(entries, at, window, cx));
+    }
+
+    fn free_chosen(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let chosen = &self.part().listing.chosen;
+        let port = chosen.single().and_then(|it| self.port(it)).cloned();
+        match port {
+            Some(port) => self.free(port, window, cx),
+            None if chosen.is_empty() => self.refuse(NOTHING_CHOSEN, cx),
+            None if chosen.len() > 1 => self.refuse(SEVERAL_CHOSEN, cx),
+            None => self.refuse("Select a port: a heading is none", cx),
         }
     }
 

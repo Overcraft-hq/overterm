@@ -11,8 +11,9 @@ use overterm_activity::chips::{Chip, Tone};
 use overterm_activity::column::{Column, MISSING, PortColumn, ports};
 use overterm_activity::list::{Fold, Group, Item, Line, Name};
 use overterm_activity::page::{Page, Section};
+use overterm_activity::policy::Verb;
 use overterm_activity::ports::{PortFold, PortRow};
-use overterm_activity::process::{Os, State};
+use overterm_activity::process::{Id, Os, State};
 use overterm_activity::ring::Key;
 use overterm_activity::role::Role;
 use overterm_activity::row::Row;
@@ -23,6 +24,7 @@ use overterm_window::{ChromeTheme, Entry, MenuItem, color, status, tip};
 
 use crate::making::{At, items};
 use crate::page::ActivityPage;
+use crate::verbs::{self, Offer, Wish};
 
 /// A column of any of the lists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -504,12 +506,17 @@ impl Lists for ActivityPage {
             Section::Listening => !self.chosen().is_empty(),
             _ => row.is_some_and(|it| it.shown_tab().is_some()),
         };
-        let go = MenuItem::new(goes, move |window, cx| {
-            let _ = page.update(cx, |it, cx| it.go_to(window, cx));
+        let go = MenuItem::new(goes, move |_, cx| {
+            let _ = page.update(cx, |it, cx| it.go_to(cx));
         });
         let text = Some(self.text_of_chosen()).filter(|it| !it.is_empty());
         let mut entries: Vec<Entry> =
             vec![go.enabled(can_go && single.is_some()).key(Some("g".into())).into(), Entry::Line];
+        let verbs = self.verbs(chosen, cx);
+        if !verbs.is_empty() {
+            entries.extend(verbs);
+            entries.push(Entry::Line);
+        }
         if let Some(row) = row {
             entries.push(copy("Copy PID", Some(row.id().pid.to_string())).into());
             entries.push(copy("Copy Path", row.path().map(str::to_owned)).into());
@@ -537,5 +544,70 @@ impl ActivityPage {
     fn is_single_port(&self, chosen: &[At]) -> Option<Is<'_>> {
         let [one] = chosen else { return None };
         self.is_at(self.place(one)?).filter(|it| matches!(it, Is::Port(_)))
+    }
+}
+
+impl ActivityPage {
+    /// What can be done to the chosen rows; for one alone, everything there is.
+    fn verbs(&self, chosen: &[At], cx: &Context<Self>) -> Vec<Entry> {
+        let mut entries = Vec::new();
+        let page = cx.entity().downgrade();
+        if let [one] = chosen
+            && let Some(port) = self.port(one)
+        {
+            let (page, title, port) = (page.clone(), free_title(port), port.clone());
+            let free = MenuItem::new(title, move |window: &mut Window, cx: &mut gpui::App| {
+                let _ = page.update(cx, |it, cx| it.free(port.clone(), window, cx));
+            });
+            entries.push(free.key(Some("f".into())).into());
+        }
+        let processes = self.chosen();
+        match (chosen, processes.as_slice()) {
+            ([_], [id]) => entries.extend(self.entries(*id, &self.offers(*id), cx)),
+            ([_], _) | (_, []) => {}
+            _ => {
+                let several = [
+                    ("Stop…", "k", Wish::End),
+                    ("Force Quit…", "K", Wish::Verb(Verb::ForceQuit)),
+                    ("Suspend…", "p", Wish::Verb(Verb::Suspend)),
+                ];
+                entries.extend(several.map(|(title, key, wish)| {
+                    let page = page.clone();
+                    let does = move |window: &mut Window, cx: &mut gpui::App| {
+                        let _ = page.update(cx, |it, cx| it.wish(wish, window, cx));
+                    };
+                    MenuItem::new(title, does).key(Some(key.into())).into()
+                }));
+            }
+        }
+        entries
+    }
+
+    /// Those as lines of a menu.
+    pub(crate) fn entries(&self, id: Id, offers: &[Offer], cx: &Context<Self>) -> Vec<Entry> {
+        let of = |offer: &Offer| {
+            let item = match &offer.does {
+                verbs::Does::More(all) => {
+                    MenuItem::open(offer.title.clone(), self.entries(id, all, cx))
+                }
+                verbs::Does::Wish(wish) => {
+                    let (page, wish) = (cx.entity().downgrade(), *wish);
+                    MenuItem::new(offer.title.clone(), move |window, cx| {
+                        let _ = page.update(cx, |it, cx| it.act(wish, id, window, cx));
+                    })
+                }
+            };
+            let item = item.refused(offer.why.clone().map(Into::into));
+            item.key(offer.key.map(str::to_owned)).into()
+        };
+        offers.iter().map(of).collect()
+    }
+}
+
+/// What frees that port, as its button and its line in the menu say it.
+pub(crate) fn free_title(port: &PortRow) -> String {
+    match port.step(Os::HERE) {
+        Some(step) => step.title(port.port),
+        None => format!("Free :{}…", port.port),
     }
 }

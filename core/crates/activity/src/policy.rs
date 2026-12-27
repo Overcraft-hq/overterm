@@ -41,6 +41,17 @@ pub enum Verb {
 }
 
 impl Verb {
+    /// What ends this one with the least harm: an agent as an agent, a change
+    /// of terraform's and a pane's foreground job by Ctrl-C, the rest by being
+    /// asked to stop.
+    pub fn to_stop(target: &Target) -> Self {
+        match target.class {
+            Class::Agent => Self::StopAgent,
+            _ if target.is_terraform() || target.interrupts_pane() => Self::Interrupt,
+            _ => Self::Stop,
+        }
+    }
+
     pub fn all() -> impl Iterator<Item = Self> {
         [
             Self::Free,

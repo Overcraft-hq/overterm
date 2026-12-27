@@ -12,9 +12,11 @@ use overterm_activity::ports::PortRow;
 use overterm_activity::process::Id;
 use overterm_activity::ring::{Key, Point};
 use overterm_activity::snapshot::Snapshot;
+use overterm_activity::subject::Reader;
 use overterm_chart::{Chart, Series, Unit, Window, Zone};
 
 use crate::making::At;
+use crate::verbs::{Offer, offers};
 
 const SPAN: i64 = 15 * 60 * 1_000;
 
@@ -34,6 +36,15 @@ pub(crate) struct Closer {
     pub charts: Vec<Named>,
     /// An agent's: of it and all that is under it.
     pub under: Vec<Named>,
+    /// What can be done to it. Nothing to one that has ended.
+    pub offers: Arc<[Offer]>,
+}
+
+/// What can be done to a process of that reading.
+pub(crate) fn offers_of(id: Id, census: &Census) -> Vec<Offer> {
+    let Census { snapshot, context, known, owners, .. } = census;
+    let reader = Reader::new(snapshot, owners, context, known);
+    reader.subject(id).map(|it| offers(&it, reader.policy())).unwrap_or_default()
 }
 
 impl Closer {
@@ -59,8 +70,10 @@ impl Closer {
         let all = own.map(|id| of(Key::Process(id), "process", id, MEASURES.len()));
         let agent = own.filter(|id| snapshot.history.has_detail(Key::Agent(*id)));
         let under = agent.map(|id| of(Key::Agent(id), "agent", id, 2));
+        let offers = process.as_ref().map(|it| offers_of(it.row.id(), census));
         Some(Self {
             at: at.clone(),
+            offers: offers.unwrap_or_default().into(),
             port,
             process,
             charts: all.unwrap_or_default(),

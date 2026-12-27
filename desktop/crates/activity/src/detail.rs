@@ -20,6 +20,8 @@ use overterm_window::{Icon, button, icon, tip};
 
 use crate::closer::{HERE, Named};
 use crate::page::ActivityPage;
+use crate::rows::free_title;
+use crate::verbs::Does;
 
 const INDENT: f32 = 10.0;
 /// More open files than these are a wall; the row above says how many.
@@ -208,18 +210,30 @@ impl ActivityPage {
             div().text_color(shade).child(note)
         });
         let who = is_alone.then(|| self.quiet(unknown_holder(port, Os::HERE)));
+        let free = (port.kind == PortKind::Listener).then(|| {
+            let held = port.clone();
+            let free = cx.listener(move |this, _: &ClickEvent, window, cx| {
+                window.focus(&this.focus, cx);
+                this.free(held.clone(), window, cx);
+            });
+            let title = free_title(port);
+            self.press("free the port", title.clone())
+                .tooltip(tip(format!("{title}  f"), theme))
+                .on_click(free)
+        });
         let url = port.url.clone().map(|url| {
             let open = cx.listener(|this, _: &ClickEvent, _, cx| this.open_url(cx));
             let open = self.press("open the port", "Open").on_click(open);
             let help = format!("{url} in the browser  o");
-            div().flex().child(open.tooltip(tip(help, theme)))
+            open.tooltip(tip(help, theme))
         });
+        let does = div().flex().flex_wrap().gap(px(6.0)).children(free).children(url);
         self.block("Port")
             .child(self.title(self.said_port(port, cx), port.process.clone()))
             .children(lines)
             .children(note)
             .children(who)
-            .children(url)
+            .child(does)
     }
 
     // A process.
@@ -235,7 +249,9 @@ impl ActivityPage {
         let is_new = |it: &&PortRow| port.is_none_or(|port| port.id != it.id);
         let ports: Vec<_> = detail.listeners.iter().filter(is_new).collect();
         let mut all = vec![
-            self.title(row.name().to_owned(), detail.subtitle()).into_any_element(),
+            self.title(row.name().to_owned(), detail.subtitle())
+                .child(self.verb_buttons(row.id(), cx))
+                .into_any_element(),
             self.command(detail, cx).into_any_element(),
             self.belongs(detail, cx).into_any_element(),
             self.kin(detail, cx).into_any_element(),
@@ -248,6 +264,43 @@ impl ActivityPage {
         }
         all.push(self.uses(detail).into_any_element());
         all
+    }
+
+    /// What is done to it most, and behind the last button the rest.
+    fn verb_buttons(&self, id: Id, cx: &Context<Self>) -> Div {
+        let theme = &self.theme;
+        let offers = self.closer.as_ref().map(|it| it.offers.clone()).unwrap_or_default();
+        let buttons = offers.iter().filter(|it| it.is_button).enumerate().map(|(at, offer)| {
+            let key = offer.key.map(|it| format!("  {it}")).unwrap_or_default();
+            let help = match &offer.why {
+                Some(why) => why.clone(),
+                None => format!("{}{key}", offer.title),
+            };
+            let button = self.press(("verb", at), offer.title.clone()).tooltip(tip(help, theme));
+            match offer.does {
+                Does::Wish(wish) if offer.why.is_none() => {
+                    button.on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        window.focus(&this.focus, cx);
+                        this.act(wish, id, window, cx);
+                    }))
+                }
+                _ => button.text_color(theme.text3).opacity(0.6),
+            }
+        });
+        let more = (!offers.is_empty()).then(|| {
+            let all = offers.clone();
+            let open = cx.listener(move |this, event: &ClickEvent, window, cx| {
+                window.focus(&this.focus, cx);
+                let (entries, at) = (this.entries(id, &all, cx), event.position());
+                this.with_window(window, cx, move |it, window, cx| {
+                    it.open_menu(entries, at, window, cx);
+                });
+            });
+            self.press("more verbs", "More…")
+                .tooltip(tip("Everything that can be done to it  m", theme))
+                .on_click(open)
+        });
+        div().pt(px(4.0)).flex().flex_wrap().gap(px(6.0)).children(buttons).children(more)
     }
 
     fn command(&self, detail: &Detail, cx: &Context<Self>) -> Div {
@@ -290,7 +343,7 @@ impl ActivityPage {
         let is_probable = owner.is_some_and(|it| it.certainty == Certainty::Probably);
         let guess = is_probable.then_some("probably: from its lineage or folder, not a tag");
         let go = row.shown_tab().filter(|_| !row.is_ended).map(|_| {
-            let go = cx.listener(|this, _: &ClickEvent, window, cx| this.go_to_its_tab(window, cx));
+            let go = cx.listener(|this, _: &ClickEvent, _, cx| this.go_to_its_tab(cx));
             let go = self.press("go to its tab", "Go to Its Tab").on_click(go);
             div().flex().child(go.tooltip(tip("Go to its tab  g", &self.theme)))
         });

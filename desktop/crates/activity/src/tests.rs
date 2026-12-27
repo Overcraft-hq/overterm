@@ -1,10 +1,14 @@
 //! The page over a made-up computer.
 
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, WeakEntity, point, px, size,
+    Entity, EntityId, Modifiers, MouseButton, TestAppContext, VisualTestContext, WeakEntity, point,
+    px, size,
 };
 use overterm_activity::context::{Context, Pane, Tab, TabId, Title};
 use overterm_activity::list::{Grouping, Item, Scope};
@@ -13,12 +17,15 @@ use overterm_activity::meters::{Core, Counters};
 use overterm_activity::page::{Section, Summary, thousands};
 use overterm_activity::process::{Id, Os};
 use overterm_activity::sampler::Sampler;
+use overterm_activity::signals::{Signals, Started};
 use overterm_info::Readings;
 use overterm_platform::process::Processes;
 use overterm_platform::process::warden::Guard;
 use overterm_platform::{App, Platform};
-use overterm_window::{ChromeTheme, Tone};
+use overterm_terminal::TerminalPane;
+use overterm_window::{ChromeTheme, Tone, Workspace};
 
+use crate::hands::Hands;
 use crate::head::{counts, why_empty};
 use crate::keys::KEYS;
 use crate::making::At;
@@ -30,6 +37,7 @@ use crate::side::bars;
 mod pictures;
 
 mod closer;
+mod verbs;
 
 pub fn theme(dark: bool) -> ChromeTheme {
     let (ground, text) = (Tone(0.086, 0.09, 0.102), Tone(0.922, 0.922, 0.941));
@@ -92,10 +100,56 @@ pub fn computer() -> (Computer, Context) {
     (computer, context)
 }
 
+/// The app's side of a verb: a made-up computer's signals, and what was typed.
+#[derive(Clone)]
+pub struct Made {
+    pub signals: Arc<Signals>,
+    /// Of a terminal, by its entity.
+    pub tags: Rc<RefCell<HashMap<EntityId, Arc<str>>>>,
+    pub typed: Rc<RefCell<Vec<(String, bool)>>>,
+}
+
+impl Made {
+    pub fn of(signals: Signals) -> Self {
+        Self { signals: Arc::new(signals), tags: Rc::default(), typed: Rc::default() }
+    }
+
+    pub fn over(computer: &Computer, context: &Context) -> Self {
+        let context = context.clone();
+        let started = move || Started::of(&context, HashSet::new());
+        Self::of(Signals::made(computer, 1_000, started, false))
+    }
+}
+
+impl Hands for Made {
+    fn signals(&self, _: &gpui::App) -> Arc<Signals> {
+        self.signals.clone()
+    }
+
+    fn tag(&self, terminal: &Entity<TerminalPane>, _: &gpui::App) -> Option<Arc<str>> {
+        self.tags.borrow().get(&terminal.entity_id()).cloned()
+    }
+
+    fn suspended(&self, _: &gpui::App) -> HashSet<Id> {
+        HashSet::new()
+    }
+
+    fn type_in_new_tab(
+        &self,
+        line: String,
+        is_run: bool,
+        _: &mut Workspace,
+        _: &mut gpui::Window,
+        _: &mut gpui::Context<Workspace>,
+    ) {
+        self.typed.borrow_mut().push((line, is_run));
+    }
+}
+
 /// With nothing of the person's: no other program is asked.
-pub fn reads(readings: Entity<Readings>) -> Reads {
+pub fn reads(readings: Entity<Readings>, hands: Made, cx: &mut gpui::App) -> Reads {
     let platform = Platform::isolated(App::PREVIEW).unwrap();
-    Reads::new(readings, &platform, &Processes::new(Guard::Nobody).unwrap())
+    Reads::new(readings, hands, &platform, &Processes::new(Guard::Nobody).unwrap(), cx)
 }
 
 struct Stage<'a> {
@@ -110,8 +164,9 @@ fn open(cx: &mut TestAppContext) -> Stage<'_> {
     // A reading is a thread's, which a test's clock doesn't know.
     cx.executor().allow_parking();
     let readings = cx.update(|cx| Readings::made(cx, |wake| Sampler::made(&computer, wake)));
+    let hands = Made::over(&computer, &context);
     readings.read_with(cx, |it, _| it.sampler().set_context(context));
-    let reads = reads(readings.clone());
+    let reads = cx.update(|cx| reads(readings.clone(), hands, cx));
     let (page, cx) = cx.add_window_view(|window, cx| {
         let wishes =
             |_: &gpui::App| Wishes { every: Duration::from_millis(250), ..Wishes::default() };
@@ -396,10 +451,11 @@ fn rows_are_text_without_a_secret(cx: &mut TestAppContext) {
 /// Turned off, the page reads nothing and says so.
 #[gpui::test]
 fn it_is_off(cx: &mut TestAppContext) {
-    let (computer, _) = computer();
+    let (computer, context) = computer();
     cx.executor().allow_parking();
     let readings = cx.update(|cx| Readings::made(cx, |wake| Sampler::made(&computer, wake)));
-    let reads = reads(readings.clone());
+    let hands = Made::over(&computer, &context);
+    let reads = cx.update(|cx| reads(readings.clone(), hands, cx));
     let (page, cx) = cx.add_window_view(|window, cx| {
         let off = |_: &gpui::App| Wishes { is_on: false, ..Wishes::default() };
         ActivityPage::new(reads, WeakEntity::new_invalid(), Rc::new(off), window, cx)

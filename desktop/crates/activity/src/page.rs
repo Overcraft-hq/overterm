@@ -13,7 +13,7 @@ use overterm_activity::column::Sort;
 use overterm_activity::context::TabId;
 use overterm_activity::list::{Fold, Folds, Grouping, Item, Scope};
 use overterm_activity::page::{Census, Page, Section, View};
-use overterm_activity::ports::expected;
+use overterm_activity::ports::{PortRow, expected};
 use overterm_activity::process::Id;
 use overterm_activity::row::Row;
 use overterm_activity::sampler::Want;
@@ -23,12 +23,13 @@ use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_resource_list::{self as resource_list, Listing};
 use overterm_window::{ChromeTheme, Workspace};
 
-use crate::closer::{Closer, Named};
+use crate::closer::{Closer, Named, offers_of};
 use crate::detail::{Drawn, Files};
 use crate::keys::NOTHING_CHOSEN;
 use crate::making::{At, Fresh, Job, Made};
 use crate::reads::Reads;
 use crate::rows::{Col, columns};
+use crate::verbs::Offer;
 
 /// What the person set for the page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,7 +62,7 @@ pub(crate) struct Part {
 }
 
 pub(crate) struct ActivityPage {
-    reads: Reads,
+    pub reads: Reads,
     pub window: WeakEntity<Workspace>,
     wishes: Rc<dyn Fn(&App) -> Wishes>,
     pub every: Duration,
@@ -89,6 +90,12 @@ pub(crate) struct ActivityPage {
     pub follows: bool,
     /// What a key couldn't do, until the next key or the next choice.
     pub said: Option<String>,
+    /// What became of the last thing done, for a moment.
+    pub done: Option<String>,
+    /// Looks after it, or puts those words away.
+    pub watching: Option<Task<()>>,
+    /// One thing is asked about at a time.
+    pub is_acting: bool,
     pub shows_keys: bool,
 
     pub shows_detail: bool,
@@ -171,6 +178,9 @@ impl ActivityPage {
             folds: Folds::new(),
             follows: false,
             said: None,
+            done: None,
+            watching: None,
+            is_acting: false,
             shows_keys: false,
             shows_detail: true,
             detail: resource_list::Detail::default(),
@@ -221,6 +231,7 @@ impl ActivityPage {
             }
         } else {
             self.said = None;
+            (self.done, self.watching) = (None, None);
             self.shows_keys = false;
             (self.is_due, self.is_asked, self.reveal) = (false, false, None);
             (self.making, self.releasing) = (None, None);
@@ -303,6 +314,7 @@ impl ActivityPage {
         // One made for somebody else says too little.
         let is_known = self.snapshot.as_ref().is_some_and(|it| it.number == snapshot.number);
         if !is_known && snapshot.demand.covers(&Demand::everything()) {
+            self.reads.observe(&snapshot, cx);
             self.snapshot = Some(snapshot);
             self.make(cx);
         }
@@ -354,6 +366,7 @@ impl ActivityPage {
         let job = Job {
             snapshot,
             context: self.reads.readings.read(cx).sampler().context(),
+            known: self.reads.known(cx),
             before: self.census.clone(),
             view: self.view(),
             section: self.section,
@@ -606,6 +619,21 @@ impl ActivityPage {
 
     pub fn row(&self, id: Id) -> Option<&Arc<Row>> {
         self.census.as_ref()?.row(id)
+    }
+
+    pub fn census(&self) -> Option<&Arc<Census>> {
+        self.census.as_ref()
+    }
+
+    /// What can be done to it, by the last reading.
+    pub fn offers(&self, id: Id) -> Vec<Offer> {
+        self.census.as_ref().map(|it| offers_of(id, it)).unwrap_or_default()
+    }
+
+    /// The port of a row in Listening.
+    pub fn port(&self, at: &At) -> Option<&PortRow> {
+        let At::Port(id) = at else { return None };
+        self.made()?.page.ports.iter().find(|it| *it.id == **id)
     }
 
     #[cfg(test)]

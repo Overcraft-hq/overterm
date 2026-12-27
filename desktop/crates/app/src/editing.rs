@@ -83,8 +83,9 @@ impl Editing {
         let panes = Panes::new(&launch.platform, cx);
         let logs = logs(&launch.platform);
         let readings = panes.read(cx).readings().clone();
-        let reads =
-            overterm_activity_page::Reads::new(readings, &launch.platform, &launch.processes);
+        let hands = crate::panes::Hands(panes.clone());
+        let (platform, processes) = (&launch.platform, &launch.processes);
+        let reads = overterm_activity_page::Reads::new(readings, hands, platform, processes, cx);
         #[cfg(target_os = "macos")]
         let glance = {
             let readings = panes.read(cx).readings().clone();
@@ -151,8 +152,9 @@ impl Editing {
         let (options, memory) = (options(&servers, &terraforms, &kept), VimMemory::default());
         let logs = logs(&launch.platform);
         let readings = panes.read(cx).readings().clone();
-        let reads =
-            overterm_activity_page::Reads::new(readings, &launch.platform, &launch.processes);
+        let hands = crate::panes::Hands(panes.clone());
+        let (platform, processes) = (&launch.platform, &launch.processes);
+        let reads = overterm_activity_page::Reads::new(readings, hands, platform, processes, cx);
         #[cfg(target_os = "macos")]
         let glance = {
             let readings = panes.read(cx).readings().clone();

@@ -3533,6 +3533,22 @@ has it.
 - **What others listen on is asked while Listening shows** (`Reads::sources`,
   one for the app): on a Mac a program of the system's, every ten seconds, and
   never with `activity.otherListeners` off.
+- **A verb is one list** (`verbs::offers`): the menu, the buttons beside a
+  process and the keys have it in common, and what can't be done says why. What
+  may be done at all is the core's `Policy`.
+- **A verb reads three times** (`doing`): the list showed the process, it is
+  read again when it is asked about and once more after the yes. It is sent to by
+  the number and the start that were asked about; one that ended, or that falls
+  under another rule by then, gets nothing, and that is said. The core's
+  `Signals` is the only way to a signal.
+- **What belongs to a pane is done by the pane**: a foreground job hears Ctrl-C
+  from its own terminal as long as it has the keyboard there, a pane's shell goes
+  with its pane, and what Suspend Tab stops is stopped and resumed by the tab.
+- **What the page needs of the app is `Hands`**: the signals, the name that a
+  terminal's programs carry, what Suspend Tab stopped, a line in a new tab.
+- **What was suspended here is known once for the app** (`Holding`), and goes on
+  before the app ends. Quitting asks about it (`quitting.rs`); a last window that
+  is closed asks nothing and lets it go on.
 
 ### To compare by hand on Windows
 

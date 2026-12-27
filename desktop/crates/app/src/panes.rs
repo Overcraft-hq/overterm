@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui::{App, AppContext as _, Context, Entity, EntityId, Subscription, Task};
+use gpui::{App, AppContext as _, Context, Entity, EntityId, Subscription, Task, Window};
 use overterm_activity::context::{self, Tab, Title};
 use overterm_activity::origin::{Run, RunKind};
 use overterm_activity::pane_set::PaneSet;
@@ -21,6 +21,7 @@ use overterm_info::{Mask, Readings};
 use overterm_platform::Platform;
 use overterm_platform::process::ProcessId;
 use overterm_terminal::TerminalPane;
+use overterm_window::Workspace;
 
 pub struct Panes {
     run: Option<Run>,
@@ -204,9 +205,43 @@ impl Panes {
         self.tags.get(&pane.entity_id()).cloned()
     }
 
+    /// What Suspend Tab stopped, in every window.
+    pub fn stopped(&self) -> HashSet<Id> {
+        self.stopped.values().flatten().map(|it| it.id).collect()
+    }
+
     #[cfg(test)]
     pub fn len(&self) -> usize {
         self.tags.len()
+    }
+}
+
+/// What the Activity page changes a process with.
+pub struct Hands(pub Entity<Panes>);
+
+impl overterm_activity_page::Hands for Hands {
+    fn signals(&self, cx: &App) -> Arc<Signals> {
+        self.0.read(cx).signals.clone()
+    }
+
+    fn tag(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Option<Arc<str>> {
+        self.0.read(cx).tag(terminal)
+    }
+
+    fn suspended(&self, cx: &App) -> HashSet<Id> {
+        self.0.read(cx).stopped()
+    }
+
+    fn type_in_new_tab(
+        &self,
+        line: String,
+        is_run: bool,
+        workspace: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) {
+        let folder = std::env::home_dir().unwrap_or_else(|| "/".into());
+        crate::host::type_in(workspace, folder, line, is_run, window, cx);
     }
 }
 

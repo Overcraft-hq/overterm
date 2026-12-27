@@ -20,6 +20,7 @@ mod menu_bar;
 mod notices;
 mod openers;
 mod panes;
+mod quitting;
 mod runnables;
 mod session;
 mod settings;
@@ -86,6 +87,8 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
     })
     .detach();
     let editing = Editing::new(launch, settings, configuration, servers, cx);
+    let reads = editing.reads.clone();
+    cx.on_action(move |_: &Quit, cx| quitting::quit(&reads, cx));
     // With no window in front there is still a menu to ask for one.
     let another = editing.clone();
     cx.on_action(move |_: &NewWindow, cx| {
@@ -103,9 +106,11 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
     });
     let (session, panes) = (editing.session.clone(), editing.panes.clone());
     let (told, agents) = (editing.told.clone(), editing.agents.clone());
+    let reads = editing.reads.clone();
     cx.on_app_quit(move |cx| {
         session.update(cx, |session, cx| session.quits(cx));
         panes.update(cx, |panes, _| panes.resume_all());
+        reads.quits(cx);
         agents.update(cx, |agents, _| agents.quits());
         // The last: it waits a moment for the system.
         told.update(cx, |told, cx| told.quits(cx));
@@ -201,7 +206,6 @@ fn main() {
             eprintln!("overterm: the app's own fonts can't be used: {error}");
         }
         overterm_editor::init(cx);
-        cx.on_action(|_: &Quit, cx| overterm_window::quit(cx));
         menu_bar::answer(platform.is_isolated(), cx);
         // None starts before a file is open that has one.
         let servers = Servers::new(&platform, processes.clone(), platform.environment());

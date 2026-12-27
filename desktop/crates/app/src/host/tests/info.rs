@@ -86,7 +86,7 @@ fn a_line_is_typed_and_not_run(cx: &mut TestAppContext) {
     let window = open_of(&editing, file, cx);
     let line = "echo ran; pwd";
     let types = |it: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>| {
-        type_in(it, folder.path().to_owned(), line, window, cx);
+        type_in(it, folder.path().to_owned(), line, false, window, cx);
         window.activate_window();
     };
     window.update(cx, types).unwrap();
@@ -106,6 +106,12 @@ fn a_line_is_typed_and_not_run(cx: &mut TestAppContext) {
         let name = folder.path().file_name().unwrap().to_str().unwrap();
         text.lines().any(|it| it.trim_end() == "ran") && text.replace('\n', "").contains(name)
     });
+    // What was said yes to already runs at once.
+    let runs = |it: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>| {
+        type_in(it, folder.path().to_owned(), "echo at once", true, window, cx);
+    };
+    window.update(cx, runs).unwrap();
+    until(cx, "it runs", |cx| text(cx).lines().any(|it| it.trim_end() == "at once"));
 }
 
 /// Stopped in the middle of a job, and the job has the terminal still when it

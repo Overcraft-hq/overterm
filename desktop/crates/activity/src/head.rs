@@ -242,6 +242,13 @@ impl ActivityPage {
             .on_click(open)
     }
 
+    /// A sentence in the line below, on more than one where it is long.
+    fn sentence(&self, id: &'static str, words: &str) -> Stateful<Div> {
+        let words: SharedString = words.to_owned().into();
+        let it = div().id(id).role(Role::Status).aria_label(words.clone());
+        it.min_w_0().flex_shrink(1.0).child(words)
+    }
+
     pub(crate) fn empty(&self) -> AnyElement {
         let words = match self.made() {
             None if !self.is_on => "Activity is off: Settings ▸ Activity.".to_owned(),
@@ -274,9 +281,27 @@ impl ActivityPage {
             it.tooltip(tip(help, theme)).into_any_element()
         };
         if let Some(why) = &self.said {
-            let why =
-                div().id("said").role(Role::Status).aria_label(why.clone()).child(why.clone());
-            said.push(why.text_color(theme.text).into_any_element());
+            said.push(self.sentence("said", why).text_color(theme.text).into_any_element());
+        }
+        if let Some(done) = &self.done {
+            said.push(self.sentence("done", done).text_color(theme.text).into_any_element());
+        }
+        let held = self.reads.holding.read(cx).members().len();
+        if held > 0 {
+            let resume = cx.listener(|this, _: &ClickEvent, window, cx| {
+                window.focus(&this.focus, cx);
+                this.resume_all(window, cx);
+            });
+            let help = "What you suspended from this page. All of them go on";
+            let words = div().id("resume all").role(Role::Button).flex_none();
+            said.push(
+                words
+                    .text_color(theme.orange_text)
+                    .child(format!("{held} suspended here — Resume All"))
+                    .tooltip(tip(help, theme))
+                    .on_click(resume)
+                    .into_any_element(),
+            );
         }
         if summary.is_some_and(is_reading) && !self.is_paused {
             let help =
@@ -341,8 +366,9 @@ impl ActivityPage {
         (!said.is_empty()).then(|| {
             div()
                 .id("status")
-                .h(px(26.0))
+                .min_h(px(26.0))
                 .px(px(12.0))
+                .py(px(4.0))
                 .flex()
                 .items_center()
                 .gap(px(12.0))

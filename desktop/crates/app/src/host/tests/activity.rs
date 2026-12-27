@@ -41,3 +41,18 @@ fn the_page_reads_while_it_shows(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(latest(cx) <= last.map(|it| it + 1));
 }
+
+/// Nothing is suspended from the page: quitting asks nothing of it.
+#[gpui::test]
+fn quitting_without_anything_held(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("a.txt");
+    std::fs::write(&file, "one\n").unwrap();
+    let editing = cx.update(Editing::isolated);
+    open_of(&editing, file, cx);
+    cx.update(|cx| crate::quitting::quit(&editing.reads, cx));
+    cx.run_until_parked();
+    assert!(!cx.has_pending_prompt());
+}

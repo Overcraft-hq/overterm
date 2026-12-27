@@ -12,7 +12,7 @@ use overterm_activity::page::Section;
 use overterm_activity::sampler::Sampler;
 use overterm_info::Readings;
 
-use super::{computer, counters, reads, theme};
+use super::{Made, computer, counters, reads, theme};
 use crate::page::{ActivityPage, Wishes};
 
 #[cfg(target_os = "macos")]
@@ -51,12 +51,13 @@ fn draw(
     let (computer, context) = computer();
     let readings = cx.update(|cx| Readings::made(cx, |wake| Sampler::made(&computer, wake)));
     let opened = cx.open_window(size(px(1_240.), px(860.)), |window, cx| {
+        let hands = Made::over(&computer, &context);
         readings.read(cx).sampler().set_context(context);
         cx.new(|cx| {
             let wishes =
                 |_: &gpui::App| Wishes { every: Duration::from_secs(1), ..Wishes::default() };
             let nowhere = WeakEntity::new_invalid();
-            let reads = reads(readings.clone());
+            let reads = reads(readings.clone(), hands, cx);
             let mut page = ActivityPage::new(reads, nowhere, Rc::new(wishes), window, cx);
             page.apply(&theme(dark), cx);
             page.set_shown(true, cx);
@@ -145,6 +146,18 @@ fn a_port() {
 #[test]
 fn the_ports() {
     draw("listening", true, |page, cx| page.go(Section::Listening, cx));
+}
+
+/// What was refused, on as many lines as it needs, over what else is said.
+#[test]
+fn what_is_said() {
+    draw("said", true, |page, cx| {
+        page.follows = true;
+        let why = "Overterm doesn’t do that to “WindowServer” (pid 200): it is the system’s own, and \
+                   ending it ends the person’s session with everything that is open in it, saved or \
+                   not. Its own app or the system’s settings are where it is changed.";
+        page.refuse(why, cx);
+    });
 }
 
 #[test]

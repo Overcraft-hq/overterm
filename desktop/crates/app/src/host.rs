@@ -8,13 +8,14 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use ghostty_config::Action;
+use ghostty_vt::{Key, Modifiers};
 use gpui::{
     AnyView, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Context, Entity, EntityId,
     FocusHandle, Focusable as _, Pixels, SharedString, Subscription, Task, Window, WindowHandle,
     WindowOptions,
 };
 use overterm_activity::agent::Agent;
-use overterm_activity_page::{ACTIVITY, Activity};
+use overterm_activity_page::{ACTIVITY, Activity, Reads};
 use overterm_agents::start::Conversation;
 use overterm_editor::{EditorEvent, Target};
 use overterm_field::here;
@@ -90,8 +91,8 @@ impl Host for Editing {
 
     fn file(&self, file: &Path, window: &mut Window, cx: &mut Context<Workspace>) -> Rc<dyn Item> {
         let document = cx.new(|cx| Document::open(file.to_owned(), self, window, cx));
-        let listening = RefCell::new(Some(listen(&document, window, cx)));
-        Rc::new(OpenFile { document, listening })
+        let listening = RefCell::new(Some(listen(&document, &self.reads, window, cx)));
+        Rc::new(OpenFile { document, listening, reads: self.reads.clone() })
     }
 
     fn home(&self) -> Option<PathBuf> {
@@ -231,7 +232,10 @@ impl Host for Editing {
                 let place = asked.place().cloned().map(Where::Beside).unwrap_or_default();
                 open_window(self.clone(), first, &place, cx).detach();
             }
-            Action::Quit => cx.defer(overterm_window::quit),
+            Action::Quit => {
+                let reads = self.reads.clone();
+                cx.defer(move |cx| crate::quitting::quit(&reads, cx));
+            }
             Action::ReloadConfig => self.configuration.update(cx, Configuration::reload),
             _ => {}
         }
@@ -241,10 +245,13 @@ impl Host for Editing {
 /// What the workspace a file is in does about what happens in it.
 fn listen(
     document: &Entity<Document>,
+    reads: &Reads,
     window: &Window,
     cx: &mut Context<Workspace>,
 ) -> Subscription {
-    here::subscribe(document, window, cx, |workspace, document, event, window, cx| match event {
+    let reads = reads.clone();
+    here::subscribe(document, window, cx, move |workspace, document, event, window, cx| match event
+    {
         EditorEvent::Unsaved(_) => workspace.item_changed(window, cx),
         EditorEvent::SavedAs(file) => {
             document.update(cx, |document, cx| document.is_elsewhere(file, window, cx));
@@ -259,7 +266,10 @@ fn listen(
             let tab = pane.and_then(|it| workspace.tabs().of_pane(it)).map(|it| it.id);
             workspace.close_tabs(tab.into_iter().collect(), window, cx);
         }
-        EditorEvent::CloseAll { .. } => cx.defer(overterm_window::quit),
+        EditorEvent::CloseAll { .. } => {
+            let reads = reads.clone();
+            cx.defer(move |cx| crate::quitting::quit(&reads, cx));
+        }
         EditorEvent::GoTo(target) => {
             let (target, here) = (target.clone(), window.window_handle().downcast());
             cx.defer(move |cx| go_to(&target, here, cx));
@@ -278,7 +288,9 @@ fn listen(
                 let here = window.window_handle().downcast();
                 cx.defer(move |cx| go_to(&target, here, cx));
             }
-            Some(Pressed::Type(folder, line)) => type_in(workspace, folder, line, window, cx),
+            Some(Pressed::Type(folder, line)) => {
+                type_in(workspace, folder, line, false, window, cx)
+            }
             Some(Pressed::Validates) => {
                 if let Some(editor) = document.read(cx).editor().cloned() {
                     editor.update(cx, |editor, cx| editor.validate(window, cx));
@@ -301,11 +313,13 @@ fn listen(
     })
 }
 
-/// A line in a new terminal, for the person to run.
+/// A line in a new terminal, for the person to run; or run there at once, where
+/// they said yes to it already.
 pub fn type_in(
     workspace: &mut Workspace,
     folder: PathBuf,
     line: impl AsRef<str> + 'static,
+    is_run: bool,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
@@ -321,7 +335,12 @@ pub fn type_in(
             }
             cx.background_executor().timer(MOMENT).await;
         }
-        let _ = terminal.update(cx, |it, cx| it.type_text(line.as_ref(), cx));
+        let _ = terminal.update(cx, |it, cx| {
+            it.type_text(line.as_ref(), cx);
+            if is_run {
+                it.press(Key::Enter, Modifiers::NONE, cx);
+            }
+        });
     })
     .detach();
 }
@@ -331,6 +350,8 @@ struct OpenFile {
     document: Entity<Document>,
     /// The workspace's it is in: of one at a time.
     listening: RefCell<Option<Subscription>>,
+    /// Quitting asks about what they hold.
+    reads: Reads,
 }
 
 impl Item for OpenFile {
@@ -394,7 +415,7 @@ impl Item for OpenFile {
 
     fn enter_window(&self, window: &mut Window, cx: &mut Context<Workspace>) {
         self.document.update(cx, |document, cx| document.enter_window(window, cx));
-        self.listening.replace(Some(listen(&self.document, window, cx)));
+        self.listening.replace(Some(listen(&self.document, &self.reads, window, cx)));
     }
 
     fn as_any(&self) -> &dyn Any {

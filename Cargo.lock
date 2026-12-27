@@ -4525,6 +4525,9 @@ dependencies = [
 name = "overterm-activity-page"
 version = "0.0.0"
 dependencies = [
+ "futures",
+ "ghostty-config",
+ "ghostty-vt",
  "gpui",
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
@@ -4539,6 +4542,7 @@ dependencies = [
  "overterm-layout",
  "overterm-platform",
  "overterm-resource-list",
+ "overterm-terminal",
  "overterm-window",
 ]
 
