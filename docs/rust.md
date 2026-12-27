@@ -1264,6 +1264,12 @@ The Swift app decides what a list shows, `kubectl` how it says it.
 - **What is left out**: `last-applied-configuration` and all other annotations
   but Argo CD's mark, of which only that it is there is kept; `managedFields`;
   the user and password in a Flux source's URL.
+- **A cell ends where a manifest begins** (`manifest`), whatever its kind. What
+  failed to be applied is quoted in a condition, a Secret too, and no masking
+  knows a value by the name `pin`. A cell may also just say `data: 3 keys` or name
+  an object as JSON, so it takes a field with more under it, or two that each begin
+  a line. Of a message, which is nothing else, one is enough. An object's name is
+  never cut: it is what the object is asked for by.
 - **Another crate may keep more of a row** (`Listing::keeping`): it is given each
   object's metadata and says which texts to keep. This crate doesn't know what
   they mean, only that a row in which one changed is another row. A Secret's
@@ -1278,7 +1284,7 @@ On an M1 Max in release, 10,000 pods with 12 columns; the medians of five runs:
 
 | | |
 |---|---|
-| A list read, 1.7 MB | 5.0 to 5.2 ms; 2.3 MB kept |
+| A list read, 1.7 MB | 5.8 to 6.2 ms, 0.8 of it the look for a manifest; 2.3 MB kept |
 | The same with 11 KB of metadata an object, 107 MB | 161 to 167 ms; 3.0 MB kept |
 | The order, and a sorted and filtered view | 0.3 MB more |
 | One row changed: read, applied, the view right again | 15 µs |

@@ -482,8 +482,8 @@ impl<'de> Take<'de> for OneRow<'_, '_, 'de> {
                     let careful = read.reader.known == Known::FluxSource;
                     object.next_value_seed(Given(Cells {
                         maker: &mut read.maker,
+                        columns,
                         careful,
-                        address: columns.address,
                     }))?;
                 }
                 "object" => {
@@ -513,15 +513,16 @@ impl<'de> Take<'de> for OneRow<'_, '_, 'de> {
 
 struct Cells<'a> {
     maker: &'a mut Maker,
+    columns: &'a Columns,
     careful: bool,
-    address: Option<usize>,
 }
 
 impl<'de> Take<'de> for Cells<'_> {
     fn list<A: SeqAccess<'de>>(self, mut list: A) -> Result<(), A::Error> {
+        let Columns { name, address, .. } = *self.columns;
         let mut at = 0;
         while let Some(raw) = list.next_element::<&RawValue>()? {
-            self.maker.cell(raw, self.careful, self.address == Some(at));
+            self.maker.cell(raw, at == name, self.careful, address == Some(at));
             at += 1;
         }
         Ok(())

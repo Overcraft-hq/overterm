@@ -4498,6 +4498,7 @@ version = "0.0.0"
 dependencies = [
  "overterm-masking",
  "proptest",
+ "regex",
  "serde",
  "serde_json",
 ]
