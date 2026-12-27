@@ -27,6 +27,9 @@
 //!   or from itself.
 //! - [`health`], [`workload`]: how it is by Argo CD's rules, from its row's cells
 //!   and from itself.
+//! - [`apps`], [`app`]: the apps they make together, and how each is.
+//! - [`beside`]: whether any of that is needed, and which app has no Application
+//!   here.
 
 pub mod app;
 pub mod apps;
