@@ -12,7 +12,7 @@ use socket2::{Domain, SockAddr, Socket, Type};
 
 use super::World;
 use super::server::Server;
-use crate::{Kubectl, Proxy};
+use crate::{Kubectl, Proxy, Way};
 
 /// A server and a proxy to it; `None` where there is no `kubectl`. But GitHub's
 /// machines for Linux and Windows have one, and are where this is found out.

@@ -6,12 +6,13 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use overterm_kube_rows::problem::{Problem, Why};
+use overterm_net::Address;
 use overterm_platform::process::{
     Cancel, ProcessError, Processes, Ready, Service, ServiceError, ServiceStart,
 };
 use overterm_platform::{Folder, Platform};
 
-use crate::{Context, Kubectl, told};
+use crate::{Context, Kubectl, Way, told};
 
 /// How long `kubectl` may take to listen. It asks the cluster nothing for that.
 const START: Duration = Duration::from_secs(20);
@@ -60,9 +61,23 @@ impl Proxy {
     pub fn socket(&self) -> &Path {
         &self.socket
     }
+}
 
-    pub fn is_running(&self) -> bool {
+impl Way for Proxy {
+    fn address(&self) -> Address {
+        Address::Unix(self.socket.clone())
+    }
+
+    fn is_running(&self) -> bool {
         self.service.is_running()
+    }
+
+    fn printed(&self) -> String {
+        self.service.stderr()
+    }
+
+    fn close(&self) {
+        self.service.close();
     }
 }
 

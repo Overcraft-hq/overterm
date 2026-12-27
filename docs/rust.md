@@ -1663,6 +1663,18 @@ of. It only reads: nothing in it can change anything in a cluster.
   (`~/.kube/kuberc`), so that is off.
 - **What is known to fail isn't started**: a sign-in program that isn't there, or
   one that wants a terminal, for a proxy has none.
+- **One proxy to a cluster** (`Ways`), however many ask: opened by the first, four at
+  most, closed after ten minutes without use. What a person looks at always gets
+  one, and one that only a watch uses is closed for it (`kube-rows`' `slots`).
+- **What failed is remembered for all.** After a sign-in that failed nobody asks
+  before the person presses Try Again, since each request would run their program
+  again; then the old proxy is ended, for its program may wait for a browser yet. A
+  cluster that isn't reached is asked by one, every 30 seconds, and at once in
+  another network. A connection that broke says nothing of the next.
+- **Eight seconds without an answer, where a program signs in, are said** as a
+  sign-in that is needed (`Stand::NeedsSignIn`), unless something else was answered
+  since. The request goes on: the person may be in the browser. Two contexts never
+  open a browser at once, and none is opened for a watch nobody asked for.
 - **The tests run the `kubectl` that is installed**, with a kubeconfig of their own
   that names a server of their own, and are passed over where there is none.
 - **On Windows it is a unix socket too.** `kubectl` makes one there, and whoever may
