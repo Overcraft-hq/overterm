@@ -52,6 +52,8 @@ pub struct Provider {
     /// Which of several: `aws.eu` has `eu`.
     pub alias: Option<String>,
     pub settings: Settings,
+    /// Of those that are read, the ones that are there and have to be worked out.
+    pub unsaid: Vec<&'static str>,
 }
 
 /// Another root's state, read by `data "terraform_remote_state"`.
@@ -321,13 +323,16 @@ fn is_word(text: &str) -> bool {
 
 impl Provider {
     fn of(name: &str, body: &Body) -> Self {
-        let mut settings = Settings::new();
+        let (mut settings, mut unsaid) = (Settings::new(), Vec::new());
         let roles = body.blocks("assume_role").flat_map(|block| &block.body.attributes);
         for (name, value) in body.attributes.iter().chain(roles.filter(|one| one.0 == "role_arn")) {
-            settings.extend(setting(&PROVIDER_SETTINGS, name, value));
+            match setting(&PROVIDER_SETTINGS, name, value) {
+                Some((name, value)) => _ = settings.insert(name, value),
+                None => unsaid.extend(PROVIDER_SETTINGS.iter().find(|known| **known == name)),
+            }
         }
         let alias = body.attribute("alias").and_then(Expression::text).map(str::to_owned);
-        Self { name: name.to_owned(), alias, settings }
+        Self { name: name.to_owned(), alias, settings, unsaid }
     }
 }
 
@@ -356,7 +361,7 @@ impl Module {
 }
 
 /// The account in each `arn:aws:service:region:123456789012:…` of `text`.
-fn accounts(text: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn accounts(text: &str) -> impl Iterator<Item = &str> {
     text.match_indices("arn:aws").filter_map(|(at, _)| {
         let mut parts = text[at..].splitn(6, ':').skip(1);
         let (partition, service) = (parts.next()?, parts.next()?);

@@ -31,6 +31,7 @@ mod hcl;
 pub mod hidden;
 mod json;
 pub mod lock;
+pub mod marked;
 pub mod names;
 pub mod plan;
 mod read;

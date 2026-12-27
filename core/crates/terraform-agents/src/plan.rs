@@ -89,11 +89,10 @@ impl Agents {
     /// Never where a person has marked it, and not where nobody can say which state it is.
     fn may_plan(&self, at: &At, is_drift: bool) -> Result<Backend, ToolError> {
         let root = at.name();
-        if at.mark.is_production {
+        if let Some(why) = at.production() {
             let what = if is_drift { "check its drift" } else { "plan it" };
             return Err(ToolError::refused(format!(
-                "{root} is production: an agent doesn't {what} — the person does, from Overterm's \
-                 Terraform panel."
+                "{why}: an agent doesn't {what} — the person does, from Overterm's Terraform panel."
             )));
         }
         at.is_terraforms()?;

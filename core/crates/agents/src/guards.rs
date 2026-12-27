@@ -1,10 +1,13 @@
 //! What an agent is held off from as long as the person hasn't allowed it: each guard
 //! for one kind of command, in the form that every agent takes ([`Denials`]).
 //!
-//! What Terraform is kept from is Terraform's to say; its guard goes beside these.
+//! [`terraform`]'s goes beside these: it isn't a matter of the pane but of the checkout.
+
+mod terraform;
 
 use overterm_activity::agent::Agent;
 
+pub use self::terraform::terraform;
 use crate::denials::{Denials, Guard, Refused};
 
 /// One switch in Settings.

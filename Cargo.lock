@@ -5391,9 +5391,11 @@ name = "overterm-terraform"
 version = "0.0.0"
 dependencies = [
  "jiff 1.1.1",
+ "overterm-answers",
  "overterm-command-line",
  "overterm-masking",
  "proptest",
+ "regex",
  "same-file",
  "serde",
  "serde_json",

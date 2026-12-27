@@ -9,7 +9,7 @@ use overterm_terraform::disk::{Checkout, NotOurs, Workspace, is_workspace, root_
 use overterm_terraform::risks::Risk;
 use overterm_terraform::roots::{
     self, Folder, Kind, LIST, Listing, callers, calls, guess, is_taken_by_itself, is_terraforms,
-    is_unit, local, nearest, touched,
+    is_terragrunts, is_unit, local, nearest, touched,
 };
 use overterm_terraform::version::{OpenTofu, Pin};
 use tempfile::TempDir;
@@ -129,6 +129,34 @@ fn a_unit_has_a_source_of_its_own() {
     assert!(!is_unit("include \"root\" {\n  path = find_in_parent_folders()\n}\n"));
     assert!(!is_unit("# terraform { source = \"x\" }\n"));
     assert!(!is_unit("terraform {\n  extra_arguments \"x\" {\n    source = \"y\"\n  }\n}\n"));
+}
+
+#[test]
+fn terragrunt_is_at_work_by_its_files() {
+    let is_its = |files: &[(&str, &str)]| {
+        let made = Made::new(files);
+        let paths = files.iter().map(|(path, _)| *path);
+        let listing = Listing::of(paths, false);
+        is_terragrunts(&guess(&listing, &made.open().read(&listing)))
+    };
+    assert!(is_its(&[("live/root.hcl", ""), ("a/main.tf", "")]));
+    assert!(is_its(&[("terragrunt.hcl", "")]));
+    assert!(!is_its(&[("live/net/terragrunt.hcl", ""), ("a/main.tf", "")]));
+    assert!(!is_its(&[("live/main.tf", "")]));
+}
+
+#[test]
+fn the_values_that_every_run_takes() {
+    let made = Made::new(&[
+        ("a/main.tf", ""),
+        ("a/terraform.tfvars", ""),
+        ("a/b.auto.tfvars", ""),
+        ("a/a.auto.tfvars.json", "{}"),
+        ("a/prod.tfvars", ""),
+        ("a/notes.txt", ""),
+    ]);
+    let root = made.open().root("a").unwrap();
+    assert_eq!(root.var_files, ["a.auto.tfvars.json", "b.auto.tfvars", "terraform.tfvars"]);
 }
 
 #[test]
