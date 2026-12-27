@@ -1987,6 +1987,12 @@ the files say by now), its providers, the var files, `AWS_PROFILE`. Its branch d
   file it is.
 - **A mark that nobody can read marks everything.** `prod(?!uct)` is a pattern in Swift
   and none here, and an account with eleven digits is none (`Marked::misread`).
+- **A path marks a folder, not a text.** Whether `Envs/Prod` is `envs/prod` the disk says,
+  for one computer may have disks that tell them apart and others that don't. Where it
+  doesn't say, the root counts as production. A path that leads to no folder is said to the
+  person (`Marked::unmet`) and changes nothing: the setting is one for all their checkouts,
+  and another repository has other folders. *Because of that* an answer reads the disk and
+  isn't for where a window is drawn.
 - **What terraform works out isn't seen.** `profile = var.profile` names nothing here. A
   root that isn't marked says so of such a one, so that the person can mark it by its path.
 - **A state stays production under another folder's name** or in another worktree, for as

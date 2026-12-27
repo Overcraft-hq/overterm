@@ -14,12 +14,17 @@
 //! **An expression isn't worked out.** `profile = var.profile` names nothing here, though
 //! terraform finds a profile in it. A root that isn't marked says so
 //! ([`Answer::NotMarked`]), for whoever marks by names to mark it by its path.
+//!
+//! The disk is asked one thing: whether a path that he has marked and the root's are one
+//! folder, written in other letters or with a link on the way.
 
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::fmt;
 use std::path::{Path, is_separator};
+use std::{fmt, io};
 
 use regex::{Regex, RegexBuilder};
+use same_file::Handle;
 
 use crate::backend::{Backend, Identity, Settings, Workspaces};
 use crate::disk::{Root, WRITTEN_DOWN};
@@ -66,6 +71,16 @@ enum Pattern {
     /// It isn't one here, though it may be elsewhere (`prod(?!uct)`): nobody knows what is
     /// meant by it.
     Odd,
+}
+
+/// What he has said of one root by its path.
+#[derive(Default)]
+struct ByPath<'a> {
+    set: Set,
+    /// The path that makes it production, as he has it.
+    by: Option<&'a String>,
+    /// One of which the disk doesn't say whether it is the root's.
+    unsure: Option<&'a String>,
 }
 
 /// What is known of a root, in one of its workspaces: each is judged by itself.
@@ -137,6 +152,8 @@ pub enum Unknown {
     Account(String),
     /// These files of the root, by name. None: the folder itself.
     Files(Vec<String>),
+    /// Whether this one in `terraform.roots` is the root's folder: the disk doesn't say.
+    Folder(String),
     /// Which workspace is selected.
     Workspace,
 }
@@ -145,7 +162,7 @@ pub enum Unknown {
 /// longer than the mark stands.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum By {
-    /// A root's path.
+    /// A root's path, as he has it.
     Root(String),
     Pattern(String),
     Account(String),
@@ -197,12 +214,7 @@ impl Marked {
         };
         for (path, set) in roots {
             let one = marked.roots.entry(plain(&path)).or_default();
-            // Of two for one root what holds back more counts.
-            one.is_production |= set.is_production;
-            one.is_writable = match (one.is_writable, set.is_writable) {
-                (Some(false), _) | (_, Some(false)) => Some(false),
-                (one, other) => one.or(other),
-            };
+            one.also(set);
         }
         for text in accounts.into_iter().filter(|text| !text.trim().is_empty()) {
             match account(&text) {
@@ -216,7 +228,7 @@ impl Marked {
     /// Whether he still says so.
     pub fn stands(&self, by: &By) -> bool {
         match by {
-            By::Root(path) => self.set_of(path).is_some_and(|set| set.is_production),
+            By::Root(path) => self.roots.get(&*plain(path)).is_some_and(|set| set.is_production),
             By::Pattern(text) => matches!(&self.pattern, Pattern::Is(it) if it.as_str() == text),
             By::Account(number) => self.accounts.contains(number),
             By::Context(name) => self.contexts.contains(name),
@@ -239,6 +251,15 @@ impl Marked {
         self.odd_account.clone().map(Unknown::Account)
     }
 
+    /// Those paths of his that lead to no folder in the checkout at `top`: he may have
+    /// mistyped one, and has to be told where he looks at its roots. It changes no answer,
+    /// for he marks roots for all his checkouts at once, and another repository has others.
+    /// It asks the disk.
+    pub fn unmet(&self, top: &Path) -> Vec<&str> {
+        let is_unmet = |path: &&String| matches!(folder(&top.join(path)), Ok(None));
+        self.roots.keys().filter(is_unmet).map(String::as_str).collect()
+    }
+
     /// Whether a root may be production by what its files say.
     fn goes_by_names(&self) -> bool {
         matches!(self.pattern, Pattern::Is(_))
@@ -246,38 +267,68 @@ impl Marked {
             || !self.contexts.is_empty()
     }
 
-    /// For whoever acts for the person.
+    /// For whoever acts for the person. It asks the disk, as [`answer`](Self::answer) does.
     pub fn mark(&self, root: &About<'_>) -> Mark {
-        let answer = self.answer(root);
+        let by_path = self.by_path(root);
+        let answer = self.answer_with(root, &by_path);
         Mark {
             is_production: !matches!(answer, Answer::NotMarked { .. }),
             is_not_known: matches!(answer, Answer::NotKnown(_)),
-            is_writable: self.set_of(root.root).and_then(|set| set.is_writable),
+            is_writable: by_path.set.is_writable,
         }
     }
 
-    fn set_of(&self, path: &str) -> Option<&Set> {
-        self.roots.get(&*plain(path))
+    /// It asks the disk whether a path of his is the root's, so not where a window is drawn.
+    pub fn answer(&self, root: &About<'_>) -> Answer {
+        self.answer_with(root, &self.by_path(root))
     }
 
-    pub fn answer(&self, root: &About<'_>) -> Answer {
-        if let Some(why) = self.own(root).or_else(|| self.reached(root)) {
+    fn answer_with(&self, root: &About<'_>, by_path: &ByPath<'_>) -> Answer {
+        let own = self.own(root, by_path);
+        if let Some(why) = own.or_else(|| self.reached(root)) {
             return Answer::Marked(why);
         }
         if let Some(name) = root.profile.filter(|name| self.pattern.is_in(name)) {
             return Answer::Marked(Why::Profile(name.to_owned()));
         }
-        match self.misread().or_else(|| self.hidden(root)) {
+        let unsure = || by_path.unsure.map(|path| Unknown::Folder(path.to_owned()));
+        match self.misread().or_else(unsure).or_else(|| self.hidden(root)) {
             Some(unknown) => Answer::NotKnown(unknown),
             None => Answer::NotMarked { unseen: self.unseen(root) },
         }
     }
 
+    /// `Envs/Prod` is the folder `envs/prod` on some disks and another one on others, so the
+    /// disk is asked whether they are one.
+    fn by_path(&self, root: &About<'_>) -> ByPath<'_> {
+        let own = plain(root.root);
+        // Not before there is something to hold it against: most people mark no path.
+        let its_folder = OnceCell::new();
+        let its_folder = || its_folder.get_or_init(|| folder(&root.checkout.join(&own)));
+        let mut found = ByPath::default();
+        for (path, set) in &self.roots {
+            let is_it = *path == own
+                || match (its_folder(), folder(&root.checkout.join(path))) {
+                    (Ok(Some(it)), Ok(Some(other))) => *it == other,
+                    (Ok(None), _) | (_, Ok(None)) => false,
+                    _ => {
+                        found.unsure = found.unsure.or(set.holds_back().then_some(path));
+                        false
+                    }
+                };
+            if is_it {
+                found.set.also(*set);
+                found.by = found.by.or(set.is_production.then_some(path));
+            }
+        }
+        found
+    }
+
     /// What makes the root's state production too, by whatever name a root reaches it: not
     /// the environment's profile, for one `export` would mark every state.
-    pub fn by(&self, root: &About<'_>) -> Option<By> {
-        Some(match self.own(root)? {
-            Why::Set => By::Root(root.root.to_owned()),
+    fn by(&self, root: &About<'_>, by_path: &ByPath<'_>) -> Option<By> {
+        Some(match self.own(root, by_path)? {
+            Why::Set => By::Root(by_path.by?.to_owned()),
             Why::Account(number) => By::Account(number),
             Why::Context(_, name) => By::Context(name),
             Why::Named(..) => match &self.pattern {
@@ -289,9 +340,8 @@ impl Marked {
     }
 
     /// By what is the root's own.
-    fn own(&self, root: &About<'_>) -> Option<Why> {
-        let is_set = || self.set_of(root.root).is_some_and(|set| set.is_production);
-        self.named(root).or_else(|| is_set().then_some(Why::Set))
+    fn own(&self, root: &About<'_>, by_path: &ByPath<'_>) -> Option<Why> {
+        self.named(root).or_else(|| by_path.by.map(|_| Why::Set))
     }
 
     /// What could name one, and only terraform knows what it says.
@@ -410,7 +460,8 @@ impl Marked {
 impl States {
     /// Keeps the state of `root` where a mark of his makes it production.
     pub fn learn(&mut self, marked: &Marked, root: &About<'_>) {
-        if let Some((state, by)) = state_of(root).zip(marked.by(root)) {
+        let by = marked.by(root, &marked.by_path(root));
+        if let Some((state, by)) = state_of(root).zip(by) {
             self.keep(state, by);
         }
     }
@@ -437,6 +488,21 @@ fn state_of(root: &About<'_>) -> Option<Identity> {
     files.backend()?.identity(root.workspace?, &root.checkout.join(root.root))
 }
 
+impl Set {
+    fn holds_back(&self) -> bool {
+        self.is_production || self.is_writable == Some(false)
+    }
+
+    /// Of two for one root what holds back more counts.
+    fn also(&mut self, other: Self) {
+        self.is_production |= other.is_production;
+        self.is_writable = match (self.is_writable, other.is_writable) {
+            (Some(false), _) | (_, Some(false)) => Some(false),
+            (one, other) => one.or(other),
+        };
+    }
+}
+
 impl Pattern {
     /// Letters are the same large and small.
     fn of(text: &str) -> Self {
@@ -457,6 +523,26 @@ impl Pattern {
 fn plain(path: &str) -> String {
     let parts = path.trim().split(is_separator).filter(|part| !matches!(*part, "" | "."));
     parts.collect::<Vec<_>>().join("/")
+}
+
+/// Which folder a path leads to: two paths with the same one are one folder. `None` where
+/// there is none.
+fn folder(path: &Path) -> io::Result<Option<Handle>> {
+    let is_none = |error: &io::Error| {
+        use io::ErrorKind::{InvalidFilename, InvalidInput, NotADirectory, NotFound};
+        matches!(error.kind(), NotFound | NotADirectory | InvalidInput | InvalidFilename)
+    };
+    // Looked at before it is opened: a pipe would wait for somebody to write.
+    let found = match path.metadata() {
+        Ok(about) if !about.is_dir() => return Ok(None),
+        Ok(_) => Handle::from_path(path),
+        Err(error) => Err(error),
+    };
+    match found {
+        Ok(folder) => Ok(Some(folder)),
+        Err(error) if is_none(&error) => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 /// An account's twelve digits, as people write them: `1234-5678-9012`. `None` for what is no
@@ -520,6 +606,10 @@ impl fmt::Display for Unknown {
             Self::Files(names) => {
                 let names: Vec<_> = names.iter().map(|name| escaped(name)).collect();
                 write!(out, "{} can't be read, or not all of it", names.join(", "))
+            }
+            Self::Folder(path) => {
+                let path = escaped(path);
+                write!(out, "whether “{path}” in terraform.roots is this folder can't be told")
             }
             Self::Workspace => out.write_str("which workspace is selected can't be told"),
         }

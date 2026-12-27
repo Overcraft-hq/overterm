@@ -44,6 +44,16 @@ fn why(marked: &Marked, about: &About<'_>) -> Option<String> {
     }
 }
 
+/// The states that a root's marks make production: where each is, and by which.
+fn learnt(marked: &Marked, about: &About<'_>) -> Vec<(String, By)> {
+    let mut states = States::default();
+    states.learn(marked, about);
+    let mut all: Vec<_> =
+        states.iter().map(|(state, by)| (state.location.clone(), by.clone())).collect();
+    all.sort_by(|one, other| one.0.cmp(&other.0));
+    all
+}
+
 const S3: &str = r#"terraform {
   backend "s3" {
     bucket = "acme-states"
@@ -239,7 +249,9 @@ fn a_state_that_is_production_is_so_by_any_root() {
         why(&marked, &copy).unwrap(),
         "its state is one you marked production in another root or worktree (s3)"
     );
-    assert_eq!(marked.by(&copy), None, "the mark is another root's");
+    let mut others = States::default();
+    others.learn(&marked, &copy);
+    assert_eq!(others, States::default(), "the mark is another root's");
     // Another workspace has another state.
     let other = About { workspace: Some("dev"), ..copy };
     assert_eq!(why(&marked, &other), None);
@@ -266,7 +278,8 @@ fn a_state_is_remembered_by_the_mark_that_made_it_production() {
     for (at, (marked, by)) in all.iter().enumerate() {
         let workspace = if at == 1 { "prod" } else { "default" };
         let about = About { workspace: Some(workspace), ..about("x", &files) };
-        assert_eq!(marked.by(&about).as_ref(), Some(by));
+        let known = learnt(marked, &about);
+        assert_eq!(known.iter().map(|(_, by)| by).collect::<Vec<_>>(), [by]);
         for (other, (marked, _)) in all.iter().enumerate() {
             assert_eq!(marked.stands(by), at == other, "{by:?} under {marked:?}");
         }
@@ -274,7 +287,7 @@ fn a_state_is_remembered_by_the_mark_that_made_it_production() {
     // An `export` in one shell marks no state for good.
     let profile = About { profile: Some("acme-prod"), ..about("x", &files) };
     assert!(matches!(by_pattern().answer(&profile), Answer::Marked(Why::Profile(_))));
-    assert_eq!(by_pattern().by(&profile), None);
+    assert_eq!(learnt(&by_pattern(), &profile), []);
 }
 
 #[test]
@@ -294,6 +307,77 @@ fn a_path_is_written_as_the_system_has_it() {
     // Elsewhere it is a letter of a name.
     assert_eq!(is_one, cfg!(windows));
     assert!(cfg!(windows) || marked.mark(&about(r"envs\prod\", &files)).is_production);
+}
+
+/// The disk says so and no rule of ours, for one computer may have disks of both kinds.
+#[test]
+fn other_letters_are_the_same_folder_where_the_disk_says_so() {
+    let checkout = tempfile::tempdir().unwrap();
+    let top = checkout.path();
+    std::fs::create_dir_all(top.join("envs/prod")).unwrap();
+    std::fs::create_dir_all(top.join("envs/dev")).unwrap();
+    let is_one_there = top.join("Envs/Prod").exists();
+    let files = root("");
+    let here = |path| About { checkout: top, ..about(path, &files) };
+    let marked = by_path("Envs/Prod");
+    assert_eq!(marked.mark(&here("envs/prod")).is_production, is_one_there);
+    assert!(!marked.mark(&here("envs/dev")).is_production);
+    if is_one_there {
+        assert_eq!(marked.unmet(top), <[&str; 0]>::default());
+        let by = By::Root("Envs/Prod".into());
+        assert_eq!(learnt(&marked, &here("envs/prod"))[0].1, by);
+        assert!(marked.stands(&by));
+    } else {
+        assert_eq!(marked.unmet(top), ["Envs/Prod"]);
+        std::fs::create_dir_all(top.join("Envs/Prod")).unwrap();
+        assert!(!marked.mark(&here("envs/prod")).is_production, "that is another folder");
+    }
+    // By a way around, and what holds back of it.
+    let still = Set { is_production: false, is_writable: Some(false) };
+    let marked = Marked::new([("envs/dev/../prod".to_owned(), still)], "", [], []);
+    assert_eq!(marked.mark(&here("envs/prod")).is_writable, Some(false));
+}
+
+#[test]
+fn a_path_that_leads_to_no_folder_is_said() {
+    let checkout = tempfile::tempdir().unwrap();
+    let top = checkout.path();
+    std::fs::create_dir_all(top.join("envs/prod")).unwrap();
+    std::fs::write(top.join("notes"), "").unwrap();
+    let set = Set { is_production: true, is_writable: None };
+    let paths = [".", "envs/prod", "envs/prodd", "notes", "notes/x"];
+    let marked = Marked::new(paths.map(|path| (path.to_owned(), set)), "", [], []);
+    assert_eq!(marked.unmet(top), ["envs/prodd", "notes", "notes/x"]);
+    // He has them for another repository, or for another branch: it changes no answer.
+    let files = root("");
+    let marked = by_path("envs/prodd");
+    let about = About { checkout: top, ..about("envs/prod", &files) };
+    assert_eq!(marked.answer(&about), Answer::NotMarked { unseen: vec![] });
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_that_the_disk_says_nothing_of_may_be_the_one_that_is_marked() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let checkout = tempfile::tempdir().unwrap();
+    let top = checkout.path();
+    let shut = top.join("shut");
+    std::fs::create_dir_all(shut.join("prod")).unwrap();
+    std::fs::create_dir_all(top.join("envs")).unwrap();
+    std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0)).unwrap();
+    let files = root("");
+    let about = About { checkout: top, ..about("envs", &files) };
+    let answer = by_path("shut/prod").answer(&about);
+    let free = Set { is_production: false, is_writable: Some(true) };
+    let of_no_matter = Marked::new([("shut/prod".to_owned(), free)], "", [], []);
+    let other = of_no_matter.answer(&about);
+    let is_shut = std::fs::read_dir(&shut).is_err();
+    std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o700)).unwrap();
+    // The administrator goes in everywhere.
+    if is_shut {
+        assert_eq!(answer, Answer::NotKnown(Unknown::Folder("shut/prod".into())));
+        assert_eq!(other, Answer::NotMarked { unseen: vec![] });
+    }
 }
 
 #[test]
