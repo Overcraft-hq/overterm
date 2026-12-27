@@ -99,39 +99,49 @@ pub fn list<T: Lists>(
         .font_weight(FontWeight::NORMAL)
         .child(head(page, cx))
         .child(body)
-        .children(page.listing().drag.is_some().then(|| drags(cx)))
+        .children(page.listing().drag.is_some().then(|| drags_a_side(cx)))
         .into_any_element()
 }
 
-/// Follows a column's side wherever the pointer goes with it.
-fn drags<T: Lists>(cx: &mut Context<T>) -> impl IntoElement + use<T> {
+/// Follows the pointer wherever it goes with what it holds, until it lets go.
+pub(crate) fn drags<T: Render>(
+    cx: &Context<T>,
+    goes: impl Fn(&mut T, Pixels, &mut Context<T>) + 'static,
+    ends: impl Fn(&mut T, &mut Context<T>) + 'static,
+) -> AnyElement {
     let view = cx.entity();
     let follow = move |window: &mut Window| {
         let own = view.clone();
         window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
             if phase == DispatchPhase::Bubble {
-                own.update(cx, |page, cx| {
-                    let listing = page.listing_mut();
-                    if let Some((column, from, width)) = listing.drag.clone() {
-                        let by = f32::from(event.position.x - from);
-                        listing.columns.set_width(&column, width + by);
-                        cx.notify();
-                    }
-                });
+                own.update(cx, |page, cx| goes(page, event.position.x, cx));
             }
         });
         window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
             if phase == DispatchPhase::Bubble {
-                view.update(cx, |page, cx| {
-                    if page.listing_mut().drag.take().is_some() {
-                        page.arranged(cx);
-                        cx.notify();
-                    }
-                });
+                view.update(cx, |page, cx| ends(page, cx));
             }
         });
     };
-    canvas(|_, _, _| {}, move |_, (), window, _| follow(window)).absolute().size_0()
+    let follow = canvas(|_, _, _| {}, move |_, (), window, _| follow(window));
+    follow.absolute().size_0().into_any_element()
+}
+
+/// A column's side with the pointer.
+fn drags_a_side<T: Lists>(cx: &Context<T>) -> AnyElement {
+    let goes = |page: &mut T, at: Pixels, cx: &mut Context<T>| {
+        let listing = page.listing_mut();
+        if let Some((column, from, width)) = listing.drag.clone() {
+            listing.columns.set_width(&column, width + f32::from(at - from));
+            cx.notify();
+        }
+    };
+    drags(cx, goes, |page, cx| {
+        if page.listing_mut().drag.take().is_some() {
+            page.arranged(cx);
+            cx.notify();
+        }
+    })
 }
 
 /// The first column's cell and, beside it, the others', of a row or of the
@@ -418,6 +428,9 @@ fn press<T: Lists>(
         page.chose(window, cx);
     } else {
         choose(page, at, held.shift, window, cx);
+        if !held.modified() {
+            page.pressed(at, window, cx);
+        }
     }
     cx.notify();
 }

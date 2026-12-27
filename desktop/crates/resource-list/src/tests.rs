@@ -124,6 +124,9 @@ impl Lists for Things {
     fn chose(&mut self, _: &mut Window, _: &mut Context<Self>) {
         self.said.push("chose".into());
     }
+    fn pressed(&mut self, at: usize, _: &mut Window, _: &mut Context<Self>) {
+        self.said.push(format!("press {}", self.rows[at].name));
+    }
     fn opened(&mut self, at: usize, _: &mut Window, _: &mut Context<Self>) {
         self.said.push(format!("open {}", self.rows[at].name));
     }
@@ -292,6 +295,23 @@ fn the_pointer_chooses(cx: &mut TestAppContext) {
     said(&page, cx);
     cx.simulate_click(point(px(20.0), on(1).y), Modifiers::none());
     assert_eq!(said(&page, cx), ["fold npm false"]);
+}
+
+/// Told apart from what else chooses a row.
+#[gpui::test]
+fn one_plain_press_is_told(cx: &mut TestAppContext) {
+    let (page, cx) = open(cx);
+    said(&page, cx);
+    cx.simulate_click(on(2), Modifiers::none());
+    let name = page.read_with(cx, |it, _| it.rows[2].name);
+    assert_eq!(said(&page, cx), ["chose".to_owned(), format!("press {name}")]);
+    cx.simulate_keystrokes("down up");
+    cx.simulate_click(on(3), Modifiers::shift());
+    let secondary = cx.update(|_, cx| Modifiers::secondary_key(cx));
+    cx.simulate_click(on(3), secondary);
+    cx.simulate_mouse_down(on(2), MouseButton::Right, Modifiers::none());
+    cx.simulate_mouse_up(on(2), MouseButton::Right, Modifiers::none());
+    assert!(said(&page, cx).iter().all(|it| !it.starts_with("press")));
 }
 
 #[gpui::test]
