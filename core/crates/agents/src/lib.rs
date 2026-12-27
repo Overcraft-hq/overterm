@@ -16,6 +16,7 @@
 //! - [`hooks`]: what Claude Code says of itself while it runs.
 //! - [`queue::Queue`]: the prompts that wait for a pane's agent.
 //! - [`told`]: what an agent tells the person and the other agents by itself.
+//!   [`hand_back`]: what it asks the person to do himself.
 //! - [`quit`]: quitting once the agents have finished.
 //! - [`watch`]: the agents that say nothing, which are read and which have gone quiet.
 //! - [`start::Start`]: how an agent is started, and which conversation it goes on
@@ -35,6 +36,7 @@ pub mod card;
 pub mod conversations;
 pub mod denials;
 pub mod guards;
+pub mod hand_back;
 pub mod hooks;
 pub mod inbox;
 pub mod isolation;
