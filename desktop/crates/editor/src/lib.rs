@@ -29,6 +29,7 @@ mod editing;
 mod files;
 mod filling;
 mod folding;
+mod folds;
 mod foot;
 mod formatting;
 mod history;

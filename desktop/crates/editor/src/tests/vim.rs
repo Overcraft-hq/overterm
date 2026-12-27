@@ -268,10 +268,6 @@ fn blocks_are_folded(cx: &mut TestAppContext) {
     // Typing before one leaves it folded.
     press("ggjzcggOx<esc>", cx);
     assert_eq!(hidden(&pane, cx), [3, 4]);
-    // Without Vim there is no way to open them.
-    cx.update(|window, cx| pane.update(cx, |pane, cx| pane.set_vim(None, window, cx)));
-    cx.run_until_parked();
-    assert_eq!(hidden(&pane, cx), [0usize; 0]);
 }
 
 #[gpui::test]

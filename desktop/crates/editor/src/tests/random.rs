@@ -25,6 +25,7 @@ fn text() -> impl Strategy<Value = String> {
         1 => Just("s\u{327}".to_owned()),
         2 => "[(){}\"\t]{1,3}",
         1 => (100usize..300).prop_map(|count| "ş {\n".repeat(count)),
+        2 => Just("\n{\n  a {\n    b\n\n  }\n}\n".to_owned()),
     ];
     proptest::collection::vec(part, 0..12).prop_map(|parts| parts.concat())
 }
@@ -148,7 +149,10 @@ fn agree(pane: &Entity<EditorPane>, cx: &mut VisualTestContext, after: &Step) {
         for (one, _) in view.selections() {
             assert_eq!(position::clamp(pane.text(), one.start), one.start, "after {after:?}");
             assert_eq!(position::clamp(pane.text(), one.end), one.end, "after {after:?}");
+            let line = position::line(held, one.start);
+            assert!(!view.display_map().is_buffer_line_hidden(line), "after {after:?}");
         }
+        assert_eq!(view.display_map().folded_ranges(), pane.folds.folded(), "after {after:?}");
     });
 }
 

@@ -28,6 +28,7 @@ use crate::completion::Completing;
 use crate::disk::Disk;
 use crate::files::Files;
 use crate::filling::{Filling, Going, PIECE};
+use crate::folds::Folds;
 use crate::history::History;
 use crate::hover::{Hover, Pointer};
 use crate::input::{Composing, Typing};
@@ -185,6 +186,7 @@ pub struct EditorPane {
     pub(crate) search: Option<Search>,
     /// What the last find bar looked for, and what it put there.
     pub(crate) marks: Marks,
+    pub(crate) folds: Folds,
     pub(crate) room: Room,
     pub(crate) looked_for: Query,
     pub(crate) replaced_with: String,
@@ -339,7 +341,7 @@ impl EditorPane {
                 .searchable(false)
                 .auto_close(false)
                 .smart_indent(false)
-                .folding(false)
+                .folding(!is_line)
                 // From the text outward.
                 .gutter_order([
                     GutterColumn::Decorations,
@@ -384,6 +386,7 @@ impl EditorPane {
             options,
             search: None,
             marks: Marks::default(),
+            folds: Folds::default(),
             room: Room::default(),
             looked_for: Query::default(),
             replaced_with: String::new(),
@@ -456,6 +459,7 @@ impl EditorPane {
         self.view.update(cx, |view, cx| view.set_value("", window, cx));
         self.stage = Stage::Ready;
         self.colors.reset(read.language, &text);
+        self.forget_folds();
         self.set_wraps(self.wants_wrap(read.language), window, cx);
         self.reset_vim(cx);
         let asked_for = self.asked_for.take().map_or(Vec::new(), |of| of(self.text()));
@@ -491,8 +495,10 @@ impl EditorPane {
             caret,
             editor_active_line: (!self.is_line()).then_some(look.line),
             editor_gutter_background: Some(look.background),
+            fold_icon_renderer: Some(self.arrow()),
             ..Default::default()
         };
+        let stand_in = self.stand_in(cx);
         let mut name = self.name();
         if self.is_read_only() {
             name = format!("{name}, read only").into();
@@ -502,6 +508,7 @@ impl EditorPane {
         self.view.update(cx, |view, cx| {
             view.set_editor_style(style);
             view.set_accessibility(accessibility);
+            view.set_fold_placeholder_renderer(Some(stand_in), cx);
             cx.notify();
         });
     }
@@ -673,6 +680,7 @@ impl EditorPane {
         if this.lacks_colors(&seen)
             || this.lacks_marks(&seen)
             || this.lacks_strip(&seen)
+            || this.lacks_arrows(&seen)
             || this.lacks_highlight(&seen)
         {
             let pane = pane.clone();
@@ -681,6 +689,7 @@ impl EditorPane {
                     pane.look_up_colors(seen.clone(), cx);
                     pane.mark(&seen, cx);
                     pane.draw_strip(&seen, cx);
+                    pane.draw_arrows(&seen, cx);
                     pane.mark_highlight(&seen, cx);
                 });
             });
@@ -762,6 +771,7 @@ impl EditorPane {
                     .on_action(cx.listener(Self::delete_lines))
                     .on_action(cx.listener(Self::join_lines))
             })
+            .when(!self.is_line(), |area| Self::fold_keys(area, cx))
             // The view would take what it has for all there is.
             .capture_action(cx.listener(|pane, _: &SelectAll, window, cx| {
                 pane.fill_whole(window, cx);

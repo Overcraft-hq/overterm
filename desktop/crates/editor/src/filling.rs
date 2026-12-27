@@ -144,6 +144,7 @@ impl EditorPane {
             }
             _ => {
                 self.stay();
+                self.reveal(&places, cx);
                 self.view.update(cx, |view, cx| view.set_selections(places, cx));
                 self.aim_at_caret(cx);
             }

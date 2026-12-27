@@ -83,6 +83,7 @@ impl EditorPane {
         }
         self.seen = self.places(cx);
         self.whole_word = false;
+        self.folds_follow(splices, cx);
         self.vim_follows(splices, cx);
         if !splices.is_empty() {
             self.mind_long_lines(splices, window, cx);
@@ -216,6 +217,9 @@ impl EditorPane {
         if places != self.seen {
             self.stay();
             self.aim_looks(cx);
+            if self.reveal(&places, cx) {
+                self.aim_at_caret(cx);
+            }
             self.seen = places;
             self.whole_word = false;
             self.document.buffer_mut().end_step();

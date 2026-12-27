@@ -8,14 +8,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AnyWindowHandle, AppContext as _, Entity, Focusable as _, HeadlessAppContext, Hsla, Rgba, px,
-    size,
+    AnyWindowHandle, AppContext as _, Entity, Focusable as _, HeadlessAppContext, Hsla, Rgba,
+    point, px, rgb, size,
 };
 use image::RgbaImage;
 use overterm_lsp::{Completion, Diagnostic, Severity, Status};
 use overterm_platform::Platform;
 use overterm_syntax::Language;
 use overterm_text::{Rope, position};
+use overterm_vim::Fold;
 use serde_json::json;
 
 use super::Shown;
@@ -175,6 +176,15 @@ fn rust() -> Options {
     Options { language: Language::named("rust"), ..Options::default() }
 }
 
+/// A terminal's dark colours, and a light one's: One Light's.
+fn looks() -> [(Look, &'static str); 2] {
+    let palette =
+        [0x38_3a42, 0xe4_5649, 0x50_a14f, 0xc1_8401, 0x40_78f2, 0xa6_26a4, 0x01_84bc, 0xfa_fafa];
+    let color = |hex| Hsla::from(rgb(hex));
+    let light = Look::of_terminal(color(0xfa_fafa), color(0x38_3a42), palette.map(color));
+    [(Look::default(), "dark"), (light, "light")]
+}
+
 #[test]
 fn a_text_in_its_colours() {
     let look = Look::default();
@@ -248,12 +258,53 @@ fn what_a_right_click_offers() {
         let before = stage.picture("menu-before");
         stage.update(|pane, window, cx| {
             pane.open_menu(gpui::point(px(at.0), px(at.1)), window, cx);
-            pane.menu.as_mut().unwrap().go(1);
+            pane.menu.as_mut().unwrap().list.go(1);
         });
         stage.settle();
         let picture = stage.picture(name);
         let raised = count(&picture, look.raised);
         assert!(raised > count(&before, look.raised) + 40_000, "{raised}");
+    }
+}
+
+/// One block folded, with the pointer beside the lines and without it.
+#[test]
+fn what_is_folded() {
+    for (look, name) in looks() {
+        let Some(mut stage) = Stage::new((760., 400.), |window, cx| {
+            EditorPane::with_text(SAMPLE, rust(), look.clone(), window, cx)
+        }) else {
+            return;
+        };
+        let line = SAMPLE.find("words.push").unwrap();
+        stage.update(|pane, window, cx| {
+            pane.select(&[line..line], cx);
+            pane.fold(Fold::Close, window, cx).unwrap();
+        });
+        stage.settle();
+        let folded = stage.picture(&format!("folded-{name}"));
+        // What stands for them, and the arrow of the one that is folded.
+        let dots = count(&folded, look.border);
+        assert!(dots > 100, "{dots}");
+        stage.update(|pane, _, cx| pane.pointer_is_at(Some(point(px(20.), px(100.))), cx));
+        stage.settle();
+        let beside = stage.picture(&format!("folded-beside-{name}"));
+        // Three more can be.
+        assert!(count(&beside, look.dim) > count(&folded, look.dim) + 30);
+        // The menu's part for it, a list beside the menu.
+        stage.update(|pane, window, cx| pane.open_menu(point(px(150.), px(40.)), window, cx));
+        stage.settle();
+        let menu = count(&stage.picture("folding-menu"), look.raised);
+        for key in ["f", "right"] {
+            let key = gpui::Keystroke::parse(key).unwrap();
+            let pressed = |_, window: &mut gpui::Window, cx: &mut gpui::App| {
+                window.dispatch_keystroke(key, cx);
+            };
+            stage.cx.update_window(stage.window, pressed).unwrap();
+            stage.settle();
+        }
+        let both = count(&stage.picture(&format!("folding-menu-{name}")), look.raised);
+        assert!(both > menu + 20_000, "{both} after {menu}");
     }
 }
 

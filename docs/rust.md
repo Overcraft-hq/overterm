@@ -895,8 +895,7 @@ the interface; it is one type, `EditorPane`.
     only a caret between two. The foot has the mode, the keys that wait for
     more, and the `:` and `/` line. `Options::relative_line_numbers` counts the
     lines from the caret's.
-  - `za`, `zc`, `zo`, `zM` and `zR` fold by indentation (`folding.rs`), as the
-    Swift app does; going into a fold opens it.
+  - `za`, `zc`, `zo`, `zM` and `zR` fold as the editor's own keys do.
   - **A key that may read all of a long text** (1 MB and more) is pressed on
     another thread, on a copy that costs nothing. If it isn't done in 50 ms the
     pane says so, Esc stops it, and what is pressed meanwhile waits its turn.
@@ -1009,6 +1008,24 @@ the interface; it is one type, `EditorPane`.
   after the last key; until then the marks go along with the edits. What a line
   ends with is no change. Clicking a mark does nothing yet: showing what was
   there is the inline diff's.
+- **Folding** (`folds.rs`) hides the lines under one that are further in than it
+  (`folding.rs`); the line after them, a closing bracket's say, stays. ⌥⌘[ and
+  ⌥⌘] fold and open what the caret is in, as in the Swift app; elsewhere they are
+  Ctrl-Shift-[ and ], and Ctrl-K with Ctrl-0, Ctrl-J and Ctrl-1 to 3 fold all,
+  open all and fold what is so deep, but for what the caret is in. On a Mac those
+  have no keys and are in the menu, under Folding. With the pointer beside the
+  text there is an arrow at each line that can be folded, and always at one that
+  is. A press on it, or on the "⋯" after the line, folds or opens.
+  - The pane keeps what is folded, and has the view show it after each edit. The
+    view alone would open a fold when something is typed on its first line, and
+    leave one where it was when lines come in over it. A fold goes with its lines
+    and is gone when one of those it hides was changed, by whoever.
+  - Whoever goes to a place in one opens it: a match, a definition, a problem, a
+    change, back and forward. The arrow keys go over it. A caret in what is folded
+    goes to the line that stays.
+  - Of the outer ones no more than 4,000 are folded, and over 200,000 lines not
+    all at once. By indentation alone: runs of comments and `#region`, which the
+    Swift app folds by its grammars or asks the server for, aren't folded.
 - **Back and forward** (`history.rs`: Ctrl-minus and Ctrl-Shift-minus on a Mac,
   Alt with ← and → elsewhere, a mouse's side buttons) go to where one was before
   a definition, a reference, a symbol, a problem or another file. The app's
@@ -1027,7 +1044,8 @@ the interface; it is one type, `EditorPane`.
   clicked. Its commands are those of `keys.rs`, by their names, with the keys
   they have; what can't be done, for want of a language server say, is grey.
   GPUI has no system menus, so it is drawn, and does what one does: arrows,
-  Return, a command's first letter, Esc. A line has only Cut, Copy, Paste and
+  Return, a command's first letter, Esc, and a list of its own beside Folding,
+  which stays while the pointer goes over other rows to it. A line has only Cut, Copy, Paste and
   Select All, and the fields over the text have none.
 - **Go to File** (`files.rs`: ⌘P, or Ctrl-P) finds a file of the checkout by
   some letters of its name or its path, `name:12:4` at a line of it. `git
@@ -1050,8 +1068,7 @@ has them, by their names in the Swift app's `settings.json`: `languageServers`
 and `formatOnSave` too.
 
 What it doesn't do: show a change's old lines or take one back, compare the two
-sides of a conflict, fold without Vim's keys, list the blocks of a Terraform
-file, a middle click's paste on Linux, a file that isn't there yet, or letting
+sides of a conflict, list the blocks of a Terraform file, a middle click's paste on Linux, a file that isn't there yet, or letting
 assistive programs change the text (they read it, and type as a keyboard does).
 A line over 10,000 bytes has no colours, and a text with one is never wrapped:
 at 5 MB in one line a key took 160 ms wrapped. Several carets work as the view
@@ -1094,6 +1111,25 @@ of it), without Vim's keys and with them, without a language server and with
 the tests' one, and the app's `diagnose`
 (`OVERTERM_DIAGNOSE_ONLY=editor`) in a real window.
 
+#### Rules for whoever works on it
+
+- A command is a row in `keys.rs`: its name, its keys on each system, where it
+  works. One that takes the keyboard from the text is in `LEAVE_THE_TEXT` too
+  (`tests.rs`), or the random tests go on in another field.
+- An edit goes through `EditorPane::edit`, and what has to know of every edit is
+  told in `followed`. Nobody writes to the view.
+- Whoever takes the person elsewhere calls `leave_place` first, and goes there
+  with `go`, which opens what is folded over it. Whoever scrolls the view goes
+  through `scroll_to` or `aim_at_caret`.
+- What is folded is changed only in `folds.rs`, never in the view.
+- What costs something is done for what is on the screen: a flag is set and
+  `see`, which runs after a frame, does it. Behind another tab nothing runs.
+- What only `measure` or `pictures` asks for has their gate,
+  `#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]`, or Windows
+  finds it unused.
+- A test waits for what the pane has heard, not for what a server has said. Six
+  of the editor's test programs at once use up Linux's inotify instances.
+
 #### Pictures without a screen
 
 GPUI draws a window nobody has to see, on macOS (Metal) and on Linux (Vulkan,
@@ -1129,7 +1165,9 @@ Wayland.
 | After a click with ⌘ (Ctrl) held into another file: back and forward by the keys and by the mouse's side buttons | The tab one came from is in front with the caret where it was, and the other one again |
 | ⇧⌘M (Ctrl-Shift-M) with two files open in two tabs, one with a mistake; Return on it | Both files' problems are there, the errors first; the other tab comes to the front, at the place |
 | The caret through a file's functions, by the arrows held down and by clicks; the window made narrow | The line over the text follows when the caret rests, without a flicker; what it loses is its beginning |
-| A right click on a word, on something selected, and near the window's corner; there arrows, a letter, Return, Esc, a click elsewhere; the Menu key on Windows and Linux; with VoiceOver on | The menu is whole in the window; it does what a system's menu does, and the text has the keyboard afterwards; each command is said as it is chosen |
+| ⌥⌘[ (Ctrl-Shift-[) a few times in a function, then type at the end of the line that stays; Enter some lines over it; ⌥⌘] | It folds what is around the caret, then what is around that; it stays folded, and goes down with its line; it opens |
+| The pointer beside the text, a press on an arrow, on the "⋯", and a search for something folded | Arrows come and go with the pointer; the press folds and opens without the text being selected; the match is seen |
+| A right click on a word, on something selected, and near the window's corner; the pointer on Folding, and slantwise into its list; there arrows, a letter, Return, Esc, a click elsewhere; the Menu key on Windows and Linux; with VoiceOver on | The menu is whole in the window; it does what a system's menu does, and the text has the keyboard afterwards; each command is said as it is chosen |
 | ⌘P (Ctrl-P) in a big repository, some letters at once and Return right after; again, and Return alone | The list is there at once and the files soon after; it goes to what was typed; it goes back to the file before |
 | VoiceOver (Mac), Orca (Linux) | It says the file's name and that it is a text; reads by letter, word and line as the caret moves, and what is selected; in the find bar the count |
 | ⌥⇧⌘F (Ctrl-H) with three lines selected, "Sel", a word, Tab, another; Return a few times, then All; Esc and undo | Only those lines are tinted and searched; Return goes from one to the next; All is one undo step; with VoiceOver each field and button has its name, and the count is said |

@@ -11,6 +11,7 @@ mod disk;
 mod fake;
 mod filling;
 mod finding;
+mod folding;
 mod following;
 mod going;
 mod marks;
