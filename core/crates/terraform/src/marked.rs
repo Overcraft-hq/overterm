@@ -17,7 +17,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, is_separator};
 
 use regex::{Regex, RegexBuilder};
 
@@ -451,9 +451,10 @@ impl Pattern {
     }
 }
 
-/// A root's path as a checkout has it: `""` for the top.
+/// A root's path as a checkout has it: `""` for the top. `\` is between two folders on
+/// Windows, and a letter of a name elsewhere.
 fn plain(path: &str) -> String {
-    let parts = path.trim().split('/').filter(|part| !matches!(*part, "" | "."));
+    let parts = path.trim().split(is_separator).filter(|part| !matches!(*part, "" | "."));
     parts.collect::<Vec<_>>().join("/")
 }
 

@@ -278,6 +278,16 @@ fn a_state_is_remembered_by_the_mark_that_made_it_production() {
 }
 
 #[test]
+fn a_path_is_written_as_the_system_has_it() {
+    let files = root("");
+    let marked = by_path(r"envs\prod\");
+    let is_one = marked.mark(&about("envs/prod", &files)).is_production;
+    // Elsewhere it is a letter of a name.
+    assert_eq!(is_one, cfg!(windows));
+    assert!(cfg!(windows) || marked.mark(&about(r"envs\prod\", &files)).is_production);
+}
+
+#[test]
 fn a_mark_that_nobody_understands_may_mean_any_root() {
     let files = root("");
     let pattern = Marked::new([], "prod(?!uct)", [], []);
