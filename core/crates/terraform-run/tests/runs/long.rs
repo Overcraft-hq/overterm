@@ -271,7 +271,7 @@ fn it_is_interrupted_once_and_may_still_have_its_plan() {
         let bin = desk.bin();
         let script = format!(
             "trap 'echo x >> \"{0}/asked\"; ends=1' INT; echo ready; \
-             while [ -z \"$ends\" ]; do sleep 0.02; done; sleep 0.3; \
+             while [ -z \"$ends\" ]; do /bin/sleep 0.02; done; /bin/sleep 0.3; \
              echo plan > \"{0}/the plan\"; exit {exit}",
             bin.display()
         );

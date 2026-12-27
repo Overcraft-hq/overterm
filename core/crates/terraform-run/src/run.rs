@@ -302,6 +302,9 @@ const SAID: usize = 5;
 pub enum Refused {
     /// HCP Terraform does it, on its own computers.
     RunsElsewhere,
+    /// The same root's tests: whether terraform would run them here or there, and with
+    /// what, isn't known.
+    TestsElsewhere,
     /// An agent asks for a state that is no file of its checkout.
     NotForAgents,
     BackendChanged,
@@ -327,6 +330,10 @@ impl fmt::Display for Refused {
     fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Self::RunsElsewhere => out.write_str("HCP Terraform runs this root: plan it there"),
+            Self::TestsElsewhere => out.write_str(
+                "this root is HCP Terraform's, and what terraform does with its tests isn't known \
+                 here: run them in a terminal",
+            ),
             Self::NotForAgents => out.write_str(
                 "an agent reads only a state that is a file in its checkout: this one is the \
                  person's to open",

@@ -12,11 +12,12 @@
 //! - **An agent reads only a state that is a file of its checkout** ([`ContentsForAgent`]),
 //!   without a credential, and gets less of it than a person.
 //! - **A run ends**: by itself, or when nobody waits for it any more; one that only
-//!   reads also at its time. It is asked with an interrupt, on which terraform gives its
-//!   lock back. What it says is read to a bound.
+//!   reads also at its time. It is asked with one interrupt, on which terraform gives its
+//!   lock back and takes away what a test made. A long one has all the time it takes for
+//!   that ([`Stopper`]). What it says is read to a bound.
 //! - **One plan or init for a state at a time** ([`Waiting`]), whichever folder it is
-//!   in, one init for a plugin cache, and one test for a folder. The state is free when terraform is gone, and
-//!   its exit code alone says how it ended ([`Outcome`]).
+//!   in, one init for a plugin cache, and one test for a folder. The state is free when
+//!   terraform is gone, and its exit code alone says how it ended ([`Outcome`]).
 //! - **Tests run where somebody has agreed to all that they reach** ([`Test`]), and those
 //!   that reach nothing without a credential.
 //! - **An error quotes no code.** Terraform's own summary and the line it names, and
@@ -40,8 +41,8 @@ mod turns;
 
 pub use ask::{Ask, Patience, Scope};
 pub use find::{Asked, NotFound};
-pub use heard::{Heard, Told};
-pub use long::{Ended, Going, Init, Out, Outcome, Plan, Planned, Waiting, Work};
+pub use heard::{Ending, Heard, Told};
+pub use long::{Ended, Going, Init, Out, Outcome, Plan, Planned, Stopper, Waiting, Work};
 pub use run::{Error, Files, Refused, Runs, Terraform};
 pub use state::{Contents, ContentsForAgent};
 pub use test::Test;

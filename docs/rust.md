@@ -1495,8 +1495,12 @@ only tests run that look at the code. These have no credential either.
 One test runs in a folder at a time, and none beside an init there. A second isn't made to
 wait but refused, with who is on their way: what it reaches may be other by then. A test
 passes with exit code 0 and an end that says so. One that is stopped takes away what it
-made, for which it has an hour, and `Told::left` names what is still there. *The app's:*
-to ask before it quits while a real one runs, which would be cut off in the middle of that.
+made (*a stop*, below), and `Told::left` names what is still there. *The app's:* to ask
+before it quits while a real one runs.
+
+*Not run* are the tests of a root of HCP Terraform's (`cloud`, `backend "remote"`). What
+terraform does with them isn't known here: whether they run on this computer, whose
+credentials they have, and what a stop does. A person may run them in a terminal.
 
 *Later:* the empty home is a second one beside that which `lsp` gives terraform-ls. One
 for both is enough.
@@ -1566,10 +1570,22 @@ terraform has to be told a name. The same three things hold there by other means
   the copy; on Linux it can too, through `/proc`. And an app killed in the middle of a
   run leaves the copy until the next start removes it.
 
-**A stop is one interrupt**, after which terraform gives its lock back; it has five
-minutes for that. A second one would make it leave the lock behind, so none is sent,
-however often a person presses. `Ended::may_have_left_a_lock` says when it didn't end by
-itself.
+**A stop is one interrupt**, after which terraform finishes what it is at, gives its lock
+back and takes away what a test made. It has all the time it takes: a cluster can need
+more than an hour, and cut off, it stays, costs money, and no state knows of it. A second
+interrupt would do just that, so a stop sends none, however often a person presses.
+`Stopper::ending` says since when it ends, which test files aren't done and what
+terraform has given up on, also after nobody waits for the run any more.
+`Ended::was_cut_off` says when it didn't end by itself.
+
+So a run ends by itself, by the person, or let go when the app quits. *Still to come are*
+the last two, for which the platform's part is on its way:
+
+- *The person ends it:* a press of its own, asked for. It sends the second interrupt, on
+  which terraform gives up and names what is still there, and kills it some time later.
+- *Until then* one that hangs at its end keeps its state's turn, and a quit kills it.
+
+What becomes of a run with the app:
 
 - *The app quits:* a plan gets its interrupt and has what the quit has. Then it is let
   go, not killed: it has been told, and ends by itself. A lock left in the person's name

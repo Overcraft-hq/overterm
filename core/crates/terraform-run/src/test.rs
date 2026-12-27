@@ -5,23 +5,18 @@ use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::io;
 use std::path::MAIN_SEPARATOR_STR;
-use std::time::Duration;
 
 use overterm_platform::process::{Command, Exit, Keep, Run, Signal};
-use overterm_terraform::disk::Checkout;
+use overterm_terraform::disk::{Checkout, Root};
 use overterm_terraform::stream::Status;
 use overterm_terraform::testing::Reach;
 
 use crate::ask::TEST;
 use crate::environment::Purpose;
 use crate::heard::Told;
-use crate::long::{GRACE, Going, Ready, Work, sealed};
+use crate::long::{Going, NO_LIMIT, Ready, Work, is_hcp, sealed};
 use crate::run::{Refused, Terraform};
 use crate::turns::{Does, Who};
-
-/// How long tests with real things have that were asked to end: terraform takes away what
-/// they made, and what it is stopped at is paid for by somebody.
-const TAKING_AWAY: Duration = Duration::from_secs(60 * 60);
 
 /// It leaves nothing, if all goes well ([`Told::left`]).
 #[derive(Debug)]
@@ -42,8 +37,8 @@ impl Work for Test {
 }
 
 impl Terraform {
-    /// Runs the tests of the folder, which is one of `checkout`'s, or those of one file, by
-    /// its path as [`Checkout::tests`] has it.
+    /// Runs the tests of `root`, which is what this folder of `checkout`'s says now, or
+    /// those of one file, by its path as [`Checkout::tests`] has it.
     ///
     /// `agreed` is what somebody was shown that they reach, and said yes to. It is read
     /// again here, and where there is more of it than that, nothing runs. So with nothing
@@ -55,10 +50,14 @@ impl Terraform {
     /// it was by then.
     pub async fn test(
         &self,
+        root: &Root,
         checkout: &Checkout,
         only: Option<&str>,
         agreed: &BTreeSet<Reach>,
     ) -> Result<Going<Test>, Refused> {
+        if root.backend().as_ref().is_some_and(is_hcp) {
+            return Err(Refused::TestsElsewhere);
+        }
         let who = Who { does: Does::Test, folder: self.folder().to_owned() };
         let place = self.runs().turns.line_up(vec![self.own()], who);
         if let Some(who) = place.behind() {
@@ -69,10 +68,7 @@ impl Terraform {
         if !reaches.is_subset(agreed) {
             return Err(Refused::Reaches(&reaches - agreed));
         }
-        let (purpose, grace) = match reaches.is_empty() {
-            true => (Purpose::Reading, GRACE),
-            false => (Purpose::Reaching, TAKING_AWAY),
-        };
+        let purpose = if reaches.is_empty() { Purpose::Reading } else { Purpose::Reaching };
         self.runs().scratch.make().map_err(Refused::Scratch)?;
         let mut arguments: Vec<OsString> = TEST.map(Into::into).into();
         // As terraform finds it, or it isn't found.
@@ -84,7 +80,7 @@ impl Terraform {
             Command::new(self.program(), environment).args(arguments).directory(self.folder());
         let run = Run::new(command)
             .timeout(None)
-            .stopped_by(Signal::Interrupt, grace)
+            .stopped_by(Signal::Interrupt, NO_LIMIT)
             .keep_stdout(Keep::First(0));
         Ok(Ready { runner: self.runs().long.clone(), run, work: Test(()), place }.start())
     }

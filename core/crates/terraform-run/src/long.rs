@@ -5,24 +5,28 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
+use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use overterm_platform::process::{
     Cancel, Command, Environment, Exit, Finished, Keep, ProcessError, Run, Runner, Running, Signal,
 };
+use overterm_terraform::backend::Backend;
 use overterm_terraform::disk::Root;
 use overterm_terraform::hidden::Hidden;
 
 use crate::ask::{Ask, INIT};
 use crate::environment::Purpose;
-use crate::heard::{Board, Ears, Heard, Told};
+use crate::heard::{Board, Ears, Ending, Heard, Told};
 use crate::run::{Error, Refused, Terraform, first_error};
 use crate::turns::{Does, Place, Shared, Who};
 
-/// How long a terraform has that was asked to end. It waits for what it is at, and
-/// gives its lock back then: a lock that is left costs more than one that takes long.
-pub(crate) const GRACE: Duration = Duration::from_secs(5 * 60);
+/// How long a terraform has that was asked to end: as long as it lives. It waits for what
+/// it is at, gives its lock back and takes away what a test made, which can take longer
+/// than anybody would guess. Cut off, it leaves a lock, or things that cost money and that
+/// no state knows. The platform wants a number, so a hundred years.
+pub(crate) const NO_LIMIT: Duration = Duration::from_secs(100 * 365 * 24 * 60 * 60);
 
 /// Where a plan is written: a file that isn't there yet, in a folder of this user's
 /// alone.
@@ -120,7 +124,7 @@ impl Terraform {
         arguments: Vec<std::ffi::OsString>,
     ) -> Result<Waiting<W>, Refused> {
         let backend = root.backend();
-        if backend.as_ref().is_some_and(|it| matches!(&*it.kind, "cloud" | "remote")) {
+        if backend.as_ref().is_some_and(is_hcp) {
             return Err(Refused::RunsElsewhere);
         }
         let workspace = self.workspace(root).await?;
@@ -134,7 +138,7 @@ impl Terraform {
             Command::new(self.program(), environment).args(arguments).directory(self.folder());
         let run = Run::new(command)
             .timeout(None)
-            .stopped_by(Signal::Interrupt, GRACE)
+            .stopped_by(Signal::Interrupt, NO_LIMIT)
             .keep_stdout(Keep::First(0));
         let identity = backend.and_then(|it| it.identity(workspace, self.folder()));
         let own = (is_init || identity.is_none()).then(|| self.own());
@@ -149,6 +153,11 @@ impl Terraform {
     pub(crate) fn own(&self) -> Shared {
         Shared::Folder(real(self.folder().to_owned()))
     }
+}
+
+/// Whether the root is HCP Terraform's, or a Terraform Enterprise's.
+pub(crate) fn is_hcp(backend: &Backend) -> bool {
+    matches!(&*backend.kind, "cloud" | "remote")
 }
 
 /// Without links, where it is there.
@@ -183,7 +192,8 @@ impl<W> Ready<W> {
         let board = Board::default();
         let mut ears = Ears::new(&board, &Hidden::default(), place);
         let running = runner.run(run.on_stdout(move |bytes| ears.hear(bytes)));
-        Going { running, board, work }
+        let stopper = Stopper { cancel: running.canceller(), board, since: Arc::default() };
+        Going { running, stopper: StopsWhenDropped(stopper), work }
     }
 }
 
@@ -207,12 +217,45 @@ impl<W: Work> Future for Waiting<W> {
     }
 }
 
+/// Asks a run to end and sees how far it is with that, for who doesn't have it: a button,
+/// or a list of what still goes. It works after the run was dropped too. Clones are the
+/// same one.
+#[derive(Clone)]
+pub struct Stopper {
+    cancel: Cancel,
+    board: Board,
+    since: Arc<OnceLock<Instant>>,
+}
+
+impl Stopper {
+    /// Asks terraform to end, once however often it is pressed: a second interrupt
+    /// makes it leave its lock behind, and what a test made. It ends in its own time,
+    /// however long that is.
+    pub fn stop(&self) {
+        self.since.get_or_init(Instant::now);
+        self.cancel.cancel();
+    }
+
+    /// `None` before it was asked to, and when it has ended.
+    pub fn ending(&self) -> Option<Ending> {
+        self.board.ending(*self.since.get()?)
+    }
+}
+
+struct StopsWhenDropped(Stopper);
+
+impl Drop for StopsWhenDropped {
+    fn drop(&mut self) {
+        self.0.stop();
+    }
+}
+
 /// A run on its way. Dropped, it is asked to end, as by [`stop`](Self::stop), and the
 /// state is free once it has.
 #[must_use = "dropping it stops the run"]
 pub struct Going<W> {
     running: Running,
-    board: Board,
+    stopper: StopsWhenDropped,
     work: W,
 }
 
@@ -220,24 +263,28 @@ impl<W: Work> Going<W> {
     /// Waits for terraform to say something; `None` when it is over. All there is comes
     /// at once, so who draws it asks again when it has.
     pub async fn next(&self) -> Option<Heard> {
-        self.board.next().await
+        self.stopper.0.board.next().await
     }
 
-    /// Asks terraform to end, once however often it is pressed: a second interrupt
-    /// makes it leave its lock behind. It ends in its own time.
+    /// [`Stopper::stop`].
     pub fn stop(&self) {
-        self.stopper().cancel();
+        self.stopper.0.stop();
     }
 
-    /// The same for somebody who doesn't have the run.
-    pub fn stopper(&self) -> Cancel {
-        self.running.canceller()
+    /// [`Stopper::ending`].
+    pub fn ending(&self) -> Option<Ending> {
+        self.stopper.0.ending()
+    }
+
+    pub fn stopper(&self) -> Stopper {
+        self.stopper.0.clone()
     }
 
     /// Waits for its end. It may take the plan out of its file, so not on the
     /// interface's thread.
     pub async fn ended(self) -> Result<Ended<W::Done>, Error> {
-        let Self { running, board, work } = self;
+        let Self { running, stopper, work } = self;
+        let board = &stopper.0.board;
         while board.next().await.is_some() {}
         let told = board.told();
         match running.await {
@@ -282,8 +329,8 @@ impl<T> Ended<T> {
             None => Outcome::Failed(why::<W>(&ended, &told)),
         };
         // Terraform's own codes. A panic has another, and so has one that was killed.
-        let was_cut_off = !matches!(ended.exit, Exit::Code(0..=2));
-        Self { outcome, told, was_cut_off }
+        let has_ended = matches!(ended.exit, Exit::Code(0..=2)) && told.unfinished.is_empty();
+        Self { outcome, told, was_cut_off: !has_ended }
     }
 }
 
@@ -302,6 +349,12 @@ fn why<W: Work>(ended: &Finished, told: &Told) -> String {
 impl<W> fmt::Debug for Waiting<W> {
     fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
         write!(out, "Waiting(behind: {:?})", self.behind())
+    }
+}
+
+impl fmt::Debug for Stopper {
+    fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
+        write!(out, "Stopper(ending: {:?})", self.ending())
     }
 }
 

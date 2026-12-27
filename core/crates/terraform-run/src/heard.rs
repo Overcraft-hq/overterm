@@ -4,6 +4,7 @@ use std::collections::VecDeque;
 use std::future::poll_fn;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::{Poll, Waker};
+use std::time::Instant;
 
 use overterm_terraform::diagnostic::{Diagnostic, Severity};
 use overterm_terraform::hidden::Hidden;
@@ -18,7 +19,7 @@ const LONGEST_LINE: usize = 1 << 20;
 const WAITING: usize = 16 << 20;
 /// So many errors are kept for the end, and so many warnings.
 const DIAGNOSTICS: usize = 100;
-/// So many addresses of what tests left.
+/// So many addresses of what tests left, and so many of their files.
 const LEFT: usize = 2_000;
 
 /// What it has said since it was last asked.
@@ -43,6 +44,19 @@ pub struct Told {
     /// What tests made and didn't take away, by address: it is there and nobody's state
     /// has it.
     pub left: Vec<String>,
+    /// Test files that were begun and not ended. What they made may still be there.
+    pub unfinished: Vec<String>,
+}
+
+/// A run that was asked to end, and hasn't yet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ending {
+    pub since: Instant,
+    /// Test files whose things terraform may still be taking away: which of them are
+    /// there it doesn't say before its end.
+    pub unfinished: Vec<String>,
+    /// What it has given up on, by address.
+    pub left: Vec<String>,
 }
 
 impl Told {
@@ -59,6 +73,12 @@ impl Told {
         match message {
             Message::Summary(counts) => self.counts = Some(counts.clone()),
             Message::Test(TestMessage::Summary(tally)) => self.tests = Some(tally.clone()),
+            Message::Test(TestMessage::File { path, progress, .. }) => {
+                self.unfinished.retain(|begun| begun != path);
+                if progress != "complete" && self.unfinished.len() < LEFT {
+                    self.unfinished.push(path.clone());
+                }
+            }
             Message::Test(TestMessage::Left(resources)) => {
                 let room = LEFT.saturating_sub(self.left.len());
                 self.left.extend(resources.iter().take(room).cloned());
@@ -119,6 +139,14 @@ impl Board {
             Poll::Pending
         })
         .await
+    }
+
+    /// Of a run that was asked to end `since` then. `None` once it has.
+    pub(crate) fn ending(&self, since: Instant) -> Option<Ending> {
+        let notes = self.notes();
+        let Told { unfinished, left, .. } = &notes.told;
+        let ending = || Ending { since, unfinished: unfinished.clone(), left: left.clone() };
+        (!notes.is_over).then(ending)
     }
 
     /// After the end.

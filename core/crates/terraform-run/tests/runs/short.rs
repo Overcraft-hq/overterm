@@ -168,7 +168,7 @@ fn it_is_asked_to_end_with_an_interrupt() {
     let asked = desk.bin().join("asked");
     let traps = format!(
         "trap 'echo interrupt > \"{0}\"; exit 1' INT; trap 'echo other > \"{0}\"; exit 1' TERM HUP; \
-         while :; do sleep 0.05; done",
+         while :; do /bin/sleep 0.05; done",
         asked.display()
     );
     desk.says("validate.sh", traps);
