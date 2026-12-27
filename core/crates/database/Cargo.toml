@@ -10,11 +10,13 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+hmac = "0.13"
 icu_normalizer.workspace = true
 jiff.workspace = true
 overterm-platform = { path = "../platform" }
 regex.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 unicode-segmentation.workspace = true
 
 [dev-dependencies]

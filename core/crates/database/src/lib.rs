@@ -6,6 +6,7 @@
 mod collation;
 pub mod completion;
 pub mod connection;
+pub mod console;
 pub mod dialect;
 pub mod driver;
 pub mod error_place;
@@ -15,6 +16,7 @@ pub mod number;
 pub mod parameters;
 pub mod redis;
 pub mod result;
+pub mod s3;
 pub mod scanner;
 pub mod sql;
 pub mod store;

@@ -1,0 +1,163 @@
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"select 1;  select 2 ;\n\nselect 3"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":"t"},"input":{"statement":"select ';' as a; select \"x;y\" from t"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"select 1 -- no; split\n; select 2"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"/* a; b */ select 1; # mysql; comment\nselect 2"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":null},"input":{"statement":"create function f() returns int as $$ select 1; $$ language sql; select 2"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":"It names “a\\”, which DuckDB reads as a file or a URL.","subject":null},"input":{"statement":"select 'it''s; fine'; select 'a\\'b;c'"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":null},"input":{"statement":" ;; \n "}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"select 1;\nselect 2;\n\nselect 3"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"  -- note\n/* x */ select 1"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":"x"},"input":{"statement":"WITH x AS (select 1) select * from x"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":"t"},"input":{"statement":"insert into t values (1)"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":"orders"},"input":{"statement":"DELETE FROM orders"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":"orders"},"input":{"statement":"delete from orders where id = 1"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":"users"},"input":{"statement":"update users set name = 'where'"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":null},"input":{"statement":"drop table users"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":null},"input":{"statement":"truncate t"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":"t"},"input":{"statement":"select * from t"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":null},"input":{"statement":"DROP TABLE IF EXISTS public.users CASCADE"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":"orders"},"input":{"statement":"select * from orders o join public.users as u on u.id = o.user_id left join items where x"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":"orders"},"input":{"statement":"update `shop`.`orders` set x = 1"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":"users"},"input":{"statement":"SELECT * FROM users WHERE name = 'DELETE me'"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":"t"},"input":{"statement":"WITH t AS (SELECT 1) SELECT * FROM t"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"-- a comment saying UPDATE\nSELECT 1"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":"users"},"input":{"statement":"WITH gone AS (DELETE FROM users RETURNING id) SELECT * FROM gone"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":"backup"},"input":{"statement":"SELECT * INTO backup FROM users"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":"users"},"input":{"statement":"UPDATE users SET name = 'x'"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":"users"},"input":{"statement":"EXPLAIN ANALYZE DELETE FROM users"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"EXPLAIN ANALYZE REFRESH MATERIALIZED VIEW totals"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":"backup"},"input":{"statement":"WITH t AS (SELECT 1) SELECT * INTO backup FROM t"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":"kept"},"input":{"statement":"WITH t AS (SELECT 1) REPLACE INTO kept SELECT * FROM t"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":"users"},"input":{"statement":"WITH t AS (SELECT 1) DELETE/**/FROM users"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"SELECT 1; SET ROLE admin"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"SELECT 1;"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":"users"},"input":{"statement":"-- counted\r\nSELECT count(*) FROM users"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":"It names “\\”, which DuckDB reads as a file or a URL.","subject":null},"input":{"statement":"SELECT '\\'; DELETE FROM users; --'"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":"It names “\\”, which DuckDB reads as a file or a URL.","subject":null},"input":{"statement":"WITH t AS (SELECT '\\') DELETE FROM users WHERE name = ''"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"SELECT 1 /*! INTO OUTFILE '/tmp/x' */"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"/*! DELETE FROM users */ SELECT 1"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"SELECT 1 /*M! INTO @x */"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":"It names “ */ ; DELETE FROM users --”, which DuckDB reads as a file or a URL.","subject":null},"input":{"statement":"SELECT 1 /* /* */ ' */ ; DELETE FROM users --'"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":"users"},"input":{"statement":"DELETE FROM users --\nSELECT 1"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":null},"input":{"statement":"-- a\rDELETE FROM users --\nSELECT 1"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":"users"},"input":{"statement":"WITH t AS (SELECT 1) -- a\r'\nDELETE FROM users WHERE name = ''"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"WITH t AS (SELECT $$'$$) DELETE FROM users WHERE name = ''"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"WITH t AS (SELECT $a$'$a$) DELETE FROM users WHERE name = ''"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"WITH t AS (SELECT 1 AS [']) DELETE FROM users WHERE name = ''"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"WITH t AS (SELECT 1 AS `'`) DELETE FROM users WHERE name = ''"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"WITH t AS (SELECT 1) # '\nDELETE FROM users WHERE name = ''"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":"users"},"input":{"statement":"WITH t AS (SELECT 5--'\n) DELETE FROM users WHERE name = ''"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"SELECT '''a'b'''; DROP TABLE users; SELECT ''"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"SELECT ‘'’; DROP TABLE users; SELECT ''"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":"It names “C:\\\\%”, which DuckDB reads as a file or a URL.","subject":"users"},"input":{"statement":"SELECT * FROM users WHERE path LIKE 'C:\\\\%'"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":"t"},"input":{"statement":"SELECT data #> '{a,b}' FROM t"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"SELECT ARRAY['a','b'][1]"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"SELECT $1::int"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":"t"},"input":{"statement":"SELECT `select`, `a b` FROM t"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":"t"},"input":{"statement":"SELECT a -- b's\nFROM t"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":"t"},"input":{"statement":"SELECT a --b\nFROM t"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"SELECT 7 // 2"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"SELECT 'it''s'"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"SELECT ''"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":"t"},"input":{"statement":"SELECT \"it's\" FROM t /* that's all */"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"SELECT [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"SELECT [[1, 2], [3]], a[1]"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"SELECT [[1], [']]"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"PRAGMA table_info(users)"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"PRAGMA main.index_list('users')"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"PRAGMA user_version"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"PRAGMA foreign_key_check;"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"pragma journal_mode"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"PRAGMA user_version = 5"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"PRAGMA user_version(5)"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"PRAGMA main.journal_mode=off"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"PRAGMA writable_schema = 1"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"PRAGMA optimize"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"PRAGMA wal_checkpoint(TRUNCATE)"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"PRAGMA/**/user_version/**/=/**/5"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"PRAGMA \"main\".user_version = 5"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"PRAGMA main.\"user_version\" = 5"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"PRAGMA main.\"user_version\"(5)"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"PRAGMA main.[user_version] = 5"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"PRAGMA main.`user_version` = 5"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":"t"},"input":{"statement":"select * from t where id = :id and name = :name"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":"t"},"input":{"statement":"select x::int, :a, a[1:n], @v := 1, $1, ? from t where s = ':no' -- :no\n and y = :y_2"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"select :a:b, ::c, :1, :_x, ä:a, a:b"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"select $tag$ :no $tag$, :yes"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"select [x]:a, :é"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":null},"input":{"statement":""}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":null},"input":{"statement":";"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"select 'unclosed"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"select \"unclosed"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"select `unclosed"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":null},"input":{"statement":"/* unclosed"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"select $$ unclosed"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"select $x"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"select $ab-c$"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":null},"input":{"statement":"-- only a comment"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":null},"input":{"statement":"# only"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":null},"input":{"statement":"/* only */"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"select 'ü'; select 'ç' ; -- é\nselect '😀'"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"SELECT 1; SELECT 2　"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"select 1\r\n;\r\nselect 2"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":"t"},"input":{"statement":"DeLeTe FrOm t WhErE x"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":"t"},"input":{"statement":"update t set a = 1 -- where\n"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":"t"},"input":{"statement":"update t set a = 1 /* where */"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":"t"},"input":{"statement":"UPDATE t SET a = 'x' WHERE_NOT = 1"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":"t"},"input":{"statement":"DELETE FROM t WHERE\tid = 1"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"select [a b] from [my table]"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":"c"},"input":{"statement":"select \"a\"\"b\" from `c``d`"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":"t"},"input":{"statement":"insert into s.t (a) values ('x;y')"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":"a"},"input":{"statement":"select * from a, b c, d as e"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":"t1"},"input":{"statement":"SELECT * FROM t1 NATURAL JOIN t2 USING (id)"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":"테이블"},"input":{"statement":"select ㄱ from 테이블 별명"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"select * from \"Schema\".\"Table\" \"T\""}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":null},"input":{"statement":"DROP"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":null},"input":{"statement":"DROP VIEW v"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":null,"subject":null},"input":{"statement":"TRUNCATE TABLE big"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"VALUES (1), (2)"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"TABLE users"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"SHOW TABLES"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"DESCRIBE users"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"DESC users"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"EXPLAIN SELECT 1"}}
+{"answer":{"agent-reads":false,"only-reads":false,"outside":"It names “/tmp/x”, which DuckDB reads as a file or a URL.","subject":null},"input":{"statement":"COPY t TO '/tmp/x'"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":"r"},"input":{"statement":"WITH RECURSIVE r AS (SELECT 1 UNION ALL SELECT n FROM r) SELECT * FROM r"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"select 1 as \"x\" -- ;\n"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":"It names “x\\”, which DuckDB reads as a file or a URL.","subject":"t"},"input":{"statement":"SELECT * FROM t WHERE a = 'x\\' OR 1=1"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"SELECT /* nested /* comment */ 1"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"SELECT 'a' 'b'"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"select 1 /"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"select 1 -"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"select a--b"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"SELECT ‘x’"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"SELECT 'x' -- \r\n"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":"orders"},"input":{"statement":"FROM orders"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":"It names “orders.csv”, which DuckDB reads as a file or a URL.","subject":null},"input":{"statement":"FROM 'orders.csv'"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":"It calls read_parquet(), which reads outside the database or runs text as SQL.","subject":"read_parquet"},"input":{"statement":"SELECT * FROM read_parquet('s3://b/x.parquet')"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":"It calls read_text(), which reads outside the database or runs text as SQL.","subject":null},"input":{"statement":"SELECT * FROM \"read_text\"('x')"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":"It names “data/x”, which DuckDB reads as a file or a URL.","subject":null},"input":{"statement":"SELECT * FROM 'data/x'"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":"It names “~/x”, which DuckDB reads as a file or a URL.","subject":"t"},"input":{"statement":"SELECT * FROM t WHERE a = '~/x'"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":"It names “name.CSV”, which DuckDB reads as a file or a URL.","subject":"t"},"input":{"statement":"SELECT * FROM t WHERE a = 'name.CSV'"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":"t"},"input":{"statement":"SELECT * FROM t WHERE a = '.csv'"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":"t"},"input":{"statement":"SELECT * FROM t WHERE a = 'a.b c'"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"SUMMARIZE orders"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"PIVOT orders ON status USING count(*)"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":"NAME"},"input":{"statement":"UNPIVOT t ON a, b INTO NAME k VALUE v"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"PRAGMA table_info('orders')"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"PRAGMA show_tables"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"PRAGMA version;"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"PRAGMA threads=4"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"PRAGMA enable_profiling"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":"It calls query(), which reads outside the database or runs text as SQL.","subject":null},"input":{"statement":"SELECT query('SELECT 1')"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":"It calls getenv(), which reads outside the database or runs text as SQL.","subject":null},"input":{"statement":"SELECT getenv('HOME')"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":"It names “/etc/passwd”, which DuckDB reads as a file or a URL.","subject":null},"input":{"statement":"SELECT $$/etc/passwd$$"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":"It names “x.parquet”, which DuckDB reads as a file or a URL.","subject":null},"input":{"statement":"SELECT $tag$x.parquet$tag$"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":null},"input":{"statement":"SELECT $1"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":"It calls glob(), which reads outside the database or runs text as SQL.","subject":null},"input":{"statement":"SELECT glob ('*')"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":"t"},"input":{"statement":"SELECT * FROM t -- read_csv('x')"}}
+{"answer":{"agent-reads":true,"only-reads":true,"outside":null,"subject":"t"},"input":{"statement":"SELECT * FROM t /* 'x.csv' */"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":"It names “x.json”, which DuckDB reads as a file or a URL.","subject":"t"},"input":{"statement":"SELECT \"x.json\" FROM t"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":null,"subject":"orders"},"input":{"statement":"FROM orders; DROP TABLE orders"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":"It names “C:\\\\x”, which DuckDB reads as a file or a URL.","subject":"t"},"input":{"statement":"SELECT * FROM t WHERE a = 'C:\\\\x'"}}
+{"answer":{"agent-reads":false,"only-reads":true,"outside":"It names “http://x”, which DuckDB reads as a file or a URL.","subject":"t"},"input":{"statement":"SELECT * FROM t WHERE u = 'http://x'"}}
