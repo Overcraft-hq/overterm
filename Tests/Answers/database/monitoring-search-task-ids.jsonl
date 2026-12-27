@@ -1,0 +1,9 @@
+{"answer":true,"input":"node-1:42"}
+{"answer":true,"input":"aB_9-x:0"}
+{"answer":false,"input":"node:"}
+{"answer":false,"input":":12"}
+{"answer":false,"input":"node:12a"}
+{"answer":false,"input":"a b:1"}
+{"answer":false,"input":"n:1:2"}
+{"answer":false,"input":""}
+{"answer":false,"input":"node:12\n"}

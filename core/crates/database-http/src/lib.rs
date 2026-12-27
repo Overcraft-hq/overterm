@@ -18,3 +18,4 @@ pub mod observability;
 pub mod rabbit;
 pub mod rest;
 pub mod search;
+pub mod search_monitor;
