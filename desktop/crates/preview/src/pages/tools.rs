@@ -8,7 +8,7 @@ use gpui_base::input::{Enter, Escape, Input};
 
 use super::place::{ACTUAL, Fit};
 use super::view::PagesView;
-use crate::look::{control, menu, menu_item, rule, toolbar};
+use crate::look::{control, edited, menu, menu_item, rule, toolbar};
 
 type Act = Box<dyn Fn(&mut PagesView, &mut Window, &mut Context<PagesView>)>;
 
@@ -38,6 +38,7 @@ impl PagesView {
                     window.focus(&view.focus, cx);
                     cx.notify();
                 }))
+                .map(|it| edited(it, false))
                 .child(Input::new(field)),
             None => control("page", number.clone())
                 .help("Go to Page")

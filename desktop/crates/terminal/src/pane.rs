@@ -25,8 +25,9 @@ use gpui::{
     App, Bounds, Context, CursorStyle, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable,
     IntoElement, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, Pixels, PromptButton, PromptLevel, Render, RenderImage, ScrollDelta, ScrollEvent,
-    Subscription, Task, Window, WindowVisibility, actions, div, point, prelude::*, px,
+    Subscription, Task, Window, WindowVisibility, div, point, prelude::*, px,
 };
+use overterm_field::edit;
 use overterm_platform::Platform;
 use overterm_platform::process::Processes;
 use std::collections::HashMap;
@@ -36,8 +37,6 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
-
-actions!(terminal, [Copy, Paste, SelectAll, Find]);
 
 mod binds;
 mod search;
@@ -1708,13 +1707,16 @@ fn options(settings: &TerminalSettings, launch: Option<&Launch>) -> Options {
 
 impl Render for TerminalPane {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let is_selected = self.terminal.with(|terminal| terminal.selection().is_some());
         let terminal = div()
             .size_full()
             .key_context("Terminal")
             .track_focus(&self.focus)
-            .on_action(cx.listener(|pane, _: &Copy, _, cx| pane.copy(cx)))
-            .on_action(cx.listener(|pane, _: &Paste, window, cx| pane.paste(window, cx)))
-            .on_action(cx.listener(|pane, _: &SelectAll, _, cx| pane.select_all(cx)))
+            .when(is_selected, |it| {
+                it.on_action(cx.listener(|pane, _: &edit::Copy, _, cx| pane.copy(cx)))
+            })
+            .on_action(cx.listener(|pane, _: &edit::Paste, window, cx| pane.paste(window, cx)))
+            .on_action(cx.listener(|pane, _: &edit::SelectAll, _, cx| pane.select_all(cx)))
             .on_key_down(cx.listener(Self::key_down))
             .on_key_up(cx.listener(Self::key_up))
             .on_modifiers_changed(cx.listener(Self::modifiers_changed))
@@ -1726,7 +1728,7 @@ impl Render for TerminalPane {
         div()
             .relative()
             .size_full()
-            .on_action(cx.listener(|pane, _: &Find, window, cx| pane.find(window, cx)))
+            .on_action(cx.listener(|pane, _: &edit::Find, window, cx| pane.find(window, cx)))
             .child(terminal)
             .children(self.find_bar(cx))
     }

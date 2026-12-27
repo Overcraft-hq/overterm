@@ -7,7 +7,7 @@ use overterm_text::Query;
 use super::search::Search;
 use super::view::PagesView;
 use super::words::Letter;
-use crate::look::{control, field_style};
+use crate::look::{control, edited, field_style};
 
 pub(super) struct Finding {
     pub(super) field: Entity<InputState>,
@@ -187,6 +187,7 @@ impl PagesView {
                     .min_w(px(80.))
                     .max_w(px(320.))
                     .overflow_hidden()
+                    .map(|it| edited(it, false))
                     .child(Input::new(&find.field)),
             )
             .child(

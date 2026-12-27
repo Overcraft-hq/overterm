@@ -216,6 +216,9 @@ impl EditorPane {
         if places != self.seen {
             self.stay();
             self.aim_looks(cx);
+            // What can be copied, a menu says.
+            let selects = |all: &[Place]| all.iter().any(|(one, _)| !one.is_empty());
+            let is_told = selects(&places) != selects(&self.seen);
             self.seen = places;
             self.whole_word = false;
             self.document.buffer_mut().end_step();
@@ -228,7 +231,8 @@ impl EditorPane {
             // The foot says what is wrong where the caret is.
             let said = self.said.is_some();
             self.go_on();
-            if self.options.relative_line_numbers || !self.service.problems.is_empty() || said {
+            let is_told = is_told || self.options.relative_line_numbers;
+            if is_told || !self.service.problems.is_empty() || said {
                 cx.notify();
             }
         }

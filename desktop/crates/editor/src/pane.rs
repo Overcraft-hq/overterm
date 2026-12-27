@@ -832,6 +832,7 @@ impl Render for EditorPane {
             .font(look.font.clone())
             .text_size(px(look.font_size))
             .line_height(relative(look.line_height))
+            .map(|it| self.edited(it, window, cx))
             .on_action(cx.listener(|pane, _: &keys::Save, window, cx| {
                 pane.save(window, cx).detach();
             }))

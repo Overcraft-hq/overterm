@@ -539,7 +539,9 @@ impl PagesView {
                 view.change(|place| place.move_by(0.0, f64::MAX), cx);
             }))
             .on_action(cx.listener(|view, _: &SelectAll, _, cx| view.choose_all(cx)))
-            .on_action(cx.listener(|view, _: &Copy, _, cx| view.copy(cx)))
+            .when(self.is_chosen(), |it| {
+                it.on_action(cx.listener(|view, _: &Copy, _, cx| view.copy(cx)))
+            })
             .on_mouse_down(MouseButton::Left, cx.listener(Self::press))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::press))
             .on_scroll(cx.listener(|view, event: &ScrollEvent, _, cx| {

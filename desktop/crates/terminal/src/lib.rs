@@ -46,7 +46,5 @@ mod settings;
 mod shell;
 mod sprites;
 
-pub use pane::{
-    Copy, Find, Launch, PaneEvent, PaneStats, Paste, SelectAll, TerminalPane, binding, performs,
-};
+pub use pane::{Launch, PaneEvent, PaneStats, TerminalPane, binding, performs};
 pub use settings::{Padding, TerminalSettings};

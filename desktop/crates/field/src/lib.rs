@@ -3,17 +3,22 @@
 //! something to the owner.
 
 use gpui::{
-    App, Bounds, Context, CursorStyle, ElementInputHandler, Entity, EntityInputHandler,
+    App, Bounds, Context, CursorStyle, Div, ElementInputHandler, Entity, EntityInputHandler,
     EventEmitter, FocusHandle, Focusable, Hsla, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, Pixels, Point, Render, ShapedLine, SharedString, TextAlign, TextRun,
+    MouseMoveEvent, Pixels, Point, Render, ShapedLine, SharedString, Stateful, TextAlign, TextRun,
     UTF16Selection, UnderlineStyle, Window, accesskit, canvas, div, fill, point, prelude::*, px,
 };
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation as _;
 
+pub mod edit;
+mod past;
+
+use past::Past;
+
 /// The text, where the cursor is, and what an input method is still making.
 /// Places are bytes, always between two characters.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Line {
     text: String,
     /// The selection's fixed end, and the one that moves.
@@ -25,6 +30,11 @@ struct Line {
 impl Line {
     fn selected(&self) -> Range<usize> {
         self.anchor.min(self.head)..self.anchor.max(self.head)
+    }
+
+    /// Whether the cursor is there, with nothing selected.
+    fn is_at(&self, at: usize) -> bool {
+        (self.anchor, self.head) == (at, at)
     }
 
     fn select(&mut self, range: Range<usize>) {
@@ -129,6 +139,7 @@ pub struct FieldColors {
 
 pub struct Field {
     line: Line,
+    past: Past,
     placeholder: SharedString,
     pub colors: FieldColors,
     focus: FocusHandle,
@@ -150,6 +161,7 @@ impl Field {
     pub fn new(placeholder: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         Self {
             line: Line::default(),
+            past: Past::default(),
             placeholder: placeholder.into(),
             colors: FieldColors::default(),
             focus: cx.focus_handle(),
@@ -169,8 +181,9 @@ impl Field {
     }
 
     /// Another text, the cursor after it. It isn't told of: the owner knows.
+    /// What was typed before is gone with it.
     pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
-        self.line = Line::default();
+        (self.line, self.past) = Default::default();
         self.line.put(None, text);
         cx.notify();
     }
@@ -197,12 +210,37 @@ impl Field {
     }
 
     fn edit(&mut self, cx: &mut Context<Self>, edit: impl FnOnce(&mut Line)) {
-        let before = self.line.text.clone();
+        let before = self.line.clone();
         edit(&mut self.line);
-        if self.line.text != before {
+        if self.line.text != before.text {
+            self.past.changed(before, &self.line);
             cx.emit(FieldEvent::Changed);
         }
         cx.notify();
+    }
+
+    /// To what it was, or forward again.
+    fn go_through(
+        &mut self,
+        to: impl FnOnce(&mut Past, &mut Line) -> bool,
+        cx: &mut Context<Self>,
+    ) {
+        if to(&mut self.past, &mut self.line) {
+            cx.emit(FieldEvent::Changed);
+            cx.notify();
+        }
+    }
+
+    fn copy(&mut self, cx: &mut Context<Self>) {
+        let selected = self.line.selected();
+        if !selected.is_empty() {
+            cx.emit(FieldEvent::Copied(self.line.text[selected].to_owned()));
+        }
+    }
+
+    fn cut(&mut self, cx: &mut Context<Self>) {
+        self.copy(cx);
+        self.edit(cx, |line| line.erase(|_, at| at));
     }
 
     fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -248,19 +286,43 @@ impl Field {
             "delete" => self.edit(cx, |line| line.erase(Line::after)),
             "a" if command => self.select_all(cx),
             "v" if command => cx.emit(FieldEvent::Pasted),
-            key @ ("c" | "x") if command => {
-                let selected = self.line.selected();
-                if !selected.is_empty() {
-                    cx.emit(FieldEvent::Copied(self.line.text[selected].to_owned()));
-                    if key == "x" {
-                        self.edit(cx, |line| line.erase(|_, at| at));
-                    }
-                }
-            }
+            "c" if command => self.copy(cx),
+            "x" if command => self.cut(cx),
+            "z" if command && !shift => self.go_through(Past::undo, cx),
+            "z" if command => self.go_through(Past::redo, cx),
+            "y" if command && !mac => self.go_through(Past::redo, cx),
             // Letters come through the input handler.
             _ => return,
         }
         cx.stop_propagation();
+    }
+
+    /// What the Edit menu can have of it now.
+    fn answers(&self, field: Stateful<Div>, cx: &Context<Self>) -> Stateful<Div> {
+        // The input method's, until it is done.
+        if self.is_composing() {
+            return field;
+        }
+        let is_selected = !self.line.selected().is_empty();
+        field
+            .when(self.past.can_undo(), |it| {
+                it.on_action(cx.listener(|it, _: &edit::Undo, _, cx| {
+                    it.go_through(Past::undo, cx);
+                }))
+            })
+            .when(self.past.can_redo(), |it| {
+                it.on_action(cx.listener(|it, _: &edit::Redo, _, cx| {
+                    it.go_through(Past::redo, cx);
+                }))
+            })
+            .when(is_selected, |it| {
+                it.on_action(cx.listener(|it, _: &edit::Cut, _, cx| it.cut(cx)))
+                    .on_action(cx.listener(|it, _: &edit::Copy, _, cx| it.copy(cx)))
+            })
+            .on_action(cx.listener(|_, _: &edit::Paste, _, cx| cx.emit(FieldEvent::Pasted)))
+            .when(!self.line.text.is_empty(), |it| {
+                it.on_action(cx.listener(|it, _: &edit::SelectAll, _, cx| it.select_all(cx)))
+            })
     }
 
     fn at(&self, place: Point<Pixels>) -> usize {
@@ -355,6 +417,7 @@ impl Render for Field {
             .role(accesskit::Role::SearchInput)
             .aria_label(self.placeholder.clone())
             .on_key_down(cx.listener(Self::key_down))
+            .map(|field| self.answers(field, cx))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
             .on_mouse_move(cx.listener(Self::mouse_moved))
             .child(

@@ -6,7 +6,7 @@ use gpui::{
 use gpui_base::input::{Enter, Input, InputAccessibility, InputState};
 use overterm_pages::Password;
 
-use crate::look::{Look, control, empty, field_style};
+use crate::look::{Look, control, edited, empty, field_style};
 
 /// The password somebody typed: whoever hears it tries it, and keeps it only
 /// as long as the document is open.
@@ -114,6 +114,7 @@ impl Render for Lock {
                     .border_color(look.border)
                     .bg(look.raised)
                     .overflow_hidden()
+                    .map(|it| edited(it, true))
                     .child(Input::new(&field)),
             )
             .child(

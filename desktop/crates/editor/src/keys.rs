@@ -11,12 +11,13 @@ use gpui::{
 };
 use gpui_base::actions as moves;
 use gpui_base::input::{self as view, Enter};
+use overterm_field::edit::words;
+// The app's own menus have these too.
+pub use overterm_field::edit::{Find, Save};
 
 actions!(
     editor,
     [
-        Save,
-        Find,
         FindNext,
         FindPrevious,
         Replace,
@@ -187,7 +188,7 @@ pub fn bind_keys(cx: &mut App) {
 }
 
 macro_rules! commands {
-    ($($id:literal, $title:literal, $place:ident, $action:expr,
+    ($($id:literal, $title:expr, $place:ident, $action:expr,
        $macos:expr, $windows:expr, $linux:expr;)*) => {
         &[$(Command {
             id: $id,
@@ -203,14 +204,14 @@ macro_rules! commands {
 
 #[rustfmt::skip]
 const ALL: &[Command] = commands![
-    "editor.save", "Save", Editor, Save, ["cmd-s"], ["ctrl-s"], ["ctrl-s"];
-    "editor.undo", "Undo", Field, view::Undo, ["cmd-z"], ["ctrl-z"], ["ctrl-z"];
-    "editor.redo", "Redo", Field, view::Redo, ["cmd-shift-z"], ["ctrl-y", "ctrl-shift-z"], ["ctrl-y", "ctrl-shift-z"];
-    "editor.cut", "Cut", Field, view::Cut, ["cmd-x"], ["ctrl-x", "shift-delete"], ["ctrl-x", "shift-delete"];
-    "editor.copy", "Copy", Field, view::Copy, ["cmd-c"], ["ctrl-c", "ctrl-insert"], ["ctrl-c", "ctrl-insert"];
-    "editor.paste", "Paste", Field, view::Paste, ["cmd-v"], ["ctrl-v", "shift-insert"], ["ctrl-v", "shift-insert"];
-    "editor.selectEverything", "Select All", Field, view::SelectAll, ["cmd-a"], ["ctrl-a"], ["ctrl-a"];
-    "editor.find", "Find…", Editor, Find, ["cmd-f"], ["ctrl-f"], ["ctrl-f"];
+    "editor.save", words::SAVE, Editor, Save, ["cmd-s"], ["ctrl-s"], ["ctrl-s"];
+    "editor.undo", words::UNDO, Field, view::Undo, ["cmd-z"], ["ctrl-z"], ["ctrl-z"];
+    "editor.redo", words::REDO, Field, view::Redo, ["cmd-shift-z"], ["ctrl-y", "ctrl-shift-z"], ["ctrl-y", "ctrl-shift-z"];
+    "editor.cut", words::CUT, Field, view::Cut, ["cmd-x"], ["ctrl-x", "shift-delete"], ["ctrl-x", "shift-delete"];
+    "editor.copy", words::COPY, Field, view::Copy, ["cmd-c"], ["ctrl-c", "ctrl-insert"], ["ctrl-c", "ctrl-insert"];
+    "editor.paste", words::PASTE, Field, view::Paste, ["cmd-v"], ["ctrl-v", "shift-insert"], ["ctrl-v", "shift-insert"];
+    "editor.selectEverything", words::SELECT_ALL, Field, view::SelectAll, ["cmd-a"], ["ctrl-a"], ["ctrl-a"];
+    "editor.find", words::FIND, Editor, Find, ["cmd-f"], ["ctrl-f"], ["ctrl-f"];
     "editor.findNext", "Find Next", Editor, FindNext, ["cmd-g", "f3"], ["f3"], ["f3"];
     "editor.findPrevious", "Find Previous", Editor, FindPrevious, ["cmd-shift-g", "shift-f3"], ["shift-f3"], ["shift-f3"];
     // On a Mac ⌥⌘F and ⇧⌘H are the app's.

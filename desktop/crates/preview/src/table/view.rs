@@ -14,6 +14,7 @@ use gpui::{
     point, prelude::*, px, size,
 };
 use gpui_base::{Scrollbar, ScrollbarHandle};
+use overterm_field::edit::words;
 use overterm_model3d::grouped;
 use overterm_reader::{Cancel, plain};
 use overterm_table::{Error, Format, Limits, Row, State, Table, Written};
@@ -823,7 +824,10 @@ impl TableView {
                 });
                 let menu = menu(&self.look)
                     .aria_label("Rows")
-                    .child(item("Copy", Box::new(|view, cx| view.copy(Format::Tabs, false, cx))))
+                    .child(item(
+                        words::COPY,
+                        Box::new(|view, cx| view.copy(Format::Tabs, false, cx)),
+                    ))
                     .child(item("Copy Value", Box::new(Self::copy_value)))
                     .child(rule())
                     .children(as_format);
@@ -956,7 +960,11 @@ impl Render for TableView {
                 view.chosen.all(view.rows);
                 cx.notify();
             }))
-            .on_action(cx.listener(|view, _: &Copy, _, cx| view.copy(Format::Tabs, false, cx)))
+            .when(!self.chosen.is_empty(), |it| {
+                it.on_action(cx.listener(|view, _: &Copy, _, cx| {
+                    view.copy(Format::Tabs, false, cx);
+                }))
+            })
             .on_action(cx.listener(|view, _: &Leave, _, cx| {
                 if view.menu.take().is_none() {
                     view.chosen.clear();

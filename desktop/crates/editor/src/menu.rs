@@ -4,9 +4,12 @@
 //! text before it does what was chosen.
 
 use gpui::{
-    AnyElement, App, Context, FocusHandle, Focusable as _, KeyDownEvent, Pixels, Point, Role,
-    SharedString, Subscription, Window, anchored, deferred, div, point, prelude::*, px,
+    Action, AnyElement, App, Context, Div, FocusHandle, Focusable as _, KeyDownEvent, Pixels,
+    Point, Role, SharedString, Subscription, Window, anchored, deferred, div, point, prelude::*,
+    px,
 };
+use gpui_base::input as view;
+use overterm_field::edit;
 use overterm_syntax::Language;
 
 use crate::keys::{self, Command};
@@ -89,6 +92,23 @@ impl Menu {
 impl EditorPane {
     fn has_selection(&self, cx: &App) -> bool {
         self.standing(cx).iter().any(|(one, _)| !one.is_empty())
+    }
+
+    /// What the app's Edit menu can have of it now, done as its keys do it. With
+    /// the keyboard in a field over the text it is that one's.
+    pub(crate) fn edited(&self, around: Div, window: &Window, cx: &App) -> Div {
+        let in_text = self.view.focus_handle(cx).is_focused(window);
+        let buffer = self.document.buffer();
+        let (edits, selects) = (self.can_edit(), self.has_selection(cx));
+        let known: [(bool, Box<dyn Action>); 6] = [
+            (edits && buffer.can_undo(), Box::new(view::Undo)),
+            (edits && buffer.can_redo(), Box::new(view::Redo)),
+            (edits && selects, Box::new(view::Cut)),
+            (selects, Box::new(view::Copy)),
+            (edits, Box::new(view::Paste)),
+            (true, Box::new(view::SelectAll)),
+        ];
+        edit::known_as(around, known.map(|(can, name)| (can || !in_text).then_some(name)))
     }
 
     fn has_server(&self) -> bool {
