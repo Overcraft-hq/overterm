@@ -119,6 +119,32 @@ fn a_place_in_another_file_has_its_tab(cx: &mut TestAppContext) {
     assert_eq!(selected.first(), Some(&(0..1)));
 }
 
+/// The window's own keys are nothing else's in a file, but those said here: the
+/// editor is nearer to the keyboard, and would have them.
+#[gpui::test]
+fn the_window_and_the_editor_share_no_key(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        cx.clear_key_bindings();
+        overterm_window::bind_keys(&overterm_terminal::TerminalSettings::keys(), cx);
+        overterm_editor::bind_keys(cx);
+        let keys = cx.key_bindings();
+        let keys = keys.borrow();
+        let all: Vec<_> = keys.bindings().collect();
+        let of = |crate_name: &str| {
+            let is_its = move |name: &str| name.split("::").next() == Some(crate_name);
+            let its = all.iter().filter(move |it| is_its(it.action().name()));
+            its.map(|it| (it.keystrokes().to_vec(), it.action().name())).collect::<Vec<_>>()
+        };
+        let own = of("window");
+        assert!(own.len() > 3);
+        for (keys, name) in own {
+            let others = all.iter().filter(|it| it.keystrokes().first() == keys.first());
+            let others: Vec<_> = others.map(|it| it.action().name()).collect();
+            assert_eq!(others, [name], "{keys:?}");
+        }
+    });
+}
+
 /// Back is where one was, over tabs: also over windows, and when the tab has
 /// been closed since.
 #[gpui::test]
