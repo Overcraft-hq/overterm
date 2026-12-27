@@ -1,6 +1,6 @@
 [package]
 name = "overterm-preview"
-description = "Files shown other than as text: 3D models, pictures, tables, PDF"
+description = "Files shown other than as text: 3D models, pictures, tables, PDF, office documents"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -33,6 +33,14 @@ image = { workspace = true, features = ["gif", "png"] }
 overterm-pages = { path = "../../../core/crates/pages", features = ["test-support"] }
 overterm-reader = { path = "../../../core/crates/reader", features = ["test-support"] }
 tempfile.workspace = true
+
+# Quick Look, for the first page of an office document.
+[target.'cfg(target_os = "macos")'.dependencies]
+block2.workspace = true
+objc2.workspace = true
+objc2-core-foundation = { workspace = true, features = ["CFCGTypes"] }
+objc2-foundation = { workspace = true, features = ["NSError", "NSString", "NSURL"] }
+objc2-quick-look-thumbnailing = { version = "0.3", default-features = false, features = ["std", "QLThumbnailGenerationRequest", "QLThumbnailGenerator", "QLThumbnailRepresentation", "block2", "objc2-core-foundation", "objc2-core-graphics"] }
 
 # What draws a picture where there is no screen.
 [target.'cfg(target_os = "macos")'.dev-dependencies]

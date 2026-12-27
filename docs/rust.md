@@ -1636,8 +1636,7 @@ A file shown other than as text. `Preview::of` alone decides which files those
 are, by name and first 4 KB, and `PreviewPane` shows one as `EditorPane` shows a
 text. The app's `document.rs` holds the two for a file: one that is text as well
 (OBJ, STEP, a text STL, SVG, a table) has a bar to choose, and ⇧⌘V or
-Ctrl+Shift+V; an SVG opens as text, the others as they look. Office documents
-will be a case in `kind.rs` and a view more.
+Ctrl+Shift+V; an SVG opens as text, the others as they look.
 
 Its parts that know nothing of a window are tested as such: `model/camera.rs`,
 `model/facts.rs`, `model/viewing.rs` (what a person has chosen, and which part is under
@@ -1875,8 +1874,51 @@ text are there after 0.17 s and searched after 1.5 s; twelve scanned pages of
 is held 8 ms at most, and the app has some 100 MB more, its pictures of what is
 seen and near it.
 
+### Office documents
+
+What Word, Excel, PowerPoint, Pages, Numbers, Keynote and OpenDocument's
+programs write, and RTFD. Overterm reads none of it (`office/`).
+
+**On a Mac** the system draws the first page (`QLThumbnailGenerator`), and it is
+looked at as a picture is, with "Open in Its Own App" (`O`) and "Reveal in
+Finder" (`R`) under it. Where Quick Look has nothing, for a file that is
+damaged or locked with a password, there is a sentence and the same two. **On Linux and Windows**
+there is always the sentence: "Overterm can't show Word documents on this
+system."
+
+A file is one of these by its name **and** its first bytes: a zip, or what Office
+wrote before 2007. A `.key` is a private key too, a `.pot` a translation, a
+`.dot` a graph. A web page or RTF called `.doc` or `.xls`, as servers write them,
+stays text in the editor: Quick Look gives an empty page for it.
+
+What the system does with a file was measured, not read in its documents
+(macOS 27.3, December 2026):
+
+- **Not in our process.** Office's files are taken apart by
+  `OfficeThumbnailExtension` and drawn by `WebThumbnailExtension`, odt and RTFD
+  by `TextThumbnailExtension`, Apple's own by `QuickLookSatellite`. Our process
+  loads none of their code, and gets pixels.
+- **Closed off.** `sandbox_check` said of each while it ran: no network, neither
+  out nor in, and nothing in the home folder to be read or written but the file.
+- **Nothing that a file names is loaded.** Documents (docx, xlsx, pptx, odt,
+  rtfd) that name pictures, a template and fields by http and https, by address
+  and by name, made no connection to a server on the same Mac, and a picture
+  they name by its path didn't show.
+- **An app may bring its own.** For a kind that macOS doesn't know, the
+  extension of an app somebody installed draws, as in the Finder: ods and odp by
+  LibreOffice's, which has no network either. Without one there is the sentence.
+
+A page takes 25 to 350 ms, and the first of a day took 0.6 s. Office's
+have 1,200 pixels across at most, whatever is asked. Those of Pages, Numbers,
+Keynote and OpenDocument's sheets and slides are the picture that the program put
+into the file, if it did.
+
 ### What it doesn't do
 
+- In an office document: only the first page, slide or sheet, nothing chosen,
+  copied or searched. All of it in the pane, as the Swift app has it, is
+  AppKit's `QLPreviewView`, a view of the system's inside a column, which nothing
+  here can hold yet.
 - In a PDF: no list of its chapters, no pages side by side, nothing filled in or
   marked, no link pressed. Letters that only a scan has aren't words.
 - In a table: columns aren't moved, and nothing in it is changed or searched,
@@ -1909,6 +1951,8 @@ seen and near it.
 | A PDF: two fingers, pinch, `W` `F` `1` `+` `-`, the arrows, Space, Home, End | It follows the hand, soft at first and sharp when it stands; pages by the arrows where nothing is beside them |
 | Drag over its words, past the pane's end too; two and three clicks; ⌘C; ⌘F and Return | Words, lines, across pages; what was copied reads as the page does; each match is brought into view |
 | A PDF with a password, a wrong one first | It asks, says so, opens; the keys go to the pages |
+| On a Mac: a Word, Excel, PowerPoint, Pages, Numbers and Keynote file; `O` and `R`; save it in its app | Its first page; its app, the Finder; the new page |
+| On Linux and Windows: a Word file; its two buttons | A sentence; its app; its folder |
 | Pull the window onto a screen of another scale | Sharp there too |
 | Change the theme while one is open | Its ground and bars follow |
 | VoiceOver (Mac), Orca (Linux) | A table's name, its rows and columns, and which are chosen; a PDF's pages with their numbers and words; a model's name, size and from where it is seen; each control's name and whether it is on |

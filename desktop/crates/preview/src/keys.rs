@@ -49,6 +49,8 @@ actions!(
         FindNext,
         FindPrevious,
         GoToPage,
+        OpenOutside,
+        Reveal,
     ]
 );
 
@@ -59,6 +61,8 @@ pub(crate) const TABLE: &str = "OvertermTable";
 pub(crate) const PAGES: &str = "OvertermPages";
 /// The pages and what is around them: the bar to find words with.
 pub(crate) const DOCUMENT: &str = "OvertermDocument";
+/// What only another app shows whole.
+pub(crate) const OFFICE: &str = "OvertermOffice";
 
 pub struct Command {
     pub id: &'static str,
@@ -179,6 +183,9 @@ const ALL: &[Command] = commands![
     "pages.findNext", "Find Next", DOCUMENT, FindNext, ["secondary-g"];
     "pages.findPrevious", "Find Previous", DOCUMENT, FindPrevious, ["secondary-shift-g"];
     "pages.leave", "Select Nothing", DOCUMENT, Leave, ["escape"];
+
+    "office.open", "Open in Its Own App", OFFICE, OpenOutside, ["o"];
+    "office.reveal", "Show Where It Is", OFFICE, Reveal, ["r"];
 ];
 
 #[cfg(test)]
