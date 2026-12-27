@@ -18,9 +18,11 @@ use overterm_reader::{Cancel, size};
 use overterm_table::{Scan, Source};
 use overterm_text::Rope;
 
+use crate::keys::{self, OpenOutside, Reveal};
 use crate::kind::{Kind, Preview};
 use crate::look::{Look, control, empty, note};
 use crate::model::{ModelView, Scene};
+use crate::office::{self, FirstPage};
 use crate::pages::{Lock, PagesView, Unlock};
 use crate::picture::{Picture, PictureView};
 use crate::table::{Opened, TableView};
@@ -43,6 +45,8 @@ pub struct Readers {
     pub models: overterm_model3d::process::Reader,
     pub pictures: overterm_pictures::Reader,
     pub pages: overterm_pages::Reader,
+    /// No program of ours: the system's.
+    pub office: FirstPage,
 }
 
 impl Readers {
@@ -59,6 +63,7 @@ impl Readers {
                 program("overterm-picture"),
             ),
             pages: overterm_pages::Reader::new(processes.clone(), program("overterm-page")),
+            office: office::FIRST_PAGE,
         }
     }
 }
@@ -489,11 +494,29 @@ impl PreviewPane {
         cx.notify();
     }
 
+    fn is_office(&self) -> bool {
+        self.preview.kind == Kind::Office
+    }
+
+    pub(crate) fn open_outside(&mut self, _: &OpenOutside, cx: &mut Context<Self>) {
+        cx.open_with_system(&self.path);
+    }
+
+    pub(crate) fn reveal(&mut self, _: &Reveal, cx: &mut Context<Self>) {
+        cx.reveal_path(&self.path);
+    }
+
     fn nothing(&self, cx: &mut Context<Self>) -> AnyElement {
         let look = &self.look;
         if let Some(why) = &self.failed {
             let again = control("again", "Read Again")
                 .press(look, cx.listener(|pane, _, _, cx| pane.read(cx)));
+            if self.is_office() {
+                // Where nothing can show them, there is nothing to be tried.
+                let ways_out = office::ways_out(look, cx)
+                    .when(cfg!(target_os = "macos"), |ways_out| ways_out.child(again));
+                return empty(look, why.clone()).child(ways_out).into_any_element();
+            }
             return empty(look, why.clone()).child(again).into_any_element();
         }
         let since = self.reading.as_ref().map(|reading| reading.since.elapsed());
@@ -540,6 +563,7 @@ fn read(
             Err(Refused::Locked) => Ok((Answer::Locked, None)),
             Err(Refused::Sentence(why)) => Err(why),
         },
+        Kind::Office => Ok((Answer::Picture(office::read(path, readers.office, cancel)?), None)),
     }
 }
 
@@ -577,5 +601,11 @@ impl Render for PreviewPane {
                 pane.child(note(&look, "unsaved", unsaved, false).border_b_1())
             })
             .child(div().flex_1().min_h_0().child(shown))
+            .when(self.is_office(), |pane| {
+                pane.key_context(keys::OFFICE)
+                    .on_action(cx.listener(|pane, action, _, cx| pane.open_outside(action, cx)))
+                    .on_action(cx.listener(|pane, action, _, cx| pane.reveal(action, cx)))
+                    .when(self.is_ready(), |pane| pane.child(office::foot(&look, cx)))
+            })
     }
 }

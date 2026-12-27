@@ -1,5 +1,5 @@
 //! Which preview a file gets: by its name and its first bytes, and nowhere
-//! else. Office documents will be a case more here.
+//! else.
 
 use std::io::Read as _;
 use std::path::Path;
@@ -7,6 +7,8 @@ use std::path::Path;
 use overterm_model3d::Format;
 use overterm_pictures::Coding;
 use overterm_table::Written;
+
+use crate::office;
 
 /// How many of a file's first bytes [`Preview::of`] looks at.
 pub const HEAD: usize = 4096;
@@ -20,6 +22,8 @@ pub enum Kind {
     Table(Written),
     /// PDF.
     Pages,
+    /// What office programs write.
+    Office,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,6 +57,9 @@ impl Preview {
         if head.starts_with(b"%PDF-") || (extension == "pdf" && (is_pdf || !is_text)) {
             return Some(Self { kind: Kind::Pages, is_text: false });
         }
+        if office::is_one(&extension, head) {
+            return Some(Self { kind: Kind::Office, is_text: false });
+        }
         let named = Format::of_extension(&extension)?;
         // A file may be named after another format than it is in.
         let format = Format::of(&name, head).unwrap_or(named);
@@ -63,8 +70,14 @@ impl Preview {
     /// The same, having read as much of the file: for a thread that may wait.
     pub fn of_file(path: &Path) -> Option<Self> {
         let mut head = Vec::new();
+        let about = std::fs::metadata(path);
+        if about.as_ref().is_ok_and(|about| about.is_dir()) {
+            let extension = path.extension()?.to_string_lossy().to_lowercase();
+            return office::is_folder(&extension)
+                .then_some(Self { kind: Kind::Office, is_text: false });
+        }
         // Anything but a file, a pipe above all, would have us wait for it.
-        if std::fs::metadata(path).is_ok_and(|about| about.is_file())
+        if about.is_ok_and(|about| about.is_file())
             && let Ok(file) = std::fs::File::open(path)
         {
             let _ = file.take(HEAD as u64).read_to_end(&mut head);
@@ -145,6 +158,43 @@ mod tests {
         assert_eq!(kind("drawing.ai", b"%PDF-1.5\r%\xE2\xE3"), pages);
         assert_eq!(kind("damaged.pdf", &[0; 9]), pages);
         assert_eq!(kind("about.md", b"It begins with %PDF-1.7"), None);
+    }
+
+    #[test]
+    fn an_office_document_is_known_by_its_name_and_its_bytes() {
+        let office = Some((Kind::Office, false));
+        let old = b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1\0\0";
+        for name in ["a.docx", "b.XLSX", "c.pptx", "d.pages", "e.numbers", "f.key", "g.odt"] {
+            assert_eq!(kind(name, b"PK\x03\x04\x14\0"), office, "{name}");
+        }
+        for name in ["a.doc", "b.xls", "c.ppt", "d.pot", "locked.docx"] {
+            assert_eq!(kind(name, old), office, "{name}");
+        }
+        for (name, head) in [
+            ("server.key", &b"-----BEGIN PRIVATE KEY-----"[..]),
+            ("server.key", b"\x30\x82\x04\xA4\x02\x01\0"),
+            ("de.pot", b"msgid \"\""),
+            ("graph.dot", b"digraph {}"),
+            ("letter.doc", b"{\\rtf1 "),
+            ("report.xls", b"<html><table>"),
+            ("empty.docx", b""),
+            ("part.zip", b"PK\x03\x04"),
+            ("part.xls", b"version https://git-lfs.github.com/spec/v1\noid sha256:"),
+        ] {
+            assert_eq!(kind(name, head), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_folder_is_a_document_by_its_name() {
+        let folder = tempfile::tempdir().unwrap();
+        for (name, is_one) in [("a.rtfd", true), ("b.Pages", true), ("c.docx", false), ("d", false)]
+        {
+            let path = folder.path().join(name);
+            std::fs::create_dir(&path).unwrap();
+            let kind = Preview::of_file(&path).map(|preview| (preview.kind, preview.is_text));
+            assert_eq!(kind, is_one.then_some((Kind::Office, false)), "{name}");
+        }
     }
 
     #[test]
