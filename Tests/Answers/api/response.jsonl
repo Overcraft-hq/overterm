@@ -1,0 +1,33 @@
+{"answer":["{\n  \"b\": 1,\n  \"a\": [\n    1,\n    2,\n    {\n      \"c\": null\n    }\n  ],\n  \"e\": {},\n  \"f\": [],\n  \"s\": \"x\\\"y{,}:\"\n}","{\"b\":1,\"a\":[1,2,{\"c\":null}],\"e\":{},\"f\":[],\"s\":\"x\\\"y{,}:\"}",true],"input":{"body":"{\"b\":1,\"a\":[1,2,{\"c\":null}],\"e\":{},\"f\":[],\"s\":\"x\\\"y{,}:\"}"}}
+{"answer":["[]","[ ]",true],"input":{"body":"[ ]"}}
+{"answer":["{\n  \"k\": \"v\"\n}","  {\n\"k\" :\t\"v\" }  ",true],"input":{"body":"  {\n\"k\" :\t\"v\" }  "}}
+{"answer":["\"just a string\"","\"just a string\"",true],"input":{"body":"\"just a string\""}}
+{"answer":["42","42",true],"input":{"body":"42"}}
+{"answer":["not json {","not json {",false],"input":{"body":"not json {"}}
+{"answer":["","",false],"input":{"body":""}}
+{"answer":["{\n  \"unicode\": \"é→\\u00e9\"\n}","{\"unicode\":\"é→\\u00e9\"}",true],"input":{"body":"{\"unicode\":\"é→\\u00e9\"}"}}
+{"answer":["<html>hi</html>","<html>hi</html>",false],"input":{"body":"<html>hi</html>"}}
+{"answer":["{\"a\":1}{\"b\":2}","{\"a\":1}{\"b\":2}",false],"input":{"body":"{\"a\":1}{\"b\":2}"}}
+{"answer":["[\n  1,\n  2\n]","[1,\n\n2]",true],"input":{"body":"[1,\n\n2]"}}
+{"answer":"Continue","input":{"status":100}}
+{"answer":"OK","input":{"status":200}}
+{"answer":"Created","input":{"status":201}}
+{"answer":"No Content","input":{"status":204}}
+{"answer":"Moved Permanently","input":{"status":301}}
+{"answer":"Not Found","input":{"status":404}}
+{"answer":"I'm a teapot","input":{"status":418}}
+{"answer":"Unprocessable Content","input":{"status":422}}
+{"answer":"Internal Server Error","input":{"status":500}}
+{"answer":"HTTP Version Not Supported","input":{"status":505}}
+{"answer":"0 ms","input":{"duration":0}}
+{"answer":"0 ms","input":{"duration":0.40000000000000002}}
+{"answer":"0 ms","input":{"duration":0.5}}
+{"answer":"2 ms","input":{"duration":1.5}}
+{"answer":"999 ms","input":{"duration":999.39999999999998}}
+{"answer":"1000 ms","input":{"duration":999.5}}
+{"answer":"1.00 s","input":{"duration":1000}}
+{"answer":"1.23 s","input":{"duration":1234.5}}
+{"answer":"61.00 s","input":{"duration":61000}}
+{"answer":"12 ms","input":{"duration":12.5}}
+{"answer":"14 ms","input":{"duration":13.5}}
+{"answer":["Application/JSON","application/json"],"input":{"header":"CONTENT-TYPE"}}
