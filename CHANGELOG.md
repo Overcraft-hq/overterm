@@ -14,6 +14,7 @@ version is tagged `v<version>`.
 - Export: a cell with a Windows line break is quoted in CSV and is one line in TSV — its second line became a row of its own, which a spreadsheet could run as a formula
 - Shell and SQL: a file's name, a cell or a table's name with a quote followed by a combining accent wasn't quoted whole in what Overterm types or copies — the rest of it could be read as a command of its own
 - Security: an agent's statement counted as a read by one database's rules while another ran a write in it (behind a comment, a quote or a backslash) is asked about now, in every kind of database
+- Disk: a folder Git tracks under other capitals (`Dist`, now `dist` on disk) was taken for build output and offered for the Trash
 - Credentials in what is shown and in what an agent reads: a password inside JSON that a message quotes, or in a text cut before its end, is masked too; so is what a sign-in plugin printed
 - API client: a secret with a quote, an & or a | in it is masked in a run's report and in a server's JSON too; a header's name with a quote in it is read as Bruno writes it
 - Kubernetes: the warning on a kubectl's context follows a `kubectx` made while the kubeconfig was being read

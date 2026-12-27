@@ -51,7 +51,7 @@ package enum DiskClassify {
                 for path in relative {
                     // One tracked file is enough: the output is cut at once.
                     // A failure (an error, a timeout) is no answer at all.
-                    guard let out = run(["ls-files", "-z", "--", path], in: checkout, outputLimit: 4_096) else { return nil }
+                    guard let out = run(["ls-files", "-z", "--"] + pathspecs(path), in: checkout, outputLimit: 4_096) else { return nil }
                     if !out.isEmpty { found.insert(path) }
                 }
                 return found
@@ -66,6 +66,23 @@ package enum DiskClassify {
                 }
                 return found
             })
+
+        /// `path` as git is asked for it: by its letters, not their case. The
+        /// disk takes `dist` for `Dist`, and git goes on tracking the name it
+        /// has — asked for the other it would name nothing, and say ignored.
+        /// git folds only ASCII's case, so another letter stands for any: one
+        /// folder too many is kept, never one too few.
+        static func pathspecs(_ path: String) -> [String] {
+            let path = path.precomposedStringWithCanonicalMapping
+            guard path.utf8.contains(where: { $0 >= 0x80 }) else { return [":(literal,icase)" + path] }
+            var pattern = ""
+            for character in path {
+                let isPlain = character.utf8.count == 1
+                pattern += !isPlain ? "*" : "*?[\\".contains(character) ? "\\\(character)" : String(character)
+            }
+            // A submodule is listed as the folder itself.
+            return [":(glob,icase)" + pattern, ":(glob,icase)" + pattern + "/**"]
+        }
 
         private static func run(_ arguments: [String], in checkout: String, success: Set<Int32> = [0], outputLimit: Int? = nil) -> String? {
             try? Overterm.Git.runBlocking(
