@@ -5773,6 +5773,7 @@ dependencies = [
  "overterm-answers",
  "overterm-foundation",
  "overterm-platform",
+ "rustix",
  "serde_json",
  "tempfile",
  "unicode-segmentation",

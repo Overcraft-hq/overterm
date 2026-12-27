@@ -16,6 +16,9 @@ overterm-platform = { path = "../platform" }
 serde_json.workspace = true
 unicode-segmentation.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["fs"] }
+
 [dev-dependencies]
 overterm-answers = { path = "../answers" }
 tempfile.workspace = true

@@ -159,3 +159,112 @@ fn a_repositorys_file() {
         json!([line, column])
     });
 }
+
+/// `.overterm/snippets.json` on disk, laid out as each case says: links
+/// need a Unix, and so do the modes compared.
+#[cfg(unix)]
+mod on_disk {
+    use std::fs;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::path::Path;
+
+    use overterm_answers::{load, text};
+    use overterm_snippets::repo::{self, MAX_BYTES, Problem, Read, RepoSnippet, WriteError};
+    use serde_json::{Value, json};
+
+    fn lay(layout: &str, text: &str, root: &Path, outside: &Path) {
+        let folder = root.join(".overterm");
+        let file = folder.join("snippets.json");
+        let max = usize::try_from(MAX_BYTES).expect("small");
+        match layout {
+            "none" => {}
+            "folder" => fs::create_dir_all(&folder).expect("made"),
+            "file" | "file-0600" | "large" | "exact" => {
+                fs::create_dir_all(&folder).expect("made");
+                let mut bytes = text.to_string();
+                if layout == "large" {
+                    bytes += &" ".repeat(max + 1 - text.len());
+                }
+                if layout == "exact" {
+                    bytes += &" ".repeat(max - text.len());
+                }
+                fs::write(&file, bytes).expect("written");
+                let mode = if layout == "file-0600" { 0o600 } else { 0o644 };
+                fs::set_permissions(&file, fs::Permissions::from_mode(mode)).expect("set");
+            }
+            "folder-link" => {
+                let elsewhere = outside.join("elsewhere");
+                fs::create_dir_all(&elsewhere).expect("made");
+                fs::write(elsewhere.join("snippets.json"), text).expect("written");
+                symlink(&elsewhere, &folder).expect("linked");
+            }
+            "file-link" => {
+                fs::create_dir_all(&folder).expect("made");
+                let target = outside.join("theirs.json");
+                fs::write(&target, text).expect("written");
+                symlink(&target, &file).expect("linked");
+            }
+            "folder-is-file" => fs::write(&folder, text).expect("written"),
+            "file-is-folder" => fs::create_dir_all(&file).expect("made"),
+            other => panic!("no layout {other}"),
+        }
+    }
+
+    fn problem(problem: &Problem) -> String {
+        if problem.line.is_none() { problem.message.clone() } else { "the JSON parser's".into() }
+    }
+
+    fn laid(input: &Value) -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
+        let base = tempfile::tempdir().expect("a folder");
+        let root = base.path().join("repo");
+        let outside = base.path().join("outside");
+        fs::create_dir_all(&root).expect("made");
+        fs::create_dir_all(&outside).expect("made");
+        lay(text(input, "layout"), text(input, "text"), &root, &outside);
+        (base, root, outside)
+    }
+
+    #[test]
+    fn read_without_following() {
+        load("snippets", "repo-read").check(|input| {
+            let (_base, root, _) = laid(input);
+            match repo::read(&root) {
+                Read::Missing => json!("missing"),
+                Read::Contents(contents) => json!({ "contents": {
+                    "snippets": contents.snippets.iter().map(|it| json!({
+                        "name": it.name, "command": it.command, "description": it.description, "group": it.group,
+                    })).collect::<Vec<_>>(),
+                    "skipped": contents.skipped,
+                }}),
+                Read::Broken(it) => json!({ "broken": problem(&it) }),
+                Read::Refused(why) => json!({ "refused": why }),
+            }
+        });
+    }
+
+    #[test]
+    fn added_without_following() {
+        load("snippets", "repo-add").check(|input| {
+            let (_base, root, outside) = laid(input);
+            let snippet =
+                RepoSnippet::new("Lint", "swiftlint --strict", None, Some("Checks".into()));
+            let result = match repo::add(&snippet, &root) {
+                Ok(()) => "added".to_string(),
+                Err(WriteError::Broken(it)) if it.line.is_some() => {
+                    "broken: the JSON parser's".into()
+                }
+                Err(error) => error.sentence(),
+            };
+            let file = root.join(".overterm/snippets.json");
+            let facts = fs::symlink_metadata(&file).ok().filter(fs::Metadata::is_file);
+            let written = facts.as_ref().and_then(|_| fs::read_to_string(&file).ok());
+            let mode = facts.map(|it| it.permissions().mode() & 0o777);
+            let mut left: Vec<String> = fs::read_dir(root.join(".overterm"))
+                .map(|it| it.flatten().map(|it| it.file_name().to_string_lossy().into_owned()).collect())
+                .unwrap_or_default();
+            left.sort();
+            let theirs = fs::read_to_string(outside.join("theirs.json")).ok();
+            json!({ "result": result, "file": written, "mode": mode, "left": left, "theirs": theirs })
+        });
+    }
+}

@@ -4,6 +4,7 @@
 //! they may edit by hand too ([`Store`]); a repository's own are its
 //! `.overterm/snippets.json`, committed and shared ([`repo`]).
 
+mod files;
 pub mod repo;
 mod store;
 
