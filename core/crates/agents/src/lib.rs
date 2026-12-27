@@ -11,6 +11,7 @@
 //!   and in which order.
 //! - [`card::Card`]: a tab as the list of all agents shows it, and which comes
 //!   first. [`logs`]: whose log is whose.
+//! - [`hooks`]: what Claude Code says of itself while it runs.
 //! - [`start::Start`]: how an agent is started, and which conversation it goes on
 //!   with; [`denials`], the commands that it is refused.
 //!
@@ -24,6 +25,7 @@ pub mod answer;
 pub mod attention;
 pub mod card;
 pub mod denials;
+pub mod hooks;
 pub mod inbox;
 pub mod logs;
 pub mod question;
