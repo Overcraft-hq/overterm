@@ -81,7 +81,7 @@ pub use icons::{Icon, icon};
 pub use keys::{ShowPanel, bind_keys, is_free, only_shown, written};
 pub use menu::{Entry, MenuItem};
 pub use moving::Takes;
-pub use pane::{Host, Item, REVEAL, Runs};
+pub use pane::{Host, Item, REVEAL, Runs, Says};
 pub use panel::{About, Front, Panel, Stands};
 pub use place::{Where, options};
 pub use session::{LINES, Recalled};

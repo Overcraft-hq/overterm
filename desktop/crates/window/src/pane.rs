@@ -63,6 +63,16 @@ pub const REVEAL: &str = if cfg!(target_os = "macos") {
     "Show in File Manager"
 };
 
+/// What the app says of a terminal, beside what the window knows of it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Says {
+    /// A word in the pane's bar, and all of it for who rests on that.
+    pub bar: Option<(SharedString, SharedString)>,
+    /// A line of the pane's in the card under its tab. Where an agent has said
+    /// it, whoever hands it on says that in it.
+    pub card: Option<SharedString>,
+}
+
 /// What a window can't do itself: the app's part.
 pub trait Host: 'static {
     /// A terminal that starts in a folder, or in the person's own.
@@ -106,6 +116,13 @@ pub trait Host: 'static {
 
     /// What was stopped goes on.
     fn resume(&self, _: Vec<Entity<TerminalPane>>, _: &mut App) {}
+
+    /// Asked as the window is drawn, so it says what the app has at hand and
+    /// reads nothing. When that is another, a `cx.notify()` of the
+    /// [`Workspace`] draws the bars, the strip and its cards anew.
+    fn says_of(&self, _: &Entity<TerminalPane>, _: &App) -> Says {
+        Says::default()
+    }
 
     /// What a panel under a tab tells of it: made as the panel opens, and gone
     /// with it. None where the app has nothing to tell.

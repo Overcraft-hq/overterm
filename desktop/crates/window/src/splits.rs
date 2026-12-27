@@ -18,7 +18,7 @@ use overterm_layout::{
 
 use overterm_field::edit::words;
 
-use crate::card;
+use crate::card::{self, tip};
 use crate::commands::{
     Close, EqualizePanes, MovePaneOut, RenamePane, RotateSplit, SplitBestFit, SplitDown,
     SplitRight, SwapPanes, ZoomPane,
@@ -506,6 +506,18 @@ impl Workspace {
             cx.stop_propagation();
             this.pane_menu(id, event.position, window, cx);
         });
+        let said = pane.terminal().and_then(|it| self.host.says_of(it, cx).bar);
+        let said = said.map(|(word, says)| {
+            div()
+                .id("what the app says of it")
+                .debug_selector(|| "said in the bar".into())
+                .flex_shrink(1.0)
+                .min_w_0()
+                .truncate()
+                .text_color(theme.text3)
+                .child(word)
+                .tooltip(tip(says, theme))
+        });
         div()
             .id(("bar", id.number()))
             .debug_selector(move || format!("bar {}", id.number()))
@@ -528,6 +540,7 @@ impl Workspace {
             .children(folder.map(beside))
             .children(island.map(beside))
             .child(div().flex_1())
+            .children(said)
             .children(self.stands(tab, id))
             .child(self.bar_buttons(tab, id, cx).map(|it| match has_keyboard {
                 true => it,

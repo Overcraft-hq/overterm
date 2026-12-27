@@ -14,8 +14,8 @@ use overterm_layout::{Aside, PaneId, Sidebar, TabId};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
 use crate::{
-    About, ChromeTheme, Front, Host, Icon, Item, Panel, Runs, Stands, TAB_LIST, TabList, Takes,
-    TellCheckout, Workspace,
+    About, ChromeTheme, Front, Host, Icon, Item, Panel, Runs, Says, Stands, TAB_LIST, TabList,
+    Takes, TellCheckout, Workspace,
 };
 
 /// Where a file would be: it takes the keyboard, and that is all.
@@ -184,6 +184,8 @@ pub(crate) struct Scripted {
     pub gone: RefCell<Vec<usize>>,
     /// What the app has where the system has no bar for it.
     pub menus: Cell<fn() -> Vec<gpui::Menu>>,
+    /// What is said of every terminal.
+    pub says: RefCell<Says>,
     /// What was asked to be stopped and to go on, and why it wasn't stopped.
     pub suspended: RefCell<Vec<(bool, usize)>>,
     pub stays_up: RefCell<Option<String>>,
@@ -209,6 +211,7 @@ impl Scripted {
             asked: RefCell::default(),
             gone: RefCell::default(),
             menus: Cell::new(Vec::new),
+            says: RefCell::default(),
             suspended: RefCell::default(),
             stays_up: RefCell::default(),
             info: RefCell::default(),
@@ -266,6 +269,10 @@ impl Host for Scripted {
             false => board(about, cx),
         };
         self.boards.get().iter().map(panel).collect()
+    }
+
+    fn says_of(&self, _: &Entity<TerminalPane>, _: &App) -> Says {
+        self.says.borrow().clone()
     }
 
     fn can_suspend(&self) -> bool {
