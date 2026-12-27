@@ -351,6 +351,20 @@ final class KubeDetailTests: XCTestCase {
         XCTAssertEqual(KubeEvent.fieldSelector(kind: "Node", name: "n", namespace: nil, uid: nil), "involvedObject.name=n,involvedObject.kind=Node")
     }
 
+    /// Flux and Argo CD quote what couldn't be applied, a Secret whole: a
+    /// condition, an event and the check's sentence end where it begins.
+    func testAMessageEndsWhereItQuotesAManifest() throws {
+        let failed = "apply failed:\napiVersion: v1\nkind: Secret\nstringData:\n  pin: zq9v7"
+        let object: [String: Any] = [
+            "apiVersion": "kustomize.toolkit.fluxcd.io/v1", "kind": "Kustomization", "metadata": ["name": "shop", "namespace": "shop"],
+            "status": ["conditions": [["type": "Ready", "status": "False", "reason": "ReconciliationFailed", "message": failed]]],
+        ]
+        let condition = KubeOverview.of(object).section("Conditions")?.items.first
+        XCTAssertEqual(condition?.detail, "apply failed: … manifest omitted")
+        XCTAssertEqual(KubeHealth.readyFalse(object), "ReconciliationFailed — apply failed: … manifest omitted")
+        XCTAssertEqual(KubeEvent(item: ["message": failed]).message, "apply failed: … manifest omitted")
+    }
+
     func testSelectorsAreSaidAsAListAsksForThem() {
         XCTAssertEqual(
             KubeSelector.text([

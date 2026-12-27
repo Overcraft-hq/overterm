@@ -376,7 +376,9 @@ package enum KubeHealth {
     package static func readyFalse(_ object: [String: Any]) -> String? {
         let conditions = (object["status"] as? [String: Any])?["conditions"] as? [[String: Any]] ?? []
         guard let ready = conditions.first(where: { $0["type"] as? String == "Ready" }), ready["status"] as? String == "False" else { return nil }
-        return [ready["reason"] as? String, ready["message"] as? String].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " — ")
+        // The detail's object comes as it is, `kept`'s messages are cut already.
+        let message = (ready["message"] as? String).map(cutAtManifest)
+        return [ready["reason"] as? String, message].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " — ")
     }
 
     // MARK: What needs another object
@@ -543,24 +545,42 @@ package enum KubeHealth {
         return value
     }
 
-    /// A message up to its first line that starts a manifest — trimmed,
-    /// beginning `apiVersion:`, `kind:`, `data:`, `stringData:` or
-    /// `metadata:`, or a `---` marker — then "… manifest omitted": a
-    /// BuildFailed or a sync's error quotes whole YAML, a Secret's too.
+    /// Where a message begins to quote a manifest: a line that starts with
+    /// one of its fields (a list's item too: `- apiVersion: v1`) or is a
+    /// `---` marker — a line's end written out (`\n`) counts, for YAML
+    /// inside a string —, one of the fields as JSON, its quotes escaped or
+    /// not (kubectl's `error when applying patch:` and the patch), or the
+    /// piece of JSON an older decoder quotes around what it couldn't read.
+    private static let manifestStart: NSRegularExpression = {
+        let field = "(?:apiVersion|kind|data|stringData|binaryData|metadata)"
+        let line = #"(?:^|\\r|\\n)[ \t]*"#
+        let yaml = "\(line)(?:-[ \\t]+)?\(field):|\(line)---"
+        let json = #"(?:\{\s{0,64})?\\{0,7}""# + field + #"\\{0,7}"\s{0,64}:"#
+        let decoder = "error found in #[0-9]+ byte of"
+        // A pattern of ours, compiled by the tests.
+        return try! NSRegularExpression(pattern: "\(yaml)|\(json)|\(decoder)", options: .anchorsMatchLines)
+    }()
+
+    /// A message up to where it begins to quote a manifest, then "…
+    /// manifest omitted": a BuildFailed, a failed apply or a sync's error
+    /// quotes it whole, a Secret's too.
     package static func cutAtManifest(_ message: String) -> String {
-        let starts = ["apiVersion:", "kind:", "data:", "stringData:", "metadata:"]
-        var kept: [Substring] = []
-        for line in message.split(separator: "\n", omittingEmptySubsequences: false) {
-            let bare = line.trimmingCharacters(in: .whitespaces)
-            // A list's item too: `- apiVersion: v1`.
-            let item = bare.hasPrefix("- ") ? bare.dropFirst(2).trimmingCharacters(in: .whitespaces) : bare
-            if bare.hasPrefix("---") || starts.contains(where: { item.hasPrefix($0) }) {
-                let before = kept.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-                return before.isEmpty ? "… manifest omitted" : before + " … manifest omitted"
+        guard let start = manifestStart.firstMatch(in: message, range: NSRange(location: 0, length: message.utf16.count)) else { return message }
+        let before = (message as NSString).substring(to: start.range.location).trimmingCharacters(in: .whitespacesAndNewlines)
+        return before.isEmpty ? "… manifest omitted" : before + " … manifest omitted"
+    }
+
+    /// Whether a list's cell may quote a manifest at all — a line's end, a
+    /// quote or a backslash in it —: ten thousand rows have few that do,
+    /// and `kind: web` in a column stays.
+    package static func mayQuoteManifest(_ cell: String) -> Bool {
+        cell.utf8.contains { byte in
+            switch byte {
+            // U+0085 and U+2028 end a line too: C2 85, E2 80 A8.
+            case 0x0A, 0x0D, UInt8(ascii: "\""), UInt8(ascii: "\\"), UInt8(ascii: "#"), 0xC2, 0xE2: true
+            default: false
             }
-            kept.append(line)
         }
-        return message
     }
 
     /// What the checks read: each list's objects (in its kind: a list's

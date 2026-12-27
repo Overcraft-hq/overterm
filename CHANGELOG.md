@@ -22,6 +22,7 @@ version is tagged `v<version>`.
 - Terraform: a plan with a part Overterm can't read, or with an action it doesn't know, never reads as one without changes; imports by identity are counted, and what forces a replace is found in a module with `count` too
 - Terraform: more of what is secret is masked in a plan and a state — what only the state before it marks, a value inside a JSON text, a Kubernetes Secret in a manifest, and names such as `ssh_private_key`
 - Kubernetes: an Argo CD app read from its marks isn't Healthy when nothing could be told of its only workload
+- Kubernetes: a Secret that Flux or Argo CD couldn't apply, quoted in their error, is left out wherever that error is shown and in every answer to an agent — conditions, events and lists had it whole
 
 ## 2.0.3 — 2026-12-26
 

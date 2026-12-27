@@ -151,7 +151,7 @@ package struct KubeOverview: Equatable {
             guard let type = condition["type"] as? String else { return nil }
             let status = condition["status"] as? String ?? "Unknown"
             let reason = condition["reason"] as? String
-            let message = (condition["message"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let message = (condition["message"] as? String).map(KubeHealth.cutAtManifest)?.trimmingCharacters(in: .whitespacesAndNewlines)
             let healthyWhenTrue = !(kind == "Node" && type != "Ready") && !["Failed", "ReplicaFailure", "Stalled"].contains(type)
             let tone: Tone
             switch status {

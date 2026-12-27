@@ -399,6 +399,18 @@ final class KubeHealthTests: XCTestCase {
         XCTAssertEqual(KubeHealth.cutAtManifest("error:\n- apiVersion: v1\n  kind: Secret"), "error: … manifest omitted", "a list's item")
         XCTAssertEqual(KubeHealth.cutAtManifest("metadata: x"), "… manifest omitted")
         XCTAssertEqual(KubeHealth.cutAtManifest("first\nsecond\n--- \nkind: ConfigMap"), "first\nsecond … manifest omitted")
+        for manifest in [
+            "\r\n  data:\r\n    pin: zq9v7", "\n\tbinaryData:\n    pin: zq9v7", "\u{2028}data:\u{2028}  pin: zq9v7", #"\napiVersion: v1\nstringData:\n  pin: zq9v7"#,
+            #" {"data":{"pin":"zq9v7"}}"#, #" {"immutable":true, "stringData" : {"pin":"zq9v7"}}"#, #" "{\"data\":{\"pin\":\"zq9v7\"}}""#,
+            #" ReadString: expects " or n, error found in #10 byte of ...|{"pin":"zq9v7"},"kind|..."#,
+        ] {
+            let cut = KubeHealth.cutAtManifest("the build failed:" + manifest)
+            XCTAssertTrue(cut.hasPrefix("the build failed:") && cut.hasSuffix(" … manifest omitted"), cut)
+            XCTAssertFalse(cut.contains("zq9v7"), cut)
+        }
+        for said in [#"no matches for kind "Shop" in version "acme.example/v1""#, "bad metadata: x", "the data: none", "a -- b", "", "güncellendi: 3 👍🏽"] {
+            XCTAssertEqual(KubeHealth.cutAtManifest(said), said)
+        }
         XCTAssertEqual(GitRemoteURL.stripUserinfo(inText: "https://bot:tok@git.acme.example/x"), "https://git.acme.example/x")
         XCTAssertEqual(GitRemoteURL.stripUserinfo(inText: "a https://tok@h/x and oci://u:p@r/c"), "a https://h/x and oci://r/c", "a token with no colon, and every URL")
         XCTAssertEqual(GitRemoteURL.stripUserinfo(inText: "http://api:8080/users/jane@example.com"), "http://api:8080/users/jane@example.com", "an @ in the path")
