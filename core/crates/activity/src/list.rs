@@ -47,7 +47,7 @@ impl Scope {
         }
     }
 
-    pub(crate) fn has(&self, row: &Row, context: &Context) -> bool {
+    pub fn has(&self, row: &Row, context: &Context) -> bool {
         if *self == Self::Computer {
             return true;
         }
