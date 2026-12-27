@@ -261,7 +261,7 @@ fn off_the_screen_it_reads_nothing(cx: &mut TestAppContext) {
     let before = stage.window(|it, _, _| it.tabs().selected_id().unwrap());
     stage.window(|it, window, cx| {
         it.open_terminal(Some(there), overterm_layout::Opening::Here, None, window, cx);
-        it.select(before, window, cx);
+        it.go_to(before, window, cx);
     });
     std::thread::sleep(Duration::from_millis(700));
     stage.cx.run_until_parked();

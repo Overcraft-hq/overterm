@@ -85,6 +85,16 @@ fn floored(color: Tone, alpha: f64, grounds: &[Tone], floor: f64) -> (Tone, f64)
     (color.mixed(part.min(1.0), toward), 1.0)
 }
 
+/// What a selection draws behind text of this colour on this ground, both
+/// opaque: away from the text, never toward it.
+pub(crate) fn behind(text: Hsla, ground: Hsla) -> Hsla {
+    let light = |color: Hsla| {
+        let Rgba { r, g, b, .. } = color.into();
+        Tone(r.into(), g.into(), b.into()).luminance()
+    };
+    if light(text) < light(ground) { Tone::WHITE } else { Tone::BLACK }.alpha(0.35)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ChromeTheme {
     pub is_dark: bool,
@@ -170,7 +180,7 @@ impl ChromeTheme {
             tab: background.mixed(by(0.10, 0.0), white).alpha(1.0),
             tab_edge: veil(by(0.12, 0.10)),
             tab_shadow: black.alpha(by(0.40, 0.12)),
-            menu: menu.mixed(0.02, white).alpha(0.98),
+            menu: menu.mixed(0.02, white).alpha(1.0),
             menu_edge: veil(by(0.18, 0.15)),
             idle: veil(by(0.28, 0.22)),
             orange_text: tone(Tone(1.00, 0.70, 0.25), Tone(0.60, 0.29, 0.00)),
@@ -178,6 +188,16 @@ impl ChromeTheme {
             accent: Tone(0.04, 0.52, 1.00).alpha(1.0),
             accent_text: tone(Tone(0.39, 0.82, 1.00), Tone(0.04, 0.38, 0.79)),
         }
+    }
+
+    /// A colour somebody picked, as words on a card or on a wash of itself
+    /// there: as it is where it reads, darker or lighter where it doesn't.
+    pub(crate) fn legible(&self, tone: impl Into<Tone>) -> Hsla {
+        let tone = tone.into();
+        let Rgba { r, g, b, .. } = self.card.into();
+        let card = Tone(r.into(), g.into(), b.into());
+        let (tone, alpha) = floored(tone, 1.0, &[card, tone.over(card, 0.20)], 3.0);
+        tone.alpha(alpha)
     }
 
     /// Of the terminal's colours as they are configured, not as a program
@@ -259,6 +279,43 @@ mod tests {
             assert_eq!(light(theme.card) > light(theme.term), theme.is_dark);
             // The selected tab is told from the strip.
             assert!(light(theme.tab) > light(theme.card));
+        }
+    }
+
+    #[test]
+    fn a_picked_colour_reads_on_a_wash_of_itself() {
+        for (background, text) in [DARK, LIGHT] {
+            let theme = ChromeTheme::of(background, text);
+            let card = tone(theme.card).0;
+            for picked in overterm_layout::TabColor::ALL {
+                let own = Tone::from(picked.rgb());
+                let (shown, _) = tone(theme.legible(picked.rgb()));
+                assert!(ratio(shown, card) >= 2.98, "{picked:?} on {card:?}");
+                assert!(ratio(shown, own.over(card, 0.20)) >= 2.98, "{picked:?} on its wash");
+                if theme.is_dark {
+                    assert!(near(shown.0, own.0, 0.01), "{picked:?} is itself on a dark theme");
+                }
+            }
+        }
+    }
+
+    /// An island's name is typed on its colour, or in it.
+    #[test]
+    fn a_selection_leaves_its_text_as_legible() {
+        for (background, text) in [DARK, LIGHT] {
+            let theme = ChromeTheme::of(background, text);
+            let card = tone(theme.card).0;
+            for picked in overterm_layout::TabColor::ALL {
+                let own = Tone::from(picked.rgb());
+                let shown = tone(theme.legible(picked.rgb())).0;
+                for (text, ground) in
+                    [(Tone::BLACK, own), (Tone::WHITE, own), (shown, own.over(card, 0.20))]
+                {
+                    let (selection, alpha) = tone(behind(text.alpha(1.0), ground.alpha(1.0)));
+                    let selected = selection.over(ground, alpha);
+                    assert!(ratio(text, selected) >= ratio(text, ground), "{picked:?}, {text:?}");
+                }
+            }
         }
     }
 

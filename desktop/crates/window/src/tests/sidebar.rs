@@ -97,7 +97,7 @@ fn a_page_over_the_tabs(cx: &mut TestAppContext) {
     stage.feed(tabs[1], "\x1b]9;4;2;0\x07");
     let failed = stage.read(|it, _| it.tabs.get(tabs[1]).unwrap().activity.needs_attention());
     assert!(failed);
-    stage.update(|it, window, cx| it.select(tabs[1], window, cx));
+    stage.update(|it, window, cx| it.go_to(tabs[1], window, cx));
     assert_eq!((page(&mut stage), stage.keyboard()), (None, "tab"));
     stage.icon("page");
     assert_eq!(page(&mut stage), Some("page"));

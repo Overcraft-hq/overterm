@@ -14,8 +14,9 @@ use image::RgbaImage;
 use overterm_layout::{TabColor, TabId};
 
 use super::support::{Scripted, note, settings};
-use crate::Workspace;
+use crate::strip::Part;
 use crate::theme::{ChromeTheme, color, status};
+use crate::{TAB_LIST, Workspace};
 
 pub(crate) struct Shot {
     pub cx: HeadlessAppContext,
@@ -43,7 +44,11 @@ fn headless() -> Option<HeadlessAppContext> {
 }
 
 impl Shot {
-    pub fn new((width, height): (f32, f32), dark: bool) -> Option<Self> {
+    pub fn new(size: (f32, f32), dark: bool) -> Option<Self> {
+        Self::with(Scripted::colored(dark), size, dark)
+    }
+
+    fn with(host: Scripted, (width, height): (f32, f32), dark: bool) -> Option<Self> {
         let Some(mut cx) = headless() else {
             eprintln!("no pictures: nothing here can draw");
             return None;
@@ -55,10 +60,7 @@ impl Shot {
         let window = cx
             .open_window(size(px(width), px(height)), |window, cx| {
                 window.activate_window();
-                cx.new(|cx| {
-                    let host = Rc::new(Scripted::colored(dark));
-                    Workspace::new(host, settings(dark), true, window, cx)
-                })
+                cx.new(|cx| Workspace::new(Rc::new(host), settings(dark), true, window, cx))
             })
             .unwrap();
         let root = window.root(&mut cx).unwrap();
@@ -172,7 +174,7 @@ fn tabs(dark: bool) {
         it.tabs.get_mut(plain).unwrap().custom_title = Some("server".into());
         it.tabs.get_mut(failed).unwrap().muted = true;
         it.item_changed(window, cx);
-        it.select(plain, window, cx);
+        it.go_to(plain, window, cx);
     });
     let picture = shot.picture(if dark { "tabs-dark" } else { "tabs-light" });
     let theme = shot.update(|it, _, _| it.theme);
@@ -209,7 +211,7 @@ fn a_menu_over_the_window() {
         shot.update(|it, window, cx| it.tab_menu(tab, place.center(), window, cx));
         shot.cx
             .update_window(shot.handle, |_, window, cx| {
-                for key in ["up", "up", "up", "up", "enter", "down"] {
+                for key in ["up", "up", "up", "up", "up", "enter", "down"] {
                     window.dispatch_keystroke(gpui::Keystroke::parse(key).unwrap(), cx);
                 }
             })
@@ -219,4 +221,88 @@ fn a_menu_over_the_window() {
         let accent = ChromeTheme::of_terminal(&settings(dark)).accent;
         assert!(count(&picture, whole, 900.0, accent) > 1000, "nothing in the menu is chosen");
     }
+}
+
+/// Islands of tabs, what stands under one, and the list of them all beside.
+fn islands(dark: bool) {
+    let host = Scripted::colored(dark);
+    host.boards.set(std::slice::from_ref(&TAB_LIST));
+    host.sidebar.borrow_mut().is_open = true;
+    let (width, height) = (1280.0, 700.0);
+    let Some(mut shot) = Shot::with(host, (width, height), dark) else { return };
+    let folder = if cfg!(windows) { "/C:/work" } else { "/work" };
+    let at = |name: &str| format!("\x1b]7;file://localhost{folder}/{name}\x07{PROMPT}");
+    let names = ["home", "shop", "shop", "shop", "site", "site", "site", "api"];
+    let ids = names.map(|name| shot.tab(&at(name)));
+    shot.runs(ids[1], "claude");
+    shot.runs(ids[2], "npm run dev");
+    shot.runs(ids[4], "codex");
+    shot.runs(ids[5], "cargo test");
+    shot.feed(ids[1], "\x1b]9;Claude needs your permission to use Bash\x07");
+    shot.feed(ids[2], "\x1b]9;4;3;0\x07");
+    shot.feed(ids[5], "\x1b]9;4;2;0\x07");
+    let (shop, site) = shot.update(|it, window, cx| {
+        let shop = it.tabs.add_to_new_group(&ids[1..4], Some("shop".into()), None).unwrap();
+        let site = it.tabs.add_to_new_group(&ids[4..7], Some("site".into()), None).unwrap();
+        it.show_panel(TAB_LIST.id, window, cx);
+        it.fold(site, window, cx);
+        it.go_to(ids[3], window, cx);
+        (shop, site)
+    });
+    let picture = |shot: &mut Shot, name: &str| {
+        shot.picture(&format!("{name}-{}", if dark { "dark" } else { "light" }))
+    };
+    let first = picture(&mut shot, "islands");
+    let tone =
+        |shot: &mut Shot, id| shot.update(|it, _, _| color(it.tabs.group(id).unwrap().color.rgb()));
+    let chip = shot.update(|it, _, _| it.places.get(Part::Group(shop))).unwrap();
+    let filled = tone(&mut shot, shop);
+    assert!(count(&first, chip, width, filled) > 300, "the island one is in isn't marked");
+    let folded = shot.update(|it, _, _| it.places.get(Part::Group(site))).unwrap();
+    let failed = count(&first, folded, width, color(status::FAILED));
+    assert!(failed > 10, "a folded island doesn't say how its tabs are");
+
+    shot.update(|it, window, cx| {
+        it.begin_rename(shop, window, cx);
+        it.open_settings(shop, false, cx);
+    });
+    picture(&mut shot, "island-settings");
+    shot.update(|it, window, cx| {
+        it.end_under(window, cx);
+        it.toggle_focus(shop, window, cx);
+        it.begin_broadcast(shop, window, cx);
+    });
+    let bars = picture(&mut shot, "island-bars");
+    let whole = Bounds::new(gpui::point(px(0.), px(0.)), size(px(width), px(height)));
+    let signal = count(&bars, whole, width, color(status::SIGNAL));
+    assert!(signal > 20, "nothing says that all are typed to");
+    shot.update(|it, window, cx| {
+        it.toggle_focus(shop, window, cx);
+        it.toggle_switcher(window, cx);
+    });
+    picture(&mut shot, "switcher");
+}
+
+#[test]
+fn islands_on_a_dark_theme() {
+    islands(true);
+}
+
+#[test]
+fn islands_on_a_light_theme() {
+    islands(false);
+}
+
+/// With one island for a strip: where a new tab belongs.
+#[test]
+fn a_question_under_a_chip() {
+    let Some(mut shot) = Shot::new((900.0, 420.0), true) else { return };
+    let ids = [shot.tab(PROMPT), shot.tab(PROMPT)];
+    shot.update(|it, window, cx| {
+        it.tabs.add_to_new_group(&ids, Some("shop".into()), None);
+        it.settle(window, cx);
+    });
+    shot.tab(PROMPT);
+    assert!(shot.update(|it, _, _| it.under.is_some()));
+    shot.picture("island-question-dark");
 }

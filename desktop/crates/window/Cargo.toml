@@ -19,6 +19,7 @@ overterm-terminal = { path = "../terminal" }
 gpui = { workspace = true, features = ["test-support"] }
 image = { workspace = true, features = ["png"] }
 overterm-fonts = { path = "../fonts" }
+overterm-terminal = { path = "../terminal", features = ["test-support"] }
 
 # What draws a picture where there is no screen.
 [target.'cfg(target_os = "macos")'.dev-dependencies]

@@ -91,7 +91,7 @@ fn too_many_tabs_scroll_and_the_selected_is_in_sight(cx: &mut TestAppContext) {
     };
     assert!(is_seen(&mut stage, 23));
     assert!(!is_seen(&mut stage, 0));
-    stage.update(|it, window, cx| it.select(ids[0], window, cx));
+    stage.update(|it, window, cx| it.go_to(ids[0], window, cx));
     assert!(is_seen(&mut stage, 0));
     assert!(!is_seen(&mut stage, 23));
     // What opens a tab stays where it is, however many there are.
