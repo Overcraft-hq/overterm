@@ -22,6 +22,9 @@ use overterm_platform::process::{
 };
 use windows::Win32::Foundation::{ERROR_SHARING_VIOLATION, FILETIME, HANDLE};
 use windows::Win32::Storage::FileSystem::FILE_SHARE_READ;
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+};
 use windows::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_BREAKAWAY_OK,
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
@@ -932,7 +935,8 @@ fn what_a_launched_program_leaves_ends_before_its_outcome_is_there() {
     assert_eq!(launched.wait(), Exit::Code(0));
 }
 
-/// Its helpers are nothing without it. What else it leaves is wanted.
+/// Its helpers are nothing without it. What else it leaves is wanted, also by its own
+/// name.
 #[test]
 fn only_a_launched_programs_helpers_end_with_it() {
     let folder = Desk::new();
@@ -948,6 +952,48 @@ fn only_a_launched_programs_helpers_end_with_it() {
     assert_eq!(Outcome::left(&outcome).unwrap(), [other]);
     assert!(other.is_running());
     other.kill_session();
+}
+
+/// Not there after a test, however that goes.
+struct Both([ProcessId; 2]);
+
+impl Drop for Both {
+    fn drop(&mut self) {
+        for id in self.0 {
+            id.kill();
+        }
+    }
+}
+
+/// Behind one by the same name, as Chocolatey and Scoop put into a folder of programs. An
+/// interrupt ends the first alone, and the helpers are of use as long as the program is
+/// there.
+#[test]
+fn a_program_behind_another_by_its_name_is_waited_for() {
+    let folder = Desk::new();
+    let [processes, _] = launching(folder.path());
+    let at = |name: &str| folder.path().join(name);
+    let outcome = at("outcome");
+    fs::create_dir(at("real")).unwrap();
+    let [first, real, provider] = ["acme.exe", r"real\acme.exe", r"real\acme-provider.exe"].map(at);
+    for file in [&first, &real, &provider] {
+        fs::copy(HELPER, file).unwrap();
+    }
+    let command = Command::new(first, environment()).arg("shim").arg(real).arg(provider);
+    let command = command.arg("go").directory(folder.path());
+    let launched = processes.hold_launched(command, &outcome, "acme-provider").unwrap();
+    let launched = launched.release().unwrap();
+    let both = Both(["ran", "started"].map(|name| written(folder.path(), name)));
+    let [program, _] = both.0;
+    launched.signal(Signal::Interrupt).unwrap();
+    eventually("the program is the one", || Began::read(&outcome).unwrap() == Began::As(program));
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(program.is_running() && launched.id().is_running());
+    assert_eq!(Outcome::read(&outcome).unwrap(), None);
+    fs::write(at("go"), "").unwrap();
+    launched.wait();
+    assert_eq!(Outcome::read(&outcome).unwrap(), Some(Outcome::Ended(Exit::Unknown)));
+    assert!(!both.0.iter().any(ProcessId::is_running));
 }
 
 #[test]
@@ -1400,14 +1446,38 @@ impl Drop for App {
     }
 }
 
-/// The consoles the system keeps for `app` and its children, but `without`'s.
+/// The hosts of the consoles that the system keeps for `app` and its children, but
+/// `without`'s. A [`ProcessId::session`] leaves them out.
 fn consoles(app: ProcessId, without: &[ProcessId]) -> Vec<ProcessId> {
-    let is_console = |id: &ProcessId| {
-        let program = id.program().unwrap_or_default();
-        program.file_name().is_some_and(|name| name.eq_ignore_ascii_case("conhost.exe"))
-    };
     let apart: Vec<_> = without.iter().flat_map(ProcessId::session).collect();
-    app.session().into_iter().filter(is_console).filter(|id| !apart.contains(id)).collect()
+    let all: Vec<_> = app.session().into_iter().filter(|id| !apart.contains(id)).collect();
+    let is_for_one = |host: &ProcessId| host.parent().is_some_and(|parent| all.contains(&parent));
+    let hosts: Vec<_> = hosts().into_iter().filter(is_for_one).collect();
+    assert!(!hosts.iter().any(|host| all.contains(host)));
+    hosts
+}
+
+/// Every host of a console. Its parent is the program that it is for.
+#[allow(unsafe_code, reason = "a list of all processes")]
+fn hosts() -> Vec<ProcessId> {
+    let mut entry =
+        PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+    let mut found = Vec::new();
+    // SAFETY: the snapshot is new and nobody else's; the entry says its size and is read
+    // only when a call has filled it.
+    unsafe {
+        let all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).unwrap();
+        let _closed = OwnedHandle::from_raw_handle(all.0);
+        let mut more = Process32FirstW(all, &raw mut entry);
+        while more.is_ok() {
+            let name = entry.szExeFile.split(|unit| *unit == 0).next().unwrap_or_default();
+            if String::from_utf16_lossy(name).eq_ignore_ascii_case("conhost.exe") {
+                found.extend(ProcessId::of(entry.th32ProcessID));
+            }
+            more = Process32NextW(all, &raw mut entry);
+        }
+    }
+    found
 }
 
 #[test]

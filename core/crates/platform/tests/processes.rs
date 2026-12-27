@@ -562,6 +562,26 @@ fn only_a_launched_programs_helpers_end_with_it() {
     end(other);
 }
 
+/// Its exit code is its own, and what it left may run for days.
+#[test]
+fn one_of_its_own_name_that_a_program_leaves_is_not_waited_for() {
+    let folder = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let outcome = folder.path().join("outcome");
+    let command = Command::new(HELPER, environment()).args(["starts", HELPER, "go"]);
+    let command = command.directory(folder.path());
+    let launched = launching().hold_launched(command, &outcome, "acme-provider-").unwrap();
+    let launched = launched.release().unwrap();
+    let other = written(&folder.path().join("started"));
+    fs::write(folder.path().join("go"), "").unwrap();
+    let exit = launched.wait_for(Duration::from_secs(10));
+    let is_there = other.is_running();
+    end(other);
+    assert_eq!(exit, Some(Exit::Code(0)));
+    assert_eq!(Outcome::read(&outcome).unwrap(), Some(Outcome::Ended(Exit::Code(0))));
+    assert_eq!(Outcome::left(&outcome).unwrap(), [other]);
+    assert!(is_there);
+}
+
 /// A script by the same name that starts it and doesn't become it. An interrupt ends the
 /// script alone, and its helpers are of use as long as the program is there.
 #[test]
