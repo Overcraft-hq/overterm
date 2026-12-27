@@ -165,6 +165,13 @@ impl Answers {
         &self.differences
     }
 
+    /// The cases alone, every written difference left out: for a second
+    /// implementation held to Swift exactly, where the one the differences
+    /// were written for isn't.
+    pub fn exactly(&self) -> Answers {
+        Answers { file: self.file.clone(), cases: self.cases.clone(), differences: Vec::new() }
+    }
+
     /// Asks `answer` every case, and panics with every answer that isn't
     /// Swift's or a difference written down.
     pub fn check(&self, answer: impl Fn(&Value) -> Value) {
