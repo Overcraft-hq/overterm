@@ -13,8 +13,8 @@ use overterm_activity::open::{Kind, Listing};
 use overterm_activity::owner::Certainty;
 use overterm_activity::ports::{PortKind, PortRow};
 use overterm_activity::process::{Id, Os};
-use overterm_activity::text::{count, size};
-use overterm_chart::{Chart, Unit};
+use overterm_activity::text::count;
+use overterm_chart::Chart;
 use overterm_chart_view::ChartView;
 use overterm_window::{Icon, button, icon, tip};
 
@@ -433,12 +433,7 @@ impl ActivityPage {
     /// Its name and what it is now, over the picture.
     fn chart(&self, drawn: &Drawn) -> Div {
         let chart = &drawn.chart;
-        let say = |value: f64| match chart.unit {
-            // As the lines above have it.
-            Unit::Bytes => size(value.max(0.0) as u64),
-            unit => unit.say(value),
-        };
-        let now = chart.series.iter().filter_map(|it| Some(say(it.last()?)));
+        let now = chart.series.iter().filter_map(|it| Some(chart.unit.say(it.last()?)));
         let now = now.collect::<Vec<_>>().join(" · ");
         let high = if drawn.id.ends_with(".cpu") { 100.0 } else { 78.0 };
         let title = div()

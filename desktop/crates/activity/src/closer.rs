@@ -106,7 +106,7 @@ const MEASURES: [Measure; 5] = [
     Measure {
         id: "memory",
         title: "Memory",
-        unit: Unit::Bytes,
+        unit: Unit::Memory,
         lines: &[("Memory", |it| it.memory)],
         is_rare: false,
     },
@@ -127,7 +127,7 @@ const MEASURES: [Measure; 5] = [
     Measure {
         id: "disk",
         title: "Disk",
-        unit: Unit::BytesPerSecond,
+        unit: Unit::MemoryPerSecond,
         lines: &[("Read", |it| it.disk_read), ("Written", |it| it.disk_written)],
         is_rare: true,
     },
