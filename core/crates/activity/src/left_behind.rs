@@ -313,7 +313,8 @@ pub struct Item {
 
 /// What a run left in its pane, those that listen first.
 pub fn left_by(run: &AgentRun, snapshot: &Snapshot, context: &Context) -> Vec<Item> {
-    let Some(pane) = snapshot.pane(&run.tag) else { return Vec::new() };
+    let pane = snapshot.pane(&run.tag).filter(|pane| pane.is_known);
+    let Some(pane) = pane else { return Vec::new() };
     let mut items: Vec<Item> = pane
         .tagged
         .iter()

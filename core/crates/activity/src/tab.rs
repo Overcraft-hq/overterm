@@ -111,7 +111,7 @@ impl PaneRuns {
         };
         let inside = root.into_iter().chain(pane.tree.iter().copied());
         let mut lines: Vec<Line> = inside.map(|id| line(id, false)).collect();
-        lines.extend(pane.tagged.iter().map(|id| line(*id, true)));
+        lines.extend(pane.tagged.iter().map(|id| line(*id, pane.is_known)));
         // One that ended since the list was made is nothing to show.
         lines.retain(|it| snapshot.table.get(it.id).is_some_and(|it| !it.is_zombie()));
         Self { tag: pane.tag.clone(), lines, waiting: pane.waiting }
@@ -137,6 +137,31 @@ mod tests {
 
     fn demand(tab: u64, focus: HashSet<Id>) -> Demand {
         Demand::of(&[Level::Panes(Some([TabId(tab)].into())), Level::Focus(focus)])
+    }
+
+    /// The first reading may come before the system has said which process the
+    /// shell is.
+    #[test]
+    fn nothing_has_left_a_pane_that_isnt_known_yet() {
+        let (computer, mut context) = one_pane(Os::Linux);
+        let shell = context.panes[0].root.take();
+        computer.update(1_101, |it| it.markers.get_or_insert_default().tab = Some("pane-a".into()));
+        computer.add(Program::new(1_102, 1_101, "node").on(3).tag("pane-a"));
+        computer.add(Program::new(1_300, 1, "worker").tag("pane-a"));
+        let mut readings = Readings::of(&computer);
+        let first = readings.next(&demand(1, HashSet::new()), &context);
+        let runs = TabRuns::of(TabId(1), &first).unwrap();
+        assert_eq!(said(&runs.panes[0]), ["zsh", "  node", "worker"]);
+        context.panes[0].root = shell;
+        let next = readings.next(&demand(1, HashSet::new()), &context);
+        let runs = TabRuns::of(TabId(1), &next).unwrap();
+        assert_eq!(said(&runs.panes[0]), ["zsh shell", "  node", "worker left"]);
+        // It has ended, and its pane is still there: what is left has left.
+        computer.remove(1_100);
+        computer.remove(1_101);
+        computer.remove(1_102);
+        let last = readings.next(&demand(1, HashSet::new()), &context);
+        assert_eq!(said(&TabRuns::of(TabId(1), &last).unwrap().panes[0]), ["worker left"]);
     }
 
     #[test]
