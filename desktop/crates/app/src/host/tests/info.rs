@@ -59,7 +59,9 @@ fn what_runs_in_a_tab_is_found(cx: &mut TestAppContext) {
     };
     let found = |cx: &mut TestAppContext| {
         let lines = runs(cx).map(|mut it| it.panes.remove(0).lines).unwrap_or_default();
-        lines.iter().any(|it| it.has_left && it.id.pid == left)
+        // The shell too: a reading may come before the system said which one it is.
+        lines.first().is_some_and(|it| it.is_shell)
+            && lines.iter().any(|it| it.has_left && it.id.pid == left)
     };
     until(cx, "the one that left is found", found);
     let lines = runs(cx).unwrap().panes.remove(0).lines;
