@@ -350,6 +350,14 @@ what is otherwise there.
   console (`start cmd`) ends, window or not. **When the app is killed or
   crashes, windows end too**: only the system is left then, and it ends all
   that is in the job.
+- **Closing a tab can leave something running that Git's bash started**: that
+  bash has every program it starts leave the job. One in the tab's console ends
+  as that closes; a helper without a console stays. It isn't only for tabs with
+  Git's bash in them: an agent in a PowerShell tab may run its commands with
+  it, and a server it sent to the background may stay. Activity's list of what
+  was left behind is to find them, once it is there. A job that nobody may
+  leave isn't the answer: a program that asks to leave without looking whether
+  it may would not start at all, which is worse than one that stays.
 - **Heavy output is as fast as the console**, not as the pane:
   `cargo run --release -p overterm-terminal --example through` writes 16 MB
   through a pipe and through a terminal, and says how much of the time was
