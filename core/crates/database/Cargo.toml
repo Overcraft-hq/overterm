@@ -13,7 +13,7 @@ workspace = true
 # Look-arounds, as the Swift app's regular expressions have them.
 fancy-regex = "0.14"
 # SCRAM's nonce, from the system.
-getrandom = "0.4"
+getrandom.workspace = true
 hmac = "0.13"
 icu_normalizer.workspace = true
 jiff.workspace = true
