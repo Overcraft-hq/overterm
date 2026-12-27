@@ -42,6 +42,17 @@ fn a_shell_marks_its_prompts_and_commands(cx: &mut TestAppContext) {
         let one = told(&pane, odd, &all, cx);
         let CommandStep::Output { command } = &one[0] else { panic!("{one:?}") };
         assert_eq!(command.as_deref(), Some(odd), "{shell}");
+        // A long one is cut, wherever that comes, and is a command all the same.
+        for (more, part) in [(0, "ş "), (1, "ş "), (2, "ş "), (0, "it "), (1, "it ")] {
+            let long = format!("true {}{}", "x".repeat(more), part.repeat(1_500));
+            let one = told(&pane, long.trim_end(), &all, cx);
+            let CommandStep::Output { command: Some(command) } = &one[0] else {
+                panic!("{shell}: {one:?}")
+            };
+            let command = command.trim_end_matches('\u{fffd}');
+            assert!(command.len() > 700 && long.starts_with(command), "{shell}: {command}");
+            assert_eq!(ended(&one).expect("an end").0, 0, "{shell}");
+        }
     }
 }
 

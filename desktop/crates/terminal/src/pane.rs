@@ -369,6 +369,11 @@ impl TerminalPane {
         move || shows && reads.is_some_and(|reads| reads())
     }
 
+    /// Whether the shell is at a prompt by a mark of its own, whatever is typed there.
+    pub fn marks_prompts(&self) -> bool {
+        self.terminal.with(|terminal| terminal.is_at_prompt())
+    }
+
     /// Another number than before when something was typed into it since, by the person
     /// or from inside the app.
     pub fn typed_into(&self) -> u64 {
