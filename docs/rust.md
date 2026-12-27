@@ -43,6 +43,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/snippets` | saved commands and their `{{placeholders}}`: the person's in `snippets.json`, a repository's `.overterm/snippets.json` read and added to without moving the team's bytes |
 | `core/crates/saved-layouts` | an island kept by name, its tabs, panes, folders, agents and pins, in `layouts.json` as the Swift app writes it |
 | `core/crates/onboarding` | learning as you go: which launch this is, what a fresh install sets once, the welcome sheet, the Start card's steps and tips and every sentence they say, the setup check's rows |
+| `core/crates/search` | ⌘F's and Go to File's rules: the fuzzy score and file names ranked, git grep's arguments and its output read back, the panes that printed a query, which rows each scope shows |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
