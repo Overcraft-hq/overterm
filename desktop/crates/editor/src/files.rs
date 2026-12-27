@@ -13,11 +13,13 @@ use std::time::Duration;
 
 use gpui::{Context, SharedString, Window};
 use overterm_git::program::Git;
+use overterm_git::refs;
 use overterm_platform::process::{Command, Environment, Finished, Keep, Processes, Run, Runner};
 use overterm_platform::{Folder, Platform};
 use overterm_text::{Encoding, Fingerprint, MARK_SIZE, MAX_BYTES, Rope};
 use serde_json::{Value, json};
 
+use crate::commit_card::{Page, Told};
 use crate::matching::Matcher;
 use crate::pane::EditorPane;
 use crate::picker::{Goes, Order, Row};
@@ -179,6 +181,39 @@ impl Files {
         let command = self.git(&folder, &words).map(|git| git.args([name]));
         let said = self.run(command, 1 << 20).await.filter(Finished::succeeded)?;
         Some(blame::read(&String::from_utf8_lossy(&said.stdout)))
+    }
+
+    /// All that a commit says, in `file`'s repository.
+    pub(crate) async fn commit(self, file: &Path, id: &str) -> Option<Told> {
+        let (folder, _) = place_of(file)?;
+        // The author's time as this computer has it.
+        let date = "--date=format-local:%Y-%m-%d %H:%M";
+        let words =
+            ["show", "--no-patch", "--no-show-signature", "--encoding=UTF-8", date, Told::FORMAT];
+        let command = self.git(&folder, &[&words[..], &["--end-of-options", id]].concat());
+        let said = self.run(command, 1 << 20).await.filter(Finished::succeeded)?;
+        Told::read(&String::from_utf8_lossy(&said.stdout))
+    }
+
+    /// Where that commit can be looked at. Nobody is asked but the repository: what
+    /// another pushed is known after the next fetch.
+    pub(crate) async fn page(self, file: &Path, id: &str) -> Page {
+        let Some((folder, _)) = place_of(file) else { return Page::None };
+        let said = self.run(self.git(&folder, &["remote", "-v"]), 1 << 16).await;
+        let said = said.filter(Finished::succeeded).map(|it| it.stdout).unwrap_or_default();
+        // Without what may be secret in their addresses.
+        let remotes = refs::remotes(&String::from_utf8_lossy(&said));
+        if remotes.is_empty() {
+            return Page::None;
+        }
+        let words = ["for-each-ref", "--count=1", "--format=%(refname:lstrip=2)", "--contains", id];
+        let command = self.git(&folder, &[&words[..], &["refs/remotes"]].concat());
+        // Not known isn't "not pushed".
+        let Some(said) = self.run(command, 1 << 16).await.filter(Finished::succeeded) else {
+            return Page::None;
+        };
+        let there = String::from_utf8_lossy(&said.stdout).trim().to_owned();
+        Page::of(id, &remotes, Some(&*there).filter(|it| !it.is_empty()))
     }
 
     /// The text that git calls `id` in `file`'s repository.

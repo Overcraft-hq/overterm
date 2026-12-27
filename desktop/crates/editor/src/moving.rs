@@ -43,6 +43,7 @@ impl EditorPane {
         self.dismiss_signature(cx);
         self.leave_hover(cx);
         self.close_change(cx);
+        self.close_card(window, cx);
         // Asked again when somebody wants to know.
         (self.asking, self.formatting, self.marks.reverting) = (None, None, None);
         self.disk.stop();

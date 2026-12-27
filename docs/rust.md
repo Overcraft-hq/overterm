@@ -1173,6 +1173,13 @@ the interface; it is one type, `EditorPane`.
   said is kept until there is another commit. Without the marks there is none of
   it. `blame.rs` reads what git prints and knows nothing of the editor: if a
   second place needs a blame, it can move to `core/crates/git` as it is.
+- **A press on that shows the commit** (`commit_card.rs`), as does Show Line's Last
+  Commit in the menu: the whole message, the author, the date, the hash to copy, and
+  Open on GitHub where a remote is GitHub's or a company's own (`github.…`). What is
+  known already is there at once, the rest as git says it. Nobody is asked but the
+  repository: a commit that no remote's branch has here is "Not pushed yet", and the
+  address is made of the remote's host and path, without what a URL may carry. The
+  editor opens nothing itself (`EditorEvent::Link`).
 - **A press on a mark** (`change.rs`), or Show Old Lines at the caret, shows what
   the lines were under what they are, in rows the text keeps free for them; those
   of lines that are gone are where these were. A press again, Esc or × closes
@@ -1285,8 +1292,8 @@ the interface; it is one type, `EditorPane`.
 (below). `editor.*` in `settings.json` sets it up (What a person sets).
 
 What it doesn't do: show beside each other what is on the disk and what is here,
-when a file was changed under an edit (that wants the diff view, #163); open the
-commit that last changed a line (there is no view of a commit yet); list the
+when a file was changed under an edit (that wants the diff view, #163); show what
+else a line's last commit changed (there is no view of a commit yet); list the
 blocks of a Terraform file; or let assistive programs change the text (they read
 it, and type as a keyboard does). A line over 10,000 bytes has no colours, and a
 text with one is never wrapped: at 5 MB in one line a key took 160 ms wrapped.
@@ -1403,7 +1410,7 @@ Wayland.
 | ⌥⇧⌘F (Ctrl-H) with three lines selected, "Sel", a word, Tab, another; Return a few times, then All; Esc and undo | Only those lines are tinted and searched; Return goes from one to the next; All is one undo step; with VoiceOver each field and button has its name, and the count is said |
 | ⌘F with the caret in the first line, for something at the right end of the first lines; Return and Shift-Return through them; ⌥⇧⌘F; Esc | No match is ever under the bar, nor under its second row; nothing jumps when the bar comes or goes |
 | A file of a repository changed here and there, then `git commit` in a terminal; Alt-F5 a few times before it | Green, yellow and red beside the numbers, as `git diff` has it; the foot says each one; the commit takes them away without a click |
-| The caret held down through a long file of a repository, then left; the pointer over what the foot says | Nothing stutters; who last changed the line a moment after it rests, as `git blame` has it; the whole summary and the commit's short name |
+| The caret held down through a long file of a repository, then left; the pointer over what the foot says | Nothing stutters; who last changed the line a moment after it rests, as `git blame` has it; the whole summary and the commit's short name. A press there: all that the commit says; Esc, or a press elsewhere, and the text has the keyboard |
 | There, a press on a mark of each colour; the wheel over many old lines and over few; Revert, undo, Copy; Esc; the same with lines wrapped, and in the last lines of the window | The old lines are under the new ones and nothing else jumps; many scroll by themselves, few with the text; one undo brings the change back; `git status` says what it said |
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |

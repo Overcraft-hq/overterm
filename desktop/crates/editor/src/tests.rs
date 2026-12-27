@@ -5,6 +5,7 @@
 mod aiming;
 mod blamed;
 mod changes;
+mod commit_card;
 mod completing;
 mod disk;
 mod elsewhere;

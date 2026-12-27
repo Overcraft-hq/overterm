@@ -25,6 +25,7 @@ use crate::blamed::Blamed;
 use crate::breadcrumb::Breadcrumb;
 use crate::bridge::{Place, longest_line, sorted};
 use crate::colors::{Colors, LONG_LINE};
+use crate::commit_card::Card;
 use crate::completion::Completing;
 use crate::disk::Disk;
 use crate::elsewhere::Others;
@@ -169,6 +170,8 @@ pub enum EditorEvent {
     /// So many of a merge's conflicts are left in the text: another number
     /// than before.
     Conflicts(usize),
+    /// A page to show, by its address.
+    Link(SharedString),
     /// None is left, the text is saved, and the person says it is what they
     /// want of the merge. Git hears of it from the owner, if it was offered
     /// ([`EditorPane::offer_mark_resolved`]).
@@ -279,6 +282,8 @@ pub struct EditorPane {
     /// Where one was in it the last time, until it is read.
     pub(crate) was: Option<Whereabouts>,
     pub(crate) helping: Helping,
+    /// The commit that is shown.
+    pub(crate) card: Option<Card>,
     was_unsaved: bool,
     _subscriptions: Vec<Subscription>,
 }
@@ -421,6 +426,7 @@ impl EditorPane {
             asked_for: None,
             was: None,
             helping: Helping::default(),
+            card: None,
             was_unsaved: false,
             _subscriptions: subscriptions,
         };
@@ -991,6 +997,11 @@ impl Render for EditorPane {
                 pane.list_problems(ProblemsOf::OpenFiles, window, cx);
             }))
             .on_action(cx.listener(|pane, _: &keys::RestartServer, _, cx| pane.restart_server(cx)))
+            .when(self.has_commit(cx), |it| {
+                it.on_action(cx.listener(|pane, _: &keys::ShowCommit, window, cx| {
+                    pane.show_commit(window, cx);
+                }))
+            })
             .when(self.is_helped(cx), |it| {
                 it.on_action(cx.listener(|pane, _: &keys::Validate, window, cx| {
                     pane.validate(window, cx);
@@ -1039,6 +1050,7 @@ impl Render for EditorPane {
                 }
             }))
             .children(self.foot(cx))
+            .children(self.commit_card(cx))
             .children(self.menu_box(window, cx))
             .into_any_element()
     }

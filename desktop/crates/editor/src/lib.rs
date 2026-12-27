@@ -26,6 +26,7 @@ mod breadcrumb;
 mod bridge;
 mod change;
 mod colors;
+mod commit_card;
 mod completion;
 mod disk;
 mod editing;

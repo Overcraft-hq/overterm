@@ -195,6 +195,7 @@ fn listen(
             let (target, here) = (target.clone(), window.window_handle().downcast());
             cx.defer(move |cx| go_to(&target, here, cx));
         }
+        EditorEvent::Link(address) => cx.open_url(address),
         EditorEvent::HelperPressed => match document.read(cx).press(cx) {
             Some(Pressed::Goes(target)) => {
                 let here = window.window_handle().downcast();

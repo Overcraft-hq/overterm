@@ -6,15 +6,18 @@
 //!
 //! One read at a time, when the caret has rested and nobody types, and only
 //! while the text is on the screen. It is about so many lines at once that the
-//! next one is mostly known already.
+//! next one is mostly known already. A press on it shows the commit (`commit_card`).
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use gpui::{App, Context, Div, Role, SharedString, Stateful, Task, Window, div, prelude::*, px};
+use gpui::{
+    App, Context, Div, MouseButton, Role, SharedString, Stateful, Task, Window, div, prelude::*, px,
+};
 use overterm_text::position;
 
-use crate::blame::Line;
+use crate::blame::{Commit, Line};
 use crate::look::Look;
 use crate::pane::EditorPane;
 
@@ -30,6 +33,10 @@ pub(crate) struct Blamed {
     /// answer: it would have none again.
     known: HashMap<usize, Vec<Line>>,
     asking: Option<(usize, Task<()>)>,
+    /// The press that is under way took the commit's card away: a click on the line,
+    /// which comes after it, isn't for another.
+    pub card_went: bool,
+    opens: bool,
     /// How often git was asked.
     #[cfg(test)]
     pub asked: usize,
@@ -148,15 +155,40 @@ impl EditorPane {
         Some((said.into(), more.into()))
     }
 
-    pub(crate) fn who_line(&self, cx: &App) -> Option<Stateful<Div>> {
+    /// The commit that last changed the caret's line, if one did and git told of it.
+    pub(crate) fn commit_here(&self, cx: &App) -> Option<&Arc<Commit>> {
+        let Since::Same(line) = self.since_commit(cx)? else { return None };
+        let lines = self.blamed.known.get(&(line / TOGETHER))?;
+        let commit = &lines[lines.binary_search_by_key(&line, |one| one.line).ok()?].commit;
+        commit.is_made().then_some(commit)
+    }
+
+    pub(crate) fn who_line(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
         let (said, more) = self.who(now.as_secs().cast_signed(), cx)?;
-        let look = self.look.clone();
+        let (look, over) = (self.look.clone(), self.look.text);
+        let has_commit = self.has_commit(cx);
         Some(
             div()
                 .id("blame")
+                .debug_selector(|| "blame".into())
                 // Not said each time the caret is in another line.
-                .role(Role::Label)
+                .role(if has_commit { Role::Button } else { Role::Label })
+                .when(has_commit, |it| {
+                    it.hover(move |style| style.text_color(over))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|pane, _, window, _| {
+                                window.prevent_default();
+                                pane.blamed.opens = !pane.blamed.card_went;
+                            }),
+                        )
+                        .on_click(cx.listener(|pane, _, window, cx| {
+                            if pane.blamed.opens {
+                                pane.show_commit(window, cx);
+                            }
+                        }))
+                })
                 .aria_label(said.clone())
                 .flex_1()
                 .min_w_0()
