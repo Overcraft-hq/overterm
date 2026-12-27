@@ -4830,8 +4830,10 @@ dependencies = [
  "overterm-api",
  "overterm-database-tls",
  "overterm-net",
+ "overterm-platform",
  "serde_json",
  "sha1",
+ "tempfile",
 ]
 
 [[package]]
