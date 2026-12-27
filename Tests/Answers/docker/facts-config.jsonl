@@ -1,0 +1,7 @@
+{"answer":{"built":["api"],"contexts":{"api":"/w/shop/api"},"watched":["web"]},"input":{"output":"{\"name\":\"shop\",\"services\":{\"web\":{\"image\":\"nginx\",\"develop\":{\"watch\":[{\"path\":\"./src\",\"action\":\"sync\",\"target\":\"/app\"}]}},\"api\":{\"build\":{\"context\":\"/w/shop/api\"}},\"db\":{\"image\":\"postgres\"}}}"}}
+{"answer":{"built":["a","b","c"],"contexts":{"c":"/abs/c"},"watched":[]},"input":{"output":"{\"name\":\"s\",\"services\":{\"a\":{\"build\":{\"context\":\"https://github.com/acme/a.git#main\"}},\"b\":{\"build\":{\"context\":\"relative/b\"}},\"c\":{\"build\":{\"context\":\"/abs/c\"},\"develop\":{\"watch\":[]}}}}"}}
+{"answer":{"built":[],"contexts":{},"watched":[]},"input":{"output":"{\"name\":\"s\",\"services\":{}}"}}
+{"answer":null,"input":{"output":"not json"}}
+{"answer":null,"input":{"output":""}}
+{"answer":null,"input":{"output":"{\"services\":\"x\"}"}}
+{"answer":{"built":["y"],"contexts":{"y":"/y"},"watched":["y","z"]},"input":{"output":"{\"name\":\"w\",\"services\":{\"z\":{\"image\":\"x\",\"develop\":{\"watch\":[{\"path\":\"a\",\"action\":\"rebuild\"}]}},\"y\":{\"build\":{\"context\":\"/y\"},\"develop\":{\"watch\":[{\"path\":\"b\",\"action\":\"sync+restart\",\"target\":\"/b\"}]}}}}"}}

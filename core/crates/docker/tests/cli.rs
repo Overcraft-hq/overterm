@@ -12,6 +12,7 @@ use overterm_docker::builds::{BuildDetail, BuildRecord, Update};
 use overterm_docker::cli::{self, Cli, CliError, Output};
 use overterm_docker::compose::ComposeConfig;
 use overterm_docker::endpoint::Endpoint;
+use overterm_docker::facts;
 use overterm_docker::runtime::{Runtime, Status};
 use overterm_docker::scout::{Failure, Report};
 use overterm_platform::process::warden::Guard;
@@ -35,6 +36,8 @@ const SCRIPT: &str = r#"#!/bin/sh
 here=$(dirname "$0")
 printf '%s|%s|%s|%s|%s\n' "$*" "$DOCKER_CONTEXT" "${PATH%%:*}" "$OVERTERM_HELPER" "$(pwd -P)" >> "$here/asked"
 case "$*" in
+  *"-p broken"*) echo 'service "web" refers to undefined volume data: invalid compose project' >&2; exit 1;;
+  *--profiles*) printf 'prod\ndev\n\ndev\n'; exit 0;;
   *--no-env-resolution*)
     if [ -e "$here/old-compose" ]; then echo "unknown flag: --no-env-resolution" >&2; exit 1; fi
     cat "$here/compose.json"; exit 0;;
@@ -310,4 +313,50 @@ fn a_runtimes_own_word_on_whether_it_is_up() {
     assert_eq!(status(Runtime::Colima), Status::Stopped);
     assert_eq!(status(Runtime::OrbStack), Status::Unknown, "no orb here");
     assert_eq!(status(Runtime::Engine), Status::Unknown);
+}
+
+#[test]
+fn a_projects_facts_are_what_its_files_say() {
+    let world = World::new();
+    let docker = world.cli("docker", None);
+    let files = ["/w/shop/compose.yaml".to_owned()];
+    let read = |name: &str, docker: &Cli| {
+        let arguments = facts::arguments(name, &files, None);
+        facts::read(docker, &arguments, &world.folder, Duration::from_secs(10), &Cancel::new())
+    };
+    let shop = read("shop", &docker);
+    let expected = facts::from_config(&output("compose-config")).unwrap();
+    assert_eq!(
+        (&shop.watched, &shop.built, &shop.contexts),
+        (&expected.watched, &expected.built, &expected.contexts)
+    );
+    assert_eq!(shop.profiles, ["dev", "prod"]);
+    assert_eq!((shop.problem, shop.passing), (None, false));
+    let asked: Vec<String> = world.asked().into_iter().map(|it| it[0].clone()).collect();
+    assert_eq!(
+        asked,
+        [
+            "compose -p shop -f /w/shop/compose.yaml config --format json --no-env-resolution",
+            "compose -p shop -f /w/shop/compose.yaml config --profiles --no-env-resolution",
+        ]
+    );
+
+    let broken = read("broken", &docker);
+    assert_eq!(
+        broken.problem.as_deref(),
+        Some("service \"web\" refers to undefined volume data: invalid compose project")
+    );
+    assert!(!broken.passing, "the files' problem stands until they change");
+    assert_eq!(broken.built, None);
+
+    let missing = Cli::new(
+        &world.processes,
+        world.folder.join("bin/none"),
+        None,
+        &world.platform.environment(),
+        &world.folder,
+    );
+    let gone = read("shop", &missing);
+    assert!(gone.passing, "no docker may pass: asked again");
+    assert!(gone.problem.is_some());
 }
