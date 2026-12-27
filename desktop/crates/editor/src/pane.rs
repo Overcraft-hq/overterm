@@ -211,7 +211,7 @@ pub(crate) enum Stage {
 
 pub struct EditorPane {
     /// The one it is in: a pane may go to another.
-    window: AnyWindowHandle,
+    pub(crate) window: AnyWindowHandle,
     pub(crate) view: Entity<EditorState>,
     pub(crate) document: Document,
     pub(crate) options: Options,

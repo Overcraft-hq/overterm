@@ -2546,6 +2546,13 @@ formats a text and has something against it.
   lines among a server's problems, until the text is another. How the folder stands is
   at the editor's foot; a press there goes to the first thing that is wrong, in
   whichever file, or validates again.
+- **Providers that came with the repository aren't started unasked** (`carried`).
+  Validate starts the programs in `.terraform`; a save is a person's word for those
+  that their own init fetched. Where git tracks anything of that folder, by whatever
+  name the disk takes for the same, or doesn't answer, a save only says so at the foot.
+  The command asks, once for what is there: another file, or one written over, is asked
+  about again. Their yes is kept until the app quits. Without a repository nobody
+  brought them.
 - **A folder that needs an init is said to**, and not looked at again with each save.
   A press opens a terminal in it with `terraform init` typed and not run: it fetches
   programs, so nothing here ever starts one.

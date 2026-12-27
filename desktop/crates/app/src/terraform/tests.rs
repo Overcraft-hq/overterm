@@ -281,6 +281,78 @@ fn a_folder_that_needs_an_init(cx: &mut TestAppContext) {
     assert_eq!(desk.count("init"), 0, "nobody runs one");
 }
 
+/// A provider that came with the repository starts when somebody says so, that one and
+/// no other.
+#[gpui::test]
+fn providers_that_the_repository_brings(cx: &mut TestAppContext) {
+    let Some(desk) = Desk::new(&[("validate.stdout", RIGHT)], cx) else { return };
+    let home = desk.editing.launch.platform.folders().path(Folder::Home).to_owned();
+    let git = |words: &[&str]| {
+        let mut git = std::process::Command::new("git");
+        let git = git.args(words).current_dir(&desk.folder);
+        // Nothing of whoever runs this.
+        git.env("HOME", &home).env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", "");
+        git.output().is_ok_and(|it| it.status.success())
+    };
+    fs::remove_dir(home.join("shop/.git")).unwrap();
+    if !git(&["init", "--quiet", ".."]) {
+        return eprintln!("not run: there is no git");
+    }
+    let (window, pane) = desk.open("main.tf", "a = 1\n", cx);
+    // One that an init fetched: nobody has to be asked.
+    let provider = desk.folder.join(".terraform/providers/x/provider");
+    fs::create_dir_all(provider.parent().unwrap()).unwrap();
+    fs::write(&provider, "one").unwrap();
+    save("#", window, &pane, cx);
+    until("valid", cx, |cx| desk.says_now(cx) == Says::Valid);
+    assert_eq!(desk.count("validate"), 1);
+
+    assert!(git(&["add", "--force", ".terraform"]));
+    save("#", window, &pane, cx);
+    until("said", cx, |cx| desk.says_now(cx) == Says::Carries);
+    assert!(!cx.has_pending_prompt(), "a save asks nothing");
+    let asks = |cx: &mut TestAppContext| {
+        let validate = overterm_editor::Command::named("terraform.validate").unwrap();
+        VisualTestContext::from_window(window.into(), cx)
+            .update(|window, cx| window.dispatch_action(validate.action(), cx));
+        until("asked", cx, |cx| cx.has_pending_prompt());
+    };
+    asks(cx);
+    let (question, detail) = cx.pending_prompt().unwrap();
+    assert!(question.contains("came with the repository"), "{question}");
+    assert!(detail.contains("live/.terraform, and a file there"), "{detail}");
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    assert_eq!((desk.says_now(cx), desk.count("validate")), (Says::Carries, 1));
+    asks(cx);
+    cx.simulate_prompt_answer("Validate");
+    until("valid", cx, |cx| desk.says_now(cx) == Says::Valid);
+    // For what is there, a save is their word from now on.
+    save("#", window, &pane, cx);
+    until("again", cx, |_| desk.count("validate") == 3);
+    until("valid", cx, |cx| desk.says_now(cx) == Says::Valid);
+    // Another in its place, from the repository or by whoever writes over it.
+    fs::write(&provider, "another").unwrap();
+    save("#", window, &pane, cx);
+    until("said", cx, |cx| desk.says_now(cx) == Says::Carries);
+    assert_eq!(desk.count("validate"), 3);
+}
+
+/// There is a repository, and git doesn't answer.
+#[gpui::test]
+fn nobody_can_say_whose_they_are(cx: &mut TestAppContext) {
+    let Some(desk) = Desk::new(&[("validate.stdout", RIGHT)], cx) else { return };
+    fs::create_dir(desk.folder.join(".terraform")).unwrap();
+    let (window, pane) = desk.open("main.tf", "a = 1\n", cx);
+    save("#", window, &pane, cx);
+    until("said", cx, |cx| desk.says_now(cx) == Says::Carries);
+    assert_eq!(desk.count("validate"), 0);
+    // With none around it there is nobody who could have brought them.
+    fs::remove_dir(desk.folder.parent().unwrap().join(".git")).unwrap();
+    save("#", window, &pane, cx);
+    until("valid", cx, |cx| desk.says_now(cx) == Says::Valid);
+}
+
 /// Nothing is found, looked for or started with Terraform switched off.
 #[gpui::test]
 fn switched_off(cx: &mut TestAppContext) {

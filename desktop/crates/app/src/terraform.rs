@@ -10,6 +10,11 @@
 //!   edited since shows none of it.
 //! - A folder that isn't initialised is said to be so, once, and isn't asked again
 //!   with each save.
+//! - **Providers that came with the repository aren't started unasked** (`carried`).
+//!   A save is the person's word for those that their own init fetched; for these they
+//!   say it, once for what is there.
+
+mod carried;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -18,6 +23,7 @@ use std::rc::Rc;
 use gpui::{App, AppContext as _, Context, Entity, EntityId, Task, WeakEntity};
 use overterm_editor::{EditorEvent, EditorPane, Found, Helper, Helps, Stands, Target, Wants};
 use overterm_platform::Folder;
+use overterm_platform::process::{Environment, Processes};
 use overterm_terminal::Launch;
 use overterm_terraform::diagnostic::{Diagnostic, Severity, Validation};
 use overterm_terraform::disk::{Checkout, root_at};
@@ -25,6 +31,7 @@ use overterm_terraform_run::{Asked, Files, NotFound, Runs, Terraform};
 use overterm_text::Rope;
 
 use crate::settings::Settings;
+use carried::{Carried, carried};
 
 const VALIDATE: &str = "terraform validate";
 
@@ -55,6 +62,8 @@ enum Says {
     Wrong(usize, usize),
     /// And why.
     NeedsInit(String),
+    /// The repository brings the providers, and nobody has said yes to these.
+    Carries,
     Failed(String),
 }
 
@@ -81,6 +90,10 @@ impl Says {
                     "This folder needs terraform init ({why}). Opens a terminal with that typed"
                 );
                 ("Needs init".into(), whole)
+            }
+            Self::Carries => {
+                let words = "Providers come with the repository: Validate asks first";
+                (words.to_owned(), words.to_owned())
             }
             Self::Failed(why) => ("Not validated".into(), format!("{VALIDATE}: {why}")),
         };
@@ -113,6 +126,10 @@ struct Module {
     reads: Vec<(EntityId, u64)>,
     again: bool,
     running: Option<Task<()>>,
+    /// The content of a `.terraform` of the repository's that the person let start.
+    agreed: Option<String>,
+    /// They are being asked.
+    asking: bool,
     /// Where `fmt -check` looks for this folder, once that is known.
     scope: Option<PathBuf>,
 }
@@ -133,6 +150,8 @@ struct Shown {
 
 pub struct Terraforms {
     runs: Runs,
+    processes: Processes,
+    environment: Environment,
     home: PathBuf,
     settings: Entity<Settings>,
     modules: HashMap<PathBuf, Module>,
@@ -152,10 +171,13 @@ pub enum Pressed {
 impl Terraforms {
     pub fn new(launch: &Launch, settings: &Entity<Settings>, cx: &mut App) -> Entity<Self> {
         let platform = &launch.platform;
-        let runs = Runs::new(platform, &launch.processes, &platform.environment());
+        let (processes, environment) = (launch.processes.clone(), platform.environment());
+        let runs = Runs::new(platform, &processes, &environment);
         let home = platform.folders().path(Folder::Home).to_owned();
         cx.new(|_| Self {
             runs,
+            processes,
+            environment,
             home,
             settings: settings.clone(),
             modules: HashMap::new(),
@@ -195,13 +217,13 @@ impl Terraforms {
             EditorEvent::Saved => {
                 let served = pane.read(cx).is_served();
                 if let Some(file) = is_ours(self, cx).filter(|_| !served) {
-                    self.validate(&folder(&file), false, cx);
+                    self.validate(&folder(&file), None, cx);
                 }
             }
             EditorEvent::Validate => {
                 if let Some(file) = is_ours(self, cx) {
                     self.ask_whether_formatted(&folder(&file), true, cx);
-                    self.validate(&folder(&file), true, cx);
+                    self.validate(&folder(&file), Some(pane.downgrade()), cx);
                 }
             }
             _ => {}
@@ -249,14 +271,20 @@ impl Terraforms {
 
     // Validate.
 
-    /// With a save (`asked` false) a folder that needs an init isn't looked at again.
-    fn validate(&mut self, folder: &Path, asked: bool, cx: &mut Context<Self>) {
+    /// `asked` is the pane where the person asks for it. With a save a folder that needs
+    /// an init isn't looked at again.
+    fn validate(
+        &mut self,
+        folder: &Path,
+        asked: Option<WeakEntity<EditorPane>>,
+        cx: &mut Context<Self>,
+    ) {
         // What is on the screen by its end may be another text than it reads.
         let mut shown = self.shown(folder, cx);
         shown.retain(|it| it.pane.upgrade().is_some_and(|it| !it.read(cx).is_unsaved()));
         let reads: Vec<_> = shown.iter().map(|it| (it.pane.entity_id(), it.version)).collect();
         let module = self.modules.entry(folder.to_owned()).or_default();
-        if matches!(module.says, Says::NeedsInit(_)) && !asked {
+        if module.asking || matches!(module.says, Says::NeedsInit(_)) && asked.is_none() {
             return;
         }
         if module.running.is_some() {
@@ -264,10 +292,17 @@ impl Terraforms {
             return;
         }
         (module.says, module.reads) = (Says::Running, reads);
+        let agreed = module.agreed.clone();
         self.tell(folder, &[], cx);
         let finds = self.finds(folder, cx);
         let of = folder.to_owned();
+        let (processes, environment) = (self.processes.clone(), self.environment.clone());
         let runs = cx.background_executor().spawn(async move {
+            let carried = carried(&of, &processes, &environment);
+            let carried = carried.filter(|it| agreed.as_ref() != Some(&it.content));
+            if carried.is_some() {
+                return (Says::Carries, BTreeMap::new(), carried);
+            }
             let (says, found) = match finds.await {
                 Err(why) => (Says::Failed(why), BTreeMap::new()),
                 Ok(terraform) => match terraform.validate().await {
@@ -280,20 +315,22 @@ impl Terraforms {
                 true => (PathBuf::new(), found),
                 false => (plain(&of.join(name)), found),
             };
-            (says, found.into_iter().map(whole).collect::<BTreeMap<_, _>>())
+            (says, found.into_iter().map(whole).collect::<BTreeMap<_, _>>(), None)
         });
         let folder = folder.to_owned();
         let task = cx.spawn({
             let folder = folder.clone();
             async move |this, cx| {
-                let (says, found) = runs.await;
+                let (says, found, carried) = runs.await;
                 let _ = this.update(cx, |it, cx| {
                     let Some(module) = it.modules.get_mut(&folder) else { return };
                     (module.says, module.found, module.running) = (says, found, None);
                     let again = std::mem::take(&mut module.again);
                     it.tell(&folder, &shown, cx);
-                    if again {
-                        it.validate(&folder, true, cx);
+                    match (carried, asked) {
+                        (Some(carried), Some(pane)) => it.ask(&folder, carried, pane, cx),
+                        (None, asked) if again => it.validate(&folder, asked, cx),
+                        _ => {}
                     }
                 });
             }
@@ -301,6 +338,51 @@ impl Terraforms {
         if let Some(module) = self.modules.get_mut(&folder) {
             module.running = Some(task);
         }
+    }
+
+    /// Whether the providers that a repository brought may start, and if so starts them:
+    /// these, and no others that are there by then.
+    fn ask(
+        &mut self,
+        folder: &Path,
+        carried: Carried,
+        pane: WeakEntity<EditorPane>,
+        cx: &mut Context<Self>,
+    ) {
+        let name = folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let whose = match carried.files {
+            Some(1) => "a file there is the repository's own".to_owned(),
+            Some(count) => format!("{count} files there are the repository's own"),
+            None => "git can’t say whether they are the repository's own".to_owned(),
+        };
+        let detail = format!(
+            "terraform validate starts the providers in {name}/.terraform, and {whose}: \
+             programs that no init of yours fetched. They get none of your credentials, but \
+             run as you."
+        );
+        if let Some(module) = self.modules.get_mut(folder) {
+            module.asking = true;
+        }
+        let folder = folder.to_owned();
+        cx.spawn(async move |this, cx| {
+            let question = "Start providers that came with the repository?";
+            let asks = pane.update(cx, |pane, cx| {
+                pane.ask_person(question, &detail, &["Validate", "Cancel"], cx)
+            });
+            let is_yes = match asks {
+                Ok(Some(answer)) => answer.await == Ok(0),
+                _ => false,
+            };
+            let _ = this.update(cx, |it, cx| {
+                let Some(module) = it.modules.get_mut(&folder) else { return };
+                module.asking = false;
+                if is_yes {
+                    module.agreed = Some(carried.content);
+                    it.validate(&folder, Some(pane), cx);
+                }
+            });
+        })
+        .detach();
     }
 
     /// Tells every open file of the folder how it stands, and those that `shown` has,

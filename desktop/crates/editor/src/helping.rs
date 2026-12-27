@@ -7,7 +7,8 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{App, Context, SharedString, Task, Window};
+use futures::channel::oneshot;
+use gpui::{App, Context, PromptLevel, SharedString, Task, Window};
 use overterm_lsp::{Diagnostic, Severity};
 use overterm_text::{Cancel, Change, Fingerprint, Rope, position};
 
@@ -149,6 +150,21 @@ impl EditorPane {
             let formatted = formatted.await?;
             Ok(changes(&text, &Rope::from(formatted)))
         }))
+    }
+
+    /// Asks the person something about the file, in the window it is in; comes back
+    /// with which answer it was. None: there is no such window.
+    pub fn ask_person(
+        &self,
+        question: &str,
+        detail: &str,
+        answers: &[&str],
+        cx: &mut App,
+    ) -> Option<oneshot::Receiver<usize>> {
+        let asks = |window: &mut Window, cx: &mut App| {
+            window.prompt(PromptLevel::Warning, question, Some(detail), answers, cx)
+        };
+        self.window.update(cx, |_, window, cx| asks(window, cx)).ok()
     }
 
     /// Has the program look at the file ([`EditorEvent::Validate`]). It reads what is
