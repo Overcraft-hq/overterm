@@ -29,8 +29,7 @@
 //! as `kubectl` says them; [`label`], a row in words; [`export`], a list as CSV;
 //! [`url`], a URL without its password; [`manifest`], a text without one quoted
 //! in it; [`slots`], how much is open at once;
-//! [`problem`], why there is no way to a cluster; [`shell`], a word as a shell
-//! reads it.
+//! [`problem`], why there is no way to a cluster.
 //!
 //! All a cluster says may be wrong, broken or hostile. Nothing here panics over
 //! it, and each thing kept has an end. What a cell says is the cluster's text:
@@ -54,7 +53,6 @@ pub mod row;
 pub mod rows;
 pub mod scope;
 pub mod selectors;
-pub mod shell;
 pub mod shown;
 pub mod slots;
 pub mod status;

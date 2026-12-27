@@ -15,9 +15,9 @@
 
 use std::fmt;
 
+use overterm_command_line::quote::quoted;
 use overterm_masking as masking;
 
-use crate::shell;
 use crate::wire::{Heard, Occasion};
 
 /// How a context signs in, as its `users` entry says it.
@@ -341,11 +341,11 @@ impl Problem {
     /// The line that puts it right in a terminal, or says there what isn't said
     /// here.
     pub fn command(&self, context: &str) -> Option<String> {
-        let kubectl = |rest: &str| format!("kubectl --context {} {rest}", shell::quoted(context));
+        let kubectl = |rest: &str| format!("kubectl --context {} {rest}", quoted(context));
         match self {
             Self::AwsSignIn { profile: None } => Some("aws sso login".into()),
             Self::AwsSignIn { profile: Some(profile) } => {
-                Some(format!("aws sso login --profile {}", shell::quoted(profile)))
+                Some(format!("aws sso login --profile {}", quoted(profile)))
             }
             Self::NeedsTerminal
             | Self::SigningIn
