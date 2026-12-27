@@ -93,7 +93,8 @@ pub enum Monitored<T> {
 }
 
 impl<T> Monitored<T> {
-    fn gap(reason: &str) -> Monitored<T> {
+    /// A gap with no fix.
+    pub fn gap(reason: &str) -> Monitored<T> {
         Monitored::Unavailable(MonitorGap { reason: reason.to_string(), fix: None })
     }
 }
@@ -259,6 +260,417 @@ pub trait Monitoring: Send + Sync {
 /// A ratio as the page says it: `42.5%`.
 pub fn percent(ratio: f64) -> String {
     format!("{:.1}%", ratio * 100.0)
+}
+
+/// `printf`'s `%.3g` of a number past what the page says in full: three
+/// significant digits, the exponent's sign and at least two of its digits.
+pub fn three_digits(value: f64) -> String {
+    if !value.is_finite() {
+        return if value.is_nan() {
+            "nan".into()
+        } else if value > 0.0 {
+            "inf".into()
+        } else {
+            "-inf".into()
+        };
+    }
+    if value == 0.0 {
+        return if value.is_sign_negative() { "-0".into() } else { "0".into() };
+    }
+    let written = format!("{value:.2e}");
+    let (mantissa, exponent) = written.split_once('e').unwrap_or((&written, "0"));
+    let exponent: i32 = exponent.parse().unwrap_or(0);
+    if (-4..3).contains(&exponent) {
+        // In range, %g writes it plainly, with the digits its precision leaves.
+        let decimals = usize::try_from(2 - exponent).unwrap_or(0);
+        let plain = format!("{value:.decimals$}");
+        return if plain.contains('.') {
+            plain.trim_end_matches('0').trim_end_matches('.').to_string()
+        } else {
+            plain
+        };
+    }
+    let mantissa = if mantissa.contains('.') {
+        mantissa.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        mantissa
+    };
+    let sign = if exponent < 0 { '-' } else { '+' };
+    format!("{mantissa}e{sign}{:02}", exponent.unsigned_abs())
+}
+
+/// A time as the page says it (Swift's `OpsText.duration`): 0.004 → `4 ms`,
+/// 75 → `1 min 15 s`, 90061 → `1 d 1 h`; a reading no integer holds — a
+/// counter gone wrong — said, never trapped on.
+pub fn duration(seconds: f64) -> String {
+    if !seconds.is_finite() {
+        return "—".into();
+    }
+    if seconds.abs() >= 1e12 {
+        return format!("{} s", three_digits(seconds));
+    }
+    if seconds < 1.0 {
+        return format!("{} ms", (seconds * 1000.0).round() as i64);
+    }
+    if seconds < 60.0 {
+        return format!("{seconds:.1} s");
+    }
+    let whole = seconds as i64;
+    if whole < 3600 {
+        return format!("{} min {} s", whole / 60, whole % 60);
+    }
+    if whole < 86400 {
+        return format!("{} h {} min", whole / 3600, whole % 3600 / 60);
+    }
+    format!("{} d {} h", whole / 86400, whole % 86400 / 3600)
+}
+
+impl MeasureUnit {
+    /// A value as the chart's headline says it (Swift's `ServerMeasure.format`).
+    pub fn format(self, value: f64) -> String {
+        if !value.is_finite() {
+            return "—".into();
+        }
+        // Past what an integer holds exactly, a whole number in exponent form.
+        let whole = |value: f64| {
+            if value.abs() < 1e15 {
+                (value.round() as i64).to_string()
+            } else {
+                three_digits(value)
+            }
+        };
+        match self {
+            MeasureUnit::Count if value.round() == value => whole(value),
+            MeasureUnit::Count => format!("{value:.1}"),
+            MeasureUnit::Ratio => percent(value),
+            MeasureUnit::Seconds => duration(value),
+            MeasureUnit::PerSecond if value >= 100.0 => format!("{}/s", whole(value)),
+            MeasureUnit::PerSecond => format!("{value:.1}/s"),
+        }
+    }
+}
+
+/// Foundation's `.whitespaces`: the space separators and the tab.
+fn is_space(c: char) -> bool {
+    matches!(
+        c,
+        '\t' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200a}' | '\u{202f}' | '\u{205f}' | '\u{3000}'
+    )
+}
+
+/// Swift's `Character.isNewline`, a scalar at a time.
+fn is_newline(c: char) -> bool {
+    matches!(c, '\n' | '\u{b}' | '\u{c}' | '\r' | '\u{85}' | '\u{2028}' | '\u{2029}')
+}
+
+/// A statement on one line, cut at `limit` characters, its password
+/// literals masked: what a row, the clipboard and an agent's table get
+/// (Swift's `OpsText.statement`).
+pub fn statement(text: Option<&str>, limit: usize) -> String {
+    use unicode_segmentation::UnicodeSegmentation;
+    let Some(text) = text else { return String::new() };
+    let masked = mask_secrets(text);
+    let line = masked
+        .split(is_newline)
+        .filter(|it| !it.is_empty())
+        .map(|it| it.trim_matches(is_space))
+        .collect::<Vec<_>>()
+        .join(" ");
+    if line.graphemes(true).count() > limit {
+        let cut: String = line.graphemes(true).take(limit).collect();
+        return format!("{cut}…");
+    }
+    line
+}
+
+fn pattern(text: &str) -> regex::Regex {
+    regex::Regex::new(text).expect("a pattern of the crate's own")
+}
+
+struct Masks {
+    sql: regex::Regex,
+    oracle: regex::Regex,
+    auth: regex::Regex,
+    auth2: regex::Regex,
+    hello: regex::Regex,
+    hello_auth: regex::Regex,
+    migrate: regex::Regex,
+    migrate_auth: regex::Regex,
+    config: regex::Regex,
+    acl: regex::Regex,
+    acl_password: regex::Regex,
+    document: regex::Regex,
+    db_auth: regex::Regex,
+}
+
+fn masks() -> &'static Masks {
+    static MASKS: std::sync::OnceLock<Masks> = std::sync::OnceLock::new();
+    MASKS.get_or_init(|| Masks {
+        sql: pattern(
+            r"(?i)\b(PASSWORD|IDENTIFIED\s+BY|IDENTIFIED\s+WITH\s+\S+\s+(?:BY|AS)|USING)(\s*\(?\s*)(?:E|N)?'(?:[^'\\]|''|\\.)*'",
+        ),
+        oracle: pattern(r#"(?i)\b(IDENTIFIED\s+BY\s+)(?:"[^"]*"|[^\s'";]+)"#),
+        auth: pattern(r"(?i)^(\s*AUTH\s+(?:\S+\s+)?)\S+\s*$"),
+        auth2: pattern(r"(?i)(\bAUTH2\s+\S+\s+)\S+"),
+        hello: pattern(r"(?i)^\s*HELLO\b"),
+        hello_auth: pattern(r"(?i)(\bAUTH\s+\S+\s+)\S+"),
+        migrate: pattern(r"(?i)^\s*MIGRATE\b"),
+        migrate_auth: pattern(r"(?i)(\bAUTH\s+)\S+"),
+        config: pattern(r"(?i)(\bCONFIG\s+SET\s+(?:requirepass|masterauth|masteruser)\s+)\S+"),
+        acl: pattern(r"(?i)^\s*ACL\s+SETUSER\b"),
+        acl_password: pattern(r"(\s)([<>#])\S+"),
+        document: pattern(
+            r#"(?i)\b((?:pwd|password|newPassword)\s*["']?\s*:\s*)(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`[^`]*`)"#,
+        ),
+        db_auth: pattern(
+            r#"(?i)(\bdb\s*\.\s*auth\s*\(\s*(?:"[^"]*"|'[^']*')\s*,\s*)(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')"#,
+        ),
+    })
+}
+
+/// Another session's statement may set a password — `PASSWORD '…'`,
+/// `IDENTIFIED BY '…'`, `IDENTIFIED WITH plugin AS '…'`, `USING '…'`,
+/// MariaDB's `PASSWORD('…')`, Oracle's bare or quoted word —, and Redis's and
+/// MongoDB's a line at a time (`AUTH`, `HELLO … AUTH`, `MIGRATE … AUTH`,
+/// `CONFIG SET requirepass`, `ACL SETUSER`'s `>pass`, a document's `pwd:`,
+/// `db.auth(user, pass)`): the literal is masked wherever a statement is
+/// shown or told to an agent (Swift's `OpsText.maskSecrets`).
+pub fn mask_secrets(text: &str) -> String {
+    let masks = masks();
+    let text = masks.sql.replace_all(text, "$1$2'••••'");
+    let text = masks.oracle.replace_all(&text, "$1\"••••\"");
+    let lines: Vec<String> = text
+        .split('\n')
+        .map(|line| {
+            let line = masks.auth.replace_all(line, "$1••••");
+            let mut line = masks.auth2.replace_all(&line, "$1••••").into_owned();
+            if masks.hello.is_match(&line) {
+                line = masks.hello_auth.replace_all(&line, "$1••••").into_owned();
+            } else if masks.migrate.is_match(&line) {
+                line = masks.migrate_auth.replace_all(&line, "$1••••").into_owned();
+            }
+            line = masks.config.replace_all(&line, "$1••••").into_owned();
+            if masks.acl.is_match(&line) {
+                line = masks.acl_password.replace_all(&line, "$1$2••••").into_owned();
+            }
+            line
+        })
+        .collect();
+    let text = lines.join("\n");
+    let text = masks.document.replace_all(&text, "$1\"••••\"");
+    masks.db_auth.replace_all(&text, "$1\"••••\"").into_owned()
+}
+
+impl SessionStop {
+    /// Who a session is and what it runs, as a confirmation says it.
+    pub fn said(session: &Session) -> String {
+        let who: Vec<&str> = [&session.user, &session.database, &session.client]
+            .into_iter()
+            .filter_map(|it| it.as_deref())
+            .collect();
+        format!("{}\n{}", who.join(" · "), statement(session.statement.as_deref(), 400))
+    }
+
+    /// The SQL engines' two: cancel the statement, terminate the session —
+    /// MySQL's and MariaDB's `KILL`, else PostgreSQL's functions.
+    pub fn sql(session: &Session, mysql: bool) -> Vec<SessionStop> {
+        let id = &session.id;
+        vec![
+            SessionStop {
+                terminate: false,
+                menu: "Cancel Statement…".into(),
+                title: format!("Cancel session {id}'s statement?"),
+                command: if mysql {
+                    format!("KILL QUERY {id}")
+                } else {
+                    format!("pg_cancel_backend({id})")
+                },
+                effect: format!(
+                    "{}\n\nThe statement stops; the session stays.",
+                    Self::said(session)
+                ),
+                button: "Cancel Statement".into(),
+            },
+            SessionStop {
+                terminate: true,
+                menu: "Terminate Session…".into(),
+                title: format!("End session {id}?"),
+                command: if mysql {
+                    format!("KILL {id}")
+                } else {
+                    format!("pg_terminate_backend({id})")
+                },
+                effect: format!(
+                    "{}\n\nIts connection is closed; what it hadn't committed is rolled back.",
+                    Self::said(session)
+                ),
+                button: "Terminate".into(),
+            },
+        ]
+    }
+}
+
+/// A row of a catalog query, read by column name, case ignored — the
+/// engines' answers are text (Swift's `ResultRow`).
+#[derive(Clone, Debug)]
+pub struct ResultRow<'a> {
+    columns: std::sync::Arc<std::collections::HashMap<String, usize>>,
+    values: &'a [Option<String>],
+}
+
+impl<'a> ResultRow<'a> {
+    /// Each row of a result; a name twice is its first column.
+    pub fn rows(result: &'a crate::result::QueryResult) -> Vec<ResultRow<'a>> {
+        let mut index = std::collections::HashMap::new();
+        for (at, name) in result.columns.iter().enumerate() {
+            index.entry(name.to_lowercase()).or_insert(at);
+        }
+        let columns = std::sync::Arc::new(index);
+        result.rows.iter().map(|values| ResultRow { columns: columns.clone(), values }).collect()
+    }
+
+    pub fn get(&self, name: &str) -> Option<&'a str> {
+        let at = *self.columns.get(&name.to_lowercase())?;
+        self.values.get(at)?.as_deref()
+    }
+
+    /// A whole number, or a decimal's whole part.
+    pub fn int(&self, name: &str) -> Option<i64> {
+        let text = self.get(name)?;
+        text.parse::<i64>()
+            .ok()
+            .or_else(|| text.parse::<f64>().ok().filter(|it| it.is_finite()).map(|it| it as i64))
+    }
+
+    pub fn double(&self, name: &str) -> Option<f64> {
+        self.get(name)?.parse::<f64>().ok()
+    }
+
+    /// t/f, 1/0, YES/NO, true/false, on.
+    pub fn bool(&self, name: &str) -> bool {
+        let value = self.get(name).unwrap_or_default().to_lowercase();
+        ["t", "1", "true", "yes", "y", "on"].contains(&value.as_str())
+    }
+}
+
+/// The page's shapes as JSON, as the shared answers record them
+/// (`Tests/Answers/database/monitoring-*`, Swift's `MonitoringJSON`): a
+/// double as text with six decimals, since JSON's numbers come back as
+/// integers or not depending on the side that wrote them.
+pub mod shape {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    pub fn number(value: f64) -> Value {
+        if value.is_finite() {
+            json!(format!("{value:.6}"))
+        } else if value.is_nan() {
+            json!("nan")
+        } else if value > 0.0 {
+            json!("inf")
+        } else {
+            json!("-inf")
+        }
+    }
+
+    fn maybe(value: Option<f64>) -> Value {
+        value.map_or(Value::Null, number)
+    }
+
+    pub fn unit(unit: MeasureUnit) -> &'static str {
+        match unit {
+            MeasureUnit::Count => "count",
+            MeasureUnit::Ratio => "ratio",
+            MeasureUnit::Seconds => "seconds",
+            MeasureUnit::PerSecond => "per-second",
+        }
+    }
+
+    pub fn overview(overview: &ServerOverview) -> Value {
+        json!({
+            "facts": overview.facts.iter().map(|it| json!({"title": it.title, "value": it.value, "detail": it.detail})).collect::<Vec<_>>(),
+            "notes": overview.notes,
+            "measures": overview.measures.iter().map(|it| json!({
+                "name": it.name, "value": number(it.value), "unit": unit(it.unit), "limit": maybe(it.limit), "cumulative": it.cumulative,
+            })).collect::<Vec<_>>(),
+        })
+    }
+
+    pub fn session(session: &Session) -> Value {
+        json!({
+            "id": session.id, "user": session.user, "database": session.database, "client": session.client,
+            "application": session.application, "state": session.state, "statement": session.statement,
+            "seconds": maybe(session.seconds), "waiting": session.waiting, "own": session.is_own,
+        })
+    }
+
+    /// A session from its shape (the answers' inputs).
+    pub fn session_from(value: &Value) -> Session {
+        let text = |name: &str| value.get(name).and_then(Value::as_str).map(str::to_string);
+        Session {
+            id: text("id").unwrap_or_default(),
+            user: text("user"),
+            database: text("database"),
+            client: text("client"),
+            application: text("application"),
+            state: text("state"),
+            statement: text("statement"),
+            seconds: text("seconds").and_then(|it| it.parse().ok()),
+            waiting: text("waiting"),
+            is_own: value.get("own").and_then(Value::as_bool).unwrap_or(false),
+        }
+    }
+
+    pub fn slow(query: &SlowQuery) -> Value {
+        json!({
+            "id": query.id, "statement": query.statement, "calls": query.calls, "total": number(query.total),
+            "mean": number(query.mean), "rows": query.rows, "database": query.database, "user": query.user, "detail": query.detail,
+        })
+    }
+
+    pub fn lock(lock: &LockWait) -> Value {
+        json!({
+            "waiting": lock.waiting, "waiting-user": lock.waiting_user, "waiting-statement": lock.waiting_statement,
+            "blocking": lock.blocking, "blocking-user": lock.blocking_user, "blocking-statement": lock.blocking_statement,
+            "lock": lock.lock, "seconds": maybe(lock.seconds),
+        })
+    }
+
+    pub fn entry(entry: &SizeEntry) -> Value {
+        json!({
+            "name": entry.name, "schema": entry.schema, "bytes": entry.bytes, "detail": entry.detail,
+            "unit": entry.unit, "size": entry.size(),
+        })
+    }
+
+    pub fn sizes(sizes: &Sizes) -> Value {
+        json!({
+            "databases": sizes.databases.iter().map(entry).collect::<Vec<_>>(),
+            "tables": sizes.tables.iter().map(entry).collect::<Vec<_>>(),
+            "indexes": sizes.indexes.iter().map(entry).collect::<Vec<_>>(),
+            "notes": sizes.notes,
+        })
+    }
+
+    pub fn gap(gap: &MonitorGap) -> Value {
+        json!({"reason": gap.reason, "fix": gap.fix})
+    }
+
+    pub fn monitored<T>(value: &Monitored<T>, encode: impl Fn(&T) -> Value) -> Value {
+        match value {
+            Monitored::Value(value) => json!({"value": encode(value)}),
+            Monitored::Unavailable(it) => json!({"unavailable": gap(it)}),
+        }
+    }
+
+    pub fn stop(stop: &SessionStop) -> Value {
+        json!({
+            "terminate": stop.terminate, "menu": stop.menu, "title": stop.title,
+            "command": stop.command, "effect": stop.effect, "button": stop.button,
+        })
+    }
 }
 
 #[cfg(test)]
