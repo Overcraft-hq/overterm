@@ -102,7 +102,9 @@ impl Taking {
     /// What is the shipped app's here, in the window in front, and what can be
     /// done about it.
     pub fn show(&self, editing: &Editing, cx: &mut App) {
-        let Some(front) = windows(cx).first().copied() else { return };
+        // With all of them minimized, the one that was opened last.
+        let front = cx.active_window().and_then(|it| it.downcast::<Workspace>());
+        let Some(front) = front.or_else(|| windows(cx).pop()) else { return };
         let (taking, editing) = (self.clone(), editing.clone());
         cx.spawn(async move |cx| {
             let found = taking.with(cx, |import| Found {
@@ -117,6 +119,7 @@ impl Taking {
             answers.extend(own.iter().map(|it| it.asks_again()));
             let detail = taking.detail(&found.standing);
             let answer = front.update(cx, |_, window, cx| {
+                window.activate_window();
                 let answers: Vec<&str> = answers.iter().map(String::as_str).collect();
                 window.prompt(PromptLevel::Info, TITLE, Some(&detail), &answers, cx)
             });

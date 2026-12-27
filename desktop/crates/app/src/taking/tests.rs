@@ -40,7 +40,17 @@ fn started(platform: Platform, cx: &mut TestAppContext) -> Bench {
 
 impl Bench {
     fn corner(&self, cx: &mut TestAppContext) -> Option<String> {
-        self.window.update(cx, |it, _, _| it.corner_words().map(Into::into)).unwrap()
+        self.said(&[self.window], cx).remove(0)
+    }
+
+    /// In the corner of each of these.
+    fn said(
+        &self,
+        windows: &[WindowHandle<Workspace>],
+        cx: &mut TestAppContext,
+    ) -> Vec<Option<String>> {
+        let words = |it: &Workspace| it.corner_words().map(Into::into);
+        windows.iter().map(|it| it.read_with(cx, |it, _| words(it)).unwrap()).collect()
     }
 
     fn shows(&self, cx: &mut TestAppContext) -> String {
@@ -134,6 +144,28 @@ fn what_was_changed_here_is_taken_again_when_asked(cx: &mut TestAppContext) {
         fs::read_to_string(it).is_ok_and(|it| it == "{ \"editor.tabSize\": 7 }")
     };
     assert!(beside.iter().any(is_ours), "{beside:?}");
+}
+
+/// In the window that the person has in front, whichever was opened first.
+#[gpui::test]
+fn it_is_shown_where_the_person_is(cx: &mut TestAppContext) {
+    let bench = started(filled(), cx);
+    let file = bench.platform.folders().path(Folder::Home).join("a.txt");
+    let other =
+        cx.add_window(|window, cx| workspace(&bench.editing, First::File(file), window, cx));
+    for (front, tab_size) in [(other, 7), (bench.window, 8)] {
+        front.update(cx, |_, window, _| window.activate_window()).unwrap();
+        cx.run_until_parked();
+        let before = bench.said(&[other, bench.window], cx);
+        let file = bench.editing.settings.read_with(cx, |it, _| it.file().to_owned());
+        fs::write(&file, format!("{{ \"editor.tabSize\": {tab_size} }}")).unwrap();
+        bench.shows(cx);
+        bench.answer("Take Overterm's Settings Again", cx);
+        let after = bench.said(&[other, bench.window], cx);
+        let at = usize::from(front == bench.window);
+        assert!(after[at].as_ref().unwrap().contains("Yours are kept"), "{after:?}");
+        assert_eq!(before[1 - at], after[1 - at]);
+    }
 }
 
 /// They come when they are asked for, each with a new shell, and stay there.
