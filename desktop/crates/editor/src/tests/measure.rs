@@ -9,13 +9,14 @@ use std::time::{Duration, Instant};
 
 use gpui::Focusable as _;
 use overterm_lsp::{OpenText, Status};
-use overterm_text::{Document, position};
+use overterm_text::{Cancel, Document, Query, position};
 use overterm_vim::Key;
 
 use super::pictures::Stage;
 use super::serving::Bench;
 use crate::pane::Read;
-use crate::{EditorPane, Look, Options, VimMemory};
+use crate::replacing::Made;
+use crate::{EditorPane, Look, Options, VimMemory, keys};
 
 struct Times(Vec<Duration>);
 
@@ -161,6 +162,7 @@ fn measure() {
         stage.frame_only();
     })
     .say("a key and its frame, the bar open");
+    replace_all(&mut stage);
     once("an indented whole", || {
         stage.update(|pane, window, cx| {
             let all = 0..pane.text().len();
@@ -180,6 +182,37 @@ fn measure() {
         stage.update(|pane, window, cx| pane.undo(&gpui_base::input::Undo, window, cx));
     });
     fill(&mut stage);
+}
+
+/// Every `e` by the find bar: what is done beside the interface, and what that
+/// waits for.
+fn replace_all(stage: &mut Stage) {
+    let (text, version) = stage.update(|pane, window, cx| {
+        pane.close_find(window, cx);
+        pane.select(&[0..0], cx);
+        pane.replaced_with = "E".to_owned();
+        pane.replace(&keys::Replace, window, cx);
+        pane.toggle(|query| &mut query.match_case, cx);
+        pane.look_for("e", window, cx);
+        (pane.text().clone(), pane.document.buffer().version())
+    });
+    stage.settle();
+    println!("  {}", stage.update(|pane, _, _| pane.search.as_ref().unwrap().count()));
+    let query = Query { text: "e".to_owned(), match_case: true, ..Default::default() };
+    let made = once("every e replaced, beside the interface", || {
+        Made::of(&query, &text, 0..text.len(), "E", &Cancel::default())
+    });
+    once("  given to the text", || {
+        stage.update(|pane, window, cx| pane.made(version, made, window, cx));
+    });
+    println!("  {}", stage.update(|pane, _, _| pane.said.clone()).unwrap_or_default());
+    fill(stage);
+    once("and undone", || {
+        stage.update(|pane, window, cx| pane.undo(&gpui_base::input::Undo, window, cx));
+    });
+    fill(stage);
+    stage.update(|pane, window, cx| pane.close_find(window, cx));
+    stage.settle();
 }
 
 /// A key from the system on, whatever hears of it.

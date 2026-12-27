@@ -22,6 +22,7 @@ mod pictures;
 mod random;
 mod real;
 mod renaming;
+mod replacing;
 mod serving;
 mod typing;
 mod vim;

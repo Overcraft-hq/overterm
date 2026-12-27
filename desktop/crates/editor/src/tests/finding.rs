@@ -13,12 +13,12 @@ fn find(pane: &Entity<EditorPane>, text: &str, cx: &mut VisualTestContext) {
 }
 
 /// Past the wait after an edit.
-fn settle(cx: &mut VisualTestContext) {
+pub(super) fn settle(cx: &mut VisualTestContext) {
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
 }
 
-fn count(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> String {
+pub(super) fn count(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> String {
     pane.read_with(cx, |pane, _| pane.search.as_ref().map(|search| search.count()).unwrap())
 }
 

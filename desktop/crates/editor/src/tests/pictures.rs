@@ -21,7 +21,7 @@ use serde_json::json;
 use super::Shown;
 use super::serving::Bench;
 use crate::problems::ProblemsOf;
-use crate::{EditorPane, Look, Options, Shape};
+use crate::{EditorPane, Look, Options, Shape, keys};
 
 pub(crate) struct Stage {
     pub cx: HeadlessAppContext,
@@ -274,6 +274,23 @@ fn found_and_composed_and_asked() {
     let over = |color| look.background.blend(color);
     assert!(count(&picture, over(look.found)) > 200, "no match is marked");
     assert!(count(&picture, look.raised) > 2_000, "there is no bar");
+    // Its second row, looking in some lines only.
+    stage.update(|pane, window, cx| {
+        pane.close_find(window, cx);
+        let first = SAMPLE.find("words").unwrap();
+        pane.select(&[first..SAMPLE.rfind("words").unwrap()], cx);
+        pane.replaced_with = "$1 of it".to_owned();
+        pane.replace(&keys::Replace, window, cx);
+        pane.toggle(|query| &mut query.regex, cx);
+        pane.toggle_scope(cx);
+        pane.look_for("(words?)", window, cx);
+    });
+    stage.settle();
+    let both = stage.picture("replace");
+    let raised = |picture| count(picture, look.raised);
+    assert!(raised(&both) > raised(&picture) * 5 / 4, "there is no second row");
+    let scope = over(look.text.opacity(0.07));
+    assert!(count(&both, scope) > 2_000, "where it looks isn't to be seen");
     stage.update(|pane, window, cx| {
         pane.close_find(window, cx);
         let comment = SAMPLE.find("日本語").unwrap();

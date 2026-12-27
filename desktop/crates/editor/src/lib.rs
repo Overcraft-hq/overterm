@@ -45,6 +45,7 @@ mod popup;
 mod problems;
 mod prose;
 mod renaming;
+mod replacing;
 mod search;
 mod servers;
 mod signature;

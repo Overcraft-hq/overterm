@@ -970,6 +970,19 @@ the interface; it is one type, `EditorPane`.
     needs a `compile_commands.json` to know the files that aren't open.
     rust-analyzer, and the servers of the other languages, weren't installed
     and are untried here.
+- **Find and replace** (`search.rs`, `replacing.rs`: ⌘F, and ⌥⇧⌘F for the second
+  row, since ⌥⌘F and ⇧⌘H are the app's on a Mac; Ctrl-F and Ctrl-H elsewhere,
+  where Vim's keys keep theirs in the text). Return in the second row replaces
+  the match that is selected and goes to the next, and only goes there when
+  something else is selected; Replace All (⌥⌘Return, Ctrl-Alt-Return) is one
+  undo step. In a regular expression `$1`, `${name}`, `\n` and `\t` mean what
+  they say, a new line being the file's own kind. "Sel" looks only in what is
+  selected, or in the lines that were when the bar was opened, and goes along
+  with the edits. All of them are looked for beside the interface; when the
+  text was edited meanwhile, or the bar closed, nothing is replaced. More than
+  5,000 are given to the text as 5,000 larger changes. The bar has its last
+  query and replacement again when it is opened with nothing selected, and goes
+  nowhere until it is asked to.
 - **Back and forward** (`history.rs`: Ctrl-minus and Ctrl-Shift-minus on a Mac,
   Alt with ← and → elsewhere, a mouse's side buttons) go to where one was before
   a definition, a reference, a symbol, a problem or another file. The app's
@@ -1010,7 +1023,7 @@ in the editor or in a preview (below); until there are settings,
 `OVERTERM_EDITOR="vimMode completions=false"` has them, by their names in the
 Swift app's `settings.json`: `languageServers` and `formatOnSave` too.
 
-What it doesn't do: replace, compare the two sides of a conflict, fold without
+What it doesn't do: compare the two sides of a conflict, fold without
 Vim's keys, list the blocks of a Terraform file, a middle click's paste on
 Linux, a file that isn't there yet, or letting assistive programs change the
 text (they read it, and type as a keyboard does). A line over 10,000 bytes has
@@ -1036,6 +1049,8 @@ below the first number and all below the second:
 | Another text in its place; taken back | 35; 52 | 6; 12 | 2; 11 |
 | `:%s/e/E/g`; taken back with `u` | 74; 57 | 37; 36 | — |
 | The same on the other thread | 5600; 2000 | 600; 270 | — |
+| Replace All of 535,000 `e`; taken back | — | 30; 25 | — |
+| The same on the other thread | — | 80 | — |
 
 In the app's own window nothing held it over 12 ms: not a file of 50 MB coming
 in, nor keys, scrolling and finding in it. The beginning of one is there 80 ms
@@ -1089,6 +1104,7 @@ Wayland.
 | A right click on a word, on something selected, and near the window's corner; there arrows, a letter, Return, Esc, a click elsewhere; the Menu key on Windows and Linux; with VoiceOver on | The menu is whole in the window; it does what a system's menu does, and the text has the keyboard afterwards; each command is said as it is chosen |
 | ⌘P (Ctrl-P) in a big repository, some letters at once and Return right after; again, and Return alone | The list is there at once and the files soon after; it goes to what was typed; it goes back to the file before |
 | VoiceOver (Mac), Orca (Linux) | It says the file's name and that it is a text; reads by letter, word and line as the caret moves, and what is selected; in the find bar the count |
+| ⌥⇧⌘F (Ctrl-H) with three lines selected, "Sel", a word, Tab, another; Return a few times, then All; Esc and undo | Only those lines are tinted and searched; Return goes from one to the next; All is one undo step; with VoiceOver each field and button has its name, and the count is said |
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |
 | Close the window, and quit, with something unsaved | It asks: save, don't save, cancel |

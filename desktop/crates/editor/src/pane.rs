@@ -17,7 +17,7 @@ use gpui_base::input::{
 use overterm_platform::watch::Watchers;
 use overterm_platform::{Folder, Platform};
 use overterm_syntax::Language;
-use overterm_text::{Document, IndentStyle, OpenError, Rope, Selection, position};
+use overterm_text::{Document, IndentStyle, OpenError, Query, Rope, Selection, position};
 use overterm_vim::Memory;
 
 use crate::aiming::Aim;
@@ -177,6 +177,9 @@ pub struct EditorPane {
     pub(crate) colors: Colors,
     pub(crate) indent: IndentStyle,
     pub(crate) search: Option<Search>,
+    /// What the last find bar looked for, and what it put there.
+    pub(crate) looked_for: Query,
+    pub(crate) replaced_with: String,
     /// A list of places, to go to one.
     pub(crate) picker: Option<Picker>,
     pub(crate) menu: Option<Menu>,
@@ -365,6 +368,8 @@ impl EditorPane {
             indent: IndentStyle::Spaces(options.tab_width),
             options,
             search: None,
+            looked_for: Query::default(),
+            replaced_with: String::new(),
             picker: None,
             menu: None,
             service: Service::default(),
@@ -810,6 +815,8 @@ impl Render for EditorPane {
             .on_action(cx.listener(|pane, _: &keys::FindPrevious, window, cx| {
                 pane.choose(false, window, cx);
             }))
+            .on_action(cx.listener(Self::replace))
+            .on_action(cx.listener(Self::replace_all))
             .on_action(cx.listener(|pane, _: &keys::ListProblems, window, cx| {
                 pane.list_problems(ProblemsOf::OpenFiles, window, cx);
             }))
