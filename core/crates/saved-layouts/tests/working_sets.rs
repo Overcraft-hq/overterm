@@ -65,6 +65,9 @@ fn made_and_shown() {
     });
 }
 
+/// Its keys are checkouts' real paths, and Swift's are a Mac's: on Windows `/repo/shop` is
+/// another path. What the store does there is `an_unreadable_file_is_set_aside`'s.
+#[cfg(unix)]
 #[test]
 fn the_file() {
     let answers = load("working-sets", "file");
