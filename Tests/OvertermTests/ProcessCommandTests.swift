@@ -90,11 +90,13 @@ final class ProcessCommandTests: XCTestCase {
         XCTAssertEqual(node(["acme-tool", "--port", "8080", "serve"]).maskedCommand, "acme-tool --port 8080 serve", "nothing secret: as it was")
     }
 
-    /// Masked, argv[0] itself changes here — a long relative path reads as
-    /// a base64 blob —, and a check reading the shown line would miss the
-    /// agent. Each reads the agent the read took off the raw word.
+    /// Masked, argv[0] itself changes here — a relative path through a
+    /// made-up folder name reads as a base64 blob (one made of words,
+    /// `Tools2024/AgentBuilds/…`, doesn't) —, and a check reading the shown
+    /// line would miss the agent. Each reads the agent the read took off the
+    /// raw word.
     func testWhichAgentRunsIsReadOffTheRawWords() {
-        let path = ["Tools2024", "AgentBuilds", "CLI", "bin", "claude"].joined(separator: "/")
+        let path = ["Tools2024", "aB3xQ9zK", "CLI", "bin", "claude"].joined(separator: "/")
         let claude = node([path, "--continue", "--api-key", sentinel], name: "acme-node")
         XCTAssertFalse(claude.maskedCommand.contains("claude"), "argv[0] is masked too: \(claude.maskedCommand)")
         XCTAssertFalse(leaks(claude.maskedCommand))
