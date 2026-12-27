@@ -14,9 +14,14 @@
 //! A word the server would refuse is refused here and asks nothing. So is `not
 //! (a and b)`, which no selector can say: `-label:a=1,b=2`.
 
+use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::fmt;
 
+use serde_json::value::RawValue;
+
 use crate::filter::{Filter, Key, Term};
+use crate::json;
 
 /// What a list is asked for with.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -62,6 +67,55 @@ impl Selectors {
         let joined = |asked: Vec<String>| Some(asked.join(",")).filter(|asked| !asked.is_empty());
         (Self { label: joined(labels), field: joined(fields) }, refused)
     }
+
+    /// What an object selects, by its own `spec.selector`: a workload's pods.
+    ///
+    /// `None` for one that can't be said whole, for the rest of it would select
+    /// others' pods as well; and for one that selects everything. A custom
+    /// resource's was checked by nobody.
+    pub fn of_object(selector: &RawValue) -> Option<Self> {
+        type Fields<'a> = BTreeMap<Cow<'a, str>, &'a RawValue>;
+        /// Far more than any has, and as much as a path should have.
+        const LONGEST: usize = 2 * 1024;
+        // Its keys, quotes and spaces are more than what it says.
+        if selector.get().len() > 4 * LONGEST {
+            return None;
+        }
+        let selector: Fields = serde_json::from_str(selector.get()).ok()?;
+        let given = |key| selector.get(key).map_or("null", |value| value.get());
+        let labels: Option<Fields> = serde_json::from_str(given("matchLabels")).ok()?;
+        let expressions: Option<Vec<Fields>> =
+            serde_json::from_str(given("matchExpressions")).ok()?;
+        let mut asked = Vec::new();
+        for (key, value) in labels.unwrap_or_default() {
+            let value = json::text(value)?;
+            asked.push(if is_label(&key) && is_value(&value) {
+                format!("{key}={value}")
+            } else {
+                return None;
+            });
+        }
+        for expression in expressions.unwrap_or_default() {
+            let key = json::text(expression.get("key")?).filter(|key| is_label(key))?;
+            let values = expression.get("values").map_or("null", |values| values.get());
+            let values: Option<Vec<&RawValue>> = serde_json::from_str(values).ok()?;
+            let values: Vec<_> =
+                values.unwrap_or_default().into_iter().map(json::text).collect::<Option<_>>()?;
+            if !values.iter().all(|value| is_value(value)) {
+                return None;
+            }
+            let among = values.join(",");
+            asked.push(match (&*json::text(expression.get("operator")?)?, values.is_empty()) {
+                ("In", false) => format!("{key} in ({among})"),
+                ("NotIn", false) => format!("{key} notin ({among})"),
+                ("Exists", true) => key.into_owned(),
+                ("DoesNotExist", true) => format!("!{key}"),
+                _ => return None,
+            });
+        }
+        let label = asked.join(",");
+        (1..=LONGEST).contains(&label.len()).then_some(Self { label: Some(label), field: None })
+    }
 }
 
 fn requirements(term: &Term, read: fn(&str, bool) -> Option<String>) -> Option<Vec<String>> {
@@ -82,8 +136,7 @@ fn compared(part: &str) -> Option<(&str, bool, &str)> {
 fn label(part: &str, negated: bool) -> Option<String> {
     if let Some((key, equal, value)) = compared(part) {
         let sign = if equal != negated { "=" } else { "!=" };
-        return (is_label(key) && (value.is_empty() || is_name(value)))
-            .then(|| format!("{key}{sign}{value}"));
+        return (is_label(key) && is_value(value)).then(|| format!("{key}{sign}{value}"));
     }
     // That it has the label, whatever its value; or that it hasn't.
     let (key, without) = part.strip_prefix('!').map_or((part, false), |key| (key, true));
@@ -125,6 +178,10 @@ fn is_label(key: &str) -> bool {
         && is_end(bytes.last())
 }
 
+fn is_value(value: &str) -> bool {
+    value.is_empty() || is_name(value)
+}
+
 /// At most 63 letters, digits, `-`, `_` and `.`, a letter or digit at each end.
 fn is_name(name: &str) -> bool {
     let bytes = name.as_bytes();
@@ -137,7 +194,68 @@ fn is_name(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
+
+    fn of_object(selector: serde_json::Value) -> Option<String> {
+        let raw = serde_json::value::to_raw_value(&selector).unwrap();
+        Selectors::of_object(&raw)?.label
+    }
+
+    #[test]
+    fn a_workloads_pods_are_asked_for_by_its_own_selector() {
+        for (selector, asked) in [
+            (json!({"matchLabels": {"tier": "", "app": "shop"}}), "app=shop,tier="),
+            (
+                json!({
+                    "matchLabels": {"app.kubernetes.io/name": "shop"},
+                    "matchExpressions": [
+                        {"key": "tier", "operator": "In", "values": ["web", "api"]},
+                        {"key": "track", "operator": "NotIn", "values": ["canary"]},
+                        {"key": "app", "operator": "Exists"},
+                        {"key": "old", "operator": "DoesNotExist", "values": []},
+                    ],
+                }),
+                "app.kubernetes.io/name=shop,tier in (web,api),track notin (canary),app,!old",
+            ),
+            (json!({"matchLabels": {"a": "b"}, "matchExpressions": null}), "a=b"),
+        ] {
+            assert_eq!(of_object(selector).as_deref(), Some(asked));
+        }
+    }
+
+    #[test]
+    fn a_selector_that_cannot_be_said_whole_selects_nothing() {
+        let expression = |of: serde_json::Value| json!({"matchLabels": {"app": "shop"}, "matchExpressions": [of]});
+        let many: BTreeMap<String, &str> = (0..500).map(|n| (format!("k{n}"), "v")).collect();
+        for selector in [
+            // It would be everything there is.
+            json!({}),
+            json!({"matchLabels": {}, "matchExpressions": []}),
+            json!(null),
+            json!("app=shop"),
+            json!({"matchLabels": ["app"]}),
+            json!({"matchLabels": {"app": "shop", "n": 1}}),
+            json!({"matchLabels": {"app": "shop", "a b": "c"}}),
+            json!({"matchLabels": {"app": "shop,tier=web"}}),
+            json!({"matchLabels": {"app": "v".repeat(64)}}),
+            json!({"matchLabels": many}),
+            json!({"matchLabels": {"app": "shop"}, "matchExpressions": {}}),
+            expression(json!("app")),
+            expression(json!({"operator": "Exists"})),
+            expression(json!({"key": "a)", "operator": "Exists"})),
+            expression(json!({"key": "a"})),
+            expression(json!({"key": "a", "operator": "Gt", "values": ["1"]})),
+            expression(json!({"key": "a", "operator": "In"})),
+            expression(json!({"key": "a", "operator": "In", "values": ["b)"]})),
+            expression(json!({"key": "a", "operator": "In", "values": [1]})),
+            expression(json!({"key": "a", "operator": "In", "values": "b"})),
+            expression(json!({"key": "a", "operator": "Exists", "values": ["b"]})),
+        ] {
+            assert_eq!(of_object(selector.clone()), None, "{selector}");
+        }
+    }
 
     fn read(text: &str) -> (Option<String>, Option<String>, Vec<String>) {
         let (Selectors { label, field }, refused) = Selectors::read(&Filter::new(text));

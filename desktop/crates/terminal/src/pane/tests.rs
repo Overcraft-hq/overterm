@@ -17,6 +17,7 @@ mod powershell;
 mod protocols;
 #[cfg(unix)]
 mod shells;
+mod shown;
 mod told;
 #[cfg(windows)]
 mod windows;

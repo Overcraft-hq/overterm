@@ -7,7 +7,7 @@ use gpui::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, SharedString, Window,
     actions, div, prelude::*,
 };
-use overterm_editor::{EditorEvent, EditorPane, Location, Options};
+use overterm_editor::{EditorEvent, EditorPane, Options, Target};
 use overterm_platform::process::Processes;
 use overterm_preview::{Preview, PreviewPane, Readers, switch};
 use overterm_terminal::{Launch, TerminalSettings};
@@ -24,8 +24,7 @@ pub const CONTEXT: &str = "OvertermDocument";
 pub const SWITCH: &str = if cfg!(target_os = "macos") { "cmd-shift-v" } else { "ctrl-shift-v" };
 const SWITCH_WORDS: &str = if cfg!(target_os = "macos") { "⇧⌘V" } else { "Ctrl+Shift+V" };
 
-/// What the editor says goes on to the owner, but what is unsaved: that is
-/// said of the window here.
+/// What the editor says goes on to the owner.
 pub struct Document {
     file: PathBuf,
     launch: Launch,
@@ -38,7 +37,7 @@ pub struct Document {
     editor: Option<Entity<EditorPane>>,
     shows_text: bool,
     /// Where to go in its text, once it is known what it is.
-    awaited: Option<Location>,
+    awaited: Option<Target>,
     focus: FocusHandle,
 }
 
@@ -58,8 +57,8 @@ impl Document {
             let _ = document.update_in(cx, |document, window, cx| {
                 document.kind = kind;
                 document.show(!kind.is_some_and(|kind| kind.is_first()), window, cx);
-                if let Some(location) = document.awaited.take() {
-                    document.go_to(&location, window, cx);
+                if let Some(target) = document.awaited.take() {
+                    document.go_to(&target, window, cx);
                 }
             });
         })
@@ -88,9 +87,13 @@ impl Document {
 
     /// Its text at a place in it, also when what is shown is its preview. What
     /// has no text stays as it is.
-    pub fn go_to(&mut self, location: &Location, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn go_to(&mut self, target: &Target, window: &mut Window, cx: &mut Context<Self>) {
+        // The file, and nowhere in it: it is shown as it is.
+        if matches!(target, Target::File(_)) {
+            return;
+        }
         if self.editor.is_none() && self.preview.is_none() {
-            self.awaited = Some(location.clone());
+            self.awaited = Some(target.clone());
             return;
         }
         if self.kind.is_some_and(|kind| !kind.is_text) {
@@ -100,7 +103,7 @@ impl Document {
             self.show(true, window, cx);
         }
         if let Some(editor) = &self.editor {
-            editor.update(cx, |editor, cx| editor.go_to(location, cx));
+            editor.update(cx, |editor, cx| editor.go_to(target, cx));
             window.focus(&editor.focus_handle(cx), cx);
         }
     }
@@ -167,12 +170,11 @@ impl Document {
             let options = self.options.clone();
             EditorPane::open(self.file.clone(), &self.launch.platform, options, look, window, cx)
         });
-        cx.subscribe_in(&editor, window, |document, _, event, window, cx| match event {
-            EditorEvent::Unsaved(is_unsaved) => {
-                window.set_window_edited(*is_unsaved);
+        cx.subscribe(&editor, |document, _, event, cx| {
+            if matches!(event, EditorEvent::Unsaved(_)) {
                 document.tell_unsaved(cx);
             }
-            event => cx.emit(event.clone()),
+            cx.emit(event.clone());
         })
         .detach();
         self.editor = Some(editor);

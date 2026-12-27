@@ -8,7 +8,7 @@ use overterm_text::{Rope, position};
 use proptest::prelude::*;
 use proptest::sample::Index;
 
-use super::{of_text, take_all_back};
+use super::{LEAVE_THE_TEXT, of_text, take_all_back};
 use crate::{Command, EditorPane, Options, Place};
 
 /// What goes wrong first: line endings of all kinds, letters of more than one
@@ -102,7 +102,7 @@ fn take(step: &Step, pane: &Entity<EditorPane>, cx: &mut VisualTestContext) {
         Step::Command(index) => {
             // Not the ones for other parts of the editor: they take the keyboard.
             let command = index.get(Command::all());
-            if command.place != Place::Editor && command.id != "editor.characters" {
+            if command.place != Place::Editor && !LEAVE_THE_TEXT.contains(&command.id) {
                 let action = command.action();
                 cx.update(|window, cx| window.dispatch_action(action, cx));
             }

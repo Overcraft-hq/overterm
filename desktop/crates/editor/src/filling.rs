@@ -84,13 +84,15 @@ impl EditorPane {
         // next.
         let end = position::clamp(&text, (at + self.piece).min(text.len()));
         let end = position::line_start(&text, position::line(&text, end) + 1);
-        let (places, scrolled) = (self.places(cx), view.scroll_y_f64());
+        let (places, aim) = (self.places(cx), self.aim(cx));
         let piece = text.slice(at..end).to_string();
         self.view.update(cx, |view, cx| {
             bridge::put(view, at..at, &piece, window, cx);
             view.set_selections(places, cx);
-            view.set_scroll_y_f64(scrolled, cx);
         });
+        if let Some(aim) = aim {
+            self.aim_again(aim, cx);
+        }
         let is_whole = end == text.len();
         self.arrive(end, is_whole, cx);
         self.seen = self.places(cx);
@@ -117,6 +119,11 @@ impl EditorPane {
                     view.set_scroll_y_f64(scrolled, cx);
                 }
             });
+            if scrolled.is_none() {
+                self.aim_at_caret(cx);
+            } else {
+                self.aim_ends();
+            }
         }
     }
 
@@ -138,6 +145,7 @@ impl EditorPane {
             _ => {
                 self.stay();
                 self.view.update(cx, |view, cx| view.set_selections(places, cx));
+                self.aim_at_caret(cx);
             }
         }
     }

@@ -1,0 +1,41 @@
+//! The app's window: a strip of tabs in the title bar, and below it, on a
+//! ground of its own, the cards of what is in front.
+//!
+//! [`Workspace`] is the view at a window's root. What it can't do itself, a
+//! terminal made with the app's shells or a file opened in its editor, it has
+//! from its [`Host`]. The rules, which tab goes where, are `overterm-layout`'s.
+//!
+//! | Module | What |
+//! |---|---|
+//! | `workspace` | the window's tabs and panes, what their programs say, what a key asks |
+//! | `closing` | the questions at closing, the half minute after it, a tab opened again |
+//! | `pane` | what a pane shows, and what the app provides |
+//! | `strip`, `tile` | the strip drawn, pressed and dragged; a tab's icon and its marks |
+//! | `title_bar` | the window's buttons, its moving and its edges, by system |
+//! | `menu`, `menus` | a menu, and those of the strip |
+//! | `keys` | the window's own keys, and how a key is written |
+//! | `theme` | the colours of all of it, made of the terminal's two |
+//! | `card`, `icons` | a card, a button, words over one; the pictures |
+
+mod card;
+mod closing;
+mod icons;
+mod keys;
+mod menu;
+mod menus;
+mod pane;
+mod strip;
+mod theme;
+mod tile;
+mod title_bar;
+mod workspace;
+
+#[cfg(test)]
+mod tests;
+
+pub use closing::{quit, windows};
+pub use keys::{GoBack, GoForward, NextAttention, ReopenTab, bind_keys};
+pub use pane::{Host, Item, Runs};
+pub use theme::{ChromeTheme, Tone};
+pub use title_bar::options;
+pub use workspace::{Workspace, performs};

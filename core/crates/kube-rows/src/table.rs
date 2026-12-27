@@ -19,7 +19,7 @@ use serde_json::value::RawValue;
 
 use crate::json::{self, Given, Key, Take};
 use crate::kind::{Kind, Known};
-use crate::row::{self, Beside, Maker, Row};
+use crate::row::{self, Beside, Keep, Maker, Row};
 use crate::status::{Status, StatusFields};
 use crate::time;
 
@@ -144,31 +144,47 @@ impl fmt::Display for Malformed {
 
 impl std::error::Error for Malformed {}
 
+impl From<serde_json::Error> for Malformed {
+    fn from(error: serde_json::Error) -> Self {
+        Self(format!("line {}, column {}", error.line(), error.column()))
+    }
+}
+
+impl From<std::str::Utf8Error> for Malformed {
+    fn from(error: std::str::Utf8Error) -> Self {
+        Self(error.to_string())
+    }
+}
+
 /// Reads the lists of one kind, each asked for in one namespace or across all.
 #[derive(Clone, Debug)]
 pub struct Reader {
     known: Known,
     namespaced: bool,
     namespace: Option<String>,
+    keep: Option<Keep>,
 }
 
 impl Reader {
     /// `namespace`: the one the list is asked for in.
     pub fn new(kind: &Kind, namespace: Option<&str>) -> Self {
         let namespace = namespace.filter(|_| kind.namespaced).map(Into::into);
-        Self { known: kind.known(), namespaced: kind.namespaced, namespace }
+        Self { known: kind.known(), namespaced: kind.namespaced, namespace, keep: None }
+    }
+
+    /// With what `keep` makes of each object's metadata. A Secret's is shown to
+    /// nobody.
+    pub fn keeping(self, keep: Option<Keep>) -> Self {
+        Self { keep: keep.filter(|_| self.known != Known::Secrets), ..self }
     }
 
     /// A Table; or, from a server that has none for the kind, its plain list
     /// as names and times. `kept`: the columns of an earlier page.
     pub fn read(&self, bytes: &[u8], kept: Option<&Arc<Columns>>) -> Result<Table, Malformed> {
-        let text = str::from_utf8(bytes).map_err(|error| Malformed(error.to_string()))?;
+        let text = str::from_utf8(bytes)?;
         let mut read = Reading::new(self, kept.cloned().unwrap_or_default());
         let mut json = serde_json::Deserializer::from_str(text);
-        let done = Given(&mut read).deserialize(&mut json).and_then(|()| json.end());
-        done.map_err(|error| {
-            Malformed(format!("line {}, column {}", error.line(), error.column()))
-        })?;
+        Given(&mut read).deserialize(&mut json).and_then(|()| json.end())?;
         read.table()
     }
 }
@@ -472,8 +488,11 @@ impl<'de> Take<'de> for OneRow<'_, '_, 'de> {
                 }
                 "object" => {
                     beside = Beside::default();
-                    object
-                        .next_value_seed(Given(Embedded(&mut beside, &mut read.ends_first_list)))?;
+                    object.next_value_seed(Given(Embedded {
+                        beside: &mut beside,
+                        ends_first_list: &mut read.ends_first_list,
+                        keep: read.reader.keep,
+                    }))?;
                 }
                 _ => json::skip(&mut object)?,
             }
@@ -510,16 +529,31 @@ impl<'de> Take<'de> for Cells<'_> {
 }
 
 /// A row's object: its metadata, or all of it where the list was asked for so.
-struct Embedded<'a>(&'a mut Beside, &'a mut bool);
+struct Embedded<'a> {
+    beside: &'a mut Beside,
+    ends_first_list: &'a mut bool,
+    keep: Option<Keep>,
+}
 
 impl<'de> Take<'de> for Embedded<'_> {
     fn object<A: MapAccess<'de>>(self, mut object: A) -> Result<(), A::Error> {
         while let Some(Key(key)) = object.next_key()? {
             match &*key {
-                "metadata" => object.next_value_seed(Given(EmbeddedMetadata(self.0, self.1)))?,
+                "metadata" => {
+                    let metadata = Given(EmbeddedMetadata(self.beside, self.ends_first_list));
+                    let Some(keep) = self.keep else {
+                        object.next_value_seed(metadata)?;
+                        continue;
+                    };
+                    let raw = json::raw(&mut object)?;
+                    let read =
+                        metadata.deserialize(&mut serde_json::Deserializer::from_str(raw.get()));
+                    read.map_err(serde::de::Error::custom)?;
+                    self.beside.kept = keep(raw);
+                }
                 "status" => object.next_value_seed(Given(Inside(
                     "conditions",
-                    &mut Conditions(&mut self.0.conditions),
+                    &mut Conditions(&mut self.beside.conditions),
                 )))?,
                 _ => json::skip(&mut object)?,
             }

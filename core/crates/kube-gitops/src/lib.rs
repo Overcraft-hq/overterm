@@ -1,0 +1,58 @@
+//! What Argo CD and Flux say of what they deploy: their objects as a cluster has
+//! them, how each is, and where it comes from.
+//!
+//! Nothing is asked for here and no program is run. An answer comes in as bytes
+//! and the time as a number, and what comes out says what a page shows.
+//!
+//! These objects have secrets in odd places: values given to a chart, parameters,
+//! patches, whole manifests quoted in an error. So what is read is a list of
+//! fields, beside what reads them (`wire`, `marked`, `workload`), and what isn't
+//! on it is passed over before it is ever held. A message is cut where a manifest
+//! begins, an address loses what signs in to it, and characters that nobody sees
+//! are kept of nothing.
+//!
+//! A cluster's text is data. What ends as an argument for git is a type that only
+//! a checked text becomes: [`git::Commit`], [`git::Ref`], [`path::Inside`].
+//!
+//! - [`object`]: one object, read; [`detail`]: what its own page has besides.
+//! - [`ladder`]: how it is, by rules of which the first that holds counts.
+//! - [`summary`]: all of them together, and those of a namespace.
+//! - [`revision`], [`source`], [`repository`]: what is deployed, and from where.
+//! - [`tracking`], [`owner`]: who deploys any object, by the marks on it.
+//!
+//! Where a cluster has no Application to read, because it is deployed to from
+//! another one:
+//!
+//! - [`marked`]: what an object says of the Argo CD that deploys it, from its row
+//!   or from itself.
+//! - [`health`], [`workload`]: how it is by Argo CD's rules, from its row's cells
+//!   and from itself.
+//! - [`apps`], [`app`]: the apps they make together, and how each is.
+//! - [`beside`]: whether any of that is needed, and which app has no Application
+//!   here.
+
+pub mod app;
+pub mod apps;
+pub mod beside;
+pub mod detail;
+pub mod git;
+pub mod health;
+pub mod ladder;
+pub mod marked;
+pub mod message;
+pub mod object;
+pub mod owner;
+pub mod path;
+mod plain;
+mod read;
+pub mod repository;
+pub mod revision;
+pub mod source;
+pub mod summary;
+pub mod time;
+pub mod tracking;
+mod wire;
+pub mod workload;
+
+#[cfg(test)]
+mod crds;

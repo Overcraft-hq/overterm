@@ -37,11 +37,12 @@ use std::time::Duration;
 use crate::ask::{Carried, Listing, Pages, refuses_streams, serves_streams};
 use crate::kind::Kind;
 use crate::list::List;
+use crate::row::Keep;
 use crate::selectors::Selectors;
 use crate::status::Status;
 use crate::table::Columns;
 use crate::watch::{Decoder, What};
-use crate::wire::{Chance, Heard, Now, Request, Step};
+use crate::wire::{Chance, Heard, Now, Occasion, Request, Step};
 
 const fn seconds(count: u64) -> Duration {
     Duration::from_secs(count)
@@ -146,6 +147,8 @@ struct Part {
     is_read_again: bool,
     /// How many times in a row it was asked for nothing.
     tries: u32,
+    /// It waits because nothing answered.
+    is_cut_off: bool,
 }
 
 #[derive(Debug)]
@@ -195,6 +198,7 @@ impl Follow {
             lists: 0,
             is_read_again: false,
             tries: 0,
+            is_cut_off: false,
         };
         Self {
             parts: list.parts().map(part).collect(),
@@ -223,6 +227,14 @@ impl Follow {
     pub fn with(mut self, carried: Carried) -> Self {
         for part in &mut self.parts {
             part.listing = part.listing.clone().with(carried);
+        }
+        self
+    }
+
+    /// With what `keep` makes of each object's metadata.
+    pub fn keeping(mut self, keep: Keep) -> Self {
+        for part in &mut self.parts {
+            part.listing = part.listing.clone().keeping(keep);
         }
         self
     }
@@ -289,9 +301,24 @@ impl Follow {
         self.is_looked_at = is_looked_at;
     }
 
-    /// A person says to try again, or did what was needed: whatever stopped or
-    /// waits is asked now. What is open stays open.
-    pub fn retry(&mut self) {
+    /// Asks now for what would wait. What is open stays open.
+    ///
+    /// A [`Press`](Occasion::Press) asks for all that stopped, was refused or
+    /// waits. The other occasions are for a way that was missing: nothing tells a
+    /// wait that a tunnel is up again, so it would go on for as long as half a
+    /// minute. They ask for what nothing answered and leave the rest as it is.
+    /// What stopped needs a person: after a sign-in that failed, asking runs
+    /// their program for it once more, which may open a browser. A server that
+    /// answered knows how long it wants to be left alone.
+    pub fn retry(&mut self, on: Occasion) {
+        if on != Occasion::Press {
+            for part in &mut self.parts {
+                if part.is_cut_off {
+                    (part.tries, part.doing) = (0, Doing::Due(Duration::ZERO));
+                }
+            }
+            return;
+        }
         if self.stopped.take().is_some() {
             self.news = self.news.max(News::Standing);
         }
@@ -363,6 +390,7 @@ impl Follow {
             Some(_) if is_filling => now.since + STREAM_SILENT,
             Some(watch) => watch.ends + OVERDUE,
         };
+        part.is_cut_off = false;
         part.doing = Doing::Asked(Asked { request, until, is_over: false, watch });
         Step::Ask { request, ask, streams: watched }
     }
@@ -626,6 +654,7 @@ impl Follow {
         let part = &mut self.parts[at];
         part.tries += 1;
         let answered = status.code != 0;
+        part.is_cut_off = !answered;
         let longest = if answered { LONGEST_WAIT } else { LONGEST_WAIT_UNANSWERED };
         let asked = status.retry_after.map(|count| seconds(count.into()));
         part.doing = Doing::Due(now.since + self.chance.wait(part.tries, longest, asked));

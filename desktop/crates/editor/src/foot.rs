@@ -6,7 +6,7 @@
 use gpui::{AnyElement, Context, Role, SharedString, div, prelude::*, px};
 
 use crate::pane::EditorPane;
-use crate::problems;
+use crate::problems::{self, ProblemsOf};
 
 impl EditorPane {
     pub(crate) fn foot(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -69,21 +69,20 @@ impl EditorPane {
         let is_filled = !is_free || problem.is_some() || said.is_some();
         let pending = vim.as_ref().map(|vim| vim.pending.clone());
         let count = count.map(|count| {
-            self.button("problems", count.clone(), "Problems in File")
+            self.button("problems", count.clone(), "Problems in This File")
                 .aria_label(SharedString::from(format!("{count}, show them")))
                 .flex_none()
-                .on_click(cx.listener(|pane, _, window, cx| pane.list_problems(window, cx)))
+                .on_click(cx.listener(|pane, _, window, cx| {
+                    pane.list_problems(ProblemsOf::File, window, cx);
+                }))
         });
         let server = server.map(|(short, whole)| {
-            div()
-                .id("server")
-                .role(Role::Status)
+            self.button("server", short, "Language Server")
                 .aria_label(SharedString::from(whole))
                 .flex_shrink_1()
                 .min_w_0()
                 .truncate()
-                .text_color(look.dim)
-                .child(SharedString::from(short))
+                .on_click(cx.listener(|pane, _, window, cx| pane.ask_about_server(window, cx)))
         });
         Some(
             div()

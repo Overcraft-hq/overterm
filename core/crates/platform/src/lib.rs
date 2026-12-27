@@ -26,6 +26,7 @@
 
 mod environment;
 mod folders;
+mod machine;
 mod platform;
 pub mod process;
 pub mod secrets;
@@ -37,4 +38,5 @@ mod win32;
 pub mod wsl;
 
 pub use folders::{App, Folder, Folders};
+pub use machine::is_this_machine;
 pub use platform::{ISOLATED, Platform};
