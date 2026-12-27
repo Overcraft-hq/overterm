@@ -1,0 +1,416 @@
+//! A Docker engine of the tests' own, on a socket of its own: what Overterm's
+//! tests reach instead of a person's Docker. It speaks enough of the Engine
+//! API for the client — ping, the lists, inspect, a container's verbs, logs
+//! framed and plain, stats and events as streams, errors in the engine's
+//! words — and records every request. Plain HTTP/1.1 on threads, no runtime:
+//! on a unix socket where the system has them, else TCP on the loopback.
+
+use std::collections::BTreeMap;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+
+/// One request as it came.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Recorded {
+    pub method: String,
+    /// With its version and query, as sent.
+    pub path: String,
+    pub body: Vec<u8>,
+}
+
+/// A container the fake engine has.
+#[derive(Clone, Debug)]
+pub struct FakeContainer {
+    pub id: String,
+    pub name: String,
+    pub image: String,
+    pub state: String,
+    pub tty: bool,
+    pub labels: BTreeMap<String, String>,
+    /// Its log, a line each: `(stderr, text)`; a timestamp is put first.
+    pub log: Vec<(bool, String)>,
+}
+
+impl FakeContainer {
+    pub fn new(id: &str, name: &str, image: &str) -> FakeContainer {
+        FakeContainer {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            image: image.to_owned(),
+            state: "running".to_owned(),
+            tty: false,
+            labels: BTreeMap::new(),
+            log: Vec::new(),
+        }
+    }
+
+    fn summary(&self) -> Value {
+        json!({
+            "Id": self.id, "Names": [format!("/{}", self.name)], "Image": self.image, "ImageID": "sha256:0000",
+            "Created": 1_700_000_000, "State": self.state,
+            "Status": if self.state == "running" { "Up 2 minutes" } else { "Exited (0) 1 minute ago" },
+            "Labels": self.labels,
+        })
+    }
+
+    fn detail(&self) -> Value {
+        json!({
+            "Id": self.id, "Name": format!("/{}", self.name), "Image": "sha256:0000",
+            "State": {"Status": self.state, "Running": self.state == "running"},
+            "Config": {"Image": self.image, "Tty": self.tty, "Labels": self.labels},
+        })
+    }
+}
+
+#[derive(Default)]
+struct State {
+    containers: Vec<FakeContainer>,
+    requests: Vec<Recorded>,
+    api_version: String,
+}
+
+/// Where the fake listens.
+pub enum Listening {
+    Unix(PathBuf),
+    Tcp(u16),
+}
+
+/// The engine, serving until dropped.
+pub struct FakeEngine {
+    state: Arc<Mutex<State>>,
+    stopped: Arc<AtomicBool>,
+    listening: Listening,
+}
+
+fn lock(state: &Mutex<State>) -> std::sync::MutexGuard<'_, State> {
+    state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+impl FakeEngine {
+    /// On a unix socket at `path` (its folder the test's own).
+    #[cfg(unix)]
+    pub fn unix(path: &Path, containers: Vec<FakeContainer>) -> std::io::Result<FakeEngine> {
+        let listener = std::os::unix::net::UnixListener::bind(path)?;
+        let engine = FakeEngine::made(containers, Listening::Unix(path.to_owned()));
+        let (state, stopped) = (engine.state.clone(), engine.stopped.clone());
+        thread::spawn(move || {
+            for connection in listener.incoming() {
+                if stopped.load(Ordering::SeqCst) {
+                    break;
+                }
+                let Ok(connection) = connection else { continue };
+                let state = state.clone();
+                thread::spawn(move || serve(connection, &state));
+            }
+        });
+        Ok(engine)
+    }
+
+    /// On TCP, on the loopback, at a port the system picks.
+    pub fn tcp(containers: Vec<FakeContainer>) -> std::io::Result<FakeEngine> {
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let port = listener.local_addr()?.port();
+        let engine = FakeEngine::made(containers, Listening::Tcp(port));
+        let (state, stopped) = (engine.state.clone(), engine.stopped.clone());
+        thread::spawn(move || {
+            for connection in listener.incoming() {
+                if stopped.load(Ordering::SeqCst) {
+                    break;
+                }
+                let Ok(connection) = connection else { continue };
+                let state = state.clone();
+                thread::spawn(move || serve(connection, &state));
+            }
+        });
+        Ok(engine)
+    }
+
+    fn made(containers: Vec<FakeContainer>, listening: Listening) -> FakeEngine {
+        let state = State { containers, requests: Vec::new(), api_version: "1.44".to_owned() };
+        FakeEngine { state: Arc::new(Mutex::new(state)), stopped: Arc::default(), listening }
+    }
+
+    pub fn listening(&self) -> &Listening {
+        &self.listening
+    }
+
+    /// As `DOCKER_HOST` spells where it is.
+    pub fn host(&self) -> String {
+        match &self.listening {
+            Listening::Unix(path) => format!("unix://{}", path.display()),
+            Listening::Tcp(port) => format!("tcp://127.0.0.1:{port}"),
+        }
+    }
+
+    /// The version `/_ping` says; 1.44 unless set.
+    pub fn set_api_version(&self, version: &str) {
+        lock(&self.state).api_version = version.to_owned();
+    }
+
+    /// Every request so far.
+    pub fn requests(&self) -> Vec<Recorded> {
+        lock(&self.state).requests.clone()
+    }
+
+    pub fn container(&self, id: &str) -> Option<FakeContainer> {
+        lock(&self.state).containers.iter().find(|it| it.id == id).cloned()
+    }
+}
+
+impl Drop for FakeEngine {
+    fn drop(&mut self) {
+        self.stopped.store(true, Ordering::SeqCst);
+        // Wake the listener, which then sees it stopped.
+        match &self.listening {
+            #[cfg(unix)]
+            Listening::Unix(path) => {
+                let _ = std::os::unix::net::UnixStream::connect(path);
+            }
+            #[cfg(not(unix))]
+            Listening::Unix(_) => {}
+            Listening::Tcp(port) => {
+                let _ = TcpStream::connect(("127.0.0.1", *port));
+            }
+        }
+    }
+}
+
+struct Answer {
+    status: u16,
+    headers: Vec<(String, String)>,
+    /// Sent chunked, a piece at a time, when there are several.
+    pieces: Vec<Vec<u8>>,
+}
+
+impl Answer {
+    fn json(status: u16, value: &Value) -> Answer {
+        Answer {
+            status,
+            headers: vec![("Content-Type".to_owned(), "application/json".to_owned())],
+            pieces: vec![value.to_string().into_bytes()],
+        }
+    }
+
+    fn empty(status: u16) -> Answer {
+        Answer { status, headers: Vec::new(), pieces: Vec::new() }
+    }
+
+    fn error(status: u16, message: &str) -> Answer {
+        Answer::json(status, &json!({"message": message}))
+    }
+
+    fn stream(pieces: Vec<Vec<u8>>, content: &str) -> Answer {
+        Answer {
+            status: 200,
+            headers: vec![("Content-Type".to_owned(), content.to_owned())],
+            pieces,
+        }
+    }
+}
+
+fn serve<S: Read + Write>(connection: S, state: &Mutex<State>) {
+    let mut reader = BufReader::new(connection);
+    let mut line = String::new();
+    if reader.read_line(&mut line).is_err() || line.is_empty() {
+        return;
+    }
+    let mut words = line.split_whitespace();
+    let (method, path) =
+        (words.next().unwrap_or("").to_owned(), words.next().unwrap_or("").to_owned());
+    let mut length = 0;
+    loop {
+        let mut header = String::new();
+        if reader.read_line(&mut header).is_err() || header.trim().is_empty() {
+            break;
+        }
+        if let Some((name, value)) = header.split_once(':')
+            && name.trim().eq_ignore_ascii_case("content-length")
+        {
+            length = value.trim().parse().unwrap_or(0);
+        }
+    }
+    let mut body = vec![0; length];
+    if reader.read_exact(&mut body).is_err() {
+        return;
+    }
+    lock(state).requests.push(Recorded { method: method.clone(), path: path.clone(), body });
+    let answer = route(&method, &path, state);
+    let mut out = reader.into_inner();
+    let reason = match answer.status {
+        200 => "OK",
+        204 => "No Content",
+        404 => "Not Found",
+        409 => "Conflict",
+        _ => "Status",
+    };
+    let mut head = format!("HTTP/1.1 {} {reason}\r\nConnection: close\r\n", answer.status);
+    for (name, value) in &answer.headers {
+        head.push_str(&format!("{name}: {value}\r\n"));
+    }
+    let chunked = answer.pieces.len() > 1;
+    if chunked {
+        head.push_str("Transfer-Encoding: chunked\r\n\r\n");
+    } else {
+        let length = answer.pieces.first().map_or(0, Vec::len);
+        head.push_str(&format!("Content-Length: {length}\r\n\r\n"));
+    }
+    if out.write_all(head.as_bytes()).is_err() {
+        return;
+    }
+    for piece in &answer.pieces {
+        let written = if chunked {
+            out.write_all(format!("{:x}\r\n", piece.len()).as_bytes())
+                .and_then(|()| out.write_all(piece))
+                .and_then(|()| out.write_all(b"\r\n"))
+        } else {
+            out.write_all(piece)
+        };
+        if written.and_then(|()| out.flush()).is_err() {
+            return;
+        }
+        if chunked {
+            // As an engine streams: each piece its own read.
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+    if chunked {
+        let _ = out.write_all(b"0\r\n\r\n");
+    }
+    let _ = out.flush();
+}
+
+/// A log line as the engine frames it for a container without a TTY.
+pub fn frame(stderr: bool, text: &str) -> Vec<u8> {
+    let length = u32::try_from(text.len()).unwrap_or(u32::MAX);
+    let mut out = vec![if stderr { 2 } else { 1 }, 0, 0, 0];
+    out.extend_from_slice(&length.to_be_bytes());
+    out.extend_from_slice(text.as_bytes());
+    out
+}
+
+fn route(method: &str, full: &str, state: &Mutex<State>) -> Answer {
+    let (path, _query) = full.split_once('?').unwrap_or((full, ""));
+    if path == "/_ping" {
+        let version = lock(state).api_version.clone();
+        return Answer {
+            status: 200,
+            headers: vec![("API-Version".to_owned(), version)],
+            pieces: vec![b"OK".to_vec()],
+        };
+    }
+    // `/v1.44/containers/json` → `containers/json`.
+    let rest =
+        path.strip_prefix("/v").and_then(|it| it.split_once('/')).map_or(path, |(_, rest)| rest);
+    let parts: Vec<&str> = rest.split('/').collect();
+    let mut state = lock(state);
+    match (method, parts.as_slice()) {
+        ("GET", ["info"]) => Answer::json(
+            200,
+            &json!({"Name": "fake", "OperatingSystem": "Fake Engine", "ServerVersion": "27.0.0", "Architecture": "aarch64", "OSType": "linux"}),
+        ),
+        ("GET", ["containers", "json"]) => Answer::json(
+            200,
+            &Value::Array(state.containers.iter().map(FakeContainer::summary).collect()),
+        ),
+        ("GET", ["images", "json"]) => Answer::json(
+            200,
+            &json!([{"Id": "sha256:0000", "RepoTags": ["fake:latest"], "Created": 1, "Size": 1000}]),
+        ),
+        ("GET", ["volumes"]) => Answer::json(
+            200,
+            &json!({"Volumes": [{"Name": "data", "Driver": "local", "Mountpoint": "/fake/data"}]}),
+        ),
+        ("GET", ["networks"]) => {
+            Answer::json(200, &json!([{"Name": "bridge", "Id": "n1", "Driver": "bridge"}]))
+        }
+        ("GET", ["events"]) => Answer::stream(
+            [
+                r#"{"Type":"container","Action":"start","Actor":{"ID":"a"}}"#,
+                r#"{"Type":"container","Action":"die","Actor":{"ID":"a"}}"#,
+            ]
+            .iter()
+            .map(|it| format!("{it}\n").into_bytes())
+            .collect(),
+            "application/json",
+        ),
+        (_, ["containers", "prune"]) => {
+            Answer::json(200, &json!({"ContainersDeleted": [], "SpaceReclaimed": 0}))
+        }
+        (_, ["containers", id, verb]) | (_, ["containers", id, verb, ..]) => {
+            let Some(container) =
+                state.containers.iter_mut().find(|it| it.id == *id || it.name == *id)
+            else {
+                return Answer::error(404, &format!("No such container: {id}"));
+            };
+            match (method, *verb) {
+                ("GET", "json") => Answer::json(200, &container.detail()),
+                ("GET", "logs") => {
+                    let pieces = container
+                        .log
+                        .iter()
+                        .enumerate()
+                        .map(|(at, (stderr, text))| {
+                            let line = format!("2026-01-01T00:00:{at:02}.000000000Z {text}\n");
+                            if container.tty { line.into_bytes() } else { frame(*stderr, &line) }
+                        })
+                        .collect::<Vec<_>>();
+                    // Split one line across two pieces, as a socket may.
+                    let mut cut: Vec<Vec<u8>> = Vec::new();
+                    for piece in pieces {
+                        let half = piece.len() / 2;
+                        cut.push(piece[..half].to_vec());
+                        cut.push(piece[half..].to_vec());
+                    }
+                    if cut.len() == 1 {
+                        cut.push(Vec::new());
+                    }
+                    Answer::stream(cut, "application/vnd.docker.multiplexed-stream")
+                }
+                ("GET", "stats") => {
+                    let sample = |total: i64, system: i64| {
+                        format!(
+                            r#"{{"cpu_stats":{{"cpu_usage":{{"total_usage":{total}}},"system_cpu_usage":{system},"online_cpus":2}},"precpu_stats":{{"cpu_usage":{{"total_usage":0}},"system_cpu_usage":0}},"memory_stats":{{"usage":1048576,"limit":2097152}}}}"#
+                        )
+                    };
+                    Answer::stream(
+                        vec![
+                            format!("{}\n", sample(100, 1000)).into_bytes(),
+                            format!("{}\n", sample(300, 2000)).into_bytes(),
+                        ],
+                        "application/json",
+                    )
+                }
+                ("POST", "start" | "unpause" | "restart") => {
+                    container.state = "running".to_owned();
+                    Answer::empty(204)
+                }
+                ("POST", "stop" | "kill") => {
+                    container.state = "exited".to_owned();
+                    Answer::empty(204)
+                }
+                ("POST", "pause") => {
+                    container.state = "paused".to_owned();
+                    Answer::empty(204)
+                }
+                _ => Answer::error(404, &format!("page not found: {method} {full}")),
+            }
+        }
+        ("DELETE", ["containers", id]) => {
+            let before = state.containers.len();
+            state.containers.retain(|it| it.id != *id && it.name != *id);
+            if state.containers.len() == before {
+                Answer::error(404, &format!("No such container: {id}"))
+            } else {
+                Answer::empty(204)
+            }
+        }
+        _ => Answer::error(404, &format!("page not found: {method} {full}")),
+    }
+}
