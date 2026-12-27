@@ -431,10 +431,14 @@ mod tests {
     fn a_use_counts_for_its_own_way_only() {
         let mut world = World::new(4);
         let (old, _) = world.hold("a", For::Page).expect("a way");
+        world.uses("b", For::Asked).expect("a way");
         world.slots.close(|to| *to == "a");
+        assert_eq!(world.open(), ["b"], "the others stay");
         let (new, _) = world.hold("a", For::Page).expect("a way");
         world.slots.done(old, at(2));
-        assert_eq!(world.slots.wakes(), None, "somebody holds the new one");
+        assert_eq!(world.slots.wakes(), Some(at(602)), "somebody holds the new one, but not b");
+        assert_eq!(world.slots.idle(at(602)), ["b"]);
+        assert_eq!(world.slots.wakes(), None);
         world.slots.done(new, at(3));
         assert_eq!(world.slots.wakes(), Some(at(603)));
     }
