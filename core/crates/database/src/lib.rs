@@ -9,6 +9,7 @@ pub mod connection;
 pub mod console;
 pub mod dialect;
 pub mod driver;
+pub mod editing;
 pub mod error_place;
 pub mod export;
 mod json;

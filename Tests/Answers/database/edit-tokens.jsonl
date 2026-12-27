@@ -1,0 +1,7 @@
+{"answer":[["word","SELECT"],["word","a"],["symbol",","],["quoted","b c"],["symbol",","],["quoted","d"],["symbol",","],["quoted","e\"f"],["word","FROM"],["word","t"],["word","WHERE"],["word","n"],["symbol","="],["number"],["word","AND"],["word","s"],["symbol","="],["string"]],"input":{"text":"SELECT a, `b c`, [d], \"e\"\"f\" FROM t -- x\n# y\n/* z */ WHERE n = 1.5e3 AND s = 'it''s \\' x'"}}
+{"answer":[],"input":{"text":""}}
+{"answer":[["word","ä$1"],["word","_x"],["number"]],"input":{"text":"ä$1 _x 9abc"}}
+{"answer":[["quoted","unclosed"]],"input":{"text":"[unclosed"}}
+{"answer":[["string"]],"input":{"text":"'open"}}
+{"answer":[],"input":{"text":"/* open"}}
+{"answer":[["word","a"],["symbol","."],["word","b"],["symbol","."],["symbol","*"]],"input":{"text":"a.b.*"}}
