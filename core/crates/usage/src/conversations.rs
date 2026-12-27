@@ -7,19 +7,18 @@
 //! time only what is new.
 
 use std::collections::{HashMap, HashSet};
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use jiff::Timestamp;
 
-use crate::claude;
 use crate::codex;
 use crate::doing::{Sessions, first_request, shown};
+use crate::logs::{Logs, Whose, with_links_followed};
 use crate::moment;
 use crate::place;
 use crate::places::Places;
-use crate::scan::{Heads, Listed, Stamp};
+use crate::scan::{Listed, Stamp};
 use crate::spending::Agent;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,9 +50,7 @@ pub struct Found {
 
 /// The agents' folders, and what is known of the logs in them.
 pub struct Conversations {
-    places: Places,
-    claude: Heads<claude::Head>,
-    codex: Heads<codex::Head>,
+    logs: Logs,
     names: HashMap<PathBuf, (Stamp, HashMap<String, String>)>,
     ends: Sessions,
     /// What was asked first, in logs where nothing else was found.
@@ -63,9 +60,7 @@ pub struct Conversations {
 impl Conversations {
     pub fn new(places: Places) -> Self {
         Self {
-            places,
-            claude: Heads::new(claude::read_head, |head| head.folder.is_some()),
-            codex: Heads::new(codex::read_head, |head| head.folder.is_some()),
+            logs: Logs::new(places),
             names: HashMap::new(),
             ends: Sessions::by_name(),
             beginnings: HashMap::new(),
@@ -76,9 +71,7 @@ impl Conversations {
     /// the disk: not for a thread that draws.
     pub fn list(&mut self, folders: &[String], most: usize, cancel: &AtomicBool) -> Found {
         let folders = with_links_followed(folders);
-        let logs = self.logs(&folders);
-        self.claude.forget_all_but(logs.iter().map(|(_, log)| log));
-        self.codex.forget_all_but(logs.iter().map(|(_, log)| log));
+        let logs = self.logs.list(&folders);
         self.read_names();
 
         let mut found = Found::default();
@@ -87,7 +80,8 @@ impl Conversations {
             if cancel.load(Ordering::Relaxed) {
                 break;
             }
-            let Some((id, folder)) = self.whose(*agent, log) else { continue };
+            let whose = self.logs.whose(*agent, log).filter(|whose| whose.is_a_persons);
+            let Some(Whose { session: id, folder, .. }) = whose else { continue };
             if !folders.iter().any(|it| place::is_in(&folder, it)) || seen.contains(&id) {
                 continue;
             }
@@ -110,36 +104,6 @@ impl Conversations {
     /// So many bytes of the logs' ends were read in all.
     pub fn bytes(&self) -> u64 {
         self.ends.bytes()
-    }
-
-    /// Those that may be of `folders`, the newest first.
-    fn logs(&self, folders: &[String]) -> Vec<(Agent, Listed)> {
-        let names: Vec<String> = folders.iter().map(|folder| project(folder)).collect();
-        let is_wanted = |name: &str| names.iter().any(|it| may_be_in(name, it));
-        let claude = self.places.claude.iter();
-        let claude = claude.flat_map(|it| claude::conversations(&it.projects(), is_wanted));
-        let codex = self.places.codex.iter().flat_map(|home| codex::conversations(home));
-        let mut logs: Vec<(Agent, Listed)> = claude.map(|log| (Agent::Claude, log)).collect();
-        logs.extend(codex.map(|log| (Agent::Codex, log)));
-        logs.sort_by(|(_, one), (_, other)| {
-            (other.stamp.written(), &other.path).cmp(&(one.stamp.written(), &one.path))
-        });
-        logs
-    }
-
-    /// A log's conversation, and where it was started.
-    fn whose(&mut self, agent: Agent, log: &Listed) -> Option<(String, String)> {
-        match agent {
-            Agent::Claude => {
-                let id = log.path.file_stem()?.to_str()?.to_owned();
-                Some((id, self.claude.of(log).folder.clone()?))
-            }
-            Agent::Codex => {
-                let head = self.codex.of(log);
-                let is_a_persons = head.is_a_persons.then_some(&head.session);
-                Some((is_a_persons?.clone(), head.folder.clone()?))
-            }
-        }
     }
 
     /// `None` when nothing was asked in it: there is nothing to go on with.
@@ -171,7 +135,7 @@ impl Conversations {
     }
 
     fn read_names(&mut self) {
-        for home in &self.places.codex {
+        for home in &self.logs.places.codex {
             let Some(file) = Listed::at(codex::names_in(home)) else {
                 self.names.remove(home);
                 continue;
@@ -181,40 +145,6 @@ impl Conversations {
             }
         }
     }
-}
-
-/// The folders, and what they are really called where a link leads to them: that is
-/// what an agent writes down.
-fn with_links_followed(folders: &[String]) -> Vec<String> {
-    let real = folders.iter().filter_map(|folder| {
-        let real = fs::canonicalize(folder).ok()?.into_os_string().into_string().ok()?;
-        (place::key(&real) != place::key(folder)).then_some(real)
-    });
-    let real: Vec<String> = real.collect();
-    folders.iter().cloned().chain(real).collect()
-}
-
-/// Of a long name only so much is in that of a project, and a number behind it.
-const NAME: usize = 200;
-
-/// What Claude Code calls the project of a folder: whatever is no letter and no
-/// digit is a `-`.
-fn project(folder: &str) -> String {
-    let folder = folder.strip_prefix(r"\\?\").unwrap_or(folder).trim_end_matches(['/', '\\']);
-    let letters = folder.encode_utf16().map(|unit| match u8::try_from(unit) {
-        Ok(byte) if byte.is_ascii_alphanumeric() => byte.to_ascii_lowercase().into(),
-        _ => '-',
-    });
-    letters.take(NAME).collect()
-}
-
-/// Whether the project called `name` may be of a folder called `folder`, or of one
-/// below it. `shop-api` may be `shop/api` or another folder beside `shop`: only its
-/// logs say which.
-fn may_be_in(name: &str, folder: &str) -> bool {
-    let name = name.to_ascii_lowercase();
-    let rest = name.strip_prefix(folder);
-    rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('-') || folder.len() == NAME)
 }
 
 #[cfg(test)]

@@ -11,11 +11,11 @@
 //! and what looks like a credential. A folder isn't words for a screen: it is
 //! as the log has it, to be compared.
 
-mod claude;
-mod codex;
+pub(crate) mod claude;
+pub(crate) mod codex;
 #[cfg(test)]
 mod tests;
-mod turns;
+pub(crate) mod turns;
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;

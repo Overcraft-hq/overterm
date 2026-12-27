@@ -1,4 +1,4 @@
-use std::fs::{File, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::time::{Duration, SystemTime};
 
@@ -249,33 +249,10 @@ fn only_what_is_new_is_read_again() {
 }
 
 #[test]
-fn a_project_is_called_after_its_folder() {
-    for (folder, name) in [
-        ("/src/shop", "-src-shop"),
-        ("/src/Shop.next/", "-src-shop-next"),
-        (r"C:\Src\web", "c--src-web"),
-        (r"\\?\C:\Src\web", "c--src-web"),
-        ("/", ""),
-        // One for each unit of UTF-16.
-        ("/ş/🐢", "-----"),
-    ] {
-        assert_eq!(project(folder), name, "{folder}");
-    }
-    for (name, folder, may_be) in [
-        ("-src-shop", "-src-shop", true),
-        ("-Src-Shop-api", "-src-shop", true),
-        ("-src-shopping", "-src-shop", false),
-        ("-src", "-src-shop", false),
-        ("-src-shop", "", true),
-    ] {
-        assert_eq!(may_be_in(name, folder), may_be, "{name} in {folder}");
-    }
-    // Cut, and with a number behind it.
+fn a_long_folders_project_has_a_number_behind_its_name() {
     let long = format!("/src/{}", "a".repeat(300));
-    let cut = &project(&long)[..];
-    assert!(may_be_in(&format!("{cut}-1x2y3z"), cut));
     let mut home = Home::new();
-    let log = format!(".claude/projects/{cut}-1x2y3z/{ID}1.jsonl");
+    let log = format!(".claude/projects/-src-{}-1x2y3z/{ID}1.jsonl", "a".repeat(195));
     home.write(&log, &[asked(&format!("{long}/below"), "one")]);
     assert_eq!(home.words(&[&long]), ["one"]);
 }

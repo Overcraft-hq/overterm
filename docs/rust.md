@@ -34,7 +34,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
 | `core/crates/docker` | the Docker engine as Overterm speaks to it: found as the CLI finds it, reached over `overterm-net` (a remote one through the system's ssh forwarding its socket, started by `overterm-platform`), the `docker` CLI run through `overterm-platform` for what the API doesn't say (Compose's resolved files, buildx's history, Scout, a runtime's status), a fake engine of the tests' own; its answers, its log and JSON streams, archives, builds, Scout's reports, image names, stats, platforms, the lists' filter, Testcontainers' runs, Compose's projects — its files read, never written — and what they say (`facts`), an image older than its code (`stale`), a commit's plan, a volume's and a container's files, a tag's news from its registry, Apple's `container`, an agent's brief's parts; what a resource page's state shares, `page-state.md` |
-| `core/crates/usage` | what the agents used and what is left, what they are doing and the conversations they kept, from the files that they write themselves |
+| `core/crates/usage` | what the agents used and what is left, what they are doing, the conversations they kept and why they changed a file, from the files that they write themselves |
 | `core/crates/bridge` | the server by which agents reach the app's tools, and the one place where a person is asked for a yes |
 | `core/crates/logs` | a log read and kept, whoever writes it (Docker, Kubernetes): lines, the feed's bounded store, errors and pins, the paths a line names, a source followed again |
 | `core/crates/blocks` | what a pane has run: the command ledger from the shell's titles, its exits and the scrollbar; the list of its commands, each one's output out of the scrollback, what is said of one; its whole output as it goes out |
@@ -2567,6 +2567,22 @@ doing now. It asks no network and writes nothing. `cargo doc -p overterm-usage
 - **A conversation is read back** (`doing::page`) from its end, 400 turns or 4 MB at a
   time: what was asked and said, and a line for each tool, never what one answered. A
   page says where the one before it ends.
+- **Why a file changed** (`edits`) says the log of the agent that changed it: what the
+  agent said last before that, else what it was asked, else, after a command, what the
+  session is called. Never what it thought. An edit counts once the tool has answered
+  that it is done, at that time. Those of a checkout are of the sessions that were
+  started in it or below it, but not in another worktree inside it, and of those that
+  were started in the main worktree itself, from where an agent may have moved here; what
+  an agent did that another one started is the other's. A file is named as git names it,
+  with the links on the way to it followed. Only what stood before an edit explains it,
+  so a log is read from its beginning, once, and then only where it grew. Claude Code
+  writes down which lines an edit changed. Codex doesn't, nor do the logs of the agents
+  that Claude Code starts, and of opencode nothing is read.
+- **A reason can be committed alone** (`reasons`): each change that isn't staged goes to
+  the newest edit whose lines it touches, after the later edits have moved them. Where no
+  edit of a file has lines, the newest has all of it, as it has a file that git doesn't
+  know. What nobody's edit touches stands apart. The first line of a commit is the
+  reason's first sentence, without the way in which an agent begins one ("Now let me").
 - **A budget and a limit are said once** (`notices`): a budget for a day of all
   agents and one for a session over seven days, when what is known to have been
   spent reaches it; a window of a limit, when it is used to a given percentage and

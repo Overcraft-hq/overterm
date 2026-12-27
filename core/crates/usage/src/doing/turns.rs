@@ -127,7 +127,7 @@ pub(super) struct Turns {
 
 impl Turns {
     pub fn add(&mut self, who: Who, text: &str) {
-        let Some(text) = told(text) else { return };
+        let Some(text) = told(text, LONGEST) else { return };
         // Codex's second time.
         let last = self.newest_first.last();
         if who == Who::Agent && last.is_some_and(|it| it.who == who && it.text == text) {
@@ -137,12 +137,12 @@ impl Turns {
     }
 }
 
-/// `text` as it may be on a screen, its lines kept. `None`: there is nothing to see
-/// in it.
-fn told(text: &str) -> Option<String> {
+/// `text` as it may be on a screen, its lines kept, `most` characters of it. `None`:
+/// there is nothing to see in it.
+pub(crate) fn told(text: &str, most: usize) -> Option<String> {
     let lines: Vec<String> =
         text.lines().map(|line| plain(&line.replace('\t', "    ")).into_owned()).collect();
-    Some(excerpt(&lines.join("\n"), LONGEST)).filter(|text| !text.is_empty())
+    Some(excerpt(&lines.join("\n"), most)).filter(|text| !text.is_empty())
 }
 
 #[cfg(test)]

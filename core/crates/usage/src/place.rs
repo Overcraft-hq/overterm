@@ -17,7 +17,7 @@ pub(crate) fn is_whole(path: &str) -> bool {
     path.starts_with('/') || is_windows(path)
 }
 
-fn separators(path: &str) -> &'static [char] {
+pub(crate) fn separators(path: &str) -> &'static [char] {
     if is_windows(path) { &['/', '\\'] } else { &['/'] }
 }
 
@@ -44,6 +44,32 @@ fn within(path: &str, folder: &str) -> Option<usize> {
     let mut inner = parts(path);
     let is_in = parts(folder).all(|part| inner.next().is_some_and(|other| is_same(part, other)));
     (is_in && ignores_case == is_windows(path)).then(|| parts(folder).count())
+}
+
+/// Where `path` is in `folder`, with a `/` between the names on every system, as git
+/// says it. `None`: not in it.
+pub(crate) fn from(path: &str, folder: &str) -> Option<String> {
+    let names: Vec<&str> = parts(path).skip(within(path, folder)?).collect();
+    Some(names.join("/")).filter(|path| !path.is_empty())
+}
+
+/// `path` as it is meant in `folder`, with no `.` and no `..` in it. Neither is asked of
+/// the disk.
+pub(crate) fn joined(folder: &str, path: &str) -> String {
+    let whole = if is_whole(path) { path.to_owned() } else { format!("{folder}/{path}") };
+    let mut names: Vec<&str> = Vec::new();
+    for part in parts(&whole) {
+        match part {
+            "." => {}
+            ".." => drop(names.pop()),
+            _ => names.push(part),
+        }
+    }
+    match whole.strip_prefix(r"\\?\").unwrap_or(&whole) {
+        share if share.starts_with(r"\\") => format!(r"\\{}", names.join(r"\")),
+        _ if is_windows(&whole) => names.join(r"\"),
+        _ => format!("/{}", names.join("/")),
+    }
 }
 
 /// Whether `path` is `folder` or in it.
@@ -108,6 +134,33 @@ mod tests {
         assert_eq!(key("/x//ı/"), "/x/ı");
         assert_eq!(key("c:/Src/"), key(r"\\?\C:\src"));
         assert_ne!(key("/Src"), key("/src"));
+    }
+
+    #[test]
+    fn a_file_is_named_from_a_folder_and_found_from_it() {
+        for (path, folder, expected) in [
+            ("/src/api/core/main.rs", "/src/api", Some("core/main.rs")),
+            ("/src/api//core/", "/src/api/", Some("core")),
+            ("/src/apiary/main.rs", "/src/api", None),
+            ("/src/api", "/src/api", None),
+            (r"C:\Src\web\App\a.ts", r"c:\src\web", Some("App/a.ts")),
+            (r"\\?\C:\src\web\a.ts", r"C:\src\web", Some("a.ts")),
+            (r"/src/a\b.txt", "/src", Some(r"a\b.txt")),
+        ] {
+            assert_eq!(from(path, folder).as_deref(), expected, "{path} in {folder}");
+        }
+        for (folder, path, expected) in [
+            ("/src/api", "core/main.rs", "/src/api/core/main.rs"),
+            ("/src/api/", "./core/../main.rs", "/src/api/main.rs"),
+            ("/src/api", "../../../../x", "/x"),
+            ("/src/api", "/tmp/x", "/tmp/x"),
+            (r"C:\src\web", "app/a.ts", r"C:\src\web\app\a.ts"),
+            (r"C:\src\web", r"..\api\a.ts", r"C:\src\api\a.ts"),
+            (r"C:\src", r"\\server\share\a.ts", r"\\server\share\a.ts"),
+            (r"C:\src", "D:/a.ts", r"D:\a.ts"),
+        ] {
+            assert_eq!(joined(folder, path), expected, "{path} from {folder}");
+        }
     }
 
     #[test]

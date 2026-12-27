@@ -173,6 +173,13 @@ pub(crate) fn conversations(projects: &Path, is_wanted: impl Fn(&str) -> bool) -
         .collect()
 }
 
+/// What the agents wrote that a conversation started.
+pub(crate) fn started_by(conversation: &Path) -> Vec<Listed> {
+    let mut found = Vec::new();
+    below(&conversation.with_extension("").join("subagents"), 4, &mut |file| found.push(file));
+    found
+}
+
 /// `<session>.jsonl`, and one set aside: `<session>.orphaned-….jsonl` or
 /// `<session>.jsonl.superseded-…`.
 fn is_transcript(name: &str) -> bool {

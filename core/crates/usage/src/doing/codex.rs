@@ -54,7 +54,7 @@ pub(super) fn take(seen: &mut Seen, line: &[u8]) {
         ("session_meta" | "turn_context", _) => seen.ran_in(&text(&payload.cwd)),
         ("event_msg", "user_message") => {
             let message = text(&payload.message);
-            if !NOTES.iter().any(|note| message.trim_start().starts_with(note)) {
+            if !is_a_note(&message) {
                 seen.asked(&message, Who::Person);
             }
         }
@@ -114,6 +114,11 @@ const NOTES: [&str; 6] = [
     "<user_shell_command>",
     "<turn_aborted>",
 ];
+
+pub(crate) fn is_a_note(text: &str) -> bool {
+    let text = text.trim_start();
+    NOTES.iter().any(|note| text.starts_with(note))
+}
 
 fn detail(given: &Value) -> Option<String> {
     let text = |name: &str| given[name].as_str().map(str::to_owned);
