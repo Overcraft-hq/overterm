@@ -1,0 +1,17 @@
+//! The browser column's rules, apart from any web view (Swift's
+//! `Sources/Overterm/Browser`, its pure parts): each answers as the Swift
+//! app's does (`Tests/Answers/browser`). The view itself — WebKit,
+//! WebView2, WebKitGTK — is the desktop's.
+
+pub mod access;
+pub mod agent_hosts;
+pub mod driving;
+pub mod extension_sites;
+pub mod links;
+pub mod servers;
+pub mod start;
+pub mod status_line;
+pub mod tab_row;
+pub mod toolbar;
+pub mod tools;
+pub mod url;

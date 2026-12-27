@@ -2841,6 +2841,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "h2"
+version = "0.4.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b634322c4924093fe6a6e05ecbe5717cd3c6014934455f4ae8e5cf14ba3264a8"
+dependencies = [
+ "atomic-waker",
+ "bytes",
+ "fnv",
+ "futures-core",
+ "futures-sink",
+ "http",
+ "indexmap",
+ "slab",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "half"
 version = "2.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3161,7 +3180,9 @@ checksum = "0b4103e2402359816f712c8d94e2258d6a1af36030e67bdec27448b22526eb0c"
 dependencies = [
  "atomic-waker",
  "bytes",
+ "futures-channel",
  "futures-core",
+ "h2",
  "http",
  "http-body",
  "httparse",
@@ -4837,13 +4858,23 @@ name = "overterm-api-script"
 version = "0.0.0"
 dependencies = [
  "boa_engine",
+ "bytes",
+ "futures",
  "getrandom 0.4.4",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "miniz_oxide 0.9.1",
  "overterm-answers",
  "overterm-api",
  "overterm-database-tls",
  "overterm-net",
+ "overterm-platform",
  "serde_json",
  "sha1",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -4946,6 +4977,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-browser"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "serde_json",
+]
+
+[[package]]
 name = "overterm-bundle"
 version = "0.0.0"
 dependencies = [
@@ -5023,6 +5062,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-database-drivers"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "overterm-database",
+ "overterm-database-http",
+ "overterm-database-mysql",
+ "overterm-database-postgres",
+ "overterm-database-redis",
+ "overterm-database-sqlite",
+ "overterm-net",
+ "overterm-platform",
+ "tempfile",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
 name = "overterm-database-http"
 version = "0.0.0"
 dependencies = [
@@ -5037,6 +5094,24 @@ dependencies = [
  "ring",
  "serde_json",
  "tempfile",
+ "zeroize",
+]
+
+[[package]]
+name = "overterm-database-mysql"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "futures",
+ "getrandom 0.4.4",
+ "num-bigint 0.4.8",
+ "overterm-database",
+ "overterm-database-tls",
+ "overterm-platform",
+ "sha1",
+ "sha2",
+ "tempfile",
+ "tokio",
  "zeroize",
 ]
 
@@ -7860,6 +7935,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c9cc2678c2cdd569ef8215e2afd7954ada2ae20b4fdd2c5fe6139a3b02d105db"
 dependencies = [
  "rustls",
+ "tokio",
+]
+
+[[package]]
+name = "tokio-util"
+version = "0.7.20"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e464cf451ba96ebfc6f9b6542f17ee8b8956e33f1e40d9690624e59d7a7f8a4b"
+dependencies = [
+ "bytes",
+ "futures-core",
+ "futures-sink",
+ "libc",
+ "pin-project-lite",
  "tokio",
 ]
 

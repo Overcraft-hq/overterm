@@ -1,0 +1,10 @@
+{"answer":{"menu":"agent","shownByDefault":false,"title":"Ask an Agent About This Page","toggleKey":"browser.toolbarAskAgent"},"input":"askAgent"}
+{"answer":{"menu":"agent","shownByDefault":false,"title":"Pick an Element for an Agent","toggleKey":"browser.toolbarPickElement"},"input":"pickElement"}
+{"answer":{"menu":"develop","shownByDefault":false,"title":"Take a Screenshot","toggleKey":"browser.toolbarScreenshot"},"input":"screenshot"}
+{"answer":{"menu":"develop","shownByDefault":false,"title":"Web Inspector","toggleKey":"browser.toolbarInspector"},"input":"inspector"}
+{"answer":{"menu":"develop","shownByDefault":false,"title":"Device Mode","toggleKey":"browser.toolbarDeviceMode"},"input":"deviceMode"}
+{"answer":{"menu":"develop","shownByDefault":false,"title":"Site Data","toggleKey":"browser.toolbarSiteData"},"input":"siteData"}
+{"answer":{"menu":"develop","shownByDefault":false,"title":"Open in Your Browser","toggleKey":"browser.toolbarOpenExternally"},"input":"openExternally"}
+{"answer":{"menu":"develop","shownByDefault":true,"title":"Extensions' buttons","toggleKey":"browser.toolbarExtensions"},"input":"extensions"}
+{"answer":["askAgent","pickElement"],"input":"menu:agent"}
+{"answer":["screenshot","inspector","deviceMode","siteData","openExternally","extensions"],"input":"menu:develop"}

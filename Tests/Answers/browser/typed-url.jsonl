@@ -1,0 +1,51 @@
+{"answer":null,"input":{"typed":""}}
+{"answer":null,"input":{"typed":"   "}}
+{"answer":"http://localhost:3000","input":{"typed":"localhost:3000"}}
+{"answer":"http://localhost","input":{"typed":"localhost"}}
+{"answer":"http://localhost/app","input":{"typed":"localhost/app"}}
+{"answer":"http://localhost:3000","input":{"typed":":3000"}}
+{"answer":"https://duckduckgo.com/?q=:abc","input":{"typed":":abc"}}
+{"answer":"https://example.com","input":{"typed":"example.com"}}
+{"answer":"http://example.com:8443","input":{"typed":"example.com:8443"}}
+{"answer":"https://duckduckgo.com/?q=example.com/a%20b","input":{"typed":"example.com/a b"}}
+{"answer":"https://docs.rs/serde","input":{"typed":"docs.rs/serde"}}
+{"answer":"https://example.com/x?y=1","input":{"typed":"https://example.com/x?y=1"}}
+{"answer":"HTTP://LOCALHOST:1/","input":{"typed":"HTTP://LOCALHOST:1/"}}
+{"answer":"file:///Users/me/a.html","input":{"typed":"file:///Users/me/a.html"}}
+{"answer":"about:blank","input":{"typed":"about:blank"}}
+{"answer":"https://ftp://x.test/","input":{"typed":"ftp://x.test/"}}
+{"answer":"http://192.168.1.5:8000","input":{"typed":"192.168.1.5:8000"}}
+{"answer":"http://10.0.0.1","input":{"typed":"10.0.0.1"}}
+{"answer":"http://app.local","input":{"typed":"app.local"}}
+{"answer":"https://duckduckgo.com/?q=how%20to%20center%20a%20div","input":{"typed":"how to center a div"}}
+{"answer":"https://duckduckgo.com/?q=rust%20%26%20go%20%3D%20%3F","input":{"typed":"rust & go = ?"}}
+{"answer":"https://duckduckgo.com/?q=c%2B%2B%20%23include","input":{"typed":"c++ #include"}}
+{"answer":"https://duckduckgo.com/?q=100%25","input":{"typed":"100%"}}
+{"answer":"https://duckduckgo.com/?q=%C3%BCnicode%20arama","input":{"typed":"ünicode arama"}}
+{"answer":"https://duckduckgo.com/?q=foo:bar","input":{"typed":"foo:bar"}}
+{"answer":"https://mailto:me@example.com","input":{"typed":"mailto:me@example.com"}}
+{"answer":"https://duckduckgo.com/?q=javascript:alert(1)","input":{"typed":"javascript:alert(1)"}}
+{"answer":"https://a.b","input":{"typed":"a.b"}}
+{"answer":"http://[::1]:3000","input":{"typed":"[::1]:3000"}}
+{"answer":"https://example.org","input":{"typed":"  example.org  "}}
+{"answer":"https://duckduckgo.com/?q=x","input":{"typed":"x"}}
+{"answer":"https://duckduckgo.com/?q=emoji%20%F0%9F%8E%89","input":{"typed":"emoji 🎉"}}
+{"answer":"http://xn--caf-dma.test","input":{"typed":"café.test"}}
+{"answer":"https://duckduckgo.com/?q=how%20to%20center%20a%20div","input":{"engine":"duckduckgo","typed":"how to center a div"}}
+{"answer":"DuckDuckGo","input":{"label":"duckduckgo"}}
+{"answer":"https://duckduckgo.com/?q=a%26b%3Dc%3Fd%23e%2Bf/g:h@i%20~!'()*,;$%25","input":{"engine":"duckduckgo","search":"a&b=c?d#e+f/g:h@i ~!'()*,;$%"}}
+{"answer":"https://www.google.com/search?q=how%20to%20center%20a%20div","input":{"engine":"google","typed":"how to center a div"}}
+{"answer":"Google","input":{"label":"google"}}
+{"answer":"https://www.google.com/search?q=a%26b%3Dc%3Fd%23e%2Bf/g:h@i%20~!'()*,;$%25","input":{"engine":"google","search":"a&b=c?d#e+f/g:h@i ~!'()*,;$%"}}
+{"answer":"https://www.bing.com/search?q=how%20to%20center%20a%20div","input":{"engine":"bing","typed":"how to center a div"}}
+{"answer":"Bing","input":{"label":"bing"}}
+{"answer":"https://www.bing.com/search?q=a%26b%3Dc%3Fd%23e%2Bf/g:h@i%20~!'()*,;$%25","input":{"engine":"bing","search":"a&b=c?d#e+f/g:h@i ~!'()*,;$%"}}
+{"answer":"https://kagi.com/search?q=how%20to%20center%20a%20div","input":{"engine":"kagi","typed":"how to center a div"}}
+{"answer":"Kagi","input":{"label":"kagi"}}
+{"answer":"https://kagi.com/search?q=a%26b%3Dc%3Fd%23e%2Bf/g:h@i%20~!'()*,;$%25","input":{"engine":"kagi","search":"a&b=c?d#e+f/g:h@i ~!'()*,;$%"}}
+{"answer":"https://www.startpage.com/do/search?q=how%20to%20center%20a%20div","input":{"engine":"startpage","typed":"how to center a div"}}
+{"answer":"Startpage","input":{"label":"startpage"}}
+{"answer":"https://www.startpage.com/do/search?q=a%26b%3Dc%3Fd%23e%2Bf/g:h@i%20~!'()*,;$%25","input":{"engine":"startpage","search":"a&b=c?d#e+f/g:h@i ~!'()*,;$%"}}
+{"answer":"https://search.brave.com/search?q=how%20to%20center%20a%20div","input":{"engine":"brave","typed":"how to center a div"}}
+{"answer":"Brave Search","input":{"label":"brave"}}
+{"answer":"https://search.brave.com/search?q=a%26b%3Dc%3Fd%23e%2Bf/g:h@i%20~!'()*,;$%25","input":{"engine":"brave","search":"a&b=c?d#e+f/g:h@i ~!'()*,;$%"}}

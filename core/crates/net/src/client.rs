@@ -1,18 +1,20 @@
 //! Requests, streams and upgrades, done on the [`Net`]'s own threads.
 
 use std::collections::VecDeque;
+use std::convert::Infallible;
 use std::future::Future;
 use std::io;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use bytes::Bytes;
 use futures::channel::{mpsc, oneshot};
 use futures::{SinkExt, StreamExt};
-use http_body_util::{BodyExt, Full};
-use hyper::body::Incoming;
-use hyper::client::conn::http1::{self, SendRequest};
-use hyper_util::rt::TokioIo;
+use http_body_util::combinators::UnsyncBoxBody;
+use http_body_util::{BodyExt, Full, StreamBody};
+use hyper::body::{Frame, Incoming};
+use hyper::client::conn::{http1, http2};
+use hyper_util::rt::{TokioExecutor, TokioIo};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 use crate::address::Address;
@@ -30,6 +32,30 @@ struct Shared {
     runtime: tokio::runtime::Runtime,
     /// `Err`: the system's certificates couldn't be read, and why.
     tls: Result<Arc<rustls::ClientConfig>, String>,
+    /// The same, asking for HTTP/2 by ALPN.
+    tls_h2: Result<Arc<rustls::ClientConfig>, String>,
+}
+
+/// Which HTTP a transport speaks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Protocol {
+    #[default]
+    Http1,
+    /// HTTP/2: with prior knowledge over plain TCP or a unix socket (h2c), by
+    /// ALPN over TLS — a server that doesn't agree to `h2` fails the request.
+    Http2,
+}
+
+/// A request's body as hyper sends it: whole, or as it is written.
+type Body = UnsyncBoxBody<Bytes, Infallible>;
+
+/// Headers as a list, in the order they came.
+type Headers = Vec<(String, String)>;
+/// An answer's status, headers and body still to read.
+type Started = (u16, Headers, Incoming);
+
+fn whole(bytes: Bytes) -> Body {
+    Full::new(bytes).boxed_unsync()
 }
 
 impl Net {
@@ -39,12 +65,21 @@ impl Net {
             .thread_name("overterm-net")
             .enable_all()
             .build()?;
-        Ok(Net(Arc::new(Shared { runtime, tls: tls_config() })))
+        let tls = tls_config();
+        let tls_h2 = tls.clone().map(|config| with_alpn(&config, b"h2"));
+        Ok(Net(Arc::new(Shared { runtime, tls, tls_h2 })))
     }
 
-    /// A server at `address`, its requests' `Host` header `host`.
+    /// A server at `address`, its requests' `Host` header `host` (over
+    /// HTTP/2, their `:authority`).
     pub fn transport(&self, address: Address, host: impl Into<String>) -> Transport {
-        Transport { net: self.clone(), address, host: host.into(), limits: Limits::default() }
+        Transport {
+            net: self.clone(),
+            address,
+            host: host.into(),
+            limits: Limits::default(),
+            protocol: Protocol::Http1,
+        }
     }
 
     fn spawn<F: Future<Output = ()> + Send + 'static>(&self, work: F) {
@@ -58,6 +93,12 @@ fn tls_config() -> Result<Arc<rustls::ClientConfig>, String> {
         rustls::ClientConfig::with_platform_verifier().map_err(|error| error.to_string())?;
     config.alpn_protocols = vec![b"http/1.1".to_vec()];
     Ok(Arc::new(config))
+}
+
+fn with_alpn(config: &Arc<rustls::ClientConfig>, protocol: &[u8]) -> Arc<rustls::ClientConfig> {
+    let mut config = (**config).clone();
+    config.alpn_protocols = vec![protocol.to_vec()];
+    Arc::new(config)
 }
 
 /// How long and how much.
@@ -115,6 +156,7 @@ pub struct Transport {
     address: Address,
     host: String,
     limits: Limits,
+    protocol: Protocol,
 }
 
 /// A chunk at a time, as they come; fewer than this wait unread, so the
@@ -125,6 +167,13 @@ impl Transport {
     #[must_use]
     pub fn limits(mut self, limits: Limits) -> Transport {
         self.limits = limits;
+        self
+    }
+
+    /// Speaking `protocol`: HTTP/2 for gRPC.
+    #[must_use]
+    pub fn protocol(mut self, protocol: Protocol) -> Transport {
+        self.protocol = protocol;
         self
     }
 
@@ -154,7 +203,8 @@ impl Transport {
 
     async fn send_here(&self, request: Request, cancel: &Cancel) -> Result<Response, Error> {
         let work = async {
-            let (status, headers, body) = self.answer(request, cancel, false).await?;
+            let body = whole(request.body.clone());
+            let (status, headers, body) = self.answer(request, body, cancel, false).await?;
             let body = read_bounded(body, self.limits.body).await?;
             Ok(Response { status, headers, body })
         };
@@ -171,50 +221,88 @@ impl Transport {
         let (answer, answered) = oneshot::channel();
         let (transport, cancel) = (self.clone(), cancel.clone());
         self.net.spawn(async move {
+            let body = whole(request.body.clone());
             let started =
-                transport.bounded(&cancel, transport.answer(request, &cancel, false)).await;
-            let (status, headers, mut body) = match started {
-                Ok(started) => started,
-                Err(error) => {
-                    let _ = answer.send(Err(error));
-                    return;
-                }
-            };
-            let (mut chunks, received) = mpsc::channel(CHUNKS_AHEAD);
-            let stream = Stream {
-                status,
-                headers,
-                chunks: received,
-                cancel: cancel.clone(),
-                lines: Lines::new(),
-                queued: VecDeque::new(),
-                ended: false,
-            };
-            if answer.send(Ok(stream)).is_err() {
-                return;
-            }
-            loop {
-                let frame = tokio::select! {
-                    () = cancel.cancelled() => break,
-                    frame = body.frame() => frame,
-                };
-                let item = match frame {
-                    None => break,
-                    Some(Err(error)) => {
-                        Err(Error::Broken(format!("the answer broke off: {error}")))
-                    }
-                    Some(Ok(frame)) => match frame.into_data() {
-                        Ok(data) => Ok(data),
-                        Err(_) => continue,
-                    },
-                };
-                let failed = item.is_err();
-                if chunks.send(item).await.is_err() || failed {
-                    break;
-                }
-            }
+                transport.bounded(&cancel, transport.answer(request, body, &cancel, false)).await;
+            transport.pump(started, &cancel, answer).await;
         });
         async move { answered.await.unwrap_or_else(|_| Err(stopped())) }
+    }
+
+    /// A request whose body is written as it goes, and its answer read as it
+    /// comes: a gRPC stream's both ways. The answer's headers may wait for
+    /// what is written first; [`Transport::limits`]' timeout bounds that wait.
+    pub fn duplex(&self, request: Request, cancel: &Cancel) -> Duplex {
+        let (outgoing, sent) = mpsc::channel::<Bytes>(CHUNKS_AHEAD);
+        let body = StreamBody::new(sent.map(|bytes| Ok::<_, Infallible>(Frame::data(bytes))));
+        let (answer, answered) = oneshot::channel();
+        let (transport, cancel) = (self.clone(), cancel.clone());
+        self.net.spawn(async move {
+            let started = transport
+                .bounded(&cancel, transport.answer(request, body.boxed_unsync(), &cancel, false))
+                .await;
+            transport.pump(started, &cancel, answer).await;
+        });
+        Duplex {
+            writer: BodyWriter { outgoing, _net: self.net.clone() },
+            answer: Answer { answered, _net: self.net.clone() },
+        }
+    }
+
+    /// An answer's body handed over as it comes, its trailers kept.
+    async fn pump(
+        &self,
+        started: Result<Started, Error>,
+        cancel: &Cancel,
+        answer: oneshot::Sender<Result<Stream, Error>>,
+    ) {
+        let (status, headers, mut body) = match started {
+            Ok(started) => started,
+            Err(error) => {
+                let _ = answer.send(Err(error));
+                return;
+            }
+        };
+        let (mut chunks, received) = mpsc::channel(CHUNKS_AHEAD);
+        let trailers = Arc::new(Mutex::new(None));
+        let stream = Stream {
+            status,
+            headers,
+            chunks: received,
+            cancel: cancel.clone(),
+            lines: Lines::new(),
+            queued: VecDeque::new(),
+            ended: false,
+            trailers: trailers.clone(),
+            _net: self.net.clone(),
+        };
+        if answer.send(Ok(stream)).is_err() {
+            return;
+        }
+        loop {
+            let frame = tokio::select! {
+                () = cancel.cancelled() => break,
+                frame = body.frame() => frame,
+            };
+            let item = match frame {
+                None => break,
+                Some(Err(error)) => Err(Error::Broken(format!("the answer broke off: {error}"))),
+                Some(Ok(frame)) => match frame.into_data() {
+                    Ok(data) => Ok(data),
+                    Err(frame) => {
+                        if let Ok(map) = frame.into_trailers() {
+                            *trailers.lock().unwrap_or_else(PoisonError::into_inner) =
+                                Some(header_list(&map));
+                        }
+                        continue;
+                    }
+                },
+            };
+            let failed = item.is_err();
+            if chunks.send(item).await.is_err() || failed {
+                break;
+            }
+        }
     }
 
     /// [`Transport::stream`] on this thread, which waits for the headers.
@@ -292,22 +380,20 @@ impl Transport {
         request: Request,
         cancel: &Cancel,
     ) -> Result<(Vec<(String, String)>, TokioIo<hyper::upgrade::Upgraded>), Error> {
+        if self.protocol == Protocol::Http2 {
+            return Err(Error::Broken("HTTP/2 switches to no other protocol".to_owned()));
+        }
         let mut sender = self.connect(true).await?;
         if cancel.is_cancelled() {
             return Err(Error::Cancelled);
         }
-        let response = sender.send_request(self.build(request)?).await.map_err(broken)?;
+        let body = whole(request.body.clone());
+        let response = sender.send_request(self.build(request, body)?).await.map_err(broken)?;
         let status = response.status().as_u16();
         if status != 101 {
             return Err(Error::NotUpgraded { status });
         }
-        let headers = response
-            .headers()
-            .iter()
-            .map(|(name, value)| {
-                (name.as_str().to_owned(), String::from_utf8_lossy(value.as_bytes()).into_owned())
-            })
-            .collect();
+        let headers = header_list(response.headers());
         let upgraded = hyper::upgrade::on(response).await.map_err(broken)?;
         Ok((headers, TokioIo::new(upgraded)))
     }
@@ -332,49 +418,57 @@ impl Transport {
     async fn answer(
         &self,
         request: Request,
+        body: Body,
         cancel: &Cancel,
         upgrades: bool,
-    ) -> Result<(u16, Vec<(String, String)>, Incoming), Error> {
+    ) -> Result<Started, Error> {
         let mut sender = self.connect(upgrades).await?;
         if cancel.is_cancelled() {
             return Err(Error::Cancelled);
         }
-        let response = sender.send_request(self.build(request)?).await.map_err(broken)?;
+        let response = sender.send_request(self.build(request, body)?).await.map_err(broken)?;
         let (parts, body) = response.into_parts();
-        let headers = parts
-            .headers
-            .iter()
-            .map(|(name, value)| {
-                (name.as_str().to_owned(), String::from_utf8_lossy(value.as_bytes()).into_owned())
-            })
-            .collect();
-        Ok((parts.status.as_u16(), headers, body))
+        Ok((parts.status.as_u16(), header_list(&parts.headers), body))
     }
 
-    fn build(&self, request: Request) -> Result<http::Request<Full<Bytes>>, Error> {
-        let mut builder = http::Request::builder()
-            .method(request.method)
-            .uri(&request.path)
-            .header(http::header::HOST, &self.host);
+    fn build(&self, request: Request, body: Body) -> Result<http::Request<Body>, Error> {
+        let mut builder = http::Request::builder().method(request.method);
+        builder = match self.protocol {
+            Protocol::Http1 => builder.uri(&request.path).header(http::header::HOST, &self.host),
+            // HTTP/2 says the server in the request's own `:scheme` and
+            // `:authority`, not a header.
+            Protocol::Http2 => {
+                let scheme = match self.address {
+                    Address::Tls { .. } | Address::TlsWith { .. } => "https",
+                    _ => "http",
+                };
+                builder.uri(format!("{scheme}://{}{}", self.host, request.path))
+            }
+        };
         for (name, value) in &request.headers {
             builder = builder.header(name, value);
         }
         builder
-            .body(Full::new(request.body))
+            .body(body)
             .map_err(|error| Error::Broken(format!("the request can't be made: {error}")))
     }
 
-    async fn connect(&self, upgrades: bool) -> Result<SendRequest<Full<Bytes>>, Error> {
+    async fn connect(&self, upgrades: bool) -> Result<Sender, Error> {
+        let protocol = self.protocol;
         match &self.address {
             Address::Tcp { host, port } => {
                 let stream = tokio::net::TcpStream::connect((host.as_str(), *port)).await.map_err(
                     |error| Error::Unreachable(format!("couldn't reach {host}:{port}: {error}")),
                 )?;
                 let _ = stream.set_nodelay(true);
-                handshake(stream, upgrades).await
+                handshake(stream, upgrades, protocol).await
             }
             Address::Tls { host, port } => {
-                let config = self.net.0.tls.clone().map_err(|why| {
+                let tls = match protocol {
+                    Protocol::Http1 => &self.net.0.tls,
+                    Protocol::Http2 => &self.net.0.tls_h2,
+                };
+                let config = tls.clone().map_err(|why| {
                     Error::Broken(format!("the system's certificates can't be read: {why}"))
                 })?;
                 let stream = tokio::net::TcpStream::connect((host.as_str(), *port)).await.map_err(
@@ -388,12 +482,17 @@ impl Transport {
                     .connect(name, stream)
                     .await
                     .map_err(|error| Error::Broken(format!("TLS with {host} failed: {error}")))?;
-                handshake(tls, upgrades).await
+                agreed(&tls, host, protocol)?;
+                handshake(tls, upgrades, protocol).await
             }
             Address::TlsWith { host, port, name, config } => {
                 let mut config = config.clone();
                 if config.alpn_protocols.is_empty() {
-                    Arc::make_mut(&mut config).alpn_protocols = vec![b"http/1.1".to_vec()];
+                    let asked: &[u8] = match protocol {
+                        Protocol::Http1 => b"http/1.1",
+                        Protocol::Http2 => b"h2",
+                    };
+                    Arc::make_mut(&mut config).alpn_protocols = vec![asked.to_vec()];
                 }
                 let stream = tokio::net::TcpStream::connect((host.as_str(), *port)).await.map_err(
                     |error| Error::Unreachable(format!("couldn't reach {host}:{port}: {error}")),
@@ -407,9 +506,10 @@ impl Transport {
                     .connect(server, stream)
                     .await
                     .map_err(|error| Error::Broken(format!("TLS with {host} failed: {error}")))?;
-                handshake(tls, upgrades).await
+                agreed(&tls, host, protocol)?;
+                handshake(tls, upgrades, protocol).await
             }
-            Address::Unix(path) => unix(path, upgrades).await,
+            Address::Unix(path) => unix(path, upgrades, protocol).await,
             Address::Found(finder) => {
                 // A finder may block (an ssh forward opening): never on the
                 // runtime's own threads.
@@ -418,32 +518,83 @@ impl Transport {
                     .await
                     .map_err(|_| Error::Unreachable("couldn't find the socket".to_owned()))?
                     .map_err(|error| Error::Unreachable(error.to_string()))?;
-                unix(&path, upgrades).await
+                unix(&path, upgrades, protocol).await
             }
         }
     }
 }
 
+/// Over TLS, HTTP/2 only where the server agreed to it by ALPN.
+fn agreed<T>(
+    tls: &tokio_rustls::client::TlsStream<T>,
+    host: &str,
+    protocol: Protocol,
+) -> Result<(), Error> {
+    if protocol == Protocol::Http2 && tls.get_ref().1.alpn_protocol() != Some(b"h2") {
+        return Err(Error::Broken(format!("{host} doesn't speak HTTP/2 over TLS")));
+    }
+    Ok(())
+}
+
+/// A connection's sending end, in either HTTP.
+enum Sender {
+    Http1(http1::SendRequest<Body>),
+    Http2(http2::SendRequest<Body>),
+}
+
+impl Sender {
+    async fn send_request(
+        &mut self,
+        request: http::Request<Body>,
+    ) -> Result<http::Response<Incoming>, hyper::Error> {
+        match self {
+            Sender::Http1(sender) => sender.send_request(request).await,
+            Sender::Http2(sender) => sender.send_request(request).await,
+        }
+    }
+}
+
+fn header_list(headers: &http::HeaderMap) -> Vec<(String, String)> {
+    headers
+        .iter()
+        .map(|(name, value)| {
+            (name.as_str().to_owned(), String::from_utf8_lossy(value.as_bytes()).into_owned())
+        })
+        .collect()
+}
+
 #[cfg(unix)]
-async fn unix(path: &std::path::Path, upgrades: bool) -> Result<SendRequest<Full<Bytes>>, Error> {
+async fn unix(path: &std::path::Path, upgrades: bool, protocol: Protocol) -> Result<Sender, Error> {
     let stream = tokio::net::UnixStream::connect(path)
         .await
         .map_err(|error| Error::Unreachable(format!("no server at {}: {error}", path.display())))?;
-    handshake(stream, upgrades).await
+    handshake(stream, upgrades, protocol).await
 }
 
 #[cfg(not(unix))]
-async fn unix(path: &std::path::Path, _upgrades: bool) -> Result<SendRequest<Full<Bytes>>, Error> {
+async fn unix(
+    path: &std::path::Path,
+    _upgrades: bool,
+    _protocol: Protocol,
+) -> Result<Sender, Error> {
     Err(Error::Unreachable(format!(
         "{} is a unix socket, which this system's servers aren't reached by",
         path.display()
     )))
 }
 
-async fn handshake<T>(io: T, upgrades: bool) -> Result<SendRequest<Full<Bytes>>, Error>
+async fn handshake<T>(io: T, upgrades: bool, protocol: Protocol) -> Result<Sender, Error>
 where
     T: AsyncRead + AsyncWrite + Send + Unpin + 'static,
 {
+    if protocol == Protocol::Http2 {
+        let (sender, connection) =
+            http2::handshake(TokioExecutor::new(), TokioIo::new(io)).await.map_err(broken)?;
+        tokio::spawn(async move {
+            let _ = connection.await;
+        });
+        return Ok(Sender::Http2(sender));
+    }
     let (sender, connection) = http1::handshake(TokioIo::new(io)).await.map_err(broken)?;
     // The connection lives while the request does: it ends with it.
     if upgrades {
@@ -455,7 +606,7 @@ where
             let _ = connection.await;
         });
     }
-    Ok(sender)
+    Ok(Sender::Http1(sender))
 }
 
 async fn read_bounded(mut body: Incoming, limit: usize) -> Result<Vec<u8>, Error> {
@@ -490,9 +641,18 @@ pub struct Stream {
     lines: Lines,
     queued: VecDeque<Line>,
     ended: bool,
+    trailers: Arc<Mutex<Option<Headers>>>,
+    /// What carries it lives as long as it does.
+    _net: Net,
 }
 
 impl Stream {
+    /// The trailers the answer ended with (gRPC's status), once it has ended;
+    /// `None` before, or when it sent none.
+    pub fn trailers(&self) -> Option<Vec<(String, String)>> {
+        self.trailers.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
     /// The next chunk; `None` at the end.
     pub async fn next(&mut self) -> Option<Result<Bytes, Error>> {
         self.chunks.next().await
@@ -531,6 +691,55 @@ impl Stream {
 impl Drop for Stream {
     fn drop(&mut self) {
         self.cancel.cancel();
+    }
+}
+
+/// A request written as it goes ([`Transport::duplex`]) and its answer.
+pub struct Duplex {
+    pub writer: BodyWriter,
+    pub answer: Answer,
+}
+
+/// A request's body, written a chunk at a time. Dropped or
+/// [`finish`](Self::finish)ed, the body ends.
+pub struct BodyWriter {
+    outgoing: mpsc::Sender<Bytes>,
+    _net: Net,
+}
+
+impl BodyWriter {
+    /// Sends `bytes`, waiting while the server is behind.
+    pub async fn write(&mut self, bytes: impl Into<Bytes>) -> Result<(), Error> {
+        self.outgoing
+            .send(bytes.into())
+            .await
+            .map_err(|_| Error::Broken("the request is closed".to_owned()))
+    }
+
+    pub fn write_blocking(&mut self, bytes: impl Into<Bytes>) -> Result<(), Error> {
+        futures::executor::block_on(self.write(bytes))
+    }
+
+    /// Ends the body: nothing more will be written.
+    pub fn finish(mut self) {
+        self.outgoing.close_channel();
+    }
+}
+
+/// A duplex request's answer, to wait for.
+pub struct Answer {
+    answered: oneshot::Receiver<Result<Stream, Error>>,
+    _net: Net,
+}
+
+impl Answer {
+    /// Its headers, then its body as it comes.
+    pub async fn wait(self) -> Result<Stream, Error> {
+        self.answered.await.unwrap_or_else(|_| Err(stopped()))
+    }
+
+    pub fn wait_blocking(self) -> Result<Stream, Error> {
+        futures::executor::block_on(self.wait())
     }
 }
 

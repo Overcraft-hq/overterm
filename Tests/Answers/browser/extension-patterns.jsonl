@@ -1,0 +1,13 @@
+{"answer":{"matches":["<all_urls>","*://*/*","https://*/*","*://example.test/*","*://*.example.test/*","*://example.test:443/*","*://example.test"],"pattern":"*://example.test/*","site":"example.test"},"input":"https://example.test/"}
+{"answer":{"matches":["<all_urls>","*://*/*","http://example.test/*","*://example.test/*","*://*.example.test/*","*://example.test:443/*","*://example.test","*://example.test/*x=1"],"pattern":"*://example.test/*","site":"example.test"},"input":"http://example.test:8080/a/b?x=1"}
+{"answer":{"matches":["<all_urls>","*://*/*","https://*/*","*://*.example.test/*","https://*.example.test/path*","*://*/*.html"],"pattern":"*://a.example.test/*","site":"a.example.test"},"input":"https://a.example.test/path/page.html"}
+{"answer":{"matches":["<all_urls>","*://*/*","https://*/*"],"pattern":"*://example.test.evil/*","site":"example.test.evil"},"input":"https://example.test.evil/"}
+{"answer":{"matches":[],"pattern":null,"site":null},"input":"file:///Users/me/a.html"}
+{"answer":{"matches":["<all_urls>","ws://*/*"],"pattern":null,"site":"localhost"},"input":"ws://localhost:9000/s"}
+{"answer":{"matches":["<all_urls>"],"pattern":null,"site":"x.test"},"input":"wss://x.test/"}
+{"answer":{"matches":[],"pattern":null,"site":null},"input":"about:blank"}
+{"answer":{"matches":[],"pattern":null,"site":"example.test"},"input":"ftp://example.test/"}
+{"answer":{"matches":["<all_urls>","*://*/*","https://*/*","*://example.test/*","*://*.example.test/*","*://example.test:443/*","*://example.test","https://example.test/Docs"],"pattern":"*://example.test/*","site":"example.test"},"input":"https://EXAMPLE.test/Docs"}
+{"answer":{"matches":["<all_urls>","*://*/*"],"pattern":"*://::1/*","site":"::1"},"input":"http://[::1]:3000/"}
+{"answer":{"matches":["<all_urls>","*://*/*","https://*/*","*://example.test/*","*://*.example.test/*","*://example.test:443/*","*://example.test"],"pattern":"*://example.test/*","site":"example.test"},"input":"https://example.test/p%20q"}
+{"answer":{"matches":[],"pattern":null,"site":null},"input":"data:text/html,x"}

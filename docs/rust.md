@@ -24,6 +24,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/agents` | the coding agents in the panes: what each asks and does, how it is answered, started and picked up again, who needs the person first |
 | `core/crates/agent-tools` | what an agent tells and asks the person of itself, as tools of the bridge: a line of what it does, a question with a few answers |
 | `core/crates/notes` | a vault of notes as Obsidian keeps one: its files, links, index, renames, search, bases, drawings |
+| `core/crates/browser` | the browser column's rules, apart from any web view: its row of chrome, which links it takes, what agents may reach, what extensions are granted |
 | `core/crates/masking` | what must not be read in a text somebody else wrote: credentials, an address's password |
 | `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |
 | `core/crates/kube` | the way to a cluster: a person's contexts from `kubectl`'s own files, and what is asked of one |
@@ -52,6 +53,20 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/onboarding` | learning as you go: which launch this is, what a fresh install sets once, the welcome sheet, the Start card's steps and tips and every sentence they say, the setup check's rows |
 | `core/crates/search` | ⌘F's and Go to File's rules: the fuzzy score and file names ranked, git grep's arguments and its output read back, the panes that printed a query, which rows each scope shows |
 | `core/crates/github` | what the person's `gh` answers, read: pull requests, their checks, conversation and review threads, CI gone red and a failed job's log, masked, the inbox across repositories in one GraphQL call and what of it is unread; `gh` itself, run through `overterm-platform` with git's environment, its login its own |
+| `core/crates/answers` | the shared answers' reader: the cases the Swift app records under `Tests/Answers`, checked byte for byte (docs/rust-answers.md) |
+| `core/crates/settings` | settings.json and keybindings.json as the Swift app reads and edits them: JSON5 read, edited in place, the schema, what is held when changed outside |
+| `core/crates/cli` | the `overterm` command: its words, the app it reaches and what it is told |
+| `core/crates/git` | git as Overterm reads it: status, diffs, the log and its graph, refs, stashes, worktrees, blame, search, conflicts, stacks' readers, a remote's address without its password |
+| `core/crates/net` | HTTP/1.1 — or HTTP/2 (`Protocol::Http2`: prior knowledge over TCP or a unix socket, ALPN `h2` over TLS) — to a server over TCP, TLS (the system's certificates, or a configuration of the caller's) or a unix socket: bounded, cancellable, streamed, upgraded into bytes both ways; a body written as it goes beside its answer read as it comes (`duplex`), an answer's trailers |
+| `core/crates/api` | the API client's files and plans: Bruno's `.bru` written back byte for byte, a request, variables, the plan that goes out, AWS SigV4, the importers (cURL, `.http`, Postman, OpenAPI in JSON or YAML), GraphQL's schema, Protobuf by descriptor, saved examples, the mock server's answers, a collection on disk, cookies, MCP servers' configs and OAuth's pure parts, an environment's secrets, a WebSocket's plan |
+| `core/crates/api-script` | the API client running: Bruno's scripts in Boa over the Swift app's own prelude, a request from start to end, the HTTP client over `overterm-net`, the collection runner, WebSockets; the MCP client (`mcp`: JSON-RPC over a process's stdio started by `overterm-platform`, Streamable HTTP and the 2024 SSE transport, the server's own requests answered, refused or waited on) and MCP authorization's network side (`mcp_sign_in`: discovery, registration, the loopback redirect, the token exchange and refresh); gRPC (`grpc`: over `overterm-net`'s HTTP/2, unary and every stream, length-prefixed messages by `overterm_api::protobuf`, gzip read, status and trailers, server reflection, a call left open) |
+| `core/crates/database` | the database client's core: SQL's text and dialects, completion, export, every console language and the per-kind dispatcher, connections and their secrets, table edits, S3's signer, the SSH tunnel, Kafka's wire, BSON and Mongo's sign-in |
+| `core/crates/database-sqlite` | SQLite through its C library, bundled: the one database crate with `unsafe`, each block with its reason |
+| `core/crates/database-postgres` | PostgreSQL's protocol: SCRAM, TLS, cancel, the catalog, values as the server writes them |
+| `core/crates/database-mysql` | MySQL's and MariaDB's protocol, spoken here: the v10 handshake, mysql_native_password and caching_sha2_password (its RSA step too), TLS, text queries, values as the server writes them, KILL QUERY |
+| `core/crates/database-redis` | Redis over RESP, plain or TLS |
+| `core/crates/database-tls` | TLS for the databases' sockets (and the API client's trusted hosts): any certificate, the system's, or a CA's bundle |
+| `core/crates/database-http` | the databases reached over HTTP: ClickHouse, InfluxDB, Neo4j, Elasticsearch/OpenSearch, RabbitMQ, Kafka Connect, ksqlDB, DynamoDB, Prometheus/Loki/Tempo |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
