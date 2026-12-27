@@ -491,13 +491,17 @@ package enum TerraformAttributeDiff {
         func cut(_ line: String) -> String { TerraformPlanText.cut(TerraformPlanText.escaped(line), to: 400) }
         var lines: [TextLine] = []
         var shownNew = 0
-        for block in LineDiff.blocks(base: a, current: b) {
+        let blocks = LineDiff.blocks(base: a, current: b)
+        for (at, block) in blocks.enumerated() {
             let from = max(shownNew, block.bLow - context)
             if from > shownNew { lines.append(TextLine(kind: .gap, text: "")) }
             for index in from..<block.bLow where index < new.count { lines.append(TextLine(kind: .same, text: cut(new[index]))) }
             for index in block.aLow..<block.aHigh where index < old.count { lines.append(TextLine(kind: .removed, text: cut(old[index]))) }
             for index in block.bLow..<block.bHigh where index < new.count { lines.append(TextLine(kind: .added, text: cut(new[index]))) }
-            let to = min(new.count, block.bHigh + context)
+            // Not into the next one, whose lines aren't the same: with one
+            // line between two, the next `from` would be past its `bLow`.
+            let next = at + 1 < blocks.count ? blocks[at + 1].bLow : new.count
+            let to = min(new.count, block.bHigh + context, next)
             for index in block.bHigh..<max(block.bHigh, to) { lines.append(TextLine(kind: .same, text: cut(new[index]))) }
             shownNew = max(shownNew, to)
             if lines.count >= maxTextLines { break }
