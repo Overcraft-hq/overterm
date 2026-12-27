@@ -55,6 +55,9 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 proptest = "1"
 raw-window-handle = "0.6"
 regex = "1"
+# The ring rustls already builds: a service account's JWT signed RS256 (the
+# databases), an update's Ed25519 signature.
+ring = "0.17"
 rustix = "1"
 # TLS over a socket of a crate's own (HTTP, the database drivers): ring, no
 # aws-lc, and the system's certificates through its verifier. Each crate

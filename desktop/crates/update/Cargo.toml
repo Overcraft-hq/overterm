@@ -1,6 +1,6 @@
 [package]
 name = "overterm-update"
-description = "Is there a newer Overterm, and what is said of it: versions compared, a release read, a download's check, the changelog's entries and the What's new chip"
+description = "Is there a newer Overterm, and what is said of it: versions compared, a release read and its file picked for this computer, the release's signed sums checked before a download is used, the changelog's entries and the What's new chip"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,10 +10,20 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+base64.workspace = true
+# A .deb's path typed for the person's `apt`.
+overterm-command-line = { path = "../../../core/crates/command-line" }
+overterm-net = { path = "../../../core/crates/net" }
 # Which launch this is (`Launch`), for the version an update came from.
 overterm-onboarding = { path = "../../../core/crates/onboarding" }
+# The release's sums' Ed25519 signature.
+ring.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
+sha2.workspace = true
+# A download kept beside where it goes until it is checked.
+tempfile.workspace = true
 
 [dev-dependencies]
+futures = { workspace = true, features = ["executor"] }
 overterm-answers = { path = "../../../core/crates/answers" }
