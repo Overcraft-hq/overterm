@@ -56,6 +56,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/database` | the database client's core: SQL's text and dialects, completion, export, every console language and the per-kind dispatcher, connections and their secrets, table edits, S3's signer, the SSH tunnel, Kafka's wire, BSON and Mongo's sign-in |
 | `core/crates/database-sqlite` | SQLite through its C library, bundled: the one database crate with `unsafe`, each block with its reason |
 | `core/crates/database-postgres` | PostgreSQL's protocol: SCRAM, TLS, cancel, the catalog, values as the server writes them |
+| `core/crates/database-mysql` | MySQL's and MariaDB's protocol, spoken here: the v10 handshake, mysql_native_password and caching_sha2_password (its RSA step too), TLS, text queries, values as the server writes them, KILL QUERY |
 | `core/crates/database-redis` | Redis over RESP, plain or TLS |
 | `core/crates/database-tls` | TLS for the databases' sockets (and the API client's trusted hosts): any certificate, the system's, or a CA's bundle |
 | `core/crates/database-http` | the databases reached over HTTP: ClickHouse, InfluxDB, Neo4j, Elasticsearch/OpenSearch, RabbitMQ, Kafka Connect, ksqlDB, DynamoDB, Prometheus/Loki/Tempo |
