@@ -92,26 +92,30 @@ fn asks_first(
     ) -> Option<Quits>
     + 'static,
 ) {
-    let windows = windows(cx);
-    let front = cx.active_window().and_then(|it| it.downcast::<Workspace>());
-    let Some(front) = front.or(windows.first().copied()) else { return ends_app(cx) };
-    if is_asking(&windows, cx) {
-        return;
-    }
-    let asked = cx.spawn(async move |cx| {
-        set_asking(&windows, true, cx);
-        let quits = asks(&windows, front, cx).await;
-        set_asking(&windows, false, cx);
-        match quits {
-            Some(Quits::Now) => cx.update(ends_app),
-            Some(Quits::WhenDone(answered)) => {
-                let agents = read_agents(cx).await;
-                cx.update(|cx| begin(answered, agents, cx));
-            }
-            None => cx.update(losses::stayed),
+    // Not yet: a key's own window can't be read before that is done, and it may be the one
+    // that asks already.
+    cx.defer(move |cx| {
+        let windows = windows(cx);
+        let front = cx.active_window().and_then(|it| it.downcast::<Workspace>());
+        let Some(front) = front.or(windows.first().copied()) else { return ends_app(cx) };
+        if is_asking(&windows, cx) {
+            return;
         }
+        let asked = cx.spawn(async move |cx| {
+            set_asking(&windows, true, cx);
+            let quits = asks(&windows, front, cx).await;
+            set_asking(&windows, false, cx);
+            match quits {
+                Some(Quits::Now) => cx.update(ends_app),
+                Some(Quits::WhenDone(answered)) => {
+                    let agents = read_agents(cx).await;
+                    cx.update(|cx| begin(answered, agents, cx));
+                }
+                None => cx.update(losses::stayed),
+            }
+        });
+        asked.detach();
     });
-    asked.detach();
 }
 
 fn is_asking(windows: &[WindowHandle<Workspace>], cx: &App) -> bool {

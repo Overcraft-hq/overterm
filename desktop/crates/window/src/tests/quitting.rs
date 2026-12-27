@@ -73,6 +73,19 @@ fn it_waits_for_a_turn_and_then_ends(cx: &mut TestAppContext) {
     assert_eq!((ended.get(), stage.question()), (1, None));
 }
 
+/// Asked by a key, from inside the work of the very window that asks already.
+#[gpui::test]
+fn a_second_quit_asks_nothing(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let ended = listens(&mut stage);
+    let tab = stage.ids()[0];
+    stage.runs(tab);
+    quits(&mut stage);
+    quits(&mut stage);
+    stage.answer("Cancel");
+    assert_eq!((stage.question(), ended.get()), (None, 0));
+}
+
 #[gpui::test]
 fn one_goes_at_once_or_stays(cx: &mut TestAppContext) {
     let mut stage = Stage::new(cx, 2);
