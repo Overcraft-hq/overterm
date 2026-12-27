@@ -16,6 +16,7 @@ overterm-database-tls = { path = "../database-tls" }
 overterm-net = { path = "../net" }
 serde_json.workspace = true
 getrandom.workspace = true
+jiff.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]

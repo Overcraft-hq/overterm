@@ -4955,6 +4955,7 @@ dependencies = [
  "base64 0.22.1",
  "futures",
  "getrandom 0.4.4",
+ "jiff 1.1.1",
  "overterm-database",
  "overterm-database-tls",
  "overterm-net",
