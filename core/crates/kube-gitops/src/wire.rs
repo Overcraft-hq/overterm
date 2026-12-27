@@ -12,7 +12,7 @@ use serde::de::Deserializer;
 use serde_json::value::RawValue;
 
 use crate::detail::Few;
-use crate::read::{Address, Field, Message, Moment, Read, Span, There, entries, records};
+use crate::read::{Address, Field, Message, Moment, Read, Span, There, Verbatim, entries, records};
 use crate::source::inventory_namespace;
 
 records! {
@@ -61,7 +61,7 @@ records! {
 
     /// Never `kubectl`'s last applied copy of it.
     Annotations {
-        tracking_id: String = "argocd.argoproj.io/tracking-id",
+        tracking_id: Verbatim = "argocd.argoproj.io/tracking-id",
         helm_release: String = "meta.helm.sh/release-name",
         manifest_paths: String = "argocd.argoproj.io/manifest-generate-paths",
     }

@@ -399,7 +399,7 @@ impl Object {
         let labels = metadata.labels.unwrap_or_default();
         let annotations = metadata.annotations.unwrap_or_default();
         let marks = Marks {
-            tracking_id: annotations.tracking_id.as_deref(),
+            tracking_id: annotations.tracking_id.as_ref().map(|id| &*id.0),
             argo_instance: labels.argo_instance.as_deref(),
             app_instance: labels.app_instance.as_deref(),
             helm_release: annotations.helm_release.as_deref(),

@@ -11,15 +11,19 @@ use gpui::{
     AnyElement, App, Context, Entity, FocusHandle, Focusable, SharedString, Task, Window, div,
     prelude::*,
 };
+use overterm_pages::{Document, Password, Refused};
 use overterm_platform::process::Processes;
 use overterm_platform::{Folder, Platform};
 use overterm_reader::{Cancel, size};
 use overterm_table::{Scan, Source};
 use overterm_text::Rope;
 
+use crate::keys::{self, OpenOutside, Reveal};
 use crate::kind::{Kind, Preview};
 use crate::look::{Look, control, empty, note};
 use crate::model::{ModelView, Scene};
+use crate::office::{self, FirstPage};
+use crate::pages::{Lock, PagesView, Unlock};
 use crate::picture::{Picture, PictureView};
 use crate::table::{Opened, TableView};
 use crate::threads::on_threads;
@@ -40,6 +44,9 @@ const STALE: Duration = Duration::from_millis(800);
 pub struct Readers {
     pub models: overterm_model3d::process::Reader,
     pub pictures: overterm_pictures::Reader,
+    pub pages: overterm_pages::Reader,
+    /// No program of ours: the system's.
+    pub office: FirstPage,
 }
 
 impl Readers {
@@ -55,6 +62,8 @@ impl Readers {
                 processes.clone(),
                 program("overterm-picture"),
             ),
+            pages: overterm_pages::Reader::new(processes.clone(), program("overterm-page")),
+            office: office::FIRST_PAGE,
         }
     }
 }
@@ -75,6 +84,9 @@ pub struct PreviewPane {
     is_unsaved: bool,
     /// What is written in it and not saved, where that can be shown.
     text: Option<Rope>,
+    /// What somebody typed to have it opened: here and in the document that is
+    /// open, and nowhere else.
+    password: Password,
     /// Somebody looks at something else in its place.
     is_hidden: bool,
     reading: Option<Reading>,
@@ -92,6 +104,9 @@ enum Shown {
     Model(Entity<ModelView>),
     Picture(Entity<PictureView>),
     Table(Entity<TableView>),
+    Pages(Entity<PagesView>),
+    /// Until somebody has its password.
+    Locked(Entity<Lock>),
 }
 
 struct Reading {
@@ -112,6 +127,8 @@ enum Answer {
     Model(Arc<Scene>),
     Picture(Picture),
     Table(Opened),
+    Pages(Box<Document>),
+    Locked,
 }
 
 impl PreviewPane {
@@ -139,6 +156,7 @@ impl PreviewPane {
             stale: None,
             is_unsaved: false,
             text: None,
+            password: Password::default(),
             is_hidden: false,
             reading: None,
             stamp: None,
@@ -166,6 +184,8 @@ impl PreviewPane {
             Shown::Model(view) => view.update(cx, |view, cx| view.set_look(look, cx)),
             Shown::Picture(view) => view.update(cx, |view, cx| view.set_look(look, cx)),
             Shown::Table(view) => view.update(cx, |view, cx| view.set_look(look, cx)),
+            Shown::Pages(view) => view.update(cx, |view, cx| view.set_look(look, cx)),
+            Shown::Locked(view) => view.update(cx, |view, cx| view.set_look(look, cx)),
         }
         cx.notify();
     }
@@ -202,7 +222,7 @@ impl PreviewPane {
 
     /// For a check, and for whoever wants to say it: what is shown.
     pub fn is_ready(&self) -> bool {
-        !matches!(self.shown, Shown::Nothing)
+        !matches!(self.shown, Shown::Nothing | Shown::Locked(_))
     }
 
     /// How many rows a table has, as far as is known.
@@ -236,14 +256,28 @@ impl PreviewPane {
         if let Shown::Table(view) = &self.shown { Some(view) } else { None }
     }
 
+    #[cfg(test)]
+    pub(crate) fn pages(&self) -> Option<&Entity<PagesView>> {
+        if let Shown::Pages(view) = &self.shown { Some(view) } else { None }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn lock(&self) -> Option<&Entity<Lock>> {
+        if let Shown::Locked(view) = &self.shown { Some(view) } else { None }
+    }
+
     /// What was drawn of it.
     #[cfg(feature = "diagnose")]
     pub fn seen(&self, cx: &App) -> Option<crate::Seen> {
         match &self.shown {
-            Shown::Nothing => None,
+            Shown::Nothing | Shown::Locked(_) => None,
             Shown::Model(view) => Some(view.read(cx).surface().read(cx).seen.clone()),
             Shown::Picture(view) => Some(view.read(cx).surface().read(cx).seen.clone()),
             Shown::Table(view) => {
+                let is_at_rest = view.read(cx).is_at_rest();
+                Some(crate::Seen { is_at_rest, ..Default::default() })
+            }
+            Shown::Pages(view) => {
                 let is_at_rest = view.read(cx).is_at_rest();
                 Some(crate::Seen { is_at_rest, ..Default::default() })
             }
@@ -332,7 +366,8 @@ impl PreviewPane {
         let (answer, answered) = oneshot::channel();
         let (path, preview, readers) = (self.path.clone(), self.preview, self.readers.clone());
         let (own, text) = (cancel.clone(), self.text.clone());
-        let work = move || match read(&path, preview.kind, text, &readers, &own) {
+        let password = self.password.clone();
+        let work = move || match read(&path, preview.kind, text, &password, &readers, &own) {
             Ok((read, rest)) => {
                 let _ = answer.send(Ok(read));
                 if let Some(rest) = rest {
@@ -412,6 +447,27 @@ impl PreviewPane {
                 let view = cx.new(|cx| TableView::new(name, opened, look, focus, cx));
                 self.shown = Shown::Table(view);
             }
+            (Answer::Pages(document), Shown::Pages(view)) => {
+                view.update(cx, |view, cx| view.replace(*document, cx));
+            }
+            (Answer::Pages(document), _) => {
+                let view = cx.new(|cx| PagesView::new(name, *document, look, focus, cx));
+                self.shown = Shown::Pages(view);
+            }
+            (Answer::Locked, Shown::Locked(view)) => {
+                let was_tried = !std::mem::take(&mut self.password).is_empty();
+                view.update(cx, |view, cx| view.is_still_locked(was_tried, cx));
+            }
+            (Answer::Locked, _) => {
+                self.password = Password::default();
+                let view = cx.new(|_| Lock::new(name, look, focus));
+                cx.subscribe(&view, |pane, _, Unlock(password), cx| {
+                    pane.password.clone_from(password);
+                    pane.read(cx);
+                })
+                .detach();
+                self.shown = Shown::Locked(view);
+            }
         }
         if self.is_hidden {
             // It was being read as it was hidden.
@@ -438,11 +494,29 @@ impl PreviewPane {
         cx.notify();
     }
 
+    fn is_office(&self) -> bool {
+        self.preview.kind == Kind::Office
+    }
+
+    pub(crate) fn open_outside(&mut self, _: &OpenOutside, cx: &mut Context<Self>) {
+        cx.open_with_system(&self.path);
+    }
+
+    pub(crate) fn reveal(&mut self, _: &Reveal, cx: &mut Context<Self>) {
+        cx.reveal_path(&self.path);
+    }
+
     fn nothing(&self, cx: &mut Context<Self>) -> AnyElement {
         let look = &self.look;
         if let Some(why) = &self.failed {
             let again = control("again", "Read Again")
                 .press(look, cx.listener(|pane, _, _, cx| pane.read(cx)));
+            if self.is_office() {
+                // Where nothing can show them, there is nothing to be tried.
+                let ways_out = office::ways_out(look, cx)
+                    .when(cfg!(target_os = "macos"), |ways_out| ways_out.child(again));
+                return empty(look, why.clone()).child(ways_out).into_any_element();
+            }
             return empty(look, why.clone()).child(again).into_any_element();
         }
         let since = self.reading.as_ref().map(|reading| reading.since.elapsed());
@@ -465,6 +539,7 @@ fn read(
     path: &Path,
     kind: Kind,
     text: Option<Rope>,
+    password: &Password,
     readers: &Readers,
     cancel: &Cancel,
 ) -> Result<(Answer, Option<Scan>), String> {
@@ -483,6 +558,12 @@ fn read(
             let (opened, rest) = Opened::of(source, written)?;
             Ok((Answer::Table(opened), Some(rest)))
         }
+        Kind::Pages => match readers.pages.open(path, password, cancel) {
+            Ok(document) => Ok((Answer::Pages(Box::new(document)), None)),
+            Err(Refused::Locked) => Ok((Answer::Locked, None)),
+            Err(Refused::Sentence(why)) => Err(why),
+        },
+        Kind::Office => Ok((Answer::Picture(office::read(path, readers.office, cancel)?), None)),
     }
 }
 
@@ -501,11 +582,13 @@ impl Render for PreviewPane {
             Shown::Model(view) => view.clone().into_any_element(),
             Shown::Picture(view) => view.clone().into_any_element(),
             Shown::Table(view) => view.clone().into_any_element(),
+            Shown::Pages(view) => view.clone().into_any_element(),
+            Shown::Locked(view) => view.clone().into_any_element(),
         };
         div()
             .id("preview")
             // What is shown takes the keys itself.
-            .when(!self.is_ready(), |pane| pane.track_focus(&self.focus))
+            .when(matches!(self.shown, Shown::Nothing), |pane| pane.track_focus(&self.focus))
             .size_full()
             .flex()
             .flex_col()
@@ -518,5 +601,11 @@ impl Render for PreviewPane {
                 pane.child(note(&look, "unsaved", unsaved, false).border_b_1())
             })
             .child(div().flex_1().min_h_0().child(shown))
+            .when(self.is_office(), |pane| {
+                pane.key_context(keys::OFFICE)
+                    .on_action(cx.listener(|pane, action, _, cx| pane.open_outside(action, cx)))
+                    .on_action(cx.listener(|pane, action, _, cx| pane.reveal(action, cx)))
+                    .when(self.is_ready(), |pane| pane.child(office::foot(&look, cx)))
+            })
     }
 }

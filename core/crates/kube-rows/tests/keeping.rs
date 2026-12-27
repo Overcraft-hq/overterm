@@ -450,6 +450,26 @@ fn an_empty_list_that_streams_has_its_columns() {
 
 /// As the answer to a watch, or in the middle of one.
 #[test]
+fn what_is_kept_of_metadata_is_kept_of_every_change() {
+    for known in [Known::default(), streaming()] {
+        let follow = follow(&["shop", "payments"], &known);
+        let mut world =
+            World::new(shop(), follow.keeping(|metadata| vec![Some(metadata.get().into())]));
+        world.settle();
+        world.server.put("shop", "web-3", "Pending");
+        world.server.put("payments", "api-1", "Running");
+        world.settle();
+        let rows: Vec<_> = world.follow.list().rows().unwrap().iter().collect();
+        assert_eq!(rows.len(), 4);
+        for row in rows {
+            let namespace = format!(r#"{{"namespace":"{}"}}"#, row.id().namespace.unwrap());
+            assert_eq!(row.row().kept().collect::<Vec<_>>(), [Some(&*namespace)]);
+        }
+        assert!(world.asked.iter().all(|(_, path)| path.contains("includeObject=Metadata")));
+    }
+}
+
+#[test]
 fn a_version_too_old_lists_again() {
     let mut world = World::new(shop(), follow(&["shop"], &Known::default()));
     world.settle();

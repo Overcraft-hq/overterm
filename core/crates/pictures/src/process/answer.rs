@@ -1,5 +1,6 @@
 use std::fs::File;
 use std::io::{self, Write};
+use std::sync::Arc;
 
 use overterm_reader::wire::{self, In, Out, Unsent, receive, sound};
 use overterm_reader::{Room, Way, close};
@@ -8,7 +9,7 @@ use super::{MAGIC, VERSION, said, task};
 use crate::bitmap::Bitmap;
 use crate::coding::Coding;
 use crate::decode::{self, FILE, Picture};
-use crate::fonts::asked::Asked;
+use crate::fonts::Handed;
 use crate::{moving, svg};
 
 /// All of the reading program: one file in from standard input, its pixels to
@@ -45,7 +46,9 @@ fn serve(mut input: File, mut output: File) -> io::Result<()> {
     if task == task::MOVING {
         play(&bytes, coding, &mut output)?;
     } else {
-        let read = decode::decode(&bytes, coding, &Asked::new(&input, &output, said::FONT));
+        let (input, own) = (Arc::new(input), Arc::new(output));
+        let read = decode::decode(&bytes, coding, &Handed::new(&input, &own, said::FONT));
+        let mut output = &*own;
         match read {
             Ok(picture) => show(&picture, &mut output)?,
             Err(sentence) => say(&sentence, &mut output)?,
@@ -80,7 +83,7 @@ fn play(bytes: &[u8], coding: Coding, output: &mut File) -> io::Result<()> {
     output.write_all(&said::END.to_le_bytes())
 }
 
-fn show(picture: &Picture, output: &mut File) -> io::Result<()> {
+fn show(picture: &Picture, output: &mut dyn Write) -> io::Result<()> {
     let mut out = Out::new(output);
     out.number(said::PICTURE)?;
     out.list(&[picture.size.0, picture.size.1, u32::from(picture.does_move)])?;

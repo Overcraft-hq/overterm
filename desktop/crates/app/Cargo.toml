@@ -31,14 +31,16 @@ gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders",
 image = { workspace = true, features = ["png"], optional = true }
 overterm-editor = { path = "../editor" }
 overterm-fonts = { path = "../fonts" }
+overterm-layout = { path = "../../../core/crates/layout" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-preview = { path = "../preview" }
 overterm-terminal = { path = "../terminal" }
+overterm-window = { path = "../window" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # What a window's colours mean, and how thick letters are: GPUI has no say.
 objc2.workspace = true
-objc2-app-kit = { workspace = true, features = ["NSResponder", "NSView", "objc2-quartz-core"] }
+objc2-app-kit = { workspace = true, features = ["NSButton", "NSControl", "NSResponder", "NSView", "NSWindow", "objc2-quartz-core"] }
 objc2-core-graphics = { workspace = true, features = ["CGColorSpace"] }
 objc2-foundation = { workspace = true, features = ["NSDictionary", "NSString", "NSUserDefaults", "NSValue"] }
 objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "objc2-core-graphics"] }

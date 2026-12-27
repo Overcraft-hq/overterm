@@ -72,6 +72,12 @@ unsafe impl GlobalAlloc for Counted {
     }
 }
 
+/// What the program holds now, for one that keeps things for later. Nothing but
+/// where [`Counted`] is the allocator.
+pub fn held() -> usize {
+    HELD.load(Ordering::Relaxed)
+}
+
 /// From here on `most` bytes, or `words` go to `out` and the program ends.
 /// Nothing but where [`Counted`] is the allocator.
 pub(crate) fn limit(most: u64, out: File, words: Vec<u8>) {

@@ -37,6 +37,7 @@ use std::time::Duration;
 use crate::ask::{Carried, Listing, Pages, refuses_streams, serves_streams};
 use crate::kind::Kind;
 use crate::list::List;
+use crate::row::Keep;
 use crate::selectors::Selectors;
 use crate::status::Status;
 use crate::table::Columns;
@@ -226,6 +227,14 @@ impl Follow {
     pub fn with(mut self, carried: Carried) -> Self {
         for part in &mut self.parts {
             part.listing = part.listing.clone().with(carried);
+        }
+        self
+    }
+
+    /// With what `keep` makes of each object's metadata.
+    pub fn keeping(mut self, keep: Keep) -> Self {
+        for part in &mut self.parts {
+            part.listing = part.listing.clone().keeping(keep);
         }
         self
     }

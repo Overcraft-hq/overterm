@@ -7,6 +7,7 @@ use overterm_kube_rows::kind::Kind;
 use overterm_kube_rows::row::CellKind;
 use overterm_kube_rows::status::Status;
 use overterm_kube_rows::table::{Column, Reader, Table};
+use serde_json::value::RawValue;
 use serde_json::{Value, json};
 
 fn cell(raw: &str) -> (CellKind, String) {
@@ -179,6 +180,61 @@ fn argo_cds_mark_is_seen_and_not_kept() {
         !marked(json!({"labels": {"app.kubernetes.io/instance": "shop"}})).argo_marked(),
         "Helm's is another's"
     );
+}
+
+/// The team an object is of, and how many annotations it has.
+fn team(metadata: &RawValue) -> Vec<Option<String>> {
+    let metadata: Value = serde_json::from_str(metadata.get()).unwrap();
+    let notes = metadata["annotations"].as_object().map(|notes| notes.len().to_string());
+    vec![metadata["labels"]["team"].as_str().map(Into::into), notes]
+}
+
+#[test]
+fn a_row_keeps_what_another_makes_of_its_metadata() {
+    let said = |reader: &Reader, metadata: Value| {
+        let mut answer = table(definitions(&["Name", "Ready"]), &[json!(["api", "1/1"])]);
+        answer["rows"][0]["object"] = json!({"metadata": metadata, "status": {"conditions": [
+            {"type": "Available", "status": "True"},
+        ]}});
+        let bytes = answer.to_string();
+        reader.read(bytes.as_bytes(), None).unwrap().rows.remove(0)
+    };
+    let of = |team: &str| {
+        json!({
+            "namespace": "shop", "labels": {"team": team, "app.kubernetes.io/name": "api"},
+            "annotations": {"note": "hunter22"}, "creationTimestamp": "2026-11-03T10:00:00Z",
+        })
+    };
+    let reader = Reader::new(&deployments(), None).keeping(Some(team));
+    let blue = said(&reader, of("blue"));
+    assert_eq!(blue.kept().collect::<Vec<_>>(), [Some("blue"), Some("1")]);
+    // All else is there as it was.
+    let plain = said(&Reader::new(&deployments(), None), of("blue"));
+    assert_eq!(plain.kept().len(), 0);
+    assert_eq!((blue.id(), blue.created()), (plain.id(), plain.created()));
+    assert!(blue.labels().eq(plain.labels()) && blue.conditions().eq(plain.conditions()));
+    assert_eq!((blue.cell(1), blue.cells()), (plain.cell(1), 2));
+    // What changed there changed the row, and none of its cells.
+    let red = said(&reader, of("red"));
+    assert!(blue != red);
+    let changed = red.changed_from(&blue);
+    assert!(!changed.is_nothing() && !changed.has(0) && !changed.has(1));
+    assert_eq!(said(&reader, json!({})).kept().collect::<Vec<_>>(), [None, None]);
+    // `kubectl`'s copy of a Secret is among its annotations.
+    let secrets = Kind::new("", "v1", "secrets", true);
+    let secret = said(&Reader::new(&secrets, None).keeping(Some(team)), of("blue"));
+    assert_eq!(secret.kept().len(), 0);
+}
+
+#[test]
+fn what_is_kept_for_another_has_an_end() {
+    let keep = |_: &RawValue| vec![Some("ż".repeat(100_000)); 1_000];
+    let mut answer = table(definitions(&["Name"]), &[json!(["api"])]);
+    answer["rows"][0]["object"] = json!({"metadata": {}});
+    let reader = Reader::new(&deployments(), Some("shop")).keeping(Some(keep));
+    let row = &reader.read(answer.to_string().as_bytes(), None).unwrap().rows[0];
+    assert_eq!(row.kept().len(), 32);
+    assert!(row.kept().all(|text| text == Some(&"ż".repeat(2_048))));
 }
 
 #[test]
@@ -433,7 +489,8 @@ fn hostile_bytes_are_read_or_refused() {
         ],
     });
     let good = good.to_string().into_bytes();
-    let reader = Reader::new(&git_repositories(), Some("shop"));
+    let keep = |metadata: &RawValue| vec![None, Some(metadata.get().to_owned())];
+    let reader = Reader::new(&git_repositories(), Some("shop")).keeping(Some(keep));
     let mut chance = Chance(7);
     let mut read = 0;
     for round in 0..100_000 {
@@ -459,6 +516,7 @@ fn hostile_bytes_are_read_or_refused() {
                 row.labels().count(),
                 row.conditions().count(),
                 row.argo_marked(),
+                row.kept().count(),
             );
             assert!((0..=row.cells()).all(|at| row.cell(at).text.len() < 200));
         }

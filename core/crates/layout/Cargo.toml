@@ -1,0 +1,16 @@
+[package]
+name = "overterm-layout"
+description = "What a window holds, without the window: its tabs in order, their islands, each tab's panes, and the rules that move them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+overterm-command-line = { path = "../command-line" }
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

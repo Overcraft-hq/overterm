@@ -27,7 +27,9 @@ const SOON: Duration = Duration::from_millis(4);
 pub(crate) struct PictureView {
     name: SharedString,
     pixels: Arc<Pixels>,
-    line: SharedString,
+    /// None under a page, whose pane says what it is.
+    line: Option<SharedString>,
+    is_page: bool,
     place: Place,
     surface: Entity<Surface<Drawer>>,
     pointer: Pointer,
@@ -63,7 +65,8 @@ impl PictureView {
         let mut view = Self {
             name,
             place: Place::new(picture.size),
-            line: said(&picture).into(),
+            line: said(&picture),
+            is_page: picture.is_page,
             pixels: picture.pixels,
             surface,
             pointer: Pointer::default(),
@@ -83,7 +86,7 @@ impl PictureView {
     /// The file was written again.
     pub fn replace(&mut self, picture: Picture, cx: &mut Context<Self>) {
         let was_held = self.moves.is_some() && self.playing.is_none() && self.frames.is_some();
-        self.line = said(&picture).into();
+        self.line = said(&picture);
         self.place.set_size(picture.size);
         self.pixels = picture.pixels;
         self.moves = picture.moves;
@@ -186,7 +189,7 @@ impl PictureView {
     fn tools(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let look = &self.look;
         let is_actual = !self.place.is_fitted() && self.place.scale() == 1.0;
-        toolbar(look, "Picture")
+        toolbar(look, if self.is_page { "Page" } else { "Picture" })
             .child(
                 control("Fit", "Fit")
                     .help("All of it, and never larger than it is (F)")
@@ -232,13 +235,16 @@ impl PictureView {
 }
 
 /// "640 × 480 px — 12 KB", and what else there is to know.
-fn said(picture: &Picture) -> String {
+fn said(picture: &Picture) -> Option<SharedString> {
+    if picture.is_page {
+        return None;
+    }
     let (width, height) = picture.size;
     let mut line = format!("{width} × {height} px — {}", overterm_reader::size(picture.bytes));
     if let Some(note) = &picture.note {
         line = format!("{line} — {note}");
     }
-    line
+    Some(line.into())
 }
 
 impl Moved for PictureView {
@@ -294,6 +300,11 @@ impl Render for PictureView {
             CursorStyle::OpenHand
         };
         let [width, height] = self.place.size();
+        let name = if self.is_page {
+            format!("{}, its first page", self.name)
+        } else {
+            format!("{}, a picture of {width} × {height} pixels", self.name)
+        };
         div()
             .key_context(keys::PICTURE)
             .track_focus(&self.focus)
@@ -320,7 +331,7 @@ impl Render for PictureView {
                 div()
                     .id("picture")
                     .role(Role::Image)
-                    .aria_label(format!("{}, a picture of {width} × {height} pixels", self.name))
+                    .aria_label(name)
                     .relative()
                     .flex_1()
                     .min_h_0()
@@ -328,6 +339,6 @@ impl Render for PictureView {
                     .child(self.surface.clone())
                     .child(area(cx.entity(), cursor)),
             )
-            .child(line(&look, self.line.clone()))
+            .children(self.line.clone().map(|words| line(&look, words)))
     }
 }

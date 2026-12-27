@@ -1,6 +1,6 @@
-//! The previews in the app's own window: pictures of them, and how a model of
-//! many triangles turns, whose every frame is made on the processor and handed
-//! to the graphics card.
+//! The previews in the app's own window: pictures of them, how long tables and
+//! documents scroll, and how a model of many triangles turns, whose every frame
+//! is made on the processor and handed to the graphics card.
 
 use std::f32::consts::TAU;
 use std::fmt::Write as _;
@@ -27,6 +27,9 @@ usemtl red
 v 20 10 10\nv 40 10 10\nv 40 10 30\nv 20 10 30\nv 20 40 10\nv 40 40 10\nv 40 40 30\nv 20 40 30
 f 9 10 11 12\nf 13 16 15 14\nf 9 13 14 10\nf 10 14 15 11\nf 11 15 16 12\nf 12 16 13 9
 ";
+
+/// A heading and twelve lines.
+const LETTER: &[u8] = include_bytes!("../../../preview/src/tests/letter.docx");
 
 const DRAWING: &str = "\
 <svg xmlns='http://www.w3.org/2000/svg' width='480' height='320'>
@@ -75,7 +78,40 @@ impl Diagnosis {
         self.editor_picture(&shown, "preview-table-chosen", cx).await?;
         shown.close(cx);
 
+        let paper = write("paper.pdf", &paper(30, None))?;
+        let shown = self.shown(&paper, (800., 640.), WindowKind::Normal, cx).await?;
+        self.editor_picture(&shown, "preview-document", cx).await?;
+        shown.keys("f secondary-a", cx);
+        shown.rest(cx).await?;
+        self.editor_picture(&shown, "preview-document-chosen", cx).await?;
+        shown.keys("w secondary-f", cx);
+        // A key goes to what the last frame had.
+        shown.draw(cx);
+        shown.keys("p a g e space 2 enter", cx);
+        shown.rest(cx).await?;
+        self.editor_picture(&shown, "preview-document-found", cx).await?;
+        shown.close(cx);
+
+        let letter = write("letter.docx", LETTER)?;
+        let shown = self.edit(&letter, (800., 640.), WindowKind::Normal, cx).await?;
+        let is_there = shown.rest(cx).await;
+        // Elsewhere there is a sentence, which is what is to be seen.
+        if cfg!(target_os = "macos") {
+            is_there?;
+        }
+        self.editor_picture(&shown, "preview-office", cx).await?;
+        shown.close(cx);
+
         let mut report = String::new();
+        for (name, pages, scan) in
+            [("pages of text", 1000, None), ("scanned pages at 300 dpi", 12, Some([2480, 3508]))]
+        {
+            let file = write("large.pdf", &self::paper(pages, scan))?;
+            let size = std::fs::metadata(&file).map_or(0, |about| about.len());
+            let _ = writeln!(report, "{pages} {name}, {} MB", size >> 20);
+            self.measure_document(&file, &mut report, cx).await?;
+            let _ = std::fs::remove_file(file);
+        }
         for count in [100_000, 5_000_000] {
             let file = write("rows.csv", rows(count).as_bytes())?;
             let size = std::fs::metadata(&file).map_or(0, |about| about.len());
@@ -139,6 +175,46 @@ impl Diagnosis {
         Ok(())
     }
 
+    async fn measure_document(
+        &self,
+        file: &Path,
+        report: &mut String,
+        cx: &mut AsyncApp,
+    ) -> Result<()> {
+        let before = usage(&self.launch.processes, cx).await.1;
+        let begun = Instant::now();
+        let shown = self.shown(file, (900., 1000.), WindowKind::PopUp, cx).await?;
+        let _ = writeln!(report, "  there and at rest after {:.0} ms", ms(begun.elapsed()));
+        let scroll = |lines: f32| move |shown: &Shown, cx: &mut AsyncApp| shown.scroll(lines, cx);
+        shown.sample("scrolled by 1 line", 3000, report, cx, scroll(1.)).await;
+        shown.sample("scrolled by 100 lines", 3000, report, cx, scroll(100.)).await;
+        let begun = Instant::now();
+        shown.rest(cx).await?;
+        let _ = writeln!(report, "    at rest {:.0} ms after it", ms(begun.elapsed()));
+        shown
+            .sample("a page every 33 ms", 2000, report, cx, |shown, cx| shown.keys("left", cx))
+            .await;
+        shown.rest(cx).await?;
+        shown.keys("home secondary-f", cx);
+        shown.draw(cx);
+        let begun = Instant::now();
+        shown.keys("n o t space h e r e", cx);
+        shown.rest(cx).await?;
+        let _ = writeln!(report, "  all of it searched after {:.0} ms", ms(begun.elapsed()));
+        pause(cx, 1000).await;
+        let (cpu, memory) = usage(&self.launch.processes, cx).await;
+        pause(cx, 3000).await;
+        let idle = (usage(&self.launch.processes, cx).await.0 - cpu) / 3.0 * 100.0;
+        let _ = writeln!(
+            report,
+            "  idle after it: CPU {idle:.1}%, {:.0} MB more than before",
+            memory - before
+        );
+        shown.close(cx);
+        pause(cx, 500).await;
+        Ok(())
+    }
+
     async fn measure_preview(
         &self,
         file: &Path,
@@ -188,6 +264,71 @@ fn rows(count: usize) -> String {
         let _ = writeln!(text, "{row},customer {customer},{city},2026-02-{day:02},{amount},{note}");
     }
     text
+}
+
+/// A document of A4 pages with lines of words on each, and under them, if they
+/// are to be scanned ones, a grey picture so large.
+fn paper(pages: usize, scan: Option<[usize; 2]>) -> Vec<u8> {
+    let mut bytes = b"%PDF-1.7\n".to_vec();
+    let mut starts = Vec::new();
+    let mut object = |body: &[u8]| {
+        starts.push(bytes.len());
+        bytes.extend(format!("{} 0 obj\n", starts.len()).as_bytes());
+        bytes.extend(body);
+        bytes.extend(b"\nendobj\n");
+    };
+    // Every page has three objects behind the first three: it, what is drawn
+    // on it, and its picture.
+    let kids: String = (0..pages).map(|page| format!("{} 0 R ", page * 3 + 4)).collect();
+    object(b"<</Type/Catalog/Pages 2 0 R>>");
+    object(format!("<</Type/Pages/Count {pages}/Kids[{kids}]>>").as_bytes());
+    object(b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>");
+    for page in 0..pages {
+        let (drawn, picture) = (page * 3 + 5, page * 3 + 6);
+        object(
+            format!(
+                "<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents {drawn} 0 R\
+                 /Resources<</Font<</F 3 0 R>>/XObject<</P {picture} 0 R>>>>>>"
+            )
+            .as_bytes(),
+        );
+        let mut words = String::new();
+        if scan.is_some() {
+            words += "q 595 0 0 842 0 0 cm /P Do Q ";
+        }
+        let _ = write!(words, "BT /F 20 Tf 60 770 Td (Page {}) Tj /F 11 Tf", page + 1);
+        for line in 0..40 {
+            let _ = write!(
+                words,
+                " 0 -{} Td (Line {} of a document that is as long as many a manual, or longer) Tj",
+                if line == 0 { 30 } else { 17 },
+                page * 40 + line + 1
+            );
+        }
+        words += " ET";
+        object(format!("<</Length {}>>stream\n{words}\nendstream", words.len()).as_bytes());
+        let [width, height] = scan.unwrap_or([1, 1]);
+        let mut body = format!(
+            "<</Type/XObject/Subtype/Image/ColorSpace/DeviceGray/BitsPerComponent 8/Width {width}\
+             /Height {height}/Length {}>>stream\n",
+            width * height
+        )
+        .into_bytes();
+        // Paper as a scanner sees it: never of one grey.
+        body.extend((0..width * height).map(|at| 232 + (at * 31 + at / 97 * 7) as u8 % 20));
+        body.extend(b"\nendstream");
+        object(&body);
+    }
+    let table = bytes.len();
+    bytes.extend(format!("xref\n0 {}\n0000000000 65535 f \n", starts.len() + 1).as_bytes());
+    for start in &starts {
+        bytes.extend(format!("{start:010} 00000 n \n").as_bytes());
+    }
+    bytes.extend(
+        format!("trailer<</Size {}/Root 1 0 R>>\nstartxref\n{table}\n%%EOF\n", starts.len() + 1)
+            .as_bytes(),
+    );
+    bytes
 }
 
 /// A wavy ring of so many triangles, as a binary STL has it.

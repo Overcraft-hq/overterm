@@ -7,7 +7,6 @@
 
 use super::{TerminalPane, cell_color};
 use crate::element;
-use crate::field::{Field, FieldColors, FieldEvent};
 use crate::ink::color;
 use ghostty_config::CellColor;
 use ghostty_vt::{Clipboard, Frame, Key, Matches, Selection, Terminal};
@@ -15,6 +14,7 @@ use gpui::{
     AnyElement, App, AppContext as _, BoxShadow, Context, Entity, Focusable as _, Hsla,
     MouseButton, SharedString, Subscription, Task, Window, div, point, prelude::*, px,
 };
+use overterm_field::{Field, FieldColors, FieldEvent};
 use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, Instant};

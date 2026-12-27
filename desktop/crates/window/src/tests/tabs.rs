@@ -1,0 +1,275 @@
+use std::path::Path;
+
+use ghostty_config::{Action, CloseTab};
+use gpui::{Focusable as _, TestAppContext};
+use overterm_layout::TabColor;
+
+use super::support::Stage;
+
+#[gpui::test]
+fn a_new_tab_lies_beside_the_one_in_front(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 3);
+    assert_eq!(stage.titles(), ["tab 1", "tab 2", "tab 3"]);
+    assert_eq!(stage.selected(), "tab 3");
+    let first = stage.ids()[0];
+    stage.update(|it, window, cx| it.select(first, window, cx));
+    let new = stage.update(|it, window, cx| it.new_tab(window, cx));
+    stage.title(new, "new");
+    assert_eq!(stage.titles(), ["tab 1", "new", "tab 2", "tab 3"]);
+    assert_eq!(stage.selected(), "new");
+}
+
+#[gpui::test]
+fn a_new_tab_is_in_the_folder_of_the_one_in_front(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    let first = stage.ids()[0];
+    let folder = if cfg!(windows) { "/C:/work/shop" } else { "/work/shop" };
+    stage.feed(first, &format!("\x1b]7;file://localhost{folder}\x07"));
+    stage.update(|it, window, cx| it.new_tab(window, cx));
+    let opened = stage.host.opened.borrow().last().cloned().unwrap();
+    let wanted = folder.trim_start_matches(if cfg!(windows) { "/" } else { "" });
+    assert_eq!(opened.as_deref(), Some(Path::new(wanted)));
+    // One on another machine is no folder of ours.
+    stage.feed(first, "\x1b]7;file://elsewhere/srv/www\x07");
+    let directory = stage.read(|it, _| it.tabs.get(first).unwrap().directory.clone());
+    assert_eq!(directory.as_deref(), Some(Path::new(wanted)));
+}
+
+#[gpui::test]
+fn only_the_pane_in_front_is_shown_and_has_the_keyboard(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 3);
+    let ids = stage.ids();
+    for id in [ids[0], ids[2], ids[1]] {
+        stage.update(|it, window, cx| it.select(id, window, cx));
+        let pane = stage.pane(id);
+        let focused = stage.cx.update(|window, cx| pane.focus_handle(cx).is_focused(window));
+        assert!(focused);
+    }
+    // What isn't shown is never drawn, however much comes for it.
+    let behind = stage.pane(ids[0]);
+    let before = stage.cx.update(|_, cx| behind.read(cx).stats().frames);
+    stage.feed(ids[0], "text for a tab behind\r\n");
+    let after = stage.cx.update(|_, cx| behind.read(cx).stats().frames);
+    assert_eq!(before, after);
+    assert!(stage.cx.update(|_, cx| behind.read(cx).text()).contains("behind"));
+}
+
+#[gpui::test]
+fn the_keys_step_over_the_tabs(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 4);
+    let mut press = |action: Action| {
+        assert!(stage.update(|it, window, cx| it.perform(&action, window, cx)));
+        stage.selected()
+    };
+    assert_eq!(press(Action::NextTab), "tab 1");
+    assert_eq!(press(Action::PreviousTab), "tab 4");
+    assert_eq!(press(Action::GotoTab(2)), "tab 2");
+    assert_eq!(press(Action::GotoTab(40)), "tab 4");
+    assert_eq!(press(Action::GotoTab(1)), "tab 1");
+    assert_eq!(press(Action::LastTab), "tab 4");
+    press(Action::MoveTab(-2));
+    assert_eq!(stage.titles(), ["tab 1", "tab 4", "tab 2", "tab 3"]);
+}
+
+#[gpui::test]
+fn a_key_that_has_nothing_to_do_is_left_to_the_program(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    let can = |stage: &mut Stage, action: Action| stage.read(|it, _| it.can(&action));
+    for action in [Action::NextTab, Action::PreviousTab, Action::GotoTab(1), Action::MoveTab(1)] {
+        assert!(!can(&mut stage, action));
+    }
+    stage.update(|it, window, cx| it.new_tab(window, cx));
+    assert!(can(&mut stage, Action::NextTab));
+    assert!(can(&mut stage, Action::GotoTab(2)));
+    assert!(!can(&mut stage, Action::GotoTab(3)));
+}
+
+#[gpui::test]
+fn back_and_forward_over_the_tabs(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 3);
+    let ids = stage.ids();
+    stage.update(|it, window, cx| it.select(ids[0], window, cx));
+    let back = if cfg!(target_os = "macos") { "ctrl-cmd-[" } else { "ctrl-{" };
+    let forward = if cfg!(target_os = "macos") { "ctrl-cmd-]" } else { "ctrl-}" };
+    stage.cx.simulate_keystrokes(back);
+    assert_eq!(stage.selected(), "tab 3");
+    stage.cx.simulate_keystrokes(back);
+    assert_eq!(stage.selected(), "tab 2");
+    stage.cx.simulate_keystrokes(forward);
+    assert_eq!(stage.selected(), "tab 3");
+    // A tab that is gone is passed over.
+    stage.close(ids[1]);
+    stage.answer("Close Tab");
+    stage.cx.simulate_keystrokes(back);
+    assert_eq!(stage.selected(), "tab 1");
+}
+
+#[gpui::test]
+fn a_file_is_opened_once(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    stage.note("/work/a.rs");
+    stage.note("/work/b.rs");
+    assert_eq!(stage.titles(), ["tab 1", "a.rs", "b.rs"]);
+    stage.note("/work/a.rs");
+    assert_eq!(stage.titles(), ["tab 1", "a.rs", "b.rs"]);
+    assert_eq!(stage.selected(), "a.rs");
+}
+
+#[gpui::test]
+fn a_terminal_that_cannot_start_says_why(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    stage.host.fails.set(true);
+    let id = stage.update(|it, window, cx| it.new_tab(window, cx));
+    assert_eq!(stage.titles().len(), 2);
+    let pane = stage.pane_id(id);
+    assert!(stage.read(|it, _| it.panes[&pane].terminal().is_none()));
+}
+
+#[gpui::test]
+fn a_tab_that_works_behind_another_marks_itself(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 3);
+    let ids = stage.ids();
+    let activity =
+        |stage: &mut Stage| stage.read(|it, _| it.tabs.get(ids[0]).unwrap().activity.clone());
+    stage.feed(ids[0], "\x1b]9;4;1;40\x07");
+    assert_eq!(activity(&mut stage).percent(), Some(40));
+    stage.feed(ids[0], "\x1b]9;4;0;0\x07");
+    assert!(!activity(&mut stage).is_working());
+    stage.feed(ids[0], "\x1b]9;Ready for you\x07");
+    assert!(activity(&mut stage).needs_attention());
+    // To it by the key, and it has said what it had to say.
+    let next = if cfg!(target_os = "macos") { "alt-cmd-down" } else { "ctrl-shift-y" };
+    stage.cx.simulate_keystrokes(next);
+    assert_eq!(stage.selected(), "tab 1");
+    assert!(!activity(&mut stage).needs_attention());
+}
+
+#[gpui::test]
+fn what_a_tab_runs_is_its_icon(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let first = stage.ids()[0];
+    let tiles = |stage: &mut Stage| {
+        let tiles = stage.read(|it, _| it.tiles(it.tabs.get(first).unwrap()));
+        tiles.into_iter().map(|it| it.name).collect::<Vec<_>>()
+    };
+    let at_rest = tiles(&mut stage);
+    stage.feed(
+        first,
+        "\x1b]133;A\x07$ \x1b]133;B\x07vim notes\r\n\x1b]133;C;cmdline_url=vim%20notes\x07",
+    );
+    // What is over at once isn't shown.
+    assert_eq!(tiles(&mut stage), at_rest);
+    stage.cx.executor().advance_clock(std::time::Duration::from_millis(500));
+    stage.cx.run_until_parked();
+    assert_ne!(tiles(&mut stage), at_rest);
+    stage.feed(first, "\x1b]133;D;0\x07");
+    assert_eq!(tiles(&mut stage), at_rest);
+}
+
+#[gpui::test]
+fn a_tabs_menu_does_what_it_says(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 3);
+    let ids = stage.ids();
+    let open = |stage: &mut Stage, tab: usize| {
+        let at = stage.name_of(ids[tab]);
+        stage.update(|it, window, cx| it.tab_menu(ids[tab], at, window, cx));
+    };
+    open(&mut stage, 1);
+    assert_eq!(
+        stage.menu(),
+        [
+            "Rename Tab…",
+            "-",
+            "Pin Tab",
+            "Mute Tab",
+            "Mark as Unread",
+            "Color",
+            "-",
+            "New Tab to the Right",
+            "-",
+            "Close Tab",
+            "Close Other Tabs",
+            "Close Tabs to the Right",
+        ]
+    );
+    stage.choose("Pin Tab");
+    assert_eq!(stage.titles(), ["tab 2", "tab 1", "tab 3"]);
+    assert_eq!(stage.menu(), Vec::<String>::new());
+    open(&mut stage, 1);
+    assert!(stage.menu().contains(&"Unpin Tab".to_owned()));
+    assert!(stage.menu().contains(&"(Close Tab)".to_owned()));
+    stage.choose("Unpin Tab");
+    open(&mut stage, 1);
+    stage.choose("Color");
+    assert_eq!(stage.menu().len(), 11);
+    stage.choose("Cyan");
+    let color = stage.read(|it, _| it.tabs.get(ids[1]).unwrap().color);
+    assert_eq!(color, Some(TabColor::Cyan));
+    open(&mut stage, 2);
+    assert!(stage.menu().contains(&"(Close Tabs to the Right)".to_owned()));
+    // Another menu in its place: the first is gone, not under it.
+    open(&mut stage, 0);
+    stage.choose("New Tab to the Right");
+    assert_eq!(stage.ids().len(), 4);
+}
+
+#[gpui::test]
+fn a_menu_by_the_keyboard(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let ids = stage.ids();
+    let at = stage.name_of(ids[0]);
+    stage.update(|it, window, cx| it.tab_menu(ids[0], at, window, cx));
+    // Rename, Pin, Mute.
+    stage.cx.simulate_keystrokes("down down down enter");
+    assert!(stage.read(|it, _| it.tabs.get(ids[0]).unwrap().muted));
+    assert!(stage.read(|it, _| it.menu().is_none()));
+    // The terminal has the keyboard again.
+    let pane = stage.pane(ids[1]);
+    assert!(stage.cx.update(|window, cx| pane.focus_handle(cx).is_focused(window)));
+    stage.update(|it, window, cx| it.tab_menu(ids[0], at, window, cx));
+    stage.cx.simulate_keystrokes("escape");
+    assert!(stage.read(|it, _| it.menu().is_none()));
+}
+
+#[gpui::test]
+fn a_name_is_typed_in_its_place(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let ids = stage.ids();
+    let rename = |stage: &mut Stage| {
+        stage.update(|it, window, cx| it.begin_rename(ids[0], window, cx));
+    };
+    rename(&mut stage);
+    stage.cx.simulate_input("server");
+    // A title of the program's meanwhile is no end of it.
+    stage.title(ids[0], "something else");
+    stage.cx.simulate_keystrokes("enter");
+    assert_eq!(stage.titles()[0], "server");
+    rename(&mut stage);
+    stage.cx.simulate_input("nothing");
+    stage.cx.simulate_keystrokes("escape");
+    assert_eq!(stage.titles()[0], "server");
+    // Emptied, it is the program's again.
+    rename(&mut stage);
+    stage.cx.simulate_keystrokes("backspace enter");
+    assert_eq!(stage.titles()[0], "something else");
+    // A press on another tab keeps what was typed.
+    rename(&mut stage);
+    stage.cx.simulate_input("kept");
+    let other = stage.name_of(ids[1]);
+    stage.click(other);
+    assert_eq!(stage.titles()[0], "kept");
+    assert_eq!(stage.selected(), "tab 2");
+}
+
+#[gpui::test]
+fn the_apps_own_are_the_hosts(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    for action in [Action::NewWindow, Action::Quit, Action::ReloadConfig] {
+        assert!(stage.update(|it, window, cx| it.perform(&action, window, cx)));
+    }
+    let performed = stage.host.performed.borrow().clone();
+    assert_eq!(performed, [Action::NewWindow, Action::Quit, Action::ReloadConfig]);
+    // Every one the window says it does, it does.
+    let all = [Action::NewTab, Action::CloseSurface, Action::CloseTab(CloseTab::Other)];
+    assert!(all.iter().all(crate::performs));
+}
