@@ -10,6 +10,8 @@ use overterm_terminal::Launch;
 
 use crate::checkouts::Checkouts;
 use crate::config::Configuration;
+#[cfg(target_os = "macos")]
+use crate::glance::Glance;
 use crate::kept::Kept;
 use crate::notices::Told;
 use crate::panes::Panes;
@@ -43,6 +45,8 @@ pub struct Editing {
     pub session: Entity<Keeper>,
     pub panes: Entity<Panes>,
     pub told: Entity<Told>,
+    #[cfg(target_os = "macos")]
+    pub glance: Entity<Glance>,
 }
 
 impl Editing {
@@ -61,8 +65,22 @@ impl Editing {
         let kept = Kept::open(&launch.platform);
         let session = Keeper::open(&launch.platform, cx);
         let panes = Panes::new(&launch.platform, cx);
-        let (checkouts, told) = (Some(checkouts), Told::new(&launch.platform, cx));
-        Self { launch, configuration, options, checkouts, kept, session, panes, told }
+        #[cfg(target_os = "macos")]
+        let glance = Glance::new(&launch.platform, &panes.read(cx).readings().clone(), cx);
+        let told = Told::new(&launch.platform, cx);
+        let checkouts = Some(checkouts);
+        Self {
+            launch,
+            configuration,
+            options,
+            checkouts,
+            kept,
+            session,
+            panes,
+            told,
+            #[cfg(target_os = "macos")]
+            glance,
+        }
     }
 
     /// Nothing of the person's, and no server but one a test sets.
@@ -76,8 +94,21 @@ impl Editing {
         let session = Keeper::open(&launch.platform, cx);
         let panes = Panes::new(&launch.platform, cx);
         let options = options("", &Arc::new(servers));
+        #[cfg(target_os = "macos")]
+        let glance = Glance::new(&launch.platform, &panes.read(cx).readings().clone(), cx);
         let told = Told::new(&launch.platform, cx);
-        Self { launch, configuration, options, checkouts: None, kept, session, panes, told }
+        Self {
+            launch,
+            configuration,
+            options,
+            checkouts: None,
+            kept,
+            session,
+            panes,
+            told,
+            #[cfg(target_os = "macos")]
+            glance,
+        }
     }
 }
 

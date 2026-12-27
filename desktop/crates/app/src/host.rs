@@ -307,6 +307,8 @@ pub fn workspace(
     let this = cx.entity();
     editing.session.update(cx, |session, cx| session.follow(&this, cx));
     Told::follow(&editing.told, &this, window, cx);
+    #[cfg(target_os = "macos")]
+    editing.glance.update(cx, |glance, cx| glance.follow(&this, cx));
     match first {
         First::Terminal(directory) => {
             workspace.open_terminal(directory, Opening::Here, None, window, cx);
@@ -409,4 +411,4 @@ pub fn is_open_elsewhere(file: &Path, asks: EntityId, cx: &App) -> bool {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -4,6 +4,7 @@
 mod activity;
 mod closing;
 mod dropping;
+mod glance;
 mod groups;
 mod hover;
 mod list;

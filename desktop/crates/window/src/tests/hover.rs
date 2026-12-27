@@ -7,8 +7,8 @@ use gpui::{TestAppContext, point, px};
 use overterm_layout::{Direction, Event, Listening, TabId};
 
 use super::support::Stage;
-use crate::Checkout;
 use crate::hover::HoverCard;
+use crate::{Checkout, Says};
 
 fn waits(stage: &mut Stage, milliseconds: u64) {
     stage.cx.executor().advance_clock(Duration::from_millis(milliseconds));
@@ -165,4 +165,31 @@ fn what_it_asks_is_said_whole(cx: &mut TestAppContext) {
     let known = ("Failed".to_owned(), vec!["Command failed (exit 2)".to_owned()]);
     assert_eq!(ends(&mut stage, failed), known);
     assert_eq!(ends(&mut stage, Event::Finished), ("Finished".to_owned(), Vec::new()));
+}
+
+/// The app's own words of a pane: in its bar, and in the card under its tab.
+/// They follow as soon as the window is told that they are others.
+#[gpui::test]
+fn what_the_app_says_of_a_pane(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let tab = stage.ids()[1];
+    let says = |stage: &mut Stage| card(stage).unwrap().panes[0].says.clone();
+    rest_on(&mut stage, tab);
+    waits(&mut stage, 650);
+    assert_eq!(says(&mut stage), None);
+    let bar = |stage: &mut Stage| stage.cx.debug_bounds("said in the bar").is_some();
+    assert!(!bar(&mut stage));
+    stage.host.says.replace(Says {
+        bar: Some(("no tools".into(), "It started without the bridge".into())),
+        card: Some("Claude says: fixing\nthe login test".into()),
+    });
+    stage.update(|_, _, cx| cx.notify());
+    stage.cx.run_until_parked();
+    assert_eq!(says(&mut stage).as_deref(), Some("Claude says: fixing the login test"));
+    assert!(bar(&mut stage));
+    // Which pane a terminal is in, for whoever has only that.
+    let (terminal, pane) = (stage.pane(tab), stage.pane_id(tab));
+    assert_eq!(stage.read(|it, _| it.pane_of(&terminal)), Some(pane));
+    stage.update(|it, window, cx| it.pane_ended(pane, window, cx));
+    assert_eq!(stage.read(|it, _| it.pane_of(&terminal)), None);
 }
