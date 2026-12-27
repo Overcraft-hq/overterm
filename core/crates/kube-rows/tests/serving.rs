@@ -276,6 +276,9 @@ fn one_list_that_fails_doesnt_hold_the_rest_up() {
         })
     });
     assert!(busy.outcome.expect("all of it").discovery.failed().is_empty());
+    // Who it is, whichever part asks: nothing of it is good then.
+    let refused = failing(&|_| Some((401, Value::Null)));
+    assert_eq!(refused.outcome.map_err(|status| status.code).err(), Some(401));
     // Many groups, a few at a time, and all of them in the server's order.
     let mut many = api.clone();
     let plurals: Vec<&'static str> = (0..40).map(|at| &*format!("kind{at:02}").leak()).collect();
@@ -292,6 +295,16 @@ fn one_list_that_fails_doesnt_hold_the_rest_up() {
         .map(|served| served.kind.resource.clone())
         .collect();
     assert_eq!(own, plurals);
+}
+
+#[test]
+fn a_server_that_says_how_long_is_asked_then() {
+    let mut walk = Walk::new(7);
+    let Some(Step::Ask { request, .. }) = walk.next(at(seconds(1))) else { panic!("it asks") };
+    let busy = Heard::Answer { code: 429, retry_after: Some("7"), body: b"" };
+    walk.heard(request, busy, at(seconds(1)));
+    let wakes = walk.wakes().expect("it asks again");
+    assert!(wakes >= seconds(8) && wakes <= seconds(10), "{wakes:?}");
 }
 
 #[test]
@@ -315,7 +328,12 @@ fn without_the_server_there_is_nothing() {
             "{failing}"
         );
         let silent = with(None);
-        assert!(silent.outcome.is_err() && silent.took > seconds(270), "{failing}");
+        assert!(silent.outcome.is_err(), "{failing}");
+        assert!(
+            (seconds(270)..seconds(272)).contains(&silent.took),
+            "{failing}: {:?}",
+            silent.took
+        );
         let refused = with(Some((401, Value::Null)));
         assert_eq!(
             (count(&refused), refused.outcome.map_err(|status| status.code).err()),
@@ -661,9 +679,14 @@ fn a_new_kind_shows_by_itself() {
         "{readings:?}"
     );
     assert_eq!(world.own(), ["gadgets", "gizmos", "widgets"]);
+    assert!(world.cluster.news());
     world.define(OWN[0], false);
     world.pass(seconds(60));
     assert_eq!((world.readings().len(), world.own()), (2, vec!["gadgets", "gizmos"]));
+    assert!(world.cluster.news());
+    world.define(OWN[1], true);
+    world.pass(seconds(60));
+    assert!(world.readings().len() == 2 && !world.cluster.news(), "it is served as before");
     // One that is written all the time.
     for _ in 0..600 {
         world.define(OWN[1], true);
@@ -681,6 +704,25 @@ fn a_new_kind_shows_by_itself() {
     world.define(OWN[0], true);
     world.pass(seconds(60));
     assert_eq!((world.readings(), world.own()), (vec![1.0, 6.0], vec!["widgets"]));
+}
+
+/// The first list of the definitions takes long, and one is gone by then.
+#[test]
+fn what_is_told_late_may_be_late() {
+    let mut world = World::new(acme());
+    world.define(OWN[0], true);
+    while world.asked.iter().all(|(_, path)| !path.contains("definitions")) {
+        world.drive();
+        let waiting = world.waiting();
+        let is_walk = |request: &&Request| matches!(&world.open[*request], Open::Waits(ask) if !ask.path.contains("definitions"));
+        let walk: Vec<_> = waiting.iter().filter(is_walk).copied().collect();
+        walk.into_iter().for_each(|request| world.answer(request));
+    }
+    assert_eq!(world.own(), ["widgets"]);
+    world.define(OWN[0], false);
+    world.since += seconds(20);
+    world.pass(seconds(10));
+    assert_eq!((world.readings().len(), world.own()), (3, vec![]));
 }
 
 /// While nobody looked something was defined: the watch goes on from where it
@@ -721,6 +763,66 @@ fn where_definitions_may_not_be_read_all_is_read_again() {
         world.pass(seconds(3600));
         assert_eq!(world.readings().len(), 0, "a person tried again, and now they may");
     }
+}
+
+/// It is taken away in the middle of the watch.
+#[test]
+fn a_watch_that_is_refused_later_is_closed() {
+    let mut world = World::new(acme());
+    world.pass(seconds(60));
+    let watch = *world.open.keys().next().expect("a watch");
+    world.heard(watch, Heard::Bytes(&server::failure(403, "Forbidden")));
+    world.drive();
+    assert!(world.open.is_empty() && !world.cluster.is_stopped());
+    world.readings();
+    world.pass(seconds(600));
+    assert_eq!((world.readings().len(), world.open.len()), (2, 0));
+}
+
+/// What the definitions' own list found out holds for every other one.
+#[test]
+fn a_server_that_refuses_to_stream_is_known_to() {
+    let mut world = World::new(acme());
+    world.definitions.streams = server::Streams::Refuses;
+    world.settle();
+    assert!(world.cluster.version().is_some() && !world.cluster.streams().are_served());
+}
+
+/// It may be another one the next time, and one that doesn't say so any more is
+/// taken for the same.
+#[test]
+fn the_version_is_read_with_the_rest() {
+    let mut world = World::new(acme());
+    world.pass(seconds(60));
+    assert!(world.cluster.news());
+    world.api.minor = "30+";
+    let read = |world: &mut World| {
+        world.cluster.read_again(at(world.since));
+        world.pass(seconds(60));
+        world.cluster.version().and_then(|version| version.minor)
+    };
+    assert_eq!((read(&mut world), world.cluster.news()), (Some(30), true));
+    assert!(!world.cluster.streams().are_served(), "that is newer");
+    world.cluster.read_again(at(world.since));
+    world.drive();
+    let request = world.waiting()[0];
+    world.open.remove(&request);
+    world.heard(request, Heard::Answer { code: 403, retry_after: None, body: b"" });
+    world.pass(seconds(60));
+    assert_eq!(world.cluster.version().and_then(|version| version.minor), Some(30));
+    assert!(!world.cluster.news());
+}
+
+/// Nobody can tell at first whether there are definitions.
+#[test]
+fn definitions_whose_group_was_down_are_followed_after() {
+    let mut world = World::new(acme());
+    world.api.group("apiextensions.k8s.io").versions[0].is_down = true;
+    world.pass(seconds(60));
+    assert_eq!(world.open.len(), 0);
+    world.api.group("apiextensions.k8s.io").versions[0].is_down = false;
+    world.pass(seconds(300));
+    assert_eq!((world.readings().len(), world.open.len()), (2, 1));
 }
 
 /// A group that was down may be there again.
@@ -800,6 +902,32 @@ fn a_reading_that_fails_is_said_and_tried_again() {
     world.cluster.retry(at(world.since));
     world.settle();
     assert!(world.cluster.discovery().is_some() && !world.cluster.is_stopped());
+    // It is said while the definitions are watched: that ends too.
+    world.pass(seconds(60));
+    world.cluster.read_again(at(world.since));
+    world.drive();
+    assert_eq!((world.open.len(), world.waiting().len()), (2, 1));
+    let request = world.waiting()[0];
+    world.open.remove(&request);
+    world.heard(request, Heard::Answer { code: 401, retry_after: None, body: b"" });
+    world.drive();
+    assert!(world.open.is_empty() && world.cluster.is_stopped(), "at once");
+    world.cluster.retry(at(world.since));
+    world.settle();
+    assert_eq!((world.open.len(), world.cluster.is_stopped()), (1, false));
+    // One that may not be asked at all is asked seldom.
+    let mut other = World::new(acme());
+    refuse(&mut other, 403);
+    assert!((13 * 3..=14 * 3).contains(&other.asked.len()), "{}", other.asked.len());
+    // So is a sign-in that is needed.
+    let mut other = World::new(acme());
+    other.drive();
+    let first = other.waiting()[0];
+    other.open.remove(&first);
+    other.heard(first, Heard::Stopped("Sign in first."));
+    other.pass(seconds(3600));
+    assert_eq!((other.asked.len(), other.cluster.is_stopped()), (1, true));
+    assert_eq!(other.cluster.problem().map(ToString::to_string), Some("Sign in first.".into()));
     // The same said of the definitions, minutes later: what was read stands.
     world.pass(seconds(60));
     let watch = *world.open.keys().next().expect("a watch");

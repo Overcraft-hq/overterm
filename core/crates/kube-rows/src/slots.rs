@@ -339,6 +339,12 @@ mod tests {
         }
         world.uses("page", For::Page).expect("a way");
         assert_eq!(world.uses("c", For::Page), Ok(vec!["a"]));
+        // Also of two that are held.
+        let mut world = World::new(3);
+        let _held = ["a", "b", "a"].map(|to| world.hold(to, For::Asked).expect("a way"));
+        world.uses("page", For::Page).expect("a way");
+        let _page = world.hold("page", For::Page).expect("a way");
+        assert_eq!(world.uses("next", For::Page), Ok(vec!["b"]));
         // It isn't closed under who uses it, unless a page needs it.
         let mut world = World::new(2);
         let held = world.hold("a", For::Asked).expect("a way");
@@ -361,6 +367,15 @@ mod tests {
         world.slots.done(a.0, at(world.now));
         assert_eq!(world.uses("c", For::Watch), Ok(vec!["a"]));
         let _c = world.hold("c", For::Asked).expect("a way");
+        let mut world = World::new(4);
+        world.uses("page", For::Page).expect("a way");
+        world.slots.set_charts(Some("charts"));
+        let reading = world.hold("charts", For::Page).expect("a way");
+        world.uses("page", For::Page).expect("a way");
+        let _held = ["a", "b"].map(|to| world.hold(to, For::Asked).expect("a way"));
+        assert_eq!(world.uses("c", For::Asked), Err(Full { most: 4 }));
+        world.slots.done(reading.0, at(world.now));
+        assert_eq!(world.uses("c", For::Asked), Ok(vec!["charts"]));
         let mut world = World::new(4);
         world.slots.set_charts(Some("charts"));
         let _held = ["page", "a", "b"].map(|to| world.hold(to, For::Page).expect("a way"));

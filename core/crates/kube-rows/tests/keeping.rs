@@ -652,6 +652,31 @@ fn a_namespace_that_refuses_is_left_out() {
     assert_eq!((all.asks(), all.follow.wakes()), (vec!["stream".into(), "list".into()], None));
 }
 
+/// It starts over: no long wait is left of the failures before, and a watch
+/// that was refused is tried again.
+#[test]
+fn a_person_who_tries_again_doesnt_wait() {
+    let mut world = World::new(shop(), follow(&["shop"], &Known::default()));
+    world.pass_refusing(seconds(60), |world, request| world.refuse(request, 503, None));
+    let since = world.since;
+    assert!(world.follow.again_at().expect("it waits") > since + seconds(1));
+    world.follow.retry();
+    world.drive();
+    world.refuse(world.waiting()[0], 503, None);
+    world.drive();
+    assert!(world.follow.again_at().expect("it waits") <= since + ms(200));
+    let mut server = shop();
+    server.refuses_watches = true;
+    let mut world = World::new(server, follow(&["shop"], &Known::default()));
+    world.pass(seconds(60));
+    world.server.refuses_watches = false;
+    world.asks();
+    world.follow.retry();
+    world.settle();
+    assert_eq!(world.asks(), ["shop: watch 4"]);
+    assert!(!world.follow.is_read_again());
+}
+
 /// A role may read a list and not watch it.
 #[test]
 fn what_may_not_be_watched_is_listed_again() {

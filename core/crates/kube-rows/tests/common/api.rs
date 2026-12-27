@@ -72,7 +72,11 @@ pub fn acme() -> Api {
         ],
         ..resource("pods", "Pod", &["po"])
     };
-    let nodes = Resource { namespaced: false, ..resource("nodes", "Node", &["no"]) };
+    let nodes = Resource {
+        namespaced: false,
+        subresources: &[("proxy", &["get"])],
+        ..resource("nodes", "Node", &["no"])
+    };
     let bindings = Resource { verbs: &["create"], ..resource("bindings", "Binding", &[]) };
     let deployments = Resource {
         categories: &["all"],
