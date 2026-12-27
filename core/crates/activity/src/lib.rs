@@ -38,6 +38,7 @@ pub mod row;
 pub mod saved;
 pub mod several;
 pub mod signal;
+pub mod signals;
 pub mod snapshot;
 pub mod sockets;
 pub mod subject;

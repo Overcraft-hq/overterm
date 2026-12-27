@@ -3,6 +3,7 @@
 
 mod arguments;
 mod calls;
+mod control;
 mod counters;
 mod iokit;
 mod record;

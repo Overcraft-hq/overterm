@@ -202,6 +202,78 @@ pub fn responsible(of: u32) -> Option<u32> {
     u32::try_from(answer).ok().filter(|answer| *answer > 0)
 }
 
+/// An audit token's eight words. It names one program that one process runs:
+/// its number and that number's version, which `exec` moves on too.
+pub type Token = [u32; 8];
+
+/// Of a process that is this user's: `None` for any other, and for one that
+/// has ended.
+pub fn token(of: u32) -> Option<Token> {
+    const AUDIT_TOKEN: u32 = 15;
+    let mut name = 0;
+    // SAFETY: it fills in a name for the task, which is given back below.
+    if unsafe { task_name_for_pid(this_task(), pid(of)?, &raw mut name) } != 0 {
+        return None;
+    }
+    let mut token = Token::default();
+    let mut length = token.len() as u32;
+    // SAFETY: the eight numbers, and that there are eight.
+    let answer =
+        unsafe { task_info(name, AUDIT_TOKEN, token.as_mut_ptr().cast(), &raw mut length) };
+    // SAFETY: the name from above, not used again.
+    unsafe { mach_port_deallocate(this_task(), name) };
+    (answer == 0 && length == 8).then_some(token)
+}
+
+/// The file of the program that the token names, while it runs.
+pub fn token_path(token: Token) -> Option<String> {
+    const ROOM: usize = libc::PROC_PIDPATHINFO_MAXSIZE as usize;
+    let mut token = token;
+    let mut buffer = [0_u8; ROOM];
+    // SAFETY: the token's 32 bytes, and a buffer that says how long it is.
+    let filled = unsafe {
+        proc_pidpath_audittoken(token.as_mut_ptr(), buffer.as_mut_ptr().cast(), ROOM as u32)
+    };
+    text(filled, &buffer)
+}
+
+type SendByToken = unsafe extern "C" fn(*mut u32, c_int) -> c_int;
+
+/// Not in every macOS, so it is looked for.
+fn send_by_token() -> Option<SendByToken> {
+    static CALL: OnceLock<Option<SendByToken>> = OnceLock::new();
+    *CALL.get_or_init(|| {
+        // SAFETY: `proc_signal_with_audittoken(audit_token_t *, int)`, as
+        // `libproc.h` has it.
+        hidden(c"proc_signal_with_audittoken")
+            .map(|found| unsafe { std::mem::transmute::<*mut c_void, SendByToken>(found) })
+    })
+}
+
+pub fn sends_by_token() -> bool {
+    send_by_token().is_some()
+}
+
+/// Reaches the program that the token names, or nothing.
+pub fn signal_token(token: Token, signal: c_int) -> io::Result<()> {
+    let call = send_by_token().ok_or(io::ErrorKind::Unsupported)?;
+    let mut token = token;
+    // SAFETY: the token's 32 bytes.
+    match unsafe { call(token.as_mut_ptr(), signal) } {
+        0 => Ok(()),
+        // Unlike other calls it answers with the error itself.
+        error => Err(io::Error::from_raw_os_error(error)),
+    }
+}
+
+/// Whether it runs after everybody else.
+pub fn set_background(of: u32, is_background: bool) -> io::Result<()> {
+    let priority = if is_background { libc::PRIO_DARWIN_BG } else { 0 };
+    // SAFETY: numbers only.
+    let answer = unsafe { libc::setpriority(libc::PRIO_DARWIN_PROCESS, of, priority) };
+    if answer == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+}
+
 pub fn user() -> u32 {
     // SAFETY: always answers.
     unsafe { libc::getuid() }
@@ -323,7 +395,16 @@ pub fn this_task() -> libc::mach_port_t {
 unsafe extern "C" {
     fn clock_gettime_nsec_np(clock: libc::clockid_t) -> u64;
     fn devname_r(device: i32, kind: libc::mode_t, into: *mut c_char, length: c_int) -> *mut c_char;
-    // libc's are deprecated for the `mach2` crate's, which isn't here.
+    // libc's are deprecated for the `mach2` crate's, which isn't here, or
+    // not there.
+    fn mach_port_deallocate(task: libc::mach_port_t, name: libc::mach_port_t) -> c_int;
+    fn proc_pidpath_audittoken(token: *mut u32, into: *mut c_void, length: u32) -> c_int;
+    fn task_info(name: libc::mach_port_t, what: u32, into: *mut c_int, length: *mut u32) -> c_int;
+    fn task_name_for_pid(
+        task: libc::mach_port_t,
+        pid: c_int,
+        name: *mut libc::mach_port_t,
+    ) -> c_int;
     fn mach_host_self() -> libc::mach_port_t;
     fn mach_timebase_info(into: *mut [u32; 2]) -> c_int;
     static mach_task_self_: libc::mach_port_t;

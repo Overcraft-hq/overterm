@@ -22,5 +22,6 @@ rustix = { workspace = true, features = ["fs", "process"] }
 libc.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { workspace = true, features = ["NSRunningApplication", "libc"] }
 objc2-core-foundation = { workspace = true, features = ["CFArray", "CFDictionary", "CFNumber", "CFString"] }
-objc2-foundation = { workspace = true, features = ["NSProcessInfo"] }
+objc2-foundation = { workspace = true, features = ["NSProcessInfo", "NSString", "NSURL"] }

@@ -1,31 +1,18 @@
 //! Against the computer itself: this process and children of its own.
 
-use std::io::{Read, Write};
+use std::io::Read;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, TcpListener, TcpStream, UdpSocket};
 use std::os::unix::net::UnixListener;
-use std::process::{Child, Command as Program, Stdio};
+use std::process::Command as Program;
 
 use super::*;
 use crate::command::Command;
 use crate::made::Bullets;
 use crate::sockets::{Families, Kind, Protocol, TcpState};
+use crate::system::child::Own;
 
 fn me(mac: &Mac) -> Process {
     mac.process(std::process::id()).unwrap()
-}
-
-/// A child of the test's own, ended with it.
-struct Own(Child);
-
-impl Drop for Own {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
-fn start(program: &mut Program) -> Own {
-    Own(program.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap())
 }
 
 #[test]
@@ -74,7 +61,7 @@ fn a_process_says_what_it_uses_and_what_it_is() {
 #[test]
 fn a_childs_words_and_marks_are_read_and_no_other_entry() {
     let mac = Mac::new();
-    let mut child = start(
+    let mut child = Own::start(
         // Not one of Apple's: of those nobody may read the environment.
         Program::new(std::env::current_exe().unwrap())
             .args(["--exact", "system::mac::tests::waits_for_its_input", "--ignored"])
@@ -82,15 +69,14 @@ fn a_childs_words_and_marks_are_read_and_no_other_entry() {
             .env("OVERTERM_TAB_ID", "pane-7")
             .env("OVERTERM_MCP_TOKEN", "s3cret"),
     );
-    let mut said = [0; 8];
-    child.0.stdout.as_mut().unwrap().read_exact(&mut said).unwrap();
-    let process = mac.process(child.0.id()).unwrap();
+    child.says(8);
+    let process = child.process(&mac);
     assert_eq!(process.parent, std::process::id());
     let read = mac.arguments(process.id, Wants { command: true, markers: true });
     let command = Command::masked(read.command.unwrap(), None, &Bullets);
     assert!(command.text().ends_with("--ignored --nocapture"), "{}", command.text());
     assert_eq!(read.markers.unwrap().tab.as_deref(), Some("pane-7"));
-    child.0.stdin.take().unwrap().write_all(b"\n").unwrap();
+    child.tell("\n");
     child.0.wait().unwrap();
     assert!(mac.arguments(process.id, Wants { command: true, markers: true }).command.is_none());
 }

@@ -1,8 +1,13 @@
 //! What is asked of the system, behind one trait: the computer itself, or one
 //! that was made up ([`made`](crate::made)).
 
+#[cfg(test)]
+pub(crate) mod child;
+pub(crate) mod control;
 #[cfg(target_os = "macos")]
 mod mac;
+#[cfg(unix)]
+mod unix;
 
 use std::collections::HashMap;
 #[cfg(target_os = "macos")]
@@ -19,6 +24,13 @@ use crate::usage::Usage;
 /// The computer this runs on.
 #[cfg(target_os = "macos")]
 pub fn here() -> Arc<dyn System> {
+    Arc::new(mac::Mac::new())
+}
+
+/// The same, to change what runs on it: for [`Signals`](crate::signals::Signals)
+/// alone.
+#[cfg(target_os = "macos")]
+pub(crate) fn control() -> Arc<dyn control::Control> {
     Arc::new(mac::Mac::new())
 }
 

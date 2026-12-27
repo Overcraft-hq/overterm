@@ -13,8 +13,10 @@ use crate::context::Context;
 use crate::meters::{Counters, SleepHold};
 use crate::origin::Markers;
 use crate::process::{Id, Os, Process, Signing, Status, User, Users};
+use crate::signal::{Priority, Signal};
 use crate::snapshot::{Demand, Now, Snapshot};
 use crate::sockets::{Descriptors, Families, Kind, Protocol, Scan, Socket, SocketReader, TcpState};
+use crate::system::control::{Control, Fault, Pinned};
 use crate::system::{Arguments, Holds, Identity, Listed, Open, System, Wants};
 use crate::usage::Usage;
 
@@ -93,6 +95,9 @@ pub struct Program {
     /// Open files, by their number.
     pub files: BTreeMap<i32, String>,
     pub responsible: Option<u32>,
+    pub session: Option<u32>,
+    /// How many programs it was before this one.
+    pub image: u32,
 }
 
 impl Program {
@@ -112,6 +117,8 @@ impl Program {
             sockets: BTreeMap::new(),
             files: BTreeMap::new(),
             responsible: None,
+            session: None,
+            image: 0,
         }
     }
 
@@ -129,6 +136,11 @@ impl Program {
 
     pub fn path(mut self, path: &str) -> Self {
         self.path = Some(path.to_owned());
+        self
+    }
+
+    pub fn stopped(mut self) -> Self {
+        self.process.status = Status::Stopped;
         self
     }
 
@@ -261,6 +273,29 @@ struct State {
     takes: HashMap<&'static str, Duration>,
     /// No folder is told until this is over.
     holds_folders: bool,
+    /// What happens just before a call.
+    before: HashMap<&'static str, Change>,
+    /// No handle is given on a process.
+    refuses_handles: bool,
+    /// Whoever is asked to end does.
+    ends_when_asked: bool,
+    /// Apps by their pid, with the file that they are known by.
+    apps: HashMap<u32, String>,
+    done: Vec<Done>,
+}
+
+type Change = Box<dyn FnOnce(&Computer) + Send>;
+
+/// What was done to a made-up process.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Done {
+    /// By a handle on it.
+    Sent(u32, Signal),
+    /// By its number alone.
+    SentByNumber(u32, Signal),
+    SentToGroup(u32, Signal),
+    AskedToQuit(u32, bool),
+    Prioritized(u32, Priority),
 }
 
 /// Clones are the same computer.
@@ -284,6 +319,11 @@ impl Computer {
             asked: HashMap::new(),
             takes: HashMap::new(),
             holds_folders: false,
+            before: HashMap::new(),
+            refuses_handles: false,
+            ends_when_asked: false,
+            apps: HashMap::new(),
+            done: Vec::new(),
         })))
     }
 
@@ -293,6 +333,11 @@ impl Computer {
 
     fn ask(&self, call: &'static str) -> MutexGuard<'_, State> {
         let mut state = self.state();
+        if let Some(change) = state.before.remove(call) {
+            drop(state);
+            change(self);
+            state = self.state();
+        }
         *state.asked.entry(call).or_default() += 1;
         if let Some(takes) = state.takes.get(call).copied() {
             state.now.uptime += takes.as_nanos() as u64;
@@ -350,6 +395,39 @@ impl Computer {
     /// The disk that the folders are on doesn't answer.
     pub fn hold_folders(&self, holds: bool) {
         self.state().holds_folders = holds;
+    }
+
+    /// Something that happens just before the next such call.
+    pub fn before(&self, call: &'static str, change: impl FnOnce(&Self) + Send + 'static) {
+        self.state().before.insert(call, Box::new(change));
+    }
+
+    /// It becomes another program.
+    pub fn replace(&self, pid: u32, name: &str) {
+        self.update(pid, |program| {
+            program.image += 1;
+            program.name = Some(name.to_owned());
+            program.path = Some(format!("/opt/acme/bin/{name}"));
+            name.clone_into(&mut program.process.short_name);
+        });
+    }
+
+    pub fn refuse_handles(&self, refuses: bool) {
+        self.state().refuses_handles = refuses;
+    }
+
+    pub fn end_when_asked(&self, ends: bool) {
+        self.state().ends_when_asked = ends;
+    }
+
+    /// It is an app that can be asked to quit, known by `path`.
+    pub fn set_app(&self, pid: u32, path: &str) {
+        self.state().apps.insert(pid, path.to_owned());
+    }
+
+    /// What was done since this was last asked.
+    pub fn done(&self) -> Vec<Done> {
+        std::mem::take(&mut self.state().done)
     }
 
     /// How often `call` was made since this was last asked.
@@ -462,6 +540,118 @@ impl System for Computer {
 
     fn user_name(&self, user: User) -> Option<String> {
         Some(if user == User::ROOT { "root".to_owned() } else { format!("user {}", user.0) })
+    }
+}
+
+impl State {
+    fn end(&mut self, pid: u32) {
+        self.programs.remove(&pid);
+        for program in self.programs.values_mut().filter(|one| one.process.parent == pid) {
+            program.process.parent = 1;
+        }
+    }
+
+    fn take(&mut self, pid: u32, signal: Signal) {
+        let Some(program) = self.programs.get_mut(&pid) else { return };
+        match signal {
+            Signal::Stop => program.process.status = Status::Stopped,
+            Signal::Continue => program.process.status = Status::Alive,
+            Signal::Kill => self.end(pid),
+            _ if self.ends_when_asked => self.end(pid),
+            _ => {}
+        }
+    }
+}
+
+impl Control for Computer {
+    fn pin(&self, pid: u32) -> Option<Box<dyn Pinned + '_>> {
+        let state = self.ask("pin");
+        let program = state.programs.get(&pid).filter(|_| !state.refuses_handles)?;
+        Some(Box::new(Handle { computer: self, id: program.id(), image: program.image }))
+    }
+
+    fn send(&self, pid: u32, signal: Signal) -> Result<(), Fault> {
+        let mut state = self.ask("send");
+        if !state.programs.contains_key(&pid) {
+            return Err(Fault::Gone);
+        }
+        state.done.push(Done::SentByNumber(pid, signal));
+        state.take(pid, signal);
+        Ok(())
+    }
+
+    fn send_to_group(&self, group: u32, signal: Signal) -> Result<(), Fault> {
+        let mut state = self.ask("send to a group");
+        let members = state.programs.values().filter(|one| one.process.group == group);
+        let members: Vec<u32> = members.map(|one| one.id().pid).collect();
+        state.done.push(Done::SentToGroup(group, signal));
+        for pid in members {
+            state.take(pid, signal);
+        }
+        Ok(())
+    }
+
+    fn session(&self, pid: u32) -> Option<u32> {
+        self.state().programs.get(&pid)?.session
+    }
+
+    fn own_group(&self) -> Option<u32> {
+        None
+    }
+
+    fn set_priority(&self, pid: u32, priority: Priority) -> Result<(), Fault> {
+        let mut state = self.ask("set a priority");
+        let program = state.programs.get_mut(&pid).ok_or(Fault::Gone)?;
+        if let Priority::Nice(nice) = priority {
+            program.process.nice = nice;
+        }
+        state.done.push(Done::Prioritized(pid, priority));
+        Ok(())
+    }
+
+    fn quit(&self, pid: u32, path: &str, force: bool) -> bool {
+        let mut state = self.ask("quit");
+        let is_it = state.apps.get(&pid).is_some_and(|app| app == path)
+            && state.programs.get(&pid).is_some_and(|one| one.path.as_deref() == Some(path));
+        if is_it {
+            state.done.push(Done::AskedToQuit(pid, force));
+            if force || state.ends_when_asked {
+                state.end(pid);
+            }
+        }
+        is_it
+    }
+}
+
+struct Handle<'a> {
+    computer: &'a Computer,
+    id: Id,
+    image: u32,
+}
+
+impl Pinned for Handle<'_> {
+    fn path(&self) -> Option<String> {
+        let state = self.computer.ask("path by handle");
+        let program = state.programs.get(&self.id.pid)?;
+        let is_same = program.id() == self.id && program.image == self.image;
+        program.path.clone().filter(|_| is_same)
+    }
+
+    fn send(&self, signal: Signal) -> Result<(), Fault> {
+        let mut state = self.computer.ask("send by handle");
+        let program = state.programs.get(&self.id.pid).ok_or(Fault::Gone)?;
+        if program.id() != self.id || program.image != self.image {
+            return Err(Fault::Gone);
+        }
+        state.done.push(Done::Sent(self.id.pid, signal));
+        state.take(self.id.pid, signal);
+        Ok(())
+    }
+
+    fn is_same(&self) -> Option<bool> {
+        let state = self.computer.state();
+        let program = state.programs.get(&self.id.pid).filter(|one| one.id() == self.id)?;
+        Some(program.image == self.image && !program.process.is_zombie())
     }
 }
 
