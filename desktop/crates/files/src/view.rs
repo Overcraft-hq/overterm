@@ -71,6 +71,8 @@ impl FilesPanel {
         } else if event.click_count() == 2 {
             self.open_elsewhere(&path, false, window, cx);
         }
+        #[cfg(target_os = "macos")]
+        self.follow_with_quick_look(cx);
         cx.notify();
     }
 
@@ -126,6 +128,8 @@ impl FilesPanel {
             ("left" | "h", _) => self.tree.step_out(),
             ("enter", Some(row)) if row.entry().is_folder => self.toggle(&row, cx),
             ("enter", Some(row)) => self.open(&row.path(), window, cx),
+            #[cfg(target_os = "macos")]
+            ("space", _) => self.toggle_quick_look(window, cx),
             ("f2", Some(row)) => {
                 self.begin_naming(What::Rename { path: row.path() }, window, cx);
             }
@@ -142,6 +146,8 @@ impl FilesPanel {
             _ => return,
         }
         cx.stop_propagation();
+        #[cfg(target_os = "macos")]
+        self.follow_with_quick_look(cx);
         self.show_selection();
         self.read(cx);
         cx.notify();

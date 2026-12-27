@@ -55,6 +55,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
 | `desktop/crates/inbox` | all that waits for the person in one list, and answered there |
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
+| `desktop/crates/quick-look` | a Mac's own preview of a file, for the files' panel |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
 | `desktop/crates/import` | what the shipped app keeps for a person, copied into the preview's own folder |
 | `desktop/packaging/macos` | the app as a Mac's bundle: its programs, its icon, what it says of itself, signed |
@@ -2033,9 +2034,9 @@ tab's folder. It is read folder by folder, those that are open, never on the
 interface's thread, and what changes comes by the platform's watcher: on macOS
 and Windows the one that follows the whole checkout for everybody, on Linux one
 of the open folders only. Of a person's own folder only the open folders are
-followed everywhere. Quick Look isn't there yet.
+followed everywhere.
 
-Nor are git's marks. The panel reads no repository; it draws what it is given
+Git's marks aren't there yet. The panel reads no repository; it draws what it is given
 (`Files::set_marks`): of each file or folder a colour, whether it is faint, and
 the words for who can't see it. Whoever reads a checkout's changes says what they
 mean.
@@ -2053,6 +2054,14 @@ the window's edge GPUI hands it to the system, on a Mac and in Wayland; on X11
 and Windows it can't, and the row stays in the window. The system doesn't say
 which keys are held then, so what comes back into the tree, or from another
 window, is asked about: Move or Copy.
+
+On a Mac, Space shows the selected row in the system's own preview
+(`overterm-quick-look`), and the preview's arrows move the selection. The system
+has one such panel for an app and asks the responders behind the window with the
+keyboard what to show, so there is one responder for all windows, set behind each
+that asks. The framework is loaded at the first Space, not with the app. The panel
+calls the window back at once, so it is only spoken to between two updates of
+GPUI's.
 
 ### What it costs
 
@@ -2286,6 +2295,7 @@ Mac by hand.
 | `settings.json` open in an editor of another app: `"editor.tabSize": 8`, saved, with a file open here; then half of a line, saved; then `"terraform.productionPattern": "prod"`, saved | The open file has the other width at once, its caret where it was; the corner says the line that is wrong, and Open goes there; it asks about the pattern and waits, and after Take Back the line is gone from the file |
 | Open With… on a `.rs` and on a picture, in the files' panel and in the editor; Other… on a Mac; then "Open in" that one; the program removed, and once more; on GNOME, KDE and Windows | The editors first and the system's own marked; the file opens there and Overterm stays; removed, it asks again; quitting Overterm leaves the program |
 | A row of the files' panel dragged onto a terminal, a folder, the header, with ⌥ or Ctrl; into the Finder, Nautilus and Dolphin (Wayland), and back; a large folder copied and stopped; a file clicked twice | Its path typed; moved, or copied with the pointer's plus; another program has a copy of it; back in the tree it asks; Stop leaves what was copied and says so; the second click opens it in the other program |
+| Space on a file, a folder and a picture of the files' panel, on a Mac: the arrows and `j` `k` in the preview, Space and Esc; with two windows; from the row's menu; a click in the terminal while it is up | The system's preview over the window, the selection moving under it; put away, the list has the keyboard; the second window's file takes the place of the first's |
 | Run… on a file in a folder of a workspace, in the files' panel and in the editor; a letter; Return on one, and Return again in the terminal; on Windows too | The nearest `package.json` first, with the program that its lock file means; the letter goes to the next that begins so; the line stands at a prompt in that folder and runs with the second Return |
 | Run… with a terminal beside the file, at its prompt in the file's folder; again with a letter typed there; again with an agent in it, and with one that was begun by `exec`; on Windows in PowerShell, cmd and Git's bash | Into that terminal the first time; into a new tab the other times, and the terminal beside it is as it was |
 | Claude Code in two tabs, each asked to run something that needs a yes; ⌘I; read, Return; ⌫ on the other; then one whose command is longer than twelve lines; and one answered in its tab with the Inbox open | Each answer arrives once, and the agent does what was chosen; the long one takes no Return before all of it was read; the card of the one answered elsewhere goes within two seconds; the keyboard is the tab's after the last |

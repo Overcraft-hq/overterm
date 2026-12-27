@@ -10,6 +10,7 @@
 //! | `marks` | what somebody else says of a row |
 //! | `moves` | a file beside itself once more |
 //! | `drag` | a row dragged: into another folder, onto a terminal, to another program |
+//! | `quick_look` | a Mac's own preview of the selected row |
 //! | `view` | the rows drawn, the pointer and the keys |
 //!
 //! Nothing is read on the interface's thread, and nothing at all while the
@@ -23,6 +24,8 @@ mod follow;
 mod marks;
 mod moves;
 mod panel;
+#[cfg(target_os = "macos")]
+mod quick_look;
 #[cfg(test)]
 mod tests;
 mod tree;

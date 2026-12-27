@@ -241,7 +241,7 @@ impl Stage {
         self.until(&format!("{rows:?}"), |it| it.rows() == rows);
     }
 
-    fn select(&mut self, name: &str) {
+    pub fn select(&mut self, name: &str) {
         let path = self.folder.path().join(name);
         self.files(|it, window, cx| {
             it.tree.select(path);

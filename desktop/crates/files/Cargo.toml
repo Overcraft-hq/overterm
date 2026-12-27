@@ -16,6 +16,9 @@ overterm-layout = { path = "../../../core/crates/layout" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-window = { path = "../window" }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+overterm-quick-look = { path = "../quick-look" }
+
 [dev-dependencies]
 ghostty-config = { path = "../../../core/crates/ghostty-config" }
 gpui = { workspace = true, features = ["test-support"] }

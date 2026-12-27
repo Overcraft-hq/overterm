@@ -117,6 +117,8 @@ pub(crate) struct FilesPanel {
     pub marks: Marks,
     /// The row that is being dragged, while the pointer is in the window.
     pub dragged: Option<PathBuf>,
+    #[cfg(target_os = "macos")]
+    pub quick_look: Option<crate::quick_look::QuickLook>,
     /// How often folders were read, and for how many a change was drawn.
     #[cfg(test)]
     pub reads: usize,
@@ -150,6 +152,8 @@ impl FilesPanel {
             copying: Vec::new(),
             marks: Marks::new(),
             dragged: None,
+            #[cfg(target_os = "macos")]
+            quick_look: None,
             #[cfg(test)]
             reads: 0,
             #[cfg(test)]
@@ -165,6 +169,8 @@ impl FilesPanel {
             (self.placed, self.placing, self.naming) = (None, None, None);
             (self.opening, self.refreshing) = (None, None);
             self.stop_hearing(cx);
+            #[cfg(target_os = "macos")]
+            self.close_quick_look(cx);
         }
     }
 

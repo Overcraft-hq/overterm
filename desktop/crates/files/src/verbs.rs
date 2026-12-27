@@ -93,12 +93,19 @@ impl FilesPanel {
                 it.begin_naming(what.clone(), window, cx);
             })
         };
+        #[cfg(target_os = "macos")]
+        let quick_look = row.cloned().map(|row| {
+            let shows = line("Quick Look", Box::new(move |it, w, cx| it.quick_look(&row, w, cx)));
+            Entry::from(shows.key(Some("Space".into())))
+        });
         let path = row.map_or_else(|| folder.clone(), Row::path);
         let mut entries: Vec<Entry> = vec![
             line("New File…", new(false)).into(),
             line("New Folder…", new(true)).into(),
             Entry::Line,
         ];
+        #[cfg(target_os = "macos")]
+        entries.extend(quick_look);
         if let Some(row) = row.filter(|it| !it.entry().is_folder) {
             let path = row.path();
             let open = line("Open", Box::new(move |it, window, cx| it.open(&path, window, cx)));
