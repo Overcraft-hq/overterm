@@ -9,6 +9,7 @@
 use std::fmt::Write as _;
 
 use crate::kind::{Kind, Known, escaped};
+use crate::row::Keep;
 use crate::rows::Limits;
 use crate::selectors::Selectors;
 use crate::status::Status;
@@ -39,12 +40,13 @@ pub enum Carried {
 }
 
 /// A list of one kind, in one namespace or across the cluster.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct Listing {
     kind: Kind,
     namespace: Option<String>,
     selectors: Selectors,
     carried: Carried,
+    keep: Option<Keep>,
 }
 
 /// How many rows a page has: `kubectl`'s own number.
@@ -54,7 +56,8 @@ impl Listing {
     /// `namespace`: one of [`Scope::reads`](crate::scope::Scope::reads).
     pub fn new(kind: Kind, namespace: Option<&str>) -> Self {
         let namespace = namespace.filter(|_| kind.namespaced).map(Into::into);
-        Self { kind, namespace, selectors: Selectors::default(), carried: Carried::Nothing }
+        let (selectors, carried) = (Selectors::default(), Carried::Nothing);
+        Self { kind, namespace, selectors, carried, keep: None }
     }
 
     /// Only what `selectors` hold.
@@ -68,13 +71,19 @@ impl Listing {
         Self { carried, ..self }
     }
 
+    /// With the objects' metadata, and what `keep` makes of it kept in the rows.
+    /// A Secret's rows keep nothing.
+    pub fn keeping(self, keep: Keep) -> Self {
+        Self { keep: Some(keep), ..self }
+    }
+
     pub fn kind(&self) -> &Kind {
         &self.kind
     }
 
     /// Reads what comes back.
     pub fn reader(&self) -> Reader {
-        Reader::new(&self.kind, self.namespace.as_deref())
+        Reader::new(&self.kind, self.namespace.as_deref()).keeping(self.keep)
     }
 
     /// A page of the list: the first, or the one that begins at `next`.
@@ -111,7 +120,8 @@ impl Listing {
         let is_secret = self.kind.known() == Known::Secrets;
         let across = self.kind.namespaced && self.namespace.is_none();
         // Across all namespaces only an object's metadata says where it is.
-        let carried = match self.carried {
+        let kept = self.keep.map_or(Carried::Nothing, |_| Carried::Metadata);
+        let carried = match self.carried.max(kept) {
             _ if is_secret && !across => Carried::Nothing,
             Carried::Object if !is_secret => Carried::Object,
             Carried::Nothing if !across => Carried::Nothing,

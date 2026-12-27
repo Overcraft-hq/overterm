@@ -1208,6 +1208,10 @@ The Swift app decides what a list shows, `kubectl` how it says it.
 - **What is left out**: `last-applied-configuration` and all other annotations
   but Argo CD's mark, of which only that it is there is kept; `managedFields`;
   the user and password in a Flux source's URL.
+- **Another crate may keep more of a row** (`Listing::keeping`): it is given each
+  object's metadata and says which texts to keep. This crate doesn't know what
+  they mean, only that a row in which one changed is another row. A Secret's
+  metadata is given to nobody.
 
 Not here: the connection, which has to bound an answer it takes whole and to ask
 `problem` about one that isn't the server's; and opening and closing the ways to
@@ -1259,9 +1263,36 @@ for nothing, runs nothing and is handed the time.
   path is followed part by part and refused where it leaves the checkout, by `..`
   or by a link.
 
-Not here: who runs git, whose words are read in English (`LC_ALL=C`), and the
-page's own sentences. The objects in the tests are made up, and git runs there in
-a folder of its own with nobody's configuration.
+- **What is seen is what there is.** A mark that turns the direction of writing
+  shows a name's end as its beginning, and one of no width makes two names look
+  the same, so neither is kept of any text (`plain`), and a message loses them
+  before anything is looked for in it. Only a mark that has to be Argo CD's own
+  is read as it is written: with such a character in it, it is none.
+- **Where no Application can be read, the objects say it** (`marked`): a cluster
+  that is deployed to from another has none. A row keeps Argo CD's marks, what it
+  was told of the object, and when `argocd-controller` last changed it; a text
+  that isn't what it should be is not kept, only that it was there.
+- **How such an object is, is Argo CD's rule** (`health`, `workload`). Cells say
+  most of it and may hide the rest: a Deployment whose new pod never starts has
+  every cell well. So a finding says whether it is from a row, and what no cell
+  tells (an Argo Rollout, a CronJob) is said to be unread, never well. Since when
+  is a time and what told it, never a word in a sentence that nobody writes again.
+- **Objects make an app by the mark that is their own** (`apps`, `app`): one name
+  under two Argo CDs is two apps, a copied mark makes an object nobody's, and one
+  that isn't readable is counted. The label charts have too makes apps only where
+  no mark of Argo CD's is, and then they are only probably its. Of a change only
+  the apps it touches are made again; the others are the same ones as before.
+- **An app is as its worst object, and unknown until one that runs its code was
+  read**: a Service is well whatever is behind it. One of which something is
+  unknown is listed by the worst that is known, never among those that are well.
+- **Missing is said only of what was looked for everywhere** (`beside`). An app
+  without an Application here may have one in a namespace that wasn't read, or be
+  another Argo CD's, and then that is said.
+
+Not here: when an object is read by itself because its cells may hide something;
+who runs git, whose words are read in English (`LC_ALL=C`); and the page's own
+sentences. The objects in the tests are made up, and git runs there in a folder of
+its own with nobody's configuration.
 
 ## What runs on the computer
 
