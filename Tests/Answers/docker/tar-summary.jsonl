@@ -1,0 +1,4 @@
+{"answer":"nothing","input":{"names":[]}}
+{"answer":"site","input":{"names":["site"]}}
+{"answer":"index.html and site","input":{"names":["index.html","site"]}}
+{"answer":"3 items","input":{"names":["a","b","c"]}}

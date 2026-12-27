@@ -10,6 +10,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+jiff.workspace = true
 futures = { workspace = true, features = ["executor"] }
 overterm-command-line = { path = "../command-line" }
 overterm-logs = { path = "../logs" }
