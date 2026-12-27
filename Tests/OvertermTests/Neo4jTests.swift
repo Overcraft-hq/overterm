@@ -62,6 +62,26 @@ final class Neo4jTests: XCTestCase {
         XCTAssertEqual(DatabaseKind.neo4j.verb(of: "MATCH (n) SET n.a = 1"), "SET")
     }
 
+    /// A write an agent hides behind a comment, a quote or a name.
+    func testAnAgentsWriteIsNotHidden() {
+        for write in [
+            "// all of it\r\nMATCH (n) DETACH DELETE n", "// a\rMATCH (n) DELETE n", "MATCH (n) DETACH/**/DELETE n",
+            "MATCH (n) /*/ ' */ DELETE n //'", "MATCH (n) WITH n, 4/* a *// 2 AS x DELETE n", "MATCH (n:`a`` ' `) DELETE n //'",
+            "INSERT (:Person {name: 'a'})", "MATCH (n) RETURN 'a\u{301}' AS a, '\\' ' DELETE n", #"MATCH (n) RETURN '\u0027 DELETE n //'"#,
+            #"MATCH (n) D\u0045LETE n"#, "CALL `apoc`.`create`.`node`(['A'], {})", "CALL apoc . create.node(['A'], {})", "CALL apoc.cypher.doIt('x', {})",
+        ] {
+            XCTAssertFalse(CypherText.agentReads(write), write)
+        }
+        for read in [
+            "// all of it\r\nMATCH (n) RETURN n", "MATCH (n) CALL { WITH n RETURN 1 AS x } RETURN x", "MATCH (n) CALL (n) { RETURN 1 AS x } RETURN x",
+            "MATCH (n) RETURN n.call, 'CALL x.y()' /* DELETE */", "CALL db.labels() YIELD label RETURN label", "MATCH (n:`it's`) RETURN n",
+        ] {
+            XCTAssertTrue(CypherText.agentReads(read), read)
+        }
+        XCTAssertFalse(CypherText.onlyReads("// all of it\r\nMATCH (n) DETACH DELETE n"), "nor on a read-only connection")
+        XCTAssertEqual(CypherText.use(":use shop\r\nMATCH (n) RETURN n")?.rest, "MATCH (n) RETURN n")
+    }
+
     func testDangers() {
         XCTAssertNotNil(CypherText.danger(of: "MATCH (n) DETACH DELETE n"))
         XCTAssertNotNil(CypherText.danger(of: "MATCH (n) DELETE n"))
