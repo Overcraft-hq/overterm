@@ -573,6 +573,56 @@ pub fn sizes_of(result: &crate::result::QueryResult) -> Vec<SizeEntry> {
         .collect()
 }
 
+/// The SQL engines' statement records as rows — `id`, `database`, `user`,
+/// `calls`, `total`, `mean`, `rows`, `query` — by total time (Swift's
+/// `PostgresOps.slowQueries`, MySQL's too); an id made unique by its
+/// database, user and place, as one query id may be several users'.
+pub fn slow_queries_of(result: &crate::result::QueryResult) -> Vec<SlowQuery> {
+    let mut out: Vec<SlowQuery> = ResultRow::rows(result)
+        .iter()
+        .enumerate()
+        .map(|(index, row)| SlowQuery {
+            id: format!(
+                "{}\u{1}{}\u{1}{}\u{1}{index}",
+                row.get("id").unwrap_or_default(),
+                row.get("database").unwrap_or_default(),
+                row.get("user").unwrap_or_default()
+            ),
+            statement: row.get("query").unwrap_or_default().to_string(),
+            calls: row.int("calls").unwrap_or(0),
+            total: row.double("total").unwrap_or(0.0),
+            mean: row.double("mean").unwrap_or(0.0),
+            rows: row.int("rows"),
+            database: row.get("database").map(str::to_string),
+            user: row.get("user").map(str::to_string),
+            detail: None,
+        })
+        .collect();
+    out.sort_by(|a, b| b.total.total_cmp(&a.total));
+    out
+}
+
+/// Lock waits as rows — `waiting`, `waiting_user`, `waiting_query`,
+/// `blocking`… (Swift's `PostgresOps.locks`, MySQL's too).
+pub fn locks_of(result: &crate::result::QueryResult) -> Vec<LockWait> {
+    ResultRow::rows(result)
+        .iter()
+        .map(|row| {
+            let text = |name: &str| row.get(name).map(str::to_string);
+            LockWait {
+                waiting: row.get("waiting").unwrap_or_default().to_string(),
+                waiting_user: text("waiting_user"),
+                waiting_statement: text("waiting_query"),
+                blocking: row.get("blocking").unwrap_or_default().to_string(),
+                blocking_user: text("blocking_user"),
+                blocking_statement: text("blocking_query"),
+                lock: text("lock"),
+                seconds: row.double("seconds"),
+            }
+        })
+        .collect()
+}
+
 /// The page's shapes as JSON, as the shared answers record them
 /// (`Tests/Answers/database/monitoring-*`, Swift's `MonitoringJSON`): a
 /// double as text with six decimals, since JSON's numbers come back as
