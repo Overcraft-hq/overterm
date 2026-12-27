@@ -22,6 +22,7 @@ use gpui::{
     AnyWindowHandle, App, AppContext as _, AsyncApp, Entity, Focusable as _, Keystroke, QuitMode,
     Window, WindowKind, WindowOptions,
 };
+use overterm_editor::Servers;
 use overterm_platform::Folder;
 use overterm_platform::process::Processes;
 use overterm_terminal::{Launch, PaneEvent, TerminalPane, TerminalSettings};
@@ -29,7 +30,7 @@ use std::cell::OnceCell;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 static STARTED: OnceLock<Instant> = OnceLock::new();
@@ -43,13 +44,13 @@ pub fn asked() -> Option<PathBuf> {
     std::env::var_os("OVERTERM_DIAGNOSE").map(PathBuf::from)
 }
 
-pub fn run(folder: PathBuf, launch: Launch, cx: &mut App) {
+pub fn run(folder: PathBuf, launch: Launch, servers: Arc<Servers>, cx: &mut App) {
     // Between two pictures there is no window, which on Linux ends the app.
     cx.set_quit_mode(QuitMode::Explicit);
     crate::appearance::thicken(false, true);
     cx.spawn(async move |cx| {
         let result = if launch.platform.is_isolated() {
-            Diagnosis { folder, launch }.run(cx).await
+            Diagnosis { folder, launch, servers }.run(cx).await
         } else {
             Err("it runs only with OVERTERM_ISOLATED set".to_owned())
         };
@@ -64,6 +65,8 @@ pub fn run(folder: PathBuf, launch: Launch, cx: &mut App) {
 struct Diagnosis {
     folder: PathBuf,
     launch: Launch,
+    /// None of a person's starts here: the run is an isolated one.
+    servers: Arc<Servers>,
 }
 
 struct Shown {

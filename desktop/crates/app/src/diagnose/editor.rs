@@ -16,6 +16,7 @@ use super::{Diagnosis, Result, pause, usage};
 use crate::Workspace;
 use crate::config::Configuration;
 use crate::document::Document;
+use crate::editing::Editing;
 
 const SAMPLE: &str = include_str!("../editing.rs");
 
@@ -71,15 +72,17 @@ impl Diagnosis {
     ) -> Result<Shown> {
         let options = Self::options(size, kind, cx);
         let (launch, file) = (self.launch.clone(), PathBuf::from(file));
+        let servers = self.servers.clone();
         let made = Rc::new(OnceCell::new());
         let place = Rc::clone(&made);
         let opened = cx.update(|cx| {
             let configuration = Configuration::open(&launch.platform, cx);
             crate::bind_keys(&configuration, cx);
+            let editing = Editing::new(launch, configuration, &servers);
             cx.open_window(options, move |window, cx| {
                 crate::appearance::true_colors(window);
                 cx.new(|cx| {
-                    let workspace = Workspace::editing(file, &launch, &configuration, window, cx);
+                    let workspace = Workspace::editing(file, &editing, window, cx);
                     let _ = place.set(workspace.document.clone());
                     workspace
                 })
@@ -208,7 +211,7 @@ impl Shown {
         }
     }
 
-    fn scroll(&self, lines: f32, cx: &mut AsyncApp) {
+    pub fn scroll(&self, lines: f32, cx: &mut AsyncApp) {
         let event = ScrollEvent {
             position: point(px(300.), px(300.)),
             delta: ScrollDelta::Lines(point(0., -lines)),

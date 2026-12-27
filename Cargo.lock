@@ -4168,6 +4168,7 @@ dependencies = [
  "objc2-quartz-core 0.3.2",
  "overterm-editor",
  "overterm-fonts",
+ "overterm-lsp",
  "overterm-platform",
  "overterm-preview",
  "overterm-terminal",
@@ -4202,10 +4203,13 @@ dependencies = [
  "gpui_renderer_wgpu",
  "image",
  "overterm-fonts",
+ "overterm-lsp",
  "overterm-platform",
  "overterm-syntax",
  "overterm-text",
+ "overterm-vim",
  "proptest",
+ "serde_json",
  "tempfile",
 ]
 
@@ -4327,6 +4331,7 @@ version = "0.0.0"
 dependencies = [
  "futures",
  "gpui",
+ "gpui-base",
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
  "image",
@@ -4335,6 +4340,8 @@ dependencies = [
  "overterm-pictures",
  "overterm-platform",
  "overterm-reader",
+ "overterm-table",
+ "overterm-text",
  "rayon",
  "tempfile",
 ]
@@ -4356,6 +4363,18 @@ dependencies = [
  "proptest",
  "tree-sitter",
  "tree-sitter-language",
+]
+
+[[package]]
+name = "overterm-table"
+version = "0.0.0"
+dependencies = [
+ "memchr",
+ "overterm-text",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

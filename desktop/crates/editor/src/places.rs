@@ -1,0 +1,329 @@
+//! Going places: to a definition, to one of the references, to a symbol of the
+//! file. Its language server knows them. What is in another file is for the
+//! owner to open ([`EditorEvent::GoTo`]).
+
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use futures::future::{Either, select};
+use gpui::{Context, Focusable as _, SharedString, Task, Window};
+use overterm_lsp::{Answer, Fault, Location, Symbol};
+use overterm_text::{Document, Line, Rope, Selection, position};
+
+use crate::keys;
+use crate::look::Look;
+use crate::pane::{EditorEvent, EditorPane};
+use crate::picker::{Goes, Order, Row};
+use crate::problems::on_a_line;
+
+/// What takes longer than this is said to be going on.
+const SOON: Duration = Duration::from_millis(400);
+/// The most that is read of other files, to show a line of each place in them.
+const READ_AT_MOST: u64 = 64 << 20;
+/// A longer line is cut in a list.
+const LINE_AT_MOST: usize = 200;
+
+/// A place, and what a list shows of it.
+struct Found {
+    goes: Goes,
+    /// From the checkout's top.
+    path: String,
+    line: usize,
+    text: String,
+}
+
+/// The nearest folder above with a `.git`.
+pub(crate) fn top(path: &Path) -> Option<&Path> {
+    path.ancestors().skip(1).take(64).find(|above| above.join(".git").symlink_metadata().is_ok())
+}
+
+/// Reads what is there; not on the interface's thread.
+fn found(locations: Vec<Location>, own: Option<PathBuf>, text: &Rope) -> Vec<Found> {
+    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    let own = own.map(|own| real(&own));
+    let top = own.as_deref().and_then(top);
+    let mut left = READ_AT_MOST;
+    let mut read = |path: &Path| {
+        let size = path.metadata().ok()?.len();
+        left = left.checked_sub(size)?;
+        Some(Document::open(path).ok()?.buffer().text().clone())
+    };
+    let mut others: HashMap<PathBuf, (PathBuf, Option<Rope>)> = HashMap::new();
+    let one = |location: Location| {
+        let (path, theirs) = match others.entry(location.path.clone()) {
+            Entry::Occupied(known) => known.into_mut(),
+            Entry::Vacant(new) => {
+                let path = real(&location.path);
+                let is_own = Some(&path) == own.as_ref();
+                let text = if is_own { Some(text.clone()) } else { read(&path) };
+                new.insert((path, text))
+            }
+        };
+        let is_own = Some(&*path) == own.as_ref();
+        // One outside of it as the server names it: Windows' own word for a
+        // real path is not a person's.
+        let shown = top.and_then(|top| path.strip_prefix(top).ok()).unwrap_or(&location.path);
+        let place = theirs.as_ref().map(|text| location.bytes(text));
+        let words = place.as_ref().zip(theirs.as_ref()).map(|(place, text)| {
+            let line = Line::at(text, place.start);
+            let end = position::clamp(text, line.text_end.min(line.start + 4 * LINE_AT_MOST));
+            let words = text.slice(line.start..end).to_string();
+            words.trim().chars().take(LINE_AT_MOST).collect()
+        });
+        let shown = shown.display().to_string();
+        Found {
+            path: shown,
+            line: location.range.start.line as usize + 1,
+            text: words.unwrap_or_default(),
+            goes: match place.filter(|_| is_own) {
+                Some(place) => Goes::Here(place),
+                None => Goes::There(location),
+            },
+        }
+    };
+    locations.into_iter().map(one).collect()
+}
+
+/// A symbol's kind, as a badge and in a word, and its colour in the text.
+fn kind(kind: u8) -> (&'static str, &'static str, fn(&Look) -> gpui::Hsla) {
+    fn of(look: &Look, name: &str) -> gpui::Hsla {
+        look.syntax.get(name).and_then(|style| style.color).unwrap_or(look.dim)
+    }
+    let function: fn(&Look) -> gpui::Hsla = |look| of(look, "function");
+    let of_type: fn(&Look) -> gpui::Hsla = |look| of(look, "type");
+    let member: fn(&Look) -> gpui::Hsla = |look| of(look, "variable.other.member");
+    let constant: fn(&Look) -> gpui::Hsla = |look| of(look, "constant");
+    let other: fn(&Look) -> gpui::Hsla = |look| look.dim;
+    match kind {
+        1 => ("file", "file", other),
+        2 => ("mod", "module", of_type),
+        3 => ("mod", "namespace", of_type),
+        4 => ("mod", "package", of_type),
+        5 => ("T", "class", of_type),
+        6 => ("fn", "method", function),
+        7 => ("fld", "property", member),
+        8 => ("fld", "field", member),
+        9 => ("fn", "constructor", function),
+        10 => ("T", "enum", of_type),
+        11 => ("T", "interface", of_type),
+        12 => ("fn", "function", function),
+        13 => ("var", "variable", |look| look.text),
+        14 => ("K", "constant", constant),
+        22 => ("case", "case", constant),
+        23 => ("T", "struct", of_type),
+        26 => ("T", "type", of_type),
+        _ => ("•", "symbol", other),
+    }
+}
+
+impl EditorPane {
+    /// Selects a place a server spoke of, in this file; if it isn't read yet,
+    /// once it is. For [`EditorEvent::GoTo`], when the file is open.
+    pub fn go_to(&mut self, location: &Location, cx: &mut Context<Self>) {
+        let location = location.clone();
+        self.go_when_read(move |text| vec![location.bytes(text)], cx);
+    }
+
+    /// Something for the foot, until the person goes on.
+    pub(crate) fn say(&mut self, words: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.said = Some(words.into());
+        cx.notify();
+    }
+
+    pub(crate) fn say_fault(&mut self, fault: &Fault, cx: &mut Context<Self>) {
+        self.say(self.fault_words(fault), cx);
+    }
+
+    pub(crate) fn fault_words(&self, fault: &Fault) -> String {
+        match fault {
+            // Why there is none is known.
+            Fault::NoServer => self.server_words().map_or_else(
+                || "No language server is there for this file".to_owned(),
+                |(_, whole)| whole,
+            ),
+            fault if fault.is_passing() => "The language server was busy: try again".to_owned(),
+            fault => {
+                let words = on_a_line(&fault.to_string());
+                let mut chars = words.chars();
+                let first = chars.next().map(|first| first.to_uppercase().to_string());
+                first.unwrap_or_default() + chars.as_str()
+            }
+        }
+    }
+
+    /// The person went on, or the text did: what was asked is of no use.
+    pub(crate) fn go_on(&mut self) {
+        (self.asking, self.said) = (None, None);
+    }
+
+    /// Asks one thing at a time; when it takes long, the foot says so.
+    fn ask<T: 'static>(
+        &mut self,
+        question: Answer<T>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, Result<T, Fault>, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        self.go_on();
+        self.asking = Some(cx.spawn_in(window, async move |pane, cx| {
+            let late = cx.background_executor().timer(SOON);
+            let answer = match select(question, late).await {
+                Either::Left((answer, _)) => answer,
+                Either::Right(((), question)) => {
+                    let words = "Asking the language server…";
+                    let _ = pane.update(cx, |pane, cx| pane.say(words, cx));
+                    question.await
+                }
+            };
+            let _ = pane.update_in(cx, |pane, window, cx| {
+                pane.said = None;
+                then(pane, answer, window, cx);
+                cx.notify();
+            });
+        }));
+    }
+
+    pub(crate) fn go_to_definition(
+        &mut self,
+        at: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(server) = &self.service.server else {
+            return self.say_fault(&Fault::NoServer, cx);
+        };
+        self.ask(server.definitions(at), window, cx, |pane, answer, window, cx| {
+            pane.show_places(answer, "Definitions", "No definition was found", window, cx);
+        });
+    }
+
+    pub(crate) fn find_definition(
+        &mut self,
+        _: &keys::GoToDefinition,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.go_to_definition(self.standing(cx)[0].0.start, window, cx);
+    }
+
+    pub(crate) fn find_references(
+        &mut self,
+        _: &keys::FindReferences,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let at = self.standing(cx)[0].0.start;
+        let Some(server) = &self.service.server else {
+            return self.say_fault(&Fault::NoServer, cx);
+        };
+        self.ask(server.references(at, true), window, cx, |pane, answer, window, cx| {
+            pane.show_places(answer, "References", "No reference was found", window, cx);
+        });
+    }
+
+    /// Goes to the only definition, and shows a list of all else.
+    fn show_places(
+        &mut self,
+        answer: Result<Vec<Location>, Fault>,
+        title: &'static str,
+        nothing: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let locations = match answer {
+            Ok(locations) if locations.is_empty() => return self.say(nothing, cx),
+            Ok(locations) => locations,
+            Err(fault) => return self.say_fault(&fault, cx),
+        };
+        let (own, text) = (self.file().map(Path::to_owned), self.text().clone());
+        let found = cx.background_executor().spawn(async move { found(locations, own, &text) });
+        self.asking = Some(cx.spawn_in(window, async move |pane, cx| {
+            let mut found = found.await;
+            let _ = pane.update_in(cx, |pane, window, cx| {
+                if title == "Definitions" && found.len() == 1 {
+                    pane.go_as(found.remove(0).goes, cx);
+                    return;
+                }
+                let title = format!("{title} — {}", found.len());
+                let row = |one: Found| Row {
+                    badge: SharedString::default(),
+                    color: |look| look.dim,
+                    text: format!("{}:{}", one.path, one.line).into(),
+                    detail: one.text.into(),
+                    goes: one.goes,
+                };
+                let rows = found.into_iter().map(row).collect();
+                pane.choose_from(title, nothing, Order::AsGiven, rows, window, cx);
+            });
+        }));
+    }
+
+    pub(crate) fn go_as(&mut self, goes: Goes, cx: &mut Context<Self>) {
+        match goes {
+            Goes::Here(place) => {
+                // To Vim what is selected is its visual mode.
+                let is_vim = self.vim.is_some();
+                let place = if is_vim { place.start..place.start } else { place };
+                self.go(vec![(place, false)], cx);
+            }
+            Goes::There(location) => cx.emit(EditorEvent::GoTo(location)),
+        }
+    }
+
+    pub(crate) fn list_symbols(
+        &mut self,
+        _: &keys::GoToSymbol,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(server) = &self.service.server else {
+            return self.say_fault(&Fault::NoServer, cx);
+        };
+        let answer = server.symbols();
+        self.go_on();
+        // There at once: what is typed next is looked for, and in no text.
+        let title = format!("Symbols in {}", self.name());
+        self.choose_from(title, "Looking for symbols…", Order::Ranked, Vec::new(), window, cx);
+        let asking: Task<()> = cx.spawn_in(window, async move |pane, cx| {
+            let answer = answer.await;
+            let _ = pane.update_in(cx, |pane, window, cx| match answer {
+                Ok(symbols) => pane.symbols_came(&symbols, cx),
+                Err(fault) => {
+                    pane.close_picker(window, cx);
+                    pane.say_fault(&fault, cx);
+                }
+            });
+        });
+        if let Some(picker) = &mut self.picker {
+            picker.wait(asking);
+        }
+    }
+
+    fn symbols_came(&mut self, symbols: &[Symbol], cx: &mut Context<Self>) {
+        let Some(picker) = &mut self.picker else { return };
+        let text = self.document.buffer().text();
+        let row = |symbol: &Symbol, place: Selection| {
+            let (badge, name, color) = kind(symbol.kind);
+            let line = position::line(text, position::clamp(text, place.start)) + 1;
+            Row {
+                badge: badge.into(),
+                color,
+                text: on_a_line(&symbol.name).into(),
+                detail: format!("{name} · line {line}").into(),
+                goes: Goes::Here(place),
+            }
+        };
+        let rows = |since: &crate::bridge::Since| {
+            symbols.iter().map(|one| row(one, since.carry(&one.name_range))).collect()
+        };
+        picker.fill(rows, "No symbol was found", cx);
+        cx.notify();
+    }
+
+    /// As the view has the keyboard again after a list.
+    pub(crate) fn take_keyboard(&self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus_handle(cx), cx);
+    }
+}

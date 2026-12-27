@@ -1,17 +1,18 @@
 //! A file in the window: its text in the editor, what it shows in a preview,
 //! or one of the two at a time where a file has both.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use gpui::{
-    AnyElement, App, Context, Entity, FocusHandle, Focusable, SharedString, Window, actions, div,
-    prelude::*,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, SharedString, Window,
+    actions, div, prelude::*,
 };
-use overterm_editor::{EditorEvent, EditorPane, Options};
-use overterm_platform::Platform;
+use overterm_editor::{EditorEvent, EditorPane, Location, Options};
 use overterm_platform::process::Processes;
 use overterm_preview::{Preview, PreviewPane, Readers, switch};
-use overterm_terminal::TerminalSettings;
+use overterm_terminal::{Launch, TerminalSettings};
+
+use crate::editing::Editing;
 
 actions!(overterm, [SwitchView]);
 
@@ -23,10 +24,12 @@ pub const CONTEXT: &str = "OvertermDocument";
 pub const SWITCH: &str = if cfg!(target_os = "macos") { "cmd-shift-v" } else { "ctrl-shift-v" };
 const SWITCH_WORDS: &str = if cfg!(target_os = "macos") { "⇧⌘V" } else { "Ctrl+Shift+V" };
 
+/// What the editor says goes on to the owner, but what is unsaved: that is
+/// said of the window here.
 pub struct Document {
     file: PathBuf,
-    platform: Platform,
-    processes: Processes,
+    launch: Launch,
+    options: Options,
     settings: TerminalSettings,
     /// How it can be shown, when that isn't its text alone.
     kind: Option<Preview>,
@@ -34,15 +37,17 @@ pub struct Document {
     /// Once it was opened it stays, for what is written and undone in it.
     editor: Option<Entity<EditorPane>>,
     shows_text: bool,
+    /// Where to go in its text, once it is known what it is.
+    awaited: Option<Location>,
     focus: FocusHandle,
 }
+
+impl EventEmitter<EditorEvent> for Document {}
 
 impl Document {
     pub fn open(
         file: PathBuf,
-        platform: Platform,
-        processes: Processes,
-        settings: TerminalSettings,
+        editing: &Editing,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -53,18 +58,22 @@ impl Document {
             let _ = document.update_in(cx, |document, window, cx| {
                 document.kind = kind;
                 document.show(!kind.is_some_and(|kind| kind.is_first()), window, cx);
+                if let Some(location) = document.awaited.take() {
+                    document.go_to(&location, window, cx);
+                }
             });
         })
         .detach();
         Self {
             file,
-            platform,
-            processes,
-            settings,
+            launch: editing.launch.clone(),
+            options: editing.options.clone(),
+            settings: editing.configuration.read(cx).settings().clone(),
             kind: None,
             preview: None,
             editor: None,
             shows_text: false,
+            awaited: None,
             focus: cx.focus_handle(),
         }
     }
@@ -73,8 +82,36 @@ impl Document {
         self.file.file_name().unwrap_or(self.file.as_os_str()).to_string_lossy().into_owned().into()
     }
 
+    pub fn file(&self) -> &Path {
+        &self.file
+    }
+
+    /// Its text at a place in it, also when what is shown is its preview. What
+    /// has no text stays as it is.
+    pub fn go_to(&mut self, location: &Location, window: &mut Window, cx: &mut Context<Self>) {
+        if self.editor.is_none() && self.preview.is_none() {
+            self.awaited = Some(location.clone());
+            return;
+        }
+        if self.kind.is_some_and(|kind| !kind.is_text) {
+            return;
+        }
+        if !self.shows_text {
+            self.show(true, window, cx);
+        }
+        if let Some(editor) = &self.editor {
+            editor.update(cx, |editor, cx| editor.go_to(location, cx));
+            window.focus(&editor.focus_handle(cx), cx);
+        }
+    }
+
     pub fn editor(&self) -> Option<&Entity<EditorPane>> {
         self.editor.as_ref()
+    }
+
+    #[cfg(test)]
+    pub fn shows_text(&self) -> bool {
+        self.shows_text
     }
 
     #[cfg(feature = "diagnose")]
@@ -108,25 +145,34 @@ impl Document {
         if let Some(preview) = &self.preview {
             preview.update(cx, |preview, cx| preview.set_hidden(text, cx));
         }
+        self.tell_unsaved(cx);
         if had_focus {
             window.focus(&self.focus_handle(cx), cx);
         }
         cx.notify();
     }
 
+    /// The preview shows what is written and not saved, or says that it doesn't.
+    /// Hidden, it needn't know of every letter.
+    fn tell_unsaved(&self, cx: &mut Context<Self>) {
+        let Some(preview) = self.preview.as_ref().filter(|_| !self.shows_text) else { return };
+        let editor = self.editor.as_ref().map(|editor| editor.read(cx));
+        let text = editor.filter(|editor| editor.is_unsaved()).map(|editor| editor.text().clone());
+        preview.update(cx, |preview, cx| preview.set_unsaved(text.as_ref(), cx));
+    }
+
     fn open_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let look = editor_look(&self.settings);
         let editor = cx.new(|cx| {
-            let options = Options::default();
-            EditorPane::open(self.file.clone(), &self.platform, options, look, window, cx)
+            let options = self.options.clone();
+            EditorPane::open(self.file.clone(), &self.launch.platform, options, look, window, cx)
         });
-        cx.subscribe_in(&editor, window, |document, _, event, window, cx| {
-            if let EditorEvent::Unsaved(is_unsaved) = event {
+        cx.subscribe_in(&editor, window, |document, _, event, window, cx| match event {
+            EditorEvent::Unsaved(is_unsaved) => {
                 window.set_window_edited(*is_unsaved);
-                if let Some(preview) = &document.preview {
-                    preview.update(cx, |preview, cx| preview.set_unsaved(*is_unsaved, cx));
-                }
+                document.tell_unsaved(cx);
             }
+            event => cx.emit(event.clone()),
         })
         .detach();
         self.editor = Some(editor);
@@ -134,21 +180,10 @@ impl Document {
 
     fn open_preview(&mut self, kind: Preview, window: &mut Window, cx: &mut Context<Self>) {
         let look = preview_look(&self.settings);
-        let readers = readers(&self.processes);
-        let is_unsaved = self.editor.as_ref().is_some_and(|editor| editor.read(cx).is_unsaved());
-        self.preview = Some(cx.new(|cx| {
-            let mut preview = PreviewPane::open(
-                self.file.clone(),
-                kind,
-                &self.platform,
-                readers,
-                look,
-                window,
-                cx,
-            );
-            preview.set_unsaved(is_unsaved, cx);
-            preview
-        }));
+        let readers = readers(&self.launch.processes);
+        let (file, platform) = (self.file.clone(), &self.launch.platform);
+        self.preview =
+            Some(cx.new(|cx| PreviewPane::open(file, kind, platform, readers, look, window, cx)));
     }
 
     fn switch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -231,25 +266,22 @@ impl Render for Document {
 
 #[cfg(test)]
 mod tests {
-    use gpui::{TestAppContext, VisualTestContext};
-    use overterm_terminal::Launch;
-
     use super::*;
+    use gpui::{TestAppContext, VisualTestContext};
 
     const DRAWING: &str = "<svg xmlns='http://www.w3.org/2000/svg' width='30' height='20'/>";
 
     fn open(file: PathBuf, cx: &mut TestAppContext) -> (Entity<Document>, &mut VisualTestContext) {
         // Reading a file is a thread's, which a test's clock doesn't know.
         cx.executor().allow_parking();
-        let Launch { platform, processes, .. } = crate::isolated();
         cx.update(|cx| {
             overterm_editor::init(cx);
             overterm_preview::bind_keys(cx);
             cx.bind_keys([gpui::KeyBinding::new(SWITCH, SwitchView, Some(CONTEXT))]);
         });
         let window = cx.add_window(|window, cx| {
-            let settings = TerminalSettings::default();
-            Document::open(file, platform, processes, settings, window, cx)
+            let editing = Editing::isolated(cx);
+            Document::open(file, &editing, window, cx)
         });
         let document = window.root(cx).unwrap();
         let cx = VisualTestContext::from_window(window.into(), cx).into_mut();
@@ -305,5 +337,42 @@ mod tests {
         cx.run_until_parked();
         let written = std::fs::read_to_string(&file).unwrap();
         assert_eq!(written, format!("xz{DRAWING}"));
+    }
+
+    #[gpui::test]
+    fn a_table_is_of_the_text_as_it_is_by_now(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("a.csv");
+        std::fs::write(&file, "a,b\n1,2\n").unwrap();
+        let (document, cx) = open(file.clone(), cx);
+        assert_eq!(is_shown(&document, cx), (false, false, true));
+        let has_rows = |cx: &mut VisualTestContext, rows: u64| {
+            for _ in 0..2000 {
+                let preview = document.read_with(cx, |document, _| document.preview.clone());
+                if preview.unwrap().read_with(cx, |preview, cx| preview.rows(cx)) == Some(rows) {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                cx.executor().advance_clock(std::time::Duration::from_millis(50));
+                cx.run_until_parked();
+            }
+            panic!("never {rows} rows");
+        };
+        has_rows(cx, 1);
+        cx.simulate_keystrokes(SWITCH);
+        assert_eq!(is_shown(&document, cx), (true, true, true));
+        // Above the names, so that those are a row now.
+        cx.simulate_input("c,d");
+        cx.simulate_keystrokes("enter");
+        cx.simulate_keystrokes(SWITCH);
+        has_rows(cx, 2);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "a,b\n1,2\n");
+        cx.simulate_keystrokes(SWITCH);
+        let undo = if cfg!(target_os = "macos") { "cmd-z" } else { "ctrl-z" };
+        for _ in 0..8 {
+            cx.simulate_keystrokes(undo);
+        }
+        cx.simulate_keystrokes(SWITCH);
+        has_rows(cx, 1);
     }
 }

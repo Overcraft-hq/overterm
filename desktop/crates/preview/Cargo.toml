@@ -1,6 +1,6 @@
 [package]
 name = "overterm-preview"
-description = "Files that aren't text, shown: 3D models and pictures"
+description = "Files shown other than as text: 3D models, pictures, tables"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,11 +9,15 @@ publish.workspace = true
 [dependencies]
 futures.workspace = true
 gpui.workspace = true
+gpui-base.workspace = true
 image.workspace = true
+overterm-fonts = { path = "../fonts" }
 overterm-model3d = { path = "../../../core/crates/model3d" }
 overterm-pictures = { path = "../../../core/crates/pictures" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-reader = { path = "../../../core/crates/reader" }
+overterm-table = { path = "../../../core/crates/table" }
+overterm-text = { path = "../../../core/crates/text" }
 # A model is drawn by every processor there is. GPUI has it already.
 rayon = "1"
 
@@ -30,11 +34,9 @@ tempfile.workspace = true
 # What draws a picture where there is no screen.
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 gpui_platform_apple = { workspace = true, features = ["test-support"] }
-overterm-fonts = { path = "../fonts" }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 gpui_renderer_wgpu = { workspace = true, features = ["test-support"] }
-overterm-fonts = { path = "../fonts" }
 
 [lints]
 workspace = true

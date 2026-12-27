@@ -26,12 +26,13 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
-| `desktop/crates/preview` | a file that isn't text, shown: 3D models and pictures |
+| `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
 | `core/crates/reader` | a file from anywhere, read by a program that closes itself off first: both halves of that |
 | `core/crates/model3d` | 3D files as meshes, materials and facts, read by a process of its own, `overterm-model` |
 | `core/crates/pictures` | pictures as pixels, still and moving, read by a process of its own, `overterm-picture` |
+| `core/crates/table` | the rows of a CSV, TSV or JSON Lines file of any size, read where they are looked at |
 | `rust-toolchain.toml` | Rust's version, for rustup and mise |
 | `mise.toml` | Zig's version (`ghostty-vt-sys` reads it here) and cargo-deny's |
 | `deny.toml` | which licences a dependency may have |
@@ -750,9 +751,9 @@ On an M1 Max, in release:
 
 ### The language servers (`overterm-lsp`)
 
-The client of the Language Server Protocol, not joined to the editor yet. The
-crate's documentation says how it will be, and what each server may run of a
-checkout (`cargo doc -p overterm-lsp --open`).
+The client of the Language Server Protocol. The crate's documentation says how
+an editor is joined to it, and what each server may run of a checkout (`cargo
+doc -p overterm-lsp --open`); what comes of it is under What people see.
 
 - **One server for each language and project**, shared by its texts, started by
   the first and ended five minutes after the last. Shut down in the protocol's
@@ -787,8 +788,8 @@ overterm-lsp --test speed -- --ignored --nocapture`), half and 99 of 100 below:
 
 ### Vim's keys (`overterm-vim`)
 
-The Swift app's Vim mode as a core. **The editor isn't joined to it yet**;
-`cargo doc -p overterm-vim --open` says how it will be.
+The Swift app's Vim mode as a core. The editor is joined to it as `cargo doc -p
+overterm-vim --open` says; what comes of it is under What people see.
 
 - **A key goes in with the pane as it is, and what to do comes back**, a list of
   `Do`: an edit with the cursor it leaves, a selection, steps joined, undone or
@@ -861,18 +862,96 @@ the interface; it is one type, `EditorPane`.
   - When a folder above is renamed, Linux tells nobody who watches the one
     below: the file is found gone at the next look, when its window is gone
     back to or it is saved.
+- **Vim's keys** (`vim.rs`) are off unless `Options::vim` has the `VimMemory`
+  the app's panes share, and `EditorPane::set_vim` switches them in an open
+  one. Without them nothing listens, and nothing is slower.
+  - Its keys come before every shortcut (`App::intercept_keystrokes`), so on
+    Linux and Windows `^F`, `^D`, `^[` and the like are Vim's; those it has no
+    use for are the editor's, as `^F` is while one types. `^C` copies there
+    when something is selected. One function, `copies`, says which is whose.
+  - An input method composes only in insert mode. Elsewhere what it puts
+    together is shown at the pane's foot, and what comes of it is a command:
+    `f`, a dead `^` and `a` go to the next `â`.
+  - The cursor is a block over the whole letter, painted by us: the view knows
+    only a caret between two. The foot has the mode, the keys that wait for
+    more, and the `:` and `/` line. `Options::relative_line_numbers` counts the
+    lines from the caret's.
+  - `za`, `zc`, `zo`, `zM` and `zR` fold by indentation (`folding.rs`), as the
+    Swift app does; going into a fold opens it.
+  - **A key that may read all of a long text** (1 MB and more) is pressed on
+    another thread, on a copy that costs nothing. If it isn't done in 50 ms the
+    pane says so, Esc stops it, and what is pressed meanwhile waits its turn.
+    The text can't change until then, but for its owner's doing: then what was
+    pressed is let go, and the pane says that too.
+  - `:w`, `:wq` and `:x` save here. `:wa`, `:q` and `:qa` are events for the app
+    (`EditorEvent::{SaveAll, Close, CloseAll}`), which asks about what is
+    unsaved, with a `!` or not.
+  - `tests/vim.rs` presses all of the engine's cases in a real pane, and any
+    keys, clicks, commands and others' edits one after another
+    (`PROPTEST_CASES=6000` for a long run).
+- **Language servers** (`servers.rs`) are those of the `Serving` in
+  `Options::servers`; a pane without one starts none. `EditorPane::serve` is the
+  one place that starts one: as a file is opened, if `Serving::asking` has
+  nothing against it. An answer of "not yet" is there for a question to the
+  person: `serve` is called again when they have said yes.
+  - What is wrong is underlined, has a dot beside its line, and is said at the
+    foot when the caret is on it (`problems.rs`). F8 and Shift-F8 go from one
+    to the next, and the count at the foot opens them as a list (`picker.rs`).
+  - Completion (`completion.rs`) comes with the second letter of a word, with
+    the letters the server names, or with Ctrl-Space; `Options::completions`
+    off leaves only the last two. The words of the text are in it too, and
+    without a server they are all of it. It ranks as the Swift app does
+    (`matching.rs`). A snippet is put in with its defaults and the caret at its
+    first stop. With several carets there is none.
+  - An answer is about the text that was asked about. What was typed since is
+    kept with it (`bridge::Since`), and carries its places along.
+  - What is known of a word (`hover.rs`) is shown when the pointer rests on it,
+    with Show Hover (Option-F1 on a Mac, Ctrl-F1 elsewhere) and with F8: what is
+    wrong there, then what the server says. It goes with the next key.
+  - What a call takes (`signature.rs`) is over the caret while its arguments are
+    typed, the current one marked; the server is asked with every letter, and
+    says when the call is over.
+  - F12, or a click with ⌘ (Ctrl elsewhere) held, goes to a definition, and
+    Shift-F12 lists the references (`places.rs`). A place in another file is an
+    event for the app, `EditorEvent::GoTo`: the window that has the file, or a
+    new one, gives the place to its pane's `go_to`, and shows the text also
+    where it showed the file's preview. ⇧⌘O, or Ctrl-Shift-O, lists the symbols.
+    What was asked is let go when the caret or the text moves on, and what
+    found nothing, or takes long, is said at the foot.
+  - F2 gives what the caret is on another name (`renaming.rs`), which the Swift
+    app can't. In this file alone it is an edit like any other. If it is in more,
+    all of it is made ready, and what will change in which file is said and
+    asked, with the files that keep the old name and why. Then a file open in a
+    pane changes there, in any window, and any other is written, if it is still
+    as it was read.
+  - Format Document (`formatting.rs`: Option- or Alt-Shift-F, Ctrl-Shift-I on
+    Linux) is one undo step. `Options::format_on_save` does it before each save,
+    which waits 3 s for it and then writes the text as it is, and says so.
+  - What is shown at a place of the text (`popup.rs`) lies over everything, on
+    the side of the line that has room, inside the window whatever its size,
+    and never has the keyboard, but for the field a new name is typed in: a
+    list's keys are taken before the text's while it is there.
+  - The foot also says how it stands with the server: starting, running, which
+    program was looked for and isn't here, or why it stopped (`foot.rs`).
+  - The tests' server is the core's, `overterm-lsp-fake`: the test program plays
+    it when it is started again (`tests/serving.rs`). `OVERTERM_LSP_TESTS=1 cargo
+    test -p overterm-editor real` does all of it with clangd, where that is
+    installed.
 - **Others embed it** with `EditorPane::with_text` and `Options`: a language, a
   line or a whole area, read-only, no line numbers. `EditorEvent` tells of
   changes and, for a line, of Return.
 
 Until there are tabs, `overterm-app <file>` opens a file in a window of its own,
-in the editor or in a preview (below).
+in the editor or in a preview (below); until there are settings,
+`OVERTERM_EDITOR="vimMode completions=false"` has them, by their names in the
+Swift app's `settings.json`: `languageServers` and `formatOnSave` too.
 
-What it doesn't do: replace, compare the two sides of a conflict, fold, a
-context menu, a middle click's paste on Linux, a file that isn't there yet, or
-letting assistive programs change the text (they read it, and type as a
-keyboard does). A line over 10,000 bytes has no colours, and a text with one
-is never wrapped: at 5 MB in one line a key took 160 ms wrapped. Several carets
+What it doesn't do: replace, compare the two sides of a conflict, fold without
+Vim's keys, go back to where one was, list a file's symbols without a language
+server, a context menu, a middle click's paste on Linux, a file that isn't there
+yet, or letting assistive programs change the text (they read it, and type as a
+keyboard does). A line over 10,000 bytes has no colours, and a text with one is
+never wrapped: at 5 MB in one line a key took 160 ms wrapped. Several carets
 work as the view has them (Option- or Alt-click, one above or below, the next
 occurrence).
 
@@ -881,26 +960,33 @@ below the first number and all below the second:
 
 | | 50 MB of source | 7.9 MB in its colours | one line of 5 MB |
 |---|---|---|---|
-| A key and its frame | 0.8, 2.0 | 1.5, 3.8 | 9.4, 15 |
-| Scrolled three lines, a frame | 0.8, 1.2 | 0.8, 1.1 | 0.1, 0.2 |
-| Scrolled five screens, a frame | 2.7, 8.5 | 2.6, 8.0 | 0.1, 0.2 |
-| The next match and its frame | 1.6, 2.8 | 1.6, 2.8 | 0.2, 0.4 |
-| Its beginning given to the view | 17 | 9 | 19 |
-| All its lines indented; taken back | 900; 580 | 240; 95 | 9; 8 |
-| Another text in its place; taken back | 30; 48 | 120; 61 | 150; 100 |
+| A key and its frame | 0.6, 2.7 | 1.1, 1.6 | 3.2, 4.3 |
+| The same in Vim's insert mode | 1.0, 2.1 | 1.3, 2.2 | 3.1, 4.5 |
+| The same with a language server | 0.8, 1.4 | 1.3, 2.0 | — |
+| A letter with 1,500 completions, and with 10,000 | 1.6; 6.3 | 2.2; 7.3 | — |
+| Vim's `j`, `w`, `x`, `dd`, `u`, `.`, `^D`, and a frame | 1.4, 6.0 | 1.6, 2.7 | 4.1, 11 |
+| Scrolled three lines, a frame | 0.7, 0.9 | 0.7, 0.9 | 0.1, 0.2 |
+| Scrolled five screens, a frame | 2.2, 3.3 | 2.2, 3.4 | 0.1, 0.2 |
+| The next match and its frame | 1.4, 3.4 | 1.4, 5.3 | 0.2, 0.2 |
+| Its beginning given to the view | 8 | 8 | 14 |
+| All its lines indented; taken back | 1160; 750 | 180; 120 | 4; 4 |
+| Another text in its place; taken back | 35; 52 | 6; 12 | 2; 11 |
+| `:%s/e/E/g`; taken back with `u` | 74; 57 | 37; 36 | — |
+| The same on the other thread | 5600; 2000 | 600; 270 | — |
 
 In the app's own window nothing held it over 12 ms: not a file of 50 MB coming
 in, nor keys, scrolling and finding in it. The beginning of one is there 80 ms
 after it was asked for, and it takes 470 MB, since the view keeps a rope and a
 map of the lines of its own. **Over what was aimed at** (8 ms a
-key and a frame, 50 ms for anything) are a key in a line of 5 MB, for the view
-indexes such a line again whole; five screens scrolled at once, at worst; and
-what changes a text of many megabytes all over, a command on every line or
-another text in its place, for a `Buffer` is edited on the interface's thread.
+key and a frame, 50 ms for anything) is what changes a text of many megabytes
+all over. A command on every line edits the `Buffer` on the interface's thread;
+Vim's don't, and what is left of them is telling the view.
 
 `OVERTERM_MEASURE=<file> cargo test --release -p overterm-editor --lib --
---ignored --nocapture measure` says them for any file (a copy of it), and the
-app's `diagnose` (`OVERTERM_DIAGNOSE_ONLY=editor`) in a real window.
+--ignored --nocapture --test-threads=1 measure` says them for any file (a copy
+of it), without Vim's keys and with them, without a language server and with
+the tests' one, and the app's `diagnose`
+(`OVERTERM_DIAGNOSE_ONLY=editor`) in a real window.
 
 #### Pictures without a screen
 
@@ -927,6 +1013,13 @@ Wayland.
 | Japanese (`nihongo`, Space, Return), Chinese Pinyin (`nihao`, 1) | Underlined at the caret; the suggestions open right below it, also after a scroll; the text arrives once; one undo takes back the word; Esc while composing leaves the text as it was |
 | The same with two carets (Option-click, or Alt) | It is composed at one and arrives at both |
 | Click elsewhere, or change the window, while composing | What was composed stays, once, and the next key works |
+| With `OVERTERM_EDITOR=vimMode`, on a Turkish Q: `fş`, `ci"`, `/ğ`, `:%s/ı/i/g`, `u`, `.` | As in Vim, the letters as keys without another layout |
+| The same with `^` and `~` as dead keys: `d^`, `f~a` | On Windows and Linux the accent alone comes with a space after it, as in a terminal |
+| The same with Japanese or Chinese on: `dw` in normal mode, then `i` and a word | The letters are commands where the method lets them through, else what it puts together is at the foot and not in the text; after `i` it composes at the caret |
+| The same, and `Ctrl-F`, `Ctrl-D`, `Ctrl-[` on Linux and Windows; `Ctrl-C` with a word selected by the mouse | A page, half a page, Esc; the word is copied |
+| `:%s/e/E/g` in 50 MB of source, and keys right after it; again, and Esc | The foot says it works; the keys come after it; Esc leaves the text as it was |
+| In a project with its language server: the pointer on a name; ⌘ (Ctrl) held over it, and a click; into the box that is shown, and out | What it is after half a second; it is underlined and the click goes there, into another window if need be; the box stays while the pointer is in it |
+| There, F2 on a name that other files have too, one of them open in another window with something unsaved | What will change is listed before anything does; the window's text changes with one undo, the rest are written |
 | VoiceOver (Mac), Orca (Linux) | It says the file's name and that it is a text; reads by letter, word and line as the caret moves, and what is selected; in the find bar the count |
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |
@@ -1279,17 +1372,17 @@ The program is 3 MB.
 
 ## Previews (`overterm-preview`)
 
-A file that isn't text, shown. `Preview::of` alone decides which files those
+A file shown other than as text. `Preview::of` alone decides which files those
 are, by name and first 4 KB, and `PreviewPane` shows one as `EditorPane` shows a
 text. The app's `document.rs` holds the two for a file: one that is text as well
-(OBJ, STEP, a text STL, SVG) has a bar to choose, and ⇧⌘V or Ctrl+Shift+V; an
-SVG opens as text, the others as they look. Tables, PDF and office documents
-will each be a case in `kind.rs` and a view more.
+(OBJ, STEP, a text STL, SVG, a table) has a bar to choose, and ⇧⌘V or
+Ctrl+Shift+V; an SVG opens as text, the others as they look. PDF and office
+documents will each be a case in `kind.rs` and a view more.
 
 Its parts that know nothing of a window are tested as such: `model/camera.rs`,
 `model/facts.rs`, `model/viewing.rs` (what a person has chosen, and which part is under
 the pointer), `picture/place.rs` (fit, zoom, moving), `pointer.rs`. `surface.rs`
-is what both views draw with: something slow makes pictures on another thread,
+is what models and pictures are drawn with: something slow makes pictures on another thread,
 always of the newest view, and the interface's thread only shows the last one.
 Colours and controls are all in `look.rs`, to be replaced by the design system.
 
@@ -1411,8 +1504,55 @@ A moving picture of 1920 × 1080 holds 37 MB in its process for as long as it
 plays. The program has 6.5 MB. `cargo run --release -p overterm-pictures
 --example read -- <overterm-picture's full path> <times> <files>` measures.
 
+### Tables
+
+CSV (`.csv`), TSV (`.tsv`, `.tab`) and JSON Lines (`.jsonl`, `.ndjson`), with
+their names as the first row and as many rows as there are: the Swift app shows
+the first 5,000. `overterm-table` keeps no row. It goes through the file once,
+remembers where every 256th begins, or one after each 64 KB, and reads what is
+looked at from there; the view keeps 40 pages of 32 rows and 64 MB at most.
+What is on the screen is drawn, no more, and a table's place is counted in
+64 bits: GPUI's lists count in 32, which stand still no longer after some
+hundred thousand rows.
+
+- **Read as** RFC 4180 has it, quotes with separators, line breaks and quotes in
+  them. A `.csv` whose first row has no comma but semicolons, or tabs, is read
+  by those, as Excel writes it in half of Europe. UTF-8, UTF-16 by its first two
+  bytes, and what is neither is Latin-1, which the line below says. A row with
+  more cells than names has its further ones without a name; 16,384 columns.
+- **Of the text**: with edits that aren't saved, the table is of what is written
+  in the editor, which costs no copy. Saved, or without any, it is of the file,
+  and follows it: from where one looks, as wide, sorted as it was.
+- **Sorted** by a press on a name, up, down and as the file has them: numbers as
+  numbers, words with numbers in them by those, what is empty last. Two million
+  rows can be; the order is all that is kept.
+- **Copied** as text with tabs, CSV, JSON, a Markdown table or INSERT
+  statements, 64 MB at most, off the interface's thread.
+- A cell shows 1,000 bytes, a row 256 KB, and "Copy Value" gives all of it.
+
+There is no process of its own for it: the bytes are looked at one by one, in
+safe Rust, by nothing that anybody else wrote but `memchr` and, for JSON Lines,
+`serde_json`. `tests/random.rs` compares it with a plain reader of a page's length.
+
+In release, on an M1 Max (`cargo run --release -p overterm-table --example rows`):
+
+| | First rows | All of it known | 32 rows anywhere | Sorted |
+|---|---|---|---|---|
+| CSV, 116 MB, 1.9 million rows | 0.5 ms | 124 ms | 0.04 ms | 0.6 s |
+| CSV, 493 MB, 8 million rows | 0.5 ms | 524 ms | 0.04 ms | too many |
+| CSV, 320 MB in one line, 40 million cells | | 503 ms | 0.65 ms | |
+| JSON Lines, 191 MB, 2 million rows | 0.5 ms | 438 ms | 0.04 ms | 1.3 s |
+
+The program that measures has 5 MB at most while it goes through 493 MB. In the
+app's window (`OVERTERM_DIAGNOSE_ONLY=preview`), 251 MB with 5 million rows are
+there after 33 ms and known after 0.44 s; scrolled by a line or by 10,000 the
+window is held 8 ms at most, and the app has 2 MB more than before.
+
 ### What it doesn't do
 
+- In a table: columns aren't moved, and nothing in it is changed or searched,
+  which the text beside it is for. A file that is rewritten every moment is gone
+  through each time.
 - What the Swift app does: two fingers' double tap to fit (GPUI doesn't tell
   of it; a double click does). Its toolbar gives up its words where
   it is narrow, ours scrolls.
@@ -1433,9 +1573,13 @@ plays. The program has 6.5 MB. `cargo run --release -p overterm-pictures
 | Export the model again from a CAD program while it is open, and once with a damaged file | The new one from where you were looking; the old one stays, and a bar says why |
 | A file of some hundred megabytes, and Stop | The window stays quick, seconds are counted, and it stops at once |
 | A transparent PNG, a photograph from a telephone, a GIF, a screenshot of 5K | The board; upright; it plays, and Space holds it; sharp at 100% |
+| A table: arrows, Page Up and Down, Home, End, with Shift; ⌘A, ⌘C; a drag over rows; a press with ⌘ or Ctrl | Rows are chosen, and copied into a spreadsheet as cells |
+| Press a name three times; drag its right side; double-click that; right-click a name, a row | Up, down, as before; wider; as wide as what is in it; the menus stay inside the window |
+| A table of some hundred megabytes: the scroll bar to its middle, two fingers, the wheel | The rows are there at once, and stand still where they are let go |
+| Change a table's text, don't save, turn to Preview | The table has the change |
 | Pull the window onto a screen of another scale | Sharp there too |
 | Change the theme while one is open | Its ground and bars follow |
-| VoiceOver (Mac), Orca (Linux) | A model's name, size and from where it is seen; each control's name and whether it is on |
+| VoiceOver (Mac), Orca (Linux) | A table's name, its rows and columns, and which are chosen; a model's name, size and from where it is seen; each control's name and whether it is on |
 
 ## Licences and advisories
 

@@ -206,6 +206,23 @@ fn others_type_in_replace_mode() {
     assert_eq!(editor.shown(), "xy|ßc");
 }
 
+/// The pane types at each caret, and the engine's is one of them.
+#[test]
+fn several_carets_type_at_once() {
+    let mut editor = Editor::new("\n|");
+    editor.keys("i");
+    for letter in ["ş", "ğ", "â"] {
+        let end = editor.buffer.text().len();
+        let first = (end - 1) / 2;
+        let changes = vec![Change::new(first..first, letter), Change::new(end..end, letter)];
+        editor.edit(changes, Kind::Typing);
+    }
+    editor.keys("<esc>");
+    assert_eq!(editor.buffer.text(), "şğâ\nşğâ");
+    editor.keys(".");
+    assert_eq!(editor.buffer.text(), "şğâ\nşğşğââ");
+}
+
 /// Backspace took back the only thing that was typed: there is no step.
 #[test]
 fn an_insert_of_nothing_is_no_step() {
@@ -290,6 +307,21 @@ fn what_one_pane_knows_another_does() {
 }
 
 #[test]
+fn a_key_may_be_pressed_on_another_thread() {
+    let mut here = Editor::new("|a a\na");
+    here.keys(":%s/a/b/g");
+    let mut there = Editor::new("");
+    (there.vim, there.buffer) = (here.vim.clone(), here.buffer.clone());
+    let pressed = std::thread::spawn(move || {
+        there.keys("<cr>");
+        there
+    });
+    assert_eq!(pressed.join().expect("pressed").shown(), "b b\n|b");
+    // Nothing of it is here until it is taken over.
+    assert_eq!((here.shown(), here.vim.status()), ("|a a\na".into(), ":%s/a/b/g".into()));
+}
+
+#[test]
 fn a_search_marks_its_matches() {
     let mut editor = Editor::new("|one two one");
     editor.keys("*");
@@ -302,6 +334,10 @@ fn a_search_marks_its_matches() {
     editor.asked.clear();
     editor.keys(":noh<cr>");
     assert_eq!(editor.asked, [Do::Highlight(None)]);
+    // The next one brings them back.
+    editor.asked.clear();
+    editor.keys("n");
+    assert!(found(&editor.asked), "{:?}", editor.asked);
 }
 
 #[test]

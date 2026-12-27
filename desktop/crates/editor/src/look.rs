@@ -29,6 +29,11 @@ pub struct Look {
     pub chosen: Hsla,
     /// A bar that asks something.
     pub warning: Hsla,
+    /// Under what a language server calls an error, a warning, and what is
+    /// only to be known.
+    pub error: Hsla,
+    pub caution: Hsla,
+    pub note: Hsla,
     pub syntax: SyntaxColors,
 }
 
@@ -118,6 +123,9 @@ impl Look {
             found: yellow.opacity(0.28),
             chosen: yellow.opacity(0.6),
             warning: background.blend(yellow.opacity(0.22)),
+            error: red,
+            caution: yellow,
+            note: blue,
             syntax,
         }
     }

@@ -51,7 +51,7 @@
 //!
 //! # In the editor
 //!
-//! `overterm-editor` will hold an [`OpenText`] for each pane with a file:
+//! `overterm-editor` holds an [`OpenText`] for each pane with a file:
 //!
 //! - It opens it on `cx.background_executor()`, for that looks at the folders
 //!   above the file, then calls [`changed`](OpenText::changed) without splices,
