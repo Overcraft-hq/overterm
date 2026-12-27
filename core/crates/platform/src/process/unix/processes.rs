@@ -92,6 +92,14 @@ impl Processes {
         Held::start(&self.0, command)
     }
 
+    /// Signals what a detached program started here or by an earlier run of
+    /// the app has running, found again by the program's [`Held::id`]: each
+    /// process of its [`session`](ProcessId::session). `false` when none is
+    /// left.
+    pub fn signal_session(&self, id: &ProcessId, signal: Signal) -> io::Result<bool> {
+        id.signal_session(signal)
+    }
+
     /// Ends every child, and lets no other start. Each is asked first
     /// (SIGTERM, a run's own signal, a hang-up for a terminal), the
     /// [`uncancellable`](Run::uncancellable) runs only once `grace` has

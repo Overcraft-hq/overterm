@@ -16,9 +16,12 @@ use super::spawn::{How, Plan, start_error};
 use super::warden::{Guard, Presser};
 use super::windowed::{self, Left};
 use crate::process::{Cancel, Command, Finished, ProcessError, ProcessId, PtySize, Run, Signal};
+use crate::win32::{raw, wait_for};
 
 /// How often a wait for several processes looks again.
 const LOOK: Duration = Duration::from_millis(10);
+
+const NO_CONSOLE: &str = "it has no console to press Ctrl-Break in";
 
 /// The app's children. One is made at the app's start and cloned to whoever
 /// starts programs; clones are the same one. All of it blocks for as long as
@@ -90,6 +93,18 @@ impl Processes {
     /// it ends with that job.
     pub fn hold_detached(&self, command: Command) -> Result<Held, ProcessError> {
         Held::start(&self.0, command)
+    }
+
+    /// Signals what a detached program started here or by an earlier run of
+    /// the app has running, found again by the program's [`Held::id`]. An
+    /// interrupt is Ctrl-Break in its console, heard by the program and all it
+    /// started there; it can only be asked while the program itself runs.
+    /// [`Signal::Kill`] ends each process of its
+    /// [`session`](ProcessId::session). `false` when it has ended.
+    ///
+    /// Of another process than such a one its whole console may hear it.
+    pub fn signal_session(&self, id: &ProcessId, signal: Signal) -> io::Result<bool> {
+        self.0.signal_session(id, signal)
     }
 
     /// Ends every child, and lets no other start. Each is asked first
@@ -212,7 +227,28 @@ impl Inner {
             {
                 Ok(())
             }
-            _ => Err(unsupported("it has no console to press Ctrl-Break in")),
+            _ => Err(unsupported(NO_CONSOLE)),
+        }
+    }
+
+    fn signal_session(&self, id: &ProcessId, signal: Signal) -> io::Result<bool> {
+        if let Some(why) = signal.unavailable() {
+            return Err(unsupported(why));
+        }
+        match signal {
+            Signal::Kill => Ok(id.kill_session()),
+            Signal::HangUp => Err(unsupported("it has no terminal to hang up")),
+            _ => {
+                // Open while the key is pressed: the number stays its own.
+                let Some(process) = id.open() else { return Ok(false) };
+                if self.presser.press(&[id.pid]) {
+                    return Ok(true);
+                }
+                if wait_for(&[raw(&process)], Some(Duration::ZERO)).is_some() {
+                    return Ok(false);
+                }
+                Err(unsupported(NO_CONSOLE))
+            }
         }
     }
 

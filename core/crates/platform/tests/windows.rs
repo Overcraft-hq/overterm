@@ -343,7 +343,7 @@ fn what_it_leaves_behind_is_swept_or_left_as_asked() {
     let left = written(folder.path(), "left");
     std::thread::sleep(Duration::from_millis(100));
     assert!(left.is_running());
-    assert!(left.signal_session(Signal::Kill));
+    assert!(left.kill_session());
     eventually("ended", || !left.is_running());
 }
 
@@ -613,7 +613,7 @@ fn what_it_started_ends_with_it() {
     eventually("let go of", || processes.running().is_empty());
     // It asked to be apart, as a daemon does.
     assert!(away.is_running());
-    away.signal_session(Signal::Kill);
+    away.kill_session();
 }
 
 #[test]
@@ -712,14 +712,47 @@ fn a_held_one_runs_only_when_let_go_and_is_found_again_by_its_id() {
     assert!(found.is_running(), "quitting leaves it");
     assert_eq!(found.session()[0], found);
     assert!(found.program().is_some_and(|program| program == Path::new(HELPER)));
-    assert!(!found.signal_session(Signal::Terminate), "only its own run can ask it");
-    assert!(found.signal_session(Signal::Kill));
+    assert!(found.kill_session());
     eventually("ended", || !found.is_running());
     assert_eq!((found.session(), found.program()), (vec![], None));
 
     let missing = Command::new(r"C:\nonexistent\x.exe", environment());
     let missing = self::processes().hold_detached(missing);
     assert!(matches!(missing, Err(ProcessError::Start { .. })));
+}
+
+/// As the app's next run asks it: by the id it finds in a file.
+#[test]
+fn one_an_earlier_run_started_can_be_interrupted() {
+    let folder = Desk::new();
+    let first = processes();
+    let out = folder.path().join("out");
+    let command = helper(&["asked", "asked", "6"])
+        .directory(folder.path())
+        .stdout(Stream::File(File::create(&out).unwrap()));
+    let kept = first.hold_detached(command).unwrap().release().unwrap().id().to_string();
+    written(folder.path(), "asked");
+    first.shutdown(Duration::from_millis(100));
+    drop(first);
+
+    let next = processes();
+    let found: ProcessId = kept.parse().unwrap();
+    assert!(next.signal_session(&found, Signal::Suspend).is_err());
+    assert!(next.signal_session(&found, Signal::HangUp).is_err());
+    let another = ProcessId::current();
+    let another = format!("{}.{}.0", found.pid(), another.to_string().split('.').nth(1).unwrap());
+    let another: ProcessId = another.parse().unwrap();
+    assert!(
+        !next.signal_session(&another, Signal::Interrupt).unwrap(),
+        "its number, another start"
+    );
+    assert!(found.is_running());
+    assert!(next.signal_session(&found, Signal::Interrupt).unwrap());
+    eventually("ended", || !found.is_running());
+    assert_eq!(fs::read_to_string(&out).unwrap().trim(), "break", "it was asked, and once");
+    for signal in [Signal::Interrupt, Signal::Kill] {
+        assert!(!next.signal_session(&found, signal).unwrap(), "none is left");
+    }
 }
 
 // Services and the runner
@@ -850,7 +883,7 @@ fn what_is_elsewhere_is_not_in_front() {
     assert_eq!(written(folder.path(), "shell"), pty.id());
     let front = written(folder.path(), "front");
     assert_eq!(pty.foreground(), Some(front.pid()));
-    front.signal_session(Signal::Kill);
+    front.kill_session();
     eventually("it ended", || !front.is_running());
     assert_eq!(pty.foreground(), Some(pty.id().pid()));
     drop(pty);
@@ -880,7 +913,7 @@ fn a_shell_that_only_starts_another_is_not_behind_it() {
         assert_ne!(shell, pty.id());
         let front = written(folder.path(), "front");
         assert_eq!(pty.foreground(), Some(front.pid()));
-        front.signal_session(Signal::Kill);
+        front.kill_session();
         eventually("it ended", || !front.is_running());
         let expected = if is_one { pty.id() } else { shell };
         assert_eq!(pty.foreground(), Some(expected.pid()));
@@ -912,7 +945,7 @@ fn hanging_up_ends_the_shell_what_it_started_and_whoever_waits() {
     }
     eventually("let go of", || processes.running().is_empty());
     assert!(away.is_running());
-    away.signal_session(Signal::Kill);
+    away.kill_session();
 }
 
 /// This crate's helper as a program made for windows, which is one word of
@@ -974,7 +1007,7 @@ impl Stays {
 
 impl Drop for Stays {
     fn drop(&mut self) {
-        self.id.signal_session(Signal::Kill);
+        self.id.kill_session();
     }
 }
 
@@ -1077,7 +1110,7 @@ fn a_terminal_ends_with_the_last_program_in_it() {
     let left = written(folder.path(), "left");
     std::thread::sleep(Duration::from_millis(200));
     assert!(left.is_running() && !reads.is_finished());
-    left.signal_session(Signal::Kill);
+    left.kill_session();
     assert!(String::from_utf8_lossy(&reads.join().unwrap()).contains("out"));
 }
 
@@ -1146,7 +1179,7 @@ fn a_killed_app_leaves_nothing_but_the_detached() {
     std::thread::sleep(Duration::from_millis(300));
     for one in stays {
         assert!(one.is_running());
-        one.signal_session(Signal::Kill);
+        one.kill_session();
     }
     assert!(!folder.path().join("held-ran").exists(), "what was held never ran");
 }

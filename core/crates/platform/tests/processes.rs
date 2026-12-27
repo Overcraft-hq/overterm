@@ -420,8 +420,11 @@ fn a_held_one_runs_only_when_let_go_and_is_found_again_by_its_id() {
     assert!(found.is_running(), "quitting leaves it");
     assert_eq!(found.session(), [found]);
     eventually("its program", || found.program().is_some_and(|program| program.ends_with("sleep")));
-    assert!(found.signal_session(Signal::Terminate));
+    let next = processes_that_start();
+    assert!(next.signal_session(&found, Signal::Terminate).unwrap());
     eventually("ended", || !found.is_running());
+    assert!(!next.signal_session(&found, Signal::Terminate).unwrap(), "none is left");
+    assert!(!found.kill_session());
 
     let missing = processes_that_start()
         .hold_detached(Command::new("/nonexistent/x", environment()))

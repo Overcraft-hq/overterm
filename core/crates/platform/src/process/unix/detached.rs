@@ -135,18 +135,27 @@ impl fmt::Debug for Detached {
 }
 
 impl ProcessId {
-    /// Signals the session this process leads, found again by its id: each of
-    /// [`session`](Self::session)'s processes while it is still that one.
-    /// `false` when none is left.
-    pub fn signal_session(&self, signal: Signal) -> bool {
-        let mut any = false;
+    /// Kills each of [`session`](Self::session)'s processes. `false` when none
+    /// is left.
+    pub fn kill_session(&self) -> bool {
+        self.signal_session(Signal::Kill).unwrap_or(false)
+    }
+
+    /// Each while it is still that process.
+    pub(super) fn signal_session(&self, signal: Signal) -> io::Result<bool> {
+        let mut sent = Ok(false);
         for id in self.session() {
-            if let Some(pid) = rustix::process::Pid::from_raw(id.pid.cast_signed())
-                && id.is_running()
-            {
-                any |= rustix::process::kill_process(pid, super::leader::number(signal)).is_ok();
+            let Some(pid) = rustix::process::Pid::from_raw(id.pid.cast_signed()) else { continue };
+            if !id.is_running() {
+                continue;
+            }
+            match rustix::process::kill_process(pid, super::leader::number(signal)) {
+                Ok(()) => sent = Ok(true),
+                Err(rustix::io::Errno::SRCH) => {}
+                Err(error) if matches!(sent, Ok(false)) => sent = Err(error.into()),
+                Err(_) => {}
             }
         }
-        any
+        sent
     }
 }

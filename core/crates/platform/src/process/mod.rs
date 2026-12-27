@@ -10,6 +10,7 @@
 //! | keep a tunnel or a proxy open | [`Service::start`], in a [`Pool`] |
 //! | open a terminal | [`Processes::open_pty`] → [`Pty`] |
 //! | start what must outlive the app | [`Processes::hold_detached`] → [`Held::release`] |
+//! | find that again in the app's next run | [`Held::id`], kept in a file, and [`Processes::signal_session`] |
 //!
 //! # What is promised
 //!
