@@ -20,6 +20,12 @@ pub(crate) const LONG_LINE: usize = 10_000;
 /// The most that is looked up at once around what is seen, each way.
 const AROUND: usize = 40_000;
 
+/// With so much of the text changed in as many places, what was parsed is worth
+/// nothing: telling the tree of it takes longer than a frame may, and a parse
+/// that has it to start from no less than one that hasn't.
+const MANY: usize = 1_000;
+const MOST_OF_IT: usize = 1 << 20;
+
 /// The colours of the part that is seen and of some more on both sides, which
 /// the view reads as it draws.
 #[derive(Debug, Default)]
@@ -159,14 +165,22 @@ impl Colors {
         self.wanted += 1;
     }
 
-    pub fn follow(&mut self, text: &Rope, splices: &[Splice]) {
-        if let Some(syntax) = &mut self.syntax {
-            syntax.edit(text, splices);
-            self.painted.borrow_mut().follow(splices);
-            if self.looking.is_some() {
-                self.since.extend_from_slice(splices);
+    /// What it gives back is of no use any more, and takes long to let go.
+    pub fn follow(&mut self, text: &Rope, splices: &[Splice]) -> Option<Syntax> {
+        let syntax = self.syntax.as_mut()?;
+        self.painted.borrow_mut().follow(splices);
+        if self.looking.is_some() {
+            self.since.extend_from_slice(splices);
+        }
+        if splices.len() > MANY {
+            let start = splices.iter().map(|splice| splice.start).min();
+            let end = splices.iter().map(|splice| splice.old_end).max();
+            if end.zip(start).is_some_and(|(end, start)| end - start > MOST_OF_IT) {
+                return Some(std::mem::replace(syntax, Syntax::new(syntax.language(), text)));
             }
         }
+        syntax.edit(text, splices);
+        None
     }
 
     /// Whether what is seen has to be looked up, or nearly: with less than

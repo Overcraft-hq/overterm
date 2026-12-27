@@ -11,9 +11,13 @@ use gpui::{
     size,
 };
 use image::RgbaImage;
+use overterm_lsp::{Completion, Diagnostic, Severity, Status};
 use overterm_syntax::Language;
+use overterm_text::{Rope, position};
+use serde_json::json;
 
 use super::Shown;
+use super::serving::Bench;
 use crate::{EditorPane, Look, Options, Shape};
 
 pub(crate) struct Stage {
@@ -132,12 +136,15 @@ fn png(picture: &RgbaImage) -> Vec<u8> {
 
 /// How many points are of this colour, but for what drawing rounds.
 fn count(picture: &RgbaImage, color: Hsla) -> usize {
+    picture.pixels().map(is_color(color)).filter(|is_it| *is_it).count()
+}
+
+fn is_color(color: Hsla) -> impl Fn(&image::Rgba<u8>) -> bool {
     let color = Rgba::from(color);
     let wanted = [color.r, color.g, color.b].map(|part| (part * 255.0).round() as i32);
-    let is_it = |point: &&image::Rgba<u8>| {
+    move |point| {
         wanted.iter().zip(point.0).all(|(wanted, part)| (wanted - i32::from(part)).abs() <= 2)
-    };
-    picture.pixels().filter(is_it).count()
+    }
 }
 
 const SAMPLE: &str = "\
@@ -246,4 +253,339 @@ fn the_parts_of_others() {
     stage.update(|pane, window, cx| pane.type_text(None, "select 1", window, cx));
     stage.settle();
     stage.picture("line");
+}
+
+fn problem(text: &str, words: &str, severity: Severity) -> Diagnostic {
+    let start = text.find(words).unwrap();
+    Diagnostic {
+        range: start..start + words.len(),
+        severity,
+        message: format!("something is wrong\nwith `{words}`"),
+        source: Some("rustc".into()),
+        code: None,
+    }
+}
+
+#[test]
+fn what_is_wrong_is_marked() {
+    let look = Look::default();
+    let Some(mut stage) = Stage::new((900., 480.), |window, cx| {
+        EditorPane::with_text(SAMPLE, rust(), Look::default(), window, cx)
+    }) else {
+        return;
+    };
+    let plain = stage.picture("no-problems");
+    let mut problems = vec![
+        problem(SAMPLE, "let mut words", Severity::Error),
+        problem(SAMPLE, "for index", Severity::Warning),
+        problem(SAMPLE, "impl<'a> Greeting<'a> {\n    // 日本語 and", Severity::Information),
+        problem(SAMPLE, "times: usize", Severity::Hint),
+        problem(SAMPLE, "😀", Severity::Error),
+    ];
+    // Between two letters, and at a line's end.
+    let end = SAMPLE.find("\n}").unwrap();
+    problems.push(Diagnostic { range: end..end, ..problems[0].clone() });
+    stage.update(|pane, _, cx| {
+        let at = problems[0].range.start + 2;
+        pane.select(&[at..at], cx);
+        pane.pretend(problems);
+    });
+    stage.settle();
+    let picture = stage.picture("problems");
+    for (color, name) in [(look.error, "error"), (look.caution, "warning"), (look.note, "note")] {
+        assert!(count(&picture, color) > count(&plain, color) + 40, "no {name} is marked");
+    }
+    stage.update(|pane, window, cx| pane.list_problems(window, cx));
+    stage.settle();
+    let picture = stage.picture("problems-list");
+    assert!(count(&picture, look.raised) > 20_000, "there is no list");
+}
+
+/// A line of several rows is underlined in each.
+#[test]
+fn what_is_wrong_in_a_wrapped_line() {
+    let text = format!("start {}end", "wrapped words and more ".repeat(9));
+    let options =
+        Options { wraps: crate::Wraps::Always, line_numbers: false, ..Options::default() };
+    let look = Look::default();
+    let Some(mut stage) = Stage::new((420., 200.), |window, cx| {
+        EditorPane::with_text(&*text, options, Look::default(), window, cx)
+    }) else {
+        return;
+    };
+    let wrong = problem(&text, &text[6..text.len() - 3], Severity::Error);
+    stage.update(|pane, _, _| pane.pretend(vec![wrong]));
+    stage.settle();
+    let picture = stage.picture("problem-wrapped");
+    let scale = picture.width() as f32 / 420.;
+    let height = stage.update(|pane, _, cx| pane.view.read(cx).line_height()).unwrap();
+    for row in 0..4 {
+        let rows = (row as f32 * f32::from(height) * scale) as u32;
+        let of_row = image::imageops::crop_imm(
+            &picture,
+            0,
+            rows,
+            picture.width(),
+            (f32::from(height) * scale) as u32,
+        );
+        assert!(count(&of_row.to_image(), look.error) > 60, "row {row}");
+    }
+}
+
+fn completions() -> Vec<Completion> {
+    let item = |label: &str, kind, detail: &str, documentation: Option<&str>| Completion {
+        label: label.into(),
+        text: label.into(),
+        kind: Some(kind),
+        detail: Some(detail.into()),
+        documentation: documentation.map(str::to_owned),
+        ..Completion::default()
+    };
+    let about = "```rust\nfn words(&self) -> Vec<&'a str>\n```\n---\nThe words of a greeting, one after \
+                 another, without what is between them.\n\n# Panics\nIf there are **more** than \
+                 `u32::MAX`, which no greeting has.\n\n- [one](https://a.b) and\n- `two`";
+    let mut items = vec![
+        item("words", 2, "fn(&self) -> Vec<&'a str>", Some(about)),
+        item("wordOfTheDay", 5, "String", Some("Short.")),
+        item("WORDS", 21, "usize", None),
+        item(
+            "WordStream",
+            22,
+            "WordStream<'a, impl Iterator<Item = &'a str> + Clone + Send>",
+            None,
+        ),
+    ];
+    for item in &mut items {
+        item.sort_text = Some(String::new());
+    }
+    items.extend((0..30).map(|index| item(&format!("word{index}"), 6, "&str", None)));
+    items
+}
+
+/// The list under its word, over it at the window's foot, and in a window that
+/// has hardly room for it.
+#[test]
+fn completions_are_seen() {
+    let look = Look::default();
+    let Some(mut stage) = Stage::new((900., 480.), |window, cx| {
+        EditorPane::with_text(SAMPLE, rust(), Look::default(), window, cx)
+    }) else {
+        return;
+    };
+    let list = |at: usize, stage: &mut Stage| {
+        stage.update(|pane, window, cx| {
+            pane.select(&[at..at], cx);
+            pane.type_text(None, "wo", window, cx);
+            pane.type_text(None, "r", window, cx);
+            pane.offer(completions(), cx);
+        });
+        stage.settle();
+    };
+    let height = |picture: &image::RgbaImage| {
+        let is_chosen = is_color(look.raised.blend(look.selection));
+        let rows = picture.rows().enumerate();
+        let rows = rows.filter(|(_, row)| row.clone().filter(|one| is_chosen(one)).count() > 200);
+        let rows: Vec<_> = rows.map(|(row, _)| row).collect();
+        rows.first().map(|row| *row as f32 / picture.height() as f32)
+    };
+    list(SAMPLE.find("times: usize").unwrap(), &mut stage);
+    let under = stage.picture("completion");
+    let at = height(&under).expect("a list");
+    assert!((0.2..0.3).contains(&at), "{at}: not under the fifth line");
+    // As the text is scrolled the list goes with it, and is gone with its line.
+    stage.update(|pane, _, cx| pane.move_in_completions(true, cx));
+    stage.settle();
+    stage.picture("completion-second");
+    stage.update(|pane, window, cx| pane.set_text(SAMPLE, window, cx));
+    list(SAMPLE.rfind("}\n").unwrap(), &mut stage);
+    let over = stage.picture("completion-over");
+    let at = height(&over).expect("a list");
+    assert!(at < 0.75, "{at}: not over the last line");
+    // The stage's window can't be made smaller: another one.
+    drop(stage);
+    let mut stage = Stage::new((300., 130.), |window, cx| {
+        EditorPane::with_text(SAMPLE, rust(), Look::default(), window, cx)
+    })
+    .unwrap();
+    list(SAMPLE.find("name: &").unwrap(), &mut stage);
+    let small = stage.picture("completion-small");
+    assert!(height(&small).is_some(), "no list in a small window");
+}
+
+/// The heights where something in the look's raised colour is, as parts of the
+/// picture's.
+fn boxes(picture: &RgbaImage, look: &Look) -> Vec<(f32, f32)> {
+    let is_raised = is_color(look.raised);
+    let rows = picture.rows().enumerate();
+    let rows = rows.filter(|(_, row)| row.clone().filter(|one| is_raised(one)).count() > 150);
+    let mut boxes: Vec<(usize, usize)> = Vec::new();
+    for (row, _) in rows {
+        match boxes.last_mut() {
+            Some((_, last)) if row - *last < 24 => *last = row,
+            _ => boxes.push((row, row)),
+        }
+    }
+    let part = |row: usize| row as f32 / picture.height() as f32;
+    boxes.into_iter().map(|(from, to)| (part(from), part(to))).collect()
+}
+
+/// What a word is under it, what a call takes over it, and a list and a call
+/// at once, each on a side of the line.
+#[test]
+fn what_is_known_is_seen() {
+    let (look, all) = (Look::default(), completions());
+    let bench = Bench::answering(|_| {
+        json!({
+            "textDocument/hover": {"contents": all[0].documentation.as_deref().unwrap()},
+            "textDocument/signatureHelp": {
+                "signatures": [{"label": "fn new()"}, {
+                    "label": "fn new(name: &str, times: usize) -> String",
+                    "documentation": "A greeting. It says how good it is to see `name`.",
+                    "parameters": [
+                        {"label": "name: &str"},
+                        {"label": "times: usize", "documentation": "How often, **once** at least."},
+                    ],
+                }],
+                "activeSignature": 1,
+                "activeParameter": 1,
+            },
+        })
+    });
+    bench.serve("rust", &["answers=FILEanswers"]);
+    let (path, platform) = (bench.write("a.rs", SAMPLE), bench.platform.clone());
+    let Some(mut stage) = Stage::new((900., 480.), |window, cx| {
+        EditorPane::open(path, &platform, bench.options(), look.clone(), window, cx)
+    }) else {
+        return;
+    };
+    let begun = std::time::Instant::now();
+    let until = |stage: &mut Stage, is_so: fn(&EditorPane) -> bool| {
+        while !stage.update(|pane, _, _| is_so(pane)) {
+            assert!(begun.elapsed().as_secs() < 20);
+            stage.cx.run_until_parked();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        stage.settle();
+    };
+    until(&mut stage, |pane| {
+        pane.service.server.as_ref().is_some_and(|server| server.status() == Status::Running)
+    });
+    // The eleventh line, of the 22 there is room for.
+    let at = SAMPLE.find("String::new").unwrap();
+    stage.update(|pane, _, cx| {
+        pane.pretend(vec![problem(SAMPLE, "String::new", Severity::Error)]);
+        pane.select(&[at..at], cx);
+    });
+    stage.settle();
+    stage.update(|pane, _, cx| pane.hover_at_caret(cx));
+    until(&mut stage, |pane| pane.hovered().is_some_and(|text| text.contains("Panics")));
+    let known = boxes(&stage.picture("hover"), &look);
+    assert!(matches!(known[..], [(top, _)] if top > 0.45), "{known:?}: not under its line");
+
+    let place = at + "String::new(".len();
+    stage.update(|pane, _, cx| pane.select(&[place..place], cx));
+    stage.settle();
+    stage.update(|pane, _, cx| pane.signature_hears("(", cx));
+    until(&mut stage, |pane| pane.signature().is_some());
+    let call = boxes(&stage.picture("signature"), &look);
+    assert!(matches!(call[..], [(_, end)] if end < 0.46), "{call:?}: not over its line");
+
+    stage.update(|pane, window, cx| {
+        pane.type_text(None, "wo", window, cx);
+        pane.type_text(None, "r", window, cx);
+        pane.offer(all, cx);
+    });
+    until(&mut stage, |pane| pane.signature().is_some());
+    let both = boxes(&stage.picture("signature-and-completion"), &look);
+    assert!(matches!(both[..], [(_, end), (top, _)] if end < 0.46 && top > 0.45), "{both:?}");
+
+    stage.update(|pane, window, cx| {
+        pane.select(&[at..at], cx);
+        pane.rename_symbol(&crate::RenameSymbol, window, cx);
+    });
+    stage.settle();
+    let field = boxes(&stage.picture("rename"), &look);
+    assert!(matches!(field[..], [(top, end)] if top > 0.45 && end < 0.65), "{field:?}");
+}
+
+/// Keys as a person presses them; only plain letters.
+fn press(keys: &str, stage: &mut Stage) {
+    for key in keys.chars() {
+        let key = key.to_string();
+        stage.update(|pane, window, cx| pane.type_commands(&key, window, cx));
+    }
+    stage.settle();
+}
+
+fn vim() -> Options {
+    Options { vim: Some(crate::VimMemory::default()), ..rust() }
+}
+
+/// Over whole letters: narrow, wide, of several characters, tabs, none.
+#[test]
+fn block_cursors() {
+    const TEXT: &str = "narrow\n日本語\n👩‍👩‍👧 a\n\ttab\n\nend";
+    let look = Look::default();
+    let Some(mut stage) = Stage::new((420., 240.), |window, cx| {
+        EditorPane::with_text(TEXT, vim(), Look::default(), window, cx)
+    }) else {
+        return;
+    };
+    let mut widths = Vec::new();
+    let height = stage.update(|pane, _, cx| pane.view.read(cx).line_height()).unwrap();
+    for line in 0..6 {
+        let at = position::line_start(&Rope::from_str(TEXT), line);
+        stage.update(|pane, _, cx| pane.select(&[at..at], cx));
+        stage.settle();
+        let picture = stage.picture(&format!("vim-cursor-{line}"));
+        // Along its top, where no letter is.
+        let scale = picture.width() as f32 / 420.;
+        let top = ((line as f32 * f32::from(height) + 1.) * scale) as usize;
+        let row = picture.rows().nth(top).unwrap();
+        widths.push(row.map(is_color(look.caret)).filter(|is_it| *is_it).count());
+    }
+    let [narrow, wide, family, tab, empty, _] = widths[..] else { panic!() };
+    let near = |a: usize, b: usize| a.abs_diff(b) <= 2;
+    assert!(narrow > 10, "{widths:?}");
+    assert!(near(empty, narrow) && near(tab, 4 * narrow), "{widths:?}");
+    assert!(wide > narrow * 3 / 2 && family > narrow * 3 / 2, "{widths:?}");
+    // The letter is seen in it, and all of them at once are one each.
+    let starts: Vec<_> = [0, 7, 17].map(|at| at..at).into();
+    stage.update(|pane, _, cx| pane.select(&starts, cx));
+    stage.settle();
+    stage.picture("vim-cursors");
+}
+
+#[test]
+fn vims_line_and_folds() {
+    let options = Options { relative_line_numbers: true, ..vim() };
+    let Some(mut stage) = Stage::new((900., 480.), |window, cx| {
+        EditorPane::with_text(SAMPLE, options, Look::default(), window, cx)
+    }) else {
+        return;
+    };
+    press("9ggw", &mut stage);
+    stage.picture("vim-normal");
+    press("2d", &mut stage);
+    stage.picture("vim-pending");
+    press("fxgg/wor", &mut stage);
+    stage.picture("vim-line");
+    press("\n", &mut stage);
+    let look = Look::default();
+    let found = stage.picture("vim-found");
+    assert!(count(&found, look.background.blend(look.found)) > 200, "no match is marked");
+    press("vjj", &mut stage);
+    stage.picture("vim-visual");
+    press(
+        ":long line that has no end to it and goes on further than there is room for in this window, so that what is typed last is what is seen of it all",
+        &mut stage,
+    );
+    stage.picture("vim-long-line");
+    press("\n", &mut stage);
+    press("zc", &mut stage);
+    stage.picture("vim-folded");
+    press("gg:nope\n", &mut stage);
+    stage.picture("vim-said");
+    press("i", &mut stage);
+    stage.picture("vim-insert");
 }

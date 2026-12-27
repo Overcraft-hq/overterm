@@ -749,9 +749,9 @@ On an M1 Max, in release:
 
 ### The language servers (`overterm-lsp`)
 
-The client of the Language Server Protocol, not joined to the editor yet. The
-crate's documentation says how it will be, and what each server may run of a
-checkout (`cargo doc -p overterm-lsp --open`).
+The client of the Language Server Protocol. The crate's documentation says how
+an editor is joined to it, and what each server may run of a checkout (`cargo
+doc -p overterm-lsp --open`); what comes of it is under What people see.
 
 - **One server for each language and project**, shared by its texts, started by
   the first and ended five minutes after the last. Shut down in the protocol's
@@ -786,8 +786,8 @@ overterm-lsp --test speed -- --ignored --nocapture`), half and 99 of 100 below:
 
 ### Vim's keys (`overterm-vim`)
 
-The Swift app's Vim mode as a core. **The editor isn't joined to it yet**;
-`cargo doc -p overterm-vim --open` says how it will be.
+The Swift app's Vim mode as a core. The editor is joined to it as `cargo doc -p
+overterm-vim --open` says; what comes of it is under What people see.
 
 - **A key goes in with the pane as it is, and what to do comes back**, a list of
   `Do`: an edit with the cursor it leaves, a selection, steps joined, undone or
@@ -860,18 +860,96 @@ the interface; it is one type, `EditorPane`.
   - When a folder above is renamed, Linux tells nobody who watches the one
     below: the file is found gone at the next look, when its window is gone
     back to or it is saved.
+- **Vim's keys** (`vim.rs`) are off unless `Options::vim` has the `VimMemory`
+  the app's panes share, and `EditorPane::set_vim` switches them in an open
+  one. Without them nothing listens, and nothing is slower.
+  - Its keys come before every shortcut (`App::intercept_keystrokes`), so on
+    Linux and Windows `^F`, `^D`, `^[` and the like are Vim's; those it has no
+    use for are the editor's, as `^F` is while one types. `^C` copies there
+    when something is selected. One function, `copies`, says which is whose.
+  - An input method composes only in insert mode. Elsewhere what it puts
+    together is shown at the pane's foot, and what comes of it is a command:
+    `f`, a dead `^` and `a` go to the next `â`.
+  - The cursor is a block over the whole letter, painted by us: the view knows
+    only a caret between two. The foot has the mode, the keys that wait for
+    more, and the `:` and `/` line. `Options::relative_line_numbers` counts the
+    lines from the caret's.
+  - `za`, `zc`, `zo`, `zM` and `zR` fold by indentation (`folding.rs`), as the
+    Swift app does; going into a fold opens it.
+  - **A key that may read all of a long text** (1 MB and more) is pressed on
+    another thread, on a copy that costs nothing. If it isn't done in 50 ms the
+    pane says so, Esc stops it, and what is pressed meanwhile waits its turn.
+    The text can't change until then, but for its owner's doing: then what was
+    pressed is let go, and the pane says that too.
+  - `:w`, `:wq` and `:x` save here. `:wa`, `:q` and `:qa` are events for the app
+    (`EditorEvent::{SaveAll, Close, CloseAll}`), which asks about what is
+    unsaved, with a `!` or not.
+  - `tests/vim.rs` presses all of the engine's cases in a real pane, and any
+    keys, clicks, commands and others' edits one after another
+    (`PROPTEST_CASES=6000` for a long run).
+- **Language servers** (`servers.rs`) are those of the `Serving` in
+  `Options::servers`; a pane without one starts none. `EditorPane::serve` is the
+  one place that starts one: as a file is opened, if `Serving::asking` has
+  nothing against it. An answer of "not yet" is there for a question to the
+  person: `serve` is called again when they have said yes.
+  - What is wrong is underlined, has a dot beside its line, and is said at the
+    foot when the caret is on it (`problems.rs`). F8 and Shift-F8 go from one
+    to the next, and the count at the foot opens them as a list (`picker.rs`).
+  - Completion (`completion.rs`) comes with the second letter of a word, with
+    the letters the server names, or with Ctrl-Space; `Options::completions`
+    off leaves only the last two. The words of the text are in it too, and
+    without a server they are all of it. It ranks as the Swift app does
+    (`matching.rs`). A snippet is put in with its defaults and the caret at its
+    first stop. With several carets there is none.
+  - An answer is about the text that was asked about. What was typed since is
+    kept with it (`bridge::Since`), and carries its places along.
+  - What is known of a word (`hover.rs`) is shown when the pointer rests on it,
+    with Show Hover (Option-F1 on a Mac, Ctrl-F1 elsewhere) and with F8: what is
+    wrong there, then what the server says. It goes with the next key.
+  - What a call takes (`signature.rs`) is over the caret while its arguments are
+    typed, the current one marked; the server is asked with every letter, and
+    says when the call is over.
+  - F12, or a click with ⌘ (Ctrl elsewhere) held, goes to a definition, and
+    Shift-F12 lists the references (`places.rs`). A place in another file is an
+    event for the app, `EditorEvent::GoTo`: the window that has the file, or a
+    new one, gives the place to its pane's `go_to`, and shows the text also
+    where it showed the file's preview. ⇧⌘O, or Ctrl-Shift-O, lists the symbols.
+    What was asked is let go when the caret or the text moves on, and what
+    found nothing, or takes long, is said at the foot.
+  - F2 gives what the caret is on another name (`renaming.rs`), which the Swift
+    app can't. In this file alone it is an edit like any other. If it is in more,
+    all of it is made ready, and what will change in which file is said and
+    asked, with the files that keep the old name and why. Then a file open in a
+    pane changes there, in any window, and any other is written, if it is still
+    as it was read.
+  - Format Document (`formatting.rs`: Option- or Alt-Shift-F, Ctrl-Shift-I on
+    Linux) is one undo step. `Options::format_on_save` does it before each save,
+    which waits 3 s for it and then writes the text as it is, and says so.
+  - What is shown at a place of the text (`popup.rs`) lies over everything, on
+    the side of the line that has room, inside the window whatever its size,
+    and never has the keyboard, but for the field a new name is typed in: a
+    list's keys are taken before the text's while it is there.
+  - The foot also says how it stands with the server: starting, running, which
+    program was looked for and isn't here, or why it stopped (`foot.rs`).
+  - The tests' server is the core's, `overterm-lsp-fake`: the test program plays
+    it when it is started again (`tests/serving.rs`). `OVERTERM_LSP_TESTS=1 cargo
+    test -p overterm-editor real` does all of it with clangd, where that is
+    installed.
 - **Others embed it** with `EditorPane::with_text` and `Options`: a language, a
   line or a whole area, read-only, no line numbers. `EditorEvent` tells of
   changes and, for a line, of Return.
 
 Until there are tabs, `overterm-app <file>` opens a file in a window of its own,
-in the editor or in a preview (below).
+in the editor or in a preview (below); until there are settings,
+`OVERTERM_EDITOR="vimMode completions=false"` has them, by their names in the
+Swift app's `settings.json`: `languageServers` and `formatOnSave` too.
 
-What it doesn't do: replace, compare the two sides of a conflict, fold, a
-context menu, a middle click's paste on Linux, a file that isn't there yet, or
-letting assistive programs change the text (they read it, and type as a
-keyboard does). A line over 10,000 bytes has no colours, and a text with one
-is never wrapped: at 5 MB in one line a key took 160 ms wrapped. Several carets
+What it doesn't do: replace, compare the two sides of a conflict, fold without
+Vim's keys, go back to where one was, list a file's symbols without a language
+server, a context menu, a middle click's paste on Linux, a file that isn't there
+yet, or letting assistive programs change the text (they read it, and type as a
+keyboard does). A line over 10,000 bytes has no colours, and a text with one is
+never wrapped: at 5 MB in one line a key took 160 ms wrapped. Several carets
 work as the view has them (Option- or Alt-click, one above or below, the next
 occurrence).
 
@@ -880,26 +958,33 @@ below the first number and all below the second:
 
 | | 50 MB of source | 7.9 MB in its colours | one line of 5 MB |
 |---|---|---|---|
-| A key and its frame | 0.8, 2.0 | 1.5, 3.8 | 9.4, 15 |
-| Scrolled three lines, a frame | 0.8, 1.2 | 0.8, 1.1 | 0.1, 0.2 |
-| Scrolled five screens, a frame | 2.7, 8.5 | 2.6, 8.0 | 0.1, 0.2 |
-| The next match and its frame | 1.6, 2.8 | 1.6, 2.8 | 0.2, 0.4 |
-| Its beginning given to the view | 17 | 9 | 19 |
-| All its lines indented; taken back | 900; 580 | 240; 95 | 9; 8 |
-| Another text in its place; taken back | 30; 48 | 120; 61 | 150; 100 |
+| A key and its frame | 0.6, 2.7 | 1.1, 1.6 | 3.2, 4.3 |
+| The same in Vim's insert mode | 1.0, 2.1 | 1.3, 2.2 | 3.1, 4.5 |
+| The same with a language server | 0.8, 1.4 | 1.3, 2.0 | — |
+| A letter with 1,500 completions, and with 10,000 | 1.6; 6.3 | 2.2; 7.3 | — |
+| Vim's `j`, `w`, `x`, `dd`, `u`, `.`, `^D`, and a frame | 1.4, 6.0 | 1.6, 2.7 | 4.1, 11 |
+| Scrolled three lines, a frame | 0.7, 0.9 | 0.7, 0.9 | 0.1, 0.2 |
+| Scrolled five screens, a frame | 2.2, 3.3 | 2.2, 3.4 | 0.1, 0.2 |
+| The next match and its frame | 1.4, 3.4 | 1.4, 5.3 | 0.2, 0.2 |
+| Its beginning given to the view | 8 | 8 | 14 |
+| All its lines indented; taken back | 1160; 750 | 180; 120 | 4; 4 |
+| Another text in its place; taken back | 35; 52 | 6; 12 | 2; 11 |
+| `:%s/e/E/g`; taken back with `u` | 74; 57 | 37; 36 | — |
+| The same on the other thread | 5600; 2000 | 600; 270 | — |
 
 In the app's own window nothing held it over 12 ms: not a file of 50 MB coming
 in, nor keys, scrolling and finding in it. The beginning of one is there 80 ms
 after it was asked for, and it takes 470 MB, since the view keeps a rope and a
 map of the lines of its own. **Over what was aimed at** (8 ms a
-key and a frame, 50 ms for anything) are a key in a line of 5 MB, for the view
-indexes such a line again whole; five screens scrolled at once, at worst; and
-what changes a text of many megabytes all over, a command on every line or
-another text in its place, for a `Buffer` is edited on the interface's thread.
+key and a frame, 50 ms for anything) is what changes a text of many megabytes
+all over. A command on every line edits the `Buffer` on the interface's thread;
+Vim's don't, and what is left of them is telling the view.
 
 `OVERTERM_MEASURE=<file> cargo test --release -p overterm-editor --lib --
---ignored --nocapture measure` says them for any file (a copy of it), and the
-app's `diagnose` (`OVERTERM_DIAGNOSE_ONLY=editor`) in a real window.
+--ignored --nocapture --test-threads=1 measure` says them for any file (a copy
+of it), without Vim's keys and with them, without a language server and with
+the tests' one, and the app's `diagnose`
+(`OVERTERM_DIAGNOSE_ONLY=editor`) in a real window.
 
 #### Pictures without a screen
 
@@ -926,6 +1011,13 @@ Wayland.
 | Japanese (`nihongo`, Space, Return), Chinese Pinyin (`nihao`, 1) | Underlined at the caret; the suggestions open right below it, also after a scroll; the text arrives once; one undo takes back the word; Esc while composing leaves the text as it was |
 | The same with two carets (Option-click, or Alt) | It is composed at one and arrives at both |
 | Click elsewhere, or change the window, while composing | What was composed stays, once, and the next key works |
+| With `OVERTERM_EDITOR=vimMode`, on a Turkish Q: `fş`, `ci"`, `/ğ`, `:%s/ı/i/g`, `u`, `.` | As in Vim, the letters as keys without another layout |
+| The same with `^` and `~` as dead keys: `d^`, `f~a` | On Windows and Linux the accent alone comes with a space after it, as in a terminal |
+| The same with Japanese or Chinese on: `dw` in normal mode, then `i` and a word | The letters are commands where the method lets them through, else what it puts together is at the foot and not in the text; after `i` it composes at the caret |
+| The same, and `Ctrl-F`, `Ctrl-D`, `Ctrl-[` on Linux and Windows; `Ctrl-C` with a word selected by the mouse | A page, half a page, Esc; the word is copied |
+| `:%s/e/E/g` in 50 MB of source, and keys right after it; again, and Esc | The foot says it works; the keys come after it; Esc leaves the text as it was |
+| In a project with its language server: the pointer on a name; ⌘ (Ctrl) held over it, and a click; into the box that is shown, and out | What it is after half a second; it is underlined and the click goes there, into another window if need be; the box stays while the pointer is in it |
+| There, F2 on a name that other files have too, one of them open in another window with something unsaved | What will change is listed before anything does; the window's text changes with one undo, the rest are written |
 | VoiceOver (Mac), Orca (Linux) | It says the file's name and that it is a text; reads by letter, word and line as the caret moves, and what is selected; in the find bar the count |
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |

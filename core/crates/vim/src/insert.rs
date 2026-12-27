@@ -288,8 +288,9 @@ impl Insert {
                 }
                 self.typed.start = self.typed.start.min(start);
                 self.typed.end = self.typed.end.max(end).saturating_add_signed(grown);
-                let new = splice.start..splice.new_end;
-                self.indented = is_new_line(text, new) && splices.len() == 1;
+                // Of several, the places aren't those of the text now.
+                self.indented =
+                    splices.len() == 1 && is_new_line(text, splice.start..splice.new_end);
             }
         }
         self.text = text.clone();

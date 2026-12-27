@@ -350,8 +350,10 @@ impl<'a> Work<'a> {
     }
 }
 
-/// The engine, for one pane.
-#[derive(Debug, Default)]
+/// The engine, for one pane. A clone of it, with one of the [`Buffer`], can be
+/// given a key that takes long on another thread, and take this one's place
+/// when it is done.
+#[derive(Debug, Clone, Default)]
 pub struct Vim {
     memory: Memory,
     /// Keys of a command that isn't whole yet.

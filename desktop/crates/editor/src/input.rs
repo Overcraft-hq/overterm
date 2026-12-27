@@ -68,7 +68,12 @@ impl InputHandler for Typing {
     }
 
     fn marked_text_range(&mut self, window: &mut Window, cx: &mut App) -> Option<Range<usize>> {
-        self.view.marked_text_range(window, cx)
+        let units = self.pane.read(cx).composed_command().map(|text| text.encode_utf16().count());
+        let Some(units) = units else { return self.view.marked_text_range(window, cx) };
+        // It is in no text; the system is told of it so that the next key goes
+        // to the input method too.
+        let at = self.view.selected_text_range(true, window, cx).map_or(0, |at| at.range.start);
+        Some(at..at + units)
     }
 
     fn text_for_range(
@@ -82,6 +87,9 @@ impl InputHandler for Typing {
     }
 
     fn unmark_text(&mut self, window: &mut Window, cx: &mut App) {
+        if self.pane.read(cx).composed_command().is_some() {
+            self.pane.update(cx, |pane, cx| pane.compose_command("", cx));
+        }
         self.view.unmark_text(window, cx);
     }
 
@@ -137,7 +145,8 @@ impl InputHandler for Typing {
     }
 
     fn prefers_ime_for_printable_keys(&mut self, window: &mut Window, cx: &mut App) -> bool {
-        self.view.prefers_ime_for_printable_keys(window, cx)
+        // Where a letter is a command, it is one whatever the input method.
+        self.pane.read(cx).types() && self.view.prefers_ime_for_printable_keys(window, cx)
     }
 
     fn text_input_configuration(
@@ -186,10 +195,15 @@ impl EditorPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.types() || self.is_beside() {
+            self.type_commands(text, window, cx);
+            return;
+        }
         if !self.can_edit() {
             return;
         }
-        let text = self.fitting(text);
+        let typed = text;
+        let text = self.fitting(typed);
         let composed = self.composing(cx);
         let given = range.map(|range| self.place_of(range));
         let place = match composed {
@@ -200,7 +214,7 @@ impl EditorPane {
             Some(composing) => Some(given.unwrap_or(composing.at)),
             None => given,
         };
-        let selections = sorted(&self.places(cx));
+        let selections = sorted(&self.standing(cx));
         let edit = if let Some(place) = place {
             put_at(&[place], &[&text])
         } else {
@@ -212,6 +226,8 @@ impl EditorPane {
                 .unwrap_or_else(|| put_at(&selections, &[&text]))
         };
         self.edit(edit, Kind::Typing, window, cx);
+        self.completion_hears(typed, cx);
+        self.signature_hears(typed, cx);
     }
 
     /// An input method's text so far, in the place of what it had before.
@@ -224,8 +240,17 @@ impl EditorPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.types() || self.is_beside() {
+            self.compose_command(text, cx);
+            return;
+        }
         if !self.can_edit() {
             return;
+        }
+        self.dismiss_completion(cx);
+        if self.filling.as_ref().is_some_and(|filling| filling.going().is_some()) {
+            // It composes in the view, which has to have the place.
+            self.fill_whole(window, cx);
         }
         let before = self.places(cx);
         let composing = self.composing(cx).unwrap_or_else(|| {

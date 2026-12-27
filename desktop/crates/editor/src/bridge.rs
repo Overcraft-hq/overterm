@@ -249,6 +249,27 @@ pub(crate) fn moved(splices: &[Splice], place: usize, takes_new: bool) -> usize 
     Moved::new(splices).go(place, takes_new)
 }
 
+/// What was done to a text since something was asked about it.
+#[derive(Default)]
+pub(crate) struct Since(Vec<Vec<Splice>>);
+
+impl Since {
+    pub fn push(&mut self, splices: &[Splice]) {
+        if !splices.is_empty() {
+            self.0.push(splices.to_vec());
+        }
+    }
+
+    /// A place of the text as it was, in the text as it is; what was put in
+    /// right after it is in it now.
+    pub fn carry(&self, place: &Selection) -> Selection {
+        self.0.iter().fold(place.clone(), |place, splices| {
+            let start = moved(splices, place.start, false);
+            start..moved(splices, place.end, true).max(start)
+        })
+    }
+}
+
 /// The lines put in, less those taken out, above `line`.
 pub(crate) fn lines_added_above(splices: &[Splice], line: usize) -> isize {
     splices

@@ -13,15 +13,18 @@ mod editing;
 
 use config::Configuration;
 use document::Document;
+use editing::Editing;
 use ghostty_config::Action;
 use gpui::{
     AnyView, App, Bounds, Context, Entity, Focusable as _, IntoElement, KeyBinding, Render, Rgba,
     TitlebarOptions, Window, WindowBounds, WindowOptions, actions, div, prelude::*, px, rgb, size,
 };
+use overterm_editor::Servers;
 use overterm_platform::Platform;
 use overterm_platform::process::{Processes, warden};
 use overterm_terminal::{Launch, PaneEvent, TerminalPane, TerminalSettings};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 actions!(overterm, [CloseWindow, Quit]);
@@ -149,7 +152,7 @@ fn window_options(cx: &App) -> WindowOptions {
     }
 }
 
-fn open(launch: Launch, file: Option<PathBuf>, cx: &mut App) {
+fn open(launch: Launch, servers: Arc<Servers>, file: Option<PathBuf>, cx: &mut App) {
     let configuration = Configuration::open(&launch.platform, cx);
     appearance::thicken(configuration.read(cx).thickens(), launch.platform.is_isolated());
     bind_keys(&configuration, cx);
@@ -162,10 +165,13 @@ fn open(launch: Launch, file: Option<PathBuf>, cx: &mut App) {
     })
     .detach();
     let options = window_options(cx);
-    let window = cx.open_window(options, |window, cx| {
+    let window = cx.open_window(options, move |window, cx| {
         appearance::true_colors(window);
         cx.new(|cx| match file {
-            Some(file) => Workspace::editing(file, &launch, &configuration, window, cx),
+            Some(file) => {
+                let editing = Editing::new(launch, configuration, &servers);
+                Workspace::editing(file, &editing, window, cx)
+            }
             None => Workspace::new(launch, configuration, window, cx),
         })
     });
@@ -225,12 +231,18 @@ fn main() {
         }
         overterm_editor::init(cx);
         cx.on_action(|_: &Quit, cx| editing::quit(cx));
+        // None starts before a file is open that has one.
+        let servers = Servers::new(&platform, processes.clone(), platform.environment());
+        let servers = Arc::new(servers);
         let (closing, secure) = (processes.clone(), platform.secure_input().cloned());
+        let serving = servers.clone();
         cx.on_app_quit(move |cx| {
             if let Some(secure) = &secure {
                 secure.end();
             }
-            let processes = closing.clone();
+            let (processes, servers) = (closing.clone(), serving.clone());
+            // Told to end in their own way, for as long as the others have.
+            cx.background_executor().spawn(async move { servers.shutdown() }).detach();
             cx.background_executor().spawn(async move { processes.shutdown(GOODBYE) })
         })
         .detach();
@@ -238,10 +250,10 @@ fn main() {
         let launch = Launch { platform, processes, directory: None, shell: None, started };
         #[cfg(feature = "diagnose")]
         if let Some(folder) = diagnose::asked() {
-            diagnose::run(folder, launch, cx);
+            diagnose::run(folder, launch, servers, cx);
             return;
         }
-        open(launch, editing::asked(), cx);
+        open(launch, servers, editing::asked(), cx);
     });
 }
 

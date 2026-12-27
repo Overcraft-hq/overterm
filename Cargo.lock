@@ -4151,6 +4151,7 @@ dependencies = [
  "objc2-quartz-core 0.3.2",
  "overterm-editor",
  "overterm-fonts",
+ "overterm-lsp",
  "overterm-platform",
  "overterm-preview",
  "overterm-terminal",
@@ -4170,10 +4171,13 @@ dependencies = [
  "gpui_renderer_wgpu",
  "image",
  "overterm-fonts",
+ "overterm-lsp",
  "overterm-platform",
  "overterm-syntax",
  "overterm-text",
+ "overterm-vim",
  "proptest",
+ "serde_json",
  "tempfile",
 ]
 

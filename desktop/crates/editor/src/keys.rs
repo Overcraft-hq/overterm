@@ -28,6 +28,17 @@ actions!(
         SelectNextMatch,
         SelectAllMatches,
         ToggleWrap,
+        NextProblem,
+        PreviousProblem,
+        ListProblems,
+        Complete,
+        ShowSignature,
+        ShowHover,
+        GoToDefinition,
+        FindReferences,
+        GoToSymbol,
+        RenameSymbol,
+        FormatDocument,
     ]
 );
 
@@ -151,6 +162,17 @@ const ALL: &[Command] = commands![
     "editor.addCaretAbove", "Add Caret Above", Text, view::AddCursorAbove, ["cmd-alt-up"], ["ctrl-alt-up"], ["shift-alt-up"];
     "editor.addCaretBelow", "Add Caret Below", Text, view::AddCursorBelow, ["cmd-alt-down"], ["ctrl-alt-down"], ["shift-alt-down"];
     "editor.toggleSoftWrap", "Toggle Soft Wrap", Text, ToggleWrap, ["alt-z"], ["alt-z"], ["alt-z"];
+    "editor.nextProblem", "Next Problem", Text, NextProblem, ["f8"], ["f8"], ["f8"];
+    "editor.previousProblem", "Previous Problem", Text, PreviousProblem, ["shift-f8"], ["shift-f8"], ["shift-f8"];
+    "editor.problems", "Problems in File…", Editor, ListProblems, ["cmd-shift-m"], ["ctrl-shift-m"], ["ctrl-shift-m"];
+    "editor.complete", "Show Completions", Text, Complete, ["ctrl-space"], ["ctrl-space"], ["ctrl-space"];
+    "editor.parameterHints", "Show Parameter Hints", Text, ShowSignature, [], ["ctrl-shift-space"], ["ctrl-shift-space"];
+    "editor.showHover", "Show Hover", Text, ShowHover, ["alt-f1"], ["ctrl-f1"], ["ctrl-f1"];
+    "editor.goToDefinition", "Go to Definition", Text, GoToDefinition, ["f12"], ["f12"], ["f12"];
+    "editor.findReferences", "Find All References", Text, FindReferences, ["shift-f12"], ["shift-f12"], ["shift-f12"];
+    "editor.renameSymbol", "Rename Symbol…", Text, RenameSymbol, ["f2"], ["f2"], ["f2"];
+    "editor.formatDocument", "Format Document", Text, FormatDocument, ["shift-alt-f"], ["shift-alt-f"], ["ctrl-shift-i"];
+    "editor.goToSymbol", "Go to Symbol in File…", Editor, GoToSymbol, ["cmd-shift-o"], ["ctrl-shift-o"], ["ctrl-shift-o"];
 
     "editor.newLine", "New Line", Field, Enter { secondary: false, shift: false }, ["enter"], ["enter"], ["enter"];
     "editor.newLineShifted", "New Line", Field, Enter { secondary: false, shift: true }, ["shift-enter"], ["shift-enter"], ["shift-enter"];
@@ -207,6 +229,25 @@ mod tests {
             }
             bind_keys(cx);
         });
+    }
+
+    /// Two columns that are easily taken for one another.
+    #[test]
+    fn linux_differs_from_windows_where_vs_code_does() {
+        let differ = ALL.iter().filter(|one| one.windows != one.linux);
+        let differ: Vec<_> =
+            differ.map(|one| (one.id, one.windows.join(" "), one.linux.join(" "))).collect();
+        let differ: Vec<_> = differ.iter().map(|(id, of, on)| (*id, &**of, &**on)).collect();
+        assert_eq!(
+            differ,
+            [
+                ("editor.duplicateLineUp", "shift-alt-up", "ctrl-shift-alt-up"),
+                ("editor.duplicateLineDown", "shift-alt-down", "ctrl-shift-alt-down"),
+                ("editor.addCaretAbove", "ctrl-alt-up", "shift-alt-up"),
+                ("editor.addCaretBelow", "ctrl-alt-down", "shift-alt-down"),
+                ("editor.formatDocument", "shift-alt-f", "ctrl-shift-i"),
+            ]
+        );
     }
 
     #[test]
