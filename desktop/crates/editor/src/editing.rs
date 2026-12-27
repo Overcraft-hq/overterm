@@ -83,6 +83,7 @@ impl EditorPane {
         }
         self.seen = self.places(cx);
         self.whole_word = false;
+        self.folds_follow(splices, cx);
         self.vim_follows(splices, cx);
         if !splices.is_empty() {
             self.mind_long_lines(splices, window, cx);
@@ -100,7 +101,8 @@ impl EditorPane {
             self.go_on();
             self.hover_goes();
             self.search_followed(splices, cx);
-            self.marks_follow(splices);
+            self.marks_follow(splices, cx);
+            self.conflicts_follow(splices, cx);
             cx.emit(EditorEvent::Changed);
         }
         self.tell_unsaved(cx);
@@ -216,6 +218,9 @@ impl EditorPane {
         if places != self.seen {
             self.stay();
             self.aim_looks(cx);
+            if self.reveal(&places, cx) {
+                self.aim_at_caret(cx);
+            }
             self.seen = places;
             self.whole_word = false;
             self.document.buffer_mut().end_step();
@@ -225,10 +230,13 @@ impl EditorPane {
             self.leave_hover(cx);
             self.breadcrumb_looks(cx);
             cx.emit(EditorEvent::Selected);
-            // The foot says what is wrong where the caret is.
-            let said = self.said.is_some();
+            // The foot says what is wrong where the caret is, and the bar over
+            // the text which conflict that is.
+            let says = self.said.is_some()
+                || !self.service.problems.is_empty()
+                || self.tells_of_conflicts();
             self.go_on();
-            if self.options.relative_line_numbers || !self.service.problems.is_empty() || said {
+            if self.options.relative_line_numbers || says {
                 cx.notify();
             }
         }
@@ -523,7 +531,7 @@ impl EditorPane {
         let places = self.places(cx);
         if places.len() > 1 {
             self.view.update(cx, |view, cx| view.set_selections(vec![places[0].clone()], cx));
-        } else if !self.close_find(window, cx) {
+        } else if !self.close_change(cx) && !self.close_find(window, cx) {
             // Whoever this is a part of may have something to close.
             cx.propagate();
         }

@@ -8,14 +8,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AnyWindowHandle, AppContext as _, Entity, Focusable as _, HeadlessAppContext, Hsla, Rgba, px,
-    size,
+    AnyWindowHandle, AppContext as _, Entity, Focusable as _, HeadlessAppContext, Hsla, Rgba,
+    point, px, rgb, size,
 };
 use image::RgbaImage;
 use overterm_lsp::{Completion, Diagnostic, Severity, Status};
 use overterm_platform::Platform;
 use overterm_syntax::Language;
 use overterm_text::{Rope, position};
+use overterm_vim::Fold;
 use serde_json::json;
 
 use super::Shown;
@@ -175,6 +176,15 @@ fn rust() -> Options {
     Options { language: Language::named("rust"), ..Options::default() }
 }
 
+/// A terminal's dark colours, and a light one's: One Light's.
+fn looks() -> [(Look, &'static str); 2] {
+    let palette =
+        [0x38_3a42, 0xe4_5649, 0x50_a14f, 0xc1_8401, 0x40_78f2, 0xa6_26a4, 0x01_84bc, 0xfa_fafa];
+    let color = |hex| Hsla::from(rgb(hex));
+    let light = Look::of_terminal(color(0xfa_fafa), color(0x38_3a42), palette.map(color));
+    [(Look::default(), "dark"), (light, "light")]
+}
+
 #[test]
 fn a_text_in_its_colours() {
     let look = Look::default();
@@ -248,12 +258,94 @@ fn what_a_right_click_offers() {
         let before = stage.picture("menu-before");
         stage.update(|pane, window, cx| {
             pane.open_menu(gpui::point(px(at.0), px(at.1)), window, cx);
-            pane.menu.as_mut().unwrap().go(1);
+            pane.menu.as_mut().unwrap().list.go(1);
         });
         stage.settle();
         let picture = stage.picture(name);
         let raised = count(&picture, look.raised);
         assert!(raised > count(&before, look.raised) + 40_000, "{raised}");
+    }
+}
+
+/// One block folded, with the pointer beside the lines and without it.
+#[test]
+fn what_is_folded() {
+    for (look, name) in looks() {
+        let Some(mut stage) = Stage::new((760., 400.), |window, cx| {
+            EditorPane::with_text(SAMPLE, rust(), look.clone(), window, cx)
+        }) else {
+            return;
+        };
+        let line = SAMPLE.find("words.push").unwrap();
+        stage.update(|pane, window, cx| {
+            pane.select(&[line..line], cx);
+            pane.fold(Fold::Close, window, cx).unwrap();
+        });
+        stage.settle();
+        let folded = stage.picture(&format!("folded-{name}"));
+        // What stands for them, and the arrow of the one that is folded.
+        let dots = count(&folded, look.border);
+        assert!(dots > 100, "{dots}");
+        stage.update(|pane, _, cx| pane.pointer_is_at(Some(point(px(20.), px(100.))), cx));
+        stage.settle();
+        let beside = stage.picture(&format!("folded-beside-{name}"));
+        // Three more can be.
+        assert!(count(&beside, look.dim) > count(&folded, look.dim) + 30);
+        // The menu's part for it, a list beside the menu.
+        stage.update(|pane, window, cx| pane.open_menu(point(px(150.), px(40.)), window, cx));
+        stage.settle();
+        let menu = count(&stage.picture("folding-menu"), look.raised);
+        for key in ["f", "right"] {
+            let key = gpui::Keystroke::parse(key).unwrap();
+            let pressed = |_, window: &mut gpui::Window, cx: &mut gpui::App| {
+                window.dispatch_keystroke(key, cx);
+            };
+            stage.cx.update_window(stage.window, pressed).unwrap();
+            stage.settle();
+        }
+        let both = count(&stage.picture(&format!("folding-menu-{name}")), look.raised);
+        assert!(both > menu + 20_000, "{both} after {menu}");
+    }
+}
+
+/// A conflict and a broken one; and where there is little room.
+#[test]
+fn what_a_merge_left() {
+    let sides = "\
+        <<<<<<< HEAD\n        let mut words = Vec::new();\n||||||| 1f2e3d4\n        \
+        let mut words = String::new();\n=======\n        \
+        let mut words = String::with_capacity(80);\n>>>>>>> feature/longer-greetings\n";
+    let text = SAMPLE.replacen("        let mut words = String::new();\n", sides, 1);
+    let text = format!("{}<<<<<<< HEAD\n}}\n", text.strip_suffix("}\n").unwrap());
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("greeting.rs");
+    std::fs::write(&file, &text).unwrap();
+    let platform = Platform::isolated(super::APP).unwrap();
+    for (look, name) in looks() {
+        for (width, wide) in [(760., "wide"), (330., "narrow")] {
+            let Some(mut stage) = Stage::new((width, 460.), |window, cx| {
+                let file = file.clone();
+                EditorPane::open(file, &platform, rust(), look.clone(), window, cx)
+            }) else {
+                return;
+            };
+            while stage.update(|pane, _, _| !pane.merging.is_read()) {
+                std::thread::sleep(std::time::Duration::from_millis(2));
+                stage.settle();
+            }
+            stage.settle();
+            let picture = stage.picture(&format!("merge-{wide}-{name}"));
+            let over = |color: Hsla| look.background.blend(color);
+            let shades =
+                [look.added.opacity(0.14), look.caution.opacity(0.1), look.note.opacity(0.14)];
+            for shade in shades {
+                assert!(count(&picture, over(shade)) > 1_500, "{shade:?} is nowhere");
+            }
+            stage.update(|pane, _, cx| pane.select(&[text.len()..text.len()], cx));
+            stage.settle();
+            let picture = stage.picture(&format!("merge-broken-{wide}-{name}"));
+            assert!(count(&picture, over(look.error.opacity(0.16))) > 1_500);
+        }
     }
 }
 
@@ -302,28 +394,32 @@ fn found_and_composed_and_asked() {
     stage.picture("composing");
 }
 
-#[test]
-fn what_is_changed_since_the_last_commit() {
-    let Some(checkout) = Checkout::new() else { return };
+/// `SAMPLE` in a checkout whose last commit is another; None without git.
+fn changed_sample(look: Look) -> Option<(Checkout, Stage)> {
+    let checkout = Checkout::new()?;
     let file = checkout.file("greeting.rs");
     let others: Vec<_> = SAMPLE.lines().filter(|line| !line.contains("times")).collect();
     std::fs::write(&file, others.join("\n").replace("words", "word") + "\n").unwrap();
     checkout.git(&["add", "greeting.rs"]).unwrap();
     checkout.git(&["commit", "--quiet", "--message", "one"]).unwrap();
     std::fs::write(&file, SAMPLE.replace("#[derive(Debug, Clone)]\n", "")).unwrap();
-    let look = Look::default();
     let (platform, options) = (checkout.platform.clone(), checkout.options());
-    let Some(mut stage) = Stage::new((900., 480.), |window, cx| {
-        EditorPane::open(file, &platform, options, Look::default(), window, cx)
-    }) else {
-        return;
-    };
+    let mut stage = Stage::new((900., 480.), |window, cx| {
+        EditorPane::open(file, &platform, options, look, window, cx)
+    })?;
     let begun = std::time::Instant::now();
     while stage.update(|pane, _, _| pane.marks.changes.len() < 4) {
         assert!(begun.elapsed() < Duration::from_secs(20), "git never answered");
         stage.settle();
     }
     stage.settle();
+    Some((checkout, stage))
+}
+
+#[test]
+fn what_is_changed_since_the_last_commit() {
+    let look = Look::default();
+    let Some((_checkout, mut stage)) = changed_sample(look.clone()) else { return };
     let picture = stage.picture("marks");
     // In the strip alone: the letters have these colours too.
     let strip = |color| {
@@ -336,6 +432,34 @@ fn what_is_changed_since_the_last_commit() {
     assert!(strip(look.added) >= line, "no line is marked as added");
     assert!(strip(look.changed) >= 2 * line, "no line is marked as changed");
     assert!(strip(look.removed) >= 4, "nothing says that a line is gone");
+}
+
+/// The old lines of a change under what they are now, and of lines that are
+/// gone where they were.
+#[test]
+fn what_was_there_before() {
+    for (look, name) in looks() {
+        let Some((_checkout, mut stage)) = changed_sample(look.clone()) else { return };
+        let tint = look.background.blend(look.removed.opacity(0.1));
+        let before = count(&stage.picture("unopened"), tint);
+        let changes = stage.update(|pane, _, _| pane.marks.changes.clone());
+        let is_gone = |mark: &crate::marks::Mark| mark.place.is_empty();
+        let changed = changes.iter().position(|one| !is_gone(one) && !one.before.is_empty());
+        let gone = changes.iter().position(is_gone);
+        for (index, what) in [(changed.unwrap(), "changed"), (gone.unwrap(), "gone")] {
+            stage.update(|pane, _, cx| pane.open_change(index, cx));
+            let begun = std::time::Instant::now();
+            while stage
+                .update(|pane, _, _| pane.marks.opened.as_ref().is_some_and(|one| one.said().1 < 2))
+            {
+                assert!(begun.elapsed() < Duration::from_secs(20), "git never answered");
+                stage.settle();
+            }
+            stage.settle();
+            let opened = count(&stage.picture(&format!("old-{what}-{name}")), tint);
+            assert!(opened > before + 20_000, "{opened} after {before}");
+        }
+    }
 }
 
 #[test]

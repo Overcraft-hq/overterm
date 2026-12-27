@@ -98,6 +98,7 @@ impl EditorPane {
         cx: &mut Context<Self>,
     ) {
         self.pointer.at = Some(event.position);
+        self.pointer_is_at(Some(event.position), cx);
         self.find_link(event.modifiers, cx);
         if self.service.server.is_none() && self.service.problems.is_empty() {
             return;
@@ -140,6 +141,7 @@ impl EditorPane {
             return;
         }
         self.pointer = Pointer::default();
+        self.pointer_is_at(None, cx);
         cx.notify();
         self.leave_soon(cx);
     }
@@ -179,7 +181,16 @@ impl EditorPane {
         cx: &mut Context<Self>,
     ) {
         self.leave_hover(cx);
-        if event.button != MouseButton::Left || event.click_count != 1 {
+        if event.button != MouseButton::Left {
+            return;
+        }
+        if self.presses_arrow(event.position, window, cx)
+            || self.presses_mark(event.position, window, cx)
+        {
+            cx.stop_propagation();
+            return;
+        }
+        if event.click_count != 1 {
             return;
         }
         self.pointer.at = Some(event.position);

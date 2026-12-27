@@ -84,11 +84,13 @@ enum SharedAnswers {
 
     /// The file's text for `cases`. Pure.
     static func lines(_ cases: [Case]) throws -> String {
-        var seen: Set<String> = []
+        // By their bytes: Swift's strings compare canonically, `é` and `e\u{301}`
+        // alike, which are two inputs to the Rust side.
+        var seen: Set<[UInt8]> = []
         var out = ""
         for (index, item) in cases.enumerated() {
             let input = try json(item.input, index)
-            guard seen.insert(input).inserted else { throw Problem.twice(index, input) }
+            guard seen.insert(Array(input.utf8)).inserted else { throw Problem.twice(index, input) }
             out += "{\"answer\":\(try json(item.answer, index)),\"input\":\(input)}\n"
         }
         return out

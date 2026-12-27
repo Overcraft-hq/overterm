@@ -5,6 +5,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod appearance;
+mod checkouts;
 mod config;
 #[cfg(feature = "diagnose")]
 mod diagnose;
@@ -12,6 +13,7 @@ mod document;
 mod editing;
 mod host;
 mod kept;
+mod session;
 
 use config::Configuration;
 use editing::Editing;
@@ -53,13 +55,40 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
         }
     })
     .detach();
-    let first = file.map_or(First::Terminal(None), First::File);
-    let opened = host::open_window(Editing::new(launch, configuration, servers), first, cx);
-    cx.spawn(async move |cx| {
-        if !opened.await {
-            std::process::exit(1);
+    let editing = Editing::new(launch, configuration, servers, cx);
+    let session = editing.session.clone();
+    cx.on_app_quit(move |cx| {
+        session.update(cx, |session, cx| session.quits(cx));
+        std::future::ready(())
+    })
+    .detach();
+    let left = editing.session.update(cx, |session, _| session.left());
+    let mut windows: Vec<First> = left.into_iter().map(|it| First::Session(Box::new(it))).collect();
+    // The file is for the window in front, where that has others already.
+    let file = match (file, windows.is_empty()) {
+        (Some(file), true) => {
+            windows.push(First::File(file));
+            None
         }
+        (file, _) => file,
+    };
+    if windows.is_empty() {
+        windows.push(First::Terminal(None));
+    }
+    cx.spawn(async move |cx| {
+        let mut front = None;
+        for first in windows {
+            let opened = cx.update(|cx| host::open_window(editing.clone(), first, cx)).await;
+            front = front.or(opened);
+        }
+        let Some(front) = front else { std::process::exit(1) };
         cx.update(|cx| cx.activate(true));
+        let _ = front.update(cx, |workspace, window, cx| {
+            window.activate_window();
+            if let Some(file) = file {
+                workspace.open_file(&file, window, cx);
+            }
+        });
     })
     .detach();
 }

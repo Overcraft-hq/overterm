@@ -31,7 +31,7 @@ impl EditorPane {
     }
 
     /// How high the text over a place is, and a row of it.
-    fn height_above(&self, at: usize, cx: &App) -> Option<(f64, f64)> {
+    pub(crate) fn height_above(&self, at: usize, cx: &App) -> Option<(f64, f64)> {
         let view = self.view.read(cx);
         let height = f64::from(f32::from(view.line_height()?));
         let row = view.display_map().offset_to_display_row(at.min(view.text().len()), false);
@@ -68,6 +68,13 @@ impl EditorPane {
             let past = above - self.height_above(at, cx)?.0;
             Some(Aim { at, past: Some(past), rows: 0, is_last: false })
         })
+    }
+
+    /// Where a place is on the screen, for whoever changes how high the text
+    /// over it is.
+    pub(crate) fn aim_beside(&self, at: usize, cx: &App) -> Option<Aim> {
+        let past = -self.view.read(cx).scroll_y_f64() - self.height_above(at, cx)?.0;
+        Some(Aim { at, past: Some(past), rows: 0, is_last: false })
     }
 
     /// Tells the view once more, now that it knows more.

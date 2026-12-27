@@ -274,6 +274,12 @@ impl Strip {
         .size_0()
     }
 
+    /// The part of the bar the tabs are seen in.
+    #[cfg(test)]
+    pub fn seen(&self) -> Bounds<Pixels> {
+        self.scroll.bounds()
+    }
+
     /// Scrolls to the selected tab when it is another than before.
     fn reveal(&self, selected: Option<TabId>, cx: &Context<Self>) -> impl IntoElement + use<> {
         let (places, scroll, reveal) =
@@ -319,8 +325,10 @@ impl Strip {
         let renaming = it.name_of(id);
         let card = Card::of(tab, it, cx);
         let theme = card.theme;
+        // A pinned one is an icon: its name is asked under it.
+        let (inside, under) = if card.pinned { (None, renaming) } else { (renaming, None) };
         let element = card
-            .draw(renaming.map(|it| it.clone().into_any_element()))
+            .draw(inside.map(|it| it.clone().into_any_element()))
             .child(self.places.note(id.into()))
             // Its place stays empty while its likeness follows the pointer.
             .when(dragged, |it| it.opacity(0.0))
@@ -350,6 +358,7 @@ impl Strip {
                 .relative()
                 .px(px(2.0))
                 .child(element.children(close))
+                .children(under.map(|it| self.naming(it, &theme, cx)))
                 .into_any_element(),
         )
     }
@@ -473,6 +482,8 @@ pub(crate) struct Card {
     /// What it asks, shown in the title's place.
     question: Option<SharedString>,
     folder: Option<SharedString>,
+    /// Said by the selected one alone.
+    branch: Option<SharedString>,
     state: &'static str,
     tiles: Vec<overterm_layout::Tile>,
     activity: overterm_layout::Activity,
@@ -488,6 +499,8 @@ impl Card {
     pub fn of(tab: &Tab, it: &Workspace, cx: &App) -> Self {
         let mut panes = tab.panes.leaves().into_iter().filter_map(|id| it.panes.get(&id));
         let ground = tab.group().and_then(|group| island::ground(group, it));
+        let selected = it.tabs.selected_id() == Some(tab.id);
+        let branch = it.branch(tab).filter(|_| selected);
         Self {
             id: tab.id,
             theme: it.theme,
@@ -496,13 +509,14 @@ impl Card {
             title: tab.title().to_owned().into(),
             question: tab.activity.question().map(Into::into),
             folder: tab.directory.as_ref().map(|it| it.display().to_string().into()),
+            branch: branch.map(|it| it.to_owned().into()),
             state: tab.activity.words(),
             tiles: it.tiles(tab),
             activity: tab.activity.clone(),
             color: tab.color.map(|it| color(it.rgb())),
             pinned: tab.is_pinned(),
             muted: tab.muted,
-            selected: it.tabs.selected_id() == Some(tab.id),
+            selected,
             marked: it.tabs.is_marked(tab.id),
             unsaved: panes.any(|it| it.item().is_some_and(|it| it.is_unsaved(cx))),
         }
@@ -513,11 +527,12 @@ impl Card {
     }
 
     /// Over the tab: its whole name, where it is, how it is.
-    fn says(&self) -> SharedString {
+    pub fn says(&self) -> SharedString {
         let state = (self.state != "Idle").then_some(self.state);
         let note = self.activity.note().or(state);
         let muted = self.muted.then_some("Muted");
-        let lines = [Some(self.title.as_ref()), note, muted, self.folder.as_deref()];
+        let (folder, branch) = (self.folder.as_deref(), self.branch.as_deref());
+        let lines = [Some(self.title.as_ref()), note, muted, folder, branch];
         lines.into_iter().flatten().collect::<Vec<_>>().join("\n").into()
     }
 
@@ -571,6 +586,20 @@ impl Card {
                         None => self.name(),
                     })
                     .when(self.muted, |it| it.child(icon(Icon::MUTED, px(11.0), theme.text3)))
+                    .children(self.branch.clone().map(|branch| {
+                        // Short of room, it gives way before the name does.
+                        div()
+                            .flex_initial()
+                            .flex_shrink(1000.0)
+                            .min_w_0()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis_start()
+                            .font_family(overterm_fonts::TEXT)
+                            .text_size(px(11.0))
+                            .text_color(theme.text3)
+                            .child(branch)
+                    }))
                     // The ×'s room, which is drawn over it.
                     .child(div().flex_none().size(px(16.0))),
             })

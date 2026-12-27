@@ -77,7 +77,7 @@ impl Diagnosis {
         let opened = cx.update(|cx| {
             let configuration = Configuration::open(&launch.platform, cx);
             crate::bind_keys(&configuration, cx);
-            let editing = Editing::new(launch, configuration, &servers);
+            let editing = Editing::new(launch, configuration, &servers, cx);
             cx.open_window(options, move |window, cx| {
                 crate::appearance::true_colors(window);
                 let document = cx.new(|cx| Document::open(file, &editing, window, cx));

@@ -28,6 +28,7 @@ use crate::completion::Completing;
 use crate::disk::Disk;
 use crate::files::Files;
 use crate::filling::{Filling, Going, PIECE};
+use crate::folds::Folds;
 use crate::history::History;
 use crate::hover::{Hover, Pointer};
 use crate::input::{Composing, Typing};
@@ -35,6 +36,7 @@ use crate::keys;
 use crate::look::Look;
 use crate::marks::Marks;
 use crate::menu::Menu;
+use crate::merging::Merging;
 use crate::picker::Picker;
 use crate::places::{Target, top};
 use crate::problems::ProblemsOf;
@@ -142,6 +144,13 @@ pub enum EditorEvent {
     /// Whether closing it now would lose something.
     Unsaved(bool),
     Saved,
+    /// So many of a merge's conflicts are left in the text: another number
+    /// than before.
+    Conflicts(usize),
+    /// None is left, the text is saved, and the person says it is what they
+    /// want of the merge. Git hears of it from the owner, if it was offered
+    /// ([`EditorPane::offer_mark_resolved`]).
+    Resolved,
     /// Return in a field of one line.
     Entered {
         shift: bool,
@@ -185,6 +194,8 @@ pub struct EditorPane {
     pub(crate) search: Option<Search>,
     /// What the last find bar looked for, and what it put there.
     pub(crate) marks: Marks,
+    pub(crate) merging: Merging,
+    pub(crate) folds: Folds,
     pub(crate) room: Room,
     pub(crate) looked_for: Query,
     pub(crate) replaced_with: String,
@@ -218,7 +229,7 @@ pub struct EditorPane {
     /// Whether the next match added is to be a whole word.
     pub(crate) whole_word: bool,
     pub(crate) has_long_lines: bool,
-    wraps: bool,
+    pub(crate) wraps: bool,
     /// Where the view was last told to go, until a frame has shown it.
     pub(crate) aim: Cell<Option<Aim>>,
     stage: Stage,
@@ -339,7 +350,7 @@ impl EditorPane {
                 .searchable(false)
                 .auto_close(false)
                 .smart_indent(false)
-                .folding(false)
+                .folding(!is_line)
                 // From the text outward.
                 .gutter_order([
                     GutterColumn::Decorations,
@@ -384,6 +395,8 @@ impl EditorPane {
             options,
             search: None,
             marks: Marks::default(),
+            merging: Merging::default(),
+            folds: Folds::default(),
             room: Room::default(),
             looked_for: Query::default(),
             replaced_with: String::new(),
@@ -434,6 +447,7 @@ impl EditorPane {
                 self.take(read, window, cx);
                 self.follow_file(window, cx);
                 self.has_marks(cx);
+                self.read_conflicts(cx);
                 self.serve(cx);
                 self.is_used(cx);
                 cx.emit(EditorEvent::Opened);
@@ -456,6 +470,7 @@ impl EditorPane {
         self.view.update(cx, |view, cx| view.set_value("", window, cx));
         self.stage = Stage::Ready;
         self.colors.reset(read.language, &text);
+        self.forget_folds();
         self.set_wraps(self.wants_wrap(read.language), window, cx);
         self.reset_vim(cx);
         let asked_for = self.asked_for.take().map_or(Vec::new(), |of| of(self.text()));
@@ -491,8 +506,10 @@ impl EditorPane {
             caret,
             editor_active_line: (!self.is_line()).then_some(look.line),
             editor_gutter_background: Some(look.background),
+            fold_icon_renderer: Some(self.arrow()),
             ..Default::default()
         };
+        let stand_in = self.stand_in(cx);
         let mut name = self.name();
         if self.is_read_only() {
             name = format!("{name}, read only").into();
@@ -502,6 +519,7 @@ impl EditorPane {
         self.view.update(cx, |view, cx| {
             view.set_editor_style(style);
             view.set_accessibility(accessibility);
+            view.set_fold_placeholder_renderer(Some(stand_in), cx);
             cx.notify();
         });
     }
@@ -667,12 +685,18 @@ impl EditorPane {
         } else if let Some(aim) = this.missed(cx) {
             let pane = pane.clone();
             window.defer(cx, move |_, cx| pane.update(cx, |pane, cx| pane.aim_again(aim, cx)));
+        } else if let Some(rows) = this.lacks_change_rows() {
+            let pane = pane.clone();
+            window.defer(cx, move |_, cx| {
+                pane.update(cx, |pane, cx| pane.make_change_rows(rows, cx));
+            });
         }
         let this = pane.read(cx);
         let Some(seen) = this.seen(cx) else { return };
         if this.lacks_colors(&seen)
             || this.lacks_marks(&seen)
             || this.lacks_strip(&seen)
+            || this.lacks_arrows(&seen)
             || this.lacks_highlight(&seen)
         {
             let pane = pane.clone();
@@ -681,6 +705,7 @@ impl EditorPane {
                     pane.look_up_colors(seen.clone(), cx);
                     pane.mark(&seen, cx);
                     pane.draw_strip(&seen, cx);
+                    pane.draw_arrows(&seen, cx);
                     pane.mark_highlight(&seen, cx);
                 });
             });
@@ -761,7 +786,12 @@ impl EditorPane {
                     .on_action(cx.listener(Self::copy_lines_down))
                     .on_action(cx.listener(Self::delete_lines))
                     .on_action(cx.listener(Self::join_lines))
+                    .on_action(cx.listener(Self::revert_hunk))
+                    .on_action(cx.listener(Self::accept_ours))
+                    .on_action(cx.listener(Self::accept_theirs))
+                    .on_action(cx.listener(Self::accept_both))
             })
+            .when(!self.is_line(), |area| Self::fold_keys(area, cx))
             // The view would take what it has for all there is.
             .capture_action(cx.listener(|pane, _: &SelectAll, window, cx| {
                 pane.fill_whole(window, cx);
@@ -792,6 +822,7 @@ impl EditorPane {
             .on_action(cx.listener(Self::select_all_matches))
             .on_action(cx.listener(Self::next_problem))
             .on_action(cx.listener(Self::previous_problem))
+            .on_action(cx.listener(Self::show_old_lines))
             .on_action(cx.listener(|pane, _: &keys::ToggleWrap, window, cx| {
                 pane.set_wraps(!pane.wraps, window, cx);
             }))
@@ -804,6 +835,7 @@ impl EditorPane {
                 let line = position::line(self.text(), caret) + 1;
                 area.child(editor.with_line_number_renderer(Relative { line }))
             })
+            .children(self.change_box(cx))
             // After the view: the last to take the keyboard has it.
             .child(over.absolute().top_0().left_0().size_full())
             .children(popups)
@@ -846,6 +878,9 @@ impl Render for EditorPane {
             .on_action(cx.listener(Self::next_change))
             .on_action(cx.listener(Self::previous_change))
             .on_action(cx.listener(Self::replace_all))
+            .on_action(cx.listener(Self::next_conflict))
+            .on_action(cx.listener(Self::previous_conflict))
+            .on_action(cx.listener(Self::mark_resolved))
             .on_action(cx.listener(|pane, _: &keys::ListProblems, window, cx| {
                 pane.list_problems(ProblemsOf::OpenFiles, window, cx);
             }))
@@ -869,6 +904,7 @@ impl Render for EditorPane {
             .when(failed.is_some(), |pane| pane.track_focus(&self.view.focus_handle(cx)))
             .children(self.breadcrumb_line(cx))
             .children(self.notice(cx))
+            .children(self.merge_bar(cx))
             .child(div().relative().flex_1().min_h_0().map(|area| {
                 match failed {
                     Some(failed) => area.child(failed).children(self.picker_box(cx)),

@@ -28,6 +28,8 @@ pub struct Group {
     /// Whether a tab opened from one of its tabs joins it. None: nobody has
     /// said, since it was never the whole strip.
     pub takes_new_tabs: Option<bool>,
+    /// Whether its tabs are opened again when the app starts.
+    pub restores: bool,
 }
 
 impl Group {
@@ -40,6 +42,7 @@ impl Group {
             stashed: None,
             folder: None,
             takes_new_tabs: None,
+            restores: true,
         }
     }
 

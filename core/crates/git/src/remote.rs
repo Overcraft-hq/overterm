@@ -153,63 +153,16 @@ fn is_scheme(text: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
 }
 
-/// `url` without its whole userinfo: `https://user:token@host/x` is
-/// `https://host/x`, whatever the scheme. The authority ends at the first
-/// `/`, `?` or `#`, and is cut at its last `@`. The scp form names a user,
-/// never a secret, and stays as written; so does anything without `://`.
-/// What doesn't start with a scheme is a text: [`strip_userinfo`].
+/// `url` without its whole userinfo: the one masking rule's
+/// ([`overterm_masking::url::without_userinfo`]).
 pub fn without_userinfo(url: &str) -> String {
-    let Some(at) = url.find("://") else { return url.to_owned() };
-    // What isn't one address from its start, `1https://…`, is a text.
-    if !is_scheme(url[..at].trim_start_matches(char::is_whitespace)) {
-        return strip_userinfo(url);
-    }
-    let rest = &url[at + 3..];
-    let authority = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
-    match authority.rfind('@') {
-        Some(user_end) => format!("{}{}", &url[..at + 3], &rest[user_end + 1..]),
-        None => url.to_owned(),
-    }
+    overterm_masking::url::without_userinfo(url).into_owned()
 }
 
-/// Every `scheme://userinfo@` in `text` without its userinfo: a message can
-/// name several addresses. A later `@` in a path stays. As Swift's pattern
-/// `([A-Za-z][A-Za-z0-9+.-]*://)[^/?#\s]*@`, replaced by its scheme: the
-/// userinfo runs to the last `@` before a `/`, `?`, `#` or space.
+/// Every address's userinfo in `text` taken out: the one masking rule's
+/// ([`overterm_masking::url::without_credentials`]).
 pub fn strip_userinfo(text: &str) -> String {
-    if !text.contains("://") || !text.contains('@') {
-        return text.to_owned();
-    }
-    let scheme_char = |c: char| c.is_ascii_alphanumeric() || "+-.".contains(c);
-    let mut out = String::with_capacity(text.len());
-    let mut taken = 0;
-    let mut from = 0;
-    while let Some(found) = text[from..].find("://") {
-        let colon = from + found;
-        from = colon + 3;
-        // A scheme: the characters a scheme may have before `://`, a letter among them.
-        let before = &text[taken..colon];
-        let start = before
-            .char_indices()
-            .rev()
-            .find(|(_, c)| !scheme_char(*c))
-            .map_or(0, |(at, c)| at + c.len_utf8());
-        let run = &before[start..];
-        if !run.chars().any(|c| c.is_ascii_alphabetic()) {
-            continue;
-        }
-        let rest = &text[from..];
-        let span = &rest[..rest
-            .find(|c: char| matches!(c, '/' | '?' | '#') || c.is_whitespace())
-            .unwrap_or(rest.len())];
-        if let Some(at) = span.rfind('@') {
-            out.push_str(&text[taken..from]);
-            from += at + 1;
-            taken = from;
-        }
-    }
-    out.push_str(&text[taken..]);
-    out
+    overterm_masking::url::without_credentials(text).into_owned()
 }
 
 /// An address's host as Foundation's `URL.host` reads it: after a valid

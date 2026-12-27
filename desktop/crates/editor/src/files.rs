@@ -13,10 +13,10 @@ use std::time::Duration;
 
 use gpui::{Context, SharedString, Window};
 use overterm_platform::process::{
-    Command, Environment, Keep, Processes, Run, Runner, find_program,
+    Command, Environment, Finished, Keep, Processes, Run, Runner, find_program,
 };
 use overterm_platform::{Folder, Platform};
-use overterm_text::{Encoding, Fingerprint, MAX_BYTES};
+use overterm_text::{Encoding, Fingerprint, MARK_SIZE, MAX_BYTES, Rope};
 use serde_json::{Value, json};
 
 use crate::keys;
@@ -114,6 +114,13 @@ struct Asked {
 /// A row, and which letters of its text were typed.
 pub(crate) type Found = (Row, Vec<Range<usize>>);
 
+/// A file's folder and its name there: what a link leads to is what is seen.
+fn place_of(file: &Path) -> Option<(PathBuf, OsString)> {
+    let is_link = file.symlink_metadata().is_ok_and(|about| about.is_symlink());
+    let file = if is_link { file.canonicalize().ok()? } else { file.to_owned() };
+    Some((file.parent()?.to_owned(), file.file_name()?.to_owned()))
+}
+
 impl Files {
     /// `environment` is what git is started with, and is found by.
     pub fn new(platform: &Platform, processes: &Processes, mut environment: Environment) -> Self {
@@ -137,21 +144,14 @@ impl Files {
     /// What the last commit has where `file` is, unless that is what is
     /// `known`. None of it is an error: a file may be in no repository.
     pub(crate) async fn committed(self, file: &Path, known: Option<Committed>) -> Answer {
-        // What a link leads to is what is seen.
-        let is_link = file.symlink_metadata().is_ok_and(|about| about.is_symlink());
-        let file = if is_link { file.canonicalize().ok() } else { Some(file.to_owned()) };
-        let place = file.as_deref().and_then(|file| file.parent().zip(file.file_name()));
-        let Some((folder, name)) = place else { return Answer::default() };
+        let Some((folder, name)) = place_of(file) else { return Answer::default() };
         let mut named = OsString::from("HEAD:./");
         named.push(name);
-        let run = async |command: Option<Command>, keep: usize| {
-            let run = Run::new(command?).keep_stdout(Keep::First(keep)).timeout(Some(TIMEOUT));
-            self.0.git.run(run).await.ok()
-        };
         // The folder is said also when there is no such file.
-        let command =
-            self.git(folder).map(|git| git.args(["rev-parse", "--absolute-git-dir"]).args([named]));
-        let Some(said) = run(command, 1 << 16).await else { return Answer::default() };
+        let command = self
+            .git(&folder)
+            .map(|git| git.args(["rev-parse", "--absolute-git-dir"]).args([named]));
+        let Some(said) = self.run(command, 1 << 16).await else { return Answer::default() };
         let words = String::from_utf8_lossy(&said.stdout);
         let mut words = words.lines();
         let folder_of_git = words.next().filter(|one| !one.is_empty()).map(PathBuf::from);
@@ -160,19 +160,45 @@ impl Files {
             (None, _) => None,
             (Some(id), Some(known)) if known.id == id => Some(known),
             (Some(id), _) => {
-                // As it is in the repository: no filter is run, which would be
-                // a program that the repository names.
-                let command =
-                    self.git(folder).map(|git| git.args(["cat-file", "blob"]).args([&id]));
-                let had = run(command, usize::try_from(MAX_BYTES).unwrap_or(usize::MAX)).await;
-                had.filter(|had| had.succeeded() && !had.stdout_cut)
-                    // The text is kept elsewhere, and this says where.
-                    .filter(|had| !had.stdout.starts_with(b"version https://git-lfs."))
-                    .and_then(|had| Encoding::decode(had.stdout))
-                    .map(|(text, _)| Committed { id, lines: Arc::new(Fingerprint::of(&text)) })
+                let text = self.text_in(&folder, &id).await;
+                text.map(|text| Committed { id, lines: Arc::new(Fingerprint::of(&text)) })
             }
         };
         Answer { folder: folder_of_git, file }
+    }
+
+    /// How many signs a merge's marks have in `file`: `.gitattributes` may say
+    /// it. None where git says nothing at all.
+    pub(crate) async fn mark_size(self, file: &Path) -> Option<usize> {
+        let (folder, name) = place_of(file)?;
+        let mut named = OsString::from("./");
+        named.push(name);
+        let command = self
+            .git(&folder)
+            .map(|git| git.args(["check-attr", "-z", "conflict-marker-size", "--"]).args([named]));
+        let said = self.run(command, 1 << 16).await.filter(Finished::succeeded)?;
+        Some(size_said(&said.stdout))
+    }
+
+    /// The text that git calls `id` in `file`'s repository.
+    pub(crate) async fn old_text(self, file: &Path, id: &str) -> Option<Rope> {
+        self.text_in(&place_of(file)?.0, id).await
+    }
+
+    /// As it is in the repository: no filter is run, which would be a program
+    /// that the repository names.
+    async fn text_in(&self, folder: &Path, id: &str) -> Option<Rope> {
+        let command = self.git(folder).map(|git| git.args(["cat-file", "blob", id]));
+        let had = self.run(command, usize::try_from(MAX_BYTES).unwrap_or(usize::MAX)).await?;
+        // The text is kept elsewhere, and this says where.
+        let is_elsewhere = had.stdout.starts_with(b"version https://git-lfs.");
+        let is_whole = had.succeeded() && !had.stdout_cut && !is_elsewhere;
+        is_whole.then(|| Encoding::decode(had.stdout)).flatten().map(|(text, _)| text)
+    }
+
+    async fn run(&self, command: Option<Command>, keep: usize) -> Option<Finished> {
+        let run = Run::new(command?).keep_stdout(Keep::First(keep)).timeout(Some(TIMEOUT));
+        self.0.git.run(run).await.ok()
     }
 
     /// Not on the interface's thread: it looks at the disk.
@@ -234,6 +260,14 @@ impl Files {
             let _ = folders.make(Folder::Support).and_then(|folder| recent.write(&folder, &file));
         }
     }
+}
+
+/// What `check-attr -z` printed: the name, the attribute, its value. Whatever
+/// isn't a number above nothing is as if it weren't there.
+fn size_said(printed: &[u8]) -> usize {
+    let value = printed.split(|byte| *byte == 0).nth(2).unwrap_or_default();
+    let value = std::str::from_utf8(value).unwrap_or_default();
+    value.parse().ok().filter(|size| *size > 0).unwrap_or(MARK_SIZE)
 }
 
 /// A checkout's name among those that are remembered, however it was come to.
@@ -489,6 +523,17 @@ mod tests {
         assert_eq!(names(b"b\0a/c\nd\0b\0\xff\0", false), ["a/c\nd", "b"]);
         assert_eq!(names(b"b\0a\0cut", true), ["a", "b"]);
         assert_eq!(names(b"", false), [""; 0]);
+    }
+
+    #[test]
+    fn how_long_a_mark_is() {
+        let of =
+            |value: &str| size_said(format!("./a\0conflict-marker-size\0{value}\0").as_bytes());
+        assert_eq!(
+            ["12", "1", "unspecified", "set", "0", "-3", ""].map(of),
+            [12, 1, 7, 7, 7, 7, 7]
+        );
+        assert_eq!(size_said(b""), 7);
     }
 
     fn listing(files: &[&str], recent: &[&str]) -> Listing {

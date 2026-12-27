@@ -1,6 +1,6 @@
-use ghostty_config::{Action, CloseTab};
+use ghostty_config::{Action, CloseTab, GotoSplit, NewSplit};
 use gpui::{TestAppContext, point};
-use overterm_layout::GroupId;
+use overterm_layout::{GroupId, Tab};
 
 use super::support::Stage;
 use crate::groups::Under;
@@ -29,6 +29,11 @@ fn holds(stage: &mut Stage, done: &[(usize, Option<usize>)]) {
         let leaves: Vec<_> = tabs.iter().flat_map(|it| it.panes.leaves()).collect();
         assert_eq!(leaves.len(), it.panes.len());
         assert!(leaves.iter().all(|leaf| it.panes.contains_key(leaf)));
+        for tab in tabs {
+            assert!(tab.panes.contains(tab.focused), "{done:?}");
+            // Alone is only what has others, and what you are in.
+            assert!(tab.zoomed.is_none_or(|it| tab.is_split() && it == tab.focused), "{done:?}");
+        }
         let pinned = it.tabs.iter().take_while(|it| it.is_pinned()).count();
         assert_eq!(pinned, it.tabs.iter().filter(|it| it.is_pinned()).count());
         // An island is one run of tabs, and has some.
@@ -42,7 +47,7 @@ fn holds(stage: &mut Stage, done: &[(usize, Option<usize>)]) {
         let selected = it.tabs.selected()?;
         // Unless every island is folded.
         assert!(it.tabs.is_drawn(selected.id) || it.tabs.drawn().is_empty(), "{done:?}");
-        it.panes[&selected.focused].focus_handle(cx)
+        Some(it.panes[&selected.focused].focus_handle(cx))
     });
     if let Some(front) = front {
         assert!(
@@ -64,7 +69,7 @@ fn run(stage: &mut Stage, dice: &mut Dice) {
     for _ in 0..60 {
         let ids = stage.ids();
         let one = dice.one(&ids);
-        let what = dice.below(22);
+        let what = dice.below(30);
         let islands: Vec<GroupId> =
             stage.read(|it, _| it.tabs.groups().iter().map(|it| it.id).collect());
         done.push((what, ids.iter().position(|it| *it == one)));
@@ -113,7 +118,7 @@ fn run(stage: &mut Stage, dice: &mut Dice) {
                     }
                 }
             }
-            8 if stage.is_drawn(one) => {
+            8 if stage.is_seen(one) => {
                 let drawn = stage.read(|it, _| it.tabs.drawn());
                 let (from, to) = (stage.name_of(one), dice.one(&drawn));
                 let to = stage.place(to).center();
@@ -156,6 +161,40 @@ fn run(stage: &mut Stage, dice: &mut Dice) {
                         it.settle(window, cx);
                     }
                 });
+            }
+            22..=29 => {
+                let panes = stage.read(|it, _| it.tabs.get(one).unwrap().panes.leaves());
+                let pane = dice.one(&panes);
+                match what {
+                    22 | 23 if panes.len() < 5 => {
+                        let to = dice.one(&[NewSplit::Right, NewSplit::Down, NewSplit::Auto]);
+                        stage.update(|it, window, cx| {
+                            it.go_to_pane(pane, window, cx);
+                            assert!(it.perform(&Action::NewSplit(to), window, cx));
+                        });
+                    }
+                    24 => stage.update(|it, window, cx| it.go_to_pane(pane, window, cx)),
+                    25 if ids.len() < 9 => {
+                        stage.update(|it, window, cx| it.move_pane_out(pane, window, cx));
+                    }
+                    26 if panes.len() > 1 => {
+                        stage.update(|it, window, cx| it.pane_ended(pane, window, cx));
+                    }
+                    27 if panes.len() > 1 => {
+                        stage.update(|it, window, cx| it.close_pane(pane, window, cx));
+                        if stage.question().is_some() {
+                            stage.answer(dice.one(&["Close Pane", "Cancel"]));
+                        }
+                    }
+                    _ => {
+                        let next = Action::GotoSplit(GotoSplit::Next);
+                        let action = dice.one(&[Action::ToggleSplitZoom, next]);
+                        let split =
+                            stage.read(|it, _| it.tabs.selected().is_some_and(Tab::is_split));
+                        assert_eq!(stage.read(|it, _| it.can(&action)), split);
+                        stage.update(|it, window, cx| it.perform(&action, window, cx));
+                    }
+                }
             }
             _ => stage.update(|it, window, cx| it.step(1, window, cx)),
         }

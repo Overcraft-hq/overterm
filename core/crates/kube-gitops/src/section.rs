@@ -16,6 +16,7 @@ use crate::app::{App, AppKey};
 use crate::apps::Apps;
 use crate::beside::{Beside, Marks};
 use crate::groups::Belongs;
+use crate::image;
 use crate::ladder::{Peers, State};
 use crate::message;
 use crate::object::{Key, Object, Role, Tool};
@@ -337,10 +338,7 @@ impl Row {
             _ => {}
         }
         let images = app.images();
-        let source = images.first().map(|image| {
-            let name = image.rsplit_once('/').map_or((*image).into(), |(_, n)| format!("…/{n}"));
-            and_more(&name, images.len())
-        });
+        let source = images.first().map(|image| and_more(&image::short(image), images.len()));
         let namespaces = app.namespaces();
         let first = namespaces.first().map(|first| and_more(first, namespaces.len()));
         Self {

@@ -163,6 +163,7 @@ fn measure() {
     })
     .say("a key and its frame, the bar open");
     marked(&mut stage);
+    in_conflict(&mut stage);
     replace_all(&mut stage);
     once("an indented whole", || {
         stage.update(|pane, window, cx| {
@@ -185,6 +186,45 @@ fn measure() {
     fill(&mut stage);
 }
 
+/// A thousand conflicts more, and the caret in one of them.
+fn in_conflict(stage: &mut Stage) {
+    let one = "<<<<<<< HEAD\nlet a = 1;\n=======\nlet a = 2;\n>>>>>>> other\n";
+    let rest = stage.update(|pane, _, _| pane.text().len());
+    let begun = Instant::now();
+    stage.update(|pane, window, cx| {
+        pane.select(&[0..0], cx);
+        pane.put(&one.repeat(1_000), window, cx);
+    });
+    while stage.update(|pane, _, _| pane.merging.conflicts.is_empty()) {
+        assert!(begun.elapsed() < Duration::from_secs(20));
+        stage.cx.run_until_parked();
+    }
+    println!("  1,000 conflicts put in and read {:14.0} ms", begun.elapsed().as_secs_f64() * 1e3);
+    let read = stage.update(|pane, _, cx| {
+        let at = pane.text().to_string().find("let a").unwrap();
+        pane.select(&[at..at], cx);
+        pane.merging.read
+    });
+    stage.settle();
+    Times::of(100, || {
+        stage.update(|pane, window, cx| pane.type_text(None, "x", window, cx));
+        stage.frame_only();
+    })
+    .say("a key and its frame, in a conflict");
+    assert_eq!(stage.update(|pane, _, _| pane.merging.read), read);
+    Times::of(20, || {
+        stage.update(|pane, window, cx| pane.accept_ours(&keys::AcceptOurs, window, cx));
+        stage.frame_only();
+    })
+    .say("a side taken, and its frame");
+    stage.update(|pane, window, cx| {
+        let put = 0..pane.text().len() - rest;
+        pane.select(&[put], cx);
+        pane.put("", window, cx);
+    });
+    stage.settle();
+}
+
 /// The marks beside the lines, with a change every hundred lines.
 fn marked(stage: &mut Stage) {
     let text = stage.update(|pane, _, _| pane.text().clone());
@@ -192,7 +232,8 @@ fn marked(stage: &mut Stage) {
     for line in (0..position::lines(&text)).rev().step_by(100) {
         before.insert(position::line_start(&text, line), '-');
     }
-    let before = Fingerprint::of(&Rope::from_str(&before));
+    let old = Rope::from_str(&before);
+    let before = Fingerprint::of(&old);
     let changed = once("compared with the last commit, beside", || {
         before.changed_in(&Fingerprint::of(&text), &Cancel::default()).unwrap()
     });
@@ -206,6 +247,18 @@ fn marked(stage: &mut Stage) {
         stage.frame_only();
     })
     .say("a key and its frame, the lines marked");
+    stage.update(|pane, _, cx| pane.open_with(0, old, cx));
+    stage.settle();
+    println!(
+        "  {:?}",
+        stage.update(|pane, _, _| pane.marks.opened.as_ref().map(|one| one.said().1))
+    );
+    Times::of(50, || {
+        stage.update(|pane, window, cx| pane.type_text(None, "z", window, cx));
+        stage.frame_only();
+    })
+    .say("a key and its frame, a change's old lines shown");
+    stage.update(|pane, _, cx| pane.close_change(cx));
 }
 
 /// Every `e` by the find bar: what is done beside the interface, and what that
@@ -224,7 +277,7 @@ fn replace_all(stage: &mut Stage) {
     println!("  {}", stage.update(|pane, _, _| pane.search.as_ref().unwrap().count()));
     let query = Query { text: "e".to_owned(), match_case: true, ..Default::default() };
     let made = once("every e replaced, beside the interface", || {
-        Made::of(&query, &text, 0..text.len(), "E", &Cancel::default())
+        Made::of(&query, &text, &[0..text.len()], "E", &Cancel::default())
     });
     once("  given to the text", || {
         stage.update(|pane, window, cx| pane.made(version, made, window, cx));

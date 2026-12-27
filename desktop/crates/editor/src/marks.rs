@@ -14,10 +14,11 @@ use futures::channel::mpsc;
 use gpui::{Context, Hsla, Task, Window};
 use gpui_base::input::{GutterDecoration, GutterDecorationCollection};
 use overterm_platform::watch::{Change, Following, Watchers};
+use overterm_platform::watched_from;
 use overterm_text::{Cancel, ChangedLines, Fingerprint, Rope, Selection, Splice, position};
 
 use crate::bridge::moved;
-use crate::disk::place;
+use crate::change::Opened;
 use crate::files::Committed;
 use crate::keys;
 use crate::look::Look;
@@ -33,7 +34,7 @@ const MARKED: usize = 2_000;
 #[derive(Default)]
 pub(crate) struct Marks {
     /// The last commit's file; None while it isn't known, or there is none.
-    committed: Option<Committed>,
+    pub committed: Option<Committed>,
     /// Git is to be asked, when the text is next seen.
     asks: bool,
     asking: Option<Task<()>>,
@@ -44,6 +45,10 @@ pub(crate) struct Marks {
     comparing: Option<Comparing>,
     /// In the text's order.
     pub changes: Vec<Mark>,
+    /// The one whose old lines are shown.
+    pub opened: Option<Opened>,
+    /// One is being put back.
+    pub reverting: Option<Task<()>>,
     /// Where they are drawn; None in a pane that has none. As wide with nothing
     /// in it: the text doesn't move when marks come.
     strip: Option<GutterDecorationCollection>,
@@ -77,23 +82,24 @@ impl Drop for Comparing {
 pub(crate) struct Mark {
     /// Its lines, whole. Empty where lines are gone: before the one it is at.
     pub place: Selection,
-    /// How many lines there were, and are now.
-    pub was: usize,
+    /// The lines there were, of the last commit's text.
+    pub before: Range<usize>,
+    /// How many there are now.
     pub is: usize,
 }
 
 impl Mark {
-    fn new(changed: &ChangedLines, text: &Rope) -> Self {
+    pub fn new(changed: &ChangedLines, text: &Rope) -> Self {
         let (from, to) = (changed.now.start, changed.now.end);
         Self {
             place: position::line_start(text, from)..position::line_start(text, to),
-            was: changed.before.len(),
+            before: changed.before.clone(),
             is: changed.now.len(),
         }
     }
 
     fn color(&self, look: &Look) -> Hsla {
-        match (self.was, self.is) {
+        match (self.before.len(), self.is) {
             (0, _) => look.added,
             (_, 0) => look.removed,
             _ => look.changed,
@@ -106,7 +112,7 @@ impl Mark {
             1 => "1 line".to_owned(),
             count => format!("{count} lines"),
         };
-        match (self.was, self.is) {
+        match (self.before.len(), self.is) {
             (0, is) => format!("{} added", lines(is)),
             (was, 0) => format!("{} removed here", lines(was)),
             (was, is) if was == is => format!("{} changed", lines(is)),
@@ -121,6 +127,11 @@ impl Marks {
         let first = self.changes.partition_point(|one| one.place.end < seen.start);
         let last = self.changes.partition_point(|one| one.place.start <= seen.end);
         first..last.clamp(first, first + MARKED)
+    }
+
+    /// Not when nobody has typed for a moment.
+    pub fn compare_now(&mut self) {
+        self.is_due = Some(Due::Now);
     }
 
     /// Git has answered, and the marks are of the text as it is.
@@ -167,7 +178,7 @@ impl EditorPane {
         }
     }
 
-    pub(crate) fn marks_follow(&mut self, splices: &[Splice]) {
+    pub(crate) fn marks_follow(&mut self, splices: &[Splice], cx: &mut Context<Self>) {
         let marks = &mut self.marks;
         for mark in &mut marks.changes {
             let start = moved(splices, mark.place.start, false);
@@ -178,6 +189,9 @@ impl EditorPane {
         if marks.committed.is_some() {
             marks.comparing = None;
             marks.is_due = marks.is_due.or(Some(Due::Soon));
+        }
+        if marks.opened.is_some() {
+            self.set_spacers(cx);
         }
     }
 
@@ -227,9 +241,13 @@ impl EditorPane {
                 {
                     pane.follow_git(folder, cx);
                 }
-                let marks = &mut pane.marks;
-                let is_same = marks.committed.as_ref().map(|one| &one.id)
+                let is_same = pane.marks.committed.as_ref().map(|one| &one.id)
                     == answer.file.as_ref().map(|one| &one.id);
+                if !is_same {
+                    // What it shows is another text's.
+                    pane.close_change(cx);
+                }
+                let marks = &mut pane.marks;
                 marks.committed = answer.file;
                 if marks.committed.is_none() {
                     (marks.comparing, marks.is_due) = (None, None);
@@ -280,8 +298,13 @@ impl EditorPane {
                 let marks = &mut pane.marks;
                 marks.comparing = None;
                 if pane.document.buffer().version() == version && marks.changes != changes {
+                    let opened = marks.opened.as_ref();
+                    let opened = opened.and_then(|one| marks.changes.get(one.index)).cloned();
                     marks.changes = changes;
                     marks.drawn = None;
+                    if let Some(mark) = opened {
+                        pane.change_follows(&mark.place, &mark.before, cx);
+                    }
                     cx.notify();
                 }
             });
@@ -307,6 +330,11 @@ impl EditorPane {
         self.go_to_change(false, cx);
     }
 
+    pub(crate) fn change_words(&self, index: usize) -> String {
+        let changes = &self.marks.changes;
+        format!("Change {} of {}: {}", index + 1, changes.len(), changes[index].words())
+    }
+
     fn go_to_change(&mut self, next: bool, cx: &mut Context<Self>) {
         let changes = &self.marks.changes;
         if changes.is_empty() {
@@ -326,9 +354,13 @@ impl EditorPane {
         } else {
             changes.iter().rposition(|one| one.place.start < line).unwrap_or(changes.len() - 1)
         };
-        let (place, count) = (changes[at].place.start, changes.len());
-        let words = format!("Change {} of {count}: {}", at + 1, changes[at].words());
+        let place = changes[at].place.start;
+        let words = self.change_words(at);
         self.leave_place(cx);
+        if self.marks.opened.is_some() {
+            // Its old lines are shown as this one's were.
+            self.open_change(at, cx);
+        }
         self.go(vec![(place..place, false)], cx);
         // It is known at once that the caret went, which takes words away.
         self.looked_at(cx);
@@ -344,7 +376,7 @@ fn follow(
 ) -> Option<Following> {
     let folder = folder.canonicalize().ok()?;
     let home = home.canonicalize().ok();
-    let (root, reach) = place(&folder.join("HEAD"), home.as_deref(), cfg!(windows))?;
+    let (root, reach) = watched_from(&folder.join("HEAD"), home.as_deref(), cfg!(windows))?;
     let hears = move |changes: &[Change]| {
         let is_in = |change: &Change| match change {
             Change::Item(item) => item.path.parent() == Some(&folder),
@@ -365,7 +397,7 @@ pub(crate) fn said(changes: &[Mark], text: &Rope) -> String {
     let one = |mark: &Mark| {
         let (from, to) =
             (position::line(text, mark.place.start), position::line(text, mark.place.end));
-        match (mark.was, mark.is) {
+        match (mark.before.len(), mark.is) {
             (0, _) => format!("+{from}..{to}"),
             (was, 0) => format!("-{from}({was})"),
             _ => format!("~{from}..{to}"),

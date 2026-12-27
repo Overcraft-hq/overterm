@@ -10,9 +10,10 @@ use std::time::Duration;
 use futures::StreamExt as _;
 use futures::channel::{mpsc, oneshot};
 use gpui::{
-    AnyElement, Context, PromptLevel, Role, SharedString, Task, Window, div, prelude::*, px,
+    AnyElement, Context, Pixels, PromptLevel, Role, SharedString, Task, Window, div, prelude::*, px,
 };
-use overterm_platform::watch::{Change, Concern, Following, Reach, Watchers};
+use overterm_platform::watch::{Change, Concern, Following, Watchers};
+use overterm_platform::watched_from;
 use overterm_text::{Conflict, Disk as Found, OpenError, Outcome, Resolution, SaveError};
 
 use crate::bridge::{lines_added_above, sorted};
@@ -21,6 +22,8 @@ use crate::pane::{EditorEvent, EditorPane};
 /// How often a file is looked at that the system doesn't watch for us, while
 /// its window is the one in use. It asks for the file's date and size.
 const POLL: Duration = Duration::from_secs(2);
+/// What the words of a bar have at least, before its buttons go under them.
+const WORDS: Pixels = px(220.);
 
 #[derive(Default)]
 pub(crate) struct Disk {
@@ -64,30 +67,6 @@ fn names(file: &Path) -> BTreeSet<PathBuf> {
     own.into_iter().chain(file.canonicalize()).collect()
 }
 
-/// The folder to watch for the file of this name. None for one in the home
-/// folder itself, or in what that is in: everything a person does happens
-/// there.
-///
-/// `from_top`: that of the whole checkout, when it is in one. For Windows,
-/// where no folder above a watched one can be renamed: a file open in a
-/// worktree would keep it from moving. Elsewhere that is no matter, and costs
-/// (docs/rust.md, The editor).
-pub(crate) fn place(name: &Path, home: Option<&Path>, from_top: bool) -> Option<(PathBuf, Reach)> {
-    let is_the_persons = |folder: &Path| home.is_some_and(|home| home.starts_with(folder));
-    let folder = name.parent().filter(|folder| !is_the_persons(folder))?;
-    // Not a disk's top either.
-    let mut above = folder
-        .ancestors()
-        .take(if from_top { 64 } else { 0 })
-        .take_while(|above| !is_the_persons(above) && above.parent().is_some());
-    // A worktree has a file there, a repository a folder.
-    let top = above.find(|above| above.join(".git").symlink_metadata().is_ok());
-    Some(match top {
-        Some(top) => (top.to_owned(), Reach::All),
-        None => (folder.to_owned(), Reach::Itself),
-    })
-}
-
 /// Has `told` hear when the file may have changed, and whether more will be
 /// told; and whether all of what it goes by is watched. Of other files it
 /// hears nothing.
@@ -100,7 +79,7 @@ fn follow(
     let following: Vec<_> = names
         .iter()
         .filter_map(|name| {
-            let (root, reach) = place(name, home.as_deref(), cfg!(windows))?;
+            let (root, reach) = watched_from(name, home.as_deref(), cfg!(windows))?;
             watchers.follow(&root, reach, hears(name.clone(), told.clone())).ok()
         })
         .collect();
@@ -456,8 +435,11 @@ impl EditorPane {
             .aria_label(words.clone())
             .flex()
             .flex_none()
+            // Where there is little room the buttons are under the words.
+            .flex_wrap()
             .items_center()
-            .gap(px(8.))
+            .gap_x(px(8.))
+            .gap_y(px(4.))
             .min_h(px(30.))
             .px(px(12.))
             .py(px(4.))
@@ -465,11 +447,11 @@ impl EditorPane {
             .border_color(self.look.border)
             .text_size(px(12.))
             .line_height(px(18.))
-            .child(div().flex_1().min_w_0().child(words))
+            .child(div().flex_grow(1.).flex_shrink(1.).flex_basis(WORDS).min_w_0().child(words))
             .children(buttons)
     }
 
-    fn choice(
+    pub(crate) fn choice(
         &self,
         id: &'static str,
         name: &'static str,
@@ -481,6 +463,7 @@ impl EditorPane {
             .border_1()
             .border_color(self.look.border)
             .text_color(self.look.text)
+            .debug_selector(|| id.to_owned())
             .on_click(cx.listener(move |pane, _, window, cx| does(pane, window, cx)))
             .into_any_element()
     }
@@ -501,39 +484,16 @@ fn answer(waiting: Vec<oneshot::Sender<bool>>, is_saved: bool) {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     #[test]
-    fn a_file_is_watched_by_its_folder_or_its_checkouts_top_and_never_by_home() {
-        let place_of = |file: &Path, home: &Path, from_top| {
-            names(file).iter().map(|name| place(name, Some(home), from_top)).collect::<Vec<_>>()
-        };
-        let home = tempfile::tempdir().unwrap();
-        let home = home.path().canonicalize().unwrap();
-        let (tree, deep) = (home.join("work/tree"), home.join("work/tree/src/deep"));
-        std::fs::create_dir_all(&deep).unwrap();
-        std::fs::write(tree.join(".git"), "gitdir: elsewhere").unwrap();
-        for file in ["a", "work/b", "work/tree/c", "work/tree/src/deep/d"] {
-            std::fs::write(home.join(file), "").unwrap();
-        }
-        // The dotfiles' own repository makes no checkout of all that is there.
-        std::fs::create_dir(home.join(".git")).unwrap();
-        let itself = |folder: &Path| vec![Some((folder.to_owned(), Reach::Itself))];
-        let all = vec![Some((tree.clone(), Reach::All))];
-        for from_top in [false, true] {
-            assert_eq!(place_of(&home.join("a"), &home, from_top), [None]);
-            assert_eq!(place_of(&home.join("work/b"), &home, from_top), itself(&home.join("work")));
-        }
-        assert_eq!(place_of(&deep.join("d"), &home, false), itself(&deep));
-        assert_eq!(place_of(&deep.join("d"), &home, true), all);
-        assert_eq!(place_of(&tree.join("c"), &home, true), all);
-        #[cfg(unix)]
-        {
-            let link = home.join("work/link");
-            std::os::unix::fs::symlink(deep.join("d"), &link).unwrap();
-            let both = [itself(&home.join("work")), all].concat();
-            assert_eq!(place_of(&link, &home, true), both);
-            std::os::unix::fs::symlink(home.join("a"), tree.join("out")).unwrap();
-            assert!(place_of(&tree.join("out"), &home, true).contains(&None));
-        }
+    fn a_link_goes_by_its_own_name_and_that_of_what_it_leads_to() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path().canonicalize().unwrap();
+        std::fs::create_dir(folder.join("in")).unwrap();
+        std::fs::write(folder.join("in/file"), "").unwrap();
+        std::os::unix::fs::symlink(folder.join("in/file"), folder.join("link")).unwrap();
+        let both = [folder.join("in/file"), folder.join("link")];
+        assert_eq!(names(&folder.join("link")).into_iter().collect::<Vec<_>>(), both);
     }
 
     #[test]

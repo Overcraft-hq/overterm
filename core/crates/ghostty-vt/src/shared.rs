@@ -1,6 +1,6 @@
 use crate::frame::{Frame, Renderer};
 use crate::{Error, Options, Output, Terminal};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -27,6 +27,7 @@ struct Shared {
     waiting: AtomicUsize,
     /// The escapes the parser takes in one go, from one `feed` to the next.
     escapes: AtomicUsize,
+    fed: AtomicU64,
 }
 
 /// What the parser takes in one go should not take longer.
@@ -54,6 +55,7 @@ impl SharedTerminal {
             renderer,
             waiting: AtomicUsize::new(0),
             escapes: AtomicUsize::new(MOST_ESCAPES),
+            fed: AtomicU64::new(0),
         };
         Ok(Self { shared: Arc::new(shared) })
     }
@@ -99,7 +101,13 @@ impl SharedTerminal {
             }
         }
         shared.escapes.store(escapes, Ordering::Relaxed);
+        shared.fed.fetch_add(1, Ordering::Relaxed);
         output
+    }
+
+    /// Another number than before when something was fed since.
+    pub fn fed(&self) -> u64 {
+        self.shared.fed.load(Ordering::Relaxed)
     }
 
     /// The viewport as it is now. The terminal is held only while what changed

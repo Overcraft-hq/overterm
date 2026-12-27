@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use common::NOW;
-use overterm_kube_gitops::app::{AppKey, Member};
+use overterm_kube_gitops::app::{AppKey, Member, MemberKey};
 use overterm_kube_gitops::apps::Apps;
 use overterm_kube_gitops::health::{Health, Kind, Told};
 use overterm_kube_gitops::marked::Marked;
@@ -786,6 +786,38 @@ fn what_may_not_be_read_is_not_asked_for_again_and_again() {
     world.reads.read(object, world.now());
     world.answer("acme-svc-001", &deployment("acme-svc-001", 4, 2));
     assert_eq!(world.asks_after(60), ["acme-svc-000"]);
+}
+
+/// The app's own page asks beside this, and takes what was read just now.
+#[test]
+fn a_page_and_the_list_of_apps_read_for_each_other() {
+    let mut world = World::of(&[ready("acme-api")]);
+    let key = |world: &mut World| world.reads.news().changed.remove(0).key;
+    let api = key(&mut world);
+    assert!(world.reads.fresh(&api, world.now()).is_none(), "nobody read it");
+    world.asks();
+    let page_asked = world.now();
+    world.at += seconds(5);
+    world.answer("acme-api", &deployment("acme-api", 4, 2));
+    let generation = |world: &World| world.reads.fresh(&api, world.now())?.generation;
+    assert_eq!(generation(&world), Some(4));
+    world.at += seconds(9);
+    assert_eq!(generation(&world), Some(4), "it goes by when it was asked for");
+    world.at += seconds(1);
+    assert_eq!(generation(&world), None);
+
+    // What the page asked for at that moment too comes only now, and says no more.
+    let read = |object: Value| Workload::read(object.to_string().as_bytes()).unwrap().unwrap();
+    let now = world.now();
+    world.reads.read(read(deployment("acme-api", 4, 2)), now);
+    assert_eq!(generation(&world), Some(4));
+    world.reads.read(read(deployment("acme-api", 4, 1)), page_asked);
+    assert_eq!(world.news()["acme-api"], "Healthy: 2/2 available");
+    // It is another one since then, or another state of it.
+    world.list(&Kind::Deployment, &[Row { generation: 5, ..ready("acme-api") }]);
+    assert_eq!(generation(&world), None);
+    let other = MemberKey { name: "acme-web".into(), ..api };
+    assert!(world.reads.fresh(&other, now).is_none());
 }
 
 #[test]

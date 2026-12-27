@@ -382,6 +382,34 @@ fn a_flux_sources_address_loses_its_credentials() {
     assert!(other.rows[0].cell(1).text.contains("user:ghp_fake@"));
 }
 
+/// What failed is quoted in a condition, and a printer column shows that.
+#[test]
+fn a_cell_ends_where_a_manifest_begins() {
+    let secret = json!({ "apiVersion": "v1", "kind": "Secret", "data": { "pin": "hunter22" } });
+    let of = json!({ "apiVersion": "apps/v1", "kind": "Deployment", "name": "web" });
+    let named = r#"{"data":{"pin":1}}"#;
+    let quoted = "it failed:\napiVersion: v1\nkind: Secret\nstringData:\n  pin: hunter22";
+    // It would be cut between the field and what is under it.
+    let long = format!("{}\ndata:\n  pin: hunter22", "x".repeat(64 * 1024 - 20));
+    let rows =
+        [json!([named, quoted, secret, of]), json!(["kind:x", long, "data: 3 keys", [quoted]])];
+    let answer = table(definitions(&["Name", "Status", "Template", "For"]), &rows);
+    for kind in [Kind::new("example.acme.io", "v1", "shops", true), git_repositories()] {
+        let table = read(&kind, Some("shop"), &answer);
+        let cells = |row: usize| [0, 1, 2, 3].map(|at| table.rows[row].cell(at).text);
+        assert_eq!(
+            cells(0),
+            [named, "it failed: … manifest omitted", "… manifest omitted", &of.to_string()],
+            "a name is what it is asked for by"
+        );
+        let [name, status, keys, list] = cells(1);
+        assert_eq!((name, keys), ("kind:x", "data: 3 keys"));
+        assert_eq!(list, "[\"it failed: … manifest omitted");
+        assert!(status.len() <= 64 * 1024 && status.contains("x … manifest"));
+        assert!(!format!("{table:?}").contains("hunter22"));
+    }
+}
+
 /// All that is known of it, so that nobody has to guess: each address in the
 /// `URL` column, and in a sentence in another.
 #[test]

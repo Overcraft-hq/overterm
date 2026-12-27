@@ -34,7 +34,7 @@ impl Diagnosis {
         let opened = cx.update(|cx| {
             let configuration = Configuration::open(&launch.platform, cx);
             crate::bind_keys(&configuration, cx);
-            let editing = Editing::new(launch, configuration, &servers);
+            let editing = Editing::new(launch, configuration, &servers, cx);
             let own = window_options(cx);
             let options = WindowOptions {
                 titlebar: own.titlebar,

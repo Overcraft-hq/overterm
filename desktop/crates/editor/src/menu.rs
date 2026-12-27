@@ -3,9 +3,14 @@
 //! has the keyboard while it is there, as a menu has, and gives it back to the
 //! text before it does what was chosen.
 
+use std::cell::Cell;
+use std::rc::Rc;
+use std::time::Duration;
+
 use gpui::{
-    AnyElement, App, Context, FocusHandle, Focusable as _, KeyDownEvent, Pixels, Point, Role,
-    SharedString, Subscription, Window, anchored, deferred, div, point, prelude::*, px,
+    Anchor, AnyElement, App, Bounds, Context, FocusHandle, Focusable as _, KeyDownEvent,
+    MouseDownEvent, Pixels, Point, Role, SharedString, Subscription, Task, Window, anchored,
+    canvas, deferred, div, point, prelude::*, px,
 };
 use overterm_syntax::Language;
 
@@ -14,53 +19,103 @@ use crate::pane::EditorPane;
 use crate::picker::raised;
 
 const ROW: f32 = 24.;
+const WIDTH: f32 = 230.;
+/// What a list beside another may need.
+const MOST_WIDTH: f32 = 280.;
+/// Between a list's edge and its first row.
+const INSET: f32 = 4.;
 /// Between it and the window's edge.
 const EDGE: f32 = 4.;
+/// The pointer has so long to go over other rows to the list beside its own.
+const STAYS: Duration = Duration::from_millis(300);
 
 type Can = fn(&EditorPane, &App) -> bool;
+/// A command by its name, and when it can be done.
+type Does = (&'static str, Can);
 
-/// The commands by their names, and when each can be done.
-const TEXTS: &[(&str, Can)] = &[
-    ("editor.cut", |pane, cx| pane.can_edit() && pane.has_selection(cx)),
-    ("editor.copy", EditorPane::has_selection),
-    ("editor.paste", |pane, _| pane.can_edit()),
-    ("editor.selectEverything", |_, _| true),
+enum Item {
+    Does(&'static str, Can),
+    /// A list of its own beside this one.
+    Opens(&'static str, &'static [Does]),
+}
+
+const TEXTS: &[Item] = &[
+    Item::Does("edit.cut", |pane, cx| pane.can_edit() && pane.has_selection(cx)),
+    Item::Does("edit.copy", EditorPane::has_selection),
+    Item::Does("edit.paste", |pane, _| pane.can_edit()),
+    Item::Does("edit.selectAll", |_, _| true),
 ];
-const ALL: &[&[(&str, Can)]] = &[
+const FOLDING: &[Does] = &[
+    ("editor.fold", |_, _| true),
+    ("editor.unfold", EditorPane::is_at_fold),
+    ("editor.foldAll", |_, _| true),
+    ("editor.unfoldAll", EditorPane::has_folds),
+    ("editor.foldLevel1", |_, _| true),
+    ("editor.foldLevel2", |_, _| true),
+    ("editor.foldLevel3", |_, _| true),
+];
+const ALL: &[&[Item]] = &[
     &[
-        ("editor.goToDefinition", |pane, _| pane.has_server()),
-        ("editor.findReferences", |pane, _| pane.has_server()),
-        ("editor.goToSymbol", |pane, _| {
+        Item::Does("editor.goToDefinition", |pane, _| pane.has_server()),
+        Item::Does("editor.findReferences", |pane, _| pane.has_server()),
+        Item::Does("editor.goToSymbol", |pane, _| {
             pane.has_server() || pane.language().is_some_and(Language::has_symbols)
         }),
     ],
     &[
-        ("editor.renameSymbol", |pane, _| pane.can_edit() && pane.has_server()),
-        ("editor.formatDocument", |pane, _| pane.can_edit() && pane.has_server()),
-        ("editor.toggleComment", |pane, _| {
+        Item::Does("editor.renameSymbol", |pane, _| pane.can_edit() && pane.has_server()),
+        Item::Does("editor.format", |pane, _| pane.can_edit() && pane.has_server()),
+        Item::Does("editor.toggleComment", |pane, _| {
             pane.can_edit() && pane.language().is_some_and(|language| language.comment.is_some())
         }),
+        Item::Opens("Folding", FOLDING),
+    ],
+    &[
+        Item::Does("editor.showOldLines", EditorPane::is_at_change),
+        Item::Does("editor.revertHunk", |pane, cx| pane.can_edit() && pane.is_at_change(cx)),
     ],
     TEXTS,
 ];
 
+enum Then {
+    Do(&'static Command),
+    Open(&'static [Does]),
+}
+
 struct Row {
-    command: &'static Command,
+    title: &'static str,
+    then: Then,
     key: SharedString,
     can: bool,
     /// There is a line over it.
     is_first: bool,
 }
 
-pub(crate) struct Menu {
-    at: Point<Pixels>,
+#[derive(Default)]
+pub(crate) struct List {
     rows: Vec<Row>,
     chosen: Option<usize>,
+}
+
+/// The list a row opened. It has the keyboard while something in it is chosen.
+struct Beside {
+    of: usize,
+    list: List,
+    closing: Option<Task<()>>,
+}
+
+pub(crate) struct Menu {
+    at: Point<Pixels>,
+    pub list: List,
+    beside: Option<Beside>,
+    /// Where the row that opens a list was drawn, and that list.
+    opener: Rc<Cell<Option<Bounds<Pixels>>>>,
+    drawn_beside: Rc<Cell<Option<Bounds<Pixels>>>>,
     focus: FocusHandle,
     _left: Subscription,
 }
 
-impl Menu {
+impl List {
     /// To the next one that can be done, and around.
     pub fn go(&mut self, by: isize) {
         let count = self.rows.len() as isize;
@@ -73,16 +128,53 @@ impl Menu {
         self.chosen = all.find(|at| self.rows[*at].can);
     }
 
+    /// To the first, or to the last.
+    fn go_to_end(&mut self, by: isize) {
+        self.chosen = None;
+        self.go(by);
+    }
+
     /// To the next one that begins with `letter`.
     fn go_to(&mut self, letter: char) {
         let after = self.chosen.map_or(0, |at| at + 1);
         let begins = |at: &usize| {
             let row = &self.rows[*at];
-            let first = row.command.title.chars().next();
+            let first = row.title.chars().next();
             row.can && first.is_some_and(|first| first.eq_ignore_ascii_case(&letter))
         };
         let next = (after..self.rows.len()).chain(0..after).find(begins);
         self.chosen = next.or(self.chosen);
+    }
+
+    fn chosen(&self) -> Option<&Row> {
+        self.rows.get(self.chosen?).filter(|row| row.can)
+    }
+}
+
+impl Menu {
+    /// The list the keyboard is in.
+    fn active(&mut self) -> &mut List {
+        match &mut self.beside {
+            Some(beside) if beside.list.chosen.is_some() => &mut beside.list,
+            _ => &mut self.list,
+        }
+    }
+
+    fn is_beside(&self) -> bool {
+        self.beside.as_ref().is_some_and(|beside| beside.list.chosen.is_some())
+    }
+
+    fn close_beside(&mut self) {
+        if let Some(beside) = self.beside.take() {
+            self.list.chosen = Some(beside.of);
+        }
+    }
+
+    /// Another row was chosen with a key.
+    fn moved(&mut self) {
+        if self.beside.as_ref().is_some_and(|beside| self.list.chosen != Some(beside.of)) {
+            self.beside = None;
+        }
     }
 }
 
@@ -109,7 +201,7 @@ impl EditorPane {
         };
         self.open_menu(at, window, cx);
         if let Some(menu) = &mut self.menu {
-            menu.go(1);
+            menu.list.go(1);
         }
     }
 
@@ -119,17 +211,19 @@ impl EditorPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let text = self.view.focus_handle(cx);
         let groups = if self.is_line() { &ALL[ALL.len() - 1..] } else { ALL };
-        let mut rows = Vec::new();
+        let mut list = List::default();
         for (group, all) in groups.iter().enumerate() {
-            for (index, (id, can)) in all.iter().enumerate() {
-                let Some(command) = Command::named(id) else { continue };
-                let bound = window.bindings_for_action_in(&*command.action(), &text);
-                let key = command.main_of(&bound).map(|one| keys::shown(one.keystrokes()));
-                let can = can(self, cx);
+            for (index, item) in all.iter().enumerate() {
+                let row = match item {
+                    Item::Does(id, can) => self.command_row(id, *can, window, cx),
+                    Item::Opens(title, all) => {
+                        let (then, key) = (Then::Open(all), SharedString::default());
+                        Some(Row { title, then, key, can: true, is_first: false })
+                    }
+                };
                 let is_first = group > 0 && index == 0;
-                rows.push(Row { command, key: key.unwrap_or_default().into(), can, is_first });
+                list.rows.extend(row.map(|row| Row { is_first, ..row }));
             }
         }
         let focus = cx.focus_handle();
@@ -139,8 +233,30 @@ impl EditorPane {
         // What is selected is still seen as the text's.
         self.view.update(cx, |view, cx| view.set_selection_focus(Some(focus.clone()), cx));
         window.focus(&focus, cx);
-        self.menu = Some(Menu { at, rows, chosen: None, focus, _left: left });
+        self.menu = Some(Menu {
+            at,
+            list,
+            beside: None,
+            opener: Rc::default(),
+            drawn_beside: Rc::default(),
+            focus,
+            _left: left,
+        });
         cx.notify();
+    }
+
+    fn command_row(&self, id: &str, can: Can, window: &Window, cx: &App) -> Option<Row> {
+        let command = Command::named(id)?;
+        let text = self.view.focus_handle(cx);
+        let bound = window.bindings_for_action_in(&*command.action(), &text);
+        let key = command.main_of(&bound).map(|one| keys::shown(one.keystrokes()));
+        Some(Row {
+            title: command.title,
+            then: Then::Do(command),
+            key: key.unwrap_or_default().into(),
+            can: can(self, cx),
+            is_first: false,
+        })
     }
 
     fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -153,11 +269,38 @@ impl EditorPane {
         cx.notify();
     }
 
-    fn do_chosen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Opens the list of the row `of`, if it has one; `goes`: the keyboard
+    /// goes there.
+    fn open_beside(&mut self, of: usize, goes: bool, window: &Window, cx: &mut Context<Self>) {
         let Some(menu) = &self.menu else { return };
-        let chosen = menu.chosen.and_then(|at| menu.rows.get(at));
-        let Some(row) = chosen.filter(|row| row.can) else { return };
-        let action = row.command.action();
+        let Some(Row { then: Then::Open(all), .. }) = menu.list.rows.get(of) else { return };
+        let is_there = menu.beside.is_some();
+        let rows = all.iter().filter_map(|(id, can)| self.command_row(id, *can, window, cx));
+        let list = List { rows: rows.collect(), chosen: None };
+        let Some(menu) = &mut self.menu else { return };
+        menu.list.chosen = Some(of);
+        if !is_there {
+            menu.beside = Some(Beside { of, list, closing: None });
+        }
+        if let Some(beside) = &mut menu.beside {
+            beside.closing = None;
+            if goes {
+                beside.list.go_to_end(1);
+            }
+        }
+        cx.notify();
+    }
+
+    fn do_chosen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(menu) = &mut self.menu else { return };
+        let (of, Some(row)) = (menu.list.chosen, menu.active().chosen()) else { return };
+        let action = match row.then {
+            Then::Do(command) => command.action(),
+            Then::Open(_) => {
+                let of = of.expect("it is chosen");
+                return self.open_beside(of, true, window, cx);
+            }
+        };
         self.close_menu(window, cx);
         window.dispatch_action(action, cx);
     }
@@ -169,68 +312,179 @@ impl EditorPane {
             return;
         }
         match pressed.key.as_str() {
-            "up" => menu.go(-1),
-            "down" => menu.go(1),
-            "home" | "pageup" => {
-                menu.chosen = None;
-                menu.go(1);
-            }
-            "end" | "pagedown" => {
-                menu.chosen = None;
-                menu.go(-1);
+            "up" => menu.active().go(-1),
+            "down" => menu.active().go(1),
+            "home" | "pageup" => menu.active().go_to_end(1),
+            "end" | "pagedown" => menu.active().go_to_end(-1),
+            "left" => menu.close_beside(),
+            "right" => {
+                let of = menu.list.chosen.filter(|_| !menu.is_beside());
+                if let Some(of) = of {
+                    self.open_beside(of, true, window, cx);
+                }
             }
             "enter" | "space" => self.do_chosen(window, cx),
+            "escape" if menu.is_beside() => menu.close_beside(),
             "escape" => self.close_menu(window, cx),
             key => {
                 let mut letters = key.chars();
                 if let (Some(letter), None) = (letters.next(), letters.next()) {
-                    menu.go_to(letter);
+                    menu.active().go_to(letter);
                 }
             }
+        }
+        if let Some(menu) = &mut self.menu {
+            menu.moved();
         }
         cx.stop_propagation();
         cx.notify();
     }
 
+    /// The pointer came over a row, or left it.
+    fn menu_hover(
+        &mut self,
+        (index, is_beside): (usize, bool),
+        is_over: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(menu) = &mut self.menu else { return };
+        cx.notify();
+        if is_beside {
+            let Some(beside) = &mut menu.beside else { return };
+            let list = &mut beside.list;
+            if is_over {
+                list.chosen = Some(index).filter(|at| list.rows[*at].can);
+                (beside.closing, menu.list.chosen) = (None, Some(beside.of));
+            } else if list.chosen == Some(index) {
+                list.chosen = None;
+            }
+            return;
+        }
+        let opened = menu.beside.as_ref().map(|beside| beside.of);
+        if !is_over {
+            if menu.list.chosen == Some(index) && opened != Some(index) {
+                menu.list.chosen = None;
+            }
+            return;
+        }
+        let row = &menu.list.rows[index];
+        let opens = matches!(row.then, Then::Open(_));
+        menu.list.chosen = row.can.then_some(index);
+        if opens {
+            self.open_beside(index, false, window, cx);
+        } else if let Some(beside) = &mut menu.beside {
+            beside.list.chosen = None;
+            beside.closing = Some(cx.spawn(async move |pane, cx| {
+                cx.background_executor().timer(STAYS).await;
+                let _ = pane.update(cx, |pane, cx| {
+                    if let Some(menu) = &mut pane.menu {
+                        menu.beside = None;
+                        cx.notify();
+                    }
+                });
+            }));
+        }
+    }
+
     pub(crate) fn menu_box(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let menu = self.menu.as_ref()?;
-        let rows = (0..menu.rows.len()).filter_map(|index| self.menu_row(index, cx));
-        let rows: Vec<_> = rows.collect();
-        let list = raised(&self.look)
+        let drawn = menu.drawn_beside.clone();
+        let list = self.menu_list(&menu.list, false, window, cx);
+        // What was pressed there is done all the same.
+        let list =
+            list.on_mouse_down_out(cx.listener(move |pane, event: &MouseDownEvent, window, cx| {
+                if !drawn.get().is_some_and(|beside| beside.contains(&event.position)) {
+                    pane.close_menu(window, cx);
+                }
+            }));
+        let menus = div()
             .id("menu")
             .role(Role::Menu)
             .aria_label("Text")
             .track_focus(&menu.focus)
             .key_context("OvertermMenu")
             .on_key_down(cx.listener(Self::menu_key))
-            // What was pressed there is done all the same.
-            .on_mouse_down_out(cx.listener(|pane, _, window, cx| pane.close_menu(window, cx)))
-            .flex()
-            .flex_col()
-            .min_w(px(230.))
-            .max_h(window.viewport_size().height - px(EDGE * 2.))
-            .overflow_y_scroll()
-            .py(px(4.))
-            .text_color(self.look.text)
-            .children(rows);
+            .child(list)
+            .children(self.beside_box(menu, window, cx));
         let place = anchored().position(menu.at + point(px(1.), px(1.)));
-        let place = place.snap_to_window_with_margin(px(EDGE)).child(list);
+        let place = place.snap_to_window_with_margin(px(EDGE)).child(menus);
         Some(deferred(place).with_priority(2).into_any_element())
     }
 
-    fn menu_row(&self, index: usize, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let (menu, look) = (self.menu.as_ref()?, &self.look);
-        let row = menu.rows.get(index)?;
-        let is_chosen = menu.chosen == Some(index);
-        let title = row.command.title;
+    /// The list beside the one that opened it, on the side that has the room.
+    fn beside_box(
+        &self,
+        menu: &Menu,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        menu.drawn_beside.set(None);
+        let beside = menu.beside.as_ref()?;
+        let row = menu.opener.get()?;
+        let fits = row.right() + px(MOST_WIDTH + EDGE) <= window.viewport_size().width;
+        let (corner, side) =
+            if fits { (Anchor::TopLeft, row.right()) } else { (Anchor::TopRight, row.left()) };
+        let drawn = menu.drawn_beside.clone();
+        let list = self
+            .menu_list(&beside.list, true, window, cx)
+            .role(Role::Menu)
+            .aria_label(menu.list.rows[beside.of].title)
+            .child(whole_place(move |bounds| drawn.set(Some(bounds))));
+        // Its first row beside the one that opened it, which has the border
+        // over it too.
+        let at = point(side, row.top() - px(INSET + 1.));
+        let place = anchored().anchor(corner).position(at);
+        Some(place.snap_to_window_with_margin(px(EDGE)).child(list).into_any_element())
+    }
+
+    fn menu_list(
+        &self,
+        list: &List,
+        is_beside: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let rows = list.rows.iter().enumerate();
+        let rows = rows.map(|(index, row)| {
+            self.menu_row(row, (index, is_beside), list.chosen == Some(index), cx)
+        });
+        let rows: Vec<_> = rows.collect();
+        raised(&self.look)
+            .id(if is_beside { "beside" } else { "rows" })
+            .flex()
+            .flex_col()
+            .min_w(px(WIDTH))
+            .max_h(window.viewport_size().height - px(EDGE * 2.))
+            .overflow_y_scroll()
+            .py(px(INSET))
+            .text_color(self.look.text)
+            .children(rows)
+    }
+
+    fn menu_row(
+        &self,
+        row: &Row,
+        (index, is_beside): (usize, bool),
+        is_chosen: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let (menu, look) = (self.menu.as_ref(), &self.look);
+        let title = row.title;
         let label = if row.can { title.into() } else { format!("{title}, unavailable") };
         let line = div().flex_none().h(px(1.)).my(px(4.)).bg(look.border);
+        let opens = matches!(row.then, Then::Open(_));
+        let opener = menu.filter(|_| opens).map(|menu| {
+            let (place, is_open) = (menu.opener.clone(), menu.beside.is_some());
+            (whole_place(move |bounds| place.set(Some(bounds))), is_open)
+        });
         let shown = div()
             .id(index)
             .role(Role::MenuItem)
             .aria_label(SharedString::from(label))
             .when(!row.key.is_empty(), |one| one.aria_keyshortcuts(row.key.clone()))
             .when(is_chosen, |one| one.aria_active_descendant().bg(look.selection))
+            .relative()
             .flex()
             .flex_none()
             .items_center()
@@ -239,39 +493,67 @@ impl EditorPane {
             .h(px(ROW))
             .px(px(12.))
             .when(!row.can, |one| one.text_color(look.dim.opacity(0.6)))
-            .on_hover(cx.listener(move |pane, is_over: &bool, _, cx| {
-                let Some(menu) = &mut pane.menu else { return };
-                if *is_over {
-                    menu.chosen = Some(index).filter(|at| menu.rows[*at].can);
-                } else if menu.chosen == Some(index) {
-                    menu.chosen = None;
-                }
-                cx.notify();
+            .on_hover(cx.listener(move |pane, is_over: &bool, window, cx| {
+                pane.menu_hover((index, is_beside), *is_over, window, cx);
             }))
             .on_click(cx.listener(move |pane, _, window, cx| {
-                if let Some(menu) = &mut pane.menu {
-                    menu.chosen = Some(index);
+                let Some(menu) = &mut pane.menu else { return };
+                let beside = menu.beside.as_mut().map(|beside| &mut beside.list);
+                match beside.filter(|_| is_beside) {
+                    Some(list) => list.chosen = Some(index),
+                    None if opens => return pane.open_beside(index, false, window, cx),
+                    None => {
+                        menu.list.chosen = Some(index);
+                        menu.moved();
+                    }
                 }
                 pane.do_chosen(window, cx);
             }))
             .child(title)
-            .child(div().when(row.can, |key| key.text_color(look.dim)).child(row.key.clone()));
+            .child(div().when(row.can, |key| key.text_color(look.dim)).child(if opens {
+                "›".into()
+            } else {
+                row.key.clone()
+            }))
+            .map(|one| match opener {
+                Some((place, is_open)) => one.aria_expanded(is_open).child(place),
+                None => one,
+            });
         let whole = div().flex().flex_col().flex_none();
-        Some(whole.when(row.is_first, |all| all.child(line)).child(shown).into_any_element())
+        whole.when(row.is_first, |all| all.child(line)).child(shown).into_any_element()
     }
 
     /// Each as "title|key", in brackets what can't be done, the chosen one
-    /// with a sign before it.
+    /// with a sign before it; the list beside after a line.
     #[cfg(test)]
     pub(crate) fn menu_rows(&self) -> Option<Vec<String>> {
         let menu = self.menu.as_ref()?;
-        let row = |(index, row): (usize, &Row)| {
-            let sign = if menu.chosen == Some(index) { ">" } else { "" };
-            let whole = format!("{sign}{}|{}", row.command.title, row.key);
-            if row.can { whole } else { format!("({whole})") }
+        let rows = |list: &List| -> Vec<String> {
+            let row = |(index, row): (usize, &Row)| {
+                let sign = if list.chosen == Some(index) { ">" } else { "" };
+                let key = if matches!(row.then, Then::Open(_)) { "›" } else { &*row.key };
+                let whole = format!("{sign}{}|{key}", row.title);
+                if row.can { whole } else { format!("({whole})") }
+            };
+            list.rows.iter().enumerate().map(row).collect()
         };
-        Some(menu.rows.iter().enumerate().map(row).collect())
+        let mut all = rows(&menu.list);
+        if let Some(beside) = &menu.beside {
+            all.push("-".to_owned());
+            all.extend(rows(&beside.list));
+        }
+        Some(all)
     }
+
+    #[cfg(test)]
+    pub(crate) fn menu_places(&self) -> [Option<Bounds<Pixels>>; 2] {
+        self.menu.as_ref().map_or([None; 2], |menu| [menu.opener.get(), menu.drawn_beside.get()])
+    }
+}
+
+/// Says where what it is in was drawn.
+fn whole_place(says: impl FnOnce(Bounds<Pixels>) + 'static) -> impl IntoElement {
+    canvas(move |bounds, _, _| says(bounds), |_, (), _, _| ()).absolute().inset_0()
 }
 
 #[cfg(test)]
@@ -280,8 +562,14 @@ mod tests {
 
     #[test]
     fn every_name_is_a_command() {
-        for (id, _) in ALL.iter().copied().flatten() {
-            assert!(Command::named(id).is_some(), "{id}");
+        for item in ALL.iter().copied().flatten() {
+            let ids = match item {
+                Item::Does(id, _) => vec![*id],
+                Item::Opens(_, all) => all.iter().map(|(id, _)| *id).collect(),
+            };
+            for id in ids {
+                assert!(Command::named(id).is_some(), "{id}");
+            }
         }
     }
 }

@@ -1,14 +1,15 @@
 //! What is asked under an island's chip: its settings, and whether a new tab
-//! is one of its own.
+//! is one of its own. And under a pinned tab, which is an icon: its name.
 
 use std::path::Path;
 
 use gpui::accesskit::{Role, Toggled};
 use gpui::{
-    AnyElement, BoxShadow, Context, Div, FontWeight, IntoElement as _, KeyDownEvent,
+    AnyElement, BoxShadow, Context, Div, Entity, FontWeight, IntoElement as _, KeyDownEvent,
     MouseDownEvent, Pixels, SharedString, Stateful, Window, anchored, black, deferred, div,
     prelude::*, px, relative,
 };
+use overterm_field::Field;
 use overterm_layout::{Group, GroupId, TabColor};
 
 use crate::groups::Under;
@@ -40,24 +41,12 @@ impl Strip {
             Under::Settings { focus, .. } => Some(focus),
             Under::Belongs { .. } => None,
         };
-        let shadow = BoxShadow::new(px(0.), px(6.), black().opacity(0.28)).blur_radius(px(18.));
         let places = self.places.clone();
-        let panel = div()
-            .id("under a chip")
-            .role(Role::Dialog)
-            .aria_label(if is_question { "Where does this tab belong?" } else { "Group Settings" })
-            .occlude()
-            .tab_group()
+        let says = if is_question { "Where does this tab belong?" } else { "Group Settings" };
+        let panel = panel("under a chip", says, &theme)
             .when_some(focus, |it, focus| it.track_focus(focus))
             .w(WIDE)
             .p(px(14.0))
-            .rounded(px(10.0))
-            .bg(theme.menu)
-            .border_1()
-            .border_color(theme.menu_edge)
-            .shadow(vec![shadow])
-            .text_color(theme.text)
-            .font_weight(FontWeight::NORMAL)
             .child(content)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 this.walk(event, window, cx);
@@ -68,10 +57,42 @@ impl Strip {
                     this.tell(cx, |it, cx| it.end_under(window, cx));
                 }
             }));
-        let place = anchored().snap_to_window_with_margin(px(8.0)).child(panel);
-        let place = deferred(place).with_priority(1);
-        let below = div().absolute().left_0().top(relative(1.0)).pt(px(8.0));
-        Some(below.child(place).into_any_element())
+        Some(below(panel))
+    }
+
+    /// Under a pinned tab, which has no room for its name.
+    pub(crate) fn naming(
+        &self,
+        field: &Entity<Field>,
+        theme: &ChromeTheme,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let small = |words: &'static str| div().text_size(px(11.0)).child(words);
+        let line = div()
+            .flex()
+            .items_center()
+            .h(px(26.0))
+            .px(px(7.0))
+            .rounded(px(6.0))
+            .bg(theme.card)
+            .border_1()
+            .border_color(theme.accent)
+            .child(div().flex_1().min_w_0().child(field.clone()));
+        let title = small("Rename Tab").font_weight(FontWeight::SEMIBOLD);
+        let panel = panel("under a tab", "Rename Tab", theme)
+            .w(px(224.0))
+            .p(px(12.0))
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .child(title.text_color(theme.text2))
+            .child(line)
+            .child(small("Empty follows the program's title").text_color(theme.text3))
+            // As a press elsewhere does for a name in its place.
+            .on_mouse_down_out(cx.listener(|this, _, window, cx| {
+                this.tell(cx, |it, cx| it.end_rename(true, window, cx));
+            }));
+        below(panel)
     }
 
     fn walk(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -149,6 +170,10 @@ impl Strip {
         // Either way it is an answer: it isn't asked any more.
         let takes = tick("takes", "New tabs opened from this group join it", None, takes, &theme)
             .on_click(change(|group, on| group.takes_new_tabs = Some(on), takes));
+        let restores = group.restores;
+        let words = "Restore the group's tabs and splits on launch";
+        let restores = tick("restores", words, None, restores, &theme)
+            .on_click(change(|group, on| group.restores = on, restores));
         let line = || div().h(px(1.0)).bg(theme.border);
         let done = push("Done", true, &theme).on_click(cx.listener(|this, _, window, cx| {
             this.tell(cx, |it, cx| {
@@ -168,6 +193,7 @@ impl Strip {
             .child(line())
             .children(bound)
             .child(takes)
+            .child(restores)
             .child(line())
             .child(div().flex().items_center().child(hint).child(done))
     }
@@ -206,6 +232,30 @@ impl Strip {
             .child(buttons)
             .child(div().text_size(px(11.0)).text_color(theme.text3).child(note))
     }
+}
+
+fn panel(id: &'static str, says: &'static str, theme: &ChromeTheme) -> Stateful<Div> {
+    let shadow = BoxShadow::new(px(0.), px(6.), black().opacity(0.28)).blur_radius(px(18.));
+    div()
+        .id(id)
+        .role(Role::Dialog)
+        .aria_label(says)
+        .occlude()
+        .tab_group()
+        .rounded(px(10.0))
+        .bg(theme.menu)
+        .border_1()
+        .border_color(theme.menu_edge)
+        .shadow(vec![shadow])
+        .text_color(theme.text)
+        .font_weight(FontWeight::NORMAL)
+}
+
+/// Under what it is a child of, over all else, and inside the window.
+fn below(panel: Stateful<Div>) -> AnyElement {
+    let place = anchored().snap_to_window_with_margin(px(8.0)).child(panel);
+    let place = deferred(place).with_priority(1);
+    div().absolute().left_0().top(relative(1.0)).pt(px(8.0)).child(place).into_any_element()
 }
 
 /// Something the keyboard stops at.

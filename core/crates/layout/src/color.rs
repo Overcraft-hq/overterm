@@ -45,6 +45,11 @@ impl TabColor {
         }
     }
 
+    /// The other way, whatever its capitals.
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|it| it.name().eq_ignore_ascii_case(name))
+    }
+
     pub fn rgb(self) -> Rgb {
         match self {
             Self::Red => Rgb(0.94, 0.33, 0.31),

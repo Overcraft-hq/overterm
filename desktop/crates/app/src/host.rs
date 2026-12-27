@@ -13,10 +13,10 @@ use gpui::{
 };
 use overterm_editor::{EditorEvent, Target};
 use overterm_files::{FILES, Files};
-use overterm_layout::{Opening, Sidebar};
+use overterm_layout::{Opening, Session, Sidebar};
 use overterm_platform::Folder;
 use overterm_terminal::{TerminalPane, TerminalSettings};
-use overterm_window::{About, Host, Item, Panel, TAB_LIST, TabList, Workspace};
+use overterm_window::{About, Host, Item, Panel, TAB_LIST, TabList, TellCheckout, Workspace};
 
 use crate::NAME;
 use crate::config::Configuration;
@@ -64,6 +64,8 @@ impl Host for Editing {
             | EditorEvent::Changed
             | EditorEvent::Selected
             | EditorEvent::Saved
+            | EditorEvent::Conflicts(_)
+            | EditorEvent::Resolved
             | EditorEvent::Entered { .. } => {}
         })
         .detach();
@@ -72,6 +74,13 @@ impl Host for Editing {
 
     fn home(&self) -> Option<PathBuf> {
         Some(self.launch.platform.folders().path(Folder::Home).to_owned())
+    }
+
+    fn tell_checkout(&self, directory: PathBuf, tell: TellCheckout, cx: &App) -> Task<()> {
+        match self.checkouts.clone() {
+            Some(it) => cx.background_executor().spawn(it.tell(directory, tell)),
+            None => Task::ready(()),
+        }
     }
 
     fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
@@ -88,6 +97,11 @@ impl Host for Editing {
             let kept = self.kept.clone();
             cx.background_executor().spawn(async move { kept.write() }).detach();
         }
+    }
+
+    fn window_goes(&self, window: &Workspace, cx: &mut Context<Workspace>) {
+        let id = cx.entity_id();
+        self.session.update(cx, |session, cx| session.goes(id, window, cx));
     }
 
     fn perform(&self, action: &Action, asked: &Workspace, cx: &mut App) {
@@ -157,6 +171,8 @@ pub fn document_of(item: &Rc<dyn Item>) -> Option<Entity<Document>> {
 pub enum First {
     Terminal(Option<PathBuf>),
     File(PathBuf),
+    /// What was open the last time.
+    Session(Box<Session>),
 }
 
 pub fn window_options(cx: &App) -> WindowOptions {
@@ -188,7 +204,15 @@ pub fn workspace(
         First::File(file) => {
             workspace.open_file(&file, window, cx);
         }
+        First::Session(session) => {
+            let left = editing.session.clone();
+            let recalled =
+                |pane, name: &str, cx: &mut App| left.update(cx, |left, _| left.recall(pane, name));
+            workspace.restore(&session, recalled, window, cx);
+        }
     }
+    let this = cx.entity();
+    editing.session.update(cx, |session, cx| session.follow(&this, cx));
     cx.observe_in(configuration, window, |workspace, configuration, window, cx| {
         let settings = configuration.read(cx).settings().clone();
         workspace.apply(&settings, window, cx);
@@ -203,8 +227,12 @@ pub fn workspace(
     workspace
 }
 
-/// Another window; false when the system gave none.
-pub fn open_window(editing: Editing, first: First, cx: &mut App) -> Task<bool> {
+/// Another window; none when the system gave none.
+pub fn open_window(
+    editing: Editing,
+    first: First,
+    cx: &mut App,
+) -> Task<Option<WindowHandle<Workspace>>> {
     let options = window_options(cx);
     let window = cx.open_window(options, move |window, cx| {
         crate::appearance::true_colors(window);
@@ -215,7 +243,7 @@ pub fn open_window(editing: Editing, first: First, cx: &mut App) -> Task<bool> {
         if let Err(error) = &opened {
             eprintln!("overterm: no window could be opened: {error:#}");
         }
-        opened.is_ok()
+        opened.ok()
     })
 }
 

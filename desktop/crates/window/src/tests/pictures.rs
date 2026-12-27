@@ -2,21 +2,24 @@
 //! the screen. A test looks at what must be on them;
 //! `OVERTERM_PICTURES=<folder>` keeps them for a person to look at.
 
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use ghostty_config::{Action, Config, NewSplit};
 use gpui::{
-    AnyWindowHandle, AppContext as _, Bounds, Context, Entity, HeadlessAppContext, Hsla, Pixels,
-    Rgba, Window, px, size,
+    AnyWindowHandle, App, AppContext as _, Bounds, Context, Entity, HeadlessAppContext, Hsla,
+    Pixels, Rgba, Window, px, size,
 };
 use image::RgbaImage;
-use overterm_layout::{TabColor, TabId};
+use overterm_layout::{PaneId, TabColor, TabId, trimmed};
+use overterm_terminal::TerminalSettings;
 
 use super::support::{Scripted, note, settings};
 use crate::strip::Part;
 use crate::theme::{ChromeTheme, color, status};
-use crate::{TAB_LIST, Workspace};
+use crate::{Checkout, LINES, Recalled, TAB_LIST, Workspace};
 
 pub(crate) struct Shot {
     pub cx: HeadlessAppContext,
@@ -206,7 +209,10 @@ fn a_menu_over_the_window() {
     for dark in [true, false] {
         let Some(mut shot) = Shot::new((900.0, 560.0), dark) else { return };
         shot.tab(PROMPT);
-        let tab = shot.tab(PROMPT);
+        // Longer than a menu is wide.
+        let folder = "work/shop/services/payments/internal/providers/bank-transfers/reconciliation";
+        let root = if cfg!(windows) { "/C:/" } else { "/" };
+        let tab = shot.tab(&format!("\x1b]7;file://localhost{root}{folder}\x07{PROMPT}"));
         let place = shot.place(tab);
         shot.update(|it, window, cx| it.tab_menu(tab, place.center(), window, cx));
         shot.cx
@@ -220,6 +226,64 @@ fn a_menu_over_the_window() {
         let whole = Bounds::new(gpui::point(px(0.), px(0.)), size(px(900.), px(560.)));
         let accent = ChromeTheme::of_terminal(&settings(dark)).accent;
         assert!(count(&picture, whole, 900.0, accent) > 1000, "nothing in the menu is chosen");
+    }
+}
+
+/// The branch beside a name that leaves it room, some of it, or none.
+#[test]
+fn the_selected_tabs_branch() {
+    let folder = if cfg!(windows) { "/C:/work/shop" } else { "/work/shop" };
+    let top = PathBuf::from(folder.trim_start_matches(if cfg!(windows) { "/" } else { "" }));
+    for dark in [true, false] {
+        for (what, title, branch) in [
+            ("short", "zsh", "main"),
+            ("long", "server", "feature/checkout-with-saved-cards"),
+            ("crowded", "a title as long as a tab is wide", "feature/cart"),
+        ] {
+            let Some(mut shot) = Shot::new((640.0, 160.0), dark) else { return };
+            let ids = [title, "other"].map(|title| {
+                let place = format!("\x1b]7;file://localhost{folder}\x07\x1b]2;{title}\x07");
+                shot.tab(&format!("{place}{PROMPT}"))
+            });
+            shot.update(|it, window, cx| {
+                for id in ids {
+                    let checkout = Checkout { top: top.clone(), branch: Some(branch.into()) };
+                    it.checkouts.insert(id, checkout);
+                }
+                it.go_to(ids[0], window, cx);
+            });
+            let look = if dark { "dark" } else { "light" };
+            let picture = shot.picture(&format!("branch-{what}-{look}"));
+            let theme = shot.update(|it, _, _| it.theme);
+            // Where a branch ends, before the ×: letters, or nothing.
+            let tab = shot.place(ids[0]);
+            let end = gpui::point(tab.right() - px(42.0), tab.top() + px(8.0));
+            let end = Bounds::new(end, size(px(20.0), px(20.0)));
+            let side = 20 * picture.width() as usize / 640;
+            let empty = count(&picture, end, 640.0, theme.tab) == side * side;
+            assert_eq!(empty, what == "crowded", "{what}");
+        }
+    }
+}
+
+#[test]
+fn a_name_asked_under_a_pinned_tab() {
+    for dark in [true, false] {
+        let Some(mut shot) = Shot::new((700.0, 400.0), dark) else { return };
+        let ids = ["shop", "site"].map(|it| {
+            let id = shot.tab(PROMPT);
+            shot.runs(id, if it == "shop" { "htop" } else { "vim" });
+            id
+        });
+        shot.update(|it, window, cx| {
+            it.tabs.set_pinned(ids[0], true);
+            it.begin_rename(ids[0], window, cx);
+        });
+        let picture = shot.picture(if dark { "pinned-name-dark" } else { "pinned-name-light" });
+        let theme = shot.update(|it, _, _| it.theme);
+        let tab = shot.place(ids[0]);
+        let under = Bounds::new(tab.bottom_left(), size(px(224.0), px(90.0)));
+        assert!(count(&picture, under, 700.0, theme.menu) > 4000, "nothing is asked under it");
     }
 }
 
@@ -293,6 +357,79 @@ fn islands_on_a_light_theme() {
     islands(false);
 }
 
+/// A tab in three, one of them with something to say, and one of them alone.
+fn splits(dark: bool) {
+    let (width, height) = (1280.0, 720.0);
+    let Some(mut shot) = Shot::new((width, height), dark) else { return };
+    // Ghostty's keys, as the app has them, beside the lines of the menu.
+    let config = Config { keybinds: TerminalSettings::keys(), ..Config::default() };
+    let performs = |it: &Action| crate::performs(it) || overterm_terminal::performs(it);
+    let keybinds = TerminalSettings::of(&config, "", performs).keybinds;
+    let settings = TerminalSettings { keybinds, ..settings(dark) };
+    shot.update(|it, window, cx| it.apply(&settings, window, cx));
+    let folder = if cfg!(windows) { "/C:/work" } else { "/work" };
+    let at = |name: &str| format!("\x1b]7;file://localhost{folder}/{name}\x07{PROMPT}");
+    let site = shot.tab(&at("site"));
+    let tab = shot.tab(&at("shop"));
+    shot.runs(tab, "claude");
+    shot.feed(tab, "\x1b]2;claude\x07");
+    let first = shot.update(|it, _, _| it.tabs.get(tab).unwrap().focused);
+    let does = |shot: &mut Shot, action: Action| {
+        assert!(shot.update(|it, window, cx| it.perform(&action, window, cx)));
+    };
+    does(&mut shot, Action::NewSplit(NewSplit::Right));
+    shot.feed(tab, &at("shop"));
+    shot.runs(tab, "npm run dev");
+    shot.feed(tab, "\x1b]2;npm run dev\x07");
+    does(&mut shot, Action::NewSplit(NewSplit::Down));
+    shot.feed(tab, &at("api"));
+    // While you look at another tab: the one in front isn't marked.
+    shot.update(|it, window, cx| it.go_to(site, window, cx));
+    shot.update(|it, window, cx| {
+        let pane = it.panes[&first].terminal().unwrap().clone();
+        let says = b"\x1b]9;Claude needs your permission to use Bash\x07";
+        pane.update(cx, |pane, cx| pane.feed(says, window, cx));
+    });
+    shot.update(|it, window, cx| {
+        let last = it.tabs.get(tab).unwrap().focused;
+        it.panes.get_mut(&last).unwrap().name = Some("server logs".into());
+        // As it is the moment one comes to it, before its mark is put away.
+        let activity = it.tabs.get(tab).unwrap().activity.clone();
+        it.go_to(tab, window, cx);
+        it.tabs.get_mut(tab).unwrap().activity = activity;
+        cx.notify();
+    });
+    let picture = |shot: &mut Shot, name: &str| {
+        shot.picture(&format!("{name}-{}", if dark { "dark" } else { "light" }))
+    };
+    let all = picture(&mut shot, "splits");
+    let (theme, area) = shot.update(|it, _, _| (it.theme, it.area.get()));
+    let ground = |picture: &RgbaImage| count(picture, area, width, theme.card);
+    assert!(ground(&all) > 10_000, "the panes have no bars");
+    let asks = theme.card.blend(color(status::WAITING).opacity(0.18));
+    let asks = asks.blend(theme.term.opacity(crate::splits::DIM));
+    let left = Bounds::new(area.origin, size(area.size.width / 2.0, px(38.0)));
+    assert!(count(&all, left, width, asks) > 1000, "the pane doesn't say that it asks");
+    does(&mut shot, Action::ToggleSplitZoom);
+    let alone = picture(&mut shot, "split-zoomed");
+    assert!(ground(&alone) < ground(&all), "more than one pane is there");
+    does(&mut shot, Action::ToggleSplitZoom);
+    shot.update(|it, window, cx| {
+        it.pane_menu(first, area.origin + gpui::point(px(60.0), px(90.0)), window, cx);
+    });
+    picture(&mut shot, "split-menu");
+}
+
+#[test]
+fn splits_on_a_dark_theme() {
+    splits(true);
+}
+
+#[test]
+fn splits_on_a_light_theme() {
+    splits(false);
+}
+
 /// With one island for a strip: where a new tab belongs.
 #[test]
 fn a_question_under_a_chip() {
@@ -305,4 +442,59 @@ fn a_question_under_a_chip() {
     shot.tab(PROMPT);
     assert!(shot.update(|it, _, _| it.under.is_some()));
     shot.picture("island-question-dark");
+}
+
+/// A window that was killed, opened again.
+fn comes_back(dark: bool) {
+    let (width, height) = (1100.0, 560.0);
+    let Some(mut shot) = Shot::new((width, height), dark) else { return };
+    let folder = if cfg!(windows) { "/C:/work" } else { "/work" };
+    let at = |name: &str| format!("\x1b]7;file://localhost{folder}/{name}\x07{PROMPT}");
+    let ids = ["shop", "shop", "site"].map(|name| shot.tab(&at(name)));
+    shot.feed(ids[1], "make test\r\n\x1b[48;2;12;120;200m 118 \x1b[0m passed\r\n");
+    shot.feed(ids[1], PROMPT);
+    shot.update(|it, window, cx| {
+        it.tabs.add_to_new_group(&ids[..2], Some("shop".into()), None).unwrap();
+        it.go_to(ids[1], window, cx);
+        assert!(it.perform(&Action::NewSplit(NewSplit::Right), window, cx));
+    });
+    shot.feed(ids[1], &at("shop"));
+    shot.feed(ids[1], "tail -f log\r\nlistening on 3000\r\n");
+    let (session, texts) = shot.update(|it, _, cx| {
+        let name = |pane: PaneId| pane.number().to_string();
+        let texts = it.shells().map(|(id, it)| (name(id), it.read(cx).printed(LINES)().unwrap()));
+        let texts: HashMap<_, _> = texts.collect();
+        (it.session(|pane| Some(name(pane)), cx), texts)
+    });
+
+    let Some(mut shot) = Shot::new((width, height), dark) else { return };
+    shot.update(|it, window, cx| {
+        let note = "restored from 14:32: Overterm didn't quit cleanly, anything printed after \
+                    that is lost";
+        let recalled = |_: PaneId, name: &str, _: &mut App| {
+            let text = trimmed(texts.get(name)?, LINES);
+            Some(Recalled { text, note: note.to_owned() })
+        };
+        it.restore(&session, recalled, window, cx);
+    });
+    let tab = shot.update(|it, _, _| it.tabs.selected_id()).unwrap();
+    // The new shell, under what was there.
+    shot.feed(tab, &at("shop"));
+    let picture = shot.picture(if dark { "restored-dark" } else { "restored-light" });
+    let area = shot.update(|it, _, _| it.area.get());
+    // Its pane isn't the one with the keyboard.
+    let under = Hsla::from(gpui::rgb(0x0c78c8));
+    let theme = shot.update(|it, _, _| it.theme);
+    let dimmed = under.blend(theme.term.opacity(crate::splits::DIM));
+    assert!(count(&picture, area, width, dimmed) > 100, "what was printed isn't there");
+}
+
+#[test]
+fn what_comes_back_on_a_dark_theme() {
+    comes_back(true);
+}
+
+#[test]
+fn what_comes_back_on_a_light_theme() {
+    comes_back(false);
 }

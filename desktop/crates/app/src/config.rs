@@ -325,12 +325,12 @@ mod tests {
             assert_eq!(named(configuration, "reload_config"), 1);
             assert!(named(configuration, "new_tab") >= 1);
             // What nobody does yet is left to the program.
-            assert_eq!(named(configuration, "new_split"), 0);
+            assert_eq!(named(configuration, "inspector"), 0);
             assert!(
-                TerminalSettings::keys().iter().any(|own| own.actions[0].name() == "new_split")
+                TerminalSettings::keys().iter().any(|own| own.actions[0].name() == "inspector")
             );
         });
-        write(&platform, "keybind = ctrl+x=new_split:right\nkeybind = ctrl+y=select_all\n");
+        write(&platform, "keybind = ctrl+x=inspector:toggle\nkeybind = ctrl+y=select_all\n");
         configuration.update(cx, Configuration::reload);
         cx.run_until_parked();
         configuration.read_with(cx, |configuration, _| {

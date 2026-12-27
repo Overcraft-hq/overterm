@@ -31,6 +31,7 @@ use crate::json::{self, Number, or_default};
 use crate::lines::{self, Sizes};
 use crate::moment::{self, moment};
 use crate::place;
+use crate::plain::plain;
 use crate::quota::{Meter, Quota, Taken};
 use crate::scan::{
     By, Format, Heads, Kind, Known, Listed, Reader, Reply, Said, Spent, Stamp, Work, id,
@@ -122,6 +123,19 @@ impl Codex {
         own.into_iter().chain(newest.into_values()).map(Heard::quota).collect()
     }
 
+    /// The log of the session that was last at work in `folder`, for a pane that
+    /// Codex runs in. Two of them in one folder can't be told apart.
+    pub fn newest_in(&mut self, folder: &str) -> Option<PathBuf> {
+        let (mut rollouts, _) = self.rollouts();
+        rollouts.sort_by_key(|file| std::cmp::Reverse(file.modified()));
+        let folder = place::key(folder);
+        let is_there = |file: &&Listed| {
+            let head = self.heads.of(file);
+            head.is_a_persons && head.folder.as_ref().is_some_and(|it| place::key(it) == folder)
+        };
+        rollouts.iter().take(RECENT).find(is_there).map(|file| file.path.clone())
+    }
+
     pub fn work(&self) -> Work {
         self.reader.work
     }
@@ -166,6 +180,8 @@ struct Head {
     /// itself is part of it.
     session: String,
     folder: Option<String>,
+    /// A person started it, and no agent.
+    is_a_persons: bool,
     /// The session that the running total is of: a fork goes on with its
     /// parent's.
     total: String,
@@ -207,8 +223,10 @@ fn read_head(path: &Path) -> Head {
     let text = |value: &Value| value.as_str().filter(|it| !it.is_empty()).map(str::to_owned);
     let own = text(&meta.id).unwrap_or_else(|| session_in(path));
     let parent = text(&meta.forked_from_id);
+    let session = text(&meta.session_id).unwrap_or_else(|| own.clone());
     Head {
-        session: text(&meta.session_id).unwrap_or_else(|| own.clone()),
+        is_a_persons: session == own,
+        session,
         folder: text(&meta.cwd).filter(|folder| place::is_whole(folder)),
         forked: parent.as_ref().and_then(|_| moment(&timestamp)).map(moment::seconds),
         total: parent.unwrap_or(own),
@@ -256,12 +274,12 @@ fn own(known: &Known, head: &Head) -> Vec<Reply> {
 enum Rollout {}
 
 #[derive(Deserialize)]
-struct Line<P> {
+pub(crate) struct Line<P> {
     #[serde(default)]
     timestamp: String,
     #[serde(rename = "type", default)]
-    kind: String,
-    payload: P,
+    pub kind: String,
+    pub payload: P,
 }
 
 #[derive(Deserialize)]
@@ -287,7 +305,7 @@ struct Info {
 }
 
 #[derive(Deserialize, Default)]
-struct Usage {
+pub(crate) struct Usage {
     #[serde(default)]
     input_tokens: Number,
     #[serde(default)]
@@ -299,7 +317,7 @@ struct Usage {
     #[serde(default)]
     reasoning_output_tokens: Number,
     #[serde(default)]
-    total_tokens: Number,
+    pub total_tokens: Number,
 }
 
 impl Usage {
@@ -374,6 +392,9 @@ impl Format for Rollout {
     }
 }
 
+/// A pane's session is one of so many that were written to last.
+const RECENT: usize = 64;
+
 /// The limits that everybody has.
 const OWN: &str = "codex";
 /// So many files are looked at for them, the newest first.
@@ -398,7 +419,8 @@ struct Heard {
 
 impl Heard {
     fn quota(self) -> Quota {
-        let name = (self.id != OWN).then_some(self.name.unwrap_or(self.id));
+        let name = (self.id != OWN).then(|| self.name.unwrap_or(self.id));
+        let name = name.map(|name| plain(&name).into_owned());
         Quota { name, plan: self.plan, taken: self.taken, meters: self.meters }
     }
 }
@@ -473,7 +495,7 @@ fn limits(line: &[u8], written: Option<Timestamp>, now: Timestamp) -> Option<Hea
         })
         .collect();
     windows.sort_by_key(|(minutes, _)| *minutes);
-    let text = |name: &str| limits[name].as_str().map(str::to_owned);
+    let text = |name: &str| limits[name].as_str().filter(|it| !it.is_empty()).map(str::to_owned);
     let heard = Heard {
         id: text("limit_id").unwrap_or_else(|| OWN.to_owned()),
         name: text("limit_name"),
@@ -839,6 +861,14 @@ mod tests {
         // Whichever was said last.
         home.write("a", &limited(20, own));
         is_both();
+
+        // One without a name is everybody's, and a name hides nothing.
+        let home = Home::new();
+        let nameless = json!({"limit_id": "", "limit_name": "", "primary": window(10.0, 300)});
+        let other = json!({"limit_id": "spa\u{202e}rk", "primary": window(80.0, 300)});
+        home.write("a", &(limited(0, nameless) + &limited(10, other)));
+        let names: Vec<_> = quotas(&home).into_iter().map(|quota| quota.name).collect();
+        assert_eq!(names, [None, Some("spark".to_owned())]);
     }
 
     #[test]
