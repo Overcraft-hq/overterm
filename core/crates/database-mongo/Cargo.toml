@@ -23,7 +23,9 @@ overterm-dnssd = { path = "../dnssd" }
 
 [dev-dependencies]
 base64.workspace = true
+overterm-answers = { path = "../answers" }
 futures = { workspace = true, features = ["executor"] }
 overterm-platform = { path = "../platform" }
+serde_json.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
