@@ -4617,6 +4617,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-clipboard"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "overterm-masking",
+ "regex",
+ "serde_json",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "overterm-command-line"
 version = "0.0.0"
 

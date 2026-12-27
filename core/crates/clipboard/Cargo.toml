@@ -1,0 +1,19 @@
+[package]
+name = "overterm-clipboard"
+description = "The clipboard history's rules: what a copy is (text, a link, a colour, a file, an image), whether it is kept and how — never Overterm's own secrets, never a password manager's, what looks like a credential only when asked — and how an item is said"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+overterm-masking = { path = "../masking" }
+regex.workspace = true
+unicode-segmentation.workspace = true
+
+[dev-dependencies]
+overterm-answers = { path = "../answers" }
+serde_json.workspace = true
