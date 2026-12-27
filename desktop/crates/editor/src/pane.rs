@@ -3,9 +3,9 @@
 use std::path::{Path, PathBuf};
 
 use gpui::{
-    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    IntoElement, Pixels, Render, Role, SharedString, Subscription, Task, Window, canvas, div,
-    prelude::*, px, relative,
+    AnyElement, App, AppContext as _, Bounds, Context, Entity, EventEmitter, FocusHandle,
+    Focusable, IntoElement, Pixels, Render, Role, SharedString, Subscription, Task, Window, canvas,
+    div, prelude::*, px, relative,
 };
 use gpui_base::input::{
     Editor, EditorState, InputAccessibility, InputEditorStyle, MoveToEnd, SelectAll, SelectToEnd,
@@ -19,6 +19,7 @@ use overterm_vim::Memory;
 
 use crate::bridge::{Place, longest_line, sorted};
 use crate::colors::{Colors, LONG_LINE};
+use crate::completion::Completing;
 use crate::disk::Disk;
 use crate::filling::{Filling, Going, PIECE};
 use crate::input::{Composing, Typing};
@@ -72,6 +73,9 @@ pub struct Options {
     pub vim: Option<Memory>,
     /// The app's language servers: a file's is started as it is opened.
     pub servers: Option<Serving>,
+    /// Whether what a word may become is offered as one types; asked for, it
+    /// is in any case.
+    pub completions: bool,
 }
 
 impl Default for Options {
@@ -88,6 +92,7 @@ impl Default for Options {
             tab_width: 4,
             vim: None,
             servers: None,
+            completions: true,
         }
     }
 }
@@ -145,6 +150,10 @@ pub struct EditorPane {
     pub(crate) picker: Option<Picker>,
     /// What its file's language server knows.
     pub(crate) service: Service,
+    /// What the word at the caret may become.
+    pub(crate) completing: Option<Completing>,
+    /// The places something is shown at, and where they were when it was.
+    pub(crate) popups: Vec<(usize, Option<Bounds<Pixels>>)>,
     pub(crate) disk: Disk,
     pub(crate) composing: Option<Composing>,
     /// Vim's keys, when they are on.
@@ -272,8 +281,10 @@ impl EditorPane {
             view.set_readonly(true, cx);
             view
         });
+        let focus = view.focus_handle(cx);
         let subscriptions = vec![
             cx.observe(&view, |pane, _, cx| pane.looked_at(cx)),
+            cx.on_blur(&focus, window, |pane, _, cx| pane.dismiss_completion(cx)),
             cx.observe_window_activation(window, |pane, window, cx| {
                 if window.is_window_active() {
                     pane.look_at_file(window, cx);
@@ -291,6 +302,8 @@ impl EditorPane {
             search: None,
             picker: None,
             service: Service::default(),
+            completing: None,
+            popups: Vec::new(),
             disk: Disk::default(),
             composing: None,
             vim: None,
@@ -548,11 +561,12 @@ impl EditorPane {
         }
     }
 
-    fn text_area(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn text_area(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let pane = cx.entity();
         let typing = matches!(self.stage, Stage::Ready) && !self.is_read_only();
         // Vim's keys may be an input method's in a text that isn't written to.
         let takes_text = typing || self.vim.is_some();
+        let popups = self.popups(cx);
         let view = self.view.clone();
         let over = canvas(
             |_, _, _| (),
@@ -565,6 +579,7 @@ impl EditorPane {
                 Self::see(&pane, window, cx);
                 Self::paint_problems(&pane, window, cx);
                 Self::paint_cursors(&pane, window, cx);
+                Self::mind_popups(&pane, window, cx);
             },
         );
         div()
@@ -604,6 +619,13 @@ impl EditorPane {
             .capture_action(cx.listener(|pane, _: &SelectToEnd, window, cx| {
                 pane.fill_whole(window, cx);
             }))
+            // The list's, while there is one; else the text's.
+            .capture_action(cx.listener(Self::completion_up))
+            .capture_action(cx.listener(Self::completion_down))
+            .capture_action(cx.listener(Self::completion_enter))
+            .capture_action(cx.listener(Self::completion_tab))
+            .capture_action(cx.listener(Self::completion_escape))
+            .on_action(cx.listener(Self::show_completions))
             .on_action(cx.listener(Self::tab))
             .on_action(cx.listener(Self::back_tab))
             .on_action(cx.listener(Self::escape))
@@ -625,6 +647,7 @@ impl EditorPane {
             })
             // After the view: the last to take the keyboard has it.
             .child(over.absolute().top_0().left_0().size_full())
+            .children(popups)
             .into_any_element()
     }
 }

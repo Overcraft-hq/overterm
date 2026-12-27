@@ -202,7 +202,8 @@ impl EditorPane {
         if !self.can_edit() {
             return;
         }
-        let text = self.fitting(text);
+        let typed = text;
+        let text = self.fitting(typed);
         let composed = self.composing(cx);
         let given = range.map(|range| self.place_of(range));
         let place = match composed {
@@ -225,6 +226,7 @@ impl EditorPane {
                 .unwrap_or_else(|| put_at(&selections, &[&text]))
         };
         self.edit(edit, Kind::Typing, window, cx);
+        self.completion_hears(typed, cx);
     }
 
     /// An input method's text so far, in the place of what it had before.
@@ -244,6 +246,7 @@ impl EditorPane {
         if !self.can_edit() {
             return;
         }
+        self.dismiss_completion(cx);
         if self.filling.as_ref().is_some_and(|filling| filling.going().is_some()) {
             // It composes in the view, which has to have the place.
             self.fill_whole(window, cx);

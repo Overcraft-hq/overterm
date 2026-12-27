@@ -372,6 +372,19 @@ impl EditorPane {
 
     // The keys
 
+    /// While a list of completions is there Esc closes it, by any of its
+    /// names, and `^N` and `^P` go through it as they do in Vim's own.
+    fn pressed_in_completions(&mut self, event: &KeystrokeEvent, cx: &mut Context<Self>) -> bool {
+        match &keys_of(event, Mode::Insert)[..] {
+            [key] if ends(key) => {
+                self.dismiss_completion(cx);
+                true
+            }
+            [Key::Control(key @ ('n' | 'p'))] => self.move_in_completions(*key == 'n', cx),
+            _ => false,
+        }
+    }
+
     /// A keystroke, before anything else hears of it; whether it was Vim's.
     fn pressed(
         &mut self,
@@ -379,6 +392,9 @@ impl EditorPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        if self.vim.is_some() && self.completes(cx) && self.pressed_in_completions(event, cx) {
+            return true;
+        }
         let Some(vim) = &mut self.vim else { return false };
         let mode = vim.engine.mode();
         if is_dead(event) {

@@ -11,7 +11,7 @@ use gpui::{
     size,
 };
 use image::RgbaImage;
-use overterm_lsp::{Diagnostic, Severity};
+use overterm_lsp::{Completion, Diagnostic, Severity};
 use overterm_syntax::Language;
 use overterm_text::{Rope, position};
 
@@ -328,6 +328,86 @@ fn what_is_wrong_in_a_wrapped_line() {
         );
         assert!(count(&of_row.to_image(), look.error) > 60, "row {row}");
     }
+}
+
+fn completions() -> Vec<Completion> {
+    let item = |label: &str, kind, detail: &str, documentation: Option<&str>| Completion {
+        label: label.into(),
+        text: label.into(),
+        kind: Some(kind),
+        detail: Some(detail.into()),
+        documentation: documentation.map(str::to_owned),
+        ..Completion::default()
+    };
+    let about = "```rust\nfn words(&self) -> Vec<&'a str>\n```\n---\nThe words of a greeting, one after \
+                 another, without what is between them.\n\n# Panics\nIf there are **more** than \
+                 `u32::MAX`, which no greeting has.\n\n- [one](https://a.b) and\n- `two`";
+    let mut items = vec![
+        item("words", 2, "fn(&self) -> Vec<&'a str>", Some(about)),
+        item("wordOfTheDay", 5, "String", Some("Short.")),
+        item("WORDS", 21, "usize", None),
+        item(
+            "WordStream",
+            22,
+            "WordStream<'a, impl Iterator<Item = &'a str> + Clone + Send>",
+            None,
+        ),
+    ];
+    for item in &mut items {
+        item.sort_text = Some(String::new());
+    }
+    items.extend((0..30).map(|index| item(&format!("word{index}"), 6, "&str", None)));
+    items
+}
+
+/// The list under its word, over it at the window's foot, and in a window that
+/// has hardly room for it.
+#[test]
+fn completions_are_seen() {
+    let look = Look::default();
+    let Some(mut stage) = Stage::new((900., 480.), |window, cx| {
+        EditorPane::with_text(SAMPLE, rust(), Look::default(), window, cx)
+    }) else {
+        return;
+    };
+    let list = |at: usize, stage: &mut Stage| {
+        stage.update(|pane, window, cx| {
+            pane.select(&[at..at], cx);
+            pane.type_text(None, "wo", window, cx);
+            pane.type_text(None, "r", window, cx);
+            pane.offer(completions(), cx);
+        });
+        stage.settle();
+    };
+    let height = |picture: &image::RgbaImage| {
+        let is_chosen = is_color(look.raised.blend(look.selection));
+        let rows = picture.rows().enumerate();
+        let rows = rows.filter(|(_, row)| row.clone().filter(|one| is_chosen(one)).count() > 200);
+        let rows: Vec<_> = rows.map(|(row, _)| row).collect();
+        rows.first().map(|row| *row as f32 / picture.height() as f32)
+    };
+    list(SAMPLE.find("times: usize").unwrap(), &mut stage);
+    let under = stage.picture("completion");
+    let at = height(&under).expect("a list");
+    assert!((0.2..0.3).contains(&at), "{at}: not under the fifth line");
+    // As the text is scrolled the list goes with it, and is gone with its line.
+    stage.update(|pane, _, cx| pane.move_in_completions(true, cx));
+    stage.settle();
+    stage.picture("completion-second");
+    stage.update(|pane, window, cx| pane.set_text(SAMPLE, window, cx));
+    list(SAMPLE.rfind("}\n").unwrap(), &mut stage);
+    let over = stage.picture("completion-over");
+    let at = height(&over).expect("a list");
+    assert!(at < 0.75, "{at}: not over the last line");
+    // The stage's window can't be made smaller: another one.
+    drop(stage);
+    let mut stage = Stage::new((300., 130.), |window, cx| {
+        EditorPane::with_text(SAMPLE, rust(), Look::default(), window, cx)
+    })
+    .unwrap();
+    list(SAMPLE.find("name: &").unwrap(), &mut stage);
+    let small = stage.picture("completion-small");
+    assert!(height(&small).is_some(), "no list in a small window");
 }
 
 /// Keys as a person presses them; only plain letters.

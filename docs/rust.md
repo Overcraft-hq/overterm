@@ -837,6 +837,18 @@ the interface; it is one type, `EditorPane`.
   - What is wrong is underlined, has a dot beside its line, and is said at the
     foot when the caret is on it (`problems.rs`). F8 and Shift-F8 go from one
     to the next, and the count at the foot opens them as a list (`picker.rs`).
+  - Completion (`completion.rs`) comes with the second letter of a word, with
+    the letters the server names, or with Ctrl-Space; `Options::completions`
+    off leaves only the last two. The words of the text are in it too, and
+    without a server they are all of it. It ranks as the Swift app does
+    (`matching.rs`). A snippet is put in with its defaults and the caret at its
+    first stop. With several carets there is none.
+  - An answer is about the text that was asked about. What was typed since is
+    kept with it (`bridge::Since`), and carries its places along.
+  - What is shown at a place of the text (`popup.rs`) lies over everything, on
+    the side of the line that has room, inside the window whatever its size,
+    and never has the keyboard: a list's keys are taken before the text's
+    while it is there.
   - The foot also says how it stands with the server: starting, running, which
     program was looked for and isn't here, or why it stopped (`foot.rs`).
   - The tests' server is the core's, `overterm-lsp-fake`: the test program plays
@@ -846,8 +858,8 @@ the interface; it is one type, `EditorPane`.
   changes and, for a line, of Return.
 
 Until there are tabs, `overterm-app <file>` opens a file in a window of its own;
-until there are settings, `OVERTERM_EDITOR="vimMode languageServers=false"` has
-them, by their names in the Swift app's `settings.json`.
+until there are settings, `OVERTERM_EDITOR="vimMode completions=false"` has them,
+by their names in the Swift app's `settings.json`: `languageServers` too.
 
 What it doesn't do: replace, compare the two sides of a conflict, fold without
 Vim's keys, a context menu, a middle click's paste on Linux, a file that isn't there yet, or
@@ -864,6 +876,8 @@ below the first number and all below the second:
 |---|---|---|---|
 | A key and its frame | 0.6, 2.7 | 1.1, 1.6 | 3.2, 4.3 |
 | The same in Vim's insert mode | 1.0, 2.1 | 1.3, 2.2 | 3.1, 4.5 |
+| The same with a language server | 0.8, 1.5 | 1.4, 3.6 | — |
+| A letter with 1,500 completions, and with 10,000 | 1.6; 6.3 | 2.2; 7.3 | — |
 | Vim's `j`, `w`, `x`, `dd`, `u`, `.`, `^D`, and a frame | 1.4, 6.0 | 1.6, 2.7 | 4.1, 11 |
 | Scrolled three lines, a frame | 0.7, 0.9 | 0.7, 0.9 | 0.1, 0.2 |
 | Scrolled five screens, a frame | 2.2, 3.3 | 2.2, 3.4 | 0.1, 0.2 |
@@ -884,7 +898,8 @@ Vim's don't, and what is left of them is telling the view.
 
 `OVERTERM_MEASURE=<file> cargo test --release -p overterm-editor --lib --
 --ignored --nocapture --test-threads=1 measure` says them for any file (a copy
-of it), without Vim's keys and with them, and the app's `diagnose`
+of it), without Vim's keys and with them, without a language server and with
+the tests' one, and the app's `diagnose`
 (`OVERTERM_DIAGNOSE_ONLY=editor`) in a real window.
 
 #### Pictures without a screen

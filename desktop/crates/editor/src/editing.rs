@@ -91,6 +91,7 @@ impl EditorPane {
             self.parse(cx);
             self.server_follows(splices, &text);
             self.picker_follows(splices);
+            self.completion_follows(splices);
             self.search_followed(splices, cx);
             cx.emit(EditorEvent::Changed);
         }
@@ -209,6 +210,7 @@ impl EditorPane {
             self.whole_word = false;
             self.document.buffer_mut().end_step();
             self.vim_looks(cx);
+            self.completion_looks(cx);
             cx.emit(EditorEvent::Selected);
             // The foot says what is wrong where the caret is.
             if self.options.relative_line_numbers || !self.service.problems.is_empty() {

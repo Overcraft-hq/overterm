@@ -21,6 +21,7 @@
 
 mod bridge;
 mod colors;
+mod completion;
 mod disk;
 mod editing;
 mod filling;
@@ -29,9 +30,12 @@ mod foot;
 mod input;
 mod keys;
 mod look;
+mod matching;
 mod pane;
 mod picker;
+mod popup;
 mod problems;
+mod prose;
 mod search;
 mod servers;
 #[cfg(test)]

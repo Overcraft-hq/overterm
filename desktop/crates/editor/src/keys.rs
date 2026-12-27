@@ -31,6 +31,7 @@ actions!(
         NextProblem,
         PreviousProblem,
         ListProblems,
+        Complete,
     ]
 );
 
@@ -157,6 +158,7 @@ const ALL: &[Command] = commands![
     "editor.nextProblem", "Next Problem", Text, NextProblem, ["f8"], ["f8"], ["f8"];
     "editor.previousProblem", "Previous Problem", Text, PreviousProblem, ["shift-f8"], ["shift-f8"], ["shift-f8"];
     "editor.problems", "Problems in File…", Editor, ListProblems, ["cmd-shift-m"], ["ctrl-shift-m"], ["ctrl-shift-m"];
+    "editor.complete", "Show Completions", Text, Complete, ["ctrl-space"], ["ctrl-space"], ["ctrl-space"];
 
     "editor.newLine", "New Line", Field, Enter { secondary: false, shift: false }, ["enter"], ["enter"], ["enter"];
     "editor.newLineShifted", "New Line", Field, Enter { secondary: false, shift: true }, ["shift-enter"], ["shift-enter"], ["shift-enter"];

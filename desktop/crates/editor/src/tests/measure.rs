@@ -8,10 +8,12 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use gpui::Focusable as _;
+use overterm_lsp::{OpenText, Status};
 use overterm_text::{Document, position};
 use overterm_vim::Key;
 
 use super::pictures::Stage;
+use super::serving::Bench;
 use crate::pane::Read;
 use crate::{EditorPane, Look, Options, VimMemory};
 
@@ -251,6 +253,61 @@ fn measure_keys() {
             });
             once("    its frame", || stage.frame_only());
             fill(&mut stage);
+        }
+    }
+}
+
+/// The same keys without a language server and with one that says something
+/// of each change, and with a list of completions there.
+#[test]
+#[ignore = "run by hand, with a large file"]
+fn measure_servers() {
+    let items = |count: usize| {
+        let item = |index: usize| overterm_lsp::Completion {
+            label: format!("some_name_{index}_of_thousands"),
+            sort_text: Some(format!("{index:05}")),
+            detail: Some("fn(&self, usize) -> Option<usize>".into()),
+            ..overterm_lsp::Completion::default()
+        };
+        (0..count).map(item).collect::<Vec<_>>()
+    };
+    let bench = Bench::new(&[]);
+    bench.serve("rust", &["quick"]);
+    for (what, servers) in [("WITHOUT", None), ("WITH", bench.options().servers)] {
+        let has = servers.is_some();
+        let (mut stage, _file) = opened(Options { servers, ..Options::default() });
+        stage.update(|pane, _, cx| {
+            let middle = position::line_start(pane.text(), position::lines(pane.text()) / 2);
+            pane.select(&[middle..middle], cx);
+            pane.serve(cx);
+        });
+        stage.settle();
+        let status = |pane: &EditorPane| pane.service.server.as_ref().map(OpenText::status);
+        while has && stage.update(|pane, _, _| status(pane)) != Some(Status::Running) {
+            stage.cx.run_until_parked();
+        }
+        println!("{what} A SERVER");
+        // Commas: no word, so no list.
+        Times::of(100, || press(",", &mut stage)).say("a key");
+        Times::of(100, || {
+            press(",", &mut stage);
+            stage.frame_only();
+        })
+        .say("a key and its frame");
+        for count in [100, 1_500, 10_000] {
+            press("space", &mut stage);
+            press("s", &mut stage);
+            press("o", &mut stage);
+            stage.update(|pane, _, cx| pane.offer(items(count), cx));
+            stage.frame_only();
+            let letters = ["m", "e", "_", "n", "a", "m", "e", "_"].into_iter().cycle();
+            let mut letters = letters.take(8 * 8);
+            Times::of(8, || {
+                press(letters.next().unwrap(), &mut stage);
+                stage.frame_only();
+            })
+            .say(&format!("a letter with {count} completions, a frame"));
+            assert!(stage.update(|pane, _, cx| pane.completes(cx)));
         }
     }
 }
