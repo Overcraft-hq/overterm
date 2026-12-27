@@ -1253,6 +1253,10 @@ the head of each crate's `lib.rs`.
 - **Closing always asks**: a tab, several, a window, the app. Only a shell that
   ends by itself closes silently, unless it ended at once: then the pane stays,
   with what it said.
+- **What the strip hides is closed only by an answer of its own**: Close Other
+  Tabs' question says how many a folded or stashed group holds, where, and how
+  many of them run (`why_hidden`), with "Close All" beside "Close". The Swift app
+  has a tick for it; the system's question takes only answers through GPUI.
 - **A panel says itself what it is** (`About`: its name, icon, key, whether it
   stands beside the tabs or over them), and the host lists them (`PANELS`).
   The rail, the keys and the menu come of that. A new one adds itself there.

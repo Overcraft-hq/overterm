@@ -103,10 +103,9 @@ impl Workspace {
         entries.push(close.into());
         for (name, right) in [("Close Other Tabs", false), ("Close Tabs to the Right", true)] {
             let others = self.closable(id, right);
-            let any = !others.is_empty();
+            let any = !others.0.is_empty();
             let line = Self::line(name, cx, move |it, window, cx| {
-                let others = it.closable(id, right);
-                it.close_tabs(others, window, cx);
+                it.close_others(id, right, window, cx);
             });
             entries.push(line.enabled(any).into());
         }

@@ -6,7 +6,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{AnyWindowHandle, App, AsyncWindowContext, Context, PromptLevel, Window, WindowHandle};
-use overterm_layout::{GRACE, PaneId, Placement, Tab, TabId, close_words, ending_words};
+use overterm_layout::{
+    GRACE, PaneId, Placement, Tab, TabId, close_words, ending_words, hidden_words,
+};
 
 use crate::commands::{PinTab, ReopenTab, command};
 use crate::menu::{Entry, MenuItem};
@@ -22,12 +24,6 @@ struct Asked {
     items: Vec<Rc<dyn Item>>,
     /// Files alone need no question but their own.
     has_terminal: bool,
-}
-
-enum Answer {
-    Close,
-    /// Nothing runs on.
-    End,
 }
 
 /// What still runs, by its name.
@@ -100,14 +96,26 @@ impl Workspace {
     }
 
     /// The others in the strip, or those after a tab: what the two verbs that
-    /// close several mean. Never a pinned one, nor one the strip hides.
-    pub(crate) fn closable(&self, from: TabId, right: bool) -> Vec<TabId> {
+    /// close several mean, and apart from them those that the strip hides.
+    /// Never a pinned one.
+    pub(crate) fn closable(&self, from: TabId, right: bool) -> (Vec<TabId>, Vec<TabId>) {
         let at = self.tabs.index(from).unwrap_or_default();
         let drawn = self.tabs.drawn();
         let tabs = self.tabs.iter().enumerate();
         let others = tabs.filter(|(index, tab)| tab.id != from && (!right || *index > at));
-        let closable = others.filter(|(_, tab)| !tab.is_pinned() && drawn.contains(&tab.id));
-        closable.map(|(_, tab)| tab.id).collect()
+        let closable = others.filter(|(_, tab)| !tab.is_pinned()).map(|(_, tab)| tab.id);
+        closable.partition(|it| drawn.contains(it))
+    }
+
+    pub(crate) fn close_others(
+        &mut self,
+        from: TabId,
+        right: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (drawn, hidden) = self.closable(from, right);
+        self.close_all(drawn, hidden, window, cx);
     }
 
     /// What the key for it closes: the selected tab. A pinned one says why
@@ -134,6 +142,18 @@ impl Workspace {
 
     /// Closes tabs, asking once for all of them.
     pub fn close_tabs(&mut self, ids: Vec<TabId>, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_all(ids, Vec::new(), window, cx);
+    }
+
+    /// `hidden`: others that the strip doesn't draw. The question names them,
+    /// and they go only by an answer of their own.
+    fn close_all(
+        &mut self,
+        ids: Vec<TabId>,
+        hidden: Vec<TabId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if ids.is_empty() || self.asking {
             return;
         }
@@ -143,7 +163,7 @@ impl Workspace {
         }
         self.asking = true;
         let closing = cx.spawn_in(window, async move |this, cx| {
-            if let Some((going, busy)) = Self::ask_for_tabs(&this, &ids, cx).await {
+            if let Some((going, busy)) = Self::ask_for_tabs(&this, &ids, &hidden, cx).await {
                 let _ = this.update_in(cx, |this, window, cx| this.end(&going, &busy, window, cx));
             }
             let _ = this.update(cx, |this, _| this.asking = false);
@@ -155,13 +175,19 @@ impl Workspace {
     async fn ask_for_tabs(
         this: &gpui::WeakEntity<Self>,
         ids: &[TabId],
+        hidden: &[TabId],
         cx: &mut AsyncWindowContext,
     ) -> Option<(Vec<TabId>, Vec<TabId>)> {
         let mut asked = this.update(cx, |this, cx| this.asked(ids, cx)).ok()?;
-        let mut busy = busy(&mut asked, cx).await;
-        let shells: Vec<&Asked> = asked.iter().filter(|it| it.has_terminal).collect();
-        if let Some(first) = shells.first() {
-            let count = shells.len();
+        let mut hidden = this.update(cx, |this, cx| this.asked(hidden, cx)).ok()?;
+        let mut runs = busy(&mut asked, cx).await;
+        let runs_hidden = busy(&mut hidden, cx).await;
+        let shells = asked.iter().filter(|it| it.has_terminal).count();
+        // Files ask for themselves, but not for what the strip hides.
+        let count = if shells == 0 && !hidden.is_empty() { asked.len() } else { shells };
+        if let Some(first) =
+            asked.iter().find(|it| it.has_terminal || shells == 0).filter(|_| count > 0)
+        {
             let (question, title) = match count {
                 1 => {
                     let title = this.read_with(cx, |this, _| {
@@ -172,29 +198,42 @@ impl Workspace {
                 _ => (format!("Close {count} tabs?"), format!("Close {count} Tabs")),
             };
             // The window goes with its last tab, and what still runs with it.
-            let (is_last, ending, back) = this
+            let (is_last, ending, back, why) = this
                 .read_with(cx, |this, cx| {
+                    let hidden: Vec<TabId> = hidden.iter().map(|it| it.id).collect();
+                    let why = this.tabs.why_hidden(&hidden);
                     let is_last = this.tabs.iter().all(|it| ids.contains(&it.id));
                     let ending = if is_last { this.ending() } else { String::new() };
-                    (is_last, ending, this.key_of::<ReopenTab>(cx))
+                    (is_last, ending, this.key_of::<ReopenTab>(cx), why)
                 })
                 .ok()?;
-            let graced = !busy.is_empty() && !is_last;
+            let graced = !runs.is_empty() && !is_last;
             let back = back.unwrap_or_else(|| command::<ReopenTab>().title.into());
-            let warning = warning(count, &named(&asked, &busy), graced, &back);
-            let detail = [warning, ending].into_iter().filter(|it| !it.is_empty());
-            let detail = detail.collect::<Vec<_>>().join("\n\n");
-            let answers = match graced {
-                true => vec![title, "End Now".into(), "Cancel".into()],
-                false => vec![title, "Cancel".into()],
+            let warning = match shells {
+                0 => String::new(),
+                _ => warning(count, &named(&asked, &runs), graced, &back),
             };
-            match ask(&question, &detail, &answers, cx).await? {
-                Answer::Close if graced => {}
-                _ => busy.clear(),
+            let more = match hidden.len() {
+                0 => String::new(),
+                more => hidden_words(more, runs_hidden.len(), &why),
+            };
+            let detail = [warning, more, ending].into_iter().filter(|it| !it.is_empty());
+            let detail = detail.collect::<Vec<_>>().join("\n\n");
+            let all = (!hidden.is_empty())
+                .then(|| format!("Close All {} Tabs", asked.len() + hidden.len()));
+            let end = graced.then(|| "End Now".to_owned());
+            let answers = [Some(title), all.clone(), end.clone(), Some("Cancel".into())];
+            let answers: Vec<String> = answers.into_iter().flatten().collect();
+            let answer = answers.get(ask(&question, &detail, &answers, cx).await?).cloned();
+            if answer == all && all.is_some() {
+                asked.extend(hidden);
+                runs.extend(runs_hidden);
+            } else if !graced || answer == end {
+                runs.clear();
             }
         }
         let going = may_go(&asked, cx).await;
-        Some((going, busy))
+        Some((going, runs))
     }
 
     fn ending(&self) -> String {
@@ -426,22 +465,18 @@ async fn ask_for_pane(
     may.await.then_some(())
 }
 
-/// What was answered, None for the last answer, which is Cancel.
+/// Which of the answers it is, None for the last, which is Cancel.
 async fn ask(
     question: &str,
     detail: &str,
     answers: &[String],
     cx: &mut AsyncWindowContext,
-) -> Option<Answer> {
+) -> Option<usize> {
     let buttons: Vec<&str> = answers.iter().map(String::as_str).collect();
     let answer = cx.update(|window, cx| {
         window.prompt(PromptLevel::Warning, question, Some(detail), &buttons, cx)
     });
-    match answer.ok()?.await.ok()? {
-        cancel if cancel + 1 >= answers.len() => None,
-        0 => Some(Answer::Close),
-        _ => Some(Answer::End),
-    }
+    answer.ok()?.await.ok().filter(|it| it + 1 < answers.len())
 }
 
 /// Every window of the app that has tabs.

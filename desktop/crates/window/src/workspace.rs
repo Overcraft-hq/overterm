@@ -883,8 +883,7 @@ impl Workspace {
             }
             Action::CloseTab(which) => {
                 if let Some(id) = self.tabs.selected_id() {
-                    let others = self.closable(id, *which == CloseTab::Right);
-                    self.close_tabs(others, window, cx);
+                    self.close_others(id, *which == CloseTab::Right, window, cx);
                 }
                 return true;
             }
