@@ -22,6 +22,7 @@ pub mod address;
 pub mod agent;
 pub mod backend;
 pub mod command;
+pub mod compare;
 pub mod config;
 pub mod diagnostic;
 pub mod disk;
