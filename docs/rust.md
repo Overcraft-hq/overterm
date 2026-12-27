@@ -899,6 +899,11 @@ the interface; it is one type, `EditorPane`.
   - What is wrong is underlined, has a dot beside its line, and is said at the
     foot when the caret is on it (`problems.rs`). F8 and Shift-F8 go from one
     to the next, and the count at the foot opens them as a list (`picker.rs`).
+    ⇧⌘M, or Ctrl-Shift-M, lists those of every open file, in all the app's
+    windows: the files with the worst first, 2,000 at most and the rest counted.
+    Every word typed has to be somewhere in a row (`warning main.rs unused`),
+    Tab turns between the two lists, and what a server finds meanwhile comes
+    into them.
   - Completion (`completion.rs`) comes with the second letter of a word, with
     the letters the server names, or with Ctrl-Space; `Options::completions`
     off leaves only the last two. The words of the text are in it too, and
@@ -1044,6 +1049,7 @@ Wayland.
 | In a project with its language server: the pointer on a name; ⌘ (Ctrl) held over it, and a click; into the box that is shown, and out | What it is after half a second; it is underlined and the click goes there, into another window if need be; the box stays while the pointer is in it |
 | There, F2 on a name that other files have too, one of them open in another window with something unsaved | What will change is listed before anything does; the window's text changes with one undo, the rest are written |
 | After a click with ⌘ (Ctrl) held into another file: back and forward by the keys and by the mouse's side buttons | The window one came from is in front with the caret where it was, and the other one again |
+| ⇧⌘M (Ctrl-Shift-M) with two files open in two windows, one with a mistake; Return on it | Both files' problems are there, the errors first; the other window comes to the front, at the place |
 | ⌘P (Ctrl-P) in a big repository, some letters at once and Return right after; again, and Return alone | The list is there at once and the files soon after; it goes to what was typed; it goes back to the file before |
 | VoiceOver (Mac), Orca (Linux) | It says the file's name and that it is a text; reads by letter, word and line as the caret moves, and what is selected; in the find bar the count |
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |

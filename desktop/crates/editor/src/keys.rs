@@ -169,7 +169,7 @@ const ALL: &[Command] = commands![
     "editor.toggleSoftWrap", "Toggle Soft Wrap", Text, ToggleWrap, ["alt-z"], ["alt-z"], ["alt-z"];
     "editor.nextProblem", "Next Problem", Text, NextProblem, ["f8"], ["f8"], ["f8"];
     "editor.previousProblem", "Previous Problem", Text, PreviousProblem, ["shift-f8"], ["shift-f8"], ["shift-f8"];
-    "editor.problems", "Problems in File…", Editor, ListProblems, ["cmd-shift-m"], ["ctrl-shift-m"], ["ctrl-shift-m"];
+    "editor.problems", "Problems in Open Files…", Editor, ListProblems, ["cmd-shift-m"], ["ctrl-shift-m"], ["ctrl-shift-m"];
     "editor.complete", "Show Completions", Text, Complete, ["ctrl-space"], ["ctrl-space"], ["ctrl-space"];
     "editor.parameterHints", "Show Parameter Hints", Text, ShowSignature, [], ["ctrl-shift-space"], ["ctrl-shift-space"];
     "editor.showHover", "Show Hover", Text, ShowHover, ["alt-f1"], ["ctrl-f1"], ["ctrl-f1"];

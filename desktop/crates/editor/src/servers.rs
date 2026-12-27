@@ -149,6 +149,7 @@ impl EditorPane {
         let Some(server) = &self.service.server else { return };
         self.service.problems = server.diagnostics();
         self.service.standing = Standing::Is(server.status());
+        Self::tell_lists(cx);
         cx.notify();
     }
 

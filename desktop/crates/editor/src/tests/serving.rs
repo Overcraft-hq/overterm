@@ -14,8 +14,10 @@ use overterm_platform::process::warden::Guard;
 use overterm_platform::process::{Environment, Processes};
 use serde_json::Value;
 
+use super::going::{gone_to, rows};
 use super::{APP, select, shown, with};
-use crate::{EditorPane, Look, Options, Permission, Serving, keys};
+use crate::problems::ProblemsOf;
+use crate::{EditorPane, Look, Options, Permission, Serving, Target, keys};
 
 /// Not a test: the server, in a process of its own. What libtest prints
 /// around it is no message, and passed over by who reads it.
@@ -230,11 +232,11 @@ fn from_one_problem_to_the_next(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("shift-f8 shift-f8");
     assert_eq!(shown(&pane, cx), "bad\n\n worst |faint\n");
 
-    let list = if cfg!(target_os = "macos") { "cmd-shift-m" } else { "ctrl-shift-m" };
-    cx.simulate_keystrokes(list);
-    let rows = |cx: &mut VisualTestContext| {
-        pane.read_with(cx, |pane, _| pane.picker.as_ref().map(|picker| picker.texts()))
+    let list = |cx: &mut VisualTestContext| {
+        pane.update_in(cx, |pane, window, cx| pane.list_problems(ProblemsOf::File, window, cx));
     };
+    list(cx);
+    let rows = |cx: &mut VisualTestContext| rows(&pane, cx);
     let (bad, worst) = ("warning|a bad word|Line 1:1", "error|a worst word|Line 3:2");
     assert_eq!(rows(cx).unwrap(), [bad, worst, "hint|a faint word|Line 3:8"]);
     cx.simulate_input("RST");
@@ -244,9 +246,55 @@ fn from_one_problem_to_the_next(cx: &mut TestAppContext) {
     // The text has the keyboard again.
     cx.simulate_input("x");
     assert_eq!(shown(&pane, cx), "bad\n\n x|worst faint\n");
-    cx.simulate_keystrokes(list);
+    list(cx);
     cx.simulate_keystrokes("down down down up escape");
     assert_eq!((rows(cx), shown(&pane, cx)), (None, "bad\n\n x|worst faint\n".into()));
+}
+
+/// Those of all the files that are open, in whatever window: the ones with
+/// the worst first, and as the server finds them.
+#[gpui::test]
+fn problems_of_every_open_file(cx: &mut TestAppContext) {
+    let bench = Bench::new(&[]);
+    let (faint, _) = bench.open("a.go", "faint\n", bench.options(), cx);
+    let (_worst, _) = bench.open("src/b.go", "fine\nbad worst\n", bench.options(), cx);
+    // A copy of the first in another checkout, and one without any problem.
+    fs::create_dir_all(bench.folder.path().join("repo/other/.git")).unwrap();
+    let (_other, _) = bench.open("other/a.go", "bad\n", bench.options(), cx);
+    let (pane, cx) = bench.open("fine.go", "fine\n", bench.options(), cx);
+    let gone = gone_to(&pane, cx);
+    let summary = |cx: &mut VisualTestContext| {
+        pane.read_with(cx, |pane, _| pane.picker.as_ref().unwrap().summary.clone())
+    };
+    let list = if cfg!(target_os = "macos") { "cmd-shift-m" } else { "ctrl-shift-m" };
+    cx.simulate_keystrokes(list);
+    let worst = "error|a worst word|src/b.go:2:5";
+    let bad = "warning|a bad word|src/b.go:2:1";
+    let copy = "warning|a bad word|other/a.go:1:1";
+    let hint = "hint|a faint word|a.go:1:1";
+    until("all are listed", cx, |cx| rows(&pane, cx).unwrap() == [worst, bad, copy, hint]);
+    assert_eq!(summary(cx), "1 error, 2 warnings, 1 note in 3 files");
+    // Every word, wherever in the row it is; and more as it is found.
+    cx.simulate_input("WARN src bad");
+    assert_eq!(rows(&pane, cx).unwrap(), [bad]);
+    for _ in " src bad".chars() {
+        cx.simulate_keystrokes("backspace");
+    }
+    assert_eq!(rows(&pane, cx).unwrap(), [bad, copy]);
+    faint.update_in(cx, |pane, window, cx| {
+        pane.select(&[0..5], cx);
+        pane.type_text(None, "now bad", window, cx);
+    });
+    let more = "warning|a bad word|a.go:1:5";
+    until("it is listed too", cx, |cx| rows(&pane, cx).unwrap() == [bad, more, copy]);
+    assert_eq!(summary(cx), "1 error, 3 warnings in 3 files");
+    // This file's, for the same words, and back.
+    cx.simulate_keystrokes("tab");
+    assert_eq!((rows(&pane, cx).unwrap(), summary(cx)), (vec![], String::new()));
+    cx.simulate_keystrokes("tab down enter");
+    let target = Target::Place { file: bench.folder.path().join("repo").join("a.go"), place: 4..4 };
+    assert_eq!(*gone.borrow(), [target]);
+    assert!(rows(&pane, cx).is_none());
 }
 
 #[gpui::test]

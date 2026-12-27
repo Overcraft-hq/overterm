@@ -18,6 +18,7 @@ use serde_json::json;
 
 use super::Shown;
 use super::serving::Bench;
+use crate::problems::ProblemsOf;
 use crate::{EditorPane, Look, Options, Shape};
 
 pub(crate) struct Stage {
@@ -295,7 +296,7 @@ fn what_is_wrong_is_marked() {
     for (color, name) in [(look.error, "error"), (look.caution, "warning"), (look.note, "note")] {
         assert!(count(&picture, color) > count(&plain, color) + 40, "no {name} is marked");
     }
-    stage.update(|pane, window, cx| pane.list_problems(window, cx));
+    stage.update(|pane, window, cx| pane.list_problems(ProblemsOf::File, window, cx));
     stage.settle();
     let picture = stage.picture("problems-list");
     assert!(count(&picture, look.raised) > 20_000, "there is no list");

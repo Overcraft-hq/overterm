@@ -30,6 +30,7 @@ use crate::keys;
 use crate::look::Look;
 use crate::picker::Picker;
 use crate::places::{Target, top};
+use crate::problems::ProblemsOf;
 use crate::renaming::Renaming;
 use crate::search::Search;
 use crate::servers::{Service, Serving};
@@ -767,7 +768,7 @@ impl Render for EditorPane {
                 pane.choose(false, window, cx);
             }))
             .on_action(cx.listener(|pane, _: &keys::ListProblems, window, cx| {
-                pane.list_problems(window, cx);
+                pane.list_problems(ProblemsOf::OpenFiles, window, cx);
             }))
             .on_action(cx.listener(|pane, _: &keys::RestartServer, _, cx| pane.restart_server(cx)))
             .on_action(cx.listener(Self::list_symbols))

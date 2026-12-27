@@ -321,7 +321,7 @@ fn name_of(file: &str) -> &str {
 
 impl EditorPane {
     /// The checkout the file is in, and the file's path in it.
-    fn place_in_checkout(&self) -> Option<(PathBuf, String)> {
+    pub(crate) fn place_in_checkout(&self) -> Option<(PathBuf, String)> {
         let top = self.top.as_deref()?;
         let path = self.file()?.strip_prefix(top).ok()?;
         let parts: Vec<_> = path.iter().map(|part| part.to_string_lossy()).collect();

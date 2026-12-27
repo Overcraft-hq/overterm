@@ -8,8 +8,9 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, AppContext as _, BoxShadow, Context, Entity, Focusable as _, FontWeight,
-    HighlightStyle, Hsla, MouseButton, Role, ScrollStrategy, SharedString, StyledText,
-    Subscription, Task, UniformListScrollHandle, Window, div, point, prelude::*, px, uniform_list,
+    HighlightStyle, Hsla, KeyDownEvent, MouseButton, Role, ScrollStrategy, SharedString,
+    StyledText, Subscription, Task, UniformListScrollHandle, Window, div, point, prelude::*, px,
+    uniform_list,
 };
 use gpui_base::input::{
     Enter, Escape, Input, InputAccessibility, InputEditorStyle, InputEvent, InputState, MoveDown,
@@ -23,6 +24,7 @@ use crate::look::Look;
 use crate::matching::Matcher;
 use crate::pane::EditorPane;
 use crate::places::{self, Target};
+use crate::problems::ProblemsOf;
 
 /// As many are seen at once.
 const SEEN: usize = 12;
@@ -31,8 +33,10 @@ const ROW: f32 = 26.;
 /// What the field does to the rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Order {
-    /// Those that have what is typed, as they were.
+    /// Those that have every word that is typed, as they were.
     AsGiven,
+    /// The same, and more may come as the servers find it.
+    Problems(ProblemsOf),
     /// Those whose text what is typed may stand for, the likeliest first.
     Ranked,
     /// What is typed is a line, and the only row is that one.
@@ -69,8 +73,10 @@ pub(crate) struct Picker {
     title: SharedString,
     /// Said where there is nothing.
     empty: SharedString,
+    /// What it has, in a few words under it.
+    pub summary: String,
     field: Entity<InputState>,
-    order: Order,
+    pub order: Order,
     rows: Vec<Row>,
     shown: Vec<Shown>,
     chosen: usize,
@@ -93,10 +99,14 @@ impl Picker {
         }
         let all = self.rows.iter().enumerate();
         self.shown = match self.order {
-            Order::AsGiven => {
-                let wanted = typed.to_lowercase();
-                let has = |text: &str| text.to_lowercase().contains(&wanted);
-                all.filter(|(_, row)| has(&row.text) || has(&row.detail))
+            Order::AsGiven | Order::Problems(_) => {
+                let typed = typed.to_lowercase();
+                let has_all = |row: &Row| {
+                    let whole = format!("{} {} {}", row.badge, row.detail, row.text);
+                    let whole = whole.to_lowercase();
+                    typed.split_whitespace().all(|word| whole.contains(word))
+                };
+                all.filter(|(_, row)| typed.is_empty() || has_all(row))
                     .map(|(row, _)| Shown { row, letters: Vec::new() })
                     .collect()
             }
@@ -136,6 +146,30 @@ impl Picker {
         self.empty = empty.into();
         let typed = self.typed(cx);
         self.filter(&typed, text);
+    }
+
+    /// Other rows in place of these, for what is typed; the chosen one is where
+    /// it was in the list.
+    pub fn renew(&mut self, rows: Vec<Row>, text: &Rope, cx: &App) {
+        let chosen = self.chosen;
+        self.rows = rows;
+        let typed = self.typed(cx);
+        self.filter(&typed, text);
+        self.chosen = chosen.min(self.shown.len().saturating_sub(1));
+        self.scroll.scroll_to_item(self.chosen, ScrollStrategy::Nearest);
+    }
+
+    pub fn type_in(
+        &mut self,
+        typed: &str,
+        text: &Rope,
+        window: &mut Window,
+        cx: &mut Context<EditorPane>,
+    ) {
+        self.field.update(cx, |field, cx| {
+            field.set_value(typed.to_owned(), window, cx);
+        });
+        self.filter(typed, text);
     }
 
     /// These rows, with the letters that were typed; `empty` when there are none.
@@ -262,6 +296,7 @@ impl EditorPane {
         let mut picker = Picker {
             title,
             empty: empty.into(),
+            summary: String::new(),
             field,
             order,
             rows,
@@ -380,6 +415,33 @@ impl EditorPane {
                 ),
                 _ => area.child(list),
             });
+        let below = match picker.order {
+            Order::Problems(of) => Some(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(px(8.))
+                    .px(px(10.))
+                    .py(px(4.))
+                    .border_t_1()
+                    .border_color(look.border)
+                    .text_color(look.dim)
+                    .child(div().flex_1().min_w_0().truncate().child(picker.summary.clone()))
+                    .child(
+                        self.button(
+                            "other",
+                            format!("{} (Tab)", of.other().name()),
+                            of.other().name(),
+                        )
+                        .flex_none()
+                        .on_click(cx.listener(|pane, _, window, cx| {
+                            pane.list_other_problems(window, cx);
+                        })),
+                    ),
+            ),
+            _ => None,
+        };
         Some(
             div()
                 .absolute()
@@ -418,8 +480,16 @@ impl EditorPane {
                             cx.stop_propagation();
                             pane.close_picker(window, cx);
                         }))
+                        .capture_key_down(cx.listener(|pane, event: &KeyDownEvent, window, cx| {
+                            let key = &event.keystroke;
+                            if key.key == "tab" && !key.modifiers.modified() {
+                                cx.stop_propagation();
+                                pane.list_other_problems(window, cx);
+                            }
+                        }))
                         .child(head)
-                        .child(list),
+                        .child(list)
+                        .children(below),
                 )
                 .into_any_element(),
         )
