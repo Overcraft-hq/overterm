@@ -15,6 +15,8 @@
 //! row each, their top-level fields as columns.
 
 pub mod dns;
+pub mod monitor;
+mod page;
 pub mod wire;
 
 use std::future::Future;
@@ -935,6 +937,10 @@ async fn collections(state: &mut State, schema: &str) -> Result<Vec<CatalogTable
 }
 
 impl Driver for MongoDriver {
+    fn monitoring(&self) -> Option<&dyn overterm_database::monitoring::Monitoring> {
+        Some(self)
+    }
+
     fn connect(&self) -> Answer<'_, ()> {
         self.with(|_| Box::pin(async { Ok(()) }))
     }

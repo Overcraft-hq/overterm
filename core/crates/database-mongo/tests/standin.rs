@@ -77,6 +77,19 @@ fn binary(value: Option<&Value>) -> String {
 }
 
 /// What the stand-in answers a command with.
+/// An aggregate's first stage's name.
+fn stage(body: &Document) -> String {
+    match body.get("pipeline") {
+        Some(Value::Array(stages)) => match stages.first() {
+            Some(Value::Document(stage)) => {
+                stage.fields.first().map(|it| it.0.clone()).unwrap_or_default()
+            }
+            _ => String::new(),
+        },
+        _ => String::new(),
+    }
+}
+
 fn answer(
     body: &Document,
     behaviour: &Behaviour,
@@ -133,6 +146,9 @@ fn answer(
                 ("payload", Value::Binary(0, last.into_bytes())),
             ])
         }
+        "find" if body.get("find") == Some(&text("system.profile")) => {
+            cursor(&format!("{database}.system.profile"), 0, "firstBatch", vec![])
+        }
         "find" => {
             let batch = match body.get("batchSize").and_then(Value::int) {
                 Some(n) => n as usize,
@@ -180,6 +196,37 @@ fn answer(
             };
             ok(vec![("n", Value::Int32(count))])
         }
+        "serverStatus" => refused(
+            13,
+            "Unauthorized",
+            "not authorized on admin to execute command { serverStatus: 1 }",
+        ),
+        "collStats" => ok(vec![
+            ("count", Value::Int32(2)),
+            ("size", Value::Int32(100)),
+            ("storageSize", Value::Int32(4096)),
+            ("indexSizes", Value::Document(doc(vec![("_id_", Value::Int32(4096))]))),
+        ]),
+        "profile" => ok(vec![("was", Value::Int32(0))]),
+        "killOp" => ok(vec![("info", text("attempting to kill op"))]),
+        "aggregate" if stage(body) == "$queryStats" || stage(body) == "$collStats" => {
+            refused(40324, "Location40324", "Unrecognized pipeline stage name")
+        }
+        "aggregate" if stage(body) == "$currentOp" => cursor(
+            "admin.$cmd.aggregate",
+            0,
+            "firstBatch",
+            vec![Value::Document(doc(vec![
+                ("opid", Value::Int32(5)),
+                ("active", Value::Bool(true)),
+                ("op", text("query")),
+                ("ns", text("shop.users")),
+                ("client", text("127.0.0.1:5000")),
+                ("connectionId", Value::Int32(3)),
+                ("secs_running", Value::Int32(2)),
+                ("command", Value::Document(doc(vec![("find", text("users"))]))),
+            ]))],
+        ),
         "aggregate" => cursor(
             &format!("{database}.users"),
             0,
@@ -389,4 +436,61 @@ fn nobody_listening_is_said_with_the_address() {
         .expect_err("refused")
         .to_string();
     assert!(said.starts_with(&format!("Couldn't reach MongoDB at 127.0.0.1:{port}")), "{said}");
+}
+
+/// The Server page through the stand-in: serverStatus refused said as a
+/// note; `$currentOp`'s operations as sessions; no `$queryStats` and the
+/// profiler off said with its command; sizes from listDatabases and
+/// collStats (no `$collStats` here), views left out; killOp sent, never a
+/// session ended and never on a read-only connection.
+#[test]
+fn the_server_page() {
+    use overterm_database::monitoring::{MonitorPart, Monitored};
+    let standin = Standin::new();
+    let behaviour = Behaviour::default();
+    let seen = behaviour.seen.clone();
+    let port = standin.start(behaviour);
+    let driver = standin.driver(config(format!("127.0.0.1:{port}")));
+    let page = driver.monitoring().expect("MongoDB has a page");
+    assert_eq!(page.parts().len(), 5);
+    assert_eq!(page.parts()[2], MonitorPart::SlowQueries);
+
+    let overview = block_on(page.overview()).unwrap();
+    assert_eq!(overview.facts[0].value, "—");
+    assert_eq!(overview.facts.last().unwrap().value, "standalone");
+    assert!(overview.notes[0].starts_with("serverStatus was refused (not authorized"));
+
+    let Monitored::Value(sessions) = block_on(page.activity()).unwrap() else { panic!() };
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0].statement.as_deref(), Some(r#"{ "find": "users" }"#));
+
+    let Monitored::Unavailable(gap) = block_on(page.slow_queries()).unwrap() else { panic!() };
+    assert!(gap.reason.starts_with("The profiler of shop is off"));
+    assert_eq!(
+        gap.fix.as_deref(),
+        Some(r#"db.getSiblingDB("shop").runCommand({ profile: 1, slowms: 100 })"#)
+    );
+
+    let Monitored::Value(sizes) = block_on(page.sizes()).unwrap() else { panic!() };
+    assert_eq!(sizes.databases[0].name, "other");
+    let tables: Vec<_> = sizes.tables.iter().map(|it| it.name.as_str()).collect();
+    assert_eq!(tables, ["users"], "a view and a system collection left out");
+    assert_eq!(sizes.tables[0].detail.as_deref(), Some("2 docs · data 100 bytes"));
+    assert_eq!(sizes.indexes[0].detail.as_deref(), Some("on users"));
+
+    block_on(page.stop_session("5", false)).expect("killed");
+    assert_eq!(seen.lock().unwrap().last().map(String::as_str), Some("killOp@admin"));
+    assert!(block_on(page.stop_session("5", true)).is_err());
+    assert_eq!(
+        block_on(page.stop_session("?", false)).unwrap_err().to_string(),
+        "MongoDB didn't say which operation holds the lock."
+    );
+
+    let mut read_only = config(format!("127.0.0.1:{port}"));
+    read_only.read_only = true;
+    let reader = standin.driver(read_only);
+    let before = seen.lock().unwrap().len();
+    let refused = block_on(reader.monitoring().unwrap().stop_session("5", false));
+    assert!(matches!(refused, Err(DatabaseError::ReadOnly(_))));
+    assert_eq!(seen.lock().unwrap().len(), before);
 }
