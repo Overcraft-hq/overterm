@@ -264,12 +264,17 @@ pub struct Changed(u64);
 impl Changed {
     const BESIDE: Self = Self(1 << 63);
 
-    fn cell(at: usize) -> Self {
+    pub(crate) fn cell(at: usize) -> Self {
         if at < 63 { Self(1 << at) } else { Self::BESIDE }
     }
 
     pub(crate) fn and(self, other: Self) -> Self {
         Self(self.0 | other.0)
+    }
+
+    /// This without the cell at `at`.
+    pub(crate) fn without(self, at: usize) -> Self {
+        if at < 63 { Self(self.0 & !(1 << at)) } else { self }
     }
 
     pub fn is_nothing(self) -> bool {
