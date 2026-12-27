@@ -39,12 +39,11 @@ impl Clock for Hands {
         Now { since, clock: 1_790_000_000_000 + since.as_millis() as i64 }
     }
 
-    fn sleep(&self, time: Duration) -> BoxFuture<'static, ()> {
+    fn sleep_until(&self, then: Duration) -> BoxFuture<'static, ()> {
         let (wakes, sleeps) = oneshot::channel();
         let mut hands = self.0.lock().unwrap();
-        let at = hands.now + time;
-        if !time.is_zero() {
-            hands.asleep.push((at, wakes));
+        if then > hands.now {
+            hands.asleep.push((then, wakes));
         }
         sleeps.map(|_| ()).boxed()
     }
@@ -551,6 +550,20 @@ fn a_stream_that_began_is_signed_in() {
     world.fake.holds(false);
     let Ok(Began::Stream(_open)) = block_on(one) else { panic!() };
     assert!(block_on(two).is_ok(), "while the first goes on");
+}
+
+#[test]
+fn what_kubectl_says_of_a_program_we_ended_is_no_news() {
+    let world = World::new();
+    world.fake.holds(true);
+    let one = world.pool.spawn_with_handle(world.get("one")).unwrap();
+    until("it asks", || world.fake.asked().len() == 1);
+    world.ways.signs_in_elsewhere("one");
+    let said = "getting credentials: exec: executable kubectl failed: signal: terminated";
+    world.fake.says("/version", Some(Reply::words(500, said)));
+    world.fake.holds(false);
+    assert_eq!(no_way(block_on(one)), Problem::Closed);
+    assert_eq!(world.ways.stand("one"), Stand::Failed(Problem::SigningIn));
 }
 
 #[test]

@@ -25,10 +25,11 @@ impl Clock for Fast {
         Now { since, clock: 1_790_000_000_000 + since.as_millis() as i64 }
     }
 
-    fn sleep(&self, time: Duration) -> BoxFuture<'static, ()> {
+    fn sleep_until(&self, then: Duration) -> BoxFuture<'static, ()> {
         let (wakes, sleeps) = futures::channel::oneshot::channel();
+        let left = then.saturating_sub(self.now().since) / TIMES;
         std::thread::spawn(move || {
-            std::thread::sleep(time / TIMES);
+            std::thread::sleep(left);
             let _: Result<(), ()> = wakes.send(());
         });
         sleeps.map(|_| ()).boxed()

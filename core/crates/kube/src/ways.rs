@@ -33,8 +33,8 @@ use rules::{Leave, Rules, Told};
 /// The time, and waiting for it.
 pub trait Clock: Send + Sync + 'static {
     fn now(&self) -> Now;
-    /// Is over after so long.
-    fn sleep(&self, time: Duration) -> BoxFuture<'static, ()>;
+    /// Is over once it is `then`, as [`Now::since`] counts; at once, if it was.
+    fn sleep_until(&self, then: Duration) -> BoxFuture<'static, ()>;
 }
 
 /// Opens a way to the cluster a context names.
@@ -251,7 +251,7 @@ impl Ways {
                     (all.rules.wakes(now), all.news())
                 };
                 let sleep = match wakes {
-                    Some(at) => there.0.clock.sleep(at.saturating_sub(now)),
+                    Some(at) => there.0.clock.sleep_until(at),
                     None => future::pending().boxed(),
                 };
                 drop(there);
@@ -558,6 +558,10 @@ impl Asking {
             printed: &printed,
         };
         if let Some(problem) = Problem::of_answer(whole, &self.sign_in()) {
+            if !self.is_held() {
+                // Its sign-in program was ended with it, and `kubectl` tells that.
+                return Err(Problem::Closed.into());
+            }
             self.failed(&problem);
             return Err(problem.into());
         }

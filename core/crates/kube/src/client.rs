@@ -6,13 +6,14 @@
 //! only read.
 
 use std::hash::{BuildHasher, RandomState};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
-use std::task::Poll;
+use std::task::{self, Poll};
 use std::time::Duration;
 
-use futures::channel::mpsc;
 use futures::future::{self, AbortHandle, Abortable, BoxFuture};
 use futures::stream::FuturesUnordered;
+use futures::task::AtomicWaker;
 use futures::{FutureExt, StreamExt};
 use overterm_kube_rows::ask::Ask;
 use overterm_kube_rows::cluster::Cluster;
@@ -73,8 +74,37 @@ impl Asks for Follow {
 /// with it.
 pub struct Kept<A> {
     asks: Arc<Mutex<A>>,
-    pokes: mpsc::Sender<()>,
+    poke: Arc<Poke>,
     clock: Arc<dyn Clock>,
+}
+
+/// Wakes whoever does the asking, once however often it is done.
+#[derive(Default)]
+struct Poke {
+    is_new: AtomicBool,
+    /// Its [`Kept`] is gone, or as good as.
+    is_over: AtomicBool,
+    asleep: AtomicWaker,
+}
+
+impl Poke {
+    fn wake(&self) {
+        self.is_new.store(true, Ordering::Release);
+        self.asleep.wake();
+    }
+
+    /// Whether anybody did since it was asked last.
+    fn poll(&self, context: &task::Context) -> Poll<()> {
+        self.asleep.register(context.waker());
+        if self.is_new.swap(false, Ordering::AcqRel) { Poll::Ready(()) } else { Poll::Pending }
+    }
+}
+
+impl<A> Drop for Kept<A> {
+    fn drop(&mut self) {
+        self.poke.is_over.store(true, Ordering::Release);
+        self.poke.wake();
+    }
 }
 
 /// One cluster, as somebody looks at it: what it serves, kept right, and what they
@@ -100,8 +130,7 @@ impl<A> Kept<A> {
             let mut asks = self.asks.lock().unwrap_or_else(PoisonError::into_inner);
             with(&mut asks, self.clock.now())
         };
-        // One that is full wakes it as well.
-        let _ = self.pokes.clone().try_send(());
+        self.poke.wake();
         result
     }
 }
@@ -168,7 +197,7 @@ fn keep<A: Asks>(
     tells: impl Fn() + Send + Sync + 'static,
     cluster: Option<Weak<Kept<Cluster>>>,
 ) -> (Kept<A>, impl Future<Output = ()> + Send + 'static) {
-    let (pokes, poked) = mpsc::channel(1);
+    let poke = Arc::<Poke>::default();
     let asks = Arc::new(Mutex::new(asks));
     let clock = ways.clock();
     let runs = Runs {
@@ -182,7 +211,7 @@ fn keep<A: Asks>(
         cluster,
         was_gone: false,
     };
-    (Kept { asks, pokes, clock }, runs.run(poked, tells))
+    (Kept { asks, poke: poke.clone(), clock }, runs.run(poke, tells))
 }
 
 struct Runs<A> {
@@ -201,16 +230,17 @@ struct Runs<A> {
 }
 
 impl<A: Asks> Runs<A> {
-    async fn run(mut self, mut poked: mpsc::Receiver<()>, tells: impl Fn()) {
+    async fn run(mut self, poke: Arc<Poke>, tells: impl Fn()) {
         // Whoever pokes knows what they did, and may do it for having been told.
         let mut is_news = false;
-        while let Some(wakes) = self.asks_all() {
+        while !poke.is_over.load(Ordering::Acquire)
+            && let Some(wakes) = self.asks_all()
+        {
             if is_news {
                 tells();
             }
-            let now = self.clock.now().since;
             let mut sleeps = match wakes {
-                Some(at) => self.clock.sleep(at.saturating_sub(now)),
+                Some(at) => self.clock.sleep_until(at),
                 None => future::pending().boxed(),
             };
             let came = future::poll_fn(|context| {
@@ -218,7 +248,7 @@ impl<A: Asks> Runs<A> {
                     // One that was given up says nothing.
                     return Poll::Ready(Woken::By(came.ok()));
                 }
-                if poked.poll_next_unpin(context).is_ready() {
+                if poke.poll(context).is_ready() {
                     return Poll::Ready(Woken::Poked);
                 }
                 sleeps.poll_unpin(context).map(|()| Woken::By(None))
@@ -266,7 +296,7 @@ impl<A: Asks> Runs<A> {
         if is_new {
             known.read_again(now);
             drop(known);
-            let _ = cluster.pokes.clone().try_send(());
+            cluster.poke.wake();
         }
     }
 
