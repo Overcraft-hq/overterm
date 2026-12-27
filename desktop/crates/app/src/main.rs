@@ -14,6 +14,7 @@ mod editing;
 mod host;
 mod kept;
 mod menu_bar;
+mod notices;
 mod panes;
 mod session;
 
@@ -70,9 +71,12 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
         host::open_window(another.clone(), First::Terminal(None), &place, cx).detach();
     });
     let (session, panes) = (editing.session.clone(), editing.panes.clone());
+    let told = editing.told.clone();
     cx.on_app_quit(move |cx| {
         session.update(cx, |session, cx| session.quits(cx));
         panes.update(cx, |panes, _| panes.resume_all());
+        // The last: it waits a moment for the system.
+        told.update(cx, |told, cx| told.quits(cx));
         std::future::ready(())
     })
     .detach();

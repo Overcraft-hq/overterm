@@ -4585,6 +4585,7 @@ dependencies = [
  "overterm-layout",
  "overterm-lsp",
  "overterm-masking",
+ "overterm-notify",
  "overterm-platform",
  "overterm-preview",
  "overterm-terminal",

@@ -44,7 +44,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/layout` | what a window holds and by which rules: tabs, their order and islands, panes, the sidebar |
 | `desktop/crates/window` | the app's window: the strip in the title bar, the sidebar, panes, menus, keys |
 | `desktop/crates/files` | the sidebar's files: a checkout as a tree, kept as the disk has it |
-| `desktop/crates/notify` | what the system tells the person of a tab that needs him: which notice, its words and buttons, until when |
+| `desktop/crates/notify` | what the system tells the person of a tab that needs him: which notice, its words and buttons, until when, on each system |
 | `desktop/crates/field` | one line to type in; Undo, Copy and their like, one set for all that has the keyboard |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
@@ -3056,12 +3056,17 @@ client reads that it isn't spoken (400) and begins as before.
 
 ## The notices
 
-`desktop/crates/notify` (`overterm-notify`) decides what the system tells the
-person while he looks elsewhere. So far that is all of it: nothing shows a notice
-yet. `Notices` is told what is news of a tab (`News`, from `overterm-agents`'
-`Attention`) and where the tab is (`Place`), and gives orders: show this one, take
-those back, say it in the window. A press comes back to it and leaves it as what is
-to be done.
+`desktop/crates/notify` (`overterm-notify`) is what the system tells the person while
+he looks elsewhere. `Notices` decides it and asks no system anything: it is told what
+is news of a tab (`News`) and where the tab is (`Place`), and gives orders: show this
+one, take those back, say it in the window. `Desktop` carries them out, one for each
+system, and a press comes back through `Notices`, which leaves it as what is to be
+done. `Badge` has the number of tabs that need the person on the app's picture.
+
+The app joins it to the windows (`desktop/crates/app/src/notices.rs`): it looks at
+all of them after each change of one, so that a tab that moves is neither gone nor
+new. What a tab says is a program's word so far. An agent's question, and with it the
+buttons, comes when the windows have `overterm-agents`' `Attention`.
 
 - **Who sees it is told nothing**, nor of a tab that is muted or was just closed.
   With Overterm in front the system says nothing of a tab; the window does, of one
@@ -3084,6 +3089,105 @@ to be done.
   another run left, it opens the tab. Which choice it was is all that is handed on:
   `Question::answer` decides on the screen of that moment what is pressed.
 - **A page's notice says its site**, whatever title the page gives it.
+
+### The three systems
+
+Each is asked for nothing before the first notice that is due, and an isolated run
+asks for nothing at all. A tab's window also asks for attention, which needs no
+permission: the Dock's picture jumps, the taskbar's button flashes, on X11 the desktop
+is told; Wayland has nothing for it.
+
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| Through | UserNotifications, by itself | the desktop's service on the session's bus | GPUI's toasts |
+| Needs | an app bundle, and the person's yes | a service; without one there are none | a key in the registry, from the installer |
+| Without | the window says where to allow them, once a run | nothing is said | the window says so, once a run |
+| Buttons, taken back | yes, yes | where the service has buttons, yes | yes, yes, but for those that stand when the app quits |
+| A reply in words | yes | KDE | no |
+| A sound | yes, by its name | the desktop's | none |
+| The number of tabs | in the Dock | no | on each window's button in the taskbar |
+
+- **macOS** ends a program that asks for its notification center from outside a
+  bundle, so there it isn't asked: `make rust-run` shows no notices. The permission is
+  asked for with the first notice, which waits for the answer; after a no it isn't
+  asked for again. A choice and a reply need the Mac to be unlocked. Its center
+  answers on queues of its own: such a block may only send.
+- **Linux**: the text is escaped only for a service that says `body-markup`. The
+  service's signals are read as one stream, in their order: a press is followed at
+  once by the notice's end. The tests have a service of their own, over a socket and
+  over a `dbus-daemon` of their own; none reaches the session's.
+- **Windows** shows notices only of programs that it knows by a name. GPUI would write
+  that name into the registry itself. This app writes nothing there: it only looks
+  (`toasts/registry.rs`), and without the key asks GPUI for nothing.
+
+### What the installer makes on Windows
+
+For the person who installs, nothing for the whole computer. First a key, by which
+Windows knows the app that shows a notice:
+
+    HKEY_CURRENT_USER\Software\Classes\AppUserModelId\io.github.overcraft-hq.overterm.preview
+
+| Value | Type | What |
+|---|---|---|
+| `DisplayName` | `REG_SZ` | `Overterm Preview` |
+| `IconUri` | `REG_SZ` | the full path of a picture that the installer puts beside the app |
+
+Then the app's entry in the Start menu, with the key's name as its
+`System.AppUserModel.ID`. Uninstalling takes both away, the key with all in it.
+
+- The key's name is `APP.id` and `DisplayName` is `APP.name` (`desktop/crates/app/src/main.rs`),
+  letter for letter: they change with the app's own name. At the first notice GPUI
+  writes `DisplayName` once more, with the same words, into the key that is there.
+- **Where this is from.** The key and `DisplayName` are what GPUI 0.3.0 writes
+  (`gpui_platform_windows`, `system_notifications.rs`), which says that they are enough
+  without an entry in the Start menu. Microsoft's page on the `AppUserModelID` says that
+  no notice is shown without the entry. So the installer makes both.
+- **Not confirmed:** `IconUri`, its type and which pictures it takes. No page that could
+  be read names it. Without it a notice may have no picture of ours, and that is all.
+  Whoever builds the installer tries it first.
+- None of this has been seen on Windows yet: no test shows a notice, and none may write
+  the key.
+- An installer that is a package (MSIX) needs none of it: Windows knows the app by the
+  package. `registry::knows` has to say so then, which it doesn't yet.
+
+### To try by hand on a Mac
+
+No test may ask for the permission or show a notice, so a person has to see this
+once. Above all: **whether macOS lets a bundle show any that is signed ad hoc**, with
+no certificate. It makes a bundle in `target`, and asks for one permission, which can
+be taken back in System Settings.
+
+```sh
+make rust
+A="target/Overterm Preview.app"
+rm -rf "$A" && mkdir -p "$A/Contents/MacOS"
+cp target/release/overterm-app target/release/overterm-{model,page,picture} "$A/Contents/MacOS/"
+cat > "$A/Contents/Info.plist" <<'END'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>io.github.overcraft-hq.overterm.preview</string>
+<key>CFBundleName</key><string>Overterm Preview</string>
+<key>CFBundleExecutable</key><string>overterm-app</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.0.0</string>
+<key>NSHighResolutionCapable</key><true/>
+</dict></plist>
+END
+codesign --force --sign - "$A"
+open "$A"
+```
+
+| Try | What should happen |
+|---|---|
+| `sleep 5; printf '\e]9;May I?\a'`, and at once to another app | The Dock's picture bounces once and says 1. macOS asks whether Overterm Preview may send notifications. If it never asks, look in System Settings ▸ Notifications for what it says of the app: then an ad hoc signature isn't enough |
+| Allow it | The notice comes now: the tab's title, and "May I?" |
+| Press the notice | Overterm comes to the front with that tab. The notice is gone, and the number too |
+| The same command; back in Overterm with `cmd-tab` instead of a press | The notice goes from the list as you see the tab |
+| The same command in one tab, and a second tab in front | In Overterm the corner of the window says it, and nothing comes from macOS |
+| System Settings ▸ Notifications ▸ Overterm Preview, off; the same command, and away and back | Nothing comes, and as you come back the window says once where to allow it. Nor does macOS ask again |
+| Quit with a notice standing | It is gone |
+| Build and sign it once more, and `open` it | Whether the permission is still there: a new build may be a new app to macOS |
 
 ## 3D files (`overterm-model3d`)
 

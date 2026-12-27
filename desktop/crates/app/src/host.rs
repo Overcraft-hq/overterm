@@ -27,6 +27,7 @@ use crate::NAME;
 use crate::config::Configuration;
 use crate::document::Document;
 use crate::editing::Editing;
+use crate::notices::Told;
 use crate::panes::Panes;
 
 /// What a window's sidebar has, before there is a window: their keys.
@@ -305,6 +306,7 @@ pub fn workspace(
     // app's last.
     let this = cx.entity();
     editing.session.update(cx, |session, cx| session.follow(&this, cx));
+    Told::follow(&editing.told, &this, window, cx);
     match first {
         First::Terminal(directory) => {
             workspace.open_terminal(directory, Opening::Here, None, window, cx);
