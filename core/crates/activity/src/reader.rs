@@ -93,7 +93,15 @@ struct Known {
     responsible: Option<Option<Id>>,
     /// The last reading that wanted it.
     used: u64,
+    /// When it is asked once more, on the clock of the starts: it had only just
+    /// begun as it said nothing of itself.
+    again: Option<u64>,
 }
+
+/// Until then a program has only just begun. One that is looked at as it takes
+/// another's place has its own name already and is protected as the other was
+/// still: a server that `nohup` starts, which is Apple's and says nothing.
+const FRESH: Duration = Duration::from_secs(2);
 
 pub(crate) struct Reader {
     system: Arc<dyn System>,
@@ -101,6 +109,10 @@ pub(crate) struct Reader {
     limits: Limits,
     number: u64,
     known: HashMap<Id, Known>,
+    /// The clock of the starts at this reading, and what runs another program
+    /// than at the last.
+    clock: u64,
+    changed: HashSet<Id>,
     baselines: Baselines,
     sockets: Box<dyn SocketReader>,
     folders: Folders,
@@ -133,6 +145,8 @@ impl Reader {
             limits,
             number: 0,
             known: HashMap::new(),
+            clock: 0,
+            changed: HashSet::new(),
             baselines: Baselines::default(),
             sockets,
             folders,
@@ -176,10 +190,13 @@ impl Reader {
         self.baselines.keep(&live);
         self.sockets.begin(&live);
         self.folders.keep(&live);
+        self.clock = now.clock;
+        self.changed.clear();
         for process in table.processes() {
             let known = self.known.get(&process.id);
             if known.is_some_and(|known| known.short_name != process.short_name) {
                 self.known.remove(&process.id);
+                self.changed.insert(process.id);
             }
         }
 
@@ -425,10 +442,12 @@ impl Reader {
         let is_own = process.is_own(self.system.user()) && !process.is_zombie();
         let wants = Wants { command: wants.command && is_own, markers: wants.markers && is_own };
         let known = self.known.get(&id);
-        let needs = known.is_none_or(|known| {
-            (wants.command && known.command.is_waiting())
-                || (wants.markers && known.markers.is_waiting())
-        });
+        let is_due = known.is_some_and(|it| it.again.is_some_and(|again| again <= self.clock));
+        let needs = is_due
+            || known.is_none_or(|known| {
+                (wants.command && known.command.is_waiting())
+                    || (wants.markers && known.markers.is_waiting())
+            });
         if !needs {
             return;
         }
@@ -438,9 +457,11 @@ impl Reader {
         }
         budget.left -= 1;
         budget.unread.remove(&id);
+        let mut is_first = false;
         let mut known = match self.known.remove(&id) {
-            Some(known) => known,
-            None => {
+            Some(known) if !is_due => known,
+            before => {
+                is_first = before.is_none();
                 cost.programs += 1;
                 let identity = self.system.identity(id);
                 let is_hidden = identity.signing.is_some_and(|signing| signing.restricted);
@@ -452,6 +473,7 @@ impl Reader {
                     markers: if is_own && !is_hidden { Read::Waiting } else { Read::Refused },
                     responsible: None,
                     used: 0,
+                    again: None,
                 }
             }
         };
@@ -481,6 +503,13 @@ impl Reader {
             ..Program::new(name, path, known.command.get().cloned())
         });
         known.used = self.number;
+        let fresh = FRESH.as_micros() as u64;
+        let is_fresh = self.changed.contains(&id) || self.clock.saturating_sub(id.start) < fresh;
+        let said_nothing =
+            matches!(known.command, Read::Refused) || matches!(known.markers, Read::Refused);
+        if is_first && is_own && is_fresh && said_nothing {
+            known.again = Some(self.clock + fresh);
+        }
         self.known.insert(id, known);
     }
 
