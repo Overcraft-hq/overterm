@@ -6,6 +6,22 @@ version ([SemVer](https://semver.org)): a commit that changes the app bumps it
 `Scripts/bump-version.sh`, which adds the line here. The commit that brings a
 version is tagged `v<version>`.
 
+## 2.0.7 — 2026-12-27
+
+- Agents: with a Terraform root marked production, no Claude Code started there: its command was longer than the 1,024 bytes macOS takes before a shell reads keys, and was dropped whole. The same held for a Kubernetes cluster marked production, an isolated Codex and, by its length, opencode with its default settings. A command is typed once the shell waits for it now; what you type into the new tab before that is cleared
+- Agents: an isolated Claude Code is started with the setting that makes it stop when its sandbox can't be had, instead of going on without one
+- Terraform: providers that come with the repository (a committed `.terraform`) aren't started by the editor until you press Validate
+- Terraform: a root's mark counts however its path or account is written (`./envs/prod`, `1234-5678-9012`), and for a backend changed since init
+- Terraform: after a state that couldn't be saved, the instructions work for the http backend and for a local state cut short by a full disk; an apply that only couldn't release its lock is said as applied, with the lock still held; one that exited with 0 but left no summary isn't said to have failed
+- Kubernetes: a kubeconfig is read as kubectl reads it: a sign-in program by a relative path, a broken file, secrets over several lines
+- Kubernetes: a GitOps object suspended or changed elsewhere is noticed; "probably deploys (same image)" only where the app deploys; a GitHub workflow is no longer counted as a Helm template
+- Charts: lines beside each other (per pod, an autoscaler's) are no longer added up in the tooltip and the summary
+- Sessions: a conversation is listed under the folder it began in, also when its last answer is long; opencode 2's are listed
+- Tasks: a checkout on a stick, a share or a disk image never counts as deleted, also when another disk of the same name is connected
+- Tabs: an answered question no longer takes an unseen failure's mark with it
+- Settings: Revert on a change made to settings.json from outside takes it out wherever it stands: in a file written on one line, behind another setting or written twice it stayed and took effect. Resetting a setting or a section does too, and comments and settings Overterm doesn't know are kept
+- Settings: a mark of production that can't be understood (a pattern that isn't one, an account that isn't twelve digits, a misspelt class) no longer counts as nothing marked: agents are held back as on production until it is mended, and Settings and the Terraform panel say which mark it is. Taking such a mark out of settings.json from outside is asked about
+
 ## 2.0.6 — 2026-12-27
 
 - Agents: Deny, given in the Inbox, Tab Peek, the overview or a notification, could allow what it refused: the choice was typed as a paste, which Codex's list drops, and the Return after it took the marked Yes. An answer is one key press now, a Return never reaches a question you haven't seen, and a reply in words isn't sent into a dialog that takes keys
