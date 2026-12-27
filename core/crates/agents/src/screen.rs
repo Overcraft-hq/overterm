@@ -7,6 +7,7 @@ use std::fmt;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::question::{self, Asks};
+use crate::shown;
 
 /// More rows than a screen has. What is asked is at its end.
 const MOST_ROWS: usize = 200;
@@ -53,6 +54,26 @@ impl Screen {
     /// What an agent waits with on it.
     pub fn asks(&self) -> Asks {
         question::read(self)
+    }
+
+    /// The last lines that say something, `most` of them at most: what a card shows of
+    /// an agent whose log isn't read. Without what is only drawn, and as it may be
+    /// [`shown`].
+    pub fn last_lines(&self, most: usize) -> Vec<String> {
+        const LONGEST: usize = 160;
+        let is_drawn = |it: char| it == ' ' || ('\u{2500}'..='\u{259f}').contains(&it);
+        let says = |it: &usize| self.rows[*it].text.contains(char::is_alphanumeric);
+        let mut last: Vec<usize> = (0..self.rows.len()).rev().filter(says).take(most).collect();
+        last.reverse();
+        let texts: Vec<String> =
+            last.iter().map(|it| self.rows[*it].text.trim_matches(is_drawn).to_owned()).collect();
+        let goes_on =
+            |at: usize| last.get(at + 1) == Some(&(last[at] + 1)) && self.goes_on(last[at]);
+        let cut = |line: String| match line.char_indices().nth(LONGEST) {
+            Some(_) => line.chars().take(LONGEST - 1).chain(['…']).collect(),
+            None => line,
+        };
+        shown::lines(&texts, goes_on).into_iter().map(cut).collect()
     }
 
     /// Whether the row under `row` goes on with what it says: `row` is full, so
@@ -175,6 +196,28 @@ mod tests {
     }
 
     #[test]
+    fn the_last_lines_are_what_is_said_there() {
+        let screen = "\
+╭──────────────────────────────╮
+│ > fix the login test         │
+╰──────────────────────────────╯
+
+• Ran make test
+  └ 12 passed
+
+▌ Ask anything
+────────────────────────────────
+";
+        let last = |text: &str, most| Screen::new(text, 80).last_lines(most);
+        assert_eq!(last(screen, 3), ["• Ran make test", "12 passed", "Ask anything"]);
+        assert_eq!(last(screen, 10)[0], "> fix the login test");
+        assert!(last("\n\n───\n  \n", 4).is_empty());
+        let long = last(&"a".repeat(300), 4);
+        assert_eq!((long[0].chars().count(), long[0].ends_with("a…")), (160, true));
+        assert_eq!(last("$ login --password\nmade-up-pw", 4), ["$ login --password", "••••••"]);
+    }
+
+    #[test]
     fn a_row_goes_on_when_the_next_word_had_no_room() {
         let goes_on = |text: &str, columns| Screen::new(text, columns).goes_on(0);
         assert!(goes_on("run the tests in the\nfolder", 24));
@@ -190,5 +233,8 @@ mod tests {
         // Without spaces each letter may be the last of its row.
         assert!(!goes_on("変更を保存\nしますか保存しますか保存", 24));
         assert!(goes_on("変更を保存しますか保存\nしますか", 24));
+        let joined = |text: &str| Screen::new(text, 24).joined(0, 1);
+        assert_eq!(joined("変更を保存しますか保存\nしますか"), "変更を保存しますか保存しますか");
+        assert_eq!(joined("run the tests in the\nfolder"), "run the tests in the folder");
     }
 }

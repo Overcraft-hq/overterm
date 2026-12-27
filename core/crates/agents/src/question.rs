@@ -492,7 +492,7 @@ fn terraform(rows: &[String]) -> Option<String> {
     }
     let rows: Vec<String> = rows.iter().map(plain).collect();
     let write = |line: &str| {
-        let write = command::commands(line).into_iter().find(|it| it.is_write() && !it.is_probable);
+        let write = command::commands(line).into_iter().find(command::Command::is_write);
         write.map(|it| it.said())
     };
     (0..rows.len()).find_map(|first| {

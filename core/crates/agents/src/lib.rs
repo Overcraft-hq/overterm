@@ -5,6 +5,10 @@
 //! - [`screen::Screen`]: what a pane shows, and whether an agent [asks]
 //!   something on it: [`question::Question`], with the choices it gives.
 //!   [`answer`]: which key takes one, and when words may be typed.
+//! - [`attention::Attention`]: what a tab has to tell the person, whose word that
+//!   is, and when it is over.
+//! - [`card::Card`]: a tab as the list of all agents shows it, and which comes
+//!   first. [`logs`]: whose log is whose.
 //!
 //! What an agent shows somebody else may have written: a page that it read, a
 //! file's name, a command with a password in it. What leaves this crate to be
@@ -13,6 +17,9 @@
 //! [asks]: screen::Screen::asks
 
 pub mod answer;
+pub mod attention;
+pub mod card;
+pub mod logs;
 pub mod question;
 pub mod screen;
 pub mod shown;

@@ -10,11 +10,17 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# Which agents there are, and which one a process is.
+overterm-activity = { path = "../activity" }
 overterm-command-line = { path = "../command-line" }
+# What a tab's terminal says of it.
+overterm-layout = { path = "../layout" }
 # A question quotes the command it is about, and a credential may be in it.
 overterm-masking = { path = "../masking" }
 # What a command would have Terraform do: nobody allows that from afar.
 overterm-terraform = { path = "../terraform" }
+# What a session says of itself in its log.
+overterm-usage = { path = "../usage" }
 # Where a line had to end is counted in the terminal's columns.
 unicode-width = "0.2"
 

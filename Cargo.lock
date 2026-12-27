@@ -4468,10 +4468,13 @@ dependencies = [
 name = "overterm-agents"
 version = "0.0.0"
 dependencies = [
+ "overterm-activity",
  "overterm-answers",
  "overterm-command-line",
+ "overterm-layout",
  "overterm-masking",
  "overterm-terraform",
+ "overterm-usage",
  "proptest",
  "serde_json",
  "unicode-width",
