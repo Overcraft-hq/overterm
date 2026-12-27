@@ -1,0 +1,54 @@
+# What a filter finds on a small computer: launchd, Overterm with one pane (a
+# login, its shell, a node server on 5173 with a python worker, a stopped job),
+# one of the user's elsewhere on 8080 with 2 GB, and a daemon of root's.
+#
+# words => the processes' names, by pid
+
+node => node
+acme_worker => python3
+web => zsh node python3 acme-job
+pid:1102 => node
+ppid:1101 => node acme-job
+pid:>=2000 => globex-agent
+user:root => launchd fakeservd login
+-user:root => Overterm zsh node python3 acme-job globex-agent
+u:me => Overterm zsh node python3 acme-job globex-agent
+tab:web name:python => python3
+state:stopped => acme-job
+is:stopped => acme-job
+status:stopped => acme-job
+status:zombie|stopped => acme-job
+is:tab is:listening => node
+port:8080 => globex-agent
+port:5353 => globex-agent
+port:>8000 => globex-agent
+role:server => node globex-agent
+pane:1 name:zsh => zsh
+
+# A bar is an or.
+name:node|python => node python3
+-name:node|python tab:web => zsh acme-job
+
+# With units; a bare number is in MB.
+mem:>1g => globex-agent
+mem:>1024 => globex-agent
+mem:<10m user:me => Overterm zsh node python3 acme-job
+threads:3 name:node => node
+age:<5m =>
+age:>5m name:node => node
+
+# Nothing is known of the processor's use before a second reading.
+cpu:<1 =>
+
+# What is hidden is never found.
+fake-secret-7 =>
+cmd:fake-secret =>
+cmd:--password => node
+
+# A name it doesn't know is a text, and one without a value nothing.
+http://x =>
+name: tab:web => zsh node python3 acme-job
+name:NODE => node
+- => acme-job globex-agent node python3
+threads:many =>
+-threads:many name:node => node

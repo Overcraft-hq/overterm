@@ -4337,6 +4337,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-activity"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "libc",
+ "objc2-app-kit 0.3.2",
+ "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
+ "overterm-platform",
+ "rustix",
+ "serde_json",
+ "tempfile",
+ "windows 0.62.2",
+ "zeroize",
+]
+
+[[package]]
 name = "overterm-app"
 version = "0.0.0"
 dependencies = [
