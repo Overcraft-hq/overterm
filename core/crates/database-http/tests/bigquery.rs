@@ -196,6 +196,18 @@ fn gcloud_gives_the_token_and_says_why_it_cant() {
         block_on(driver.connect()).unwrap_err().to_string(),
         "No service account key — Edit Connection to add it."
     );
-    assert_eq!(bigquery::byte_count(512), "512 bytes");
-    assert_eq!(bigquery::byte_count(2_345_678_901), "2.35 GB");
+}
+
+/// What a job processed, in `ByteCountFormatter`'s file words — a cached
+/// query's nothing is "Zero KB", as Swift says it.
+#[test]
+fn bytes_processed() {
+    let said = |bytes: &str| {
+        let answer =
+            serde_json::json!({"schema": {"fields": []}, "rows": [], "totalBytesProcessed": bytes});
+        bigquery::parse(answer.as_object().unwrap(), 10).message
+    };
+    assert_eq!(said("512").as_deref(), Some("512 bytes processed"));
+    assert_eq!(said("2345678901").as_deref(), Some("2.35 GB processed"));
+    assert_eq!(said("0").as_deref(), Some("Zero KB processed"));
 }
