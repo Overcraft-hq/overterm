@@ -12,19 +12,24 @@ use overterm_platform::process::{
 };
 use overterm_platform::{Folder, Platform};
 use overterm_terraform::diagnostic::Validation;
-use overterm_terraform::disk::Checkout;
+use overterm_terraform::disk::{Checkout, is_workspace};
+use overterm_terraform::said::escaped;
 use overterm_terraform::version::{self, Version};
 
-use crate::environment;
+use crate::environment::{self, Purpose};
 use crate::find::{Asked, NotFound, Places};
 use crate::line::Line;
 use crate::scratch::Scratch;
+use crate::turns::Turns;
 
 /// How long a terraform has that was asked to end: one that only reads holds nothing.
 const GRACE: Duration = Duration::from_secs(2);
 /// How many run at a time, the others in line: a folder that is saved again and again
 /// starts its providers each time.
 const AT_ONCE: usize = 4;
+/// Of the long ones, on threads of their own: a plan may wait ten minutes for a cloud,
+/// and nobody's text is formatted meanwhile.
+const LONG_AT_ONCE: usize = 8;
 
 /// What starts terraform, one for the app. Clones are the same one.
 ///
@@ -33,6 +38,8 @@ const AT_ONCE: usize = 4;
 #[derive(Clone, Debug)]
 pub struct Runs {
     runner: Runner,
+    pub(crate) long: Runner,
+    pub(crate) turns: Turns,
     environment: Environment,
     places: Places,
     scratch: Scratch,
@@ -44,6 +51,8 @@ impl Runs {
     pub fn new(platform: &Platform, processes: &Processes, environment: &Environment) -> Self {
         Self {
             runner: Runner::new(processes, AT_ONCE),
+            long: Runner::new(processes, LONG_AT_ONCE),
+            turns: Turns::default(),
             environment: environment.clone(),
             places: Places::of(platform, environment),
             scratch: Scratch::new(platform.folders().path(Folder::Cache).join("terraform")),
@@ -51,7 +60,7 @@ impl Runs {
         }
     }
 
-    /// The most time that any run has, in place of its own: a test doesn't wait for
+    /// The most time that a short run has, in place of its own: a test doesn't wait for
     /// half a minute.
     #[must_use]
     pub fn within(mut self, time: Duration) -> Self {
@@ -61,9 +70,17 @@ impl Runs {
 
     /// The terraform of `folder`, which it will run in. It may ask a version manager.
     pub async fn find(&self, folder: &Path, asked: Asked<'_>) -> Result<Terraform, NotFound> {
-        let program = self.places.find(&self.runner, folder, asked).await?;
-        Ok(Terraform { runs: self.clone(), program, folder: folder.to_owned() })
+        let program = self.places.find(&self.runner, plain(folder), asked).await?;
+        Ok(Terraform { runs: self.clone(), program, folder: plain(folder).to_owned() })
     }
+}
+
+/// The same folder as people write it. Windows gives a path without links as
+/// `\\?\C:\acme`, which not every program takes for the folder it is in.
+fn plain(folder: &Path) -> &Path {
+    let rest = folder.to_str().and_then(|it| it.strip_prefix(r"\\?\"));
+    let on_a_drive = rest.filter(|rest| cfg!(windows) && rest.as_bytes().get(1) == Some(&b':'));
+    on_a_drive.map_or(folder, Path::new)
 }
 
 /// A folder's terraform: a root's, or a module's.
@@ -89,6 +106,18 @@ impl Terraform {
         &self.program
     }
 
+    pub(crate) fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    pub(crate) fn runs(&self) -> &Runs {
+        &self.runs
+    }
+
+    pub(crate) fn environment(&self, purpose: Purpose, folder: &Path) -> Environment {
+        environment::of(purpose, &self.runs.environment, folder, &self.runs.scratch)
+    }
+
     /// `text` as `terraform fmt` has it. No file is read and none written.
     pub async fn format(&self, text: &str) -> Result<String, Error> {
         let line = Line::Format;
@@ -105,7 +134,7 @@ impl Terraform {
     /// or the checkout's top. They are left as they are.
     pub async fn unformatted(&self, files: Files<'_>) -> Result<Vec<String>, Error> {
         let (folder, below) = match files {
-            Files::Below(checkout) => (checkout.top(), true),
+            Files::Below(checkout) => (plain(checkout.top()), true),
             Files::OfTheFolder => (&*self.folder, false),
         };
         let line = Line::CheckFormat { below };
@@ -145,6 +174,20 @@ impl Terraform {
         }
     }
 
+    /// The workspaces that the folder's backend has. It is asked with the person's
+    /// credentials.
+    pub async fn workspaces(&self) -> Result<Vec<String>, Error> {
+        let line = Line::Workspaces;
+        let ended = self.run(line, &self.folder, None).await?;
+        if !ended.exit.succeeded() {
+            return Err(failed(line, &ended));
+        }
+        // `* default`, the star at the one that is selected.
+        let listed = String::from_utf8_lossy(&ended.stdout);
+        let names = listed.lines().map(|line| line.trim_start_matches(['*', ' ']).trim_end());
+        Ok(names.filter(|name| is_workspace(name)).map(str::to_owned).collect())
+    }
+
     async fn run(
         &self,
         line: Line,
@@ -153,7 +196,7 @@ impl Terraform {
     ) -> Result<Finished, Error> {
         let runs = &self.runs;
         runs.scratch.make().map_err(Error::Scratch)?;
-        let environment = environment::of(line.purpose(), &runs.environment, folder, &runs.scratch);
+        let environment = self.environment(line.purpose(), folder);
         let command = Command::new(&self.program, environment)
             .args(line.arguments().iter().copied())
             .directory(folder);
@@ -222,6 +265,47 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// Why a plan or an init isn't even lined up.
+#[derive(Debug)]
+pub enum Refused {
+    /// HCP Terraform does it, on its own computers.
+    RunsElsewhere,
+    BackendChanged,
+    /// What is selected in the folder is no workspace's name.
+    OddWorkspace,
+    NoWorkspace(String),
+    Unlisted(Error),
+    Address(String),
+    /// So many: none, or more than anybody picks.
+    Addresses(usize),
+    File(String),
+}
+
+impl fmt::Display for Refused {
+    fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Self::RunsElsewhere => out.write_str("HCP Terraform runs this root: plan it there"),
+            Self::BackendChanged => out.write_str(
+                "the backend has changed since init: run it in a terminal, with -migrate-state or \
+                 -reconfigure as you mean it",
+            ),
+            Self::OddWorkspace => out.write_str("what is selected here is no workspace's name"),
+            Self::NoWorkspace(name) => write!(
+                out,
+                "there is no workspace {name}: a plan would make it, and everything in it"
+            ),
+            Self::Unlisted(error) => write!(out, "the workspaces can't be listed: {error}"),
+            Self::Address(address) => write!(out, "no resource's address: {}", escaped(address)),
+            Self::Addresses(count) => write!(out, "a plan of {count} addresses"),
+            Self::File(file) => {
+                write!(out, "no file with values in the root's folder: {}", escaped(file))
+            }
+        }
+    }
+}
+
+impl std::error::Error for Refused {}
+
 fn failed(line: Line, ended: &Finished) -> Error {
     let (at, said) = first_error(&String::from_utf8_lossy(&ended.stderr));
     Error::Failed { command: line.name(), exit: ended.exit, line: at, said }
@@ -230,7 +314,7 @@ fn failed(line: Line, ended: &Finished) -> Error {
 /// Terraform's first `Error:` and the line of the text it is about. Under it stand the
 /// lines of code, which are left out. What doesn't speak so isn't terraform, but
 /// something before it: a version manager that has none for the folder.
-fn first_error(said: &str) -> (Option<usize>, Option<String>) {
+pub(crate) fn first_error(said: &str) -> (Option<usize>, Option<String>) {
     /// Longer than any summary of Terraform's.
     const MOST: usize = 200;
     let mut lines = said.lines().map(|line| line.trim_start_matches(['╷', '│', ' ']).trim());
@@ -249,6 +333,16 @@ fn first_error(said: &str) -> (Option<usize>, Option<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn a_folder_is_written_as_people_do() {
+        let plainly = |path| plain(Path::new(path)).to_str().unwrap().to_owned();
+        assert_eq!(plainly(r"\\?\C:\acme"), r"C:\acme");
+        for same in [r"C:\acme", r"\\?\UNC\globex\acme", r"\\globex\acme"] {
+            assert_eq!(plainly(same), same);
+        }
+    }
 
     #[test]
     fn an_error_is_its_summary_and_its_line() {

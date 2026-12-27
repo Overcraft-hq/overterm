@@ -1,0 +1,294 @@
+//! What terraform says, taken from the thread that reads it.
+
+use std::collections::VecDeque;
+use std::future::poll_fn;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::task::{Poll, Waker};
+
+use overterm_terraform::diagnostic::{Diagnostic, Severity};
+use overterm_terraform::hidden::Hidden;
+use overterm_terraform::lock::Lock;
+use overterm_terraform::stream::{Counts, Lines, Message};
+
+use crate::turns::Place;
+
+/// Of a longer line nothing is kept, as [`Lines`] has it.
+const LONGEST_LINE: usize = 1 << 20;
+/// So many bytes of lines wait for somebody to ask for them.
+const WAITING: usize = 16 << 20;
+/// So many errors are kept for the end, and so many warnings.
+const DIAGNOSTICS: usize = 100;
+
+/// What it has said since it was last asked.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Heard {
+    pub messages: Vec<Message>,
+    /// Older ones that are gone: nobody asked for a long time.
+    pub missed: usize,
+}
+
+/// What is kept of all that a run said, for its end.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Told {
+    /// The first of its errors and of its warnings, as they came.
+    pub diagnostics: Vec<Diagnostic>,
+    /// How many more there were.
+    pub more: usize,
+    /// Who has the state's lock, where that is in the way.
+    pub lock: Option<Lock>,
+    pub counts: Option<Counts>,
+}
+
+impl Told {
+    pub fn errors(&self) -> impl Iterator<Item = &Diagnostic> {
+        self.diagnostics.iter().filter(|it| it.severity == Severity::Error)
+    }
+
+    /// Whether the folder isn't set up.
+    pub fn asks_for_init(&self) -> bool {
+        self.diagnostics.iter().any(Diagnostic::asks_for_init)
+    }
+
+    fn hear(&mut self, message: &Message) {
+        match message {
+            Message::Summary(counts) => self.counts = Some(counts.clone()),
+            Message::Diagnostic(diagnostic) => {
+                if self.lock.is_none() {
+                    self.lock = Lock::of(diagnostic);
+                }
+                let of_its_kind =
+                    self.diagnostics.iter().filter(|it| it.severity == diagnostic.severity);
+                match of_its_kind.count() < DIAGNOSTICS {
+                    true => self.diagnostics.push(diagnostic.clone()),
+                    false => self.more += 1,
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// What was said and not yet asked for.
+#[derive(Clone, Default)]
+pub(crate) struct Board(Arc<Mutex<Notes>>);
+
+#[derive(Default)]
+struct Notes {
+    /// Each with the length of its line.
+    messages: VecDeque<(usize, Message)>,
+    bytes: usize,
+    missed: usize,
+    told: Told,
+    is_over: bool,
+    waker: Option<Waker>,
+}
+
+impl Board {
+    fn notes(&self) -> MutexGuard<'_, Notes> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Waits for something to be said; `None` once all of it was asked for and nothing
+    /// more will come.
+    pub(crate) async fn next(&self) -> Option<Heard> {
+        poll_fn(|context| {
+            let mut notes = self.notes();
+            if !notes.messages.is_empty() {
+                notes.bytes = 0;
+                let messages = std::mem::take(&mut notes.messages);
+                let messages = messages.into_iter().map(|(_, message)| message).collect();
+                let missed = std::mem::take(&mut notes.missed);
+                return Poll::Ready(Some(Heard { messages, missed }));
+            }
+            if notes.is_over {
+                return Poll::Ready(None);
+            }
+            notes.waker = Some(context.waker().clone());
+            Poll::Pending
+        })
+        .await
+    }
+
+    /// After the end.
+    pub(crate) fn told(&self) -> Told {
+        std::mem::take(&mut self.notes().told)
+    }
+}
+
+/// On the run's own thread, and gone when the run is over, whoever waits for it.
+pub(crate) struct Ears {
+    board: Board,
+    lines: Lines,
+    /// The beginning of a line whose end hasn't come.
+    rest: Vec<u8>,
+    /// How many bytes of it are gone already, where it is too long.
+    dropped: usize,
+    /// The state is free again when terraform is gone, and not before.
+    place: Option<Place>,
+}
+
+impl Ears {
+    pub(crate) fn new(board: &Board, hidden: &Hidden, place: Place) -> Self {
+        let lines = Lines::new(hidden);
+        Self { board: board.clone(), lines, rest: Vec::new(), dropped: 0, place: Some(place) }
+    }
+
+    pub(crate) fn hear(&mut self, bytes: &[u8]) {
+        let mut said = Vec::new();
+        let mut pieces = bytes.split(|byte| *byte == b'\n');
+        let last = pieces.next_back().unwrap_or_default();
+        for piece in pieces {
+            self.add(piece);
+            said.extend(self.line());
+        }
+        self.add(last);
+        self.post(said);
+    }
+
+    fn add(&mut self, piece: &[u8]) {
+        if self.dropped > 0 || self.rest.len() + piece.len() > LONGEST_LINE {
+            self.dropped += self.rest.len() + piece.len();
+            self.rest = Vec::new();
+        } else {
+            self.rest.extend_from_slice(piece);
+        }
+    }
+
+    /// The line that has come to its end.
+    fn line(&mut self) -> Option<(usize, Message)> {
+        let dropped = std::mem::take(&mut self.dropped);
+        let line = std::mem::take(&mut self.rest);
+        if dropped > 0 {
+            return Some((0, Message::Unread(dropped)));
+        }
+        let is_empty = line.trim_ascii().is_empty();
+        (!is_empty).then(|| (line.len(), self.lines.read(&line)))
+    }
+
+    fn post(&self, said: Vec<(usize, Message)>) {
+        if said.is_empty() {
+            return;
+        }
+        let mut notes = self.board.notes();
+        for (bytes, message) in said {
+            notes.told.hear(&message);
+            notes.bytes += bytes;
+            notes.messages.push_back((bytes, message));
+        }
+        while notes.bytes > WAITING
+            && let Some((bytes, _)) = notes.messages.pop_front()
+        {
+            notes.bytes -= bytes;
+            notes.missed += 1;
+        }
+        let waker = notes.waker.take();
+        drop(notes);
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+    }
+}
+
+impl Drop for Ears {
+    fn drop(&mut self) {
+        // One without an end: terraform was killed in the middle of it.
+        let last = self.line();
+        self.post(last.into_iter().collect());
+        // Whoever hears of the end finds the state free.
+        self.place = None;
+        let mut notes = self.board.notes();
+        notes.is_over = true;
+        let waker = notes.waker.take();
+        drop(notes);
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use futures::executor::block_on;
+
+    use super::*;
+    use crate::turns::{Does, Shared, Turns, Who};
+
+    fn ears() -> (Board, Ears) {
+        let who = Who { does: Does::Plan, folder: "acme".into() };
+        let place = Turns::default().line_up(Shared::Folder("acme".into()), who);
+        let board = Board::default();
+        let ears = Ears::new(&board, &Hidden::default(), place);
+        (board, ears)
+    }
+
+    fn said(heard: &Heard) -> Vec<String> {
+        heard.messages.iter().map(|message| message.said().into_owned()).collect()
+    }
+
+    fn diagnostic(severity: &str, summary: &str) -> String {
+        format!(
+            "{{\"type\":\"diagnostic\",\"diagnostic\":{{\"severity\":\"{severity}\",\
+             \"summary\":\"{summary}\",\"detail\":\"\"}}}}\n"
+        )
+    }
+
+    #[test]
+    fn a_line_is_heard_whole_however_it_comes() {
+        let line = r#"{"type":"refresh_start","hook":{"resource":{"addr":"acme_disk.é"}}}"#;
+        let text = format!("{line}\r\n\n  \n{line}\nlast");
+        for size in [1, 2, 7, 1000] {
+            let (board, mut ears) = ears();
+            text.as_bytes().chunks(size).for_each(|bytes| ears.hear(bytes));
+            let heard = block_on(board.next()).unwrap();
+            let line = "acme_disk.é: refreshing state…";
+            assert_eq!(said(&heard), [line, line], "{size}");
+            drop(ears);
+            assert_eq!(said(&block_on(board.next()).unwrap()), ["last"]);
+            assert_eq!(block_on(board.next()), None);
+            assert_eq!(block_on(board.next()), None);
+        }
+    }
+
+    #[test]
+    fn a_line_without_an_end_takes_no_memory() {
+        let (board, mut ears) = ears();
+        for _ in 0..40 {
+            ears.hear(&[b'x'; 64 << 10]);
+            assert!(ears.rest.capacity() <= 2 * LONGEST_LINE);
+        }
+        ears.hear(b"yz\nnext\n");
+        let heard = block_on(board.next()).unwrap();
+        assert_eq!(heard.messages[0], Message::Unread(40 * (64 << 10) + 2));
+        assert_eq!(heard.messages[1], Message::Raw("next".to_owned()));
+    }
+
+    #[test]
+    fn what_nobody_asks_for_is_missed_but_the_errors() {
+        let (board, mut ears) = ears();
+        ears.hear(diagnostic("error", "No such bucket").as_bytes());
+        let long = format!("{{\"type\":\"a\",\"b\":\"{}\"}}\n", "x".repeat(LONGEST_LINE / 2));
+        let count = 2 * WAITING / long.len();
+        for _ in 0..count {
+            ears.hear(long.as_bytes());
+        }
+        let heard = block_on(board.next()).unwrap();
+        assert_eq!(heard.messages.len() + heard.missed, count + 1);
+        assert!(heard.messages.len() * long.len() <= WAITING + long.len());
+        drop(ears);
+        let told = board.told();
+        assert_eq!(told.errors().next().unwrap().summary, "No such bucket");
+    }
+
+    #[test]
+    fn so_many_warnings_leave_room_for_an_error() {
+        let (board, mut ears) = ears();
+        for _ in 0..DIAGNOSTICS + 5 {
+            ears.hear(diagnostic("warning", "Deprecated").as_bytes());
+        }
+        ears.hear(diagnostic("error", "No such bucket").as_bytes());
+        drop(ears);
+        let told = board.told();
+        assert_eq!((told.errors().count(), told.diagnostics.len()), (1, DIAGNOSTICS + 1));
+        assert_eq!(told.more, 5);
+    }
+}

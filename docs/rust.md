@@ -1433,11 +1433,14 @@ read in 0.23 s on an M-series Mac.
 
 ### Running it (`overterm-terraform-run`)
 
-`core/crates/terraform-run` starts terraform, and nothing else in Overterm does. So
-far it is what only reads: `fmt` of a text, `fmt -check`, `validate` and `version`.
+`core/crates/terraform-run` starts terraform, and nothing else in Overterm does: what
+only reads (`fmt` of a text, `fmt -check`, `validate`, `version`), the list of
+workspaces, an init and a plan. The apply is still to come.
 
-- **There is a function for each command line, and none that takes one** (`line`). So
-  nothing is refused: `apply`, `-auto-approve` or `-lock=false` can't be said.
+- **There is a function for each command line, and none that takes one** (`line`,
+  `ask`). `-auto-approve`, `-lock=false` or a variable's value can't be said. What a
+  plan is asked for by name, an address or a file with values, is looked at before it
+  stands in a line: no flag comes in that way, and no address with a masked part.
 - **The environment follows from what a run is for** (`environment::Purpose`). One
   that only reads has a list of what stays (`PATH`, the language, where a version
   manager keeps its versions), a home with nothing in it, and settings by which no
@@ -1459,6 +1462,99 @@ far it is what only reads: `fmt` of a text, `fmt -check`, `validate` and `versio
 An isolated run looks for terraform only in its own home, so no test finds the
 person's. The tests have a program of their own in its place, which writes down how it
 was started (`src/bin/overterm-terraform-stand-in.rs`).
+
+### A plan, an init, an apply: what a run is
+
+A run works in the root's folder, with the person's variables but for what changes a
+command unseen, and only its exit code says how it ended: a plan that failed may have
+written a plan file all the same.
+
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| a plan, an init | a child in a group of its own | the same | a child in a job |
+| if the app is killed | the warden ends it | the same | the system ends it |
+| stopped with | an interrupt to its group | the same | Ctrl-Break in its console, an interrupt to a Go program |
+| the plan between two runs | an open file without a name | the same | a file nobody else can open, deleted with the app's handle |
+| given to `show` and `apply` | as descriptor 3, `/dev/fd/3` | the same | the path of a copy that nobody can change |
+| an apply | in a session of its own | the same | in no job, with a console nobody sees |
+
+*Built are* the plan's and the init's lines, their turns, their stream and their end
+(`long`, `turns`, `heard`). *Still to come are* the plan file, for which there is only
+the trait `Out`, the end of the app, `show`, and the apply.
+
+**What it says is read as it comes.** The thread that reads terraform's stream makes
+messages of it; who shows them takes all there are and asks again when it has drawn
+them. Where nobody asks for long, the oldest go and are counted. The errors, the counts
+and who holds the lock are kept for the end (`Told`).
+
+**One run for a state at a time.** A state is its backend and workspace, not a folder:
+two worktrees may share one. The second run waits, and says for whom
+(`Waiting::behind`). Its turn is over when terraform is gone, not when nobody waits for
+it any more. Everybody else is kept out by terraform's own lock, which is always taken.
+Where the settings don't say which state it is, the folder stands for it.
+
+**Not run at all** is a root of HCP Terraform's, one whose backend changed since init,
+and one whose selected workspace isn't there any more: terraform would make it, and plan
+everything anew in it. The backend is asked for its workspaces, unless the one that is
+selected is `default` or a local folder.
+
+**The plan file** holds every secret in the clear. terraform writes it into a folder
+made for this one run, this user's alone. The run over, it is opened, hashed
+(SHA-256), and its name removed: from then on the open file is the plan. So what is
+applied is what was shown, nobody else reads it, and no crash leaves one behind.
+Every reader reads it by position: `/dev/fd/3` shares its place in the file with the
+descriptor on macOS, and is opened anew on Linux. Windows numbers no descriptors, and
+terraform has to be told a name. The same three things hold there by other means:
+
+- *Between two runs* the app has the file open, shares it with nobody, not even for
+  reading, and has it marked to go with the handle. The system closes an app's
+  handles however the app ends.
+- *For a run* it writes a copy into the run's folder and opens it so that others may
+  only read. While that handle is open Windows lets nobody write to the file, delete
+  it or put another in its place, the person's own programs neither. Only then is it
+  hashed and compared. terraform inherits the handle, so it stays so when the app dies
+  a moment later: what the name leads to is what was hashed.
+- *Weaker* are two things. While terraform runs, a program of the same user can read
+  the copy; on Linux it can too, through `/proc`. And an app killed in the middle of a
+  run leaves the copy until the next start removes it.
+
+**A stop is one interrupt**, after which terraform gives its lock back; it has five
+minutes for that. A second one would make it leave the lock behind, so none is sent,
+however often a person presses. `Ended::may_have_left_a_lock` says when it didn't end by
+itself.
+
+- *The app quits:* a plan gets its interrupt and has what the quit has. Then it is let
+  go, not killed: it has been told, and ends by itself. A lock left in the person's name
+  costs more than a program that lives a little longer. Its run folder goes before the
+  app does, so that a plan written after that finds no place.
+- *The app crashes:* it is interrupted and two seconds later ended, on Windows at once.
+  **The state may then stay locked in the person's own name.**
+
+**The apply outlives the app**: one cut off in the middle leaves things that nobody has
+written down. In this order:
+
+1. A folder, and in it the files its two streams go to. A pipe would end it with the app.
+2. It is started held back (`Processes::hold_detached`): it has a number and hasn't begun.
+3. The marker is written: the number with its start, the root, the workspace, the state,
+   the time. No variable and no value. If that fails, nothing is let go.
+4. It is let go. An app that dies before this leaves nothing that runs.
+
+A launcher stands between the two and writes down terraform's exit code. It takes an
+interrupt with a handler and doesn't ignore it: an ignored signal is ignored by what it
+starts too, and terraform would never hear of a stop.
+
+The app that started it and the next one follow it alike, by reading the files as they
+grow. The next one finds the marker of an app that is gone; the program still runs, or
+has ended and is told of once. An apply is stopped with one interrupt, a second is asked
+for, and it is never killed.
+
+**An apply found again** has lost the plan's marked values, so what may hold one is held
+back: a provisioner's output and an error's details. What happens to which address and
+an error's summary are shown, and that there is more is said. The rest has a call of its
+own, which masks what looks like a secret. It is for a person's press: no agent, no copy
+and no log may use it.
+
+*Not known:* what becomes of an apply when the person logs out.
 
 ## What runs on the computer
 

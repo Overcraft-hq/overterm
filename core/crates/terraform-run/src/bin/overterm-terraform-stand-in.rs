@@ -1,6 +1,12 @@
-//! What the tests have for a terraform. It writes down how it was started, and says what
-//! the files beside it hold for its first argument (`fmt.stdout`, `fmt.stderr`,
-//! `fmt.exit`), whatever it is asked. Not part of any app.
+//! What the tests have for a terraform. It writes down how it was started, and does what
+//! the files beside it say for its first argument, whatever it is asked. Not part of any
+//! app.
+//!
+//! - `plan.stdout`, `plan.stderr`, `plan.exit`: what it says, and its exit code.
+//! - `plan.out`: goes where `-out=` tells.
+//! - `plan.then`: said after the rest, once there is a `plan.go`.
+//! - `plan.hangs`: then it doesn't end.
+//! - `plan.sh`: a shell script that does all this in its place, on Unix.
 
 use std::fs::{self, File};
 use std::io::{self, Read as _, Write as _};
@@ -47,6 +53,16 @@ fn main() {
     io::stdout().write_all(&answer).unwrap();
     io::stdout().flush().unwrap();
     io::stderr().write_all(&said("stderr").unwrap_or_default()).unwrap();
+    let out = arguments.iter().find_map(|argument| argument.strip_prefix("-out="));
+    if let (Some(out), Ok(plan)) = (out, said("out")) {
+        fs::write(out, plan).unwrap();
+    }
+    if let Ok(more) = said("then") {
+        while said("go").is_err() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        io::stdout().write_all(&more).unwrap();
+    }
     if here.join(format!("{name}.hangs")).exists() {
         std::thread::sleep(std::time::Duration::from_secs(1000));
     }

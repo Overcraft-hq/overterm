@@ -19,7 +19,7 @@ tempfile.workspace = true
 [dev-dependencies]
 futures = { workspace = true, features = ["executor"] }
 
-# What the tests have for a terraform, on every system (tests/runs.rs).
+# What the tests have for a terraform, on every system (tests/runs).
 [[bin]]
 name = "overterm-terraform-stand-in"
 path = "src/bin/overterm-terraform-stand-in.rs"

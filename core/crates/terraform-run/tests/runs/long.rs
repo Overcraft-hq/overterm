@@ -1,0 +1,354 @@
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::task::{Context, Poll, Waker};
+use std::time::Duration;
+
+use futures::executor::block_on;
+use overterm_platform::process::ProcessId;
+use overterm_terraform::disk::{Checkout, Root};
+use overterm_terraform_run::{
+    Ask, Asked, Does, Error, Going, Out, Outcome, Plan, Planned, Refused, Runs, Terraform, Waiting,
+    Who,
+};
+
+use crate::desk::{Desk, SECRET, eventually};
+
+const S3: &str =
+    "terraform {\n  backend \"s3\" {\n    bucket = \"acme\"\n    key = \"net.tfstate\"\n  }\n}\n";
+const PLANNED: &str = r#"{"type":"planned_change","change":{"resource":{"addr":"acme_disk.a"},"action":"create"}}
+{"type":"change_summary","changes":{"add":1,"import":0,"change":0,"remove":0,"operation":"plan"}}
+"#;
+
+/// A file in a folder of the test's. What the app has is the platform's.
+#[derive(Debug)]
+struct File(PathBuf);
+
+impl File {
+    fn new(desk: &Desk) -> Self {
+        Self(desk.bin().join("the plan"))
+    }
+}
+
+impl Out for File {
+    type Plan = String;
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+
+    fn take(self) -> io::Result<String> {
+        fs::read_to_string(&self.0)
+    }
+}
+
+impl Drop for File {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+/// A root of the checkout with this for its configuration.
+fn root(desk: &Desk, folder: &str, config: &str) -> Root {
+    fs::create_dir_all(desk.checkout().join(folder)).unwrap();
+    fs::write(desk.checkout().join(folder).join("main.tf"), config).unwrap();
+    read(desk, folder)
+}
+
+fn read(desk: &Desk, folder: &str) -> Root {
+    Checkout::open(&desk.checkout(), &desk.home()).unwrap().root(folder).unwrap()
+}
+
+fn find(desk: &Desk, runs: &Runs, folder: &str) -> Terraform {
+    block_on(runs.find(&desk.checkout().join(folder), Asked::default())).unwrap()
+}
+
+fn line_up(
+    desk: &Desk,
+    terraform: &Terraform,
+    root: &Root,
+) -> Result<Waiting<Plan<File>>, Refused> {
+    block_on(terraform.plan(root, &Ask::default(), File::new(desk)))
+}
+
+/// A plan of `envs/dev` on its way.
+fn plan(desk: &Desk) -> Going<Plan<File>> {
+    let root = root(desk, "envs/dev", S3);
+    block_on(line_up(desk, &desk.terraform(), &root).unwrap())
+}
+
+fn is_ready<F: Future + Unpin>(future: &mut F) -> Option<F::Output> {
+    match std::pin::Pin::new(future).poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(output) => Some(output),
+        Poll::Pending => None,
+    }
+}
+
+fn process(desk: &Desk, call: usize) -> ProcessId {
+    eventually("it is started", || desk.calls().len() > call);
+    ProcessId::of(desk.calls()[call].one("process").parse().unwrap()).expect("it runs")
+}
+
+#[test]
+fn the_exit_code_says_whether_there_is_a_plan() {
+    let desk = Desk::new();
+    desk.says("plan.stdout", PLANNED);
+    desk.says("plan.out", "a plan");
+    let ended = |exit: &str| {
+        desk.says("plan.exit", exit);
+        block_on(plan(&desk).ended()).unwrap()
+    };
+    let changed = ended("2");
+    let Outcome::Done(Planned { plan, has_changes: true }) = changed.outcome else {
+        panic!("{changed:?}")
+    };
+    assert_eq!((&*plan, changed.told.counts.unwrap().add), ("a plan", 1));
+    assert!(matches!(ended("0").outcome, Outcome::Done(Planned { has_changes: false, .. })));
+
+    // It has written one all the same.
+    let failed = ended("1");
+    assert!(
+        matches!(&failed.outcome, Outcome::Failed(why)
+        if why == "terraform plan failed (exit code 1)"),
+        "{failed:?}"
+    );
+    assert!(!failed.may_have_left_a_lock);
+    assert!(!desk.bin().join("the plan").exists(), "nobody has it");
+
+    fs::remove_file(desk.bin().join("plan.out")).unwrap();
+    assert!(matches!(ended("2").outcome, Outcome::Lost(_)));
+    // A program that broke down.
+    assert!(ended("11").may_have_left_a_lock);
+}
+
+#[test]
+fn a_plan_has_the_persons_variables_its_line_and_its_workspace() {
+    let desk = Desk::new();
+    let ended = block_on(plan(&desk).ended()).unwrap();
+    let call = desk.calls().pop().unwrap();
+    let out = format!("-out={}", desk.bin().join("the plan").display());
+    let line = ["plan", "-input=false", "-json", "-detailed-exitcode", "-lock=true"];
+    assert_eq!(call.all("argument"), [&line[..], &["-lock-timeout=10s", &out]].concat());
+    let variables = call.all("variable");
+    for name in ["AWS_SECRET_ACCESS_KEY", "SSH_AUTH_SOCK", "TF_VAR_password"] {
+        assert!(variables.contains(&name), "{name}");
+    }
+    assert!(!variables.iter().any(|name| name.starts_with("TF_CLI_ARGS") || *name == "TF_LOG"));
+    assert_eq!(call.one("TF_WORKSPACE"), "default", "and not the shell's");
+    assert_eq!(Path::new(call.one("HOME")), desk.home());
+    assert!(!call.0.contains(SECRET) && !format!("{ended:?}").contains(SECRET));
+}
+
+#[test]
+fn an_init_says_how_far_it_is_and_fails_with_its_first_error() {
+    let desk = Desk::new();
+    let root = root(&desk, "envs/dev", S3);
+    let init = || block_on(block_on(desk.terraform().init(&root)).unwrap());
+    desk.says(
+        "init.stdout",
+        "{\"@message\":\"Initializing the backend...\",\"type\":\"init_output\"}\n",
+    );
+    desk.says("init.then", "{\"@message\":\"done\",\"type\":\"init_output\"}\n");
+    let going = init();
+    let said = |heard: overterm_terraform_run::Heard| heard.messages[0].said().into_owned();
+    assert_eq!(said(block_on(going.next()).unwrap()), "Initializing the backend...");
+    assert!(process(&desk, 0).is_running(), "it says so while it goes");
+    desk.says("init.go", "");
+    assert_eq!(said(block_on(going.next()).unwrap()), "done");
+    assert_eq!(block_on(going.next()), None);
+    assert!(matches!(block_on(going.ended()).unwrap().outcome, Outcome::Done(())));
+    let call = desk.calls().pop().unwrap();
+    assert_eq!(call.all("argument"), ["init", "-input=false", "-json", "-lockfile=readonly"]);
+    assert!(!call.all("variable").contains(&"TF_WORKSPACE"), "there may be none yet");
+
+    desk.says("init.exit", "1");
+    desk.says(
+        "init.then",
+        "{\"type\":\"diagnostic\",\"diagnostic\":{\"severity\":\"error\",\"summary\":\"No such \
+         bucket\",\"detail\":\"\"}}\n",
+    );
+    let failed = block_on(init().ended()).unwrap();
+    assert!(matches!(&failed.outcome, Outcome::Failed(why) if why == "No such bucket"));
+    // One from before there was `-json`.
+    desk.says("init.then", "");
+    desk.says("init.stderr", "\nflag provided but not defined: -json\nUsage: terraform init\n");
+    let old = block_on(init().ended()).unwrap();
+    assert!(matches!(&old.outcome, Outcome::Failed(why)
+        if why == "flag provided but not defined: -json"));
+}
+
+#[test]
+fn who_has_the_lock_is_told() {
+    let desk = Desk::new();
+    desk.says("plan.exit", "1");
+    desk.says(
+        "plan.stdout",
+        r#"{"type":"diagnostic","diagnostic":{"severity":"error","summary":"Error acquiring the state lock","detail":"Lock Info:\n  ID:        1b2c\n  Who:       ci@globex\n"}}"#,
+    );
+    let ended = block_on(plan(&desk).ended()).unwrap();
+    assert_eq!(ended.told.lock.unwrap().who.as_deref(), Some("ci@globex"));
+}
+
+#[test]
+fn two_folders_with_one_state_go_one_after_the_other() {
+    let desk = Desk::new();
+    let elsewhere = S3.replace("net", "dns");
+    let roots = [("envs/dev", S3), ("other/dev", S3), ("envs/dns", &*elsewhere)];
+    let roots = roots.map(|(folder, config)| (folder, root(&desk, folder, config)));
+    let runs = desk.runs(&["bin"]);
+    desk.says("plan.then", "");
+    let [first, mut second, third] = roots
+        .each_ref()
+        .map(|(folder, root)| line_up(&desk, &find(&desk, &runs, folder), root).unwrap());
+    let first = block_on(first);
+    let running = process(&desk, 0);
+    // Another state's doesn't wait.
+    let third = block_on(third);
+    process(&desk, 1);
+    assert!(is_ready(&mut second).is_none());
+    let who = Who { does: Does::Plan, folder: desk.checkout().join("envs/dev") };
+    assert_eq!(second.behind(), Some(who));
+
+    // Nobody waits for it any more, and the state isn't free before it is gone.
+    drop(first);
+    let second = block_on(second);
+    assert!(!running.is_running());
+    desk.says("plan.go", "");
+    for going in [second, third] {
+        assert!(!block_on(going.ended()).unwrap().may_have_left_a_lock);
+    }
+    let folder = desk.calls()[2].one("folder").to_owned();
+    assert!(folder.contains("other"), "{folder}");
+}
+
+#[test]
+fn one_that_waits_no_longer_is_never_started() {
+    let desk = Desk::new();
+    let root = root(&desk, "envs/dev", S3);
+    let terraform = desk.terraform();
+    let waiting = line_up(&desk, &terraform, &root).unwrap();
+    let mut next = line_up(&desk, &terraform, &root).unwrap();
+    assert!(is_ready(&mut next).is_none());
+    drop(waiting);
+    let going = is_ready(&mut next).expect("its turn");
+    block_on(going.ended()).unwrap();
+    assert_eq!(desk.calls().len(), 1);
+}
+
+#[test]
+fn a_run_that_is_stopped_ends_and_says_so() {
+    let desk = Desk::new();
+    desk.says("plan.hangs", "");
+    let going = plan(&desk);
+    let running = process(&desk, 0);
+    going.stop();
+    let ended = block_on(going.ended()).unwrap();
+    assert!(matches!(ended.outcome, Outcome::Stopped));
+    assert!(!running.is_running());
+}
+
+/// The second interrupt would make terraform leave without giving its lock back.
+#[cfg(unix)]
+#[test]
+fn it_is_interrupted_once_and_may_still_have_its_plan() {
+    let desk = Desk::new();
+    let script = |exit: &str| {
+        let bin = desk.bin();
+        let script = format!(
+            "trap 'echo x >> \"{0}/asked\"; ends=1' INT; echo ready; \
+             while [ -z \"$ends\" ]; do sleep 0.02; done; sleep 0.3; \
+             echo plan > \"{0}/the plan\"; exit {exit}",
+            bin.display()
+        );
+        desk.says("plan.sh", script);
+        let going = plan(&desk);
+        block_on(going.next()).unwrap();
+        for _ in 0..3 {
+            going.stop();
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let ended = block_on(going.ended()).unwrap();
+        assert_eq!(fs::read_to_string(bin.join("asked")).unwrap(), "x\n");
+        fs::remove_file(bin.join("asked")).unwrap();
+        assert!(!ended.may_have_left_a_lock);
+        ended.outcome
+    };
+    assert!(matches!(script("1"), Outcome::Stopped));
+    assert!(matches!(script("2"), Outcome::Done(_)), "it was done before it heard");
+}
+
+#[cfg(unix)]
+#[test]
+fn one_that_is_killed_may_have_left_a_lock() {
+    let desk = Desk::new();
+    desk.says("plan.sh", "kill -9 $$");
+    let ended = block_on(plan(&desk).ended()).unwrap();
+    assert!(ended.may_have_left_a_lock);
+    let Outcome::Failed(why) = ended.outcome else { panic!() };
+    assert_eq!(why, "terraform plan failed (ended by signal 9)");
+}
+
+#[test]
+fn the_app_ends() {
+    let desk = Desk::new();
+    desk.says("plan.hangs", "");
+    let going = plan(&desk);
+    process(&desk, 0);
+    desk.processes.shutdown(Duration::from_secs(5));
+    assert!(matches!(block_on(going.ended()).unwrap().outcome, Outcome::Stopped));
+    let error = block_on(plan(&desk).ended()).unwrap_err();
+    assert!(matches!(error, Error::Start(_)), "{error}");
+}
+
+#[test]
+fn a_root_that_is_not_ours_to_run_is_refused() {
+    let desk = Desk::new();
+    let refused = |config: &str| {
+        let root = root(&desk, "envs/dev", config);
+        line_up(&desk, &desk.terraform(), &root).unwrap_err()
+    };
+    for block in ["cloud", "backend \"remote\""] {
+        let config = format!("terraform {{\n  {block} {{\n    organization = \"acme\"\n  }}\n}}\n");
+        assert!(matches!(refused(&config), Refused::RunsElsewhere), "{block}");
+    }
+    fs::create_dir_all(desk.folder().join(".terraform")).unwrap();
+    let written = r#"{"version":3,"backend":{"type":"s3","config":{"bucket":"acme","key":"old"}}}"#;
+    fs::write(desk.folder().join(".terraform/terraform.tfstate"), written).unwrap();
+    assert!(matches!(refused(S3), Refused::BackendChanged));
+    assert!(desk.calls().is_empty());
+}
+
+/// Terraform would make the workspace, and plan everything anew in it.
+#[test]
+fn a_workspace_that_is_gone_is_not_made_again() {
+    let desk = Desk::new();
+    let selected = |name: &str, config: &str| {
+        root(&desk, "envs/dev", config);
+        fs::create_dir_all(desk.folder().join(".terraform")).unwrap();
+        fs::write(desk.folder().join(".terraform/environment"), name).unwrap();
+        let root = read(&desk, "envs/dev");
+        line_up(&desk, &desk.terraform(), &root)
+    };
+    desk.says("workspace.stdout", "  default\n* acme-live\n\n");
+    assert!(matches!(selected("gone", S3), Err(Refused::NoWorkspace(name)) if name == "gone"));
+    assert!(matches!(selected("a b", S3), Err(Refused::OddWorkspace)));
+    assert_eq!(desk.calls().len(), 1);
+
+    block_on(block_on(selected("acme-live", S3).unwrap()).ended()).unwrap();
+    let calls = desk.calls();
+    assert_eq!(calls[1].all("argument"), ["workspace", "list"]);
+    assert!(!calls[1].all("variable").contains(&"TF_WORKSPACE"));
+    assert_eq!(calls[2].one("TF_WORKSPACE"), "acme-live");
+
+    desk.says("workspace.exit", "1");
+    desk.says("workspace.stderr", "Error: Backend initialization required, please run init\n");
+    let refused = selected("acme-live", S3).unwrap_err();
+    assert!(matches!(refused, Refused::Unlisted(_)));
+    assert!(refused.to_string().contains("Backend initialization required"), "{refused}");
+
+    // A local one's are folders, and nobody need be asked.
+    fs::create_dir_all(desk.folder().join("terraform.tfstate.d/acme-live")).unwrap();
+    let calls = desk.calls().len();
+    block_on(block_on(selected("acme-live", "").unwrap()).ended()).unwrap();
+    assert_eq!(desk.calls().len(), calls + 1);
+}

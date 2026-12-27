@@ -103,6 +103,10 @@ impl Workspace {
             Self::Odd => None,
         }
     }
+
+    pub fn is_named(&self) -> bool {
+        matches!(self, Self::Named(_))
+    }
 }
 
 /// Whether a workspace may be called so: what an address takes as it is, and no

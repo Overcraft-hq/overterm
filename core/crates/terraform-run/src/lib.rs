@@ -2,17 +2,19 @@
 //! ever started for.
 //!
 //! - **A command line isn't put together by whoever needs one.** There is a function
-//!   for each, and a list of them that is private ([`Terraform`]): another can't be
-//!   written down, so there is none to refuse. None has a flag that skips a question
-//!   (`-auto-approve`), a lock or a part of a plan, nor one that takes terraform to
-//!   another folder.
+//!   for each ([`Terraform`]), and none that takes a flag: one that skips a question
+//!   (`-auto-approve`), a lock or a part of a plan, or takes terraform to another
+//!   folder, can't be written down. Addresses and files are looked at first ([`Ask`]).
 //! - **What it is run for decides which variables it has** ([`environment`]). What only
 //!   reads the configuration has no credential and no home that holds one, though
 //!   `validate` starts the providers. What changes a command unseen
 //!   (`TF_CLI_ARGS_apply`) or logs values (`TF_LOG`) reaches none.
-//! - **A run ends**: by itself, at its time, or when nobody waits for it any more. It
-//!   is asked with an interrupt first, on which terraform gives its lock back. What it
-//!   says is read to a bound, and past it said to be too much.
+//! - **A run ends**: by itself, or when nobody waits for it any more; one that only
+//!   reads also at its time. It is asked with an interrupt, on which terraform gives its
+//!   lock back. What it says is read to a bound.
+//! - **One plan or init for a state at a time** ([`Waiting`]), whichever folder it is
+//!   in. The state is free when terraform is gone, and its exit code alone says how it
+//!   ended ([`Outcome`]).
 //! - **An error quotes no code.** Terraform's own summary and the line it names, and
 //!   not the lines beside it: there the values stand.
 //! - **In an isolated run nobody's terraform is looked for**, only one in the run's own
@@ -20,11 +22,19 @@
 //!
 //! What terraform says is read by `overterm-terraform`.
 
+mod ask;
 pub mod environment;
 mod find;
+mod heard;
 mod line;
+mod long;
 mod run;
 mod scratch;
+mod turns;
 
+pub use ask::{Ask, Patience, Scope};
 pub use find::{Asked, NotFound};
-pub use run::{Error, Files, Runs, Terraform};
+pub use heard::{Heard, Told};
+pub use long::{Ended, Going, Init, Out, Outcome, Plan, Planned, Waiting, Work};
+pub use run::{Error, Files, Refused, Runs, Terraform};
+pub use turns::{Does, Who};
