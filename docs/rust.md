@@ -30,6 +30,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/kube-fake` | a cluster's API server that is made up, for tests: as values, and over HTTP on 127.0.0.1 |
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
 | `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
+| `core/crates/settings` | what a person can set, and their keys: `settings.json` and `keybindings.json` read, edited in place, and what of a change is held back |
 | `core/crates/terraform-run` | what starts terraform: which program, with which variables, and the few command lines there are |
 | `core/crates/terraform-agents` | what an agent may ask of Terraform, as the bridge's tools |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
@@ -672,6 +673,8 @@ What holds it together:
   a key asks (`reload_config`); `TerminalPane::apply` changes a pane that is
   open. Only the limits of the scrollback, the shell's integration and what is
   started wait for the next terminal.
+- **What is set in the app itself goes over the files** (`Reader::over`), as
+  keys and values and no text, so that a value brings in no line of its own.
 - **`command` and `initial-command`** (`asked.rs`) come after `Launch.shell` and
   before the person's shell; the second is for the first pane an app opens
   (`Launch.started`). A line without a sign the system's shell would read is
@@ -1288,9 +1291,7 @@ the interface; it is one type, `EditorPane`.
   changes and, for a line, of Return.
 
 `overterm-app <file>` opens a file in a tab, in the editor or in a preview
-(below). Until there are settings, `OVERTERM_EDITOR="vimMode completions=false"`
-has them, by their names in the Swift app's `settings.json`: `languageServers`
-and `formatOnSave` too.
+(below). `editor.*` in `settings.json` sets it up (What a person sets).
 
 What it doesn't do: show beside each other what is on the disk and what is here,
 when a file was changed under an edit (that wants the diff view, #163); open the
@@ -1390,7 +1391,7 @@ Wayland.
 | Japanese (`nihongo`, Space, Return), Chinese Pinyin (`nihao`, 1) | Underlined at the caret; the suggestions open right below it, also after a scroll; the text arrives once; one undo takes back the word; Esc while composing leaves the text as it was |
 | The same with two carets (Option-click, or Alt) | It is composed at one and arrives at both |
 | Click elsewhere, or change the window, while composing | What was composed stays, once, and the next key works |
-| With `OVERTERM_EDITOR=vimMode`, on a Turkish Q: `fş`, `ci"`, `/ğ`, `:%s/ı/i/g`, `u`, `.` | As in Vim, the letters as keys without another layout |
+| With `"editor.vimMode": true` in `settings.json`, on a Turkish Q: `fş`, `ci"`, `/ğ`, `:%s/ı/i/g`, `u`, `.` | As in Vim, the letters as keys without another layout |
 | The same with `^` and `~` as dead keys: `d^`, `f~a` | On Windows and Linux the accent alone comes with a space after it, as in a terminal |
 | The same with Japanese or Chinese on: `dw` in normal mode, then `i` and a word | The letters are commands where the method lets them through, else what it puts together is at the foot and not in the text; after `i` it composes at the caret |
 | The same, and `Ctrl-F`, `Ctrl-D`, `Ctrl-[` on Linux and Windows; `Ctrl-C` with a word selected by the mouse | A page, half a page, Esc; the word is copied |
@@ -1668,6 +1669,11 @@ left, the agents, and New Window. A muted tab is in neither.
 - An isolated run has no item. The menu and the picture are tested as the system
   makes them, on the first thread (`tests/menu.rs`), without a menu bar.
 
+`Workspace::ask_corner` asks there. A question shows all of its words, has a
+button for each answer and an × to put it aside, and stands until one is
+pressed: no time takes it away, and a notice lies beside it. Like a notice it
+never has the keyboard.
+
 ### Whose window it is
 
 **A window reads nothing of another's while it is drawn, and what can't be taken
@@ -1719,6 +1725,62 @@ the panes over.
   out their time in the other and come back there. All that a window has gets no
   window of its own: that would be the same one.
 
+### What a person sets
+
+`settings.json` in the app's own folder, by the names the Swift app has. What
+there is to set, how it is read and what of a change is held back is
+`core/crates/settings`'s. **`settings` in the app is the one place that knows the
+file**: who needs a setting asks there or hears `Changed` with the names of
+those that are others, and each crate goes on taking its options. No crate but
+the app depends on it.
+
+- **It is read as the app starts, and whenever the file changes**, also through a
+  link to a person's dotfiles. A file that is wrong is looked at again 0.4
+  seconds later, since whoever writes it may be in the middle; when it still is,
+  what held stays and the corner says what is wrong, with a button that opens
+  the file on its line.
+- **A security setting is what a person said** (`held` in the schema). It is what
+  agents may do, and an agent can write the file: a change from outside isn't
+  taken until somebody presses Keep, and Take Back writes the value before into
+  the file again. All of the change is shown, on as
+  many pages as that takes, and Keep is only on the last. One window asks, the
+  one in front. Put aside, it is asked again at the next start or for the next
+  change.
+- **`Settings::marks` tells "not read" from "nothing marked"**
+  (`kubernetes.contexts`, `terraform.roots`, `terraform.productionPattern`,
+  `terraform.productionAccounts`). Nothing is production but by them, so a tool
+  that may change something goes by `Marks::Read` alone.
+- **At once, in what is open**: the editor's (`EditorPane::prefer`: the text, its
+  folds, the caret and what can be undone stay) and those over Ghostty's
+  configuration. Of `appearance.*` and `terminal.*` that is what the pane does;
+  the others are among what wasn't applied. A theme is one by its name, not a
+  file by its path, whose lines could name a program to start; the corner says so
+  to a person whose file has a path.
+- **How tabs open and close** (`Host::wishes`): `general.confirmClose` with
+  `whenRunning` closes unasked what nobody would miss. Whatever runs is asked
+  about still, and so are closed tabs that run out their time and would end with
+  the window.
+- **A test and an isolated run have a file of their own**, in their own folder.
+
+**The keys** are in `keybindings.json` beside it, as in the Swift app: `{ "key":
+"cmd+shift+d", "command": "splits.down" }`, a command with `-` before it to take
+the key away, two keys with a space between them. It is read and said the same
+way. A command is done in one of three places, and its key goes there:
+
+- What Ghostty does too is among a terminal's keys, over the person's own from
+  Ghostty's files (`Keys::over`), and so in the menus.
+- The window's commands, its panels' and the editor's look their keys up by name
+  (`overterm_field::chosen`), ours being what they have when nobody says
+  anything. A chosen key wins over ours and over Ghostty's; a terminal lets go of
+  it. In the editor its own keys are heard first, ours too, as in the Swift app.
+- A command that nothing here does yet keeps its line and has no effect. What
+  only a terminal does (`terminal.clear`) has one key, not two after another.
+
+`cmd` is the Windows key or Super elsewhere: a file from a Mac isn't translated.
+
+Nothing here writes a setting yet but Take Back: there is no page for them.
+`notifications.*` isn't taken yet.
+
 ### What comes back
 
 The windows where they were, with their tabs, groups and splits, their folders,
@@ -1732,11 +1794,11 @@ has that isn't here yet is passed over, and a pane that is a file is ours.
   a minute, only the panes that printed since. A run that was killed comes back
   as it was a moment ago, and says under each text how old that is. Quitting
   writes everything once more.
-- **What was printed is a pane's last 2,000 lines**, with their colours and with
-  what looks like a credential masked (`scrub_printed`). Not an agent's, which
-  keeps its own; and of a program that has the whole screen, what was there
-  before it. Nothing that ran is started again: the text is there, and a new
-  shell in the same folder under it.
+- **What was printed is a pane's last 2,000 lines** (`general.scrollbackLines`),
+  with their colours and with what looks like a credential masked
+  (`scrub_printed`). Not an agent's, which keeps its own; and of a program that
+  has the whole screen, what was there before it. Nothing that ran is started
+  again: the text is there, and a new shell in the same folder under it.
 - **A pane in which Terraform showed what it keeps secret is kept nowhere**
   (`output`, `show`, `console`, `state show`, `state pull`; `Pane::begins`):
   a password alone on a line looks like any word. A copy there is goes within a
@@ -1772,17 +1834,10 @@ Still to be built: a file's caret, the agents' conversations taken up again, and
   masked now, as in the Swift app: `password: …` is, a value under a name that
   says nothing isn't, nor one alone on its line.
 
-Once the app reads its settings, these are the session's; until then it is as
-with their defaults, and nothing turns it off:
-
-- `general.restoreTabs`: off, nothing of the file is opened, and no text is
-  kept. The Swift app goes on writing the tabs then.
-- `general.restoreScrollback`: off, no text is kept, and those there are go.
-- `general.scrollbackLines`: how many of a pane's last lines are, a closed tab's
-  too (`LINES`, 2,000 until then).
-
-`general.newTabDirectory`, `general.confirmClose` and `general.closeGrace` are
-the tabs'.
+With `general.restoreTabs` off, nothing of the file is opened and no text is
+kept; the tabs are still written, as the Swift app does. With
+`general.restoreScrollback` off no text is kept, and those there are go within a
+second.
 
 ### The files beside it (`overterm-files`)
 
@@ -1816,7 +1871,8 @@ A file more in such a folder takes longer than a frame has at 120 a second.
 ### Keys
 
 Ghostty's are Ghostty's on each system, and the person's configuration changes
-them there. The window's own give way to whatever that puts on the same key.
+them there. The window's own give way to whatever that puts on the same key. Over
+all of it goes what they chose in `keybindings.json` (What a person sets).
 
 **On Linux and Windows every key of the window's own has Ctrl and Shift.** An
 ordinary program in a terminal is never sent such a letter, so nothing is taken
@@ -2019,6 +2075,7 @@ Mac by hand.
 | The pointer on a tab, then along the others, down into the card, off the strip; typing while it is there | The card comes under each, never in the way of a press; typing takes it away and arrives |
 | Take hold of a tab that isn't in front and drag it down over the panes, slowly; let go at an edge; again, and Esc | The five places are drawn over the pane under the pointer, and the tab follows it. It becomes a pane there; with Esc nothing changes, and the program hears of no Esc |
 | `sleep 5; printf '\a'` in two tabs of two windows, then another app in front; the tray in the menu bar; its menu, left open for ten seconds; a line of it; the app's picture in the Dock, held; a line there | The tray with a 2, light on a dark bar and dark on a light one; CPU, memory and the disk within a second, changing while it is open; each line goes to its tab, also in the other window and with the app hidden; the tray is gone with the last of them |
+| `settings.json` open in an editor of another app: `"editor.tabSize": 8`, saved, with a file open here; then half of a line, saved; then `"terraform.productionPattern": "prod"`, saved | The open file has the other width at once, its caret where it was; the corner says the line that is wrong, and Open goes there; it asks about the pattern and waits, and after Take Back the line is gone from the file |
 | VoiceOver on, and a notice comes in the corner | It is read, and the keyboard stays where it was. GPUI has no word for a region that speaks by itself: if it isn't read, that is why |
 
 

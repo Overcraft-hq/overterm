@@ -431,6 +431,37 @@ fn a_notice_in_the_corner() {
     }
 }
 
+/// With every line of it, and room for its answers.
+#[test]
+fn a_question_in_the_corner() {
+    for dark in [true, false] {
+        let Some(mut shot) = Shot::new((900.0, 480.0), dark) else { return };
+        shot.tab(PROMPT);
+        shot.update(|it, window, cx| {
+            let words = "Until you say so, what was set before holds.\n\
+                         kubernetes.contexts: \"acme-prod\": class \"production\" → unset\n\
+                         terraform.productionPattern: now \"\" (was \"prod\")\n\
+                         agents.denyForcePush: now false (was true)";
+            let title = "Security settings were changed outside Overterm";
+            let answers = vec!["Keep".into(), "Take Back".into()];
+            let question = crate::Question { title: title.into(), words: words.into(), answers };
+            it.ask_corner(question, |_, _, _, _| (), window, cx);
+            let corner = Corner {
+                title: "web — Claude".into(),
+                words: "Do you want to proceed?".into(),
+                open: Some("Open".into()),
+            };
+            it.show_corner(corner, |_, _, _| (), window, cx);
+        });
+        let suffix = if dark { "dark" } else { "light" };
+        shot.picture(&format!("question-first-{suffix}"));
+        let picture = shot.picture(&format!("question-{suffix}"));
+        let whole = Bounds::new(gpui::point(px(0.), px(0.)), size(px(900.), px(480.)));
+        let ground = ChromeTheme::of_terminal(&settings(dark)).menu;
+        assert!(count(&picture, whole, 900.0, ground) > 40_000, "there is no question");
+    }
+}
+
 /// Where a tab may go, and why it can't.
 #[test]
 fn a_tab_that_may_go_elsewhere() {

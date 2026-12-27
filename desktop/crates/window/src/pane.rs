@@ -11,11 +11,12 @@ use gpui::{
     AnyView, App, Bounds, Context, Entity, FocusHandle, Focusable as _, Pixels, SharedString,
 };
 use gpui::{Subscription, Task, Window};
-use overterm_layout::{Agent, Kind, PanePlace, PaneTitle, Program, Sidebar, TabId, Tile};
+use overterm_layout::{Agent, GRACE, Kind, PanePlace, PaneTitle, Program, Sidebar, TabId, Tile};
 use overterm_platform::is_this_machine;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
 use crate::over::Over;
+use crate::session::LINES;
 use crate::suspending::Suspension;
 use crate::{Panel, Takes, TellCheckout, Workspace};
 
@@ -73,6 +74,26 @@ pub struct Says {
     pub card: Option<SharedString>,
 }
 
+/// What a person sets about tabs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Wishes {
+    /// Closing asks when nothing runs, too.
+    pub asks_always: bool,
+    /// What runs in a closed tab goes on for so long. Zero: it ends at once.
+    pub grace: Duration,
+    /// How many of a pane's last lines a closed tab has when it is opened again.
+    pub lines: usize,
+    /// A new tab is in the person's own folder, and not in that of the tab
+    /// beside it.
+    pub opens_at_home: bool,
+}
+
+impl Default for Wishes {
+    fn default() -> Self {
+        Self { asks_always: true, grace: GRACE, lines: LINES, opens_at_home: false }
+    }
+}
+
 /// What a window can't do itself: the app's part.
 pub trait Host: 'static {
     /// A terminal that starts in a folder, or in the person's own.
@@ -101,6 +122,11 @@ pub trait Host: 'static {
     /// it tells no more, and may be asked again.
     fn tell_checkout(&self, _: PathBuf, _: TellCheckout, _: &App) -> Task<()> {
         Task::ready(())
+    }
+
+    /// How the person wants tabs to open and close.
+    fn wishes(&self, _: &App) -> Wishes {
+        Wishes::default()
     }
 
     /// Whether programs can be stopped where they are and go on from there. Not

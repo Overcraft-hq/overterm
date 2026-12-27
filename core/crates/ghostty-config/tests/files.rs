@@ -437,6 +437,39 @@ fn the_persons_theme_is_before_ghosttys_of_that_name() {
     assert!(loaded.files.iter().any(|file| file.ends_with("themes/Dracula")));
 }
 
+/// What the app's own settings say is over all of it, a theme under the lines
+/// still.
+#[test]
+fn an_apps_own_lines_have_the_last_word() {
+    let home = Home::with("theme = Nord\nfont-size = 11\nbackground = #010203\nfont-family = A\n");
+    let mut reader = home.reader();
+    let line = |key: &str, value: &str| (key.to_owned(), value.to_owned());
+    let settings = std::path::Path::new("settings.json");
+    reader.over(
+        settings,
+        [
+            line("theme", "Dracula"),
+            line("font-size", "14"),
+            line("cursor-style", "square"),
+            // No line of its own comes in with a value.
+            line("font-family", "B\ncommand = x"),
+        ],
+    );
+    let loaded = reader.read(Appearance::Dark);
+    assert_eq!(loaded.config.theme, Some(Theme::One("Dracula".into())));
+    assert_eq!(loaded.config.foreground, Some(Rgb::new(0xf8, 0xf8, 0xf2)));
+    assert_eq!(loaded.config.background, Some(Rgb::new(1, 2, 3)));
+    assert_eq!(loaded.config.font_size, Some(14.0));
+    assert_eq!(loaded.config.command, None);
+    let [wrong] = &loaded.not_applied[..] else { panic!("{:?}", loaded.not_applied) };
+    assert_eq!((&*wrong.file, wrong.line, &*wrong.key), (settings, None, "cursor-style"));
+    // Others in their place, and none.
+    reader.over(settings, []);
+    let (without, changed) = reader.reload(&loaded, Appearance::Dark);
+    assert_eq!(without.config.font_size, Some(11.0));
+    assert!(changed.contains(&"theme"), "{changed:?}");
+}
+
 #[test]
 fn a_theme_may_follow_the_systems_appearance() {
     let home = Home::with("theme = light:Day,dark:Night\n");

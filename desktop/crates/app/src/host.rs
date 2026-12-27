@@ -20,7 +20,8 @@ use overterm_layout::{Opening, Session, Sidebar, TabId};
 use overterm_platform::Folder;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{
-    About, Host, Item, Panel, Says, TAB_LIST, TabList, Takes, TellCheckout, Where, Workspace,
+    About, Host, Item, Panel, Says, TAB_LIST, TabList, Takes, TellCheckout, Where, Wishes,
+    Workspace,
 };
 
 use crate::NAME;
@@ -29,6 +30,7 @@ use crate::document::Document;
 use crate::editing::Editing;
 use crate::notices::Told;
 use crate::panes::Panes;
+use crate::settings::{Changed, Settings};
 
 /// What a window's sidebar has, before there is a window: their keys.
 pub const PANELS: [&About; 2] = [&FILES, &TAB_LIST];
@@ -72,6 +74,10 @@ impl Host for Editing {
 
     fn home(&self) -> Option<PathBuf> {
         Some(self.launch.platform.folders().path(Folder::Home).to_owned())
+    }
+
+    fn wishes(&self, cx: &App) -> Wishes {
+        self.settings.read(cx).wishes()
     }
 
     fn tell_checkout(&self, directory: PathBuf, tell: TellCheckout, cx: &App) -> Task<()> {
@@ -334,8 +340,9 @@ pub fn workspace(
         }
         First::Session(session) => {
             let left = editing.session.clone();
-            let recalled =
-                |pane, name: &str, cx: &mut App| left.update(cx, |left, _| left.recall(pane, name));
+            let recalled = |pane, name: &str, cx: &mut App| {
+                left.update(cx, |left, cx| left.recall(pane, name, cx))
+            };
             workspace.restore(&session, recalled, window, cx);
         }
         First::Taken(takes) => {
@@ -347,6 +354,20 @@ pub fn workspace(
         workspace.apply(&settings, window, cx);
     })
     .detach();
+    here::subscribe(
+        &editing.settings,
+        window,
+        cx,
+        |workspace, settings, _: &Changed, window, cx| {
+            let documents: Vec<_> =
+                workspace.items().filter_map(|(_, it)| document_of(it)).collect();
+            for document in documents {
+                document.update(cx, |document, cx| document.prefer(settings, window, cx));
+            }
+        },
+    )
+    .detach();
+    Settings::speak_in(&editing.settings, window, cx);
     let configuration = configuration.clone();
     cx.observe_window_appearance(window, move |_, window, cx| {
         let appearance = window.appearance();
@@ -388,7 +409,7 @@ pub fn open_window(
 
 /// A place in another file, or that file: in the tab that has it, whichever
 /// window that is in, or in one of its own beside the one that asks.
-fn go_to(target: &Target, here: Option<WindowHandle<Workspace>>, cx: &mut App) {
+pub fn go_to(target: &Target, here: Option<WindowHandle<Workspace>>, cx: &mut App) {
     // A server may know the file by another name than the person gave.
     let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
     let file = real(target.file());

@@ -51,6 +51,7 @@ mod pane;
 mod picker;
 mod places;
 mod popup;
+mod preferring;
 mod primary;
 mod problems;
 mod prose;

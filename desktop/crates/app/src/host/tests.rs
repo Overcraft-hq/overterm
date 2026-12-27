@@ -285,7 +285,7 @@ fn back_is_in_another_tab(cx: &mut TestAppContext) {
     };
     let press = |window: WindowHandle<Workspace>, is_back: bool, cx: &mut TestAppContext| {
         let command = if is_back { "editor.goBack" } else { "editor.goForward" };
-        let key = Command::named(command).unwrap().keys()[0];
+        let key = Command::named(command).unwrap().ours()[0];
         VisualTestContext::from_window(window.into(), cx).simulate_keystrokes(key);
         cx.run_until_parked();
     };

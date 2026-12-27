@@ -27,6 +27,7 @@ mod moving;
 mod navigating;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
+mod preferring;
 mod primary;
 mod random;
 mod real;

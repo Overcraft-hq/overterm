@@ -1,15 +1,14 @@
-//! Closing: a tab, the window, the app. It always asks, and says what still
-//! runs; a shell's own end is the one close that doesn't. What runs in a tab
-//! goes on for half a minute after it is closed, and comes back with it.
+//! Closing: a tab, the window, the app. It asks, always unless the person wants
+//! that only where something runs ([`Wishes`](crate::Wishes)), and says what does; a
+//! shell's own end is the one close that never asks. What runs in a tab goes on
+//! for half a minute after it is closed, and comes back with it.
 
 use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{AnyWindowHandle, App, AsyncWindowContext, Context, PromptLevel, Window, WindowHandle};
 use overterm_field::here;
-use overterm_layout::{
-    GRACE, PaneId, Placement, Tab, TabId, close_words, ending_words, hidden_words,
-};
+use overterm_layout::{PaneId, Placement, Tab, TabId, close_words, ending_words, hidden_words};
 
 use crate::commands::{PinTab, ReopenTab, command};
 use crate::menu::{Entry, MenuItem};
@@ -28,7 +27,7 @@ struct Asked {
 }
 
 /// What still runs, by its name.
-fn warning(all: usize, busy: &[String], graced: bool, back: &str) -> String {
+fn warning(all: usize, busy: &[String], grace: Option<Duration>, back: &str) -> String {
     if busy.is_empty() {
         return if all == 1 { "Its shell is idle." } else { "Their shells are idle." }.into();
     }
@@ -37,9 +36,9 @@ fn warning(all: usize, busy: &[String], graced: bool, back: &str) -> String {
         _ => String::new(),
     };
     let named = busy.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
-    let then = match graced {
-        true => close_words(busy.len(), GRACE, back),
-        false => format!("Closing kills {}.", if busy.len() == 1 { "it" } else { "them" }),
+    let then = match grace {
+        Some(grace) => close_words(busy.len(), grace, back),
+        None => format!("Closing kills {}.", if busy.len() == 1 { "it" } else { "them" }),
     };
     format!("Still running: {named}{more}. {then}")
 }
@@ -190,8 +189,17 @@ impl Workspace {
         let shells = asked.iter().filter(|it| it.has_terminal).count();
         // Files ask for themselves, but not for what the strip hides.
         let count = if shells == 0 && !hidden.is_empty() { asked.len() } else { shells };
-        if let Some(first) =
-            asked.iter().find(|it| it.has_terminal || shells == 0).filter(|_| count > 0)
+        let (wishes, is_last, ends) = this
+            .read_with(cx, |this, cx| {
+                let is_last = this.tabs.iter().all(|it| ids.contains(&it.id));
+                (this.host.wishes(cx), is_last, !this.tabs.closing().is_empty())
+            })
+            .ok()?;
+        // Whatever would end unsaid is asked about: what the strip hides, and
+        // with the last tab those that are running out their time.
+        let asks = wishes.asks_always || !runs.is_empty() || !hidden.is_empty();
+        let asks = count > 0 && (asks || is_last && ends);
+        if let Some(first) = asked.iter().find(|it| it.has_terminal || shells == 0).filter(|_| asks)
         {
             let (question, title) = match count {
                 1 => {
@@ -203,20 +211,22 @@ impl Workspace {
                 _ => (format!("Close {count} tabs?"), format!("Close {count} Tabs")),
             };
             // The window goes with its last tab, and what still runs with it.
-            let (is_last, ending, back, why) = this
+            let (ending, back, why) = this
                 .read_with(cx, |this, cx| {
                     let hidden: Vec<TabId> = hidden.iter().map(|it| it.id).collect();
                     let why = this.tabs.why_hidden(&hidden);
-                    let is_last = this.tabs.iter().all(|it| ids.contains(&it.id));
                     let ending = if is_last { this.ending() } else { String::new() };
-                    (is_last, ending, this.key_of::<ReopenTab>(cx), why)
+                    (ending, this.key_of::<ReopenTab>(cx), why)
                 })
                 .ok()?;
-            let graced = !runs.is_empty() && !is_last;
+            let graced = !runs.is_empty() && !is_last && !wishes.grace.is_zero();
             let back = back.unwrap_or_else(|| command::<ReopenTab>().title.into());
             let warning = match shells {
                 0 => String::new(),
-                _ => warning(count, &named(&asked, &runs), graced, &back),
+                _ => {
+                    let grace = graced.then_some(wishes.grace);
+                    warning(count, &named(&asked, &runs), grace, &back)
+                }
             };
             let more = match hidden.len() {
                 0 => String::new(),
@@ -254,7 +264,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let until = cx.background_executor().now() + GRACE;
+        let until = cx.background_executor().now() + self.host.wishes(cx).grace;
         for id in ids {
             if busy.contains(id) {
                 let before = self.before(*id);
@@ -429,21 +439,22 @@ impl Workspace {
         this: &gpui::WeakEntity<Self>,
         cx: &mut AsyncWindowContext,
     ) -> Option<bool> {
-        let (mut asked, ending) = this
+        let (mut asked, ending, wishes) = this
             .update(cx, |this, cx| {
                 let ids: Vec<TabId> = this.tabs.iter().map(|it| it.id).collect();
-                (this.asked(&ids, cx), this.ending())
+                (this.asked(&ids, cx), this.ending(), this.host.wishes(cx))
             })
             .ok()?;
         let busy = busy(&mut asked, cx).await;
         let count = asked.len();
-        if asked.iter().any(|it| it.has_terminal) {
+        let asks = wishes.asks_always || !busy.is_empty() || !ending.is_empty();
+        if asks && asked.iter().any(|it| it.has_terminal) {
             let question = match count {
                 1 => "Close the window?".to_owned(),
                 _ => format!("Close the window and its {count} tabs?"),
             };
             let shells = asked.iter().filter(|it| it.has_terminal).count();
-            let detail = [warning(shells, &named(&asked, &busy), false, ""), ending];
+            let detail = [warning(shells, &named(&asked, &busy), None, ""), ending];
             let detail = detail.into_iter().filter(|it| !it.is_empty()).collect::<Vec<_>>();
             let answers = ["Close Window".into(), "Cancel".into()];
             ask(&question, &detail.join("\n\n"), &answers, cx).await?;
@@ -546,16 +557,19 @@ async fn ask_to_quit(
             let busy = busy(asked, &inside).await;
             names.extend(named(asked, &busy));
         }
-        let question = match (count, full) {
-            (1, _) => "Quit Overterm?".to_owned(),
-            (_, 1) => format!("Quit Overterm and close {count} tabs?"),
-            _ => format!("Quit Overterm and close {count} tabs in {full} windows?"),
-        };
-        let titles: Vec<&str> = ending.iter().map(String::as_str).collect();
-        let detail = [warning(shells, &names, false, ""), ending_words(&titles)];
-        let detail = detail.into_iter().filter(|it| !it.is_empty()).collect::<Vec<_>>();
-        let answers = ["Quit".into(), "Cancel".into()];
-        ask(&question, &detail.join("\n\n"), &answers, &mut inside).await?;
+        let asks_always = front.read_with(cx, |it, cx| it.host.wishes(cx).asks_always).ok()?;
+        if asks_always || !names.is_empty() || !ending.is_empty() {
+            let question = match (count, full) {
+                (1, _) => "Quit Overterm?".to_owned(),
+                (_, 1) => format!("Quit Overterm and close {count} tabs?"),
+                _ => format!("Quit Overterm and close {count} tabs in {full} windows?"),
+            };
+            let titles: Vec<&str> = ending.iter().map(String::as_str).collect();
+            let detail = [warning(shells, &names, None, ""), ending_words(&titles)];
+            let detail = detail.into_iter().filter(|it| !it.is_empty()).collect::<Vec<_>>();
+            let answers = ["Quit".into(), "Cancel".into()];
+            ask(&question, &detail.join("\n\n"), &answers, &mut inside).await?;
+        }
     }
     for (window, asked) in &all {
         let Ok(mut inside) = window.update(cx, |_, window, cx| window.to_async(cx)) else {
@@ -575,13 +589,14 @@ mod tests {
     #[test]
     fn what_still_runs_is_named() {
         let names = |count: usize| (1..=count).map(|it| format!("“{it}”")).collect::<Vec<_>>();
-        assert_eq!(warning(1, &[], true, ""), "Its shell is idle.");
-        assert_eq!(warning(2, &[], false, ""), "Their shells are idle.");
-        let said = warning(2, &names(1), false, "");
+        let half = Some(Duration::from_secs(30));
+        assert_eq!(warning(1, &[], half, ""), "Its shell is idle.");
+        assert_eq!(warning(2, &[], None, ""), "Their shells are idle.");
+        let said = warning(2, &names(1), None, "");
         assert_eq!(said, "Still running: “1”. Closing kills it.");
-        let said = warning(9, &names(5), false, "");
+        let said = warning(9, &names(5), None, "");
         assert_eq!(said, "Still running: “1”, “2”, “3” and 2 more. Closing kills them.");
-        let said = warning(1, &names(1), true, "⇧⌘T");
+        let said = warning(1, &names(1), half, "⇧⌘T");
         assert!(said.starts_with("Still running: “1”. It keeps running for 30 seconds: ⇧⌘T"));
     }
 }

@@ -254,11 +254,11 @@ mod tests {
             // Another's name, and what is only like ours.
             ("CONTEXT7_MCP_TOKEN", "theirs"),
             ("OVERTERM_MCP", "0"),
-            ("OVERTERM_EDITOR", "vimMode"),
+            ("OVERTERM_DUMP_LAYOUT", "1"),
         ]
         .into_iter()
         .collect();
-        let expected = ["CONTEXT7_MCP_TOKEN", "OVERTERM_EDITOR", "OVERTERM_MCP"];
+        let expected = ["CONTEXT7_MCP_TOKEN", "OVERTERM_DUMP_LAYOUT", "OVERTERM_MCP"];
         assert_eq!(names(&persons(start)), expected);
         assert_eq!(is_a_way_in(OsStr::new("overterm_mcp_token")), cfg!(windows));
         assert!(!is_a_way_in(OsStr::new("ÖVERTERM_MCP_TOKEN")) && !is_a_way_in(OsStr::new("")));

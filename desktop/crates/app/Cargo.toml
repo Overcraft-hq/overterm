@@ -45,6 +45,7 @@ overterm-masking = { path = "../../../core/crates/masking" }
 overterm-notify = { path = "../notify" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-preview = { path = "../preview" }
+overterm-settings = { path = "../../../core/crates/settings" }
 overterm-terminal = { path = "../terminal" }
 overterm-window = { path = "../window" }
 serde = { workspace = true, features = ["derive"] }

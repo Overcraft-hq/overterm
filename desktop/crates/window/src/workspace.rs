@@ -22,6 +22,7 @@ use overterm_layout::{
 use overterm_platform::is_this_machine;
 use overterm_terminal::{PaneEvent, TerminalPane, TerminalSettings};
 
+use crate::asking::Asked;
 use crate::bars::Broadcast;
 use crate::card::{GAP, card, keeps_keyboard};
 use crate::checkout::{Checkout, Followed};
@@ -130,6 +131,8 @@ pub struct Workspace {
     pub(crate) info: Option<Info>,
     /// What is said in the corner.
     pub(crate) corner: Option<Shown>,
+    /// What is asked there, until somebody answers.
+    pub(crate) asked: Option<Asked>,
     /// Where all below the strip was drawn.
     pub(crate) body: Area,
     /// Where the system last had the window.
@@ -254,6 +257,7 @@ impl Workspace {
             peek: None,
             info: None,
             corner: None,
+            asked: None,
             body: Area::default(),
             place: None,
             clipboard: isolated.then_some(None),
@@ -346,7 +350,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> TabId {
-        let directory = after.and_then(|it| self.tabs.get(it)?.directory.clone());
+        let after_it = after.filter(|_| !self.host.wishes(cx).opens_at_home);
+        let directory = after_it.and_then(|it| self.tabs.get(it)?.directory.clone());
         self.open_terminal(directory, Opening::Here, after, window, cx)
     }
 
@@ -1119,10 +1124,10 @@ impl Workspace {
     // Drawing.
 
     /// What may follow the key that was pressed.
-    fn leads(&self, window: &Window) -> Option<impl IntoElement + use<>> {
+    fn leads(&self, window: &Window, cx: &App) -> Option<impl IntoElement + use<>> {
         let first = window.pending_input().filter(|_| self.is_leading)?.keystrokes().first()?;
         let theme = &self.theme;
-        let mut lines = keys::after(first);
+        let mut lines = keys::after(first, cx);
         // Nine that say one thing.
         let is_number = |line: &(String, &str)| line.0.parse::<usize>().is_ok();
         if lines.iter().any(is_number) {
@@ -1199,11 +1204,12 @@ impl Render for Workspace {
             .text_color(theme.text)
             .child(strip)
             .child(body)
+            .children(self.asked_shown(cx))
             .children(self.corner_shown(cx))
             .children(self.dropping_shown(cx))
             .children(self.edge_held(cx))
             .children(self.line_held(cx))
-            .children(self.leads(window))
+            .children(self.leads(window, cx))
             .children(self.switcher.as_ref().map(|it| it.0.clone()))
             .children(self.menu.as_ref().map(|it| it.0.clone()));
         title_bar::framed(content, &theme, window)

@@ -18,6 +18,7 @@ mod scenes;
 mod window;
 
 use crate::config::Configuration;
+use crate::settings::Settings;
 use ghostty_vt::{Key, Modifiers};
 use gpui::{
     AnyView, AnyWindowHandle, App, AsyncApp, Context, Entity, Focusable as _, IntoElement,
@@ -324,7 +325,10 @@ impl Diagnosis {
         let launch = self.launch.clone();
         let made = Rc::new(OnceCell::new());
         let place = Rc::clone(&made);
-        let configuration = cx.update(|cx| Configuration::open(&launch.platform, cx));
+        let configuration = cx.update(|cx| {
+            let settings = Settings::open(&launch.platform, cx);
+            Configuration::open(&launch.platform, &settings, cx)
+        });
         let shown = self
             .open((900., 560.), WindowKind::Normal, cx, move |window, cx| {
                 let settings = configuration.read(cx).settings().clone();

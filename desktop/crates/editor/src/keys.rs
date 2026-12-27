@@ -1,5 +1,5 @@
-//! What the editor's keys do, in one list: the shortcuts of the whole app will
-//! read it, and give each command the key the person chose.
+//! What the editor's keys do, in one list. A command is on the key the person chose
+//! for it (`overterm_field::chosen`), or else on ours.
 //!
 //! On macOS they are the ones of the app people have now; elsewhere VS Code's.
 
@@ -11,6 +11,7 @@ use gpui::{
 };
 use gpui_base::actions as moves;
 use gpui_base::input::{self as view, Enter};
+use overterm_field::chosen;
 use overterm_field::edit::words;
 // The app's own menus have these too.
 pub use overterm_field::edit::{Find, Save};
@@ -115,8 +116,13 @@ impl Command {
         (self.action)()
     }
 
-    /// The keys it has on this system.
-    pub fn keys(&self) -> &'static [&'static str] {
+    /// The keys it has now.
+    pub fn keys(&self, cx: &App) -> Vec<String> {
+        chosen::keys(self.id, self.ours(), cx)
+    }
+
+    /// Those it has on this system when nobody says anything.
+    pub fn ours(&self) -> &'static [&'static str] {
         if cfg!(target_os = "macos") {
             self.macos
         } else if cfg!(windows) {
@@ -128,8 +134,9 @@ impl Command {
 
     /// The one of its keys to show: the first we give it if that is among
     /// them, else the one that counts most. The view brings keys of its own.
-    pub(crate) fn main_of<'a>(&self, bound: &'a [KeyBinding]) -> Option<&'a KeyBinding> {
-        let first = self.keys().first().and_then(|keys| Keystroke::parse(keys).ok());
+    pub(crate) fn main_of<'a>(&self, bound: &'a [KeyBinding], cx: &App) -> Option<&'a KeyBinding> {
+        let first = self.keys(cx).first().map(|it| chosen::heard(it));
+        let first = first.and_then(|it| Keystroke::parse_with_os(&it, cx.platform_info().os).ok());
         let is_first = |one: &&KeyBinding| match (one.keystrokes(), &first) {
             ([only], Some(first)) => only.inner() == first,
             _ => false,
@@ -189,14 +196,17 @@ fn written(held: &Modifiers, key: &str, is_mac: bool) -> String {
 /// own: GPUI only clears all of them at once.
 pub fn bind_keys(cx: &mut App) {
     let mut bindings = Vec::new();
-    for command in ALL {
+    // Of two on one key the later is asked first.
+    let (chosen, ours) = ALL.iter().partition::<Vec<_>, _>(|it| chosen::is_chosen(it.id, cx));
+    for command in ours.into_iter().chain(chosen) {
         let place = KeyBindingContextPredicate::parse(command.place.predicate())
             .map(Rc::new)
             .expect("written above");
-        for keys in command.keys() {
+        for keys in command.keys(cx) {
             // A key named by its sign (`cmd-/`) is where the system has it on
             // the keyboard in use.
-            match KeyBinding::load(keys, command.action(), Some(place.clone()), true, None, cx) {
+            let keys = chosen::heard(&keys);
+            match KeyBinding::load(&keys, command.action(), Some(place.clone()), true, None, cx) {
                 Ok(binding) => bindings.push(binding),
                 Err(error) => debug_assert!(false, "{keys}: {error}"),
             }

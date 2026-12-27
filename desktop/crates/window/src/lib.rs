@@ -31,6 +31,7 @@
 //! | `theme` | the colours of all of it, made of the terminal's two |
 //! | `card`, `icons` | a card, a button, words over one; the pictures |
 
+mod asking;
 mod bars;
 mod card;
 mod checkout;
@@ -70,16 +71,17 @@ mod workspace;
 #[cfg(test)]
 mod tests;
 
+pub use asking::Question;
 pub use card::{button, tip};
 pub use checkout::{Checkout, TellCheckout};
 pub use closing::{quit, window_of, windows};
 pub use corner::{Corner, CornerId};
 pub use files::{OpenFile, save_all};
 pub use icons::{Icon, icon};
-pub use keys::{ShowPanel, bind_keys, is_free, only_shown, written};
+pub use keys::{ShowPanel, bind_keys, has, is_free, only_shown, words_of_both, written};
 pub use menu::{Entry, MenuItem};
 pub use moving::Takes;
-pub use pane::{Host, Item, REVEAL, Runs, Says};
+pub use pane::{Host, Item, REVEAL, Runs, Says, Wishes};
 pub use panel::{About, Front, Panel, Stands};
 pub use place::{Where, options};
 pub use session::{LINES, Recalled};
