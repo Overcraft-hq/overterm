@@ -1786,7 +1786,6 @@ way. A command is done in one of three places, and its key goes there:
 `cmd` is the Windows key or Super elsewhere: a file from a Mac isn't translated.
 
 Nothing here writes a setting yet but Take Back: there is no page for them.
-`notifications.*` isn't taken yet.
 
 ### What comes back
 
@@ -3213,7 +3212,10 @@ yes that may not have been meant:
   program's own word.
 
 **What agents are given**: a line of what they do (`set_status`, in the card under the
-tab) and a question with a few answers (`ask_user`), both from `core/crates/agent-tools`.
+tab) and a question with a few answers (`ask_user`), both from `core/crates/agent-tools`
+and both behind `agents.coordination`. A switch holds at once, also for the agents that
+run; one that somebody else turned in the file holds once the person has kept it.
+`agents.alwaysAllowedTools` is read, though no tool here offers "always" yet.
 Terraform's tools (`core/crates/terraform-agents`) follow when the app reads what the
 person marked as production. An agent finds the bridge only if it is started with it
 (`overterm_agents::start`), which no command of the app does yet.
@@ -3229,7 +3231,8 @@ done. `Badge` has the number of tabs that need the person on the app's picture.
 
 The app joins it to the windows (`desktop/crates/app/src/notices.rs`): it looks at
 all of them after each change of one, so that a tab that moves is neither gone nor
-new. What a tab says is a program's word so far. An agent's question, and with it the
+new. What is told, how and with which sound is `notifications.*`, and a change of it
+holds at once. What a tab says is a program's word so far. An agent's question, and with it the
 buttons, comes when the windows have `overterm-agents`' `Attention`.
 
 - **Who sees it is told nothing**, nor of a tab that is muted or was just closed.
@@ -3244,7 +3247,7 @@ buttons, comes when the windows have `overterm-agents`' `Attention`.
 - **It can be read on a locked screen**, so every word goes through
   `overterm_agents::shown`: a command's passwords are masked, what can't be seen is
   said. `notifications.showWords` off leaves only "An agent waits for you", without
-  the tab's title and without buttons. The settings don't have that one yet, so it
+  the tab's title and without buttons. No settings have that one yet, so it
   counts as on.
 - **An agent's choices are buttons** only where the whole question is in the notice
   and the choice whole on its button; its no always is. Never a write of
