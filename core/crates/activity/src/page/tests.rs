@@ -606,3 +606,22 @@ fn the_systems_own_group_is_named_after_it() {
     let names = [Os::Mac, Os::Linux, Os::Windows].map(|os| Outside::System.title(os));
     assert_eq!(names, ["macOS", "The kernel", "Windows"]);
 }
+
+/// A reading may come before the system has said which process a pane's shell is.
+#[test]
+fn nothing_is_said_to_have_left_a_pane_that_isnt_known_yet() {
+    let (computer, mut context) = small();
+    computer.add(Program::new(1_110, 1, "worker").tag("pane-a"));
+    let root = context.panes[0].root.take();
+    let mut shown = Shown::new((computer, context));
+    let has_left = |shown: &mut Shown| {
+        shown.next();
+        let page = shown.page(&View::default());
+        let row = page.rows.iter().find(|row| row.id().pid == 1_110).unwrap().clone();
+        let owner = row.owner.as_ref().unwrap();
+        (owner.marks.left_terminal, row.is_left_behind(), row.tab)
+    };
+    assert_eq!(has_left(&mut shown), (false, false, Some(WEB)));
+    shown.context.panes[0].root = root;
+    assert_eq!(has_left(&mut shown), (true, false, Some(WEB)));
+}
