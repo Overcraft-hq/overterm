@@ -14,6 +14,7 @@ mod editing;
 mod host;
 mod kept;
 mod menu_bar;
+mod panes;
 mod session;
 
 use config::Configuration;
@@ -172,7 +173,9 @@ fn main() {
         })
         .detach();
         let started = Default::default();
-        let launch = Launch { platform, processes, directory: None, shell: None, started };
+        let variables = Vec::new();
+        let launch =
+            Launch { platform, processes, directory: None, shell: None, started, variables };
         #[cfg(feature = "diagnose")]
         if let Some(folder) = diagnose::asked() {
             diagnose::run(folder, launch, servers, cx);
@@ -191,5 +194,6 @@ fn isolated() -> Launch {
         directory: None,
         shell: None,
         started: Default::default(),
+        variables: Vec::new(),
     }
 }

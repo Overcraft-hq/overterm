@@ -36,9 +36,16 @@ impl Host for Editing {
         cx: &mut App,
     ) -> Result<Entity<TerminalPane>, String> {
         let settings = self.configuration.read(cx).settings().clone();
-        let launch = overterm_terminal::Launch { directory, ..self.launch.clone() };
-        TerminalPane::open(launch, settings, window, cx)
-            .map_err(|error| format!("The terminal could not be opened: {error}."))
+        let tag = self.panes.update(cx, |it, _| it.name());
+        let variables = tag.as_deref().map(|tag| self.panes.read(cx).variables(tag));
+        let variables = variables.unwrap_or_default();
+        let launch = overterm_terminal::Launch { directory, variables, ..self.launch.clone() };
+        let pane = TerminalPane::open(launch, settings, window, cx)
+            .map_err(|error| format!("The terminal could not be opened: {error}."))?;
+        if let Some(tag) = tag {
+            self.panes.update(cx, |it, cx| it.enter(&pane, tag, cx));
+        }
+        Ok(pane)
     }
 
     fn file(&self, file: &Path, window: &mut Window, cx: &mut Context<Workspace>) -> Rc<dyn Item> {

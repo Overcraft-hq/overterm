@@ -2114,6 +2114,13 @@ is wiped. Where one can't be read (an administrator's program on Windows, one
 of the Mac's own), nothing is guessed: it isn't listed as left behind, and the page
 says how many there are of it (`Summary::untold_words`).
 
+The app gives each pane its marks in one place (`Panes` in `app`), by a name that
+no pane had before, of that run or another. **Whatever else a pane's programs are
+to find in their environment is added there**, for each pane (`Launch::variables`):
+the terminal drops every `OVERTERM_…` that the app itself was started with.
+`TerminalPane::root` is what was started in it, and `system::id_of` has the name
+by which readings know that.
+
 **Git's own programs on Windows are among those that don't say.** They are built
 on Cygwin (as MSYS2's are), whose programs hand their environment to each other in
 a way of their own: when Git's bash starts `sleep`, `ssh-agent` or a script's

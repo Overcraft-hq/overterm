@@ -30,7 +30,7 @@ use gpui::{
 };
 use overterm_field::edit;
 use overterm_platform::Platform;
-use overterm_platform::process::Processes;
+use overterm_platform::process::{ProcessId, Processes};
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::PathBuf;
@@ -68,6 +68,9 @@ pub struct Launch {
     /// Whether a pane has started its program. One for all panes of an app:
     /// `initial-command` is for the first.
     pub started: Arc<AtomicBool>,
+    /// What everything that runs in the pane finds in its environment, besides
+    /// what a terminal says of itself. The host's to fill, for each pane.
+    pub variables: Vec<(String, String)>,
 }
 
 /// What the rest of the app may want to know. Text in these is the program's.
@@ -345,6 +348,11 @@ impl TerminalPane {
     pub fn runs_something(&self) -> impl Fn() -> bool + Send + use<> {
         let session = self.session.as_ref().map(Session::runs_something);
         move || session.as_ref().is_some_and(|runs| runs())
+    }
+
+    /// What was started in it, once it is: the shell most often.
+    pub fn root(&self) -> Option<ProcessId> {
+        self.session.as_ref()?.root()
     }
 
     /// Asked before the app is, for a key that is the program's when there is
@@ -1448,7 +1456,7 @@ impl TerminalPane {
         if let Some(launch) = self.launch.take() {
             self.terminal.with(|terminal| terminal.resize(self.wanted)).ok();
             self.size = self.wanted;
-            let Launch { platform, processes, directory, shell, started } = launch;
+            let Launch { platform, processes, directory, shell, started, variables } = launch;
             if let Some(wake) = self.wake.take() {
                 let integration = Integration {
                     shell: self.settings.shell_integration,
@@ -1461,8 +1469,14 @@ impl TerminalPane {
                 let program = self.program.clone();
                 let command = move || {
                     let asked = asked.as_ref();
-                    let command =
-                        shell::login_shell(&platform, shell, asked, directory, integration)?;
+                    let command = shell::login_shell(
+                        &platform,
+                        shell,
+                        asked,
+                        directory,
+                        integration,
+                        variables,
+                    )?;
                     if let Some(name) = command.program().file_stem() {
                         let _ = program.set(name.to_string_lossy().into_owned());
                     }

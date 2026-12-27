@@ -11,6 +11,7 @@ use overterm_terminal::Launch;
 use crate::checkouts::Checkouts;
 use crate::config::Configuration;
 use crate::kept::Kept;
+use crate::panes::Panes;
 use crate::session::Keeper;
 
 /// The file the program was started with.
@@ -39,6 +40,7 @@ pub struct Editing {
     pub checkouts: Option<Checkouts>,
     pub kept: Kept,
     pub session: Entity<Keeper>,
+    pub panes: Entity<Panes>,
 }
 
 impl Editing {
@@ -55,7 +57,9 @@ impl Editing {
         let options = Options { files: Some(files), ..options(&asked, servers) };
         let kept = Kept::open(&launch.platform);
         let session = Keeper::open(&launch.platform, cx);
-        Self { launch, configuration, options, checkouts: Some(checkouts), kept, session }
+        let panes = Panes::new(&launch.platform, cx);
+        let checkouts = Some(checkouts);
+        Self { launch, configuration, options, checkouts, kept, session, panes }
     }
 
     /// Nothing of the person's, and no server but one a test sets.
@@ -67,8 +71,9 @@ impl Editing {
         let servers = Servers::new(&launch.platform, launch.processes.clone(), nothing);
         let kept = Kept::open(&launch.platform);
         let session = Keeper::open(&launch.platform, cx);
+        let panes = Panes::new(&launch.platform, cx);
         let options = options("", &Arc::new(servers));
-        Self { launch, configuration, options, checkouts: None, kept, session }
+        Self { launch, configuration, options, checkouts: None, kept, session, panes }
     }
 }
 

@@ -546,3 +546,36 @@ fn the_sidebar_is_as_it_was_left(cx: &mut TestAppContext) {
     let kept = crate::kept::Kept::open(&editing.launch.platform);
     assert!(!kept.sidebar().is_open);
 }
+
+/// Each terminal's programs carry a name that is its alone, and this run's.
+#[gpui::test]
+fn a_panes_programs_are_marked(cx: &mut TestAppContext) {
+    use overterm_activity::origin::{Run, RunKind};
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let editing = cx.update(Editing::isolated);
+    let window = cx.add_window(|window, cx| workspace(&editing, First::Terminal(None), window, cx));
+    let open = |cx: &mut TestAppContext| {
+        let host = editing.clone();
+        window.update(cx, |_, window, cx| host.terminal(None, window, cx).unwrap()).unwrap()
+    };
+    let (one, two) = (open(cx), open(cx));
+    let tag = |pane: &_, cx: &TestAppContext| editing.panes.read_with(cx, |it, _| it.tag(pane));
+    let (first, second) = (tag(&one, cx).unwrap(), tag(&two, cx).unwrap());
+    assert_ne!(first, second);
+    // A name the bridge takes as well.
+    let is_plain = |c: char| c.is_ascii_alphanumeric() || c == '-';
+    assert!(first.len() <= 64 && first.chars().all(is_plain), "{first}");
+    let variables = editing.panes.read_with(cx, |it, _| it.variables(&first));
+    let [(tab, said), (run, by)] = &variables[..] else { panic!("{variables:?}") };
+    assert_eq!((tab.as_str(), &**said, run.as_str()), ("OVERTERM_TAB_ID", &*first, "OVERTERM_RUN"));
+    let run: Run = by.parse().unwrap();
+    assert_eq!((run.kind, run.id.pid), (RunKind::Isolated, std::process::id()));
+    // One that is gone is forgotten.
+    let count = |cx: &TestAppContext| editing.panes.read_with(cx, |it, _| it.len());
+    assert_eq!(count(cx), 3);
+    drop((one, two));
+    cx.run_until_parked();
+    cx.update(|_| {});
+    assert_eq!(count(cx), 1);
+}

@@ -643,7 +643,9 @@ fn open_shell_in<'a>(
     }
     let shell = shell.map(PathBuf::from);
     let started = Arc::default();
-    open_launch(Launch { platform, processes, directory: None, shell, started }, settings, cx)
+    let variables = Vec::new();
+    let launch = Launch { platform, processes, directory: None, shell, started, variables };
+    open_launch(launch, settings, cx)
 }
 
 fn open_launch(
