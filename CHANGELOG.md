@@ -27,6 +27,7 @@ version is tagged `v<version>`.
 - Terraform: an agent asking to run several lines, `terraform apply` one of them, is marked as asking for a write
 - Terraform: an apply's log hides more of what is secret — a line cut off as terraform was stopped, a value at the end of a long text, and a key that a provisioner prints line by line
 - Terraform: a root's backend is found in a file with Windows line ends or a byte order mark, and an override file's is the one that counts — the root looked local, or on another backend; every `required_version` counts, not the last alone
+- Terraform: a folder that doesn't validate is never said to be valid because a diagnostic couldn't be read, and a lock's ID is the one Terraform names, whatever its Info says
 
 ## 2.0.3 — 2026-12-26
 

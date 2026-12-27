@@ -30,8 +30,7 @@ package struct TerraformLockInfo: Equatable, Sendable {
         guard summary.hasPrefix(Self.summary) else { return nil }
         var fields: [String: String] = [:]
         var inInfo = false
-        for raw in detail.split(separator: "\n", omittingEmptySubsequences: false).prefix(80) {
-            let line = String(raw)
+        for line in lines(detail).prefix(80) {
             if line.trimmingCharacters(in: .whitespaces) == "Lock Info:" {
                 inInfo = true
                 continue
@@ -44,17 +43,25 @@ package struct TerraformLockInfo: Equatable, Sendable {
             let key = line[..<colon].trimmingCharacters(in: .whitespaces)
             let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
             guard ["ID", "Path", "Operation", "Who", "Version", "Created", "Info"].contains(key) else { continue }
-            fields[key] = String(value.prefix(300))
+            // The first of a name is Terraform's; `Info` can say anything after it.
+            if fields[key] == nil { fields[key] = String(value.prefix(300)) }
         }
-        let http = detail.contains("HTTP remote state already locked")
-        if fields["ID"] == nil, let range = detail.range(of: #"already locked: ID=([^\s,]+)"#, options: .regularExpression) {
-            fields["ID"] = String(detail[range].split(separator: "=").last ?? "")
+        // A narrow terminal breaks the words over lines.
+        let before = (detail.components(separatedBy: "Lock Info:").first ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let http = before.contains("HTTP remote state already locked")
+        if fields["ID"] == nil, let range = before.range(of: #"already locked: ID=[^\s,]+"#, options: .regularExpression) {
+            fields["ID"] = String(before[range].drop { $0 != "=" }.dropFirst())
         }
         guard let id = fields["ID"], !id.isEmpty else { return nil }
         func nonEmpty(_ key: String) -> String? { fields[key].flatMap { $0.isEmpty ? nil : $0 } }
         return TerraformLockInfo(
             id: id, path: nonEmpty("Path"), operation: nonEmpty("Operation"), who: nonEmpty("Who"), version: nonEmpty("Version"),
             created: nonEmpty("Created").flatMap(Self.date), info: nonEmpty("Info"), http: http)
+    }
+
+    /// `\r\n` is one Character, which a split at `\n` passes over.
+    package static func lines(_ text: String) -> [String] {
+        text.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }.map(String.init)
     }
 
     /// Go's `time.Time` as the lock info prints it (`2026-11-08 11:42:46.353924 +0000 UTC`),

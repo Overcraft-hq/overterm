@@ -60,7 +60,7 @@ package struct TerraformValidation: Equatable, Sendable {
         initSummaries.contains(diagnostic.summary) || diagnostic.detail.contains("terraform init")
     }
 
-    package enum DecodeError: Error, Equatable { case notJSON, unknownFormat(String) }
+    package enum DecodeError: Error, Equatable { case notJSON, unknownFormat(String), noAnswer }
 
     /// What runs over every kept string: credentials in text, URLs' passwords.
     package static func scrub(_ text: String) -> String {
@@ -70,14 +70,24 @@ package struct TerraformValidation: Equatable, Sendable {
     /// `validate -json`'s output. Its `format_version` is "1.0": a later
     /// major is refused, a minor read (analysis 4.15). Every other key is
     /// dropped. `scrub` runs over every kept string (`Secrets`' rules, for
-    /// a detail that quotes a value).
+    /// a detail that quotes a value). What can't be read is a diagnostic
+    /// itself: a folder that isn't valid never looks as if it were.
     package static func decode(_ data: Data, scrub: (String) -> String = { $0 }) throws -> TerraformValidation {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw DecodeError.notJSON }
         if let version = object["format_version"] as? String, let major = version.split(separator: ".").first, major != "1" {
             throw DecodeError.unknownFormat(version)
         }
-        let diagnostics = (object["diagnostics"] as? [[String: Any]] ?? []).map { decodeDiagnostic($0, scrub: scrub) }
-        return TerraformValidation(valid: object["valid"] as? Bool ?? false, diagnostics: diagnostics)
+        guard let valid = object["valid"] as? Bool else { throw DecodeError.noAnswer }
+        let listed = object["diagnostics"] as? [Any] ?? []
+        var diagnostics = listed.compactMap { $0 as? [String: Any] }.map { decodeDiagnostic($0, scrub: scrub) }
+        let unread = listed.count - diagnostics.count
+        if unread > 0 {
+            diagnostics.append(
+                TerraformDiagnostic(severity: valid ? .warning : .error, summary: "\(unread) more of Terraform's diagnostics couldn't be read", detail: ""))
+        } else if !valid, !diagnostics.contains(where: { $0.severity == .error }) {
+            diagnostics.append(TerraformDiagnostic(severity: .error, summary: "Not valid, and Terraform's reason couldn't be read", detail: ""))
+        }
+        return TerraformValidation(valid: valid, diagnostics: diagnostics)
     }
 
     package static func decodeDiagnostic(_ object: [String: Any], scrub: (String) -> String) -> TerraformDiagnostic {
@@ -117,7 +127,7 @@ package struct TerraformValidation: Equatable, Sendable {
         }
         let from = offset(start)
         var to = end.map(offset) ?? from
-        if to <= from { to = min(text.length, from + 1) }
+        if to <= from { to = from < text.length ? NSMaxRange(text.rangeOfComposedCharacterSequence(at: from)) : from }
         return NSRange(location: from, length: max(0, to - from))
     }
 
