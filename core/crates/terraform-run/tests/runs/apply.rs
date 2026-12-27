@@ -71,9 +71,19 @@ impl Office {
         Self::with(&Ask::default(), NONE, &[])
     }
 
+    /// With this for the root's configuration.
+    fn of(config: &str) -> Self {
+        Self::set_up(&Ask::default(), NONE, &[], config)
+    }
+
     fn with(ask: &Ask, mark: Mark, changes: &[(&str, Value)]) -> Self {
+        Self::set_up(ask, mark, changes, S3)
+    }
+
+    fn set_up(ask: &Ask, mark: Mark, changes: &[(&str, Value)], config: &str) -> Self {
         let desk = Desk::launching();
         set_up(&desk, changes);
+        desk.root(ROOT, config);
         let session = Session::default();
         let runs = desk.runs_of(&["bin"], &session);
         let plan = planned(&desk, &runs, &session, ask, mark);
@@ -1378,7 +1388,48 @@ fn a_piece_of_a_file_is_no_state() {
     how(&run);
     let (unsaved, said) = is_unsaved(&office, &run);
     assert!(matches!(unsaved, Unsaved::NotKnown(Some(_))), "{unsaved:?}");
-    assert!(said.contains("isn't a whole state: don't push it"), "{said}");
+    assert!(said.contains("is broken, not a whole state: don't push it"), "{said}");
+    assert!(said.contains("don't delete it before"), "{said}");
+    assert!(!said.contains("state push"), "{said}");
+}
+
+/// The disk that had no room for `errored.tfstate` had none for the state either. Terraform
+/// refuses to push into a file that it can't read.
+#[test]
+fn a_state_file_that_may_be_cut_is_put_aside_first() {
+    let dumped = [dump(STATE), error("Failed to create local state file")].concat();
+    for (said_by, has_backup) in [(&*dumped, false), ("", true)] {
+        let office = Office::of("terraform {\n  backend \"local\" {}\n}\n");
+        office.desk.says("apply.stdout", format!("{STARTS}\n{said_by}"));
+        office.desk.says("apply.exit", "1");
+        let said = ended(&office.applied()).end.unwrap().left_behind.unwrap();
+        assert!(is_in_the_way(&office, &office.desk.checkout()).is_some());
+        let file =
+            office.desk.checkout().canonicalize().unwrap().join("envs/dev/terraform.tfstate");
+        let file = file.display();
+        assert!(said.contains(&format!("{file} was cut short too: move it aside")), "{said}");
+        assert_eq!(said.contains(&format!("{file}.backup")), has_backup, "{said}");
+    }
+    let office = Office::new();
+    office.desk.says("apply.stdout", dumped);
+    office.desk.says("apply.exit", "1");
+    let (_, said) = is_unsaved(&office, &office.applied());
+    assert!(!said.contains("aside"), "a bucket's isn't: {said}");
+}
+
+/// `workspace select default` fails there: "workspaces not supported".
+#[test]
+fn a_backend_without_workspaces_is_asked_to_select_none() {
+    let office =
+        Office::of("terraform {\n  backend \"http\" {\n    address = \"http://a\"\n  }\n}\n");
+    office.waits(&error("Failed to persist state to backend"), "1");
+    let run = office.applied();
+    office.desk.waits("apply");
+    office.desk.has("envs/dev/errored.tfstate", STATE);
+    office.go();
+    let said = ended(&run).end.unwrap().left_behind.unwrap();
+    assert!(said.contains("Run “terraform state push errored.tfstate” in"), "{said}");
+    assert!(!said.contains("workspace select"), "{said}");
 }
 
 /// It ends at the interrupt itself, as something does that isn't terraform. What it has said
