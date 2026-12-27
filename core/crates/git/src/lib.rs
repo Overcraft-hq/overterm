@@ -2,9 +2,10 @@
 //! `UnifiedDiff`, `Worktree`, `CommitLog`, `Refs`, `Stashes`, `GitRemoteURL`,
 //! `GraphLayout`; Overgit's `CommitShow`, `LineBlame`, `CommitSearch`,
 //! `BranchLog`, `GitInProgress`, `BranchTracking`, `OvergitRewrite`,
-//! `BranchTree`; `DiffPatch`, `WorktreeStatus`, `GitFailure`; a merge's
-//! conflicts), and the person's own `git`, run ([`program`]). Git keeps
-//! its credentials; a remote's address is never shown with any.
+//! `BranchTree`; `DiffPatch`, `WorktreeStatus`, `GitFailure`, `PushRemote`,
+//! `ContainerWorktrees`; a merge's conflicts), and the person's own `git`,
+//! run ([`program`]). Git keeps its credentials; a remote's address is never
+//! shown with any.
 //! `Tests/Answers/git` holds every reader to Swift's answers
 //! (docs/rust-answers.md), and a garbled output only ever reads as less.
 
@@ -12,6 +13,7 @@ pub mod blame;
 pub mod branch_log;
 pub mod branch_tree;
 pub mod conflict;
+pub mod container;
 pub mod diff;
 pub mod diff_patch;
 pub mod failure;
@@ -19,6 +21,7 @@ pub mod graph;
 pub mod log;
 pub mod order;
 pub mod program;
+pub mod push_remote;
 pub mod refs;
 pub mod remote;
 pub mod search;

@@ -1,0 +1,1 @@
+{"answer":"No stacked branches: no local branch is built on another (by its pull request's base, git config's gh-merge-base or git-town parent, or its history).","input":{"current":null}}
