@@ -18,6 +18,7 @@ publish = false
 block2 = "0.6"
 bytes = "1"
 futures = { version = "0.3", default-features = false, features = ["std"] }
+getrandom = "0.4"
 # Exact: before 1.0, any release may change what we use. gpui_platform, the
 # app's, goes with it.
 gpui = "=0.3.0"
@@ -59,6 +60,7 @@ rustix = "1"
 rustls = { version = "0.23", default-features = false }
 rustls-platform-verifier = "0.6"
 same-file = "1"
+saphyr-parser = "0.5"
 serde = "1"
 serde_json = "1"
 sha2 = "0.11"

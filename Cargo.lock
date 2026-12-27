@@ -4559,6 +4559,7 @@ dependencies = [
  "overterm-platform",
  "overterm-settings",
  "regex",
+ "saphyr-parser",
  "serde_json",
  "sha2",
  "tempfile",
