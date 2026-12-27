@@ -124,7 +124,7 @@ jobs:
       # registry of whoever runs the tests, so they do it where this says that
       # they may (docs/rust.md, 3D files).
       - name: Tests
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
         env:
           OVERTERM_CONFINED_TESTS: 1
 
