@@ -1,0 +1,339 @@
+use std::fs;
+
+use gpui::{TestAppContext, WindowHandle};
+use overterm_editor::Servers;
+use overterm_layout::SavedTab;
+use overterm_terminal::Launch;
+use tempfile::TempDir;
+
+use super::*;
+use crate::APP;
+use crate::editing::Editing;
+use crate::host::{First, workspace};
+
+fn platform(root: &TempDir) -> Platform {
+    Platform::isolated_in(APP, root.path()).unwrap()
+}
+
+fn folder(root: &TempDir) -> PathBuf {
+    platform(root).folders().path(Folder::Support).to_owned()
+}
+
+fn read(root: &TempDir) -> Session {
+    serde_json::from_slice(&fs::read(folder(root).join(FILE)).unwrap()).unwrap()
+}
+
+fn texts(root: &TempDir) -> Vec<String> {
+    let files = fs::read_dir(folder(root).join(TEXTS)).unwrap();
+    files.map(|it| it.unwrap().file_name().into_string().unwrap()).collect()
+}
+
+/// The disk as it is at this moment: what a run finds that is started after one
+/// was killed.
+fn killed(root: &TempDir) -> TempDir {
+    let copy = tempfile::tempdir().unwrap();
+    let to = folder(&copy);
+    fs::create_dir_all(to.join(TEXTS)).unwrap();
+    fs::copy(folder(root).join(FILE), to.join(FILE)).unwrap();
+    for text in texts(root) {
+        fs::copy(folder(root).join(TEXTS).join(&text), to.join(TEXTS).join(&text)).unwrap();
+    }
+    copy
+}
+
+fn session(texts: &[&str]) -> Session {
+    let tab = |it: &&str| SavedTab { scrollback: Some((*it).to_owned()), ..SavedTab::default() };
+    Session { tabs: texts.iter().map(tab).collect(), ..Session::default() }
+}
+
+fn due(pane: PaneId, text: Option<&'static str>) -> Due {
+    Due { pane, prints: 1, read: Box::new(move || text.map(Into::into)) }
+}
+
+fn begun(root: &TempDir) -> (Mutex<Disk>, Left) {
+    let (disk, left) = Disk::open(&platform(root));
+    (Mutex::new(disk), left)
+}
+
+#[test]
+fn a_text_is_kept_masked_and_without_its_blanks() {
+    let root = tempfile::tempdir().unwrap();
+    let (disk, left) = begun(&root);
+    assert_eq!((left.session, left.texts.len()), (Session::default(), 0));
+    let panes: Vec<PaneId> = (0..3).map(|_| PaneId::new()).collect();
+    let printed = "\x1b[1mhello\x1b[0m   \nPASSWORD=hunter2\n\n\n";
+    let copies = copy(
+        vec![
+            due(panes[0], Some(printed)),
+            due(panes[1], Some(" \n\x1b[0m\n")),
+            due(panes[2], None),
+        ],
+        &disk,
+    );
+    let name = copies[0].1.name.clone().unwrap();
+    assert_eq!(copies[1], (panes[1], Copy { name: None, prints: 1 }), "nothing to keep");
+    assert_eq!(copies.len(), 2, "and nothing known of the third");
+    let text = fs::read_to_string(folder(&root).join(TEXTS).join(&name)).unwrap();
+    assert!(text.starts_with("\x1b[1mhello\x1b[0m\nPASSWORD="), "{text:?}");
+    assert!(!text.contains("hunter2") && !text.ends_with('\n'), "{text:?}");
+    lock(&disk).write(session(&[&name]));
+    drop(disk);
+    let (_, left) = begun(&root);
+    assert_eq!(left.session, session(&[&name]));
+    assert_eq!(
+        (left.texts[&name].clone(), left.note.as_str()),
+        (text, "restored from the last session")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn nobody_else_reads_them() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let root = tempfile::tempdir().unwrap();
+    let (disk, _) = begun(&root);
+    let name = copy(vec![due(PaneId::new(), Some("a"))], &disk)[0].1.name.clone().unwrap();
+    lock(&disk).write(session(&[&name]));
+    for file in [folder(&root).join(FILE), folder(&root).join(TEXTS).join(name)] {
+        let mode = fs::metadata(&file).unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0, "{}", file.display());
+    }
+}
+
+#[test]
+fn a_text_goes_with_the_last_that_names_it() {
+    let root = tempfile::tempdir().unwrap();
+    let (disk, _) = begun(&root);
+    let copies = copy((0..3).map(|_| due(PaneId::new(), Some("text"))).collect(), &disk);
+    let names: Vec<String> = copies.into_iter().map(|it| it.1.name.unwrap()).collect();
+    lock(&disk).write(session(&[&names[0], &names[1]]));
+    lock(&disk).write(session(&[&names[1]]));
+    assert!(!texts(&root).contains(&names[0]));
+    // One that no session came to name goes as the next run starts.
+    assert!(texts(&root).contains(&names[2]));
+    drop(disk);
+    let _next = begun(&root);
+    assert_eq!(texts(&root), [names[1].clone()]);
+}
+
+#[test]
+fn a_session_that_cannot_be_read_is_set_aside() {
+    let root = tempfile::tempdir().unwrap();
+    platform(&root).folders().make(Folder::Support).unwrap();
+    fs::write(folder(&root).join(FILE), "{\"tabs\": [").unwrap();
+    let (disk, left) = begun(&root);
+    assert_eq!(left.session, Session::default());
+    lock(&disk).write(session(&["a"]));
+    let names = fs::read_dir(folder(&root)).unwrap().flatten().map(|it| it.file_name());
+    let aside = names.filter_map(|it| it.into_string().ok()).find(|it| it.contains("unreadable"));
+    let aside = fs::read_to_string(folder(&root).join(aside.unwrap())).unwrap();
+    assert_eq!((aside.as_str(), read(&root)), ("{\"tabs\": [", session(&["a"])));
+}
+
+/// Two apps at once: the second has nothing of the first's, and leaves it.
+#[test]
+fn one_app_at_a_time_has_it() {
+    let root = tempfile::tempdir().unwrap();
+    let (first, _) = begun(&root);
+    lock(&first).write(session(&["a"]));
+    let (second, left) = begun(&root);
+    assert_eq!(left.session, Session::default());
+    lock(&second).write(session(&["b"]));
+    assert!(copy(vec![due(PaneId::new(), Some("text"))], &second).is_empty());
+    assert_eq!(read(&root), session(&["a"]));
+    drop((first, second));
+    assert_eq!(begun(&root).1.session, session(&["a"]));
+}
+
+/// A name is a file's in our folder, whatever the session says.
+#[test]
+fn a_name_is_no_path() {
+    let root = tempfile::tempdir().unwrap();
+    let (disk, _) = begun(&root);
+    let other = folder(&root).join("other.txt");
+    fs::write(&other, "not ours").unwrap();
+    let names = ["../other.txt", "..", "", "a/b", other.to_str().unwrap()];
+    for name in names {
+        assert_eq!(lock(&disk).text(name), None, "{name}");
+    }
+    lock(&disk).write(session(&names));
+    lock(&disk).write(session(&[]));
+    assert!(other.exists());
+}
+
+#[test]
+fn how_old_a_text_is() {
+    let at = |it: &str| it.parse::<ZonedDateTime>().unwrap();
+    let now = at("2026-03-04T15:30[Europe/Istanbul]");
+    let said = |it: &str| {
+        let saved = SystemTime::try_from(at(it)).unwrap();
+        lost(&now, saved).split_once(": Overterm").unwrap().0.to_owned()
+    };
+    assert_eq!(said("2026-03-04T09:05[Europe/Istanbul]"), "restored from 09:05");
+    assert_eq!(said("2026-03-03T23:59[Europe/Istanbul]"), "restored from 3 March, 23:59");
+}
+
+/// An app with a folder of its own, that finds what an earlier run left there.
+fn app(root: &TempDir, cx: &mut TestAppContext) -> Editing {
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let mut editing = cx.update(Editing::isolated);
+    editing.launch.platform = platform(root);
+    editing.launch.shell = Some("/bin/sh".into());
+    editing.session = cx.update(|cx| Keeper::open(&editing.launch.platform, cx));
+    editing
+}
+
+fn open(editing: &Editing, first: First, cx: &mut TestAppContext) -> WindowHandle<Workspace> {
+    let window = cx.add_window(|window, cx| workspace(editing, first, window, cx));
+    cx.run_until_parked();
+    window
+}
+
+fn reopened(editing: &Editing, cx: &mut TestAppContext) -> Vec<WindowHandle<Workspace>> {
+    let left = cx.update(|cx| editing.session.update(cx, |it, _| it.left()));
+    left.into_iter().map(|it| open(editing, First::Session(Box::new(it)), cx)).collect()
+}
+
+fn pass(time: Duration, cx: &mut TestAppContext) {
+    cx.executor().advance_clock(time);
+    cx.run_until_parked();
+}
+
+#[cfg(unix)]
+fn quit(editing: Editing, cx: &mut TestAppContext) {
+    cx.update(|cx| editing.session.update(cx, |it, cx| it.quits(cx)));
+}
+
+fn titles(window: WindowHandle<Workspace>, cx: &mut TestAppContext) -> Vec<String> {
+    let names = |it: &mut Workspace| it.tabs().iter().map(|it| it.title().to_owned()).collect();
+    window.update(cx, |it, _, _| names(it)).unwrap()
+}
+
+#[gpui::test]
+fn windows_and_their_files_come_back(cx: &mut TestAppContext) {
+    let (root, files) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let file = |name: &str| {
+        let file = files.path().join(name);
+        fs::write(&file, name).unwrap();
+        file
+    };
+    let (a, b, c) = (file("a.txt"), file("b.txt"), file("c.txt"));
+    let editing = app(&root, cx);
+    let first = open(&editing, First::File(a), cx);
+    let second = open(&editing, First::File(b), cx);
+    first.update(cx, |it, window, cx| drop(it.open_file(&c, window, cx))).unwrap();
+    pass(SOON, cx);
+    let kept = read(&root);
+    assert_eq!((kept.tabs.len(), kept.selected_index), (2, Some(1)));
+    assert_eq!(kept.other_windows.len(), 1);
+
+    let editing = app(&killed(&root), cx);
+    let windows = reopened(&editing, cx);
+    assert_eq!(titles(windows[0], cx), ["a.txt", "c.txt"]);
+    assert_eq!(titles(windows[1], cx), ["b.txt"]);
+    assert!(cx.update(|cx| editing.session.update(cx, |it, _| it.left())).is_empty(), "once");
+
+    // One of two closed is gone; the last keeps what it has.
+    let close = |window: WindowHandle<Workspace>, cx: &mut TestAppContext| {
+        window.update(cx, |it, window, cx| it.close_window(window, cx)).unwrap();
+        // Files that are saved go unasked.
+        cx.run_until_parked();
+    };
+    close(second, cx);
+    pass(SOON, cx);
+    assert_eq!((read(&root).tabs.len(), read(&root).other_windows.len()), (2, 0));
+    close(first, cx);
+    pass(SOON, cx);
+    assert_eq!(read(&root).tabs.len(), 2);
+}
+
+/// As `main` starts and ends it: with the windows there were, or a terminal
+/// when there were none, and the file it is given in the one in front.
+#[gpui::test]
+fn the_app_starts_with_what_was_open(cx: &mut TestAppContext) {
+    let (root, files) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let file = |name: &str| {
+        let file = files.path().join(name);
+        fs::write(&file, name).unwrap();
+        file
+    };
+    let start = |file: Option<PathBuf>, cx: &mut TestAppContext| {
+        cx.executor().allow_parking();
+        cx.update(overterm_editor::init);
+        let launch = Launch { platform: platform(&root), ..crate::isolated() };
+        let nothing = overterm_platform::process::Environment::empty();
+        let servers = Servers::new(&launch.platform, launch.processes.clone(), nothing);
+        cx.update(|cx| crate::open(launch, &Arc::new(servers), file, cx));
+        cx.run_until_parked();
+        let windows = cx.windows().into_iter().map(|it| it.downcast::<Workspace>().unwrap());
+        windows.collect::<Vec<_>>()
+    };
+    let windows = start(Some(file("a.txt")), cx);
+    assert_eq!(windows.len(), 1);
+    assert_eq!(titles(windows[0], cx), ["a.txt"]);
+    let b = file("b.txt");
+    windows[0].update(cx, |it, window, cx| drop(it.open_file(&b, window, cx))).unwrap();
+    // No second after the change: quitting has it all the same.
+    cx.quit();
+
+    let mut cx = cx.new_app();
+    let windows = start(Some(file("c.txt")), &mut cx);
+    assert_eq!(windows.len(), 1);
+    assert_eq!(titles(windows[0], &mut cx), ["a.txt", "b.txt", "c.txt"]);
+    // Its last window closed is the app quitting: it keeps what it has.
+    windows[0].update(&mut cx, |it, window, cx| it.close_window(window, cx)).unwrap();
+    cx.run_until_parked();
+    assert!(cx.windows().is_empty());
+    cx.quit();
+    assert_eq!(read(&root).tabs.len(), 3);
+}
+
+#[cfg(unix)]
+#[gpui::test]
+fn what_was_printed_comes_back(cx: &mut TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let editing = app(&root, cx);
+    let window = open(&editing, First::Terminal(None), cx);
+    let feed = |window: WindowHandle<Workspace>, text: &str, cx: &mut TestAppContext| {
+        let feed = |it: &mut Workspace, window: &mut gpui::Window, cx: &mut Context<Workspace>| {
+            let pane = it.front_terminal().unwrap().clone();
+            pane.update(cx, |pane, cx| pane.feed(text.as_bytes(), window, cx));
+        };
+        window.update(cx, feed).unwrap();
+        cx.run_until_parked();
+    };
+    let shown = |window: WindowHandle<Workspace>, cx: &mut TestAppContext| {
+        let printed =
+            window.update(cx, |it, _, cx| it.front_terminal().unwrap().read(cx).printed(LINES));
+        printed.unwrap()().unwrap()
+    };
+    feed(window, "\r\nthe first\r\n", cx);
+    pass(PASS, cx);
+    pass(SOON, cx);
+    let kept = read(&root);
+    assert!(kept.scrollback_saved_at.is_some() && kept.tabs[0].scrollback.is_some());
+
+    // Killed: what it had at the last look.
+    feed(window, "the second\r\n", cx);
+    let after = killed(&root);
+    let editing_after = app(&after, cx);
+    let again = reopened(&editing_after, cx)[0];
+    let text = shown(again, cx);
+    assert!(text.contains("the first") && !text.contains("the second"), "{text:?}");
+    assert!(text.contains("Overterm didn't quit cleanly"), "{text:?}");
+    let old = read(&after).tabs[0].scrollback.clone().unwrap();
+    pass(PASS, cx);
+    pass(SOON, cx);
+    let new = read(&after).tabs[0].scrollback.clone().unwrap();
+    assert_ne!(old, new, "a file of this run's");
+    assert_eq!(texts(&after), [new]);
+
+    // Quit: everything.
+    quit(editing, cx);
+    assert_eq!(read(&root).scrollback_saved_at, None);
+    let editing = app(&root, cx);
+    let again = reopened(&editing, cx)[0];
+    let text = shown(again, cx);
+    assert!(text.contains("the second") && text.contains("restored from the last session"));
+}

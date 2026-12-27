@@ -29,10 +29,12 @@ gpui.workspace = true
 # needs no Metal toolchain (a download of its own since Xcode 26).
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders", "wayland", "x11"] }
 image = { workspace = true, features = ["png"], optional = true }
+jiff.workspace = true
 overterm-editor = { path = "../editor" }
 overterm-files = { path = "../files" }
 overterm-fonts = { path = "../fonts" }
 overterm-layout = { path = "../../../core/crates/layout" }
+overterm-masking = { path = "../../../core/crates/masking" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-preview = { path = "../preview" }
 overterm-terminal = { path = "../terminal" }
