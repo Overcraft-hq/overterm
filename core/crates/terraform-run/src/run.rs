@@ -11,7 +11,7 @@ use overterm_platform::process::{
     Command, Environment, Exit, Finished, Keep, ProcessError, Processes, Run, Runner, Signal,
     Stopped,
 };
-use overterm_platform::{Folder, Platform};
+use overterm_platform::{Folder, Folders, Platform};
 use overterm_terraform::diagnostic::Validation;
 use overterm_terraform::disk::{Checkout, Root, is_workspace};
 use overterm_terraform::said::escaped;
@@ -21,6 +21,7 @@ use overterm_terraform::version::{self, Version};
 use crate::environment::{self, Purpose};
 use crate::find::{Asked, NotFound, Places};
 use crate::line::Line;
+use crate::plan_file::{self, PlanFile};
 use crate::scratch::Scratch;
 use crate::turns::{Turns, Who};
 
@@ -45,6 +46,7 @@ pub struct Runs {
     environment: Environment,
     pub(crate) places: Places,
     pub(crate) scratch: Scratch,
+    folders: Folders,
     time: Option<Duration>,
 }
 
@@ -58,6 +60,7 @@ impl Runs {
             environment: environment.clone(),
             places: Places::of(platform, environment),
             scratch: Scratch::new(platform.folders().path(Folder::Cache).join("terraform")),
+            folders: platform.folders().clone(),
             time: None,
         }
     }
@@ -68,6 +71,19 @@ impl Runs {
     pub fn within(mut self, time: Duration) -> Self {
         self.time = Some(time);
         self
+    }
+
+    /// Where the next plan is written.
+    pub fn plan_file(&self) -> io::Result<PlanFile> {
+        plan_file::make(&self.folders)
+    }
+
+    /// Deletes the plans that earlier runs of the app left, each with every secret in the
+    /// clear: one that was let go may have written its plan when nobody was there to take
+    /// it. At the app's start, on a thread of its own. Another app that runs keeps its
+    /// own, and what belongs to an apply isn't here.
+    pub fn clear_plans(&self) -> io::Result<()> {
+        plan_file::clear(&self.folders)
     }
 
     /// The terraform of `folder`, which it will run in. It may ask a version manager.
