@@ -1896,8 +1896,9 @@ should see that
 
 `core/crates/usage` (`overterm-usage`) reads what Claude Code and Codex write
 down themselves, with no interface: every reply with its time, model, tokens,
-session and folder, and the limits that they were last told of. It asks no
-network and writes nothing. `cargo doc -p overterm-usage --open` has all of it.
+session and folder, the limits that they were last told of, and what a session is
+doing now. It asks no network and writes nothing. `cargo doc -p overterm-usage
+--open` has all of it.
 
 - **A log is read from its end** (`scan`), until eight replies in a row are older
   than what is asked for: one line with a wrong clock doesn't end it. What was
@@ -1939,6 +1940,21 @@ network and writes nothing. `cargo doc -p overterm-usage --open` has all of it.
   writes into: it counts as the one of half an hour, which is what it gets when it
   doesn't ask. Not counted are the prices for batch, flex, fast and regional
   processing, searches, and what a subscription includes.
+- **What a session is doing** (`doing`) stands at the end of its log: the last
+  request and reply, the tool that was called since and whether it still runs, a
+  question that nobody has answered, and what was sent to the model last. A log is
+  read from its end until all of that is found, 8 MB at most, and then only where
+  it grew: it is asked for every two seconds. Of what Claude Code and Codex write
+  as the person, only what a person asked is a request. The words lose what can't
+  be seen in them (`plain`) and then every credential (`overterm-masking`), in this
+  order: a mark of no width inside one would hide it. Not in a log are the size of
+  Claude's context and an agent's asking whether a tool may run.
+- **A budget and a limit are said once** (`notices`): a budget for a day of all
+  agents and one for a session over seven days, when what is known to have been
+  spent reaches it; a window of a limit, when it is used to a given percentage and
+  hasn't begun anew. Only sessions that go on today are news. Two ends of a window
+  that are ten minutes apart or less are one: the services say it a little
+  differently each time. What is done about it is the app's.
 
 | | |
 |---|---|
@@ -1961,6 +1977,7 @@ with ext4, from the system's memory:
 | A day again | 3 ms | 4 ms |
 | Their sums, and all four cuts of them, once 30 days are read | 1.3 ms, 2.6 ms | |
 | Codex's limits | 1 ms | 1 ms |
+| What one session does, when all of its 5.5 MB have to be looked at; and when it has grown | 8 ms, 0.05 ms | |
 | A log of 5 GB, nearly all of it one line; and when it has grown | 0.6 s, 0.2 ms | 0.45 s, 0.1 ms |
 
 It held 5 MB then and took 17 MB at most on the way; with the 5 GB, 34 MB.

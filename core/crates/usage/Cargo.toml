@@ -12,6 +12,8 @@ workspace = true
 [dependencies]
 jiff.workspace = true
 memchr.workspace = true
+# What a session says goes on a screen, and a credential may be in it.
+overterm-masking = { path = "../masking" }
 # What a log says of itself goes on a screen.
 regex.workspace = true
 # A line's few values that count, with no tree of the rest.
