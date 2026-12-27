@@ -120,6 +120,12 @@ impl Notices {
         self.take_back(|it, _| matches!(it, About::App(own) if own == name))
     }
 
+    /// What the agent in the tab asked was answered, or it asks something else: a tab
+    /// can wait on all the same.
+    pub fn answered(&mut self, tab: TabId) -> Vec<Order> {
+        self.take_back(|it, _| *it == About::Tab(tab))
+    }
+
     /// The person looks at the tab, muted it or closed it: nothing is left to say.
     pub fn quiet(&mut self, tab: TabId) -> Vec<Order> {
         self.take_back(|it, _| it.tab() == Some(tab))
@@ -150,7 +156,7 @@ impl Notices {
     ///
     /// A choice counts once, and only on the notice that stands. On one that was
     /// taken back, or whose place another took, it opens the tab: he sees what it
-    /// asks now.
+    /// asks now, and is told that nothing was answered.
     pub fn pressed(&mut self, id: NoticeId, press: Press) -> Option<Pressed> {
         let number = id.of(&self.run);
         let known = self.before.iter().find(|(it, _)| Some(*it) == number);
@@ -166,10 +172,15 @@ impl Notices {
             Press::Reply(words) => notice.reply.is_some() && !words.trim().is_empty(),
             press => notice.buttons.iter().any(|button| button.press == *press),
         });
+        let is_late = match &press {
+            Press::Choice(_) => !is_offered,
+            Press::Reply(words) => !is_offered && !words.trim().is_empty(),
+            Press::Open | Press::Dismiss => false,
+        };
         match press {
             Press::Dismiss => None,
-            press if is_offered => Some(Pressed { about, notice: id, press }),
-            _ => Some(Pressed { about, notice: id, press: Press::Open }),
+            press if is_offered => Some(Pressed { about, notice: id, press, is_late }),
+            _ => Some(Pressed { about, notice: id, press: Press::Open, is_late }),
         }
     }
 

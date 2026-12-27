@@ -18,9 +18,13 @@ const BODY: usize = 400;
 const LINES: usize = 8;
 const BUTTON: usize = 48;
 
-/// So many of an agent's choices are buttons. A question with more is answered in
-/// its pane.
+/// A question with more choices than these is answered in its pane.
 const CHOICES: usize = 4;
+
+/// So many rows of its words a notice shows on Windows, and so many letters fit into
+/// one at least. What is longer is cut there, with the buttons under it.
+const SEEN: usize = 4;
+const ROW: usize = 40;
 
 /// Something of a tab that the person doesn't know yet.
 #[derive(Debug, Clone)]
@@ -162,26 +166,27 @@ pub(crate) fn of_tab(news: &News<'_>, settings: &Settings) -> Said {
     Said { buttons, ..Said::new(title, body) }
 }
 
-/// The agent's choices as buttons. A yes that nobody can read whole is none: he
-/// looks at the pane for it. A no is always one.
+/// What can be answered from here. A no, where it can be nothing else. A yes only to
+/// what stands in the notice whole, as it is on the screen, and only the one that
+/// allows this once: who allows more looks at the pane for it.
 fn choices(question: &Question, is_whole: bool) -> Vec<Button> {
-    // Nobody allows a write of Terraform's from afar.
-    if question.terraform.is_some() || question.choices.len() > CHOICES {
+    if question.choices.len() > CHOICES {
         return Vec::new();
     }
-    let no = question.deny().map(|it| it.number);
-    let button = |it: &overterm_agents::question::Choice| {
-        let title = format!("{}. {}", it.number, it.label.trim());
-        let is_no = no == Some(it.number);
-        let fits = title.chars().count() <= BUTTON;
-        let title = cut(&title, BUTTON);
-        (is_no || (is_whole && fits)).then_some(Button {
+    let is_read = is_whole && !question.is_masked;
+    let allow = question
+        .allow_once()
+        .filter(|it| is_read && question.may_take(it.number, question.about.len()));
+    // Nor is a write of Terraform's refused from afar.
+    let deny = question.certain_no().filter(|it| question.may_take(it.number, 0));
+    let offered = question.choices.iter().filter(|it| [allow, deny].contains(&Some(*it)));
+    offered
+        .map(|it| Button {
             press: Press::Choice(it.number),
-            title,
-            is_no,
+            title: cut(&format!("{}. {}", it.number, it.label.trim()), BUTTON),
+            is_no: deny == Some(it),
         })
-    };
-    question.choices.iter().filter_map(button).collect()
+        .collect()
 }
 
 pub(crate) fn in_window(news: &News<'_>) -> (String, String) {
@@ -268,14 +273,18 @@ fn body(text: &str) -> String {
     if most < lines.len() { cut(&(text + "\n…"), BODY) } else { cut(&text, BODY) }
 }
 
-/// What a question is about and the question, and whether that is all of them. What
-/// is too long loses its beginning: the question stands at the end.
+/// What a question is about and the question, and whether who has the notice before
+/// him sees all of it. What is too long loses its beginning: the question stands at
+/// the end.
 fn asks(question: &Question) -> (String, bool) {
     let lines = readable(question.about.iter().map(String::as_str).chain(question.text.lines()));
     let text = lines[lines.len().saturating_sub(LINES)..].join("\n");
     let count = text.chars().count();
     if lines.len() <= LINES && count <= BODY {
-        return (text, true);
+        // Other scripts have letters as wide as two.
+        let wide = |line: &String| line.chars().map(|it| if it.is_ascii() { 1 } else { 2 }).sum();
+        let rows = lines.iter().map(|it| usize::div_ceil(wide(it), ROW)).sum::<usize>();
+        return (text, rows <= SEEN);
     }
     let end: String = text.chars().skip(count.saturating_sub(BODY - 1)).collect();
     (format!("…{end}"), false)

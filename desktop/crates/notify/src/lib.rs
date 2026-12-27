@@ -31,10 +31,11 @@
 //! lists them. So every word of it has gone through [`shown`], and a setting leaves
 //! the words out altogether ([`Settings::says_what`]).
 //!
-//! An agent's choices are buttons only where nobody has to guess what he allows:
-//! all that it asks about is in the notice. Which one was pressed is all that is
-//! handed on. What is typed then, and whether the agent still asks the same,
-//! [`Question::answer`] says on the screen as it is by then.
+//! An agent's no is a button where it can be nothing else. Its yes is one only where
+//! nobody has to guess what he allows: all that it asks about is in the notice, as it
+//! is on the screen, and that yes goes no further than this once. Which one was
+//! pressed is all that is handed on. What is typed then, and whether the agent still
+//! asks the same, [`Question::answer`] says on the screen as it is by then.
 //!
 //! [`shown`]: overterm_agents::shown
 //! [`Question::answer`]: overterm_agents::question::Question::answer

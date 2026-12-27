@@ -112,4 +112,7 @@ pub struct Pressed {
     /// this.
     pub notice: NoticeId,
     pub press: Press,
+    /// He answered, and nobody gets that answer: the notice didn't stand any more. He
+    /// has to be told so.
+    pub is_late: bool,
 }
