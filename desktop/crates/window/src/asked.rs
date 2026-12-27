@@ -73,7 +73,7 @@ pub fn about(
         let ink = match sign.chars().next() {
             Some('+') => theme.green_text,
             Some('-') => color(status::FAILED),
-            _ => theme.text2,
+            _ => theme.text,
         };
         let text = if line.is_empty() { " ".to_owned() } else { line.clone() };
         div().relative().text_color(ink).child(text).child(seen.absolute().inset_0())

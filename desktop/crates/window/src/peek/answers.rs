@@ -80,7 +80,9 @@ impl Peek {
             .map(|tab| (tab.id, tab.told_by()))
             .collect();
         let now = cx.background_executor().now();
+        let before = self.questions.0.len();
         self.questions.0.retain(|id, _| waiting.iter().any(|it| it.0 == *id));
+        let is_answered = self.questions.0.len() < before;
         for (tab, pane) in waiting {
             let asked = self.questions.0.entry(tab).or_insert_with(|| Asked::new(pane));
             if asked.pane != pane {
@@ -112,6 +114,9 @@ impl Peek {
                     }
                 });
             }));
+        }
+        if is_answered {
+            cx.notify();
         }
     }
 

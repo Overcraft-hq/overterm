@@ -1533,9 +1533,12 @@ them in the place of the tab in front.
   and only then the cards are drawn again.
 - A tab that wasn't seen since the app started has no picture: its shell begins
   when it is first shown. A file has its name.
+- **What an agent asks is answered on its card**, by a press: the lines are
+  written out over the picture with the agent's choices (`peek/answers`). Where
+  not all of them fit there is no yes, as in the Inbox, and a card too small for
+  it says only that the tab waits.
 - There is no three-finger gesture: GPUI tells of pinching and scrolling on a
-  trackpad, and not of how many fingers are on it. The answers to a question on a
-  card, as the Swift app has them, wait for the agents.
+  trackpad, and not of how many fingers are on it.
 
 ### Groups
 
