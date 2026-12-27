@@ -37,6 +37,7 @@ pub fn finding(id: String, it: &Finding, opens: Option<Opens>, theme: &ChromeThe
             .child(format!("{place}{}", it.object()))
     });
     let says = div().flex_1().min_w_0().text_color(theme.text2).child(it.sentence.clone());
-    let line = div().flex().items_baseline().gap(px(8.0)).text_size(px(12.0));
+    // The baseline of words on several lines is their last one's, which isn't where it begins.
+    let line = div().flex().items_start().gap(px(8.0)).text_size(px(12.0)).line_height(px(18.0));
     line.child(mark(it.check.severity(), theme)).child(code).children(object).child(says)
 }

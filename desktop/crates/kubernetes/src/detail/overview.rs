@@ -4,6 +4,7 @@ use gpui::accesskit::Role;
 use gpui::{
     AnyElement, Context, Div, FontWeight, Hsla, MouseButton, SharedString, div, prelude::*, px,
 };
+use overterm_kube_detail::gitops::Header;
 use overterm_kube_detail::object::Link;
 use overterm_kube_detail::overview::{Item, Overview, Section, Tone};
 use overterm_kube_detail::rollout::{Rollout, State};
@@ -302,16 +303,55 @@ impl Page {
         Some(row.bg(ink.opacity(0.12)).child(dot(ink)).child(words))
     }
 
+    /// How an object of Argo CD's or Flux's stands, and all that has to do with it.
+    fn deploys_drawn(&self, it: &Header, cx: &mut Context<Self>) -> Div {
+        let theme = &self.theme;
+        let mark = match it.tone {
+            Tone::Good => color(status::DONE),
+            Tone::Waiting => color(status::WAITING),
+            Tone::Bad => color(status::FAILED),
+            Tone::Plain | Tone::Dim => theme.text3,
+        };
+        let words = div().flex_1().min_w_0().child(it.sentence.clone());
+        let row = div().flex().items_center().gap(px(8.0)).p(px(8.0)).rounded(px(6.0));
+        let row = row.debug_selector(|| "deploys".into());
+        let tags = (!it.tags.is_empty())
+            .then(|| div().text_size(px(11.0)).text_color(theme.text3).child(it.tags.clone()));
+        let facts = it.cause.iter().chain(&it.facts).enumerate();
+        let facts: Vec<_> =
+            facts.map(|(at, it)| self.item(format!("deploys {at}"), it, cx)).collect();
+        let sections: Vec<_> = it.sections.iter().map(|it| self.part(it, cx)).collect();
+        div()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .gap(px(14.0))
+            .child(row.bg(mark.opacity(0.12)).child(dot(mark)).child(words))
+            .children(tags)
+            .child(div().flex().flex_col().gap(px(5.0)).children(facts))
+            .children(sections)
+    }
+
     pub(super) fn overview(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let theme = &self.theme;
         let Some(opened) = self.opened_detail() else { return div().into_any_element() };
-        let (overview, findings, has_tree, tree) = opened.kept.read(|it| {
+        let (header, overview, findings, has_tree, tree) = opened.kept.read(|it| {
             let overview = it.object().map(|object| Overview::of(object, wall()));
-            (overview.unwrap_or_default(), it.findings(wall()), it.has_tree(), it.tree().cloned())
+            let header = it.deploys(wall());
+            (
+                header,
+                overview.unwrap_or_default(),
+                it.findings(wall()),
+                it.has_tree(),
+                it.tree().cloned(),
+            )
         });
         let rollout = overview.rollout.as_ref().and_then(|it| self.rollout(it));
+        let header = header.map(|it| self.deploys_drawn(&it, cx));
         let facts = overview.facts.iter().enumerate();
         let facts: Vec<_> = facts.map(|(at, it)| self.item(format!("fact {at}"), it, cx)).collect();
+        let facts = (!facts.is_empty())
+            .then(|| div().flex_none().flex().flex_col().gap(px(5.0)).children(facts));
         let health = (!findings.is_empty()).then(|| {
             let lines = findings.iter().enumerate();
             let lines =
@@ -320,10 +360,14 @@ impl Page {
             all.child(caption("Health checks", theme)).children(lines)
         });
         let tree = has_tree.then(|| self.tree(tree.as_ref(), cx));
+        let usage = self.usage_drawn(cx);
         let pods = self.pods_drawn(cx);
         let sections: Vec<_> = overview.sections.iter().map(|it| self.part(it, cx)).collect();
         // The parts in their order: the tree comes after the facts and the health.
-        let at_tree = usize::from(rollout.is_some()) + usize::from(health.is_some()) + 1;
+        let at_tree = usize::from(header.is_some())
+            + usize::from(rollout.is_some())
+            + usize::from(facts.is_some())
+            + usize::from(health.is_some());
         let has_tree = tree.is_some();
         let Some(opened) = self.opened_detail_mut() else { return div().into_any_element() };
         if opened.reveals_tree && has_tree {
@@ -339,10 +383,12 @@ impl Page {
             .flex()
             .flex_col()
             .gap(px(14.0))
+            .children(header)
             .children(rollout)
-            .child(div().flex_none().flex().flex_col().gap(px(5.0)).children(facts))
+            .children(facts)
             .children(health)
             .children(tree.map(|it| it.flex_none()))
+            .children(usage)
             .children(pods.map(|it| it.flex_none()))
             .children(sections.into_iter().map(|it| it.flex_none()))
             .into_any_element()

@@ -1154,6 +1154,9 @@ impl Page {
             "backspace" | "delete" => Some("⌫"),
             _ => typed(event),
         };
+        if !key.modifiers.modified() && self.runs_key(&key.key, cx) {
+            return stops(cx);
+        }
         // First a closer look at the charts goes, then the detail, then what is chosen.
         if key.key == "escape" && (self.leave_closer(cx) || self.close_detail(window, cx)) {
             return stops(cx);

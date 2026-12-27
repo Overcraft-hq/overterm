@@ -206,6 +206,56 @@ fn an_object() {
 }
 
 /// Everything that charts are made of.
+#[test]
+fn what_deploys() {
+    for (name, is_dark) in [("deploys-dark", true), ("deploys-light", false)] {
+        let link = RefCell::new(None);
+        let serves = |fake: &Fake| {
+            link.replace(Some(super::gitops::deploys(fake)));
+        };
+        let Some(mut drawn) = Drawn::over(is_dark, "fake-dev", options(), serves) else { return };
+        let link = link.take().unwrap();
+        drawn.update(|it, _, cx| it.follow_link(&link, cx));
+        drawn.until(|it, _| {
+            let header = it.opened_detail().unwrap().kept.read(|it| it.deploys(clusters::wall()));
+            header.is_some_and(|it| it.cause.is_some())
+        });
+        drawn.keep(name);
+    }
+}
+
+#[test]
+fn the_runs() {
+    let link = RefCell::new(None);
+    let serves = |fake: &Fake| {
+        link.replace(Some(super::runs::runs(fake)));
+    };
+    let Some(mut drawn) = Drawn::over(true, "fake-dev", options(), serves) else { return };
+    let link = link.take().unwrap();
+    drawn.update(|it, _, cx| {
+        it.tab = Tab::Runs;
+        it.follow_link(&link, cx);
+    });
+    drawn.until(|it, _| it.opened_detail().unwrap().kept.read(|it| it.runs().is_some()));
+    drawn.keep("runs-dark");
+}
+
+#[test]
+fn the_changes() {
+    let link = RefCell::new(None);
+    let serves = |fake: &Fake| {
+        link.replace(Some(super::changes::changes(fake)));
+    };
+    let Some(mut drawn) = Drawn::over(false, "fake-dev", options(), serves) else { return };
+    let link = link.take().unwrap();
+    drawn.update(|it, _, cx| {
+        it.tab = Tab::History;
+        it.follow_link(&link, cx);
+    });
+    drawn.until(|it, _| it.opened_detail().unwrap().kept.read(|it| it.changes().is_some()));
+    drawn.keep("changes-light");
+}
+
 fn measured(fake: &Fake) {
     use super::metrics::{measures, node, queried, scaler, served};
     fake.serves(served(true));

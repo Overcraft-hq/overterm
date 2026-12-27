@@ -11,6 +11,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::Duration;
 
+use overterm_kube_gitops::object::Key;
 use overterm_kube_rows::ask::Ask;
 use overterm_kube_rows::discovery::{Discovery, Stands, Verb};
 use overterm_kube_rows::kind::escaped;
@@ -20,11 +21,15 @@ use overterm_kube_rows::wire::{Heard, Now, Request, Step};
 use serde_json::Value;
 
 use crate::JSON;
+use crate::changes::{self, Changes};
 use crate::events::{self, Event};
+use crate::gitops::{self, Deploys, Header};
 use crate::health::{self, Finding};
 use crate::history::{self, History, Source};
 use crate::log::{self, Log, Merged, Wants};
 use crate::object::{Object, Place, asked};
+use crate::runs::Runs;
+use crate::schedule::{self, Next};
 use crate::tab::Tab;
 use crate::tree::{self, Root, Tree};
 
@@ -58,6 +63,7 @@ pub struct News {
     pub events: u32,
     pub tree: u32,
     pub history: u32,
+    pub runs: u32,
 }
 
 /// The log of a pod, or of many.
@@ -73,7 +79,13 @@ enum Job {
     Object,
     Watch,
     Events,
+    /// Another one that an object of Argo CD's or Flux's names.
+    Peer(Key),
     Tree(tree::Read),
+    /// What changed in a namespace.
+    Changes(changes::List),
+    /// A CronJob's Jobs.
+    Runs(tree::Read),
     Revisions,
     /// The events about itself, for its history.
     Told,
@@ -99,6 +111,22 @@ struct HistoryRead {
     history: Option<History>,
 }
 
+#[derive(Debug, Default)]
+struct ChangesRead {
+    reads: changes::Reads,
+    waits: VecDeque<changes::List>,
+    out: usize,
+    /// And when they were read.
+    changes: Option<(Changes, i64)>,
+}
+
+#[derive(Debug, Default)]
+struct RunsRead {
+    /// It has changed since they were asked for.
+    is_old: bool,
+    runs: Option<Runs>,
+}
+
 pub struct Detail {
     pub place: Place,
     pub news: News,
@@ -109,12 +137,16 @@ pub struct Detail {
     /// Why it isn't followed now, though it is there.
     problem: Option<String>,
     object: Option<Object>,
+    /// What it says of what it deploys, if that is what it does.
+    deploys: Option<Deploys>,
     /// When the object is asked for again.
     due: Option<Duration>,
     pause: Duration,
     events: Events,
     tree: Option<TreeRead>,
     history: Option<HistoryRead>,
+    runs: RunsRead,
+    changes: Option<ChangesRead>,
     logs: Logs,
     /// Of a watch's answer, what isn't a whole line yet.
     rest: Vec<u8>,
@@ -155,11 +187,14 @@ impl Detail {
             state,
             problem: None,
             object: None,
+            deploys: None,
             due: None,
             pause: PAUSE,
             events: Events::default(),
             tree: None,
             history: None,
+            runs: RunsRead { is_old: true, runs: None },
+            changes: None,
             logs,
             rest: Vec::new(),
             out: Vec::new(),
@@ -202,12 +237,32 @@ impl Detail {
         health::joined(health::of(object.json(), now), related)
     }
 
+    /// What an object of Argo CD's or Flux's says above all else.
+    pub fn deploys(&self, now: i64) -> Option<Header> {
+        Some(self.deploys.as_ref()?.header(now))
+    }
+
     pub fn has_tree(&self) -> bool {
         Root::of(&self.place).is_some()
     }
 
     pub fn history(&self) -> Option<&History> {
         self.history.as_ref()?.history.as_ref()
+    }
+
+    /// What changed in a namespace, and when that was read.
+    pub fn changes(&self) -> Option<&(Changes, i64)> {
+        self.changes.as_ref()?.changes.as_ref()
+    }
+
+    /// `None` until they were read.
+    pub fn runs(&self) -> Option<&Runs> {
+        self.runs.runs.as_ref()
+    }
+
+    /// When a CronJob runs next.
+    pub fn next_run(&self, now: i64) -> Option<Next> {
+        schedule::next(self.object.as_ref()?.json(), now)
     }
 
     pub fn logs(&mut self) -> &mut Logs {
@@ -253,7 +308,11 @@ impl Detail {
         self.pause = PAUSE;
         self.events.due = None;
         self.tree = None;
+        self.deploys.iter_mut().for_each(Deploys::refresh);
         self.history = None;
+        self.changes = None;
+        self.runs = RunsRead { is_old: true, runs: None };
+        self.news.runs += 1;
         self.news.tree += 1;
         self.news.history += 1;
     }
@@ -261,7 +320,7 @@ impl Detail {
     /// While the object itself shows, or what is read off it.
     fn is_followed(&self) -> bool {
         self.is_shown
-            && matches!(self.tab, Tab::Overview | Tab::Yaml | Tab::Metrics)
+            && matches!(self.tab, Tab::Overview | Tab::Runs | Tab::Yaml | Tab::Metrics)
             && matches!(self.state, State::There)
     }
 
@@ -342,10 +401,17 @@ impl Detail {
             self.wants.push_back((Job::Events, self.about(), false));
         }
         if self.tab == Tab::Overview {
+            self.want_peer(now);
             self.want_tree();
+        }
+        if self.tab == Tab::Runs {
+            self.want_runs();
         }
         if self.tab == Tab::History || self.tab == Tab::Metrics && self.has_revisions() {
             self.want_history();
+        }
+        if self.tab == Tab::History && self.place.is("", "namespaces") {
+            self.want_changes(now);
         }
         self.turn_logs(now);
     }
@@ -374,6 +440,24 @@ impl Detail {
         events::about(kind.unwrap_or(title), name, namespace.as_deref(), uid)
     }
 
+    /// One at a time: whom to ask for next is often in the answer.
+    fn want_peer(&mut self, now: Now) {
+        if self.out.iter().any(|it| matches!(it.1, Job::Peer(_)))
+            || self.wants.iter().any(|it| matches!(it.0, Job::Peer(_)))
+        {
+            return;
+        }
+        let Some(discovery) = self.discovery.clone() else { return };
+        let Some(deploys) = &mut self.deploys else { return };
+        while let Some(key) = deploys.wants(now.clock) {
+            if let Some(path) = gitops::path(&key, &discovery) {
+                self.wants.push_back((Job::Peer(key), Ask { path, accept: JSON }, false));
+                return;
+            }
+            deploys.came(key, None, now.clock, now.since);
+        }
+    }
+
     fn want_tree(&mut self) {
         let (Some(root), Some(object)) = (Root::of(&self.place), &self.object) else { return };
         let discovery = self.discovery.as_deref();
@@ -400,6 +484,46 @@ impl Detail {
             read.out += 1;
             let ask = list.ask();
             self.wants.push_back((Job::Tree(list), ask, false));
+        }
+    }
+
+    fn want_changes(&mut self, now: Now) {
+        let read = self.changes.get_or_insert_with(|| ChangesRead {
+            waits: changes::List::FIRST.into(),
+            ..ChangesRead::default()
+        });
+        while read.out < LISTS
+            && let Some(list) = read.waits.pop_front()
+        {
+            read.out += 1;
+            self.wants.push_back((Job::Changes(list), list.ask(&self.place.name), false));
+        }
+        if read.out == 0 && read.changes.is_none() {
+            let reads = std::mem::take(&mut read.reads);
+            read.changes = Some((reads.changes(&self.place.name), now.clock));
+            self.news.history += 1;
+        }
+    }
+
+    /// Anew whenever the object says that one began or ended.
+    fn want_runs(&mut self) {
+        let is_out = |it: &Job| matches!(it, Job::Runs(_));
+        if !self.runs.is_old || self.out.iter().any(|it| is_out(&it.1)) {
+            return;
+        }
+        let Some(object) = &self.object else { return };
+        self.runs.is_old = false;
+        if self.wants.iter().any(|it| is_out(&it.0)) {
+            return;
+        }
+        let lists = tree::first(Root::CronJob, object.json(), self.discovery.as_deref());
+        if let Some(list) = lists.into_iter().find(|it| it.what == tree::What::Jobs) {
+            let ask = list.ask();
+            self.wants.push_back((Job::Runs(list), ask, false));
+        } else {
+            let notes = vec!["This cluster serves no Jobs to list.".into()];
+            self.runs.runs = Some(Runs { notes, ..Runs::default() });
+            self.news.runs += 1;
         }
     }
 
@@ -471,6 +595,28 @@ impl Detail {
                     Err(why) => read.reads.failed(&list, &why.message),
                 }
             }
+            Job::Changes(list) => {
+                let Some(read) = &mut self.changes else { return };
+                read.out = read.out.saturating_sub(1);
+                let answer = log::answered(heard);
+                let answer = answer.as_ref().map(|it| *it).map_err(|it| &*it.message);
+                read.waits.extend(read.reads.came(list, answer, &self.place.name));
+            }
+            Job::Runs(list) => {
+                let Some(object) = &self.object else { return };
+                let mut reads = tree::Reads::default();
+                match log::answered(heard) {
+                    Ok(answer) => reads.came(&list, answer),
+                    Err(why) => reads.failed(&list, &why.message),
+                }
+                self.runs.runs = Some(Runs::read(object.json(), &reads));
+                self.news.runs += 1;
+            }
+            Job::Peer(key) => {
+                let Some(deploys) = &mut self.deploys else { return };
+                deploys.came(key, log::answered(heard).ok(), now.clock, now.since);
+                self.news.object += 1;
+            }
             Job::Log(job) => match &mut self.logs {
                 Logs::None => {}
                 Logs::One(log) => log.heard(&job, heard, now),
@@ -486,7 +632,7 @@ impl Detail {
             Ok(answer) => match Object::read(answer) {
                 Ok(object) => {
                     self.pause = PAUSE;
-                    self.is(object);
+                    self.is(object, now);
                 }
                 Err(why) => self.fails(why.to_string()),
             },
@@ -501,7 +647,7 @@ impl Detail {
         }
     }
 
-    fn is(&mut self, object: Object) {
+    fn is(&mut self, object: Object, now: Now) {
         self.problem = None;
         self.state = State::There;
         let is_same = self
@@ -514,6 +660,9 @@ impl Detail {
         if let Logs::One(log) = &mut self.logs {
             log.pod(object.json());
         }
+        self.runs.is_old = true;
+        let last = self.deploys.take();
+        self.deploys = Deploys::of(object.json(), last, now.clock, now.since);
         self.object = Some(object);
         self.news.object += 1;
     }
@@ -546,7 +695,7 @@ impl Detail {
                 self.rest.extend_from_slice(bytes);
                 while let Some(end) = self.rest.iter().position(|it| *it == b'\n') {
                     let line: Vec<u8> = self.rest.drain(..=end).collect();
-                    if !self.changed(&line) {
+                    if !self.changed(&line, now) {
                         self.close(|job| *job == Job::Watch);
                         self.later(now);
                         return;
@@ -569,7 +718,7 @@ impl Detail {
     }
 
     /// Whether the watch goes on.
-    fn changed(&mut self, line: &[u8]) -> bool {
+    fn changed(&mut self, line: &[u8], now: Now) -> bool {
         let Ok(mut change) = serde_json::from_slice::<Value>(line) else { return false };
         match change["type"].as_str() {
             Some("BOOKMARK") => true,
@@ -578,7 +727,7 @@ impl Detail {
                 // Whatever a server makes of a field selector.
                 if object.name() == self.place.name {
                     self.pause = PAUSE;
-                    self.is(object);
+                    self.is(object, now);
                 }
                 true
             }

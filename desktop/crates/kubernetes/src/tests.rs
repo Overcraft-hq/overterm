@@ -29,11 +29,14 @@ use crate::page::{Over, Page};
 use crate::picker::Of;
 use crate::{Clusters, KUBERNETES, Kubernetes, Options, clusters};
 
+mod changes;
 mod detail;
+mod gitops;
 mod glance;
 mod metrics;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
+mod runs;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod scale;
 

@@ -173,7 +173,7 @@ impl Page {
             && !self.wants_no_numbers()
     }
 
-    fn wants_no_numbers(&self) -> bool {
+    pub(super) fn wants_no_numbers(&self) -> bool {
         let set = self.looks.as_ref().map(|it| it.context.settings.metrics);
         set == Some(Some(Metrics::Nothing))
     }
@@ -209,8 +209,11 @@ impl Page {
                 (charts._reads, charts.on_screen) = (None, Vec::new());
             }
             // The cluster as a whole says itself what it wants.
+            let samples = self.pod_measured().map(Sampled::Pod).into_iter().collect();
             if let Some(looks) = self.looks.as_ref() {
-                looks.numbers.update(cx, |it, _| it.show(own, Wanted::default()));
+                looks
+                    .numbers
+                    .update(cx, |it, _| it.show(own, Wanted { samples, reads: Vec::new() }));
             }
             return;
         }
@@ -544,6 +547,8 @@ impl Page {
         if self.is_charting() && !self.charting.is_paused {
             self.show_charts(cx);
             self.draw_charts(cx);
+        } else if self.pod_measured().is_some() {
+            cx.notify();
         }
     }
 

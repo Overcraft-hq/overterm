@@ -97,7 +97,7 @@ fn a_rollouts_steps_are_told_from_scaling() {
     let events =
         [event("1", "web-2", hour), event("2", "web-1", hour + 1), event("3", "web-2", 9 * hour)];
     let mut entries = Vec::new();
-    told(&object("Deployment"), &events, Some("web-2"), &mut entries);
+    told("Deployment", &events, Some("web-2"), &mut entries);
     let titles: Vec<_> = entries.iter().map(|it| &*it.title).collect();
     assert_eq!(titles, ["Rollout step", "Rollout step", "Scaled"]);
 }

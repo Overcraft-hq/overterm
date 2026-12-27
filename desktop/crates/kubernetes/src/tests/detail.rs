@@ -104,7 +104,7 @@ impl Stage {
         self.until("the deployments", |it| it.names() == ["cart"]);
     }
 
-    fn opened(&mut self) -> Option<String> {
+    pub fn opened(&mut self) -> Option<String> {
         self.update(|it, _, _| it.opened_detail().map(|it| it.place.name.clone()))
     }
 

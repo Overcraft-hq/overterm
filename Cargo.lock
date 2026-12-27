@@ -5048,6 +5048,7 @@ dependencies = [
 name = "overterm-kube-detail"
 version = "0.0.0"
 dependencies = [
+ "jiff 1.1.1",
  "overterm-kube-fake",
  "overterm-kube-gitops",
  "overterm-kube-metrics",

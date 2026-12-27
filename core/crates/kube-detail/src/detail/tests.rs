@@ -191,3 +191,52 @@ fn a_history_waits_for_the_names_of_what_it_owns() {
     }
     assert_eq!(detail.history().unwrap().notes.len(), 2);
 }
+
+#[test]
+fn a_cron_jobs_runs_are_read_anew_when_it_says_that_one_ended() {
+    let cron = |version: &str| {
+        json!({ "apiVersion": "batch/v1", "kind": "CronJob",
+            "metadata": { "name": "web", "namespace": "shop", "uid": "c",
+                "resourceVersion": version },
+            "spec": { "schedule": "0 4 * * *", "failedJobsHistoryLimit": 2 } })
+    };
+    let job = |name: &str, day: u8, owner: &str, end: &str| {
+        json!({ "metadata": { "name": name, "namespace": "shop",
+                "creationTimestamp": format!("2026-01-0{day}T04:00:00Z"),
+                "ownerReferences": [{ "uid": owner }] },
+            "status": { "startTime": format!("2026-01-0{day}T04:00:01Z"),
+                "conditions": [{ "type": end, "status": "True", "reason": "BackoffLimitExceeded",
+                    "lastTransitionTime": format!("2026-01-0{day}T04:01:01Z") }] } })
+    };
+    let mut detail = shown(place("batch", "cronjobs", "CronJob"), Tab::Runs);
+    let first = asks(&mut detail, 0);
+    assert_eq!(first.len(), 1, "{first:?}");
+    answers(&mut detail, first[0].0, 200, &cron("1"), 1);
+    let then = asks(&mut detail, 2);
+    let (list, watch) = (&then[1], &then[0]);
+    assert!(list.1.starts_with("/apis/batch/v1/namespaces/shop/jobs?"), "{then:?}");
+    let jobs = [
+        job("web-1", 1, "c", "Complete"),
+        job("other", 3, "x", "Failed"),
+        job("web-2", 2, "c", "Failed"),
+    ];
+    answers(&mut detail, list.0, 200, &json!({ "metadata": {}, "items": jobs }), 3);
+    let runs = detail.runs().unwrap();
+    assert_eq!(runs.all.iter().map(|it| &*it.name).collect::<Vec<_>>(), ["web-2", "web-1"]);
+    assert_eq!((runs.kept, runs.all[0].took(0)), ([3, 2], Some(60_000)));
+    let finding = runs.finding.as_ref().unwrap();
+    assert_eq!(finding.sentence, "its last run, job/web-2, failed: BackoffLimitExceeded");
+    assert!(matches!(detail.next_run(0), Some(Next::At { is_assumed: true, .. })));
+    assert!(asks(&mut detail, 90_000).is_empty());
+
+    let line = format!("{}\n", json!({ "type": "MODIFIED", "object": cron("2") }));
+    detail.heard(watch.0, Heard::Bytes(line.as_bytes()), now(90_001));
+    let again = asks(&mut detail, 90_002);
+    assert_eq!(again.len(), 1);
+    assert_eq!(detail.runs().unwrap().all.len(), 2, "those there are stay");
+    // A list that was cut may miss the newest.
+    let cut = json!({ "metadata": { "continue": "x" }, "items": [jobs[2]] });
+    answers(&mut detail, again[0].0, 200, &cut, 90_003);
+    let runs = detail.runs().unwrap();
+    assert_eq!((runs.notes.len(), &runs.finding), (1, &None));
+}

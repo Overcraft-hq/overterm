@@ -1,11 +1,14 @@
 //! What lies behind a row: one object beside the list, read while it shows.
 
+mod changes;
 mod events;
 mod history;
 pub mod logs;
 pub mod metrics;
 mod overview;
+mod runs;
 mod text;
+pub mod usage;
 mod view;
 
 use std::sync::Arc;
@@ -47,6 +50,10 @@ pub struct Opened {
     pub form: Option<logs::Form>,
     /// The change of its history that is laid open, by its entry, and what is new in it.
     pub change: Option<(String, Vec<Line>)>,
+    /// How far back a namespace's changes go.
+    pub window: overterm_kube_detail::changes::Window,
+    /// The run of a CronJob that the keys are on.
+    pub run: Option<String>,
     pub charts: Option<metrics::Charts>,
     pub scroll: ScrollHandle,
     pub lines: UniformListScrollHandle,
@@ -154,6 +161,8 @@ impl Page {
             pins: Vec::new(),
             form: None,
             change: None,
+            window: Default::default(),
+            run: None,
             charts: None,
             scroll: ScrollHandle::new(),
             lines: UniformListScrollHandle::new(),

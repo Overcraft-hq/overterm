@@ -308,7 +308,7 @@ fn a_cron_jobs_runs_that_fail_one_after_the_other() {
     assert_eq!(failed_runs(&link(&cron()), &runs[2..]), None);
 }
 
-fn discovery(api: &Api) -> Discovery {
+pub(crate) fn discovery(api: &Api) -> Discovery {
     let now = Now { since: Duration::ZERO, clock: 0 };
     let mut cluster = Cluster::new(1);
     cluster.look(true, now);

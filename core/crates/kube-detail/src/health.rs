@@ -193,7 +193,7 @@ pub fn of(object: &Value, now: i64) -> Vec<Finding> {
     own
 }
 
-fn link(object: &Value) -> Link {
+pub(crate) fn link(object: &Value) -> Link {
     let (metadata, of) = (&object["metadata"], |it: &Value| said(it));
     let namespace = metadata["namespace"].as_str();
     Link::new(&of(&object["apiVersion"]), &of(&object["kind"]), namespace, &of(&metadata["name"]))
@@ -462,7 +462,7 @@ fn unanswered<'a>(
 }
 
 /// How a CronJob's newest runs went.
-fn failed_runs(about: &Link, runs: &[runs::Run]) -> Option<Finding> {
+pub(crate) fn failed_runs(about: &Link, runs: &[runs::Run]) -> Option<Finding> {
     let latest = runs.iter().find(|it| it.is_finished())?;
     let streak = runs::failed_in_a_row(runs);
     let runs::Outcome::Failed(why) = &latest.outcome else { return None };
@@ -507,4 +507,4 @@ pub(crate) fn joined(mut own: Vec<Finding>, related: &[Finding]) -> Vec<Finding>
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -397,6 +397,28 @@ fn a_workloads_first_250_pods_are_marked(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn what_a_pod_uses_is_on_its_overview(cx: &mut TestAppContext) {
+    use crate::detail::usage::Uses;
+    let mut stage = Stage::charted(options(), true, cx);
+    stage.kind("po", "cart-7f9");
+    let of_pod = format!("{MEASURED}/namespaces/shop/pods/cart-7f9");
+    assert_eq!(stage.asked(&of_pod), 0);
+    stage.keys("down enter");
+    stage.update(|it, _, cx| it.show_tab(Tab::Overview, cx));
+    let uses = |it: &mut Stage| it.update(|it, _, cx| it.pod_uses(cx));
+    stage.until("it is read", |it| matches!(uses(it), Some(Uses::Read(..))));
+    let Some(Uses::Read(lines, _)) = uses(&mut stage) else { panic!() };
+    assert_eq!(lines.iter().map(|it| &*it.container).collect::<Vec<_>>(), ["app", "proxy"]);
+    assert!(lines[0].memory.ends_with("of its 256Mi limit"), "{lines:?}");
+    // Another tab needs none of it.
+    stage.update(|it, _, cx| it.show_tab(Tab::Yaml, cx));
+    let count = stage.asked(&of_pod);
+    stage.cx.executor().advance_clock(Duration::from_secs(120));
+    stage.cx.run_until_parked();
+    assert_eq!((stage.asked(&of_pod), uses(&mut stage)), (count, None));
+}
+
+#[gpui::test]
 fn a_chart_leads_to_what_was_logged_then(cx: &mut TestAppContext) {
     let mut stage = Stage::charted(options(), true, cx);
     stage.kind("po", "cart-7f9");

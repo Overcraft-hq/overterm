@@ -14,12 +14,9 @@ const WITHHELD: &str = "A Secret's keys and values come only with the object its
      of it returns every value at once — so the detail doesn't ask for it. The list shows its \
      type and how many keys it has.";
 const NO_SHOWING: &str = "Showing a Secret's values isn't in this version yet.";
-const NO_RUNS: &str = "A CronJob's runs aren't in this version yet: its Jobs are in its tree.";
 const NO_NETWORK: &str = "The network policies that reach it aren't in this version yet.";
 const NO_FILES: &str = "A container's files aren't in this version yet: reading them runs a \
      command in it, and this version runs none.";
-const NO_CHANGES: &str = "A namespace's changes aren't in this version yet: a workload's are, in \
-     its own History.";
 
 pub fn key_of(tab: Tab) -> Option<&'static str> {
     match tab {
@@ -220,10 +217,10 @@ impl Page {
             Tab::Yaml => self.yaml(cx),
             Tab::Events => self.events_drawn(cx),
             Tab::History => match self.opened_detail() {
-                Some(it) if it.place.is("", "namespaces") => missing(NO_CHANGES),
+                Some(it) if it.place.is("", "namespaces") => self.changes_drawn(cx),
                 _ => self.history_drawn(cx),
             },
-            Tab::Runs => missing(NO_RUNS),
+            Tab::Runs => self.runs_drawn(cx),
             Tab::Network => missing(NO_NETWORK),
             Tab::Files => missing(NO_FILES),
             Tab::Metrics => self.metrics_drawn(cx),
