@@ -149,6 +149,9 @@ package struct KubeGitOpsObject: Equatable, Sendable, Identifiable {
     package var deleting = false
     /// The cells the summary was taken with, date columns left out (set by the reader).
     package var cells: [String] = []
+    /// Its row was seen in the very version read here, once: from then on
+    /// the row's cells say whether it moved (`KubeGitOpsRefetch`).
+    package var isMatched = false
 
     // The ladder's
     package var state: KubeGitOpsState = .unknown

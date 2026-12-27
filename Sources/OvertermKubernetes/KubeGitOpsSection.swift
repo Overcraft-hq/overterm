@@ -431,10 +431,14 @@ package enum KubeGitOpsSection {
 
 /// Which objects are read again, one GET each (R3, gitops.md 3.1): a row
 /// added that has no summary; a row whose cells (date columns left out)
-/// moved from its summary's; any change of a row that isn't healthy; every
-/// 60 s an object summarised in progress. Each object at most once every
-/// 15 s; at most 20 taken a flush — Failed, Blocked and Stuck first, the
-/// periodic ones last; the rest wait for the next. Pure.
+/// moved from its summary's; a row of a later version than what was read,
+/// until both were of the same one once — its cells may be back where they
+/// were, and the summary from the moment between —; a Flux object whose
+/// `spec` changed, which no cell says (somebody suspended it); any change
+/// of a row that isn't healthy; every 60 s an object summarised in
+/// progress. Each object at most once every 15 s; at most 20 taken a flush
+/// — Failed, Blocked and Stuck first, the periodic ones last; the rest wait
+/// for the next. Pure.
 package struct KubeGitOpsRefetch: Equatable, Sendable {
     package static let perObject: TimeInterval = 15
     package static let perFlush = 20
@@ -471,15 +475,38 @@ package struct KubeGitOpsRefetch: Equatable, Sendable {
         lastAsked = [:]
     }
 
-    /// Why a change of a live row asks for its object again; nil when it doesn't.
+    /// Why a live row asks for its object again; nil when it doesn't.
+    /// `listing`: it was listed, not changed.
     package static func reason(
-        added: Bool, resource: String, row: KubeRow, columns: [KubeColumn], summary: KubeGitOpsObject?
+        added: Bool, listing: Bool = false, resource: String, row: KubeRow, columns: [KubeColumn], summary: KubeGitOpsObject?
     ) -> Priority? {
         let healthy = KubeGitOpsSection.healthy(resource: resource, row, columns: columns)
         let priority: Priority = !healthy || (summary?.state.isProblem ?? false) ? .problem : .other
         guard let summary else { return added ? priority : nil }
+        let version = version(of: row, against: summary)
+        if version == .same { return nil }
+        if version == .later {
+            if !summary.isMatched { return priority }
+            if summary.tool == .flux, let generation = row.version?.generation, generation != summary.generation { return priority }
+        }
         if !summary.cells.isEmpty, summary.cells != KubeGitOpsSection.cellsKey(row, columns: columns) { return priority }
-        return healthy ? nil : .problem
+        return healthy || listing ? nil : .problem
+    }
+
+    package enum Version: Sendable {
+        case same, later
+        /// The row's own change is still to come.
+        case earlier
+        /// The row doesn't say: listed in one namespace, without its metadata.
+        case unknown
+    }
+
+    package static func version(of row: KubeRow, against object: KubeGitOpsObject) -> Version {
+        guard let now = row.version?.resource, let read = object.resourceVersion else { return .unknown }
+        if now == read { return .same }
+        // Numbers in every cluster there is; what isn't one is taken for later, and asked about.
+        if let now = UInt64(now), let read = UInt64(read), now < read { return .earlier }
+        return .later
     }
 
     /// Whether an object was summarised in progress (an operation running,

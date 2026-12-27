@@ -186,6 +186,33 @@ final class KubeGitOpsSessionTests: XCTestCase {
         session.drop()
     }
 
+    /// Suspended by somebody else: its Ready and its message stay as they were.
+    func testAKustomizationSuspendedElsewhereIsNoticed() async throws {
+        let (api, client) = try startFake()
+        let discovery = try await client.discover()
+        let session = session()
+        session.show(context: "kind-fake", scope: .all, discovery: discovery, client: client)
+        func ready() -> KubeGitOpsObject? { session.objects.first { $0.key.kind == "Kustomization" && $0.state == .ready } }
+        let read = await eventually { session.state == .live && !session.summarising && ready() != nil }
+        XCTAssertTrue(read)
+        let object = try XCTUnwrap(ready())
+        XCTAssertTrue(session.store?.objects[object.key]?.isMatched == true, "its row is of the version read")
+        try await Task.sleep(for: .milliseconds(300))
+        api.forgetRequests()
+        api.modify(object.resource, object.ref.name, namespace: object.ref.namespace) { body in
+            var spec = body["spec"] as? [String: Any] ?? [:]
+            spec["suspend"] = true
+            body["spec"] = spec
+            var metadata = body["metadata"] as? [String: Any] ?? [:]
+            metadata["generation"] = (object.generation ?? 0) + 1
+            body["metadata"] = metadata
+        }
+        let suspended = await eventually { session.objects.first { $0.key == object.key }?.state == .paused }
+        XCTAssertTrue(suspended, "\(session.objects.first { $0.key == object.key }?.state as Any)")
+        XCTAssertEqual(api.requests.filter { $0.path.hasSuffix("/kustomizations/\(object.ref.name)") }.count, 1, "one GET")
+        session.drop()
+    }
+
     func testAKindRefusedAcrossTheClusterIsReadWhereItLives() async throws {
         let (api, client) = try startFake()
         api.forbidden = ["applications.argoproj.io@cluster"]

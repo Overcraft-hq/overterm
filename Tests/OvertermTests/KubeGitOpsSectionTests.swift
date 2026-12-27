@@ -264,6 +264,50 @@ final class KubeGitOpsSectionTests: XCTestCase {
         XCTAssertFalse(KubeGitOpsRefetch.inProgress(prod, now: now.addingTimeInterval(600)))
     }
 
+    /// Its cells are back where they were, and what was read is from the
+    /// moment between: the versions tell, until both were the same once.
+    func testARowIsHeldAgainstItsObjectUntilBothWereOfOneVersion() throws {
+        let app = "applications.argoproj.io"
+        func row(_ version: String?, _ health: String = "Healthy") -> KubeRow {
+            var row = liveRow("acme-shop-prod", ["Synced", health, c.applied, "3m"])
+            row.version = version.map { KubeRowVersion(resource: $0, generation: 4) }
+            return row
+        }
+        var read = try XCTUnwrap(try fixtures().first { $0.ref.name == "acme-shop-prod" })
+        read.cells = KubeGitOpsSection.cellsKey(row(nil), columns: Self.argoColumns)
+        func reason(_ row: KubeRow, listing: Bool = false) -> KubeGitOpsRefetch.Priority? {
+            KubeGitOpsRefetch.reason(added: false, listing: listing, resource: app, row: row, columns: Self.argoColumns, summary: read)
+        }
+        read.resourceVersion = "99"
+        XCTAssertEqual(reason(row("100")), .other, "read before it, no cell another: 100 is more than 99")
+        XCTAssertEqual(reason(row("100"), listing: true), .other)
+        XCTAssertNil(reason(row("98")), "its own change is still to come")
+        XCTAssertNil(reason(row("99")), "the very one")
+        XCTAssertNil(reason(row("99", "Degraded")), "what the row says is what was read")
+        XCTAssertEqual(reason(row("a7")), .other, "no number: asked about")
+        XCTAssertNil(reason(row(nil)), "a row without its metadata: by its cells")
+        read.isMatched = true
+        XCTAssertNil(reason(row("100")), "once it was the same, the cells say: Argo CD writes to a healthy one all day")
+        XCTAssertEqual(reason(row("100", "Degraded")), .problem)
+    }
+
+    /// `flux suspend` changes the spec and no cell.
+    func testAFluxObjectWhoseSpecChangedIsReadAgain() throws {
+        var read = try XCTUnwrap(try fixtures().first { $0.key.kind == "Kustomization" && $0.state == .ready })
+        var row = liveRow(read.ref.name, namespace: "flux-system", ["5m", "True", "Applied revision: main@sha1:1"])
+        read.cells = KubeGitOpsSection.cellsKey(row, columns: Self.fluxColumns)
+        (read.resourceVersion, read.generation, read.isMatched) = ("10", 1, true)
+        func reason() -> KubeGitOpsRefetch.Priority? {
+            KubeGitOpsRefetch.reason(added: false, resource: read.resource, row: row, columns: Self.fluxColumns, summary: read)
+        }
+        row.version = KubeRowVersion(resource: "11", generation: 1)
+        XCTAssertNil(reason(), "it was reconciled: nothing moved")
+        row.version = KubeRowVersion(resource: "12", generation: 2)
+        XCTAssertEqual(reason(), .other)
+        read.tool = .argo
+        XCTAssertNil(reason(), "an Application's generation is another one with every status")
+    }
+
     // MARK: The controllers
 
     func testAControllerNotReadyIsSaidOnce() {
