@@ -677,3 +677,156 @@ mod kafka_answers {
         });
     }
 }
+
+mod connect_answers {
+    use std::collections::BTreeMap;
+
+    use overterm_answers::text;
+    use overterm_database::completion::CatalogTable;
+    use overterm_database::console::connect::{self, Command, Problem};
+    use overterm_database::result::QueryResult;
+    use serde_json::{Value, json};
+
+    fn describe(command: &Command) -> Value {
+        match command {
+            Command::Info => json!("info"),
+            Command::Connectors => json!("connectors"),
+            Command::Plugins => json!("plugins"),
+            Command::Status(n) => json!({"status": n}),
+            Command::Config(n) => json!({"config": n}),
+            Command::Pause(n) => json!({"pause": n}),
+            Command::Resume(n) => json!({"resume": n}),
+            Command::Delete(n) => json!({"delete": n}),
+            Command::Restart { name, task, only_failed } => {
+                json!({"restart": [name, task, only_failed]})
+            }
+            Command::Create { name, config } => json!({"create": [name, config]}),
+            Command::Update { name, set, remove } => json!({"update": [name, set, remove]}),
+            Command::Replace { name, config } => json!({"replace": [name, config]}),
+            Command::Diff(inner) => json!({"diff": describe(inner)}),
+        }
+    }
+
+    fn result(read: Result<QueryResult, Problem>) -> Value {
+        match read {
+            Ok(r) => {
+                json!({"columns": r.columns, "types": r.types, "rows": r.rows, "message": r.message})
+            }
+            Err(problem) => json!({"problem": problem.0}),
+        }
+    }
+
+    fn map(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+
+    #[test]
+    fn the_console() {
+        let answers = overterm_answers::load("database", "console-connect");
+        answers.check(|input| {
+            let statement = text(input, "statement");
+            let parsed = connect::parse(statement);
+            json!({
+                "command": match &parsed {
+                    Ok(command) => describe(command),
+                    Err(problem) => json!({"problem": problem.0}),
+                },
+                "spelled": parsed.as_ref().ok().map(connect::spelled),
+                "verb": connect::verb(statement),
+                "only-reads": connect::only_reads(statement),
+                "danger": connect::danger(statement),
+                "preview": connect::preview(statement),
+                "note": connect::preview_note(statement),
+                "typed": connect::typed_name(statement),
+                "subject": connect::subject(statement),
+            })
+        });
+        answers.survives("statement", 32, connect::parse);
+        overterm_answers::load("database", "connect-statements").check(|input| {
+            json!(
+                connect::statements(text(input, "text"))
+                    .iter()
+                    .map(|it| json!([it.start, it.end - it.start]))
+                    .collect::<Vec<_>>()
+            )
+        });
+        overterm_answers::load("database", "connect-names").check(|input| {
+            let name = text(input, "name");
+            let table = |schema: &str| CatalogTable { schema: schema.into(), name: name.into(), is_view: false, detail: None };
+            json!({"quoted": connect::quoted(name), "browse": connect::browse(&table("connectors")), "other": connect::browse(&table("plugins"))})
+        });
+    }
+
+    #[test]
+    fn changes_and_values() {
+        let old = map(&[
+            ("a", "1"),
+            ("password", "x"),
+            ("url", "http://u:p@h"),
+            ("gone", "g"),
+            ("secret.key", "s1"),
+        ]);
+        let new = connect::merged(
+            &old,
+            &map(&[("a", "2"), ("secret.key", "s2"), ("fresh", "f")]),
+            &["gone".into(), "missing".into()],
+        );
+        overterm_answers::load("database", "connect-changes").check(|input| {
+            let shown = |result: &QueryResult, merged: Value| {
+                json!({
+                    "columns": result.columns, "rows": result.rows, "message": result.message,
+                    "preview": connect::preview_text(result), "merged": merged,
+                })
+            };
+            match text(input, "changes") {
+                "diff" => shown(&connect::changes(&old, &new, "s"), json!(new)),
+                "same" => shown(&connect::changes(&old, &old, "s"), json!({})),
+                "one" => shown(
+                    &connect::changes(&map(&[("a", "1")]), &map(&[("a", "2")]), "s"),
+                    json!({}),
+                ),
+                "many" => {
+                    let many = QueryResult {
+                        columns: ["key", "old", "new"].map(String::from).to_vec(),
+                        rows: (0..52)
+                            .map(|n| {
+                                vec![
+                                    Some(format!("k{n}")),
+                                    (n != 0).then(|| "o".into()),
+                                    (n != 1).then(|| "n".into()),
+                                ]
+                            })
+                            .collect(),
+                        ..QueryResult::default()
+                    };
+                    json!({"preview": connect::preview_text(&many)})
+                }
+                _ => json!({"preview": connect::preview_text(&QueryResult::said("said"))}),
+            }
+        });
+        overterm_answers::load("database", "connect-shown")
+            .check(|input| json!(connect::shown(text(input, "key"), text(input, "value"))));
+    }
+
+    #[test]
+    fn the_answers() {
+        let data = |input: &Value| text(input, "data").as_bytes().to_vec();
+        overterm_answers::load("database", "connect-info")
+            .check(|input| result(connect::info(&data(input))));
+        let statuses = overterm_answers::load("database", "connect-status");
+        statuses.check(|input| result(connect::status(&data(input))));
+        statuses.survives("data", 32, |it| connect::status(it.as_bytes()));
+        overterm_answers::load("database", "connect-config")
+            .check(|input| result(connect::config(&data(input))));
+        overterm_answers::load("database", "connect-plugins")
+            .check(|input| result(connect::plugins(&data(input))));
+        overterm_answers::load("database", "connect-connectors").check(|input| match connect::connectors(&data(input)) {
+            Ok(list) => json!({"rows": connect::connector_rows(&list).rows, "details": list.iter().map(|it| it.detail()).collect::<Vec<_>>()}),
+            Err(problem) => json!({"problem": problem.0}),
+        });
+        overterm_answers::load("database", "connect-starting").check(|input| {
+            let starting = connect::starting(text(input, "name"));
+            json!({"rows": starting.rows, "message": starting.message})
+        });
+    }
+}

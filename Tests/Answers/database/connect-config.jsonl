@@ -1,0 +1,3 @@
+{"answer":{"columns":["key","value"],"message":"1 secret-looking value masked.","rows":[["connection.password","••••••"],["connector.class","x"],["n","3"],["topics","a"],["url","http://u:••••••@h"]],"types":["string","string"]},"input":{"data":"{\"connector.class\": \"x\", \"connection.password\": \"pw\", \"topics\": \"a\", \"url\": \"http://u:p@h\", \"n\": 3}"}}
+{"answer":{"columns":["key","value"],"message":null,"rows":[],"types":["string","string"]},"input":{"data":"{}"}}
+{"answer":{"problem":"Kafka Connect's config answered no object."},"input":{"data":"[1]"}}

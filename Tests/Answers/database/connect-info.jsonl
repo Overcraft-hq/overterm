@@ -1,0 +1,3 @@
+{"answer":{"columns":["key","value"],"message":null,"rows":[["version","3.8.0"],["commit","abc"],["kafka_cluster_id","k"]],"types":["string","string"]},"input":{"data":"{\"version\": \"3.8.0\", \"commit\": \"abc\", \"kafka_cluster_id\": \"k\", \"extra\": 1}"}}
+{"answer":{"problem":"Kafka Connect's / answered no object."},"input":{"data":"[]"}}
+{"answer":{"problem":"Kafka Connect's answer wasn't JSON: x"},"input":{"data":"x"}}
