@@ -11,6 +11,8 @@
 // It calls C: each block says why it is sound.
 #![allow(unsafe_code)]
 
+pub mod file;
+
 use std::ffi::{CStr, CString, c_int};
 use std::path::PathBuf;
 use std::ptr;
