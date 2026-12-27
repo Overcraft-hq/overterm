@@ -111,6 +111,26 @@ pub(crate) fn splice(text: &mut Rope, changes: &[Change]) -> Vec<Splice> {
     splices
 }
 
+/// The same changes to `text` as `most` at the most, neighbours made one with
+/// the text between them put in again: a text takes many small ones in turn,
+/// and what follows it does as well.
+pub fn joined(changes: &[Change], text: &Rope, most: usize) -> Vec<Change> {
+    let one = |together: &[Change]| {
+        let (Some(first), Some(last)) = (together.first(), together.last()) else {
+            return Change::new(0..0, "");
+        };
+        let mut new = String::new();
+        let mut at = first.range.start;
+        for change in together {
+            text.slice(at..change.range.start).chunks().for_each(|chunk| new.push_str(chunk));
+            new.push_str(&change.text);
+            at = change.range.end;
+        }
+        Change::new(first.range.start..last.range.end, new)
+    };
+    changes.chunks(changes.len().div_ceil(most.max(1)).max(1)).map(one).collect()
+}
+
 /// Two lists of changes made one after the other as one: `next` is of the text
 /// as `first` leaves it, what comes back of the text before both. What `next`
 /// takes out of what `first` put in was never there.

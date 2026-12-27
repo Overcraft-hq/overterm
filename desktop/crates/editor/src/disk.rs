@@ -72,7 +72,7 @@ fn names(file: &Path) -> BTreeSet<PathBuf> {
 /// where no folder above a watched one can be renamed: a file open in a
 /// worktree would keep it from moving. Elsewhere that is no matter, and costs
 /// (docs/rust.md, The editor).
-fn place(name: &Path, home: Option<&Path>, from_top: bool) -> Option<(PathBuf, Reach)> {
+pub(crate) fn place(name: &Path, home: Option<&Path>, from_top: bool) -> Option<(PathBuf, Reach)> {
     let is_the_persons = |folder: &Path| home.is_some_and(|home| home.starts_with(folder));
     let folder = name.parent().filter(|folder| !is_the_persons(folder))?;
     // Not a disk's top either.
@@ -253,6 +253,7 @@ impl EditorPane {
                                 server.saved();
                             }
                             pane.disk.notice = None;
+                            pane.asks_for_marks(cx);
                             cx.emit(EditorEvent::Saved);
                             pane.tell_unsaved(cx);
                         }
@@ -316,6 +317,7 @@ impl EditorPane {
             Outcome::Nothing => {}
             Outcome::Reloaded(applied) => {
                 self.disk.notice = None;
+                self.asks_for_marks(cx);
                 self.follow_in_place(applied, window, cx);
             }
             Outcome::Ask(conflict) => {

@@ -15,7 +15,7 @@ use crate::pane::EditorPane;
 pub(crate) struct Aim {
     at: usize,
     /// From the top of its row to the top of the screen, in pixels; None where
-    /// it is only to be seen.
+    /// it is only to be seen, the find bar not being over it.
     past: Option<f64>,
     /// How many rows the text had when that was last looked at.
     rows: usize,
@@ -89,7 +89,10 @@ impl EditorPane {
 
     /// After a frame: where it was to go, if it didn't get there.
     pub(crate) fn missed(&self, cx: &App) -> Option<Aim> {
-        let aim = self.aim.take()?;
+        let Some(aim) = self.aim.take() else {
+            self.aim.set(self.holds(cx));
+            return None;
+        };
         let view = self.view.read(cx);
         let rows = view.display_map().display_row_count();
         let is_settled = rows == aim.rows;
@@ -101,11 +104,22 @@ impl EditorPane {
             None => above - 1. < row && row + height < above + seen + 1.,
         };
         if is_there {
+            if let Some((at, past)) = self.under_bar(cx).filter(|_| aim.past.is_none()) {
+                return Some(Aim { at, past: Some(past), rows, is_last: false });
+            }
             // A line on the screen may still take more rows.
-            self.aim.set((!is_settled).then_some(aim));
+            self.aim.set(if is_settled { self.holds(cx) } else { Some(aim) });
             return None;
         }
         (!(is_settled && aim.is_last)).then_some(Aim { is_last: is_settled, ..aim })
+    }
+
+    /// Where it is, if that is over the first line: whenever the view wraps
+    /// lines it keeps the text at the screen's top there, and takes a row
+    /// without any for one of the first line.
+    fn holds(&self, cx: &App) -> Option<Aim> {
+        self.height_above(0, cx).filter(|(room, _)| *room > -self.view.read(cx).scroll_y_f64())?;
+        self.aim(cx)
     }
 
     /// The person went somewhere else.

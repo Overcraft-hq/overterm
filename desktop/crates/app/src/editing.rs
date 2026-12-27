@@ -78,6 +78,7 @@ fn options(asked: &str, servers: &Arc<Servers>) -> Options {
         servers: is_on("languageServers", true).then(|| Serving::new(servers.clone())),
         completions: is_on("completions", true),
         format_on_save: is_on("formatOnSave", false),
+        git_marks: is_on("gitGutter", true),
         ..Options::default()
     }
 }

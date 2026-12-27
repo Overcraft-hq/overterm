@@ -965,8 +965,51 @@ the interface; it is one type, `EditorPane`.
     had died and none was started any more.
   - The tests' server is the core's, `overterm-lsp-fake`: the test program plays
     it when it is started again (`tests/serving.rs`). `OVERTERM_LSP_TESTS=1 cargo
-    test -p overterm-editor real` does all of it with clangd, where that is
-    installed.
+    test -p overterm-editor real -- --ignored --nocapture --test-threads=1` takes
+    the real ones that are installed through all of it, in a project of two files
+    made for it, a home of their own and Go without the network
+    (`tests/real.rs`): what a word is, a mistake made and gone, a name completed,
+    what a call takes, the definition and every place in the other file, the
+    symbols, a new name in both files and the server hearing of the one that
+    isn't open, the whole text formatted, Restart, and nothing left running. On
+    macOS 27 clangd (Xcode's), gopls 0.24 and sourcekit-lsp (Xcode's) do all of
+    it, a server's answers in 3 to 60 ms once it has read the project. What
+    differs: gopls gives the word in the function's comment the new name too;
+    sourcekit-lsp needs 3 s for its first problems and 1 s to start; clangd
+    needs a `compile_commands.json` to know the files that aren't open.
+    rust-analyzer, and the servers of the other languages, weren't installed
+    and are untried here.
+- **Find and replace** (`search.rs`, `replacing.rs`: ⌘F, and ⌥⇧⌘F for the second
+  row, since ⌥⌘F and ⇧⌘H are the app's on a Mac; Ctrl-F and Ctrl-H elsewhere,
+  where Vim's keys keep theirs in the text). Return in the second row replaces
+  the match that is selected and goes to the next, and only goes there when
+  something else is selected; Replace All (⌥⌘Return, Ctrl-Alt-Return) is one
+  undo step. In a regular expression `$1`, `${name}`, `\n` and `\t` mean what
+  they say, a new line being the file's own kind. "Sel" looks only in what is
+  selected, or in the lines that were when the bar was opened, and goes along
+  with the edits. All of them are looked for beside the interface; when the
+  text was edited meanwhile, or the bar closed, nothing is replaced. More than
+  5,000 are given to the text as 5,000 larger changes. The bar has its last
+  query and replacement again when it is opened with nothing selected, and goes
+  nowhere until it is asked to. A match that lies under the bar is scrolled out
+  from under it (`room.rs`), as any place one goes to while the bar is there.
+  For the first lines the text has some empty rows over its first one until the
+  bar closes, which nobody sees who doesn't scroll there: what is on the screen
+  stays where it is when the bar comes and goes.
+- **The marks beside the lines** (`marks.rs`, `Options::git_marks`) say which
+  were added or changed since the last commit, and where some were taken away.
+  Alt-F5 and Shift-Alt-F5 go from one to the next, and the foot says what it
+  is. Git is asked by the runner of Go to File (`Files::committed`): `rev-parse`
+  for the name of what the commit has, and `cat-file blob` only when that is
+  another than before, so no filter of the repository's runs (a file kept by
+  Git LFS has no marks). Of the commit's text the pane keeps a number a line.
+  It is asked when the file is on the screen, and again after a save or when
+  something was written in git's own folder: a commit in a terminal beside it
+  takes the marks away. Behind another tab nothing is asked nor compared. The
+  lines are compared (`Fingerprint`, in the core) beside the interface 300 ms
+  after the last key; until then the marks go along with the edits. What a line
+  ends with is no change. Clicking a mark does nothing yet: showing what was
+  there is the inline diff's.
 - **Back and forward** (`history.rs`: Ctrl-minus and Ctrl-Shift-minus on a Mac,
   Alt with ← and → elsewhere, a mouse's side buttons) go to where one was before
   a definition, a reference, a symbol, a problem or another file. The app's
@@ -1007,13 +1050,13 @@ the interface; it is one type, `EditorPane`.
 has them, by their names in the Swift app's `settings.json`: `languageServers`
 and `formatOnSave` too.
 
-What it doesn't do: replace, compare the two sides of a conflict, fold without
-Vim's keys, list the blocks of a Terraform file, a middle click's paste on
-Linux, a file that isn't there yet, or letting assistive programs change the
-text (they read it, and type as a keyboard does). A line over 10,000 bytes has
-no colours, and a text with one is never wrapped: at 5 MB in one line a key took
-160 ms wrapped. Several carets work as the view has them (Option- or Alt-click,
-one above or below, the next occurrence).
+What it doesn't do: show a change's old lines or take one back, compare the two
+sides of a conflict, fold without Vim's keys, list the blocks of a Terraform
+file, a middle click's paste on Linux, a file that isn't there yet, or letting
+assistive programs change the text (they read it, and type as a keyboard does).
+A line over 10,000 bytes has no colours, and a text with one is never wrapped:
+at 5 MB in one line a key took 160 ms wrapped. Several carets work as the view
+has them (Option- or Alt-click, one above or below, the next occurrence).
 
 On an M1 Max in release, milliseconds of the interface's thread, half of them
 below the first number and all below the second:
@@ -1023,6 +1066,7 @@ below the first number and all below the second:
 | A key and its frame | 0.6, 2.7 | 1.1, 1.6 | 3.2, 4.3 |
 | The same in Vim's insert mode | 1.0, 2.1 | 1.3, 2.2 | 3.1, 4.5 |
 | The same with a language server | 0.8, 1.4 | 1.3, 2.0 | — |
+| The same with 2,000 marks beside the lines | — | 2.0, 7.6 | — |
 | A letter with 1,500 completions, and with 10,000 | 1.6; 6.3 | 2.2; 7.3 | — |
 | Vim's `j`, `w`, `x`, `dd`, `u`, `.`, `^D`, and a frame | 1.4, 6.0 | 1.6, 2.7 | 4.1, 11 |
 | Scrolled three lines, a frame | 0.7, 0.9 | 0.7, 0.9 | 0.1, 0.2 |
@@ -1033,6 +1077,9 @@ below the first number and all below the second:
 | Another text in its place; taken back | 35; 52 | 6; 12 | 2; 11 |
 | `:%s/e/E/g`; taken back with `u` | 74; 57 | 37; 36 | — |
 | The same on the other thread | 5600; 2000 | 600; 270 | — |
+| Replace All of 535,000 `e`; taken back | — | 30; 25 | — |
+| The same on the other thread | — | 80 | — |
+| Its lines compared with the last commit's, on the other thread | — | 82 | — |
 
 In the app's own window nothing held it over 12 ms: not a file of 50 MB coming
 in, nor keys, scrolling and finding in it. The beginning of one is there 80 ms
@@ -1086,6 +1133,9 @@ Wayland.
 | A right click on a word, on something selected, and near the window's corner; there arrows, a letter, Return, Esc, a click elsewhere; the Menu key on Windows and Linux; with VoiceOver on | The menu is whole in the window; it does what a system's menu does, and the text has the keyboard afterwards; each command is said as it is chosen |
 | ⌘P (Ctrl-P) in a big repository, some letters at once and Return right after; again, and Return alone | The list is there at once and the files soon after; it goes to what was typed; it goes back to the file before |
 | VoiceOver (Mac), Orca (Linux) | It says the file's name and that it is a text; reads by letter, word and line as the caret moves, and what is selected; in the find bar the count |
+| ⌥⇧⌘F (Ctrl-H) with three lines selected, "Sel", a word, Tab, another; Return a few times, then All; Esc and undo | Only those lines are tinted and searched; Return goes from one to the next; All is one undo step; with VoiceOver each field and button has its name, and the count is said |
+| ⌘F with the caret in the first line, for something at the right end of the first lines; Return and Shift-Return through them; ⌥⇧⌘F; Esc | No match is ever under the bar, nor under its second row; nothing jumps when the bar comes or goes |
+| A file of a repository changed here and there, then `git commit` in a terminal; Alt-F5 a few times before it | Green, yellow and red beside the numbers, as `git diff` has it; the foot says each one; the commit takes them away without a click |
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |
 | Close the window, and quit, with something unsaved | It asks: save, don't save, cancel |

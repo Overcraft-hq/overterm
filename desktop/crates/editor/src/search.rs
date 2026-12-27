@@ -1,13 +1,14 @@
 //! Finding in the text: the bar, the matches marked, and the way from one to
-//! the next. The text is searched beside the interface, all of it, and what
-//! was asked is let go of at the next key.
+//! the next. The text is searched beside the interface, all of it or what was
+//! selected, and what was asked is let go of at the next key. Its second row
+//! is `replacing.rs`.
 
 use std::ops::Range;
 use std::time::Duration;
 
 use gpui::{
     AnyElement, App, AppContext as _, Context, Div, Entity, Focusable as _, MouseButton, Role,
-    SharedString, Stateful, Subscription, Task, Window, div, prelude::*, px,
+    SharedString, Stateful, Subscription, Task, Toggled, Window, div, prelude::*, px,
 };
 use gpui_base::input::{
     Enter, Input, InputAccessibility, InputEvent, InputState, RangeDecoration,
@@ -18,6 +19,7 @@ use overterm_text::{Cancel, Finder, Query, Selection, Splice, position};
 use crate::bridge::{Moved, moved};
 use crate::pane::EditorPane;
 use crate::picker::{field_style, raised};
+use crate::replacing::{self, Replacing};
 
 /// More are counted as "100000+" and still gone through one by one.
 const LIMIT: usize = 100_000;
@@ -27,24 +29,41 @@ const MARKED: usize = 2_000;
 const SETTLE: Duration = Duration::from_millis(120);
 
 pub(crate) struct Search {
-    field: Entity<InputState>,
-    query: Query,
+    pub(crate) field: Entity<InputState>,
+    pub(crate) query: Query,
     /// What the pattern has wrong with it.
     error: Option<String>,
-    finder: Option<Finder>,
+    /// The query's; None until it was looked for.
+    pub(crate) finder: Option<Finder>,
     matches: Vec<Selection>,
     /// There are more than `matches`, past the last of them.
     more: bool,
-    chosen: Option<Selection>,
+    pub(crate) chosen: Option<Selection>,
+    /// Only what is in it is looked for.
+    pub(crate) scope: Option<Selection>,
+    /// Lines that were selected when the bar was opened: what is found has
+    /// taken the selection since.
+    opened_on: Option<Selection>,
+    pub(crate) replacing: Option<Replacing>,
     /// Where the looking began: the first match is the one after it, however
     /// the query changes.
     origin: usize,
     looking: Option<Task<()>>,
+    /// On the way to a match that wasn't counted.
+    going: Option<Task<()>>,
     cancel: Cancel,
     marks: RangeDecorationCollection,
-    /// What of `matches` is marked in the view, and which is another colour.
-    marked: Option<(Range<usize>, Option<Selection>)>,
+    marked: Option<Marked>,
     _events: Subscription,
+}
+
+/// What is marked in the view: which of the matches, the one in another
+/// colour, and the part of the scope that is seen.
+#[derive(PartialEq)]
+struct Marked {
+    matches: Range<usize>,
+    chosen: Option<Selection>,
+    scope: Option<Selection>,
 }
 
 impl Drop for Search {
@@ -97,6 +116,16 @@ impl Search {
         let last = self.matches.partition_point(|one| one.start < seen.end);
         first..last.clamp(first, first + MARKED)
     }
+
+    fn wanted(&self, seen: &Range<usize>) -> Marked {
+        let scope = self.scope.as_ref();
+        let scope = scope.map(|scope| scope.start.max(seen.start)..scope.end.min(seen.end));
+        Marked {
+            matches: self.within(seen),
+            chosen: self.chosen.clone(),
+            scope: scope.filter(|scope| scope.start < scope.end),
+        }
+    }
 }
 
 impl EditorPane {
@@ -105,7 +134,8 @@ impl EditorPane {
         if self.is_line() {
             return;
         }
-        if self.search.is_none() {
+        let is_new = self.search.is_none();
+        if is_new {
             let field = cx.new(|cx| {
                 let mut field = InputState::new(window, cx).placeholder("Find").context_menu(false);
                 let label = Some("Find".into());
@@ -115,7 +145,7 @@ impl EditorPane {
                 field
             });
             let events = cx.subscribe(&field, |pane, _, event, cx| match event {
-                InputEvent::Change => pane.query_changed(cx),
+                InputEvent::Change => pane.query_changed(true, cx),
                 // Enter comes as the action: once, however often it is
                 // bound.
                 InputEvent::PressEnter { .. } | InputEvent::Focus | InputEvent::Blur => {}
@@ -125,14 +155,18 @@ impl EditorPane {
                 .update(cx, |view, cx| view.create_range_decorations_collection(vec![], cx));
             self.search = Some(Search {
                 field,
-                query: Query::default(),
+                query: Query { text: String::new(), ..self.looked_for.clone() },
                 error: None,
                 finder: None,
                 matches: Vec::new(),
                 more: false,
                 chosen: None,
+                scope: None,
+                opened_on: None,
+                replacing: None,
                 origin: 0,
                 looking: None,
+                going: None,
                 cancel: Cancel::default(),
                 marks,
                 marked: None,
@@ -144,17 +178,24 @@ impl EditorPane {
         // A word or some; not what somebody selected to look at.
         let wanted = (1..=200).contains(&text.len()) && !text.chars().any(char::is_control);
         let wanted = wanted.then(|| text.to_string());
+        let is_lines = text.chars().any(|char| char == '\n');
+        let last = is_new.then(|| self.looked_for.text.clone()).filter(|last| !last.is_empty());
         let Some(search) = &mut self.search else { return };
         search.origin = selected.start;
-        search.field.update(cx, |field, cx| {
-            if let Some(text) = wanted {
-                field.set_value(text, window, cx);
-            }
-            let end = field.text().len();
-            field.set_selections(vec![(0..end, false)], cx);
-            field.focus(window, cx);
-        });
-        self.query_changed(cx);
+        // A match is no new thing to look for: it may be a pattern's.
+        let wanted = wanted.filter(|_| search.chosen.as_ref() != Some(&selected));
+        // The last one is there to be looked for again, or typed over; nobody
+        // asked yet to go to it.
+        let goes = wanted.is_some() || last.is_none();
+        if is_lines {
+            search.opened_on = Some(selected);
+        }
+        let field = search.field.clone();
+        if let Some(text) = wanted.or(last) {
+            field.update(cx, |field, cx| field.set_value(text, window, cx));
+        }
+        replacing::focus(&field, window, cx);
+        self.query_changed(goes, cx);
         cx.notify();
     }
 
@@ -162,42 +203,66 @@ impl EditorPane {
     pub(crate) fn look_for(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(search) = &self.search else { return };
         search.field.clone().update(cx, |field, cx| field.set_value(text.to_owned(), window, cx));
-        self.query_changed(cx);
+        self.query_changed(true, cx);
     }
 
     /// Whether there was a bar to close.
     pub(crate) fn close_find(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(search) = self.search.take() else { return false };
+        self.looked_for = search.query.clone();
+        if let Some(replacing) = &search.replacing {
+            self.replaced_with = replacing.text(cx);
+        }
         search.marks.dispose(cx);
         window.focus(&self.view.focus_handle(cx), cx);
         cx.notify();
         true
     }
 
-    fn query_changed(&mut self, cx: &mut Context<Self>) {
+    fn query_changed(&mut self, goes: bool, cx: &mut Context<Self>) {
         let Some(search) = &mut self.search else { return };
         let text = search.field.read(cx).text().to_string();
-        if text != search.query.text || search.finder.is_none() {
+        if text != search.query.text {
             search.query.text = text;
-            self.search_again(Duration::ZERO, true, cx);
+            search.finder = None;
+            self.search_again(Duration::ZERO, goes, cx);
         }
+    }
+
+    /// Looks only in what is selected, or in all of the text again.
+    pub(crate) fn toggle_scope(&mut self, cx: &mut Context<Self>) {
+        let active = self.places(cx).swap_remove(0).0;
+        let Some(search) = &mut self.search else { return };
+        if search.scope.take().is_none() {
+            let is_theirs = !active.is_empty() && search.chosen.as_ref() != Some(&active);
+            search.scope = if is_theirs { Some(active) } else { search.opened_on.clone() };
+            let Some(scope) = &search.scope else {
+                return self.say("Select what to look in first", cx);
+            };
+            search.origin = scope.start;
+            search.opened_on.clone_from(&search.scope);
+        }
+        self.search_again(Duration::ZERO, true, cx);
     }
 
     pub(crate) fn toggle(&mut self, option: fn(&mut Query) -> &mut bool, cx: &mut Context<Self>) {
         let Some(search) = &mut self.search else { return };
         let option = option(&mut search.query);
         *option = !*option;
+        search.finder = None;
         self.search_again(Duration::ZERO, true, cx);
     }
 
-    /// Searches the whole text. `goes` to the first match from where the
-    /// looking began, or only counts them again.
+    /// Searches the text, or the scope. `goes` to the first match from where
+    /// the looking began, or only counts them again.
     fn search_again(&mut self, after: Duration, goes: bool, cx: &mut Context<Self>) {
         let text = self.document.buffer().text().clone();
         let Some(search) = &mut self.search else { return };
         search.cancel.cancel();
         search.cancel = Cancel::default();
         let (query, cancel) = (search.query.clone(), search.cancel.clone());
+        let within = search.scope.clone().unwrap_or(0..text.len());
+        search.going = None;
         let executor = cx.background_executor().clone();
         let found = cx.background_executor().spawn(async move {
             if !after.is_zero() {
@@ -208,7 +273,7 @@ impl EditorPane {
             }
             let found = match Finder::new(&query) {
                 Ok(Some(finder)) => {
-                    let found = finder.find_all(&text, 0..text.len(), LIMIT, &cancel);
+                    let found = finder.find_all(&text, within, LIMIT, &cancel);
                     Ok(Some((finder, found)))
                 }
                 Ok(None) => Ok(None),
@@ -260,9 +325,11 @@ impl EditorPane {
         let Some(search) = &mut self.search else { return };
         let matches = &search.matches;
         let at = if next {
-            // Past the one that is selected, or the one that starts here.
+            // Past the one that is selected, or the one that starts here. One
+            // of no letters is only known by having been chosen.
             let is_match = matches.binary_search_by_key(&active.start, |one| one.start).is_ok();
-            let from = if is_match && !active.is_empty() { active.start + 1 } else { active.start };
+            let is_here = is_match && !active.is_empty() || search.chosen.as_ref() == Some(&active);
+            let from = if is_here { active.start + 1 } else { active.start };
             matches.partition_point(|one| one.start < from)
         } else {
             matches.partition_point(|one| one.start < active.start).wrapping_sub(1)
@@ -284,13 +351,16 @@ impl EditorPane {
         let Some(finder) = search.finder.clone() else { return };
         let cancel = search.cancel.clone();
         let from = active.end.max(active.start + 1);
-        let found =
-            cx.background_executor().spawn(async move { finder.find_next(&text, from, &cancel) });
-        search.looking = Some(cx.spawn(async move |pane, cx| {
+        let within = search.scope.clone().unwrap_or(0..text.len());
+        let found = cx.background_executor().spawn(async move {
+            let first = |range| finder.find_all(&text, range, 1, &cancel).matches.pop();
+            first(from.min(within.end)..within.end).or_else(|| first(within))
+        });
+        search.going = Some(cx.spawn(async move |pane, cx| {
             let found = found.await;
             let _ = pane.update(cx, |pane, cx| {
                 let Some(search) = &mut pane.search else { return };
-                search.looking = None;
+                search.going = None;
                 search.origin = found.as_ref().map_or(search.origin, |place| place.start);
                 pane.go_to_match(found, cx);
             });
@@ -303,38 +373,48 @@ impl EditorPane {
         let follow = |moved: &mut Moved, place: &Selection| {
             let new = moved.go(place.start, true)..moved.go(place.end, false);
             // What was changed inside isn't a match until it is found again.
-            (new.end > new.start && new.len() == place.len()).then_some(new)
+            (new.end >= new.start && new.len() == place.len()).then_some(new)
         };
         let mut all = Moved::new(splices);
         search.matches = search.matches.iter().filter_map(|one| follow(&mut all, one)).collect();
         search.chosen =
             search.chosen.as_ref().and_then(|one| follow(&mut Moved::new(splices), one));
         search.origin = moved(splices, search.origin, false);
+        // What is put in at its edges is in it.
+        let keep = |place: Selection| {
+            let start = moved(splices, place.start, false);
+            start..moved(splices, place.end, true).max(start)
+        };
+        search.scope = search.scope.take().map(keep);
+        search.opened_on = search.opened_on.take().map(keep);
         search.marked = None;
         self.search_again(SETTLE, false, cx);
     }
 
     /// Whether the marks in the view aren't those of what is seen.
     pub(crate) fn lacks_marks(&self, seen: &Range<usize>) -> bool {
-        self.search.as_ref().is_some_and(|search| {
-            let wanted = (search.within(seen), search.chosen.clone());
-            search.marked.as_ref() != Some(&wanted)
-        })
+        let search = self.search.as_ref();
+        search.is_some_and(|search| search.marked.as_ref() != Some(&search.wanted(seen)))
     }
 
     pub(crate) fn mark(&mut self, seen: &Range<usize>, cx: &mut Context<Self>) {
         let Some(search) = &mut self.search else { return };
-        let wanted = (search.within(seen), search.chosen.clone());
+        let wanted = search.wanted(seen);
         if search.marked.as_ref() == Some(&wanted) {
             return;
         }
-        let marks = search.matches[wanted.0.clone()].iter().map(|place| {
+        let scope = wanted.scope.iter().map(|scope| {
+            RangeDecoration::new(scope.clone())
+                .with_style(RangeDecorationStyle::Fill)
+                .with_color(self.look.text.opacity(0.07))
+        });
+        let marks = search.matches[wanted.matches.clone()].iter().map(|place| {
             let is_chosen = Some(place) == search.chosen.as_ref();
             RangeDecoration::new(place.clone())
                 .with_style(RangeDecorationStyle::Fill)
                 .with_color(if is_chosen { self.look.chosen } else { self.look.found })
         });
-        search.marks.set(marks.collect(), cx);
+        search.marks.set(scope.chain(marks).collect(), cx);
         search.marked = Some(wanted);
     }
 
@@ -348,55 +428,70 @@ impl EditorPane {
         let count: SharedString = search.count().into();
         let switch = |id: &'static str, sign: &'static str, name: &'static str, is_on: bool| {
             self.button(id, sign, name)
-                .aria_toggled(if is_on { gpui::Toggled::True } else { gpui::Toggled::False })
+                .aria_toggled(if is_on { Toggled::True } else { Toggled::False })
                 .when(is_on, |button| button.bg(look.selection).text_color(look.text))
         };
+        let query = &search.query;
+        let options = [
+            switch("case", "Aa", "Match Case", query.match_case).on_click(
+                cx.listener(|pane, _, _, cx| pane.toggle(|query| &mut query.match_case, cx)),
+            ),
+            switch("words", "ab|", "Whole Words", query.whole_word).on_click(
+                cx.listener(|pane, _, _, cx| pane.toggle(|query| &mut query.whole_word, cx)),
+            ),
+            switch("pattern", ".*", "Regular Expression", query.regex)
+                .on_click(cx.listener(|pane, _, _, cx| pane.toggle(|query| &mut query.regex, cx))),
+            switch("scope", "Sel", "Find in Selection", search.scope.is_some())
+                .on_click(cx.listener(|pane, _, _, cx| pane.toggle_scope(cx))),
+        ];
+        let first = div()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .child(div().w(px(replacing::ARROW)).flex_none().children(self.replacing_arrow(cx)))
+            .child(div().w(px(replacing::FIELD)).overflow_hidden().child(Input::new(&search.field)))
+            .child(
+                div()
+                    .id("found")
+                    .role(Role::Status)
+                    .aria_label(count.clone())
+                    .min_w(px(64.))
+                    .text_color(if search.error.is_some() { look.text } else { look.dim })
+                    .child(count),
+            )
+            .children(options)
+            .child(
+                self.button("previous", "↑", "Previous Match")
+                    .on_click(cx.listener(|pane, _, window, cx| pane.choose(false, window, cx))),
+            )
+            .child(
+                self.button("next", "↓", "Next Match")
+                    .on_click(cx.listener(|pane, _, window, cx| pane.choose(true, window, cx))),
+            )
+            .child(self.button("close", "×", "Close").on_click(cx.listener(
+                |pane, _, window, cx| {
+                    pane.close_find(window, cx);
+                },
+            )));
         Some(
             raised(look)
                 .absolute()
                 .top(px(8.))
                 .right(px(18.))
                 .flex()
-                .items_center()
+                .flex_col()
                 .gap(px(4.))
                 .px(px(8.))
                 .py(px(6.))
                 .on_action(cx.listener(Self::escape))
+                .on_action(cx.listener(Self::tab_in_bar))
+                .on_action(cx.listener(Self::back_tab_in_bar))
                 .on_action(cx.listener(|pane, enter: &Enter, window, cx| {
-                    pane.choose(!enter.shift, window, cx);
+                    pane.enter_in_bar(enter.shift, window, cx);
                 }))
-                .child(div().w(px(200.)).overflow_hidden().child(Input::new(&search.field)))
-                .child(
-                    div()
-                        .id("found")
-                        .role(Role::Status)
-                        .aria_label(count.clone())
-                        .min_w(px(64.))
-                        .text_color(if search.error.is_some() { look.text } else { look.dim })
-                        .child(count),
-                )
-                .child(switch("case", "Aa", "Match Case", search.query.match_case).on_click(
-                    cx.listener(|pane, _, _, cx| {
-                        pane.toggle(|query| &mut query.match_case, cx);
-                    }),
-                ))
-                .child(switch("pattern", ".*", "Regular Expression", search.query.regex).on_click(
-                    cx.listener(|pane, _, _, cx| pane.toggle(|query| &mut query.regex, cx)),
-                ))
-                .child(
-                    self.button("previous", "↑", "Previous Match").on_click(
-                        cx.listener(|pane, _, window, cx| pane.choose(false, window, cx)),
-                    ),
-                )
-                .child(
-                    self.button("next", "↓", "Next Match")
-                        .on_click(cx.listener(|pane, _, window, cx| pane.choose(true, window, cx))),
-                )
-                .child(self.button("close", "×", "Close").on_click(cx.listener(
-                    |pane, _, window, cx| {
-                        pane.close_find(window, cx);
-                    },
-                )))
+                .child(first)
+                .children(self.replacing_row(cx))
+                .child(self.bar_place(cx))
                 .into_any_element(),
         )
     }

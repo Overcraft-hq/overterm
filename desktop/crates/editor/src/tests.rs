@@ -13,6 +13,7 @@ mod filling;
 mod finding;
 mod following;
 mod going;
+mod marks;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod measure;
 mod menu;
@@ -22,6 +23,7 @@ mod pictures;
 mod random;
 mod real;
 mod renaming;
+mod replacing;
 mod serving;
 mod typing;
 mod vim;

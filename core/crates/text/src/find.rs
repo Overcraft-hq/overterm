@@ -56,10 +56,14 @@ pub struct Finder {
     whole_word: bool,
     is_pattern: bool,
     needs_whole_text: bool,
+    new_line: &'static str,
 }
 
 /// How much is read at once, to the end of its last line.
 const PIECE: usize = 1 << 20;
+/// The most new text that replacing makes: `$0$0` for all of a large file, a
+/// few times over, is more than there is memory for.
+const MOST_NEW: usize = 1 << 30;
 
 impl Finder {
     /// None for an empty query; an error is the pattern's, to show.
@@ -89,7 +93,20 @@ impl Finder {
             whole_word: query.whole_word,
             is_pattern: query.regex,
             needs_whole_text: parsed.map_or(true, |parsed| leaves_a_line(&parsed)),
+            new_line: "\n",
         }))
+    }
+
+    /// What `\n` in a replacement puts in: the text's own way to end a line,
+    /// [`LineEnding::for_new_lines`](crate::LineEnding::for_new_lines).
+    #[must_use]
+    pub fn with_new_line(mut self, new_line: &'static str) -> Self {
+        self.new_line = new_line;
+        self
+    }
+
+    fn template(&self, with: &str) -> String {
+        if self.is_pattern { template(with, self.new_line) } else { with.to_owned() }
     }
 
     /// Every match in `range`, up to `limit`.
@@ -123,8 +140,9 @@ impl Finder {
 
     /// What replaces every match in `range`, as one edit's changes. For a
     /// pattern `$1` and `${name}` are its groups, `$0` all of it, `$$` a
-    /// dollar, and `\n` and `\t` what they say. None when cancelled: half of
-    /// them replaced is nothing anyone asked for.
+    /// dollar, and `\n` and `\t` what they say. None when cancelled, or when it
+    /// comes to more than a gigabyte: half of them replaced is nothing anyone
+    /// asked for.
     pub fn replace_all(
         &self,
         text: &Rope,
@@ -132,8 +150,20 @@ impl Finder {
         with: &str,
         cancel: &Cancel,
     ) -> Option<Vec<Change>> {
-        let template = if self.is_pattern { template(with) } else { with.to_owned() };
+        self.replace_up_to(MOST_NEW, text, range, with, cancel)
+    }
+
+    fn replace_up_to(
+        &self,
+        most: usize,
+        text: &Rope,
+        range: Selection,
+        with: &str,
+        cancel: &Cancel,
+    ) -> Option<Vec<Change>> {
+        let template = self.template(with);
         let mut changes: Vec<Change> = Vec::new();
+        let mut size = 0;
         self.scan(text, range, cancel, |piece, start, place| {
             let new = if self.is_pattern {
                 let groups = self.regex.captures_at(piece, start).expect("it matched there");
@@ -143,10 +173,12 @@ impl Finder {
             } else {
                 template.clone()
             };
+            // Each change is something by itself, whatever it says.
+            size += new.len() + size_of::<Change>();
             changes.push(Change::new(place, new));
-            true
+            size <= most
         });
-        (!cancel.is_cancelled()).then_some(changes)
+        (!cancel.is_cancelled() && size <= most).then_some(changes)
     }
 
     /// What replaces the first match in each of `lines`, or with `all` every
@@ -161,7 +193,7 @@ impl Finder {
         with: &str,
     ) -> Vec<Change> {
         let scan = Scanner(text);
-        let template = if self.is_pattern { template(with) } else { with.to_owned() };
+        let template = self.template(with);
         let mut changes = Vec::new();
         let mut piece = String::new();
         for line in lines.start..lines.end.min(position::lines(text)) {
@@ -269,18 +301,18 @@ fn leaves_a_line(pattern: &Hir) -> bool {
 
 /// `$1st` is group 1 and `st`, as editors have it: the regex crate would look
 /// for a group named `1st`.
-fn template(with: &str) -> String {
+fn template(with: &str, new_line: &str) -> String {
     let mut result = String::with_capacity(with.len());
     let mut chars = with.chars().peekable();
     while let Some(char) = chars.next() {
         match (char, chars.peek().copied()) {
             ('\\', Some(next @ ('n' | 't' | '\\'))) => {
                 chars.next();
-                result.push(match next {
-                    'n' => '\n',
-                    't' => '\t',
-                    other => other,
-                });
+                match next {
+                    'n' => result.push_str(new_line),
+                    't' => result.push('\t'),
+                    other => result.push(other),
+                }
             }
             ('$', Some('$')) => {
                 chars.next();
@@ -297,4 +329,22 @@ fn template(with: &str) -> String {
         }
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_more_is_made_than_there_is_room_for() {
+        let query = Query { text: ".".into(), regex: true, ..Query::default() };
+        let finder = Finder::new(&query).unwrap().unwrap();
+        let text = Rope::from_str("0123456789");
+        let replaced = |most, cancel: &Cancel| {
+            let changes = finder.replace_up_to(most, &text, 0..text.len(), "$0$0", cancel);
+            changes.map(|changes| changes.len())
+        };
+        assert_eq!(replaced(1_000, &Cancel::default()), Some(10));
+        assert_eq!(replaced(100, &Cancel::default()), None);
+    }
 }
