@@ -1089,6 +1089,14 @@ impl Workspace {
         }
     }
 
+    /// What was copied last, here or in an isolated run's own clipboard.
+    pub fn copied(&self, cx: &App) -> Option<String> {
+        match &self.clipboard {
+            Some(own) => own.clone(),
+            None => cx.read_from_clipboard().and_then(|it| it.text()),
+        }
+    }
+
     /// A field's clipboard, which it leaves to whoever has it.
     pub fn field_said(
         &mut self,
@@ -1099,11 +1107,7 @@ impl Workspace {
         match event {
             FieldEvent::Copied(text) => self.copy(text.clone(), cx),
             FieldEvent::Pasted => {
-                let text = match &self.clipboard {
-                    Some(own) => own.clone(),
-                    None => cx.read_from_clipboard().and_then(|it| it.text()),
-                };
-                if let Some(text) = text {
+                if let Some(text) = self.copied(cx) {
                     field.update(cx, |field, cx| field.insert(&text, cx));
                 }
             }

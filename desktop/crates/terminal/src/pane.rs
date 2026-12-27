@@ -382,6 +382,13 @@ impl TerminalPane {
         }
     }
 
+    /// Whether a shell that marks its prompts also says that a command of its is over, and
+    /// how. `cmd` has no word for it: its prompt is all that it tells of.
+    pub fn says_how_one_ends(&self) -> bool {
+        let name = self.program().unwrap_or_default();
+        name.strip_suffix(".exe").unwrap_or(name) != "cmd"
+    }
+
     /// Whether the shell is at a prompt by a mark of its own, whatever is typed there.
     pub fn marks_prompts(&self) -> bool {
         self.terminal.with(|terminal| terminal.is_at_prompt())
@@ -839,6 +846,12 @@ impl TerminalPane {
     pub fn paste_text(&mut self, line: &str, cx: &mut Context<Self>) {
         let bytes = self.terminal.with(|terminal| terminal.paste(line, true));
         self.typed(bytes.unwrap_or_default(), cx);
+    }
+
+    /// Whether what runs there takes a paste as one, whatever lines it has. To any other
+    /// each of them ends with a Return.
+    pub fn takes_a_paste(&self) -> bool {
+        self.terminal.with(|terminal| terminal.modes().bracketed_paste)
     }
 
     /// What was typed into it, for the tests of what types.
