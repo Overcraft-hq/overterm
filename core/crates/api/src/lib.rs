@@ -8,6 +8,7 @@ pub mod cookies;
 pub mod curl;
 pub mod example;
 pub mod graphql;
+pub mod grpc;
 pub mod http_file;
 pub mod import;
 pub mod mcp_config;
