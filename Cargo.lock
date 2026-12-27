@@ -5442,6 +5442,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-e2e"
+version = "0.0.0"
+dependencies = [
+ "overterm-platform",
+ "overterm-settings",
+]
+
+[[package]]
 name = "overterm-editor"
 version = "0.0.0"
 dependencies = [

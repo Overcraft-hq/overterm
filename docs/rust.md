@@ -84,6 +84,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/command-line` | a command line read as a shell splits it, never run: its commands, and the program behind `sudo` and the like |
 | `core/crates/layout` | what a window holds and by which rules: tabs, their order and islands, panes, the sidebar |
 | `desktop/crates/window` | the app's window: the strip in the title bar, the sidebar, panes, menus, keys |
+| `desktop/crates/e2e` | the app tried end to end from inside: scenarios an area a folder, the window read as text, the runner (Scenarios) |
 | `desktop/crates/files` | the sidebar's files: a checkout as a tree, kept as the disk has it |
 | `desktop/crates/notify` | what the system tells the person of a tab that needs him: which notice, its words and buttons, until when, on each system |
 | `desktop/crates/field` | one line to type in; Undo, Copy and their like, one set for all that has the keyboard |
@@ -4712,6 +4713,51 @@ and CI fails (`make rust-licenses CHECK=1`) when one is missing or out of date:
 cargo-about was tried in its place (0.9.3). For a crate without a text it fills
 in a blank one ("Copyright (c) <year> <copyright holders>"), it shows one
 crate's copyright line under another's name, and it lists procedural macros.
+
+## Scenarios
+
+`desktop/crates/e2e` (`overterm-e2e`) tries the app end to end, from inside it:
+a scenario drives one fresh window of an isolated run through `Drive`, and
+never the desktop's input, so it can't type into anything else on the screen.
+What the Swift scenarios asked, and which of it a scenario here will ask, is
+in `docs/scenarios/`, a file an area.
+
+- **A scenario is a file in its area's folder**, `src/areas/<area>/<name>.rs`
+  with `pub fn scenario() -> Scenario`, named once in that folder's `mod.rs` by
+  `crate::scenarios![…]`. Its name is `area::name`. The areas are declared once,
+  an issue each; adding a scenario changes no file another area uses. A Rust
+  module has to be named by its parent anyway: that one line registers it too.
+  A link-time registry (inventory, linkme) would save nothing, and a build
+  script that found the files would hide them from rustfmt and the editor.
+- **Most need no screen** (`Needs::Headless`: GPUI's test window, seconds); one
+  that needs a picture, the system's drag or full screen says `.window()`, and
+  one for a system's own things `.only(&[System::Mac])`.
+- **A check** is `run.check(what, ok, || what was seen)`, said as the Swift ones
+  were (`E2E PASS area::name: …`, `E2E FAIL … — why`, `E2E DONE <failures>`). A
+  scenario that panics, checks nothing, or names a command `keybindings.json`
+  doesn't have fails; the others still run. `runner::select` takes
+  `area::name`, `area` or `*`, and a word that names nothing is an error.
+- **A server it needs is a fake** (`overterm-fakes`); its files are the isolated
+  run's (`Drive::platform`). Nothing of the person's is reached.
+
+**What the window has to give** (issue-tracker#160) is `Drive`, over GPUI's test
+window and over a real one, the app one fresh isolated run a scenario:
+
+- `view()`: the window as text, a tree of what is drawn (`View`): each node its
+  role (`window`, `strip`, `tab`, `pane`, `button`, `field`, `row`…), the id the
+  code gave it, stable across runs (`tab.1`), its states (`selected`,
+  `focused`, `disabled`), the words it shows — never a secret's. Its text form,
+  a line a node (`tab #tab.1 [selected] "zsh"`), is what the diagnostic mode
+  can write too; `View::parse` reads it back.
+- `perform(id)`: a command by its `keybindings.json` id, as its menu item or
+  key would do it, or why it couldn't.
+- `press(id)`: the node with that id pressed, as a click on it.
+- `type_text(text)`: to what has the keyboard, through the app's own input.
+- `settle(most)`: the app run until it has nothing left to do.
+- `platform()`: the isolated run it is.
+
+Until the window gives it, the runner is tried against a stand-in
+(`tests/runner.rs`), and `app::smoke` is the shape a scenario takes.
 
 ## CI
 
