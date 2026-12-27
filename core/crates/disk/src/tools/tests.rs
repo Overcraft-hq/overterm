@@ -273,7 +273,7 @@ struct Made {
     is_busy: Arc<AtomicBool>,
 }
 
-impl Windows for Made {
+impl Scene for Made {
     fn checkouts(&self) -> Vec<Checkout> {
         let mut checkouts = self.checkouts.clone();
         if self.has_a_tab.load(Ordering::Relaxed) {
@@ -335,7 +335,7 @@ impl Desk {
         let other =
             Checkout { path: top.join("trees/fix"), repository: top, ..Checkout::default() };
         let (has_a_tab, is_busy): (Arc<AtomicBool>, Arc<AtomicBool>) = Default::default();
-        let windows = Made {
+        let scene = Made {
             checkouts: vec![main, other],
             has_a_tab: has_a_tab.clone(),
             is_busy: is_busy.clone(),
@@ -345,7 +345,7 @@ impl Desk {
         let guard = Guard::new(&shop.platform, || {});
         let cleaner = Cleaner::switched_on(&shop.platform);
         let hide = |text: &str| text.to_owned();
-        let agents = Agents::new((census, guard), Some(git), cleaner, windows, &home, hide);
+        let agents = Agents::new((census, guard), Some(git), cleaner, scene, &home, hide);
         Self { shop, agents, has_a_tab, is_busy }
     }
 

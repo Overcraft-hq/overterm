@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use super::answers::Answer;
-use super::asking::{Agents, Caller, Windows};
+use super::asking::{Agents, Caller, Scene};
 use crate::cleaner::{self, Around};
 use crate::place::{Facts, Known, Place};
 use crate::question::{Left, Question};
@@ -47,12 +47,12 @@ struct Now {
 }
 
 impl Now {
-    fn read(windows: &dyn Windows, home: &Path) -> Self {
-        let checkouts = windows.checkouts();
+    fn read(scene: &dyn Scene, home: &Path) -> Self {
+        let checkouts = scene.checkouts();
         let with_a_tab = checkouts.iter().filter(|one| !one.tabs.is_empty());
         Self {
             with_a_tab: with_a_tab.map(|one| one.path.clone()).collect(),
-            production: windows.production(),
+            production: scene.production(),
             known: Known::new(&Computer, home, checkouts.into_iter().map(|one| one.path)),
         }
     }
@@ -109,7 +109,7 @@ impl Agents {
         };
         let reading = latest.reading;
         let source = reading.source();
-        let now = Now::read(&*self.windows, &self.out.home);
+        let now = Now::read(&*self.scene, &self.out.home);
         let mut left = Vec::new();
         let mut rows = Vec::new();
         for folder in folders {
@@ -149,7 +149,7 @@ impl Agents {
         }
         let rows: Vec<Row> = review::outermost(&rows).into_iter().cloned().collect();
         let items = rows.iter().map(|row| row.item.clone()).collect();
-        let live = |folder: &Path| self.windows.live(folder);
+        let live = |folder: &Path| self.scene.live(folder);
         let around = Around { known: &now.known, git: &**git, watch: &live };
         let words = |items: &[(Item, Place)], more: &[Left]| {
             left.extend(more.iter().cloned());
@@ -190,12 +190,12 @@ impl Agents {
         let (Some(git), Some(agreed)) = (&self.git, asked.agreed("")) else {
             return self.out.moved(&checkout, &[], &left);
         };
-        let now = Now::read(&*self.windows, &self.out.home);
-        let live = |folder: &Path| self.windows.live(folder);
+        let now = Now::read(&*self.scene, &self.out.home);
+        let live = |folder: &Path| self.scene.live(folder);
         let around = Around { known: &now.known, git: &**git, watch: &live };
         // A tab may have been opened since, or the checkout marked.
         let stays = |item: &Item| {
-            let now = Now::read(&*self.windows, &self.out.home);
+            let now = Now::read(&*self.scene, &self.out.home);
             now.typed(item, asked.source(), &checkout)
         };
         let outcome = self.cleaner.go_unless(agreed, around, stays);

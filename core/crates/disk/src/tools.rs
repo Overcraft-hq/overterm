@@ -21,7 +21,7 @@ mod asking;
 mod trash;
 
 pub use answers::Answer;
-pub use asking::{Agents, Caller, Windows};
+pub use asking::{Agents, Caller, Scene};
 pub use trash::Asked;
 
 /// One call, its arguments read and checked.

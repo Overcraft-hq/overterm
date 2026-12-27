@@ -15,8 +15,8 @@ use crate::space::{Level, Line, Volume};
 use crate::system::Os;
 use crate::text::{self, short_size as size};
 
-/// What the server hands back. Only [`ForAgents`] makes one, so that nothing
-/// leaves with a secret in it.
+/// What the server hands back. Only [`Agents`](super::Agents) makes one, so that
+/// nothing leaves with a secret in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[must_use]
 pub struct Answer {

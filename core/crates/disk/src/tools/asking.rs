@@ -18,7 +18,7 @@ use crate::guard::Guard;
 use crate::reclaim::Live;
 
 /// What the windows know, read when it is asked, on the server's thread.
-pub trait Windows: Send + Sync {
+pub trait Scene: Send + Sync {
     /// Every checkout of every window.
     fn checkouts(&self) -> Vec<Checkout>;
 
@@ -34,7 +34,7 @@ pub trait Windows: Send + Sync {
 #[derive(Debug, Clone, Copy)]
 pub struct Caller<'a> {
     pub pane: &'a str,
-    /// The checkout that its tab works in, as [`Windows::checkouts`] has it.
+    /// The checkout that its tab works in, as [`Scene::checkouts`] has it.
     pub checkout: Option<&'a Path>,
     /// What its tab says of a command that failed for want of room.
     pub note: Option<&'a str>,
@@ -46,7 +46,7 @@ pub struct Agents {
     pub(super) guard: Guard,
     pub(super) git: Option<Arc<dyn Git>>,
     pub(super) cleaner: Cleaner,
-    pub(super) windows: Box<dyn Windows>,
+    pub(super) scene: Box<dyn Scene>,
     pub(super) out: ForAgents,
     pub(super) patience: Duration,
     state: Mutex<State>,
@@ -72,13 +72,13 @@ impl Agents {
         (census, guard): (Census, Guard),
         git: Option<Arc<dyn Git>>,
         cleaner: Cleaner,
-        windows: impl Windows + 'static,
+        scene: impl Scene + 'static,
         home: &Path,
         hide: impl Fn(&str) -> String + Send + Sync + 'static,
     ) -> Self {
         let out = ForAgents { hide: Box::new(hide), home: home.to_owned() };
-        let (windows, state) = (Box::new(windows), Mutex::default());
-        Self { census, guard, git, cleaner, windows, out, patience: Self::PATIENCE, state }
+        let (scene, state) = (Box::new(scene), Mutex::default());
+        Self { census, guard, git, cleaner, scene, out, patience: Self::PATIENCE, state }
     }
 
     pub(super) fn state(&self) -> MutexGuard<'_, State> {
@@ -96,7 +96,7 @@ impl Agents {
     }
 
     pub fn answer(&self, about: &About, caller: &Caller<'_>) -> Answer {
-        let known = || self.windows.checkouts();
+        let known = || self.scene.checkouts();
         match (about, caller.checkout) {
             (About::Room, at) => {
                 let volume = self.guard.ask(at.unwrap_or(&self.out.home));
