@@ -34,7 +34,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
 | `core/crates/docker` | the Docker engine as Overterm speaks to it: found as the CLI finds it, reached over `overterm-net` (a remote one through the system's ssh forwarding its socket, started by `overterm-platform`), the `docker` CLI run through `overterm-platform` for what the API doesn't say (Compose's resolved files, buildx's history, Scout, a runtime's status), a fake engine of the tests' own; its answers, its log and JSON streams, archives, builds, Scout's reports, image names, stats, platforms, the lists' filter, Testcontainers' runs, Compose's projects — its files read, never written — and what they say (`facts`), an image older than its code (`stale`), a commit's plan, a volume's and a container's files, a tag's news from its registry, Apple's `container`, an agent's brief's parts; what a resource page's state shares, `page-state.md` |
-| `core/crates/usage` | what the agents used and what is left, from the files that Claude Code and Codex write themselves |
+| `core/crates/usage` | what the agents used and what is left, what they are doing and the conversations they kept, from the files that they write themselves |
 | `core/crates/bridge` | the server by which agents reach the app's tools, and the one place where a person is asked for a yes |
 | `core/crates/logs` | a log read and kept, whoever writes it (Docker, Kubernetes): lines, the feed's bounded store, errors and pins, the paths a line names, a source followed again |
 | `core/crates/blocks` | what a pane has run: the command ledger from the shell's titles, its exits and the scrollbar; the list of its commands, each one's output out of the scrollback, what is said of one; its whole output as it goes out |
@@ -2551,6 +2551,22 @@ doing now. It asks no network and writes nothing. `cargo doc -p overterm-usage
   be seen in them (`plain`) and then every credential (`overterm-masking`), in this
   order: a mark of no width inside one would hide it. Not in a log are the size of
   Claude's context and an agent's asking whether a tool may run.
+- **The conversations of a checkout** (`conversations`) are those that were started
+  in it or below it, whichever agent had them. Where one was started says its log's
+  beginning, and only there an agent finds it again: the folders that Claude Code
+  names its projects after can't be told apart (`shop-api`, `shop/api`), and a log's
+  later lines name wherever the agent went. What it is called and what was asked last
+  stand at its end, 8 MB of which are looked at; farther up, it is what was asked
+  first. Not listed are an agent's own, those that were put away, those that Codex
+  has compressed, and one in which nothing was asked. The name that the person gave
+  comes before the agent's (`/rename`, in Claude Code's log and in Codex's
+  `session_index.jsonl`).
+- **opencode has them in a database** (`opencode`), of which this crate only has the
+  statements: whoever has SQLite asks them, reading only. Its second version keeps
+  them in tables of their own (`session_v2`) and leaves the first one's as they were.
+- **A conversation is read back** (`doing::page`) from its end, 400 turns or 4 MB at a
+  time: what was asked and said, and a line for each tool, never what one answered. A
+  page says where the one before it ends.
 - **A budget and a limit are said once** (`notices`): a budget for a day of all
   agents and one for a session over seven days, when what is known to have been
   spent reaches it; a window of a limit, when it is used to a given percentage and
@@ -2585,6 +2601,8 @@ with ext4, from the system's memory:
 It held 5 MB then and took 17 MB at most on the way; with the 5 GB, 34 MB.
 `cargo run --release -p overterm-usage --example measure_usage` says them again,
 `… long` the last row. Neither it nor a test opens anybody's own logs.
+
+MEASURED
 
 ## The agents' bridge
 
