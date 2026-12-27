@@ -20,7 +20,7 @@
 //! | `panel`, `card` | the sidebar's panel, and how it is drawn |
 //! | `lines` | a plan as lines of one height |
 //! | `plan`, `page` | the place at the right, and how it is drawn |
-//! | `asking` | a question over the window |
+//! | `asking` | its questions as the window asks them |
 
 mod asking;
 mod card;

@@ -49,12 +49,14 @@ fn what_is_marked_later_is_said_at_once(cx: &mut TestAppContext) {
             it.card.as_ref().is_some_and(|it| it.card.badge == Some(Badge::Production))
         })
     });
-    // The settings can't be read for a moment: what was known counts.
+    // Once nobody knows them it isn't said any more that it is known.
     let unread = stage.desk.known(None);
     stage.cx.update(|_, cx| app.update(cx, |it, cx| it.set(unread, cx)));
-    let before = stage.roots(|it, _| it.reads);
-    stage.until("read again", |it| it.roots(|it, _| it.reads) > before || !badges(it).is_empty());
-    assert_eq!(badges(&mut stage).len(), 1);
+    stage.until("its card says so", |it| {
+        it.roots(|it, _| {
+            it.card.as_ref().is_some_and(|it| it.card.badge == Some(Badge::MarksNotRead))
+        })
+    });
 }
 
 /// Neither while nobody knows them, nor while one is nothing that can be read.

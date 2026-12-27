@@ -118,6 +118,18 @@ impl Both {
         self.stage.clicks(selector, cx);
     }
 
+    /// Of what the person is asked over the window.
+    fn asked(&self, cx: &mut TestAppContext) -> String {
+        let scope = |cx: &mut TestAppContext| {
+            let asks = |it: &mut Workspace, _: &mut Window, cx: &mut Context<Workspace>| {
+                it.confirmation(cx).and_then(|it| it.scope.clone())
+            };
+            self.stage.window.update(cx, asks).unwrap()
+        };
+        until(cx, "it is asked about", |cx| scope(cx).is_some());
+        scope(cx).unwrap().to_string()
+    }
+
     /// The person plans the root whose card is open.
     fn plans(&self, cx: &mut TestAppContext) {
         self.presses("plan", cx);
@@ -231,8 +243,7 @@ fn the_card_the_question_and_an_agent_say_one_class(cx: &mut TestAppContext) {
     both.presses("root envs/twin", cx);
     until(cx, "its badge", |cx| both.is_drawn("badge PRODUCTION", cx));
     both.plans(cx);
-    let scope = "scope PRODUCTION · envs/twin · default";
-    until(cx, "it is asked about", |cx| both.is_drawn(scope, cx));
+    assert_eq!(both.asked(cx), "PRODUCTION · envs/twin · default");
     let said = answer(both.stage.agent.calls("tf_roots", json!({})), cx);
     let line = |root: &str| said.lines().find(|it| it.contains(root)).unwrap_or(&said).to_owned();
     for (root, is_so) in [("envs/dev", true), ("envs/twin", true), ("envs/lab", false)] {
@@ -252,8 +263,7 @@ fn a_mark_that_nobody_understands_is_not_read_for_all_three(cx: &mut TestAppCont
     let card = "marks May be production: what you have marked as production isn't read";
     until(cx, "its card", |cx| both.is_drawn(card, cx));
     both.plans(cx);
-    let scope = "scope MARKS NOT READ · envs/lab · default";
-    until(cx, "it is asked about", |cx| both.is_drawn(scope, cx));
+    assert_eq!(both.asked(cx), "MARKS NOT READ · envs/lab · default");
     assert_eq!(both.started(), 0);
     let said = both.says("tf_plan", "envs/lab", cx);
     let why = "doesn't know what the person marked as production";

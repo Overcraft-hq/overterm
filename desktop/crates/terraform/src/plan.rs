@@ -23,7 +23,7 @@ use overterm_terraform_run::{
 };
 use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
 
-use crate::asking::{self, Asking, Said};
+use crate::asking::{self, confirmation};
 use crate::known::{Shared, Terraform};
 use crate::lines::{Line, lines};
 use crate::reading::{Overview, chains, name};
@@ -64,8 +64,8 @@ impl Panel for Plans {
         self.0.read(cx).focus.clone()
     }
 
-    fn set_shown(&self, shown: bool, window: &mut Window, cx: &mut App) {
-        self.0.update(cx, |it, cx| it.set_shown(shown, window, cx));
+    fn set_shown(&self, shown: bool, _: &mut Window, cx: &mut App) {
+        self.0.update(cx, |it, cx| it.set_shown(shown, cx));
     }
 
     fn look_at(&self, _: &Front, _: &mut Window, _: &mut App) {}
@@ -132,7 +132,8 @@ pub(crate) struct PlanView {
     pub lines: Vec<Line>,
     /// What a press had for an answer, until the next one.
     pub says: Option<SharedString>,
-    pub question: Option<Entity<Asking>>,
+    /// The person is asked about what is shown.
+    pub is_asking: bool,
     /// Its question is looked for, or terraform is being let go.
     pub is_applying: bool,
     starting: Option<Task<()>>,
@@ -174,7 +175,7 @@ impl PlanView {
             open: BTreeSet::new(),
             lines: Vec::new(),
             says: None,
-            question: None,
+            is_asking: false,
             is_applying: false,
             starting: None,
             looking: None,
@@ -195,7 +196,7 @@ impl PlanView {
         self.app.read(cx).session().clone()
     }
 
-    fn set_shown(&mut self, shown: bool, window: &mut Window, cx: &mut Context<Self>) {
+    fn set_shown(&mut self, shown: bool, cx: &mut Context<Self>) {
         self.is_shown = shown;
         if shown {
             let session = self.session(cx);
@@ -208,13 +209,6 @@ impl PlanView {
             self.look(cx);
         } else {
             (self.looking, self.aging) = (None, None);
-            // Nobody can answer what isn't on screen.
-            if let Some(question) = self.question.take() {
-                // Its answer comes back here, which has to be done by then.
-                window.defer(cx, move |window, cx| {
-                    question.update(cx, |it, cx| it.say(None, window, cx));
-                });
-            }
         }
     }
 
@@ -381,15 +375,15 @@ impl PlanView {
                         let shared = this.app.read(cx).shared.clone();
                         let answered =
                             move |this: &mut Self,
-                                  said: Said,
+                                  yes: bool,
                                   window: &mut Window,
                                   cx: &mut Context<Self>| {
-                                if said.is_some() {
+                                if yes {
                                     carried.into_iter().for_each(|it| shared.agree(it));
                                     this.start(want, true, window, cx);
                                 }
                             };
-                        this.question(*question, None, answered, window, cx);
+                        this.question(&question, None, answered, window, cx);
                     }
                     Ok(Started::Is(run)) => {
                         let begun = Begun {
@@ -440,7 +434,7 @@ impl PlanView {
             return;
         }
         let run = run.clone();
-        let root = self.root_of(&run);
+        let (root, asked) = (self.root_of(&run), run.clone());
         self.is_applying = true;
         self.says = None;
         let shared = self.app.read(cx).shared.clone();
@@ -448,7 +442,7 @@ impl PlanView {
         self.applying = Some(cx.spawn_in(window, async move |this, cx| {
             let ready = ready.await;
             let _ = here::update(&this, cx, |this, window, cx| match ready {
-                Ok(ready) => this.ask(ready, None, window, cx),
+                Ok(ready) => this.ask(ready, asked, None, window, cx),
                 Err(why) => this.refused(why, window, cx),
             });
         }));
@@ -467,29 +461,27 @@ impl PlanView {
     fn ask(
         &mut self,
         ready: Ready,
+        run: PlanRun,
         again: Option<&'static str>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let question = ready.question().clone();
         let answered =
-            move |this: &mut Self, said: Said, window: &mut Window, cx: &mut Context<Self>| {
-                match said {
-                    Some(yes) => this.go(ready, yes, window, cx),
-                    None => this.is_applying = false,
+            move |this: &mut Self, yes: bool, window: &mut Window, cx: &mut Context<Self>| {
+                match yes {
+                    true => this.go(ready, run, window, cx),
+                    false => this.is_applying = false,
                 }
                 cx.notify();
             };
-        self.question(question, again, answered, window, cx);
+        self.question(&question, again, answered, window, cx);
     }
 
-    /// The person has said yes.
-    fn go(&mut self, ready: Ready, yes: asking::Yes, window: &mut Window, cx: &mut Context<Self>) {
-        let Shows::Plan(run, _) = &self.shows else {
-            self.is_applying = false;
-            return;
-        };
-        let root = self.root_of(run);
+    /// The person has said yes to this one of `run`, whatever is shown by now. All that it
+    /// goes by is read again before anything is let go.
+    fn go(&mut self, ready: Ready, run: PlanRun, window: &mut Window, cx: &mut Context<Self>) {
+        let (root, yes) = (self.root_of(&run), asking::Yes::to(ready.question()));
         let shared = self.app.read(cx).shared.clone();
         let applied =
             cx.background_executor().spawn(async move { root.apply(&shared, &ready, &yes).await });
@@ -497,13 +489,13 @@ impl PlanView {
         self.applying = Some(cx.spawn_in(window, async move |this, cx| {
             let applied = applied.await;
             let _ = here::update(&this, cx, |this, window, cx| match applied {
-                Ok(run) => {
+                Ok(applying) => {
                     this.is_applying = false;
-                    this.show(Shows::Apply(run), cx);
+                    this.show(Shows::Apply(applying), cx);
                 }
                 Err(NotApplied::AskAgain(again)) => {
                     let words = "Something has changed since you were asked. This is it now:";
-                    this.ask(*again, Some(words), window, cx);
+                    this.ask(*again, run, Some(words), window, cx);
                 }
                 Err(why) => this.refused(why, window, cx),
             });
@@ -531,43 +523,45 @@ impl PlanView {
         cx: &mut Context<Self>,
     ) {
         let question = plain("Is that computer gone?", asked, "It Is Gone");
-        let answered =
-            move |this: &mut Self, said: Said, _: &mut Window, cx: &mut Context<Self>| {
-                if said.is_none() {
-                    return;
-                }
-                let shared = this.app.read(cx).shared.clone();
-                let done = shared.session.its_computer_is_gone(&shared.runs, &elsewhere);
-                this.says = Some(match done {
-                    Ok(()) => "Its end isn’t known: it stands above, for you to look at.".into(),
-                    Err(error) => format!("That couldn’t be written down: {error}").into(),
-                });
-                this.look(cx);
-                cx.notify();
-            };
-        self.question(question, None, answered, window, cx);
+        let answered = move |this: &mut Self, yes: bool, _: &mut Window, cx: &mut Context<Self>| {
+            if !yes {
+                return;
+            }
+            let shared = this.app.read(cx).shared.clone();
+            let done = shared.session.its_computer_is_gone(&shared.runs, &elsewhere);
+            this.says = Some(match done {
+                Ok(()) => "Its end isn’t known: it stands above, for you to look at.".into(),
+                Err(error) => format!("That couldn’t be written down: {error}").into(),
+            });
+            this.look(cx);
+            cx.notify();
+        };
+        self.question(&question, None, answered, window, cx);
     }
 
+    /// Over the window, which tells no from yes.
     fn question(
         &mut self,
-        question: Question,
-        again: Option<&'static str>,
-        answered: impl FnOnce(&mut Self, Said, &mut Window, &mut Context<Self>) + 'static,
+        question: &Question,
+        note: Option<&'static str>,
+        answered: impl FnOnce(&mut Self, bool, &mut Window, &mut Context<Self>) + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (this, before, theme) = (cx.weak_entity(), window.focused(cx), self.theme);
-        let said = move |said: Said, window: &mut Window, cx: &mut App| {
-            if let Some(before) = &before {
-                window.focus(before, cx);
-            }
+        let (this, workspace) = (cx.weak_entity(), self.window.clone());
+        let asks = confirmation(question, note);
+        let said = move |yes: bool, window: &mut Window, cx: &mut App| {
             let _ = this.update(cx, |this, cx| {
-                this.question = None;
-                answered(this, said, window, cx);
+                this.is_asking = false;
+                answered(this, yes, window, cx);
                 cx.notify();
             });
         };
-        self.question = Some(cx.new(|cx| Asking::new(question, again, theme, said, window, cx)));
+        self.is_asking = true;
+        // Whoever comes here may be at work in the window's own part.
+        window.defer(cx, move |window, cx| {
+            let _ = workspace.update(cx, |it, cx| it.confirm(asks, said, window, cx));
+        });
         cx.notify();
     }
 
@@ -580,12 +574,12 @@ impl PlanView {
             let words = ApplyRun::IF_CUT_OFF.to_owned();
             let question = plain("Cut terraform off?", words, "Cut Off");
             let answered =
-                move |this: &mut Self, said: Said, _: &mut Window, cx: &mut Context<Self>| {
-                    if said.is_some() {
+                move |this: &mut Self, yes: bool, _: &mut Window, cx: &mut Context<Self>| {
+                    if yes {
                         this.interrupt(cx, move || run.cut_off().unwrap_or(Stop::Over));
                     }
                 };
-            return self.question(question, None, answered, window, cx);
+            return self.question(&question, None, answered, window, cx);
         }
         self.interrupt(cx, move || run.stop());
     }

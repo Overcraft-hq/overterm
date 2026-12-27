@@ -73,6 +73,7 @@ fn picture(dark: bool) {
         .unwrap();
         cx.run_until_parked();
     };
+    let workspace = window.root(&mut cx).unwrap();
     let top = desk.top.clone();
     tell(&mut cx, &mut |it, window, cx| {
         it.open_terminal(Some(top.clone()), Opening::Here, None, window, cx);
@@ -115,12 +116,11 @@ fn picture(dark: bool) {
         assert!(colors.len() > 50, "{name} is empty");
     };
     let asks = |cx: &mut HeadlessAppContext| {
-        until(cx, "a question", &|cx| plans.read(cx).question.is_some());
+        until(cx, "a question", &|cx| workspace.read(cx).confirmation(cx).is_some());
     };
     let yes = |cx: &mut HeadlessAppContext| {
         cx.update_window(window.into(), |_, window, cx| {
-            let question = plans.read(cx).question.clone().unwrap();
-            question.update(cx, |it, cx| it.say_yes(window, cx));
+            window.dispatch_keystroke(gpui::Keystroke::parse("enter").unwrap(), cx);
         })
         .unwrap();
     };

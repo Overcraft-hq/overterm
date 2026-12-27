@@ -186,7 +186,7 @@ impl PlanView {
         let plan = &page.shown.plan;
         let held = self.held_back();
         let may = held.is_none() && !self.is_applying;
-        let words = match (run.scope(), self.is_applying && self.question.is_none()) {
+        let words = match (run.scope(), self.is_applying && !self.is_asking) {
             (_, true) => "Looking…",
             (Scope::Drift, _) => "Accept…",
             (Scope::Destroy, _) => "Destroy…",
@@ -553,6 +553,5 @@ impl Render for PlanView {
             .children(applies)
             .child(div().flex_1().min_h_0().flex().flex_col().children(body))
             .children(says)
-            .children(self.question.clone())
     }
 }

@@ -3058,10 +3058,11 @@ thread that draws, and shown.
   any root where the repository brings its own providers (`terraform::carried`), for those
   that nobody has agreed to. Its rows are lines of one height, risky ones first, equal ones
   as one, each with its cause under it.
-- **An apply** is asked about in the question that `overterm-terraform-run` makes, and what
-  is typed or ticked goes back to it. Where something changed between question and yes, the
-  new question stands there with a word that it is one. Return is a yes only where nothing
-  goes, or in the field once the name is typed.
+- **An apply** is asked about in the question that `overterm-terraform-run` makes, and the
+  window asks it (`Workspace::confirm`): with the name to type and the box to tick, where it
+  has them. Its yes is to that question alone. All that the plan goes by is read again after
+  it, and where something changed the new question stands there with a word that it is one.
+  Return is a no where something goes, but in the field once the name is typed.
 - **An apply is shown until its end was seen**, also one of an app that is gone: the panel
   says that there is one, whichever checkout it is of.
 - *Typed and not run* are an init, a test, a validate, a list of the state and another

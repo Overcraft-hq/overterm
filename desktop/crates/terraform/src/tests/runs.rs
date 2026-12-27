@@ -3,6 +3,7 @@
 use gpui::TestAppContext;
 use overterm_terraform::marked::Marked;
 use overterm_terraform_run::ApplyHow;
+use overterm_window::Confirmation;
 
 use super::support::{Desk, SECRET, Stage, production, stage};
 use crate::lines::Line;
@@ -24,15 +25,22 @@ fn planned(stage: &mut Stage) {
     });
 }
 
-fn asks(stage: &mut Stage) -> Option<overterm_terraform::apply::Question> {
-    let question = stage.plans(|it, _, _| it.question.clone())?;
-    Some(stage.cx.update(|_, cx| question.read(cx).question.clone()))
+/// What the window asks.
+fn asks(stage: &mut Stage) -> Option<Confirmation> {
+    let window = stage.window.clone();
+    stage.cx.update(|_, cx| window.read(cx).confirmation(cx).cloned())
 }
 
 #[track_caller]
-fn asked(stage: &mut Stage) -> overterm_terraform::apply::Question {
+fn asked(stage: &mut Stage) -> Confirmation {
     stage.until("it asks", |it| asks(it).is_some());
     asks(stage).unwrap()
+}
+
+/// The person marks something else meanwhile.
+fn is_marked(stage: &mut Stage, marked: Marked) {
+    let (known, app) = (stage.desk.known(Some(marked)), stage.app.clone());
+    stage.cx.update(|_, cx| app.update(cx, |it, cx| it.set(known, cx)));
 }
 
 fn applies(stage: &mut Stage) -> usize {
@@ -80,14 +88,16 @@ fn an_apply_is_asked_about_and_ends(cx: &mut TestAppContext) {
     let question = asked(&mut stage);
     assert_eq!(question.title, "Apply this plan to envs/dev?");
     assert_eq!(applies(&mut stage), 0, "a question starts nothing");
-    // Something is made anew: Return isn't a yes to that.
+    // Something is made anew: Return is a no to that, as Escape is to all.
     assert!(question.is_destructive);
-    stage.cx.simulate_keystrokes("enter");
-    assert!(asks(&mut stage).is_some());
+    for key in ["enter", "escape"] {
+        stage.cx.simulate_keystrokes(key);
+        assert!(asks(&mut stage).is_none());
+        assert_eq!(applies(&mut stage), 0, "{key}");
+        stage.click("apply");
+        asked(&mut stage);
+    }
     stage.cx.simulate_keystrokes("escape");
-    assert!(asks(&mut stage).is_none());
-    assert_eq!(applies(&mut stage), 0);
-
     stage.click("apply");
     asked(&mut stage);
     stage.click("say yes");
@@ -108,8 +118,9 @@ fn production_is_asked_about_first_and_its_name_is_typed(cx: &mut TestAppContext
     let Some(mut stage) = ready(cx, production("envs/dev"), |_| {}) else { return };
     stage.click("plan");
     let question = asked(&mut stage);
-    assert_eq!((question.title.as_str(), question.is_production), ("Plan envs/dev?", true));
-    assert!(question.scope.starts_with("PRODUCTION"), "{}", question.scope);
+    assert_eq!((question.title.as_ref(), question.is_grave), ("Plan envs/dev?", true));
+    let scope = question.scope.unwrap();
+    assert!(scope.starts_with("PRODUCTION"), "{scope}");
     stage.cx.simulate_keystrokes("escape");
     assert!(stage.plans(|it, _, cx| it.session(cx).all_plans().is_empty()), "a no runs nothing");
     stage.click("plan");
@@ -138,7 +149,7 @@ fn providers_that_came_with_the_repository_are_named(cx: &mut TestAppContext) {
     stage.click("plan");
     let question = asked(&mut stage);
     let said = question.lines.join("\n");
-    assert!(said.contains("came with the repository") && !question.is_production, "{said}");
+    assert!(said.contains("came with the repository") && !question.is_grave, "{said}");
     stage.cx.simulate_keystrokes("escape");
     assert!(stage.plans(|it, _, cx| it.session(cx).all_plans().is_empty()));
     stage.click("plan");
@@ -166,15 +177,73 @@ fn what_changed_since_the_plan_holds_it_back(cx: &mut TestAppContext) {
     assert!(!stage.plans(|it, _, _| it.is_applying));
 }
 
+/// All that it goes by is read once more after the yes.
 #[gpui::test]
-fn a_question_goes_with_its_place(cx: &mut TestAppContext) {
+fn what_changed_while_it_was_asked_holds_it_back(cx: &mut TestAppContext) {
+    let Some(mut stage) = ready(cx, Marked::default(), |_| {}) else { return };
+    stage.click("plan");
+    planned(&mut stage);
+    stage.click("apply");
+    asked(&mut stage);
+    stage.desk.has("envs/dev/more.tf", "variable \"more\" {}\n");
+    stage.click("say yes");
+    stage.until("it is refused", |it| it.plans(|it, _, _| !it.is_applying));
+    assert_eq!(applies(&mut stage), 0);
+    assert!(stage.plans(|it, _, _| it.says.is_some()));
+}
+
+/// The yes was to a root that wasn't production: neither its plan nor that yes counts.
+#[gpui::test]
+fn a_root_that_is_marked_while_it_was_asked_is_planned_again(cx: &mut TestAppContext) {
+    let Some(mut stage) = ready(cx, Marked::default(), |_| {}) else { return };
+    stage.click("plan");
+    planned(&mut stage);
+    stage.click("apply");
+    let first = asked(&mut stage);
+    assert_eq!((first.typed, first.is_grave, first.note), (None, false, None));
+    is_marked(&mut stage, production("envs/dev"));
+    stage.click("say yes");
+    stage.until("it is refused", |it| it.plans(|it, _, _| !it.is_applying));
+    let said = stage.plans(|it, _, _| it.says.clone().unwrap());
+    assert!(said.contains("counts as production") && said.contains("plan it again"), "{said}");
+    assert_eq!(applies(&mut stage), 0);
+}
+
+/// By another mark now: the question is another, and wants the name anew.
+#[gpui::test]
+fn what_is_asked_again_wants_the_name_again(cx: &mut TestAppContext) {
+    let Some(mut stage) = ready(cx, production("envs/dev"), |_| {}) else { return };
+    stage.click("plan");
+    asked(&mut stage);
+    stage.click("say yes");
+    planned(&mut stage);
+    stage.click("apply");
+    assert_eq!(asked(&mut stage).note, None);
+    is_marked(&mut stage, Marked::new([], "dev", [], []));
+    stage.cx.simulate_input("envs/dev");
+    stage.cx.simulate_keystrokes("enter");
+    stage.until("it asks again", |it| asks(it).is_some_and(|it| it.note.is_some()));
+    let again = asks(&mut stage).unwrap();
+    assert!(again.note.unwrap().contains("changed since you were asked"));
+    assert_eq!((again.typed.as_deref(), again.is_grave), (Some("envs/dev"), true));
+    stage.click("say yes");
+    assert_eq!(applies(&mut stage), 0, "the first yes isn't one to this");
+    stage.cx.simulate_input("envs/dev");
+    stage.cx.simulate_keystrokes("enter");
+    stage.until("it is applied", |it| applies(it) == 1);
+}
+
+/// It is the window's: it stands there whatever goes on in the place.
+#[gpui::test]
+fn a_question_outlives_its_place(cx: &mut TestAppContext) {
     let Some(mut stage) = ready(cx, Marked::default(), |_| {}) else { return };
     stage.click("plan");
     planned(&mut stage);
     stage.click("apply");
     asked(&mut stage);
     stage.plans(|it, w, cx| it.close(w, cx));
-    assert!(asks(&mut stage).is_none());
+    assert!(asks(&mut stage).is_some());
+    stage.cx.simulate_keystrokes("escape");
     assert!(!stage.plans(|it, _, _| it.is_applying), "it can be asked again");
     assert_eq!(applies(&mut stage), 0);
 }
