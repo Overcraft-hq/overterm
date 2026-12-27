@@ -72,8 +72,7 @@ fn a_question_over_a_pane() {
             });
             let opened = cx.open_window(size(px(520.), px(440.)), |_, cx| {
                 let behind = usize::from(name == "apply") * 2;
-                let look = move |_: &gpui::App| look(is_dark, behind);
-                let card = cx.new(|cx| Card::new(request(question), look, cx));
+                let card = cx.new(|cx| Card::new(request(question), look(is_dark, behind), cx));
                 cx.new(|_| Ground(card, is_dark))
             });
             let window = opened.unwrap();

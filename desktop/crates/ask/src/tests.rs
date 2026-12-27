@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 
 use gpui::{
     Entity, FocusHandle, IntoElement, Modifiers, MouseButton, Pixels, Render, ScrollDelta,
-    ScrollEvent, TestAppContext, VisualTestContext, Window, div, hsla, point, prelude::*, px, size,
+    ScrollEvent, TestAppContext, VisualTestContext, Window, div, point, prelude::*, px, size,
 };
 use overterm_bridge::{AnswerError, Kind, Question, Reply, Request};
 use overterm_window::{ChromeTheme, Tone};
@@ -22,13 +22,7 @@ fn theme(is_dark: bool) -> ChromeTheme {
 }
 
 fn look(is_dark: bool, behind: usize) -> Look {
-    Look {
-        theme: theme(is_dark),
-        waiting: hsla(0.1, 1.0, 0.52, 1.0),
-        grave: hsla(0.0, 0.7, 0.55, 1.0),
-        letters: "JetBrains Mono".into(),
-        behind,
-    }
+    Look { theme: theme(is_dark), letters: "JetBrains Mono".into(), behind }
 }
 
 fn request(question: Question) -> Request {
@@ -36,7 +30,7 @@ fn request(question: Question) -> Request {
         id: 7,
         pane: "one".into(),
         tool: "docker_action",
-        asker: "api — Claude".into(),
+        asker: "Asked through MCP by Claude in the tab “api” (shop)".into(),
         question,
         asked: SystemTime::UNIX_EPOCH,
     }
@@ -75,7 +69,7 @@ const YES: &str = "answer-1";
 impl<'a> Stage<'a> {
     fn new(question: Question, cx: &'a mut TestAppContext) -> Self {
         let (pane, cx) = cx.add_window_view(|window, cx| {
-            let card = cx.new(|cx| Card::new(request(question), |_| look(true, 0), cx));
+            let card = cx.new(|cx| Card::new(request(question), look(true, 0), cx));
             let terminal = cx.focus_handle();
             terminal.focus(window, cx);
             Pane { card, is_shown: true, left: px(20.0), terminal }

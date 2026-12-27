@@ -1,12 +1,10 @@
-use std::rc::Rc;
-
 use gpui::accesskit::Role;
 use gpui::{
     App, BoxShadow, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, Hsla, MouseButton,
     Pixels, Render, ScrollHandle, SharedString, Stateful, Subscription, Window, black, canvas, div,
-    prelude::*, px,
+    prelude::*, px, rgb,
 };
-use overterm_bridge::{AnswerError, Kind, Reply, Request};
+use overterm_bridge::{AnswerError, Reply, Request};
 use overterm_field::{Field, FieldEvent};
 use overterm_window::{ChromeTheme, Icon, icon};
 
@@ -18,13 +16,15 @@ const HIGH: Pixels = px(200.0);
 /// Nearer than this the end is in sight.
 const NEAR: Pixels = px(2.0);
 
-/// What it is drawn with, asked at each drawing.
+/// As the window has what waits for the person, and what failed.
+const WAITING: u32 = 0xff9f0a;
+const GRAVE: u32 = 0xdb3b36;
+
+/// What it is drawn with. It is told: a card may lie in another window by now than the
+/// one it was made in, and none is asked while another is drawn.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Look {
     pub theme: ChromeTheme,
-    /// What is waiting, a mark that something is grave, what is typed wrong.
-    pub waiting: Hsla,
-    pub grave: Hsla,
     /// The font of commands and names.
     pub letters: SharedString,
     /// How many of the pane's agent wait behind this one.
@@ -42,7 +42,7 @@ pub enum CardEvent {
 /// One question. Made for it, and never given another.
 pub struct Card {
     request: Request,
-    look: Rc<dyn Fn(&App) -> Look>,
+    look: Look,
     /// Where a name has to be typed.
     pub(crate) name: Option<Entity<Field>>,
     detail: ScrollHandle,
@@ -59,6 +59,10 @@ pub struct Card {
 
 impl EventEmitter<CardEvent> for Card {}
 
+fn color(it: u32) -> Hsla {
+    rgb(it).into()
+}
+
 /// What a button says, and what its press is.
 struct Way {
     says: SharedString,
@@ -67,11 +71,7 @@ struct Way {
 }
 
 impl Card {
-    pub fn new(
-        request: Request,
-        look: impl Fn(&App) -> Look + 'static,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(request: Request, look: Look, cx: &mut Context<Self>) -> Self {
         let typed = request.question.typed_name.clone();
         let name = typed.map(|name| cx.new(|cx| Field::new(name, cx)));
         let typing = name.as_ref().map(|name| {
@@ -87,7 +87,7 @@ impl Card {
         });
         Self {
             request,
-            look: Rc::new(look),
+            look,
             name,
             detail: ScrollHandle::new(),
             is_read: false,
@@ -100,6 +100,13 @@ impl Card {
 
     pub fn request(&self) -> &Request {
         &self.request
+    }
+
+    pub fn set_look(&mut self, look: Look, cx: &mut Context<Self>) {
+        if self.look != look {
+            self.look = look;
+            cx.notify();
+        }
     }
 
     /// The bridge didn't take the answer, and still waits.
@@ -153,7 +160,7 @@ impl Card {
         let can = is_ready && (is_no || self.is_open(cx));
         let (ground, text) = match (is_no, is_grave) {
             (true, _) => (theme.tab, theme.text),
-            (false, true) => (look.grave, gpui::white()),
+            (false, true) => (color(GRAVE), gpui::white()),
             (false, false) => (theme.accent, gpui::white()),
         };
         let hovered = if is_no { theme.row_hovered } else { ground.opacity(0.85) };
@@ -192,10 +199,6 @@ impl Card {
     /// Who asks, and what about.
     fn head(&self, look: &Look) -> Div {
         let (theme, question) = (&look.theme, &self.request.question);
-        let asks = match question.kind {
-            Kind::Question => "asks you",
-            _ => "asks for your yes",
-        };
         let behind = (look.behind > 0).then(|| {
             div().flex_none().text_color(theme.text3).child(format!("{} more", look.behind))
         });
@@ -204,7 +207,7 @@ impl Card {
                 .flex_none()
                 .px(px(6.0))
                 .rounded(px(4.0))
-                .bg(look.grave)
+                .bg(color(GRAVE))
                 .text_color(gpui::white())
                 .text_size(px(10.0))
                 .font_weight(FontWeight::BOLD)
@@ -216,8 +219,8 @@ impl Card {
             .gap(px(7.0))
             .text_size(px(11.0))
             .text_color(theme.text2)
-            .child(icon(Icon::WAITS, px(12.0), look.waiting))
-            .child(div().flex_1().min_w_0().child(format!("{} {asks}", self.request.asker)))
+            .child(icon(Icon::WAITS, px(12.0), color(WAITING)))
+            .child(div().flex_1().min_w_0().child(self.request.asker.clone()))
             .children(behind);
         let scope = question.scope.clone();
         let about = (scope.is_some() || mark.is_some()).then(|| {
@@ -260,7 +263,7 @@ impl Card {
                         .child("The agent's words, not Overterm's:"),
                 )
                 .child(
-                    lines(words).pl(px(9.0)).border_l_2().border_color(look.waiting.opacity(0.7)),
+                    lines(words).pl(px(9.0)).border_l_2().border_color(color(WAITING).opacity(0.7)),
                 )
         });
         (detail.is_some() || words.is_some()).then(|| {
@@ -293,7 +296,7 @@ impl Card {
 
 impl Render for Card {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let look = (self.look)(cx);
+        let look = self.look.clone();
         let theme = look.theme;
         let sight = window.use_keyed_state(("sight", self.request.id), cx, |_, _| Sight::default());
         let is_ready = sight.read(cx).is_long_enough(cx.background_executor().now());
@@ -302,7 +305,7 @@ impl Render for Card {
             self.name.clone().map(|field| {
                 let wanted = self.request.question.typed_name.clone().unwrap_or_default();
                 let is_wrong = self.refused == Some(AnswerError::NotTheName);
-                let edge = if is_wrong { look.grave } else { theme.border };
+                let edge = if is_wrong { color(GRAVE) } else { theme.border };
                 div()
                     .flex()
                     .flex_col()
@@ -320,7 +323,7 @@ impl Render for Card {
                             .child(field),
                     )
                     .children(is_wrong.then(|| {
-                        div().text_color(look.grave).child(format!("That isn't {wanted}."))
+                        div().text_color(color(GRAVE)).child(format!("That isn't {wanted}."))
                     }))
             });
         let gone = (self.refused == Some(AnswerError::Over))
@@ -350,7 +353,8 @@ impl Render for Card {
         );
         let shadow = BoxShadow::new(px(0.), px(6.), black().opacity(0.35)).blur_radius(px(18.));
         let question = &self.request.question;
-        let edge = if question.production || question.critical { look.grave } else { look.waiting };
+        let edge =
+            if question.production || question.critical { color(GRAVE) } else { color(WAITING) };
         div()
             .id(("question", self.request.id))
             .role(Role::AlertDialog)
