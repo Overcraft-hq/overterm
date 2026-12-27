@@ -21,6 +21,7 @@
 //! | `lines` | a plan as lines of one height |
 //! | `plan`, `page` | the place at the right, and how it is drawn |
 //! | `jobs`, `results` | an init, a validate and tests in the same place, and how they are drawn |
+//! | `runs` | the list of all that was run |
 //! | `state` | what is in a state, masked, in that place too |
 //! | `worktree` | a new worktree's roots, got ready for `validate` |
 //! | `asking` | its questions as the window asks them |
@@ -36,6 +37,7 @@ mod panel;
 mod plan;
 mod reading;
 mod results;
+mod runs;
 mod state;
 mod unlocking;
 mod worktree;

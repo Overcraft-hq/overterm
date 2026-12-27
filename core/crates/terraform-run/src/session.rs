@@ -31,6 +31,7 @@ use crate::basis::{Basis, Ground};
 use crate::ending::{Holds, Stopper};
 use crate::environment::Purpose;
 use crate::heard::Told;
+use crate::log::{self, By, Log, Logged, Opened, What};
 use crate::long::{Ended, Going, Init, Outcome, Waiting};
 use crate::plan_file::{PlanFile, SealedPlan};
 use crate::report::Report;
@@ -53,14 +54,16 @@ pub struct Place {
     pub workspace: String,
 }
 
-/// One for the app. Clones are the same one.
+/// One for the app. Clones are the same one, and know for whom they run what they are
+/// asked for.
 #[derive(Clone, Default)]
-pub struct Session(Arc<Kept>);
+pub struct Session(Arc<Kept>, By);
 
 #[derive(Default)]
 struct Kept {
     all: Mutex<All>,
     turns: Turns,
+    log: Log,
     /// The providers of a repository that the person has said yes to.
     agreed: Agreed,
     /// Held while applies are looked for.
@@ -116,6 +119,33 @@ impl Session {
         &self.0.agreed
     }
 
+    /// The same, for the tools of agents.
+    #[must_use]
+    pub fn for_agents(&self) -> Self {
+        Self(self.0.clone(), By::Agent)
+    }
+
+    pub(crate) fn log(&self) -> &Log {
+        &self.0.log
+    }
+
+    /// All that was run, by whomever, the last first.
+    pub fn logged(&self) -> Vec<Logged> {
+        self.0.log.all()
+    }
+
+    /// What `line` is of, as long as it is kept: of a root the last few plans, the last init
+    /// and test, and an apply until its end was seen.
+    pub fn opened(&self, line: &Logged) -> Option<Opened> {
+        let (all, number) = (self.all(), line.number());
+        let plan = all.plans.iter().find(|it| it.0.logged == number).cloned().map(Opened::Plan);
+        let init = || all.inits.iter().find(|it| it.0.logged == number).cloned().map(Opened::Init);
+        let test = || all.tests.iter().find(|it| it.0.logged == number).cloned().map(Opened::Test);
+        let apply =
+            || all.applies.iter().find(|it| it.logged() == number).cloned().map(Opened::Apply);
+        plan.or_else(init).or_else(test).or_else(apply)
+    }
+
     pub(crate) fn turns(&self) -> &Turns {
         &self.0.turns
     }
@@ -158,11 +188,15 @@ impl Session {
             all.began += 1;
             let now = PlanNow::Waiting(waiting.behind());
             let id = format!("tf-{}", all.began);
+            let began = SystemTime::now();
+            let what = What::Plan(ask.scope.clone());
+            let logged = self.0.log.begin(what, place.clone(), self.1, began);
             let run = PlanRun(Arc::new(PlanInner {
                 id,
+                logged,
                 place,
                 scope: ask.scope.clone(),
-                began: SystemTime::now(),
+                began,
                 before,
                 was_overtaken: AtomicBool::new(false),
                 now: Watched::new(now),
@@ -176,11 +210,12 @@ impl Session {
         let thread = thread::Builder::new().name("terraform plan".to_owned());
         let follow = move || block_on(own.follow(&session, &terraform, waiting));
         if let Err(error) = thread.spawn(follow) {
-            run.0.now.set(PlanNow::Failed(Arc::new(Failure {
+            let failed = PlanNow::Failed(Arc::new(Failure {
                 why: format!("no thread for it: {error}"),
                 told: Told::default(),
                 left_behind: None,
-            })));
+            }));
+            run.ends(self, failed);
         }
         Ok(run)
     }
@@ -231,10 +266,16 @@ impl Session {
         place: Place,
         has_backend: bool,
     ) -> Result<InitRun, Refused> {
+        let began = SystemTime::now();
+        let (what, by) = match has_backend {
+            true => (What::Init, self.1),
+            false => (What::Prepare, By::Overterm),
+        };
         let run = InitRun(Arc::new(InitInner {
+            logged: self.0.log.begin(what, place.clone(), by, began),
             place,
             has_backend,
-            began: SystemTime::now(),
+            began,
             stopper: OnceLock::new(),
             now: Watched::new(InitNow { behind: waiting.behind(), ..InitNow::default() }),
         }));
@@ -243,11 +284,11 @@ impl Session {
             all.inits.retain(|one| !one.is_over() || !one.place().is_the_root_of(run.place()));
             all.inits.push(run.clone());
         }
-        let own = run.clone();
+        let (own, log) = (run.clone(), self.0.log.clone());
         let thread = thread::Builder::new().name("terraform init".to_owned());
-        if let Err(error) = thread.spawn(move || block_on(own.follow(waiting))) {
+        if let Err(error) = thread.spawn(move || block_on(own.follow(&log, waiting))) {
             let how = How::Failed(format!("no thread for it: {error}"));
-            run.0.now.change(|now| now.end = Some(RunEnd { how, left_behind: None }));
+            run.ends(&self.0.log, RunEnd { how, left_behind: None });
         }
         Ok(run)
     }
@@ -270,10 +311,12 @@ impl Session {
     ) -> Result<TestRun, Refused> {
         let going = terraform.test(root, checkout, only, agreed).await?;
         let stopper = going.stopper();
+        let (began, only) = (SystemTime::now(), only.map(str::to_owned));
         let run = TestRun(Arc::new(TestInner {
+            logged: self.0.log.begin(What::Test(only.clone()), place.clone(), self.1, began),
             place,
-            only: only.map(str::to_owned),
-            began: SystemTime::now(),
+            only,
+            began,
             stopper,
             now: Watched::new(TestNow { report: Report::default(), end: None }),
         }));
@@ -282,11 +325,11 @@ impl Session {
             all.tests.retain(|one| !one.is_of(run.place()));
             all.tests.push(run.clone());
         }
-        let own = run.clone();
+        let (own, log) = (run.clone(), self.0.log.clone());
         let thread = thread::Builder::new().name("terraform test".to_owned());
-        if let Err(error) = thread.spawn(move || block_on(own.follow(going))) {
+        if let Err(error) = thread.spawn(move || block_on(own.follow(&log, going))) {
             let how = How::Failed(format!("no thread for it: {error}"));
-            run.0.now.change(|now| now.end = Some(RunEnd { how, left_behind: None }));
+            run.ends(&self.0.log, RunEnd { how, left_behind: None });
         }
         Ok(run)
     }
@@ -478,6 +521,7 @@ pub struct PlanRun(pub(crate) Arc<PlanInner>);
 
 pub(crate) struct PlanInner {
     id: String,
+    logged: usize,
     place: Place,
     scope: Scope,
     began: SystemTime,
@@ -649,6 +693,12 @@ impl PlanRun {
                 Outcome::LetGo => PlanNow::LetGo,
             },
         };
+        self.ends(session, now);
+    }
+
+    fn ends(&self, session: &Session, now: PlanNow) {
+        let (went, words) = log::of_a_plan(&now);
+        session.log().end(self.0.logged, went, &words);
         self.0.now.set(now);
     }
 }
@@ -664,6 +714,7 @@ impl PlanNow {
 pub struct InitRun(Arc<InitInner>);
 
 struct InitInner {
+    logged: usize,
     place: Place,
     has_backend: bool,
     began: SystemTime,
@@ -715,7 +766,7 @@ impl InitRun {
         self.0.stopper.get()
     }
 
-    async fn follow(&self, waiting: Waiting<Init>) {
+    async fn follow(&self, log: &Log, waiting: Waiting<Init>) {
         waiting.turn().await;
         let going = waiting.await;
         let _ = self.0.stopper.set(going.stopper());
@@ -723,7 +774,12 @@ impl InitRun {
         while let Some(heard) = going.next().await {
             self.0.now.change(|now| heard.messages.into_iter().for_each(|it| now.hear(it)));
         }
-        let end = RunEnd::of(going.ended().await);
+        self.ends(log, RunEnd::of(going.ended().await));
+    }
+
+    fn ends(&self, log: &Log, end: RunEnd) {
+        let (went, words) = log::of_a_run(&end);
+        log.end(self.0.logged, went, &words);
         self.0.now.change(|now| now.end = Some(end));
     }
 }
@@ -758,6 +814,7 @@ impl InitNow {
 pub struct TestRun(Arc<TestInner>);
 
 struct TestInner {
+    logged: usize,
     place: Place,
     only: Option<String>,
     began: SystemTime,
@@ -843,11 +900,16 @@ impl TestRun {
         self.0.place.is_the_root_of(place)
     }
 
-    async fn follow(&self, going: Going<Test>) {
+    async fn follow(&self, log: &Log, going: Going<Test>) {
         while let Some(heard) = going.next().await {
             self.0.now.change(|now| heard.messages.iter().for_each(|it| now.report.hear(it)));
         }
-        let end = RunEnd::of(going.ended().await);
+        self.ends(log, RunEnd::of(going.ended().await));
+    }
+
+    fn ends(&self, log: &Log, end: RunEnd) {
+        let (went, words) = log::of_a_run(&end);
+        log.end(self.0.logged, went, &words);
         self.0.now.change(|now| now.end = Some(end));
     }
 }

@@ -38,6 +38,7 @@ use super::kept::{Kept, Life, Marker, Other, State, applies, is_provider, is_ter
 use super::progress::Progress;
 use super::unsaved::{Ended, Lying, Unsaved};
 use crate::heard::{Board, Ears, Told};
+use crate::log::{self, By, Went, What};
 use crate::long::real;
 use crate::run::{Runs, first_error};
 use crate::session::{Place, Session, Shown, Watched};
@@ -65,6 +66,7 @@ pub struct ApplyRun(Arc<Inner>);
 
 struct Inner {
     id: String,
+    logged: usize,
     session: Session,
     processes: Processes,
     folders: Folders,
@@ -179,8 +181,11 @@ impl ApplyRun {
             }
         };
         let thread = thread::Builder::new().name("terraform apply".to_owned()).spawn(follow);
-        thread.map_err(NotApplied::Kept)?;
-        let detached = held.release().map_err(NotApplied::Start)?;
+        let begun = thread.map_err(NotApplied::Kept);
+        let begun = begun.and_then(|_| held.release().map_err(NotApplied::Start));
+        let detached = begun.inspect_err(|why| {
+            session.log().end(run.0.logged, Went::Badly, &why.to_string());
+        })?;
         let _ = run.0.own.set(detached);
         session.all().applies.push(run.clone());
         let _ = go.send(());
@@ -201,9 +206,12 @@ impl ApplyRun {
             root: marker.root.clone(),
             workspace: marker.workspace.clone(),
         };
+        let by = if is_found { By::Before } else { By::Person };
+        let logged = session.log().begin(What::Apply, place.clone(), by, marker.began());
         let own = || Shared::Folder(crate::long::real(marker.folder.clone()));
         Self(Arc::new(Inner {
             id: session.new_id("ap"),
+            logged,
             session: session.clone(),
             processes: runs.processes.clone(),
             folders: runs.folders.clone(),
@@ -222,6 +230,10 @@ impl ApplyRun {
 
     pub fn id(&self) -> &str {
         &self.0.id
+    }
+
+    pub(crate) fn logged(&self) -> usize {
+        self.0.logged
     }
 
     pub fn place(&self) -> &Place {
@@ -545,6 +557,8 @@ impl ApplyRun {
         // Not before it is known what has become of the state. Whoever hears of the end finds
         // it free.
         drop(turn);
+        let (went, words) = log::of_an_apply(&end);
+        self.0.session.log().end(self.0.logged, went, &words);
         self.0.now.change(|now| (now.out_of_reach, now.end) = (None, Some(end)));
         while self.is_in_danger() {
             thread::sleep(UNWATCHED);
@@ -990,6 +1004,7 @@ impl Session {
                 let thread = thread::Builder::new().name("terraform apply".to_owned());
                 // One without a thread is found the next time.
                 if thread.spawn(move || own.follow(None, turn)).is_err() {
+                    self.log().forget(run.0.logged);
                     continue;
                 }
                 let mut all = self.all();

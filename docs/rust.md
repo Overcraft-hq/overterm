@@ -3110,6 +3110,11 @@ thread that draws, and shown.
   another worktree, and asked for the same. What the newer one does otherwise is said, the
   riskier first. What is sensitive in both is named and not compared, and what one of them
   alone writes out isn't shown.
+- **All that was run since the app was started** is a list (`Session::logged`), from a button
+  over the place at the right: plans, inits, tests, applies and locks taken away, of every
+  window and for agents too, with who asked and how it ended. It is in memory alone, with no
+  more of a plan than its counts, so a line stays when its plan has been let go. What is still
+  kept opens. What a person types in a terminal isn't in it.
 - **Who uses what goes** stands under its row: what names it in its module's code
   (`terraform::used_by`), the checkout's other roots that read this state, and what depends on
   it in the state, where a person has read that in the last 15 minutes. It isn't read for

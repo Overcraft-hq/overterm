@@ -71,9 +71,16 @@ impl PlanView {
             Shows::Checked(..) => ("Terraform Validate", "What is wrong with the code"),
             Shows::Test(..) => ("Terraform Test", "The runs of its tests"),
             Shows::State(..) => ("Terraform State", "What is in it, its secrets masked"),
+            Shows::Runs(_) => ("Terraform Runs", "All that was run, for agents too"),
             _ => (PLAN.name, "The last plan of a root, and its apply"),
         };
-        panel_header(title, about, theme).child(close)
+        let is_list = matches!(self.shows, Shows::Runs(_));
+        let runs = (!is_list).then(|| {
+            let runs = button("runs", Icon::BACK_IN_TIME, px(20.0), "All Runs", theme);
+            let runs = runs.debug_selector(|| "runs".into());
+            runs.on_click(cx.listener(|this, _, _, cx| this.show_runs(cx)))
+        });
+        panel_header(title, about, theme).children(runs).child(close)
     }
 
     /// Applies that go on or whose end nobody has seen: said whatever else is shown.
@@ -549,6 +556,7 @@ impl Render for PlanView {
                 self.plan_drawn(&run, page.as_deref(), cx)
             }
             Shows::Compared(it) => self.compared_drawn(it, cx),
+            Shows::Runs(_) => self.runs_drawn(cx),
             Shows::Apply(run) => self.apply_drawn(&run.clone(), cx),
             Shows::Init(run, _) => self.init_drawn(run, cx),
             Shows::Checked(validation, _) => self.checked_drawn(validation, cx),

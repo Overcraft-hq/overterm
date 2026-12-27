@@ -25,7 +25,7 @@ use overterm_terraform_run::session::{
     Contents, InitRun, Place, PlanNow, PlanRun, Session, Shown, TestRun,
 };
 use overterm_terraform_run::{
-    ApplyRun, Ask, Elsewhere, NotApplied, Now, Old, Patience, Ready, Scope, Stop, Yes,
+    ApplyRun, Ask, Elsewhere, Logged, NotApplied, Now, Old, Patience, Ready, Scope, Stop, Yes,
 };
 use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
 
@@ -112,6 +112,8 @@ pub(crate) enum Shows {
     /// Two of them side by side.
     Compared(Compared),
     Apply(ApplyRun),
+    /// The list of all, over what was shown.
+    Runs(Box<Shows>),
     /// Each with what it was asked for by, to do it again.
     Init(InitRun, Wanted),
     Checked(Validation, Wanted),
@@ -170,6 +172,10 @@ pub(crate) struct PlanView {
     pub find: Entity<Field>,
     pub open_objects: BTreeSet<String>,
     pub state_lines: Vec<StateLine>,
+    /// As the session had them a moment ago.
+    pub runs: Vec<Logged>,
+    /// What inits and tests were asked for with, by when these were begun.
+    pub asked: Vec<(SystemTime, Wanted)>,
     /// What a press had for an answer, until the next one.
     pub says: Option<SharedString>,
     /// The person is asked about what is shown.
@@ -225,6 +231,8 @@ impl PlanView {
             find,
             open_objects: BTreeSet::new(),
             state_lines: Vec::new(),
+            runs: Vec::new(),
+            asked: Vec::new(),
             says: None,
             is_asking: false,
             is_applying: false,
@@ -316,6 +324,10 @@ impl PlanView {
             Shows::State(read, _) => {
                 read.look_again(&self.app.read(cx).shared.session);
                 false
+            }
+            Shows::Runs(_) => {
+                self.runs = self.session(cx).logged();
+                self.runs.iter().any(|it| it.end.is_none())
             }
             Shows::Nothing | Shows::Refused(..) | Shows::Checked(..) | Shows::Compared(_) => false,
         }

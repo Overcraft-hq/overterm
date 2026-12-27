@@ -6,6 +6,7 @@ mod jobs;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
 mod runs;
+mod runs_listed;
 mod shown;
 mod support;
 mod unlocking;

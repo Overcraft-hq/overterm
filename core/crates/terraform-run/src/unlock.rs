@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use jiff::ZonedDateTime;
 use overterm_masking::MASK;
@@ -18,8 +18,10 @@ use overterm_terraform::running::{Process, Running};
 use overterm_terraform::said::escaped;
 
 use crate::environment::Purpose;
+use crate::log::{By, Went, What};
 use crate::long::{is_hcp, real};
 use crate::run::{Error, Refused, Terraform, failed};
+use crate::session::Place as OfRoot;
 use crate::turns::{Does, Place, Shared, Who};
 
 /// Takes the lock and gives it back, for an address that nobody has. It starts no
@@ -296,7 +298,7 @@ impl Held {
         if typed.trim() != self.typed() {
             return Err(NotUnlocked::NotTyped(self.typed()));
         }
-        let Self { terraform, checkout, lock, backend, workspace, unsure, .. } = self;
+        let Self { terraform, checkout, lock, backend, workspace, name, unsure, .. } = self;
         if root.backend().as_ref() != Some(&backend) || root.workspace.name() != Some(&workspace) {
             return Err(NotUnlocked::Moved);
         }
@@ -305,17 +307,34 @@ impl Held {
         if let Some(other) = now.unsure.into_iter().find(|other| !is_told(other)) {
             return Err(NotUnlocked::Theirs(Box::new(other)));
         }
+        let of = OfRoot {
+            checkout: checkout.top().to_owned(),
+            root: if name == "." { String::new() } else { name },
+            workspace: workspace.clone(),
+        };
+        let log = &terraform.runs().log;
+        let what = What::Unlock(lock.id.clone());
+        let logged = log.begin(what, of, By::Person, SystemTime::now());
         let mut arguments: Vec<OsString> = UNLOCK.map(Into::into).into();
         arguments.push(lock.id.into());
         let ended = terraform.run_whole(arguments, &workspace, &place).await;
-        let ended = ended.map_err(NotUnlocked::Failed)?;
-        match ended.exit {
-            Exit::Code(0) => Ok(()),
-            Exit::Code(1) if ended.stopped.is_none() => {
-                Err(NotUnlocked::Failed(failed("terraform force-unlock", &ended)))
-            }
-            _ => Err(NotUnlocked::Unknown),
+        let gone = went(ended);
+        match &gone {
+            Ok(()) => log.end(logged, Went::Well, "the lock is gone"),
+            Err(why) => log.end(logged, Went::Badly, &why.to_string()),
         }
+        gone
+    }
+}
+
+fn went(ended: Result<Finished, Error>) -> Result<(), NotUnlocked> {
+    let ended = ended.map_err(NotUnlocked::Failed)?;
+    match ended.exit {
+        Exit::Code(0) => Ok(()),
+        Exit::Code(1) if ended.stopped.is_none() => {
+            Err(NotUnlocked::Failed(failed("terraform force-unlock", &ended)))
+        }
+        _ => Err(NotUnlocked::Unknown),
     }
 }
 
