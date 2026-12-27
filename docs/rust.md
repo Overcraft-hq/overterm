@@ -850,7 +850,8 @@ the interface; it is one type, `EditorPane`.
   the app's panes share, and `EditorPane::set_vim` switches them in an open
   one. Without them nothing listens, and nothing is slower.
   - Its keys come before every shortcut (`App::intercept_keystrokes`), so on
-    Linux and Windows `^F`, `^D`, `^[` and the like are Vim's. `^C` copies there
+    Linux and Windows `^F`, `^D`, `^[` and the like are Vim's; those it has no
+    use for are the editor's, as `^F` is while one types. `^C` copies there
     when something is selected. One function, `copies`, says which is whose.
   - An input method composes only in insert mode. Elsewhere what it puts
     together is shown at the pane's foot, and what comes of it is a command:

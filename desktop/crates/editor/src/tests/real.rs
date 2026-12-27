@@ -8,8 +8,8 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use overterm_lsp::Status;
 use serde_json::json;
 
-use super::select;
 use super::serving::{Bench, until};
+use super::{select, take_all_back};
 use crate::{EditorEvent, EditorPane};
 
 fn has(pane: &Entity<EditorPane>, words: &str, cx: &mut VisualTestContext) -> bool {
@@ -82,9 +82,8 @@ fn clangd(cx: &mut TestAppContext) {
     until("the second", cx, |cx| signature(cx).is_some_and(|text| text.contains("<int second>")));
     println!("{}", signature(cx).unwrap());
     let undo = if cfg!(target_os = "macos") { "cmd-z" } else { "ctrl-z" };
-    while pane.read_with(cx, |pane, _| pane.is_unsaved()) {
-        cx.simulate_keystrokes(undo);
-    }
+    take_all_back(&pane, cx, |cx| cx.simulate_keystrokes(undo));
+    assert!(!pane.read_with(cx, |pane, _| pane.is_unsaved()));
 
     // Into the other files.
     let gone = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));

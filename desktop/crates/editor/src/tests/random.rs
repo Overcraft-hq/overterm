@@ -8,7 +8,7 @@ use overterm_text::{Rope, position};
 use proptest::prelude::*;
 use proptest::sample::Index;
 
-use super::of_text;
+use super::{of_text, take_all_back};
 use crate::{Command, EditorPane, Options, Place};
 
 /// What goes wrong first: line endings of all kinds, letters of more than one
@@ -185,13 +185,17 @@ proptest! {
             }
             // The view keeps no history: ours alone takes it all back.
             cx.update(|window, cx| pane.update(cx, |pane, cx| pane.end_composing(window, cx)));
-            while pane.read_with(cx, |pane, _| pane.document.buffer().can_undo()) {
+            take_all_back(&pane, cx, |cx| {
                 take(&Step::Undo, &pane, cx);
                 agree(&pane, cx, &Step::Undo);
-            }
-            while pane.read_with(cx, |pane, _| pane.filling.is_some()) {
+            });
+            for _ in 0..10_000 {
+                if pane.read_with(cx, |pane, _| pane.filling.is_none()) {
+                    break;
+                }
                 take(&Step::Wait(1), &pane, cx);
             }
+            prop_assert!(pane.read_with(cx, |pane, _| pane.filling.is_none()), "never filled");
             agree(&pane, cx, &Step::Wait(1));
             pane.read_with(cx, |pane, _| assert_eq!(*pane.text(), first.as_str()));
         }
