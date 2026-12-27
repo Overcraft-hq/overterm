@@ -1,0 +1,9 @@
+{"answer":"0B","input":{"count":0}}
+{"answer":"214B","input":{"count":214}}
+{"answer":"999B","input":{"count":999}}
+{"answer":"1.00kB","input":{"count":1000}}
+{"answer":"1.20kB","input":{"count":1203}}
+{"answer":"3.64MB","input":{"count":3640000}}
+{"answer":"1000.00MB","input":{"count":999999999}}
+{"answer":"1.00EB","input":{"count":1000000000000000000}}
+{"answer":"9.22EB","input":{"count":9223372036854775807}}

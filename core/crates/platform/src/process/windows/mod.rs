@@ -13,7 +13,7 @@
 //! | `windowed` | what stays when its terminal closes |
 //! | `front` | what a terminal has in front |
 //! | `leader` | one child: its end, its job, its Ctrl-Break |
-//! | `processes`, `run`, `child`, `pty`, `detached` | as on the Unix side |
+//! | `processes`, `run`, `child`, `pty`, `detached`, `launcher`, `reader` | as on the Unix side |
 
 mod child;
 mod console;
@@ -22,11 +22,13 @@ mod detached;
 mod front;
 mod id;
 mod job;
+mod launcher;
 mod leader;
 pub(super) mod line;
 mod pipes;
 mod processes;
 mod pty;
+mod reader;
 mod run;
 mod script;
 mod spawn;

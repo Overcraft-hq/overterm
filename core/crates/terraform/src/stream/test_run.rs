@@ -18,6 +18,16 @@ pub enum Status {
     Skip,
 }
 
+/// How a whole test ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tally {
+    pub status: Status,
+    pub passed: usize,
+    pub failed: usize,
+    pub errored: usize,
+    pub skipped: usize,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TestMessage {
     /// Every file and its runs, before any of them starts.
@@ -34,13 +44,10 @@ pub enum TestMessage {
         progress: String,
         status: Option<Status>,
     },
-    Summary {
-        status: Status,
-        passed: usize,
-        failed: usize,
-        errored: usize,
-        skipped: usize,
-    },
+    Summary(Tally),
+    /// The addresses of what it made, or was making, and couldn't take away. Nobody but
+    /// the person will.
+    Left(Vec<String>),
     /// Of a file, or of one run in it.
     Diagnostic {
         path: Option<String>,
@@ -67,13 +74,14 @@ impl TestMessage {
                 progress: body.name("progress"),
                 status: Status::of(body),
             },
-            "test_summary" => Self::Summary {
+            "test_summary" => Self::Summary(Tally {
                 status: Status::of(body).unwrap_or(Status::Error),
                 passed: body.count("passed"),
                 failed: body.count("failed"),
                 errored: body.count("errored"),
                 skipped: body.count("skipped"),
-            },
+            }),
+            "test_cleanup" | "test_interrupt" => Self::Left(left(body)),
             "diagnostic" => Self::Diagnostic {
                 path: line.text("@testfile", LONGEST_NAME),
                 run: line.text("@testrun", LONGEST_NAME),
@@ -99,15 +107,8 @@ impl TestMessage {
             Self::Run { path, run, progress, status } => {
                 format!("{path}: run \"{run}\"… {}", of(progress, status))
             }
-            Self::Summary { status, passed, failed, errored, skipped } => {
-                let ended = if *status == Status::Pass { "Success" } else { "Failure" };
-                let more = |count, what| match count {
-                    0 => String::new(),
-                    count => format!(", {count} {what}"),
-                };
-                let (errored, skipped) = (more(*errored, "errored"), more(*skipped, "skipped"));
-                format!("{ended}! {passed} passed, {failed} failed{errored}{skipped}.")
-            }
+            Self::Summary(tally) => tally.said(),
+            Self::Left(resources) => format!("Left behind: {}", resources.join(", ")),
             Self::Diagnostic { path, run, diagnostic } => {
                 let run = run.as_ref().map(|run| format!("run \"{run}\""));
                 let place: Vec<&str> = path.iter().chain(&run).map(String::as_str).collect();
@@ -118,6 +119,19 @@ impl TestMessage {
             }
             Self::Other(kind) => kind.clone(),
         }
+    }
+}
+
+impl Tally {
+    pub fn said(&self) -> String {
+        let Self { status, passed, failed, errored, skipped } = self;
+        let ended = if *status == Status::Pass { "Success" } else { "Failure" };
+        let more = |count, what| match count {
+            0 => String::new(),
+            count => format!(", {count} {what}"),
+        };
+        let (errored, skipped) = (more(*errored, "errored"), more(*skipped, "skipped"));
+        format!("{ended}! {passed} passed, {failed} failed{errored}{skipped}.")
     }
 }
 
@@ -142,6 +156,28 @@ impl Status {
             Self::Skip => "skip",
         }
     }
+}
+
+fn list<'j, 't>(json: Option<&'j Json<'t>>) -> &'j [Json<'t>] {
+    match json {
+        Some(Json::List(items)) => items,
+        _ => &[],
+    }
+}
+
+/// What a run left at its end, or what there was when terraform was made to stop at once:
+/// by run, and what it was only about to make.
+fn left(body: Read) -> Vec<String> {
+    let Read { json, reader, .. } = body;
+    let runs = match json.field("states") {
+        Some(Json::Object(runs)) => Some(runs),
+        _ => None,
+    };
+    let runs = runs.into_iter().flatten().flat_map(|(_, run)| list(Some(run)));
+    let ended = list(json.field("failed_resources")).iter().chain(list(json.field("state")));
+    let made = ended.chain(runs).filter_map(|one| one.field("instance"));
+    let all = made.chain(list(json.field("planned"))).filter_map(Json::text);
+    all.take(MOST).map(|address| reader.cut(address, LONGEST_NAME)).collect()
 }
 
 fn found(body: Read) -> Vec<(String, Vec<String>)> {

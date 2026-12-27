@@ -15,6 +15,8 @@ const DEEPEST: usize = 32;
 pub(crate) struct Body<'t> {
     pub(crate) attributes: Vec<(Cow<'t, str>, Expression<'t>)>,
     pub(crate) blocks: Vec<Block<'t>>,
+    /// Of a file: something in it wasn't understood, and may be a block to Terraform.
+    pub(crate) is_cut: bool,
 }
 
 pub(crate) struct Block<'t> {
@@ -27,6 +29,8 @@ pub(crate) enum Expression<'t> {
     Text(Cow<'t, str>),
     Bool(bool),
     Object(Vec<(Cow<'t, str>, Expression<'t>)>),
+    /// `aws.eu`: something by its name, and nothing else.
+    Name(&'t str),
     /// A number, a list, or something that has to be worked out.
     Other,
 }
@@ -64,7 +68,10 @@ impl<'t> Body<'t> {
     pub(crate) fn read(text: &'t str) -> Self {
         // Terraform takes the mark some editors begin a file with, too.
         let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
-        Reader { text, at: 0 }.body(None)
+        let mut reader = Reader { text, at: 0, is_cut: false };
+        let mut body = reader.body(None);
+        body.is_cut = reader.is_cut;
+        body
     }
 
     /// The same from the other way to write it, `.tf.json`. Which names are
@@ -124,6 +131,7 @@ fn labels_of(kind: &str) -> Option<usize> {
 struct Reader<'t> {
     text: &'t str,
     at: usize,
+    is_cut: bool,
 }
 
 /// What is open where something is passed over.
@@ -155,19 +163,26 @@ impl<'t> Reader<'t> {
         loop {
             self.blank();
             match self.peek() {
-                None => return body,
+                None => {
+                    self.is_cut |= left.is_some();
+                    return body;
+                }
                 Some(b'}') => {
                     self.at += 1;
                     if left.is_some() {
                         return body;
                     }
+                    self.is_cut = true;
                 }
-                Some(b',' | b')' | b']') => self.at += 1,
+                Some(b',' | b')' | b']') => {
+                    self.at += 1;
+                    self.is_cut = true;
+                }
                 Some(byte) if begins_word(byte) => {
                     let name = self.word();
                     self.statement(name, left.unwrap_or(DEEPEST), &mut body);
                 }
-                Some(_) => self.pass_line(),
+                Some(_) => self.not_understood(),
             }
         }
     }
@@ -192,17 +207,24 @@ impl<'t> Reader<'t> {
                 },
                 Some(byte) if begins_word(byte) => labels.push(self.word().into()),
                 // Half typed, or nothing of Terraform's.
-                _ => return self.pass_line(),
+                _ => return self.not_understood(),
             }
         }
         self.at += 1;
         if left == 0 {
+            self.is_cut = true;
             return self.pass(Open::Bracket);
         }
         let inner = self.body(Some(left - 1));
-        if is_plain {
-            body.blocks.push(Block { kind: name.into(), labels, body: inner });
+        match is_plain {
+            true => body.blocks.push(Block { kind: name.into(), labels, body: inner }),
+            false => self.is_cut = true,
         }
+    }
+
+    fn not_understood(&mut self) {
+        self.is_cut = true;
+        self.pass_line();
     }
 
     fn is_assignment(&self) -> bool {
@@ -215,10 +237,10 @@ impl<'t> Reader<'t> {
         let value = match self.peek() {
             Some(b'"') => self.string().map_or(Expression::Other, Expression::Text),
             Some(b'{') if left > 0 => self.object(left - 1),
-            Some(byte) if begins_word(byte) => match self.word() {
+            Some(byte) if begins_word(byte) => match self.name() {
                 "true" => Expression::Bool(true),
                 "false" => Expression::Bool(false),
-                _ => Expression::Other,
+                name => Expression::Name(name),
             },
             _ => Expression::Other,
         };
@@ -365,6 +387,17 @@ impl<'t> Reader<'t> {
             .is_some_and(|byte| begins_word(byte) || matches!(byte, b'0'..=b'9' | b'-'))
         {
             self.at += 1;
+        }
+        &self.text[from..self.at]
+    }
+
+    /// Words with a dot between them.
+    fn name(&mut self) -> &'t str {
+        let from = self.at;
+        self.word();
+        while self.peek() == Some(b'.') && self.byte(1).is_some_and(begins_word) {
+            self.at += 1;
+            self.word();
         }
         &self.text[from..self.at]
     }

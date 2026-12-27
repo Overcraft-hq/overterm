@@ -134,14 +134,14 @@ fn prepare(folder: &Path) -> io::Result<()> {
     if let Err(error) = fs::symlink_metadata(folder)
         && error.kind() == io::ErrorKind::NotFound
     {
-        crate::folders::make_private(folder)?;
+        crate::private::make(folder)?;
     }
     let facts = fs::metadata(folder)?;
     if !facts.is_dir() || facts.uid() != getuid().as_raw() {
         return Err(io::Error::new(io::ErrorKind::PermissionDenied, "its trash is another user's"));
     }
     for part in ["files", "info"] {
-        crate::folders::make_private(&folder.join(part))?;
+        crate::private::make(&folder.join(part))?;
     }
     Ok(())
 }

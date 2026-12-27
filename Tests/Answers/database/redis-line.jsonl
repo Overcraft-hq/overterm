@@ -1,0 +1,45 @@
+{"answer":{"danger":null,"only-reads":false,"subject":"user:1","verb":"SET","words":["SET","user:1","a \"b\"\n","it's"]},"input":{"line":"SET \"user:1\" \"a \\\"b\\\"\\n\" 'it\\'s'"}}
+{"answer":{"danger":null,"only-reads":true,"subject":"k","verb":"GET","words":["GET","k"]},"input":{"line":"  GET   k  "}}
+{"answer":{"danger":null,"only-reads":true,"subject":null,"verb":"GET","words":{"error":"malformed(\"unbalanced quotes\")"}},"input":{"line":"GET \"k"}}
+{"answer":{"danger":null,"only-reads":true,"subject":null,"verb":"GET","words":{"error":"malformed(\"closing quote must be followed by a space\")"}},"input":{"line":"GET \"k\"x"}}
+{"answer":{"danger":null,"only-reads":true,"subject":null,"verb":"GET","words":{"error":"malformed(\"closing quote must be followed by a space\")"}},"input":{"line":"GET 'k'x"}}
+{"answer":{"danger":null,"only-reads":false,"subject":"k","verb":"SET","words":["SET","k","Azÿx0"]},"input":{"line":"SET k \"\\x41\\x7a\\xff\\x0\""}}
+{"answer":{"danger":null,"only-reads":false,"subject":"k","verb":"SET","words":["SET","k","q\r\t"]},"input":{"line":"SET k \"\\q\\r\\t\""}}
+{"answer":{"danger":null,"only-reads":false,"subject":"k","verb":"SET","words":["SET","k","a\\nb"]},"input":{"line":"SET k 'a\\nb'"}}
+{"answer":{"danger":null,"only-reads":false,"subject":null,"verb":"","words":[]},"input":{"line":""}}
+{"answer":{"danger":null,"only-reads":false,"subject":null,"verb":"","words":[]},"input":{"line":"   "}}
+{"answer":{"danger":null,"only-reads":true,"subject":"user:1","verb":"HGETALL","words":["HGETALL","user:1"]},"input":{"line":"HGETALL user:1"}}
+{"answer":{"danger":null,"only-reads":true,"subject":"maxmemory","verb":"CONFIG GET","words":["config","get","maxmemory"]},"input":{"line":"config get maxmemory"}}
+{"answer":{"danger":"CONFIG SET changes the server's configuration.","only-reads":false,"subject":"maxmemory","verb":"CONFIG SET","words":["CONFIG","SET","maxmemory","1"]},"input":{"line":"CONFIG SET maxmemory 1"}}
+{"answer":{"danger":null,"only-reads":true,"subject":null,"verb":"CLIENT LIST","words":["client","list"]},"input":{"line":"client list"}}
+{"answer":{"danger":null,"only-reads":true,"subject":"user:1","verb":"OBJECT ENCODING","words":["OBJECT","ENCODING","user:1"]},"input":{"line":"OBJECT ENCODING user:1"}}
+{"answer":{"danger":"DEL deletes 2 keys for good.","only-reads":false,"subject":"a","verb":"DEL","words":["DEL","a","b"]},"input":{"line":"DEL a b"}}
+{"answer":{"danger":"DEL deletes the key for good.","only-reads":false,"subject":"a","verb":"DEL","words":["DEL","a"]},"input":{"line":"DEL a"}}
+{"answer":{"danger":"UNLINK deletes 3 keys for good.","only-reads":false,"subject":"a","verb":"UNLINK","words":["UNLINK","a","b","c"]},"input":{"line":"UNLINK a b c"}}
+{"answer":{"danger":"FLUSHALL deletes every key in every database on this server.","only-reads":false,"subject":null,"verb":"FLUSHALL","words":["FLUSHALL"]},"input":{"line":"FLUSHALL"}}
+{"answer":{"danger":"FLUSHDB deletes every key in this database.","only-reads":false,"subject":null,"verb":"FLUSHDB","words":["flushdb"]},"input":{"line":"flushdb"}}
+{"answer":{"danger":"KEYS walks every key and blocks the server while it does — SCAN doesn't.","only-reads":true,"subject":"*","verb":"KEYS","words":["keys","*"]},"input":{"line":"keys *"}}
+{"answer":{"danger":"SHUTDOWN stops the server.","only-reads":false,"subject":"NOSAVE","verb":"SHUTDOWN","words":["SHUTDOWN","NOSAVE"]},"input":{"line":"SHUTDOWN NOSAVE"}}
+{"answer":{"danger":"SWAPDB swaps two whole databases.","only-reads":false,"subject":"0","verb":"SWAPDB","words":["SWAPDB","0","1"]},"input":{"line":"SWAPDB 0 1"}}
+{"answer":{"danger":"CONFIG REWRITE changes the server's configuration.","only-reads":false,"subject":null,"verb":"CONFIG REWRITE","words":["config","rewrite"]},"input":{"line":"config rewrite"}}
+{"answer":{"danger":"SCRIPT FLUSH removes every script on the server.","only-reads":false,"subject":null,"verb":"SCRIPT FLUSH","words":["SCRIPT","FLUSH"]},"input":{"line":"SCRIPT FLUSH"}}
+{"answer":{"danger":"FUNCTION FLUSH removes every script on the server.","only-reads":false,"subject":null,"verb":"FUNCTION FLUSH","words":["function","flush"]},"input":{"line":"function flush"}}
+{"answer":{"danger":"REPLICAOF makes this server another's replica.","only-reads":false,"subject":"host","verb":"REPLICAOF","words":["REPLICAOF","host","6379"]},"input":{"line":"REPLICAOF host 6379"}}
+{"answer":{"danger":"SLAVEOF makes this server another's replica.","only-reads":false,"subject":"no","verb":"SLAVEOF","words":["SLAVEOF","no","one"]},"input":{"line":"SLAVEOF no one"}}
+{"answer":{"danger":"DEBUG changes the server itself.","only-reads":false,"subject":"SLEEP","verb":"DEBUG","words":["DEBUG","SLEEP","0"]},"input":{"line":"DEBUG SLEEP 0"}}
+{"answer":{"danger":"MIGRATE changes the server itself.","only-reads":false,"subject":"h","verb":"MIGRATE","words":["MIGRATE","h","1","k","0","0"]},"input":{"line":"MIGRATE h 1 k 0 0"}}
+{"answer":{"danger":"CLUSTER RESET changes the server itself.","only-reads":false,"subject":null,"verb":"CLUSTER RESET","words":["CLUSTER","RESET"]},"input":{"line":"CLUSTER RESET"}}
+{"answer":{"danger":"CLUSTER FAILOVER changes the server itself.","only-reads":false,"subject":null,"verb":"CLUSTER FAILOVER","words":["cluster","failover"]},"input":{"line":"cluster failover"}}
+{"answer":{"danger":null,"only-reads":true,"subject":"user:1","verb":"VIEW","words":["VIEW","user:1"]},"input":{"line":"VIEW user:1"}}
+{"answer":{"danger":null,"only-reads":false,"subject":"a","verb":"SET","words":["SET","a","1"]},"input":{"line":"SET a 1"}}
+{"answer":{"danger":null,"only-reads":true,"subject":"s","verb":"XINFO STREAM","words":["XINFO","STREAM","s"]},"input":{"line":"XINFO STREAM s"}}
+{"answer":{"danger":null,"only-reads":true,"subject":"k","verb":"JSON.GET","words":["JSON.GET","k","$"]},"input":{"line":"JSON.GET k $"}}
+{"answer":{"danger":null,"only-reads":true,"subject":null,"verb":"PING","words":["PING"]},"input":{"line":"PING"}}
+{"answer":{"danger":null,"only-reads":false,"subject":"comment","verb":"#","words":["#","comment"]},"input":{"line":"  # comment"}}
+{"answer":{"danger":null,"only-reads":true,"subject":"k","verb":"GET","words":["GET","k"]},"input":{"line":"GET\tk"}}
+{"answer":{"danger":null,"only-reads":true,"subject":"k","verb":"GET","words":["GET","k","v"]},"input":{"line":"GET k v"}}
+{"answer":{"danger":null,"only-reads":false,"subject":"","verb":"SET","words":["SET","",""]},"input":{"line":"SET \"\" ''"}}
+{"answer":{"danger":null,"only-reads":false,"subject":null,"verb":"CONFIG","words":["CONFIG"]},"input":{"line":"CONFIG"}}
+{"answer":{"danger":null,"only-reads":true,"subject":"é😀","verb":"GET","words":["GET","é😀"]},"input":{"line":"GET é😀"}}
+{"answer":{"danger":null,"only-reads":false,"subject":null,"verb":"\"UNBALANCED","words":{"error":"malformed(\"unbalanced quotes\")"}},"input":{"line":"\"unbalanced"}}
+{"answer":{"danger":null,"only-reads":false,"subject":null,"verb":"SET","words":{"error":"malformed(\"unbalanced quotes\")"}},"input":{"line":"SET k 'unbalanced"}}

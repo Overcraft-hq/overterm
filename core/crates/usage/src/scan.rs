@@ -126,11 +126,12 @@ impl Reply {
         }
     }
 
-    /// The same, met on the way back. Whose it is was said the first time:
-    /// Codex says a count again after another model was chosen.
+    /// The same, met on the way back. Whose it is was said the first time, also
+    /// that it is nobody's: Codex says a count again after a model was chosen.
     fn is_first_said_by(&mut self, first: Self) {
         let again = std::mem::replace(self, first);
         self.merge(&again);
+        self.model = first.model;
     }
 }
 
@@ -744,6 +745,19 @@ mod tests {
         assert_eq!(made.since(0), is(&[("a", 1), ("b", 5), ("c", 7)]));
         let mut made = Made::new("m a\nc 1 1000 1\nm b\nc 1 1001 1\n");
         assert_eq!(made.since(1001), is(&[]), "it was used before then");
+    }
+
+    /// Nobody's is said the first time too: no model was named before it. So it
+    /// stays, whether the file is read in one go or was read in between.
+    #[test]
+    fn a_reply_before_any_model_is_nobodys_however_often_it_is_said() {
+        let (before, again) = ("c 1 1000 1\nm b\n", "c 1 1001 1\nc 2 1002 5\n");
+        let expected = is(&[("nobody", 1), ("b", 5)]);
+        assert_eq!(Made::new(&format!("{before}{again}")).since(0), expected);
+        let mut made = Made::new(before);
+        assert_eq!(made.since(0), is(&[("nobody", 1)]));
+        made.write(again);
+        assert_eq!(made.since(0), expected);
     }
 
     /// All that is asked for was read, but not whose it is.

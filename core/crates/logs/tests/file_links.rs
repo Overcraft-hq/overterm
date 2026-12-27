@@ -1,6 +1,11 @@
 //! A log line's `file:line` on the disk: a container's path through its
 //! mounts, else looked for in the checkout (its tail at the top, then a
 //! bounded walk down), never outside it.
+//!
+//! Unix only for now: the paths are read as a container writes them and as a
+//! Mac or Linux checkout has them, `/`-separated and rooted at `/`. A Windows
+//! checkout's (`C:\…`, `\\?\` from canonicalize) is not matched yet.
+#![cfg(unix)]
 
 use std::fs;
 use std::path::{Path, PathBuf};

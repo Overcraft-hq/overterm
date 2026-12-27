@@ -44,7 +44,14 @@ pub(crate) struct Plan {
     session: bool,
     /// Its stdin is a terminal to be its own.
     terminal: bool,
+    /// It starts with [`LEFT_WAITING`] kept back.
+    waiting: bool,
 }
+
+/// What a launcher is told before it listens, it hears when it does: blocked
+/// while it becomes its program, by which another would be ended.
+pub(super) const LEFT_WAITING: [libc::c_int; 4] =
+    [libc::SIGINT, libc::SIGTERM, libc::SIGHUP, libc::SIGQUIT];
 
 /// A child that waits to be let go before it becomes its program.
 pub(crate) struct Hold {
@@ -145,11 +152,18 @@ impl Plan {
             descriptors,
             session: false,
             terminal: false,
+            waiting: false,
         })
     }
 
     pub(crate) fn in_a_session(mut self) -> Self {
         self.session = true;
+        self
+    }
+
+    /// It unblocks [`LEFT_WAITING`] itself.
+    pub(super) fn that_listens(mut self) -> Self {
+        self.waiting = true;
         self
     }
 
@@ -406,9 +420,14 @@ impl ForkedChild<'_> {
                 // answer an error.
                 libc::sigaction(signal, &raw const action, ptr::null_mut());
             }
-            let mut none = std::mem::MaybeUninit::<libc::sigset_t>::uninit();
-            libc::sigemptyset(none.as_mut_ptr());
-            libc::sigprocmask(libc::SIG_SETMASK, none.as_ptr(), ptr::null_mut());
+            let mut blocked = std::mem::MaybeUninit::<libc::sigset_t>::uninit();
+            libc::sigemptyset(blocked.as_mut_ptr());
+            if self.plan.waiting {
+                for signal in LEFT_WAITING {
+                    libc::sigaddset(blocked.as_mut_ptr(), signal);
+                }
+            }
+            libc::sigprocmask(libc::SIG_SETMASK, blocked.as_ptr(), ptr::null_mut());
 
             libc::execve(
                 self.plan.program.as_ptr(),

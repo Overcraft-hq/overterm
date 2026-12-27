@@ -1,0 +1,7 @@
+{"answer":{"isDirectory":false,"isSymlink":false,"linkTarget":"","mode":420,"mtime":"2026-01-01T00:00:00Z","name":"hosts","size":174},"input":{"header":"eyJuYW1lIjoiaG9zdHMiLCJzaXplIjoxNzQsIm1vZGUiOjQyMCwibXRpbWUiOiIyMDI2LTAxLTAxVDAwOjAwOjAwWiIsImxpbmtUYXJnZXQiOiIifQ=="}}
+{"answer":{"isDirectory":true,"isSymlink":false,"linkTarget":"","mode":2147484141,"mtime":"x","name":"etc","size":4096},"input":{"header":"eyJuYW1lIjoiZXRjIiwic2l6ZSI6NDA5NiwibW9kZSI6MjE0NzQ4NDE0MSwibXRpbWUiOiJ4IiwibGlua1RhcmdldCI6IiJ9"}}
+{"answer":{"isDirectory":false,"isSymlink":true,"linkTarget":"/x","mode":134218239,"mtime":"x","name":"l","size":4},"input":{"header":"eyJuYW1lIjoibCIsInNpemUiOjQsIm1vZGUiOjEzNDIxODIzOSwibXRpbWUiOiJ4IiwibGlua1RhcmdldCI6Ii94In0="}}
+{"answer":null,"input":{"header":"not base64!"}}
+{"answer":null,"input":{"header":"e30="}}
+{"answer":null,"input":{"header":""}}
+{"answer":null,"input":{"header":"e30"}}

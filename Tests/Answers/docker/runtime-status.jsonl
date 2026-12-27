@@ -1,0 +1,19 @@
+{"answer":"running","input":{"output":"{\"Status\":\"running\"}","runtime":"dockerDesktop"}}
+{"answer":"stopped","input":{"output":"{\"Status\":\"stopped\",\"PauseType\":\"\"}","runtime":"dockerDesktop"}}
+{"answer":"paused","input":{"output":"{\"Status\":\"running\",\"PauseType\":\"resourceSaver\"}","runtime":"dockerDesktop"}}
+{"answer":"unknown","input":{"output":"not json","runtime":"dockerDesktop"}}
+{"answer":"starting","input":{"output":"{\"Status\":\"Starting\"}","runtime":"dockerDesktop"}}
+{"answer":"running","input":{"output":"{\"display_name\":\"colima\"}","runtime":"colima"}}
+{"answer":"stopped","input":{"output":"FATA[0000] colima is not running","runtime":"colima"}}
+{"answer":"stopped","input":{"output":"","runtime":"colima"}}
+{"answer":"running","input":{"output":"Running\n","runtime":"orbStack"}}
+{"answer":"stopped","input":{"output":"\nStopped","runtime":"orbStack"}}
+{"answer":"unknown","input":{"output":"weird","runtime":"orbStack"}}
+{"answer":"running","input":{"output":"  running  ","runtime":"podman"}}
+{"answer":"starting","input":{"output":"Booting","runtime":"podman"}}
+{"answer":"running","input":{"output":"{\"vmState\":\"STARTED\",\"locked\":false}","runtime":"rancherDesktop"}}
+{"answer":"running","input":{"output":"{\"vmState\":\"DISABLED\"}","runtime":"rancherDesktop"}}
+{"answer":"unknown","input":{"output":"{\"vmState\":\"ERROR\"}","runtime":"rancherDesktop"}}
+{"answer":"stopped","input":{"output":"{\"vmState\":\"STOPPING\"}","runtime":"rancherDesktop"}}
+{"answer":"unknown","input":{"output":"{}","runtime":"rancherDesktop"}}
+{"answer":"unknown","input":{"output":"running","runtime":"engine"}}
