@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use crate::backend::{self, Backend, DEFAULT, without_dots};
+use crate::cause::Sources;
 use crate::config::{
     Config, Installed, Locked, installed, is_as_written, is_config, is_tofu, locked,
 };
@@ -461,6 +462,62 @@ impl Checkout {
             code.files.push(config);
         }
         code
+    }
+
+    /// Where the values of the root at `path` are written, its modules' too, and its blocks.
+    /// `chosen` are the files that a run takes beside those it takes by itself, from the
+    /// root's folder. What isn't read is missing.
+    pub fn sources(&self, path: &str, chosen: &[String]) -> Sources {
+        let Some(folder) = self.folder(path) else { return Sources::default() };
+        let mut left = ALL_CONFIGS;
+        let config = self.texts(&folder, &mut left, is_config);
+        let all = names(&folder).unwrap_or_default();
+        let mut own: Vec<String> =
+            all.into_iter().filter_map(|name| name.into_string().ok()).collect();
+        own.retain(|name| roots::is_taken_by_itself(name));
+        // `terraform.tfvars` comes before all the others, whatever they are called.
+        own.sort_by_key(|name| (!name.starts_with("terraform.tfvars"), name.clone()));
+        let values =
+            own.iter().chain(chosen).filter_map(|name| self.text(&folder.join(name), &mut left));
+        let values: Vec<(String, String)> = values.collect();
+        fn borrowed(all: &[(String, String)]) -> impl Iterator<Item = (&str, &str)> {
+            all.iter().map(|(file, text)| (&**file, &**text))
+        }
+        let mut sources = Sources::read(borrowed(&config), borrowed(&values));
+        let manifest = self.file(&folder.join(MANIFEST), MODULES).ok().flatten();
+        let modules = manifest.and_then(|json| installed(&json).ok()).unwrap_or_default();
+        for module in modules.iter().take(MOST_MODULES) {
+            // By a link it may lead anywhere.
+            let Ok(Some(place)) = self.inside(&folder.join(&module.folder)) else { continue };
+            let config = self.texts(&place, &mut left, is_config);
+            sources.add_module(&module.address(), borrowed(&config));
+        }
+        sources
+    }
+
+    /// The files of `folder` that have such a name, by their paths from the top.
+    fn texts(
+        &self,
+        folder: &Path,
+        left: &mut u64,
+        is_one: fn(&str) -> bool,
+    ) -> Vec<(String, String)> {
+        let names = names(folder).unwrap_or_default().into_iter();
+        let mut names: Vec<String> = names.filter_map(|name| name.into_string().ok()).collect();
+        names.retain(|name| is_one(name));
+        names.sort();
+        let names = names.iter().take(MOST_CONFIGS);
+        names.filter_map(|name| self.text(&folder.join(name), left)).collect()
+    }
+
+    /// The path from the top as git writes it, and the text.
+    fn text(&self, path: &Path, left: &mut u64) -> Option<(String, String)> {
+        let bytes = self.file(path, CONFIG.min(*left)).ok().flatten()?;
+        *left -= bytes.len() as u64;
+        let path = without_dots(path);
+        let parts = path.strip_prefix(&self.top).ok()?.components();
+        let parts: Option<Vec<&str>> = parts.map(|part| part.as_os_str().to_str()).collect();
+        Some((parts?.join("/"), String::from_utf8(bytes).ok()?))
     }
 
     /// All that is known of the root at `path`, from the top.
