@@ -602,6 +602,16 @@ fn open_shell(cx: &mut TestAppContext) -> (Shell, &mut VisualTestContext) {
 struct Shell {
     pane: Pane,
     cx: TestAppContext,
+    steps: protocols::Steps,
+    _watching: gpui::Subscription,
+}
+
+impl Shell {
+    /// What it said of its prompts and commands from its first word on. One
+    /// that is quick has said it is at its prompt before the test goes on.
+    fn steps(&self) -> protocols::Steps {
+        Arc::clone(&self.steps)
+    }
 }
 
 impl std::ops::Deref for Shell {
@@ -661,8 +671,9 @@ fn open_launch(
         window.replace_root(cx, |_, _| Root(pane.clone()));
         pane
     });
+    let (steps, watching) = protocols::steps(&pane, cx);
     cx.run_until_parked();
-    (Shell { pane, cx: cx.cx.clone() }, cx)
+    (Shell { pane, cx: cx.cx.clone(), steps, _watching: watching }, cx)
 }
 
 /// Types a line and Return.

@@ -331,10 +331,11 @@ fn a_program_can_leave_an_image_in_the_temporary_folder(cx: &mut TestAppContext)
 }
 
 /// What the app is told of a pane's commands.
-pub(super) fn steps(
-    pane: &Pane,
-    cx: &mut VisualTestContext,
-) -> (Arc<Mutex<Vec<CommandStep>>>, gpui::Subscription) {
+pub(super) type Steps = Arc<Mutex<Vec<CommandStep>>>;
+
+/// What the pane tells of commands from now on. A shell's own pane is listened
+/// to already: [`Shell::steps`].
+pub(super) fn steps(pane: &Pane, cx: &mut VisualTestContext) -> (Steps, gpui::Subscription) {
     let all = Arc::new(Mutex::new(Vec::new()));
     let told = Arc::clone(&all);
     let watching = cx.update(|_, cx| {
