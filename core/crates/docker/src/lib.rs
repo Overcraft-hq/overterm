@@ -10,6 +10,7 @@
 
 pub mod builds;
 pub mod bytes;
+pub mod cli;
 pub mod commands;
 pub mod compose;
 pub mod compose_ports;
