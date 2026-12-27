@@ -729,11 +729,14 @@ extension KubeGitOpsMatchTests {
         try write("apiVersion: v1\nkind: ConfigMap\nmetadata: {{ include \"acme.metadata\" . }}\n", "charts/acme/templates/configmap.yaml")
         try write("{{ toYaml .Values.extraObjects }}\n", "charts/acme/templates/extra.yaml")
         try write("not: [valid", "broken.yaml")
+        // A workflow's own braces are no template's, whether the grammar reads it or not.
+        try write("name: Build ${{ github.ref }}\non: push\n", ".github/workflows/build.yml")
+        try write("run-name: ${{ x }}\njobs: [unclosed\n", ".github/workflows/broken.yml")
         let read = KubeCheckoutManifests.read(
             root,
             paths: [
                 "rendered/payments.yaml", "rendered/quoted.yaml", "charts/acme/templates/deployment.yaml", "charts/acme/templates/configmap.yaml",
-                "charts/acme/templates/extra.yaml", "broken.yaml",
+                "charts/acme/templates/extra.yaml", "broken.yaml", ".github/workflows/build.yml", ".github/workflows/broken.yml",
             ])
         XCTAssertEqual(
             read.identities,
@@ -744,8 +747,8 @@ extension KubeGitOpsMatchTests {
             ])
         XCTAssertEqual(read.documents, 3)
         XCTAssertEqual(read.templates, 4, "the templated Service's file, and the chart's three templates")
-        XCTAssertEqual(read.unreadable, 1, "broken YAML, no template in it")
-        XCTAssertEqual(read.read, 6)
+        XCTAssertEqual(read.unreadable, 2, "broken YAML, no template in it")
+        XCTAssertEqual(read.read, 8)
     }
 
     /// The bounds: a file over 256 KB isn't read; 32 MB in all, then the rest said.

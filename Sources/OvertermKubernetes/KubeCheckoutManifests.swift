@@ -158,7 +158,7 @@ package enum KubeCheckoutManifests {
                 // Parsed first: `{{` in a quoted string (an alert's
                 // description, a dashboard's legend) leaves the file YAML.
                 guard let documents = documents(text) else {
-                    if text.contains("{{") { read.templates += 1 } else { read.unreadable += 1 }
+                    if holdsTemplate(text) { read.templates += 1 } else { read.unreadable += 1 }
                     continue
                 }
                 // kustomize's own file, its apiVersion and kind often left out.
@@ -288,7 +288,7 @@ package enum KubeCheckoutManifests {
             guard let mapping = reader.mapping(in: document) else { continue }
             var read = Document()
             // A value of the four holding `{{`: a template's, whatever it parsed as.
-            func templated(_ value: TSNode) -> Bool { reader.text(value).contains("{{") }
+            func templated(_ value: TSNode) -> Bool { holdsTemplate(reader.text(value)) }
             for (key, value) in reader.pairs(mapping) {
                 switch key {
                 case "apiVersion":
@@ -314,6 +314,12 @@ package enum KubeCheckoutManifests {
             found.append(read)
         }
         return found
+    }
+
+    /// Whether `{{` stands in `text` and no `$` before it: `${{ … }}` is an
+    /// expression of a GitHub workflow's.
+    static func holdsTemplate(_ text: String) -> Bool {
+        text.range(of: #"(?<!\$)\{\{"#, options: .regularExpression) != nil
     }
 
     /// The grammar's nodes, read no deeper than asked.
