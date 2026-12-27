@@ -63,6 +63,19 @@ fn a_difference_that_is_none_any_more_fails() {
     assert!(report.contains("Rust now answers as Swift"), "{report}");
 }
 
+/// Built with the app, JSON keeps the order of an object's names as written.
+#[test]
+fn a_question_is_the_same_in_another_order() {
+    let cases = "{\"input\":{\"a\":1,\"b\":2},\"answer\":\"x\"}\n";
+    let differs = "{\"input\":{\"b\":2,\"a\":1},\"rust\":\"y\",\"why\":\"meant\"}\n";
+    let dir = made(&[("words.jsonl", cases), ("words.differs.jsonl", differs)]);
+    let answers = load_from(dir.path(), "area", "words").expect("read");
+    assert_eq!(answers.compare(|_| json!("y")), Ok(1));
+    let twice = "{\"input\":{\"b\":2,\"a\":1},\"answer\":\"x\"}\n";
+    let dir = made(&[("words.jsonl", &format!("{cases}{twice}"))]);
+    assert!(load_from(dir.path(), "area", "words").expect_err("twice").contains("asked twice"));
+}
+
 #[test]
 fn a_difference_for_a_question_no_longer_asked_fails() {
     let differs = "{\"input\":{\"word\":\"z\"},\"rust\":\"Z\",\"why\":\"once\"}\n";
