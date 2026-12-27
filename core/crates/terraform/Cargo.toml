@@ -14,6 +14,8 @@ jiff.workspace = true
 overterm-command-line = { path = "../command-line" }
 # A value nobody marked may still have a credential in it.
 overterm-masking = { path = "../masking" }
+# Whether a path still leads to the file that was opened by it.
+same-file.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true, features = ["raw_value"] }
 # mise's file, where a version is pinned in one of four ways.

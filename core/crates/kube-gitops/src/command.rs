@@ -1,7 +1,7 @@
 //! The line that asks Argo CD's or Flux's own program for what a row shows. A
 //! person copies it and runs it, or doesn't: nothing here does.
 
-use overterm_kube_rows::shell::quoted;
+use overterm_command_line::quote::quoted;
 
 use crate::app::AppKey;
 use crate::object::{Key, Role};

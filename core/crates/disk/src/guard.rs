@@ -335,6 +335,16 @@ mod tests {
         disk.set_space(1, 70 * GB);
         guard.again();
         eventually("it reads again", || available(&guard) == [70, 90]);
+        // The disks are there a moment before the window is told.
+        eventually("it tells of both", || woken.load(Ordering::Relaxed) == 2);
+        let reads =
+            || disk.asked.lock().unwrap().iter().filter(|it| *it == Path::new("/h")).count();
+        let before = reads();
+        // As one begins, the one before is over.
+        for more in 1..=2 {
+            guard.again();
+            eventually("it reads once more", || reads() >= before + more);
+        }
         assert_eq!(woken.load(Ordering::Relaxed), 2, "only of what is new");
         let second = guard.look();
         drop(look);

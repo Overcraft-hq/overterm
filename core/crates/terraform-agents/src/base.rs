@@ -1,0 +1,231 @@
+//! A lock file that isn't the base branch's. It says which providers may start, and an
+//! agent may have written it and committed it, with the hash of a program of its own. So a
+//! person hears of it before a provider starts by it, once for a root and for what stands
+//! in it.
+//!
+//! The base branch is the remote's as this repository knows it, or a local one beside the
+//! branch that is checked out. *An agent that moves that branch too* isn't noticed: what a
+//! repository says of itself, whoever works in it can change.
+
+use std::collections::BTreeMap;
+
+use overterm_bridge::{Call, Question, ToolError};
+use overterm_terraform::config::locked;
+use overterm_terraform::said::escaped;
+
+use crate::Agents;
+use crate::places::{At, Here};
+
+/// A lock file that a person hasn't heard of.
+pub(crate) struct Foreign {
+    text: String,
+    /// "Its lock file isn't main's: hashicorp/aws 5.80.0 → 6.2.0."
+    pub(crate) said: String,
+}
+
+/// What a person has agreed to: this lock file, for a root at this path.
+pub(crate) type Known = (String, String);
+
+impl Agents {
+    /// Whether a lock file is one that a person should hear of first. Not the base
+    /// branch's, as it is now or was where this branch began, nor one they have agreed to.
+    pub(crate) fn foreign(&self, call: &Call, here: &Here, at: &At) -> Option<Foreign> {
+        let text = here.text(&at.lock())?;
+        if self.known().contains(&(at.path.clone(), text.clone())) {
+            return None;
+        }
+        let of = |commit: &str| {
+            let asked = format!("{commit}:./{}", at.lock());
+            self.git(call, &here.checkout, &["cat-file", "blob", &asked]).map(plain)
+        };
+        let Some(base) = self.base(call, here) else {
+            let said = format!(
+                "There is no other branch to compare its lock file with. It names {}.",
+                all(&text)
+            );
+            return Some(Foreign { text, said });
+        };
+        let theirs = of(&base);
+        if theirs.as_ref() == Some(&text) {
+            return None;
+        }
+        let began = self.git(call, &here.checkout, &["merge-base", "HEAD", &base]);
+        if began.and_then(|began| of(began.trim())).as_ref() == Some(&text) {
+            return None;
+        }
+        let name = ["refs/remotes/", "refs/heads/"].iter().find_map(|it| base.strip_prefix(it));
+        let name = escaped(name.unwrap_or(&base)).into_owned();
+        let said = match theirs {
+            None => format!("{name} has no lock file for it. This one names {}.", all(&text)),
+            Some(theirs) => {
+                format!("Its lock file isn't {name}'s: {}.", difference(&theirs, &text))
+            }
+        };
+        Some(Foreign { text, said })
+    }
+
+    /// A person has said yes to it.
+    pub(crate) fn agree(&self, at: &At, foreign: Foreign) {
+        self.known().insert((at.path.clone(), foreign.text));
+    }
+
+    /// Whether the providers of a root may start for an agent, a person asked where the
+    /// lock file is another. `Some` says why they may not.
+    pub(crate) fn may_start(
+        &self,
+        call: &Call,
+        here: &Here,
+        at: &At,
+    ) -> Result<Option<String>, ToolError> {
+        /// An agent may write another while the person reads.
+        const QUESTIONS: usize = 3;
+        for _ in 0..QUESTIONS {
+            if let Some(why) = self.withheld(call, here, at) {
+                return Ok(Some(why));
+            }
+            let Some(foreign) = self.foreign(call, here, at) else { return Ok(None) };
+            let detail = format!(
+                "{} A provider is a program. It would run on this computer outside whatever \
+                 keeps the agent in, without your credentials. The lock file says which ones \
+                 may, and the agent may have written this one.",
+                foreign.said
+            );
+            let title = format!("Start the providers of {} for the agent?", at.name());
+            let mut question = Question::new(title, detail, "Start Them");
+            question.scope = Some(at.title());
+            call.ask(question)?;
+            self.agree(at, foreign);
+        }
+        Ok(Some("its lock file changes faster than a person can agree to it".to_owned()))
+    }
+
+    /// The branch that this one is compared with, by its whole name.
+    fn base(&self, call: &Call, here: &Here) -> Option<String> {
+        let asked = [
+            "for-each-ref",
+            "--format=%(refname) %(symref)",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/main",
+            "refs/remotes/origin/master",
+            "refs/heads/main",
+            "refs/heads/master",
+        ];
+        let listed = self.git(call, &here.checkout, &asked)?;
+        // Nothing where no branch is checked out.
+        let current = self.git(call, &here.checkout, &["symbolic-ref", "-q", "HEAD"]);
+        chosen(&listed, current.as_deref().map(str::trim))
+    }
+}
+
+/// The remote's default branch, then the usual names there, then here. The branch that is
+/// checked out says nothing of itself.
+fn chosen(listed: &str, current: Option<&str>) -> Option<String> {
+    let there: BTreeMap<&str, &str> =
+        listed.lines().map(|line| line.split_once(' ').unwrap_or((line, ""))).collect();
+    let default = there.get("refs/remotes/origin/HEAD").filter(|it| !it.is_empty()).copied();
+    let usual = [
+        "refs/remotes/origin/main",
+        "refs/remotes/origin/master",
+        "refs/heads/main",
+        "refs/heads/master",
+    ];
+    let usual = usual.into_iter().filter(|name| there.contains_key(name));
+    let mut all = default.into_iter().chain(usual);
+    all.find(|name| Some(*name) != current).map(str::to_owned)
+}
+
+/// Where git writes a file with Windows' ends of lines it is the same one.
+pub(crate) fn plain(text: String) -> String {
+    text.replace("\r\n", "\n")
+}
+
+fn listed(mut names: Vec<String>, nothing: &str) -> String {
+    /// So many providers are named.
+    const NAMED: usize = 10;
+    if names.is_empty() {
+        return nothing.to_owned();
+    }
+    let more = names.len().saturating_sub(NAMED);
+    names.truncate(NAMED);
+    if more > 0 {
+        names.push(format!("and {more} more"));
+    }
+    names.join(", ")
+}
+
+fn versions(text: &str) -> BTreeMap<String, String> {
+    let versions = locked(text).into_iter().map(|one| {
+        let provider = &one.provider;
+        let name = match provider.host.as_deref() {
+            Some("registry.terraform.io") => format!("{}/{}", provider.namespace, provider.kind),
+            _ => provider.to_string(),
+        };
+        let version = one.version.as_deref().unwrap_or("without a version");
+        (escaped(&name).into_owned(), escaped(version).into_owned())
+    });
+    versions.collect()
+}
+
+fn all(text: &str) -> String {
+    let named = versions(text).into_iter().map(|(name, version)| format!("{name} {version}"));
+    listed(named.collect(), "no provider")
+}
+
+/// What a person sees of it: another version, a new provider, or the same with other
+/// hashes, by which another program would be started.
+fn difference(theirs: &str, ours: &str) -> String {
+    let (before, now) = (versions(theirs), versions(ours));
+    let mut changes = Vec::new();
+    for (name, version) in &now {
+        match before.get(name) {
+            None => changes.push(format!("{name} {version} is new")),
+            Some(before) if before != version => {
+                changes.push(format!("{name} {before} → {version}"));
+            }
+            Some(_) => {}
+        }
+    }
+    let gone = before.keys().filter(|name| !now.contains_key(*name));
+    changes.extend(gone.map(|name| format!("{name} is gone")));
+    listed(changes, "the same versions with other hashes, by which other programs may start")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_base_is_the_remotes_and_never_the_branch_itself() {
+        const REMOTE: &str = "refs/remotes/origin/";
+        let head = format!("{REMOTE}HEAD {REMOTE}develop\n");
+        let main = format!("{REMOTE}main \nrefs/heads/main \n");
+        let own = Some("refs/heads/main");
+        assert_eq!(chosen(&format!("{head}{main}"), own).unwrap(), format!("{REMOTE}develop"));
+        assert_eq!(chosen(&main, own).unwrap(), format!("{REMOTE}main"));
+        let local = "refs/heads/main \n";
+        assert_eq!(chosen(local, Some("refs/heads/work")).unwrap(), "refs/heads/main");
+        assert_eq!(chosen(local, None).unwrap(), "refs/heads/main");
+        assert_eq!(chosen(local, own), None);
+        assert_eq!(chosen("", None), None);
+    }
+
+    #[test]
+    fn what_differs_is_said_by_name() {
+        let provider = |name: &str, version: &str, hash: &str| {
+            format!(
+                "provider \"registry.terraform.io/{name}\" {{\n  version = \"{version}\"\n  \
+                 hashes = [\n    \"h1:{hash}\",\n  ]\n}}\n"
+            )
+        };
+        let aws = provider("hashicorp/aws", "5.80.0", "a");
+        let theirs = format!("{aws}{}", provider("hashicorp/tls", "4.0.0", "a"));
+        let ours = [provider("hashicorp/aws", "6.2.0", "b"), provider("acme/net", "1.0.0", "c")];
+        assert_eq!(
+            difference(&theirs, &ours.concat()),
+            "acme/net 1.0.0 is new, hashicorp/aws 5.80.0 → 6.2.0, hashicorp/tls is gone"
+        );
+        let other = difference(&aws, &provider("hashicorp/aws", "5.80.0", "b"));
+        assert!(other.starts_with("the same versions with other hashes"), "{other}");
+        assert_eq!((&*all(&aws), &*all("")), ("hashicorp/aws 5.80.0", "no provider"));
+    }
+}

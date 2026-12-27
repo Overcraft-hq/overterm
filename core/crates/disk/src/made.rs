@@ -53,6 +53,8 @@ pub struct Disk {
     ways: Mutex<Vec<(PathBuf, PathBuf)>>,
     /// Every folder that was listed, in order.
     pub listed: Mutex<Vec<PathBuf>>,
+    /// Every path whose disk was asked about, in order.
+    pub asked: Mutex<Vec<PathBuf>>,
 }
 
 fn lock<T>(what: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -202,6 +204,7 @@ impl Files for Disk {
     }
 
     fn volume(&self, path: &Path) -> io::Result<Volume> {
+        lock(&self.asked).push(path.to_owned());
         let id = self.look(path)?.identity.volume;
         let space = lock(&self.space).get(&id).copied();
         let space = space.ok_or(io::ErrorKind::Unsupported)?;

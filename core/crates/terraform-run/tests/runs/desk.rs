@@ -11,7 +11,8 @@ use overterm_platform::{App, Folder, Platform};
 use overterm_terraform::disk::{Checkout, Root};
 use overterm_terraform_run::{Asked, Runs, Terraform};
 
-pub const STAND_IN: &str = env!("CARGO_BIN_EXE_overterm-terraform-stand-in");
+use crate::STAND_IN;
+
 pub const SECRET: &str = "acme-hunter2";
 
 /// For a script that has to wait: until there is this file, and no longer than half a

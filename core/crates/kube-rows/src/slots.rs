@@ -158,6 +158,11 @@ impl<K: Clone + PartialEq> Slots<K> {
         self.ways.iter().any(|way| way.number == hold.number)
     }
 
+    /// Whether anybody wants the way to `to`: it is open, or somebody waits for it.
+    pub fn is_wanted(&self, to: &K) -> bool {
+        self.ways.iter().any(|way| way.to == *to)
+    }
+
     /// One use is over. A way that never opened, and that nobody waits for any
     /// more, is none.
     pub fn done(&mut self, hold: Hold, now: Duration) {
@@ -394,7 +399,9 @@ mod tests {
         assert!(closed.is_empty());
         slots.done(first, at(4));
         assert!(slots.is_held(&second));
+        assert!(slots.is_wanted(&"a"));
         slots.done(second, at(5));
+        assert!(!slots.is_wanted(&"a"));
         assert!(slots.hold(&"b", For::Page, at(6)).is_ok(), "nothing is left of it");
     }
 
