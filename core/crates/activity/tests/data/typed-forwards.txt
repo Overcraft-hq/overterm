@@ -1,0 +1,26 @@
+# A command line, a port on this computer, and what the forward on it reaches
+# or where it is published.
+/usr/bin/python3 /srv/x/kubectl port-forward pod/acme-0 :8080 => 8080 => nothing
+kubectl port-forward pod/acme-0 9000 => 9000 => port-forward → pod/acme-0:9000
+/usr/bin/python3 /srv/x/kubectl port-forward deploy/acme 7000:70 => 7000 => port-forward → deploy/acme:70
+kubectl port-forward deploy/acme 7000:70 => 7001 => nothing
+kubectl.exe port-forward deploy/acme 7000:70 => 7000 => port-forward → deploy/acme:70
+kubectl port-forward -n acme --context=fake-dev svc/acme-web 18080:80 18443:443 => 18080 => port-forward → svc/acme-web:80 · namespace acme, context fake-dev
+kubectl port-forward -n acme --context=fake-dev svc/acme-web 18080:80 18443:443 => 18443 => port-forward → svc/acme-web:443 · namespace acme, context fake-dev
+kubectl get pods => 80 => nothing
+ssh -L127.0.0.1:2000:db:5432 jump => 2000 => ssh -L → db:5432 via jump
+ssh -p 2222 -D 1080 jump => 1080 => ssh -D: a SOCKS proxy via jump
+ssh -N -o ExitOnForwardFailure=yes -L 15432:db.acme.internal:5432 bastion.acme => 15432 => ssh -L → db.acme.internal:5432 via bastion.acme
+node server.js --port 3000 => 3000 => nothing
+
+# Letters together: each is a flag until the first that takes a value.
+ssh -fNL 5432:db.acme:5432 bastion.acme => 5432 => ssh -L → db.acme:5432 via bastion.acme
+ssh -NL 6000:cache.acme:6379 bastion.acme => 6000 => ssh -L → cache.acme:6379 via bastion.acme
+ssh -fNL5432:db.acme:5432 bastion.acme => 5432 => ssh -L → db.acme:5432 via bastion.acme
+ssh -NCp 2222 -L 7000:db:70 jump => 7000 => ssh -L → db:70 via jump
+
+ssh -N -R 8080:localhost:3000 relay.acme => 3000 => ssh -R to relay.acme:8080
+ssh -N -R 8080:localhost:3000 relay.acme => 3001 => nothing
+ssh -fNR 8080:localhost:3000 relay.acme => 3000 => ssh -R to relay.acme:8080
+ssh -NR 8081:localhost:3001 relay.acme => 3001 => ssh -R to relay.acme:8081
+ssh -R 0.0.0.0:8080:localhost:3000 -- relay.acme => 3000 => ssh -R to relay.acme:8080
