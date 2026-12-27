@@ -1,0 +1,1 @@
+{"input":"x.test:99999","rust":null,"why":"A port is 16 bits: Rust refuses 99999 here, where URLComponents takes any number and the connection fails later."}

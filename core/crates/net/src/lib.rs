@@ -1,5 +1,5 @@
-//! HTTP/1.1 to a server over TCP, TLS or a unix socket, or a socket found as
-//! it connects (Swift's `UnixHTTPTransport`): what Docker's engine,
+//! HTTP/1.1 — or HTTP/2, for gRPC — to a server over TCP, TLS or a unix
+//! socket, or a socket found as it connects (Swift's `UnixHTTPTransport`): what Docker's engine,
 //! `kubectl proxy`, the databases' HTTP kinds and the API client are reached
 //! by. A thin layer over tokio, hyper and rustls; TLS trusts the system's
 //! certificates.
@@ -22,8 +22,13 @@ mod response;
 
 pub use address::{Address, Finder};
 pub use cancel::Cancel;
-pub use client::{Limits, Net, Request, Stream, Transport, Upgraded};
+pub use client::{
+    Answer, BodyWriter, Duplex, Limits, Net, Protocol, Request, Stream, Transport, Upgraded,
+    UpgradedReader, UpgradedWriter,
+};
 pub use error::Error;
 /// A request's method: `Method::POST`.
 pub use http::Method;
 pub use response::{HttpError, Response};
+/// What [`Address::TlsWith`] checks a certificate by.
+pub use rustls::ClientConfig as TlsConfig;

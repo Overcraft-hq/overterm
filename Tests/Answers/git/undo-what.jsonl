@@ -1,0 +1,11 @@
+{"answer":"Pull","input":{"command":"pull"}}
+{"answer":"Merge of feat/x","input":{"command":"merge"}}
+{"answer":"Rebase onto origin/main","input":{"command":"rebase"}}
+{"answer":"Cherry-Pick of 0123456","input":{"command":"cherry"}}
+{"answer":"Revert of 0123456","input":{"command":"revert"}}
+{"answer":"Reset to 0123456","input":{"command":"reset"}}
+{"answer":"Reset to fedcba9","input":{"command":"here"}}
+{"answer":"Edit of 0123456","input":{"command":"edit"}}
+{"answer":"Continue","input":{"command":"continue"}}
+{"answer":null,"input":{"command":"fetch"}}
+{"answer":null,"input":{"command":"push"}}

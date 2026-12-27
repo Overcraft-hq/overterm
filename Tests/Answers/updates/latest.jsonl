@@ -1,0 +1,15 @@
+{"answer":{"dmgDigest":null,"dmgName":"Overterm-1.15.0.dmg","url":"https://github.com/acme/app/releases/tag/v1.15.0","version":"1.15.0"},"input":{"json":"{\"tag_name\":\"v1.15.0\",\"html_url\":\"https://github.com/acme/app/releases/tag/v1.15.0\",\"assets\":[{\"name\":\"notes.txt\"},{\"name\":\"Overterm-1.15.0.dmg\"}]}"}}
+{"answer":{"dmgDigest":null,"dmgName":null,"url":null,"version":"1.15.0"},"input":{"json":"{\"tag_name\":\"1.15.0\"}"}}
+{"answer":{"dmgDigest":"abababababababababababababababababababababababababababababababab","dmgName":"Overterm-1.7.0.dmg","url":null,"version":"1.7.0"},"input":{"json":"{\"tag_name\":\"v1.7.0\",\"assets\":[{\"name\":\"Overterm-1.7.0.dmg\",\"digest\":\"sha256:ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB\"}],\"body\":\"SHA-256 `Overterm-1.7.0.dmg`: `cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd`\"}"}}
+{"answer":{"dmgDigest":"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd","dmgName":"Overterm-1.7.0.dmg","url":null,"version":"1.7.0"},"input":{"json":"{\"tag_name\":\"v1.7.0\",\"assets\":[{\"name\":\"Overterm-1.7.0.dmg\",\"digest\":null}],\"body\":\"Notes\\nSHA-256 `Overterm-1.7.0.dmg`: `cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd`\\n\"}"}}
+{"answer":{"dmgDigest":null,"dmgName":"Overterm-1.7.0.dmg","url":null,"version":"1.7.0"},"input":{"json":"{\"tag_name\":\"v1.7.0\",\"assets\":[{\"name\":\"Overterm-1.7.0.dmg\",\"digest\":\"md5:abc\"}],\"body\":\"SHA-256 `Other.dmg`: `cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd`\"}"}}
+{"answer":{"dmgDigest":null,"dmgName":"Overterm-1.7.0.dmg","url":null,"version":"1.7.0"},"input":{"json":"{\"tag_name\":\"v1.7.0\",\"assets\":[{\"name\":\"Overterm-1.7.0.dmg\",\"digest\":\"sha256:xyz\"}]}"}}
+{"answer":{"dmgDigest":null,"dmgName":"a.dmg","url":null,"version":"1.7.0"},"input":{"json":"{\"tag_name\":\"v1.7.0\",\"assets\":[{\"name\":\"a.dmg\"},{\"name\":\"b.dmg\",\"digest\":\"sha256:abababababababababababababababababababababababababababababababab\"}]}"}}
+{"answer":{"dmgDigest":null,"dmgName":null,"url":null,"version":""},"input":{"json":"{\"tag_name\":\"v\",\"assets\":[]}"}}
+{"answer":{"dmgDigest":null,"dmgName":null,"url":null,"version":"v2.0.0"},"input":{"json":"{\"tag_name\":\"vv2.0.0\",\"html_url\":null,\"assets\":null,\"body\":null}"}}
+{"answer":{"error":true},"input":{"json":"{\"html_url\":\"https://github.com/acme/app\"}"}}
+{"answer":{"error":true},"input":{"json":"{\"tag_name\":7}"}}
+{"answer":{"error":true},"input":{"json":"{\"tag_name\":\"v1.0.0\",\"assets\":[{\"digest\":\"sha256:abababababababababababababababababababababababababababababababab\"}]}"}}
+{"answer":{"error":true},"input":{"json":"[]"}}
+{"answer":{"error":true},"input":{"json":"not json"}}
+{"answer":{"error":true},"input":{"json":""}}

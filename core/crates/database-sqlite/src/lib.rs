@@ -11,6 +11,8 @@
 // It calls C: each block says why it is sound.
 #![allow(unsafe_code)]
 
+pub mod file;
+
 use std::ffi::{CStr, CString, c_int};
 use std::path::PathBuf;
 use std::ptr;
@@ -19,9 +21,11 @@ use std::time::Instant;
 
 use futures::channel::oneshot;
 use libsqlite3_sys as ffi;
+use overterm_database::byte_count;
 use overterm_database::completion::{CatalogColumn, CatalogTable};
 use overterm_database::driver::{Answer, Driver};
 use overterm_database::error_place;
+use overterm_database::monitoring::{MonitorPart, Monitoring, ServerFact, ServerOverview, percent};
 use overterm_database::result::{DatabaseError, QueryResult};
 
 /// What a SQLite connection opens.
@@ -319,5 +323,112 @@ impl Driver for SqliteDriver {
         let handle = self.handle()?;
         // SAFETY: the handle is open.
         Some(unsafe { ffi::sqlite3_get_autocommit(handle.0) } == 0)
+    }
+
+    fn monitoring(&self) -> Option<&dyn Monitoring> {
+        Some(self)
+    }
+}
+
+/// A pragma's one value: `PRAGMA "main".page_count`.
+async fn pragma(driver: &SqliteDriver, name: &str) -> Option<String> {
+    let result = driver.execute(&format!("PRAGMA {}.{name}", quoted("main")), 1).await.ok()?;
+    result.rows.into_iter().next()?.into_iter().next()?
+}
+
+/// SQLite's own release, as `sqlite3_libversion` says it.
+pub fn version() -> String {
+    // SAFETY: a static string SQLite owns, never freed.
+    unsafe { CStr::from_ptr(ffi::sqlite3_libversion()) }.to_string_lossy().into_owned()
+}
+
+/// A SQLite file's page — no sessions, no users: the file's numbers, and
+/// `integrity_check` on request (Swift's `SQLiteDriver` monitoring).
+impl Monitoring for SqliteDriver {
+    fn parts(&self) -> Vec<MonitorPart> {
+        vec![MonitorPart::Overview]
+    }
+
+    fn overview(&self) -> Answer<'_, ServerOverview> {
+        Box::pin(async move {
+            let number = |text: Option<String>| text.and_then(|it| it.parse::<i64>().ok());
+            let pages = number(pragma(self, "page_count").await).unwrap_or(0);
+            let page_size = number(pragma(self, "page_size").await).unwrap_or(0);
+            let free = number(pragma(self, "freelist_count").await).unwrap_or(0);
+            let metadata = std::fs::metadata(&self.config.path).ok();
+            let bytes = metadata.as_ref().and_then(|it| i64::try_from(it.len()).ok());
+            let changed = metadata.and_then(|it| it.modified().ok()).and_then(|at| {
+                let at = jiff::Timestamp::try_from(at).ok()?;
+                let local = at.to_zoned_datetime(jiff::tz::TimeZone::system());
+                Some(format!("changed {}", local.strftime("%Y-%m-%d %H:%M")))
+            });
+            let dash = || "—".to_string();
+            let mut facts = vec![
+                ServerFact::new("SQLite", version(), Some("its own release's library".into())),
+                ServerFact::new("File", bytes.map_or_else(dash, byte_count::binary), changed),
+                ServerFact::new(
+                    "Pages",
+                    pages.to_string(),
+                    Some(format!("of {}", byte_count::binary(page_size))),
+                ),
+                ServerFact::new(
+                    "Free pages",
+                    free.to_string(),
+                    (pages > 0).then(|| {
+                        format!("{} — VACUUM gives them back", percent(free as f64 / pages as f64))
+                    }),
+                ),
+                ServerFact::new(
+                    "Journal",
+                    pragma(self, "journal_mode").await.unwrap_or_else(dash),
+                    Some("journal_mode".into()),
+                ),
+                ServerFact::new(
+                    "Encoding",
+                    pragma(self, "encoding").await.unwrap_or_else(dash),
+                    None,
+                ),
+            ];
+            let tables = self
+                .execute(
+                    "SELECT count(*) FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+                    1,
+                )
+                .await
+                .ok()
+                .and_then(|it| it.rows.into_iter().next())
+                .and_then(|row| row.into_iter().next().flatten());
+            facts.push(ServerFact::new(
+                "Tables",
+                tables.unwrap_or_else(dash),
+                pragma(self, "user_version").await.map(|it| format!("user_version {it}")),
+            ));
+            let notes = if self.config.read_only {
+                vec!["Opened read-only.".to_string()]
+            } else {
+                Vec::new()
+            };
+            Ok(ServerOverview { facts, notes, measures: Vec::new() })
+        })
+    }
+
+    /// `PRAGMA integrity_check`'s first hundred lines; "ok" said as no problems.
+    fn integrity_check(&self) -> Answer<'_, Option<String>> {
+        Box::pin(async move {
+            let result = self.execute("PRAGMA integrity_check", 100).await?;
+            let lines: Vec<String> = result
+                .rows
+                .into_iter()
+                .filter_map(|row| row.into_iter().next().flatten())
+                .collect();
+            if lines == ["ok"] {
+                return Ok(Some("ok — no problems found.".to_string()));
+            }
+            let mut said = lines.join("\n");
+            if result.truncated {
+                said.push_str("\n…");
+            }
+            Ok(Some(said))
+        })
     }
 }

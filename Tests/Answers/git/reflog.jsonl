@@ -1,0 +1,5 @@
+{"answer":[["0123456789abcdef","0123456","HEAD@{0}","reset: moving to HEAD~1","2 minutes ago"],["fedcba9876543210","fedcba9","HEAD@{1}","commit: Fix","an hour ago"]],"input":{"output":"0123456789abcdef\u00000123456\u0000HEAD@{0}\u0000reset: moving to HEAD~1\u00002 minutes ago\nfedcba9876543210\u0000fedcba9\u0000HEAD@{1}\u0000commit: Fix\u0000an hour ago\n"}}
+{"answer":[],"input":{"output":"short\u0000s\u0000HEAD@{0}\u0000x\u0000now\n"}}
+{"answer":[],"input":{"output":"0123456789\u0000a\u0000b\u0000c\n"}}
+{"answer":[],"input":{"output":""}}
+{"answer":[["reflog","show","-n","50","--format=%H%x00%h%x00%gd%x00%gs%x00%cr","HEAD","--"],["reflog","show","-n","5","--format=%H%x00%h%x00%gd%x00%gs%x00%cr","HEAD","--"],["rev-parse","--verify","-q","HEAD"]],"input":{"output":"arguments"}}

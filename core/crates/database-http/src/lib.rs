@@ -1,0 +1,27 @@
+//! The database kinds reached over HTTP, each a [`Driver`] over overterm-net:
+//! a statement is a request, its answer read into the one shape every engine
+//! answers in. The text each kind's console speaks, and how its answers are
+//! read, are `overterm_database`'s; what is here is the requests.
+//!
+//! [`Driver`]: overterm_database::driver::Driver
+
+pub mod aws;
+pub mod bigquery;
+pub mod bigquery_monitor;
+pub mod clickhouse;
+pub mod clickhouse_monitor;
+pub mod connect;
+pub mod dynamo;
+pub mod dynamo_monitor;
+pub mod http;
+pub mod influx;
+pub mod influx_monitor;
+pub mod ksql;
+pub mod neo4j;
+pub mod neo4j_monitor;
+pub mod observability;
+pub mod rabbit;
+pub mod rabbit_monitor;
+pub mod rest;
+pub mod search;
+pub mod search_monitor;

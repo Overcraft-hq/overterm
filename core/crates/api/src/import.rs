@@ -466,6 +466,10 @@ pub fn key_order(a: &str, b: &str) -> Ordering {
 }
 
 fn write_json(out: &mut String, value: &Json, indent: usize) {
+    write_json_ordered(out, value, indent, true);
+}
+
+fn write_json_ordered(out: &mut String, value: &Json, indent: usize, sort: bool) {
     let pad = "  ".repeat(indent);
     let inner = "  ".repeat(indent + 1);
     match value {
@@ -481,7 +485,7 @@ fn write_json(out: &mut String, value: &Json, indent: usize) {
                     out.push_str(",\n");
                 }
                 out.push_str(&inner);
-                write_json(out, item, indent + 1);
+                write_json_ordered(out, item, indent + 1, sort);
             }
             out.push('\n');
             out.push_str(&pad);
@@ -489,7 +493,9 @@ fn write_json(out: &mut String, value: &Json, indent: usize) {
         }
         Json::Object(entries) => {
             let mut sorted: Vec<&(String, Json)> = entries.iter().collect();
-            sorted.sort_by(|a, b| key_order(&a.0, &b.0));
+            if sort {
+                sorted.sort_by(|a, b| key_order(&a.0, &b.0));
+            }
             out.push_str("{\n");
             for (at, (key, item)) in sorted.into_iter().enumerate() {
                 if at > 0 {
@@ -498,7 +504,7 @@ fn write_json(out: &mut String, value: &Json, indent: usize) {
                 out.push_str(&inner);
                 write_string(out, key);
                 out.push_str(" : ");
-                write_json(out, item, indent + 1);
+                write_json_ordered(out, item, indent + 1, sort);
             }
             out.push('\n');
             out.push_str(&pad);
@@ -531,6 +537,17 @@ fn is_valid(value: &Json) -> bool {
         Json::Object(entries) => entries.iter().all(|(_, it)| is_valid(it)),
         _ => true,
     }
+}
+
+/// `JSONSerialization`'s `.prettyPrinted` without `.sortedKeys`: the keys
+/// in the order they came, `"key" : value`.
+pub fn pretty_unsorted(value: &Json) -> String {
+    if !is_valid(value) {
+        return String::new();
+    }
+    let mut out = String::new();
+    write_json_ordered(&mut out, value, 0, false);
+    out
 }
 
 /// The text indented when it is JSON, else as it was.

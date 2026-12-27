@@ -1,0 +1,22 @@
+{"answer":{"agent":true,"version":false},"input":"claude"}
+{"answer":{"agent":true,"version":false},"input":"codex"}
+{"answer":{"agent":true,"version":false},"input":"opencode"}
+{"answer":{"agent":true,"version":false},"input":"pi"}
+{"answer":{"agent":false,"version":false},"input":"gemini"}
+{"answer":{"agent":false,"version":false},"input":"Claude"}
+{"answer":{"agent":true,"version":false},"input":" claude "}
+{"answer":{"agent":true,"version":true},"input":"2.1.358"}
+{"answer":{"agent":true,"version":true},"input":"1.0"}
+{"answer":{"agent":false,"version":false},"input":"1"}
+{"answer":{"agent":false,"version":false},"input":"1."}
+{"answer":{"agent":false,"version":false},"input":".1"}
+{"answer":{"agent":false,"version":false},"input":"1..2"}
+{"answer":{"agent":false,"version":false},"input":"v1.2"}
+{"answer":{"agent":true,"version":true},"input":"١.٢"}
+{"answer":{"agent":false,"version":false},"input":"node"}
+{"answer":{"agent":false,"version":false},"input":"vite"}
+{"answer":{"agent":true,"version":false},"input":"mcp-server-github"}
+{"answer":{"agent":true,"version":false},"input":"MyMCP"}
+{"answer":{"agent":false,"version":false},"input":"postgres"}
+{"answer":{"agent":false,"version":false},"input":""}
+{"answer":{"agent":false,"version":false},"input":"  "}

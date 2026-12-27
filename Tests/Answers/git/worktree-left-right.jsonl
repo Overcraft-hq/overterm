@@ -1,0 +1,7 @@
+{"answer":[3,5],"input":{"output":"3\t5\n"}}
+{"answer":[0,0],"input":{"output":"0 0"}}
+{"answer":null,"input":{"output":"1"}}
+{"answer":null,"input":{"output":"a\tb"}}
+{"answer":null,"input":{"output":""}}
+{"answer":null,"input":{"output":"1\t2\t3"}}
+{"answer":[2,-1],"input":{"output":"+2\t-1"}}

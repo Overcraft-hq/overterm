@@ -1,0 +1,128 @@
+{"answer":[],"input":{"current":"1.6.9","last":null,"text":"crlf"}}
+{"answer":[],"input":{"current":"1.6.8","last":null,"text":"crlf"}}
+{"answer":[],"input":{"current":"2.0.0","last":null,"text":"crlf"}}
+{"answer":[],"input":{"current":"1.0.0","last":null,"text":"crlf"}}
+{"answer":[],"input":{"current":"1.6.9","last":"1.6.5","text":"crlf"}}
+{"answer":[],"input":{"current":"1.6.8","last":"1.6.5","text":"crlf"}}
+{"answer":[],"input":{"current":"2.0.0","last":"1.6.5","text":"crlf"}}
+{"answer":[],"input":{"current":"1.0.0","last":"1.6.5","text":"crlf"}}
+{"answer":[],"input":{"current":"1.6.9","last":"1.6.4","text":"crlf"}}
+{"answer":[],"input":{"current":"1.6.8","last":"1.6.4","text":"crlf"}}
+{"answer":[],"input":{"current":"2.0.0","last":"1.6.4","text":"crlf"}}
+{"answer":[],"input":{"current":"1.0.0","last":"1.6.4","text":"crlf"}}
+{"answer":[],"input":{"current":"1.6.9","last":"1.6.8","text":"crlf"}}
+{"answer":[],"input":{"current":"1.6.8","last":"1.6.8","text":"crlf"}}
+{"answer":[],"input":{"current":"2.0.0","last":"1.6.8","text":"crlf"}}
+{"answer":[],"input":{"current":"1.0.0","last":"1.6.8","text":"crlf"}}
+{"answer":[],"input":{"current":"1.6.9","last":"1.6.9","text":"crlf"}}
+{"answer":[],"input":{"current":"1.6.8","last":"1.6.9","text":"crlf"}}
+{"answer":[],"input":{"current":"2.0.0","last":"1.6.9","text":"crlf"}}
+{"answer":[],"input":{"current":"1.0.0","last":"1.6.9","text":"crlf"}}
+{"answer":[],"input":{"current":"1.6.9","last":"1.7.0","text":"crlf"}}
+{"answer":[],"input":{"current":"1.6.8","last":"1.7.0","text":"crlf"}}
+{"answer":[],"input":{"current":"2.0.0","last":"1.7.0","text":"crlf"}}
+{"answer":[],"input":{"current":"1.0.0","last":"1.7.0","text":"crlf"}}
+{"answer":[],"input":{"current":"1.6.9","last":"1.0.0","text":"crlf"}}
+{"answer":[],"input":{"current":"1.6.8","last":"1.0.0","text":"crlf"}}
+{"answer":[],"input":{"current":"2.0.0","last":"1.0.0","text":"crlf"}}
+{"answer":[],"input":{"current":"1.0.0","last":"1.0.0","text":"crlf"}}
+{"answer":[{"lines":["a\r","b\r"],"version":"1.0.0\r"}],"input":{"current":"1.6.9","last":"","text":"crlf"}}
+{"answer":[{"lines":["a\r","b\r"],"version":"1.0.0\r"}],"input":{"current":"1.6.8","last":"","text":"crlf"}}
+{"answer":[{"lines":["a\r","b\r"],"version":"1.0.0\r"}],"input":{"current":"2.0.0","last":"","text":"crlf"}}
+{"answer":[{"lines":["a\r","b\r"],"version":"1.0.0\r"}],"input":{"current":"1.0.0","last":"","text":"crlf"}}
+{"answer":[],"input":{"current":"1.6.9","last":null,"text":"empty"}}
+{"answer":[],"input":{"current":"1.6.8","last":null,"text":"empty"}}
+{"answer":[],"input":{"current":"2.0.0","last":null,"text":"empty"}}
+{"answer":[],"input":{"current":"1.0.0","last":null,"text":"empty"}}
+{"answer":[],"input":{"current":"1.6.9","last":"1.6.5","text":"empty"}}
+{"answer":[],"input":{"current":"1.6.8","last":"1.6.5","text":"empty"}}
+{"answer":[],"input":{"current":"2.0.0","last":"1.6.5","text":"empty"}}
+{"answer":[],"input":{"current":"1.0.0","last":"1.6.5","text":"empty"}}
+{"answer":[],"input":{"current":"1.6.9","last":"1.6.4","text":"empty"}}
+{"answer":[],"input":{"current":"1.6.8","last":"1.6.4","text":"empty"}}
+{"answer":[],"input":{"current":"2.0.0","last":"1.6.4","text":"empty"}}
+{"answer":[],"input":{"current":"1.0.0","last":"1.6.4","text":"empty"}}
+{"answer":[],"input":{"current":"1.6.9","last":"1.6.8","text":"empty"}}
+{"answer":[],"input":{"current":"1.6.8","last":"1.6.8","text":"empty"}}
+{"answer":[],"input":{"current":"2.0.0","last":"1.6.8","text":"empty"}}
+{"answer":[],"input":{"current":"1.0.0","last":"1.6.8","text":"empty"}}
+{"answer":[],"input":{"current":"1.6.9","last":"1.6.9","text":"empty"}}
+{"answer":[],"input":{"current":"1.6.8","last":"1.6.9","text":"empty"}}
+{"answer":[],"input":{"current":"2.0.0","last":"1.6.9","text":"empty"}}
+{"answer":[],"input":{"current":"1.0.0","last":"1.6.9","text":"empty"}}
+{"answer":[],"input":{"current":"1.6.9","last":"1.7.0","text":"empty"}}
+{"answer":[],"input":{"current":"1.6.8","last":"1.7.0","text":"empty"}}
+{"answer":[],"input":{"current":"2.0.0","last":"1.7.0","text":"empty"}}
+{"answer":[],"input":{"current":"1.0.0","last":"1.7.0","text":"empty"}}
+{"answer":[],"input":{"current":"1.6.9","last":"1.0.0","text":"empty"}}
+{"answer":[],"input":{"current":"1.6.8","last":"1.0.0","text":"empty"}}
+{"answer":[],"input":{"current":"2.0.0","last":"1.0.0","text":"empty"}}
+{"answer":[],"input":{"current":"1.0.0","last":"1.0.0","text":"empty"}}
+{"answer":[],"input":{"current":"1.6.9","last":"","text":"empty"}}
+{"answer":[],"input":{"current":"1.6.8","last":"","text":"empty"}}
+{"answer":[],"input":{"current":"2.0.0","last":"","text":"empty"}}
+{"answer":[],"input":{"current":"1.0.0","last":"","text":"empty"}}
+{"answer":[],"input":{"current":"1.6.9","last":null,"text":"heading only"}}
+{"answer":[],"input":{"current":"1.6.8","last":null,"text":"heading only"}}
+{"answer":[],"input":{"current":"2.0.0","last":null,"text":"heading only"}}
+{"answer":[],"input":{"current":"1.0.0","last":null,"text":"heading only"}}
+{"answer":[],"input":{"current":"1.6.9","last":"1.6.5","text":"heading only"}}
+{"answer":[],"input":{"current":"1.6.8","last":"1.6.5","text":"heading only"}}
+{"answer":[],"input":{"current":"2.0.0","last":"1.6.5","text":"heading only"}}
+{"answer":[],"input":{"current":"1.0.0","last":"1.6.5","text":"heading only"}}
+{"answer":[],"input":{"current":"1.6.9","last":"1.6.4","text":"heading only"}}
+{"answer":[],"input":{"current":"1.6.8","last":"1.6.4","text":"heading only"}}
+{"answer":[],"input":{"current":"2.0.0","last":"1.6.4","text":"heading only"}}
+{"answer":[],"input":{"current":"1.0.0","last":"1.6.4","text":"heading only"}}
+{"answer":[],"input":{"current":"1.6.9","last":"1.6.8","text":"heading only"}}
+{"answer":[],"input":{"current":"1.6.8","last":"1.6.8","text":"heading only"}}
+{"answer":[],"input":{"current":"2.0.0","last":"1.6.8","text":"heading only"}}
+{"answer":[],"input":{"current":"1.0.0","last":"1.6.8","text":"heading only"}}
+{"answer":[],"input":{"current":"1.6.9","last":"1.6.9","text":"heading only"}}
+{"answer":[],"input":{"current":"1.6.8","last":"1.6.9","text":"heading only"}}
+{"answer":[],"input":{"current":"2.0.0","last":"1.6.9","text":"heading only"}}
+{"answer":[],"input":{"current":"1.0.0","last":"1.6.9","text":"heading only"}}
+{"answer":[],"input":{"current":"1.6.9","last":"1.7.0","text":"heading only"}}
+{"answer":[],"input":{"current":"1.6.8","last":"1.7.0","text":"heading only"}}
+{"answer":[],"input":{"current":"2.0.0","last":"1.7.0","text":"heading only"}}
+{"answer":[],"input":{"current":"1.0.0","last":"1.7.0","text":"heading only"}}
+{"answer":[],"input":{"current":"1.6.9","last":"1.0.0","text":"heading only"}}
+{"answer":[],"input":{"current":"1.6.8","last":"1.0.0","text":"heading only"}}
+{"answer":[],"input":{"current":"2.0.0","last":"1.0.0","text":"heading only"}}
+{"answer":[],"input":{"current":"1.0.0","last":"1.0.0","text":"heading only"}}
+{"answer":[],"input":{"current":"1.6.9","last":"","text":"heading only"}}
+{"answer":[],"input":{"current":"1.6.8","last":"","text":"heading only"}}
+{"answer":[],"input":{"current":"2.0.0","last":"","text":"heading only"}}
+{"answer":[],"input":{"current":"1.0.0","last":"","text":"heading only"}}
+{"answer":[{"lines":["this one","and more"],"version":"1.6.9"}],"input":{"current":"1.6.9","last":null,"text":"main"}}
+{"answer":[{"lines":["skipped"],"version":"1.6.8"}],"input":{"current":"1.6.8","last":null,"text":"main"}}
+{"answer":[],"input":{"current":"2.0.0","last":null,"text":"main"}}
+{"answer":[],"input":{"current":"1.0.0","last":null,"text":"main"}}
+{"answer":[{"lines":["this one","and more"],"version":"1.6.9"},{"lines":["skipped"],"version":"1.6.8"},{"lines":["skipped too"],"version":"1.6.6"}],"input":{"current":"1.6.9","last":"1.6.5","text":"main"}}
+{"answer":[{"lines":["skipped"],"version":"1.6.8"},{"lines":["skipped too"],"version":"1.6.6"}],"input":{"current":"1.6.8","last":"1.6.5","text":"main"}}
+{"answer":[{"lines":["this one","and more"],"version":"1.6.9"},{"lines":["skipped"],"version":"1.6.8"},{"lines":["skipped too"],"version":"1.6.6"}],"input":{"current":"2.0.0","last":"1.6.5","text":"main"}}
+{"answer":[],"input":{"current":"1.0.0","last":"1.6.5","text":"main"}}
+{"answer":[{"lines":["this one","and more"],"version":"1.6.9"},{"lines":["skipped"],"version":"1.6.8"},{"lines":["skipped too"],"version":"1.6.6"},{"lines":["ran before","not a heading's"],"version":"1.6.5"}],"input":{"current":"1.6.9","last":"1.6.4","text":"main"}}
+{"answer":[{"lines":["skipped"],"version":"1.6.8"},{"lines":["skipped too"],"version":"1.6.6"},{"lines":["ran before","not a heading's"],"version":"1.6.5"}],"input":{"current":"1.6.8","last":"1.6.4","text":"main"}}
+{"answer":[{"lines":["this one","and more"],"version":"1.6.9"},{"lines":["skipped"],"version":"1.6.8"},{"lines":["skipped too"],"version":"1.6.6"},{"lines":["ran before","not a heading's"],"version":"1.6.5"}],"input":{"current":"2.0.0","last":"1.6.4","text":"main"}}
+{"answer":[],"input":{"current":"1.0.0","last":"1.6.4","text":"main"}}
+{"answer":[{"lines":["this one","and more"],"version":"1.6.9"}],"input":{"current":"1.6.9","last":"1.6.8","text":"main"}}
+{"answer":[],"input":{"current":"1.6.8","last":"1.6.8","text":"main"}}
+{"answer":[{"lines":["this one","and more"],"version":"1.6.9"}],"input":{"current":"2.0.0","last":"1.6.8","text":"main"}}
+{"answer":[],"input":{"current":"1.0.0","last":"1.6.8","text":"main"}}
+{"answer":[],"input":{"current":"1.6.9","last":"1.6.9","text":"main"}}
+{"answer":[],"input":{"current":"1.6.8","last":"1.6.9","text":"main"}}
+{"answer":[],"input":{"current":"2.0.0","last":"1.6.9","text":"main"}}
+{"answer":[],"input":{"current":"1.0.0","last":"1.6.9","text":"main"}}
+{"answer":[],"input":{"current":"1.6.9","last":"1.7.0","text":"main"}}
+{"answer":[],"input":{"current":"1.6.8","last":"1.7.0","text":"main"}}
+{"answer":[],"input":{"current":"2.0.0","last":"1.7.0","text":"main"}}
+{"answer":[],"input":{"current":"1.0.0","last":"1.7.0","text":"main"}}
+{"answer":[{"lines":["this one","and more"],"version":"1.6.9"},{"lines":["skipped"],"version":"1.6.8"},{"lines":["skipped too"],"version":"1.6.6"},{"lines":["ran before","not a heading's"],"version":"1.6.5"}],"input":{"current":"1.6.9","last":"1.0.0","text":"main"}}
+{"answer":[{"lines":["skipped"],"version":"1.6.8"},{"lines":["skipped too"],"version":"1.6.6"},{"lines":["ran before","not a heading's"],"version":"1.6.5"}],"input":{"current":"1.6.8","last":"1.0.0","text":"main"}}
+{"answer":[{"lines":["this one","and more"],"version":"1.6.9"},{"lines":["skipped"],"version":"1.6.8"},{"lines":["skipped too"],"version":"1.6.6"},{"lines":["ran before","not a heading's"],"version":"1.6.5"}],"input":{"current":"2.0.0","last":"1.0.0","text":"main"}}
+{"answer":[],"input":{"current":"1.0.0","last":"1.0.0","text":"main"}}
+{"answer":[{"lines":["this one","and more"],"version":"1.6.9"},{"lines":["skipped"],"version":"1.6.8"},{"lines":["skipped too"],"version":"1.6.6"},{"lines":["ran before","not a heading's"],"version":"1.6.5"}],"input":{"current":"1.6.9","last":"","text":"main"}}
+{"answer":[{"lines":["skipped"],"version":"1.6.8"},{"lines":["skipped too"],"version":"1.6.6"},{"lines":["ran before","not a heading's"],"version":"1.6.5"}],"input":{"current":"1.6.8","last":"","text":"main"}}
+{"answer":[{"lines":["this one","and more"],"version":"1.6.9"},{"lines":["skipped"],"version":"1.6.8"},{"lines":["skipped too"],"version":"1.6.6"},{"lines":["ran before","not a heading's"],"version":"1.6.5"}],"input":{"current":"2.0.0","last":"","text":"main"}}
+{"answer":[],"input":{"current":"1.0.0","last":"","text":"main"}}

@@ -1,0 +1,8 @@
+{"answer":"Dracula, light","input":{"dark":false,"name":"Dracula","selected":false,"yours":false}}
+{"answer":"Dracula, light, yours","input":{"dark":false,"name":"Dracula","selected":false,"yours":true}}
+{"answer":"Dracula, light, selected","input":{"dark":false,"name":"Dracula","selected":true,"yours":false}}
+{"answer":"Dracula, light, yours, selected","input":{"dark":false,"name":"Dracula","selected":true,"yours":true}}
+{"answer":"Dracula, dark","input":{"dark":true,"name":"Dracula","selected":false,"yours":false}}
+{"answer":"Dracula, dark, yours","input":{"dark":true,"name":"Dracula","selected":false,"yours":true}}
+{"answer":"Dracula, dark, selected","input":{"dark":true,"name":"Dracula","selected":true,"yours":false}}
+{"answer":"Dracula, dark, yours, selected","input":{"dark":true,"name":"Dracula","selected":true,"yours":true}}

@@ -4,6 +4,7 @@
 //! in it as UTF-16 offsets, as the editor and Swift's `NSRange` count them.
 
 pub mod bson;
+pub mod byte_count;
 mod collation;
 pub mod completion;
 pub mod connection;
@@ -18,6 +19,7 @@ pub mod format;
 mod json;
 pub mod kafka_wire;
 pub mod mongo;
+pub mod monitoring;
 pub mod number;
 pub mod observability;
 pub mod parameters;
@@ -31,4 +33,5 @@ pub mod sql_schema_change;
 pub mod sql_target;
 pub mod store;
 pub mod transactions;
+pub mod tunnel;
 mod units;

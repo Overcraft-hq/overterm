@@ -1,0 +1,14 @@
+{"answer":"••••••","input":{"name":"Authorization","piece":"header","value":"Bearer abc.def"}}
+{"answer":"••••••","input":{"name":"X-Api-Key","piece":"header","value":"k"}}
+{"answer":"••••••","input":{"name":"Cookie","piece":"header","value":"a=1"}}
+{"answer":"••••••","input":{"name":"set-cookie","piece":"header","value":"s=2; Path=/"}}
+{"answer":"••••••","input":{"name":"Proxy-Authorization","piece":"header","value":"Basic x"}}
+{"answer":"application/json","input":{"name":"Content-Type","piece":"header","value":"application/json"}}
+{"answer":"","input":{"name":"X-Token","piece":"header","value":""}}
+{"answer":"42","input":{"name":"x-request-id","piece":"header","value":"42"}}
+{"answer":"http://x.test/p","input":{"piece":"url","url":"http://x.test/p"}}
+{"answer":"https://user:••••••@x.test/p?a=1","input":{"piece":"url","url":"https://user:pw@x.test/p?a=1"}}
+{"answer":"http://x.test/?api_key=••••••&page=2&token=&sig=••••••&Signature=••••••#frag?token=z","input":{"piece":"url","url":"http://x.test/?api_key=k&page=2&token=&sig=s&Signature=t#frag?token=z"}}
+{"answer":"http://x.test/?access%5Ftoken=••••••&q","input":{"piece":"url","url":"http://x.test/?access%5Ftoken=v&q"}}
+{"answer":"http://x.test/?password=••••••&x=y&=z","input":{"piece":"url","url":"http://x.test/?password=a%20b&x=y&=z"}}
+{"answer":"http://x.test/#a?b=c","input":{"piece":"url","url":"http://x.test/#a?b=c"}}

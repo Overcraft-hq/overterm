@@ -159,3 +159,218 @@ fn a_repositorys_file() {
         json!([line, column])
     });
 }
+
+/// `.overterm/snippets.json` on disk, laid out as each case says: links
+/// need a Unix, and so do the modes compared.
+#[cfg(unix)]
+mod on_disk {
+    use std::fs;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::path::Path;
+
+    use overterm_answers::{load, text};
+    use overterm_snippets::repo::{self, MAX_BYTES, Problem, Read, RepoSnippet, WriteError};
+    use serde_json::{Value, json};
+
+    fn lay(layout: &str, text: &str, root: &Path, outside: &Path) {
+        let folder = root.join(".overterm");
+        let file = folder.join("snippets.json");
+        let max = usize::try_from(MAX_BYTES).expect("small");
+        match layout {
+            "none" => {}
+            "folder" => fs::create_dir_all(&folder).expect("made"),
+            "file" | "file-0600" | "large" | "exact" => {
+                fs::create_dir_all(&folder).expect("made");
+                let mut bytes = text.to_string();
+                if layout == "large" {
+                    bytes += &" ".repeat(max + 1 - text.len());
+                }
+                if layout == "exact" {
+                    bytes += &" ".repeat(max - text.len());
+                }
+                fs::write(&file, bytes).expect("written");
+                let mode = if layout == "file-0600" { 0o600 } else { 0o644 };
+                fs::set_permissions(&file, fs::Permissions::from_mode(mode)).expect("set");
+            }
+            "folder-link" => {
+                let elsewhere = outside.join("elsewhere");
+                fs::create_dir_all(&elsewhere).expect("made");
+                fs::write(elsewhere.join("snippets.json"), text).expect("written");
+                symlink(&elsewhere, &folder).expect("linked");
+            }
+            "file-link" => {
+                fs::create_dir_all(&folder).expect("made");
+                let target = outside.join("theirs.json");
+                fs::write(&target, text).expect("written");
+                symlink(&target, &file).expect("linked");
+            }
+            "folder-is-file" => fs::write(&folder, text).expect("written"),
+            "file-is-folder" => fs::create_dir_all(&file).expect("made"),
+            other => panic!("no layout {other}"),
+        }
+    }
+
+    fn problem(problem: &Problem) -> String {
+        if problem.line.is_none() { problem.message.clone() } else { "the JSON parser's".into() }
+    }
+
+    fn laid(input: &Value) -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
+        let base = tempfile::tempdir().expect("a folder");
+        let root = base.path().join("repo");
+        let outside = base.path().join("outside");
+        fs::create_dir_all(&root).expect("made");
+        fs::create_dir_all(&outside).expect("made");
+        lay(text(input, "layout"), text(input, "text"), &root, &outside);
+        (base, root, outside)
+    }
+
+    #[test]
+    fn read_without_following() {
+        load("snippets", "repo-read").check(|input| {
+            let (_base, root, _) = laid(input);
+            match repo::read(&root) {
+                Read::Missing => json!("missing"),
+                Read::Contents(contents) => json!({ "contents": {
+                    "snippets": contents.snippets.iter().map(|it| json!({
+                        "name": it.name, "command": it.command, "description": it.description, "group": it.group,
+                    })).collect::<Vec<_>>(),
+                    "skipped": contents.skipped,
+                }}),
+                Read::Broken(it) => json!({ "broken": problem(&it) }),
+                Read::Refused(why) => json!({ "refused": why }),
+            }
+        });
+    }
+
+    #[test]
+    fn added_without_following() {
+        load("snippets", "repo-add").check(|input| {
+            let (_base, root, outside) = laid(input);
+            let snippet =
+                RepoSnippet::new("Lint", "swiftlint --strict", None, Some("Checks".into()));
+            let result = match repo::add(&snippet, &root) {
+                Ok(()) => "added".to_string(),
+                Err(WriteError::Broken(it)) if it.line.is_some() => {
+                    "broken: the JSON parser's".into()
+                }
+                Err(error) => error.sentence(),
+            };
+            let file = root.join(".overterm/snippets.json");
+            let facts = fs::symlink_metadata(&file).ok().filter(fs::Metadata::is_file);
+            let written = facts.as_ref().and_then(|_| fs::read_to_string(&file).ok());
+            let mode = facts.map(|it| it.permissions().mode() & 0o777);
+            let mut left: Vec<String> = fs::read_dir(root.join(".overterm"))
+                .map(|it| it.flatten().map(|it| it.file_name().to_string_lossy().into_owned()).collect())
+                .unwrap_or_default();
+            left.sort();
+            let theirs = fs::read_to_string(outside.join("theirs.json")).ok();
+            json!({ "result": result, "file": written, "mode": mode, "left": left, "theirs": theirs })
+        });
+    }
+}
+
+fn map_of(value: &Value) -> std::collections::BTreeMap<String, String> {
+    value
+        .as_object()
+        .expect("values")
+        .iter()
+        .map(|(name, it)| (name.clone(), it.as_str().expect("a value").to_string()))
+        .collect()
+}
+
+#[test]
+fn snippets_about_a_file() {
+    use overterm_snippets::on_file;
+    load("snippets", "file-placeholders").check(|input| {
+        let command = input.as_str().expect("a command");
+        json!({ "placeholders": on_file::placeholders(command), "aboutAFile": on_file::is_about_a_file(command) })
+    });
+    load("snippets", "file-values").check(|input| {
+        json!(on_file::values(
+            text(input, "file"),
+            input["root"].as_str(),
+            input["line"].as_i64(),
+            input["selection"].as_str(),
+        ))
+    });
+    load("snippets", "file-fill").check(|input| {
+        let values = map_of(&input["values"]);
+        let command = text(input, "command");
+        json!({ "filled": on_file::fill(command, &values), "unfilled": on_file::unfilled(command, &values) })
+    });
+    load("snippets", "file-typed").check(|input| {
+        json!(on_file::typed(text(input, "command"), text(input, "root"), input["cwd"].as_str()))
+    });
+}
+
+#[test]
+fn the_checkouts_entry_points() {
+    use overterm_snippets::tasks::{self, RepoTask, Tool};
+    load("snippets", "make-targets").check(|input| {
+        json!(
+            tasks::make_targets(text(input, "text"))
+                .iter()
+                .map(|it| json!({ "name": it.name, "comment": it.comment, "phony": it.phony }))
+                .collect::<Vec<_>>()
+        )
+    });
+    load("snippets", "package-scripts")
+        .check(|input| json!(tasks::package_scripts(text(input, "text").as_bytes())));
+    load("snippets", "package-runner").check(|input| {
+        let files = input["files"]
+            .as_array()
+            .expect("files")
+            .iter()
+            .map(|it| it.as_str().expect("a name").to_string())
+            .collect();
+        json!(
+            tasks::package_runner(&files, input["packageJSON"].as_str().map(str::as_bytes)).name()
+        )
+    });
+    load("snippets", "just-recipes").check(|input| {
+        json!(tasks::just_recipes(text(input, "text"))
+            .iter()
+            .map(|it| json!({ "name": it.name, "parameters": it.parameters, "comment": it.comment }))
+            .collect::<Vec<_>>())
+    });
+    load("snippets", "make-targets").survives("text", 64, tasks::make_targets);
+    load("snippets", "just-recipes").survives("text", 64, tasks::just_recipes);
+    load("snippets", "package-scripts")
+        .survives("text", 64, |it| tasks::package_scripts(it.as_bytes()));
+    load("snippets", "task-command").check(|input| {
+        let tool = Tool::from_name(text(input, "tool")).expect("a tool");
+        let task = RepoTask::new(tool, text(input, "name"), None);
+        json!({ "command": task.command(), "label": tool.label() })
+    });
+}
+
+/// The entry points read from a folder of the test's own: links need a Unix.
+#[cfg(unix)]
+#[test]
+fn the_entry_points_read_without_following() {
+    use overterm_snippets::tasks;
+    load("snippets", "tasks-read").check(|input| {
+        let base = tempfile::tempdir().expect("a folder");
+        let root = base.path().join("repo");
+        let outside = base.path().join("outside");
+        std::fs::create_dir_all(&root).expect("made");
+        std::fs::create_dir_all(&outside).expect("made");
+        for (name, text) in map_of(&input["files"]) {
+            std::fs::write(root.join(name), text).expect("written");
+        }
+        for (name, text) in map_of(&input["links"]) {
+            std::fs::write(outside.join(&name), text).expect("written");
+            std::os::unix::fs::symlink(outside.join(&name), root.join(&name)).expect("linked");
+        }
+        if let Some(large) = input["large"].as_str() {
+            let count = usize::try_from(tasks::MAX_BYTES).expect("small") / 3 + 10;
+            std::fs::write(root.join(large), "x:\n".repeat(count)).expect("written");
+        }
+        json!(
+            tasks::read(&root)
+                .iter()
+                .map(|it| json!([it.tool.name(), it.name, it.detail]))
+                .collect::<Vec<_>>()
+        )
+    });
+}

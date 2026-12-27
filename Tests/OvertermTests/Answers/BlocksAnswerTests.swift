@@ -340,4 +340,24 @@ final class BlocksAnswerTests: XCTestCase {
         }
         SharedAnswers.check("blocks", "export", cases)
     }
+
+    func testExportFileName() throws {
+        let titles = [
+            "web", "", "npm run dev", "~/src/app — zsh", "a--b", "---", "..a..", ".hidden", "-.-x-.-", "Ünïcödé", "e\u{301}t\u{301}e\u{301}", "日本語",
+            "x²½", "emoji 👍🏽 here", String(repeating: "abcdefghij", count: 5), String(repeating: "x", count: 39) + "👍🏽tail",
+            String(repeating: "x", count: 39) + "-.y", "a/b\\c:d", "tab\tname", "a !\u{301}b", "-\u{301}", "under_score.v1", "١٢٣", "  ", "a\r\nb",
+        ]
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = .current
+        var cases: [SharedAnswers.Case] = []
+        for at in ["2026-12-01T14:05", "2026-01-09T00:00", "2001-02-03T23:59"] {
+            let parts = at.split(whereSeparator: { "-T:".contains($0) }).map { Int($0)! }
+            let date = try XCTUnwrap(
+                gregorian.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: parts[3], minute: parts[4])))
+            for title in titles {
+                cases.append(.init(["title": title, "at": at], PaneOutputExport.fileName(title: title, at: date)))
+            }
+        }
+        SharedAnswers.check("blocks", "file-name", cases)
+    }
 }

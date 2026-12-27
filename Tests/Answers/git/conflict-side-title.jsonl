@@ -1,0 +1,4 @@
+{"answer":"Ours · HEAD","input":{"label":"HEAD","side":"ours"}}
+{"answer":"Theirs · feature/cart","input":{"label":"feature/cart","side":"theirs"}}
+{"answer":"Ours","input":{"label":"","side":"ours"}}
+{"answer":"Theirs","input":{"label":null,"side":"theirs"}}

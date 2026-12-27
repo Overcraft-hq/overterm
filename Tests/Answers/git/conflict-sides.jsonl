@@ -1,0 +1,6 @@
+{"answer":{"labels":[["HEAD","feat"]],"ours":{"ranges":[[2,5]],"text":"a\nours\nb\n"},"theirs":{"ranges":[[2,7]],"text":"a\ntheirs\nb\n"}},"input":{"text":"a\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> feat\nb\n"}}
+{"answer":{"labels":[["HEAD","cart"],["HEAD","cart"]],"ours":{"ranges":[[0,8],[25,0]],"text":"one\ntwo\nmiddle ünïcode ✓\nend"},"theirs":{"ranges":[[0,0],[17,7]],"text":"middle ünïcode ✓\nnew 😀\nend"}},"input":{"text":"<<<<<<< HEAD\none\ntwo\n||||||| base\nold\n=======\n>>>>>>> cart\nmiddle ünïcode ✓\n<<<<<<< HEAD\n=======\nnew 😀\n>>>>>>> cart\nend"}}
+{"answer":{"labels":[],"ours":{"ranges":[],"text":"no conflicts here\n"},"theirs":{"ranges":[],"text":"no conflicts here\n"}},"input":{"text":"no conflicts here\n"}}
+{"answer":{"labels":[],"ours":{"ranges":[],"text":""},"theirs":{"ranges":[],"text":""}},"input":{"text":""}}
+{"answer":{"labels":[["HEAD","b"]],"ours":{"ranges":[[3,5]],"text":"x\r\nwin\r\ntail\r\n"},"theirs":{"ranges":[[3,7]],"text":"x\r\nlinux\r\ntail\r\n"}},"input":{"text":"x\r\n<<<<<<< HEAD\r\nwin\r\n=======\r\nlinux\r\n>>>>>>> b\r\ntail\r\n"}}
+{"answer":{"labels":[["HEAD","b"]],"ours":{"ranges":[[0,5]],"text":"last\n"},"theirs":{"ranges":[[0,6]],"text":"other\n"}},"input":{"text":"<<<<<<< HEAD\nlast\n=======\nother\n>>>>>>> b"}}

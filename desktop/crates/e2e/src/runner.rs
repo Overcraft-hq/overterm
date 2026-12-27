@@ -1,0 +1,126 @@
+//! Which scenarios run, and running them: each in a fresh window of its own.
+
+use std::collections::BTreeSet;
+use std::fmt::Write as _;
+use std::io::Write;
+use std::panic::{self, AssertUnwindSafe};
+
+use crate::{Drive, Needs, Run, Scenario, System};
+
+/// Picks scenarios by words, comma-separated: `window::tabs` one, `window`
+/// an area's, `*` all. Those this system can't run are left out, and those
+/// that need a window when there is no screen; a word that names nothing is
+/// an error, so a typo never runs nothing and passes.
+pub fn select<'a>(
+    all: &'a [Scenario],
+    words: &str,
+    system: System,
+    screen: bool,
+) -> Result<Vec<&'a Scenario>, String> {
+    let mut picked = BTreeSet::new();
+    for word in words.split(',').map(str::trim).filter(|word| !word.is_empty()) {
+        let matching: Vec<usize> = (0..all.len())
+            .filter(|&index| {
+                let scenario = &all[index];
+                word == "*" || word == scenario.area() || word == scenario.full_name()
+            })
+            .collect();
+        if matching.is_empty() {
+            return Err(format!("no scenario is {word:?}"));
+        }
+        picked.extend(matching);
+    }
+    Ok(picked
+        .into_iter()
+        .map(|index| &all[index])
+        .filter(|scenario| scenario.runs_on(system))
+        .filter(|scenario| screen || scenario.needs() == Needs::Headless)
+        .collect())
+}
+
+/// What makes a scenario its window: a fresh isolated run of the app each
+/// time, or why it couldn't.
+pub type Open<'a> = dyn FnMut(&Scenario) -> Result<Box<dyn Drive>, String> + 'a;
+
+/// What a run of several came to.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Report {
+    pub passed: Vec<String>,
+    /// Each with how many of its checks failed.
+    pub failed: Vec<(String, usize)>,
+}
+
+impl Report {
+    pub fn failures(&self) -> usize {
+        self.failed.iter().map(|(_, count)| count).sum()
+    }
+}
+
+/// Runs each, in a window `open` makes for it alone, and ends with
+/// `E2E DONE <failures>`. A scenario that panics, checks nothing, or whose
+/// window can't be made, fails; the others still run.
+pub fn run(scenarios: &[&Scenario], open: &mut Open<'_>, out: &mut dyn Write) -> Report {
+    let mut report = Report::default();
+    for scenario in scenarios {
+        let name = scenario.full_name();
+        let failures = match open(scenario) {
+            Err(why) => {
+                let _ = writeln!(out, "E2E FAIL {name}: its window opens — {why}");
+                1
+            }
+            Ok(mut drive) => {
+                let mut run = Run::new(name.clone(), drive.as_mut(), out);
+                let steps = scenario.steps();
+                let ended = panic::catch_unwind(AssertUnwindSafe(|| steps(&mut run)));
+                if let Err(panic) = ended {
+                    let why = panic
+                        .downcast_ref::<&str>()
+                        .map(|it| (*it).to_owned())
+                        .or_else(|| panic.downcast_ref::<String>().cloned())
+                        .unwrap_or_else(|| "it panicked".to_owned());
+                    run.fail(&why);
+                }
+                if run.checks() == 0 {
+                    run.fail("it checked nothing");
+                }
+                run.failures()
+            }
+        };
+        if failures == 0 {
+            report.passed.push(name);
+        } else {
+            report.failed.push((name, failures));
+        }
+    }
+    let _ = writeln!(out, "E2E DONE {}", report.failures());
+    report
+}
+
+/// Every scenario, a line each: its name, whether it needs a window, which
+/// systems, what it asks.
+pub fn listing(all: &[Scenario]) -> String {
+    let mut out = String::new();
+    for scenario in all {
+        let needs = match scenario.needs() {
+            Needs::Headless => "headless",
+            Needs::Window => "window",
+        };
+        let systems: Vec<&str> = System::ALL
+            .iter()
+            .filter(|system| scenario.runs_on(**system))
+            .map(|system| match system {
+                System::Mac => "mac",
+                System::Linux => "linux",
+                System::Windows => "windows",
+            })
+            .collect();
+        let _ = writeln!(
+            out,
+            "{}\t{needs}\t{}\t{}",
+            scenario.full_name(),
+            systems.join(","),
+            scenario.about()
+        );
+    }
+    out
+}

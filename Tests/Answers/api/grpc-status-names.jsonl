@@ -1,0 +1,6 @@
+{"answer":"STATUS -1","input":-1}
+{"answer":"OK","input":0}
+{"answer":"DEADLINE_EXCEEDED","input":4}
+{"answer":"UNAUTHENTICATED","input":16}
+{"answer":"STATUS 17","input":17}
+{"answer":"STATUS 99","input":99}
