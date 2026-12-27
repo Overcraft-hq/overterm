@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::disk::{create, list, rename, root_of};
+use crate::disk::{create, list, rename};
 
 struct Desk {
     _folder: tempfile::TempDir,
@@ -92,36 +92,6 @@ fn a_link_is_what_it_leads_to() {
     assert_eq!(of("loop"), (false, Some(("loop".into(), true))));
     assert_eq!(of("real"), (false, None));
     assert_eq!(desk.names("folder"), ["x"]);
-}
-
-#[test]
-fn a_tab_shows_the_checkout_it_is_in_but_never_the_persons_folder() {
-    let desk = Desk::new(&[
-        "home/.git/HEAD",
-        "home/code/shop/.git/HEAD",
-        "home/code/shop/src/deep/",
-        "home/tree/.git",
-        "home/tree/src/",
-        "home/plain/inner/",
-    ]);
-    let home = desk.top.join("home");
-    let root = |directory: &str| {
-        let root = root_of(&home.join(directory), Some(&home));
-        root.strip_prefix(&home).unwrap().to_string_lossy().replace('\\', "/")
-    };
-    for (directory, expected) in [
-        ("code/shop/src/deep", "code/shop"),
-        ("code/shop", "code/shop"),
-        ("tree/src", "tree"),
-        ("plain/inner", "plain/inner"),
-        ("code", "code"),
-        ("", ""),
-        ("nowhere/at/all", "nowhere/at/all"),
-    ] {
-        assert_eq!(root(directory), expected, "of {directory}");
-    }
-    let top = Path::new(if cfg!(windows) { r"C:\" } else { "/" });
-    assert_eq!(root_of(top, Some(&home)), top);
 }
 
 #[test]

@@ -136,18 +136,6 @@ fn number(text: &str) -> (&str, &str) {
     text.split_at(text.find(|it: char| !it.is_ascii_digit()).unwrap_or(text.len()))
 }
 
-/// The folder to show for a tab in `directory`: the checkout it is in, else
-/// itself. The person's own folder is never taken for a checkout, though some
-/// keep it in git: every tab would show it.
-pub fn root_of(directory: &Path, home: Option<&Path>) -> PathBuf {
-    let is_home = |folder: &Path| home.is_some_and(|it| it == folder);
-    let above = directory.ancestors().take(64).take_while(|it| !is_home(it));
-    // A worktree has a file there, a repository a folder.
-    let mut above = above.filter(|it| it.parent().is_some());
-    let top = above.find(|it| it.join(".git").symlink_metadata().is_ok());
-    top.unwrap_or(directory).to_owned()
-}
-
 /// Something new in a folder.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Made {

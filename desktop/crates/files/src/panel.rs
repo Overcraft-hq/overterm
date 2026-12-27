@@ -11,7 +11,7 @@ use gpui::{
     AnyView, App, Context, Entity, FocusHandle, ScrollStrategy, Task, UniformListScrollHandle,
     WeakEntity, Window, prelude::*,
 };
-use overterm_platform::{Folder, Platform};
+use overterm_platform::{Folder, Platform, checkout_of};
 use overterm_window::{About, ChromeTheme, Front, Icon, Panel, Stands, Workspace};
 
 use crate::disk;
@@ -183,10 +183,8 @@ impl FilesPanel {
             return self.set_root(None, cx);
         };
         let home = self.home.clone();
-        let found = cx.background_executor().spawn(async move {
-            let home = Some(home.as_path());
-            disk::root_of(&directory, home)
-        });
+        let found =
+            cx.background_executor().spawn(async move { checkout_of(&directory, Some(&home)) });
         self.placing = Some(cx.spawn(async move |this, cx| {
             let root = found.await;
             let _ = this.update(cx, |this, cx| this.set_root(Some(root), cx));
