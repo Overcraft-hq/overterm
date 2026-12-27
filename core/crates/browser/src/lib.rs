@@ -13,4 +13,5 @@ pub mod start;
 pub mod status_line;
 pub mod tab_row;
 pub mod toolbar;
+pub mod tools;
 pub mod url;
