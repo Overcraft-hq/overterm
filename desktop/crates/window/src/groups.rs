@@ -253,8 +253,7 @@ impl Workspace {
     /// colour.
     pub(crate) fn color_name(&self, id: GroupId, field: &Entity<Field>, cx: &mut Context<Self>) {
         let Some(group) = self.tabs.group(id) else { return };
-        let text = island::ink(group, self);
-        let selection = text.opacity(0.25);
+        let (text, selection) = island::ink(group, self);
         field.update(cx, |it, _| {
             it.colors = FieldColors { text, dim: text.opacity(0.6), selection };
         });

@@ -11,7 +11,7 @@ use overterm_layout::{Activity, Group, GroupId, Mark, Tab, TabId, Tile};
 use crate::card::tip;
 use crate::icons::{Icon, icon};
 use crate::strip::{Card, INSET, NESTED, Strip};
-use crate::theme::{ChromeTheme, color, status};
+use crate::theme::{ChromeTheme, behind, color, status};
 use crate::tile;
 use crate::workspace::Workspace;
 
@@ -29,10 +29,13 @@ pub(crate) fn ground(id: GroupId, it: &Workspace) -> Option<Hsla> {
     Some(it.theme.card.blend(wash(it.tabs.group(id)?, it)))
 }
 
-/// Its name's colour, on its chip.
-pub(crate) fn ink(group: &Group, it: &Workspace) -> Hsla {
+/// Its name's colour on its chip, and a selection's behind that.
+pub(crate) fn ink(group: &Group, it: &Workspace) -> (Hsla, Hsla) {
     let chip = Chip::of(group, it);
-    chip.ink(chip.holds)
+    let text = chip.ink(chip.holds);
+    let own = color(group.color.rgb());
+    let ground = if chip.holds { own } else { it.theme.card.blend(wash(group, it)) };
+    (text, behind(text, ground))
 }
 
 /// What it is while it follows the pointer.
