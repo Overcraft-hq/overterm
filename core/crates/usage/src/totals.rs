@@ -1,9 +1,10 @@
 //! What was used in a time, added up the ways that it is shown: by day, by
-//! project, by session and by model.
+//! project, by session and by model, in tokens and in money.
 //!
 //! What couldn't be read goes along with every sum that it may belong to, so
 //! none of them says more than is known ([`Sum::is_at_least`]).
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -15,6 +16,7 @@ use jiff::{Timestamp, ToSpan};
 use crate::claude::Claude;
 use crate::codex::Codex;
 use crate::plain::plain;
+use crate::prices::{self, Dollars, Estimate, Price};
 use crate::spending::{Agent, Log, Missing, Spending, Unread, Why};
 use crate::tokens::{self, Tokens};
 use crate::{moment, place};
@@ -82,10 +84,20 @@ impl Cut {
     }
 }
 
+/// What one model took.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Used {
+    /// `None`: the log doesn't say which.
+    pub model: Option<Arc<str>>,
+    pub tokens: Tokens,
+    /// An estimate at list prices. `None`: the model has no price here.
+    pub dollars: Option<Dollars>,
+}
+
 /// Some tokens, by the models that took them.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Sum {
-    models: Vec<(Option<Arc<str>>, Tokens)>,
+    pub models: Vec<Used>,
     /// The last reply in it.
     pub last: Option<Timestamp>,
     /// Something couldn't be read that may belong to it.
@@ -94,12 +106,20 @@ pub struct Sum {
 
 impl Sum {
     pub fn tokens(&self) -> Tokens {
-        self.models.iter().map(|(_, tokens)| *tokens).sum()
+        self.models.iter().map(|used| used.tokens).sum()
     }
 
-    /// `None`: the log doesn't say which.
-    pub fn models(&self) -> impl ExactSizeIterator<Item = (Option<&str>, Tokens)> {
-        self.models.iter().map(|(model, tokens)| (model.as_deref(), *tokens))
+    /// What it would cost at list prices.
+    pub fn estimate(&self) -> Estimate {
+        // Nothing costs nothing.
+        let nothing = self.models.is_empty().then(Dollars::default);
+        let none = Estimate { dollars: nothing, unpriced: 0, is_at_least: self.is_at_least };
+        self.models.iter().fold(none, |sum, used| match used.dollars {
+            None => Estimate { unpriced: sum.unpriced + used.tokens.total(), ..sum },
+            Some(dollars) => {
+                Estimate { dollars: Some(sum.dollars.unwrap_or_default() + dollars), ..sum }
+            }
+        })
     }
 
     /// "1.2M", or "≥ 1.2M".
@@ -109,9 +129,14 @@ impl Sum {
     }
 
     fn add(&mut self, cell: &Cell) {
-        match self.models.iter_mut().find(|(model, _)| *model == cell.model) {
-            Some((_, tokens)) => *tokens += cell.tokens,
-            None => self.models.push((cell.model.clone(), cell.tokens)),
+        let Used { model, tokens, dollars } = &cell.used;
+        match self.models.iter_mut().find(|used| used.model == *model) {
+            None => self.models.push(cell.used.clone()),
+            Some(used) => {
+                used.tokens += *tokens;
+                // A model has a price or it has none.
+                used.dollars = used.dollars.zip(*dollars).map(|(one, other)| one + other);
+            }
         }
         self.last = self.last.max(Some(moment::at(cell.last)));
     }
@@ -122,6 +147,13 @@ impl Sum {
 pub struct Day {
     pub date: Date,
     pub sum: Sum,
+}
+
+/// Whether the days are compared in money. In tokens when some of them have no
+/// price: a bar would be too short, and nobody would see that it is.
+pub fn is_in_dollars(days: &[Day]) -> bool {
+    let is_priced = |day: &Day| day.sum.estimate().unpriced == 0;
+    days.iter().all(is_priced) && days.iter().any(|day| !day.sum.models.is_empty())
 }
 
 /// One project, session or model.
@@ -161,7 +193,8 @@ impl Row {
                 format!("{} · {start}", of_project(project, "No folder"))
             }
             Of::Model(model) => {
-                model.as_deref().map_or_else(|| "No model named".to_owned(), |it| plain(it).into())
+                let short = |model: &str| prices::short_name(&plain(model));
+                model.as_deref().map_or_else(|| "No model named".to_owned(), short)
             }
         }
     }
@@ -182,8 +215,7 @@ impl Row {
 struct Cell {
     log: u32,
     day: u32,
-    model: Option<Arc<str>>,
-    tokens: Tokens,
+    used: Used,
     last: u32,
 }
 
@@ -215,36 +247,45 @@ impl Totals {
     /// `spendings` were read for the time from `since` to `now`.
     pub fn of(spendings: &[Spending], since: Timestamp, now: Timestamp, zone: &TimeZone) -> Self {
         let days = days(since, now, zone);
-        let (mut logs, mut cells) = (Vec::new(), Vec::<Cell>::new());
-        let mut names: HashMap<&str, Arc<str>> = HashMap::new();
+        let (mut logs, mut cells) = (Vec::new(), Vec::<(Option<&Price>, Cell)>::new());
+        // The models by their names, each with its price if it has one.
+        let mut models = HashMap::new();
         let mut places: HashMap<(u32, u32, Option<&str>), usize> = HashMap::new();
         for spending in spendings {
             let first = logs.len() as u32;
             logs.extend(spending.logs().iter().map(|log| (spending.agent, log.clone())));
             // Most replies are like the one before them.
-            let mut last = None;
+            let mut before = None;
             for (log, reply) in spending.numbered() {
                 let at = moment::seconds(reply.at);
                 let day = days.partition_point(|(_, start)| *start <= at).saturating_sub(1) as u32;
                 let key = (first + log, day, reply.model);
-                let place = match last {
+                let place = match before {
                     Some((other, place)) if other == key => place,
                     _ => *places.entry(key).or_insert_with(|| {
-                        let model = reply.model.map(|name| {
-                            names.entry(name).or_insert_with(|| Arc::from(name)).clone()
-                        });
-                        let (log, tokens) = (first + log, Tokens::default());
-                        cells.push(Cell { log, day, model, tokens, last: 0 });
+                        let known = |name| {
+                            let new = || (Arc::<str>::from(name), prices::of(name));
+                            models.entry(name).or_insert_with(new).clone()
+                        };
+                        let (model, price) = reply.model.map(known).unzip();
+                        let used = Used { model, tokens: Tokens::default(), dollars: None };
+                        let cell = Cell { log: first + log, day, used, last: 0 };
+                        cells.push((price.flatten(), cell));
                         cells.len() - 1
                     }),
                 };
-                last = Some((key, place));
-                cells[place].tokens += reply.tokens;
-                cells[place].last = cells[place].last.max(at);
+                before = Some((key, place));
+                let (price, cell) = &mut cells[place];
+                cell.last = at.max(cell.last);
+                cell.used.tokens += reply.tokens;
+                // Each for itself: a long request costs more, many short ones don't.
+                if let Some(price) = price {
+                    *cell.used.dollars.get_or_insert_default() += price.of_request(reply.tokens);
+                }
             }
         }
         let missing = spendings.iter().map(|it| (it.agent, it.missing.clone())).collect();
-        Self { days, logs, cells, missing }
+        Self { days, logs, cells: cells.into_iter().map(|(_, cell)| cell).collect(), missing }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -273,8 +314,8 @@ impl Totals {
         self.days.iter().enumerate().map(day).collect()
     }
 
-    /// The most first. A folder belongs to the deepest of `roots` that it is in,
-    /// the checkouts that are known.
+    /// What cost the most first. A folder belongs to the deepest of `roots` that
+    /// it is in, the checkouts that are known.
     pub fn by_project(&self, roots: &[String]) -> Vec<Row> {
         // A log that can't be read may be of any of them.
         let is_at_least = self.is_missing(None, |_| true);
@@ -288,7 +329,7 @@ impl Totals {
         )
     }
 
-    /// The most first, each with the agents that it started.
+    /// What cost the most first, each with the agents that it started.
     pub fn by_session(&self, roots: &[String]) -> Vec<Row> {
         let mut folders: HashMap<(Agent, &str), &str> = HashMap::new();
         for (agent, log) in &self.logs {
@@ -314,15 +355,15 @@ impl Totals {
         )
     }
 
-    /// The most first.
+    /// What cost the most first.
     pub fn by_model(&self) -> Vec<Row> {
         self.rows(
-            |_, cell| cell.model.clone(),
+            |_, cell| cell.used.model.clone(),
             |_, sum| {
-                let model = &sum.models[0].0;
+                let model = &sum.models[0].model;
                 let is_missing =
                     |cell: &Cell| self.is_missing(Some(self.logs[cell.log as usize].0), |_| true);
-                let mut of_it = self.cells.iter().filter(|cell| cell.model == *model);
+                let mut of_it = self.cells.iter().filter(|cell| cell.used.model == *model);
                 (Of::Model(model.as_deref().map(str::to_owned)), of_it.any(is_missing))
             },
         )
@@ -386,7 +427,9 @@ impl Totals {
             })
             .collect();
         // Those that are equal stay in the order of their names.
-        rows.sort_by_key(|row| std::cmp::Reverse(row.sum.tokens().total()));
+        rows.sort_by_cached_key(|row| {
+            Reverse((row.sum.estimate().dollars, row.sum.tokens().total()))
+        });
         rows
     }
 }

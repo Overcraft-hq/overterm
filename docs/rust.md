@@ -1620,7 +1620,25 @@ network and writes nothing. `cargo doc -p overterm-usage --open` has all of it.
   of is shown under its own name. Two accounts of Claude's stand beside each other;
   one in two folders is one, with its newest figures.
 - **What couldn't be read is said** (`Missing`): files, those that Codex has
-  compressed, and that it was told to stop.
+  compressed, and that it was told to stop. A sum that it may belong to is "at
+  least" that much (`Sum::is_at_least`): not the other agent's, not another
+  session's, and not a day after nobody wrote to the file any more.
+- **The days are the person's** (`totals`), from midnight to midnight in the zone
+  that it is given, with 23 or 25 hours when the clocks change. The replies are
+  added up once by log, day and model; by day, project, session and model are cut
+  from that. A project is the deepest known checkout that a folder is in, by the
+  parts of its path: it may be gone, or another system's.
+- **Money is an estimate at list prices** (`prices`), with "≈" before it and a
+  sentence beside it (`Estimate`). A model is known by all of its name, one day's
+  of it (`-20261001`) too; any other has no price, and the sum says how many tokens
+  that leaves out. The table has the day on which it was read and the two pages; to
+  bring it up to date, change it and `tests/data/prices.txt`, which has the
+  columns as the pages do. A long request (over 272,000 tokens for OpenAI's, over
+  100,000 for Haiku 5.5) costs more for all of it, so each reply has its price
+  before anything is added up. Codex doesn't say how long a cache lives that it
+  writes into: it counts as the one of half an hour, which is what it gets when it
+  doesn't ask. Not counted are the prices for batch, flex, fast and regional
+  processing, searches, and what a subscription includes.
 
 | | |
 |---|---|
@@ -1641,6 +1659,7 @@ with ext4, from the system's memory:
 | 30 days, for the first time: all of it | 0.32 s | 0.8 s |
 | 30 days, one log has grown by nine lines | 9 ms | 18 ms |
 | A day again | 3 ms | 4 ms |
+| Their sums, and all four cuts of them, once 30 days are read | 1.3 ms, 2.6 ms | |
 | Codex's limits | 1 ms | 1 ms |
 | A log of 5 GB, nearly all of it one line; and when it has grown | 0.6 s, 0.2 ms | 0.45 s, 0.1 ms |
 

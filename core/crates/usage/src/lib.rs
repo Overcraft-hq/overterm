@@ -10,6 +10,7 @@ mod moment;
 mod place;
 pub mod places;
 mod plain;
+pub mod prices;
 pub mod quota;
 mod scan;
 pub mod spending;

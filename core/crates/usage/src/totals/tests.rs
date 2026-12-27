@@ -93,7 +93,7 @@ fn a_folder_below_a_checkout_counts_as_the_checkouts() {
     assert_eq!(rows[1].of, Of::Project(Some("/src/api".to_owned())));
     assert_eq!(rows[1].detail("/src").as_deref(), Some("~/api"));
     assert_eq!(rows[2].detail("/src"), None);
-    assert_eq!(rows[1].sum.models().len(), 3);
+    assert_eq!(rows[1].sum.models.len(), 3);
     assert_eq!(rows[1].sum.last, Some(time(NOON)));
     // No checkout is known: each folder is its own.
     let names = [("apiary", 300), ("api", 150), ("core", 20), ("No folder in its log", 7)];
@@ -127,13 +127,9 @@ fn two_agents_may_call_their_sessions_the_same() {
 #[test]
 fn every_model_and_all_of_it() {
     let totals = both();
-    let names = [
-        ("claude-opus-5", 400),
-        ("gpt-5.6-sol", 50),
-        ("claude-sonnet-5", 20),
-        ("No model named", 7),
-    ];
+    let names = [("opus 5", 400), ("gpt 5.6 sol", 50), ("sonnet 5", 20), ("No model named", 7)];
     assert_eq!(said(&totals.by_model()), owned(names));
+    assert_eq!(totals.by_model()[0].detail("").as_deref(), Some("claude-opus-5"));
     assert_eq!(totals.sum().tokens().total(), 477);
     assert_eq!(totals.of_agent(Agent::Codex).tokens().total(), 50);
     assert_eq!(totals.of_agent(Agent::Claude).words(), "427");
@@ -269,7 +265,7 @@ fn a_sum_that_may_be_more_says_so() {
     };
     let sessions = [("api · one", false), ("web · two", true), ("No folder · one", false)];
     assert_eq!(at_least(found.by_session(&[])), sessions.map(|(it, is)| (it.to_owned(), is)));
-    let models = [("claude-opus-5", true), ("gpt-5.6-sol", false)];
+    let models = [("opus 5", true), ("gpt 5.6 sol", false)];
     assert_eq!(at_least(found.by_model()), models.map(|(it, is)| (it.to_owned(), is)));
     assert!(found.by_project(&[]).iter().all(|row| row.sum.is_at_least));
     let days: Vec<bool> = found.by_day().iter().map(|day| day.sum.is_at_least).collect();
@@ -288,6 +284,63 @@ fn a_sum_that_may_be_more_says_so() {
     let found = totals(&claude, &stopped);
     assert!(found.by_day().iter().all(|day| day.sum.is_at_least));
     assert_eq!(found.missing()[0], "Not all logs are read yet.");
+}
+
+#[test]
+fn what_has_no_price_is_said_and_never_guessed() {
+    let million = 1_000_000;
+    let made: &[Made] = &[
+        ("little", Some("/src/a"), &[(EARLIER, "claude-opus-5", million / 10)]),
+        ("much", Some("/src/b"), &[(EARLIER, "nobody-knows-1", 2 * million)]),
+        (
+            "both",
+            Some("/src/c"),
+            &[
+                (EARLIER, "claude-opus-5", million),
+                (EARLIER, "nobody-knows-1", million),
+                (NOON, "", 5),
+            ],
+        ),
+    ];
+    let since = time("2026-10-14T00:00:00Z");
+    let totals = |made| {
+        Totals::of(&[spending(Agent::Claude, NOON, made)], since, time(NOON), &TimeZone::UTC)
+    };
+    let found = totals(made);
+    let all = found.sum().estimate();
+    assert_eq!(all.words().as_deref(), Some("≈ $5.50 or more"));
+    assert_eq!(all.unpriced, 3_000_005);
+    // What cost the most is the first, and what has no price the last.
+    let rows = found.by_project(&[]);
+    let costs = [("c", Some("≈ $5.00 or more")), ("a", Some("≈ $0.50")), ("b", None)];
+    let words = |row: &Row| (row.title(), row.sum.estimate().words());
+    let expected = costs.map(|(name, words)| (name.to_owned(), words.map(str::to_owned)));
+    assert_eq!(rows.iter().map(words).collect::<Vec<_>>(), expected);
+
+    // Days are compared in money only where all of it has a price.
+    assert!(!is_in_dollars(&found.by_day()));
+    let days = totals(&made[..1]).by_day();
+    assert!(is_in_dollars(&days));
+    assert_eq!(days[0].sum.estimate().words().as_deref(), Some("≈ $0.00"));
+    assert!(!is_in_dollars(&totals(&[]).by_day()));
+}
+
+/// Two requests of 60,000 tokens are no long one, however they are added up.
+#[test]
+fn a_long_request_is_told_before_anything_is_added_up() {
+    let made: &[Made] = &[(
+        "one",
+        None,
+        &[
+            (EARLIER, "claude-haiku-5-5", 60_000),
+            (EARLIER, "claude-haiku-5-5", 60_000),
+            (EARLIER, "claude-haiku-5-5", 120_000),
+        ],
+    )];
+    let totals =
+        Totals::of(&[spending(Agent::Claude, NOON, made)], EPOCH, time(NOON), &TimeZone::UTC);
+    let dollars = totals.sum().estimate().dollars.unwrap();
+    assert_eq!(dollars.amount(), 0.006 + 0.006 + 0.06);
 }
 
 /// A folder may be called anything, and so may a model.
@@ -348,7 +401,10 @@ fn what_is_in_the_logs_is_in_the_totals() {
     let week = read(Period::Week);
     let counts: Vec<u64> = week.by_day().iter().map(|day| day.sum.tokens().total()).collect();
     assert_eq!(counts, [0, 0, 0, 0, 0, 0, 3, 16]);
-    assert_eq!(said(&week.by_session(&roots)), owned([("api · two", 12), ("api · one", 7)]));
+    assert_eq!(said(&week.by_session(&roots)), owned([("api · one", 7), ("api · two", 12)]));
+    // 3 × $5 and 4 × $25, 10 × $5 and 2 × $30, for a million.
+    let costs = week.by_session(&roots).into_iter().map(|row| row.sum.estimate().dollars.unwrap());
+    assert_eq!(costs.map(|dollars| dollars.amount()).collect::<Vec<_>>(), [115e-6, 110e-6]);
 }
 
 proptest! {
@@ -359,8 +415,7 @@ proptest! {
         zone_number in 0..4usize,
     ) {
         let now = time(NOON);
-        let mut models = vec!["a".to_owned(), "b".to_owned(), "c".to_owned()];
-        models.sort();
+        let models = ["claude-opus-5", "claude-haiku-5-5", "a"].map(str::to_owned);
         let period = Period::Month;
         let zone = zone(["UTC", "Asia/Kathmandu", "America/New_York", "Europe/Berlin"][zone_number]);
         let since = period.start(now, &zone);
@@ -379,16 +434,25 @@ proptest! {
         let expected = spending.tokens();
         let totals = Totals::of(&[spending], since, now, &zone);
         prop_assert_eq!(totals.sum().tokens(), expected);
+        let cost = |sums: &[&Sum]| {
+            let all = sums.iter().map(|sum| sum.estimate());
+            all.fold((Dollars::default(), 0), |(dollars, unpriced), it| {
+                (dollars + it.dollars.unwrap_or_default(), unpriced + it.unpriced)
+            })
+        };
+        let costs = cost(&[&totals.sum()]);
         let roots = ["/src/1".to_owned(), "/src".to_owned()];
         let rows = [totals.by_project(&roots), totals.by_session(&roots), totals.by_model()];
         for rows in &rows {
             prop_assert_eq!(rows.iter().map(|row| row.sum.tokens()).sum::<Tokens>(), expected);
-            let counts: Vec<u64> = rows.iter().map(|row| row.sum.tokens().total()).collect();
-            prop_assert!(counts.is_sorted_by(|one, other| one >= other));
+            prop_assert_eq!(cost(&rows.iter().map(|row| &row.sum).collect::<Vec<_>>()), costs);
+            let dollars = rows.iter().map(|row| row.sum.estimate().dollars);
+            prop_assert!(dollars.is_sorted_by(|one, other| one >= other));
         }
         let days = totals.by_day();
         prop_assert_eq!(days.iter().map(|day| day.sum.tokens()).sum::<Tokens>(), expected);
-        prop_assert!(days.len() == 31);
+        prop_assert_eq!(cost(&days.iter().map(|day| &day.sum).collect::<Vec<_>>()), costs);
+        prop_assert_eq!(days.len(), 31);
         for day in days {
             let last = day.sum.last.map(|at| zone.to_datetime(at).date());
             prop_assert!(last.is_none_or(|date| date == day.date));
