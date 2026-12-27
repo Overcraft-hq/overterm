@@ -9,6 +9,7 @@ pub mod example;
 pub mod graphql;
 pub mod http_file;
 pub mod import;
+pub mod mcp_config;
 pub mod mock;
 pub mod openapi;
 pub mod plan;

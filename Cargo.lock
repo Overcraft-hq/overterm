@@ -4536,6 +4536,8 @@ version = "0.0.0"
 dependencies = [
  "jiff 1.1.1",
  "overterm-answers",
+ "overterm-platform",
+ "overterm-settings",
  "regex",
  "serde_json",
  "tempfile",
