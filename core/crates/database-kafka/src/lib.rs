@@ -121,6 +121,10 @@ impl KafkaConfig {
     }
 }
 
+fn closed_words(address: &str) -> String {
+    format!("{address} closed the connection.")
+}
+
 fn failed(failure: Failure) -> DatabaseError {
     DatabaseError::failed(failure.message)
 }
@@ -158,9 +162,13 @@ impl Link {
         let frame = wire::request(api, version, id, body);
         let address = self.address.clone();
         let exchange = async {
-            let closed = || DatabaseError::failed(format!("{address} closed the connection."));
-            self.socket.write_all(&frame).await.map_err(|_| closed())?;
-            self.socket.flush().await.map_err(|_| closed())?;
+            let closed = || DatabaseError::failed(closed_words(&address));
+            // A write that fails is a peer that has closed: what it said
+            // before closing (a TLS alert) may still be read.
+            let written = match self.socket.write_all(&frame).await {
+                Ok(()) => self.socket.flush().await.is_ok(),
+                Err(_) => false,
+            };
             loop {
                 if let Some((correlation, answer, length)) =
                     wire::answer(&self.buffer).map_err(failed)?
@@ -184,6 +192,8 @@ impl Link {
                         )));
                     }
                     Ok(0) | Err(_) => return Err(closed()),
+                    // Nothing it says now answers a request it never had.
+                    Ok(_) if !written => return Err(closed()),
                     Ok(_) => {}
                 }
             }
@@ -365,6 +375,7 @@ impl Session {
             SslMode::VerifyFull if self.config.ca_file.trim().is_empty() => Some(Trust::System),
             SslMode::VerifyFull => Some(Trust::Bundle(self.config.ca_file.trim().to_string())),
         };
+        let mut asked = None;
         let socket: Box<dyn Socket> = match trust {
             None => Box::new(tcp),
             Some(trust) => {
@@ -376,6 +387,8 @@ impl Session {
                 let tls = overterm_database_tls::client_with(&trust, presented.as_ref()).map_err(
                     |error| DatabaseError::failed(format!("TLS couldn't be set up: {error}")),
                 )?;
+                let (tls, noted) = overterm_database_tls::noting_certificate_requests(&tls);
+                asked = Some(noted);
                 let name = self.config.server_name.clone().unwrap_or_else(|| host.to_string());
                 let secured =
                     overterm_database_tls::connect(tcp, tls, &name).await.map_err(|error| {
@@ -406,6 +419,16 @@ impl Session {
             }
             // The broker's TLS alert, already said.
             Err(error) if error.to_string().starts_with("TLS with ") => return Err(error),
+            // It asked for a certificate, none was given, and it closed: its
+            // alert lost (`noting_certificate_requests`), the refusal is that.
+            Err(error)
+                if error.to_string() == closed_words(&address)
+                    && asked.as_ref().is_some_and(|it| it.is_set()) =>
+            {
+                return Err(DatabaseError::failed(format!(
+                    "TLS with {address} failed — the broker asks for a client certificate: choose one in Edit Connection…. (It asked for one, and closed the connection when none was given.)"
+                )));
+            }
             Err(error) => {
                 return Err(DatabaseError::failed(
                     if self.config.ssl_mode == SslMode::Disable
