@@ -4,11 +4,11 @@ use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use jiff::{Timestamp, tz::TimeZone};
+use jiff::Timestamp;
 use overterm_activity::agent::Agent;
-use overterm_platform::kept;
 use serde_json::Value;
 
+use crate::file::Kept;
 use crate::task::{Archived, PullRequest, Task, worktree_of};
 
 /// The tasks there are, the oldest first, in a file of this user's alone.
@@ -17,71 +17,28 @@ use crate::task::{Archived, PullRequest, Task, worktree_of};
 /// for is so, and is written with the next change.
 #[derive(Debug)]
 pub struct Tasks {
-    file: PathBuf,
+    file: Kept,
     tasks: Vec<Task>,
     /// What this version can't read at all, for a newer one.
     unread: Vec<Value>,
-    is_locked: bool,
-    note: Option<String>,
 }
 
 impl Tasks {
-    /// Nobody begins so many that they take more.
-    const MOST: u64 = 32 << 20;
-
     pub fn open(file: impl Into<PathBuf>) -> Self {
-        let file = file.into();
-        let mut it =
-            Self { file, tasks: Vec::new(), unread: Vec::new(), is_locked: false, note: None };
-        let list = match kept::read(&it.file, Self::MOST) {
-            Ok(None) => return it,
-            Ok(Some(bytes)) => serde_json::from_slice(&bytes).ok(),
-            Err(error) => {
-                it.lock(&error);
-                return it;
+        let (file, found) = Kept::open(file.into(), "tasks", Value::is_array);
+        let mut it = Self { file, tasks: Vec::new(), unread: Vec::new() };
+        for one in found.iter().flat_map(|list| list.as_array().into_iter().flatten()) {
+            match Task::read(one) {
+                Some(task) => it.tasks.push(task),
+                None => it.unread.push(one.clone()),
             }
-        };
-        match list {
-            Some(Value::Array(list)) => {
-                for one in list {
-                    match Task::read(&one) {
-                        Some(task) => it.tasks.push(task),
-                        None => it.unread.push(one),
-                    }
-                }
-            }
-            _ => it.lay_aside(),
         }
         it
     }
 
-    /// The next one written would take its place, with every task in it.
-    fn lay_aside(&mut self) {
-        let now = Timestamp::now().to_zoned_datetime(TimeZone::system());
-        match kept::set_aside(&self.file, now.strftime("%Y-%m-%d-%H%M%S")) {
-            Ok(aside) => {
-                self.note = Some(format!(
-                    "{} couldn't be read. It is kept as {}, and the tasks in it aren't shown.",
-                    self.file.display(),
-                    aside.file_name().unwrap_or_default().display(),
-                ));
-            }
-            Err(error) => self.lock(&error),
-        }
-    }
-
-    fn lock(&mut self, error: &io::Error) {
-        self.is_locked = true;
-        let file = self.file.display();
-        self.note = Some(format!(
-            "{file} couldn't be read, so it isn't written over, and new tasks are gone when \
-             Overterm is closed: {error}"
-        ));
-    }
-
     /// What the person should know of the file.
     pub fn note(&self) -> Option<&str> {
-        self.note.as_deref()
+        self.file.note()
     }
 
     pub fn all(&self) -> &[Task] {
@@ -219,12 +176,7 @@ impl Tasks {
     }
 
     fn write(&self) -> io::Result<()> {
-        if self.is_locked {
-            return Err(io::Error::other(self.note().unwrap_or_default().to_owned()));
-        }
         let all = self.tasks.iter().map(Task::written).chain(self.unread.iter().cloned());
-        let mut bytes = serde_json::to_vec_pretty(&Value::Array(all.collect()))?;
-        bytes.push(b'\n');
-        kept::write(&self.file, &bytes)
+        self.file.write(&Value::Array(all.collect()))
     }
 }

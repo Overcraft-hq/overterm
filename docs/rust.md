@@ -32,7 +32,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
 | `core/crates/docker` | the Docker engine as Overterm speaks to it: found as the CLI finds it, reached over `overterm-net` (a remote one through the system's ssh forwarding its socket, started by `overterm-platform`), the `docker` CLI run through `overterm-platform` for what the API doesn't say (Compose's resolved files, buildx's history, Scout, a runtime's status), a fake engine of the tests' own; its answers, its log and JSON streams, archives, builds, Scout's reports, image names, stats, platforms, the lists' filter, Testcontainers' runs, Compose's projects — its files read, never written — and what they say (`facts`), an image older than its code (`stale`), a commit's plan, a volume's and a container's files; what a resource page's state shares, `page-state.md` |
 | `core/crates/usage` | what the agents used and what is left, from the files that Claude Code and Codex write themselves |
-| `core/crates/tasks` | what New Task began: each task's text, worktree, agent and pull request, kept beyond its tab; one put away and taken up again |
+| `core/crates/tasks` | what New Task began: each task's text, worktree, agent and pull request, kept beyond its tab; what a new one begins with, and one put away and taken up again |
 | `core/crates/checkpoints` | a checkout as it was at an agent's every turn, kept beside the repository; compared with, and put back |
 | `core/crates/bridge` | the server by which agents reach the app's tools, and the one place where a person is asked for a yes |
 | `core/crates/logs` | a log read and kept, whoever writes it (Docker, Kubernetes): lines, the feed's bounded store, errors and pins, the paths a line names, a source followed again |
@@ -2521,6 +2521,13 @@ interface. It asks neither git nor an agent; what is learnt elsewhere is noted.
 - **Deleted is a worktree that is gone from a disk that is there**
   (`overterm_platform::is_deleted`). The task of one on a disk that nobody has
   plugged in stays, however long.
+- **What a new one begins with** is the person's own, by repository, in three files
+  beside it: `setup` (files to copy, a command before the agent starts, the ones for Run
+  and before a worktree goes), `ports` and `presets`. A command that came with the
+  repository would be somebody else's. Files are copied (`copy`) only out of the
+  repository and only into the worktree, whatever links are there, and over nothing.
+- **A block of ports** (`ports`) lies where no system takes one for a connection by
+  itself: from 42000, and on Linux, which begins with that at 32768, from 20000.
 - **An agent's idea is never taken for the person's** (`is_an_agents`), also when the
   file says it in a way that this version can't read; the same goes for an archived
   one, which has no worktree on purpose.
