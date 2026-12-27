@@ -163,6 +163,12 @@ start to delete.
 
 - **A run is asked to end once**, whoever does it first, the person or the quit:
   at a second interrupt Terraform gives up at once, and leaves its lock.
+- **Only a person who insists asks again** (`Run::insisted_by`): for what takes
+  long to tidy up after a stop, or can't be stopped. The press sends the run's
+  own signal once more and kills what is still there when its grace is over; it
+  says whether it was heard, came too late, or was for a run that was let go. By
+  Terraform's source its second interrupt ends the tidying and names what is
+  left, which nobody knows after a kill: give it the time to say so.
 - An app that crashes or is killed lets nothing go: its children are ended.
 - As tried: with a program of ours, `tests/quitting.rs`. With the real terraform
   and a real lock nobody has yet.

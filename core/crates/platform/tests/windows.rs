@@ -13,9 +13,9 @@ use std::time::{Duration, Instant};
 
 use overterm_platform::process::warden::Guard;
 use overterm_platform::process::{
-    Cancel, Command, Confined, Environment, Exit, Finished, Keep, Leftovers, Outcome, ProcessError,
-    ProcessId, Processes, PtyReader, PtySize, Ready, Run, Runner, Service, ServiceError,
-    ServiceStart, Signal, Stopped, Stream, find_program,
+    Cancel, Command, Confined, Environment, Exit, Finished, Insist, Keep, Leftovers, Outcome,
+    Pressed, ProcessError, ProcessId, Processes, PtyReader, PtySize, Ready, Run, Runner, Service,
+    ServiceError, ServiceStart, Signal, Stopped, Stream, find_program,
 };
 use windows::Win32::Foundation::{ERROR_SHARING_VIOLATION, FILETIME, HANDLE};
 use windows::Win32::Storage::FileSystem::FILE_SHARE_READ;
@@ -318,6 +318,23 @@ fn what_cannot_be_asked_is_killed_at_once() {
     let done = nobody.run(run, &Cancel::new()).unwrap();
     assert_eq!((done.stopped, done.exit), (Some(Stopped::TimedOut), KILLED));
     assert!(started.elapsed() < Duration::from_secs(5));
+}
+
+#[test]
+fn who_insists_on_what_cannot_be_asked_ends_it_at_once() {
+    let folder = Desk::new();
+    let (nobody, insist) = (Processes::new(Guard::Nobody).unwrap(), Insist::new());
+    let command = helper(&["asked", "pid", "4"]).directory(folder.path());
+    let run = Run::new(command)
+        .stopped_by(Signal::Interrupt, Duration::from_secs(60))
+        .insisted_by(&insist, Duration::from_secs(60));
+    let running = Runner::new(&nobody, 1).run(run);
+    let id = written(folder.path(), "pid");
+    let pressed = Instant::now();
+    assert_eq!(insist.press(), Pressed::Heard);
+    let done = running.wait().unwrap();
+    assert_eq!((done.stopped, done.exit), (Some(Stopped::Cancelled), KILLED));
+    assert!(!id.is_running() && pressed.elapsed() < Duration::from_secs(5));
 }
 
 /// One that writes, or holds a lock, is never left half done.

@@ -1,7 +1,7 @@
 use std::fmt;
 use std::time::Duration;
 
-use super::{Command, Exit, Signal};
+use super::{Command, Exit, Insist, Signal};
 
 /// What is kept of one of a run's streams. All of it is read either way: a
 /// full pipe would stop the program.
@@ -37,6 +37,7 @@ pub struct Run {
     pub(crate) stop: Signal,
     pub(crate) grace: Duration,
     pub(crate) cancellable: bool,
+    pub(crate) insisted: Option<(Insist, Duration)>,
     pub(crate) let_go: bool,
     pub(crate) leftovers: Leftovers,
     pub(crate) keep_stdout: Keep,
@@ -57,6 +58,7 @@ impl Run {
             stop: Signal::Terminate,
             grace: Duration::from_secs(2),
             cancellable: true,
+            insisted: None,
             let_go: false,
             leftovers: Leftovers::End,
             keep_stdout: Keep::First(16 << 20),
@@ -95,6 +97,21 @@ impl Run {
     #[must_use]
     pub fn uncancellable(mut self) -> Self {
         self.cancellable = false;
+        self
+    }
+
+    /// For what takes long to end once it was stopped, with a grace to match, or
+    /// can't be stopped at all: at `insist`'s press it is sent
+    /// [its signal](Self::stopped_by) once more, whether it had it before or
+    /// not, and killed when `grace` has passed. The run is then
+    /// [`Cancelled`](Stopped::Cancelled), as any that a person stopped.
+    ///
+    /// A `terraform test` that made real resources deletes them before it ends,
+    /// so it is given the time it takes. Killed, nobody knows what is left; at a
+    /// second interrupt it says so, if `grace` is long enough to say it in.
+    #[must_use]
+    pub fn insisted_by(mut self, insist: &Insist, grace: Duration) -> Self {
+        self.insisted = Some((insist.clone(), grace));
         self
     }
 
@@ -166,9 +183,10 @@ impl fmt::Debug for Run {
 
 /// Why this crate stopped a run. It is asked to end once, whatever comes
 /// together: at a second interrupt Terraform gives up at once, and leaves its
-/// lock behind.
+/// lock behind. Only a person who [insists](Run::insisted_by) asks again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stopped {
+    /// Or [insisted on](Run::insisted_by).
     Cancelled,
     TimedOut,
     /// [`Keep::FirstThenStop`] had its fill.

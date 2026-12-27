@@ -12,6 +12,7 @@ use rustix::event::{PollFd, PollFlags};
 use super::leader::{ExitWatch, poll_for};
 use super::processes::{Ending, Inner, Member};
 use crate::process::cancel::Wake;
+use crate::process::insist::Insisted;
 use crate::process::run::{Hear, Kept};
 use crate::process::{
     Cancel, Exit, Finished, Leftovers, ProcessError, Run, Signal, Stopped, Stream,
@@ -99,6 +100,7 @@ pub(super) fn run(inner: &Arc<Inner>, run: Run, cancel: &Cancel) -> Result<Finis
         stop,
         grace,
         cancellable,
+        insisted,
         let_go,
         leftovers,
         keep_stdout,
@@ -106,7 +108,8 @@ pub(super) fn run(inner: &Arc<Inner>, run: Run, cancel: &Cancel) -> Result<Finis
         hear_stdout,
         hear_stderr,
     } = run;
-    if cancel.is_cancelled() {
+    let mut insisted = Insisted::new(insisted);
+    if cancel.is_cancelled() || insisted.is_new() {
         return Err(ProcessError::Cancelled);
     }
     let (stdout, theirs) = pipe(false)?;
@@ -138,6 +141,7 @@ pub(super) fn run(inner: &Arc<Inner>, run: Run, cancel: &Cancel) -> Result<Finis
         cancel.tell(&ring);
     }
     child.member.is_let_go.tell(&ring);
+    insisted.started(&ring, &child.member.is_let_go);
     let exit_watch = ExitWatch::new(leader);
     let mut out = Listener { pipe: Some(stdout), kept: Kept::new(keep_stdout), hear: hear_stdout };
     let mut err = Listener { pipe: Some(stderr), kept: Kept::new(keep_stderr), hear: hear_stderr };
@@ -150,13 +154,26 @@ pub(super) fn run(inner: &Arc<Inner>, run: Run, cancel: &Cancel) -> Result<Finis
         if let Some(exit) = leader.exit() {
             break exit;
         }
-        if child.member.is_let_go.is_cancelled() {
-            return Ok(Finished::new(Exit::Unknown, Some(Stopped::LetGo), out.kept, err.kept));
-        }
-        if stopped.is_none() && cancellable && cancel.is_cancelled() {
+        let is_let_go = child.member.is_let_go.is_cancelled();
+        // Before whoever insists: that is to ask once more.
+        if stopped.is_none() && cancellable && cancel.is_cancelled() && !is_let_go {
             stopped = Some(Stopped::Cancelled);
             let _ = leader.ask(stop);
             deadline = Some(Instant::now() + grace);
+        }
+        let mut due = insisted.due(leader.asked());
+        // Who insisted before it was let go was told that it was heard.
+        if due.is_some_and(|due| due.is_zero() || is_let_go) {
+            due = None;
+            let until = Instant::now() + insisted.tell();
+            let _ = leader.insist(stop);
+            // No later than it would have been killed anyway.
+            let sooner = deadline.filter(|deadline| stopped.is_some() && *deadline < until);
+            deadline = sooner.or(Some(until));
+            stopped.get_or_insert(Stopped::Cancelled);
+        }
+        if is_let_go {
+            return Ok(Finished::new(Exit::Unknown, Some(Stopped::LetGo), out.kept, err.kept));
         }
         let left = deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()));
         if left.is_some_and(|left| left.is_zero()) {
@@ -194,7 +211,8 @@ pub(super) fn run(inner: &Arc<Inner>, run: Run, cancel: &Cancel) -> Result<Finis
             if let Some(exit) = exit_watch.descriptor() {
                 watch(exit, PollFlags::IN, &mut exited);
             }
-            poll_for(&mut watched, exit_watch.at_most(left));
+            let most = [left, due].into_iter().flatten().min();
+            poll_for(&mut watched, exit_watch.at_most(most));
             for (watched, ready) in watched.iter().zip(places) {
                 *ready = !watched.revents().is_empty();
             }
@@ -228,6 +246,7 @@ pub(super) fn run(inner: &Arc<Inner>, run: Run, cancel: &Cancel) -> Result<Finis
             }
         }
     };
+    insisted.over();
     drop(feed);
 
     // The leader is a zombie and holds the group's number.

@@ -77,6 +77,7 @@
 mod cancel;
 mod command;
 mod id;
+mod insist;
 mod outcome;
 mod run;
 mod runner;
@@ -100,6 +101,7 @@ use std::path::PathBuf;
 pub use cancel::Cancel;
 pub use command::{Command, Confined, Environment, Stream, find_program};
 pub use id::{NotAProcessId, ProcessId};
+pub use insist::{Insist, Pressed};
 pub use outcome::Outcome;
 pub use run::{Finished, Keep, Leftovers, Run, Stopped};
 pub use runner::{Runner, Running};

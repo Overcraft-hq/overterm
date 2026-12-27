@@ -4,15 +4,15 @@
 
 use std::io;
 use std::os::windows::io::OwnedHandle;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Threading::GetExitCodeProcess;
 
 use super::container::Passing;
 use super::job::Job;
-use super::processes::first_time;
 use super::spawn::Started;
 use crate::process::{Exit, ProcessId};
 use crate::sealed::Lent;
@@ -34,7 +34,8 @@ pub(super) struct Leader {
     pub(super) job: Job,
     /// Told to end because the app is quitting.
     pub(super) quitting: AtomicBool,
-    asked: AtomicBool,
+    /// When it was first asked to end.
+    asked: OnceLock<Instant>,
     /// Both after the job, whose end is the program's.
     _passing: Option<Passing>,
     _lent: Option<Lent>,
@@ -48,7 +49,7 @@ impl Leader {
             process: started.process,
             job,
             quitting: AtomicBool::new(false),
-            asked: AtomicBool::new(false),
+            asked: OnceLock::new(),
             _passing: started.passing,
             _lent: started.lent,
         }
@@ -75,9 +76,14 @@ impl Leader {
 
     /// Whether nobody has asked it to end yet: from here on somebody has. It
     /// is asked once: a cancel and a quit may come together, and at a second
-    /// Ctrl-Break Terraform gives up without tidying.
+    /// Ctrl-Break Terraform gives up without tidying. Only a person who insists
+    /// asks again.
     pub(super) fn is_to_be_asked(&self) -> bool {
-        first_time(&self.asked)
+        self.asked.set(Instant::now()).is_ok()
+    }
+
+    pub(super) fn asked(&self) -> Option<Instant> {
+        self.asked.get().copied()
     }
 
     pub(super) fn told_to_quit(&self) -> bool {
