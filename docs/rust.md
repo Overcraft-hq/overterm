@@ -3091,7 +3091,8 @@ thread that draws, and shown.
   production the root's name is typed, and where `terraform.roots` says that a root isn't
   written to, none runs.
 - *Typed and not run* are a list of the state and another workspace: a terminal opens with
-  the line. An init that is on its way when the app quits ends with it, and nobody is told.
+  the line. An init that is on its way when the app
+  quits ends with it: the quit says so and waits for nothing.
 
 ### In the editor
 
@@ -3119,12 +3120,14 @@ formats a text and has something against it.
   says so at the foot. The same goes for what an init took from the repository's files:
   a link in `.terraform` is what it leads to, and a root's own `terraform.d/plugins`
   counts once there was an init, which leaves a copy of one that is packed. Where a run
-  gets the person's variables (a plan, a test with real things) and one of them names a
-  file of the repository for terraform's settings, that is said too: `dev_overrides` there
-  starts any program, without an init. Not found over a whole checkout: a submodule with
+  gets the person's variables (a plan, a test with real things), what terraform's settings
+  name counts as well: `dev_overrides` starts any program without an init, and an init takes
+  what a `filesystem_mirror` has. Those are the file that a variable names, or the person's
+  usual ones (`~/.terraformrc`, `~/.terraform.d/*.tfrc` and `*.tfrc.json`, on Windows in
+  `%APPDATA%`), in the home that the run gets. They hold credentials, so nothing is kept of
+  them but these places. Settings that are a file of the repository are said by themselves. Not found over a whole checkout: a submodule with
   `active = false` whose files are there all the same, and a link in a root that git
-  doesn't have. Nor, anywhere, a copy that an init made of a provider in another folder of
-  the repository, where the person's own settings name that folder.
+  doesn't have.
   The command asks, once for what is there: another file, or one written over, is asked
   about again. Their yes is kept until the app quits. Without a repository nobody
   brought them.

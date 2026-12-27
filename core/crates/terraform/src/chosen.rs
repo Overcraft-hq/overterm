@@ -4,6 +4,9 @@
 //! understood here may be a place to terraform, and is said to be none that is known.
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
+
+use serde::de::IgnoredAny;
 
 /// Deeper than any setting is.
 const DEEPEST: usize = 16;
@@ -18,10 +21,15 @@ pub(crate) struct Chosen {
 }
 
 impl Chosen {
-    /// `None`: nobody can say what they name. JSON is such a one too, which nobody writes
-    /// them in.
+    /// `None`: nobody can say what they name. JSON that has such places is one too, for
+    /// nobody writes them in it; `terraform login` does write its credentials so.
     pub(crate) fn read(text: &str) -> Option<Self> {
         let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
+        if text.trim_start().starts_with('{') {
+            let names: BTreeMap<String, IgnoredAny> = serde_json::from_str(text).ok()?;
+            let has_any = names.keys().any(|it| it.eq_ignore_ascii_case("provider_installation"));
+            return (!has_any).then(Self::default);
+        }
         let mut tokens = tokens(text)?.into_iter();
         let mut chosen = Self::default();
         for item in items(&mut tokens, 0)? {
@@ -222,7 +230,8 @@ mod tests {
             }"#;
         let named = vec!["C:\\mirror".to_owned(), "$HOME/it".to_owned()];
         assert_eq!(read(mirrors), Some((named, vec![])));
-        for nothing in ["", "\n# only\n", "plugin_cache_dir = \"/cache\"", "a \"b\" {}"] {
+        let json = r#" {"credentials": {"app.terraform.io": {"token": "x"}}}"#;
+        for nothing in [json, "", "\n# only\n", "plugin_cache_dir = \"/cache\"", "a \"b\" {}"] {
             assert_eq!(read(nothing), Some((vec![], vec![])), "{nothing}");
         }
     }

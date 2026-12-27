@@ -148,8 +148,10 @@ async fn go(shared: &Shared, wanted: &Wanted, yes: Option<Told>) -> Result<Went,
                 return Err(said(&why));
             }
             let fetches = checkout.fetches(&folder).ok_or_else(gone)?;
-            let question = init_question(&fetches, settings, &judged, &place);
-            let told = Told { fetches: Some(fetches), is_production, ..Told::default() };
+            let carried = shared.before_init(&folder);
+            let question = init_question(&fetches, carried.as_ref(), settings, &judged, &place);
+            let (fetches, reaches) = (Some(fetches), BTreeSet::new());
+            let told = Told { fetches, carried, reaches, is_production };
             if yes.as_ref() != Some(&told) {
                 return Ok(Went::Asks(Box::new(question), told));
             }
@@ -230,6 +232,7 @@ fn indented<T: ToString>(all: impl IntoIterator<Item = T>) -> impl Iterator<Item
 
 fn init_question(
     fetches: &Fetches,
+    carried: Option<&Carried>,
     settings: &[String],
     judged: &Judged,
     place: &Place,
@@ -255,6 +258,7 @@ fn init_question(
             "What those modules take themselves isn’t known before they are here.".to_owned(),
         );
     }
+    lines.extend(carried.map(carries));
     lines.extend(judged.words());
     Question {
         title: format!("Init {}?", name(&place.root)),

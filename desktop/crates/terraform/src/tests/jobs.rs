@@ -1,6 +1,7 @@
 //! An init, a validate and tests, from the press to what is shown of them.
 
 use gpui::TestAppContext;
+use overterm_platform::Folder;
 use overterm_terraform::marked::Marked;
 use overterm_terraform_run::session::How;
 
@@ -48,6 +49,67 @@ fn is_over(stage: &mut Stage) -> How {
         Shows::Test(run, _) => run.now().end.unwrap().how,
         _ => unreachable!(),
     })
+}
+
+/// The person's own, where terraform looks for it when no variable names one. It holds a
+/// token.
+fn has_settings(desk: &Desk, places: &str) {
+    let (folder, name) = match cfg!(windows) {
+        true => (Folder::Settings, "terraform.rc"),
+        false => (Folder::Home, ".terraformrc"),
+    };
+    let token = format!("credentials \"app.terraform.io\" {{ token = \"{SECRET}\" }}\n");
+    let file = desk.platform.folders().make(folder).unwrap().join(name);
+    std::fs::write(file, format!("{token}provider_installation {{ {places} }}\n")).unwrap();
+}
+
+/// The desk's git answers nothing, so nobody can say whose the program is.
+#[gpui::test]
+fn the_persons_usual_settings_are_looked_at(cx: &mut TestAppContext) {
+    let has = |desk: &Desk| {
+        desk.has("bin/terraform-provider-acme", "a program");
+        has_settings(desk, "direct {}");
+    };
+    let Some(mut stage) = ready(cx, Marked::default(), has) else { return };
+    stage.click("plan");
+    planned(&mut stage);
+    assert!(asks(&mut stage).is_none(), "they name nothing");
+
+    has_settings(&stage.desk, "dev_overrides { \"acme/acme\" = \"../../bin\" }");
+    for button in ["Plan", "Init"] {
+        match button {
+            "Plan" => stage.click("plan"),
+            _ => press(&mut stage, Job::Init),
+        }
+        let question = asked(&mut stage);
+        assert_eq!(question.button, button);
+        let said = format!("{question:?}");
+        assert!(said.contains("any program") && !said.contains(SECRET), "{said}");
+        stage.cx.simulate_keystrokes("escape");
+    }
+    // One yes, to the init, is for the plan after it, as its question says.
+    press(&mut stage, Job::Init);
+    assert!(asked(&mut stage).lines.join("\n").contains("Your yes is for your plans too"));
+    stage.click("say yes");
+    assert_eq!(is_over(&mut stage), How::Passed);
+    stage.click("plan");
+    planned(&mut stage);
+    assert!(asks(&mut stage).is_none());
+}
+
+#[gpui::test]
+fn an_init_on_its_way_is_known_to_the_session(cx: &mut TestAppContext) {
+    let holds = |desk: &Desk| desk.says("init.then", "\n");
+    let Some(mut stage) = ready(cx, Marked::default(), holds) else { return };
+    let going = |stage: &mut Stage| stage.plans(|it, _, cx| it.session(cx).setting_up());
+    assert!(going(&mut stage).is_empty());
+    press(&mut stage, Job::Init);
+    asked(&mut stage);
+    stage.click("say yes");
+    stage.until("it goes on", |it| going(it) == ["envs/dev"]);
+    stage.desk.says("init.go", "");
+    assert_eq!(is_over(&mut stage), How::Passed);
+    assert!(going(&mut stage).is_empty());
 }
 
 #[gpui::test]

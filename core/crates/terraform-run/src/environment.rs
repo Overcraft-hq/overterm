@@ -100,13 +100,34 @@ pub fn changes_unseen(name: &str) -> bool {
         || matches!(&*name, "TF_REATTACH_PROVIDERS" | "TF_WORKSPACE" | "TF_DATA_DIR")
 }
 
-/// The file that terraform is told to have its own settings from, as it takes the two names:
-/// the second where the first is empty. From the folder that it runs in, if it isn't a full
-/// path. Only a run with [`Purpose::Reaching`] gets it.
-pub fn settings(of: &Environment) -> Option<PathBuf> {
-    let named = ["TF_CLI_CONFIG_FILE", "TERRAFORM_CONFIG"];
-    let mut named = named.into_iter().filter_map(|name| of.get(name));
-    named.find(|it| !it.is_empty()).map(PathBuf::from)
+/// The files that terraform has its own settings from. One that a variable names is the only
+/// one, as it takes the two names: the second where the first is empty. It is from the folder
+/// that terraform runs in, if it isn't a full path. Otherwise they are those that are there
+/// of the person's usual ones, in the home that the run gets. Only a run with
+/// [`Purpose::Reaching`] gets any of them.
+///
+/// They hold credentials: they are for `carried` to look for a provider's place in, which
+/// keeps nothing else of them.
+pub fn settings(of: &Environment) -> Vec<PathBuf> {
+    let get = |name| of.get(name).filter(|it| !it.is_empty()).map(PathBuf::from);
+    if let Some(named) = get("TF_CLI_CONFIG_FILE").or_else(|| get("TERRAFORM_CONFIG")) {
+        return vec![named];
+    }
+    let (home, file, folder) = match cfg!(windows) {
+        true => (get("APPDATA"), "terraform.rc", "terraform.d"),
+        false => (get("HOME"), ".terraformrc", ".terraform.d"),
+    };
+    let Some(home) = home else { return Vec::new() };
+    let inside = home.join(folder).read_dir().into_iter().flatten().flatten();
+    let is_one = |it: &PathBuf| {
+        let name = it.file_name().unwrap_or_default().to_string_lossy();
+        name.ends_with(".tfrc") || name.ends_with(".tfrc.json")
+    };
+    let mut all: Vec<PathBuf> = inside.map(|it| it.path()).filter(is_one).collect();
+    all.sort();
+    all.insert(0, home.join(file));
+    all.retain(|it| it.symlink_metadata().is_ok());
+    all
 }
 
 /// `workspace` is one that was found to be there; without one it is that which is selected
@@ -204,10 +225,31 @@ mod tests {
             let named = named.into_iter().filter_map(|(name, it)| Some((name, it?)));
             settings(&named.fold(Environment::empty(), |all, (name, it)| all.with(name, it)))
         };
-        assert_eq!(of(None, None), None);
-        assert_eq!(of(Some("a"), Some("b")), Some("a".into()));
-        assert_eq!(of(Some(""), Some("b")), Some("b".into()));
-        assert_eq!(of(Some(""), Some("")), None);
+        assert!(of(None, None).is_empty());
+        assert_eq!(of(Some("a"), Some("b")), [Path::new("a")]);
+        assert_eq!(of(Some(""), Some("b")), [Path::new("b")]);
+        assert!(of(Some(""), Some("")).is_empty());
+    }
+
+    #[test]
+    fn the_usual_ones_where_no_variable_names_any() {
+        let home = tempfile::tempdir().unwrap();
+        let (name, file, folder) = match cfg!(windows) {
+            true => ("APPDATA", "terraform.rc", "terraform.d"),
+            false => ("HOME", ".terraformrc", ".terraform.d"),
+        };
+        let of = Environment::empty().with(name, home.path());
+        assert!(settings(&of).is_empty(), "none is there");
+        let folder = home.path().join(folder);
+        std::fs::create_dir(&folder).unwrap();
+        for name in ["b.tfrc", "credentials.tfrc.json", "checkpoint_signature"] {
+            std::fs::write(folder.join(name), "").unwrap();
+        }
+        let more = [folder.join("b.tfrc"), folder.join("credentials.tfrc.json")];
+        assert_eq!(settings(&of), more);
+        std::fs::write(home.path().join(file), "").unwrap();
+        assert_eq!(settings(&of), [&[home.path().join(file)], &more[..]].concat());
+        assert_eq!(settings(&of.with("TF_CLI_CONFIG_FILE", "a")), [Path::new("a")]);
     }
 
     /// What a shell may have, and nothing that reads may.

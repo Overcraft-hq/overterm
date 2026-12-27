@@ -86,8 +86,8 @@ pub struct Agents {
     profile: Option<String>,
     agreed: Mutex<Vec<plan::Agreed>>,
     known: Mutex<HashSet<base::Known>>,
-    /// Where terraform has its own settings from, if a variable says so.
-    settings: Option<PathBuf>,
+    /// That of the person's plans, for where terraform has its own settings from.
+    environment: Environment,
 }
 
 impl Agents {
@@ -110,7 +110,7 @@ impl Agents {
             profile: profile(environment),
             agreed: Mutex::default(),
             known: Mutex::default(),
-            settings: overterm_terraform_run::environment::settings(environment),
+            environment: environment.clone(),
         }
     }
 

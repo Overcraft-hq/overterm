@@ -361,6 +361,24 @@ fn a_packed_provider_of_a_mirror_is_asked_about_again_once_it_is_another() {
     assert!(!same(shop.by(&own).as_ref(), Some(&first)));
 }
 
+/// They hold tokens, and nothing of those is in what is found, said or agreed to.
+#[test]
+fn nothing_of_a_credential_is_kept_of_settings() {
+    const SECRET: &str = "acme-hunter2";
+    let Some(shop) = Shop::new() else { return };
+    shop.has("live/main.tf");
+    shop.has("bin/terraform-provider-thing");
+    shop.does(&shop.top, &["add", "--force", "."]);
+    let token = format!("credentials \"app.terraform.io\" {{ token = \"{SECRET}\" }}\n");
+    assert_eq!(shop.by(&shop.own(&token)), None, "it names no program");
+    for places in [r#"{ dev_overrides { a = "../bin" } }"#, r#"{ dev_overrides { a = "$BIN" } }"#] {
+        let own = shop.own(&format!("{token}provider_installation {places}\n"));
+        let found = shop.by(&own).expect("it names one, or may");
+        let said = format!("{found:?} {found} {}", found.said());
+        assert!(!said.contains(SECRET) && !said.contains("app.terraform.io"), "{said}");
+    }
+}
+
 /// Nobody can say what they name, and it may be a program of the repository.
 #[test]
 fn settings_that_are_not_understood_are_asked_about() {

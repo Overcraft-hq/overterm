@@ -12,12 +12,13 @@
 //! repository says of itself, whoever works in it can change.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use overterm_bridge::{Call, Question, ToolError};
 use overterm_terraform::carried::{self, Carried};
 use overterm_terraform::config::locked;
 use overterm_terraform::said::escaped;
+use overterm_terraform_run::environment::settings;
 
 use crate::Agents;
 use crate::places::{At, Here};
@@ -60,7 +61,8 @@ impl Agents {
         at: &At,
         reaches: bool,
     ) -> Option<Foreign> {
-        let settings = self.settings.as_deref().filter(|_| reaches);
+        let settings = if reaches { settings(&self.environment) } else { Vec::new() };
+        let settings = settings.iter().map(PathBuf::as_path);
         let git = |folder: &Path, asked: &[&str]| self.git_in(call, folder, asked);
         let carried = carried::carried(&at.folder, false, settings, git);
         let carried = carried.filter(|it| !self.session.agreed().has(it));

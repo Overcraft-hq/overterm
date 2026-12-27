@@ -186,10 +186,24 @@ impl Shared {
     /// where the person hasn't agreed to them. What `reaches` something has the person's
     /// variables, and so their settings.
     pub fn carried(&self, folder: &Path, reaches: bool) -> Option<Carried> {
-        let settings = environment::settings(&self.environment).filter(|_| reaches);
+        let settings = if reaches { self.settings() } else { Vec::new() };
+        let settings = settings.iter().map(PathBuf::as_path);
         let git = |folder: &Path, asked: &[&str]| self.git(folder, asked);
-        let found = carried::carried(folder, false, settings.as_deref(), git);
+        let found = carried::carried(folder, false, settings, git);
         found.filter(|it| !self.session.agreed().has(it))
+    }
+
+    /// The same of what an init in `folder` would take from the repository.
+    pub fn before_init(&self, folder: &Path) -> Option<Carried> {
+        let settings = self.settings();
+        let settings = settings.iter().map(PathBuf::as_path);
+        let git = |folder: &Path, asked: &[&str]| self.git(folder, asked);
+        let found = carried::before_init(folder, settings, git);
+        found.filter(|it| !self.session.agreed().has(it))
+    }
+
+    fn settings(&self) -> Vec<PathBuf> {
+        environment::settings(&self.environment)
     }
 
     pub async fn program(&self, folder: &Path, is_pinned: bool) -> Result<Program, String> {
