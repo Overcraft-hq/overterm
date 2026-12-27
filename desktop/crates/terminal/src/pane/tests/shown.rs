@@ -72,7 +72,19 @@ fn a_shell_that_runs_something_says_so(cx: &mut TestAppContext) {
     until(&pane, cx, |pane| pane.text().contains("it ran") && !runs(pane));
     run(&pane, "sleep 100", cx);
     until(&pane, cx, runs);
-    pane.update(cx, |pane, cx| pane.type_text("\x03", cx));
+    // The shell gives the terminal away a moment before what it started is that
+    // program: a ^C just then is the shell's, and ends nothing.
+    for _ in 0..60 {
+        pane.update(cx, |pane, cx| pane.type_text("\x03", cx));
+        let begun = std::time::Instant::now();
+        while pane.update(cx, |pane, _| runs(pane)) && begun.elapsed() < Duration::from_secs(1) {
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        if !pane.update(cx, |pane, _| runs(pane)) {
+            break;
+        }
+    }
     until(&pane, cx, |pane| !runs(pane));
     assert!(!open(&mut cx.cx.clone()).0.update(cx, |pane, _| runs(pane)), "no program at all");
 }
