@@ -1665,6 +1665,11 @@ that is clear of it. It stays where it is as long as it can. A pane with a new
 field over its text adds that there. `show_corner` gives back which one it is,
 and `hide_corner` takes that: what somebody else has said since stays.
 
+`Workspace::ask_corner` asks there. A question shows all of its words, has a
+button for each answer and an × to put it aside, and stands until one is
+pressed: no time takes it away, and a notice lies beside it. Like a notice it
+never has the keyboard.
+
 ### A question over a pane
 
 `Workspace::show_over` lays a view over a pane, for whoever asks the person
@@ -1701,7 +1706,7 @@ tab, which knows whose word is the most urgent and when it is over (`attending`)
 
 ### An answer from outside the pane
 
-`Workspace::answer` and `Workspace::reply` are the one way by which an agent is
+`Workspace::answer_agent` and `Workspace::reply` are the one way by which an agent is
 answered from anywhere but its pane (`answering`). A key allows what stands on
 the screen at that moment, whatever the person has read, so
 
@@ -1726,7 +1731,7 @@ has a made-up agent in a real shell that writes down every key it gets.
 right. Each card has the question, what it is about, the agent's own choices, and
 how long it waits; who waits comes first, the longest before the others. Which
 card says what is `overterm_agents::inbox`, the list and the view are
-`desktop/crates/inbox`, and an answer goes by `Workspace::answer` alone.
+`desktop/crates/inbox`, and an answer goes by `Workspace::answer_agent` alone.
 
 - **It reads only while it is on screen**: the windows after each change of any
   of them, and every 1.5 seconds the screens of the tabs that wait, where
@@ -1776,16 +1781,12 @@ left, the agents, and New Window. A muted tab is in neither.
   Activity, Disk, the usage, the clipboard and the settings come with
   those pages (`Does`), and the agents' limits (`Known::limits`) with what reads
   them.
-- The settings aren't read here yet: it is as it is by default.
+- What stands beside it, when it is there and when the disk is said to be low
+  follow the settings as they change.
 - The Dock's menu is made anew only when it says something else. GPUI keeps what
   a line does for as long as the app runs, also of a menu that is gone.
 - An isolated run has no item. The menu and the picture are tested as the system
   makes them, on the first thread (`tests/menu.rs`), without a menu bar.
-
-`Workspace::ask_corner` asks there. A question shows all of its words, has a
-button for each answer and an × to put it aside, and stands until one is
-pressed: no time takes it away, and a notice lies beside it. Like a notice it
-never has the keyboard.
 
 ### Whose window it is
 
