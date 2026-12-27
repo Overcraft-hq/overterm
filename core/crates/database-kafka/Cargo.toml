@@ -10,14 +10,18 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+base64.workspace = true
 # The four codecs a record batch may be compressed with, all pure Rust.
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 getrandom.workspace = true
+http.workspace = true
 jiff.workspace = true
 lz4_flex = { version = "0.11", default-features = false, features = ["frame", "std"] }
 overterm-database = { path = "../database" }
 overterm-database-tls = { path = "../database-tls" }
+overterm-net = { path = "../net" }
 ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
+serde_json.workspace = true
 snap = "1"
 tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time"] }
 zeroize.workspace = true

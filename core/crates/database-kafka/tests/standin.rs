@@ -17,6 +17,7 @@ use overterm_database::driver::Driver;
 use overterm_database::kafka_wire::{self as wire, Api, Reader, Writer};
 use overterm_database::mongo::{Mechanism, Scram};
 use overterm_database::result::DatabaseError;
+use overterm_database_kafka::oauth::OAuth;
 use overterm_database_kafka::{KafkaConfig, KafkaDriver};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -117,7 +118,17 @@ fn answer(broker: &Broker, asked: &Asked, scram: &mut Option<(String, String)>) 
         Some(Api::SaslAuthenticate) => {
             let token = r.data().unwrap().unwrap_or_default();
             let token = String::from_utf8_lossy(&token).into_owned();
-            let (ok, back) = if broker.mechanism == "PLAIN" {
+            let (ok, back) = if broker.mechanism == "OAUTHBEARER" {
+                // The token server's first token is good; anything else is
+                // refused with a challenge, then an error for the ^A after it.
+                if token == "\u{1}" {
+                    (false, String::new())
+                } else if token == "n,,\u{1}auth=Bearer tok-1\u{1}\u{1}" {
+                    (true, String::new())
+                } else {
+                    (true, r#"{"status":"invalid_token"}"#.to_string())
+                }
+            } else if broker.mechanism == "PLAIN" {
                 (token == "\0ot\0otpass", String::new())
             } else if let Some((nonce, server_first)) = scram.take() {
                 let expected = Scram::raw(Mechanism::Sha512, "ot", "otpass", &nonce)
@@ -544,8 +555,112 @@ impl Standin {
             server_name: None,
             read_only: false,
             one_address: false,
+            oauth: None,
         }
     }
+}
+
+/// A token URL on 127.0.0.1: the client credentials grant answered with
+/// `tok-<n>`, the nth fetch; how many there were, and the last request.
+fn token_server(runtime: &tokio::runtime::Runtime) -> (u16, Arc<Mutex<Vec<String>>>) {
+    let listener = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let asked: Arc<Mutex<Vec<String>>> = Arc::default();
+    let kept = asked.clone();
+    runtime.spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let kept = kept.clone();
+            tokio::spawn(async move {
+                let mut request = Vec::new();
+                let mut chunk = [0u8; 4096];
+                // The headers, then the body its Content-Length says.
+                loop {
+                    let Ok(read) = socket.read(&mut chunk).await else { return };
+                    if read == 0 {
+                        return;
+                    }
+                    request.extend_from_slice(&chunk[..read]);
+                    let text = String::from_utf8_lossy(&request).to_string();
+                    if let Some((head, body)) = text.split_once("\r\n\r\n") {
+                        let length = head
+                            .lines()
+                            .find_map(|line| {
+                                let (name, value) = line.split_once(':')?;
+                                name.eq_ignore_ascii_case("content-length")
+                                    .then(|| value.trim().parse::<usize>().ok())?
+                            })
+                            .unwrap_or(0);
+                        if body.len() >= length {
+                            break;
+                        }
+                    }
+                }
+                let count = {
+                    let mut asked = kept.lock().unwrap();
+                    asked.push(String::from_utf8_lossy(&request).into_owned());
+                    asked.len()
+                };
+                let body = format!(r#"{{"access_token":"tok-{count}","expires_in":3600}}"#);
+                let answer = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = socket.write_all(answer.as_bytes()).await;
+            });
+        }
+    });
+    (port, asked)
+}
+
+fn oauth_driver(standin: &Standin, token_port: u16) -> KafkaDriver {
+    let net = overterm_net::Net::new().unwrap();
+    let source = OAuth::new(
+        &net,
+        &format!("http://127.0.0.1:{token_port}/oauth2/token"),
+        "my-client",
+        Zeroizing::new("s3cret".into()),
+        "kafka",
+    )
+    .unwrap();
+    let config = KafkaConfig {
+        mechanism: "OAUTHBEARER".into(),
+        password: Some(Zeroizing::new("s3cret".into())),
+        oauth: Some(Arc::new(source)),
+        ..standin.config("s3cret")
+    };
+    KafkaDriver::new(config, standin.runtime.handle().clone())
+}
+
+#[test]
+fn oauthbearer_signs_in_with_the_token_urls_token() {
+    let standin = Standin::start("OAUTHBEARER");
+    let (port, asked) = token_server(&standin.runtime);
+    let driver = oauth_driver(&standin, port);
+    let topics = run(&driver, "TOPICS");
+    assert_eq!(topics.rows.len(), 1);
+    let asked = asked.lock().unwrap().clone();
+    assert_eq!(asked.len(), 1, "one token, kept");
+    assert!(asked[0].starts_with("POST /oauth2/token HTTP/1.1"), "{}", asked[0]);
+    // my-client:s3cret
+    assert!(asked[0].contains("Basic bXktY2xpZW50OnMzY3JldA=="), "{}", asked[0]);
+    assert!(asked[0].ends_with("grant_type=client_credentials&scope=kafka"), "{}", asked[0]);
+}
+
+#[test]
+fn oauthbearer_says_a_refused_token_and_fetches_a_new_one() {
+    let standin = Standin::start("OAUTHBEARER");
+    let (port, asked) = token_server(&standin.runtime);
+    // The first token is spent elsewhere: this driver's is tok-2, refused.
+    asked.lock().unwrap().push("taken".into());
+    let driver = oauth_driver(&standin, port);
+    let said = block_on(driver.connect()).unwrap_err().to_string();
+    assert_eq!(
+        said,
+        "Authentication failed: the broker refused the token (invalid_token) — check the token URL, the client and the scope the broker wants."
+    );
+    // Forgotten: the next try fetches again.
+    let _ = block_on(driver.connect());
+    assert_eq!(asked.lock().unwrap().len(), 3);
 }
 
 fn run(driver: &KafkaDriver, statement: &str) -> overterm_database::result::QueryResult {

@@ -28,6 +28,7 @@ use overterm_database_http::neo4j::Neo4j;
 use overterm_database_http::observability::Observability;
 use overterm_database_http::rabbit::RabbitMq;
 use overterm_database_http::search::Search;
+use overterm_database_kafka::oauth::OAuth;
 use overterm_database_kafka::{KafkaConfig, KafkaDriver};
 use overterm_database_mongo::dns::Resolver;
 use overterm_database_mongo::{MongoConfig, MongoDriver};
@@ -76,6 +77,22 @@ pub struct Drivers {
 pub struct Opened {
     pub driver: Box<dyn Driver>,
     pub tunnel: Option<Kept>,
+}
+
+/// OAUTHBEARER's token source, when that is the connection's mechanism: the
+/// client ID its user, the secret its password.
+fn kafka_oauth(
+    net: &Net,
+    connection: &Connection,
+    secrets: &Secrets,
+) -> Result<Option<Arc<OAuth>>, DatabaseError> {
+    if !connection.auth_source.trim().eq_ignore_ascii_case("OAUTHBEARER") {
+        return Ok(None);
+    }
+    let secret = secrets.password.clone().unwrap_or_default();
+    let made =
+        OAuth::new(net, &connection.token_url, &connection.user, secret, &connection.oauth_scope)?;
+    Ok(Some(Arc::new(made)))
 }
 
 fn not_yet(kind: Kind) -> DatabaseError {
@@ -177,6 +194,7 @@ impl Drivers {
                     read_only: connection.read_only,
                     // Through a tunnel only the address given is reachable.
                     one_address: connection.uses_tunnel(),
+                    oauth: kafka_oauth(net, connection, secrets)?,
                 },
                 self.runtime.clone(),
             )),
