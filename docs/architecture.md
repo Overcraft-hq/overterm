@@ -3506,7 +3506,10 @@ or `make`.
 
 The permission mode is picked, not typed: `Agent.permissionModes`
 (Claude Code's `--permission-mode acceptEdits`/`plan`, Codex's
-`--sandbox read-only`, `--ask-for-approval untrusted`, `--full-auto`,
+`--sandbox read-only`, the same with `--ask-for-approval on-request`,
+`--sandbox workspace-write --ask-for-approval on-request` — words every
+Codex read takes, 0.60.1 to 0.180.0; `--full-auto` went with 0.126, the
+policy `untrusted` with 0.149, and a Codex given either doesn't start —,
 Gemini CLI's `--approval-mode auto_edit`, each agent's own default first and
 adding nothing), `agents.<agent>PermissionMode` (a choice, held), and New
 Task's Permissions picker for one task (`NewTaskRequest.permissionMode`,

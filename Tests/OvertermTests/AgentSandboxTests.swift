@@ -163,14 +163,14 @@ final class AgentSandboxTests: XCTestCase {
             XCTAssertEqual(
                 AgentSandbox.launch(for: .codex, isolation: .sandbox, profile: worktreeProfile, arguments: arguments), .conflicting(flag), arguments)
         }
-        for arguments in ["", "--model o9", "--ask-for-approval untrusted", "-c model=\"o9\"", "--search", "-- --sandbox read-only", "-c mcp_servers.x.url=y"] {
+        for arguments in ["", "--model o9", "--ask-for-approval on-request", "-c model=\"o9\"", "--search", "-- --sandbox read-only", "-c mcp_servers.x.url=y"] {
             XCTAssertNil(AgentSandbox.codexOwnSandbox(arguments), arguments)
         }
         // Claude Code's line has no such flag: its arguments never conflict.
         XCTAssertNil(AgentSandbox.conflict(.claude, arguments: "--sandbox read-only"))
         // Every mode Settings offers Codex: the ones that pick a sandbox conflict, said.
         let picks = Agent.codex.permissionModes.filter { AgentSandbox.codexOwnSandbox($0.flags) != nil }.map(\.value)
-        XCTAssertEqual(Set(picks), ["read-only", "auto"])
+        XCTAssertEqual(Set(picks), ["read-only", "untrusted", "auto"])
     }
 
     func testAConflictingLaunchIsSaidAndKeptForTheRestore() {
