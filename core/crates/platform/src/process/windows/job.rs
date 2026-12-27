@@ -167,12 +167,13 @@ pub(super) fn holds_this_process() -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::fs::File;
     use std::io::Write;
     use std::time::Duration;
 
     use super::super::spawn::{How, Plan};
     use super::*;
-    use crate::process::{Command, Environment, find_program};
+    use crate::process::{Command, Environment, Stream, find_program};
     use crate::win32::wait_for;
 
     /// By a whole list it is decided that no window is in a job, and all that
@@ -180,19 +181,24 @@ mod tests {
     #[test]
     fn a_whole_list_has_who_stays_while_others_come_and_go() {
         let job = Job::new().unwrap();
-        let start = |how| {
+        // All of them the same way: one that is held leaves the job this test
+        // itself may be in, and the system then lets nobody from there into
+        // this one any more.
+        let start = |input| {
             let environment: Environment = std::env::vars_os().collect();
             let program = find_program("cmd", &environment).unwrap();
-            let command = Command::new(program, environment).args(["/d", "/c", "exit"]);
-            Plan::new(command).unwrap().start(how, &job).unwrap().0
+            let command = Command::new(program, environment).args(["/d", "/q"]).stdin(input);
+            Plan::new(command).unwrap().start(How::Beside, &job).unwrap().0
         };
-        // It never begins, and ends with the job.
-        let stays = start(How::Held);
+        // It reads its commands from a pipe, and none comes. The others have
+        // nothing to read, and end.
+        let (nothing, _open) = std::io::pipe().unwrap();
+        let stays = start(Stream::File(File::from(OwnedHandle::from(nothing))));
         let (mut looks, mut fewer, mut without) = (0, 0, 0);
         std::thread::scope(|scope| {
             let others = scope.spawn(|| {
                 for _ in 0..25 {
-                    let some: Vec<_> = (0..4).map(|_| start(How::Beside)).collect();
+                    let some: Vec<_> = (0..4).map(|_| start(Stream::Null)).collect();
                     for one in &some {
                         assert!(
                             wait_for(&[raw(&one.process)], Some(Duration::from_secs(30))).is_some()
@@ -210,6 +216,7 @@ mod tests {
                 std::thread::yield_now();
             }
         });
+        assert!(wait_for(&[raw(&stays.process)], Some(Duration::ZERO)).is_none(), "it stayed");
         // Not by a macro, whose words nobody sees when all is well: how often
         // it happens can only be read off a run on somebody's Windows.
         let said = format!(
