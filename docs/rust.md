@@ -3416,6 +3416,32 @@ selected, and what a `terragrunt.hcl` says.
 variable's file; `tf_why` has no lines of a log and knows of no init, since the session
 keeps neither.
 
+## A list of resources (`overterm-resource-list`)
+
+`desktop/crates/resource-list` is the list of a page that shows many of one
+kind: processes, pods, containers. It knows none of them. The page keeps a
+`Listing` (the columns, the sort, what is chosen, the scrolling) and says by
+the trait `Lists` how many rows there are, what each is called and what a cell
+shows; `list` draws it inside the page's own view, and `key` takes the keys
+that the page has no use for itself.
+
+- **Rows are told by name, never by place.** What is chosen stays chosen while
+  the rows are sorted again; once the row is gone, the arrows go on from where
+  it was. A row without a name is a heading: no key stops at it.
+- **Nothing is copied into the list.** It asks for the rows in sight, and of
+  those for the columns in sight.
+- **The first column is the name.** It stays while the others go sideways and
+  takes the room that they leave, until the person gives it a width. A title
+  sorts, its side drags the column wider, two presses there put it back, and a
+  right click offers the columns. `Columns::kept` and `restore` are for a page
+  that remembers them.
+- **The order is held while the list is worked** (`Hold`): sorted by what each
+  uses, the rows move with every reading, and a press would hit the one that
+  came under the pointer. The page asks `holds` before it shows another order,
+  shows the new readings in the old one (`held`), and lets go at `ends`.
+- **No letter is the list's but `m`,** the row's menu (⇧F10 too). A page that
+  has another use for it takes it before it calls `key`.
+
 ## What runs on the computer
 
 `core/crates/activity` (`overterm-activity`) is Activity with no interface: what

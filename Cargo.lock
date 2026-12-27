@@ -5336,6 +5336,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-resource-list"
+version = "0.0.0"
+dependencies = [
+ "gpui",
+ "gpui-base",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "image",
+ "overterm-fonts",
+ "overterm-window",
+]
+
+[[package]]
 name = "overterm-runnables"
 version = "0.0.0"
 dependencies = [
