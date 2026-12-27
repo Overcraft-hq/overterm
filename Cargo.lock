@@ -4470,6 +4470,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-git"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "overterm-platform",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-kube-gitops"
 version = "0.0.0"
 dependencies = [

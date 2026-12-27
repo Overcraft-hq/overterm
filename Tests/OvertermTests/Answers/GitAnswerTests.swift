@@ -248,6 +248,41 @@ final class GitAnswerTests: XCTestCase {
             })
     }
 
+    /// The graph's lanes (`GraphLayout`): commits as listed, newest first, each its parents.
+    func testGraphLanes() {
+        let histories: [([(String, [String])], Int)] = [
+            ([("c", ["b"]), ("b", ["a"]), ("a", [])], 6),
+            ([("m", ["c", "f"]), ("f", ["e"]), ("c", ["b"]), ("e", ["b"]), ("b", ["a"]), ("a", [])], 6),
+            ([("x", ["a"]), ("y", ["a"]), ("z", ["a"]), ("a", [])], 6),
+            ([("o", ["a", "b", "c", "d"]), ("d", ["r"]), ("c", ["r"]), ("b", ["r"]), ("a", ["r"]), ("r", [])], 2),
+            ([("p", ["q"]), ("s", ["t"]), ("q", []), ("t", [])], 6),
+            ([("h", ["missing"])], 6),
+            ([], 6),
+            ([("a", ["b"]), ("b", ["a"])], 0),
+        ]
+        SharedAnswers.check(
+            "git", "graph",
+            histories.map { history, maxLanes in
+                let commits = history.map { sha, parents in
+                    Commit(
+                        sha: sha, shortSHA: sha, parents: parents, author: "", authorEmail: "", date: Date(timeIntervalSince1970: 0), relative: "",
+                        subject: "", body: "", refs: [])
+                }
+                let rows = GraphLayout.rows(for: commits, maxLanes: maxLanes)
+                return SharedAnswers.Case(
+                    ["commits": history.map { [$0.0, $0.1] as [Any] }, "maxLanes": maxLanes],
+                    [
+                        "width": GraphLayout.width(of: rows),
+                        "rows": rows.map { row in
+                            [
+                                "sha": row.sha, "lane": row.lane, "through": row.through.map { [$0.from, $0.to] }, "incoming": row.incoming,
+                                "outgoing": row.outgoing, "width": row.width,
+                            ] as [String: Any]
+                        },
+                    ])
+            })
+    }
+
     static func json(_ file: ChangedFile) -> [String: Any] {
         [
             "path": file.path, "original": file.originalPath ?? NSNull(), "kind": "\(file.kind)", "staged": file.isStaged, "unstaged": file.hasUnstaged,
