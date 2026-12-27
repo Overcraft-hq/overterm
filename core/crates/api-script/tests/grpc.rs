@@ -332,6 +332,18 @@ fn a_status_in_the_headers_alone_and_an_answer_that_isnt_grpc() {
 }
 
 #[test]
+fn an_answer_before_the_body_is_read_is_still_the_calls() {
+    // The server answers a status at once and never reads what is sent; a
+    // body too big to buffer then can't be written, and the answer decides.
+    let (server, net) = (start(), Net::new().unwrap());
+    let big = vec![b'x'; 256 * 1024];
+    let messages = vec![echo(std::str::from_utf8(&big).unwrap()); 64];
+    let refused =
+        server.connection(&net).call("/test.Echoer/Missing", &[], &messages, SECOND, None).unwrap();
+    assert_eq!((refused.status, refused.status_message.as_str()), (5, "nothing here"));
+}
+
+#[test]
 fn every_kind_of_stream_through_a_plan() {
     let (server, net) = (start(), Net::new().unwrap());
     let known = Some(registry());
