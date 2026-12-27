@@ -1,0 +1,46 @@
+# folder | beside it | inside it | above, the nearest first | what it is
+.build | Package.swift | | | build
+.build | package.json | | | -
+target | Cargo.toml,src | | | build
+target | pom.xml | | | build
+target | src | | | -
+DerivedData | App.xcodeproj | | | build
+DerivedData | App.xcworkspace | | | build
+ios/DerivedData | Podfile | | | build
+DerivedData | .xcodeproj | | | -
+.next | package.json | | | build
+dist | package.json | | | build
+dist | README.md | | | -
+build | package.json | | | build
+build | build.gradle | | | build
+build | build.gradle.kts | | | build
+build | Makefile | | | -
+out | | | package.json | -
+__pycache__ | app.py | | ;pyproject.toml | build
+__pycache__ | requirements.txt | | | build
+__pycache__ | app.py | | | -
+.gradle | settings.gradle | | | build
+zig-out | build.zig | | | build
+_build | mix.exs | | | build
+deps | mix.exs | | | dependencies
+deps | package.json | | | -
+cmake-build-debug | CMakeLists.txt | | | build
+cmake-build-debug | | | | -
+bin | Shop.csproj | | | build
+bin | .csproj | | | -
+obj | Shop.csproj | | | build
+dist-newstyle | shop.cabal | | | build
+node_modules | package.json | | | dependencies
+node_modules | src | | | -
+Pods | Podfile | | | dependencies
+.venv | src | pyvenv.cfg | | dependencies
+venv | src | | | -
+.terraform/providers | main.tf | | | dependencies
+.terraform/modules | main.tf | | | dependencies
+infra/modules | main.tf | | | -
+.swiftpm | Package.swift | | | cache
+anything | | CACHEDIR.TAG | | cache
+target | Cargo.toml | CACHEDIR.TAG | | build
+target | src | CACHEDIR.TAG | | cache
+.venv | src | CACHEDIR.TAG,pyvenv.cfg | | dependencies
+src | package.json | | | -

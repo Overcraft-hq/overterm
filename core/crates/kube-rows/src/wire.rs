@@ -47,7 +47,8 @@ pub enum Step {
 #[derive(Clone, Copy, Debug)]
 pub enum Heard<'a> {
     /// A whole answer: any to a request that doesn't stream, a refusal to one
-    /// that does.
+    /// that does. Only a server's own: `kubectl proxy` answers for itself when it
+    /// couldn't ask one, and [`Problem`](crate::problem::Problem) tells.
     Answer {
         code: u16,
         /// Its `Retry-After`, as it is written.
@@ -67,6 +68,17 @@ pub enum Heard<'a> {
     /// why, in words. Each request would only run their program for it again,
     /// so nothing is asked until someone says so.
     Stopped(&'a str),
+}
+
+/// Why something is tried again before its time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Occasion {
+    /// A person asked for it: Try Again, Refresh.
+    Press,
+    /// The window came to the front.
+    Front,
+    /// The computer is in another network, or in one again.
+    Network,
 }
 
 /// How long to wait before asking again. Each time longer, and never as long as
