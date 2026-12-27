@@ -109,6 +109,13 @@ gets only the variables on the list in `platform/src/environment.rs`. One more
 is set by name, `platform.environment().with("KUBECONFIG", …)`. A mise or rustup
 shim finds nothing in the new home: use the tool's own folder.
 
+**The folders it makes are the person's alone**, and the temporary and the
+runtime one are looked at each time: one that is somebody else's, a link, or
+open to others is refused. On Windows that takes a list of rights of the
+folder's own, for `%TEMP%` may be a `C:\Temp` that every user reads; what is made
+in it takes that list over. A disk that keeps no rights (exFAT) is refused with
+it.
+
 One test is ignored by default, since it mounts a disk image to try the real
 macOS Trash: `cargo test -p overterm-platform -- --ignored`.
 

@@ -28,6 +28,7 @@ mod environment;
 mod folders;
 mod machine;
 mod platform;
+mod private;
 pub mod process;
 pub mod secrets;
 pub mod secure_input;
