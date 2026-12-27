@@ -1,0 +1,7 @@
+{"answer":"application/json","input":{"headers":[["Content-Type","application/json"],["X-Docker-Version","27.1"],["content-type","text/plain"],["Empty",""]],"name":"Content-Type"}}
+{"answer":"application/json","input":{"headers":[["Content-Type","application/json"],["X-Docker-Version","27.1"],["content-type","text/plain"],["Empty",""]],"name":"content-type"}}
+{"answer":"application/json","input":{"headers":[["Content-Type","application/json"],["X-Docker-Version","27.1"],["content-type","text/plain"],["Empty",""]],"name":"CONTENT-TYPE"}}
+{"answer":"27.1","input":{"headers":[["Content-Type","application/json"],["X-Docker-Version","27.1"],["content-type","text/plain"],["Empty",""]],"name":"x-docker-version"}}
+{"answer":"","input":{"headers":[["Content-Type","application/json"],["X-Docker-Version","27.1"],["content-type","text/plain"],["Empty",""]],"name":"Empty"}}
+{"answer":null,"input":{"headers":[["Content-Type","application/json"],["X-Docker-Version","27.1"],["content-type","text/plain"],["Empty",""]],"name":"Missing"}}
+{"answer":null,"input":{"headers":[["Content-Type","application/json"],["X-Docker-Version","27.1"],["content-type","text/plain"],["Empty",""]],"name":""}}

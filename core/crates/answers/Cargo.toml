@@ -1,0 +1,18 @@
+[package]
+name = "overterm-answers"
+description = "The answers Swift's tests wrote down, read for the Rust tests to give the same: the cases, the differences meant, and garbled inputs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json.workspace = true
+
+[dev-dependencies]
+overterm-command-line = { path = "../command-line" }
+overterm-masking = { path = "../masking" }
+tempfile.workspace = true

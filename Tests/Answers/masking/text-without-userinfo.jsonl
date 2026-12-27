@@ -1,0 +1,18 @@
+{"answer":"https://github.com/acme/web.git","input":{"text":"https://user:token@github.com/acme/web.git"}}
+{"answer":"https://github.com/acme/web.git","input":{"text":"https://token@github.com/acme/web.git"}}
+{"answer":"https://ss word@github.com/acme/web","input":{"text":"https://user:p@ss word@github.com/acme/web"}}
+{"answer":"ssh://github.com/acme/web.git","input":{"text":"ssh://git@github.com/acme/web.git"}}
+{"answer":"git@github.com:acme/web.git","input":{"text":"git@github.com:acme/web.git"}}
+{"answer":"https://github.com/acme/web","input":{"text":"https://github.com/acme/web"}}
+{"answer":"http://api:8080/users/jane@example.com","input":{"text":"http://api:8080/users/jane@example.com"}}
+{"answer":"https://host/x?u=a@b","input":{"text":"https://host/x?u=a@b"}}
+{"answer":"postgres://db.acme.test:5432/app","input":{"text":"postgres://app:secret@db.acme.test:5432/app"}}
+{"answer":"redis://cache.acme.test:6379/0","input":{"text":"redis://:secret@cache.acme.test:6379/0"}}
+{"answer":"1https://host/x","input":{"text":"1https://user:pw@host/x"}}
+{"answer":"://user@host","input":{"text":"://user@host"}}
+{"answer":"","input":{"text":""}}
+{"answer":"fatal: could not read from https://github.com/acme/web.git and https://gitlab.com/x","input":{"text":"fatal: could not read from https://user:token@github.com/acme/web.git and https://bot@gitlab.com/x"}}
+{"answer":"remote: see https://github.com/users/jane@example.com","input":{"text":"remote: see https://github.com/users/jane@example.com"}}
+{"answer":"Cloning into 'web'... https://github.com/acme/web","input":{"text":"Cloning into 'web'... https://x-access-token:abc@github.com/acme/web"}}
+{"answer":"no address here, just an @ sign","input":{"text":"no address here, just an @ sign"}}
+{"answer":"a://c d://f","input":{"text":"a://b@c d://e@f"}}
