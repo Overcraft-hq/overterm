@@ -9,6 +9,9 @@ version is tagged `v<version>`.
 ## 2.0.5 — 2026-12-27
 
 - Agents: Deny, given in the Inbox, Tab Peek, the overview or a notification, could allow what it refused: the choice was typed as a paste, which Codex's list drops, and the Return after it took the marked Yes. An answer is one key press now, a Return never reaches a question you haven't seen, and a reply in words isn't sent into a dialog that takes keys
+- Inbox: a card shows all of the command it offers to allow, empty lines too, and says how many lines don't fit; the Agents overview shows it over its answers, and a notification begins with its first line
+- Inbox: passwords and tokens in an agent's question are masked on the cards, in Tab Peek, the overview, the strip and notifications; Deny is only a choice that says "no", and a "no, and don't ask again" is never the Always button
+- Tabs: a write that waits for your yes keeps its mark while its agent goes on working
 - Usage: money is at today's list prices, GPT-5.6 and Sonnet 5.5 among them (GPT-5.6 was shown at a quarter of its price); a long request costs what its model asks for long ones, and a model without a known price says so
 - Usage: a Codex turn isn't counted again when only its limits changed, nor its cache writes twice; a forked session isn't charged with its parent's use; a session whose model was changed is priced turn by turn, in Tab Info too
 - Usage: Codex's limits are the newest of all its sessions, one model's own limit is no longer shown as everybody's, and a limit that is nearly used is said once a window
