@@ -171,6 +171,17 @@ enum MonitoringJSON {
             as! [String: Any]
     }
 
+    /// A result from its shape: `{"columns": [...], "rows": [[text or null]]}`.
+    static func result(_ shape: [String: Any]) -> QueryResult {
+        QueryResult(
+            columns: shape["columns"] as? [String] ?? [],
+            rows: (shape["rows"] as? [[Any]] ?? []).map { row in row.map { $0 as? String } })
+    }
+
+    static func result(columns: [String], rows: [[String?]]) -> [String: Any] {
+        ["columns": columns, "rows": rows.map { row in row.map { $0.map { $0 as Any } ?? NSNull() } }]
+    }
+
     /// A JSON text as the engines' readers take it.
     static func parse(_ text: String) -> Any? { try? JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed]) }
 }

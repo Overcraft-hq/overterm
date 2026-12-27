@@ -157,3 +157,99 @@ fn tls_to_a_server_that_speaks_none_says_so() {
     let said = block_on(driver.connect()).unwrap_err().to_string();
     assert!(said.starts_with(&format!("TLS failed with 127.0.0.1:{}: ", fake.port)), "{said}");
 }
+
+/// The Server page from the `system` tables, each read marked: the
+/// overview; a privilege refused said with its GRANT; no query_log said with
+/// its setting; sizes read from their `size` column; KILL QUERY only, never
+/// on a read-only connection.
+#[test]
+fn the_server_page() {
+    use overterm_database::monitoring::{MonitorPart, Monitored};
+    use overterm_database_http::clickhouse_monitor::MARKER;
+    let fake = Fake::start(|asked| {
+        let statement = asked.body.as_str();
+        let Some(read) = statement.strip_prefix(MARKER) else {
+            return if statement.starts_with("KILL QUERY WHERE query_id = 'q-1'") {
+                Reply::json(200, r#"{"meta":[{"name":"kill_status"}],"data":[["finished"]]}"#)
+            } else {
+                Reply::text(400, "Code: 62. DB::Exception: unexpected. (SYNTAX_ERROR)")
+            };
+        };
+        if read.starts_with("SELECT version()") {
+            Reply::json(
+                200,
+                r#"{"meta":[{"name":"version"},{"name":"uptime"},{"name":"running"},{"name":"connections"}],"data":[["24.8.4.13","120","1","3"]]}"#,
+            )
+        } else if read.contains("system.server_settings") {
+            Reply::json(200, r#"{"meta":[{"name":"value"}],"data":[["4096"]]}"#)
+        } else if read.contains("FROM system.processes") {
+            Reply::text(
+                497,
+                "Code: 497. DB::Exception: ot: Not enough privileges. To execute this query, it's necessary to have the grant SHOW PROCESSLIST ON *.*. (ACCESS_DENIED) (version 24.8.4.13)",
+            )
+        } else if read.contains("system.query_log") {
+            Reply::text(
+                404,
+                "Code: 60. DB::Exception: Unknown table expression identifier 'system.query_log'. (UNKNOWN_TABLE) (version 24.8.4.13)",
+            )
+        } else if read.contains("GROUP BY database ORDER BY") {
+            Reply::json(
+                200,
+                r#"{"meta":[{"name":"name"},{"name":"size"},{"name":"detail"}],"data":[["shop","4096","10 rows, 1 parts"]]}"#,
+            )
+        } else if read.contains("GROUP BY database, table") {
+            Reply::json(
+                200,
+                r#"{"meta":[{"name":"schema"},{"name":"name"},{"name":"size"}],"data":[]}"#,
+            )
+        } else if read.contains("data_skipping_indices") {
+            Reply::text(404, "Code: 60. DB::Exception: no such table. (UNKNOWN_TABLE)")
+        } else {
+            Reply::json(500, "{}")
+        }
+    });
+    let net = Net::new().unwrap();
+    let connection = fake.connection(Kind::Clickhouse);
+    let driver = ClickHouse::new(&net, connection.clone(), None, None).unwrap();
+    let page = driver.monitoring().expect("ClickHouse has a page");
+    assert_eq!(
+        page.parts(),
+        [
+            MonitorPart::Overview,
+            MonitorPart::Activity,
+            MonitorPart::SlowQueries,
+            MonitorPart::Sizes
+        ]
+    );
+    let overview = block_on(page.overview()).unwrap();
+    let connections = overview.facts.iter().find(|it| it.title == "Connections").unwrap();
+    assert_eq!(
+        (connections.value.as_str(), connections.detail.as_deref()),
+        ("3 / 4096", Some("0.1% used"))
+    );
+
+    let Monitored::Unavailable(gap) = block_on(page.activity()).unwrap() else { panic!() };
+    assert!(
+        gap.reason.starts_with("This user can't read system.processes: ot: Not enough privileges")
+    );
+    assert_eq!(gap.fix.as_deref(), Some("GRANT SHOW PROCESSLIST ON *.* TO <this user>;"));
+    let Monitored::Unavailable(gap) = block_on(page.slow_queries()).unwrap() else { panic!() };
+    assert!(gap.reason.starts_with("There is no system.query_log"));
+
+    let Monitored::Value(sizes) = block_on(page.sizes()).unwrap() else { panic!() };
+    assert_eq!((sizes.databases[0].name.as_str(), sizes.databases[0].bytes), ("shop", 4096));
+    assert!(sizes.notes[0].starts_with("Data-skipping indexes: no such table."));
+
+    block_on(page.stop_session("q-1", false)).unwrap();
+    assert_eq!(
+        block_on(page.stop_session("q-1", true)).unwrap_err().to_string(),
+        "ClickHouse ends no session: a query is cancelled (KILL QUERY)."
+    );
+    let mut read_only = connection;
+    read_only.read_only = true;
+    let reader = ClickHouse::new(&net, read_only, None, None).unwrap();
+    let before = fake.asked().len();
+    let refused = block_on(reader.monitoring().unwrap().stop_session("q-1", false));
+    assert!(matches!(refused, Err(DatabaseError::ReadOnly(_))));
+    assert_eq!(fake.asked().len(), before);
+}
