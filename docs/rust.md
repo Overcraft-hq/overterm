@@ -24,6 +24,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/notes` | a vault of notes as Obsidian keeps one: its files, links, index, renames, search, bases, drawings |
 | `core/crates/kube-rows` | a cluster's lists and watches as rows: what to ask, reading, following, sorting, filtering |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
+| `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables |
@@ -1249,6 +1250,93 @@ should see that
 - a suspended app of the Store's is said to be stopped;
 - the computer's memory, page file and network are Task Manager's;
 - security software says nothing.
+
+## What the disk holds
+
+`core/crates/disk` (`overterm-disk`) is Disk with no interface: what a folder is
+and whose, what removing it frees, what may go, what is asked first, and how
+much room there is. `cargo doc -p overterm-disk --open` has all of it; its front
+page says which module does what. The Swift app decides what is shown, asked and
+cleaned.
+
+- **Nobody looks, nothing is read.** One `Census` walks folders for the app, one
+  folder at a time; one `Meter` measures the tools' caches; one `Guard` asks for
+  the room on the disks, once a minute. Each has a handle (`Want`, `Look`) that
+  whoever looks holds; with the last of them the walk ends, and its thread. The
+  threads give way to what the person does.
+- **One walk is under every figure** (`walk::scan`). It follows no link, looks
+  into no other disk and fetches nothing from the cloud. A file with several
+  names counts once and is freed with its last name; clones count in full and
+  what they share is freed with the last of them. Where a system doesn't tell
+  all of it, less is promised, never more.
+- **What can't be read is said so**, and a size is then "at least" (`≥`). A walk
+  that came to its bound is compared with none and kept for none.
+- **A name says little.** A folder is Build output or Dependencies when a rule
+  finds its marker beside it, Git ignores it and tracks nothing in it. Without
+  Git's answer no folder has a class, and nothing of a checkout goes.
+- **Only `Cleaner` moves or deletes**, and only for an `Agreed`, which there is
+  only for a question that was put (`Asked`). Each thing is looked at again just
+  before: still the same file number, no link on the way, its class, what runs in
+  it, a repository inside. Its folder is held open while it goes, and what
+  arrived in the trash is compared with what was meant; if it is something else
+  it is put back and the rest stays. Nothing falls back to deleting.
+- **Everything is tested over a made-up disk**, the rules of all three systems on
+  each of them; what the systems really say, and all that is moved or deleted,
+  in folders the tests make. An isolated run moves nothing outside its own.
+
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| a folder's files | `getattrlistbulk`, hundreds a call | `getdents64`, a `statx` each | one listing with sizes and file numbers |
+| a file's names | in the listing | in the listing | the opened file: asked where package managers link, and of one met twice |
+| clones | APFS says which files are, and what each has of its own | Btrfs, XFS, bcachefs say which blocks are shared, not with how many: "at least" | ReFS: not known |
+| in the cloud | not opened, counted apart | nothing says so | not opened, counted apart |
+| room | with what macOS would clear, said "available" | what this user may have | the same |
+| told when a disk gets full | yes | no | no |
+| cleaning | the Swift app's list | off | off |
+
+**Cleaning is switched off on Linux and Windows** (`cleaner::is_approved`): their
+lists of tools' folders (`caches/tools.rs`) are a proposal. Folders are read and
+measured there, and each says why nothing of it goes.
+
+**Where it says more than Swift, or less.** Cargo and uv tag their own `target`
+and `.venv` as caches; a folder's own rule goes first here, so that they are Build
+output and Dependencies and can go. A walk that is too deep in one place goes
+on in the others. Git is asked for many folders at once, by names that it can't
+take for patterns. Production is only what the person marked.
+
+In release, on an M1 Max with APFS and on a Core i7-6700 of 2015 with ext4;
+empty files, fifty in a folder:
+
+| | M1 Max | Linux |
+|---|---|---|
+| 100,000 files | 0.15 s | 0.26 s |
+| 1,000,000 files | 2.3 s | 2.5 s |
+| A `target` of 2.7 GB in 24,700 files, of 1.8 GB in 5,700; read for the first time | 0.11 s; 0.37 s | 0.03 s; 0.22 s |
+| A checkout with it, and Git and the rules after the walk | 0.15 s, 0.06 s | |
+| Held of that, and at most on the way | 1.5 MB, 2.2 MB | 0.3 MB, 0.3 MB |
+| Its size by class; a folder's rows; the same as tiles | 0.24 ms; under 0.01 ms | |
+| Processor use: the guard while a window shows; nobody | 0.09 % of a core; 0 | 0.001 %; 0 |
+
+Sizes are `du`'s to the kilobyte on both. `cargo run --release -p overterm-disk
+--example measure_disk` says them again; `… checkout <folder>` and `… idle` the
+others.
+
+### To compare by hand on Windows
+
+Its half compiles and is tested on GitHub's Windows machine alone. A person
+should see that
+
+- a folder's size is Explorer's "size on disk", with compressed files, with
+  thousands of small ones, and on ReFS;
+- a pnpm project's `node_modules` frees less than its size, by what the store
+  holds;
+- a OneDrive folder is listed without anything being downloaded, and says how
+  much of it is only in the cloud;
+- a junction and a disk mounted in a folder are rows, and not looked into;
+- the disks are named as in Explorer, with the same room;
+- once cleaning is switched on: a folder that was moved is in the Recycle Bin and
+  comes back from there to where it was; one with an open file in it stays, and
+  says why.
 
 ## 3D files (`overterm-model3d`)
 
