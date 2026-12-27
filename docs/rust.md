@@ -1274,9 +1274,9 @@ with it, `island` how it looks.
 - The list of tabs is a panel (`TAB_LIST`), after Files. It reads the window
   only while it is on screen. It has every tab, those of a folded group too.
 
-Still to be built of the groups: a group moved to a new window (and a tab), a
-terminal theme of its own, the keyboard mirrored to all its tabs, and what the
-list of tabs says in the Swift app of a branch, its pull request and its ports.
+Still to be built of the groups: a terminal theme of its own, the keyboard
+mirrored to all its tabs, and what the list of tabs says in the Swift app of a
+branch, its pull request and its ports.
 
 ### A tab's panes
 
@@ -1301,6 +1301,36 @@ done with them and how they are drawn.
 
 Still to be built of the panes: one that takes no input, keys mirrored to all of
 them, a tab dropped into a split, and the ports a pane's program listens on.
+
+### From one window to another
+
+A tab, or a group with its tabs, goes to a window of its own or to one that is
+there: by the tab's and the group's menu, on a Mac by Window too. `moving` in
+`overterm-layout` has which tab goes where, `moving` in `overterm-window` hands
+the panes over.
+
+- **Nothing is closed, started or opened anew, and nobody is asked.** The pane
+  is the same one in the other window. A shell runs on and hears of the keyboard
+  only. A file keeps what isn't saved, its undo, what is selected, where it is
+  seen from, its folds, Vim's mode and its language server; a preview its page
+  or row.
+- **What is made for one window is made again**: `leave_window` lets go of it
+  in the old one, `enter_window` ties the pane to the new one. That is what a
+  pane hears (focus, activation), textures, and the text view under the editor,
+  which can't change its window: the editor gets another and tells it all
+  again. A task that works for a pane asks the pane for its window, or ends in
+  `leave_window`. What is open over a text closes, and the find bar knows what
+  it looked for.
+- **One that can't go says why** in the menu, and stays: its program asks
+  something in this window, or the file is being read, saved or changed by a
+  long command at that moment. A window that has the same file already doesn't
+  take it, since two texts of one file would write over each other; nor does one
+  that asks about being closed, since the answer would end a tab it didn't name.
+- It arrives at the end of the strip, in front and with the keyboard; a pinned
+  tab after the pinned ones, a group open, a single tab out of its group.
+- A window goes with its last tab. Tabs closed in it a moment ago go along, run
+  out their time in the other and come back there. All that a window has gets no
+  window of its own: that would be the same one.
 
 ### What comes back
 
@@ -1521,6 +1551,7 @@ it.
 | Window | Minimize; Zoom | ⌘M; | not in full screen; always | the window's buttons |
 | | Show Next Tab; Show Previous Tab | ⇧⌘] G; ⇧⌘[ G | there are two | Ctrl+Tab, Ctrl+Shift+Tab |
 | | Back to the Last Tab or Pane; Forward to the Next Tab or Pane | ⌃⌘[; ⌃⌘] | there is one to go to | Ctrl+Shift+[; Ctrl+Shift+] |
+| | Move Tab to New Window; Move Group to New Window | | there are other tabs too, and nothing in it holds it | the tab's menu; the group's |
 | Help | Overterm on GitHub | | always | **nowhere** |
 
 Groups, Panes and Columns are in View. The Swift app has "Focus the Terminal"
@@ -1565,6 +1596,10 @@ Mac by hand.
 | `keybind = cmd+e=start_search` in the Ghostty configuration, saved while the app is open | Find… shows ⌘E |
 | ⇧⌘T with no tab closed before, in `vim` | Nothing in vim; the system may beep |
 | Every window minimized, then File, New Window | A new window |
+| A window moved to a second screen and made larger, another in full screen; quit, start; then again with the second screen unplugged | Both where they were, the full one full; without that screen all of both on the first |
+| `vim` with something unsaved and, in a split beside it, a file with something unsaved; Move Tab to New Window; type in both; then Move Tab to Window, back | The same `vim` and the same text, each time in a window in front that has the keyboard. The first window goes when that was its last tab |
+| The same with a PDF at some page, a picture and a model, to a window on a screen of another scale | At the same page; sharp on the other screen |
+| Windows, Linux: the same three | The same. On Wayland the system places the windows |
 
 
 ## The notes

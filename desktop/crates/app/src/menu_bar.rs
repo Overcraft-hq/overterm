@@ -166,6 +166,9 @@ pub fn menus() -> [Menu; 6] {
         line::<PreviousTab>(),
         line::<GoBack>(),
         line::<GoForward>(),
+        or(),
+        line::<MoveTabOut>(),
+        line::<MoveGroupOut>(),
     ]);
     let help = Menu::new("Help").items([MenuItem::action("Overterm on GitHub", Website)]);
     [app, file, edit, Menu::new("View").items(view), window, help]

@@ -129,6 +129,11 @@ impl<T> Recent<T> {
         self.0.drain(..self.0.len().saturating_sub(Self::LIMIT));
     }
 
+    /// What another window has closed, as if it were after this one's.
+    pub fn extend(&mut self, other: Self) {
+        other.0.into_iter().for_each(|it| self.push(it));
+    }
+
     pub fn pop(&mut self) -> Option<T> {
         self.0.pop()
     }

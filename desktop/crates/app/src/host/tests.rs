@@ -4,6 +4,8 @@ use overterm_lsp::{Encoding, Location, Position, Range};
 
 use super::*;
 
+mod moving;
+
 /// A window with a file in it, of an app that knows nothing of the person's.
 fn open(file: PathBuf, cx: &mut TestAppContext) -> WindowHandle<Workspace> {
     // Reading a file is a thread's, which a test's clock doesn't know.

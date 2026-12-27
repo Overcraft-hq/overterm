@@ -238,7 +238,7 @@ impl Workspace {
     }
 
     /// Its programs end with its panes.
-    fn ended(&mut self, tab: Tab, after: Option<TabId>, cx: &App) {
+    pub(crate) fn ended(&mut self, tab: Tab, after: Option<TabId>, cx: &App) {
         let closed = self.closed(&tab, after, cx);
         self.recent.push(closed);
         for pane in tab.panes.leaves() {
@@ -247,7 +247,7 @@ impl Workspace {
     }
 
     /// The window goes with its last tab.
-    fn settle_or_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn settle_or_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.tabs.is_empty() {
             self.look_at_place(window, cx);
             self.host.clone().window_goes(self, cx);
@@ -294,7 +294,7 @@ impl Workspace {
 
     /// Ends the closed tabs as their time runs out, and has the strip count
     /// for them.
-    fn count_down(&mut self, window: &Window, cx: &mut Context<Self>) {
+    pub(crate) fn count_down(&mut self, window: &Window, cx: &mut Context<Self>) {
         if self.grace.is_some() || self.tabs.closing().is_empty() {
             return;
         }

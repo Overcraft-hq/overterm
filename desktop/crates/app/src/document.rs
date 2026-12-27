@@ -108,6 +108,33 @@ impl Document {
         }
     }
 
+    /// Why it can't go to another window just now.
+    pub fn stays(&self, cx: &App) -> Option<&'static str> {
+        if self.editor.is_none() && self.preview.is_none() {
+            return Some("is still being read");
+        }
+        self.editor.as_ref().and_then(|editor| editor.read(cx).stays())
+    }
+
+    /// It is about to be another window's.
+    pub fn leave_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(editor) = &self.editor {
+            editor.update(cx, |editor, cx| editor.leave_window(window, cx));
+        }
+        if let Some(preview) = &self.preview {
+            preview.update(cx, |preview, cx| preview.leave_window(window, cx));
+        }
+    }
+
+    pub fn enter_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(editor) = &self.editor {
+            editor.update(cx, |editor, cx| editor.enter_window(window, cx));
+        }
+        if let Some(preview) = &self.preview {
+            preview.update(cx, |preview, cx| preview.enter_window(window, cx));
+        }
+    }
+
     pub fn editor(&self) -> Option<&Entity<EditorPane>> {
         self.editor.as_ref()
     }

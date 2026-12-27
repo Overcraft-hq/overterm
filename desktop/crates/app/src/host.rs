@@ -2,13 +2,14 @@
 //! asked for of the whole app.
 
 use std::any::Any;
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use ghostty_config::Action;
 use gpui::{
     AnyView, AnyWindowHandle, App, AppContext as _, AsyncApp, Context, Entity, FocusHandle,
-    Focusable as _, SharedString, Task, Window, WindowHandle, WindowOptions,
+    Focusable as _, SharedString, Subscription, Task, Window, WindowHandle, WindowOptions,
 };
 use overterm_editor::{EditorEvent, Target};
 use overterm_files::{FILES, Files};
@@ -16,7 +17,7 @@ use overterm_layout::{Opening, Session, Sidebar};
 use overterm_platform::Folder;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{
-    About, Host, Item, Panel, TAB_LIST, TabList, TellCheckout, Where, Workspace,
+    About, Host, Item, Panel, TAB_LIST, TabList, Takes, TellCheckout, Where, Workspace,
 };
 
 use crate::NAME;
@@ -42,33 +43,8 @@ impl Host for Editing {
 
     fn file(&self, file: &Path, window: &mut Window, cx: &mut Context<Workspace>) -> Rc<dyn Item> {
         let document = cx.new(|cx| Document::open(file.to_owned(), self, window, cx));
-        cx.subscribe_in(&document, window, |workspace, document, event, window, cx| match event {
-            EditorEvent::Unsaved(_) => workspace.item_changed(window, cx),
-            EditorEvent::SaveAll => cx.defer(overterm_window::save_all),
-            // Vim's. What is unsaved is asked about, `!` or not: closing always
-            // asks.
-            EditorEvent::Close { .. } => {
-                let is_it = |it: &Rc<dyn Item>| document_of(it).as_ref() == Some(document);
-                let pane = workspace.items().find(|(_, it)| is_it(it)).map(|it| it.0);
-                let tab = pane.and_then(|it| workspace.tabs().of_pane(it)).map(|it| it.id);
-                workspace.close_tabs(tab.into_iter().collect(), window, cx);
-            }
-            EditorEvent::CloseAll { .. } => cx.defer(overterm_window::quit),
-            EditorEvent::GoTo(target) => {
-                let (target, here) = (target.clone(), window.window_handle().downcast());
-                cx.defer(move |cx| go_to(&target, here, cx));
-            }
-            // A tab shows nothing of these. Each is named, so that the next
-            // one isn't left out unseen.
-            EditorEvent::Opened
-            | EditorEvent::NotOpened
-            | EditorEvent::Changed
-            | EditorEvent::Selected
-            | EditorEvent::Saved
-            | EditorEvent::Entered { .. } => {}
-        })
-        .detach();
-        Rc::new(OpenFile(document))
+        let listening = RefCell::new(Some(listen(&document, window, cx)));
+        Rc::new(OpenFile { document, listening })
     }
 
     fn home(&self) -> Option<PathBuf> {
@@ -98,6 +74,11 @@ impl Host for Editing {
         }
     }
 
+    fn open_with(&self, takes: Takes, beside: &Workspace, cx: &mut App) {
+        let place = beside.place().cloned().map(Where::Beside).unwrap_or_default();
+        open_window(self.clone(), First::Taken(takes), &place, cx).detach();
+    }
+
     fn window_goes(&self, window: &Workspace, cx: &mut Context<Workspace>) {
         let id = cx.entity_id();
         self.session.update(cx, |session, cx| session.goes(id, window, cx));
@@ -117,45 +98,96 @@ impl Host for Editing {
     }
 }
 
+/// What the workspace a file is in does about what happens in it.
+fn listen(
+    document: &Entity<Document>,
+    window: &Window,
+    cx: &mut Context<Workspace>,
+) -> Subscription {
+    cx.subscribe_in(document, window, |workspace, document, event, window, cx| match event {
+        EditorEvent::Unsaved(_) => workspace.item_changed(window, cx),
+        EditorEvent::SaveAll => cx.defer(overterm_window::save_all),
+        // Vim's. What is unsaved is asked about, `!` or not: closing always
+        // asks.
+        EditorEvent::Close { .. } => {
+            let is_it = |it: &Rc<dyn Item>| document_of(it).as_ref() == Some(document);
+            let pane = workspace.items().find(|(_, it)| is_it(it)).map(|it| it.0);
+            let tab = pane.and_then(|it| workspace.tabs().of_pane(it)).map(|it| it.id);
+            workspace.close_tabs(tab.into_iter().collect(), window, cx);
+        }
+        EditorEvent::CloseAll { .. } => cx.defer(overterm_window::quit),
+        EditorEvent::GoTo(target) => {
+            let (target, here) = (target.clone(), window.window_handle().downcast());
+            cx.defer(move |cx| go_to(&target, here, cx));
+        }
+        // A tab shows nothing of these. Each is named, so that the next
+        // one isn't left out unseen.
+        EditorEvent::Opened
+        | EditorEvent::NotOpened
+        | EditorEvent::Changed
+        | EditorEvent::Selected
+        | EditorEvent::Saved
+        | EditorEvent::Entered { .. } => {}
+    })
+}
+
 /// A file in a tab.
-struct OpenFile(Entity<Document>);
+struct OpenFile {
+    document: Entity<Document>,
+    /// The workspace's it is in: of one at a time.
+    listening: RefCell<Option<Subscription>>,
+}
 
 impl Item for OpenFile {
     fn view(&self) -> AnyView {
-        self.0.clone().into()
+        self.document.clone().into()
     }
 
     fn focus_handle(&self, cx: &App) -> FocusHandle {
-        self.0.focus_handle(cx)
+        self.document.focus_handle(cx)
     }
 
     fn name(&self, cx: &App) -> SharedString {
-        self.0.read(cx).name()
+        self.document.read(cx).name()
     }
 
     fn file(&self, cx: &App) -> PathBuf {
-        self.0.read(cx).file().to_owned()
+        self.document.read(cx).file().to_owned()
     }
 
     fn is_unsaved(&self, cx: &App) -> bool {
-        self.0.read(cx).editor().is_some_and(|editor| editor.read(cx).is_unsaved())
+        self.document.read(cx).editor().is_some_and(|editor| editor.read(cx).is_unsaved())
     }
 
     fn may_close(&self, window: &mut Window, cx: &mut App) -> Task<bool> {
-        match self.0.read(cx).editor().cloned() {
+        match self.document.read(cx).editor().cloned() {
             Some(editor) => editor.update(cx, |editor, cx| editor.may_close(window, cx)),
             None => Task::ready(true),
         }
     }
 
     fn save(&self, window: &mut Window, cx: &mut App) {
-        if let Some(editor) = self.0.read(cx).editor().cloned() {
+        if let Some(editor) = self.document.read(cx).editor().cloned() {
             editor.update(cx, |editor, cx| editor.save(window, cx)).detach();
         }
     }
 
     fn apply(&self, settings: &TerminalSettings, _: &mut Window, cx: &mut App) {
-        self.0.update(cx, |document, cx| document.set_settings(settings.clone(), cx));
+        self.document.update(cx, |document, cx| document.set_settings(settings.clone(), cx));
+    }
+
+    fn stays(&self, cx: &App) -> Option<&'static str> {
+        self.document.read(cx).stays(cx)
+    }
+
+    fn leave_window(&self, window: &mut Window, cx: &mut App) {
+        self.listening.take();
+        self.document.update(cx, |document, cx| document.leave_window(window, cx));
+    }
+
+    fn enter_window(&self, window: &mut Window, cx: &mut Context<Workspace>) {
+        self.document.update(cx, |document, cx| document.enter_window(window, cx));
+        self.listening.replace(Some(listen(&self.document, window, cx)));
     }
 
     fn as_any(&self) -> &dyn Any {
@@ -164,7 +196,7 @@ impl Item for OpenFile {
 }
 
 pub fn document_of(item: &Rc<dyn Item>) -> Option<Entity<Document>> {
-    item.as_any().downcast_ref::<OpenFile>().map(|it| it.0.clone())
+    item.as_any().downcast_ref::<OpenFile>().map(|it| it.document.clone())
 }
 
 /// What a window opens with.
@@ -173,6 +205,8 @@ pub enum First {
     File(PathBuf),
     /// What was open the last time.
     Session(Box<Session>),
+    /// What another window has, and gives up.
+    Taken(Takes),
 }
 
 /// A window of the last time: what is in it, and where it is opened.
@@ -197,6 +231,10 @@ pub fn workspace(
     let isolated = editing.launch.platform.is_isolated();
     let host = Rc::new(editing.clone());
     let mut workspace = Workspace::new(host, settings, isolated, window, cx);
+    // Before it takes a tab: the last of a window that goes with it isn't the
+    // app's last.
+    let this = cx.entity();
+    editing.session.update(cx, |session, cx| session.follow(&this, cx));
     match first {
         First::Terminal(directory) => {
             workspace.open_terminal(directory, Opening::Here, None, window, cx);
@@ -210,9 +248,10 @@ pub fn workspace(
                 |pane, name: &str, cx: &mut App| left.update(cx, |left, _| left.recall(pane, name));
             workspace.restore(&session, recalled, window, cx);
         }
+        First::Taken(takes) => {
+            takes.put_into(&mut workspace, window, cx);
+        }
     }
-    let this = cx.entity();
-    editing.session.update(cx, |session, cx| session.follow(&this, cx));
     cx.observe_in(configuration, window, |workspace, configuration, window, cx| {
         let settings = configuration.read(cx).settings().clone();
         workspace.apply(&settings, window, cx);
@@ -239,12 +278,21 @@ pub fn open_window(
         crate::appearance::true_colors(window);
         cx.new(|cx| workspace(&editing, first, window, cx))
     });
-    cx.spawn(async move |_: &mut AsyncApp| {
+    cx.spawn(async move |cx: &mut AsyncApp| {
         let opened = window.await;
         if let Err(error) = &opened {
             eprintln!("overterm: no window could be opened: {error:#}");
         }
-        opened.ok()
+        let opened = opened.ok()?;
+        // What it was to take is gone by now, or stayed where it was.
+        let is_empty = opened.update(cx, |it, window, _| {
+            let is_empty = it.tabs().is_empty();
+            if is_empty {
+                window.remove_window();
+            }
+            is_empty
+        });
+        is_empty.is_ok_and(|it| !it).then_some(opened)
     })
 }
 

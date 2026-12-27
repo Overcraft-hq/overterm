@@ -217,7 +217,7 @@ fn a_menu_over_the_window() {
         shot.update(|it, window, cx| it.tab_menu(tab, place.center(), window, cx));
         shot.cx
             .update_window(shot.handle, |_, window, cx| {
-                for key in ["up", "up", "up", "up", "up", "enter", "down"] {
+                for key in ["up", "up", "up", "up", "up", "up", "enter", "down"] {
                     window.dispatch_keystroke(gpui::Keystroke::parse(key).unwrap(), cx);
                 }
             })

@@ -71,6 +71,9 @@ actions!(
         /// To where you were before, over tabs.
         GoBack,
         GoForward,
+        MoveTabOut,
+        /// The island the tab in front is in, with all its tabs.
+        MoveGroupOut,
         /// Nothing: of two keys the second was not meant, or there is nothing
         /// to do what a key does for.
         Nevermind,
@@ -419,6 +422,26 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
             |it, window, cx| it.step(1, window, cx),
         )
         .on("ctrl-cmd-]", Some("ctrl-shift-]")),
+        own::<MoveTabOut>(
+            "tabs.moveToNewWindow",
+            "Move Tab to New Window",
+            |it, _, cx| it.front_goes(false).is_some_and(|goes| it.can_move_out(goes, cx)),
+            |it, window, cx| {
+                if let Some(goes) = it.front_goes(false) {
+                    it.move_out(goes, window, cx);
+                }
+            },
+        ),
+        own::<MoveGroupOut>(
+            "groups.moveToNewWindow",
+            "Move Group to New Window",
+            |it, _, cx| it.front_goes(true).is_some_and(|goes| it.can_move_out(goes, cx)),
+            |it, window, cx| {
+                if let Some(goes) = it.front_goes(true) {
+                    it.move_out(goes, window, cx);
+                }
+            },
+        ),
     ]
 });
 

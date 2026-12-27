@@ -59,10 +59,10 @@ fn key_of(name: &str, cx: &App) -> Option<String> {
 fn no_line_is_there_twice(cx: &mut TestAppContext) {
     cx.update(|cx| bind(&[], cx));
     let mut names: Vec<String> = lines().into_iter().map(|it| it.0).collect();
-    assert_eq!(names.len(), 61);
+    assert_eq!(names.len(), 63);
     names.sort();
     names.dedup();
-    assert_eq!(names.len(), 61);
+    assert_eq!(names.len(), 63);
     let all = lines();
     for (at, (name, action)) in all.iter().enumerate() {
         assert!(all[..at].iter().all(|it| !it.1.partial_eq(&**action)), "{name}");
@@ -253,9 +253,12 @@ fn whoever_does_it_says_when(cx: &mut TestAppContext) {
     let panes = panes.into_iter().chain(["Swap with Next Pane", "Rotate Split"]);
     let window = ["Move Pane to New Tab", "Next Failure or Tab That Needs You"];
     let steps = ["Show Next Tab", "Show Previous Tab"];
-    let steps = steps
-        .into_iter()
-        .chain(["Back to the Last Tab or Pane", "Forward to the Next Tab or Pane"]);
+    let steps = steps.into_iter().chain([
+        "Back to the Last Tab or Pane",
+        "Forward to the Next Tab or Pane",
+        "Move Tab to New Window",
+        "Move Group to New Window",
+    ]);
     // Quit and New Window are heard of once the app has begun.
     let begun = ["Quit Overterm"];
     let all = known.into_iter().chain(groups).chain(panes).chain(window).chain(steps).chain(begun);

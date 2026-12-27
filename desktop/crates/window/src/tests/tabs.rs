@@ -209,6 +209,7 @@ fn a_tabs_menu_does_what_it_says(cx: &mut TestAppContext) {
             "Color",
             "-",
             "New Tab to the Right",
+            "Move Tab to New Window",
             "-",
             "Add Tab to New Group",
             "-",

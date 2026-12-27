@@ -14,7 +14,7 @@ use overterm_layout::{PaneId, Sidebar, TabId};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
 use crate::{
-    About, ChromeTheme, Front, Host, Icon, Item, Panel, Runs, Stands, TAB_LIST, TabList,
+    About, ChromeTheme, Front, Host, Icon, Item, Panel, Runs, Stands, TAB_LIST, TabList, Takes,
     TellCheckout, Workspace,
 };
 
@@ -36,6 +36,8 @@ pub(crate) struct Note {
     /// What the person says to being asked about it.
     pub may_close: Cell<bool>,
     pub asked: Cell<usize>,
+    pub stays: Cell<Option<&'static str>>,
+    pub moves: RefCell<Vec<&'static str>>,
 }
 
 impl Item for Note {
@@ -70,6 +72,18 @@ impl Item for Note {
     }
 
     fn apply(&self, _: &TerminalSettings, _: &mut Window, _: &mut App) {}
+
+    fn stays(&self, _: &App) -> Option<&'static str> {
+        self.stays.get()
+    }
+
+    fn leave_window(&self, _: &mut Window, _: &mut App) {
+        self.moves.borrow_mut().push("leaves");
+    }
+
+    fn enter_window(&self, _: &mut Window, _: &mut Context<Workspace>) {
+        self.moves.borrow_mut().push("enters");
+    }
 
     fn as_any(&self) -> &dyn Any {
         self
@@ -160,6 +174,8 @@ pub(crate) struct Scripted {
     pub asked: RefCell<Vec<(PathBuf, TellCheckout)>>,
     /// How many tabs the windows had that went.
     pub gone: RefCell<Vec<usize>>,
+    /// What wants a window of its own.
+    pub takes: RefCell<Vec<Takes>>,
 }
 
 impl Scripted {
@@ -176,6 +192,7 @@ impl Scripted {
             revealed: RefCell::default(),
             asked: RefCell::default(),
             gone: RefCell::default(),
+            takes: RefCell::default(),
         }
     }
 }
@@ -208,6 +225,8 @@ impl Host for Scripted {
             unsaved: Cell::new(false),
             may_close: Cell::new(false),
             asked: Cell::new(0),
+            stays: Cell::new(None),
+            moves: RefCell::default(),
         })
     }
 
@@ -239,6 +258,10 @@ impl Host for Scripted {
 
     fn window_goes(&self, window: &Workspace, _: &mut Context<Workspace>) {
         self.gone.borrow_mut().push(window.tabs().iter().count());
+    }
+
+    fn open_with(&self, takes: Takes, _: &Workspace, _: &mut App) {
+        self.takes.borrow_mut().push(takes);
     }
 
     fn reveal(&self, path: &Path, _: &mut App) {

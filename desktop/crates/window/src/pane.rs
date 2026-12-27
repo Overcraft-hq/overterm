@@ -13,7 +13,7 @@ use overterm_layout::{Agent, Kind, PanePlace, PaneTitle, Program, Sidebar, Tile}
 use overterm_platform::is_this_machine;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
-use crate::{Panel, TellCheckout, Workspace};
+use crate::{Panel, Takes, TellCheckout, Workspace};
 
 /// How long a command runs before the tab shows what it is: `ls` is over
 /// sooner, and a mark that comes and goes with each is only noise.
@@ -31,6 +31,13 @@ pub trait Item: 'static {
     fn may_close(&self, window: &mut Window, cx: &mut App) -> Task<bool>;
     fn save(&self, window: &mut Window, cx: &mut App);
     fn apply(&self, settings: &TerminalSettings, window: &mut Window, cx: &mut App);
+    /// Why it can't go to another window just now, said after its name.
+    fn stays(&self, cx: &App) -> Option<&'static str>;
+    /// It is about to be another window's.
+    fn leave_window(&self, window: &mut Window, cx: &mut App);
+    /// It is this window's from now on, with all there is in it, and tells the
+    /// workspace here what it told the other.
+    fn enter_window(&self, window: &mut Window, cx: &mut Context<Workspace>);
     /// For the app, which knows what it made.
     fn as_any(&self) -> &dyn Any;
 }
@@ -91,6 +98,10 @@ pub trait Host: 'static {
 
     /// A window is about to go, with the tabs it still has.
     fn window_goes(&self, _: &Workspace, _: &mut Context<Workspace>) {}
+
+    /// Opens another window for what goes there, a little beside this one:
+    /// `takes` is put into it as it opens.
+    fn open_with(&self, takes: Takes, beside: &Workspace, cx: &mut App);
 
     /// Shows a file or a folder where the system shows files.
     fn reveal(&self, path: &Path, cx: &mut App) {

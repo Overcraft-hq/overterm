@@ -3,7 +3,7 @@
 
 use ghostty_config::Action;
 use gpui::{App, Context, Pixels, Point, Window, point, px};
-use overterm_layout::{Mark, Tab, TabId, grace_words};
+use overterm_layout::{Goes, Mark, Tab, TabId, grace_words};
 
 use crate::commands::{
     Close, MarkUnread, MuteTab, NewTab, NewWindow, NextAttention, PinTab, ReopenTab, ToggleSidebar,
@@ -88,7 +88,9 @@ impl Workspace {
         let beside = Self::line("New Tab to the Right", cx, move |it, window, cx| {
             it.new_tab_after(Some(id), window, cx);
         });
-        entries.extend([beside.into(), Entry::Line]);
+        entries.push(beside.into());
+        entries.extend(self.move_entries(Goes::Tab(id), cx));
+        entries.push(Entry::Line);
         entries.extend(self.grouping(tab, cx));
         entries.push(Entry::Line);
         let close = Self::line(command::<Close>().when(false), cx, move |it, window, cx| {

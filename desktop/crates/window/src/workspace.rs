@@ -405,10 +405,23 @@ impl Workspace {
     ) -> PaneId {
         let id = PaneId::new();
         let mut pane = Pane::new(content, directory, cx);
+        pane._listening = self.listen(id, &pane, window, cx);
+        self.panes.insert(id, pane);
+        id
+    }
+
+    /// Hears of what happens in a pane, for as long as it is in this window.
+    pub(crate) fn listen(
+        &self,
+        id: PaneId,
+        pane: &Pane,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<Subscription> {
         let followed = cx.on_focus_in(&pane.focus, window, move |this, window, cx| {
             this.pane_focused(id, window, cx);
         });
-        pane._listening.push(followed);
+        let mut all = vec![followed];
         if let Some(terminal) = pane.terminal() {
             let this = cx.weak_entity();
             terminal.update(cx, |terminal, _| {
@@ -419,10 +432,9 @@ impl Workspace {
             let listening = cx.subscribe_in(terminal, window, move |this, _, event, window, cx| {
                 this.said(id, event, window, cx);
             });
-            pane._listening.push(listening);
+            all.push(listening);
         }
-        self.panes.insert(id, pane);
-        id
+        all
     }
 
     /// Every new tab comes this way, whoever opened it.
@@ -746,9 +758,13 @@ impl Workspace {
             }
             self.retitle(id, window, cx);
         }
-        let unsaved = self.items().any(|it| it.1.is_unsaved(cx));
-        window.set_window_edited(unsaved);
+        self.tell_unsaved(window, cx);
         cx.notify();
+    }
+
+    /// A Mac marks a window that has something unsaved.
+    pub(crate) fn tell_unsaved(&self, window: &mut Window, cx: &App) {
+        window.set_window_edited(self.items().any(|it| it.1.is_unsaved(cx)));
     }
 
     // What the keys ask.
@@ -1042,6 +1058,11 @@ impl Workspace {
                 cx.notify();
             });
         self.menu = Some((menu, listening));
+        cx.notify();
+    }
+
+    pub(crate) fn close_menu(&mut self, cx: &mut Context<Self>) {
+        self.menu = None;
         cx.notify();
     }
 

@@ -6,7 +6,7 @@ use std::time::SystemTime;
 
 use gpui::{Context, Entity, FocusHandle, Pixels, Point, Task, Window};
 use overterm_field::{Field, FieldColors};
-use overterm_layout::{Group, GroupId, Piece, Placement, Tab, TabColor, TabId};
+use overterm_layout::{Goes, Group, GroupId, Piece, Placement, Tab, TabColor, TabId};
 use overterm_platform::checkout_of;
 
 use crate::commands::{Broadcast, FocusGroup, GroupTabs, StashGroup};
@@ -419,9 +419,9 @@ impl Workspace {
             focus.key_if(is_here).into(),
             stash.key_if(is_here).into(),
             Entry::Line,
-            ungroup.into(),
-            close.into(),
         ]);
+        entries.extend(self.move_entries(Goes::Group(id), cx));
+        entries.extend([ungroup.into(), close.into()]);
         entries
     }
 
