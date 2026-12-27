@@ -5138,10 +5138,14 @@ dependencies = [
 name = "overterm-clipboard"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "overterm-answers",
+ "overterm-database-sqlite",
  "overterm-masking",
  "regex",
+ "rustix",
  "serde_json",
+ "tempfile",
  "unicode-segmentation",
 ]
 
