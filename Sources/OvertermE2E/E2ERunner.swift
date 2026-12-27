@@ -318,6 +318,9 @@ package final class E2ERunner {
         return true
     }
 
+    /// Questions printed again so far (`printAgain`).
+    var printed = 0
+
     package func pause(_ seconds: Double) async {
         try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
     }

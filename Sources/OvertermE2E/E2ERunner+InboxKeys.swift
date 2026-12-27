@@ -17,11 +17,7 @@ extension E2ERunner {
         check("and the key that gives the Inbox the keyboard", legend.contains("\(KeyHints.key("columns.inbox") ?? "?") gives the Inbox the keyboard"), legend)
 
         // The question again, the tab waiting; the Inbox given the keyboard.
-        agent.terminal.insertText("clear; cat \(out("prompt.txt").path)")
-        agent.terminal.pressReturn()
-        // The screen may hold the question before it until `clear` runs.
-        await pause(0.5)
-        _ = await eventually(10) { (agent.terminal.visibleText ?? "").contains("3. No, and tell") }
+        await printAgain(out("prompt.txt"), in: agent.terminal)
         agent.activity.seen()
         agent.activity.handle(.notification(title: "Claude", body: "needs your permission"), visible: false)
         let read = await eventually(5) {

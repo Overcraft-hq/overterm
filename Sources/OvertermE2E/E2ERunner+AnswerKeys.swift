@@ -7,6 +7,18 @@ import AppKit
 /// choice. Typing the digit as text and pressing Return, as was done,
 /// allowed the command that Deny was pressed for.
 extension E2ERunner {
+    /// The question in `file` printed on `pane`'s screen again. The one
+    /// before it may be the same: a mark under it says when this one is
+    /// there, spelled so that the typed line doesn't hold it.
+    func printAgain(_ file: URL, in pane: TerminalView) async {
+        printed += 1
+        let mark = "printed-\(printed)"
+        pane.insertText("clear; cat '\(file.path)'; printf '\\nprinted-%s\\n' \(printed)")
+        pane.pressReturn()
+        let there = await eventually(10) { (pane.visibleText ?? "").contains(mark) }
+        check("the question is on the screen again", there, String((pane.visibleText ?? "").suffix(120)).debugDescription)
+    }
+
     /// `digit` comes to `pane`'s shell, under a question that was only
     /// `cat`ed, and no Return after it. Its line is cleared again.
     func digitArrives(_ digit: Character, in pane: TerminalView, _ name: String, when answer: () -> Void) async {

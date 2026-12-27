@@ -7,13 +7,7 @@ import AppKit
 extension E2ERunner {
     func inboxTruthChecks(agent: Tab, shell: Tab) async {
         // The question back on the agent's screen, the tab waiting.
-        agent.terminal.insertText("clear; cat \(out("prompt.txt").path)")
-        agent.terminal.pressReturn()
-        // The screen holds the answer before it until `clear` runs: wait for the question alone.
-        _ = await eventually(10) {
-            let text = agent.terminal.visibleText ?? ""
-            return text.contains("3. No, and tell") && !text.contains("Log the raw body")
-        }
+        await printAgain(out("prompt.txt"), in: agent.terminal)
         agent.activity.seen()
         agent.activity.handle(.notification(title: "Claude", body: "needs your permission"), visible: false)
         // The card is read off the screen: read again until it offers the Deny ⌫ types.

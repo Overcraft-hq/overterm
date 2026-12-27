@@ -9,9 +9,7 @@ import AppKit
 extension E2ERunner {
     func notificationAnswerChecks(agent: Tab, shell: Tab, promptFile: URL) async {
         // The question on the agent's screen again, the tab waiting.
-        agent.terminal.insertText("clear; cat \(promptFile.path)")
-        agent.terminal.pressReturn()
-        _ = await eventually(10) { (agent.terminal.visibleText ?? "").contains("3. No, and tell") }
+        await printAgain(promptFile, in: agent.terminal)
         agent.activity.seen()
         agent.activity.handle(.notification(title: "Claude", body: "needs your permission"), visible: false)
         guard let answers = app.notificationAnswers(for: agent), let asked = answers.prompt else {
