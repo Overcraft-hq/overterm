@@ -75,7 +75,7 @@ fn picture(dark: bool) {
     let opened = cx.open_window(size(px(760.), px(460.)), |window, cx| {
         window.activate_window();
         cx.new(|cx| {
-            let host = Rc::new(Scripted { platform, settings: settings.clone() });
+            let host = Rc::new(Scripted::new(platform, settings.clone()));
             let workspace = Workspace::new(host, settings, true, window, cx);
             files = workspace.shown_panel().unwrap().view().downcast().ok();
             workspace

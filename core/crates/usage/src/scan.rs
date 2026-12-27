@@ -154,6 +154,10 @@ impl Stamp {
         Self { size: data.len(), modified: data.modified().ok(), number }
     }
 
+    pub fn written(&self) -> Option<SystemTime> {
+        self.modified
+    }
+
     /// When it was last written to, in seconds since 1970.
     pub fn modified(&self) -> Option<u32> {
         self.modified.and_then(crate::moment::of_disk).map(crate::moment::seconds)

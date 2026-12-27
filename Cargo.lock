@@ -4214,6 +4214,7 @@ version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "583300ad934cba24ff5292aee751ecc070f7ca6b39a574cc21b7b5e588e06a0b"
 dependencies = [
+ "bitflags 2.13.2",
  "dispatch2",
  "objc2-core-foundation",
 ]
@@ -4534,6 +4535,7 @@ dependencies = [
 name = "overterm-agents"
 version = "0.0.0"
 dependencies = [
+ "icu_normalizer",
  "jiff 1.1.1",
  "overterm-activity",
  "overterm-answers",
@@ -4614,6 +4616,7 @@ dependencies = [
  "overterm-notify",
  "overterm-platform",
  "overterm-preview",
+ "overterm-runnables",
  "overterm-settings",
  "overterm-terminal",
  "overterm-terraform",
@@ -4684,6 +4687,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-chart"
+version = "0.0.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
 name = "overterm-checkpoints"
 version = "0.0.0"
 dependencies = [
@@ -4733,6 +4743,7 @@ dependencies = [
  "md-5",
  "overterm-answers",
  "overterm-masking",
+ "overterm-model3d",
  "overterm-platform",
  "pbkdf2",
  "regex",
@@ -5035,6 +5046,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-kube-prometheus"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "overterm-kube-rows",
+ "overterm-masking",
+ "proptest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "overterm-kube-rows"
 version = "0.0.0"
 dependencies = [
@@ -5283,6 +5306,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-runnables"
+version = "0.0.0"
+dependencies = [
+ "overterm-command-line",
+ "rustix",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-saved-layouts"
 version = "0.0.0"
 dependencies = [
@@ -5456,8 +5489,11 @@ dependencies = [
 name = "overterm-usage"
 version = "0.0.0"
 dependencies = [
+ "futures",
  "jiff 1.1.1",
  "memchr",
+ "overterm-database",
+ "overterm-database-sqlite",
  "overterm-masking",
  "proptest",
  "regex",

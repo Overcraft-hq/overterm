@@ -48,6 +48,7 @@ pub mod commands;
 mod corner;
 mod dropping;
 mod files;
+mod free;
 mod groups;
 mod hover;
 mod icons;

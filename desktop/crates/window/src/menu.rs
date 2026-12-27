@@ -7,8 +7,8 @@ use std::rc::Rc;
 use gpui::accesskit::Role;
 use gpui::{
     AnyElement, App, BoxShadow, Context, DismissEvent, EventEmitter, FocusHandle, Focusable, Hsla,
-    KeyDownEvent, Pixels, Point, SharedString, Window, anchored, black, deferred, div, prelude::*,
-    px, relative, white,
+    KeyDownEvent, Pixels, Point, ScrollHandle, SharedString, Window, anchored, black, deferred,
+    div, prelude::*, px, relative, white,
 };
 
 use crate::icons::{Icon, icon};
@@ -16,6 +16,10 @@ use crate::theme::ChromeTheme;
 
 /// A menu, whatever is in it.
 const NARROWEST: Pixels = px(190.0);
+/// Between it and the window's edge.
+const EDGE: Pixels = px(8.0);
+/// No menu here has more inside one another.
+const LEVELS: usize = 3;
 
 type Run = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -29,6 +33,8 @@ enum Does {
 #[derive(Clone)]
 pub struct MenuItem {
     label: SharedString,
+    /// Said beside it, as much as there is room for.
+    detail: Option<SharedString>,
     key: Option<String>,
     dot: Option<Hsla>,
     checked: bool,
@@ -59,7 +65,13 @@ impl MenuItem {
     fn of(label: impl Into<SharedString>, does: Does) -> Self {
         let label = label.into();
         let (checked, disabled, is_path) = (false, false, false);
-        Self { label, key: None, dot: None, checked, disabled, is_path, does }
+        Self { label, detail: None, key: None, dot: None, checked, disabled, is_path, does }
+    }
+
+    #[must_use]
+    pub fn detail(mut self, detail: Option<SharedString>) -> Self {
+        self.detail = detail;
+        self
     }
 
     /// The key that does the same.
@@ -116,6 +128,8 @@ pub struct Menu {
     leftwards: bool,
     /// What is chosen in each menu that is open, the outermost first.
     path: Vec<Option<usize>>,
+    /// One for each, the outermost first: a list may be longer than the window.
+    scrolls: [ScrollHandle; LEVELS],
     focus: FocusHandle,
 }
 
@@ -141,7 +155,8 @@ impl Menu {
         cx.on_blur(&focus, window, |_, _, cx| cx.emit(DismissEvent)).detach();
         let left = window.viewport_size().width - at.x;
         let leftwards = left < NARROWEST * 2.0 && at.x > left;
-        Self { entries, at, theme, leftwards, path: vec![None], focus }
+        let scrolls = Default::default();
+        Self { entries, at, theme, leftwards, path: vec![None], scrolls, focus }
     }
 
     /// The entries of a level that is open.
@@ -168,7 +183,38 @@ impl Menu {
             None if by > 0 => 0,
             None => last,
         };
-        self.path[level] = Some(able[next]);
+        self.go_to(level, able[next]);
+    }
+
+    fn go_to(&mut self, level: usize, index: usize) {
+        self.path[level] = Some(index);
+        let Some(scroll) = self.scrolls.get(level) else { return };
+        let entries = self.level(level);
+        let can = |it: &Entry| matches!(it, Entry::Item(it) if !it.disabled);
+        // At its ends to the very end: with the heading, and its own edge.
+        if !entries[..index].iter().any(can) {
+            scroll.set_offset(Point::default());
+        } else if index + 1 == entries.len() {
+            scroll.scroll_to_bottom();
+        } else {
+            scroll.scroll_to_item(index);
+        }
+    }
+
+    /// To the next line that begins with a letter.
+    fn find(&mut self, letter: &str) {
+        let level = self.path.len() - 1;
+        let entries = self.level(level);
+        let letter = letter.to_lowercase();
+        let begins = |it: &usize| {
+            let Entry::Item(item) = &entries[*it] else { return false };
+            !item.disabled && item.label.to_lowercase().starts_with(&letter)
+        };
+        let after = self.path[level].map_or(0, |it| it + 1);
+        let next = (after..entries.len()).chain(0..after.min(entries.len())).find(begins);
+        if let Some(next) = next {
+            self.go_to(level, next);
+        }
     }
 
     /// Does what is chosen, or opens it.
@@ -212,7 +258,10 @@ impl Menu {
                 self.path.pop();
             }
             "escape" => cx.emit(DismissEvent),
-            _ => return,
+            _ => match event.keystroke.key_char.clone() {
+                Some(typed) if !typed.trim().is_empty() => self.find(&typed),
+                _ => return,
+            },
         }
         cx.notify();
     }
@@ -234,7 +283,7 @@ impl Menu {
         cx.notify();
     }
 
-    fn panel(&self, level: usize, cx: &mut Context<Self>) -> AnyElement {
+    fn panel(&self, level: usize, high: Pixels, cx: &mut Context<Self>) -> AnyElement {
         let theme = &self.theme;
         let shadow = BoxShadow::new(px(0.), px(6.), black().opacity(0.28)).blur_radius(px(18.));
         let entries = self.level(level).iter().enumerate();
@@ -244,6 +293,9 @@ impl Menu {
             .occlude()
             .min_w(NARROWEST)
             .max_w(px(420.0))
+            .max_h(high)
+            .overflow_y_scroll()
+            .when_some(self.scrolls.get(level), |menu, scroll| menu.track_scroll(scroll))
             .p(px(5.0))
             .rounded(px(8.0))
             .bg(theme.menu)
@@ -254,14 +306,14 @@ impl Menu {
                 Entry::Line => {
                     div().mx(px(8.0)).my(px(4.0)).h(px(1.0)).bg(theme.border).into_any_element()
                 }
-                Entry::Item(item) => self.line(level, index, item, cx),
+                Entry::Item(item) => self.line((level, high), index, item, cx),
             }))
             .into_any_element()
     }
 
     fn line(
         &self,
-        level: usize,
+        (level, high): (usize, Pixels),
         index: usize,
         item: &MenuItem,
         cx: &mut Context<Self>,
@@ -279,7 +331,8 @@ impl Menu {
             None => icon(Icon::CHECK, px(10.0), if item.checked { text } else { text.opacity(0.) }),
         };
         let opens = matches!(item.does, Does::Open(_));
-        let label = div().flex_1().min_w_0().overflow_hidden().child(item.label.clone());
+        let label = div().min_w_0().overflow_hidden().child(item.label.clone());
+        let label = if item.detail.is_some() { label.flex_none() } else { label.flex_1() };
         div()
             .id(("line", index))
             .role(Role::MenuItem)
@@ -298,6 +351,10 @@ impl Menu {
                 true => label.whitespace_nowrap().text_ellipsis_middle(),
                 false => label.truncate(),
             })
+            .children(item.detail.clone().map(|detail| {
+                let detail = div().flex_1().min_w_0().truncate().child(detail);
+                detail.pl(px(9.0)).text_color(dim)
+            }))
             .children(item.key.clone().map(|key| div().pl(px(16.0)).text_color(dim).child(key)))
             .when(opens, |line| line.child(icon(Icon::MORE, px(8.0), dim)))
             .on_mouse_move(cx.listener(move |menu, _, _, cx| menu.point(level, index, cx)))
@@ -307,12 +364,12 @@ impl Menu {
                 menu.choose(window, cx);
             }))
             .when(is_open, |line| {
-                let inner = anchored().snap_to_window_with_margin(px(8.0));
+                let inner = anchored().snap_to_window_with_margin(EDGE);
                 let (inner, place) = match self.leftwards {
                     true => (inner.anchor(gpui::Anchor::TopRight), 0.0),
                     false => (inner, 1.0),
                 };
-                let inner = deferred(inner.child(self.panel(level + 1, cx))).with_priority(3);
+                let inner = deferred(inner.child(self.panel(level + 1, high, cx))).with_priority(3);
                 line.child(div().absolute().top(px(-6.0)).left(relative(place)).child(inner))
             })
             .into_any_element()
@@ -338,7 +395,8 @@ impl Menu {
         self.level(self.path.len() - 1).iter().filter_map(key).collect()
     }
 
-    #[cfg(test)]
+    /// What the innermost one that is open says: a line between two as `-`, and what
+    /// can't be done in brackets.
     pub fn labels(&self) -> Vec<String> {
         let said = |entry: &Entry| match entry {
             Entry::Line => "-".into(),
@@ -350,13 +408,14 @@ impl Menu {
 }
 
 impl Render for Menu {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let place = anchored().position(self.at).snap_to_window_with_margin(px(8.0));
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let place = anchored().position(self.at).snap_to_window_with_margin(EDGE);
+        let high = window.viewport_size().height - EDGE * 2.0;
         let menu = div()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
             .text_size(crate::card::TEXT)
-            .child(place.child(self.panel(0, cx)));
+            .child(place.child(self.panel(0, high, cx)));
         // A press beside it puts it away, and does nothing else.
         let away = |_: &mut Self, _: &gpui::MouseDownEvent, _: &mut Window, cx: &mut Context<_>| {
             cx.stop_propagation();

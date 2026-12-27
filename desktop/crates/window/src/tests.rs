@@ -10,6 +10,7 @@ mod closing;
 mod commands;
 mod corner;
 mod dropping;
+mod free;
 mod hover;
 mod islands;
 mod list;

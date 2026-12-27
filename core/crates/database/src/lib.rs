@@ -13,6 +13,7 @@ pub mod driver;
 pub mod editing;
 pub mod error_place;
 pub mod export;
+pub mod file_preview;
 pub mod format;
 mod json;
 pub mod kafka_wire;

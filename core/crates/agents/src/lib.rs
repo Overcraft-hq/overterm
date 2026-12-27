@@ -11,6 +11,8 @@
 //!   and in which order.
 //! - [`card::Card`]: a tab as the list of all agents shows it, and which comes
 //!   first. [`logs`]: whose log is whose.
+//! - [`conversations`]: those that can be picked up again in a checkout, found by their
+//!   words, and which of them a tab has.
 //! - [`hooks`]: what Claude Code says of itself while it runs.
 //! - [`queue::Queue`]: the prompts that wait for a pane's agent.
 //! - [`told`]: what an agent tells the person and the other agents by itself.
@@ -28,6 +30,7 @@
 pub mod answer;
 pub mod attention;
 pub mod card;
+pub mod conversations;
 pub mod denials;
 pub mod guards;
 pub mod hooks;

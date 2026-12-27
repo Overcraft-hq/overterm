@@ -1,6 +1,7 @@
 //! The program of a pane: threads of its own read what it writes and write
 //! what is typed, so that the interface waits for neither.
 
+use crate::integration::is_a_shell;
 use futures::channel::mpsc;
 use ghostty_vt::{Event, SharedTerminal, Size};
 use overterm_platform::process::{Command, Exit, ProcessId, Processes, Pty, PtySize};
@@ -206,15 +207,28 @@ impl Session {
         }
     }
 
-    /// Whether the shell has the terminal and reads each letter by itself, which it does
-    /// as it waits for a line. Not on the interface's thread.
-    pub fn reads_letters(&self) -> impl Fn() -> bool + Send + use<> {
+    /// Whether the shell that was started has the terminal itself and is still a shell:
+    /// `exec` puts another program in its place. No where that can't be told. It asks
+    /// the system, on Windows about every process: not on the interface's thread.
+    pub fn is_shells(&self) -> impl Fn() -> bool + Send + use<> {
         let shared = Arc::downgrade(&self.shared);
         move || {
             let pty = shared.upgrade().and_then(|shared| lock(&shared.pty).clone());
             pty.is_some_and(|pty| {
-                pty.foreground() == Some(pty.id().pid()) && !pty.takes_whole_lines()
+                let shell = pty.id();
+                pty.foreground() == Some(shell.pid())
+                    && shell.program().is_some_and(|it| is_a_shell(&it))
             })
+        }
+    }
+
+    /// Whether that shell reads letter by letter, as it does once it waits for a line.
+    /// Before that the terminal puts lines together for it, and cuts a long one.
+    pub fn reads_letters(&self) -> impl Fn() -> bool + Send + use<> {
+        let (shared, is_shells) = (Arc::downgrade(&self.shared), self.is_shells());
+        move || {
+            let pty = shared.upgrade().and_then(|shared| lock(&shared.pty).clone());
+            is_shells() && pty.is_some_and(|pty| !pty.takes_whole_lines())
         }
     }
 

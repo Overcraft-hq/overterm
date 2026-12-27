@@ -354,15 +354,17 @@ impl TerminalPane {
         move || session.as_ref().is_some_and(|runs| runs())
     }
 
-    /// Whether the shell waits for a line, so that one of any length can be typed: it
+    /// Whether the shell waits for a line, so that one of any length can be put in: it
     /// shows its prompt, or takes a paste as one, and nothing else runs. Never for a
-    /// shell that says neither. It looks at the system's processes: not on the
-    /// interface's thread.
+    /// shell that says neither. Something may be typed there already, which
+    /// [`is_free`](Self::is_free) knows where a shell marks its prompts. As
+    /// [`runs_something`](Self::runs_something), not on the interface's thread.
     pub fn waits_for_a_line(&self) -> impl FnOnce() -> bool + Send + use<> {
         let shows = self.terminal.with(|terminal| {
             let modes = terminal.modes();
             !modes.alternate_screen && (terminal.is_at_prompt() || modes.bracketed_paste)
         });
+        let shows = shows && !self.asking;
         let reads = self.session.as_ref().map(Session::reads_letters);
         move || shows && reads.is_some_and(|reads| reads())
     }
@@ -371,6 +373,20 @@ impl TerminalPane {
     /// or from inside the app.
     pub fn typed_into(&self) -> u64 {
         self.typed
+    }
+
+    /// Whether a line can be put in for the shell: it waits at its prompt, by its own
+    /// marks, nothing is typed there, and the pane asks nothing. What a program that
+    /// made no mark does is known to [`is_shells`](Self::is_shells) alone.
+    pub fn is_free(&self) -> bool {
+        !self.asking && self.terminal.with(ghostty_vt::Terminal::is_at_empty_prompt)
+    }
+
+    /// Whether the shell has the terminal itself, no where that can't be told. As
+    /// [`runs_something`](Self::runs_something), not on the interface's thread.
+    pub fn is_shells(&self) -> impl Fn() -> bool + Send + use<> {
+        let session = self.session.as_ref().map(Session::is_shells);
+        move || session.as_ref().is_some_and(|is_it| is_it())
     }
 
     /// What was started in it, once it is: the shell most often.

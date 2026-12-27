@@ -1,15 +1,15 @@
-//! A file's lines from its end backwards.
+//! A file's lines from its end backwards, or on from a place.
 //!
 //! A log of an agent is long and what is asked of it is at its end: what today
 //! took, what was said last. It is read in steps from there until the reader
 //! has enough, and no more of it is held than one step and the line that goes
-//! on before it.
+//! on before it. Whoever has to know what stood before a line reads on.
 
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
 use std::ops::{ControlFlow, Range};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use memchr::memrchr;
+use memchr::{memchr_iter, memrchr};
 
 /// How it is read. Tests take smaller ones.
 #[derive(Debug, Clone, Copy)]
@@ -30,7 +30,7 @@ impl Default for Sizes {
 /// How a walk ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Ended {
-    /// At the beginning of what was to be read.
+    /// At the beginning of what was to be read, or at its end: all of it was.
     Beginning,
     /// The reader had enough.
     Enough,
@@ -108,6 +108,53 @@ pub(crate) fn backwards(
         top = from;
     }
     Ok(Ended::Beginning)
+}
+
+/// Gives each whole line in `within`, which begins where a line does, the first one
+/// first. It says how far that went: from there it goes on the next time. What is
+/// left out is as for [`backwards`].
+pub(crate) fn onwards(
+    file: &mut (impl Read + Seek),
+    within: Range<u64>,
+    sizes: Sizes,
+    cancel: &AtomicBool,
+    skipped: &mut u64,
+    mut each: impl FnMut(&[u8]),
+) -> io::Result<(u64, Ended)> {
+    // The beginning of a line whose end wasn't read yet, and what is read behind it.
+    let mut buffer = Vec::new();
+    let mut is_too_long = false;
+    let (mut covered, mut at) = (within.start, within.start);
+    file.seek(SeekFrom::Start(at))?;
+    while at < within.end {
+        if cancel.load(Ordering::Relaxed) {
+            return Ok((covered, Ended::Cancelled));
+        }
+        let held = buffer.len();
+        let more = (within.end - at).min(sizes.step as u64);
+        buffer.resize(held + more as usize, 0);
+        file.read_exact(&mut buffer[held..])?;
+        at += more;
+        let mut begins = 0;
+        for newline in memchr_iter(b'\n', &buffer[held..]) {
+            let line = &buffer[begins..held + newline];
+            if std::mem::take(&mut is_too_long) || line.len() > sizes.longest {
+                *skipped += 1;
+            } else if !line.is_empty() {
+                each(line);
+            }
+            begins = held + newline + 1;
+        }
+        buffer.drain(..begins);
+        if begins > 0 {
+            covered = at - buffer.len() as u64;
+        }
+        if is_too_long || buffer.len() > sizes.longest {
+            is_too_long = true;
+            buffer.clear();
+        }
+    }
+    Ok((covered, Ended::Beginning))
 }
 
 /// The end of a line that begins before what was read.
@@ -215,6 +262,47 @@ mod tests {
         lines
     }
 
+    /// The same, read on from its beginning, and how far.
+    fn read_on(text: &[u8], step: usize, longest: usize) -> (Vec<Vec<u8>>, u64, u64) {
+        let (mut lines, mut skipped) = (Vec::new(), 0);
+        let mut file = Cursor::new(text);
+        let within = 0..text.len() as u64;
+        let sizes = Sizes { step, longest };
+        let each = |line: &[u8]| lines.push(line.to_vec());
+        let (covered, ended) =
+            onwards(&mut file, within, sizes, &NEVER, &mut skipped, each).unwrap();
+        assert_eq!(ended, Ended::Beginning);
+        (lines, covered, skipped)
+    }
+
+    #[test]
+    fn a_line_that_is_too_long_is_passed_over_on_the_way_down_too() {
+        let text = [b"before\n".as_slice(), &[b'x'; 1000], b"\nafter\n"].concat();
+        for step in [1, 7, 64, 5000] {
+            let (lines, covered, skipped) = read_on(&text, step, 100);
+            assert_eq!(lines, [b"before".to_vec(), b"after".to_vec()], "in steps of {step}");
+            assert_eq!((covered, skipped), (text.len() as u64, 1));
+        }
+        // It isn't over yet: the next time it is read from its beginning.
+        let (lines, covered, skipped) = read_on(&text[..500], 7, 100);
+        assert_eq!((lines, covered, skipped), (vec![b"before".to_vec()], 7, 0));
+    }
+
+    #[test]
+    fn reading_on_stops_when_it_is_told_to_and_says_where() {
+        let cancel = AtomicBool::new(false);
+        let mut lines = 0;
+        let sizes = Sizes { step: 5, longest: 99 };
+        let read =
+            onwards(&mut Cursor::new(b"one\ntwo\nthree\n"), 0..14, sizes, &cancel, &mut 0, |_| {
+                lines += 1;
+                cancel.store(true, Ordering::Relaxed);
+            });
+        assert_eq!((read.unwrap(), lines), ((4, Ended::Cancelled), 1));
+        let read = onwards(&mut Cursor::new(b"one\n"), 0..14, sizes, &NEVER, &mut 0, |_| {});
+        assert_eq!(read.unwrap_err().kind(), io::ErrorKind::UnexpectedEof);
+    }
+
     #[test]
     fn a_line_that_is_being_written_is_no_line_yet() {
         let lines =
@@ -279,6 +367,9 @@ mod tests {
             step in 1usize..40,
         ) {
             prop_assert_eq!(read(&text, step, 1000), (whole(&text), 0));
+            let end = text.iter().rposition(|&byte| byte == b'\n').map_or(0, |at| at + 1);
+            let lines = whole(&text).into_iter().map(|(_, line)| line).collect();
+            prop_assert_eq!(read_on(&text, step, 1000), (lines, end as u64, 0));
         }
     }
 }

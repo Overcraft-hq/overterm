@@ -21,5 +21,9 @@ serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 
 [dev-dependencies]
+futures = { workspace = true, features = ["executor"] }
+# opencode keeps its conversations in a database.
+overterm-database = { path = "../database" }
+overterm-database-sqlite = { path = "../database-sqlite" }
 proptest.workspace = true
 tempfile.workspace = true

@@ -329,3 +329,33 @@ fn a_line_of_any_length_arrives_once_the_shell_waits_for_one(cx: &mut TestAppCon
         }
     }
 }
+
+/// What is put in then is the shell's alone.
+#[gpui::test]
+fn a_real_shell_is_free_at_its_empty_prompt_and_only_there(cx: &mut TestAppContext) {
+    for (shell, _) in shells() {
+        let files: &[(&str, &str)] = if shell.ends_with("zsh") {
+            &[(".zshrc", "PS1=$'top\\n$ '; RPS1=right\n")]
+        } else {
+            &[(".profile", "PS1='top\\n$ '\n")]
+        };
+        let (pane, cx) = open_shell_in(Some(shell), files, TerminalSettings::default(), cx);
+        let free = |pane: &TerminalPane| (pane.is_free(), pane.is_shells()());
+        until(&pane, cx, |pane| prompts(pane, 1));
+        until(&pane, cx, |pane| free(pane) == (true, true));
+        pane.update(cx, |pane, cx| pane.type_text("ls", cx));
+        until(&pane, cx, |pane| free(pane) == (false, true));
+        // Taken back with the shell's own key.
+        pane.update(cx, |pane, cx| pane.press(Key::U, Modifiers::CONTROL, cx));
+        until(&pane, cx, |pane| free(pane) == (true, true));
+        // It asks, as an agent or `rm -i` would.
+        run(&pane, "cat", cx);
+        until(&pane, cx, |pane| free(pane) == (false, false));
+        pane.update(cx, |pane, cx| pane.press(Key::D, Modifiers::CONTROL, cx));
+        until(&pane, cx, |pane| free(pane) == (true, true));
+        // Another program in the shell's place, with its number and its marks.
+        run(&pane, "exec sh -c \"printf '\\033]133;A\\007? \\033]133;B\\007'; exec cat\"", cx);
+        let asks = |pane: &TerminalPane| pane.text().trim_end().ends_with("\n?");
+        until(&pane, cx, |pane| asks(pane) && free(pane) == (true, false));
+    }
+}

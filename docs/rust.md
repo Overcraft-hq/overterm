@@ -30,14 +30,16 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/kube-fake` | a cluster's API server that is made up, for tests: as values, and over HTTP on 127.0.0.1 |
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
 | `core/crates/kube-metrics` | what a cluster's pods and nodes use, from metrics-server while somebody looks, and what objects say of themselves in numbers |
+| `core/crates/kube-prometheus` | a cluster's Prometheus: found, asked what it holds, and asked no more than it can bear |
 | `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
 | `core/crates/settings` | what a person can set, and their keys: `settings.json` and `keybindings.json` read, edited in place, and what of a change is held back |
 | `core/crates/terraform-run` | what starts terraform: which program, with which variables, and the few command lines there are |
 | `core/crates/terraform-agents` | what an agent may ask of Terraform, as the bridge's tools |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
+| `core/crates/runnables` | what a checkout has to run, by its Makefile, `package.json` and justfile: read, never run |
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
 | `core/crates/docker` | the Docker engine as Overterm speaks to it: found as the CLI finds it, reached over `overterm-net` (a remote one through the system's ssh forwarding its socket, started by `overterm-platform`), the `docker` CLI run through `overterm-platform` for what the API doesn't say (Compose's resolved files, buildx's history, Scout, a runtime's status), a fake engine of the tests' own; its answers, its log and JSON streams, archives, builds, Scout's reports, image names, stats, platforms, the lists' filter, Testcontainers' runs, Compose's projects — its files read, never written — and what they say (`facts`), an image older than its code (`stale`), a commit's plan, a volume's and a container's files, a tag's news from its registry, Apple's `container`, an agent's brief's parts; what a resource page's state shares, `page-state.md` |
-| `core/crates/usage` | what the agents used and what is left, from the files that Claude Code and Codex write themselves |
+| `core/crates/usage` | what the agents used and what is left, what they are doing, the conversations they kept and why they changed a file, from the files that they write themselves |
 | `core/crates/tasks` | what New Task began: each task's text, worktree, agent and pull request, kept beyond its tab; what a new one begins with, and one put away and taken up again |
 | `core/crates/checkpoints` | a checkout as it was at an agent's every turn, kept beside the repository; compared with, and put back |
 | `core/crates/bridge` | the server by which agents reach the app's tools, and the one place where a person is asked for a yes |
@@ -49,7 +51,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/saved-layouts` | an island kept by name, its tabs, panes, folders, agents and pins, in `layouts.json` as the Swift app writes it |
 | `core/crates/onboarding` | learning as you go: which launch this is, what a fresh install sets once, the welcome sheet, the Start card's steps and tips and every sentence they say, the setup check's rows |
 | `core/crates/search` | ⌘F's and Go to File's rules: the fuzzy score and file names ranked, git grep's arguments and its output read back, the panes that printed a query, which rows each scope shows |
-| `core/crates/github` | what the person's `gh` answers, read: pull requests, their checks, conversation and review threads, CI gone red and a failed job's log, masked; `gh` itself, run through `overterm-platform` with git's environment, its login its own |
+| `core/crates/github` | what the person's `gh` answers, read: pull requests, their checks, conversation and review threads, CI gone red and a failed job's log, masked, the inbox across repositories in one GraphQL call and what of it is unread; `gh` itself, run through `overterm-platform` with git's environment, its login its own |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
@@ -72,6 +74,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/pictures` | pictures as pixels, still and moving, read by a process of its own, `overterm-picture` |
 | `core/crates/pages` | a PDF's pages as pixels and their words, by a process of its own, `overterm-page` |
 | `core/crates/typefaces` | the computer's fonts, looked up for a process that can open none |
+| `core/crates/chart` | a chart over time up to where it is drawn: its lines as points at a size, ticks, what is under the pointer, its values as CSV |
 | `core/crates/table` | the rows of a CSV, TSV or JSON Lines file of any size, read where they are looked at |
 | `rust-toolchain.toml` | Rust's version, for rustup and mise |
 | `mise.toml` | Zig's version (`ghostty-vt-sys` reads it here) and cargo-deny's |
@@ -1673,6 +1676,47 @@ button for each answer and an × to put it aside, and stands until one is
 pressed: no time takes it away, and a notice lies beside it. Like a notice it
 never has the keyboard.
 
+### A file in another program
+
+"Open With…" on a file, in the files' panel and in the editor's menu, lists the
+programs that open it: editors of code first, then the system's choice, then the
+others by name, and on a Mac "Other…". The one that is chosen is the one from then on
+(`window.json`), and both menus have "Open in Zed" for it. Which there are is
+`overterm-platform`'s (`openers`):
+
+- **macOS**: Launch Services, by its own functions and not AppKit's, which every
+  program that reads a file would load with this crate; `open` starts it.
+- **Linux**: the desktop entries, `mimeapps.list` and the shared MIME database, read
+  here, so that every desktop is the same. A name that nobody knows (`Makefile`) is a
+  text. One that runs in a terminal isn't offered. No shell reads the line that starts
+  it, and it isn't ended with the app.
+- **Windows** asks itself, with its own "Open with", and remembers itself.
+
+An isolated run knows only what a test installs, and starts nothing.
+
+### What a checkout has to run
+
+"Run…" on a file, in the same two menus, lists what its checkout has to run: a
+Makefile's targets, the scripts of `package.json`, a justfile's recipes. They are those
+of the file's own folder and of each one above it, the nearest first, as far as the
+checkout goes; Swift reads its top alone. `core/crates/runnables` reads them from the text:
+nothing is run to list them, for a `make -p` runs what is in `$(shell …)`, and neither
+an include nor a link is followed.
+
+The one that is chosen is typed at a prompt in its folder, and not run: Return is the
+person's. That is the prompt in front where all of this is certain (`free_terminals`),
+the terminal with the keyboard first, then one seen beside it: its shell says that it
+waits, and in that folder; nothing is typed there; no question lies over the pane and it
+isn't stopped; and the system says that the shell itself has the terminal, and that it
+is still a shell. Anything else would be given the line, an agent or a program that
+waits for a "yes", so what isn't known counts as a no and a new terminal is opened. A
+shell that makes no marks (`sh`) always has a new one.
+
+The repository chose the names. One with a character in it that a terminal acts on isn't
+offered, nor one that begins with `-`, and the others are quoted.
+
+Snippets about a file, which Swift lists with them, come with the snippets.
+
 ### A question over a pane
 
 `Workspace::show_over` lays a view over a pane, for whoever asks the person
@@ -2227,6 +2271,9 @@ Mac by hand.
 | Take hold of a tab that isn't in front and drag it down over the panes, slowly; let go at an edge; again, and Esc | The five places are drawn over the pane under the pointer, and the tab follows it. It becomes a pane there; with Esc nothing changes, and the program hears of no Esc |
 | `sleep 5; printf '\a'` in two tabs of two windows, then another app in front; the tray in the menu bar; its menu, left open for ten seconds; a line of it; the app's picture in the Dock, held; a line there | The tray with a 2, light on a dark bar and dark on a light one; CPU, memory and the disk within a second, changing while it is open; each line goes to its tab, also in the other window and with the app hidden; the tray is gone with the last of them |
 | `settings.json` open in an editor of another app: `"editor.tabSize": 8`, saved, with a file open here; then half of a line, saved; then `"terraform.productionPattern": "prod"`, saved | The open file has the other width at once, its caret where it was; the corner says the line that is wrong, and Open goes there; it asks about the pattern and waits, and after Take Back the line is gone from the file |
+| Open With… on a `.rs` and on a picture, in the files' panel and in the editor; Other… on a Mac; then "Open in" that one; the program removed, and once more; on GNOME, KDE and Windows | The editors first and the system's own marked; the file opens there and Overterm stays; removed, it asks again; quitting Overterm leaves the program |
+| Run… on a file in a folder of a workspace, in the files' panel and in the editor; a letter; Return on one, and Return again in the terminal; on Windows too | The nearest `package.json` first, with the program that its lock file means; the letter goes to the next that begins so; the line stands at a prompt in that folder and runs with the second Return |
+| Run… with a terminal beside the file, at its prompt in the file's folder; again with a letter typed there; again with an agent in it, and with one that was begun by `exec`; on Windows in PowerShell, cmd and Git's bash | Into that terminal the first time; into a new tab the other times, and the terminal beside it is as it was |
 | Claude Code in two tabs, each asked to run something that needs a yes; ⌘I; read, Return; ⌫ on the other; then one whose command is longer than twelve lines; and one answered in its tab with the Inbox open | Each answer arrives once, and the agent does what was chosen; the long one takes no Return before all of it was read; the card of the one answered elsewhere goes within two seconds; the keyboard is the tab's after the last |
 | VoiceOver on, and a notice comes in the corner | It is read, and the keyboard stays where it was. GPUI has no word for a region that speaks by itself: if it isn't read, that is why |
 
@@ -2593,6 +2640,33 @@ Not here: who runs git, whose words are read in English (`LC_ALL=C`), and how an
 of it is drawn. The objects in the tests are made up, and git runs there in a folder
 of its own with nobody's configuration.
 
+## Charts over time (`overterm-chart`)
+
+`core/crates/chart` is what every chart of a page is made of: a cluster's, what runs on the
+computer, a query's result. A `Chart` is what is shown (series over a window of time, in one
+unit, what they are held against, the moments that are marked); a `Plot` is where all of it
+is at a size, in points on the screen. It knows of no page and draws nothing.
+
+**Who may draw with it**: any page, through one drawing that they share, so that a chart
+looks and answers the same everywhere. That drawing belongs with the window's shared parts
+and not to a page; it needs no number but those of the `Plot`. The colours are its own: a
+series has a place in the legend, which stays its own whatever is hidden, a level has dashes
+as well, for a colour alone tells nothing to some, and a marker has a tone.
+
+- **A gap is never nought.** Where nothing was measured there is no line, the pointer finds
+  nothing there, and the cell of the CSV is empty. A value that isn't a number is a gap too.
+- **A peak is seen.** Where there are more points than pixels each column keeps its lowest
+  and its highest.
+- **A sum is said only of what is one thing.** Lines that each have a limit of their own
+  aren't added up, and no part of a limit is said of them.
+- **What ended isn't said as now.** The sentence for who can't see a chart gives the last
+  value its time where the window goes on after it.
+- **At most fifty moments are marked**, the newest, and how many there were before them is
+  known (`earlier`).
+- **A name is somebody else's text.** In the CSV one that begins like a formula is made text,
+  as in the other lists that can be copied.
+- The caller says what a clock on the wall shows (`Zone`); the CSV's times are UTC.
+
 ## What a cluster uses
 
 `core/crates/kube-metrics` (`overterm-kube-metrics`) asks metrics-server while somebody
@@ -2620,6 +2694,39 @@ looks and keeps what it said. Like the crates beside it it has no connection and
 - **What an object says of itself is kept as it changes** (`history`): replicas, an
   autoscaler's numbers, a node's requests, a namespace's pods by phase. Of the objects only
   these are read (`objects`), and never a container's environment.
+
+`core/crates/kube-prometheus` (`overterm-kube-prometheus`) asks a cluster's Prometheus,
+through the API server and only where a person turned it on. `reads` is all of it together:
+what is shown goes in, and what was read comes out.
+
+- **It is asked first what it holds** (`profile`, once an hour): which metrics, scraped how
+  often and by whom, how far back. No two are set up alike, so each query is made for the
+  one it goes to, and a chart that can't be is said to be missing and why.
+- **What is there twice counts once.** Two Prometheuses in a pair, or a kubelet scraped by
+  two jobs, say every number twice; a sum over them would be double.
+- **Nothing is asked that nobody looks at**, and what two windows show is asked for once.
+- **What would cost too much isn't sent** (`cost`). A week over all namespaces of a large
+  cluster can take the server down for everybody: it is refused here, with what to pick
+  instead. All containers are read over six hours at most, a namespace's up to 2,000 series,
+  a query inside a query over 50 pods, and 50 namespaces are asked for by name.
+- **The queries are Swift's**, held to it character for character by shared answers
+  (docs/rust-answers.md): Swift's are asked of real servers every day. A query is changed in
+  both, or named as a difference with its reason.
+- **A name is only ever that name**, however it is spelled: nothing in it can end the string
+  it is in, or match another.
+- **A person's own queries read one workload** (`saved`): each selector has to name what is
+  shown, and nested or long ones are refused. An agent can't add one.
+- **Four at a time** (`turns`), two of them for agents, and what somebody looks at first. One
+  that was given up isn't sent any more.
+- **Only the newest points are asked for again** (`kept`): answers stay for five minutes, 12
+  MB together, by the stretch they are of.
+- **The largest are found first**, once for a stretch, and only those are drawn: a hundred
+  lines are no chart.
+- **No answer is believed to be short**: 8 MB, 2,000 series and 2,000 points of each are
+  read, and what is left out is said.
+- **It needs a proxy of its own**, which `overterm-kube` doesn't have yet: the one for a
+  cluster's objects refuses every path through a Service. A second one may let through the
+  two that `service` makes, and those alone.
 
 ## Terraform
 
@@ -3350,6 +3457,38 @@ doing now. It asks no network and writes nothing. `cargo doc -p overterm-usage
   be seen in them (`plain`) and then every credential (`overterm-masking`), in this
   order: a mark of no width inside one would hide it. Not in a log are the size of
   Claude's context and an agent's asking whether a tool may run.
+- **The conversations of a checkout** (`conversations`) are those that were started
+  in it or below it, whichever agent had them. Where one was started says its log's
+  beginning, and only there an agent finds it again: the folders that Claude Code
+  names its projects after can't be told apart (`shop-api`, `shop/api`), and a log's
+  later lines name wherever the agent went. What it is called and what was asked last
+  stand at its end, 8 MB of which are looked at; farther up, it is what was asked
+  first. Not listed are an agent's own, those that were put away, those that Codex
+  has compressed, and one in which nothing was asked. The name that the person gave
+  comes before the agent's (`/rename`, in Claude Code's log and in Codex's
+  `session_index.jsonl`).
+- **opencode has them in a database** (`opencode`), of which this crate only has the
+  statements: whoever has SQLite asks them, reading only. Its second version keeps
+  them in tables of their own (`session_v2`) and leaves the first one's as they were.
+- **A conversation is read back** (`doing::page`) from its end, 400 turns or 4 MB at a
+  time: what was asked and said, and a line for each tool, never what one answered. A
+  page says where the one before it ends.
+- **Why a file changed** (`edits`) says the log of the agent that changed it: what the
+  agent said last before that, else what it was asked, else, after a command, what the
+  session is called. Never what it thought. An edit counts once the tool has answered
+  that it is done, at that time. Those of a checkout are of the sessions that were
+  started in it or below it, but not in another worktree inside it, and of those that
+  were started in the main worktree itself, from where an agent may have moved here; what
+  an agent did that another one started is the other's. A file is named as git names it,
+  with the links on the way to it followed. Only what stood before an edit explains it,
+  so a log is read from its beginning, once, and then only where it grew. Claude Code
+  writes down which lines an edit changed. Codex doesn't, nor do the logs of the agents
+  that Claude Code starts, and of opencode nothing is read.
+- **A reason can be committed alone** (`reasons`): each change that isn't staged goes to
+  the newest edit whose lines it touches, after the later edits have moved them. Where no
+  edit of a file has lines, the newest has all of it, as it has a file that git doesn't
+  know. What nobody's edit touches stands apart. The first line of a commit is the
+  reason's first sentence, without the way in which an agent begins one ("Now let me").
 - **A budget and a limit are said once** (`notices`): a budget for a day of all
   agents and one for a session over seven days, when what is known to have been
   spent reaches it; a window of a limit, when it is used to a given percentage and
@@ -3384,6 +3523,23 @@ with ext4, from the system's memory:
 It held 5 MB then and took 17 MB at most on the way; with the 5 GB, 34 MB.
 `cargo run --release -p overterm-usage --example measure_usage` says them again,
 `… long` the last row. Neither it nor a test opens anybody's own logs.
+
+The conversations of a checkout and why its files changed, on an M1 Max that had other
+work to do, in release, from the system's memory. For the first, a year's logs made up
+for it: 1,501 of Claude Code's, one of 1 GB, and 3,000 of Codex's in 84 folders. For the
+second, 60 of Claude Code's, 1.6 GB, with 13,460 edits of 300 files:
+
+| | |
+|---|---|
+| The newest 60 conversations of a checkout that has 601; again | 46 ms, 20 ms |
+| Of one that has 41, so that every log is asked | 81 ms |
+| All 4,501 of them, once | 0.34 s |
+| What was last said and done in the one of 1 GB | 2.4 ms |
+| Every edit in a checkout, for the first time; again | 1.1 s, 9 ms |
+| 9,000 changed places by what they were made for | 11 ms |
+
+The first took 18 MB at most, the second 20 MB. `measure_conversations` and
+`measure_edits` say them again, as `measure_usage` does its own.
 
 ## The tasks
 

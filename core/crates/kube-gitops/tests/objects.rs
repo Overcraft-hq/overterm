@@ -247,12 +247,15 @@ struct World {
     open: Vec<(Request, String)>,
     /// All that was asked for and wasn't given up, and when.
     sent: Vec<(Duration, String)>,
+    /// What was last asked for in vain.
+    in_vain: BTreeSet<String>,
 }
 
 impl World {
     fn of(server: Server) -> Self {
         let objects = Objects::new(&discovery(), &[], &Scope::all());
-        Self { server, objects, at: seconds(1_000), open: Vec::new(), sent: Vec::new() }
+        let at = seconds(1_000);
+        Self { server, objects, at, open: vec![], sent: vec![], in_vain: BTreeSet::new() }
     }
 
     fn now(&self) -> Now {
@@ -268,6 +271,7 @@ impl World {
                     assert!(!streams && ask.accept == "application/json");
                     self.open.push((request, ask.path.clone()));
                     self.sent.push((self.at, ask.path.clone()));
+                    self.in_vain.remove(&ask.path);
                     asked.push(ask.path);
                 }
                 Step::Close(request) => {
@@ -276,8 +280,8 @@ impl World {
                     };
                     // Nobody heard anything of it.
                     let (_, path) = self.open.remove(at);
-                    let last = self.sent.iter().rposition(|(_, sent)| *sent == path).unwrap();
-                    self.sent.remove(last);
+                    let last = self.sent.iter().rposition(|(_, sent)| *sent == path);
+                    last.map(|last| self.sent.remove(last));
                 }
             }
         }
@@ -287,7 +291,10 @@ impl World {
     }
 
     fn hear(&mut self, at: usize, reply: &Reply) {
-        let (request, _) = self.open.remove(at);
+        let (request, path) = self.open.remove(at);
+        if !matches!(reply, Reply::Body(_)) {
+            self.in_vain.insert(path);
+        }
         let heard = match reply {
             Reply::Body(body) => {
                 Heard::Answer { code: 200, retry_after: None, body: body.as_bytes() }
@@ -312,6 +319,23 @@ impl World {
     fn follow(&mut self, role: Role) {
         let follow = self.server.rows(role);
         self.objects.rows(role, follow.list().rows().unwrap(), self.now());
+    }
+
+    /// Somebody presses Refresh, and needn't wait for what failed.
+    fn press(&mut self) {
+        self.objects.retry(Occasion::Press, self.now());
+        self.sent.retain(|(_, path)| !self.in_vain.contains(path));
+    }
+
+    /// An object that was asked for twice in fifteen seconds.
+    fn too_soon(&self) -> Option<&str> {
+        let mut last = BTreeMap::new();
+        let objects = self.sent.iter().filter(|(_, path)| !path.contains('?'));
+        let mut soon = objects.filter_map(|(at, path)| {
+            let before = last.insert(path, *at)?;
+            (*at < before + seconds(15)).then_some(&**path)
+        });
+        soon.next()
     }
 
     /// With all read, rows and objects.
@@ -466,6 +490,10 @@ fn what_is_known_already_is_not_asked_for() {
     world.at += seconds(20);
     world.follow(APP);
     assert_eq!(world.settle(), [""; 0]);
+    // Then a cell says no more than it did.
+    world.server.touch(APP, "acme-001");
+    world.follow(APP);
+    assert_eq!(world.settle(), [""; 0]);
     // It changed while it was asked for, and the answer has that already.
     let mut world = World::read(Server::of(APP, 1));
     world.server.set(APP, "acme-000", false, "a77b0d1");
@@ -482,6 +510,12 @@ fn what_is_known_already_is_not_asked_for() {
         let Some(whole) = world.server.whole(APP, "acme-000") else { panic!() };
         Object::read(whole.to_string().as_bytes(), NOW).unwrap().unwrap()
     };
+    let mut other = World::read(Server::of(APP, 1));
+    other.server.set(APP, "acme-000", false, "c03f9aa");
+    other.objects.read(read(&other), other.now());
+    other.follow(APP);
+    other.at += seconds(20);
+    assert_eq!(other.settle(), [""; 0], "its row says no more than that");
     let old = read(&world);
     let before = world.now();
     world.at += seconds(1);
@@ -685,6 +719,25 @@ fn what_cannot_be_read_is_said_and_not_asked_for_for_ever() {
 }
 
 #[test]
+fn a_press_asks_again_at_once_for_what_was_refused() {
+    let mut world = World::of(Server::of(APP, 1));
+    world.server.set(APP, "acme-000", false, "a77b0d1");
+    world.server.refuses.insert("/apis/argoproj.io/".into());
+    world.follow(APP);
+    assert!(world.settle().contains(&one("acme-000")));
+    // Another of its rows alone has to wait.
+    world.server.touch(APP, "acme-000");
+    world.follow(APP);
+    assert_eq!(world.settle(), [""; 0]);
+    world.objects.retry(Occasion::Press, world.now());
+    assert!(world.settle().contains(&one("acme-000")));
+    world.server.touch(APP, "acme-000");
+    world.follow(APP);
+    world.at += seconds(15);
+    assert_eq!(world.settle(), [one("acme-000")]);
+}
+
+#[test]
 fn a_server_that_is_busy_is_left_alone_for_a_while() {
     for reply in [Reply::Code(503), Reply::Code(429)] {
         let mut world = World::of(Server::of(APP, 1));
@@ -776,6 +829,8 @@ enum Happens {
     Gone(usize),
     /// Its rows are heard of.
     Rows,
+    /// The server has its answer to this request, which is heard later.
+    Answers(usize),
     Heard(usize, u8),
     Waits(u16),
     Looks(bool),
@@ -783,11 +838,13 @@ enum Happens {
 }
 
 fn happens() -> impl Strategy<Value = Happens> {
+    let at = || prop_oneof![0..70_usize, 0..3_usize];
     prop_oneof![
-        4 => (0..70_usize, any::<bool>(), 0..3_u8).prop_map(|(at, is_well, revision)| Happens::Set(at, is_well, revision)),
-        2 => (0..70_usize).prop_map(Happens::Touch),
-        1 => (0..70_usize).prop_map(Happens::Gone),
+        4 => (at(), any::<bool>(), 0..3_u8).prop_map(|(at, is_well, revision)| Happens::Set(at, is_well, revision)),
+        2 => at().prop_map(Happens::Touch),
+        1 => at().prop_map(Happens::Gone),
         3 => Just(Happens::Rows),
+        2 => (0..6_usize).prop_map(Happens::Answers),
         8 => (0..6_usize, 0..12_u8).prop_map(|(at, how)| Happens::Heard(at, how)),
         2 => (0..40_u16).prop_map(Happens::Waits),
         1 => prop::bool::weighted(0.8).prop_map(Happens::Looks),
@@ -795,83 +852,129 @@ fn happens() -> impl Strategy<Value = Happens> {
     ]
 }
 
+/// Whatever happens: never more than six at once, no object twice in fifteen seconds,
+/// it never goes round with nothing to do, and in the end what is known of each is what
+/// its server has.
+fn is_known_in_the_end(what: Vec<Happens>, is_pressed: bool) -> Result<(), TestCaseError> {
+    let mut world = World::of(Server::of(APP, 60));
+    let mut answers = Vec::new();
+    let name = |at: usize| format!("acme-{at:03}");
+    for what in what {
+        // What was asked for before a change can be told from what was after.
+        world.at += Duration::from_millis(1);
+        match what {
+            Happens::Set(at, is_well, revision) => {
+                world.server.set(APP, &name(at), is_well, &format!("a77b0d{revision}"));
+            }
+            Happens::Touch(at) => {
+                if world.server.all.contains_key(&(APP, name(at))) {
+                    world.server.touch(APP, &name(at));
+                }
+            }
+            Happens::Gone(at) => {
+                world.server.all.remove(&(APP, name(at)));
+            }
+            Happens::Rows => {
+                world.follow(APP);
+                // One that comes again is another of the same name.
+                let is_there = |path: &str| match path.rsplit_once('/') {
+                    Some((_, name)) => world.server.all.contains_key(&(APP, name.into())),
+                    None => false,
+                };
+                world.sent.retain(|(_, path)| path.contains('?') || is_there(path));
+            }
+            Happens::Answers(at) => {
+                let open = world.open.get(at);
+                answers.extend(open.map(|(open, path)| (*open, world.server.answer(path))));
+            }
+            Happens::Heard(at, how) => {
+                let Some((open, _)) = world.open.get(at) else { continue };
+                let answer = answers.iter().position(|(request, _)| request == open);
+                let answer = answer.map(|at| answers.swap_remove(at).1);
+                let reply = match how {
+                    _ if answer.is_some() => answer.unwrap(),
+                    0 => Reply::Code(503),
+                    1 => Reply::Code(403),
+                    2 => Reply::Code(410),
+                    3 => Reply::TooLong,
+                    _ => world.server.answer(&world.open[at].1),
+                };
+                world.hear(at, &reply);
+            }
+            Happens::Waits(count) => world.at += seconds(count.into()),
+            Happens::Looks(is_looked_at) => world.objects.look(is_looked_at),
+            Happens::Retry => world.press(),
+        }
+        world.asks();
+        prop_assert!(world.open.len() <= 6);
+        prop_assert_eq!(world.too_soon(), None);
+    }
+    // From here on it answers all, and somebody may press Refresh.
+    world.objects.look(true);
+    if is_pressed {
+        world.press();
+    }
+    world.follow(APP);
+    for _ in 0..20 {
+        world.settle();
+        match world.objects.wakes() {
+            Some(at) if at <= world.at + seconds(300) => world.at = at,
+            _ => break,
+        }
+    }
+    prop_assert_eq!(world.too_soon(), None);
+    let refused = world.objects.refused();
+    prop_assert!(refused.is_empty() || !is_pressed);
+    let known: BTreeMap<_, _> =
+        world.objects.iter().map(|object| (object.key.name.clone(), object)).collect();
+    for (name, whole) in world.server.of_role(APP) {
+        if refused.iter().any(|key| key.name == *name) {
+            continue;
+        }
+        let object = known[name];
+        let app = object.application().unwrap();
+        prop_assert_eq!(app.health.as_deref() == Some("Healthy"), whole.is_well, "{}", name);
+        prop_assert_eq!(
+            &object.revisions.wanted,
+            std::slice::from_ref(&whole.revision),
+            "{}",
+            name
+        );
+    }
+    prop_assert!(known.keys().all(|name| world.server.all.contains_key(&(APP, name.clone()))));
+    Ok(())
+}
+
+/// What was found by chance once.
+#[test]
+fn what_is_seldom_drawn_is_known_in_the_end() {
+    use Happens::{Answers, Heard, Rows, Set, Touch};
+    // Refused, and its row is another at once.
+    let refused = vec![
+        Set(0, false, 0),
+        Set(36, false, 0),
+        Rows,
+        Touch(36),
+        Heard(0, 2),
+        Heard(3, 1),
+        Set(0, false, 2),
+    ];
+    // Its row is as it was, and the object was read between.
+    let between = vec![Rows, Set(1, false, 0), Heard(0, 4), Set(1, true, 1), Rows];
+    let on_its_way = vec![Rows, Set(1, false, 0), Answers(0), Set(1, true, 1), Rows, Heard(0, 4)];
+    for what in [refused, between, on_its_way] {
+        is_known_in_the_end(what, false).unwrap();
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(32))]
 
-    /// Whatever happens: never more than six at once, no object twice in fifteen seconds,
-    /// it never goes round with nothing to do, and in the end what is known of each is what
-    /// its server has.
     #[test]
     fn in_the_end_what_is_known_is_what_there_is(
         what in prop::collection::vec(happens(), 1..80),
         is_pressed in any::<bool>(),
     ) {
-        let mut world = World::of(Server::of(APP, 60));
-        let name = |at: usize| format!("acme-{at:03}");
-        for what in what {
-            match what {
-                Happens::Set(at, is_well, revision) => {
-                    world.server.set(APP, &name(at), is_well, &format!("a77b0d{revision}"));
-                }
-                Happens::Touch(at) => {
-                    if world.server.all.contains_key(&(APP, name(at))) {
-                        world.server.touch(APP, &name(at));
-                    }
-                }
-                Happens::Gone(at) => {
-                    world.server.all.remove(&(APP, name(at)));
-                }
-                Happens::Rows => world.follow(APP),
-                Happens::Heard(at, how) => {
-                    if at >= world.open.len() {
-                        continue;
-                    }
-                    let reply = match how {
-                        0 => Reply::Code(503),
-                        1 => Reply::Code(403),
-                        2 => Reply::Code(410),
-                        3 => Reply::TooLong,
-                        _ => world.server.answer(&world.open[at].1),
-                    };
-                    world.hear(at, &reply);
-                }
-                Happens::Waits(count) => world.at += seconds(count.into()),
-                Happens::Looks(is_looked_at) => world.objects.look(is_looked_at),
-                Happens::Retry => world.objects.retry(Occasion::Press, world.now()),
-            }
-            world.asks();
-            prop_assert!(world.open.len() <= 6);
-        }
-        // From here on it answers all, and somebody may press Refresh.
-        world.objects.look(true);
-        if is_pressed {
-            world.objects.retry(Occasion::Press, world.now());
-        }
-        world.follow(APP);
-        for _ in 0..20 {
-            world.settle();
-            match world.objects.wakes() {
-                Some(at) if at <= world.at + seconds(300) => world.at = at,
-                _ => break,
-            }
-        }
-        for (at, (first, path)) in world.sent.iter().enumerate() {
-            let mut later = world.sent[at + 1..].iter().filter(|(_, other)| other == path && !path.contains('?'));
-            prop_assert!(later.next().is_none_or(|(at, _)| *at >= *first + seconds(15)), "{path}");
-        }
-        let refused = world.objects.refused();
-        prop_assert!(refused.is_empty() || !is_pressed);
-        let known: BTreeMap<_, _> =
-            world.objects.iter().map(|object| (object.key.name.clone(), object)).collect();
-        for (name, whole) in world.server.of_role(APP) {
-            if refused.iter().any(|key| key.name == *name) {
-                continue;
-            }
-            let object = known[name];
-            let app = object.application().unwrap();
-            prop_assert_eq!(app.health.as_deref() == Some("Healthy"), whole.is_well, "{}", name);
-            prop_assert_eq!(&object.revisions.wanted, std::slice::from_ref(&whole.revision), "{}", name);
-        }
-        prop_assert!(known.keys().all(|name| world.server.all.contains_key(&(APP, name.clone()))));
+        is_known_in_the_end(what, is_pressed)?;
     }
 }

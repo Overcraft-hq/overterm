@@ -10,6 +10,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# Accents aside, a word finds what is written with them.
+icu_normalizer.workspace = true
 # A prompt goes at a time that the person says, on his clock.
 jiff.workspace = true
 # Which agents there are, and which one a process is.

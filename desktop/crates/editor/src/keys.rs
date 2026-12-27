@@ -68,6 +68,9 @@ actions!(
         FormatDocument,
         Validate,
         ShowCommit,
+        OpenElsewhere,
+        OpenWith,
+        Run,
         RestartServer,
         GoBack,
         GoForward,
@@ -297,6 +300,9 @@ const ALL: &[Command] = commands![
     "editor.findReferences", "Find All References", Text, FindReferences, ["shift-f12"], ["shift-f12"], ["shift-f12"];
     "editor.renameSymbol", "Rename Symbol…", Text, RenameSymbol, ["f2"], ["f2"], ["f2"];
     "editor.format", "Format Document", Text, FormatDocument, ["shift-alt-f"], ["shift-alt-f"], ["ctrl-shift-i"];
+    "editor.openElsewhere", "Open in Another Program", Editor, OpenElsewhere, [], [], [];
+    "editor.openWith", "Open With…", Editor, OpenWith, [], [], [];
+    "editor.run", "Run…", Editor, Run, [], [], [];
     "editor.showCommit", "Show Line’s Last Commit", Editor, ShowCommit, [], [], [];
     "terraform.validate", "Validate Terraform", Editor, Validate, [], [], [];
     "editor.goBack", "Go Back", Editor, GoBack, ["ctrl--"], ["alt-left"], ["alt-left", "ctrl-alt--"];
@@ -412,6 +418,7 @@ mod tests {
         "editor.addCaretAbove", "editor.addCaretBelow",
         "editor.showOldLines", "editor.toggleFold",
         "editor.renameSymbol", "editor.restartServer", "editor.showCommit",
+        "editor.openElsewhere", "editor.openWith", "editor.run",
         "editor.showMenu", "editor.characters", "editor.createFile",
         // Keys that type, and that end something.
         "editor.newLine", "editor.newLineShifted", "editor.tab", "editor.backTab", "editor.escape",

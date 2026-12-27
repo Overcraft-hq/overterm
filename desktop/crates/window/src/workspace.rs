@@ -671,10 +671,10 @@ impl Workspace {
                 // Over ssh it is a folder of another machine's; from WSL, of
                 // another system.
                 let host = directory.host.as_deref().unwrap_or_default();
-                if directory.path.is_absolute()
-                    && is_this_machine(host)
-                    && let Some(pane) = self.panes.get_mut(&id)
-                {
+                let is_ours = directory.path.is_absolute() && is_this_machine(host);
+                let Some(pane) = self.panes.get_mut(&id) else { return };
+                pane.says_where = is_ours;
+                if is_ours {
                     // Shells on Windows tell it with either separator. Explorer
                     // knows only one, and so does much a path is pasted into.
                     pane.directory = Some(directory.path.components().collect());
@@ -1070,6 +1070,32 @@ impl Workspace {
     }
 
     // Menus.
+
+    /// What the menu that is open says, line by line.
+    pub fn menu_labels(&self, cx: &App) -> Option<Vec<String>> {
+        Some(self.menu.as_ref()?.0.read(cx).labels())
+    }
+
+    /// The program that a file was opened with last.
+    pub fn opener(&self, cx: &App) -> Option<gpui::SharedString> {
+        self.host.opener(cx)
+    }
+
+    /// Opens a file in that program, or asks in which.
+    pub fn open_elsewhere(
+        &mut self,
+        file: &Path,
+        asks: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.host.clone().open_elsewhere(file, asks, window, cx);
+    }
+
+    /// Offers what a file's checkout has to run: a Makefile's targets and the like.
+    pub fn offer_runnables(&mut self, file: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        self.host.clone().offer_runnables(file, window, cx);
+    }
 
     pub fn open_menu(
         &mut self,

@@ -80,6 +80,22 @@ impl Command {
     }
 }
 
+/// What a new console starts with: the commands, as comments.
+pub const HELP: &str = "# Kafka Connect — a command a line; a config's JSON may go on below it. # starts a comment.
+#   INFO                                   the worker: version, commit, Kafka cluster
+#   CONNECTORS                             every connector: type, state, tasks running, the first error
+#   STATUS <connector>                     its state and each task's, with the error's trace
+#   CONFIG <connector>                     its config (secret-looking values masked)
+#   PLUGINS                                the connector plugins installed
+#   CREATE <connector> {\"connector.class\": \"…\", …}   or CREATE {\"name\": \"…\", \"config\": {…}}
+#   UPDATE <connector> {…}                 these keys laid over its config; \"key\": null removes one
+#   REPLACE <connector> {…}                its whole config replaced — a key left out goes back to its default
+#   DIFF UPDATE … / DIFF REPLACE …         what it would change, old → new — nothing written
+#   PAUSE <connector>   RESUME <connector>
+#   RESTART <connector> [FAILED | TASK n]  it and its tasks (only the failed ones), or one task
+#   DELETE <connector>                     asked with its name typed
+";
+
 pub const CONNECTORS_SCHEMA: &str = "connectors";
 pub const PLUGINS_SCHEMA: &str = "plugins";
 pub const COMMANDS: [&str; 13] = [

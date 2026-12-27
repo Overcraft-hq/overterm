@@ -246,6 +246,29 @@ fn transcripts(projects: &Path) -> Vec<(Listed, Whose)> {
     found
 }
 
+/// The conversations in those projects whose folder's name is wanted. Not what
+/// their agents wrote, and nothing that Claude Code set aside.
+pub(crate) fn conversations(projects: &Path, is_wanted: impl Fn(&str) -> bool) -> Vec<Listed> {
+    let name = |path: &Path| path.file_name()?.to_str().map(str::to_owned);
+    let is_conversation = |path: &PathBuf| {
+        let session = name(path).and_then(|name| Some(name.strip_suffix(".jsonl")?.to_owned()));
+        session.is_some_and(|it| !it.contains('.') && !it.starts_with("agent-"))
+    };
+    entries(projects)
+        .filter(|project| name(project).is_some_and(|name| is_wanted(&name)))
+        .flat_map(|project| entries(&project).collect::<Vec<_>>())
+        .filter(is_conversation)
+        .filter_map(Listed::at)
+        .collect()
+}
+
+/// What the agents wrote that a conversation started.
+pub(crate) fn started_by(conversation: &Path) -> Vec<Listed> {
+    let mut found = Vec::new();
+    below(&conversation.with_extension("").join("subagents"), 4, &mut |file| found.push(file));
+    found
+}
+
 /// `<session>.jsonl`, and one set aside: `<session>.orphaned-….jsonl` or
 /// `<session>.jsonl.superseded-…`.
 fn is_transcript(name: &str) -> bool {
@@ -270,9 +293,9 @@ fn entries(folder: &Path) -> impl Iterator<Item = PathBuf> {
 
 /// What the first lines of a transcript say of it.
 #[derive(Debug, Clone, Default, Deserialize)]
-struct Head {
+pub(crate) struct Head {
     #[serde(rename = "cwd", default, deserialize_with = "or_default")]
-    folder: Option<String>,
+    pub folder: Option<String>,
     #[serde(rename = "sessionId", default, deserialize_with = "or_default")]
     session: Option<String>,
 }
@@ -281,7 +304,7 @@ struct Head {
 /// before the first line that names the folder.
 const HEAD: u64 = 8 << 20;
 
-fn read_head(path: &Path) -> Head {
+pub(crate) fn read_head(path: &Path) -> Head {
     let mut found = Head::default();
     let Ok(file) = File::open(path) else { return found };
     // What was read before an error is as good.
