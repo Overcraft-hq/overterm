@@ -1,0 +1,368 @@
+{"answer":"notRequested","input":{"record":"none","requested":[],"url":"https://example.test/"}}
+{"answer":"ask","input":{"record":"none","requested":["<all_urls>"],"url":"https://example.test/"}}
+{"answer":"ask","input":{"record":"none","requested":["*://*.example.test/*"],"url":"https://example.test/"}}
+{"answer":"notRequested","input":{"record":"none","requested":["https://other.test/*"],"url":"https://example.test/"}}
+{"answer":{"denied":[],"grants":[{"pattern":"*://example.test/*","until":1800086400}]},"input":{"choice":"oneDay","record":"none","url":"https://example.test/"}}
+{"answer":{"denied":[],"grants":[{"pattern":"*://example.test/*","until":null}]},"input":{"choice":"always","record":"none","url":"https://example.test/"}}
+{"answer":{"denied":["example.test"],"grants":[]},"input":{"choice":"deny","record":"none","url":"https://example.test/"}}
+{"answer":"notRequested","input":{"record":"none","requested":[],"url":"http://example.test:8080/a/b?x=1"}}
+{"answer":"ask","input":{"record":"none","requested":["<all_urls>"],"url":"http://example.test:8080/a/b?x=1"}}
+{"answer":"ask","input":{"record":"none","requested":["*://*.example.test/*"],"url":"http://example.test:8080/a/b?x=1"}}
+{"answer":"notRequested","input":{"record":"none","requested":["https://other.test/*"],"url":"http://example.test:8080/a/b?x=1"}}
+{"answer":{"denied":[],"grants":[{"pattern":"*://example.test/*","until":1800086400}]},"input":{"choice":"oneDay","record":"none","url":"http://example.test:8080/a/b?x=1"}}
+{"answer":{"denied":[],"grants":[{"pattern":"*://example.test/*","until":null}]},"input":{"choice":"always","record":"none","url":"http://example.test:8080/a/b?x=1"}}
+{"answer":{"denied":["example.test"],"grants":[]},"input":{"choice":"deny","record":"none","url":"http://example.test:8080/a/b?x=1"}}
+{"answer":"notRequested","input":{"record":"none","requested":[],"url":"https://a.example.test/path/page.html"}}
+{"answer":"ask","input":{"record":"none","requested":["<all_urls>"],"url":"https://a.example.test/path/page.html"}}
+{"answer":"ask","input":{"record":"none","requested":["*://*.example.test/*"],"url":"https://a.example.test/path/page.html"}}
+{"answer":"notRequested","input":{"record":"none","requested":["https://other.test/*"],"url":"https://a.example.test/path/page.html"}}
+{"answer":{"denied":[],"grants":[{"pattern":"*://a.example.test/*","until":1800086400}]},"input":{"choice":"oneDay","record":"none","url":"https://a.example.test/path/page.html"}}
+{"answer":{"denied":[],"grants":[{"pattern":"*://a.example.test/*","until":null}]},"input":{"choice":"always","record":"none","url":"https://a.example.test/path/page.html"}}
+{"answer":{"denied":["a.example.test"],"grants":[]},"input":{"choice":"deny","record":"none","url":"https://a.example.test/path/page.html"}}
+{"answer":"notRequested","input":{"record":"none","requested":[],"url":"https://example.test.evil/"}}
+{"answer":"ask","input":{"record":"none","requested":["<all_urls>"],"url":"https://example.test.evil/"}}
+{"answer":"notRequested","input":{"record":"none","requested":["*://*.example.test/*"],"url":"https://example.test.evil/"}}
+{"answer":"notRequested","input":{"record":"none","requested":["https://other.test/*"],"url":"https://example.test.evil/"}}
+{"answer":{"denied":[],"grants":[{"pattern":"*://example.test.evil/*","until":1800086400}]},"input":{"choice":"oneDay","record":"none","url":"https://example.test.evil/"}}
+{"answer":{"denied":[],"grants":[{"pattern":"*://example.test.evil/*","until":null}]},"input":{"choice":"always","record":"none","url":"https://example.test.evil/"}}
+{"answer":{"denied":["example.test.evil"],"grants":[]},"input":{"choice":"deny","record":"none","url":"https://example.test.evil/"}}
+{"answer":"notRequested","input":{"record":"none","requested":[],"url":"file:///Users/me/a.html"}}
+{"answer":"notRequested","input":{"record":"none","requested":["<all_urls>"],"url":"file:///Users/me/a.html"}}
+{"answer":"notRequested","input":{"record":"none","requested":["*://*.example.test/*"],"url":"file:///Users/me/a.html"}}
+{"answer":"notRequested","input":{"record":"none","requested":["https://other.test/*"],"url":"file:///Users/me/a.html"}}
+{"answer":{"denied":[],"grants":[]},"input":{"choice":"oneDay","record":"none","url":"file:///Users/me/a.html"}}
+{"answer":{"denied":[],"grants":[]},"input":{"choice":"always","record":"none","url":"file:///Users/me/a.html"}}
+{"answer":{"denied":[],"grants":[]},"input":{"choice":"deny","record":"none","url":"file:///Users/me/a.html"}}
+{"answer":"notRequested","input":{"record":"none","requested":[],"url":"ws://localhost:9000/s"}}
+{"answer":"ask","input":{"record":"none","requested":["<all_urls>"],"url":"ws://localhost:9000/s"}}
+{"answer":"notRequested","input":{"record":"none","requested":["*://*.example.test/*"],"url":"ws://localhost:9000/s"}}
+{"answer":"notRequested","input":{"record":"none","requested":["https://other.test/*"],"url":"ws://localhost:9000/s"}}
+{"answer":{"denied":[],"grants":[]},"input":{"choice":"oneDay","record":"none","url":"ws://localhost:9000/s"}}
+{"answer":{"denied":[],"grants":[]},"input":{"choice":"always","record":"none","url":"ws://localhost:9000/s"}}
+{"answer":{"denied":[],"grants":[]},"input":{"choice":"deny","record":"none","url":"ws://localhost:9000/s"}}
+{"answer":"notRequested","input":{"record":"none","requested":[],"url":"wss://x.test/"}}
+{"answer":"ask","input":{"record":"none","requested":["<all_urls>"],"url":"wss://x.test/"}}
+{"answer":"notRequested","input":{"record":"none","requested":["*://*.example.test/*"],"url":"wss://x.test/"}}
+{"answer":"notRequested","input":{"record":"none","requested":["https://other.test/*"],"url":"wss://x.test/"}}
+{"answer":{"denied":[],"grants":[]},"input":{"choice":"oneDay","record":"none","url":"wss://x.test/"}}
+{"answer":{"denied":[],"grants":[]},"input":{"choice":"always","record":"none","url":"wss://x.test/"}}
+{"answer":{"denied":[],"grants":[]},"input":{"choice":"deny","record":"none","url":"wss://x.test/"}}
+{"answer":"notRequested","input":{"record":"none","requested":[],"url":"about:blank"}}
+{"answer":"notRequested","input":{"record":"none","requested":["<all_urls>"],"url":"about:blank"}}
+{"answer":"notRequested","input":{"record":"none","requested":["*://*.example.test/*"],"url":"about:blank"}}
+{"answer":"notRequested","input":{"record":"none","requested":["https://other.test/*"],"url":"about:blank"}}
+{"answer":{"denied":[],"grants":[]},"input":{"choice":"oneDay","record":"none","url":"about:blank"}}
+{"answer":{"denied":[],"grants":[]},"input":{"choice":"always","record":"none","url":"about:blank"}}
+{"answer":{"denied":[],"grants":[]},"input":{"choice":"deny","record":"none","url":"about:blank"}}
+{"answer":"notRequested","input":{"record":"none","requested":[],"url":"ftp://example.test/"}}
+{"answer":"notRequested","input":{"record":"none","requested":["<all_urls>"],"url":"ftp://example.test/"}}
+{"answer":"notRequested","input":{"record":"none","requested":["*://*.example.test/*"],"url":"ftp://example.test/"}}
+{"answer":"notRequested","input":{"record":"none","requested":["https://other.test/*"],"url":"ftp://example.test/"}}
+{"answer":{"denied":[],"grants":[]},"input":{"choice":"oneDay","record":"none","url":"ftp://example.test/"}}
+{"answer":{"denied":[],"grants":[]},"input":{"choice":"always","record":"none","url":"ftp://example.test/"}}
+{"answer":{"denied":[],"grants":[]},"input":{"choice":"deny","record":"none","url":"ftp://example.test/"}}
+{"answer":"notRequested","input":{"record":"none","requested":[],"url":"https://EXAMPLE.test/Docs"}}
+{"answer":"ask","input":{"record":"none","requested":["<all_urls>"],"url":"https://EXAMPLE.test/Docs"}}
+{"answer":"ask","input":{"record":"none","requested":["*://*.example.test/*"],"url":"https://EXAMPLE.test/Docs"}}
+{"answer":"notRequested","input":{"record":"none","requested":["https://other.test/*"],"url":"https://EXAMPLE.test/Docs"}}
+{"answer":{"denied":[],"grants":[{"pattern":"*://example.test/*","until":1800086400}]},"input":{"choice":"oneDay","record":"none","url":"https://EXAMPLE.test/Docs"}}
+{"answer":{"denied":[],"grants":[{"pattern":"*://example.test/*","until":null}]},"input":{"choice":"always","record":"none","url":"https://EXAMPLE.test/Docs"}}
+{"answer":{"denied":["example.test"],"grants":[]},"input":{"choice":"deny","record":"none","url":"https://EXAMPLE.test/Docs"}}
+{"answer":"notRequested","input":{"record":"none","requested":[],"url":"http://[::1]:3000/"}}
+{"answer":"ask","input":{"record":"none","requested":["<all_urls>"],"url":"http://[::1]:3000/"}}
+{"answer":"notRequested","input":{"record":"none","requested":["*://*.example.test/*"],"url":"http://[::1]:3000/"}}
+{"answer":"notRequested","input":{"record":"none","requested":["https://other.test/*"],"url":"http://[::1]:3000/"}}
+{"answer":{"denied":[],"grants":[{"pattern":"*://::1/*","until":1800086400}]},"input":{"choice":"oneDay","record":"none","url":"http://[::1]:3000/"}}
+{"answer":{"denied":[],"grants":[{"pattern":"*://::1/*","until":null}]},"input":{"choice":"always","record":"none","url":"http://[::1]:3000/"}}
+{"answer":{"denied":["::1"],"grants":[]},"input":{"choice":"deny","record":"none","url":"http://[::1]:3000/"}}
+{"answer":"notRequested","input":{"record":"none","requested":[],"url":"https://example.test/p%20q"}}
+{"answer":"ask","input":{"record":"none","requested":["<all_urls>"],"url":"https://example.test/p%20q"}}
+{"answer":"ask","input":{"record":"none","requested":["*://*.example.test/*"],"url":"https://example.test/p%20q"}}
+{"answer":"notRequested","input":{"record":"none","requested":["https://other.test/*"],"url":"https://example.test/p%20q"}}
+{"answer":{"denied":[],"grants":[{"pattern":"*://example.test/*","until":1800086400}]},"input":{"choice":"oneDay","record":"none","url":"https://example.test/p%20q"}}
+{"answer":{"denied":[],"grants":[{"pattern":"*://example.test/*","until":null}]},"input":{"choice":"always","record":"none","url":"https://example.test/p%20q"}}
+{"answer":{"denied":["example.test"],"grants":[]},"input":{"choice":"deny","record":"none","url":"https://example.test/p%20q"}}
+{"answer":"notRequested","input":{"record":"none","requested":[],"url":"data:text/html,x"}}
+{"answer":"notRequested","input":{"record":"none","requested":["<all_urls>"],"url":"data:text/html,x"}}
+{"answer":"notRequested","input":{"record":"none","requested":["*://*.example.test/*"],"url":"data:text/html,x"}}
+{"answer":"notRequested","input":{"record":"none","requested":["https://other.test/*"],"url":"data:text/html,x"}}
+{"answer":{"denied":[],"grants":[]},"input":{"choice":"oneDay","record":"none","url":"data:text/html,x"}}
+{"answer":{"denied":[],"grants":[]},"input":{"choice":"always","record":"none","url":"data:text/html,x"}}
+{"answer":{"denied":[],"grants":[]},"input":{"choice":"deny","record":"none","url":"data:text/html,x"}}
+{"answer":{"denied":[],"grants":[]},"input":{"pruned":true,"record":"none"}}
+{"answer":"notRequested","input":{"record":"granted","requested":[],"url":"https://example.test/"}}
+{"answer":"granted","input":{"record":"granted","requested":["<all_urls>"],"url":"https://example.test/"}}
+{"answer":"granted","input":{"record":"granted","requested":["*://*.example.test/*"],"url":"https://example.test/"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["https://other.test/*"],"url":"https://example.test/"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://old.test/*","until":1799999999},{"pattern":"*://example.test/*","until":1800086400}]},"input":{"choice":"oneDay","record":"granted","url":"https://example.test/"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://old.test/*","until":1799999999},{"pattern":"*://example.test/*","until":null}]},"input":{"choice":"always","record":"granted","url":"https://example.test/"}}
+{"answer":{"denied":["evil.test","example.test"],"grants":[{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"deny","record":"granted","url":"https://example.test/"}}
+{"answer":"notRequested","input":{"record":"granted","requested":[],"url":"http://example.test:8080/a/b?x=1"}}
+{"answer":"granted","input":{"record":"granted","requested":["<all_urls>"],"url":"http://example.test:8080/a/b?x=1"}}
+{"answer":"granted","input":{"record":"granted","requested":["*://*.example.test/*"],"url":"http://example.test:8080/a/b?x=1"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["https://other.test/*"],"url":"http://example.test:8080/a/b?x=1"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://old.test/*","until":1799999999},{"pattern":"*://example.test/*","until":1800086400}]},"input":{"choice":"oneDay","record":"granted","url":"http://example.test:8080/a/b?x=1"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://old.test/*","until":1799999999},{"pattern":"*://example.test/*","until":null}]},"input":{"choice":"always","record":"granted","url":"http://example.test:8080/a/b?x=1"}}
+{"answer":{"denied":["evil.test","example.test"],"grants":[{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"deny","record":"granted","url":"http://example.test:8080/a/b?x=1"}}
+{"answer":"notRequested","input":{"record":"granted","requested":[],"url":"https://a.example.test/path/page.html"}}
+{"answer":"ask","input":{"record":"granted","requested":["<all_urls>"],"url":"https://a.example.test/path/page.html"}}
+{"answer":"ask","input":{"record":"granted","requested":["*://*.example.test/*"],"url":"https://a.example.test/path/page.html"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["https://other.test/*"],"url":"https://a.example.test/path/page.html"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999},{"pattern":"*://a.example.test/*","until":1800086400}]},"input":{"choice":"oneDay","record":"granted","url":"https://a.example.test/path/page.html"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999},{"pattern":"*://a.example.test/*","until":null}]},"input":{"choice":"always","record":"granted","url":"https://a.example.test/path/page.html"}}
+{"answer":{"denied":["evil.test","a.example.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"deny","record":"granted","url":"https://a.example.test/path/page.html"}}
+{"answer":"notRequested","input":{"record":"granted","requested":[],"url":"https://example.test.evil/"}}
+{"answer":"ask","input":{"record":"granted","requested":["<all_urls>"],"url":"https://example.test.evil/"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["*://*.example.test/*"],"url":"https://example.test.evil/"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["https://other.test/*"],"url":"https://example.test.evil/"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999},{"pattern":"*://example.test.evil/*","until":1800086400}]},"input":{"choice":"oneDay","record":"granted","url":"https://example.test.evil/"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999},{"pattern":"*://example.test.evil/*","until":null}]},"input":{"choice":"always","record":"granted","url":"https://example.test.evil/"}}
+{"answer":{"denied":["evil.test","example.test.evil"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"deny","record":"granted","url":"https://example.test.evil/"}}
+{"answer":"notRequested","input":{"record":"granted","requested":[],"url":"file:///Users/me/a.html"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["<all_urls>"],"url":"file:///Users/me/a.html"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["*://*.example.test/*"],"url":"file:///Users/me/a.html"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["https://other.test/*"],"url":"file:///Users/me/a.html"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"oneDay","record":"granted","url":"file:///Users/me/a.html"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"always","record":"granted","url":"file:///Users/me/a.html"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"deny","record":"granted","url":"file:///Users/me/a.html"}}
+{"answer":"notRequested","input":{"record":"granted","requested":[],"url":"ws://localhost:9000/s"}}
+{"answer":"ask","input":{"record":"granted","requested":["<all_urls>"],"url":"ws://localhost:9000/s"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["*://*.example.test/*"],"url":"ws://localhost:9000/s"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["https://other.test/*"],"url":"ws://localhost:9000/s"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"oneDay","record":"granted","url":"ws://localhost:9000/s"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"always","record":"granted","url":"ws://localhost:9000/s"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"deny","record":"granted","url":"ws://localhost:9000/s"}}
+{"answer":"notRequested","input":{"record":"granted","requested":[],"url":"wss://x.test/"}}
+{"answer":"ask","input":{"record":"granted","requested":["<all_urls>"],"url":"wss://x.test/"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["*://*.example.test/*"],"url":"wss://x.test/"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["https://other.test/*"],"url":"wss://x.test/"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"oneDay","record":"granted","url":"wss://x.test/"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"always","record":"granted","url":"wss://x.test/"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"deny","record":"granted","url":"wss://x.test/"}}
+{"answer":"notRequested","input":{"record":"granted","requested":[],"url":"about:blank"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["<all_urls>"],"url":"about:blank"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["*://*.example.test/*"],"url":"about:blank"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["https://other.test/*"],"url":"about:blank"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"oneDay","record":"granted","url":"about:blank"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"always","record":"granted","url":"about:blank"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"deny","record":"granted","url":"about:blank"}}
+{"answer":"notRequested","input":{"record":"granted","requested":[],"url":"ftp://example.test/"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["<all_urls>"],"url":"ftp://example.test/"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["*://*.example.test/*"],"url":"ftp://example.test/"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["https://other.test/*"],"url":"ftp://example.test/"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"oneDay","record":"granted","url":"ftp://example.test/"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"always","record":"granted","url":"ftp://example.test/"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"deny","record":"granted","url":"ftp://example.test/"}}
+{"answer":"notRequested","input":{"record":"granted","requested":[],"url":"https://EXAMPLE.test/Docs"}}
+{"answer":"granted","input":{"record":"granted","requested":["<all_urls>"],"url":"https://EXAMPLE.test/Docs"}}
+{"answer":"granted","input":{"record":"granted","requested":["*://*.example.test/*"],"url":"https://EXAMPLE.test/Docs"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["https://other.test/*"],"url":"https://EXAMPLE.test/Docs"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://old.test/*","until":1799999999},{"pattern":"*://example.test/*","until":1800086400}]},"input":{"choice":"oneDay","record":"granted","url":"https://EXAMPLE.test/Docs"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://old.test/*","until":1799999999},{"pattern":"*://example.test/*","until":null}]},"input":{"choice":"always","record":"granted","url":"https://EXAMPLE.test/Docs"}}
+{"answer":{"denied":["evil.test","example.test"],"grants":[{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"deny","record":"granted","url":"https://EXAMPLE.test/Docs"}}
+{"answer":"notRequested","input":{"record":"granted","requested":[],"url":"http://[::1]:3000/"}}
+{"answer":"ask","input":{"record":"granted","requested":["<all_urls>"],"url":"http://[::1]:3000/"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["*://*.example.test/*"],"url":"http://[::1]:3000/"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["https://other.test/*"],"url":"http://[::1]:3000/"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999},{"pattern":"*://::1/*","until":1800086400}]},"input":{"choice":"oneDay","record":"granted","url":"http://[::1]:3000/"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999},{"pattern":"*://::1/*","until":null}]},"input":{"choice":"always","record":"granted","url":"http://[::1]:3000/"}}
+{"answer":{"denied":["evil.test","::1"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"deny","record":"granted","url":"http://[::1]:3000/"}}
+{"answer":"notRequested","input":{"record":"granted","requested":[],"url":"https://example.test/p%20q"}}
+{"answer":"granted","input":{"record":"granted","requested":["<all_urls>"],"url":"https://example.test/p%20q"}}
+{"answer":"granted","input":{"record":"granted","requested":["*://*.example.test/*"],"url":"https://example.test/p%20q"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["https://other.test/*"],"url":"https://example.test/p%20q"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://old.test/*","until":1799999999},{"pattern":"*://example.test/*","until":1800086400}]},"input":{"choice":"oneDay","record":"granted","url":"https://example.test/p%20q"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://old.test/*","until":1799999999},{"pattern":"*://example.test/*","until":null}]},"input":{"choice":"always","record":"granted","url":"https://example.test/p%20q"}}
+{"answer":{"denied":["evil.test","example.test"],"grants":[{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"deny","record":"granted","url":"https://example.test/p%20q"}}
+{"answer":"notRequested","input":{"record":"granted","requested":[],"url":"data:text/html,x"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["<all_urls>"],"url":"data:text/html,x"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["*://*.example.test/*"],"url":"data:text/html,x"}}
+{"answer":"notRequested","input":{"record":"granted","requested":["https://other.test/*"],"url":"data:text/html,x"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"oneDay","record":"granted","url":"data:text/html,x"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"always","record":"granted","url":"data:text/html,x"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null},{"pattern":"*://old.test/*","until":1799999999}]},"input":{"choice":"deny","record":"granted","url":"data:text/html,x"}}
+{"answer":{"denied":["evil.test"],"grants":[{"pattern":"*://example.test/*","until":null}]},"input":{"pruned":true,"record":"granted"}}
+{"answer":"notRequested","input":{"record":"day","requested":[],"url":"https://example.test/"}}
+{"answer":"granted","input":{"record":"day","requested":["<all_urls>"],"url":"https://example.test/"}}
+{"answer":"granted","input":{"record":"day","requested":["*://*.example.test/*"],"url":"https://example.test/"}}
+{"answer":"notRequested","input":{"record":"day","requested":["https://other.test/*"],"url":"https://example.test/"}}
+{"answer":{"denied":["a.example.test"],"grants":[{"pattern":"*://example.test/*","until":1800086400}]},"input":{"choice":"oneDay","record":"day","url":"https://example.test/"}}
+{"answer":{"denied":["a.example.test"],"grants":[{"pattern":"*://example.test/*","until":null}]},"input":{"choice":"always","record":"day","url":"https://example.test/"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[]},"input":{"choice":"deny","record":"day","url":"https://example.test/"}}
+{"answer":"notRequested","input":{"record":"day","requested":[],"url":"http://example.test:8080/a/b?x=1"}}
+{"answer":"granted","input":{"record":"day","requested":["<all_urls>"],"url":"http://example.test:8080/a/b?x=1"}}
+{"answer":"granted","input":{"record":"day","requested":["*://*.example.test/*"],"url":"http://example.test:8080/a/b?x=1"}}
+{"answer":"notRequested","input":{"record":"day","requested":["https://other.test/*"],"url":"http://example.test:8080/a/b?x=1"}}
+{"answer":{"denied":["a.example.test"],"grants":[{"pattern":"*://example.test/*","until":1800086400}]},"input":{"choice":"oneDay","record":"day","url":"http://example.test:8080/a/b?x=1"}}
+{"answer":{"denied":["a.example.test"],"grants":[{"pattern":"*://example.test/*","until":null}]},"input":{"choice":"always","record":"day","url":"http://example.test:8080/a/b?x=1"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[]},"input":{"choice":"deny","record":"day","url":"http://example.test:8080/a/b?x=1"}}
+{"answer":"notRequested","input":{"record":"day","requested":[],"url":"https://a.example.test/path/page.html"}}
+{"answer":"denied","input":{"record":"day","requested":["<all_urls>"],"url":"https://a.example.test/path/page.html"}}
+{"answer":"denied","input":{"record":"day","requested":["*://*.example.test/*"],"url":"https://a.example.test/path/page.html"}}
+{"answer":"notRequested","input":{"record":"day","requested":["https://other.test/*"],"url":"https://a.example.test/path/page.html"}}
+{"answer":{"denied":["example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600},{"pattern":"*://a.example.test/*","until":1800086400}]},"input":{"choice":"oneDay","record":"day","url":"https://a.example.test/path/page.html"}}
+{"answer":{"denied":["example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600},{"pattern":"*://a.example.test/*","until":null}]},"input":{"choice":"always","record":"day","url":"https://a.example.test/path/page.html"}}
+{"answer":{"denied":["example.test","a.example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600}]},"input":{"choice":"deny","record":"day","url":"https://a.example.test/path/page.html"}}
+{"answer":"notRequested","input":{"record":"day","requested":[],"url":"https://example.test.evil/"}}
+{"answer":"ask","input":{"record":"day","requested":["<all_urls>"],"url":"https://example.test.evil/"}}
+{"answer":"notRequested","input":{"record":"day","requested":["*://*.example.test/*"],"url":"https://example.test.evil/"}}
+{"answer":"notRequested","input":{"record":"day","requested":["https://other.test/*"],"url":"https://example.test.evil/"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600},{"pattern":"*://example.test.evil/*","until":1800086400}]},"input":{"choice":"oneDay","record":"day","url":"https://example.test.evil/"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600},{"pattern":"*://example.test.evil/*","until":null}]},"input":{"choice":"always","record":"day","url":"https://example.test.evil/"}}
+{"answer":{"denied":["a.example.test","example.test","example.test.evil"],"grants":[{"pattern":"*://example.test/*","until":1800003600}]},"input":{"choice":"deny","record":"day","url":"https://example.test.evil/"}}
+{"answer":"notRequested","input":{"record":"day","requested":[],"url":"file:///Users/me/a.html"}}
+{"answer":"notRequested","input":{"record":"day","requested":["<all_urls>"],"url":"file:///Users/me/a.html"}}
+{"answer":"notRequested","input":{"record":"day","requested":["*://*.example.test/*"],"url":"file:///Users/me/a.html"}}
+{"answer":"notRequested","input":{"record":"day","requested":["https://other.test/*"],"url":"file:///Users/me/a.html"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600}]},"input":{"choice":"oneDay","record":"day","url":"file:///Users/me/a.html"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600}]},"input":{"choice":"always","record":"day","url":"file:///Users/me/a.html"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600}]},"input":{"choice":"deny","record":"day","url":"file:///Users/me/a.html"}}
+{"answer":"notRequested","input":{"record":"day","requested":[],"url":"ws://localhost:9000/s"}}
+{"answer":"ask","input":{"record":"day","requested":["<all_urls>"],"url":"ws://localhost:9000/s"}}
+{"answer":"notRequested","input":{"record":"day","requested":["*://*.example.test/*"],"url":"ws://localhost:9000/s"}}
+{"answer":"notRequested","input":{"record":"day","requested":["https://other.test/*"],"url":"ws://localhost:9000/s"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600}]},"input":{"choice":"oneDay","record":"day","url":"ws://localhost:9000/s"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600}]},"input":{"choice":"always","record":"day","url":"ws://localhost:9000/s"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600}]},"input":{"choice":"deny","record":"day","url":"ws://localhost:9000/s"}}
+{"answer":"notRequested","input":{"record":"day","requested":[],"url":"wss://x.test/"}}
+{"answer":"ask","input":{"record":"day","requested":["<all_urls>"],"url":"wss://x.test/"}}
+{"answer":"notRequested","input":{"record":"day","requested":["*://*.example.test/*"],"url":"wss://x.test/"}}
+{"answer":"notRequested","input":{"record":"day","requested":["https://other.test/*"],"url":"wss://x.test/"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600}]},"input":{"choice":"oneDay","record":"day","url":"wss://x.test/"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600}]},"input":{"choice":"always","record":"day","url":"wss://x.test/"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600}]},"input":{"choice":"deny","record":"day","url":"wss://x.test/"}}
+{"answer":"notRequested","input":{"record":"day","requested":[],"url":"about:blank"}}
+{"answer":"notRequested","input":{"record":"day","requested":["<all_urls>"],"url":"about:blank"}}
+{"answer":"notRequested","input":{"record":"day","requested":["*://*.example.test/*"],"url":"about:blank"}}
+{"answer":"notRequested","input":{"record":"day","requested":["https://other.test/*"],"url":"about:blank"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600}]},"input":{"choice":"oneDay","record":"day","url":"about:blank"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600}]},"input":{"choice":"always","record":"day","url":"about:blank"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600}]},"input":{"choice":"deny","record":"day","url":"about:blank"}}
+{"answer":"notRequested","input":{"record":"day","requested":[],"url":"ftp://example.test/"}}
+{"answer":"notRequested","input":{"record":"day","requested":["<all_urls>"],"url":"ftp://example.test/"}}
+{"answer":"notRequested","input":{"record":"day","requested":["*://*.example.test/*"],"url":"ftp://example.test/"}}
+{"answer":"notRequested","input":{"record":"day","requested":["https://other.test/*"],"url":"ftp://example.test/"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600}]},"input":{"choice":"oneDay","record":"day","url":"ftp://example.test/"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600}]},"input":{"choice":"always","record":"day","url":"ftp://example.test/"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600}]},"input":{"choice":"deny","record":"day","url":"ftp://example.test/"}}
+{"answer":"notRequested","input":{"record":"day","requested":[],"url":"https://EXAMPLE.test/Docs"}}
+{"answer":"granted","input":{"record":"day","requested":["<all_urls>"],"url":"https://EXAMPLE.test/Docs"}}
+{"answer":"granted","input":{"record":"day","requested":["*://*.example.test/*"],"url":"https://EXAMPLE.test/Docs"}}
+{"answer":"notRequested","input":{"record":"day","requested":["https://other.test/*"],"url":"https://EXAMPLE.test/Docs"}}
+{"answer":{"denied":["a.example.test"],"grants":[{"pattern":"*://example.test/*","until":1800086400}]},"input":{"choice":"oneDay","record":"day","url":"https://EXAMPLE.test/Docs"}}
+{"answer":{"denied":["a.example.test"],"grants":[{"pattern":"*://example.test/*","until":null}]},"input":{"choice":"always","record":"day","url":"https://EXAMPLE.test/Docs"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[]},"input":{"choice":"deny","record":"day","url":"https://EXAMPLE.test/Docs"}}
+{"answer":"notRequested","input":{"record":"day","requested":[],"url":"http://[::1]:3000/"}}
+{"answer":"ask","input":{"record":"day","requested":["<all_urls>"],"url":"http://[::1]:3000/"}}
+{"answer":"notRequested","input":{"record":"day","requested":["*://*.example.test/*"],"url":"http://[::1]:3000/"}}
+{"answer":"notRequested","input":{"record":"day","requested":["https://other.test/*"],"url":"http://[::1]:3000/"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600},{"pattern":"*://::1/*","until":1800086400}]},"input":{"choice":"oneDay","record":"day","url":"http://[::1]:3000/"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600},{"pattern":"*://::1/*","until":null}]},"input":{"choice":"always","record":"day","url":"http://[::1]:3000/"}}
+{"answer":{"denied":["a.example.test","example.test","::1"],"grants":[{"pattern":"*://example.test/*","until":1800003600}]},"input":{"choice":"deny","record":"day","url":"http://[::1]:3000/"}}
+{"answer":"notRequested","input":{"record":"day","requested":[],"url":"https://example.test/p%20q"}}
+{"answer":"granted","input":{"record":"day","requested":["<all_urls>"],"url":"https://example.test/p%20q"}}
+{"answer":"granted","input":{"record":"day","requested":["*://*.example.test/*"],"url":"https://example.test/p%20q"}}
+{"answer":"notRequested","input":{"record":"day","requested":["https://other.test/*"],"url":"https://example.test/p%20q"}}
+{"answer":{"denied":["a.example.test"],"grants":[{"pattern":"*://example.test/*","until":1800086400}]},"input":{"choice":"oneDay","record":"day","url":"https://example.test/p%20q"}}
+{"answer":{"denied":["a.example.test"],"grants":[{"pattern":"*://example.test/*","until":null}]},"input":{"choice":"always","record":"day","url":"https://example.test/p%20q"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[]},"input":{"choice":"deny","record":"day","url":"https://example.test/p%20q"}}
+{"answer":"notRequested","input":{"record":"day","requested":[],"url":"data:text/html,x"}}
+{"answer":"notRequested","input":{"record":"day","requested":["<all_urls>"],"url":"data:text/html,x"}}
+{"answer":"notRequested","input":{"record":"day","requested":["*://*.example.test/*"],"url":"data:text/html,x"}}
+{"answer":"notRequested","input":{"record":"day","requested":["https://other.test/*"],"url":"data:text/html,x"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600}]},"input":{"choice":"oneDay","record":"day","url":"data:text/html,x"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600}]},"input":{"choice":"always","record":"day","url":"data:text/html,x"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600}]},"input":{"choice":"deny","record":"day","url":"data:text/html,x"}}
+{"answer":{"denied":["a.example.test","example.test"],"grants":[{"pattern":"*://example.test/*","until":1800003600}]},"input":{"pruned":true,"record":"day"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":[],"url":"https://example.test/"}}
+{"answer":"ask","input":{"record":"exact end","requested":["<all_urls>"],"url":"https://example.test/"}}
+{"answer":"ask","input":{"record":"exact end","requested":["*://*.example.test/*"],"url":"https://example.test/"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["https://other.test/*"],"url":"https://example.test/"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000},{"pattern":"*://example.test/*","until":1800086400}]},"input":{"choice":"oneDay","record":"exact end","url":"https://example.test/"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000},{"pattern":"*://example.test/*","until":null}]},"input":{"choice":"always","record":"exact end","url":"https://example.test/"}}
+{"answer":{"denied":["example.test"],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"deny","record":"exact end","url":"https://example.test/"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":[],"url":"http://example.test:8080/a/b?x=1"}}
+{"answer":"ask","input":{"record":"exact end","requested":["<all_urls>"],"url":"http://example.test:8080/a/b?x=1"}}
+{"answer":"ask","input":{"record":"exact end","requested":["*://*.example.test/*"],"url":"http://example.test:8080/a/b?x=1"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["https://other.test/*"],"url":"http://example.test:8080/a/b?x=1"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000},{"pattern":"*://example.test/*","until":1800086400}]},"input":{"choice":"oneDay","record":"exact end","url":"http://example.test:8080/a/b?x=1"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000},{"pattern":"*://example.test/*","until":null}]},"input":{"choice":"always","record":"exact end","url":"http://example.test:8080/a/b?x=1"}}
+{"answer":{"denied":["example.test"],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"deny","record":"exact end","url":"http://example.test:8080/a/b?x=1"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":[],"url":"https://a.example.test/path/page.html"}}
+{"answer":"ask","input":{"record":"exact end","requested":["<all_urls>"],"url":"https://a.example.test/path/page.html"}}
+{"answer":"ask","input":{"record":"exact end","requested":["*://*.example.test/*"],"url":"https://a.example.test/path/page.html"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["https://other.test/*"],"url":"https://a.example.test/path/page.html"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000},{"pattern":"*://a.example.test/*","until":1800086400}]},"input":{"choice":"oneDay","record":"exact end","url":"https://a.example.test/path/page.html"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000},{"pattern":"*://a.example.test/*","until":null}]},"input":{"choice":"always","record":"exact end","url":"https://a.example.test/path/page.html"}}
+{"answer":{"denied":["a.example.test"],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"deny","record":"exact end","url":"https://a.example.test/path/page.html"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":[],"url":"https://example.test.evil/"}}
+{"answer":"ask","input":{"record":"exact end","requested":["<all_urls>"],"url":"https://example.test.evil/"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["*://*.example.test/*"],"url":"https://example.test.evil/"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["https://other.test/*"],"url":"https://example.test.evil/"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000},{"pattern":"*://example.test.evil/*","until":1800086400}]},"input":{"choice":"oneDay","record":"exact end","url":"https://example.test.evil/"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000},{"pattern":"*://example.test.evil/*","until":null}]},"input":{"choice":"always","record":"exact end","url":"https://example.test.evil/"}}
+{"answer":{"denied":["example.test.evil"],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"deny","record":"exact end","url":"https://example.test.evil/"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":[],"url":"file:///Users/me/a.html"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["<all_urls>"],"url":"file:///Users/me/a.html"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["*://*.example.test/*"],"url":"file:///Users/me/a.html"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["https://other.test/*"],"url":"file:///Users/me/a.html"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"oneDay","record":"exact end","url":"file:///Users/me/a.html"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"always","record":"exact end","url":"file:///Users/me/a.html"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"deny","record":"exact end","url":"file:///Users/me/a.html"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":[],"url":"ws://localhost:9000/s"}}
+{"answer":"ask","input":{"record":"exact end","requested":["<all_urls>"],"url":"ws://localhost:9000/s"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["*://*.example.test/*"],"url":"ws://localhost:9000/s"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["https://other.test/*"],"url":"ws://localhost:9000/s"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"oneDay","record":"exact end","url":"ws://localhost:9000/s"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"always","record":"exact end","url":"ws://localhost:9000/s"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"deny","record":"exact end","url":"ws://localhost:9000/s"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":[],"url":"wss://x.test/"}}
+{"answer":"ask","input":{"record":"exact end","requested":["<all_urls>"],"url":"wss://x.test/"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["*://*.example.test/*"],"url":"wss://x.test/"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["https://other.test/*"],"url":"wss://x.test/"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"oneDay","record":"exact end","url":"wss://x.test/"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"always","record":"exact end","url":"wss://x.test/"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"deny","record":"exact end","url":"wss://x.test/"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":[],"url":"about:blank"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["<all_urls>"],"url":"about:blank"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["*://*.example.test/*"],"url":"about:blank"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["https://other.test/*"],"url":"about:blank"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"oneDay","record":"exact end","url":"about:blank"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"always","record":"exact end","url":"about:blank"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"deny","record":"exact end","url":"about:blank"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":[],"url":"ftp://example.test/"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["<all_urls>"],"url":"ftp://example.test/"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["*://*.example.test/*"],"url":"ftp://example.test/"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["https://other.test/*"],"url":"ftp://example.test/"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"oneDay","record":"exact end","url":"ftp://example.test/"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"always","record":"exact end","url":"ftp://example.test/"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"deny","record":"exact end","url":"ftp://example.test/"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":[],"url":"https://EXAMPLE.test/Docs"}}
+{"answer":"ask","input":{"record":"exact end","requested":["<all_urls>"],"url":"https://EXAMPLE.test/Docs"}}
+{"answer":"ask","input":{"record":"exact end","requested":["*://*.example.test/*"],"url":"https://EXAMPLE.test/Docs"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["https://other.test/*"],"url":"https://EXAMPLE.test/Docs"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000},{"pattern":"*://example.test/*","until":1800086400}]},"input":{"choice":"oneDay","record":"exact end","url":"https://EXAMPLE.test/Docs"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000},{"pattern":"*://example.test/*","until":null}]},"input":{"choice":"always","record":"exact end","url":"https://EXAMPLE.test/Docs"}}
+{"answer":{"denied":["example.test"],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"deny","record":"exact end","url":"https://EXAMPLE.test/Docs"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":[],"url":"http://[::1]:3000/"}}
+{"answer":"ask","input":{"record":"exact end","requested":["<all_urls>"],"url":"http://[::1]:3000/"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["*://*.example.test/*"],"url":"http://[::1]:3000/"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["https://other.test/*"],"url":"http://[::1]:3000/"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000},{"pattern":"*://::1/*","until":1800086400}]},"input":{"choice":"oneDay","record":"exact end","url":"http://[::1]:3000/"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000},{"pattern":"*://::1/*","until":null}]},"input":{"choice":"always","record":"exact end","url":"http://[::1]:3000/"}}
+{"answer":{"denied":["::1"],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"deny","record":"exact end","url":"http://[::1]:3000/"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":[],"url":"https://example.test/p%20q"}}
+{"answer":"ask","input":{"record":"exact end","requested":["<all_urls>"],"url":"https://example.test/p%20q"}}
+{"answer":"ask","input":{"record":"exact end","requested":["*://*.example.test/*"],"url":"https://example.test/p%20q"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["https://other.test/*"],"url":"https://example.test/p%20q"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000},{"pattern":"*://example.test/*","until":1800086400}]},"input":{"choice":"oneDay","record":"exact end","url":"https://example.test/p%20q"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000},{"pattern":"*://example.test/*","until":null}]},"input":{"choice":"always","record":"exact end","url":"https://example.test/p%20q"}}
+{"answer":{"denied":["example.test"],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"deny","record":"exact end","url":"https://example.test/p%20q"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":[],"url":"data:text/html,x"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["<all_urls>"],"url":"data:text/html,x"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["*://*.example.test/*"],"url":"data:text/html,x"}}
+{"answer":"notRequested","input":{"record":"exact end","requested":["https://other.test/*"],"url":"data:text/html,x"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"oneDay","record":"exact end","url":"data:text/html,x"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"always","record":"exact end","url":"data:text/html,x"}}
+{"answer":{"denied":[],"grants":[{"pattern":"<all_urls>","until":1800000000}]},"input":{"choice":"deny","record":"exact end","url":"data:text/html,x"}}
+{"answer":{"denied":[],"grants":[]},"input":{"pruned":true,"record":"exact end"}}
