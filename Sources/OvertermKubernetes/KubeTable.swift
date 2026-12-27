@@ -95,8 +95,9 @@ package enum KubeCell: Equatable, Hashable, Sendable {
         case nil, is NSNull: self = .none
         case let other?:
             // An object or a list (rare: a CRD's printer column on one):
-            // its JSON, as kubectl prints it.
-            let data = (try? JSONSerialization.data(withJSONObject: other, options: [.sortedKeys, .fragmentsAllowed])) ?? Data()
+            // its JSON, as kubectl prints it — a `\/` would also hide a URL
+            // from `withoutCredentials`.
+            let data = (try? JSONSerialization.data(withJSONObject: other, options: [.sortedKeys, .fragmentsAllowed, .withoutEscapingSlashes])) ?? Data()
             self = .text(String(decoding: data, as: UTF8.self))
         }
     }

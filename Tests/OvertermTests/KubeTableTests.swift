@@ -84,6 +84,13 @@ final class KubeTableTests: XCTestCase {
         XCTAssertEqual(embedded.rows.first?.id.description, "ns/p")
     }
 
+    /// An object's cell is its JSON, where an escaped slash hid a URL.
+    func testAnObjectsCellLosesItsURLsCredentials() {
+        let cell = KubeCell(json: ["url": "https://bot:tok@git.acme.example/x"])
+        XCTAssertEqual(cell.text, #"{"url":"https://bot:tok@git.acme.example/x"}"#, "as kubectl prints it")
+        XCTAssertEqual(KubeTableReader.withoutCredentials([cell], columns: []).first?.text, #"{"url":"https://git.acme.example/x"}"#)
+    }
+
     /// A Metadata row's embedded object is a `PartialObjectMetadata` of
     /// `meta.k8s.io`: a tracking id is checked against the kind the list
     /// asked for and the row's own name and namespace, never against what

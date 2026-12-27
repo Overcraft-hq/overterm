@@ -9,6 +9,7 @@ version is tagged `v<version>`.
 ## 2.0.4 — 2026-12-26
 
 - Editor: Join Lines over an empty line or one of blanks, Return over two selections among the same blanks, and ⌥↑/⌥↓ on a line selected with its ending could garble the text or the selection
+- Kubernetes: a Flux source's URL typed with a space in front, or shown inside an object, kept its password on screen
 - Export: a cell with a Windows line break is quoted in CSV and is one line in TSV — its second line became a row of its own, which a spreadsheet could run as a formula
 
 ## 2.0.3 — 2026-12-26
