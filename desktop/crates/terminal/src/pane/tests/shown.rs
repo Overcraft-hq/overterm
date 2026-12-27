@@ -67,8 +67,9 @@ fn a_key_with_nothing_to_do_is_the_programs(cx: &mut TestAppContext) {
 fn a_shell_that_runs_something_says_so(cx: &mut TestAppContext) {
     let (pane, cx) = open_shell_in(Some("/bin/sh"), &[], TerminalSettings::default(), cx);
     let runs = |pane: &TerminalPane| pane.runs_something()();
-    run(&pane, "echo at the prompt", cx);
-    until(&pane, cx, |pane| pane.text().contains("\nat the prompt") && !runs(pane));
+    // Its words come after the prompt when it was typed before there was one.
+    run(&pane, "echo it ra''n", cx);
+    until(&pane, cx, |pane| pane.text().contains("it ran") && !runs(pane));
     run(&pane, "sleep 100", cx);
     until(&pane, cx, runs);
     pane.update(cx, |pane, cx| pane.type_text("\x03", cx));
