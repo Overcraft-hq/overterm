@@ -401,11 +401,12 @@ final class E2ETests: XCTestCase {
             try stand.write(to: file, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
         }
-        // A program that reads keys for two seconds, and writes down a ⌃C.
+        // A program that reads keys for longer than it takes to believe that a shell says nothing
+        // of itself (5 s), and writes down a ⌃C.
         let runs = """
             #!/bin/bash
             trap 'echo stopped > "\(files.path)/stopped"; exit' INT
-            /bin/stty -icanon -echo -icrnl; /bin/sleep 2; /bin/stty sane; echo ran > '\(files.path)/ran'
+            /bin/stty -icanon -echo -icrnl; /bin/sleep 7; /bin/stty sane; echo ran > '\(files.path)/ran'
 
             """
         try runs.write(to: files.appendingPathComponent("bin/runs"), atomically: true, encoding: .utf8)
