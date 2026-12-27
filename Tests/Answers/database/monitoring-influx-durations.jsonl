@@ -1,0 +1,15 @@
+{"answer":"3723.500000","input":"1h2m3.5s"}
+{"answer":"0.150000","input":"150ms"}
+{"answer":"0.000012","input":"12µs"}
+{"answer":"0.000012","input":"12μs"}
+{"answer":"0.000003","input":"3us"}
+{"answer":"0.000000","input":"5ns"}
+{"answer":"120.000000","input":"2m"}
+{"answer":null,"input":""}
+{"answer":null,"input":"1x"}
+{"answer":null,"input":"s"}
+{"answer":null,"input":"1.5"}
+{"answer":"4.000000","input":" 4s "}
+{"answer":"7200.000000","input":"1h1h"}
+{"answer":null,"input":"1.2.3s"}
+{"answer":null,"input":"٣s"}

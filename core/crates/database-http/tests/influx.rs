@@ -204,3 +204,79 @@ fn version_three_speaks_sql_and_influxql() {
     assert_eq!(fake.last().route(), "/api/v3/query_influxql");
     assert_eq!(block_on(driver.schemas()).unwrap(), ["home", "_internal"]);
 }
+
+/// The Server page of a 1.x: SHOW DIAGNOSTICS refused for want of admin
+/// said as a note beside SHOW STATS' facts; SHOW QUERIES as sessions, its
+/// own read never killed; KILL QUERY sent, never on a read-only connection.
+/// And a 3.x's, which lists nothing over HTTP.
+#[test]
+fn the_server_page() {
+    use overterm_database::monitoring::Monitored;
+    let fake = Fake::start(|asked| {
+        let q = asked.query("q").or_else(|| form_value(&asked.body, "q")).unwrap_or_default();
+        match q.as_str() {
+            "SHOW DIAGNOSTICS" => Reply::json(
+                403,
+                r#"{"error":"error authorizing query: ot not authorized to execute statement 'SHOW DIAGNOSTICS', requires admin privilege"}"#,
+            ),
+            "SHOW STATS" => Reply::json(
+                200,
+                series("queryExecutor", r#"["queriesActive","queriesExecuted"]"#, "[[1,10]]"),
+            ),
+            "SHOW QUERIES" => Reply::json(
+                200,
+                series(
+                    "",
+                    r#"["qid","query","database","duration","status"]"#,
+                    r#"[[7,"SELECT * FROM cpu","shop","2s","running"],[8,"SHOW QUERIES","","10µs","running"]]"#,
+                ),
+            ),
+            "KILL QUERY 7" => Reply::json(200, r#"{"results":[{"statement_id":0}]}"#),
+            _ => Reply::json(200, r#"{"results":[{"statement_id":0}]}"#),
+        }
+    });
+    let net = Net::new().unwrap();
+    let mut connection = fake.connection(Kind::Influxdb);
+    connection.location = "1".into();
+    connection.user = "ot".into();
+    let driver =
+        InfluxDb::new(&net, connection.clone(), Some(Zeroizing::new("pw".into())), None).unwrap();
+    let page = driver.monitoring().expect("InfluxDB has a page");
+    let overview = block_on(page.overview()).unwrap();
+    let facts: Vec<_> =
+        overview.facts.iter().map(|it| (it.title.as_str(), it.value.as_str())).collect();
+    assert_eq!(facts, [("InfluxDB", "1.x"), ("Queries running", "1")]);
+    assert!(overview.notes[0].starts_with("SHOW DIAGNOSTICS needs an admin user:"), "{overview:?}");
+
+    let Monitored::Value(sessions) = block_on(page.activity()).unwrap() else { panic!() };
+    assert_eq!(sessions.len(), 2);
+    assert!(sessions[1].is_own);
+    assert_eq!(
+        block_on(page.stop_session("8", false)).unwrap_err().to_string(),
+        "That is this page's own query."
+    );
+    block_on(page.stop_session("7", false)).expect("killed");
+    assert_eq!(form_value(&fake.last().body, "q").as_deref(), Some("KILL QUERY 7"));
+    assert_eq!(fake.last().method, "POST");
+
+    connection.read_only = true;
+    let reader = InfluxDb::new(&net, connection, None, None).unwrap();
+    let before = fake.asked().len();
+    let refused = block_on(reader.monitoring().unwrap().stop_session("7", false));
+    assert!(matches!(refused, Err(DatabaseError::ReadOnly(_))));
+    assert_eq!(fake.asked().len(), before);
+
+    let three = Fake::start(|asked| match asked.route() {
+        "/health" => Reply::text(200, "OK\n"),
+        _ => Reply::text(404, ""),
+    });
+    let mut connection = three.connection(Kind::Influxdb);
+    connection.location = "3".into();
+    let driver = InfluxDb::new(&net, connection, Some(Zeroizing::new("tok".into())), None).unwrap();
+    let page = driver.monitoring().unwrap();
+    let overview = block_on(page.overview()).unwrap();
+    assert_eq!(overview.facts[0].detail.as_deref(), Some("OK"));
+    let Monitored::Unavailable(gap) = block_on(page.activity()).unwrap() else { panic!() };
+    assert!(gap.reason.starts_with("InfluxDB 3 doesn't list its queries over HTTP"));
+    let Monitored::Unavailable(_) = block_on(page.sizes()).unwrap() else { panic!() };
+}
