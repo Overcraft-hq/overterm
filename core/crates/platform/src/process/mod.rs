@@ -140,7 +140,8 @@ pub enum Exit {
     Code(i32),
     /// Ended by this signal, by its system's number.
     Signal(i32),
-    /// It is gone, and something else in this process collected its end.
+    /// It is gone, and something else in this process collected its end; or it
+    /// was let go, and has yet to end.
     Unknown,
 }
 

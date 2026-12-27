@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use super::processes::{Inner, Member, first_time};
+use super::processes::{Ending, Inner, Member, first_time};
 use crate::process::{Command, Exit, ProcessError, ProcessId, Signal, Stream};
 
 /// How long a closed child has to end by itself.
@@ -40,7 +40,7 @@ impl Child {
             command.stderr = Stream::File(OwnedHandle::from(writer).into());
             stderr = Some(reader);
         }
-        let member = inner.start(command, None, Signal::Terminate, false)?;
+        let member = inner.start(command, None, Ending::by(Signal::Terminate))?;
         Ok(Self {
             inner: inner.clone(),
             member,
@@ -113,11 +113,11 @@ impl Child {
             return;
         }
         let (inner, member) = (self.inner.clone(), self.member.clone());
-        let end = move || inner.end(&member, member.stop, grace);
+        let end = move || inner.end(&member, member.ending.stop, grace);
         let spawned = std::thread::Builder::new().name("overterm-close".to_owned()).spawn(end);
         if spawned.is_err() {
             // No thread to be had: here, and without the grace.
-            self.inner.end(&self.member, self.member.stop, Duration::ZERO);
+            self.inner.end(&self.member, self.member.ending.stop, Duration::ZERO);
         }
     }
 }

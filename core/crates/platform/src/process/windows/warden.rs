@@ -31,14 +31,20 @@ const ARGUMENT: &str = "--overterm-break";
 const MOST: Duration = Duration::from_secs(5);
 
 /// Call it first thing in `main`: what presses Ctrl-Break is this same
-/// program, started with an argument of its own, and so is what launches a
-/// detached program ([`hold_launched`](super::Processes::hold_launched)).
-/// Neither ever returns from here. Any other start goes on at once.
+/// program, started with an argument of its own. So is what launches a
+/// detached program ([`hold_launched`](super::Processes::hold_launched)), and
+/// what reads on for one that was let go
+/// ([`let_go_when_quitting`](crate::process::Run::let_go_when_quitting)). None
+/// of them ever returns from here. Any other start goes on at once.
 pub fn run_if_asked() {
     let mut arguments = std::env::args_os().skip(1);
     let first = arguments.next();
     if first.as_deref() == Some(OsStr::new(super::launcher::ARGUMENT)) {
         std::process::exit(super::launcher::launch(arguments));
+    }
+    if first.as_deref() == Some(OsStr::new(super::reader::ARGUMENT)) {
+        super::reader::read_on();
+        std::process::exit(0);
     }
     if first.as_deref() != Some(OsStr::new(ARGUMENT)) {
         return;

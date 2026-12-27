@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use super::console::Console;
 use super::pipes::{Reading, Writing};
-use super::processes::{Inner, Member};
+use super::processes::{Ending, Inner, Member};
 use crate::process::{Command, Exit, ProcessError, ProcessId, PtySize, Signal};
 
 const GRACE: Duration = Duration::from_secs(2);
@@ -36,7 +36,7 @@ impl Pty {
     ) -> Result<Self, ProcessError> {
         let console = Console::open(size).map_err(ProcessError::io("open a terminal"))?;
         let console = Arc::new(console);
-        let member = inner.start(command, Some(console.clone()), Signal::HangUp, false)?;
+        let member = inner.start(command, Some(console.clone()), Ending::by(Signal::HangUp))?;
         let pty = Self { inner: inner.clone(), member, console };
         if !release(&pty.console) {
             pty.end_with_the_shell()?;

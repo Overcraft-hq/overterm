@@ -37,6 +37,7 @@ pub struct Run {
     pub(crate) stop: Signal,
     pub(crate) grace: Duration,
     pub(crate) cancellable: bool,
+    pub(crate) let_go: bool,
     pub(crate) leftovers: Leftovers,
     pub(crate) keep_stdout: Keep,
     pub(crate) keep_stderr: Keep,
@@ -56,6 +57,7 @@ impl Run {
             stop: Signal::Terminate,
             grace: Duration::from_secs(2),
             cancellable: true,
+            let_go: false,
             leftovers: Leftovers::End,
             keep_stdout: Keep::First(16 << 20),
             keep_stderr: Keep::First(64 << 10),
@@ -93,6 +95,29 @@ impl Run {
     #[must_use]
     pub fn uncancellable(mut self) -> Self {
         self.cancellable = false;
+        self
+    }
+
+    /// Quitting doesn't kill it. Asked to end, and still there once
+    /// [`shutdown`](super::Processes::shutdown)'s time has passed, it is let go
+    /// and ends in its own time. For what holds a lock that nobody else gives
+    /// back: a plan of Terraform's that is killed leaves the state locked, in
+    /// the person's name.
+    ///
+    /// What it says from then on is read, and dropped, by the app's own program,
+    /// started once more for that
+    /// ([`run_if_asked`](super::warden::run_if_asked)): many a program ends at a
+    /// word that nobody reads, and any would wait at a full pipe. With
+    /// [`Guard::Nobody`](super::warden::Guard::Nobody) it is let go without.
+    ///
+    /// What it leaves running then, or in a file, is nobody's to end or to take.
+    /// And it is for quitting alone: an app that is killed lets nothing go.
+    ///
+    /// On Windows a run of a confined program, or of one that was lent a file, is
+    /// refused with this: it would leave something that nobody deletes.
+    #[must_use]
+    pub fn let_go_when_quitting(mut self) -> Self {
+        self.let_go = true;
         self
     }
 
@@ -139,7 +164,9 @@ impl fmt::Debug for Run {
     }
 }
 
-/// Why this crate stopped a run.
+/// Why this crate stopped a run. It is asked to end once, whatever comes
+/// together: at a second interrupt Terraform gives up at once, and leaves its
+/// lock behind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stopped {
     Cancelled,
@@ -148,6 +175,9 @@ pub enum Stopped {
     HadEnough,
     /// [`Processes::shutdown`](super::Processes::shutdown).
     Quit,
+    /// The same, and it was [let go](Run::let_go_when_quitting): it runs still,
+    /// so its exit is unknown.
+    LetGo,
 }
 
 /// How a run ended. `exit` is the program's own, whatever `stopped` says: one
@@ -164,6 +194,11 @@ pub struct Finished {
 }
 
 impl Finished {
+    pub(crate) fn new(exit: Exit, stopped: Option<Stopped>, out: Kept, err: Kept) -> Self {
+        let ((stdout, stdout_cut), (stderr, stderr_cut)) = (out.finish(), err.finish());
+        Self { exit, stopped, stdout, stderr, stdout_cut, stderr_cut }
+    }
+
     /// It ended by itself, with 0.
     pub fn succeeded(&self) -> bool {
         self.stopped.is_none() && self.exit.succeeded()

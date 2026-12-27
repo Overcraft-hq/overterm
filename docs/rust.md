@@ -147,6 +147,21 @@ a file below is open, as `tests/sealed.rs` tries on GitHub's machine.
   GitHub's machine tries all of this with a program of ours. With the real
   terraform, from an installed app and across a sign-out nobody has yet.
 
+**A run that holds a lock is let go, not killed, when the app quits**
+(`Run::let_go_when_quitting`): Terraform's plan, whose lock would stay in the
+person's name. It is asked to end as any other, and has the time that
+`Processes::shutdown` gives; if it still runs then, it goes on alone, the run says
+`Stopped::LetGo`, and the app's own program is started once more to read what it
+says, because a program in Go ends at the first word nobody reads. Nobody learns
+how it ended, and what it wrote, a plan with secrets in it too, is for the next
+start to delete.
+
+- **A run is asked to end once**, whoever does it first, the person or the quit:
+  at a second interrupt Terraform gives up at once, and leaves its lock.
+- An app that crashes or is killed lets nothing go: its children are ended.
+- As tried: with a program of ours, `tests/quitting.rs`. With the real terraform
+  and a real lock nobody has yet.
+
 One test is ignored by default, since it mounts a disk image to try the real
 macOS Trash: `cargo test -p overterm-platform -- --ignored`.
 

@@ -10,10 +10,12 @@ use std::time::{Duration, Instant};
 use rustix::event::{PollFd, PollFlags};
 
 use super::leader::{ExitWatch, poll_for};
-use super::processes::{Inner, Member};
+use super::processes::{Ending, Inner, Member};
 use crate::process::cancel::Wake;
 use crate::process::run::{Hear, Kept};
-use crate::process::{Cancel, Finished, Leftovers, ProcessError, Run, Signal, Stopped, Stream};
+use crate::process::{
+    Cancel, Exit, Finished, Leftovers, ProcessError, Run, Signal, Stopped, Stream,
+};
 
 /// How long the pipes are read after the program has exited: something it
 /// left may hold them open long after (ssh under a killed fetch).
@@ -40,7 +42,7 @@ fn pipe(ours_writes: bool) -> Result<(File, Stream), ProcessError> {
 }
 
 /// The child of a run. However the run is left, a caller's panic included,
-/// its group is ended and it is collected.
+/// its group is ended and it is collected; unless it was let go.
 struct Guarded<'a> {
     inner: &'a Inner,
     member: Arc<Member>,
@@ -50,7 +52,8 @@ struct Guarded<'a> {
 impl Drop for Guarded<'_> {
     fn drop(&mut self) {
         let leader = &self.member.leader;
-        if !self.leave || leader.exit().is_none() {
+        let is_left = self.leave && leader.exit().is_some();
+        if !is_left && !self.member.is_let_go.is_cancelled() {
             let _ = leader.signal(Signal::Kill);
             leader.wait(Some(Duration::from_secs(1)));
         }
@@ -96,6 +99,7 @@ pub(super) fn run(inner: &Arc<Inner>, run: Run, cancel: &Cancel) -> Result<Finis
         stop,
         grace,
         cancellable,
+        let_go,
         leftovers,
         keep_stdout,
         keep_stderr,
@@ -124,13 +128,16 @@ pub(super) fn run(inner: &Arc<Inner>, run: Run, cancel: &Cancel) -> Result<Finis
         (reader, Arc::new(Bell(writer)))
     };
 
-    let member = inner.start(command, None, stop, !cancellable)?;
+    let copies = || Ok([stdout.try_clone()?.into(), stderr.try_clone()?.into()]);
+    let let_go = let_go.then(copies).transpose().map_err(ProcessError::io("open a pipe"))?;
+    let member = inner.start(command, None, Ending { stop, patient: !cancellable, let_go })?;
     let mut child = Guarded { inner, member, leave: false };
     let leader = &child.member.leader;
     let ring: Arc<dyn Wake> = ring;
     if cancellable {
         cancel.tell(&ring);
     }
+    child.member.is_let_go.tell(&ring);
     let exit_watch = ExitWatch::new(leader);
     let mut out = Listener { pipe: Some(stdout), kept: Kept::new(keep_stdout), hear: hear_stdout };
     let mut err = Listener { pipe: Some(stderr), kept: Kept::new(keep_stderr), hear: hear_stderr };
@@ -143,16 +150,19 @@ pub(super) fn run(inner: &Arc<Inner>, run: Run, cancel: &Cancel) -> Result<Finis
         if let Some(exit) = leader.exit() {
             break exit;
         }
+        if child.member.is_let_go.is_cancelled() {
+            return Ok(Finished::new(Exit::Unknown, Some(Stopped::LetGo), out.kept, err.kept));
+        }
         if stopped.is_none() && cancellable && cancel.is_cancelled() {
             stopped = Some(Stopped::Cancelled);
-            let _ = leader.signal(stop);
+            let _ = leader.ask(stop);
             deadline = Some(Instant::now() + grace);
         }
         let left = deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()));
         if left.is_some_and(|left| left.is_zero()) {
             if stopped.is_none() {
                 stopped = Some(Stopped::TimedOut);
-                let _ = leader.signal(stop);
+                let _ = leader.ask(stop);
                 deadline = Some(Instant::now() + grace);
             } else {
                 let _ = leader.signal(Signal::Kill);
@@ -194,12 +204,12 @@ pub(super) fn run(inner: &Arc<Inner>, run: Run, cancel: &Cancel) -> Result<Finis
         }
         if out_ready && out.read(&mut buffer) && stopped.is_none() {
             stopped = Some(Stopped::HadEnough);
-            let _ = leader.signal(stop);
+            let _ = leader.ask(stop);
             deadline = Some(Instant::now() + grace);
         }
         if err_ready && err.read(&mut buffer) && stopped.is_none() {
             stopped = Some(Stopped::HadEnough);
-            let _ = leader.signal(stop);
+            let _ = leader.ask(stop);
             deadline = Some(Instant::now() + grace);
         }
         if feed_ready && let Some((pipe, input, sent)) = &mut feed {
@@ -261,7 +271,5 @@ pub(super) fn run(inner: &Arc<Inner>, run: Run, cancel: &Cancel) -> Result<Finis
     if stopped.is_none() && leader.told_to_quit() {
         stopped = Some(Stopped::Quit);
     }
-    let (stdout, stdout_cut) = out.kept.finish();
-    let (stderr, stderr_cut) = err.kept.finish();
-    Ok(Finished { exit, stopped, stdout, stderr, stdout_cut, stderr_cut })
+    Ok(Finished::new(exit, stopped, out.kept, err.kept))
 }

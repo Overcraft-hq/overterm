@@ -1,5 +1,3 @@
-#![allow(unsafe_code, reason = "letting a suspended program go")]
-
 use std::fmt;
 use std::io;
 use std::os::windows::io::OwnedHandle;
@@ -7,16 +5,14 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use windows::Win32::System::Threading::ResumeThread;
-
 use super::job::Job;
 use super::launcher;
 use super::leader::Leader;
 use super::processes::Inner;
-use super::spawn::{How, Plan, start_error};
+use super::spawn::{How, Plan, resume, start_error};
 use crate::process::{Command, Exit, ProcessError, ProcessId, Signal};
 use crate::sealed::Lent;
-use crate::win32::{Event, raw};
+use crate::win32::Event;
 
 /// A detached program that hasn't begun: suspended before its first
 /// instruction. Dropped, it ends without ever having run. Until it is let go
@@ -103,9 +99,7 @@ impl Held {
         };
         // First: an app that dies between the two leaves one that never ran.
         leader.job.let_go().map_err(ProcessError::io("let a program go"))?;
-        // SAFETY: the handle is its first thread's.
-        if unsafe { ResumeThread(raw(&self.thread)) } == u32::MAX {
-            let source = io::Error::last_os_error();
+        if let Err(source) = resume(&self.thread) {
             let _ = leader.kill();
             return Err(ProcessError::Io { doing: "let a program go", source });
         }

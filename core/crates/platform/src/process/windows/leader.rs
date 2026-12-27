@@ -12,6 +12,7 @@ use windows::Win32::System::Threading::GetExitCodeProcess;
 
 use super::container::Passing;
 use super::job::Job;
+use super::processes::first_time;
 use super::spawn::Started;
 use crate::process::{Exit, ProcessId};
 use crate::sealed::Lent;
@@ -33,6 +34,7 @@ pub(super) struct Leader {
     pub(super) job: Job,
     /// Told to end because the app is quitting.
     pub(super) quitting: AtomicBool,
+    asked: AtomicBool,
     /// Both after the job, whose end is the program's.
     _passing: Option<Passing>,
     _lent: Option<Lent>,
@@ -46,6 +48,7 @@ impl Leader {
             process: started.process,
             job,
             quitting: AtomicBool::new(false),
+            asked: AtomicBool::new(false),
             _passing: started.passing,
             _lent: started.lent,
         }
@@ -68,6 +71,13 @@ impl Leader {
     /// Ends it and everything it started. No error when nothing is left.
     pub(super) fn kill(&self) -> io::Result<()> {
         self.job.terminate()
+    }
+
+    /// Whether nobody has asked it to end yet: from here on somebody has. It
+    /// is asked once: a cancel and a quit may come together, and at a second
+    /// Ctrl-Break Terraform gives up without tidying.
+    pub(super) fn is_to_be_asked(&self) -> bool {
+        first_time(&self.asked)
     }
 
     pub(super) fn told_to_quit(&self) -> bool {

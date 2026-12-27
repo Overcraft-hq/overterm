@@ -2,6 +2,7 @@
 
 use std::fmt;
 use std::io;
+use std::os::windows::io::OwnedHandle;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -14,6 +15,7 @@ use super::job::Job;
 use super::launcher;
 use super::leader::Leader;
 use super::pty::Pty;
+use super::reader;
 use super::spawn::{How, Plan, start_error};
 use super::warden::{Guard, Presser};
 use super::windowed::{self, Left};
@@ -43,13 +45,28 @@ struct Live {
     children: Vec<Arc<Member>>,
 }
 
+/// How a child ends with the app.
+pub(super) struct Ending {
+    /// What it is asked with.
+    pub(super) stop: Signal,
+    /// Quitting waits for it before it asks: it writes, or holds a lock.
+    pub(super) patient: bool,
+    /// It isn't killed but let go, and these are read on by another.
+    pub(super) let_go: Option<[OwnedHandle; 2]>,
+}
+
+impl Ending {
+    pub(super) fn by(stop: Signal) -> Self {
+        Self { stop, patient: false, let_go: None }
+    }
+}
+
 /// A child that ends with the app.
 pub(super) struct Member {
     pub(super) leader: Leader,
-    /// What it is asked to end with.
-    pub(super) stop: Signal,
-    /// Quitting waits for it before it asks: it writes, or holds a lock.
-    patient: bool,
+    pub(super) ending: Ending,
+    /// Once it was let go.
+    pub(super) is_let_go: Cancel,
     /// Its terminal, if it has one.
     pub(super) console: Option<Arc<Console>>,
 }
@@ -139,6 +156,9 @@ impl Processes {
     /// more where a run was waited for. A program made for windows that was
     /// started in a terminal stays, as when that is
     /// [closed](Pty::hang_up).
+    ///
+    /// Two kinds aren't ended: what is detached, and at the end of that time a
+    /// run that is then to be [let go](Run::let_go_when_quitting), asked or not.
     pub fn shutdown(&self, grace: Duration) {
         self.0.shutdown(grace);
     }
@@ -170,8 +190,7 @@ impl Inner {
         &self,
         command: Command,
         console: Option<Arc<Console>>,
-        stop: Signal,
-        patient: bool,
+        ending: Ending,
     ) -> Result<Arc<Member>, ProcessError> {
         let (program, folder) = (command.program.clone(), command.directory.clone());
         let failed = |error| start_error(&program, folder.as_deref(), error);
@@ -181,6 +200,9 @@ impl Inner {
         }
         if console.is_some() && (command.lent.is_some() || !command.kept.is_empty()) {
             return Err(ProcessError::Refused("a program in a terminal keeps no file open"));
+        }
+        if ending.let_go.is_some() && (confined.is_some() || command.lent.is_some()) {
+            return Err(ProcessError::Refused("it would leave something that nobody deletes"));
         }
         let (plan, how) = match &console {
             None => (Plan::new(command)?, How::Beside),
@@ -203,7 +225,7 @@ impl Inner {
         let job = job.map_err(ProcessError::io("make a job for a program"))?;
         let (started, _) = plan.start(how, &job).map_err(failed)?;
         let leader = Leader::new(started, job);
-        let member = Arc::new(Member { leader, stop, patient, console });
+        let member = Arc::new(Member { leader, ending, is_let_go: Cancel::new(), console });
         live.children.push(member.clone());
         Ok(member)
     }
@@ -325,25 +347,27 @@ impl Inner {
         };
         // All that can be asked with one press, and whether they were.
         let ask = |members: &[&Arc<Member>]| {
-            let mut to_press = Vec::new();
+            let mut asked = Vec::new();
             for member in members {
                 member.leader.quitting.store(true, Ordering::Release);
                 if let Some(console) = &member.console {
                     console.close_beside();
-                } else if member.leader.exit().is_none() {
-                    to_press.push(member.leader.id.pid);
+                } else if member.leader.exit().is_none() && member.leader.is_to_be_asked() {
+                    asked.push(member);
                 }
             }
+            let to_press: Vec<_> = asked.iter().map(|member| member.leader.id.pid).collect();
             // Who can't be asked needs no time to answer. One of several that
             // has no console has the others' time.
             if !to_press.is_empty() && !self.presser.press(&to_press) {
-                for member in members.iter().filter(|member| member.console.is_none()) {
+                for member in asked.iter().filter(|member| member.ending.let_go.is_none()) {
                     let _ = member.kill();
                 }
             }
         };
         let begun = Instant::now();
-        let (patient, others): (Vec<_>, Vec<_>) = members.iter().partition(|one| one.patient);
+        let (patient, others): (Vec<_>, Vec<_>) =
+            members.iter().partition(|one| one.ending.patient);
         ask(&others);
         let all: Vec<_> = members.iter().collect();
         wait(grace.saturating_sub(begun.elapsed()), &all);
@@ -353,15 +377,35 @@ impl Inner {
             ask(&late);
             wait(Duration::from_millis(500), &all);
         }
-        for member in members.iter().filter(|member| !member.is_gone()) {
+        let rest: Vec<_> = all.into_iter().filter(|member| !self.lets_go(member)).collect();
+        for member in rest.iter().filter(|member| !member.is_gone()) {
             let _ = member.kill();
         }
-        wait(Duration::from_secs(1), &all);
-        for member in &members {
+        wait(Duration::from_secs(1), &rest);
+        for member in rest {
             member.close_console();
             member.let_windowed_go();
             self.forget(member);
         }
+    }
+}
+
+impl Inner {
+    /// Lets a run go that is to be, and still runs. False for any other.
+    fn lets_go(&self, member: &Arc<Member>) -> bool {
+        let Some(pipes) = &member.ending.let_go else { return false };
+        // One that couldn't be is ended as its job closes, now rather than then.
+        if member.leader.exit().is_some() || member.leader.job.let_go().is_err() {
+            return false;
+        }
+        // Without who reads on it may end at its next word, which is no worse
+        // for it than being killed now.
+        if let Some(app) = self.program() {
+            let _ = reader::start(app, pipes);
+        }
+        member.is_let_go.cancel();
+        self.forget(member);
+        true
     }
 }
 

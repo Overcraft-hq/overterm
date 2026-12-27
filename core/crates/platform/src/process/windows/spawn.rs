@@ -31,8 +31,8 @@ use windows::Win32::System::Threading::{
     EXTENDED_STARTUPINFO_PRESENT, InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST,
     PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_JOB_LIST,
     PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,
-    PROCESS_CREATION_FLAGS, PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOEXW,
-    TerminateProcess, UpdateProcThreadAttribute,
+    PROCESS_CREATION_FLAGS, PROCESS_INFORMATION, ResumeThread, STARTF_USESTDHANDLES,
+    STARTUPINFOEXW, TerminateProcess, UpdateProcThreadAttribute,
 };
 use windows::core::{PCWSTR, PWSTR};
 
@@ -315,6 +315,15 @@ impl Drop for Attributes {
         // SAFETY: it was made whole, or `new` gave none.
         unsafe { DeleteProcThreadAttributeList(self.raw()) };
     }
+}
+
+/// Lets one run that was [held](How::Held), by its first thread.
+pub(super) fn resume(thread: &OwnedHandle) -> io::Result<()> {
+    // SAFETY: the handle is a thread's, with every right to it.
+    if unsafe { ResumeThread(raw(thread)) } == u32::MAX {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
 }
 
 pub(super) fn start_error(

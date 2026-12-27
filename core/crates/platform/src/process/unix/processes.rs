@@ -12,8 +12,9 @@ use rustix::process::Pid;
 
 use super::child::Child;
 use super::detached::Held;
-use super::leader::Leader;
+use super::leader::{Family, Leader};
 use super::pty::Pty;
+use super::reader;
 use super::spawn::{Plan, start_error};
 use super::table::Table;
 use super::warden::{Guard, Kind, Record, Warden, family};
@@ -42,14 +43,29 @@ struct Live {
     detached: Vec<Arc<Leader>>,
 }
 
+/// How a child ends with the app.
+pub(super) struct Ending {
+    /// What it is asked with.
+    pub(super) stop: Signal,
+    /// Quitting waits for it before it asks: it writes, or holds a lock.
+    pub(super) patient: bool,
+    /// It isn't killed but let go, and these are read on by another.
+    pub(super) let_go: Option<[OwnedFd; 2]>,
+}
+
+impl Ending {
+    pub(super) fn by(stop: Signal) -> Self {
+        Self { stop, patient: false, let_go: None }
+    }
+}
+
 /// A child that ends with the app.
 pub(super) struct Member {
     pub(super) leader: Arc<Leader>,
     pub(super) kind: Kind,
-    /// What it is asked to end with.
-    stop: Signal,
-    /// Quitting waits for it before it asks: it writes, or holds a lock.
-    patient: bool,
+    ending: Ending,
+    /// Once it was let go.
+    pub(super) is_let_go: Cancel,
     /// Our side of its terminal, if it has one; it never blocks.
     terminal: Option<Arc<OwnedFd>>,
     forgotten: AtomicBool,
@@ -128,6 +144,9 @@ impl Processes {
     /// passed; what is left at the end of `grace` is killed. Blocks until all
     /// are gone: `grace` at most, and half a second more where a run was
     /// waited for.
+    ///
+    /// Two kinds aren't ended: what is detached, and at the end of that time a
+    /// run that is then to be [let go](Run::let_go_when_quitting).
     pub fn shutdown(&self, grace: Duration) {
         self.0.shutdown(grace);
     }
@@ -159,8 +178,7 @@ impl Inner {
         &self,
         command: Command,
         terminal: Option<Arc<OwnedFd>>,
-        stop: Signal,
-        patient: bool,
+        ending: Ending,
     ) -> Result<Arc<Member>, ProcessError> {
         let (program, folder) = (command.program.clone(), command.directory.clone());
         let mut plan = Plan::new(command)?;
@@ -199,8 +217,8 @@ impl Inner {
         let member = Arc::new(Member {
             leader: Arc::new(Leader::new(pid)),
             kind,
-            stop,
-            patient,
+            ending,
+            is_let_go: Cancel::new(),
             terminal,
             forgotten: AtomicBool::new(false),
         });
@@ -251,7 +269,7 @@ impl Inner {
         let mut live = self.live();
         live.children.retain(|other| !Arc::ptr_eq(other, member));
         if !member.leader.is_collected() {
-            // Killed and still not gone: stuck in the kernel. Collected later.
+            // Let go, or killed and stuck in the kernel. Collected later.
             live.detached.push(member.leader.clone());
         }
     }
@@ -311,52 +329,76 @@ impl Inner {
             return;
         }
         let table = Table::read();
-        let families: Vec<_> = members
+        let mut families: Vec<_> = members
             .iter()
             .map(|member| (member, family(member.kind, member.leader.id, &table)))
             .collect();
-        let ask = |member: &Member, family: Option<&super::leader::Family>, signal| {
+        let ask = |member: &Member, family: Option<&Family>| {
             member.leader.quitting.store(true, Ordering::Release);
-            let _ = member.leader.signal(signal);
+            let _ = member.leader.ask(member.ending.stop);
+            // A suspended one hears nothing until it goes on.
+            let _ = member.leader.signal(Signal::Continue);
             if let Some(family) = family {
-                family.signal_strays(signal);
+                family.signal_strays(member.ending.stop);
+                family.signal_strays(Signal::Continue);
             }
         };
-        let is_gone = |(member, family): &(&Arc<Member>, Option<super::leader::Family>)| {
+        let is_gone = |(member, family): &(&Arc<Member>, Option<Family>)| {
             member.leader.exit().is_some() && family.as_ref().is_none_or(|family| family.is_gone())
         };
-        let wait = |most: Duration| {
+        let wait = |most: Duration, families: &[(&Arc<Member>, Option<Family>)]| {
             let deadline = Instant::now() + most;
             while Instant::now() < deadline && !families.iter().all(is_gone) {
                 members.iter().for_each(|member| member.drain());
                 std::thread::sleep(LOOK);
             }
         };
-        for (member, family) in families.iter().filter(|(member, _)| !member.patient) {
-            ask(member, family.as_ref(), member.stop);
-            ask(member, family.as_ref(), Signal::Continue);
+        for (member, family) in families.iter().filter(|(member, _)| !member.ending.patient) {
+            ask(member, family.as_ref());
         }
-        wait(grace);
+        wait(grace, &families);
         let mut waited_for = false;
-        for (member, family) in families.iter().filter(|(member, _)| member.patient) {
+        for (member, family) in families.iter().filter(|(member, _)| member.ending.patient) {
             if member.leader.exit().is_none() {
-                ask(member, family.as_ref(), member.stop);
+                ask(member, family.as_ref());
                 waited_for = true;
             }
         }
         if waited_for {
-            wait(Duration::from_millis(500));
+            wait(Duration::from_millis(500), &families);
         }
+        families.retain(|(member, _)| !self.lets_go(member));
         for (member, family) in families.iter().filter(|one| !is_gone(one)) {
-            ask(member, family.as_ref(), Signal::Kill);
+            let _ = member.leader.signal(Signal::Kill);
+            if let Some(family) = family {
+                family.signal_strays(Signal::Kill);
+            }
         }
-        wait(Duration::from_secs(1));
+        wait(Duration::from_secs(1), &families);
         for member in &members {
             // A run collects its own; both may.
             if member.leader.exit().is_some() {
                 self.forget(member);
             }
         }
+    }
+}
+
+impl Inner {
+    /// Lets a run go that is to be, and still runs. False for any other.
+    fn lets_go(&self, member: &Arc<Member>) -> bool {
+        let Some(pipes) = &member.ending.let_go else { return false };
+        if member.leader.exit().is_some() {
+            return false;
+        }
+        // Who reads on, first. Without one it may end at its next word, which
+        // is no worse for it than being killed now.
+        if let Some(reader) = self.program().and_then(|app| reader::start(app, pipes).ok()) {
+            self.let_go(Arc::new(reader));
+        }
+        member.is_let_go.cancel();
+        self.forget(member);
+        true
     }
 }
 
@@ -383,6 +425,6 @@ impl Member {
     }
 
     pub(super) fn stop(&self) -> Signal {
-        self.stop
+        self.ending.stop
     }
 }

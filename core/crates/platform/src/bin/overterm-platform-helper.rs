@@ -8,6 +8,8 @@ fn main() {
         ["read", path] => return read(path),
         ["seal", path] => return seal(path),
         ["launch", folder] => return launch(folder.as_ref()),
+        ["plan"] => return plan(),
+        ["quit", folder] => return quit(folder.as_ref()),
         ["read-later", path, go] => {
             while !std::path::Path::new(go).exists() {
                 std::thread::sleep(std::time::Duration::from_millis(5));
@@ -69,6 +71,72 @@ fn launch(folder: &std::path::Path) {
     std::thread::sleep(std::time::Duration::from_secs(1000));
 }
 
+/// How often this program was asked to end.
+static ASKED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// As a plan of Terraform's: asked to end, it does so in its own time, which is
+/// when the file `go` is there. Then it says more than two pipes hold, and only
+/// after that writes `done`, with how often it was asked.
+fn plan() {
+    use std::fs;
+    use std::sync::atomic::Ordering::SeqCst;
+    use std::time::{Duration, Instant};
+    #[cfg(unix)]
+    unix::count_interrupts();
+    #[cfg(windows)]
+    windows::count_interrupts();
+    let write = |name: &str, number: u32| {
+        fs::write("part", number.to_string()).unwrap();
+        fs::rename("part", name).unwrap();
+    };
+    println!("planning");
+    write("plan", std::process::id());
+    let (begun, mut asked) = (Instant::now(), 0);
+    while !fs::exists("go").unwrap() {
+        // Whatever becomes of the test, it isn't left for good.
+        assert!(begun.elapsed() < Duration::from_secs(120));
+        if ASKED.load(SeqCst) != asked {
+            asked = ASKED.load(SeqCst);
+            write("asked", asked);
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    for _ in 0..4000 {
+        println!("{}", "0123456789".repeat(4));
+        eprintln!("{}", "0123456789".repeat(4));
+    }
+    write("done", ASKED.load(SeqCst));
+}
+
+/// An app that quits right after a person stopped its plan.
+fn quit(folder: &std::path::Path) {
+    use overterm_platform::process::warden::Guard;
+    use overterm_platform::process::{Cancel, Command, Processes, Run, Signal};
+    use std::time::Duration;
+    let processes = Processes::new(Guard::ThisProgram).unwrap();
+    let command = Command::new(std::env::current_exe().unwrap(), std::env::vars_os().collect())
+        .arg("plan")
+        .directory(folder);
+    let run = Run::new(command)
+        .stopped_by(Signal::Interrupt, Duration::from_secs(100))
+        .let_go_when_quitting();
+    let stop = Cancel::new();
+    let plan = {
+        let (processes, stop) = (processes.clone(), stop.clone());
+        std::thread::spawn(move || processes.run(run, &stop).unwrap())
+    };
+    let wait_for = |name: &str| {
+        while !folder.join(name).exists() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    wait_for("plan");
+    stop.cancel();
+    wait_for("asked");
+    processes.shutdown(Duration::from_millis(200));
+    println!("{:?}", plan.join().unwrap().stopped);
+}
+
 #[cfg(unix)]
 mod unix {
     use std::path::Path;
@@ -91,6 +159,16 @@ mod unix {
                 std::process::exit(2);
             }
         }
+    }
+
+    #[allow(unsafe_code, reason = "setting a signal's handler")]
+    pub fn count_interrupts() {
+        extern "C" fn count(_: libc::c_int) {
+            super::ASKED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        let count: extern "C" fn(libc::c_int) = count;
+        // SAFETY: the handler does nothing but count.
+        unsafe { libc::signal(libc::SIGINT, count as libc::sighandler_t) };
     }
 
     /// Every descriptor this program was started with.
@@ -460,6 +538,15 @@ mod windows {
 
     fn start_as(program: &str, arguments: &[&str], flags: u32) -> std::process::Child {
         std::process::Command::new(program).args(arguments).creation_flags(flags).spawn().unwrap()
+    }
+
+    pub fn count_interrupts() {
+        unsafe extern "system" fn count(_: u32) -> BOOL {
+            super::ASKED.fetch_add(1, Ordering::SeqCst);
+            true.into()
+        }
+        // SAFETY: the function stays for as long as the program.
+        unsafe { SetConsoleCtrlHandler(Some(count), true) }.unwrap();
     }
 
     static CODE: AtomicI32 = AtomicI32::new(-1);

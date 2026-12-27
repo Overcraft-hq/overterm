@@ -596,6 +596,8 @@ fn a_confined_program_is_killed_when_it_is_closed_and_nothing_else_than_a_child(
     let size = PtySize::cells(24, 80);
     assert!(matches!(processes.open_pty(command(), size), Err(ProcessError::Refused(_))));
     assert!(matches!(processes.hold_detached(command()), Err(ProcessError::Refused(_))));
+    let run = processes.run(Run::new(command()).let_go_when_quitting(), &Cancel::new());
+    assert!(matches!(run, Err(ProcessError::Refused(_))));
 }
 
 const FAMILY: [&str; 4] = ["family", "orphan", "stubborn", "console"];

@@ -4,6 +4,7 @@ mod launcher;
 mod leader;
 mod processes;
 mod pty;
+mod reader;
 mod run;
 mod spawn;
 mod table;

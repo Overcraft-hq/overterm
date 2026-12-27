@@ -114,6 +114,8 @@ fn what_was_launched_reads_it_without_the_app() {
 
 #[cfg(windows)]
 mod windows {
+    use overterm_platform::process::ProcessError;
+
     use super::*;
 
     #[test]
@@ -128,6 +130,20 @@ mod windows {
         assert_eq!(fs::read_to_string(&copy).unwrap(), PLAN);
         drop(lent);
         assert!(!copy.exists());
+    }
+
+    #[test]
+    fn a_copy_is_not_left_to_a_run_that_may_be_let_go() {
+        let folder = tempfile::tempdir().unwrap();
+        let sealed = Sealed::take(&written(folder.path())).unwrap();
+        let run_folder = folder.path().join("run");
+        fs::create_dir(&run_folder).unwrap();
+        let lent = sealed.lend(&run_folder).unwrap();
+        let command = Command::new(HELPER, environment()).arg("read").arg(lent.name());
+        let run = Run::new(command.reading(lent)).let_go_when_quitting();
+        let refused = Processes::new(Guard::Nobody).unwrap().run(run, &Cancel::new());
+        assert!(matches!(refused, Err(ProcessError::Refused(_))));
+        assert_eq!(names(&run_folder), [""; 0]);
     }
 
     /// A program that reads a file by its path relies on it: nobody can put

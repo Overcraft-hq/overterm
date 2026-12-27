@@ -6,10 +6,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use super::pipes::{Came, Ours, Reading, Writing, pipe};
-use super::processes::{Inner, Member};
+use super::processes::{Ending, Inner, Member};
 use crate::process::cancel::Wake;
 use crate::process::run::{Hear, Kept};
-use crate::process::{Cancel, Finished, Leftovers, ProcessError, Run, Stopped, Stream};
+use crate::process::{Cancel, Exit, Finished, Leftovers, ProcessError, Run, Stopped, Stream};
 use crate::win32::{Event, wait_for};
 
 /// How long the pipes are read after the program has exited: something it
@@ -26,7 +26,7 @@ impl Wake for Event {
 }
 
 /// The child of a run. However the run is left, a caller's panic included,
-/// its job is ended and it is let go of.
+/// its job is ended and it is forgotten; unless it was let go.
 struct Guarded<'a> {
     inner: &'a Inner,
     member: Arc<Member>,
@@ -35,6 +35,9 @@ struct Guarded<'a> {
 
 impl Drop for Guarded<'_> {
     fn drop(&mut self) {
+        if self.member.is_let_go.is_cancelled() {
+            return;
+        }
         let leader = &self.member.leader;
         // Whatever can't be let go is ended as its job closes.
         if !self.leave || leader.exit().is_none() || leader.job.let_go().is_err() {
@@ -101,6 +104,7 @@ pub(super) fn run(inner: &Arc<Inner>, run: Run, cancel: &Cancel) -> Result<Finis
         stop,
         grace,
         cancellable,
+        let_go,
         leftovers,
         keep_stdout,
         keep_stderr,
@@ -115,6 +119,8 @@ pub(super) fn run(inner: &Arc<Inner>, run: Run, cancel: &Cancel) -> Result<Finis
     command.stdout = Stream::File(theirs);
     let (stderr, theirs) = pipe(Ours::Reads, ROOM).map_err(failed())?;
     command.stderr = Stream::File(theirs);
+    let copies = || Ok([stdout.try_clone()?, stderr.try_clone()?]);
+    let let_go = let_go.then(copies).transpose().map_err(failed())?;
     let mut out = Listener::new(stdout, Kept::new(keep_stdout), hear_stdout).map_err(failed())?;
     let mut err = Listener::new(stderr, Kept::new(keep_stderr), hear_stderr).map_err(failed())?;
     let mut feed = None;
@@ -127,7 +133,7 @@ pub(super) fn run(inner: &Arc<Inner>, run: Run, cancel: &Cancel) -> Result<Finis
     }
     let bell = Arc::new(Event::new().map_err(ProcessError::io("wait for a program"))?);
 
-    let member = inner.start(command, None, stop, !cancellable)?;
+    let member = inner.start(command, None, Ending { stop, patient: !cancellable, let_go })?;
     let mut child = Guarded { inner, member, leave: false };
     let member = &child.member;
     let leader = &member.leader;
@@ -135,12 +141,13 @@ pub(super) fn run(inner: &Arc<Inner>, run: Run, cancel: &Cancel) -> Result<Finis
     if cancellable {
         cancel.tell(&ring);
     }
+    member.is_let_go.tell(&ring);
     let mut stopped = None;
     let mut deadline = timeout.map(|timeout| Instant::now() + timeout);
     let mut killed = false;
     // Asked to stop, and the time it then has; killed at once if it can't be.
     let ask = || {
-        let asked = inner.signal(member, stop).is_ok();
+        let asked = !leader.is_to_be_asked() || inner.signal(member, stop).is_ok();
         Some(if asked { Instant::now() + grace } else { Instant::now() })
     };
     out.reading.begin();
@@ -151,6 +158,9 @@ pub(super) fn run(inner: &Arc<Inner>, run: Run, cancel: &Cancel) -> Result<Finis
             break exit;
         }
         bell.reset();
+        if member.is_let_go.is_cancelled() {
+            return Ok(Finished::new(Exit::Unknown, Some(Stopped::LetGo), out.kept, err.kept));
+        }
         if stopped.is_none() && cancellable && cancel.is_cancelled() {
             stopped = Some(Stopped::Cancelled);
             deadline = ask();
@@ -219,7 +229,5 @@ pub(super) fn run(inner: &Arc<Inner>, run: Run, cancel: &Cancel) -> Result<Finis
     }
     child.leave = leave;
     drop(child);
-    let (stdout, stdout_cut) = out.kept.finish();
-    let (stderr, stderr_cut) = err.kept.finish();
-    Ok(Finished { exit, stopped, stdout, stderr, stdout_cut, stderr_cut })
+    Ok(Finished::new(exit, stopped, out.kept, err.kept))
 }
