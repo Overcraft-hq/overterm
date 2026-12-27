@@ -170,12 +170,19 @@ impl Default for TerminalSettings {
 
 impl TerminalSettings {
     /// Every key there is before the person's files change them: Ghostty's,
-    /// and over them what Overterm has otherwise. Three of those keys are
+    /// and over them what Overterm has otherwise. Four of those keys are
     /// other things in Overterm's menus (the palette, a closed tab opened
-    /// again, a group in focus), and what they did in the terminal goes.
+    /// again, a group in focus, the tab that needs you), and what they did in
+    /// the terminal goes.
     pub fn keys() -> Keybinds {
         let own: &[&str] = if cfg!(target_os = "macos") {
-            &["cmd+k=unbind", "cmd+shift+k=clear_screen", "cmd+shift+t=unbind", "ctrl+cmd+f=unbind"]
+            &[
+                "cmd+k=unbind",
+                "cmd+shift+k=clear_screen",
+                "cmd+shift+t=unbind",
+                "ctrl+cmd+f=unbind",
+                "alt+cmd+down=unbind",
+            ]
         } else {
             &[]
         };

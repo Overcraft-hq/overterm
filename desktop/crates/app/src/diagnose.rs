@@ -4,7 +4,7 @@
 //!
 //! `OVERTERM_DIAGNOSE=<folder>` asks for it, `OVERTERM_DIAGNOSE_ONLY` for one
 //! part: `pictures`, `recorded`, `configured`, `shell`, `measure`, `busy`,
-//! `icons`, `images`, `editor` or `preview`.
+//! `icons`, `images`, `editor`, `preview` or `window`.
 //! Only in an isolated run: nothing of the person's is read.
 
 #![cfg_attr(windows, allow(unsafe_code, reason = "no safe wrapper says what this program uses"))]
@@ -15,12 +15,14 @@ mod icons;
 mod images;
 mod preview;
 mod scenes;
+mod window;
 
 use crate::config::Configuration;
 use ghostty_vt::{Key, Modifiers};
 use gpui::{
-    AnyWindowHandle, App, AppContext as _, AsyncApp, Entity, Focusable as _, Keystroke, QuitMode,
-    Window, WindowKind, WindowOptions,
+    AnyView, AnyWindowHandle, App, AsyncApp, Context, Entity, Focusable as _, IntoElement,
+    Keystroke, QuitMode, Render, Rgba, TitlebarOptions, Window, WindowKind, WindowOptions, div,
+    prelude::*, rgb,
 };
 use overterm_editor::Servers;
 use overterm_platform::Folder;
@@ -74,6 +76,41 @@ struct Shown {
     pane: Entity<TerminalPane>,
 }
 
+/// One thing alone in a window with the system's own title bar, to look at and
+/// to measure without the app around it.
+struct Alone {
+    content: AnyView,
+    background: Rgba,
+}
+
+impl Render for Alone {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().bg(self.background).child(self.content.clone())
+    }
+}
+
+fn background(settings: &TerminalSettings) -> Rgba {
+    let color = settings.colors.background;
+    rgb(u32::from_be_bytes([0, color.r, color.g, color.b]))
+}
+
+/// Gives the pane the configuration whenever it is another, as the app's
+/// windows give it to theirs.
+fn follow(
+    configuration: &Entity<Configuration>,
+    pane: Entity<TerminalPane>,
+    window: &mut Window,
+    cx: &mut Context<Alone>,
+) {
+    cx.observe_in(configuration, window, move |alone, configuration, window, cx| {
+        let settings = configuration.read(cx).settings().clone();
+        alone.background = background(&settings);
+        pane.update(cx, |pane, cx| pane.apply(settings, window, cx));
+        cx.notify();
+    })
+    .detach();
+}
+
 type Result<T> = std::result::Result<T, String>;
 
 impl Diagnosis {
@@ -112,6 +149,9 @@ impl Diagnosis {
         if wanted("preview") {
             self.preview(cx).await?;
         }
+        if wanted("window") {
+            self.window(cx).await?;
+        }
         Ok(())
     }
 
@@ -129,7 +169,11 @@ impl Diagnosis {
             kind,
             // As in front, though it isn't.
             inactive_frame_interval: None,
-            ..crate::window_options(cx)
+            titlebar: Some(TitlebarOptions {
+                title: Some(crate::NAME.into()),
+                ..Default::default()
+            }),
+            ..Default::default()
         })
     }
 
@@ -155,8 +199,8 @@ impl Diagnosis {
                 pane.update(cx, TerminalPane::assume_focus);
                 let _ = place.set(pane.clone());
                 cx.new(|cx| {
-                    let background = crate::background(pane.read(cx).settings());
-                    crate::Workspace { content: pane.into(), background, document: None }
+                    let background = background(pane.read(cx).settings());
+                    Alone { content: pane.into(), background }
                 })
             })
         });
@@ -289,8 +333,9 @@ impl Diagnosis {
             .await?;
         let configuration: Entity<Configuration> = made.get().cloned().ok_or("not read")?;
         let _ = shown.window.update(cx, |root, window, cx| {
-            if let Ok(root) = root.downcast::<crate::Workspace>() {
-                root.update(cx, |_, cx| crate::follow(&configuration, &shown.pane, window, cx));
+            if let Ok(root) = root.downcast::<Alone>() {
+                let pane = shown.pane.clone();
+                root.update(cx, |_, cx| follow(&configuration, pane, window, cx));
             }
         });
         pause(cx, 1000).await;

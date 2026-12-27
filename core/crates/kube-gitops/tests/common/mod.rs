@@ -3,7 +3,12 @@
 //! Mac app's own.
 #![allow(dead_code, reason = "each test takes what it needs")]
 
+use std::time::Duration;
+
 use overterm_kube_gitops::object::{Object, Role};
+use overterm_kube_rows::discovery::Discovery;
+use overterm_kube_rows::walk::Walk;
+use overterm_kube_rows::wire::{Heard, Now, Step};
 use serde_json::{Value, json};
 
 /// The time in every test: 2027-01-15T08:00:00Z, in milliseconds since 1970.
@@ -617,4 +622,26 @@ fn releases() -> Vec<Value> {
             }),
         ),
     ]
+}
+
+/// What a server serves that answers with `groups`, as a page reads it: whatever
+/// is asked, one after another.
+pub fn discovered(groups: Vec<Value>) -> Discovery {
+    let answer = json!({
+        "kind": "APIGroupDiscoveryList", "apiVersion": "apidiscovery.k8s.io/v2", "items": groups,
+    });
+    let mut walk = Walk::new(1);
+    let now = Now { since: Duration::ZERO, clock: NOW };
+    while let Some(step) = walk.next(now) {
+        let Step::Ask { request, ask, .. } = step else { continue };
+        let body = match &*ask.path {
+            "/version" => json!({ "minor": "34", "gitVersion": "v1.34.2" }),
+            "/apis" => answer.clone(),
+            _ => json!({ "kind": "APIGroupDiscoveryList", "items": [] }),
+        };
+        let body = body.to_string();
+        let heard = Heard::Answer { code: 200, retry_after: None, body: body.as_bytes() };
+        walk.heard(request, heard, now);
+    }
+    walk.outcome().unwrap().unwrap().discovery
 }

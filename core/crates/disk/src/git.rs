@@ -10,6 +10,9 @@ use std::time::Duration;
 use overterm_platform::process::{
     Cancel, Command, Environment, Finished, Keep, Processes, Run, find_program,
 };
+use unicode_segmentation::UnicodeSegmentation;
+
+use crate::system::{Computer, Files as _};
 
 /// Folders are named from the checkout on, with `/`.
 pub trait Git: Send + Sync {
@@ -92,6 +95,50 @@ impl Program {
     fn run(&self, run: Run) -> Option<Finished> {
         self.processes.run(run.timeout(Some(TIMEOUT)), &Cancel::new()).ok()
     }
+
+    /// The files that Git tracks at these. `None`: it couldn't say.
+    fn tracked(
+        &self,
+        checkout: &Path,
+        paths: impl Iterator<Item = String>,
+        keep: Keep,
+    ) -> Option<Finished> {
+        let command = self.command(checkout, &["ls-files", "-z", "--"]).args(paths);
+        let ended = self.run(Run::new(command).keep_stdout(keep))?;
+        (ended.stdout_cut || ended.succeeded()).then_some(ended)
+    }
+
+    /// Those of `folders` that Git tracks something in by a name that only the
+    /// disk takes for theirs: `İş` for `i̇ş`, on a Mac `Straße` for `strasse`.
+    /// Git names what may be meant, and the disk says which folder that is.
+    fn tracked_by_another_name(&self, checkout: &Path, folders: &[String]) -> Option<Vec<String>> {
+        /// Everything in a folder with such a name.
+        const LETTERED: &str = ":(glob)**/*[! -~]*/**";
+        let lettered = folders.iter().filter(|folder| !folder.is_ascii());
+        let paths = lettered.map(|folder| pattern(folder)).chain([LETTERED.to_owned()]);
+        let ended = self.tracked(checkout, paths, Keep::First(FOLDERS))?;
+        if ended.stdout_cut {
+            return None;
+        }
+        let depth = |folder: &str| folder.matches('/').count();
+        let depths: HashSet<usize> = folders.iter().map(|folder| depth(folder)).collect();
+        let mut tracked = HashSet::new();
+        for file in names(&ended.stdout) {
+            let above = file.match_indices('/').enumerate();
+            for (_, (end, _)) in above.filter(|(depth, _)| depths.contains(depth)) {
+                if !tracked.contains(&file[..end]) {
+                    tracked.insert(file[..end].to_owned());
+                }
+            }
+        }
+        let identity = |folder: &String| Some(Computer.look(&checkout.join(folder)).ok()?.identity);
+        let tracked: HashSet<_> = tracked.iter().filter_map(identity).collect();
+        if tracked.is_empty() {
+            return Some(Vec::new());
+        }
+        let is_one = |folder: &&String| identity(folder).is_some_and(|it| tracked.contains(&it));
+        Some(folders.iter().filter(is_one).cloned().collect())
+    }
 }
 
 /// The names in what Git wrote with `-z`.
@@ -110,6 +157,24 @@ fn is_in(file: &str, folder: &str) -> bool {
         start.eq_ignore_ascii_case(folder)
     };
     is_it && (rest.is_empty() || rest.starts_with('/'))
+}
+
+/// How Git is asked for a folder that has letters outside ASCII, whose case it
+/// doesn't fold: anything may stand for them. What it finds may be another's.
+fn pattern(folder: &str) -> String {
+    let mut pattern = ":(glob,icase)".to_owned();
+    for letter in folder.graphemes(true) {
+        match letter {
+            // A pattern's own. A `\` before them would make them plain, but on
+            // Windows Git reads it as `/`.
+            "*" | "?" | "[" | "\\" => pattern.push('?'),
+            _ if letter.is_ascii() => pattern.push_str(letter),
+            // Two would be any number of folders.
+            _ if pattern.ends_with('*') => {}
+            _ => pattern.push('*'),
+        }
+    }
+    pattern + "/**"
 }
 
 /// As many at a time as a command line takes.
@@ -137,38 +202,30 @@ impl Git for Program {
 
     fn tracks_in(&self, checkout: &Path, folders: &[String]) -> Option<HashSet<String>> {
         let ask = |folders: &[String], keep| {
-            let command = self.command(checkout, &["ls-files", "-z", "--"]);
             let folders = folders.iter().map(|folder| format!("{A_PATH}{folder}"));
-            self.run(Run::new(command.args(folders)).keep_stdout(keep))
+            self.tracked(checkout, folders, Keep::FirstThenStop(keep))
         };
         let mut found = HashSet::new();
         for batch in batches(folders) {
-            let mut is_clear = false;
-            if batch.len() > 1 {
-                let ended = ask(batch, Keep::FirstThenStop(TRACKED))?;
-                if !ended.stdout_cut && !ended.succeeded() {
-                    return None;
+            let ended = ask(batch, TRACKED)?;
+            if ended.stdout_cut {
+                // Something of them is tracked, and much: one file each will do.
+                for folder in batch {
+                    if !ask(std::slice::from_ref(folder), 1)?.stdout.is_empty() {
+                        found.insert(folder.clone());
+                    }
                 }
-                is_clear = !ended.stdout_cut;
-                for file in names(&ended.stdout).filter(|_| !ended.stdout_cut) {
-                    let its: Vec<&String> =
-                        batch.iter().filter(|folder| is_in(&file, folder)).collect();
-                    is_clear &= !its.is_empty();
-                    found.extend(its.into_iter().cloned());
-                }
-            }
-            if is_clear {
                 continue;
             }
-            // Much is tracked in them, or Git writes one of them differently from
-            // the disk. Of one alone any answer is about it.
-            for folder in batch {
-                let ended = ask(std::slice::from_ref(folder), Keep::FirstThenStop(1))?;
-                if !ended.stdout.is_empty() {
-                    found.insert(folder.clone());
-                } else if !ended.succeeded() {
-                    return None;
-                }
+            for file in names(&ended.stdout) {
+                found.extend(batch.iter().filter(|folder| is_in(&file, folder)).cloned());
+            }
+        }
+        if !cfg!(target_os = "linux") {
+            let rest = folders.iter().filter(|folder| !found.contains(*folder));
+            let rest: Vec<String> = rest.cloned().collect();
+            for batch in batches(&rest) {
+                found.extend(self.tracked_by_another_name(checkout, batch)?);
             }
         }
         Some(found)
@@ -308,6 +365,39 @@ pub mod tests {
         assert_eq!(tracks(&["dist"]), Some(set(&["dist"])));
         let all = ["dist", "web/out", "src", "other"];
         assert_eq!(tracks(&all), Some(set(&["dist", "web/out", "src"])));
+    }
+
+    /// The case of a letter outside ASCII, which Git doesn't fold.
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn nor_does_it_matter_which_letters_they_are() {
+        let one = Repository::new(&["Çöp [a]/Dist/x", "src/a"]);
+        std::fs::rename(one.path().join("Çöp [a]"), one.path().join("between")).unwrap();
+        std::fs::rename(one.path().join("between"), one.path().join("çöp [a]")).unwrap();
+        let tracks = |names: &[&str]| one.asked().tracks_in(one.path(), &list(names));
+        assert_eq!(tracks(&["çöp [a]/dist"]), Some(set(&["çöp [a]/dist"])));
+        let all = ["src", "çöp [a]", "çöp [a]/dist", "çöp [a]/other", "ş"];
+        assert_eq!(tracks(&all), Some(set(&["src", "çöp [a]", "çöp [a]/dist"])));
+        assert_eq!(pattern("a*[çı]\\/ş"), ":(glob,icase)a??*]?/*/**");
+    }
+
+    /// To a Mac's disk these are the same, whichever of them Git tracks.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn nor_how_many_letters_they_take() {
+        for (git, disk) in [
+            ("İşler/dist", "i\u{307}şler/dist"),
+            ("Straße/dist", "strasse/dist"),
+            ("strasse/dist", "Straße/dist"),
+            ("Straße/ü/dist", "strasse/ü/dist"),
+            ("ss/x", "ß/x"),
+            ("web/ﬁn", "web/fin"),
+        ] {
+            let one = Repository::new(&[&format!("{git}/a"), "src/a", "other/ö/a"]);
+            let asked = list(&[disk, "src", "strass", "none"]);
+            let expected = Some(set(&[disk, "src"]));
+            assert_eq!(one.asked().tracks_in(one.path(), &asked), expected, "{git} as {disk}");
+        }
     }
 
     /// The Finder writes `ü` as two characters, and Git as one.

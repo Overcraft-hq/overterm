@@ -114,6 +114,34 @@ impl Child {
         let _ = self.0.0.signal(Signal::Kill);
     }
 
+    /// What `talk` heard, unless the program had to be ended first.
+    fn watched<T>(
+        &self,
+        time: Duration,
+        cancel: &Cancel,
+        talk: impl FnOnce() -> Result<T, Lost>,
+    ) -> Result<T, Ended> {
+        let (done, waits) = channel();
+        let (answer, ended) = std::thread::scope(|scope| {
+            let watch = std::thread::Builder::new()
+                .name("overterm-reader".to_owned())
+                .spawn_scoped(scope, move || watch(self, time, cancel, &waits));
+            let Ok(watch) = watch else { return (Err(Lost), Some(Ended::Unstarted)) };
+            let answer = talk();
+            drop(done);
+            (answer, watch.join().unwrap_or_default())
+        });
+        match (ended, answer) {
+            (Some(why), _) => Err(why),
+            (None, Ok(answer)) => Ok(answer),
+            (None, Err(Lost)) => {
+                // It may have said something that can't be meant, and wait.
+                self.end();
+                Err(self.why())
+            }
+        }
+    }
+
     /// Of one that ended without an answer.
     fn why(&self) -> Ended {
         // Its pipe is closed, so it is on its way out.
@@ -169,22 +197,22 @@ impl Program {
             return Err(Ended::Stopped);
         }
         let Started { child, input, output } = self.start(bounds)?;
-        let (done, waits) = channel();
-        let (answer, ended) = std::thread::scope(|scope| {
-            let (running, time) = (&child, bounds.time);
-            let watch = std::thread::Builder::new()
-                .name("overterm-reader".to_owned())
-                .spawn_scoped(scope, move || watch(running, time, cancel, &waits));
-            let Ok(watch) = watch else { return (Err(Lost), Some(Ended::Unstarted)) };
-            let answer = talk(input, output);
-            drop(done);
-            (answer, watch.join().unwrap_or_default())
-        });
-        match (ended, answer) {
-            (Some(why), _) => Err(why),
-            (None, Ok(answer)) => Ok(answer),
-            (None, Err(Lost)) => Err(child.why()),
-        }
+        child.watched(bounds.time, cancel, move || talk(input, output))
+    }
+}
+
+impl Started {
+    /// A question and its answer, of a program that is asked more than once.
+    /// Without an answer the program has ended too, and another one is to be
+    /// started. `time` is for this question alone.
+    pub fn turn<T>(
+        &mut self,
+        time: Duration,
+        cancel: &Cancel,
+        talk: impl FnOnce(&mut PipeWriter, &mut PipeReader) -> Result<T, Lost>,
+    ) -> Result<T, Ended> {
+        let Self { child, input, output } = self;
+        child.watched(time, cancel, || talk(input, output))
     }
 }
 

@@ -17,6 +17,8 @@ serde_json.workspace = true
 tempfile.workspace = true
 # mise.toml says which versions of a tool a checkout needs.
 toml.workspace = true
+# A letter is what a person takes for one, however it is put together.
+unicode-segmentation.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true

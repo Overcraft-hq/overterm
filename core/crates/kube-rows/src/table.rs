@@ -19,7 +19,7 @@ use serde_json::value::RawValue;
 
 use crate::json::{self, Given, Key, Take};
 use crate::kind::{Kind, Known};
-use crate::row::{self, Beside, Maker, Row};
+use crate::row::{self, Beside, Keep, Maker, Row};
 use crate::status::{Status, StatusFields};
 use crate::time;
 
@@ -162,13 +162,20 @@ pub struct Reader {
     known: Known,
     namespaced: bool,
     namespace: Option<String>,
+    keep: Option<Keep>,
 }
 
 impl Reader {
     /// `namespace`: the one the list is asked for in.
     pub fn new(kind: &Kind, namespace: Option<&str>) -> Self {
         let namespace = namespace.filter(|_| kind.namespaced).map(Into::into);
-        Self { known: kind.known(), namespaced: kind.namespaced, namespace }
+        Self { known: kind.known(), namespaced: kind.namespaced, namespace, keep: None }
+    }
+
+    /// With what `keep` makes of each object's metadata. A Secret's is shown to
+    /// nobody.
+    pub fn keeping(self, keep: Option<Keep>) -> Self {
+        Self { keep: keep.filter(|_| self.known != Known::Secrets), ..self }
     }
 
     /// A Table; or, from a server that has none for the kind, its plain list
@@ -481,8 +488,11 @@ impl<'de> Take<'de> for OneRow<'_, '_, 'de> {
                 }
                 "object" => {
                     beside = Beside::default();
-                    object
-                        .next_value_seed(Given(Embedded(&mut beside, &mut read.ends_first_list)))?;
+                    object.next_value_seed(Given(Embedded {
+                        beside: &mut beside,
+                        ends_first_list: &mut read.ends_first_list,
+                        keep: read.reader.keep,
+                    }))?;
                 }
                 _ => json::skip(&mut object)?,
             }
@@ -519,16 +529,31 @@ impl<'de> Take<'de> for Cells<'_> {
 }
 
 /// A row's object: its metadata, or all of it where the list was asked for so.
-struct Embedded<'a>(&'a mut Beside, &'a mut bool);
+struct Embedded<'a> {
+    beside: &'a mut Beside,
+    ends_first_list: &'a mut bool,
+    keep: Option<Keep>,
+}
 
 impl<'de> Take<'de> for Embedded<'_> {
     fn object<A: MapAccess<'de>>(self, mut object: A) -> Result<(), A::Error> {
         while let Some(Key(key)) = object.next_key()? {
             match &*key {
-                "metadata" => object.next_value_seed(Given(EmbeddedMetadata(self.0, self.1)))?,
+                "metadata" => {
+                    let metadata = Given(EmbeddedMetadata(self.beside, self.ends_first_list));
+                    let Some(keep) = self.keep else {
+                        object.next_value_seed(metadata)?;
+                        continue;
+                    };
+                    let raw = json::raw(&mut object)?;
+                    let read =
+                        metadata.deserialize(&mut serde_json::Deserializer::from_str(raw.get()));
+                    read.map_err(serde::de::Error::custom)?;
+                    self.beside.kept = keep(raw);
+                }
                 "status" => object.next_value_seed(Given(Inside(
                     "conditions",
-                    &mut Conditions(&mut self.0.conditions),
+                    &mut Conditions(&mut self.beside.conditions),
                 )))?,
                 _ => json::skip(&mut object)?,
             }

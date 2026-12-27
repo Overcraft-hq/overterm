@@ -1,0 +1,256 @@
+use std::time::Duration;
+
+use ghostty_config::Action;
+use gpui::TestAppContext;
+
+use super::support::{Stage, note};
+
+#[gpui::test]
+fn closing_a_tab_asks(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 3);
+    let ids = stage.ids();
+    stage.close(ids[1]);
+    let (asks, says) = stage.question().unwrap();
+    assert_eq!((asks.as_str(), says.as_str()), ("Close “tab 2”?", "Its shell is idle."));
+    // What it asks about is in front.
+    assert_eq!(stage.selected(), "tab 2");
+    stage.answer("Cancel");
+    assert_eq!(stage.titles().len(), 3);
+    stage.close(ids[1]);
+    stage.answer("Close Tab");
+    assert_eq!(stage.titles(), ["tab 1", "tab 3"]);
+    // Nothing ran in it: there is nothing to wait for.
+    assert!(stage.read(|it, _| it.tabs.closing().is_empty()));
+}
+
+#[gpui::test]
+fn one_question_at_a_time(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let ids = stage.ids();
+    stage.close(ids[0]);
+    stage.close(ids[1]);
+    stage.update(|it, window, cx| it.close_window(window, cx));
+    stage.answer("Cancel");
+    assert_eq!(stage.question(), None);
+    // And the next one is asked again.
+    stage.close(ids[1]);
+    assert!(stage.question().is_some());
+}
+
+#[gpui::test]
+fn what_runs_goes_on_for_half_a_minute(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let ids = stage.ids();
+    stage.runs(ids[0]);
+    stage.close(ids[0]);
+    let (_, says) = stage.question().unwrap();
+    assert!(says.starts_with("Still running: “tab 1”. It keeps running for 30 seconds"), "{says}");
+    stage.answer("Close Tab");
+    assert_eq!(stage.titles(), ["tab 2"]);
+    // What it says meanwhile is heard.
+    let pane = stage.read(|it, _| it.tabs.closing()[0].tab.focused);
+    stage.update(|it, window, cx| {
+        let pane = it.panes[&pane].terminal().unwrap().clone();
+        pane.update(cx, |pane, cx| pane.feed(b"\x1b]2;still here\x07", window, cx));
+    });
+    stage.cx.executor().advance_clock(Duration::from_secs(20));
+    stage.cx.run_until_parked();
+    stage.update(|it, window, cx| it.reopen(window, cx));
+    assert_eq!(stage.titles(), ["still here", "tab 2"]);
+    assert_eq!(stage.selected(), "still here");
+    assert_eq!(stage.ids()[0], ids[0]);
+    // Closed again, and not taken back in time.
+    stage.close(ids[0]);
+    stage.answer("Close Tab");
+    stage.cx.executor().advance_clock(Duration::from_secs(32));
+    stage.cx.run_until_parked();
+    assert!(stage.read(|it, _| it.tabs.closing().is_empty()));
+    assert_eq!(stage.read(|it, _| it.panes.len()), 1);
+}
+
+#[gpui::test]
+fn a_tab_can_end_at_once(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let ids = stage.ids();
+    stage.runs(ids[0]);
+    stage.close(ids[0]);
+    stage.answer("End Now");
+    assert_eq!(stage.titles(), ["tab 2"]);
+    assert!(stage.read(|it, _| it.tabs.closing().is_empty()));
+}
+
+#[gpui::test]
+fn closing_the_others_asks_once(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 5);
+    let ids = stage.ids();
+    stage.update(|it, window, cx| {
+        it.tabs.set_pinned(ids[0], true);
+        it.settle(window, cx);
+    });
+    stage.runs(ids[2]);
+    let others = stage.read(|it, _| it.closable(ids[1], false));
+    assert_eq!(others, ids[2..]);
+    assert_eq!(stage.read(|it, _| it.closable(ids[3], true)), ids[4..]);
+    stage.update(|it, window, cx| it.close_tabs(others, window, cx));
+    let (asks, says) = stage.question().unwrap();
+    assert_eq!(asks, "Close 3 tabs?");
+    assert!(says.starts_with("Still running: “tab 3”."), "{says}");
+    stage.answer("Close 3 Tabs");
+    assert_eq!(stage.titles(), ["tab 1", "tab 2"]);
+    assert_eq!(stage.read(|it, _| it.tabs.closing().len()), 1);
+}
+
+#[gpui::test]
+fn a_pinned_tab_says_how_it_closes(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let ids = stage.ids();
+    stage.update(|it, window, cx| {
+        it.tabs.set_pinned(ids[1], true);
+        it.settle(window, cx);
+        it.perform(&Action::CloseSurface, window, cx);
+    });
+    assert_eq!(stage.question(), None);
+    assert_eq!(stage.menu(), ["(Pinned: unpin to close)", "-", "Unpin Tab"]);
+    stage.choose("Unpin Tab");
+    stage.update(|it, window, cx| it.perform(&Action::CloseSurface, window, cx));
+    assert!(stage.question().is_some());
+}
+
+#[gpui::test]
+fn a_shells_own_end_asks_nothing(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 2);
+    let ids = stage.ids();
+    let ended = stage.pane(ids[1]);
+    stage.cx.update(|_, cx| {
+        ended.update(cx, |_, cx| cx.emit(overterm_terminal::PaneEvent::Closed));
+    });
+    stage.cx.run_until_parked();
+    assert_eq!(stage.question(), None);
+    assert_eq!(stage.titles(), ["tab 1"]);
+    // The last one takes the window with it.
+    let last = stage.pane(ids[0]);
+    stage.cx.update(|_, cx| {
+        last.update(cx, |_, cx| cx.emit(overterm_terminal::PaneEvent::Closed));
+    });
+    stage.cx.run_until_parked();
+    assert!(stage.is_closed());
+}
+
+#[gpui::test]
+fn the_window_goes_with_its_last_tab(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    let ids = stage.ids();
+    stage.runs(ids[0]);
+    stage.close(ids[0]);
+    let (_, says) = stage.question().unwrap();
+    // It has nowhere to come back to.
+    assert_eq!(says, "Still running: “tab 1”. Closing kills it.");
+    stage.answer("Close Tab");
+    assert!(stage.is_closed());
+}
+
+#[gpui::test]
+fn closing_the_window_asks(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 3);
+    let ids = stage.ids();
+    stage.runs(ids[1]);
+    stage.close(ids[1]);
+    stage.answer("Close Tab");
+    assert!(!stage.cx.simulate_close());
+    stage.cx.run_until_parked();
+    let (asks, says) = stage.question().unwrap();
+    assert_eq!(asks, "Close the window and its 2 tabs?");
+    // What is closed and still runs ends with it.
+    assert!(says.contains("“tab 2”"), "{says}");
+    stage.answer("Cancel");
+    assert_eq!(stage.titles().len(), 2);
+    stage.update(|it, window, cx| it.close_window(window, cx));
+    stage.answer("Close Window");
+    assert!(stage.is_closed());
+}
+
+#[gpui::test]
+fn what_is_unsaved_is_asked_about(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    let file = stage.note("/work/a.rs");
+    let id = stage.ids()[1];
+    note(&file).unsaved.set(true);
+    stage.close(id);
+    // The file asks for itself, and was told no.
+    assert_eq!(stage.question(), None);
+    assert_eq!(note(&file).asked.get(), 1);
+    assert_eq!(stage.titles().len(), 2);
+    note(&file).may_close.set(true);
+    stage.close(id);
+    assert_eq!(stage.titles(), ["tab 1"]);
+    // One with nothing unsaved goes without a word.
+    let file = stage.note("/work/b.rs");
+    let id = stage.ids()[1];
+    stage.close(id);
+    assert_eq!((stage.question(), note(&file).asked.get()), (None, 0));
+    assert_eq!(stage.titles(), ["tab 1"]);
+}
+
+#[gpui::test]
+fn an_unsaved_file_keeps_the_window(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    let file = stage.note("/work/a.rs");
+    note(&file).unsaved.set(true);
+    stage.update(|it, window, cx| it.close_window(window, cx));
+    stage.answer("Close Window");
+    assert_eq!(note(&file).asked.get(), 1);
+    assert_eq!(stage.titles().len(), 2);
+}
+
+#[gpui::test]
+fn a_closed_tab_is_opened_again(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 3);
+    let ids = stage.ids();
+    let root = if cfg!(windows) { "/C:" } else { "" };
+    stage.feed(ids[1], &format!("\x1b]7;file://localhost{root}/work/shop\x07"));
+    stage.update(|it, window, cx| {
+        let tab = it.tabs.get_mut(ids[1]).unwrap();
+        tab.custom_title = Some("server".into());
+        tab.color = Some(overterm_layout::TabColor::Green);
+        it.settle(window, cx);
+    });
+    stage.close(ids[1]);
+    stage.answer("Close Tab");
+    stage.note("/work/a.rs");
+    let file = *stage.ids().last().unwrap();
+    stage.close(file);
+    assert_eq!(stage.titles(), ["tab 1", "tab 3"]);
+    let again = if cfg!(target_os = "macos") { "cmd-shift-t" } else { "ctrl-shift-r" };
+    stage.cx.simulate_keystrokes(again);
+    assert_eq!(stage.titles(), ["tab 1", "tab 3", "a.rs"]);
+    stage.cx.simulate_keystrokes(again);
+    assert_eq!(stage.titles(), ["tab 1", "server", "tab 3", "a.rs"]);
+    let opened = stage.host.opened.borrow().last().cloned().unwrap().unwrap();
+    assert!(opened.ends_with("work/shop"));
+    // And nothing more.
+    stage.cx.simulate_keystrokes(again);
+    assert_eq!(stage.titles().len(), 4);
+}
+
+#[gpui::test]
+fn quitting_asks_once_for_every_window(cx: &mut TestAppContext) {
+    let mut first = Stage::new(cx, 2);
+    let mut second = Stage::new(cx, 1);
+    let ids = first.ids();
+    first.runs(ids[0]);
+    first.cx.update(|_, cx| crate::quit(cx));
+    first.cx.run_until_parked();
+    let (asks, says) = second.question().unwrap();
+    assert_eq!(asks, "Quit Overterm and close 3 tabs in 2 windows?");
+    assert_eq!(says, "Still running: “tab 1”. Closing kills it.");
+    // No second question while this one stands.
+    first.cx.update(|_, cx| crate::quit(cx));
+    first.close(ids[1]);
+    second.answer("Cancel");
+    assert_eq!(second.question(), None);
+    assert_eq!((first.titles().len(), second.titles().len()), (2, 1));
+    // And it can be asked again.
+    first.cx.update(|_, cx| crate::quit(cx));
+    first.cx.run_until_parked();
+    assert!(second.question().is_some());
+}

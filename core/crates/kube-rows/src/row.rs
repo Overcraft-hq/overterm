@@ -12,10 +12,11 @@
 //! 4   labels, u8                      and where its text ends, 29 bits
 //! 5   conditions, u8              …   the texts
 //! 6   Argo CD's mark, u8
+//! 7   what is kept for others, u8
 //! ```
 //!
-//! The pieces are the cells, the namespace, two for each label and three for
-//! each condition.
+//! The pieces are the cells, the namespace, two for each label, three for each
+//! condition and one for each thing kept for others.
 
 use std::fmt;
 use std::sync::Arc;
@@ -34,6 +35,9 @@ pub(crate) const CONDITIONS: usize = 100;
 pub(crate) const TEXT: usize = 64 * 1024;
 /// The longest name, label or reason. Kubernetes' own limit is 253 and 63.
 pub(crate) const NAME: usize = 1_024;
+/// How many texts are kept for others, and the longest of them.
+const KEPT: usize = 32;
+const KEPT_TEXT: usize = 4 * 1024;
 
 const HEADER: usize = 16;
 const NO_TIME: i64 = i64::MIN;
@@ -127,6 +131,15 @@ pub struct Condition<'a> {
     pub reason: Option<&'a str>,
 }
 
+/// What somebody wants kept of each object's metadata, which this crate knows
+/// nothing of: given all of it as the server sent it, the texts to keep. They
+/// come back from [`Row::kept`] in their order, and a row in which one of them
+/// changed is another row. At most 32, each cut at 4 KB.
+///
+/// The metadata may have what must never be kept, in annotations above all: what
+/// is made of it is theirs to answer for.
+pub type Keep = fn(metadata: &RawValue) -> Vec<Option<String>>;
+
 /// A row of a list. A copy is another holder of the same bytes.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Row(Arc<[u8]>);
@@ -187,6 +200,13 @@ impl Row {
         self.0[6] != 0
     }
 
+    /// What its list was asked to [keep](Keep) of its metadata; nothing where no
+    /// metadata came with it.
+    pub fn kept(&self) -> impl ExactSizeIterator<Item = Option<&str>> {
+        let first = self.pieces() - usize::from(self.0[7]);
+        (0..self.0[7]).map(move |at| self.piece(first + usize::from(at)))
+    }
+
     /// The bytes it takes, its count of holders not among them.
     pub fn size(&self) -> usize {
         self.0.len()
@@ -203,12 +223,18 @@ impl Row {
         let same = self.created() == other.created()
             && self.argo_marked() == other.argo_marked()
             && self.labels().eq(other.labels())
-            && self.conditions().eq(other.conditions());
+            && self.conditions().eq(other.conditions())
+            && self.kept().eq(other.kept());
         if same { changed } else { changed.and(Changed::BESIDE) }
     }
 
     fn first_label(&self) -> usize {
         self.cells() + 1
+    }
+
+    fn pieces(&self) -> usize {
+        let [labels, conditions, _, kept] = [4, 5, 6, 7].map(|at| usize::from(self.0[at]));
+        self.first_label() + 2 * labels + 3 * conditions + kept
     }
 
     fn u16(&self, at: usize) -> u16 {
@@ -220,8 +246,7 @@ impl Row {
     }
 
     fn read(&self, piece: usize) -> Cell<'_> {
-        let pieces = self.first_label() + 2 * usize::from(self.0[4]) + 3 * usize::from(self.0[5]);
-        let texts = HEADER + 4 * pieces;
+        let texts = HEADER + 4 * self.pieces();
         let end = self.u32(HEADER + 4 * piece);
         let start = if piece == 0 { 0 } else { self.u32(HEADER + 4 * piece - 4) & END };
         let kind = match end >> 29 {
@@ -256,7 +281,7 @@ impl fmt::Debug for Row {
 }
 
 /// What changed in a row: which of its cells, and whether anything beside them
-/// (its labels, its conditions, when it was made). Cells from the 63rd on count
+/// (its labels, its conditions, when it was made, what is kept for others). Cells from the 63rd on count
 /// as what is beside.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Changed(u64);
@@ -295,6 +320,7 @@ pub(crate) struct Beside {
     pub(crate) labels: Vec<(String, String)>,
     pub(crate) conditions: Vec<(String, String, Option<String>)>,
     pub(crate) argo_marked: bool,
+    pub(crate) kept: Vec<Option<String>>,
 }
 
 /// Rows in the making. Its buffers serve every row of a list, so a row costs
@@ -371,8 +397,8 @@ impl Maker {
         self.ends.push((kind as u32) << 29 | self.text.len() as u32);
     }
 
-    fn piece(&mut self, text: Option<&str>) {
-        self.text.push_str(json::cut(text.unwrap_or_default(), NAME));
+    fn piece(&mut self, text: Option<&str>, most: usize) {
+        self.text.push_str(json::cut(text.unwrap_or_default(), most));
         self.end(if text.is_some() { CellKind::Text } else { CellKind::None });
     }
 
@@ -397,15 +423,19 @@ impl Maker {
         let cells = self.ends.len();
         // A name that is a list, say, or longer than any may be, is kept as it
         // is: it only has to be the same one the next time.
-        self.piece(namespace.filter(|n| !n.is_empty()));
+        self.piece(namespace.filter(|n| !n.is_empty()), NAME);
         for (key, value) in &beside.labels {
-            self.piece(Some(key));
-            self.piece(Some(value));
+            self.piece(Some(key), NAME);
+            self.piece(Some(value), NAME);
         }
         for (kind, status, reason) in &beside.conditions {
-            self.piece(Some(kind));
-            self.piece(Some(status));
-            self.piece(reason.as_deref());
+            self.piece(Some(kind), NAME);
+            self.piece(Some(status), NAME);
+            self.piece(reason.as_deref(), NAME);
+        }
+        let kept = &beside.kept[..beside.kept.len().min(KEPT)];
+        for text in kept {
+            self.piece(text.as_deref(), KEPT_TEXT);
         }
         self.bytes.clear();
         self.bytes.extend((cells as u16).to_le_bytes());
@@ -414,7 +444,7 @@ impl Maker {
             beside.labels.len() as u8,
             beside.conditions.len() as u8,
             beside.argo_marked.into(),
-            0,
+            kept.len() as u8,
         ]);
         self.bytes.extend(beside.created.unwrap_or(NO_TIME).to_le_bytes());
         for end in &self.ends {

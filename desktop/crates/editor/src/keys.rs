@@ -231,8 +231,8 @@ const ALL: &[Command] = commands![
     "editor.outdent", "Outdent", Text, view::Outdent, ["cmd-["], ["ctrl-["], ["ctrl-["];
     "editor.selectNext", "Add Next Match to Selection", Text, SelectNextMatch, ["cmd-d"], ["ctrl-d"], ["ctrl-d"];
     "editor.selectAll", "Select All Matches", Text, SelectAllMatches, ["cmd-shift-l"], ["ctrl-shift-l"], ["ctrl-shift-l"];
-    "editor.addCaretAbove", "Add Caret Above", Text, view::AddCursorAbove, ["cmd-alt-up"], ["ctrl-alt-up"], ["shift-alt-up"];
-    "editor.addCaretBelow", "Add Caret Below", Text, view::AddCursorBelow, ["cmd-alt-down"], ["ctrl-alt-down"], ["shift-alt-down"];
+    "editor.addCaretAbove", "Add Caret Above", Text, view::AddCursorAbove, ["ctrl-shift-up"], ["ctrl-alt-up"], ["shift-alt-up"];
+    "editor.addCaretBelow", "Add Caret Below", Text, view::AddCursorBelow, ["ctrl-shift-down"], ["ctrl-alt-down"], ["shift-alt-down"];
     "editor.toggleSoftWrap", "Toggle Soft Wrap", Text, ToggleWrap, ["alt-z"], ["alt-z"], ["alt-z"];
     "editor.nextProblem", "Next Problem", Text, NextProblem, ["f8"], ["f8"], ["f8"];
     "editor.previousProblem", "Previous Problem", Text, PreviousProblem, ["shift-f8"], ["shift-f8"], ["shift-f8"];

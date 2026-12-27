@@ -1,5 +1,5 @@
 //! Which preview a file gets: by its name and its first bytes, and nowhere
-//! else. PDF and office documents will each be a case more here.
+//! else. Office documents will be a case more here.
 
 use std::io::Read as _;
 use std::path::Path;
@@ -18,6 +18,8 @@ pub enum Kind {
     Picture(Coding),
     /// Rows of cells.
     Table(Written),
+    /// PDF.
+    Pages,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,6 +47,11 @@ impl Preview {
             // One in UTF-16 is known by its first two.
             let is_text = is_text || head.starts_with(b"\xFF\xFE") || head.starts_with(b"\xFE\xFF");
             return is_text.then_some(Self { kind: Kind::Table(written), is_text });
+        }
+        // Some have a few bytes of something else before their first line.
+        let is_pdf = head.windows(5).take(1024).any(|five| five == b"%PDF-");
+        if head.starts_with(b"%PDF-") || (extension == "pdf" && (is_pdf || !is_text)) {
+            return Some(Self { kind: Kind::Pages, is_text: false });
         }
         let named = Format::of_extension(&extension)?;
         // A file may be named after another format than it is in.
@@ -131,6 +138,16 @@ mod tests {
     }
 
     #[test]
+    fn a_paper_is_known_by_its_first_line_or_its_name() {
+        let pages = Some((Kind::Pages, false));
+        assert_eq!(kind("a.pdf", b"%PDF-1.7\n1 0 obj"), pages);
+        assert_eq!(kind("a.PDF", b"\r\n\r\n%PDF-1.3\r"), pages);
+        assert_eq!(kind("drawing.ai", b"%PDF-1.5\r%\xE2\xE3"), pages);
+        assert_eq!(kind("damaged.pdf", &[0; 9]), pages);
+        assert_eq!(kind("about.md", b"It begins with %PDF-1.7"), None);
+    }
+
+    #[test]
     fn a_drawing_is_text_first() {
         let svg = Preview::of(Path::new("logo.svg"), b"<svg xmlns=").unwrap();
         assert_eq!((svg.kind, svg.is_text), (Kind::Picture(Coding::Svg), true));
@@ -149,7 +166,7 @@ mod tests {
             ("rows.csv", b"version https://git-lfs.github.com/spec/v1\noid sha256:"),
             ("rows.csv", b"a,\0"),
             ("rows.json", b"{}"),
-            ("paper.pdf", b"%PDF-1.7"),
+            ("paper.pdf", b"to be written"),
             ("core", b"\x7fELF\x02\0\0"),
             ("empty.png", b""),
         ] {

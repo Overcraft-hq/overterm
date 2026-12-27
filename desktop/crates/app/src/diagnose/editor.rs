@@ -8,17 +8,16 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyWindowHandle, App, AppContext as _, AsyncApp, Entity, Keystroke, PlatformInput, ScrollDelta,
-    ScrollEvent, WindowKind, point, px,
+    AnyWindowHandle, App, AppContext as _, AsyncApp, Entity, Focusable as _, Keystroke,
+    PlatformInput, ScrollDelta, ScrollEvent, WindowKind, point, px,
 };
 
-use super::{Diagnosis, Result, pause, usage};
-use crate::Workspace;
+use super::{Alone, Diagnosis, Result, background, pause, usage};
 use crate::config::Configuration;
 use crate::document::Document;
 use crate::editing::Editing;
 
-const SAMPLE: &str = include_str!("../editing.rs");
+const SAMPLE: &str = include_str!("../host.rs");
 
 /// A file in a window.
 pub(super) struct Shown {
@@ -81,15 +80,16 @@ impl Diagnosis {
             let editing = Editing::new(launch, configuration, &servers);
             cx.open_window(options, move |window, cx| {
                 crate::appearance::true_colors(window);
-                cx.new(|cx| {
-                    let workspace = Workspace::editing(file, &editing, window, cx);
-                    let _ = place.set(workspace.document.clone());
-                    workspace
-                })
+                let document = cx.new(|cx| Document::open(file, &editing, window, cx));
+                window.focus(&document.focus_handle(cx), cx);
+                let _ = place.set(document.clone());
+                let settings = editing.configuration.read(cx).settings();
+                let background = background(settings);
+                cx.new(|_| Alone { content: document.into(), background })
             })
         });
         let window = opened.await.map_err(|error| error.to_string())?.into();
-        let document = made.get().cloned().flatten().ok_or("no file in the window")?;
+        let document = made.get().cloned().ok_or("no file in the window")?;
         Ok(Shown { window, document })
     }
 
