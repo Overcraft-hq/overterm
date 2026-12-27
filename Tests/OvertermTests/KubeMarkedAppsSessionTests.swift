@@ -272,6 +272,33 @@ final class KubeMarkedAppsSessionTests: XCTestCase {
         session.drop()
     }
 
+    /// Promoting a paused Rollout changes its status, never its generation:
+    /// its app said Paused for good.
+    func testAPausedRolloutIsReadAgain() async throws {
+        var options = FakeKubeAPI.SpokeOptions()
+        options.apps = 4
+        options.rollouts = true
+        let (api, client, spoke) = try startFake(options)
+        func phase(_ phase: String) {
+            api.modify("rollouts.argoproj.io", "acme-canary", namespace: "team-0") { body in
+                body["status"] = ["observedGeneration": "6", "phase": phase, "message": ""]
+            }
+        }
+        phase("Paused")
+        let discovery = try await client.discover()
+        let session = session()
+        session.show(context: "fake-prod", scope: .all, discovery: discovery, client: client)
+        let read = await settled(session)
+        XCTAssertTrue(read, "\(session.reading)")
+        XCTAssertEqual(app(session, spoke.rollout)?.health.state, .paused)
+        phase("Healthy")
+        now = now.addingTimeInterval(KubeMarkedRefetch.degradedEvery + 1)
+        session.tick()
+        let promoted = await eventually { self.app(session, spoke.rollout)?.health.state == .ready }
+        XCTAssertTrue(promoted, "\(String(describing: app(session, spoke.rollout)?.health))")
+        session.drop()
+    }
+
     /// The Rollout's object not read (refused in its namespace): its app is
     /// Unknown, never Ready from the Deployment it scales to 0.
     func testARolloutNotReadLeavesItsAppUnknownNeverReady() async throws {
