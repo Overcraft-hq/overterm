@@ -3518,8 +3518,10 @@ interface. It asks neither git nor an agent; what is learnt elsewhere is noted.
 - **An archived task keeps its place in the list**, also when another task takes its
   folder: `archive::place` finds one beside it when it is taken up again.
 - **Deleted is a worktree that is gone from a disk that is there**
-  (`overterm_platform::is_deleted`). The task of one on a disk that nobody has
-  plugged in stays, however long.
+  (`overterm_platform::is_deleted`), and that stays in this computer: the system's
+  own, one built in (`DRIVE_FIXED` on Windows), one that `/etc/fstab` names by its
+  UUID. The task of one on a disk that nobody has plugged in stays, however long;
+  so does one on a stick that is there, since another may have its name.
 - **What a new one begins with** is the person's own, by repository, in three files
   beside it: `setup` (files to copy, a command before the agent starts, the ones for Run
   and before a worktree goes), `ports` and `presets`. A command that came with the
