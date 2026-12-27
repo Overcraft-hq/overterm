@@ -1,0 +1,13 @@
+Package: overterm
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: Overcraft <https://github.com/Overcraft-hq/overterm>
+Installed-Size: @SIZE@
+Depends: @DEPENDS@
+Recommends: libwayland-client0, libwayland-cursor0
+Section: x11
+Priority: optional
+Homepage: https://github.com/Overcraft-hq/overterm
+Description: terminal for agent-driven work (preview)
+ Overterm is a terminal built for several git worktrees at once, each with
+ a coding agent in it. This is a preview of the Rust app.

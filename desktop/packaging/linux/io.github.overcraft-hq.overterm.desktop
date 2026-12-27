@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Overterm
+GenericName=Terminal
+Comment=A terminal for agent-driven work
+Exec=overterm-app %F
+Icon=io.github.overcraft-hq.overterm
+Terminal=false
+Categories=System;TerminalEmulator;Development;
+Keywords=terminal;shell;agent;git;
+StartupNotify=true
+StartupWMClass=io.github.overcraft-hq.overterm

@@ -1,0 +1,136 @@
+# The Rust app's preview packages (docs/rust.md, Packages), built as they
+# would ship and checked from the package alone, then kept as the run's
+# artifacts for a person to try — never a release: publishing is
+# issue-tracker#181's.
+#
+# Its own workflow, not a job of rust.yml: a package needs a release build of
+# its own, and a pull request that only changes code shouldn't wait for one.
+# So a pull request runs it only when it changes the packaging; a push to
+# `rust` whenever the Rust code changed, the newest push taking the place of
+# one still running. Nothing here waits for rust.yml's tests.
+name: Rust packages
+
+on:
+  push:
+    branches: [rust]
+    paths:
+      - "core/**"
+      - "desktop/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "mise.toml"
+      - "Scripts/fetch-duckdb.sh"
+      - ".github/workflows/rust-packages.yml"
+  pull_request:
+    branches: [rust]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "desktop/packaging/**"
+      - ".github/workflows/rust-packages.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: rust-packages-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # A release without DuckDB's library builds otherwise (docs/rust.md, What
+  # the packaging must do for DuckDB).
+  OVERTERM_DUCKDB_REQUIRED: 1
+
+jobs:
+  linux:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    name: Linux (.deb, AppImage)
+    # The oldest Ubuntu GitHub still runs: the binaries need the glibc they
+    # were linked against or newer, so building on 22.04 (glibc 2.35) is what
+    # lets the packages run on 22.04, Debian 12 and their peers too.
+    runs-on: ubuntu-22.04
+    # A cold release build of GPUI and Ghostty's terminal core, thin LTO.
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install what GPUI links and what packaging needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            libfontconfig-dev libxkbcommon-x11-dev \
+            dpkg-dev patchelf desktop-file-utils binutils
+
+      - name: Install Rust
+        run: rustup toolchain install
+
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5
+        with:
+          install_args: zig
+
+      # Its own cache (a release build, another Ubuntu than rust.yml's),
+      # saved by pushes to `rust` alone.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: packages-${{ hashFiles('core/crates/ghostty-vt-sys/**', 'core/crates/syntax/build.rs', 'core/crates/syntax/grammars/**', 'mise.toml') }}
+          cache-directories: ~/.cargo/overterm
+          save-if: ${{ github.event_name == 'push' }}
+
+      - name: DuckDB's library (Scripts/fetch-duckdb.sh --rust)
+        run: ./Scripts/fetch-duckdb.sh --rust
+        env:
+          OVERTERM_DUCKDB_DIR: ${{ runner.temp }}/duckdb
+
+      - name: Build the app (make rust)
+        run: cargo build --locked --release --package overterm-app --package overterm-model3d --package overterm-pages --package overterm-pictures --bins
+
+      - name: The licence texts it ships (make rust-licenses)
+        run: cargo run --quiet --locked --package overterm-licenses
+
+      # 0.0.0 is the workspace's version until the Rust app has its own; the
+      # commit's date and hash after a `~`, which sorts before any release.
+      - name: Package
+        id: package
+        run: |
+          version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "overterm-app") | .version')"
+          version="$version~git$(git log -1 --format=%cd --date=format:%Y%m%d).$(git rev-parse --short=9 HEAD)"
+          desktop/packaging/linux/package.sh --version "$version" --duckdb "$RUNNER_TEMP/duckdb" --out dist
+          echo "deb=$(ls dist/*.deb)" >>"$GITHUB_OUTPUT"
+          echo "appimage=$(ls dist/*.AppImage)" >>"$GITHUB_OUTPUT"
+
+      - name: Check the packages
+        run: desktop/packaging/linux/verify.sh "${{ steps.package.outputs.deb }}" "${{ steps.package.outputs.appimage }}"
+
+      # apt resolves the .deb's Depends on a stock Ubuntu: what dpkg-shlibdeps
+      # named exists, and the installed app's libraries resolve.
+      - name: Install the .deb
+        run: |
+          sudo apt-get install --yes "./${{ steps.package.outputs.deb }}"
+          dpkg -L overterm | grep -E '^/usr/(bin|lib/overterm)/[^/]+$'
+          ! ldd /usr/lib/overterm/overterm-app | grep 'not found'
+          sudo apt-get remove --yes overterm
+          ! test -e /usr/lib/overterm/overterm-app
+
+      # The AppImage started on an X server with no screen, Vulkan in software
+      # (Mesa's lavapipe): still running after 20 s is a window that opened.
+      # Only that it starts; a person tries the rest (docs/rust.md, Packages).
+      - name: Start the AppImage on X11
+        run: |
+          sudo apt-get install --yes --no-install-recommends xvfb xauth mesa-vulkan-drivers
+          mkdir -p "$RUNNER_TEMP/home"
+          set +e
+          HOME="$RUNNER_TEMP/home" xvfb-run --auto-servernum timeout 20 \
+            "./${{ steps.package.outputs.appimage }}" --appimage-extract-and-run >"$RUNNER_TEMP/app.log" 2>&1
+          code=$?
+          set -e
+          tail -n 40 "$RUNNER_TEMP/app.log"
+          [[ $code == 124 ]] || { echo "the app ended with $code before 20 s"; exit 1; }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: overterm-linux-x86_64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
