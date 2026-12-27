@@ -4327,6 +4327,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-table"
+version = "0.0.0"
+dependencies = [
+ "memchr",
+ "overterm-text",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-terminal"
 version = "0.0.0"
 dependencies = [
