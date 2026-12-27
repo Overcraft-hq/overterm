@@ -158,7 +158,7 @@ pub enum By {
 pub struct States(HashMap<Identity, By>);
 
 /// Of a backend, what may have a name in it.
-const OF_BACKENDS: [&str; 15] = [
+const OF_BACKENDS: [&str; 16] = [
     "bucket",
     "key",
     "prefix",
@@ -166,6 +166,7 @@ const OF_BACKENDS: [&str; 15] = [
     "organization",
     "hostname",
     "address",
+    "endpoint",
     "container_name",
     "storage_account_name",
     "profile",

@@ -278,6 +278,15 @@ fn a_state_is_remembered_by_the_mark_that_made_it_production() {
 }
 
 #[test]
+fn the_server_of_a_bucket_may_be_named_as_production() {
+    let mut files = root(S3);
+    let backend = files.config.backend.as_mut().unwrap();
+    backend.settings.insert("endpoint", "https://s3.prod.globex.example".to_owned());
+    let why = why(&by_pattern(), &about("x", &files));
+    assert_eq!(why.unwrap(), "backend endpoint https://s3.prod.globex.example");
+}
+
+#[test]
 fn a_path_is_written_as_the_system_has_it() {
     let files = root("");
     let marked = by_path(r"envs\prod\");
