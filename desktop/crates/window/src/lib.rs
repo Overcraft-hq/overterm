@@ -11,6 +11,7 @@
 //! | `session` | a window as it is kept for the next time, and opened from that |
 //! | `closing` | the questions at closing, the half minute after it, a tab opened again |
 //! | `quitting` | the question at the app's end, which can wait until the agents have finished |
+//! | `losses` | what a close would take, by whoever knows of it, asked about in one place |
 //! | `pane` | what a pane shows, and what the app provides |
 //! | `files` | tabs of files that are renamed or deleted |
 //! | `panel`, `sidebar` | what a panel or a page says of itself; the rail and the column |
@@ -56,6 +57,7 @@ mod icons;
 mod info;
 mod island;
 mod keys;
+mod losses;
 mod menu;
 mod menus;
 mod moving;
@@ -92,6 +94,7 @@ pub use corner::{Corner, CornerId};
 pub use files::{OpenFile, save_all};
 pub use icons::{Icon, icon};
 pub use keys::{ShowPanel, bind_keys, has, is_free, only_shown, words_of_both, written};
+pub use losses::{Asks, Closes, Ends, Going, Losing, Losses, Then, would_lose};
 pub use menu::{Entry, MenuItem};
 pub use moving::Takes;
 pub use pane::{Host, Item, REVEAL, Runs, Says, Wishes, Word, WordIs};

@@ -4050,8 +4050,24 @@ quitting has Quit When Agents Finish first, then Quit Now. The menu has a line f
   questions stands, nothing ends by itself.
 - It is written down nowhere. When the system logs the person out it doesn't come
   through here, and nothing is offered.
-- *Not yet:* closing the last window doesn't offer it, as the Swift app's does. What
-  terraform or an apply has to say at a quit isn't joined to the window yet.
+- **The last window's close offers it too**, for the app ends with that window. Closing
+  the last tab doesn't.
+
+**What a close would take is asked about in one place** (`desktop/crates/window/src/losses.rs`),
+whatever the person has set about closing: of a pane, a tab, a window and the app.
+
+- A feature says once, by `would_lose`, how to find what it would lose, each thing by a
+  name of its own; what is asked about them and what each button does is its own too. The
+  window asks, and at the end of a wait only about what is new since.
+- An answer may let something end first (`Then::Ends`). Nothing is closed meanwhile, the
+  person goes on working, and is asked once more when it has ended.
+- **Terraform is in there** (`desktop/crates/app/src/terraform/losses.rs`; the words are
+  `overterm_terraform::closing`'s): a write that somebody typed in a pane, read among the
+  processes at that moment, and with the app its own applies, which go on without it, and
+  the tests that make real things. Interrupt sends to the terraform in the pane what
+  Ctrl-C does.
+- *Not yet:* the pane doesn't say that its terraform was interrupted and is ending, beyond
+  what terraform prints.
 
 ## The notices
 
