@@ -54,13 +54,40 @@ package enum AgentSessions {
 /// never written: the top-level conversations (not a subagent's), not
 /// archived, and the newest thing typed in each.
 package enum OpencodeSessions {
+    /// Where a version of opencode keeps them.
+    private struct Layout {
+        let sessions: String
+        /// The newest thing typed in the session `?1`: the user's own text,
+        /// not what opencode adds to it (an @-file's contents, `synthetic`).
+        let typed: String
+
+        static let first = Layout(
+            sessions: "session",
+            typed: """
+                SELECT json_extract(p.data, '$.text') FROM part p
+                WHERE p.message_id = (
+                    SELECT m.id FROM message m WHERE m.session_id = ?1 AND json_extract(m.data, '$.role') = 'user'
+                    ORDER BY m.time_created DESC LIMIT 1)
+                  AND json_extract(p.data, '$.type') = 'text' AND coalesce(json_extract(p.data, '$.synthetic'), 0) = 0
+                ORDER BY p.time_created LIMIT 1
+                """)
+        /// opencode 2: it took the first one's sessions over, and leaves the
+        /// old tables as they were.
+        static let second = Layout(
+            sessions: "session_v2",
+            typed: """
+                SELECT json_extract(m.data, '$.text') FROM session_message m
+                WHERE m.session_id = ?1 AND m.type = 'user' ORDER BY m.seq DESC LIMIT 1
+                """)
+    }
+
     /// opencode's ids: `ses_`, then letters and digits.
     package static func isValidID(_ id: String) -> Bool {
         id.hasPrefix("ses_") && id.count > 4 && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }
     }
 
     /// Its database: `$XDG_DATA_HOME/opencode/opencode.db`, else
-    /// ~/.local/share's — where opencode 1.x keeps it. An isolated run never
+    /// ~/.local/share's — where opencode keeps it. An isolated run never
     /// reads the user's: its own support folder's, a scenario's fixture.
     package static var database: URL? {
         if AppEnvironment.isIsolated {
@@ -92,13 +119,16 @@ package enum OpencodeSessions {
         defer { sqlite3_close(db) }
         sqlite3_busy_timeout(db, 250)
 
+        var layout = Layout.first
+        query(db, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?1", bind: [Layout.second.sessions]) { _ in layout = .second }
+
         var rows: [(id: String, directory: String, title: String, updated: Date)] = []
         // The checkout's own, in SQL before the limit: other repositories'
         // newer sessions can't push them out. By prefix, never LIKE (a path's
         // `_` and `%` would be wildcards); kept again below by the standardized path.
         let within = roots.indices.map { "directory = ?\($0 + 1) OR substr(directory, 1, length(?\($0 + 1)) + 1) = ?\($0 + 1) || '/'" }
         let sessions = """
-            SELECT id, directory, title, time_updated FROM session
+            SELECT id, directory, title, time_updated FROM \(layout.sessions)
             WHERE parent_id IS NULL AND time_archived IS NULL AND (\(within.joined(separator: " OR ")))
             ORDER BY time_updated DESC LIMIT \(limit * 4)
             """
@@ -109,21 +139,11 @@ package enum OpencodeSessions {
             let updated = Date(timeIntervalSince1970: Double(sqlite3_column_int64(statement, 3)) / 1000)
             rows.append((id, path, text(statement, 2) ?? "", updated))
         }
-        // The newest thing typed in each: what its row says when it has no
-        // title. The newest user message's own text — not the parts opencode
-        // adds to it (an @-file's contents, `synthetic`).
-        let prompt = """
-            SELECT json_extract(p.data, '$.text') FROM part p
-            WHERE p.message_id = (
-                SELECT m.id FROM message m WHERE m.session_id = ?1 AND json_extract(m.data, '$.role') = 'user'
-                ORDER BY m.time_created DESC LIMIT 1)
-              AND json_extract(p.data, '$.type') = 'text' AND coalesce(json_extract(p.data, '$.synthetic'), 0) = 0
-            ORDER BY p.time_created LIMIT 1
-            """
         var listed: [AgentSession] = []
         for row in rows where listed.count < limit {
             var typed: String?
-            query(db, prompt, bind: [row.id]) { statement in typed = text(statement, 0) }
+            // What its row says when it has no title.
+            query(db, layout.typed, bind: [row.id]) { statement in typed = text(statement, 0) }
             let said = typed?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
             let title = isPlaceholder(row.title) ? nil : row.title
             // Nothing typed and no title: not a conversation to go back to (as Claude's).

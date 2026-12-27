@@ -1943,8 +1943,11 @@ the readers it uses are in `Sources/Overterm/Git/`.
 repository's worktrees and folders below them. Claude flattens paths into
 folder names (every non-alphanumeric is `-`), so a folder is a candidate by
 prefix and kept only if the transcript's `cwd` is really inside a worktree —
-`repo-other` is not `repo`. Only the newest 60 are read, 128 KB of each end
-(`ClaudeActivity`). `SessionsModel.running` pairs tabs' Claude processes with
+`repo-other` is not `repo`. The `cwd` is the one it began in, from the
+transcript's beginning (`started`): the agent goes into other folders, and
+`--resume` finds a conversation only from the first. Only the newest 60 are
+read, 128 KB of each end (`ClaudeActivity`; more, up to 8 MB, where that is
+all one tool's answer). `SessionsModel.running` pairs tabs' Claude processes with
 sessions: the id its `--resume` or `-r` names (`PaneAgent.resumes`, taken
 off the raw argv inside the census's read, `ProcessArguments.resumes` — a
 valid id only; the masked command can lose it, `--fork-session -r <id>`
@@ -1962,7 +1965,9 @@ archived, under the checkout in the SQL itself (by prefix, never `LIKE`) so
 other repositories' newer sessions can't push them out; "New session - …"
 is opencode's placeholder, so such a row shows what was typed last (the
 newest user message's own text, not opencode's `synthetic` parts), and one
-with neither is left out, as Claude's empty transcripts are. A tab's
+with neither is left out, as Claude's empty transcripts are. opencode 2
+keeps them in `session_v2` and `session_message` and leaves the old tables
+as they were, so those are read where they are there. A tab's
 opencode (its folder waited for as Claude's is) is the session its
 `--session`/`-s` names (`ProcessArguments.opencodeSession`), else the newest
 of its sessions in its folder; a click opens

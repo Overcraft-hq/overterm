@@ -44,6 +44,63 @@ final class ClaudeSessionsTests: XCTestCase {
     }
 }
 
+/// Claude Code's conversations listed from their transcripts.
+final class ClaudeSessionsListTests: XCTestCase {
+    private var projects: URL!
+
+    override func setUpWithError() throws {
+        projects = FileManager.default.temporaryDirectory.appendingPathComponent("ot-claude-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: projects, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: projects) }
+
+    private func line(_ object: [String: Any]) throws -> Data {
+        try JSONSerialization.data(withJSONObject: object, options: .withoutEscapingSlashes) + [0x0A]
+    }
+
+    private func transcript(_ id: String, startedIn folder: String, _ lines: [[String: Any]]) throws {
+        let project = projects.appendingPathComponent(ClaudeUsageReader.projectFolder(for: folder), isDirectory: true)
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        try lines.reduce(into: Data()) { $0 += try line($1) }.write(to: project.appendingPathComponent("\(id).jsonl"))
+    }
+
+    private func asked(_ text: String, in folder: String) -> [String: Any] {
+        ["type": "user", "cwd": folder, "message": ["role": "user", "content": text]]
+    }
+
+    /// `--resume` finds a conversation only from the folder it began in.
+    func testAConversationIsOfTheFolderItBeganInWhereverTheAgentWent() throws {
+        try transcript("aa", startedIn: "/work/acme", [asked("fix the api", in: "/work/acme"), asked("and its test", in: "/work/acme/api/tests")])
+        try transcript("bb", startedIn: "/work/acme/api", [asked("another", in: "/work/acme/api"), asked("went up", in: "/work/acme")])
+        let listed = ClaudeSessions.list(in: ["/work/acme"], projects: projects)
+        XCTAssertEqual(Dictionary(uniqueKeysWithValues: listed.map { ($0.id, $0.directory) }), ["aa": "/work/acme", "bb": "/work/acme/api"])
+        XCTAssertEqual(listed.first { $0.id == "aa" }?.activity.lastPrompt, "and its test")
+        XCTAssertEqual(ClaudeSessions.list(in: ["/work/acme/api"], projects: projects).map(\.id), ["bb"], "aa only went there")
+    }
+
+    /// A tool's answer longer than what is read of a transcript's end.
+    func testAConversationWhoseEndIsOneLongAnswerIsListed() throws {
+        let answer: [String: Any] = [
+            "type": "user", "cwd": "/work/acme",
+            "message": ["role": "user", "content": [["type": "tool_result", "content": String(repeating: "x", count: ClaudeSessions.tail * 3)]]],
+        ]
+        try transcript("cc", startedIn: "/work/acme", [asked("read the log", in: "/work/acme"), answer])
+        let listed = ClaudeSessions.list(in: ["/work/acme"], projects: projects)
+        XCTAssertEqual(listed.map(\.id), ["cc"])
+        XCTAssertEqual(listed.first?.activity.lastPrompt, "read the log")
+        XCTAssertEqual(listed.first?.directory, "/work/acme")
+    }
+
+    /// A first line longer than the first look at the beginning: an image in the prompt.
+    func testWhereItBeganIsFoundBehindALongFirstLine() throws {
+        var first = asked("look", in: "/work/acme")
+        first["image"] = String(repeating: "x", count: ClaudeSessions.heads[0] * 2)
+        try transcript("dd", startedIn: "/work/acme", [first, asked("on", in: "/work/acme/web")])
+        XCTAssertEqual(ClaudeSessions.list(in: ["/work/acme"], projects: projects).map(\.directory), ["/work/acme"])
+    }
+}
+
 /// opencode's sessions in the Sessions panel: read from its own database,
 /// read-only, picked back up with `opencode --session <id>`.
 final class OpencodeSessionsTests: XCTestCase {
@@ -100,6 +157,28 @@ final class OpencodeSessionsTests: XCTestCase {
         XCTAssertEqual(listed.first?.updated, Date(timeIntervalSince1970: 5))
         XCTAssertEqual(listed.last?.title, "Fix the login")
         XCTAssertNil(listed.first?.file)
+    }
+
+    /// opencode 2 keeps them in tables of its own, beside the first one's as they were when it took them over.
+    func testOpencode2sSessions() throws {
+        let schema = [
+            "CREATE TABLE session_v2 (id text PRIMARY KEY, parent_id text, directory text NOT NULL, title text NOT NULL, time_updated integer NOT NULL, time_archived integer)",
+            "CREATE TABLE session_message (id text PRIMARY KEY, session_id text NOT NULL, type text NOT NULL, seq integer NOT NULL, data text NOT NULL)",
+        ]
+        let db = try database(
+            [session("ses_old1", "/work/acme", "As it was", updated: 1_000)] + schema + [
+                "INSERT INTO session_v2 VALUES ('ses_old1', NULL, '/work/acme', 'Taken over', 2000, NULL)",
+                "INSERT INTO session_v2 VALUES ('ses_new2', NULL, '/work/acme/api', '', 5000, NULL)",
+                "INSERT INTO session_v2 VALUES ('ses_sub3', 'ses_new2', '/work/acme', 'A subagent', 6000, NULL)",
+                "INSERT INTO session_v2 VALUES ('ses_gone', NULL, '/work/acme', 'Archived', 7000, 1)",
+                "INSERT INTO session_message VALUES ('m1', 'ses_new2', 'user', 1, '{\"text\":\"first\"}')",
+                "INSERT INTO session_message VALUES ('m2', 'ses_new2', 'user', 2, '{\"text\":\"add the test\"}')",
+                "INSERT INTO session_message VALUES ('m3', 'ses_new2', 'assistant', 3, '{\"text\":\"done\"}')",
+            ])
+        let listed = OpencodeSessions.list(in: ["/work/acme"], database: db)
+        XCTAssertEqual(listed.map(\.id), ["ses_new2", "ses_old1"])
+        XCTAssertEqual(listed.map(\.lastPrompt), ["add the test", nil])
+        XCTAssertEqual(listed.map(\.title), [nil, "Taken over"])
     }
 
     func testWhatWasTypedNotWhatOpencodeAddedAndNoEmptyOnes() throws {
