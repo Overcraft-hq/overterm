@@ -249,6 +249,44 @@ final class TerraformApplyCheckTests: XCTestCase {
         XCTAssertNotNil(refusal(dataDir))
     }
 
+    /// An older Terraform says nothing of `complete` in its plan, which
+    /// reads as whole: a `-target` plan is partial by what was asked for.
+    func testATargetedPlanIsPartialWhateverThePlanSays() {
+        var targeted = facts(plan(complete: true), rootClass: .production)
+        targeted.mode = .targets(["aws_instance.acme"])
+        XCTAssertTrue(refusal(targeted)?.contains("partial") == true, refusal(targeted) ?? "asked, not refused")
+        XCTAssertNotNil(
+            TerraformApplyCheck.greyed(
+                plan: plan(), rootClass: .production, writable: true, mode: .targets(["aws_instance.acme"]), devOverrides: false, staleReason: nil, busy: nil),
+            "Apply is grey before it is pressed")
+        var local = facts(plan(complete: true))
+        local.mode = .targets(["aws_instance.acme"])
+        XCTAssertEqual(TerraformApplyCheck.check(local), .ask(typed: false, versionMove: nil, partial: true, createsEverything: false), "labelled elsewhere")
+        var replaced = facts(plan(complete: true), rootClass: .production)
+        replaced.mode = .replace(["aws_instance.acme"])
+        XCTAssertNil(refusal(replaced), "-replace is of the whole root")
+    }
+
+    /// Terraform's own warning: while `errored.tfstate` lies in the root,
+    /// another apply forks the state.
+    func testNothingIsAppliedWhileAStateIsUnsaved() throws {
+        var unsaved = facts(plan())
+        unsaved.unsavedState = .file
+        let said = try XCTUnwrap(refusal(unsaved))
+        XCTAssertTrue(said.contains("terraform workspace select default\u{201D} and then \u{201C}terraform state push errored.tfstate"), said)
+        unsaved.unsavedState = .notFound(piece: true)
+        XCTAssertTrue(refusal(unsaved)?.contains("don't push it") == true)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-tf-unsaved-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        XCTAssertNil(TerraformUnsavedState.lying(in: root))
+        let state = #"{"version":4,"serial":7,"lineage":"0b1c-acme","resources":[]}"#
+        for (text, expected) in [(state, TerraformUnsavedState.file), ("", .notFound(piece: true)), (String(state.dropLast()), .notFound(piece: true)), ("{}", .notFound(piece: true))] {
+            try Data(text.utf8).write(to: root.appendingPathComponent("errored.tfstate"))
+            XCTAssertEqual(TerraformUnsavedState.lying(in: root), expected, text)
+        }
+    }
+
     func testTypedNamesWhereTheyAreAsked() {
         let production = facts(plan(), rootClass: .production)
         XCTAssertEqual(TerraformApplyCheck.check(production), .ask(typed: true, versionMove: nil, partial: false, createsEverything: false), "every production apply (D-21)")
@@ -607,6 +645,66 @@ final class TerraformApplyRunTests: XCTestCase {
         XCTAssertEqual(result?.failed.count, 1)
         XCTAssertTrue(result?.failed.first?.hasPrefix("terraform_data.acme: ") == true, "\(result?.failed ?? [])")
         XCTAssertTrue(result?.outcome.hasPrefix("1 failed") == true, result?.outcome ?? "")
+    }
+
+    /// An apply that couldn't save its state never says "state saved" —
+    /// after a Stop neither —, and what it printed is kept where it is the
+    /// only copy there is.
+    @MainActor func testAnUnsavedStateIsSaidAndItsOnlyCopyKept() throws {
+        let checkout = folder.appendingPathComponent("acme", isDirectory: true)
+        let root = checkout.appendingPathComponent("envs/dev", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        func diagnostic(_ summary: String) -> TerraformUIMessage {
+            TerraformUIMessage.decode(#"{"type":"diagnostic","diagnostic":{"severity":"error","summary":"\#(summary)","detail":""}}"#)
+        }
+        func ended(_ messages: [TerraformUIMessage], printed: String = "", stopped: Bool = false) throws -> (String, URL) {
+            let run = folder.appendingPathComponent("runs/\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: run, withIntermediateDirectories: true)
+            try Data(printed.utf8).write(to: run.appendingPathComponent(TerraformApplyMarker.stdout))
+            let marker = TerraformApplyMarker(
+                pid: 0, started: 0, executable: TerraformApplyLaunch.shell, checkout: checkout.path, root: "envs/dev", name: "envs/dev", workspace: "default",
+                rootClass: "local", identity: nil, at: TerraformApplyMarker.now, tool: "tofu")
+            let apply = TerraformApplyRun(marker: marker, folder: run, plan: nil, identity: nil, key: "acme", reattached: false, child: nil)
+            if stopped { apply.stop() }
+            apply.absorb(messages)
+            apply.ended(status: 1, stderr: "")
+            guard case .failed(let said) = apply.phase else {
+                XCTFail("\(apply.phase)")
+                return ("", run)
+            }
+            XCTAssertFalse(said.contains("state saved"), said)
+            return (said, run)
+        }
+        let persist = diagnostic("Failed to persist state to backend")
+        let errored = root.appendingPathComponent("errored.tfstate")
+        let state = #"{"version":4,"serial":7,"lineage":"0b1c-acme","secret":"acme-hunter2-SECRET"}"#
+        try Data(state.utf8).write(to: errored)
+        for stopped in [false, true] {
+            let (said, run) = try ended([diagnostic("Failed to save state"), persist], stopped: stopped)
+            XCTAssertTrue(said.contains("tofu state push errored.tfstate"), said)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: run.path), "nothing of it is needed")
+        }
+        // The disk is full: the file is made and not filled, and the state
+        // printed. That is the copy, whatever lies in the folder.
+        let dump = "{\"@message\":\"Emergency state dump\",\"type\":\"log\",\"state\":\(state)}"
+        let all = [diagnostic("Failed to save state"), diagnostic("Failed to create local state file"), persist]
+        for piece in [nil, "", String(state.prefix(30))] {
+            try? FileManager.default.removeItem(at: errored)
+            if let piece { try Data(piece.utf8).write(to: errored) }
+            let (said, run) = try ended(all, printed: "{\"type\":\"version\"}\n\(dump)\n")
+            XCTAssertFalse(said.contains("acme-hunter2-SECRET"))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: run.path))
+            let folder = AppEnvironment.terraformUnsavedDirectory
+            let name = try XCTUnwrap(FileManager.default.contentsOfDirectory(atPath: folder.path).first { said.contains($0) }, said)
+            let kept = folder.appendingPathComponent(name)
+            defer { try? FileManager.default.removeItem(at: kept) }
+            XCTAssertTrue(try String(contentsOf: kept, encoding: .utf8).contains(state), "the only copy there is")
+            XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: kept.path)[.posixPermissions] as? Int, 0o600)
+            // Cut in the middle of it, it is no copy.
+            XCTAssertTrue(try ended(all, printed: String(dump.dropLast(9))).0.contains("isn't to be found"))
+        }
+        try? FileManager.default.removeItem(at: errored)
+        XCTAssertTrue(try ended([diagnostic("Failed to serialize state")]).0.contains("imported"))
     }
 
     /// 4.7, 5.6: the run folder keeps the plan's values as salted

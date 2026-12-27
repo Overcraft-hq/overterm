@@ -21,6 +21,8 @@ version is tagged `v<version>`.
 - Kubernetes: a manifest quoted in Go's form is cut from messages and cells too, and a column that only names or refers to an object is readable again
 - Masking: tokens and keys are found as the Rust app finds them — Google's `ya29.` tokens, `?code=` and `&sig=` in an address, camel-case names (`idToken`, `X-Amz-Signature`), a value right after `=`, a PGP key block, a password with a space in an address — and a path or a name made of words (`HorizontalPodAutoscaler/acme-web`) is no longer masked as a key
 - Settings: a settings.json with a name broken over two lines inside a value written over several lines could take the app down when a setting was changed
+- Terraform: an apply that couldn't save its state said "state saved" after a Stop, and deleted the only copy where Terraform could only print it; it says where the state is and how to push it now, and nothing more is applied while `errored.tfstate` lies in the root
+- Terraform: a `-target` plan of an older Terraform, which doesn't say that it is partial, could be applied to production as a whole one
 
 ## 2.0.4 — 2026-12-26
 
