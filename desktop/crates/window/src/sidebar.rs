@@ -22,13 +22,21 @@ const RAIL: Pixels = px(44.0);
 const SIDE: Pixels = px(32.0);
 const APART: Pixels = px(2.0);
 
+/// Which edge is held, and where: the pointer's place less the width that it has
+/// from there.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Edge {
+    Sidebar(f32),
+    /// Its width is to the other side, so with that.
+    Aside(f32),
+}
+
 impl Workspace {
     fn beside(&self) -> Vec<&'static str> {
-        let beside = self.panels.iter().map(|it| it.about());
-        beside.filter(|it| it.stands == Stands::Beside).map(|it| it.id).collect()
+        self.abouts(Stands::Beside).map(|it| it.id).collect()
     }
 
-    fn panel(&self, id: &str) -> Option<&Rc<dyn Panel>> {
+    pub(crate) fn panel(&self, id: &str) -> Option<&Rc<dyn Panel>> {
         self.panels.iter().find(|it| it.about().id == id)
     }
 
@@ -53,7 +61,8 @@ impl Workspace {
             directory: self.directory().map(ToOwned::to_owned),
             file: self.front_item().map(|it| it.file(cx)),
         };
-        let shown = [self.shown_panel(), self.shown_page()].map(|it| it.map(|it| it.about().id));
+        let shown = [self.shown_panel(), self.shown_aside(), self.shown_page()];
+        let shown = shown.map(|it| it.map(|it| it.about().id));
         for panel in self.panels.clone() {
             let id = panel.about().id;
             if !shown.contains(&Some(id)) {
@@ -72,7 +81,12 @@ impl Workspace {
         }
     }
 
-    fn has_keyboard(&self, panel: Option<&Rc<dyn Panel>>, window: &Window, cx: &gpui::App) -> bool {
+    pub(crate) fn has_keyboard(
+        &self,
+        panel: Option<&Rc<dyn Panel>>,
+        window: &Window,
+        cx: &gpui::App,
+    ) -> bool {
         panel.is_some_and(|it| it.focus_handle(cx).contains_focused(window, cx))
     }
 
@@ -114,6 +128,9 @@ impl Workspace {
             Some(About { stands: Stands::Beside, id, .. }) => {
                 self.change_sidebar(|sidebar, panels| sidebar.press(id, panels), window, cx);
             }
+            Some(About { stands: Stands::Right, id, .. }) => {
+                self.change_aside(|aside, views| aside.press(id, views), window, cx);
+            }
             Some(About { id, .. }) => {
                 let shown = self.page == Some(*id);
                 self.set_page((!shown).then_some(*id), window, cx);
@@ -127,11 +144,21 @@ impl Workspace {
         let Some(panel) = self.panel(id).cloned() else { return };
         let about = panel.about();
         let had = self.has_keyboard(Some(&panel), window, cx);
-        if about.stands == Stands::Over {
-            let shown = self.page == Some(about.id);
-            return self.set_page((!shown).then_some(about.id), window, cx);
+        match about.stands {
+            Stands::Over => {
+                let shown = self.page == Some(about.id);
+                return self.set_page((!shown).then_some(about.id), window, cx);
+            }
+            Stands::Right => {
+                self.change_aside(|aside, views| aside.key(about.id, had, views), window, cx);
+            }
+            Stands::Beside => {
+                let key = |sidebar: &mut Sidebar, panels: &[&str]| {
+                    sidebar.key(about.id, had, panels);
+                };
+                self.change_sidebar(key, window, cx);
+            }
         }
-        self.change_sidebar(|sidebar, panels| sidebar.key(about.id, had, panels), window, cx);
         if !had {
             window.focus(&panel.focus_handle(cx), cx);
         }
@@ -151,12 +178,26 @@ impl Workspace {
         }
     }
 
-    /// The keyboard to the sidebar, and from it back to what is in front.
-    pub(crate) fn step_column(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.shown_panel().map(|it| it.focus_handle(cx)) {
-            Some(focus) if !focus.contains_focused(window, cx) => window.focus(&focus, cx),
-            _ => self.focus_front(window, cx),
+    /// The keyboard to the column so many on: the sidebar, what is in front, the
+    /// view at the right, and round again.
+    pub(crate) fn step_column(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
+        let [left, right] =
+            [self.shown_panel(), self.shown_aside()].map(|it| it.map(|it| it.focus_handle(cx)));
+        let columns: Vec<_> =
+            left.map(Some).into_iter().chain([None]).chain(right.map(Some)).collect();
+        let has = |it: &Option<gpui::FocusHandle>| {
+            it.as_ref().is_some_and(|it| it.contains_focused(window, cx))
+        };
+        let front = columns.iter().position(Option::is_none).unwrap_or_default();
+        let at = columns.iter().position(has).unwrap_or(front) as isize;
+        match &columns[(at + by).rem_euclid(columns.len() as isize) as usize] {
+            Some(focus) => window.focus(focus, cx),
+            None => self.focus_front(window, cx),
         }
+    }
+
+    pub(crate) fn has_columns(&self) -> bool {
+        self.shown_panel().is_some() || self.shown_aside().is_some()
     }
 
     pub(crate) fn focus_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -164,7 +205,10 @@ impl Workspace {
         let last = self.sidebar.panel.clone().filter(|it| panels.contains(&it.as_str()));
         let Some(id) = last.or_else(|| panels.first().map(|it| (*it).to_owned())) else { return };
         self.change_sidebar(|sidebar, _| sidebar.show(&id), window, cx);
-        self.step_column(window, cx);
+        match self.shown_panel().map(|it| it.focus_handle(cx)) {
+            Some(focus) if !focus.contains_focused(window, cx) => window.focus(&focus, cx),
+            _ => self.focus_front(window, cx),
+        }
     }
 
     // Drawing.
@@ -243,6 +287,15 @@ impl Workspace {
         f32::from(window.viewport_size().width - RAIL - GAP * 3.0)
     }
 
+    /// How wide the rail and its panel are together.
+    pub(crate) fn column_width(&self, window: &Window) -> f32 {
+        if self.panels.is_empty() || !self.sidebar.is_open {
+            return -f32::from(GAP);
+        }
+        let panel = self.shown_panel().map(|_| self.sidebar.width(Self::room(window)));
+        f32::from(RAIL) + panel.unwrap_or_default()
+    }
+
     /// The rail and its panel, a card of their own.
     pub(crate) fn column(
         &self,
@@ -281,7 +334,7 @@ impl Workspace {
             return self.change_sidebar(|sidebar, _| sidebar.reset_width(), window, cx);
         }
         let width = self.sidebar.width(Self::room(window));
-        self.resizing = Some(f32::from(event.position.x) - width);
+        self.resizing = Some(Edge::Sidebar(f32::from(event.position.x) - width));
         cx.notify();
     }
 
@@ -290,15 +343,21 @@ impl Workspace {
         if event.pressed_button != Some(MouseButton::Left) {
             return self.leave_edge(cx);
         }
-        self.sidebar.drag(f32::from(event.position.x) - held, Self::room(window));
+        let x = f32::from(event.position.x);
+        match held {
+            Edge::Sidebar(left) => self.sidebar.drag(x - left, Self::room(window)),
+            Edge::Aside(right) => self.drag_aside(right, x, window, cx),
+        }
         cx.notify();
     }
 
     fn leave_edge(&mut self, cx: &mut Context<Self>) {
-        if self.resizing.take().is_some() {
-            self.host.clone().keep_sidebar(&self.sidebar, cx);
-            cx.notify();
+        match self.resizing.take() {
+            Some(Edge::Sidebar(_)) => self.host.clone().keep_sidebar(&self.sidebar, cx),
+            Some(Edge::Aside(_)) => self.host.clone().keep_aside(&self.aside, cx),
+            None => return,
         }
+        cx.notify();
     }
 
     /// Over the whole window while the edge is held, so that nothing else

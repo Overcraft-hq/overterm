@@ -13,6 +13,7 @@
 //! | `pane` | what a pane shows, and what the app provides |
 //! | `files` | tabs of files that are renamed or deleted |
 //! | `panel`, `sidebar` | what a panel or a page says of itself; the rail and the column |
+//! | `aside` | the place at the right of the window, one view at a time |
 //! | `splits` | a tab's panes side by side, their bars and the lines between them |
 //! | `strip`, `tile` | the strip drawn, pressed and dragged; a tab's icon and its marks |
 //! | `groups`, `island` | what is done with an island of tabs; one drawn in the strip |
@@ -31,6 +32,7 @@
 //! | `theme` | the colours of all of it, made of the terminal's two |
 //! | `card`, `icons` | a card, a button, words over one; the pictures |
 
+mod aside;
 mod asking;
 mod bars;
 mod card;

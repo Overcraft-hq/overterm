@@ -1,6 +1,6 @@
-//! What stands beside the tabs, or over them: a panel of the sidebar, or a
-//! page. Each says itself what it is, and the rail, the keys and the words over
-//! them follow: a new one is added to what the app's [`Host`](crate::Host)
+//! What stands beside the tabs, or over them: a panel of the sidebar, a view at
+//! the right, or a page. Each says itself what it is, and the rail, the strip,
+//! the keys and the words over them follow: a new one is added to what the app's [`Host`](crate::Host)
 //! makes, and nowhere else.
 
 use std::path::PathBuf;
@@ -14,6 +14,10 @@ use crate::theme::ChromeTheme;
 pub enum Stands {
     /// In the sidebar, one of them at a time.
     Beside,
+    /// At the right of the window, one of them at a time. Its button is at the
+    /// strip's end, and the one it takes the place from is there again when it
+    /// goes ([`Workspace::close_aside`](crate::Workspace::close_aside)).
+    Right,
     /// Over what the tabs show, the whole of it. Its button is at the rail's
     /// foot, and a tab that is chosen puts it away.
     Over,

@@ -87,10 +87,11 @@ impl Workspace {
 
     pub(crate) fn asked_shown(
         &mut self,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
-        let area = rect(self.body.get());
         self.asked.as_ref()?;
+        let area = self.corner_area(window, cx);
         let typed = self.typing_places(cx);
         let asked = self.asked.as_mut()?;
         let size = [WIDE, asked.high.get()];

@@ -93,6 +93,12 @@ impl Editing {
         }
     }
 
+    /// How the windows look by now goes into its file.
+    pub fn write_kept(&self, cx: &App) {
+        let kept = self.kept.clone();
+        cx.background_executor().spawn(async move { kept.write() }).detach();
+    }
+
     /// Nothing of the person's, and no server but one a test sets.
     #[cfg(test)]
     pub fn isolated(cx: &mut App) -> Self {

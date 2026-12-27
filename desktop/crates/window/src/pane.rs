@@ -11,7 +11,9 @@ use gpui::{
     AnyView, App, Bounds, Context, Entity, FocusHandle, Focusable as _, Pixels, SharedString,
 };
 use gpui::{Subscription, Task, Window};
-use overterm_layout::{Agent, GRACE, Kind, PanePlace, PaneTitle, Program, Sidebar, TabId, Tile};
+use overterm_layout::{
+    Agent, Aside, GRACE, Kind, PanePlace, PaneTitle, Program, Sidebar, TabId, Tile,
+};
 use overterm_platform::is_this_machine;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
@@ -174,6 +176,13 @@ pub trait Host: 'static {
 
     fn keep_sidebar(&self, _: &Sidebar, _: &mut App) {}
 
+    /// What stood at the right, the same way.
+    fn aside(&self, _: &App) -> Aside {
+        Aside::default()
+    }
+
+    fn keep_aside(&self, _: &Aside, _: &mut App) {}
+
     /// A window is about to go, with the tabs it still has.
     fn window_goes(&self, _: &Workspace, _: &mut Context<Workspace>) {}
 
@@ -293,7 +302,8 @@ impl Pane {
         self.agent().is_none() && !self.has_secrets
     }
 
-    fn command(&self) -> Option<&str> {
+    /// The command line that runs in it, once that is no matter of a moment.
+    pub fn command(&self) -> Option<&str> {
         self.running.as_ref().filter(|it| it.settled).map(|it| it.line.as_str())
     }
 

@@ -24,7 +24,7 @@ impl Stage {
     }
 
     /// Who has the keyboard: a panel or a page by its id, else the tab.
-    fn keyboard(&mut self) -> &'static str {
+    pub fn keyboard(&mut self) -> &'static str {
         let root = self.window.clone();
         self.cx.update(|window, cx| {
             let panels = root.read(cx).panels.iter();

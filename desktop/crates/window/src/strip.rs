@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Instant;
 
-use gpui::accesskit::Role;
+use gpui::accesskit::{Role, Toggled};
 use gpui::{
     AnyElement, App, Bounds, BoxShadow, Context, Div, ElementId, Entity, FontWeight, Hsla,
     IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render,
@@ -21,6 +21,8 @@ use crate::commands::{NewTab, NextAttention, ReopenTab};
 use crate::hover::Hover;
 use crate::icons::{Icon, icon};
 use crate::island;
+use crate::keys;
+use crate::panel::{About, Stands};
 use crate::theme::{ChromeTheme, color, status};
 use crate::tile;
 use crate::title_bar::{self, End, Space};
@@ -502,6 +504,24 @@ impl Strip {
         })))
     }
 
+    /// What can stand at the right of the window, a button each.
+    fn asides(&self, it: &Workspace, cx: &Context<Self>) -> Option<Div> {
+        let shown = it.shown_aside().map(|it| it.about().id);
+        let one = |about: &'static About| {
+            let says = with_key(about.name, keys::words_of_panel(about, cx));
+            let is_shown = shown == Some(about.id);
+            button(about.id, about.icon, px(28.0), says, &it.theme)
+                .debug_selector(|| format!("aside {}", about.id))
+                .when(is_shown, |button| button.bg(it.theme.row_selected))
+                .aria_toggled(if is_shown { Toggled::True } else { Toggled::False })
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.tell(cx, |it, cx| it.press_icon(about.id, window, cx));
+                }))
+        };
+        let all: Vec<_> = it.abouts(Stands::Right).map(one).collect();
+        (!all.is_empty()).then(|| div().flex().flex_none().gap(px(2.0)).mr(px(6.0)).children(all))
+    }
+
     /// Tabs that want you, counted: those scrolled out of the strip say
     /// nothing at all by themselves.
     fn attention(&self, it: &Workspace, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
@@ -850,6 +870,7 @@ impl Render for Strip {
             .children(self.attention(it, cx))
             .children(self.suspended(it, cx))
             .children(self.stashed(it, cx))
+            .children(self.asides(it, cx))
             .children(self.menus(it, cx))
             .children(buttons(End::Right))
             .children(self.ghost(it, cx))

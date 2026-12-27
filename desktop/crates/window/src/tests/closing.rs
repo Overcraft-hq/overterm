@@ -367,3 +367,93 @@ fn a_new_tab_is_beside_the_one_in_front_or_at_home(cx: &mut TestAppContext) {
     stage.host.wishes.set(Wishes { opens_at_home: true, ..Wishes::default() });
     assert_eq!(opens(&mut stage), None);
 }
+
+/// Files alone ask nothing, and what runs in a tab that was closed a moment ago
+/// would end with them unasked.
+#[gpui::test]
+fn a_tab_that_runs_out_its_time_is_asked_about(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx, 1);
+    let tab = stage.ids()[0];
+    stage.feed(tab, "\x1b]133;C;cmdline_url=npm%20run%20dev%20--token%20s3cret\x07");
+    stage.cx.executor().advance_clock(Duration::from_secs(1));
+    stage.runs(tab);
+    let file = stage.note("/work/a.rs");
+    stage.close(tab);
+    stage.answer("Close Tab");
+    assert_eq!(stage.titles(), ["a.rs"]);
+    let says = "“tab 1: npm run dev --token ••••••”, closed a moment ago, still runs and \
+                ends too.";
+    let question = |asks: &str| Some((asks.to_owned(), says.to_owned()));
+    // The window,
+    stage.update(|it, window, cx| it.close_window(window, cx));
+    stage.cx.run_until_parked();
+    assert_eq!(stage.question(), question("Close the window?"));
+    stage.answer("Cancel");
+    // its last tab,
+    let id = stage.ids()[0];
+    stage.close(id);
+    assert_eq!(stage.question(), question("Close “a.rs”?"));
+    stage.answer("Cancel");
+    // and the app.
+    stage.cx.update(|_, cx| crate::quit(cx));
+    stage.cx.run_until_parked();
+    assert_eq!(stage.question(), question("Quit Overterm?"));
+    stage.answer("Cancel");
+    assert_eq!((stage.titles().len(), note(&file).asked.get()), (1, 0));
+    assert_eq!(stage.read(|it, _| it.tabs.closing().len()), 1);
+
+    // What ran there has ended by itself: there is nothing to ask.
+    stage.host.busy.borrow_mut().clear();
+    stage.update(|it, window, cx| it.close_window(window, cx));
+    stage.cx.run_until_parked();
+    assert_eq!(stage.question(), None);
+    assert!(stage.is_closed());
+}
+
+/// A window with one tab that runs out its time, and the shell of the last one
+/// has just ended by itself.
+fn left_by_its_last_shell(cx: &mut TestAppContext) -> Stage {
+    let mut stage = Stage::new(cx, 2);
+    let ids = stage.ids();
+    stage.runs(ids[0]);
+    stage.close(ids[0]);
+    stage.answer("Close Tab");
+    let pane = stage.pane_id(ids[1]);
+    stage.update(|it, window, cx| it.pane_ended(pane, window, cx));
+    stage.cx.run_until_parked();
+    stage
+}
+
+/// A shell's own end asks nothing for itself. Another tab's program isn't that
+/// shell's to end.
+#[gpui::test]
+fn the_last_shells_end_asks_for_what_runs_elsewhere(cx: &mut TestAppContext) {
+    let mut stage = left_by_its_last_shell(cx);
+    let (asks, says) = stage.question().unwrap();
+    assert_eq!(asks, "Close the window?");
+    assert_eq!(says, "“tab 1”, closed a moment ago, still runs and ends too.");
+    stage.answer("Bring It Back");
+    assert_eq!((stage.titles(), stage.selected()), (vec!["tab 1".into()], "tab 1".into()));
+    assert!(stage.read(|it, _| it.tabs.closing().is_empty() && !it.asking));
+    // It is a tab like any other again.
+    stage.cx.executor().advance_clock(Duration::from_secs(60));
+    stage.cx.run_until_parked();
+    assert_eq!(stage.titles().len(), 1);
+}
+
+#[gpui::test]
+fn the_window_may_go_with_what_runs_elsewhere(cx: &mut TestAppContext) {
+    let mut stage = left_by_its_last_shell(cx);
+    stage.answer("Close Window");
+    assert!(stage.is_closed());
+}
+
+/// Its time is out before anybody answers: there is nothing to bring back.
+#[gpui::test]
+fn a_question_that_nobody_answers_in_time(cx: &mut TestAppContext) {
+    let mut stage = left_by_its_last_shell(cx);
+    stage.cx.executor().advance_clock(Duration::from_secs(40));
+    stage.cx.run_until_parked();
+    stage.answer("Bring It Back");
+    assert!(stage.is_closed());
+}
