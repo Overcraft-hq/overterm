@@ -69,7 +69,7 @@ pub(crate) struct ActivityPage {
     pub window: WeakEntity<Workspace>,
     pub wishes: Rc<dyn Fn(&App) -> Wishes>,
     /// Where something is told of that nobody would see on the page.
-    own: AnyWindowHandle,
+    pub own: AnyWindowHandle,
     pub every: Duration,
     pub theme: ChromeTheme,
     pub focus: FocusHandle,
@@ -420,7 +420,7 @@ impl ActivityPage {
                     this.lead(cx);
                 }
                 if wants_port {
-                    this.lead_to_port();
+                    this.lead_to_port(cx);
                     this.look_closely(None, cx);
                 }
                 if std::mem::take(&mut this.is_due) {

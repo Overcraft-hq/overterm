@@ -14,6 +14,7 @@ use overterm_platform::process::Processes;
 use crate::filters::Filters;
 use crate::hands::Hands;
 use crate::holding::Holding;
+use crate::pills::Pills;
 use crate::watching::Watching;
 
 /// One for the app: every window's page has the same.
@@ -28,6 +29,7 @@ pub struct Reads {
     pub(crate) holding: Entity<Holding>,
     pub(crate) filters: Entity<Filters>,
     pub(crate) watching: Entity<Watching>,
+    pub(crate) pills: Entity<Pills>,
     /// A test's app, which opens and runs nothing of the system's.
     pub(crate) is_isolated: bool,
 }
@@ -46,6 +48,7 @@ impl Reads {
         let is_isolated = platform.is_isolated();
         let filters = cx.new(|cx| Filters::open(platform, cx));
         let (hands, watching) = (Rc::new(hands), cx.new(|_| Watching::default()));
-        Self { readings, sources, files, hands, holding, filters, watching, is_isolated }
+        let pills = cx.new(|cx| Pills::new(readings.clone(), cx));
+        Self { readings, sources, files, hands, holding, filters, watching, pills, is_isolated }
     }
 }

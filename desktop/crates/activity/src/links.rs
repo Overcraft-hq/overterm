@@ -29,6 +29,12 @@ pub enum Link {
         protocol: Protocol,
         tab: Option<TabId>,
     },
+    /// The same, and then it is asked whether to free it.
+    Free {
+        port: u16,
+        protocol: Protocol,
+        tab: Option<TabId>,
+    },
 }
 
 /// Shows it on this window's page, once the window is done with what it is at.
@@ -60,12 +66,29 @@ pub(crate) fn with_page(
     });
 }
 
+/// The same on this window's page as it is, on screen or not: what it asks is
+/// asked over the window.
+pub(crate) fn on_own_page(
+    window: &mut Window,
+    cx: &mut App,
+    does: impl FnOnce(&mut ActivityPage, &mut Window, &mut Context<ActivityPage>) + 'static,
+) {
+    window.defer(cx, move |window, cx| {
+        let Some(workspace) = window.root::<Workspace>().flatten() else { return };
+        let view = workspace.read(cx).view_of(ACTIVITY.id);
+        let Some(page) = view.and_then(|it| it.downcast::<ActivityPage>().ok()) else { return };
+        page.update(cx, |page, cx| does(page, window, cx));
+    });
+}
+
 /// A port that the person is led to.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Wanted {
     port: u16,
     protocol: Protocol,
     tab: Option<TabId>,
+    /// It is to be freed then.
+    frees: bool,
     /// The reading at hand when it was asked for. One after it that hasn't the
     /// port says that nothing listens there.
     pub after: u64,
@@ -85,7 +108,7 @@ impl ActivityPage {
             Link::LeftBehind(tab) => (Section::LeftBehind, Scope::Tab(tab)),
             Link::Process(_, tab) => (Section::Processes, of_tab(tab)),
             // Beside the others of its checkout.
-            Link::Port { tab, .. } => {
+            Link::Port { tab, .. } | Link::Free { tab, .. } => {
                 let context = sampler.context();
                 let checkout = tab.and_then(|it| context.tab(it)?.checkout.clone());
                 (Section::Listening, checkout.map_or_else(|| of_tab(tab), Scope::Checkout))
@@ -97,16 +120,18 @@ impl ActivityPage {
         match link {
             Link::Tab(_) | Link::LeftBehind(_) => return,
             Link::Process(id, _) => self.reveal_after(id, after, cx),
-            Link::Port { port, protocol, tab } => {
-                self.wanted = Some(Wanted { port, protocol, tab, after });
+            Link::Port { port, protocol, tab } | Link::Free { port, protocol, tab } => {
+                let frees = matches!(link, Link::Free { .. });
+                self.wanted = Some(Wanted { port, protocol, tab, frees, after });
                 self.ask(cx);
             }
         }
         self.follows = true;
     }
 
-    /// The port that was asked for is chosen, if it is there by now.
-    pub(crate) fn lead_to_port(&mut self) {
+    /// The port that was asked for is chosen, if it is there by now, and asked
+    /// about where it is to be freed.
+    pub(crate) fn lead_to_port(&mut self, cx: &mut Context<Self>) {
         let Some(wanted) = self.wanted.take() else { return };
         let Some(made) = self.made().cloned() else {
             self.wanted = Some(wanted);
@@ -119,6 +144,14 @@ impl ActivityPage {
         };
         let rows = || made.page.ports.iter().filter(is_it);
         if let Some(row) = rows().find(|it| it.tab == wanted.tab).or_else(|| rows().next()) {
+            if wanted.frees {
+                let (page, row, own) = (cx.weak_entity(), row.clone(), self.own);
+                cx.defer(move |cx| {
+                    let _ = own.update(cx, |_, window, cx| {
+                        let _ = page.update(cx, |it, cx| it.free(row, window, cx));
+                    });
+                });
+            }
             let name = At::Port(row.id.as_str().into());
             let at = made.places.get(&name).copied();
             let listing = &mut self.part_mut().listing;

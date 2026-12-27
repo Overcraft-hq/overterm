@@ -14,8 +14,10 @@ use jiff::Timestamp;
 use overterm_activity::context::Context as Known;
 use overterm_activity::owner::Owners;
 use overterm_activity::policy::{Action, Policy, Route, Rule, Verb};
-use overterm_activity::port_free::{self, Freeing, Stopped, Stopping, interrupt_refusal};
-use overterm_activity::ports::{self, AIR_PLAY_SETTINGS, Plan, PortRow, Step as Frees, holders};
+use overterm_activity::port_free::{self, Freeing, Reading, Stopped, Stopping, interrupt_refusal};
+use overterm_activity::ports::{
+    self, AIR_PLAY_SETTINGS, Listening, Plan, PortRow, Step as Frees, holders,
+};
 use overterm_activity::process::{Id, Os};
 use overterm_activity::question::{Closes, Question, Questions, TYPED_ABOVE, quoted, scope};
 use overterm_activity::row::Row;
@@ -26,7 +28,7 @@ use overterm_activity::snapshot::{Demand, Snapshot};
 use overterm_activity::sockets::Protocol;
 use overterm_activity::subject::{Known as Held, Subject};
 use overterm_activity::text::{count, displayed, folder_name};
-use overterm_window::Confirmation;
+use overterm_window::{Confirmation, Shade};
 
 use crate::hands::{Place, place_of};
 use crate::holding::Holding;
@@ -219,6 +221,17 @@ impl ActivityPage {
         self.run(window, cx, async move |run| run.free(row).await);
     }
 
+    /// The same from the bar of a pane, for what that pane runs alone.
+    pub(crate) fn free_in_pane(
+        &mut self,
+        tag: Arc<str>,
+        port: Listening,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.run(window, cx, async move |run| run.free_in_pane(&tag, &port).await);
+    }
+
     /// Everything that was stopped from here goes on.
     pub(crate) fn resume_all(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.run(window, cx, async move |run| run.resume_all().await);
@@ -231,7 +244,11 @@ impl ActivityPage {
         does: impl AsyncFnOnce(&mut Run) -> Done + 'static,
     ) {
         if std::mem::replace(&mut self.is_acting, true) {
-            return self.refuse("One is being asked about already", cx);
+            const ONE: &str = "One is being asked about already";
+            return match self.is_shown {
+                true => self.refuse(ONE, cx),
+                false => self.tell("It wasn’t done".to_owned(), ONE.to_owned(), cx),
+            };
         }
         let reads = self.reads.clone();
         // To its end even where the page goes away meanwhile: what was stopped has
@@ -282,6 +299,14 @@ impl ActivityPage {
     fn watch(&mut self, watched: Watched, sent: u64, cx: &mut Context<Self>) {
         let sampler = self.reads.readings.read(cx).sampler().clone();
         self.done = Some(watched.begins());
+        // The panes that have it say so too.
+        let pills = self.reads.pills.clone();
+        let port = watched.port();
+        if let Some(port) = port {
+            let looks = LOOKS_EVERY * Stopped::LOOKS;
+            let words = watched.begins();
+            pills.update(cx, |it, cx| it.frees(port, words, Shade::Waits, looks, cx));
+        }
         self.watching = Some(cx.spawn(async move |this, cx| {
             let watched = Arc::new(watched);
             for look in 1..=Stopped::LOOKS {
@@ -292,6 +317,13 @@ impl ActivityPage {
                     watched.now(&snapshot, sent, look == Stopped::LOOKS)
                 });
                 if let Some((said, went_well)) = seen.await {
+                    if let Some(port) = port {
+                        let shade = if went_well { Shade::Good } else { Shade::Waits };
+                        let words = said.clone();
+                        pills.update(cx, |it, cx| {
+                            it.frees(port, words, shade, Duration::ZERO, cx);
+                        });
+                    }
                     let _ = this.update(cx, |this, cx| {
                         if !this.is_shown && !went_well {
                             this.tell("It was asked to stop".to_owned(), said.clone(), cx);
@@ -320,6 +352,13 @@ impl Watched {
             parent: subject.parent.map_or(0, |it| it.pid),
             ports: subject.listening.clone(),
         })
+    }
+
+    fn port(&self) -> Option<(u16, Protocol)> {
+        match self {
+            Self::Process(_) => None,
+            Self::Port { port, protocol, .. } => Some((*port, *protocol)),
+        }
     }
 
     fn begins(&self) -> String {
@@ -1021,6 +1060,55 @@ impl Run {
         self.perform(&again.rule, &now, &asked.subject, &again.subject, Some(watched)).await
     }
 
+    /// By the rule for a pane's bar: what isn't that pane's any more, or was
+    /// made to outlive it, isn't freed from there.
+    async fn free_in_pane(&mut self, tag: &str, listed: &Listening) -> Done {
+        const NOT: &str = "Not freed";
+        let (port, id) = (listed.port, listed.holder);
+        let read = |now: &Now| {
+            // Who has the keyboard there is in the reading.
+            port_free::read(id, tag, &now.snapshot, &now.context, &now.held, None)
+        };
+        let now = self.now().await?;
+        let name = displayed(&listed.process);
+        let asked = match read(&now) {
+            Reading::Holder(it) => it,
+            Reading::Ended { now } => {
+                let whose = now.map(|it| format!("Its pid is “{}”’s now: ", displayed(&it)));
+                let why = format!("{}nothing was asked, nothing sent.", whose.unwrap_or_default());
+                return Err(No::told(&format!("“{name}” on :{port} has ended"), sentence(&why)));
+            }
+            Reading::Elsewhere => {
+                let why = format!(
+                    "What holds :{port} isn’t this pane’s now: nothing was asked, nothing sent."
+                );
+                return Err(No::told(&format!("“{name}” no longer runs in this pane"), why));
+            }
+        };
+        let refused = |why: &str| {
+            let (title, detail) = port_free::refusal(why, port);
+            No::Told(title, detail)
+        };
+        let rule = asked.rule(now.policy());
+        if let Some(why) = refusal(&rule) {
+            return Err(refused(&why));
+        }
+        let place = self.place(&asked.subject);
+        let closes = now.closes(&asked.subject, place.as_ref());
+        let scope = Some(now.scope(&asked.subject));
+        let question = asked.question(&rule, port, &now.questions(), scope, closes);
+        self.ask(question.ok_or_else(|| refused(ELSEWHERE))?, true).await?;
+        let now = self.now().await?;
+        let again = read(&now);
+        if let Some(why) = asked.changed(&rule, &again, port, now.policy()) {
+            return Err(No::told(NOT, why));
+        }
+        let Reading::Holder(again) = again else { return Err(No::Asked) };
+        let write = asked.holds.is_some().then(|| asked.subject.name.clone());
+        let watched = Watched::Port { port, protocol: listed.protocol, freed: id, write };
+        self.perform(&rule, &now, &asked.subject, &again.subject, Some(watched)).await
+    }
+
     /// What frees it is typed where the person sees it, or lies in the system's
     /// settings.
     async fn by_a_command(&mut self, step: &Frees, row: &PortRow, now: &Now) -> Done {
@@ -1042,6 +1130,12 @@ impl Run {
         });
         Ok(None)
     }
+}
+
+/// It begins as one does.
+fn sentence(words: &str) -> String {
+    let mut rest = words.chars();
+    rest.next().map_or_else(String::new, |first| first.to_uppercase().chain(rest).collect())
 }
 
 /// Whom it didn't reach, a line each.

@@ -3,7 +3,9 @@
 
 use std::time::Duration;
 
+use gpui::WindowVisibility;
 use overterm_activity::context::TabId as Tab;
+use overterm_activity::snapshot::Demand;
 use overterm_activity::tab::TabRuns;
 
 use super::moving::until;
@@ -112,7 +114,10 @@ fn what_runs_in_a_tab_is_found(cx: &mut TestAppContext) {
     let left = number(cx).unwrap();
 
     let readings = editing.panes.read_with(cx, |it, _| it.readings().clone());
-    assert!(readings.read_with(cx, |it, _| it.sampler().latest().is_none()), "nobody looked");
+    // For the ports in its bar the tab in front is read, and no more than that.
+    let latest = readings.read_with(cx, |it, _| it.sampler().latest());
+    let whole = Demand::everything();
+    assert!(latest.is_none_or(|it| !it.demand.covers(&whole)), "nobody looked at more");
     let mut inside = VisualTestContext::from_window(window.into(), cx);
     inside.dispatch_action(overterm_window::commands::TabInfo);
     let tab = window.update(cx, |it, _, _| it.tabs().selected_id().unwrap()).unwrap();
@@ -134,6 +139,11 @@ fn what_runs_in_a_tab_is_found(cx: &mut TestAppContext) {
     inside.simulate_input(&format!("kill %1 {left}; echo en''ded"));
     inside.simulate_keystrokes("enter");
     until(cx, "both are ended", |cx| text(cx).contains("ended"));
+    let is_read =
+        |cx: &mut TestAppContext| readings.read_with(cx, |it, _| it.sampler().is_running());
+    assert!(is_read(cx));
+    cx.simulate_window_visibility_change(window.into(), WindowVisibility::Hidden);
+    until(cx, "nobody looks", |cx| !is_read(cx));
 }
 
 /// In a tab of its own, in the folder, once; and nobody pressed Return.

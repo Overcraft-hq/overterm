@@ -41,6 +41,11 @@ impl Workspace {
         self.panels.iter().find(|it| it.about().id == id)
     }
 
+    /// The view of a panel or a page of this window, shown or not.
+    pub fn view_of(&self, id: &str) -> Option<AnyView> {
+        self.panel(id).map(|it| it.view())
+    }
+
     /// The panel on screen beside the rail.
     pub fn shown_panel(&self) -> Option<&Rc<dyn Panel>> {
         self.panel(self.sidebar.shown(&self.beside())?)

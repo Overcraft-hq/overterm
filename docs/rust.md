@@ -1559,8 +1559,8 @@ The window only has the place for it (`Host::tab_info`).
   a process has; where it doesn't, and another one runs anywhere, nothing is
   shown. Two Codex in one folder can't be told apart: both show the one that was
   written to last.
-- **It leads to Activity** (`TabInfo::showing`): the tab, a process, a port. It
-  knows nothing of that page; the app says where to go.
+- **It leads to Activity** (`TabInfo::showing`): the tab, a process, a port, and
+  "Free…" beside a port, which asks over the tab. It knows nothing of that page; the app says where to go.
 - It lacks what the Swift app has besides: what the checkout takes on the disk
   (`overterm-disk`); containers, Terraform, an agent's calls; the last 15 minutes
   as a strip.
@@ -1848,7 +1848,9 @@ card says what is `overterm_agents::inbox`, the list and the view are
 
 `Host::says_of` gives words for a pane's bar, with all of each over it, and
 a line for the pane in the card under its tab. A word about which something can be
-done is a button (`WordIs::Pressed`), and `Host::word_pressed` does it. The window asks as it is drawn,
+done is a button (`WordIs::Pressed`), and `Host::word_pressed` does it. One with
+a menu is a pill (`WordIs::Pill`): `Host::word_lines` are its lines, and with ⌘
+or Ctrl held it is pressed as a button is. The window asks as it is drawn,
 so the app says what it has at hand and reads nothing; when that is another, it
 calls `cx.notify()` on the window's `Workspace`, which draws both anew. The line
 is one, cut at its end. It may be an agent's own: whoever hands it on says so in
@@ -3647,6 +3649,14 @@ has it.
   bookmark beside the box shows, saves and removes them.
 - **One line over the window** (`typed.rs`) asks for a name or a port. What can't
   be taken stays there with why.
+- **A pane's ports are in its bar** (`pills.rs`): to open, to copy, to free. Read
+  are the tabs in front of the windows that are seen, at `activity.interval`;
+  with nobody looking nothing is. They stay with `activity.enabled` off, without
+  the line that leads to the page. A port that only UDP has isn't among them.
+- **Freeing a port from a bar or from Tab Info** (`Run::free_in_pane`) follows the
+  core's `port_free`: only what that pane runs now, asked over its tab, read
+  again after the answer. `Link::Free` asks the same on the page, for whoever
+  has it.
 - **Rows are in the order of their start**, as the table is: one is found by its
   `Id` (`Census::row`), never by its number alone.
 - **A tab whose checkout nobody can tell** is in a group that says so, not among

@@ -15,8 +15,8 @@ use overterm_layout::{Aside, PaneId, Sidebar, TabId};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
 use crate::{
-    About, ChromeTheme, Front, Host, Icon, Item, Panel, PanelCommand, Runs, Says, Stands, TAB_LIST,
-    TabList, Takes, TellCheckout, Wishes, Word, Workspace,
+    About, ChromeTheme, Entry, Front, Host, Icon, Item, MenuItem, Panel, PanelCommand, Runs, Says,
+    Stands, TAB_LIST, TabList, Takes, TellCheckout, Wishes, Word, Workspace,
 };
 
 /// Where a file would be: it takes the keyboard, and that is all.
@@ -318,6 +318,10 @@ impl Host for Scripted {
 
     fn word_pressed(&self, terminal: &Entity<TerminalPane>, word: &Word, _: &mut App) {
         self.pressed.borrow_mut().push((terminal.entity_id(), word.clone()));
+    }
+
+    fn word_lines(&self, _: &Entity<TerminalPane>, word: &Word, _: &App) -> Vec<Entry> {
+        vec![MenuItem::new(format!("Of {}", word.word), |_, _| {}).into()]
     }
 
     fn can_suspend(&self) -> bool {

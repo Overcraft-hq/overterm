@@ -27,8 +27,8 @@ use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Si
 use overterm_platform::Folder;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{
-    About, Corner, Host, Item, Left, MenuItem, Panel, Recalled, Says, TAB_LIST, TabList, Takes,
-    TellCheckout, Where, Wishes, Word, Workspace,
+    About, Corner, Entry, Host, Item, Left, MenuItem, Panel, Recalled, Says, TAB_LIST, TabList,
+    Takes, TellCheckout, Where, Wishes, Word, WordIs, Workspace,
 };
 
 use crate::NAME;
@@ -151,11 +151,22 @@ impl Host for Editing {
     }
 
     fn says_of(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Says {
-        self.agents.read(cx).says_of(terminal)
+        let mut says = self.agents.read(cx).says_of(terminal);
+        // The ports last, beside what the tab's mark says.
+        says.bar.extend(self.reads.port_words(terminal, cx));
+        says
     }
 
-    fn word_pressed(&self, terminal: &Entity<TerminalPane>, _: &Word, cx: &mut App) {
-        self.agents.update(cx, |it, cx| it.word_pressed(terminal, cx));
+    fn word_pressed(&self, terminal: &Entity<TerminalPane>, word: &Word, cx: &mut App) {
+        match word.is {
+            WordIs::Pill(_) => self.reads.open_port(terminal, word, cx),
+            _ => self.agents.update(cx, |it, cx| it.word_pressed(terminal, cx)),
+        }
+    }
+
+    fn word_lines(&self, terminal: &Entity<TerminalPane>, word: &Word, cx: &App) -> Vec<Entry> {
+        let has_page = self.settings.read(cx).activity().is_on;
+        self.reads.port_lines(terminal, word, has_page, cx)
     }
 
     fn can_suspend(&self) -> bool {
@@ -202,6 +213,9 @@ impl Host for Editing {
         let logs = self.logs.clone();
         let shows = move |shown: Shown, window: &mut Window, cx: &mut App| {
             let link = match shown {
+                Shown::Free(port, protocol) => {
+                    return overterm_activity_page::free(port, protocol, id, window, cx);
+                }
                 Shown::Tab => Link::Tab(id),
                 Shown::Process(process) => Link::Process(process, Some(id)),
                 Shown::Port(port, protocol) => Link::Port { port, protocol, tab: Some(id) },
@@ -541,6 +555,9 @@ pub fn workspace(
     editing.session.update(cx, |session, cx| session.follow(&this, cx));
     Told::follow(&editing.told, &this, window, cx);
     editing.agents.update(cx, |agents, cx| agents.follow(&this, cx));
+    let settings = editing.settings.clone();
+    let every = move |cx: &App| settings.read(cx).activity().every;
+    editing.reads.follows_ports(window, every, cx);
     #[cfg(target_os = "macos")]
     editing.glance.update(cx, |glance, cx| glance.follow(&this, cx));
     match first {

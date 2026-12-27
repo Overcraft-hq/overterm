@@ -16,6 +16,7 @@
 //! | `watching` | "tell me when" a process ends or a port listens or is free: looked after, and said |
 //! | `saying` | something said on a tab |
 //! | `links` | from another view to a tab, a process or a port here |
+//! | `pills` | the ports of the panes in front, for their bars, and what is done about one there |
 //! | `switcher` | the ports and the busiest processes over any tab, to go to one |
 //! | `keys` | every key of its own, what each does, and why it can't |
 //! | `rows` | the lists: their columns, a row, a cell |
@@ -41,6 +42,7 @@ mod links;
 mod making;
 mod page;
 mod panel;
+mod pills;
 mod quitting;
 mod reads;
 mod remembering;
@@ -60,5 +62,6 @@ pub use left::Minds;
 pub use links::{Link, show};
 pub use page::Wishes;
 pub use panel::{ACTIVITY, Activity};
+pub use pills::free;
 pub use reads::Reads;
 pub use saying::Said;
