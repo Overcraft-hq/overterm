@@ -13,6 +13,7 @@
 //!   the first window needs what is in it.
 
 mod disk;
+mod keys;
 mod words;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -34,6 +35,7 @@ use overterm_settings::value::Value;
 use overterm_window::{Corner, Question, Wishes, Workspace};
 
 use disk::Disk;
+pub use keys::Keys;
 use words::{Fault, pages};
 
 /// A file that is wrong is read again after so long: whoever writes it may be in
@@ -48,7 +50,9 @@ struct Now {
     /// Those the person set.
     set: BTreeSet<&'static str>,
     held: BTreeMap<String, Held>,
-    fault: Option<Fault>,
+    keys: Keys,
+    /// What is wrong with the settings, and with the keys.
+    faults: [Option<Fault>; 2],
     /// What holds is the person's word, and not what is so where nothing is known.
     is_known: bool,
 }
@@ -56,6 +60,9 @@ struct Now {
 /// Another value holds for these.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Changed(pub BTreeSet<&'static str>);
+
+/// The keys the person chose are others.
+pub struct KeysChanged;
 
 /// What the person marked: what is production, and what may be done there.
 ///
@@ -118,8 +125,8 @@ pub struct Settings {
     now: Now,
     reading: Option<Task<()>>,
     _watching: Task<()>,
-    /// It was said already.
-    said: Option<Fault>,
+    /// Those that were said already.
+    said: [Option<Fault>; 2],
     asked: Asked,
 }
 
@@ -145,21 +152,24 @@ impl Now {
     fn of(store: &Store<Disk>) -> Self {
         let value = |key: &'static str| Some((key, store.value(key)?));
         let keys = || SPECS.iter().map(|spec| spec.key);
+        let fault = store.files().fault().or_else(|| Fault::of(store.problems()));
+        let fault = fault.or_else(|| theme_by_path(store));
+        let (values, set) =
+            (keys().filter_map(value).collect(), keys().filter(|key| store.is_set(key)).collect());
+        let (keys, keys_fault) = store.files().keys();
         Self {
-            values: keys().filter_map(value).collect(),
-            set: keys().filter(|key| store.is_set(key)).collect(),
+            values,
+            set,
             held: store.held().clone(),
-            fault: store
-                .files()
-                .fault()
-                .or_else(|| Fault::of(store.problems()))
-                .or_else(|| theme_by_path(store)),
+            faults: [fault, keys_fault],
+            keys,
             is_known: store.files().is_known(),
         }
     }
 }
 
 impl EventEmitter<Changed> for Settings {}
+impl EventEmitter<KeysChanged> for Settings {}
 
 impl Settings {
     /// Reads the file, which blocks: once, as the app starts.
@@ -173,7 +183,7 @@ impl Settings {
             file,
             reading: None,
             _watching: crate::config::watching(folders, cx, Self::reload),
-            said: None,
+            said: Default::default(),
             asked: Asked::default(),
         })
     }
@@ -203,7 +213,7 @@ impl Settings {
                 Now::of(&store)
             });
             let mut now = done.await;
-            if now.fault.as_ref().is_some_and(|it| it.may_pass) {
+            if now.faults.iter().flatten().any(|it| it.may_pass) {
                 cx.background_executor().timer(HALF_WRITTEN).await;
                 let again = cx.background_executor().spawn(async move {
                     let mut store = lock(&store);
@@ -231,6 +241,9 @@ impl Settings {
         if !changed.is_empty() {
             cx.emit(Changed(changed));
         }
+        if before.keys != self.now.keys {
+            cx.emit(KeysChanged);
+        }
         cx.notify();
     }
 
@@ -238,6 +251,10 @@ impl Settings {
 
     pub fn file(&self) -> &Path {
         &self.file
+    }
+
+    pub fn keys(&self) -> &Keys {
+        &self.now.keys
     }
 
     /// The file's, or else its default. None: there is none, as for a font, or
@@ -398,18 +415,17 @@ impl Settings {
         if !has_old && !window.is_window_active() && overterm_window::windows(cx).len() > 1 {
             return;
         }
-        let fault = settings.update(cx, |it, _| {
-            let is_new = it.now.fault != it.said;
-            it.said.clone_from(&it.now.fault);
-            it.now.fault.clone().filter(|_| is_new)
+        // One at a time: the other at the next occasion.
+        let new = settings.update(cx, |it, _| {
+            let at = (0..2).find(|at| it.now.faults[*at] != it.said[*at])?;
+            it.said[at].clone_from(&it.now.faults[at]);
+            Some((at, it.now.faults[at].clone()?))
         });
-        if let Some(fault) = fault {
-            let file = settings.read(cx).file().to_owned();
-            let corner = Corner {
-                title: "settings.json".into(),
-                words: fault.words.into(),
-                open: Some("Open".into()),
-            };
+        if let Some((at, fault)) = new {
+            let name = [disk::FILE, disk::KEYS][at];
+            let file = settings.read(cx).file().with_file_name(name);
+            let corner =
+                Corner { title: name.into(), words: fault.words.into(), open: Some("Open".into()) };
             let opens = move |_: &mut Workspace, window: &mut Window, cx: &mut Context<_>| {
                 let target = match fault.line {
                     Some(line) => Target::Line { file, line, column: None },

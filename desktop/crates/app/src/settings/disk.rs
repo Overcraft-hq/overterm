@@ -1,5 +1,5 @@
-//! The two files: `settings.json`, which the person writes too, and beside it
-//! what they last confirmed of the security settings.
+//! The files: `settings.json` and `keybindings.json`, which the person writes, and
+//! beside them what they last confirmed of the security settings.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -11,10 +11,12 @@ use overterm_platform::{Folder, Platform};
 use overterm_settings::read;
 use overterm_settings::store::Files;
 
+use super::keys::Keys;
 use super::words::Fault;
 use crate::kept::write;
 
-const FILE: &str = "settings.json";
+pub(super) const FILE: &str = "settings.json";
+pub(super) const KEYS: &str = "keybindings.json";
 const CONFIRMED: &str = "settings-confirmed.json";
 /// A larger one is no settings file.
 const LARGEST: u64 = 4 << 20;
@@ -28,14 +30,16 @@ pub(super) struct Disk {
     fault: RefCell<Option<Fault>>,
     /// It was read and made sense once, or something confirmed is kept.
     is_known: Cell<bool>,
+    /// The keys as they last made sense.
+    keys: RefCell<Keys>,
 }
 
 impl Disk {
     /// The app's own folder, which an isolated run has its own of.
     pub fn new(platform: &Platform) -> Self {
         let folder = platform.folders().path(Folder::Settings).to_owned();
-        let (last, fault) = Default::default();
-        Self { platform: platform.clone(), folder, last, fault, is_known: Cell::new(false) }
+        let (last, fault, is_known, keys) = Default::default();
+        Self { platform: platform.clone(), folder, last, fault, is_known, keys }
     }
 
     pub fn file(&self) -> PathBuf {
@@ -46,16 +50,33 @@ impl Disk {
         self.fault.borrow().clone()
     }
 
+    /// The keys the person chose, and what is wrong with their file.
+    pub fn keys(&self) -> (Keys, Option<Fault>) {
+        let fault = match text(&self.folder.join(KEYS)) {
+            Ok(text) => {
+                let (keys, fault) = Keys::read(text.as_deref().unwrap_or(""));
+                if let Some(keys) = keys {
+                    self.keys.replace(keys);
+                }
+                fault
+            }
+            Err(why) => Some(Fault::unread(&why)),
+        };
+        (self.keys.borrow().clone(), fault)
+    }
+
     pub fn is_known(&self) -> bool {
         self.is_known.get()
     }
 
-    /// Where a change to the file is heard of: its folder, and that of what it
-    /// is a link to, as with a person's dotfiles. Made, to be listened to.
+    /// Where a change to the files is heard of: their folder, and those of what they
+    /// are links to, as with a person's dotfiles. Made, to be listened to.
     pub fn folders(&self) -> BTreeSet<PathBuf> {
         let _ = self.platform.folders().make(Folder::Settings);
-        let real = self.file().canonicalize().ok();
-        let real = real.and_then(|file| file.parent().map(Path::to_owned));
+        let real = [FILE, KEYS].into_iter().filter_map(|name| {
+            let file = self.folder.join(name).canonicalize().ok()?;
+            Some(file.parent()?.to_owned())
+        });
         let home = self.platform.folders().path(Folder::Home).canonicalize().ok();
         // Never home itself nor what it is in: everything happens there.
         let is_home = |it: &PathBuf| home.as_ref().is_some_and(|home| home.starts_with(it));

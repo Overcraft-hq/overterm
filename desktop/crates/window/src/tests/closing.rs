@@ -356,7 +356,7 @@ fn a_new_tab_is_beside_the_one_in_front_or_at_home(cx: &mut TestAppContext) {
     let id = stage.ids()[0];
     let root = if cfg!(windows) { "/C:" } else { "" };
     stage.feed(id, &format!("\x1b]7;file://localhost{root}/work/shop\x07"));
-    let mut opens = |stage: &mut Stage| {
+    let opens = |stage: &mut Stage| {
         stage.update(|it, window, cx| {
             it.tabs.select(id);
             it.new_tab(window, cx);

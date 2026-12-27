@@ -6,6 +6,7 @@
 
 use ghostty_config::{Action, CopyFormat, Keybinds};
 use gpui::{App, KeyBinding, Menu, MenuItem, OsAction, actions};
+use overterm_field::chosen;
 use overterm_field::edit::{self, words};
 use overterm_window::commands::{self, *};
 use overterm_window::{ShowPanel, is_free, only_shown, written};
@@ -51,7 +52,7 @@ fn edits(theirs: &Keybinds, cx: &App) -> Vec<KeyBinding> {
     ];
     let editor = |id| {
         let command = overterm_editor::Command::named(id);
-        command.and_then(|it| it.keys().first()).map(|it| (*it).to_owned())
+        command.and_then(|it| it.keys(cx).into_iter().next())
     };
     let shown = shown.into_iter().filter_map(|(action, id, ghostty)| {
         let terminal = ghostty.filter(|_| MAC).and_then(|it| written(&it, theirs));
@@ -69,13 +70,28 @@ pub fn bind_keys(theirs: &Keybinds, cx: &mut App) {
     }
     let quit = written(&Action::Quit, theirs).map(|key| only_shown(&key, Box::new(Quit), cx));
     all.extend(quit);
-    if is_free("cmd-h", theirs) {
-        all.push(KeyBinding::new("cmd-h", Hide, None));
-    }
-    if is_free("alt-cmd-h", theirs) {
-        all.push(KeyBinding::new("alt-cmd-h", HideOthers, None));
-    }
+    all.extend(own("app.hide", "cmd-h", Hide, theirs, cx));
+    all.extend(own("app.hideOthers", "alt-cmd-h", HideOthers, theirs, cx));
     cx.bind_keys(all);
+}
+
+/// The app's own, wherever the keyboard is: on the key the person chose, or on
+/// ours where they have nothing on it.
+pub fn own(
+    id: &str,
+    ours: &str,
+    action: impl gpui::Action + Clone,
+    theirs: &Keybinds,
+    cx: &App,
+) -> Vec<KeyBinding> {
+    let is_chosen = chosen::is_chosen(id, cx);
+    let keys = chosen::keys(id, &[ours], cx).into_iter();
+    let keys = keys.filter(|key| is_chosen || is_free(key, theirs));
+    let bound = keys.filter_map(|key| {
+        let action = Box::new(action.clone());
+        KeyBinding::load(&chosen::heard(&key), action, None, true, None, cx).ok()
+    });
+    bound.collect()
 }
 
 /// One of the window's.

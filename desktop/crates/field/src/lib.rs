@@ -11,6 +11,7 @@ use gpui::{
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation as _;
 
+pub mod chosen;
 pub mod edit;
 pub mod here;
 mod past;

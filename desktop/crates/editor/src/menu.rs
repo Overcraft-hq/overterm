@@ -269,7 +269,7 @@ impl EditorPane {
         let command = Command::named(id)?;
         let text = self.view.focus_handle(cx);
         let bound = window.bindings_for_action_in(&*command.action(), &text);
-        let key = command.main_of(&bound).map(|one| keys::shown(one.keystrokes()));
+        let key = command.main_of(&bound, cx).map(|one| keys::shown(one.keystrokes()));
         Some(Row {
             title: command.title,
             then: Then::Do(command),

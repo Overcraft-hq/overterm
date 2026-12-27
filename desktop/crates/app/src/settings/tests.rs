@@ -270,7 +270,7 @@ fn a_theme_that_is_a_file_is_said_once(cx: &mut TestAppContext) {
     writes(&editing.settings, text, cx);
     let said = corner(cx).expect("it is said");
     assert!(said.starts_with("appearance.theme names a file"), "{said}");
-    let line = editing.settings.read_with(cx, |it, _| it.now.fault.as_ref().unwrap().line);
+    let line = editing.settings.read_with(cx, |it, _| it.now.faults[0].as_ref().unwrap().line);
     assert_eq!(line, Some(3));
     window.update(cx, |it, window, cx| it.open_corner(window, cx)).unwrap();
     cx.run_until_parked();
@@ -405,7 +405,7 @@ fn not_read_is_told_from_nothing_marked(cx: &mut TestAppContext) {
         one.again(cx)
     };
     assert_eq!(one.marks(cx), Marks::Read(marked));
-    assert!(one.settings.read_with(cx, |it, _| it.now.fault.is_some()));
+    assert!(one.settings.read_with(cx, |it, _| it.now.faults[0].is_some()));
 
     // Nothing is known of the time before. Mended, it is somebody's word that the
     // person hasn't seen: neither "none" nor what it says.
@@ -587,4 +587,75 @@ fn a_file_that_cannot_be_written(cx: &mut TestAppContext) {
         assert_eq!(class_of(&editing.settings, cx), None);
         assert!(question(window, cx).is_some(), "it is still to be answered");
     }
+}
+
+/// From the file to the key that is pressed, as the app starts and when the file is
+/// another.
+#[gpui::test]
+fn the_keys_one_chose_are_the_ones_to_press(cx: &mut TestAppContext) {
+    use overterm_editor::{Command, Servers};
+    use overterm_field::chosen;
+
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let launch = crate::isolated();
+    let folders = launch.platform.folders().clone();
+    let keys = folders.make(Folder::Settings).unwrap().join("keybindings.json");
+    fs::write(&keys, r#"[{ "key": "ctrl+alt+x", "command": "editor.deleteLine" }]"#).unwrap();
+    let file = folders.make(Folder::Home).unwrap().join("a.txt");
+    fs::write(&file, "one\ntwo\nthree\nfour\n").unwrap();
+    let nothing = overterm_platform::process::Environment::empty();
+    let servers = Servers::new(&launch.platform, launch.processes.clone(), nothing);
+    cx.update(|cx| crate::open(launch, &Arc::new(servers), Some(file), cx));
+    cx.run_until_parked();
+    let window = cx.windows()[0].downcast::<Workspace>().unwrap();
+    let editor = window
+        .update(cx, |it, _, cx| {
+            document_of(it.front_item().unwrap()).unwrap().read(cx).editor().cloned().unwrap()
+        })
+        .unwrap();
+    let begun = Instant::now();
+    while editor.read_with(cx, |it, _| it.is_reading()) {
+        assert!(begun.elapsed().as_secs() < 20);
+        cx.run_until_parked();
+    }
+    let text = |cx: &mut TestAppContext| editor.read_with(cx, |it, _| it.text().to_string());
+    let press = |keys: &'static str, cx: &mut TestAppContext| {
+        VisualTestContext::from_window(window.into(), cx).simulate_keystrokes(keys);
+        cx.run_until_parked();
+    };
+    press("ctrl-alt-x", cx);
+    assert_eq!(text(cx), "two\nthree\nfour\n");
+    let ours = Command::named("editor.deleteLine").unwrap().ours()[0];
+    press(ours, cx);
+    assert_eq!(text(cx), "two\nthree\nfour\n", "it is on the other key alone");
+
+    let is_pinned = |cx: &mut TestAppContext| {
+        window.update(cx, |it, _, _| it.tabs().selected().unwrap().is_pinned()).unwrap()
+    };
+    press("ctrl-alt-j", cx);
+    assert!(!is_pinned(cx));
+    let others = r#"[
+        { "key": "ctrl+alt+j d", "command": "tabs.pin" },
+        { "key": "ctrl+alt+shift+]", "command": "tabs.pin" }
+    ]"#;
+    let begun = Instant::now();
+    while !cx.update(|cx| chosen::is_chosen("tabs.pin", cx)) {
+        assert!(begun.elapsed().as_secs() < 30, "nobody heard of it");
+        fs::write(&keys, others).unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        cx.run_until_parked();
+        cx.executor().advance_clock(HALF_WRITTEN);
+        cx.run_until_parked();
+    }
+    press("ctrl-alt-j d", cx);
+    assert!(is_pinned(cx));
+    // With Shift the system tells of the other sign on the key.
+    press("ctrl-alt-}", cx);
+    assert!(!is_pinned(cx));
+    // The other command has its own key again.
+    press("ctrl-alt-x", cx);
+    assert_eq!(text(cx), "two\nthree\nfour\n");
+    press(ours, cx);
+    assert_eq!(text(cx), "three\nfour\n");
 }

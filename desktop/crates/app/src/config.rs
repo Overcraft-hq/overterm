@@ -19,10 +19,12 @@ use overterm_terminal::TerminalSettings;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use crate::settings::{Changed, Settings};
+use crate::settings::{Changed, Keys, KeysChanged, Settings};
 
 pub struct Configuration {
     reader: Reader,
+    /// The keys the person chose in the app itself.
+    keys: Keys,
     loaded: Loaded,
     settings: TerminalSettings,
     appearance: Appearance,
@@ -80,7 +82,8 @@ impl Configuration {
                 let _ = this.update(cx, |configuration, cx| configuration.types_on(layout, cx));
             });
             let mut configuration = Self {
-                settings: TerminalSettings::of(&loaded.config, &layout, performs),
+                settings: TerminalSettings::default(),
+                keys: own.read(cx).keys().clone(),
                 layout,
                 _layouts: layouts,
                 reader,
@@ -90,8 +93,14 @@ impl Configuration {
                 watched: BTreeSet::new(),
                 watching: None,
             };
+            configuration.settings = configuration.made();
             configuration.follow(cx);
             configuration.watch(cx);
+            cx.subscribe(own, |configuration, own, _: &KeysChanged, cx| {
+                configuration.keys = own.read(cx).keys().clone();
+                configuration.settle(cx);
+            })
+            .detach();
             cx.subscribe(own, |configuration, own, Changed(keys), cx| {
                 let is_ghosttys = |key: &&str| spec(key).is_some_and(|it| it.ghostty.is_some());
                 if keys.iter().any(is_ghosttys) {
@@ -140,9 +149,15 @@ impl Configuration {
         self.settle(cx);
     }
 
+    fn made(&self) -> TerminalSettings {
+        let mut settings = TerminalSettings::of(&self.loaded.config, &self.layout, performs);
+        self.keys.over(&mut settings.keybinds, performs);
+        settings
+    }
+
     /// Makes the settings again of what was read.
     fn settle(&mut self, cx: &mut Context<Self>) {
-        let settings = TerminalSettings::of(&self.loaded.config, &self.layout, performs);
+        let settings = self.made();
         if settings != self.settings {
             self.settings = settings;
             cx.notify();

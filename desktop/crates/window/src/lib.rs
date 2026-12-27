@@ -74,7 +74,7 @@ pub use closing::{quit, windows};
 pub use corner::Corner;
 pub use files::{OpenFile, save_all};
 pub use icons::{Icon, icon};
-pub use keys::{ShowPanel, bind_keys, is_free, only_shown, written};
+pub use keys::{ShowPanel, bind_keys, has, is_free, only_shown, words_of_both, written};
 pub use menu::{Entry, MenuItem};
 pub use moving::Takes;
 pub use pane::{Host, Item, REVEAL, Runs, Wishes};

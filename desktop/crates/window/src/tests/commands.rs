@@ -130,7 +130,7 @@ fn a_key_with_nothing_to_do_is_still_the_windows(cx: &mut TestAppContext) {
         Some(own.collect::<Vec<_>>().join(" "))
     };
     let keys: Vec<_> = stage.cx.update(|_, cx| {
-        let own = commands::all().iter().filter(|it| it.own_key().is_some());
+        let own = commands::all().iter().filter(|it| !it.own_keys(cx).is_empty());
         own.map(|it| (it.id, pressed(it, cx).expect("it is bound"))).collect()
     });
     let reopens = keys.iter().find(|it| it.0 == "tabs.reopenClosed").unwrap().1.clone();

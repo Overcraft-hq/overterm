@@ -1124,10 +1124,10 @@ impl Workspace {
     // Drawing.
 
     /// What may follow the key that was pressed.
-    fn leads(&self, window: &Window) -> Option<impl IntoElement + use<>> {
+    fn leads(&self, window: &Window, cx: &App) -> Option<impl IntoElement + use<>> {
         let first = window.pending_input().filter(|_| self.is_leading)?.keystrokes().first()?;
         let theme = &self.theme;
-        let mut lines = keys::after(first);
+        let mut lines = keys::after(first, cx);
         // Nine that say one thing.
         let is_number = |line: &(String, &str)| line.0.parse::<usize>().is_ok();
         if lines.iter().any(is_number) {
@@ -1209,7 +1209,7 @@ impl Render for Workspace {
             .children(self.dropping_shown(cx))
             .children(self.edge_held(cx))
             .children(self.line_held(cx))
-            .children(self.leads(window))
+            .children(self.leads(window, cx))
             .children(self.switcher.as_ref().map(|it| it.0.clone()))
             .children(self.menu.as_ref().map(|it| it.0.clone()));
         title_bar::framed(content, &theme, window)

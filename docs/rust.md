@@ -1700,6 +1700,22 @@ the app depends on it.
   the window.
 - **A test and an isolated run have a file of their own**, in their own folder.
 
+**The keys** are in `keybindings.json` beside it, as in the Swift app: `{ "key":
+"cmd+shift+d", "command": "splits.down" }`, a command with `-` before it to take
+the key away, two keys with a space between them. It is read and said the same
+way. A command is done in one of three places, and its key goes there:
+
+- What Ghostty does too is among a terminal's keys, over the person's own from
+  Ghostty's files (`Keys::over`), and so in the menus.
+- The window's commands, its panels' and the editor's look their keys up by name
+  (`overterm_field::chosen`), ours being what they have when nobody says
+  anything. A chosen key wins over ours and over Ghostty's; a terminal lets go of
+  it. In the editor its own keys are heard first, ours too, as in the Swift app.
+- A command that nothing here does yet keeps its line and has no effect. What
+  only a terminal does (`terminal.clear`) has one key, not two after another.
+
+`cmd` is the Windows key or Super elsewhere: a file from a Mac isn't translated.
+
 Nothing here writes a setting yet but Take Back: there is no page for them.
 `notifications.*` isn't taken yet.
 
@@ -1793,7 +1809,8 @@ A file more in such a folder takes longer than a frame has at 120 a second.
 ### Keys
 
 Ghostty's are Ghostty's on each system, and the person's configuration changes
-them there. The window's own give way to whatever that puts on the same key.
+them there. The window's own give way to whatever that puts on the same key. Over
+all of it goes what they chose in `keybindings.json` (What a person sets).
 
 **On Linux and Windows every key of the window's own has Ctrl and Shift.** An
 ordinary program in a terminal is never sent such a letter, so nothing is taken

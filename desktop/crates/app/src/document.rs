@@ -2,16 +2,18 @@
 //! or one of the two at a time where a file has both.
 
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, Pixels,
-    SharedString, Task, Window, actions, div, prelude::*,
+    AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding,
+    KeyBindingContextPredicate, Pixels, SharedString, Task, Window, actions, div, prelude::*,
 };
 use overterm_editor::{EditorEvent, EditorPane, Options, Target, VimMemory};
-use overterm_field::here;
+use overterm_field::{chosen, here};
 use overterm_platform::process::Processes;
 use overterm_preview::{Preview, PreviewPane, Readers, switch};
 use overterm_terminal::{Launch, TerminalSettings};
+use overterm_window::words_of_both;
 
 use crate::editing::Editing;
 use crate::settings::{Letters, Settings};
@@ -21,10 +23,22 @@ actions!(overterm, [SwitchView]);
 /// The name it has for the keyboard.
 pub const CONTEXT: &str = "OvertermDocument";
 
-/// The keys that turn from its text to its preview and back, and as a person
-/// reads them.
+/// The keys that turn from its text to its preview and back, when nobody chose
+/// others.
 pub const SWITCH: &str = if cfg!(target_os = "macos") { "cmd-shift-v" } else { "ctrl-shift-v" };
-const SWITCH_WORDS: &str = if cfg!(target_os = "macos") { "⇧⌘V" } else { "Ctrl+Shift+V" };
+/// Its name in the file of a person's keys.
+const SWITCHES: &str = "editor.markdownPreview";
+
+pub fn bind_keys(cx: &mut App) {
+    let place = KeyBindingContextPredicate::parse(CONTEXT).expect("a name");
+    let place = Some(Rc::new(place));
+    let keys = chosen::keys(SWITCHES, &[SWITCH], cx).into_iter().filter_map(|key| {
+        let key = chosen::heard(&key);
+        KeyBinding::load(&key, Box::new(SwitchView), place.clone(), true, None, cx).ok()
+    });
+    let keys = keys.collect::<Vec<_>>();
+    cx.bind_keys(keys);
+}
 
 /// What the editor says goes on to the owner.
 pub struct Document {
@@ -355,7 +369,9 @@ impl Render for Document {
                         document.show(*text, window, cx);
                     }
                 });
-                document.child(switch(&look, self.shows_text, SWITCH_WORDS, press))
+                let keys = chosen::keys(SWITCHES, &[SWITCH], cx);
+                let words = keys.first().map(|it| words_of_both(it)).unwrap_or_default();
+                document.child(switch(&look, self.shows_text, &words, press))
             })
             .child(div().flex_1().min_h_0().children(shown))
     }
@@ -374,7 +390,7 @@ mod tests {
         cx.update(|cx| {
             overterm_editor::init(cx);
             overterm_preview::bind_keys(cx);
-            cx.bind_keys([gpui::KeyBinding::new(SWITCH, SwitchView, Some(CONTEXT))]);
+            bind_keys(cx);
         });
         let window = cx.add_window(|window, cx| {
             let editing = Editing::isolated(cx);

@@ -26,9 +26,8 @@ impl Fault {
     pub fn of(problems: &[String]) -> Option<Self> {
         let (first, others) = problems.split_first()?;
         // The fault itself, which ends with its line.
-        if let Some((_, why)) =
-            first.split_once("doesn't parse, so none of it applies until it does: ")
-        {
+        let whole = first.contains("doesn't parse").then(|| first.split_once("until it does: "));
+        if let Some((_, why)) = whole.flatten() {
             let line = why.rsplit_once(" on line ").and_then(|(_, line)| line.parse().ok());
             let words = format!("It can't be read: {why}. What was set before holds until then.");
             return Some(Self { words, line, may_pass: true });
