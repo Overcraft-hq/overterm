@@ -86,7 +86,7 @@ impl Editing {
             Glance::new(&launch.platform, &settings, &readings, cx)
         };
         let told = Told::new(&launch.platform, &settings, cx);
-        let agents = Agents::new(&launch, &settings, cx);
+        let agents = Agents::new(&launch, &settings, &terraforms, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
         Self {
             launch,
@@ -150,7 +150,7 @@ impl Editing {
             Glance::new(&launch.platform, &settings, &readings, cx)
         };
         let told = Told::new(&launch.platform, &settings, cx);
-        let agents = Agents::new(&launch, &settings, cx);
+        let agents = Agents::new(&launch, &settings, &terraforms, cx);
         let checkouts = None;
         Self {
             launch,

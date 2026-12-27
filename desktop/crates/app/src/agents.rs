@@ -30,9 +30,11 @@ use overterm_platform::process::ProcessId;
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::{Launch, PaneEvent, TerminalPane};
 use overterm_terraform::marked::States;
+use overterm_terraform_agents::Agents as Terraform;
 use overterm_window::{ChromeTheme, Says, Word, WordIs, Workspace, window_of, windows};
 
 use crate::settings::{Changed, Settings};
+use crate::terraform::Terraforms;
 use roots::Marked;
 use starts::{Found, PATIENCE, Started, Starts};
 
@@ -54,6 +56,7 @@ struct Known {
 struct Set {
     coordination: bool,
     always_allowed: Vec<String>,
+    has_terraform: bool,
     /// Their terraform, where it isn't the first on the path.
     terraform: Option<PathBuf>,
     marked: Arc<Marked>,
@@ -69,6 +72,7 @@ impl Set {
             always_allowed: allowed
                 .and_then(|it| it.as_list().map(<[_]>::to_vec))
                 .unwrap_or_default(),
+            has_terraform: is_on("terraform.enabled") && is_on("terraform.agentAccess"),
             terraform: crate::terraform::program(settings),
             marked: Arc::new(Marked::of(settings.marks())),
         }
@@ -132,9 +136,20 @@ impl overterm_agent_tools::Host for Known {
 }
 
 /// What agents are given.
-fn features(known: &Arc<Known>) -> Vec<Feature> {
-    let coordination = known.clone();
-    vec![overterm_agent_tools::feature(known.clone(), move || coordination.set().coordination)]
+fn features(known: &Arc<Known>, terraform: Terraform) -> Vec<Feature> {
+    let (coordination, set) = (known.clone(), known.clone());
+    vec![
+        overterm_agent_tools::feature(known.clone(), move || coordination.set().coordination),
+        // Off while nobody knows what the person marked, whatever this says.
+        terraform.feature(move || set.set().has_terraform),
+    ]
+}
+
+/// Terraform's tools, over the runs and the session that the app has of them.
+fn terraform(known: &Arc<Known>, launch: &Launch, terraforms: &Terraforms) -> Terraform {
+    let (platform, processes) = (&launch.platform, &launch.processes);
+    let (runs, session) = (terraforms.runs().clone(), terraforms.session().clone());
+    Terraform::new(known.clone(), platform, processes, &platform.environment(), runs, session)
 }
 
 /// A question as it lies over its pane.
@@ -175,7 +190,13 @@ pub struct Agents {
 }
 
 impl Agents {
-    pub fn new(launch: &Launch, settings: &Entity<Settings>, cx: &mut App) -> Entity<Self> {
+    pub fn new(
+        launch: &Launch,
+        settings: &Entity<Settings>,
+        terraforms: &Entity<Terraforms>,
+        cx: &mut App,
+    ) -> Entity<Self> {
+        let platform = &launch.platform;
         let (changed, mut changes) = unbounded();
         let set = Mutex::new(Set::of(settings.read(cx)));
         let known = Arc::new(Known {
@@ -185,10 +206,12 @@ impl Agents {
             states: Mutex::default(),
             home: launch.platform.folders().path(Folder::Home).to_owned(),
         });
-        let folder = own_folder(&launch.platform).map_err(|error| error.to_string());
+        let terraform = terraform(&known, launch, terraforms.read(cx));
+        let folder = own_folder(platform).map_err(|error| error.to_string());
         let bridge = folder.clone().and_then(|folder| {
             let options = Options { folder, version: env!("CARGO_PKG_VERSION").to_owned() };
-            Bridge::new(options, features(&known), known.clone()).map_err(|it| it.to_string())
+            Bridge::new(options, features(&known, terraform), known.clone())
+                .map_err(|it| it.to_string())
         });
         if let Err(error) = &bridge {
             eprintln!("overterm: no tools for agents: {error}");

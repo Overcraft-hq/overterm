@@ -1924,7 +1924,11 @@ the app depends on it.
 - **`Settings::marks` tells "not read" from "nothing marked"**
   (`kubernetes.contexts`, `terraform.roots`, `terraform.productionPattern`,
   `terraform.productionAccounts`). Nothing is production but by them, so a tool
-  that may change something goes by `Marks::Read` alone.
+  that may change something goes by `Marks::Read` alone. A mark that nobody
+  understands (a pattern that is no regular expression, an account of eleven
+  digits) is "not read" too, for the person meant something by it, and the
+  window says which. *Not asked about* is such a pattern or list taken out of the
+  file by somebody else: it held nothing, so nothing seems to change.
 - **At once, in what is open**: the editor's (`EditorPane::prefer`: the text, its
   folds, the caret and what can be undone stay) and those over Ghostty's
   configuration. Of `appearance.*` and `terminal.*` that is what the pane does;
@@ -3878,8 +3882,12 @@ tab) and a question with a few answers (`ask_user`), both from `core/crates/agen
 and both behind `agents.coordination`. A switch holds at once, also for the agents that
 run; one that somebody else turned in the file holds once the person has kept it.
 `agents.alwaysAllowedTools` is read, though no tool here offers "always" yet.
-Terraform's tools (`core/crates/terraform-agents`) follow when the app reads what the
-person marked as production. An agent finds the bridge only if it is started with it.
+Terraform's tools (`core/crates/terraform-agents`) are behind `terraform.enabled` and
+`terraform.agentAccess`, and off while the app doesn't know what the person marked as
+production (`agents/roots.rs`): an agent that calls one reads that. They and the editor's
+help have one `Runs` and one `Session`. *Not as in a terminal*: terraform has the app's own
+environment and not the login shell's, so what only the person's shell sets, `AWS_PROFILE`
+say, an agent's plan hasn't got. An agent finds the bridge only if it is started with it.
 
 **An agent is started in one place** (`agents/starts.rs`), a new one as one that goes on
 with a conversation, so that nobody who starts one can forget what it is to be refused.
