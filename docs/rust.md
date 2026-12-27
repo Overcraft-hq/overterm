@@ -32,6 +32,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
 | `core/crates/docker` | the Docker engine as Overterm speaks to it: found as the CLI finds it, reached over `overterm-net` (a remote one through the system's ssh forwarding its socket, started by `overterm-platform`), the `docker` CLI run through `overterm-platform` for what the API doesn't say (Compose's resolved files, buildx's history, Scout, a runtime's status), a fake engine of the tests' own; its answers, its log and JSON streams, archives, builds, Scout's reports, image names, stats, platforms, the lists' filter, Testcontainers' runs, Compose's projects — its files read, never written — and what they say (`facts`), an image older than its code (`stale`), a commit's plan, a volume's and a container's files; what a resource page's state shares, `page-state.md` |
 | `core/crates/usage` | what the agents used and what is left, from the files that Claude Code and Codex write themselves |
+| `core/crates/tasks` | what New Task began: each task's text, worktree, agent and pull request, kept beyond its tab; one put away and taken up again |
 | `core/crates/bridge` | the server by which agents reach the app's tools, and the one place where a person is asked for a yes |
 | `core/crates/logs` | a log read and kept, whoever writes it (Docker, Kubernetes): lines, the feed's bounded store, errors and pins, the paths a line names, a source followed again |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
@@ -43,7 +44,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/files` | the sidebar's files: a checkout as a tree, kept as the disk has it |
 | `desktop/crates/field` | one line to type in |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
-| `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
+| `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders, Overterm's own small files |
 | `core/crates/reader` | a file from anywhere, read by a program that closes itself off first: both halves of that |
 | `core/crates/model3d` | 3D files as meshes, materials and facts, read by a process of its own, `overterm-model` |
 | `core/crates/pictures` | pictures as pixels, still and moving, read by a process of its own, `overterm-picture` |
@@ -2495,6 +2496,31 @@ with ext4, from the system's memory:
 It held 5 MB then and took 17 MB at most on the way; with the 5 GB, 34 MB.
 `cargo run --release -p overterm-usage --example measure_usage` says them again,
 `… long` the last row. Neither it nor a test opens anybody's own logs.
+
+## The tasks
+
+`core/crates/tasks` (`overterm-tasks`) keeps what New Task began, one task a
+worktree, in `tasks.json` in the support folder: never in a repository, and with no
+interface. It asks neither git nor an agent; what is learnt elsewhere is noted.
+
+- **The file is Swift's**, with the same names. It is this user's alone, written
+  whole, and on the disk before it takes the old one's place
+  (`overterm_platform::kept`, for every crate's file of that kind).
+- **What this version can't read stays.** A field, a part of one, an agent or a
+  state of a pull request that it doesn't know is written again as it was, and an
+  entry that says no worktree is kept at the end. Known now is only what is written
+  over it.
+- **A file that can't be read isn't an empty one.** It is laid aside, beside it
+  (`tasks.unreadable-2026-12-27-143005.json`); one that can't even be looked at is
+  not written over until Overterm is started again. `Tasks::note` says either.
+- **An archived task keeps its place in the list**, also when another task takes its
+  folder: `archive::place` finds one beside it when it is taken up again.
+- **Deleted is a worktree that is gone from a disk that is there**
+  (`overterm_platform::is_deleted`). The task of one on a disk that nobody has
+  plugged in stays, however long.
+- **An agent's idea is never taken for the person's** (`is_an_agents`), also when the
+  file says it in a way that this version can't read; the same goes for an archived
+  one, which has no worktree on purpose.
 
 ## The agents' bridge
 

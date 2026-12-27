@@ -5040,6 +5040,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-tasks"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "overterm-activity",
+ "overterm-platform",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-terminal"
 version = "0.0.0"
 dependencies = [
