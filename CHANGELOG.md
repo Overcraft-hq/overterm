@@ -24,6 +24,7 @@ version is tagged `v<version>`.
 - Tabs: an answered question no longer takes an unseen failure's mark with it
 - Settings: Revert on a change made to settings.json from outside takes it out wherever it stands: in a file written on one line, behind another setting or written twice it stayed and took effect. Resetting a setting or a section does too, and comments and settings Overterm doesn't know are kept
 - Settings: a mark of production that can't be understood (a pattern that isn't one, an account that isn't twelve digits, a misspelt class) no longer counts as nothing marked: agents are held back as on production until it is mended, and Settings and the Terraform panel say which mark it is. Taking such a mark out of settings.json from outside is asked about
+- Snippets: a Makefile or justfile with Windows line endings lists every target and recipe; only the first showed
 
 ## 2.0.6 — 2026-12-27
 
