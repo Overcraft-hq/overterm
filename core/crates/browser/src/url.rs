@@ -310,6 +310,20 @@ impl Url {
         Some(percent_decode(bare).unwrap_or_else(|| bare.to_owned()))
     }
 
+    /// `percentEncodedHost`: as written, an IPv6 address in its brackets;
+    /// none without `//`.
+    pub fn encoded_host(&self) -> Option<&str> {
+        self.host.as_deref()
+    }
+
+    /// The same address with `port` in place of its own, as `URLComponents`
+    /// writes it once its `port` is set.
+    pub fn with_port(&self, port: i64) -> Url {
+        let mut url = Url { port: Some(port.to_string()), ..self.clone() };
+        url.text = url.written();
+        url
+    }
+
     /// `port`: none when not written, or empty.
     pub fn port(&self) -> Option<i64> {
         self.port.as_deref().and_then(|it| it.parse().ok())
