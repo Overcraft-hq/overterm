@@ -4,7 +4,8 @@
 pub const NO_WRITES: &str = "This version only reads: nothing in a cluster is changed from here.";
 const NO_TABS: &str = "This version opens no tab in a cluster: no shell, no attach, no kubectl.";
 const NO_FORWARDS: &str = "Port forwards aren't in this version yet.";
-const NO_DETAIL: &str = "An object's detail isn't in this version yet.";
+const NO_PEEK: &str = "Quick look isn't in this version yet: ↩ opens the detail.";
+const NO_METRICS: &str = "Metrics aren't in this version yet.";
 const NO_AGENT: &str = "Asking an agent about an object isn't in this version yet.";
 const NO_COMPARE: &str = "Comparing objects isn't in this version yet.";
 const NO_GROUPS: &str = "Only GitOps is grouped, and it isn't in this version yet.";
@@ -36,14 +37,17 @@ pub const KEYS: &[Key] = &[
     key("/", "Filter — web status:crashloopbackoff ns:shop -status:running label:app=web"),
     key("k", "Copy as kubectl — the selected objects' commands, else the list's"),
     key("?", "These keys"),
-    not("↩", "The detail: overview, YAML, events — a pod's logs", NO_DETAIL),
-    not("Space", "Quick look: a card over the list", NO_DETAIL),
-    not("l", "Logs: the pod's, followed", NO_DETAIL),
-    not("i", "YAML: the object's", NO_DETAIL),
-    not("v", "Events: what the cluster said of the object", NO_DETAIL),
-    not("h", "History: a workload's changes, newest first", NO_DETAIL),
-    not("x", "Dependency tree: what it owns, what it uses", NO_DETAIL),
-    not("m", "Metrics: CPU and memory", NO_DETAIL),
+    key("↩", "The detail: overview, YAML, events — a pod's logs"),
+    not("Space", "Quick look: a card over the list", NO_PEEK),
+    key("l", "Logs: the pod's, followed"),
+    key("i", "YAML: the object's"),
+    key("v", "Events: what the cluster said of the object"),
+    key("h", "History: a workload's changes, newest first"),
+    key("x", "Dependency tree: what it owns, what it uses"),
+    key("[", "Back to the object before, ] forward again"),
+    key("{", "The detail's tab before, } the next"),
+    key("Esc", "Close the detail"),
+    not("m", "Metrics: CPU and memory", NO_METRICS),
     not("a", "Ask an agent why", NO_AGENT),
     not("C", "Compare with… the same object elsewhere", NO_COMPARE),
     not("G", "GitOps: group by tool, source, owner or destination", NO_GROUPS),
@@ -67,6 +71,22 @@ pub const KEYS: &[Key] = &[
     not("y", "Edit the YAML", NO_WRITES),
     not("⌫", "Delete", NO_WRITES),
 ];
+
+/// What would be done to an object of `kind`, by name and key. None of it is there yet.
+pub fn verbs(kind: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
+    let is_run = matches!(kind, "pods" | "deployments.apps" | "statefulsets.apps");
+    let all = [
+        ("Ask an Agent Why…", "a", true),
+        ("Shell in a Tab", "e", kind == "pods"),
+        ("Attach in a Tab", "A", kind == "pods"),
+        ("Port-Forward…", "f", is_run || kind == "services"),
+        ("Restart…", "r", is_run || kind == "daemonsets.apps"),
+        ("Scale…", "=", is_run && kind != "pods"),
+        ("Edit YAML", "y", true),
+        ("Delete…", "⌫", true),
+    ];
+    all.into_iter().filter(|it| it.2).map(|it| (it.0, it.1))
+}
 
 pub fn find(sign: &str) -> Option<&'static Key> {
     KEYS.iter().find(|key| key.sign == sign)

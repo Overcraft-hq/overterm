@@ -4,6 +4,8 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use futures::task::SpawnExt;
+use overterm_kube_detail::object::Place;
+use overterm_kube_detail::tab::Tab;
 use overterm_kube_fake::Reply;
 use overterm_kube_fake::api::acme;
 use overterm_kube_fake::lists::{Streams, refusal};
@@ -323,4 +325,58 @@ fn a_prometheus_is_read_only_while_somebody_looks() {
     let mut opened = world.opened();
     opened.sort();
     assert_eq!(opened, ["shop", "shop monitoring/prometheus:9090"], "each its own way");
+}
+
+/// A pod as its server has it, in a version of its own.
+fn cart(version: u32, phase: &str) -> String {
+    format!(
+        r#"{{"kind":"Pod","apiVersion":"v1","metadata":{{"name":"cart","namespace":"shop","uid":"1","resourceVersion":"{version}"}},"spec":{{"containers":[{{"name":"app","image":"cart:1"}}]}},"status":{{"phase":"{phase}"}}}}"#
+    )
+}
+
+#[test]
+fn one_object_is_asked_for_while_somebody_looks() {
+    const CART: &str = "/api/v1/namespaces/shop/pods/cart";
+    let (world, client) = acme_world();
+    world.fake.says(CART, Some(Reply::json(200, cart(7, "Pending"))));
+    let changed = format!(r#"{{"type":"MODIFIED","object":{}}}"#, cart(8, "Running")) + "\n";
+    let watch = "/api/v1/namespaces/shop/pods?watch=1";
+    world.fake.says(watch, Some(Reply::json(200, changed)));
+    let place = Place::new(Kind::pods(), "Pod", Some("shop"), "cart");
+    let (kept, runs) = client.detail(Detail::new(place, None, 20), || {});
+    world.pool.spawn(runs).unwrap();
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(asked(&world, "pods"), 0, "nobody looks");
+    kept.with(|it, _| it.look(Tab::Yaml, true));
+    let phase =
+        || kept.read(|it| Some(it.object()?.json()["status"]["phase"].as_str()?.to_owned()));
+    until("what is told of it is there", || phase().as_deref() == Some("Running"));
+    let asks = world.fake.asked();
+    let watched = asks.iter().find(|it| it.contains(watch)).unwrap();
+    assert!(watched.contains("fieldSelector=metadata.name%3Dcart"), "{watched}");
+    assert!(watched.contains("resourceVersion=7"), "{watched}");
+    assert_eq!(asked(&world, "/events"), 0);
+    // Put away, and nothing is asked however long it is.
+    kept.with(|it, _| it.look(Tab::Yaml, false));
+    until("nothing is open", || world.fake.watches() <= 1);
+    std::thread::sleep(Duration::from_millis(50));
+    let before = asked(&world, "/pods");
+    for _ in 0..5 {
+        world.hands.go_to_the_next();
+    }
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(asked(&world, "/pods"), before);
+}
+
+#[test]
+fn a_secret_is_never_asked_for() {
+    let (world, client) = acme_world();
+    let place = Place::new(Kind::new("", "v1", "secrets", true), "Secret", Some("shop"), "db");
+    let (kept, runs) = client.detail(Detail::new(place, None, 20), || {});
+    world.pool.spawn(runs).unwrap();
+    for tab in [Tab::Overview, Tab::Yaml, Tab::History, Tab::Events] {
+        kept.with(|it, _| it.look(tab, true));
+    }
+    until("its events are asked for", || asked(&world, "/events") > 0);
+    assert_eq!(asked(&world, "/secrets"), 0);
 }

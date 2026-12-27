@@ -29,6 +29,7 @@ use crate::page::{Over, Page};
 use crate::picker::Of;
 use crate::{Clusters, KUBERNETES, Kubernetes, Options, clusters};
 
+mod detail;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
 
@@ -186,6 +187,7 @@ pub fn options() -> Options {
         kubectl: None,
         most: 4,
         idle: Duration::from_secs(600),
+        streams: 10,
     }
 }
 

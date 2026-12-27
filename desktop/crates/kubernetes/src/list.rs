@@ -1,6 +1,7 @@
 //! The kind that is shown, as rows: what each cell says, and what can be done to a row.
 
 use gpui::{Context, FocusHandle, FontWeight, Pixels, Point, Window, div, prelude::*, px};
+use overterm_kube_detail::tab::Tab;
 use overterm_kube_rows::health::Tone;
 use overterm_kube_rows::label;
 use overterm_kube_rows::row::RowId;
@@ -10,6 +11,7 @@ use overterm_resource_list::{Cell, Column, Kept, Listing, Lists, Look, Sort};
 use overterm_window::{ChromeTheme, Entry, MenuItem, color, status};
 
 use crate::clusters::wall;
+use crate::detail::From;
 use crate::keys;
 use crate::page::Page;
 
@@ -161,8 +163,22 @@ impl Lists for Page {
         self.sort_by(sort, cx);
     }
 
-    fn opened(&mut self, _: usize, _: &mut Window, cx: &mut Context<Self>) {
-        self.say_why("↩", cx);
+    /// The detail follows one plain press, in the tab that shows.
+    fn pressed(&mut self, at: usize, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(place) = self.name(at).and_then(|id| self.place_of_row(&id)) {
+            self.open_place(place, From::List, cx);
+        }
+    }
+
+    /// A pod's log is what it is opened for, and of the others there may be many.
+    fn opened(&mut self, at: usize, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(place) = self.name(at).and_then(|id| self.place_of_row(&id)) else { return };
+        if place.is_pod() {
+            self.tab = Tab::Logs;
+        } else if self.tab == Tab::Logs {
+            self.tab = Tab::Overview;
+        }
+        self.open_place(place, From::List, cx);
     }
 
     fn peeked(&mut self, _: usize, _: &mut Window, cx: &mut Context<Self>) {
@@ -202,22 +218,10 @@ impl Lists for Page {
             Entry::Line,
         ];
         // What isn't there yet is there to be read, and why.
-        let kind = &*self.kind;
-        let is_run = matches!(kind, "pods" | "deployments.apps" | "statefulsets.apps");
-        let not: [(&str, &str, bool); 8] = [
-            ("Ask an Agent Why…", "a", true),
-            ("Shell in a Tab", "e", kind == "pods"),
-            ("Attach in a Tab", "A", kind == "pods"),
-            ("Port-Forward…", "f", is_run || kind == "services"),
-            ("Restart…", "r", is_run || kind == "daemonsets.apps"),
-            ("Scale…", "=", is_run && kind != "pods"),
-            ("Edit YAML", "y", true),
-            ("Delete…", "⌫", true),
-        ];
-        entries.extend(not.into_iter().filter(|it| it.2).map(|(label, sign, _)| {
+        entries.extend(keys::verbs(&self.kind).map(|(label, sign)| {
             let why = keys::find(sign).and_then(|key| key.why).unwrap_or_default();
             let item = MenuItem::new(label, |_, _| {}).enabled(false).key(Some(sign.into()));
-            Entry::from(item.detail(Some(why.into())))
+            <Entry as std::convert::From<_>>::from(item.detail(Some(why.into())))
         }));
         entries
     }

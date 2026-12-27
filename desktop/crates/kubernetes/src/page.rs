@@ -9,6 +9,7 @@
 //! - **It changes nothing in a cluster.** What would is there, greyed, with the reason.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 use std::time::Duration;
 
 use futures::StreamExt as _;
@@ -19,6 +20,9 @@ use gpui::{
 };
 use overterm_field::{Field, FieldEvent, here};
 use overterm_kube::{Client, Context, Kept, Stand, seed};
+use overterm_kube_detail::object::Place;
+use overterm_kube_detail::tab::Tab;
+use overterm_kube_detail::visits::Visits;
 use overterm_kube_rows::discovery::Discovery;
 use overterm_kube_rows::filter::Filter;
 use overterm_kube_rows::follow::{Follow, News};
@@ -32,12 +36,13 @@ use overterm_kube_rows::slots::For;
 use overterm_kube_rows::status::Status;
 use overterm_kube_rows::view::{Drawn, Sort, View};
 use overterm_kube_rows::wire::Occasion;
-use overterm_resource_list::{Listing, chosen_names, typed};
+use overterm_resource_list::{Detail, Listing, chosen_names, typed};
 use overterm_window::{ChromeTheme, Workspace};
 
 use crate::catalog::{Catalog, Offered, Section};
 use crate::clusters::{Clusters, wall};
 use crate::command::{Command, Does, Named};
+use crate::detail::{LogLook, Opened};
 use crate::keys;
 use crate::kubectl;
 use crate::panel::Types;
@@ -66,7 +71,7 @@ pub struct Followed {
 /// The cluster that is looked at.
 pub struct Looks {
     pub context: Context,
-    client: Client,
+    pub client: Client,
     _runs: Task<()>,
     /// Which ways it goes by.
     generation: u64,
@@ -78,6 +83,9 @@ pub struct Looks {
     pub scope: Scope,
     pub list: Option<Followed>,
     names: Option<Followed>,
+    /// The object beside the list, and those before it.
+    pub opened: Option<Opened>,
+    pub visits: Visits<Place>,
 }
 
 pub struct Page {
@@ -107,9 +115,16 @@ pub struct Page {
     /// What the last key came to, until the next.
     pub says: Option<String>,
     pub over: Option<Over>,
+    /// Kept from one object to the next.
+    pub tab: Tab,
+    /// The sections of an overview that were unfolded, by their titles.
+    pub unfolded: HashSet<String>,
+    pub log: LogLook,
+    /// How wide the detail is.
+    pub pane: Detail,
     tells: mpsc::UnboundedSender<()>,
     _told: Task<()>,
-    _hears: [Subscription; 3],
+    _hears: [Subscription; 4],
     /// Ages go on while nothing changes.
     ages: Option<Task<()>>,
 }
@@ -134,10 +149,12 @@ impl Page {
         });
         let finds = cx.new(|cx| Field::new("Find a kind", cx));
         let filters = cx.new(|cx| Field::new("Filter", cx));
+        let log_filters = cx.new(|cx| Field::new("Filter the log", cx));
         let _hears = [
             cx.observe(&clusters, |this, _, cx| this.sync(cx)),
             here::subscribe(&finds, window, cx, Self::finds_said),
             here::subscribe(&filters, window, cx, Self::filter_said),
+            here::subscribe(&log_filters, window, cx, Self::log_filter_said),
         ];
         Self {
             clusters,
@@ -161,6 +178,10 @@ impl Page {
             listing: Listing::new(Vec::new()),
             says: None,
             over: None,
+            tab: Tab::Overview,
+            unfolded: HashSet::new(),
+            log: LogLook::new(log_filters),
+            pane: Detail::default(),
             tells,
             _told,
             _hears,
@@ -181,12 +202,14 @@ impl Page {
                 looks.names = None;
                 looks.look(false);
             }
+            self.look_again(cx);
             return;
         }
         self.sync(cx);
         if let Some(looks) = &self.looks {
             looks.look(true);
         }
+        self.look_again(cx);
         self.heard(cx);
         self.ages = Some(cx.spawn(async move |this, cx| {
             loop {
@@ -259,12 +282,14 @@ impl Page {
             scope,
             list: None,
             names: None,
+            opened: None,
+            visits: Visits::default(),
         });
         self.empty();
         cx.notify();
     }
 
-    fn tell(&self) -> impl Fn() + Send + Sync + 'static {
+    pub fn tell(&self) -> impl Fn() + Send + Sync + 'static {
         let tells = self.tells.clone();
         move || drop(tells.unbounded_send(()))
     }
@@ -294,6 +319,11 @@ impl Page {
                 looks.version = cluster.version().map(|it| it.full.clone());
                 if looks.discovery.as_ref() != cluster.discovery() {
                     looks.discovery = cluster.discovery().cloned();
+                    if let Some((opened, discovery)) =
+                        looks.opened.as_ref().zip(looks.discovery.clone())
+                    {
+                        opened.kept.with(|it, _| it.discovered(Arc::new(discovery)));
+                    }
                 }
             }
             is_new
@@ -323,6 +353,7 @@ impl Page {
         if news != News::Nothing || self.over.is_some() {
             cx.notify();
         }
+        self.heard_detail(cx);
     }
 
     /// Follows the kind that is shown, from nothing.
@@ -567,7 +598,7 @@ impl Page {
         for list in looks.list.iter().chain(&looks.names) {
             list.follow.with(|it, _| it.retry(Occasion::Press));
         }
-        cx.notify();
+        self.read_again(cx);
     }
 
     pub fn stand(&self, cx: &gpui::App) -> Stand {
@@ -602,6 +633,26 @@ impl Page {
         let (discovery, name) = (looks.discovery.as_ref()?, &looks.context.name);
         let (scope, wide) = (&looks.scope, self.layout.wide);
         Some(kubectl::list(name, &offered.served, discovery, scope, &self.selectors, wide))
+    }
+
+    /// Writes a text into a file that the person names.
+    pub fn save(&mut self, name: String, text: String, cx: &mut Cx<Self>) {
+        let folders = self.clusters.read(cx).platform().folders().clone();
+        let folder = folders.path(overterm_platform::Folder::Downloads).to_owned();
+        let asked = cx.prompt_for_new_path(&folder, Some(&name));
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(path))) = asked.await else { return };
+            let written = {
+                let path = path.clone();
+                cx.background_executor().spawn(async move { std::fs::write(path, text) }).await
+            };
+            let says = match written {
+                Ok(()) => format!("Written to {}.", path.display()),
+                Err(error) => format!("{} couldn't be written: {error}.", path.display()),
+            };
+            let _ = this.update(cx, |this, cx| this.say(says, cx));
+        })
+        .detach();
     }
 
     // What lies over it.
@@ -665,7 +716,8 @@ impl Page {
             Some(Over::Picker { field, .. } | Over::Command { field, .. }) => Some(field.clone()),
             _ => None,
         };
-        for field in [self.finds.clone(), self.filters.clone()].iter().chain(&over) {
+        let fields = [self.finds.clone(), self.filters.clone(), self.log.filters.clone()];
+        for field in fields.iter().chain(&over) {
             self.color(field, cx);
         }
         cx.notify();
@@ -684,7 +736,7 @@ impl Page {
         });
     }
 
-    fn clipboard(&mut self, field: &Entity<Field>, event: &FieldEvent, cx: &mut Cx<Self>) {
+    pub fn clipboard(&mut self, field: &Entity<Field>, event: &FieldEvent, cx: &mut Cx<Self>) {
         let (field, event) = (field.clone(), event.clone());
         let _ = self.window.update(cx, |it, cx| it.field_said(&field, &event, cx));
     }
@@ -920,6 +972,15 @@ impl Page {
                 }
             }
             "?" => self.over = Some(Over::Keys),
+            "l" => self.open_tab(Tab::Logs, cx),
+            "i" => self.open_tab(Tab::Yaml, cx),
+            "v" => self.open_tab(Tab::Events, cx),
+            "h" => self.open_tab(Tab::History, cx),
+            "x" => self.show_tree(cx),
+            "[" => self.go_back(cx),
+            "]" => self.go_forward(cx),
+            "{" => self.step_tab(-1, cx),
+            "}" => self.step_tab(1, cx),
             _ => match keys::find(sign).and_then(|key| key.why) {
                 Some(why) => self.say(why, cx),
                 None => return false,
@@ -960,6 +1021,10 @@ impl Page {
             "backspace" | "delete" => Some("⌫"),
             _ => typed(event),
         };
+        // First the detail goes, then what is chosen.
+        if key.key == "escape" && self.close_detail(window, cx) {
+            return stops(cx);
+        }
         // `m` is the list's, where it opens the menu of what is chosen; here it is the
         // metrics'.
         let is_ours = sign.is_some_and(|sign| sign == "m" || sign == "⌫");
@@ -975,7 +1040,7 @@ impl Page {
 }
 
 impl Looks {
-    fn follow(
+    pub fn follow(
         &self,
         kind: Kind,
         follow: Follow,

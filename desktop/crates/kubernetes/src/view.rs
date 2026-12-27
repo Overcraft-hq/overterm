@@ -14,7 +14,7 @@ use overterm_kube_rows::health::says_what_is_wrong;
 use overterm_kube_rows::problem::SignIn;
 use overterm_kube_rows::scope::Scope;
 use overterm_kube_rows::shown::Layout;
-use overterm_resource_list::list;
+use overterm_resource_list::{list, with_detail};
 use overterm_window::{ChromeTheme, Entry, Icon, MenuItem, button, color, icon, push, status, tip};
 
 use crate::catalog::{Offered, Section};
@@ -38,7 +38,11 @@ pub fn class_color(class: Class, theme: &ChromeTheme) -> Hsla {
 }
 
 /// Words with a border, to be pressed.
-fn chip(id: &'static str, words: impl Into<SharedString>, theme: &ChromeTheme) -> Stateful<Div> {
+pub fn chip(
+    id: &'static str,
+    words: impl Into<SharedString>,
+    theme: &ChromeTheme,
+) -> Stateful<Div> {
     let (words, hovered): (SharedString, _) = (words.into(), theme.row_hovered);
     div()
         .id(id)
@@ -61,7 +65,7 @@ fn chip(id: &'static str, words: impl Into<SharedString>, theme: &ChromeTheme) -
 }
 
 /// The same, greyed, with the reason on it.
-fn greyed(
+pub fn greyed(
     id: &'static str,
     words: &'static str,
     why: &'static str,
@@ -74,7 +78,7 @@ fn greyed(
         .aria_description(why)
 }
 
-fn field(field: &Entity<Field>, picture: Icon, theme: &ChromeTheme) -> Div {
+pub fn field(field: &Entity<Field>, picture: Icon, theme: &ChromeTheme) -> Div {
     div()
         .flex()
         .items_center()
@@ -535,22 +539,7 @@ impl Page {
         });
         let Some(text) = text else { return self.say("There is nothing to export yet.", cx) };
         let name = export::file_name(&looks.context.name, &list.kind, &looks.scope);
-        let folders = self.clusters.read(cx).platform().folders().clone();
-        let folder = folders.path(overterm_platform::Folder::Downloads).to_owned();
-        let asked = cx.prompt_for_new_path(&folder, Some(&name));
-        cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(path))) = asked.await else { return };
-            let written = {
-                let path = path.clone();
-                cx.background_executor().spawn(async move { std::fs::write(path, text) }).await
-            };
-            let says = match written {
-                Ok(()) => format!("Written to {}.", path.display()),
-                Err(error) => format!("{} couldn't be written: {error}.", path.display()),
-            };
-            let _ = this.update(cx, |this, cx| this.say(says, cx));
-        })
-        .detach();
+        self.save(name, text, cx);
     }
 
     /// Lines under the header: what is asked of the server, what was wrong with the
@@ -795,10 +784,12 @@ impl Render for Page {
             None => {
                 let empty = (self.view.is_empty()).then(|| self.nothing(cx));
                 let rows = list(self, "objects", empty, window, cx);
+                let detail = self.detail_drawn(cx);
+                let body = with_detail(self, |it| &mut it.pane, rows, detail, &theme, cx);
                 middle
                     .children(self.header(cx))
                     .children(self.lines())
-                    .child(div().flex_1().min_h_0().child(rows))
+                    .child(div().flex_1().min_h_0().child(body))
                     .children(self.foot(cx))
             }
         };

@@ -3,6 +3,8 @@
 
 use gpui::{AppContext as _, HeadlessAppContext};
 
+use overterm_kube_detail::tab::Tab;
+
 use super::*;
 
 #[cfg(target_os = "macos")]
@@ -31,27 +33,28 @@ fn theme(is_dark: bool) -> overterm_window::ChromeTheme {
     overterm_window::ChromeTheme::of(ground, if is_dark { light } else { Tone(0.11, 0.11, 0.12) })
 }
 
-#[test]
-fn the_page() {
-    for (name, is_dark, context, over) in [
-        ("page-dark", true, "fake-dev", ""),
-        ("page-light", false, "fake-prod", ""),
-        ("page-picker", true, "fake-dev", "n"),
-        ("page-keys", true, "fake-dev", "?"),
-    ] {
-        let Some(mut cx) = headless() else {
-            eprintln!("no pictures: nothing here can draw");
-            return;
-        };
+/// A page that is drawn as it would be in a window, with nothing else in it.
+struct Drawn {
+    cx: HeadlessAppContext,
+    window: gpui::WindowHandle<Page>,
+    page: Entity<Page>,
+    _fake: Fake,
+}
+
+impl Drawn {
+    fn new(is_dark: bool, context: &str) -> Option<Self> {
+        let mut cx = headless()?;
         cx.background_executor().allow_parking();
         cx.update(|cx| {
             overterm_fonts::register(|fonts| cx.text_system().add_fonts(fonts)).unwrap();
         });
         let fake = server();
+        super::detail::speaks(&fake);
+        fake.list("/api/v1/secrets", |it| it.put("shop", "db", "Opaque"));
         let (clusters, _) = cx.update(|cx| made(&fake, options(), cx));
         let page = Rc::new(RefCell::new(None));
         let theirs = page.clone();
-        let opened = cx.open_window(size(px(1_200.), px(760.)), move |window, cx| {
+        let opened = cx.open_window(size(px(1_400.), px(860.)), move |window, cx| {
             let types: crate::Types = Rc::new(|_, _, _, _| {});
             let made = cx
                 .new(|cx| Page::new(clusters, gpui::WeakEntity::new_invalid(), types, window, cx));
@@ -64,41 +67,119 @@ fn the_page() {
         });
         let window = opened.unwrap();
         let page = page.borrow().clone().unwrap();
-        let start = Instant::now();
-        let mut is_picked = false;
-        loop {
-            cx.background_executor().advance_clock(Duration::from_millis(50));
-            cx.run_until_parked();
-            let rows = cx.update(|cx| page.read(cx).view.len());
-            let has = cx.update(|cx| page.read(cx).clusters.read(cx).is_read);
-            if has && !is_picked {
-                is_picked = true;
-                cx.update(|cx| page.update(cx, |it, cx| it.pick_context(context, cx)));
-            } else if is_picked && rows > 0 {
-                break;
-            }
-            assert!(start.elapsed() < Duration::from_secs(20), "no rows came");
-            std::thread::sleep(Duration::from_millis(2));
-        }
-        for at in 0..6 {
-            cx.update_window(window.into(), |_, window, cx| {
-                if at == 0 && !over.is_empty() {
-                    page.update(cx, |it, cx| it.press(over, window, cx));
-                }
-                window.refresh();
-                window.draw(cx).clear(cx);
+        let mut drawn = Self { cx, window, page, _fake: fake };
+        drawn.until(|it, cx| it.clusters.read(cx).is_read);
+        drawn.update(|it, _, cx| it.pick_context(context, cx));
+        drawn.until(|it, _| !it.view.is_empty());
+        Some(drawn)
+    }
+
+    fn update(&mut self, change: impl FnOnce(&mut Page, &mut Window, &mut Context<Page>)) {
+        let page = self.page.clone();
+        self.cx
+            .update_window(self.window.into(), |_, window, cx| {
+                page.update(cx, |it, cx| change(it, window, cx));
             })
             .unwrap();
-            cx.run_until_parked();
-            std::thread::sleep(Duration::from_millis(20));
-            cx.background_executor().advance_clock(Duration::from_millis(100));
+    }
+
+    fn until(&mut self, mut is_so: impl FnMut(&Page, &App) -> bool) {
+        let start = Instant::now();
+        loop {
+            self.cx.background_executor().advance_clock(Duration::from_millis(50));
+            self.cx.run_until_parked();
+            let page = self.page.clone();
+            if self.cx.update(|cx| is_so(page.read(cx), cx)) {
+                return;
+            }
+            assert!(start.elapsed() < Duration::from_secs(20), "it never came");
+            std::thread::sleep(Duration::from_millis(2));
         }
-        let picture = cx.capture_screenshot(window.into()).unwrap();
+    }
+
+    fn keep(mut self, name: &str) {
+        for _ in 0..8 {
+            self.cx
+                .update_window(self.window.into(), |_, window, cx| {
+                    window.refresh();
+                    window.draw(cx).clear(cx);
+                })
+                .unwrap();
+            self.cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(20));
+            self.cx.background_executor().advance_clock(Duration::from_millis(100));
+        }
+        let picture = self.cx.capture_screenshot(self.window.into()).unwrap();
         if let Some(folder) = std::env::var_os("OVERTERM_PICTURES") {
             std::fs::create_dir_all(&folder).unwrap();
             picture.save(Path::new(&folder).join(format!("{name}.png"))).unwrap();
         }
         let points: std::collections::HashSet<_> = picture.pixels().map(|it| it.0).collect();
         assert!(points.len() > 20, "{name} is empty");
+    }
+}
+
+#[test]
+fn the_page() {
+    for (name, is_dark, context, over) in [
+        ("page-dark", true, "fake-dev", ""),
+        ("page-light", false, "fake-prod", ""),
+        ("page-picker", true, "fake-dev", "n"),
+        ("page-keys", true, "fake-dev", "?"),
+    ] {
+        let Some(mut drawn) = Drawn::new(is_dark, context) else {
+            eprintln!("no pictures: nothing here can draw");
+            return;
+        };
+        if !over.is_empty() {
+            drawn.update(|it, window, cx| {
+                it.press(over, window, cx);
+            });
+        }
+        drawn.keep(name);
+    }
+}
+
+#[test]
+fn an_object() {
+    for (name, is_dark, kind, tab) in [
+        ("detail-overview-dark", true, "deployments.apps", Tab::Overview),
+        ("detail-overview-light", false, "pods", Tab::Overview),
+        ("detail-log-dark", true, "pods", Tab::Logs),
+        ("detail-log-light", false, "deployments.apps", Tab::Logs),
+        ("detail-yaml", true, "deployments.apps", Tab::Yaml),
+        ("detail-events", false, "pods", Tab::Events),
+        ("detail-history", true, "deployments.apps", Tab::History),
+        ("detail-secret", true, "secrets", Tab::Overview),
+    ] {
+        let Some(mut drawn) = Drawn::new(is_dark, "fake-dev") else { return };
+        drawn.update(|it, _, cx| it.show_kind(kind, cx));
+        drawn.until(|it, _| !it.view.is_empty());
+        drawn.update(|it, window, cx| {
+            it.tab = tab;
+            overterm_resource_list::Lists::pressed(it, 0, window, cx);
+        });
+        drawn.until(|it, cx| {
+            let is_there = it.opened_detail().unwrap().kept.read(|it| match tab {
+                Tab::Events => it.events().read.is_some(),
+                Tab::History => it.history().is_some_and(|it| it.entries.len() > 1),
+                Tab::Overview if kind != "secrets" => {
+                    it.tree().is_some_and(|it| !it.root.children.is_empty())
+                }
+                _ => true,
+            });
+            is_there && (tab != Tab::Logs || !it.log_text(cx).is_empty())
+        });
+        if tab == Tab::History {
+            drawn.update(|it, _, cx| {
+                let history = it.opened_detail().unwrap();
+                let id = history.kept.read(|it| {
+                    let entries = &it.history().unwrap().entries;
+                    entries.iter().find(|it| it.revision.is_some()).unwrap().id.clone()
+                });
+                it.turn_change(&id, cx);
+            });
+        }
+        drawn.keep(name);
     }
 }

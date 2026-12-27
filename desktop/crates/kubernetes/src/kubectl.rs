@@ -62,14 +62,61 @@ pub fn list(
     }
 }
 
+fn at(context: &str, namespace: Option<&str>) -> String {
+    let place = namespace.map(|it| format!(" -n {}", quoted(it))).unwrap_or_default();
+    format!("kubectl --context {}{place}", quoted(context))
+}
+
+/// What was said about an object. A cluster-wide one's events are in whichever namespace
+/// they were told of.
+pub fn events(context: &str, served: &Served, discovery: &Discovery, id: Id) -> String {
+    let everywhere = if id.namespace.is_none() { " -A" } else { "" };
+    let what = format!("{}/{}", resource(served, discovery), id.name);
+    format!("{} events{everywhere} --for {}", at(context, id.namespace), quoted(&what))
+}
+
+/// Whose log.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Logs {
+    Pod {
+        container: Option<String>,
+        is_previous: bool,
+    },
+    /// Of all pods with this label, so many at once.
+    Of {
+        label: String,
+        most: usize,
+    },
+}
+
+pub fn logs(context: &str, id: Id, logs: &Logs, since: Option<u32>, has_times: bool) -> String {
+    let mut line = at(context, id.namespace) + " logs";
+    match logs {
+        Logs::Pod { container, is_previous } => {
+            line += &format!(" {}", quoted(id.name));
+            if let Some(container) = container {
+                line += &format!(" -c {}", quoted(container));
+            }
+            if *is_previous {
+                line += " --previous";
+            }
+        }
+        Logs::Of { label, most } => {
+            let label = quoted(label);
+            line += &format!(" -l {label} --all-containers --prefix --max-log-requests={most}");
+        }
+    }
+    if let Some(since) = since {
+        line += &format!(" --since={since}s");
+    }
+    if has_times { line + " --timestamps" } else { line }
+}
+
 /// One object. A Secret is described, which says how long its values are: `-o yaml` would
 /// print them.
 pub fn object(context: &str, served: &Served, discovery: &Discovery, id: Id) -> String {
     let what = quoted(&resource(served, discovery));
-    let mut line = format!("kubectl --context {}", quoted(context));
-    if let Some(namespace) = id.namespace {
-        line += &format!(" -n {}", quoted(namespace));
-    }
+    let line = at(context, id.namespace);
     let name = quoted(id.name);
     if is_secret(served) {
         format!("{line} describe {what} {name}")
@@ -114,6 +161,26 @@ mod tests {
         assert_eq!(
             object("dev", served("pods"), &discovery, id),
             "kubectl --context dev -n shop get po db -o yaml",
+        );
+        assert_eq!(
+            events("dev", served("deployments"), &discovery, id),
+            "kubectl --context dev -n shop events --for deploy/db",
+        );
+        let node = Id { namespace: None, name: "one" };
+        assert_eq!(
+            events("dev", served("nodes"), &discovery, node),
+            "kubectl --context dev events -A --for no/one",
+        );
+        let pod = Logs::Pod { container: Some("app".into()), is_previous: true };
+        assert_eq!(
+            logs("dev", id, &pod, Some(300), true),
+            "kubectl --context dev -n shop logs db -c app --previous --since=300s --timestamps",
+        );
+        let of = Logs::Of { label: "app in (web)".into(), most: 10 };
+        assert_eq!(
+            logs("dev", id, &of, None, false),
+            "kubectl --context dev -n shop logs -l 'app in (web)' --all-containers --prefix \
+             --max-log-requests=10",
         );
     }
 }

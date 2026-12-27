@@ -11,6 +11,8 @@ workspace = true
 
 [dependencies]
 futures.workspace = true
+# One object, as somebody looks at it.
+overterm-kube-detail = { path = "../kube-detail" }
 # The paths of a Prometheus that are let through, and what is asked of it.
 overterm-kube-prometheus = { path = "../kube-prometheus" }
 # How a context signs in, in the words its problems are said with.

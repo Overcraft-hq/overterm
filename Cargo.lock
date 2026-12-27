@@ -5016,6 +5016,7 @@ version = "0.0.0"
 dependencies = [
  "futures",
  "mio",
+ "overterm-kube-detail",
  "overterm-kube-fake",
  "overterm-kube-prometheus",
  "overterm-kube-rows",
@@ -5039,6 +5040,19 @@ dependencies = [
  "overterm-kube-prometheus",
  "overterm-kube-rows",
  "proptest",
+ "serde_json",
+]
+
+[[package]]
+name = "overterm-kube-detail"
+version = "0.0.0"
+dependencies = [
+ "overterm-kube-metrics",
+ "overterm-kube-rows",
+ "overterm-logs",
+ "overterm-masking",
+ "proptest",
+ "regex",
  "serde_json",
 ]
 
@@ -5112,13 +5126,16 @@ dependencies = [
  "gpui_platform_apple",
  "gpui_renderer_wgpu",
  "image",
+ "jiff 1.1.1",
  "overterm-command-line",
  "overterm-field",
  "overterm-fonts",
  "overterm-kube",
+ "overterm-kube-detail",
  "overterm-kube-fake",
  "overterm-kube-prometheus",
  "overterm-kube-rows",
+ "overterm-logs",
  "overterm-net",
  "overterm-platform",
  "overterm-resource-list",

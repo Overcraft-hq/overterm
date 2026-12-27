@@ -52,6 +52,8 @@ pub struct Options {
     pub kubectl: Option<String>,
     pub most: usize,
     pub idle: Duration,
+    /// So many containers' logs are followed at once where they are merged.
+    pub streams: usize,
 }
 
 impl Options {
@@ -71,6 +73,7 @@ impl Options {
             idle: Duration::from_secs_f64(
                 number("kubernetes.proxyIdleMinutes", 10.0).clamp(0.1, 1_440.0) * 60.0,
             ),
+            streams: number("kubernetes.logStreams", 10.0).clamp(1.0, 50.0) as usize,
         }
     }
 }

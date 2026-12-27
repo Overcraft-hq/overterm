@@ -27,6 +27,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/masking` | what must not be read in a text somebody else wrote: credentials, an address's password |
 | `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |
 | `core/crates/kube` | the way to a cluster: a person's contexts from `kubectl`'s own files, and what is asked of one |
+| `core/crates/kube-detail` | one object: what is said of it, what hangs on it, its events, history, YAML and logs, and when each is read |
 | `core/crates/kube-fake` | a cluster's API server that is made up, for tests: as values, and over HTTP on 127.0.0.1 |
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
 | `core/crates/kube-metrics` | what a cluster's pods and nodes use, from metrics-server while somebody looks, and what objects say of themselves in numbers |
@@ -58,7 +59,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/info` | what runs in a tab, in a panel under it; the one reading of the computer for the app |
 | `desktop/crates/resource-list` | the list of any page that shows many of one kind: columns, sort, choice and keys, its rows the page's |
 | `desktop/crates/chart-view` | a chart over time, drawn: one for every page that has any |
-| `desktop/crates/kubernetes` | the Kubernetes page: contexts, every kind of a cluster as a list; it only reads |
+| `desktop/crates/kubernetes` | the Kubernetes page: contexts, every kind of a cluster as a list, one object beside it; it only reads |
 | `desktop/crates/inbox` | all that waits for the person in one list, and answered there |
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
@@ -2567,6 +2568,24 @@ of. It only reads: nothing in it can change anything in a cluster.
   be told to refuse, to hold its answers, to say something word for word, to cut
   connections; and it keeps every request.
 
+## One object (`overterm-kube-detail`)
+
+`core/crates/kube-detail` is what the detail shows and what it has to read for that. It has
+no connection either: `overterm-kube` asks for it (`Client::detail`).
+
+- **Each tab asks for its own.** Overview, History and YAML follow the object by a watch of
+  one name; events and the tree's lists are read while their tab shows; a log is a stream
+  that ends with its tab. Put away, nothing is open.
+- **A Secret is never asked for**, on any tab: one GET would bring all its values. It is
+  `State::Withheld`, and only its events are read.
+- **`last-applied` and the managers' fields are cut as the object is read**, not where it is
+  drawn, and values that look like secrets are masked in the YAML, the overview and a diff.
+  Two sides of a diff are masked together: a password that changed says so, not what it was.
+- **The tree is read once, by a few lists at a time**, with a limit each. What couldn't be
+  listed is a note under it, never a gap.
+- **A log goes on from its last line's second** and drops what it has already. Merged logs
+  follow so many containers at once (`kubernetes.logStreams`) and say how many are left out.
+
 ## What Argo CD and Flux deploy
 
 `core/crates/kube-gitops` (`overterm-kube-gitops`) reads their objects, from
@@ -2839,6 +2858,13 @@ cluster, kind and namespaces it looks at.
 - **It follows what it shows, and only while it shows.** One kind's list, and the
   namespaces' names for as long as something asks for them. A page that goes from the screen
   closes all it has open and keeps its rows; the proxy goes when nobody used it for a while.
+- **An object opens beside the list** (`detail`): one plain press or ↩, and a pod at its log.
+  Arrow keys only choose. Its tab stays from one object to the next, `[` and `]` go back and
+  forward over links, and Escape closes it. The pods that it selects are a list of their own,
+  followed on Overview and Logs alone.
+- **A feed says only when it was emptied** (`LogFeed::revision`), so what is drawn of a log is
+  kept by its lines' numbers. The end is followed by who is at the end; for others the line
+  they read stays where it is.
 - **It only reads.** No write, no shell, no port forward. Each of their keys, and each line
   of a row's menu, is there, greyed, and says why (`keys`). So does what isn't built yet.
 - **Production is what the person marked** in `kubernetes.contexts`, and nothing else is

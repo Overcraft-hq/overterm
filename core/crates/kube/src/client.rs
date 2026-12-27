@@ -16,6 +16,7 @@ use futures::future::{self, AbortHandle, Abortable, BoxFuture};
 use futures::stream::FuturesUnordered;
 use futures::task::AtomicWaker;
 use futures::{FutureExt, StreamExt};
+use overterm_kube_detail::detail::Detail;
 use overterm_kube_prometheus::reads::Reads;
 use overterm_kube_prometheus::service::Service;
 use overterm_kube_rows::ask::Ask;
@@ -75,6 +76,21 @@ impl Asks for Follow {
 
 /// Nothing is asked before [`Reads::show`] says what somebody looks at.
 impl Asks for Reads {
+    fn next(&mut self, now: Now) -> Option<Step> {
+        self.next(now)
+    }
+
+    fn heard(&mut self, request: Request, heard: Heard, now: Now) {
+        self.heard(request, heard, now);
+    }
+
+    fn wakes(&self) -> Option<Duration> {
+        self.wakes()
+    }
+}
+
+/// Nothing is asked before [`Detail::look`] says that somebody looks at it.
+impl Asks for Detail {
     fn next(&mut self, now: Now) -> Option<Step> {
         self.next(now)
     }
@@ -188,6 +204,15 @@ impl Client {
         let follow = self.cluster.with(|cluster, _| follow.knowing(cluster.streams()));
         let cluster = Some(Arc::downgrade(&self.cluster));
         keep(&self.ways, &self.context, None, self.whose, follow, tells, cluster)
+    }
+
+    /// One object, for as long as somebody looks at it.
+    pub fn detail(
+        &self,
+        detail: Detail,
+        tells: impl Fn() + Send + Sync + 'static,
+    ) -> (Kept<Detail>, impl Future<Output = ()> + Send + 'static) {
+        keep(&self.ways, &self.context, None, self.whose, detail, tells, None)
     }
 
     /// Reads the cluster's Prometheus at `service`, by a proxy of its own, which is there
