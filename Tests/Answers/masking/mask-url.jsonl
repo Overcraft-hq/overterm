@@ -11,5 +11,10 @@
 {"answer":{"every":"1https://user:••••••@host/x","one":"1https://user:••••••@host/x"},"input":{"text":"1https://user:pw@host/x"}}
 {"answer":{"every":"://user@host","one":"://user@host"},"input":{"text":"://user@host"}}
 {"answer":{"every":"","one":""},"input":{"text":""}}
+{"answer":{"every":"https://user:••••••@ss@h.example/x@y","one":"https://user:••••••@ss@h.example/x@y"},"input":{"text":"https://user:p@ss@h.example/x@y"}}
+{"answer":{"every":"https://user:to ken@h.example/x","one":"https://user:to ken@h.example/x"},"input":{"text":"https://user:to ken@h.example/x"}}
+{"answer":{"every":"oci://robot:••••••@h.example/charts","one":"oci://robot:••••••@h.example/charts"},"input":{"text":"oci://robot:s3cr3t@h.example/charts"}}
+{"answer":{"every":"https://h.example/users/jane@h.example","one":"https://h.example/users/jane@h.example"},"input":{"text":"https://h.example/users/jane@h.example"}}
+{"answer":{"every":"see a://url@x","one":"see a://url@x"},"input":{"text":"see a://url@x"}}
 {"answer":{"every":"connect postgres://app:••••••@db1/app then mysql://root:••••••@db2:3306/x","one":"connect postgres://app:••••••@db1/app then mysql://root:other@db2:3306/x"},"input":{"text":"connect postgres://app:secret@db1/app then mysql://root:other@db2:3306/x"}}
 {"answer":{"every":"GET http://api:8080/users/jane@example.com","one":"GET http://api:8080/users/jane@example.com"},"input":{"text":"GET http://api:8080/users/jane@example.com"}}

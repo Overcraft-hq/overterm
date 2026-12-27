@@ -1,1 +1,0 @@
-{"input":{"url":"://user@host"},"rust":"://host","why":"Rust cuts the userinfo whatever stands before :// (masking::url::without_userinfo); Swift only after a valid scheme. Rust hides more, never less."}

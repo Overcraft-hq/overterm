@@ -17,7 +17,10 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+pub mod arguments;
+pub mod names;
 mod printed;
+pub mod tokens;
 pub mod url;
 
 pub use printed::scrub_printed;
@@ -57,7 +60,12 @@ pub fn excerpt(text: &str, most: usize) -> String {
 /// `text` with every credential in it masked that can be told for one.
 pub fn scrub(text: &str) -> Cow<'_, str> {
     let mut out = Cow::Borrowed(text);
-    for (shape, instead) in SHAPES.iter() {
+    for (at, (shape, instead)) in SHAPES.iter().enumerate() {
+        if at == QUOTED_JSON_AT
+            && let Some(masked) = quoted_json(&out)
+        {
+            out = Cow::Owned(masked);
+        }
         let masked = match shape.replace_all(&out, instead) {
             Cow::Owned(masked) => masked,
             Cow::Borrowed(_) => continue,
@@ -70,16 +78,113 @@ pub fn scrub(text: &str) -> Cow<'_, str> {
     }
 }
 
+/// Where in [`SHAPES`] JSON quoted in a text is looked for: after the shapes
+/// of their own, before a value by its field's name.
+const QUOTED_JSON_AT: usize = 7;
+
+/// A field's name, as a kubeconfig, a plugin, a program's environment and an
+/// address's query spell it. A name may have others before it (`DB_PASSWORD`),
+/// but not grown together with it: `bypass`.
+const NAME: &str = r"(?:[a-z0-9_.-]*[_.-])?(?:(?:client|id|refresh|access|session|auth|bearer|security)?[_-]?token|client[_-]?key(?:[_-]data)?|(?:idp-)?certificate-authority-data|client-certificate-data|(?:client|app|api)?[_-]?secret(?:[_-]?(?:access[_-]?)?key)?|api[_-]?key|access[_-]?key|private[_-]?key|password|passwd|passphrase|pass|pwd|signature)";
+
+/// JSON quoted in a text, `{\"password\":\"p@ss w0rd\"}`, as a server's
+/// message quotes a manifest: the value ends at a quote with as many
+/// backslashes as its field's — and pairs of backslashes of its own before
+/// it — or with its line; a value not in quotes ends where a bare one does.
+/// The Swift app's pattern,
+/// `…(\\+)["']…(?:(\2")[^\n]*?(?:(?<!\\)(?:\2\2\\\\)*(\2")|(?m:$))|[^\s"',;&\\}\]]+)`,
+/// wants a backtracking engine: here its field is found by a pattern and its
+/// value read by hand, the same.
+static QUOTED_JSON_FIELD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(r#"(?i)((?:^|[^a-z0-9_.-]){NAME}(\\+)["'][ \t]*[:=][ \t]*)"#))
+        .expect("a pattern")
+});
+
+fn quoted_json(text: &str) -> Option<String> {
+    if !text.contains('\\') {
+        return None;
+    }
+    let mut out = String::new();
+    let (mut taken, mut from) = (0, 0);
+    while from < text.len() {
+        let Some(found) = QUOTED_JSON_FIELD.captures_at(text, from) else { break };
+        let field = found.get(1).expect("the field");
+        let slashes = found.get(2).expect("its backslashes").as_str();
+        let after = field.end();
+        let Some((opening, value_end, closing)) = quoted_value(text, after, slashes) else {
+            // No value here: look again a character on.
+            from = field.start() + text[field.start()..].chars().next().map_or(1, char::len_utf8);
+            continue;
+        };
+        out.push_str(&text[taken..after]);
+        out.push_str(opening);
+        out.push_str(MASK);
+        out.push_str(closing);
+        taken = value_end;
+        from = value_end;
+    }
+    (taken > 0).then(|| out + &text[taken..])
+}
+
+/// The value after a field at `at`: its opening quote (with the field's
+/// backslashes; empty for a bare value), where it ends, and its closing
+/// quote (empty where its line ended first). `None` where there is no value.
+fn quoted_value<'a>(text: &'a str, at: usize, slashes: &str) -> Option<(&'a str, usize, &'a str)> {
+    let rest = &text[at..];
+    let Some(open) = rest.strip_prefix(slashes).and_then(|it| it.strip_prefix('"')) else {
+        // A bare value: what isn't space, a quote, a separator or a bracket.
+        let bare = rest
+            .find(|c: char| c.is_whitespace() || "\"',;&\\}]".contains(c))
+            .unwrap_or(rest.len());
+        return (bare > 0).then_some(("", at + bare, ""));
+    };
+    let start = text.len() - open.len();
+    let opening = &text[at..start];
+    let line_end = text[start..].find('\n').map_or(text.len(), |it| start + it);
+    let bytes = &text.as_bytes()[..line_end];
+    let n = slashes.len();
+    // The field's backslashes twice and two of the value's own: a pair.
+    let pair = |at: usize| {
+        bytes.get(at..at + 2 * n + 2).is_some_and(|it| it.iter().all(|byte| *byte == b'\\'))
+    };
+    // The field's backslashes and a quote: the end.
+    let close = |at: usize| {
+        bytes
+            .get(at..at + n + 1)
+            .is_some_and(|it| it[..n].iter().all(|byte| *byte == b'\\') && it[n] == b'"')
+    };
+    let mut end = start;
+    loop {
+        // Not after a backslash: pairs of backslashes, then the field's own and a quote.
+        if bytes[end - 1] != b'\\' {
+            let mut pairs = 0;
+            while pair(end + pairs * (2 * n + 2)) {
+                pairs += 1;
+            }
+            for count in (0..=pairs).rev() {
+                let quote = end + count * (2 * n + 2);
+                if close(quote) {
+                    return Some((opening, quote + n + 1, &text[quote..quote + n + 1]));
+                }
+            }
+        }
+        if end >= line_end {
+            return Some((opening, line_end, ""));
+        }
+        end += text[end..].chars().next().map_or(1, char::len_utf8);
+    }
+}
+
 /// What a credential looks like, and what stands there instead: `${1}` is what
 /// says what it was, and stays.
 static SHAPES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| {
     // The names of fields that hold one, as a kubeconfig, a plugin, a program's
     // environment and an address's query spell them. A name may have others
     // before it (`DB_PASSWORD`), but not grown together with it: `bypass`. In
-    // JSON that is quoted in a text there are backslashes before the quotes.
     // Only spaces between the name and the value: in YAML what is on the next
-    // line is another field.
-    let field = r#"(?i)((?:^|[^a-z0-9_.-])(?:[a-z0-9_.-]*[_.-])?(?:(?:client|id|refresh|access|session|auth|bearer|security)?[_-]?token|client[_-]?key(?:[_-]data)?|(?:idp-)?certificate-authority-data|client-certificate-data|(?:client|app|api)?[_-]?secret(?:[_-]?(?:access[_-]?)?key)?|api[_-]?key|access[_-]?key|private[_-]?key|password|passwd|passphrase|pass|pwd|signature)\\*["']?[ \t]*[:=][ \t]*\\*"#;
+    // line is another field. JSON quoted in a text, with backslashes before
+    // its quotes, is [`QUOTED_JSON`]'s, before these.
+    let field = format!(r#"(?i)((?:^|[^a-z0-9_.-]){NAME}["']?[ \t]*[:=][ \t]*"#);
     let armour = "[A-Z0-9 ]*(?:PRIVATE KEY|CERTIFICATE)(?: BLOCK)?-----";
     let shapes = [
         // To its end, or to the text's, where it was cut.

@@ -79,6 +79,22 @@ final class ShellLineAnswerTests: XCTestCase {
             })
     }
 
+    /// A word as Overterm types it into a shell (`ShellWord`, `ShellPaths.shellQuoted`).
+    func testAWordAsItIsTyped() {
+        let words = [
+            "plain", "a b", "it's", "=ls", "", "-rf", "~/x", "$HOME", "a*b", "é", "naïve", "日本", "🙂", "e\u{301}", "x\u{15}y", "line\nbreak", "tab\there",
+            "a\u{202E}b", "zero\u{200B}width", "a\u{2028}b", "back\\slash", "ESC\u{1B}[31m", "bell\u{07}", "q'\u{15}", "@%+=:,./-_", "a;b", "a|b",
+            "/Users/acme/My Folder/file.txt", "/tmp/a(b)", "\u{FEFF}bom",
+        ]
+        SharedAnswers.check(
+            "shell-line", "quoted",
+            words.map { word in
+                SharedAnswers.Case(
+                    ["word": word],
+                    ["quoted": ShellWord.quoted(word), "ansiC": ShellWord.ansiC(word), "control": ShellWord.hasControl(word), "path": ShellPaths.shellQuoted(word)])
+            })
+    }
+
     static func json(_ command: ShellCommandLine.Command) -> [String: Any] {
         [
             "assignments": command.assignments.map { ["name": $0.name, "value": $0.value] },
