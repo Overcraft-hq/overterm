@@ -1833,12 +1833,12 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
     package func sandboxedLaunch(for agent: Agent, in directory: URL, mode: String? = nil, isolation: AgentIsolation, arguments: String = "") -> (
         AgentLaunch, AgentSandbox.Launch
     ) {
-        guard isolation == .sandbox else { return (Settings.shared.launch(for: agent, mode: mode), .none) }
+        guard isolation == .sandbox else { return (Settings.shared.launch(for: agent, mode: mode, task: arguments), .none) }
         let profile = AgentSandbox.profile(in: directory, loopback: Settings.shared.agentSandboxLoopback)
         let line = [Settings.shared.launchArguments(for: agent, mode: mode), arguments].filter { !$0.isEmpty }.joined(separator: " ")
         let sandbox = AgentSandbox.launch(for: agent, isolation: isolation, profile: profile, arguments: line)
-        guard case .sandboxed = sandbox else { return (Settings.shared.launch(for: agent, mode: mode), sandbox) }
-        return (Settings.shared.launch(for: agent, mode: mode, sandbox: profile), sandbox)
+        guard case .sandboxed = sandbox else { return (Settings.shared.launch(for: agent, mode: mode, task: arguments), sandbox) }
+        return (Settings.shared.launch(for: agent, mode: mode, sandbox: profile, task: arguments), sandbox)
     }
 
     /// Whether an agent started now reaches a production cluster with a

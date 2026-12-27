@@ -1443,7 +1443,10 @@ while it is open, because reading a question means reading the screen.
 docs/design/agent-hooks/spike.md): Claude Code started from Overterm gets
 `--settings` with Overterm's `claude-hooks.json` (`AgentHooks.claudeSettings`,
 `AgentLaunchFiles`) — merged with the user's own hooks, nothing written into
-`~/.claude`, no token in it. Its `UserPromptSubmit`, `PreToolUse`,
+`~/.claude`, no token in it. A `--settings` of the person's own, in
+Settings ▸ Agents' arguments or the task's, stays the launch's only one
+(`AgentLaunch.bringsOwnSettings`): ours is left out, and the pane is read
+off its screen, as one without hooks is. Its `UserPromptSubmit`, `PreToolUse`,
 `PermissionRequest`, `Notification` and `Stop` hooks are `async` and run one
 fixed line (`AgentHooks.command`) that posts the hook's JSON to the pane's
 `OVERTERM_HOOK_URL` — `POST /hook/<pane>` on the bridge, the pane's token
@@ -3581,7 +3584,8 @@ themselves — `-s`/`--sandbox`, `--full-auto`, `--yolo`,
 the permission mode, Settings ▸ Agents' arguments or the task's
 (`codexOwnSandbox`) — make the launch `.conflicting(flag)`: Overterm's
 profile isn't added (which would win was never checked), the chip says "no
-sandbox · <flag>", New Task says it in red under the picker and Settings ▸
+sandbox · <flag>" (Claude Code's own `--settings` leaves Overterm's out the
+same way, the sandbox being in it: `conflict`), New Task says it in red under the picker and Settings ▸
 Agents' row says it for Settings' own arguments; a restore still asks for
 the sandbox. Gemini
 CLI is stage 3; opencode and pi have none (Y3). Scenario: `agents`'

@@ -58,6 +58,9 @@ package struct AgentLaunch: Equatable, Sendable {
     package struct Facts: Equatable, Sendable {
         /// Settings ▸ Agents' arguments for the agent.
         package var arguments = ""
+        /// The task's own, which go after them: not added here, only read
+        /// for a settings file of the person's.
+        package var taskArguments = ""
         /// The bridge serves (a pane made now has `OVERTERM_MCP_*`).
         package var serving = false
         /// Gemini CLI's defaults files (`AgentLaunchFiles`): with the
@@ -95,7 +98,7 @@ package struct AgentLaunch: Equatable, Sendable {
         }
 
         package static func == (a: Facts, b: Facts) -> Bool {
-            a.arguments == b.arguments && a.serving == b.serving && a.geminiDefaults?.mcp == b.geminiDefaults?.mcp
+            a.arguments == b.arguments && a.taskArguments == b.taskArguments && a.serving == b.serving && a.geminiDefaults?.mcp == b.geminiDefaults?.mcp
                 && a.geminiDefaults?.plain == b.geminiDefaults?.plain && a.geminiSystemDefaultsInUse == b.geminiSystemDefaultsInUse
                 && a.piNotify == b.piNotify && a.claudeHooks == b.claudeHooks && a.claudeSandboxSettings == b.claudeSandboxSettings
                 && a.codexSandbox == b.codexSandbox
@@ -108,6 +111,9 @@ package struct AgentLaunch: Equatable, Sendable {
         switch agent {
         case .claude:
             if facts.serving { add("--mcp-config \"$\(BrowserBridge.configVariable)\"") }
+            // One settings file a launch: the person's own stays the only
+            // one, and the pane is read off its screen, as one without hooks is.
+            if bringsOwnSettings(facts.arguments) || bringsOwnSettings(facts.taskArguments) { break }
             if let settings = facts.claudeSandboxSettings {
                 add("--settings " + quoted(settings))
             } else if let hooks = facts.claudeHooks {
@@ -126,6 +132,16 @@ package struct AgentLaunch: Equatable, Sendable {
             if let notify = facts.piNotify { add("-e " + quoted(notify)) }
         }
         return launch
+    }
+
+    /// Claude Code's flag for a settings file, or JSON, of one launch.
+    package static let settingsFlag = "--settings"
+
+    /// Whether `arguments`, a line for Claude Code, name a settings file of
+    /// the person's own: `--settings x` or `--settings=x`. Pure.
+    package static func bringsOwnSettings(_ arguments: String) -> Bool {
+        let words = arguments.split(whereSeparator: \.isWhitespace).map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "'\"")) }
+        return words.prefix { $0 != "--" }.contains { $0 == settingsFlag || $0.hasPrefix(settingsFlag + "=") }
     }
 
     /// Codex's two overrides: the URL from the pane's variable (in double
@@ -201,9 +217,10 @@ package enum AgentLaunchFiles {
     /// `sandbox`: the checkout's profile when the launch is sandboxed
     /// (`AgentSandbox`); only the agents that take one read it.
     @MainActor package static func facts(
-        for agent: Agent, arguments: String, serving: Bool, hooks: Bool = false, sandbox: AgentSandbox.Profile? = nil
+        for agent: Agent, arguments: String, task: String = "", serving: Bool, hooks: Bool = false, sandbox: AgentSandbox.Profile? = nil
     ) -> AgentLaunch.Facts {
         var facts = AgentLaunch.Facts(arguments: arguments, serving: serving)
+        facts.taskArguments = task
         switch agent {
         case .claude:
             if hooks { facts.claudeHooks = write("claude-hooks.json", AgentHooks.claudeSettings()) }
