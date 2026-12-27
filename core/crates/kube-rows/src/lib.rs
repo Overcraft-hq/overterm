@@ -43,7 +43,7 @@ pub mod export;
 pub mod filter;
 pub mod follow;
 pub mod health;
-mod json;
+pub mod json;
 pub mod kind;
 pub mod label;
 pub mod list;
