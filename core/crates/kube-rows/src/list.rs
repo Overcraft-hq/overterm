@@ -13,7 +13,7 @@ use std::sync::Arc;
 use crate::kind::Kind;
 use crate::row::Id;
 use crate::rows::{Change, Limits, Rows};
-use crate::scope::Scope;
+use crate::scope::{ONE_BY_ONE, Scope};
 use crate::status::Status;
 use crate::table::{Columns, Table};
 use crate::watch::{Event, What};
@@ -47,11 +47,17 @@ impl List {
     }
 
     pub fn within(kind: Kind, scope: Scope, limits: Limits) -> Self {
+        Self::by(kind, scope, limits, ONE_BY_ONE)
+    }
+
+    /// One that is read by no more than `most` requests at once: of a scope of
+    /// more namespaces the cluster's is asked for, and only theirs kept.
+    pub fn by(kind: Kind, scope: Scope, limits: Limits, most: usize) -> Self {
         let part = |namespace: Option<&str>| Part {
             namespace: namespace.map(Into::into),
             ..Part::default()
         };
-        let parts = scope.reads(&kind).into_iter().map(part).collect();
+        let parts = scope.reads_by(&kind, most).into_iter().map(part).collect();
         Self { scope, rows: Rows::within(kind, limits), parts, shown: false }
     }
 
