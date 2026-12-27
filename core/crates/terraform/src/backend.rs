@@ -56,6 +56,9 @@ pub struct Backend {
     /// `s3`, `gcs`, `local`, `http`, `remote`…, or `cloud` for that block.
     pub kind: String,
     pub settings: Settings,
+    /// Of those that are read, the ones that are there and have no value here: they have to
+    /// be worked out, or are no name of anything.
+    pub unsaid: Vec<&'static str>,
     pub workspaces: Workspaces,
 }
 
@@ -76,6 +79,7 @@ impl Backend {
         Self {
             kind: said::cut(&said::escaped(kind), 60).into_owned(),
             settings: Settings::new(),
+            unsaid: Vec::new(),
             workspaces: Workspaces::Unsaid,
         }
     }
@@ -107,7 +111,10 @@ impl Backend {
     }
 
     fn set(&mut self, name: &str, value: &Expression) {
-        self.settings.extend(setting(&SETTINGS, name, value));
+        match setting(&SETTINGS, name, value) {
+            Some((name, value)) => _ = self.settings.insert(name, value),
+            None => self.unsaid.extend(SETTINGS.iter().find(|known| **known == name)),
+        }
     }
 
     pub fn setting(&self, name: &str) -> Option<&str> {
@@ -116,8 +123,11 @@ impl Backend {
 
     /// The state's own place in `workspace`, for a root in the folder `root`.
     /// `None` where the settings don't say it: some were given to `init` alone,
-    /// or say it only together with a password (`pg`).
+    /// have to be worked out, or say it only together with a password (`pg`).
     pub fn identity(&self, workspace: &str, root: &Path) -> Option<Identity> {
+        if !self.unsaid.is_empty() {
+            return None;
+        }
         let setting = |name| self.setting(name);
         let is_default = workspace == DEFAULT;
         let location = match &*self.kind {
@@ -166,11 +176,15 @@ impl Backend {
     /// The file a local backend keeps `workspace`'s state in: `path` is the
     /// default one's alone.
     pub fn local_state(&self, workspace: &str, root: &Path) -> PathBuf {
-        let file = match workspace {
+        without_dots(&self.local_file(workspace, root))
+    }
+
+    /// The same as it is written, which is how terraform opens it.
+    pub(crate) fn local_file(&self, workspace: &str, root: &Path) -> PathBuf {
+        match workspace {
             DEFAULT => root.join(self.setting("path").unwrap_or("terraform.tfstate")),
             _ => self.local_workspaces(root).join(workspace).join("terraform.tfstate"),
-        };
-        without_dots(&file)
+        }
     }
 
     /// The folder with a folder for each of its other workspaces.
@@ -348,7 +362,8 @@ pub fn written_down(json: &[u8]) -> Result<Option<Backend>, Error> {
         if name != "workspaces" && !SETTINGS.contains(&&*name) {
             continue;
         }
-        let Ok(value) = Json::read(raw) else { continue };
+        // One that can't be read is there all the same.
+        let value = Json::read(raw).unwrap_or(Json::List(Vec::new()));
         match (&*name, value) {
             // A list with one in it, from some versions.
             ("workspaces", Json::List(items)) => {
@@ -357,6 +372,8 @@ pub fn written_down(json: &[u8]) -> Result<Option<Backend>, Error> {
                 }
             }
             ("workspaces", item) => backend.workspaces = Workspaces::written(item),
+            // One that nobody set.
+            (_, Json::Null) => {}
             (name, value) => backend.set(name, &Expression::from_json(value)),
         }
     }

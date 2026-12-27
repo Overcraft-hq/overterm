@@ -1,0 +1,6 @@
+{"answer":["db","cache"],"input":{"label":"db:service_started:false,cache:service_healthy:true"}}
+{"answer":["db"],"input":{"label":"db"}}
+{"answer":["db","x"],"input":{"label":",,db,:x,"}}
+{"answer":[],"input":{"label":""}}
+{"answer":[],"input":{"label":null}}
+{"answer":["a","d"],"input":{"label":"a:b:c,d"}}

@@ -1,0 +1,26 @@
+//! The Docker engine as Overterm speaks to it, without an interface: what its
+//! Engine API answers ([`models`]), its log and JSON streams as they come
+//! ([`frames`]), an image's name as the CLI reads it ([`image_reference`]), a
+//! container's use from its stats ([`stats`]), sizes as Docker's lists say
+//! them ([`bytes`]) and what an image is built for ([`platform`]).
+//!
+//! Each reader answers as the Swift app's does, case for case: the shared
+//! answers in `Tests/Answers/docker` hold both to it (docs/rust-answers.md).
+
+pub mod builds;
+pub mod bytes;
+pub mod commands;
+pub mod compose;
+pub mod endpoint;
+pub mod engine;
+pub mod fake;
+pub mod filter;
+pub mod frames;
+pub mod image_reference;
+pub mod models;
+pub mod platform;
+pub mod runtime;
+pub mod scout;
+pub mod stats;
+pub mod tar;
+pub mod testcontainers;

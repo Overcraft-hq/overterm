@@ -24,11 +24,16 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/notes` | a vault of notes as Obsidian keeps one: its files, links, index, renames, search, bases, drawings |
 | `core/crates/masking` | what must not be read in a text somebody else wrote: credentials, an address's password |
 | `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |
+| `core/crates/kube` | the way to a cluster: a person's contexts from `kubectl`'s own files, and what is asked of one |
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
 | `core/crates/terraform` | what Terraform and its files say (a plan, a state, what it says as it goes, a checkout's roots), read by an allow-list and masked as it is read |
+| `core/crates/terraform-run` | what starts terraform: which program, with which variables, and the few command lines there are |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
+| `core/crates/docker` | the Docker engine as Overterm speaks to it: found as the CLI finds it, reached over `overterm-net`, a fake engine of the tests' own; its answers, its log and JSON streams, archives, builds, Scout's reports, image names, stats, platforms, the lists' filter, Testcontainers' runs, Compose's projects — its files read, never written |
 | `core/crates/usage` | what the agents used and what is left, from the files that Claude Code and Codex write themselves |
+| `core/crates/bridge` | the server by which agents reach the app's tools, and the one place where a person is asked for a yes |
+| `core/crates/logs` | a log read and kept, whoever writes it (Docker, Kubernetes): lines, the feed's bounded store, errors and pins, the paths a line names, a source followed again |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
@@ -113,6 +118,65 @@ one that stays. Folders, trash and secrets are then the run's own, and a child
 gets only the variables on the list in `platform/src/environment.rs`. One more
 is set by name, `platform.environment().with("KUBECONFIG", …)`. A mise or rustup
 shim finds nothing in the new home: use the tool's own folder.
+
+**The folders it makes are the person's alone**, and the temporary and the
+runtime one are looked at each time: one that is somebody else's, a link, or
+open to others is refused. On Windows that takes a list of rights of the
+folder's own, for `%TEMP%` may be a `C:\Temp` that every user reads; what is made
+in it takes that list over. A disk that keeps no rights (exFAT) is refused with
+it.
+
+**A file that is read as it was looked at** (`sealed::Sealed`), as Terraform's
+plan has to be: `take` leaves it without a name, `lend` reads it again, compares
+its SHA-256 and gives it to one run (`Command::reading`). On macOS and Linux that
+is descriptor 3, `/dev/fd/3`. Windows has no such thing: there the app's own is
+open to nobody else and gone when it is closed, and a run reads a copy that
+nobody can change, rename or delete while the program runs. That its path leads
+to it takes that no folder above can be renamed meanwhile: NTFS refuses it while
+a file below is open, as `tests/sealed.rs` tries on GitHub's machine.
+
+**A program that outlives the app**, as Terraform's apply has to:
+
+- `Processes::hold_launched` starts it suspended behind a launcher, the app's own
+  program with an argument of its own (`run_if_asked`). `Held::id` is written
+  down before `release`. The launcher hears an interrupt and goes on waiting,
+  ends what the program leaves, deletes its copy on Windows and writes how it
+  ended to a file (`Outcome`), whole or not at all.
+- **The app's next run** asks `ProcessId::is_running` first and reads the
+  `Outcome` after. Neither: the launcher was killed or the computer went down,
+  and how it ended nobody knows. The program may run on then: `ProcessId::session`
+  still names it on macOS and Linux, on Windows nothing does. As long as the
+  launcher is there, `Processes::signal_session` interrupts the program.
+- **It may not outlive the app after all**: in a job that lets nobody out, as some
+  remote logins on Windows are, it ends with it. `Held::outlives_the_app` says so
+  before it runs, for the person to know. systemd does the same to what a service
+  starts, which nothing says.
+- On Windows the app has no console, nor has its launcher: an interrupt goes to it
+  by an event with a name of this logon's own, and it presses Ctrl-Break for the
+  program alone. From another logon (ssh, another desktop) it isn't heard.
+  GitHub's machine tries all of this with a program of ours. With the real
+  terraform, from an installed app and across a sign-out nobody has yet.
+
+**A run that holds a lock is let go, not killed, when the app quits**
+(`Run::let_go_when_quitting`): Terraform's plan, whose lock would stay in the
+person's name. It is asked to end as any other, and has the time that
+`Processes::shutdown` gives; if it still runs then, it goes on alone, the run says
+`Stopped::LetGo`, and the app's own program is started once more to read what it
+says, because a program in Go ends at the first word nobody reads. Nobody learns
+how it ended, and what it wrote, a plan with secrets in it too, is for the next
+start to delete.
+
+- **A run is asked to end once**, whoever does it first, the person or the quit:
+  at a second interrupt Terraform gives up at once, and leaves its lock.
+- **Only a person who insists asks again** (`Run::insisted_by`): for what takes
+  long to tidy up after a stop, or can't be stopped. The press sends the run's
+  own signal once more and kills what is still there when its grace is over; it
+  says whether it was heard, came too late, or was for a run that was let go. By
+  Terraform's source its second interrupt ends the tidying and names what is
+  left, which nobody knows after a kill: give it the time to say so.
+- An app that crashes or is killed lets nothing go: its children are ended.
+- As tried: with a program of ours, `tests/quitting.rs`. With the real terraform
+  and a real lock nobody has yet.
 
 One test is ignored by default, since it mounts a disk image to try the real
 macOS Trash: `cargo test -p overterm-platform -- --ignored`.
@@ -316,8 +380,10 @@ crate; its `lib.rs` says which module does what. What holds it together:
     PSReadLine's reader, throws nothing (each error would stay in their
     `$Error`) and works in strict mode. It names each cmdlet with its module:
     a name alone is looked for in every module there is, and with hundreds the
-    first prompt took more than 20 s. Without PSReadLine prompts are told
-    and commands aren't. Only signed scripts allowed by an administrator, or
+    first prompt took more than 20 s. A person's own first command may wait for
+    that, as in any terminal: the modules are theirs, and PowerShell keeps what
+    it learnt of them in their home. Without PSReadLine prompts are told and
+    commands aren't. Only signed scripts allowed by an administrator, or
     PowerShell's constrained language: none of it.
   - **`cmd`** reads no file and runs nothing at its prompt, but the prompt is
     text with words of its own, from `PROMPT`: the marks, the folder (OSC 9;9)
@@ -353,6 +419,11 @@ Between a program and the pane is the system's console, `ConPTY`: it draws what
 the program writes on a screen of its own and tells us of that screen, and it
 turns what we write into key presses. That it does so is the reason for most of
 what is otherwise there.
+
+So what comes from it isn't what a program printed: Git's bash writes `$ ` for its
+prompt, and `$` and the cursor one to the right may come. A test that looks for a
+text in it reads it by `console::shown` (`core/crates/platform/tests/console`),
+never with `contains` on the bytes.
 
 - **The shell** is PowerShell 7 if it is found, else Windows PowerShell, else
   `cmd`; the one that was asked for comes first (`Launch.shell`), then the
@@ -1886,7 +1957,7 @@ On an M1 Max in release, 10,000 pods with 12 columns; the medians of five runs:
 
 | | |
 |---|---|
-| A list read, 1.7 MB | 5.8 to 6.2 ms, 0.8 of it the look for a manifest; 2.3 MB kept |
+| A list read, 1.7 MB | 5.8 to 6.4 ms, up to 1 of it the look for a manifest; 2.3 MB kept |
 | The same with 11 KB of metadata an object, 107 MB | 161 to 167 ms; 3.0 MB kept |
 | The order, and a sorted and filtered view | 0.3 MB more |
 | One row changed: read, applied, the view right again | 15 µs |
@@ -1898,6 +1969,60 @@ On an M1 Max in release, 10,000 pods with 12 columns; the medians of five runs:
 
 `cargo run --release -p overterm-kube-rows --example measure_rows` says them again, in half
 a minute. The clusters in the tests are made up, and no test looks for a real one.
+
+## The way to a cluster
+
+`core/crates/kube` (`overterm-kube`) has the connection the crate above has none
+of. It only reads: nothing in it can change anything in a cluster.
+
+### Contexts
+
+- **A kubeconfig's credentials are overwritten in the bytes they were read
+  into**, before anything reads YAML out of them (`kubeconfig/blank.rs`), and the
+  bytes are wiped afterwards. `kubectl` signs in, not Overterm, so what is kept has
+  no place for a credential: a user is `Auth::Token`, and never which one. Of a
+  sign-in program's arguments only the AWS profile is kept, of its environment
+  nothing. What overwrites finds keys by itself, so a test holds it to the parser:
+  documents in every style, with pieces of YAML dropped into them, and nothing the
+  parser takes for a credential may be left.
+- **What a file says wrong is told by its line**, never with the line: it may be a
+  token.
+- **No test and no isolated run reads the person's files**, whatever variable or
+  setting names them. There is one way to read a kubeconfig, `Kubeconfigs::of` the
+  `Platform`, and a test can't have the person's `Platform`. Any other opens only
+  what is in its own home, links followed. `Contexts` come from there alone, and
+  whatever reaches a cluster is to begin with one.
+- **The files are `kubectl`'s**: `KUBECONFIG`'s, else `~/.kube/config`, and of
+  several the first that names something. After them a person's own, from
+  `kubernetes.kubeconfigs`. One that can't be read, or is no kubeconfig, is said and
+  not handed to `kubectl`, for which a single such file spoils all the others.
+- **A file that is being written isn't believed** until it was left alone for a
+  second: `kubectl` empties it first, and half a kubeconfig is one too. Until then
+  what it said before counts, and `Reading::again` says when to look.
+- **Only a person makes a context production.** A name with `prod` in it is a name.
+  Without a class of their own a context is `Remote`, or `Local` when it is called
+  what kind, minikube and the like call theirs. A setting that forbids (`writable`,
+  `shells`) forbids too when it is anything but `true`.
+
+### A context's proxy
+
+- **`kubectl proxy` signs in and we ask it, at a socket** in a folder that is this
+  person's alone (`Folder::Runtime`): whoever can open the socket is them to the
+  cluster. It is started for a `Context`, reads the files that one is from and no
+  other, and is never left to choose which context is meant.
+- **What goes through is decided by what it is told** (`told`), not by who asks:
+  only `GET`, of every context, never into a pod, a service or a node, and only as
+  `localhost`. `kubectl` can be told otherwise by a file of the person's own
+  (`~/.kube/kuberc`), so that is off.
+- **What is known to fail isn't started**: a sign-in program that isn't there, or
+  one that wants a terminal, for a proxy has none.
+- **The tests run the `kubectl` that is installed**, with a kubeconfig of their own
+  that names a server of their own, and are passed over where there is none.
+- **On Windows none is started yet**, but by the tests. `kubectl` makes a socket
+  there, and it can be waited for as TCP's are (tokio has no unix sockets on
+  Windows). Who else could connect isn't known: the rights on the socket's file
+  should say, and in a first try they didn't. `who_may_connect_to_a_socket` asks,
+  and reports, where `OVERTERM_TEST_OTHER_USERS` is set on GitHub's machines.
 
 ## What Argo CD and Flux deploy
 
@@ -2024,6 +2149,14 @@ A replacement that forgets the old object instead of destroying it (`create` and
 CLI's own words, "must be replaced, but the existing object will not be destroyed"
 (1.17.3); no plan with one, made by a real Terraform, was read yet.
 
+**A drift** is what changed outside Terraform (`drift`), found by a plan that only looks
+(`-refresh-only`, `Scope::Drift`). To accept it is to apply that plan, which writes the
+state and nothing else, so `Drift::of` takes no plan that would do more. An object under a
+new address stands in such a plan too, though nobody changed it, and is counted apart.
+After an error, or where a part of the plan wasn't understood, nothing found isn't called
+"no drift". *The app's:* to say when it was looked at, and once the state was written or
+the files changed since, that it was so then.
+
 A root is read without terraform:
 
 - **Configuration is read for its shape** (`hcl`, private): blocks, labels and
@@ -2074,6 +2207,234 @@ bytes bounds how many there are. `cargo test --release -p overterm-terraform --t
 -- --ignored --nocapture` measures: a plan of 2,000 changed resources, 10 MB, is
 read in 0.23 s on an M-series Mac.
 
+### Running it (`overterm-terraform-run`)
+
+`core/crates/terraform-run` starts terraform, and nothing else in Overterm does: what
+only reads (`fmt` of a text, `fmt -check`, `validate`, `version`), the list of
+workspaces, what is in a state, an init, a plan, a folder's tests and a lock that was
+left behind. The apply is still to come.
+
+- **There is a function for each command line, and none that takes one** (`line`,
+  `ask`). `-auto-approve`, `-lock=false` or a variable's value can't be said. What a
+  plan is asked for by name, an address or a file with values, is looked at before it
+  stands in a line: no flag comes in that way, and no address with a masked part.
+- **The environment follows from what a run is for** (`environment::Purpose`). One
+  that only reads has a list of what stays (`PATH`, the language, where a version
+  manager keeps its versions), a home with nothing in it, and settings by which no
+  provider is downloaded: `validate` starts the providers of a checkout that may be
+  anybody's, and a list of what goes would always miss a credential. One that reaches
+  the clouds has the person's, but for what changes a command unseen: `TF_CLI_ARGS*`,
+  `TF_LOG*`, `TF_REATTACH_PROVIDERS`, `TF_WORKSPACE`, `TF_DATA_DIR`.
+- **Which terraform** (`find`): the setting's, and if that is no program, none, for
+  which one writes a state is the person's to say. Else mise's where a file names a
+  version, then the login shell's `PATH`, then the usual folders. A stand-in of mise's
+  or asdf's isn't run but asked which program it stands for: from the empty home it
+  finds none.
+- **An error quotes terraform's summary and the line's number**, never the code under
+  it. `validate` says what it found with exit code 1; only what isn't its JSON is an
+  error.
+- **Who waits for a run holds it**: let go of, it gets an interrupt, and two seconds
+  later its end.
+- **A state is read through terraform** (`state`), which alone knows how to sign in to
+  where it is: `state list`, which starts no provider and answers at once, then `show
+  -json`, which is masked as it is read. No lock is taken. Not where the backend changed
+  since init, nor in a workspace that is gone: terraform makes one that isn't there, for
+  a look as for a plan.
+- **An agent reads only a state that is a file of its checkout**
+  (`Checkout::keeps_state`), and has no credential for it. To reach any other is to use
+  what the backend's settings hold, a password too, and what they say the agent may have
+  written. So the path is gone link by link, as the system goes it, and a setting that
+  can't be told is no file of the checkout. The values start its providers outside
+  whatever keeps the agent in: **whoever calls asks git first** whether the lock file is
+  the one that was committed.
+
+**`terraform test` makes real things** wherever a provider isn't mocked, and runs what
+the code runs. So what it reaches is read first (`Checkout::tests`), and nothing runs of
+which somebody hasn't agreed to all of it (`Terraform::test`): it is read again at the
+start, and more of it than was shown is refused. With nothing agreed to, as for an agent,
+only tests run that look at the code. These have no credential either.
+
+- *Counted* are a provider without a `mock_provider` of its name and alias, a provisioner
+  (it runs on a mocked resource too), another root's state, and where a run keeps its own.
+  A mocked `external`, `http` or `local_command` isn't: Terraform answers for it.
+- *Real is also what can't be told*: a file that is too large, half typed or a link out of
+  the checkout, a name worked out from a variable, one name for two providers, a kind of
+  block that isn't known here, and every `.json`, in which one name may stand twice.
+- *The modules are those that init installed* (`modules.json`), for terraform loads them
+  from there, also for the runs of a test. No mock takes the place of a provider that a
+  module sets up itself.
+- *More than there is* may be said, never less by design: `random_pet` counts for `random`
+  though the resource names another provider.
+- *Starting the providers* is needed all the same, to ask them what they know. For an
+  agent's the lock file is looked at first, as before a state's values.
+
+One test runs in a folder at a time, and none beside an init there. A second isn't made to
+wait but refused, with who is on their way: what it reaches may be other by then. A test
+passes with exit code 0 and an end that says so. One that is stopped takes away what it
+made (*a stop*, below), and `Told::left` names what is still there. *The app's:* to ask
+before it quits while a real one runs.
+
+*Not run* are the tests of a root of HCP Terraform's (`cloud`, `backend "remote"`). What
+terraform does with them isn't known here: whether they run on this computer, whose
+credentials they have, and what a stop does. A person may run them in a terminal.
+
+**A lock that was left behind** is taken away in two steps (`Terraform::held`, then
+`Held::unlock`), with the person's yes between them. There are two command lines for it
+and no other that touches a lock or a state by itself: a probe, `state rm -dry-run` of an
+address that nobody has, which takes the lock and gives it back, and `force-unlock` with
+the ID. `unlock` can't be reached without the first step and does all of it again, for
+the person may have thought about it for an hour. It goes on only if
+
+- the lock has the ID that a plan here was refused by. One that was given back or has
+  changed hands is left alone, and so is an ID with a masked part;
+- the root still has the backend and the workspace it had;
+- no run of Overterm's has the state's turn: the lock would be its own;
+- no other terraform of this user's may have it: one on the same state, in the same
+  folder, in the same root of another worktree, or a `run --all` above it. A command that
+  takes no lock (`validate`, `state list`) doesn't count, one that nobody knows does.
+
+*Never* unlocked is a local state, whose lock goes with its program, nor HCP Terraform's.
+The http backend is told no ID, and whichever lock is there goes (`Held::is_any`).
+Neither command is stopped by whoever waits no longer. A `force-unlock` that didn't end
+by itself says that the lock may be gone or not.
+
+*The app's:* to offer it only for a lock that a plan named, to a person and never to an
+agent, to have the root's name typed, and to say what isn't known (`Held::not_known`)
+before that. A terraform of which nobody can say what state it is on doesn't refuse, but
+is told of: its settings have to be worked out, or the system doesn't tell its folder, as
+Windows never does. The sentence says that it can't be known, not that nobody has the lock.
+
+Which terraforms run is read by `overterm-activity` (`terraform::running`), when it is
+asked and past the sampler; a list that can't be had refuses. Of this user's it reads the
+folder, the words that name a place before the rest is masked, and of the environment two
+names and no other: `TF_WORKSPACE` and `TF_DATA_DIR`. Another user's aren't read, which is
+said too. One in a container or on another computer isn't seen: `Lock::who` says more there.
+
+*Later:* the empty home is a second one beside that which `lsp` gives terraform-ls. One
+for both is enough.
+
+An isolated run looks for terraform only in its own home, so no test finds the
+person's. The tests have a program of their own in its place, which writes down how it
+was started (`src/bin/overterm-terraform-stand-in.rs`).
+
+### A plan, an init, an apply: what a run is
+
+A run works in the root's folder, with the person's variables but for what changes a
+command unseen, and only its exit code says how it ended: a plan that failed may have
+written a plan file all the same.
+
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| a plan, an init | a child in a group of its own | the same | a child in a job |
+| if the app is killed | the warden ends it | the same | the system ends it |
+| stopped with | an interrupt to its group | the same | Ctrl-Break in its console, an interrupt to a Go program |
+| the plan between two runs | an open file without a name | the same | a file nobody else can open, deleted with the app's handle |
+| given to `show` and `apply` | as descriptor 3, `/dev/fd/3` | the same | the path of a copy that nobody can change |
+| an apply | in a session of its own | the same | in no job, with a console nobody sees |
+
+*Built are* the plan's and the init's lines, their turns, their stream, their end and
+the plan's file (`long`, `turns`, `heard`, `ending`, `plan_file`). *Still to come are*
+`show` and the apply, whose folder is none of the plans' and outlives the app with it.
+
+**What it says is read as it comes.** The thread that reads terraform's stream makes
+messages of it; who shows them takes all there are and asks again when it has drawn
+them. Where nobody asks for long, the oldest go and are counted. The errors, the counts
+and who holds the lock are kept for the end (`Told`).
+
+**One run for a state at a time.** A state is its backend and workspace, not a folder:
+two worktrees may share one. The second run waits, and says for whom
+(`Waiting::behind`). Its turn is over when terraform is gone, not when nobody waits for
+it any more. Everybody else is kept out by terraform's own lock, which is always taken.
+Where the settings don't say which state it is, the folder stands for it.
+
+**Inits with one plugin cache go one after the other too** (`TF_PLUGIN_CACHE_DIR`, by the
+folder it really is): Terraform's documentation doesn't promise that the cache stands
+several at once. *Not seen* is a cache that the person's CLI configuration names
+(`plugin_cache_dir` in `~/.terraformrc`). Of that file Overterm asks only whether it is
+there and never opens it, for it may hold credentials.
+
+**Not run at all** is a root of HCP Terraform's, one whose backend changed since init,
+and one whose selected workspace isn't there any more: terraform would make it, and plan
+everything anew in it. The backend is asked for its workspaces, unless the one that is
+selected is `default` or a local folder.
+
+**The plan file** holds every secret in the clear. terraform writes it into a folder
+made for this one run, this user's alone. The run over, it is opened, hashed
+(SHA-256), and its name removed: from then on the open file is the plan. So what is
+applied is what was shown, nobody else reads it, and no crash leaves one behind.
+Every reader reads it by position: `/dev/fd/3` shares its place in the file with the
+descriptor on macOS, and is opened anew on Linux. Windows numbers no descriptors, and
+terraform has to be told a name. The same three things hold there by other means:
+
+- *Between two runs* the app has the file open, shares it with nobody, not even for
+  reading, and has it marked to go with the handle. The system closes an app's
+  handles however the app ends.
+- *For a run* it writes a copy into the run's folder and opens it so that others may
+  only read. While that handle is open Windows lets nobody write to the file, delete
+  it or put another in its place, the person's own programs neither. Only then is it
+  hashed and compared. terraform inherits the handle, so it stays so when the app dies
+  a moment later: what the name leads to is what was hashed.
+- *Weaker* are two things. While terraform runs, a program of the same user can read
+  the copy; on Linux it can too, through `/proc`. And an app killed in the middle of a
+  run leaves the copy until the next start removes it.
+
+**A stop is one interrupt**, after which terraform finishes what it is at, gives its lock
+back and takes away what a test made. It has all the time it takes: a cluster can need
+more than an hour, and cut off, it stays, costs money, and no state knows of it. A second
+interrupt would do just that, so a stop sends none, however often a person presses.
+`Stopper::ending` says since when it ends, which test files aren't done and what
+terraform has given up on, also after nobody waits for the run any more.
+`Ended::was_cut_off` says when it didn't end by itself.
+
+**A person may cut it off** (`Stopper::cut_off`), which nothing does before it was
+stopped: that would be the first interrupt. `Ending::if_cut_off` is what they read
+before: that the state stays locked in their name, or that what the tests made stays and
+costs money, and which files aren't done. Then terraform has its second interrupt, says
+what is still there (`Told::left`), and is killed if it hasn't ended twenty seconds
+later. After a kill nobody has that list.
+
+So a run ends for its caller in one of three ways: by itself, cut off by the person, or
+let go. `Ended::left_behind` says of the last two what they leave, in words for the person.
+
+What becomes of a run with the app:
+
+- *The app quits:* a plan, and a test with real things, get their interrupt and have what
+  the quit has. Then they are let go, not killed (`Outcome::LetGo`): terraform still runs
+  and may yet give its lock back. An init and a mocked test are ended, for nobody would
+  miss what they leave. *The app's:* to ask before it quits while a real test runs.
+- *Its plan* has no place to go to: the run's folder goes before the app does. Where it
+  couldn't, or terraform was writing at that moment, the plan stays, every secret in the
+  clear, until the app starts again (`Runs::clear_plans`) or makes its next plan. A
+  folder has the name of the app that made it, and one that still runs keeps its own.
+- *The app crashes:* it is interrupted and two seconds later ended, on Windows at once.
+  **The state may then stay locked in the person's own name.**
+
+**The apply outlives the app**: one cut off in the middle leaves things that nobody has
+written down. In this order:
+
+1. A folder, and in it the files its two streams go to. A pipe would end it with the app.
+2. It is started held back (`Processes::hold_detached`): it has a number and hasn't begun.
+3. The marker is written: the number with its start, the root, the workspace, the state,
+   the time. No variable and no value. If that fails, nothing is let go.
+4. It is let go. An app that dies before this leaves nothing that runs.
+
+A launcher stands between the two and writes down terraform's exit code. It takes an
+interrupt with a handler and doesn't ignore it: an ignored signal is ignored by what it
+starts too, and terraform would never hear of a stop.
+
+The app that started it and the next one follow it alike, by reading the files as they
+grow. The next one finds the marker of an app that is gone; the program still runs, or
+has ended and is told of once. An apply is stopped with one interrupt, a second is asked
+for, and it is never killed.
+
+**An apply found again** has lost the plan's marked values, so what may hold one is held
+back: a provisioner's output and an error's details. What happens to which address and
+an error's summary are shown, and that there is more is said. The rest has a call of its
+own, which masks what looks like a secret. It is for a person's press: no agent, no copy
+and no log may use it.
+
+*Not known:* what becomes of an apply when the person logs out.
+
 ## What runs on the computer
 
 `core/crates/activity` (`overterm-activity`) is Activity with no interface: what
@@ -2093,7 +2454,10 @@ what. The Swift app decides what is shown and asked.
   nothing to the system's first processes, to Overterm, to another user's, or to
   one that runs another program than the person was shown.
 - **A command line leaves through a `Masker`**, which the app passes in, or not
-  at all: `RawArguments` prints nothing and is wiped.
+  at all: `RawArguments` prints nothing and is wiped. What is taken of it before is
+  named: which agent it is, what a write does, which places a terraform is about.
+- **Of an environment six names are read** (`origin::NAMES`, `terraform::NAMES`), and
+  nothing says that it has another.
 - **What isn't known is said so**, and never 0: `Option`, "Unread", "Unknown".
 - **What a process may be asked is a table** (`policy`), what the person is asked
   is another (`question`); each case of them is a test. Kill always asks.
@@ -2377,6 +2741,67 @@ with ext4, from the system's memory:
 It held 5 MB then and took 17 MB at most on the way; with the 5 GB, 34 MB.
 `cargo run --release -p overterm-usage --example measure_usage` says them again,
 `… long` the last row. Neither it nor a test opens anybody's own logs.
+
+## The agents' bridge
+
+`core/crates/bridge` (`overterm-bridge`) is the server by which an agent in a pane
+reaches the app: the Model Context Protocol over HTTP on 127.0.0.1. It has no tool
+of its own, and no interface. `cargo doc -p overterm-bridge --open` has all of it.
+
+**A feature gives its tools from its own crate** (`Feature`), and how a tool is
+made says what it does to the world:
+
+| Made with | For | A person |
+|---|---|---|
+| `Tool::reads`, `reads_outside` | what changes nothing | isn't asked, unless the tool does (`Call::ask`): stored passwords, a request's body |
+| `Tool::changes`, `destroys`, `acts_outside` | what does | is asked: such a tool gives a `Plan`, and what it does runs after the yes |
+| `Tool::shows` | what only the app shows: the tab in front | isn't asked. Six tools may be made so (`UNASKED`), any other is refused at the start |
+
+A plan asks its own question (`Plan::ask`), the one of its tool, where a yes may
+stand for the session or for always (`Plan::act`), or says that this call changes
+nothing (`Plan::only_reads`: a SELECT). `Yes` is made by the bridge alone, so the
+code that writes can demand one. `Trial` calls a feature's tools in its own tests,
+the way an agent's call goes. A tool's words are held against Swift's by its
+feature: `Tool::described` and `Tests/Answers/bridge/tools.jsonl`.
+
+- **A key for each pane** opens that pane's address and no other. It is 32 bytes of
+  the system's, compared in the same time whatever is wrong with it, and is told to
+  the pane's environment alone (`OVERTERM_MCP_TOKEN`): the config file names the
+  variable. Without random bytes there is no key, and the pane starts without the
+  bridge. It is gone with its pane.
+- **A page in a browser gets nowhere**: a request is refused by where it comes from
+  (`Origin`) and by the name it was sent to (`Host`), before its key is looked at.
+  A container's pane has one more name for this computer.
+- **What is read has a size and a time** (`Limits`): the head, a message (16 MB), a
+  hook (1 MB), the pause between two pieces, the time in which an answer is taken.
+  A place for a new connection is held only until its request was read. A pane runs
+  32 calls at once, all of them 256.
+- **A call has a thread of its own** and may block. The connections have one, on a
+  runtime that is the bridge's: the window's thread never waits for it, and it
+  doesn't keep the app from quitting.
+- **A call is given up** by its agent (`notifications/cancelled`), its pane's end or
+  the app's: `Call::cancel`, `on_cancel`, `wait`. It gets no answer then. A client
+  that only goes away leaves its call to run, as the protocol wants it: what was
+  begun is ended. Of two calls with one id and no session neither is given up.
+- **A person is asked in one place** (`Bridge::questions`, `answer`), named with
+  the tab and the agent, all characters in sight. A question goes when its call,
+  its tab or its pane does, and after ten minutes; a name that isn't the one asked
+  for leaves it open. While a tool's question is open its pane's next calls of that
+  tool wait for the same answer.
+- **Every text an agent reads is masked** on its one way out, errors too. The log of
+  what was called (`Bridge::calls`) is in memory, without secrets, 50 a pane.
+- **An agent hears that its tools changed** on its session's stream, once for each
+  new list, if it has read another. `Bridge::update` after a setting changed does
+  it; `Bridge::behind` says whose agent hasn't read the new one.
+- **The app hands in a `Host`**: who works in a pane, what is always allowed, what
+  becomes of a hook. It is called on the bridge's threads, so it answers from what
+  the app keeps, never by waiting for the window.
+
+Not as Swift has it: Swift looks at neither `Host` nor `Origin`, has no time in
+which a request must come, answers with any version it is asked for, and doesn't
+hear that a call is given up. Spoken are 2025-06-18 and 2025-11-25. A client that
+asks for an older one is told 2025-11-25; of 2026-07-28, which has no sessions, a
+client reads that it isn't spoken (400) and begins as before.
 
 ## 3D files (`overterm-model3d`)
 

@@ -1,0 +1,8 @@
+{"answer":"/v1.47/containers/json?all=1","input":{"path":"/containers/json","query":{"all":"1"},"version":null}}
+{"answer":"/v1.47/containers/abc/logs?follow=1&tail=500&until=1730000000.123456789","input":{"path":"/containers/abc/logs","query":{"follow":"1","tail":"500","until":"1730000000.123456789"},"version":null}}
+{"answer":"/v1.48/containers/json","input":{"path":"/containers/json","query":{},"version":"1.48"}}
+{"answer":"/v1.47/events?filters=%7B%22type%22:%5B%22container%22%5D,%22event%22:%5B%22die%22,%22start%22%5D%7D","input":{"path":"/events","query":{"filters":"{\"type\":[\"container\"],\"event\":[\"die\",\"start\"]}"},"version":null}}
+{"answer":"/v1.47/commit?changes=ENV%20A%3D%22%22%0AENV%20B%3D1&comment=a%2Bb%3B%20c%26d%3De%20f/g?h%23i%25j&container=abc","input":{"path":"/commit","query":{"changes":"ENV A=\"\"\nENV B=1","comment":"a+b; c&d=e f/g?h#i%j","container":"abc"},"version":null}}
+{"answer":"/v1.47/images/ghcr.io/acme/web:1.2/json","input":{"path":"/images/ghcr.io/acme/web:1.2/json","query":{},"version":null}}
+{"answer":"/v1.47/containers/my%20container/json?name=%C3%BC%20%C3%B1","input":{"path":"/containers/my container/json","query":{"name":"ü ñ"},"version":null}}
+{"answer":"/v1.47/volumes/x?=empty&a%20b=c&force=0","input":{"path":"/volumes/x","query":{"":"empty","a b":"c","force":"0"},"version":null}}

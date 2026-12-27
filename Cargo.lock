@@ -232,6 +232,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "arraydeque"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7d902e3d592a523def97af8f317b08ce16b7ab854c1985a0c671e6f15cebc236"
+
+[[package]]
 name = "arrayref"
 version = "0.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3494,6 +3500,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "libsqlite3-sys"
+version = "0.41.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7afda52a0fe64b054cb7027592478e1121f85e3a81cb767e9920eeb4578572aa"
+dependencies = [
+ "cc",
+ "pkg-config",
+ "vcpkg",
+]
+
+[[package]]
 name = "linebender_resource_handle"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4463,6 +4480,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-foundation 0.3.2",
  "overterm-platform",
+ "overterm-terraform",
  "rustix",
  "serde_json",
  "tempfile",
@@ -4484,6 +4502,7 @@ dependencies = [
 name = "overterm-api"
 version = "0.0.0"
 dependencies = [
+ "jiff 1.1.1",
  "overterm-answers",
  "serde_json",
 ]
@@ -4524,6 +4543,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-bridge"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "futures",
+ "getrandom 0.4.4",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "overterm-answers",
+ "overterm-cli",
+ "overterm-masking",
+ "overterm-net",
+ "overterm-settings",
+ "regex",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
 name = "overterm-cli"
 version = "0.0.0"
 dependencies = [
@@ -4536,6 +4578,30 @@ dependencies = [
 [[package]]
 name = "overterm-command-line"
 version = "0.0.0"
+
+[[package]]
+name = "overterm-database"
+version = "0.0.0"
+dependencies = [
+ "icu_normalizer",
+ "jiff 1.1.1",
+ "overterm-answers",
+ "overterm-platform",
+ "regex",
+ "serde_json",
+ "tempfile",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-database-sqlite"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "libsqlite3-sys",
+ "overterm-database",
+ "tempfile",
+]
 
 [[package]]
 name = "overterm-disk"
@@ -4551,6 +4617,25 @@ dependencies = [
  "toml 1.2.3+spec-1.1.0",
  "unicode-segmentation",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "overterm-docker"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "jiff 1.1.1",
+ "overterm-answers",
+ "overterm-command-line",
+ "overterm-logs",
+ "overterm-masking",
+ "overterm-net",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "unicode-segmentation",
 ]
 
 [[package]]
@@ -4634,6 +4719,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-kube"
+version = "0.0.0"
+dependencies = [
+ "mio",
+ "overterm-kube-rows",
+ "overterm-masking",
+ "overterm-platform",
+ "overterm-settings",
+ "proptest",
+ "saphyr-parser",
+ "socket2",
+ "zeroize",
+]
+
+[[package]]
 name = "overterm-kube-gitops"
 version = "0.0.0"
 dependencies = [
@@ -4673,6 +4773,19 @@ version = "0.0.0"
 dependencies = [
  "serde_json",
  "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
+name = "overterm-logs"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "icu_normalizer",
+ "overterm-answers",
+ "regex",
+ "serde_json",
+ "tempfile",
+ "unicode-segmentation",
 ]
 
 [[package]]
@@ -4792,6 +4905,7 @@ dependencies = [
  "oo7",
  "rustix",
  "security-framework",
+ "sha2",
  "tempfile",
  "thiserror 2.0.24",
  "windows 0.62.2",
@@ -4904,6 +5018,17 @@ dependencies = [
  "tempfile",
  "toml 1.2.3+spec-1.1.0",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "overterm-terraform-run"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "overterm-masking",
+ "overterm-platform",
+ "overterm-terraform",
+ "tempfile",
 ]
 
 [[package]]
@@ -6061,6 +6186,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "saphyr-parser"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "27fbff2b37a9ac0b496eff9046f702203a77d64c5364f7ada7191ed0d02d9b07"
+dependencies = [
+ "arraydeque",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "schannel"
 version = "0.1.31"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7209,6 +7344,12 @@ dependencies = [
  "num-traits",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "vcpkg"
+version = "0.2.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
 name = "vello_common"

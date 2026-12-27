@@ -1,0 +1,4 @@
+{"answer":{"isDangling":false,"shortID":"0123456789ab","tags":["nginx:1.27"]},"input":{"image":"{\"Id\":\"sha256:0123456789abcdef0123\",\"RepoTags\":[\"nginx:1.27\",\"<none>:<none>\"],\"Created\":1,\"Size\":100}"}}
+{"answer":{"isDangling":true,"shortID":"ff","tags":[]},"input":{"image":"{\"Id\":\"sha256:ff\",\"RepoTags\":[\"<none>:<none>\"],\"Created\":1,\"Size\":100}"}}
+{"answer":{"isDangling":true,"shortID":"plainid01234","tags":[]},"input":{"image":"{\"Id\":\"plainid0123456789\",\"Created\":1,\"Size\":100,\"Containers\":-1}"}}
+{"answer":null,"input":{"image":"{\"Id\":\"x\",\"Created\":1}"}}

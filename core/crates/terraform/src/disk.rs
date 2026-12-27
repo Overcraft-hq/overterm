@@ -3,19 +3,29 @@
 //! file of the person's, and the name of a workspace is shown. A state is never
 //! opened, only looked for.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
+use std::ffi::OsString;
 use std::fs;
 use std::io::{ErrorKind, Read as _};
+use std::path::Component::Normal;
 use std::path::{Path, PathBuf};
 
 use crate::backend::{self, Backend, DEFAULT, without_dots};
-use crate::config::{Config, Installed, Locked, installed, is_config, is_tofu, locked};
+use crate::config::{
+    Config, Installed, Locked, installed, is_as_written, is_config, is_tofu, locked,
+};
 use crate::roots::{self, Listing, is_passed, is_terraforms};
+use crate::testing::{self, Code, Module, Reach, TestFile, Tests};
 use crate::version::{FILES, OpenTofu, Pin, Tool, Wanted, pinned};
 
 const KB: u64 = 1024;
 /// One file of configuration.
 const CONFIG: u64 = 256 * KB;
+/// One of the tests, and how many there are.
+const TEST: u64 = 256 * KB;
+const MOST_TESTS: usize = 200;
+/// How many folders of modules are read for them.
+const MOST_MODULES: usize = 400;
 /// How many of them a folder has, and what those of a checkout come to.
 const MOST_CONFIGS: usize = 120;
 const ALL_CONFIGS: u64 = 64 * KB * KB;
@@ -103,6 +113,10 @@ impl Workspace {
             Self::Odd => None,
         }
     }
+
+    pub fn is_named(&self) -> bool {
+        matches!(self, Self::Named(_))
+    }
 }
 
 /// Whether a workspace may be called so: what an address takes as it is, and no
@@ -143,6 +157,24 @@ const LOCK: &str = ".terraform.lock.hcl";
 /// checkout.
 struct Unread;
 
+/// What a folder has. `None` where not all of it can be said.
+fn names(folder: &Path) -> Option<Vec<OsString>> {
+    let entries = fs::read_dir(folder).ok()?;
+    entries.map(|entry| entry.ok().map(|entry| entry.file_name())).collect()
+}
+
+/// What the root in `folder` says, wherever that is: read as one of the checkout that the
+/// folder is in, or alone where it is in none.
+pub fn root_at(folder: &Path, home: &Path) -> Option<Root> {
+    let folder = folder.canonicalize().ok()?;
+    let top = folder.ancestors().find(|one| one.join(".git").exists());
+    // A home may be a repository too, and none that is opened.
+    let checkout = top.and_then(|top| Checkout::open(top, home));
+    let checkout = checkout.or_else(|| Checkout::open(&folder, home))?;
+    let path = folder.strip_prefix(checkout.top()).ok()?.to_str()?;
+    checkout.root(path)
+}
+
 impl Checkout {
     /// `None` for the person's own folder and all that is above it, whatever they
     /// hold: a guess would go through everything they have.
@@ -151,6 +183,10 @@ impl Checkout {
         let homes = [home.canonicalize().ok(), Some(without_dots(home))];
         let is_above = homes.iter().flatten().any(|home| home.starts_with(&top));
         (!is_above && top.is_dir()).then_some(Self { top })
+    }
+
+    pub fn top(&self) -> &Path {
+        &self.top
     }
 
     /// A folder of the checkout, by its path from the top.
@@ -221,6 +257,98 @@ impl Checkout {
             }
         }
         read
+    }
+
+    /// The tests that terraform would run in `folder`, or the one that is called `only`,
+    /// each with what it reaches. `None` where that isn't a folder of the checkout.
+    pub fn tests(&self, folder: &Path, only: Option<&str>) -> Option<Tests> {
+        let folder = folder.canonicalize().ok().filter(|folder| folder.starts_with(&self.top))?;
+        let mut paths = Vec::new();
+        for (inside, before) in [("", ""), ("tests", "tests/")] {
+            let place = folder.join(inside);
+            if place.symlink_metadata().is_err() {
+                continue;
+            }
+            let there = place.canonicalize().ok().filter(|place| place.starts_with(&self.top));
+            let Some(names) = there.and_then(|place| names(&place)) else {
+                let path = if inside.is_empty() { "." } else { inside }.to_owned();
+                let reaches = [Reach::Unread(path.clone())].into();
+                return Some(Tests { files: vec![TestFile { path, reaches }] });
+            };
+            for name in names {
+                let name = name.to_string_lossy();
+                // Only the folder's own hidden files are passed over.
+                if testing::is_test(&name) && (!before.is_empty() || !name.starts_with('.')) {
+                    paths.push(format!("{before}{name}"));
+                }
+            }
+        }
+        paths.sort();
+
+        let mut left = ALL_CONFIGS;
+        let mut root = self.code(&folder, "", &mut left);
+        let modules = self.modules(&folder, &mut left).unwrap_or_else(|Unread| {
+            root.unread.push(MANIFEST.to_owned());
+            Vec::new()
+        });
+        let is_asked = |path: &&String| only.is_none_or(|only| only == **path);
+        let file = |(at, path): (usize, &String)| {
+            let is_read = at < MOST_TESTS && path.ends_with(".hcl");
+            let bytes = is_read.then(|| self.file(&folder.join(path), TEST).ok().flatten());
+            let text = bytes.flatten().and_then(|bytes| String::from_utf8(bytes).ok());
+            let reaches = testing::reaches(path, text.as_deref(), &paths, &root, &modules);
+            TestFile { path: path.clone(), reaches }
+        };
+        Some(Tests { files: paths.iter().filter(is_asked).enumerate().map(file).collect() })
+    }
+
+    /// The code of every module that `init` put somewhere for `root`: terraform loads them
+    /// from there, whatever the code says.
+    fn modules(&self, root: &Path, left: &mut u64) -> Result<Vec<Module>, Unread> {
+        let Some(json) = self.file(&root.join(MANIFEST), MODULES)? else { return Ok(Vec::new()) };
+        let installed = installed(&json).ok().filter(|_| is_as_written(&json)).ok_or(Unread)?;
+        let mut folders: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for module in installed {
+            folders.entry(module.folder).or_default().push(module.key);
+        }
+        if folders.len() > MOST_MODULES {
+            return Err(Unread);
+        }
+        let read = |(folder, keys): (String, _)| {
+            let place = root.join(&folder).canonicalize().ok();
+            let code = match place.filter(|place| place.starts_with(&self.top)) {
+                Some(place) => self.code(&place, &format!("{folder}/"), left),
+                None => Code { unread: vec![folder], ..Code::default() },
+            };
+            Module { keys, code }
+        };
+        Ok(folders.into_iter().map(read).collect())
+    }
+
+    /// The code in `folder`, whose files are said with `before` in front.
+    fn code(&self, folder: &Path, before: &str, left: &mut u64) -> Code {
+        let mut code = Code::default();
+        let Some(names) = names(folder) else {
+            code.unread.push(before.to_owned());
+            return code;
+        };
+        let names = names.iter().map(|name| name.to_string_lossy());
+        for (at, name) in names.filter(|name| is_config(name)).enumerate() {
+            // Of two fields with one name JSON's readers take the last, and terraform both.
+            let is_read = at < MOST_CONFIGS && !name.ends_with(".json");
+            let bytes = is_read.then(|| self.file(&folder.join(&*name), CONFIG.min(*left)));
+            let Some(Ok(Some(bytes))) = bytes else {
+                code.unread.push(format!("{before}{name}"));
+                continue;
+            };
+            *left -= bytes.len() as u64;
+            let config = Config::read([(&*name, bytes.as_slice())]);
+            if !(config.unread.is_empty() && config.half_read.is_empty()) {
+                code.unread.push(format!("{before}{name}"));
+            }
+            code.files.push(config);
+        }
+        code
     }
 
     /// All that is known of the root at `path`, from the top.
@@ -311,6 +439,53 @@ impl Checkout {
         let Some(workspace) = root.workspace.name() else { return };
         let state = backend.local_state(workspace, folder);
         root.has_local_state = self.inside(&state).ok().map(|state| state.is_some());
+    }
+
+    /// Whether the state of `root`, which is in `folder`, is a file of this checkout, or
+    /// will be one. Whoever works here may write what says where it is (a setting, what
+    /// `init` wrote down, a link), and an agent is shown no other file by it.
+    pub fn keeps_state(&self, root: &Root, folder: &Path) -> bool {
+        let backend = root.backend().filter(|it| it.kind == "local" && it.unsaid.is_empty());
+        let (Some(backend), Some(workspace), Ok(folder)) =
+            (backend, root.workspace.name(), folder.canonicalize())
+        else {
+            return false;
+        };
+        let is_path = |name| {
+            // An address loses who signs in to it, and so would a path that looks like one.
+            backend.setting(name).is_none_or(|path| !path.starts_with('~') && !path.contains("://"))
+        };
+        let places = [
+            backend.local_file(DEFAULT, &folder),
+            backend.local_workspaces(&folder),
+            backend.local_file(workspace, &folder),
+        ];
+        is_path("path") && is_path("workspace_dir") && places.iter().all(|it| self.leads_inside(it))
+    }
+
+    /// Whether the system finds `path` in the checkout, or nothing at all there. It goes
+    /// link by link: `there/..` is not always where `there` is.
+    fn leads_inside(&self, path: &Path) -> bool {
+        if !without_dots(path).starts_with(&self.top) {
+            return false;
+        }
+        for one in path.ancestors() {
+            match one.canonicalize() {
+                Ok(real) => {
+                    let rest = path.strip_prefix(one).unwrap_or(path);
+                    let is_below = rest.components().all(|part| matches!(part, Normal(_)));
+                    return is_below && real.starts_with(&self.top);
+                }
+                // A link that leads nowhere yet isn't nothing.
+                Err(error) if error.kind() == ErrorKind::NotFound => {
+                    if one.symlink_metadata().is_ok() {
+                        return false;
+                    }
+                }
+                Err(_) => return false,
+            }
+        }
+        false
     }
 
     /// Where `path` is on the disk, `None` where there is nothing. Not asked of the
