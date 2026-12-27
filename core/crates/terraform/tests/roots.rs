@@ -1,0 +1,427 @@
+//! Roots, modules and the scan of a checkout, in folders of the test's own.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use overterm_terraform::config::Config;
+use overterm_terraform::disk::{Checkout, Workspace, is_workspace};
+use overterm_terraform::roots::{
+    self, Folder, Kind, LIST, Listing, callers, calls, guess, is_taken_by_itself, is_terraforms,
+    is_unit, local, nearest, touched,
+};
+use overterm_terraform::version::{OpenTofu, Pin};
+use tempfile::TempDir;
+
+const S3: &str = "terraform {\n  backend \"s3\" {\n    bucket = \"acme-tfstate\"\n  }\n}\n";
+
+/// A repository with these files, and somebody's home that it isn't in.
+struct Made {
+    folder: TempDir,
+}
+
+impl Made {
+    fn new(files: &[(&str, &str)]) -> Self {
+        let made = Self { folder: tempfile::tempdir().unwrap() };
+        fs::create_dir_all(made.path("home")).unwrap();
+        fs::create_dir_all(made.path("repo/.git")).unwrap();
+        for (path, text) in files {
+            made.write(&format!("repo/{path}"), text);
+        }
+        made
+    }
+
+    fn path(&self, path: &str) -> PathBuf {
+        self.folder.path().join(path)
+    }
+
+    fn write(&self, path: &str, text: &str) {
+        let path = self.path(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    fn open(&self) -> Checkout {
+        Checkout::open(&self.path("repo"), &self.path("home")).expect("it is a checkout")
+    }
+}
+
+fn kinds(folders: &[Folder]) -> BTreeMap<&str, Kind> {
+    folders.iter().map(|folder| (&*folder.path, folder.kind)).collect()
+}
+
+#[test]
+fn git_is_asked_for_what_is_terraforms() {
+    assert_eq!(LIST[5], "--", "after it only patterns");
+    let ours = ["main.tf", "a.tofu.json", "x.auto.tfvars", "terragrunt.hcl", "root.hcl"];
+    for name in ours.into_iter().chain([".terraform.lock.hcl", "net.tftest.hcl"]) {
+        assert!(is_terraforms(name), "{name}");
+    }
+    for name in ["ls-files", "--", "README.md", "variables.hcl", "terraform.tfstate"] {
+        assert!(!is_terraforms(name), "{name}");
+    }
+}
+
+#[test]
+fn folders_are_told_apart() {
+    let calls = "module \"net\" {\n  source = \"../../modules/acme-net\"\n}\n\
+                 module \"tags\" {\n  source = \"../../shared/tags\"\n}\n";
+    let made = Made::new(&[
+        ("envs/dev/main.tf", calls),
+        ("envs/dev/dev.tfvars", ""),
+        ("envs/dev/terraform.tfvars", ""),
+        ("envs/prod/main.tf", S3),
+        ("envs/prod/.terraform.lock.hcl", ""),
+        ("envs/dev/tests/a.tftest.hcl", ""),
+        ("envs/dev/.terraform/modules/net/main.tf", ""),
+        ("modules/acme-net/main.tf", ""),
+        // Whatever a folder is called, one with a backend is a root.
+        ("modules/state/main.tf", S3),
+        ("shared/tags/main.tf", ""),
+        ("examples/basic/main.tf", ""),
+        ("x/.terragrunt-cache/a/main.tf", ""),
+        ("node_modules/a/main.tf", ""),
+        ("root.hcl", ""),
+        ("live/acme/net/terragrunt.hcl", "terraform {\n  source = \"${get_repo_root()}//m\"\n}\n"),
+        ("live/acme/terragrunt.hcl", "# terraform has no source here\n"),
+        ("docs/README.md", ""),
+    ]);
+    let checkout = made.open();
+    let listing = checkout.walk().unwrap();
+    assert!(!listing.is_cut);
+    let folders = guess(&listing, &checkout.read(&listing));
+    let expected = BTreeMap::from([
+        ("", Kind::Settings),
+        ("envs/dev", Kind::Root),
+        ("envs/prod", Kind::Root),
+        ("examples/basic", Kind::Example),
+        ("live/acme", Kind::Settings),
+        ("live/acme/net", Kind::Unit),
+        ("modules/acme-net", Kind::Module),
+        ("modules/state", Kind::Root),
+        ("shared/tags", Kind::Module),
+    ]);
+    assert_eq!(kinds(&folders), expected);
+
+    let at = |path| folders.iter().find(|folder| folder.path == path).unwrap();
+    let dev = at("envs/dev");
+    assert!(dev.values().eq(["dev.tfvars", "terraform.tfvars"]));
+    assert!(dev.values().filter(|file| is_taken_by_itself(file)).eq(["terraform.tfvars"]));
+    assert!(!dev.has_lock() && at("envs/prod").has_lock());
+
+    // Git says the same, whatever order it is in, and a conflict more than once.
+    let mut paths: Vec<String> = Vec::new();
+    for (folder, files) in &listing.folders {
+        paths.extend(files.iter().map(|file| match &**folder {
+            "" => file.clone(),
+            folder => format!("{folder}/{file}"),
+        }));
+    }
+    paths.reverse();
+    let answer = [paths.clone(), paths].concat().join("\0") + "\0";
+    assert_eq!(Listing::read(answer.as_bytes()), listing);
+}
+
+#[test]
+fn a_unit_has_a_source_of_its_own() {
+    assert!(is_unit("terraform {\n  source = \"../../modules/net\"\n}\n"));
+    assert!(!is_unit("include \"root\" {\n  path = find_in_parent_folders()\n}\n"));
+    assert!(!is_unit("# terraform { source = \"x\" }\n"));
+    assert!(!is_unit("terraform {\n  extra_arguments \"x\" {\n    source = \"y\"\n  }\n}\n"));
+}
+
+#[test]
+fn what_a_change_reaches() {
+    let module = |source: &str| {
+        let text = format!("module \"m\" {{\n  source = \"{source}\"\n}}\n");
+        Config::read([("main.tf", text.as_bytes())])
+    };
+    let read = roots::Read {
+        configs: BTreeMap::from([
+            ("envs/dev".into(), module("../../modules/net")),
+            ("envs/live".into(), module("../../modules/net")),
+            ("modules/net".into(), module("./subnet")),
+            ("modules/net/subnet".into(), module("../../net")),
+            ("other".into(), module("hashicorp/consul/aws")),
+        ]),
+        // What `init` put there, where a source has to be worked out.
+        installed: BTreeMap::from([(
+            "other".into(),
+            vec!["modules/own".into(), ".terraform/modules/x".into()],
+        )]),
+        ..roots::Read::default()
+    };
+    let roots = BTreeSet::from(["envs/dev", "envs/live", "other"]);
+    let calls = calls(&read);
+    let callers = callers(roots.iter().copied(), &calls);
+    let both = BTreeSet::from(["envs/dev", "envs/live"]);
+    assert_eq!(callers["modules/net"], both);
+    assert_eq!(callers["modules/net/subnet"], both, "through another, and round in a circle");
+    assert_eq!(callers["other/modules/own"], BTreeSet::from(["other"]));
+    assert_eq!(callers.len(), 3);
+
+    let touched = |path| touched([path], &roots, &callers);
+    assert_eq!(touched("modules/net/subnet/main.tf"), both);
+    assert_eq!(touched("modules/net/policies/a.json"), both);
+    assert_eq!(touched("envs/dev/files/a.tpl"), BTreeSet::from(["envs/dev"]));
+    assert_eq!(touched("other/modules/own/main.tf"), BTreeSet::from(["other"]));
+    assert_eq!(touched("modules/network/main.tf"), BTreeSet::new(), "only begins like one");
+    assert_eq!(touched("README.md"), BTreeSet::new());
+    assert_eq!(nearest("a/b", &BTreeSet::from([""])), Some(""));
+}
+
+#[test]
+fn a_source_is_a_folder_only_where_it_is_a_path() {
+    assert_eq!(local("../../modules/net", "envs/dev").as_deref(), Some("modules/net"));
+    assert_eq!(local("./net", "envs/dev").as_deref(), Some("envs/dev/net"));
+    assert_eq!(local("./", "").as_deref(), Some(""));
+    for elsewhere in ["../../../x", "hashicorp/consul/aws", "git::https://acme.test/x.git", "/x"] {
+        assert_eq!(local(elsewhere, "envs/dev"), None, "{elsewhere}");
+    }
+}
+
+#[test]
+fn a_listing_says_when_it_is_cut() {
+    let many = |folders: usize, files: usize| {
+        let mut paths = String::new();
+        for folder in 0..folders {
+            (0..files).for_each(|file| paths.push_str(&format!("f{folder}/{file}.tf\0")));
+        }
+        Listing::read(paths.as_bytes())
+    };
+    let folders = many(2_005, 1);
+    assert!(folders.is_cut);
+    assert_eq!(folders.folders.len(), 2_000);
+    let files = many(3, 9_000);
+    assert!(files.is_cut);
+    assert_eq!(files.folders.values().map(Vec::len).sum::<usize>(), 20_000);
+    assert!(!many(3, 3).is_cut);
+    assert!(Listing::read(b"a/main.tf\0b/\xFF.tf\0").is_cut, "a name that is no text");
+}
+
+#[test]
+fn a_root_as_it_is_on_the_disk() {
+    let made = Made::new(&[
+        ("envs/dev/main.tf", "terraform {\n  required_version = \"~> 1.9\"\n}\n"),
+        ("envs/dev/.terraform/environment", "acme-stage\r\n"),
+        ("envs/dev/terraform.tfstate.d/acme-stage/terraform.tfstate", "not read"),
+        ("envs/dev/terraform.tfstate.d/other/x", ""),
+        ("envs/dev/terraform.tfstate.d/notes", "no workspace"),
+        (".tool-versions", "terraform 1.9.8\n"),
+        ("mise.toml", "[tools]\nterraform = \"1.8\"\n"),
+    ]);
+    made.write(".terraform-version", "1.0.0\n");
+    let checkout = made.open();
+    let root = checkout.root("envs/dev").unwrap();
+    assert_eq!(root.workspace, Workspace::Named("acme-stage".into()));
+    assert_eq!(root.local_workspaces, ["acme-stage", "other"]);
+    assert_eq!(root.has_local_state, Some(true));
+    assert_eq!(root.backend().unwrap().kind, "local");
+    assert_eq!(root.wanted.required.as_deref(), Some("~> 1.9"));
+    let pin = Pin { version: "1.9.8".into(), file: ".tool-versions" };
+    assert_eq!(root.wanted.pin, Some(pin));
+    assert!(root.tofu.is_none() && !root.lacks_init && root.unread.is_empty());
+
+    assert_eq!(checkout.root("envs").unwrap().has_local_state, Some(false));
+    for outside in ["../home", "envs/nothing", "mise.toml"] {
+        assert!(checkout.root(outside).is_none(), "{outside}");
+    }
+    // Nothing above the checkout counts.
+    fs::remove_file(made.path("repo/.tool-versions")).unwrap();
+    fs::remove_file(made.path("repo/mise.toml")).unwrap();
+    assert_eq!(checkout.root("envs/dev").unwrap().wanted.pin, None);
+}
+
+#[test]
+fn what_init_left_is_what_counts() {
+    let written = r#"{"backend":{"type":"gcs","config":{"bucket":"acme"}}}"#;
+    let required =
+        "terraform {\n  required_providers {\n    aws = \"~> 5.0\"\n    tls = \"4\"\n  }\n}\n";
+    let lock = "provider \"registry.terraform.io/hashicorp/aws\" {\n  version = \"5.80.0\"\n}\n";
+    let made = Made::new(&[
+        ("a/main.tf", S3),
+        ("a/.terraform/terraform.tfstate", written),
+        ("a/.terraform/modules/modules.json", r#"{"Modules":[{"Key":"net","Dir":"../net"}]}"#),
+        ("b/main.tf", required),
+        ("c/main.tf", required),
+        ("c/.terraform.lock.hcl", lock),
+        ("d/main.tf", S3),
+        ("d/.terraform/terraform.tfstate", "{"),
+        ("d/.terraform/environment", "../../../etc"),
+    ]);
+    let checkout = made.open();
+    let root = |path| checkout.root(path).unwrap();
+    let a = root("a");
+    assert_eq!(a.backend().unwrap().kind, "gcs");
+    assert!(a.has_changed_since_init());
+    assert_eq!(a.installed[0].folder, "../net");
+    assert_eq!(a.has_local_state, None);
+    let b = root("b");
+    assert!(b.lacks_init && b.unlocked.is_empty() && b.locked.is_none());
+    let c = root("c");
+    assert_eq!((c.lacks_init, c.unlocked), (false, vec!["tls".to_owned()]));
+    // What can't be read is not what isn't there.
+    let d = root("d");
+    assert_eq!(d.unread, [".terraform/terraform.tfstate"]);
+    assert_eq!(d.backend(), None, "not the one the configuration names");
+    assert_eq!((&d.workspace, d.workspace.name()), (&Workspace::Odd, None));
+}
+
+#[test]
+fn a_backend_that_may_be_in_a_file_nobody_read() {
+    let made = Made::new(&[("big/a.tf", ""), ("many/zz.tf", S3), ("few/zz.tf", S3)]);
+    made.write("repo/big/b.tf", &"#".repeat(300 << 10));
+    for at in 0..130 {
+        made.write(&format!("repo/many/{at:03}.tf"), "# acme\n");
+        made.write(&format!("repo/few/{at:03}.json"), "");
+    }
+    let checkout = made.open();
+    let root = |path| checkout.root(path).unwrap();
+    assert_eq!(root("big").config.unread, ["b.tf"]);
+    assert_eq!(root("big").backend(), None, "it isn't called local");
+    assert_eq!(root("many").config.unread.len(), 11);
+    assert_eq!(root("many").backend(), None);
+    assert_eq!(root("few").backend().unwrap().kind, "s3", "only configuration is counted");
+}
+
+#[test]
+fn a_root_may_be_tofus() {
+    let lock = "provider \"registry.opentofu.org/hashicorp/random\" {\n  version = \"3.6.3\"\n}\n";
+    let made = Made::new(&[
+        ("plain/main.tf", ""),
+        ("files/main.tofu", ""),
+        ("locked/main.tf", ""),
+        ("locked/.terraform.lock.hcl", lock),
+        ("envs/dev/main.tf", ""),
+        ("envs/.opentofu-version", "1.8.3\n"),
+        ("both/main.tf", ""),
+        ("both/.tool-versions", "opentofu 1.8.3\nterraform 1.9.0\n"),
+    ]);
+    let checkout = made.open();
+    let tofu = |path| checkout.root(path).unwrap().tofu;
+    assert_eq!(tofu("plain"), None);
+    assert_eq!(tofu("files"), Some(OpenTofu::Files));
+    assert_eq!(tofu("locked"), Some(OpenTofu::Locked));
+    assert_eq!(tofu("envs/dev").unwrap().to_string(), "tofu pinned in .opentofu-version");
+    assert_eq!(checkout.root("envs/dev").unwrap().wanted.pin, None);
+    assert_eq!(tofu("both"), None, "who has both of them says nothing of this root");
+}
+
+#[test]
+fn a_workspace_has_a_name_that_is_no_path() {
+    for name in ["default", "acme-stage", "eu_1.2", "a@b", "..x"] {
+        assert!(is_workspace(name), "{name}");
+    }
+    let long = "a".repeat(91);
+    for name in ["", ".", "..", "a/b", "a\\b", "a b", "é", "-destroy", "a\nb", &long] {
+        assert!(!is_workspace(name), "{name}");
+    }
+}
+
+#[test]
+fn a_persons_own_folder_is_never_gone_through() {
+    let made = Made::new(&[("main.tf", "")]);
+    let open = |top: &str, home: &str| Checkout::open(&made.path(top), &made.path(home));
+    assert!(open("repo", "repo").is_none(), "their own, with a repository in it");
+    assert!(open("", "repo").is_none(), "what it is in");
+    assert!(Checkout::open(Path::new("/"), &made.path("home")).is_none());
+    assert!(open("nothing", "home").is_none());
+    assert!(open("repo/main.tf", "home").is_none());
+    assert!(open("repo", "home").is_some());
+    // Without git's own folder only what is asked for is read.
+    made.write("plain/main.tf", "");
+    let plain = open("plain", "home").unwrap();
+    assert_eq!(plain.walk(), None);
+    assert!(plain.root("").is_some());
+}
+
+#[test]
+fn the_walk_has_its_ends() {
+    let made = Made::new(&[("main.tf", ""), (".hidden/main.tf", ""), ("vendor/main.tf", "")]);
+    let walk = || made.open().walk().unwrap();
+    assert!(walk().folders.keys().eq([""]) && !walk().is_cut);
+    made.write(&format!("repo/{}main.tf", "a/".repeat(9)), "");
+    assert!(walk().folders.keys().eq([""]) && walk().is_cut, "a deeper one is said to be missing");
+}
+
+#[cfg(unix)]
+#[test]
+fn no_link_leads_out_of_the_checkout() {
+    use std::os::unix::fs::symlink;
+
+    let made = Made::new(&[("shared/backend.tf", S3), ("net/main.tf", ""), ("own/main.tf", "")]);
+    made.write("home/token", "acme-hunter2-SECRET");
+    made.write("home/repo/main.tf", S3);
+    made.write("home/state.json", r#"{"backend":{"type":"gcs","config":{"bucket":"SECRET"}}}"#);
+    fs::create_dir_all(made.path("repo/net/.terraform")).unwrap();
+    let link = |from: &str, to: &str| symlink(made.path(from), made.path(to)).unwrap();
+    link("home/token", "repo/net/.terraform/environment");
+    link("home/state.json", "repo/net/.terraform/terraform.tfstate");
+    link("home/token", "repo/net/token.tf");
+    link("home/repo", "repo/away");
+    link("home", "repo/own/terraform.tfstate.d");
+    // One inside it is what a person makes to share a backend.
+    link("repo/shared/backend.tf", "repo/net/backend.tf");
+
+    let checkout = made.open();
+    let net = checkout.root("net").unwrap();
+    assert_eq!(net.workspace, Workspace::Odd);
+    assert_eq!(net.unread, [".terraform/environment", ".terraform/terraform.tfstate"]);
+    assert_eq!(net.config.unread, ["token.tf"]);
+    assert_eq!(net.config.backend.as_ref().unwrap().kind, "s3");
+    assert!(!format!("{net:?}").contains("SECRET"));
+    assert!(checkout.root("away").is_none());
+    assert!(checkout.walk().unwrap().folders.keys().eq(["net", "own", "shared"]));
+    let own = checkout.root("own").unwrap();
+    assert_eq!((own.local_workspaces, own.has_local_state), (Vec::new(), Some(false)));
+    made.write("repo/own/.terraform/environment", "repo");
+    assert_eq!(checkout.root("own").unwrap().has_local_state, None, "it is outside, by a link");
+
+    // A pipe would wait for ever.
+    let pipe = made.path("repo/own/pipe.tf");
+    assert!(std::process::Command::new("mkfifo").arg(pipe).status().unwrap().success());
+    assert_eq!(checkout.root("own").unwrap().config.unread, ["pipe.tf"]);
+}
+
+#[test]
+fn a_state_elsewhere_is_not_looked_for() {
+    let local = |path: &str| {
+        format!("terraform {{\n  backend \"local\" {{\n    path = \"{path}\"\n  }}\n}}\n")
+    };
+    let made = Made::new(&[
+        ("in/main.tf", &local("../acme.tfstate")),
+        ("acme.tfstate", ""),
+        ("out/main.tf", &local("../../home/acme.tfstate")),
+        ("share/main.tf", &local("//acme.test/share/acme.tfstate")),
+    ]);
+    made.write("home/acme.tfstate", "");
+    let state = |path| made.open().root(path).unwrap().has_local_state;
+    assert_eq!(state("in"), Some(true));
+    assert_eq!(state("out"), None);
+    assert_eq!(state("share"), None);
+}
+
+#[test]
+#[ignore = "measures, in release"]
+fn how_long_a_large_checkout_takes() {
+    let body = "resource \"aws_instance\" \"acme\" {\n  tags = { team = \"acme\" }\n}\n".repeat(60);
+    let made = Made::new(&[]);
+    for folder in 0..2_000 {
+        made.write(&format!("repo/envs/{folder}/main.tf"), S3);
+        for file in 0..5 {
+            made.write(&format!("repo/envs/{folder}/{file}.tf"), &body);
+        }
+    }
+    let checkout = made.open();
+    let started = std::time::Instant::now();
+    let listing = checkout.walk().unwrap();
+    println!("{} folders walked in {:?}", listing.folders.len(), started.elapsed());
+    let started = std::time::Instant::now();
+    let read = checkout.read(&listing);
+    println!("12,000 files read in {:?}", started.elapsed());
+    let started = std::time::Instant::now();
+    println!("{} guessed in {:?}", guess(&listing, &read).len(), started.elapsed());
+    let started = std::time::Instant::now();
+    assert!(checkout.root("envs/7").is_some());
+    println!("one root in {:?}", started.elapsed());
+}

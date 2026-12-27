@@ -1,6 +1,6 @@
 [package]
 name = "overterm-terraform"
-description = "What Terraform says of a plan and a state, read by an allow-list and masked as it is read"
+description = "What Terraform and its files say, read by an allow-list and masked as it is read"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,6 +14,9 @@ workspace = true
 overterm-masking = { path = "../masking" }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true, features = ["raw_value"] }
+# mise's file, where a version is pinned in one of four ways.
+toml.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+tempfile.workspace = true

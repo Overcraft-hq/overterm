@@ -25,7 +25,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/masking` | what must not be read in a text somebody else wrote: credentials, an address's password |
 | `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |
 | `core/crates/kube-gitops` | what Argo CD and Flux deploy, from where and how it goes; what of it git may be given |
-| `core/crates/terraform` | what Terraform says of a plan and a state, read by an allow-list and masked as it is read |
+| `core/crates/terraform` | what Terraform and its files say (a plan, a state, a checkout's roots), read by an allow-list and masked as it is read |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
@@ -1213,8 +1213,8 @@ a folder of its own with nobody's configuration.
 
 ## Terraform
 
-`core/crates/terraform` (`overterm-terraform`) reads what Terraform says, from
-bytes. It runs nothing, opens no file and asks nobody.
+`core/crates/terraform` (`overterm-terraform`) reads what Terraform and its files
+say. It runs nothing and asks nobody, and takes bytes: only `disk` opens files.
 
 - **A plan and a state hold every secret in the clear**, so what is read of them
   is named (`plan::wire`, `state`), and a test puts a key nobody named into every
@@ -1236,7 +1236,30 @@ bytes. It runs nothing, opens no file and asks nobody.
 - **An error quotes nothing**, and no type that holds a value before it is masked
   has a `Debug`.
 
-What isn't found: a value nobody marks and no name tells of, and a marked one that
+A replacement that forgets the old object instead of destroying it (`create` and
+`forget`, in either order) counts as one to add and one to forget. That follows the
+CLI's own words, "must be replaced, but the existing object will not be destroyed"
+(1.17.3); no plan with one, made by a real Terraform, was read yet.
+
+A root is read without terraform:
+
+- **Configuration is read for its shape** (`hcl`, private): blocks, labels and
+  literal values, over bytes. An expression is passed over, never worked out. What
+  is taken of a backend is a list of names (`backend::SETTINGS`), and an address
+  loses who signs in and what is asked.
+- **What wasn't read is said.** A file that is too large, one past the bounds or a
+  link out of the checkout is in `Config::unread` or `Root::unread`, and
+  `Root::backend` is then `None` where such a file may name one: a root whose
+  backend nobody saw is not one with a local state.
+- **`disk` stays inside the checkout**, after links; it takes no folder that the
+  person's home is in or is, doesn't open a state, and passes over what isn't a
+  plain file. `Checkout::walk` is for a repository that git can't list.
+- **What `init` wrote down counts before the configuration**, which may have changed
+  since: that record is what terraform goes by.
+- **Nothing is production by its name.** A folder or an account called `prod` says
+  nothing here; the person's mark does, and it is the app's.
+
+What isn't found in a plan: a value nobody marks and no name tells of, and a marked one that
 was encoded or cut on its way (base64, a line of a key). Whoever reads the bytes
 bounds how many there are. `cargo test --release -p overterm-terraform --test large
 -- --ignored --nocapture` measures: a plan of 2,000 changed resources, 10 MB, is
