@@ -1,5 +1,6 @@
 //! `make rust-app`: the bundle, in the folder it is told (docs/rust.md, The
-//! Mac's bundle). Paths are taken from where it is started.
+//! Mac's bundle). Paths are taken from where it is started. The licences are beside the
+//! programs' folder, wherever Cargo's own is.
 
 use std::path::Path;
 use std::process::{Command, ExitCode};
@@ -29,7 +30,7 @@ fn main() -> ExitCode {
     let identity = std::env::var("SIGN_IDENTITY").ok().filter(|it| !it.trim().is_empty());
     let parts = Parts {
         programs: programs.to_owned(),
-        licenses: root.join("target/licenses"),
+        licenses: programs.join("../licenses"),
         icon: root.join("Resources/AppIcon.png"),
         build: count.unwrap_or_else(|| "1".to_owned()),
         identity,

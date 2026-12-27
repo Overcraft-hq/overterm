@@ -71,6 +71,19 @@ fn a_bundle_is_whole_and_signed() {
     assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
 }
 
+/// As `make rust-app` calls it, with Cargo's folder anywhere else than the checkout.
+#[test]
+fn the_licences_are_taken_from_beside_the_programs() {
+    let (built, folder) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let parts = parts(built.path());
+    let mut packs = Command::new(env!("CARGO_BIN_EXE_overterm-bundle"));
+    packs.arg(&parts.programs).arg(folder.path()).env_remove("SIGN_IDENTITY");
+    let made = packs.output().unwrap();
+    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+    let resources = folder.path().join("Overterm Preview.app/Contents/Resources");
+    assert_eq!(fs::read_to_string(resources.join("licenses/texts/mit.txt")).unwrap(), "MIT");
+}
+
 #[test]
 fn what_is_missing_or_strange_leaves_the_old_one() {
     let (built, folder) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
