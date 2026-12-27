@@ -20,8 +20,10 @@ use std::time::{Duration, Instant, SystemTime};
 
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
+use overterm_usage::Agent;
 use overterm_usage::claude::Claude;
 use overterm_usage::codex::Codex;
+use overterm_usage::doing::Sessions;
 use overterm_usage::places::Places;
 use overterm_usage::spending::Spending;
 use overterm_usage::totals::{Period, Totals};
@@ -221,11 +223,15 @@ fn read(home: &Path) {
     readers.measure("30 days, nothing written since", 30);
     totals(&mut readers);
     let grown = longest(&home.join(".claude/projects"));
-    let mut file = OpenOptions::new().append(true).open(grown).expect("a log");
+    let mut sessions = Sessions::default();
+    doing(&mut sessions, &grown, "the first time");
+    let mut file = OpenOptions::new().append(true).open(&grown).expect("a log");
     for turn in 1_000_000..1_000_003 {
         file.write_all(claude(1, turn, Timestamp::now(), "a few words").as_bytes())
             .expect("written");
     }
+    doing(&mut sessions, &grown, "grown by nine lines");
+    doing(&mut sessions, &grown, "nothing written since");
     readers.measure("30 days, one has grown by nine lines", 30);
     readers.measure("a day, after the 30", 1);
     let started = Instant::now();
@@ -234,6 +240,15 @@ fn read(home: &Path) {
     let started = Instant::now();
     readers.codex.quotas(Timestamp::now(), &NEVER);
     println!("Codex's limits, again: {:.1?}", started.elapsed());
+}
+
+/// Nothing was asked in it and nothing said, so all of it is looked at.
+fn doing(sessions: &mut Sessions, log: &Path, what: &str) {
+    let before = sessions.bytes();
+    let started = Instant::now();
+    sessions.doing(Agent::Claude, log, &NEVER).expect("a log");
+    let (took, read) = (started.elapsed(), sessions.bytes() - before);
+    println!("what one session does, {what}: {took:.1?}, {} read", megabytes(read as usize));
 }
 
 /// What the pane shows of 30 days, with a checkout for each project.

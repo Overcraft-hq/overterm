@@ -17,6 +17,11 @@ pub struct Tokens {
 }
 
 impl Tokens {
+    /// What the model was sent: its answer isn't in it.
+    pub fn sent(&self) -> u64 {
+        self.input + self.cache_read + self.cache_write_5m + self.cache_write_1h
+    }
+
     pub fn total(&self) -> u64 {
         self.input + self.output + self.cache_read + self.cache_write_5m + self.cache_write_1h
     }
