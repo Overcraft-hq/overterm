@@ -49,6 +49,16 @@ fn tests_that_only_look_at_the_code_have_no_credential() {
     assert_ne!(Path::new(call.one("HOME")), desk.home());
 }
 
+/// Terraform would test another configuration than the one that stands there.
+#[test]
+fn tests_of_tofus_arent_run_by_terraform() {
+    let desk = desk(MOCKED);
+    desk.has("envs/dev/disk.tofu", "");
+    let refused = test(&desk, None, &[aws()]).unwrap_err();
+    assert!(matches!(refused, Refused::IsTofus(_)), "{refused:?}");
+    assert!(desk.calls().is_empty());
+}
+
 #[test]
 fn what_nobody_agreed_to_isnt_run() {
     let desk = desk(REAL);

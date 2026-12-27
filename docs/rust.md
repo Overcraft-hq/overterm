@@ -2168,7 +2168,9 @@ there and never opens it, for it may hold credentials.
 
 **Not run at all** is a root of HCP Terraform's, one whose backend changed since init,
 and one whose selected workspace isn't there any more: terraform would make it, and plan
-everything anew in it. The backend is asked for its workspaces, unless the one that is
+everything anew in it. Nor is a root of OpenTofu's (its version pinned, its registry in the
+lock file, a `.tofu` file) by a program of another name than `tofu`: terraform doesn't read
+`.tofu` files, and a plan of the rest destroys what stands only in them. The backend is asked for its workspaces, unless the one that is
 selected is `default` or a local folder.
 
 **The plan file** holds every secret in the clear. terraform writes it into a folder

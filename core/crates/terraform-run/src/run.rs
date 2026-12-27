@@ -16,7 +16,7 @@ use overterm_terraform::diagnostic::Validation;
 use overterm_terraform::disk::{Checkout, Root, is_workspace};
 use overterm_terraform::said::escaped;
 use overterm_terraform::testing::Reach;
-use overterm_terraform::version::{self, Version};
+use overterm_terraform::version::{self, OpenTofu, Version};
 
 use crate::environment::{self, Purpose};
 use crate::find::{Asked, NotFound, Places};
@@ -142,6 +142,14 @@ impl Terraform {
     /// `terraform`, or `tofu`.
     pub(crate) fn tool(&self) -> String {
         self.program.file_stem().unwrap_or_default().to_string_lossy().into_owned()
+    }
+
+    /// Whether this program reads `root` as whoever wrote it does.
+    pub(crate) fn reads(&self, root: &Root) -> Result<(), Refused> {
+        match &root.tofu {
+            Some(sign) if self.tool() != "tofu" => Err(Refused::IsTofus(sign.clone())),
+            _ => Ok(()),
+        }
     }
 
     pub(crate) fn runs(&self) -> &Runs {
@@ -344,6 +352,9 @@ pub enum Refused {
     TestsElsewhere,
     /// An agent asks for a state that is no file of its checkout.
     NotForAgents,
+    /// Terraform would read it as another configuration, and a plan of that destroys what
+    /// it doesn't see.
+    IsTofus(OpenTofu),
     BackendChanged,
     /// What is selected in the folder is no workspace's name.
     OddWorkspace,
@@ -374,6 +385,11 @@ impl fmt::Display for Refused {
             Self::NotForAgents => out.write_str(
                 "an agent reads only a state that is a file in its checkout: this one is the \
                  person's to open",
+            ),
+            Self::IsTofus(sign) => write!(
+                out,
+                "this is an OpenTofu root ({sign}), and terraform doesn't read it as tofu does: \
+                 run tofu in a terminal"
             ),
             Self::BackendChanged => out.write_str(
                 "the backend has changed since init: run it in a terminal, with -migrate-state or \

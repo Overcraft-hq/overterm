@@ -138,6 +138,7 @@ impl Terraform {
         if backend.as_ref().is_some_and(is_hcp) {
             return Err(Refused::RunsElsewhere);
         }
+        self.reads(root)?;
         let workspace = self.workspace(root).await?;
         // Nobody may choose another while it waits. Before the first init there is none.
         let is_said = root.workspace.is_named() || W::DOES == Does::Plan;
