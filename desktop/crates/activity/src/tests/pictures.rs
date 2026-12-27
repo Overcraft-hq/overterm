@@ -14,6 +14,7 @@ use overterm_info::Readings;
 
 use super::{Made, computer, counters, reads, theme};
 use crate::page::{ActivityPage, Wishes};
+use crate::switcher::Switcher;
 
 #[cfg(target_os = "macos")]
 fn headless() -> Option<HeadlessAppContext> {
@@ -95,15 +96,20 @@ fn draw(
             break;
         }
     }
+    keep(&mut cx, window.into(), name, dark);
+}
+
+/// Draws what is in the window and keeps it.
+fn keep(cx: &mut HeadlessAppContext, window: gpui::AnyWindowHandle, name: &str, dark: bool) {
     for _ in 0..3 {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
         })
         .unwrap();
         cx.run_until_parked();
     }
-    let picture = cx.capture_screenshot(window.into()).unwrap();
+    let picture = cx.capture_screenshot(window).unwrap();
     if let Some(folder) = std::env::var_os("OVERTERM_PICTURES") {
         std::fs::create_dir_all(&folder).unwrap();
         let name = format!("activity-{name}-{}.png", if dark { "dark" } else { "light" });
@@ -176,4 +182,45 @@ fn the_command() {
     draw("command", true, |page, window, cx| {
         page.does(crate::keys::Does::Command, window, cx);
     });
+}
+
+#[test]
+fn the_switcher() {
+    let Some(mut cx) = headless() else {
+        eprintln!("no pictures: nothing here can draw");
+        return;
+    };
+    cx.allow_parking();
+    cx.update(|cx| {
+        overterm_fonts::register(|fonts| cx.text_system().add_fonts(fonts)).unwrap();
+    });
+    let (computer, context) = computer();
+    let readings = cx.update(|cx| Readings::made(cx, |wake| Sampler::made(&computer, wake)));
+    let mut kept = None;
+    let opened = cx.open_window(size(px(760.), px(480.)), |window, cx| {
+        let hands = Made::over(&computer, &context);
+        readings.read(cx).sampler().set_context(context);
+        let reads = reads(readings.clone(), hands, cx);
+        let page = cx.new(|cx| {
+            let wishes = Rc::new(|_: &gpui::App| Wishes::default());
+            let mut page = ActivityPage::new(reads, WeakEntity::new_invalid(), wishes, window, cx);
+            page.apply(&theme(true), cx);
+            page
+        });
+        let of = page.update(cx, |it, cx| it.for_switcher(false, cx));
+        kept = Some(page);
+        cx.new(|cx| Switcher::new(of, false, window, cx))
+    });
+    let window = opened.unwrap();
+    let view = window.root(&mut cx).unwrap();
+    let begun = Instant::now();
+    while cx.update(|cx| view.read(cx).lines(cx).len()) < 6 {
+        assert!(begun.elapsed() < Duration::from_secs(20), "no rate");
+        computer.work(1_102, Duration::from_millis(3));
+        computer.advance(Duration::from_millis(5));
+        std::thread::sleep(Duration::from_millis(5));
+        cx.run_until_parked();
+    }
+    keep(&mut cx, window.into(), "switcher", true);
+    drop(kept);
 }

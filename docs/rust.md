@@ -2187,6 +2187,7 @@ takes it back; any other key goes to the program, the first one before it.
 | Files: to the trash | ⌘⌫ | Delete | ours |
 | Files: the row's menu | M | M | ours |
 | Activity | ⌥⌘A | Ctrl+Shift+X, then A | ours; the page's own keys are under `?` |
+| Its switcher: a port or a busy process, to show, open or free | ⌃⌘A | Ctrl+Shift+X, then S | ours |
 
 What is still to be built, and where it will be:
 
@@ -2267,7 +2268,7 @@ it.
 | | Tab Peek | ⇧⌘E | the strip has two tabs | Ctrl+Shift+X, then O |
 | | Toggle Sidebar; Files; Tab List | ⌘B | always | Ctrl+Shift+B; the rail |
 | | Inbox | ⌘I | always | Ctrl+Shift+X, then I; the tray at the strip's end |
-| | Activity; Activity: Listening | ⌥⌘A | always | Ctrl+Shift+X, then A; the rail's foot |
+| | Activity; Activity Switcher; Activity: Listening; Free a Port… | ⌥⌘A; ⌃⌘A | always | Ctrl+Shift+X, then A, S; the rail's foot |
 | Groups | Go to Group 1 … 9 | ⌃⌘1 … ⌃⌘9 | there is one at that place | Ctrl+Shift+G, 1 … 9 |
 | | Group Selected Tabs; Group Switcher; Focus on This Group; Stash Group; Broadcast Input to Group… | ⌃⌘N; ⌃⌘G; ⌃⌘F; ⌃⌘S; ⌃⌘B | a tab is there; a group; the tab is in one | Ctrl+Shift+G, then N, G, F, S, B |
 | Panes | Split Right; Split Down; Split Best Fit | ⌘D G; ⇧⌘D G; | a tab is there | Ctrl+Shift+O; Ctrl+Shift+E; the pane's menu |
@@ -3574,6 +3575,11 @@ has it.
   port. The page is opened if it isn't there. What was seen elsewhere a moment
   ago may be in no whole reading yet, so only a reading newer than the link says
   that it is gone; a key, a choice or another filter ends the waiting.
+- **The switcher lies over any tab** (`switcher.rs`; `Workspace::lay_over`, for
+  others too). It is read until its rates are there and then no more, so that a
+  list one chooses from doesn't move. What it frees or stops is asked about over
+  that tab; and what isn't done, or runs on after all, is said in a box, for the
+  page isn't there to say it on.
 - **What a system can't tell is a dash** or a sentence, never a zero.
 - **One row is looked at closely** (`Closer`): of a process its command, where
   it belongs and why, its tree, ports, files and the last quarter of an hour;

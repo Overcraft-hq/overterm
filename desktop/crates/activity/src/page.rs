@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Context, Entity, FocusHandle, Render, Subscription, Task, WeakEntity, Window, div,
-    prelude::*, px,
+    AnyWindowHandle, App, Context, Entity, FocusHandle, PromptLevel, Render, Subscription, Task,
+    WeakEntity, Window, div, prelude::*, px,
 };
 use overterm_activity::beside::Sources;
 use overterm_activity::column::Sort;
@@ -66,13 +66,15 @@ pub(crate) struct Part {
 pub(crate) struct ActivityPage {
     pub reads: Reads,
     pub window: WeakEntity<Workspace>,
-    wishes: Rc<dyn Fn(&App) -> Wishes>,
+    pub wishes: Rc<dyn Fn(&App) -> Wishes>,
+    /// Where something is told of that nobody would see on the page.
+    own: AnyWindowHandle,
     pub every: Duration,
     pub theme: ChromeTheme,
     pub focus: FocusHandle,
     pub filter: Entity<Field>,
 
-    is_shown: bool,
+    pub is_shown: bool,
     pub is_on: bool,
     pub is_paused: bool,
     /// While this is there the computer is read.
@@ -164,6 +166,7 @@ impl ActivityPage {
             reads,
             window: workspace,
             wishes,
+            own: window.window_handle(),
             every,
             theme: ChromeTheme::default(),
             focus: cx.focus_handle(),
@@ -828,6 +831,17 @@ impl ActivityPage {
     pub fn refuse(&mut self, why: impl Into<String>, cx: &mut Context<Self>) {
         self.said = Some(why.into());
         cx.notify();
+    }
+
+    /// In a box over the window: the page isn't there to say it on.
+    pub fn tell(&self, title: String, why: String, cx: &mut App) {
+        let own = self.own;
+        cx.defer(move |cx| {
+            let _ = own.update(cx, |_, window, cx| {
+                let read = window.prompt(PromptLevel::Info, &title, Some(&why), &["OK"], cx);
+                cx.background_executor().spawn(read).detach();
+            });
+        });
     }
 
     /// With the window, once the page is done with what it is at.

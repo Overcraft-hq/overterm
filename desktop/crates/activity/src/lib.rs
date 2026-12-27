@@ -12,6 +12,7 @@
 //! | `hands` | what a process is changed with, one for the app |
 //! | `holding` | what was stopped or kept from here, and what the closed panes left; its file |
 //! | `links` | from another view to a tab, a process or a port here |
+//! | `switcher` | the ports and the busiest processes over any tab, to go to one |
 //! | `keys` | every key of its own, what each does, and why it can't |
 //! | `rows` | the lists: their columns, a row, a cell |
 //! | `closer`, `detail` | the chosen row: what is made of it, with its charts, and how it is drawn |
@@ -34,6 +35,7 @@ mod reads;
 mod remembering;
 mod rows;
 mod side;
+mod switcher;
 #[cfg(test)]
 mod tests;
 mod verbs;

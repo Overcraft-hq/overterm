@@ -152,6 +152,11 @@ impl ActivityPage {
         }
     }
 
+    /// Whatever ends it with the least harm, also of one that the page hasn't.
+    pub(crate) fn end(&mut self, id: Id, window: &Window, cx: &mut Context<Self>) {
+        self.act(Wish::End, id, window, cx);
+    }
+
     /// The same for every one of them, with one question.
     fn act_on_all(&mut self, errand: Errand, all: &[Id], window: &Window, cx: &mut Context<Self>) {
         let rows: Vec<_> = all.iter().filter_map(|it| self.row(*it)).collect();
@@ -218,9 +223,13 @@ impl ActivityPage {
         // to be known.
         let work = cx.spawn_in(window, async move |page, cx| {
             let mut run = Run { page: page.clone(), reads, cx: cx.clone() };
-            let done = does(&mut run).await;
+            let mut done = does(&mut run).await;
             let _ = page.update(cx, |it, cx| {
                 it.is_acting = false;
+                // Asked for over another tab: the page isn't there to say it on.
+                if let (Err(No::Why(why)), false) = (&done, it.is_shown) {
+                    done = Err(No::Told("It wasn’t done".to_owned(), why.clone()));
+                }
                 match &done {
                     Ok(Some(said)) => it.say(said.clone(), cx),
                     Err(No::Why(why)) => it.refuse(why.clone(), cx),
@@ -267,8 +276,13 @@ impl ActivityPage {
                     let snapshot = sampler.census(LOOKS_EVERY * 9 / 10)?;
                     watched.now(&snapshot, sent, look == Stopped::LOOKS)
                 });
-                if let Some(said) = seen.await {
-                    let _ = this.update(cx, |this, cx| this.say(said, cx));
+                if let Some((said, went_well)) = seen.await {
+                    let _ = this.update(cx, |this, cx| {
+                        if !this.is_shown && !went_well {
+                            this.tell("It was asked to stop".to_owned(), said.clone(), cx);
+                        }
+                        this.say(said, cx);
+                    });
                     return;
                 }
             }
@@ -300,12 +314,13 @@ impl Watched {
         }
     }
 
-    /// None while there is nothing to say yet.
-    fn now(&self, snapshot: &Snapshot, sent: u64, is_last: bool) -> Option<String> {
+    /// None while there is nothing to say yet; else that, and whether it is what the
+    /// person wanted.
+    fn now(&self, snapshot: &Snapshot, sent: u64, is_last: bool) -> Option<(String, bool)> {
         match self {
             Self::Process(it) => {
                 let state = it.now(snapshot, sent, is_last);
-                (state != Stopping::Waiting).then(|| it.label(state))
+                (state != Stopping::Waiting).then(|| (it.label(state), state == Stopping::Stopped))
             }
             Self::Port { port, protocol, freed, write } => {
                 let holders: Vec<Id> =
@@ -313,14 +328,15 @@ impl Watched {
                 let state = Freeing::of(&holders, Some(*freed), sent, is_last);
                 let said = state.label(*port);
                 let is_same = state == Freeing::StillHeld(Some(freed.pid));
-                Some(match (state, write) {
+                let said = match (state, write) {
                     (Freeing::Waiting, _) => return None,
                     (_, Some(write)) if is_same => {
                         format!("{said} — “{}” is still stopping", displayed(write))
                     }
                     _ if is_same => format!("{said} — Force Quit… (K)"),
                     _ => said,
-                })
+                };
+                Some((said, state == Freeing::Free))
             }
         }
     }

@@ -4,8 +4,9 @@
 use std::time::Duration;
 
 use gpui::accesskit::Role;
-use gpui::{ClickEvent, Context, FontWeight, KeyDownEvent, Window, div, font, prelude::*, px};
+use gpui::{App, ClickEvent, Context, FontWeight, KeyDownEvent, Window, div, font, prelude::*, px};
 use overterm_activity::column::Column;
+use overterm_activity::context::TabId;
 use overterm_activity::filter::WORDS;
 use overterm_activity::list::Grouping;
 use overterm_activity::page::{Census, Section};
@@ -162,6 +163,19 @@ pub(crate) const NO_TAB: &str = "It runs in no tab";
 /// `every 2 s`.
 pub(crate) fn seconds(time: Duration) -> String {
     format!("{} s", time.as_secs())
+}
+
+/// To a tab in whichever window it is; `false` where it is in none any more. No
+/// window may be at work meanwhile.
+pub(crate) fn to_tab(tab: TabId, cx: &mut App) -> bool {
+    let found = overterm_window::windows(cx).into_iter().find_map(|it| {
+        let it = it.read(cx).ok()?;
+        it.tabs().iter().map(|it| it.id).find(|it| it.number() == tab.0)
+    });
+    if let Some(tab) = found {
+        go_to_tab(tab, cx);
+    }
+    found.is_some()
 }
 
 impl ActivityPage {
@@ -357,13 +371,8 @@ impl ActivityPage {
         // It may be in another window, and this one can't be read while it is at
         // work.
         cx.defer(move |cx| {
-            let found = overterm_window::windows(cx).into_iter().find_map(|it| {
-                let it = it.read(cx).ok()?;
-                it.tabs().iter().map(|it| it.id).find(|it| it.number() == tab.0)
-            });
-            match found {
-                Some(tab) => go_to_tab(tab, cx),
-                None => drop(page.update(cx, |it, cx| it.refuse("Its tab is closed", cx))),
+            if !to_tab(tab, cx) {
+                drop(page.update(cx, |it, cx| it.refuse("Its tab is closed", cx)));
             }
         });
     }

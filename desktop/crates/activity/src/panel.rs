@@ -16,9 +16,19 @@ pub static ACTIVITY: About = About {
     icon: Icon::ACTIVITY,
     key: Some(("alt-cmd-a", "ctrl-shift-x a")),
     stands: Stands::Over,
-    commands: &[PanelCommand { id: LISTENING, title: "Activity: Listening", key: None }],
+    commands: &[
+        PanelCommand {
+            id: SWITCH,
+            title: "Activity Switcher",
+            key: Some(("ctrl-cmd-a", "ctrl-shift-x s")),
+        },
+        PanelCommand { id: LISTENING, title: "Activity: Listening", key: None },
+        PanelCommand { id: FREE, title: "Free a Port…", key: None },
+    ],
 };
 
+const SWITCH: &str = "activity.switch";
+const FREE: &str = "activity.freePort";
 const LISTENING: &str = "activity.listening";
 
 pub struct Activity(pub(crate) Entity<ActivityPage>);
@@ -61,8 +71,10 @@ impl Panel for Activity {
     }
 
     fn run(&self, command: &'static str, window: &mut Window, cx: &mut App) {
-        if command == LISTENING {
-            links::on_page(window, cx, |page, cx| page.go(Section::Listening, cx));
+        match command {
+            LISTENING => links::on_page(window, cx, |page, cx| page.go(Section::Listening, cx)),
+            SWITCH | FREE => self.0.update(cx, |it, cx| it.switch(command == FREE, window, cx)),
+            _ => {}
         }
     }
 }

@@ -53,6 +53,7 @@ pub(crate) struct Fresh {
     pub computer: Vec<Named>,
 }
 
+#[derive(Clone)]
 pub(crate) struct Job {
     pub snapshot: Arc<Snapshot>,
     pub context: Arc<Context>,
