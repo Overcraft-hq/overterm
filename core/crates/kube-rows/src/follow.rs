@@ -291,6 +291,11 @@ impl Follow {
 
     /// A person says to try again, or did what was needed: whatever stopped or
     /// waits is asked now. What is open stays open.
+    ///
+    /// Call it as well when the window comes to the front and when the network
+    /// is another. Nothing tells a wait that a tunnel is up again, so it would
+    /// go on for as long as half a minute. After a sign-in that failed this runs
+    /// the person's program for it once more, and that may open a browser.
     pub fn retry(&mut self) {
         if self.stopped.take().is_some() {
             self.news = self.news.max(News::Standing);

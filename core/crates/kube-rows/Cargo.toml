@@ -17,3 +17,5 @@ serde.workspace = true
 # A cell's own text, before a number or a list in it is anything else.
 serde_json = { workspace = true, features = ["raw_value"] }
 
+[dev-dependencies]
+proptest.workspace = true

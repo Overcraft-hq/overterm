@@ -4188,6 +4188,7 @@ name = "overterm-kube-rows"
 version = "0.0.0"
 dependencies = [
  "overterm-masking",
+ "proptest",
  "serde",
  "serde_json",
 ]

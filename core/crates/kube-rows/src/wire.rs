@@ -47,7 +47,8 @@ pub enum Step {
 #[derive(Clone, Copy, Debug)]
 pub enum Heard<'a> {
     /// A whole answer: any to a request that doesn't stream, a refusal to one
-    /// that does.
+    /// that does. Only a server's own: `kubectl proxy` answers for itself when it
+    /// couldn't ask one, and [`Problem`](crate::problem::Problem) tells.
     Answer {
         code: u16,
         /// Its `Retry-After`, as it is written.

@@ -27,7 +27,9 @@
 //!
 //! Beside them: [`health`], what a row's cells say of how it is; [`time`], ages
 //! as `kubectl` says them; [`label`], a row in words; [`export`], a list as CSV;
-//! [`url`], a URL without its password; [`slots`], how much is open at once.
+//! [`url`], a URL without its password; [`slots`], how much is open at once;
+//! [`problem`], why there is no way to a cluster; [`shell`], a word as a shell
+//! reads it.
 //!
 //! All a cluster says may be wrong, broken or hostile. Nothing here panics over
 //! it, and each thing kept has an end. What a cell says is the cluster's text:
@@ -45,10 +47,12 @@ mod json;
 pub mod kind;
 pub mod label;
 pub mod list;
+pub mod problem;
 pub mod row;
 pub mod rows;
 pub mod scope;
 pub mod selectors;
+pub mod shell;
 pub mod shown;
 pub mod slots;
 pub mod status;

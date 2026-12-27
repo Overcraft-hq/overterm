@@ -1019,6 +1019,16 @@ The Swift app decides what a list shows, `kubectl` how it says it.
   heard of is given up. A 403 leaves out its part. A 401, a 404 and a sign-in
   that is needed stop the rest until a person says to try again. While nobody
   looks nothing is asked, and it goes on from there after.
+- **A way that opens again is tried at once** where something tells of it: a
+  wait may last half a minute, so `retry` is called when a person presses for
+  it, when the window comes to the front and when the network is another. After a
+  sign-in that failed that runs the person's program for it again.
+- **Why there is no way is said in our own words** (`problem`). `kubectl proxy`
+  answers for itself, in plain text, when a sign-in is needed, credentials
+  failed or nothing was reached. A sign-in only a person can put right, so nothing
+  more is asked; a way that is missing comes back. What a program printed is
+  looked through for what is known, and never shown: it may have a token in it,
+  and no masking knows all of those. A terminal says the rest.
 - **A list that can't be watched is read every half a minute**, and one that isn't
   worth a watch as often as is said (`Follow::listed_every`): a person may look at
   more kinds than a server likes watches (`slots::share`).
@@ -1039,9 +1049,9 @@ The Swift app decides what a list shows, `kubectl` how it says it.
   but Argo CD's mark, of which only that it is there is kept; `managedFields`;
   the user and password in a Flux source's URL.
 
-Not here: the connection, which has to bound an answer it takes whole and to tell
-a sign-in that is needed from a server that failed (`Heard::Stopped`); and opening
-and closing the ways to clusters, of which only the rules are here (`slots`). Before a cell is spoken,
+Not here: the connection, which has to bound an answer it takes whole and to ask
+`problem` about one that isn't the server's; and opening and closing the ways to
+clusters, of which only the rules are here (`slots`). Before a cell is spoken,
 logged or given to an agent, whoever does so puts it through `overterm-masking`.
 
 On an M1 Max in release, 10,000 pods with 12 columns; the medians of five runs:

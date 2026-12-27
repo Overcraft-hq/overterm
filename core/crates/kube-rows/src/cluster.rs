@@ -161,7 +161,8 @@ impl Cluster {
         self.read_by(now.since.max(self.apart()));
     }
 
-    /// A person says to try again, or did what was needed.
+    /// A person says to try again, or did what was needed; the window came to the
+    /// front; the network is another. See [`Follow::retry`].
     pub fn retry(&mut self, now: Now) {
         (self.is_stopped, self.tries) = (false, 0);
         if self.problem.is_some() {
