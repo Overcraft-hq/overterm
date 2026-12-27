@@ -32,6 +32,7 @@ fails until Rust answers the same — so a fix in Swift is not forgotten in Rust
 | `clipboard` | `ClipKind`, `ClipboardPrivacy` (through `overterm-masking`'s `has_credential` and `looks_like_blob`), `ClipboardCapture`, `ClipboardFormat` (the Mac's decimal separator written as a point), `ClipboardOptions.refusedHotKeys` | `overterm-clipboard` | `kind`, `color` (components to nine places), `words`, `secret`, `capture`, `bytes`, `line`, `refused-key` |
 | `snippets` | `Snippet`, `SnippetStore` (its file read and written by the store itself), `RepoSnippetFile`, `RepoSnippets.question` | `overterm-snippets` | `placeholders`, `filled`, `matching`, `moving`, `delete-question`, `file`, `repo-parse` (a JSON error only as the parser's: its words are Foundation's), `repo-grouped`, `repo-adding`, `repo-new-file`, `repo-question`, `repo-sentence`, `repo-place` |
 | `layouts` | `SavedLayout`, `SavedLayouts` (the file read and written again by `SavedLayouts` itself) | `overterm-saved-layouts` | `file`, `folder`, `resolve`, `start-input`, `clean-name`, `leaf` |
+| `onboarding` | `FirstRun`, `FreshInstall`, `Welcome`, `StartState` (fed launches, events, ×, what covers it, in order), `StartText`, `SetupCheck` | `overterm-onboarding` | `first-run`, `panels-to-hide`, `hidden`, `chooses-theme`, `ghostty-config`, `ghostty-sets-theme`, `welcome-lines`, `theme-choice`, `theme`, `start-state`, `stored`, `start-text`, `tips`, `setup`, `choice-title`, `duration`, `step-times`, `collapsed` |
 
 ## Adding an area
 
