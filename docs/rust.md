@@ -22,7 +22,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/lsp` | the language servers: found, started, told of a text's edits, asked, ended |
 | `core/crates/vim` | Vim's keys over a text: what each one does, for the editor to do |
 | `core/crates/notes` | a vault of notes as Obsidian keeps one: its files, links, index, renames, search, bases, drawings |
-| `core/crates/kube-rows` | a cluster's lists and watches as rows: what to ask, reading, following, sorting, filtering |
+| `core/crates/kube-rows` | what a cluster serves, and its lists as rows: what to ask and when, reading, following, sorting, filtering |
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
@@ -743,6 +743,10 @@ Cores without an interface, and what people see over them.
   8 MB, or ten seconds, a text stays plain.
 - **`Tree::highlights`** says what is in some lines, the languages inside them
   too, and `paint` makes one style a place of it.
+- **`Tree::symbols`** says what is defined in the text, for where no language
+  server does: by Helix's queries, and for the languages those know nothing of
+  by the grammars' own. That is Go, TypeScript, JavaScript, Python, Ruby, PHP,
+  Rust, Swift, Java, C++ and Lua.
 
 On an M1 Max, in release:
 
@@ -752,6 +756,7 @@ On an M1 Max, in release:
 | A key in it, and all its matches of a word | 1 µs, 15 ms |
 | 5 MB of Swift parsed, and again after a key | 760 ms, 73 ms, neither on the interface's thread |
 | 80 lines' highlights | 0.6 ms |
+| All 114,000 functions of 4 MB of Rust found | 370 ms, on another thread |
 
 ### The language servers (`overterm-lsp`)
 
@@ -845,6 +850,12 @@ the interface; it is one type, `EditorPane`.
   fills the window at once and the rest between keys and frames; the buffer has
   all of it, so what is typed, saved, found or undone meanwhile is the whole
   text's. So does what replaces more than 1 MB at once.
+- **Where it was to go is looked at after the frame** (`aiming.rs`). After a new
+  width the view wraps for 4 ms a frame and guesses the other lines' rows, and it
+  scrolls no further than the text went in its last frame. A place given in
+  pixels is then the wrong one, so the view is told again until a frame changes
+  nothing, or the person scrolls. Whoever scrolls the view goes through
+  `scroll_to` or `aim_at_caret`.
 - **The keys are one list** (`keys.rs`): each command's name, its keys on each
   system, and where it works. A shortcut system takes it from there.
 - **Colours are one table**, `Look`, made from the terminal's until the app has
@@ -901,6 +912,11 @@ the interface; it is one type, `EditorPane`.
   - What is wrong is underlined, has a dot beside its line, and is said at the
     foot when the caret is on it (`problems.rs`). F8 and Shift-F8 go from one
     to the next, and the count at the foot opens them as a list (`picker.rs`).
+    ⇧⌘M, or Ctrl-Shift-M, lists those of every open file, in all the app's
+    windows: the files with the worst first, 2,000 at most and the rest counted.
+    Every word typed has to be somewhere in a row (`warning main.rs unused`),
+    Tab turns between the two lists, and what a server finds meanwhile comes
+    into them.
   - Completion (`completion.rs`) comes with the second letter of a word, with
     the letters the server names, or with Ctrl-Space; `Options::completions`
     off leaves only the last two. The words of the text are in it too, and
@@ -919,7 +935,9 @@ the interface; it is one type, `EditorPane`.
     Shift-F12 lists the references (`places.rs`). A place in another file is an
     event for the app, `EditorEvent::GoTo`: the window that has the file, or a
     new one, gives the place to its pane's `go_to`, and shows the text also
-    where it showed the file's preview. ⇧⌘O, or Ctrl-Shift-O, lists the symbols.
+    where it showed the file's preview. ⇧⌘O, or Ctrl-Shift-O, lists the symbols:
+    the server's, or what the grammar knows (`Tree::symbols`) where there is no
+    server or it has none to say.
     What was asked is let go when the caret or the text moves on, and what
     found nothing, or takes long, is said at the foot.
   - F2 gives what the caret is on another name (`renaming.rs`), which the Swift
@@ -936,11 +954,45 @@ the interface; it is one type, `EditorPane`.
     and never has the keyboard, but for the field a new name is typed in: a
     list's keys are taken before the text's while it is there.
   - The foot also says how it stands with the server: starting, running, which
-    program was looked for and isn't here, or why it stopped (`foot.rs`).
+    program was looked for and isn't here, or why it stopped (`foot.rs`). A
+    click there says why the last one ended and what it wrote last, and offers
+    Restart, a command too: another starts for all its files, also where two
+    had died and none was started any more.
   - The tests' server is the core's, `overterm-lsp-fake`: the test program plays
     it when it is started again (`tests/serving.rs`). `OVERTERM_LSP_TESTS=1 cargo
     test -p overterm-editor real` does all of it with clangd, where that is
     installed.
+- **Back and forward** (`history.rs`: Ctrl-minus and Ctrl-Shift-minus on a Mac,
+  Alt with ← and → elsewhere, a mouse's side buttons) go to where one was before
+  a definition, a reference, a symbol, a problem or another file. The app's
+  panes share one `Options::history`, so the way leads through its windows; a
+  place goes with the edits of its file. Whoever takes the person elsewhere
+  calls `leave_place` first.
+- **The line over the text** (`breadcrumb.rs`, `Options::breadcrumb`, on in the
+  app) says where the file is from its checkout's top, the middle of a long path
+  left out, and which function or type the caret is in; a click lists the
+  symbols. They are asked for when nothing was typed for half a second and go
+  along with the edits until then, and the caret's is looked up when it has
+  rested for 60 ms: a key costs the same with it, in 7.9 MB with 12,900 symbols
+  too.
+- **A right click**, Shift-F10 or the Menu key opens a menu (`menu.rs`) with what
+  can be done at the caret, which goes there first unless what is selected was
+  clicked. Its commands are those of `keys.rs`, by their names, with the keys
+  they have; what can't be done, for want of a language server say, is grey.
+  GPUI has no system menus, so it is drawn, and does what one does: arrows,
+  Return, a command's first letter, Esc. A line has only Cut, Copy, Paste and
+  Select All, and the fields over the text have none.
+- **Go to File** (`files.rs`: ⌘P, or Ctrl-P) finds a file of the checkout by
+  some letters of its name or its path, `name:12:4` at a line of it. `git
+  ls-files` says which there are, each time, without those that are ignored and
+  without a program the repository names (`core.fsmonitor`). The names are
+  looked through on another thread (200,000 in 70 ms), so a key waits for none
+  of them, and Return waits for what was typed before it. Those shown last come
+  first, so that ⌘P and Return go back to the one before; `Options::files` keeps
+  them for all the app's panes, in `recent-files.json`, as the Swift app does.
+  With Vim's keys on Ctrl-P is Vim's in normal mode.
+- **Go to Line** (Ctrl-G) takes `12` or `12:4`, a character of the line, and
+  shows the line before one goes there; past the end it is the last one.
 - **Others embed it** with `EditorPane::with_text` and `Options`: a language, a
   line or a whole area, read-only, no line numbers. `EditorEvent` tells of
   changes and, for a line, of Return.
@@ -951,13 +1003,12 @@ in the editor or in a preview (below); until there are settings,
 Swift app's `settings.json`: `languageServers` and `formatOnSave` too.
 
 What it doesn't do: replace, compare the two sides of a conflict, fold without
-Vim's keys, go back to where one was, list a file's symbols without a language
-server, a context menu, a middle click's paste on Linux, a file that isn't there
-yet, or letting assistive programs change the text (they read it, and type as a
-keyboard does). A line over 10,000 bytes has no colours, and a text with one is
-never wrapped: at 5 MB in one line a key took 160 ms wrapped. Several carets
-work as the view has them (Option- or Alt-click, one above or below, the next
-occurrence).
+Vim's keys, list the blocks of a Terraform file, a middle click's paste on
+Linux, a file that isn't there yet, or letting assistive programs change the
+text (they read it, and type as a keyboard does). A line over 10,000 bytes has
+no colours, and a text with one is never wrapped: at 5 MB in one line a key took
+160 ms wrapped. Several carets work as the view has them (Option- or Alt-click,
+one above or below, the next occurrence).
 
 On an M1 Max in release, milliseconds of the interface's thread, half of them
 below the first number and all below the second:
@@ -1024,6 +1075,11 @@ Wayland.
 | `:%s/e/E/g` in 50 MB of source, and keys right after it; again, and Esc | The foot says it works; the keys come after it; Esc leaves the text as it was |
 | In a project with its language server: the pointer on a name; ⌘ (Ctrl) held over it, and a click; into the box that is shown, and out | What it is after half a second; it is underlined and the click goes there, into another window if need be; the box stays while the pointer is in it |
 | There, F2 on a name that other files have too, one of them open in another window with something unsaved | What will change is listed before anything does; the window's text changes with one undo, the rest are written |
+| After a click with ⌘ (Ctrl) held into another file: back and forward by the keys and by the mouse's side buttons | The window one came from is in front with the caret where it was, and the other one again |
+| ⇧⌘M (Ctrl-Shift-M) with two files open in two windows, one with a mistake; Return on it | Both files' problems are there, the errors first; the other window comes to the front, at the place |
+| The caret through a file's functions, by the arrows held down and by clicks; the window made narrow | The line over the text follows when the caret rests, without a flicker; what it loses is its beginning |
+| A right click on a word, on something selected, and near the window's corner; there arrows, a letter, Return, Esc, a click elsewhere; the Menu key on Windows and Linux; with VoiceOver on | The menu is whole in the window; it does what a system's menu does, and the text has the keyboard afterwards; each command is said as it is chosen |
+| ⌘P (Ctrl-P) in a big repository, some letters at once and Return right after; again, and Return alone | The list is there at once and the files soon after; it goes to what was typed; it goes back to the file before |
 | VoiceOver (Mac), Orca (Linux) | It says the file's name and that it is a text; reads by letter, word and line as the caret moves, and what is selected; in the find bar the count |
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |
@@ -1081,11 +1137,11 @@ temporary folder. No test and no measurement opens a person's vault.
 
 ## A cluster's lists
 
-`core/crates/kube-rows` (`overterm-kube-rows`) reads the API server's lists and
-watches, with no connection and no interface: asks are values, answers are
-bytes. `cargo doc -p overterm-kube-rows --open` has all of it; its front page
-follows a list from the ask to the screen. The Swift app decides what a list
-shows, `kubectl` how it says it.
+`core/crates/kube-rows` (`overterm-kube-rows`) reads what an API server serves,
+its lists and its watches, with no connection and no interface: asks are values,
+answers are bytes, and the time is handed in. `cargo doc -p overterm-kube-rows
+--open` has all of it; its front page follows a list from the ask to the screen.
+The Swift app decides what a list shows, `kubectl` how it says it.
 
 - **Rows are asked for, not objects.** The server makes the cells (`as=Table`),
   a hundredth of the bytes. A Secret's list is never more than its rows, and
@@ -1110,6 +1166,28 @@ shows, `kubectl` how it says it.
 - **Ages are moments.** A row is sorted by when it was made and its age is said
   when it is drawn, so no change is needed for time to go by, and an age never
   goes back.
+- **Who asks has no connection** (`wire`). `Follow` keeps one list as its server
+  has it, `Cluster` what a cluster serves. Each says what to ask next and until
+  when to sleep, and is told what was heard: one loop drives both, and a test
+  drives them through hours in no time, against a made-up server that
+  loses, refuses and cuts whatever chance says.
+- **Asked as often as it takes and no oftener.** A watch that ends goes on from
+  its version; a 410 is a list again; a busy server is waited for, longer each
+  time, no two alike, and as long as it says itself; a connection nothing is
+  heard of is given up. A 403 leaves out its part. A 401, a 404 and a sign-in
+  that is needed stop the rest until a person says to try again. While nobody
+  looks nothing is asked, and it goes on from there after.
+- **A list that can't be watched is read every half a minute**, and one that isn't
+  worth a watch as often as is said (`Follow::listed_every`): a person may look at
+  more kinds than a server likes watches (`slots::share`).
+- **A kind is known by its group and plural** (`discovery`), in the version its
+  server prefers, or the first that has it: some are in an alpha version only.
+  Both ways servers have of saying it read the same. A group whose server is
+  down loses only what it serves, and `stands` tells that from a kind that is gone.
+- **What a cluster serves is read once**, kept in memory only, good for five
+  minutes, and read again when a definition of the cluster's own kinds changes:
+  a moment later, once more when the server must have served it, and no oftener
+  than every five seconds. Where those can't be watched, every five minutes.
 - **The cluster's bytes are not to be trusted.** Rows, columns, labels, a cell
   and an event each have a limit, and a list that was cut says so (`is_cut`).
   Broken events end the watch, what came before them stands.
@@ -1119,9 +1197,11 @@ shows, `kubectl` how it says it.
   but Argo CD's mark, of which only that it is there is kept; `managedFields`;
   the user and password in a Flux source's URL.
 
-Not here: the connection, when to ask again after a failure, which kinds a
-server has, and the masking of secrets, through which a cell goes before it is
-spoken, logged or given to an agent.
+Not here: the connection, which has to bound an answer it takes whole and to tell
+a sign-in that is needed from a server that failed (`Heard::Stopped`); opening and
+closing the ways to clusters, of which only the rules are here (`slots`); and the
+masking of secrets, through which a cell goes before it is spoken, logged or given
+to an agent.
 
 On an M1 Max in release, 10,000 pods with 12 columns; the medians of five runs:
 
@@ -1135,6 +1215,7 @@ On an M1 Max in release, 10,000 pods with 12 columns; the medians of five runs:
 | The same list again, nothing changed | 3.2 ms |
 | All sorted; all filtered | 0.9 ms; 0.9 ms |
 | The text of 40 rows | 9 µs |
+| What a cluster with 1,000 kinds serves, 0.6 MB | 14 ms; 0.6 MB kept |
 
 `cargo run --release -p overterm-kube-rows --example measure_rows` says them again, in half
 a minute. The clusters in the tests are made up, and no test looks for a real one.

@@ -9,7 +9,7 @@ use gpui::{Context, HighlightStyle, SharedString, Task, Window};
 use gpui_base::input::{
     EditorState, FoldRange, HighlightStyleResolver, InputHighlighter, InputHighlighterFactory,
 };
-use overterm_syntax::{Language, Syntax, paint};
+use overterm_syntax::{Language, Symbol, Syntax, paint};
 use overterm_text::{Cancel, Rope, Splice, position};
 
 use crate::bridge::{Moved, moved};
@@ -148,6 +148,26 @@ impl Colors {
 
     pub fn language(&self) -> Option<&'static Language> {
         self.syntax.as_ref().map(Syntax::language)
+    }
+
+    /// What finds the definitions in `text`, on another thread. None: nobody
+    /// knows what they are in its language, or it is too large to be parsed.
+    pub fn definitions(&self, text: &Rope) -> Option<impl FnOnce() -> Vec<Symbol> + use<>> {
+        let syntax = self.syntax.as_ref()?;
+        if syntax.is_plain() || !syntax.language().has_symbols() {
+            return None;
+        }
+        // One that is parsed for the first time is parsed for this as well.
+        let (tree, mut new) = (syntax.tree().cloned(), Syntax::new(syntax.language(), text));
+        Some(move || {
+            if tree.is_none()
+                && let Some(parse) = new.parse()
+            {
+                new.finish(parse.run());
+            }
+            let tree = tree.as_ref().or(new.tree());
+            tree.map_or(Vec::new(), |tree| tree.symbols(&Cancel::default()))
+        })
     }
 
     /// Another language, or none, or another text altogether.

@@ -239,6 +239,26 @@ impl EditorPane {
         panes.push(pane);
     }
 
+    pub(crate) fn known(cx: &mut Context<Self>) -> Vec<WeakEntity<Self>> {
+        cx.default_global::<Panes>().0.clone()
+    }
+
+    /// The panes of the other files that are open, one of each.
+    pub(crate) fn others<'a>(&self, cx: &'a Context<Self>) -> Vec<&'a Self> {
+        let own = cx.weak_entity();
+        let mut panes: Vec<&Self> = Vec::new();
+        for pane in cx.try_global::<Panes>().into_iter().flat_map(|panes| &panes.0) {
+            if *pane != own
+                && let Some(pane) = pane.upgrade().map(|pane| pane.read(cx))
+                && pane.file() != self.file()
+                && !panes.iter().any(|one| one.file() == pane.file())
+            {
+                panes.push(pane);
+            }
+        }
+        panes
+    }
+
     /// Asks for a new name for what the caret is on, or right after.
     pub(crate) fn rename_symbol(
         &mut self,
@@ -339,7 +359,7 @@ impl EditorPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let panes = cx.default_global::<Panes>().0.clone();
+        let panes = Self::known(cx);
         let own = cx.weak_entity();
         let seen: Vec<_> = panes
             .into_iter()

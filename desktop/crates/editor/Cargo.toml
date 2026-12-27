@@ -16,13 +16,13 @@ overterm-platform = { path = "../../../core/crates/platform" }
 overterm-syntax = { path = "../../../core/crates/syntax" }
 overterm-text = { path = "../../../core/crates/text" }
 overterm-vim = { path = "../../../core/crates/vim" }
+serde_json.workspace = true
+tempfile.workspace = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
 image = { workspace = true, features = ["png"] }
 proptest.workspace = true
-serde_json.workspace = true
-tempfile.workspace = true
 
 # What draws a picture where there is no screen.
 [target.'cfg(target_os = "macos")'.dev-dependencies]

@@ -138,7 +138,7 @@ pub struct Malformed(pub(crate) String);
 
 impl fmt::Display for Malformed {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "The server's answer isn't a list: {}", self.0)
+        write!(f, "The server's answer can't be read: {}", self.0)
     }
 }
 

@@ -16,7 +16,7 @@ use proptest::prelude::*;
 use proptest::sample::{Index, select as select_of};
 use serde_json::Value;
 
-use super::{APP, of_file, of_text, select, take_all_back};
+use super::{APP, LEAVE_THE_TEXT, of_file, of_text, select, take_all_back};
 use crate::{Command, EditorEvent, EditorPane, Look, Options, Place, VimMemory, VimMode};
 use model::read;
 
@@ -614,6 +614,16 @@ fn seen(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> std::ops::Rang
     })
 }
 
+/// For a failure to say more than the line it saw.
+fn measures(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> String {
+    pane.read_with(cx, |pane, cx| {
+        let view = pane.view.read(cx);
+        let (line, seen) = (view.line_height(), view.input_bounds().size.height);
+        let rows = view.display_map().display_row_count();
+        format!("at {}, a line {line:?}, {seen} seen of {rows} rows", view.scroll_y_f64())
+    })
+}
+
 #[gpui::test]
 fn it_scrolls(cx: &mut TestAppContext) {
     let text: String = (0..400).map(|line| format!("line {line:04}\n")).collect();
@@ -627,9 +637,9 @@ fn it_scrolls(cx: &mut TestAppContext) {
     press("200gg", cx);
     assert_eq!(line(cx), 199);
     press("zt", cx);
-    assert_eq!(seen(&pane, cx).start, 199);
+    assert_eq!(seen(&pane, cx).start, 199, "{}", measures(&pane, cx));
     press("zb", cx);
-    assert_eq!(seen(&pane, cx).end, 200);
+    assert_eq!(seen(&pane, cx).end, 200, "{}", measures(&pane, cx));
     press("zz", cx);
     let around = seen(&pane, cx);
     assert!((around.start + around.end).abs_diff(399) <= 2, "{around:?}");
@@ -712,11 +722,10 @@ enum Step {
 
 fn step() -> impl Strategy<Value = Step> {
     let keys = select_of(KEYS.split(' ').map(str::to_owned).collect::<Vec<_>>());
-    // Not the ones for other parts of the editor.
     // Those of the parts around the text take the keyboard.
     let commands = Command::all().iter().filter(|command| command.place != Place::Editor);
     let commands: Vec<_> =
-        commands.map(|command| command.id).filter(|id| *id != "editor.characters").collect();
+        commands.map(|command| command.id).filter(|id| !LEAVE_THE_TEXT.contains(id)).collect();
     prop_oneof![
         40 => keys.prop_map(Step::Keys),
         3 => select_of(commands).prop_map(Step::Command),
