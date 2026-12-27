@@ -1841,6 +1841,12 @@ doing now. It asks no network and writes nothing. `cargo doc -p overterm-usage
   be seen in them (`plain`) and then every credential (`overterm-masking`), in this
   order: a mark of no width inside one would hide it. Not in a log are the size of
   Claude's context and an agent's asking whether a tool may run.
+- **A budget and a limit are said once** (`notices`): a budget for a day of all
+  agents and one for a session over seven days, when what is known to have been
+  spent reaches it; a window of a limit, when it is used to a given percentage and
+  hasn't begun anew. Only sessions that go on today are news. Two ends of a window
+  that are ten minutes apart or less are one: the services say it a little
+  differently each time. What is done about it is the app's.
 
 | | |
 |---|---|
