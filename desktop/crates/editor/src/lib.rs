@@ -28,6 +28,7 @@ mod filling;
 mod folding;
 mod foot;
 mod formatting;
+mod history;
 mod hover;
 mod input;
 mod keys;
@@ -47,17 +48,19 @@ mod signature;
 mod tests;
 mod vim;
 
+pub use history::History;
 pub use keys::{
     Command, Complete, CopyLinesDown, CopyLinesUp, DeleteLines, Find, FindNext, FindPrevious,
-    FindReferences, FormatDocument, GoToDefinition, GoToSymbol, InsertLineAbove, InsertLineBelow,
-    JoinLines, ListProblems, MoveLinesDown, MoveLinesUp, NextProblem, Place, PreviousProblem,
-    RenameSymbol, RestartServer, Save, SelectAllMatches, SelectNextMatch, ShowHover, ShowSignature,
-    ToggleComment, ToggleWrap, bind_keys,
+    FindReferences, FormatDocument, GoBack, GoForward, GoToDefinition, GoToSymbol, InsertLineAbove,
+    InsertLineBelow, JoinLines, ListProblems, MoveLinesDown, MoveLinesUp, NextProblem, Place,
+    PreviousProblem, RenameSymbol, RestartServer, Save, SelectAllMatches, SelectNextMatch,
+    ShowHover, ShowSignature, ToggleComment, ToggleWrap, bind_keys,
 };
 pub use look::{Look, SyntaxColors};
 pub use overterm_lsp::{Location, Servers};
 pub use overterm_vim::{Memory as VimMemory, Mode as VimMode};
 pub use pane::{EditorEvent, EditorPane, Options, Shape, Wraps};
+pub use places::Target;
 pub use servers::{Permission, Serving};
 
 /// Once, before the first editor: what the view keeps for all of them, and

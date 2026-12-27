@@ -34,6 +34,33 @@ struct Found {
     text: String,
 }
 
+/// A place in a file that may not be open: what is given to the pane that has
+/// it, or will.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// As a language server names it.
+    Location(Location),
+    /// In bytes of the text.
+    Place { file: PathBuf, place: Selection },
+}
+
+impl Target {
+    pub fn file(&self) -> &Path {
+        match self {
+            Self::Location(location) => &location.path,
+            Self::Place { file, .. } => file,
+        }
+    }
+
+    /// In its text, which may be another than it was.
+    fn places(&self, text: &Rope) -> Vec<Selection> {
+        match self {
+            Self::Location(location) => vec![location.bytes(text)],
+            Self::Place { place, .. } => vec![place.clone()],
+        }
+    }
+}
+
 /// The nearest folder above with a `.git`.
 pub(crate) fn top(path: &Path) -> Option<&Path> {
     path.ancestors().skip(1).take(64).find(|above| above.join(".git").symlink_metadata().is_ok())
@@ -79,7 +106,7 @@ fn found(locations: Vec<Location>, own: Option<PathBuf>, text: &Rope) -> Vec<Fou
             text: words.unwrap_or_default(),
             goes: match place.filter(|_| is_own) {
                 Some(place) => Goes::Here(place),
-                None => Goes::There(location),
+                None => Goes::There(Target::Location(location)),
             },
         }
     };
@@ -119,11 +146,11 @@ fn kind(kind: u8) -> (&'static str, &'static str, fn(&Look) -> gpui::Hsla) {
 }
 
 impl EditorPane {
-    /// Selects a place a server spoke of, in this file; if it isn't read yet,
-    /// once it is. For [`EditorEvent::GoTo`], when the file is open.
-    pub fn go_to(&mut self, location: &Location, cx: &mut Context<Self>) {
-        let location = location.clone();
-        self.go_when_read(move |text| vec![location.bytes(text)], cx);
+    /// Goes to a place in this file; if it isn't read yet, once it is. For
+    /// [`EditorEvent::GoTo`], when the file is open.
+    pub fn go_to(&mut self, target: &Target, cx: &mut Context<Self>) {
+        let target = target.clone();
+        self.go_when_read(move |text| target.places(text), cx);
     }
 
     /// Something for the foot, until the person goes on.
@@ -261,6 +288,7 @@ impl EditorPane {
     }
 
     pub(crate) fn go_as(&mut self, goes: Goes, cx: &mut Context<Self>) {
+        self.leave_place(cx);
         match goes {
             Goes::Here(place) => {
                 // To Vim what is selected is its visual mode.
@@ -268,7 +296,7 @@ impl EditorPane {
                 let place = if is_vim { place.start..place.start } else { place };
                 self.go(vec![(place, false)], cx);
             }
-            Goes::There(location) => cx.emit(EditorEvent::GoTo(location)),
+            Goes::There(target) => cx.emit(EditorEvent::GoTo(target)),
         }
     }
 

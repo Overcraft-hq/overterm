@@ -91,6 +91,7 @@ impl EditorPane {
             self.parse(cx);
             self.server_follows(splices, &text);
             self.picker_follows(splices);
+            self.history_follows(splices);
             self.renaming_follows(splices);
             self.completion_follows(splices);
             self.signature_follows(splices);

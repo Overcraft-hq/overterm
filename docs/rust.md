@@ -923,6 +923,12 @@ the interface; it is one type, `EditorPane`.
     it when it is started again (`tests/serving.rs`). `OVERTERM_LSP_TESTS=1 cargo
     test -p overterm-editor real` does all of it with clangd, where that is
     installed.
+- **Back and forward** (`history.rs`: Ctrl-minus and Ctrl-Shift-minus on a Mac,
+  Alt with ← and → elsewhere, a mouse's side buttons) go to where one was before
+  a definition, a reference, a symbol, a problem or another file. The app's
+  panes share one `Options::history`, so the way leads through its windows; a
+  place goes with the edits of its file. Whoever takes the person elsewhere
+  calls `leave_place` first.
 - **Others embed it** with `EditorPane::with_text` and `Options`: a language, a
   line or a whole area, read-only, no line numbers. `EditorEvent` tells of
   changes and, for a line, of Return.
@@ -933,7 +939,7 @@ in the editor or in a preview (below); until there are settings,
 Swift app's `settings.json`: `languageServers` and `formatOnSave` too.
 
 What it doesn't do: replace, compare the two sides of a conflict, fold without
-Vim's keys, go back to where one was, list a file's symbols without a language
+Vim's keys, list a file's symbols without a language
 server, a context menu, a middle click's paste on Linux, a file that isn't there
 yet, or letting assistive programs change the text (they read it, and type as a
 keyboard does). A line over 10,000 bytes has no colours, and a text with one is
@@ -1006,6 +1012,7 @@ Wayland.
 | `:%s/e/E/g` in 50 MB of source, and keys right after it; again, and Esc | The foot says it works; the keys come after it; Esc leaves the text as it was |
 | In a project with its language server: the pointer on a name; ⌘ (Ctrl) held over it, and a click; into the box that is shown, and out | What it is after half a second; it is underlined and the click goes there, into another window if need be; the box stays while the pointer is in it |
 | There, F2 on a name that other files have too, one of them open in another window with something unsaved | What will change is listed before anything does; the window's text changes with one undo, the rest are written |
+| After a click with ⌘ (Ctrl) held into another file: back and forward by the keys and by the mouse's side buttons | The window one came from is in front with the caret where it was, and the other one again |
 | VoiceOver (Mac), Orca (Linux) | It says the file's name and that it is a text; reads by letter, word and line as the caret moves, and what is selected; in the find bar the count |
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |

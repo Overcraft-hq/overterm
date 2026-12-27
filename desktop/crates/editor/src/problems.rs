@@ -91,6 +91,7 @@ impl EditorPane {
             places.iter().rfind(|&&at| at < caret).or(places.last())
         };
         if let Some(&place) = place {
+            self.leave_place(cx);
             self.go(vec![(place..place, false)], cx);
             // What it is, said there; once it is known that the caret went.
             self.looked_at(cx);

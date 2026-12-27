@@ -14,13 +14,13 @@ use gpui_base::input::{
     Enter, Escape, Input, InputAccessibility, InputEditorStyle, InputEvent, InputState, MoveDown,
     MovePageDown, MovePageUp, MoveUp,
 };
-use overterm_lsp::Location;
 use overterm_text::{Selection, Splice};
 
 use crate::bridge::{Since, moved};
 use crate::look::Look;
 use crate::matching::Matcher;
 use crate::pane::EditorPane;
+use crate::places::Target;
 
 /// As many are seen at once.
 const SEEN: usize = 12;
@@ -50,7 +50,7 @@ pub(crate) enum Goes {
     /// Selects this in the text.
     Here(Selection),
     /// Into another file, which the owner opens.
-    There(Location),
+    There(Target),
 }
 
 /// A row that is shown, and the letters of it that were typed.

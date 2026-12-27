@@ -14,6 +14,7 @@ mod following;
 mod going;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod measure;
+mod navigating;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
 mod random;

@@ -92,7 +92,7 @@ fn clangd(cx: &mut TestAppContext) {
     cx.update(|_, cx| {
         let told = cx.subscribe(&pane, move |_, event: &EditorEvent, _| {
             if let EditorEvent::GoTo(location) = event {
-                kept.borrow_mut().push(location.path.clone());
+                kept.borrow_mut().push(location.file().to_owned());
             }
         });
         told.detach();

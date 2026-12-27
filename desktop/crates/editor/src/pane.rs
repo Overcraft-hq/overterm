@@ -4,14 +4,13 @@ use std::path::{Path, PathBuf};
 
 use gpui::{
     AnyElement, App, AppContext as _, Bounds, Context, Entity, EventEmitter, FocusHandle,
-    Focusable, IntoElement, Pixels, Render, Role, SharedString, Subscription, Task, Window, canvas,
-    div, prelude::*, px, relative,
+    Focusable, IntoElement, MouseButton, NavigationDirection, Pixels, Render, Role, SharedString,
+    Subscription, Task, Window, canvas, div, prelude::*, px, relative,
 };
 use gpui_base::input::{
     Editor, EditorState, InputAccessibility, InputEditorStyle, MoveToEnd, SelectAll, SelectToEnd,
     TabSize,
 };
-use overterm_lsp::Location;
 use overterm_platform::watch::Watchers;
 use overterm_platform::{Folder, Platform};
 use overterm_syntax::Language;
@@ -23,11 +22,13 @@ use crate::colors::{Colors, LONG_LINE};
 use crate::completion::Completing;
 use crate::disk::Disk;
 use crate::filling::{Filling, Going, PIECE};
+use crate::history::History;
 use crate::hover::{Hover, Pointer};
 use crate::input::{Composing, Typing};
 use crate::keys;
 use crate::look::Look;
 use crate::picker::Picker;
+use crate::places::Target;
 use crate::renaming::Renaming;
 use crate::search::Search;
 use crate::servers::{Service, Serving};
@@ -75,6 +76,8 @@ pub struct Options {
     /// Vim's keys, when it is some: what they remember, the same for all the
     /// panes of an app.
     pub vim: Option<Memory>,
+    /// Where the person was: the same for all the panes they go between.
+    pub history: History,
     /// The app's language servers: a file's is started as it is opened.
     pub servers: Option<Serving>,
     /// Whether what a word may become is offered as one types; asked for, it
@@ -97,6 +100,7 @@ impl Default for Options {
             wraps: Wraps::Prose,
             tab_width: 4,
             vim: None,
+            history: History::default(),
             servers: None,
             completions: true,
             format_on_save: false,
@@ -134,9 +138,9 @@ pub enum EditorEvent {
     CloseAll {
         discard: bool,
     },
-    /// A definition or a reference is in another file: open that, and give
+    /// The person goes to another file: open that, or turn to it, and give
     /// this to its [`go_to`](EditorPane::go_to).
-    GoTo(Location),
+    GoTo(Target),
 }
 
 /// Places in a text that isn't here yet.
@@ -636,6 +640,14 @@ impl EditorPane {
             .on_mouse_move(cx.listener(Self::pointer_moves))
             .on_hover(cx.listener(Self::pointer_enters))
             .capture_any_mouse_down(cx.listener(Self::pointer_presses))
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Back),
+                cx.listener(|pane, _, _, cx| pane.go_through(true, cx)),
+            )
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Forward),
+                cx.listener(|pane, _, _, cx| pane.go_through(false, cx)),
+            )
             .on_modifiers_changed(cx.listener(Self::modifiers_change))
             .when(typing, |area| {
                 area.on_action(cx.listener(Self::undo))
@@ -745,7 +757,9 @@ impl Render for EditorPane {
                 pane.list_problems(window, cx);
             }))
             .on_action(cx.listener(|pane, _: &keys::RestartServer, _, cx| pane.restart_server(cx)))
-            .on_action(cx.listener(Self::list_symbols));
+            .on_action(cx.listener(Self::list_symbols))
+            .on_action(cx.listener(Self::go_back))
+            .on_action(cx.listener(Self::go_forward));
         if self.is_line() {
             return pane.h(self.line_height()).child(self.text_area(cx)).into_any_element();
         }

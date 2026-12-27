@@ -40,6 +40,8 @@ actions!(
         RenameSymbol,
         FormatDocument,
         RestartServer,
+        GoBack,
+        GoForward,
     ]
 );
 
@@ -173,6 +175,9 @@ const ALL: &[Command] = commands![
     "editor.findReferences", "Find All References", Text, FindReferences, ["shift-f12"], ["shift-f12"], ["shift-f12"];
     "editor.renameSymbol", "Rename Symbol…", Text, RenameSymbol, ["f2"], ["f2"], ["f2"];
     "editor.formatDocument", "Format Document", Text, FormatDocument, ["shift-alt-f"], ["ctrl-shift-i"], ["shift-alt-f"];
+    "editor.goBack", "Go Back", Editor, GoBack, ["ctrl--"], ["alt-left"], ["alt-left", "ctrl-alt--"];
+    // With Shift the key gives another sign, and is known by that.
+    "editor.goForward", "Go Forward", Editor, GoForward, ["ctrl-_"], ["alt-right"], ["alt-right", "ctrl-shift--"];
     "editor.restartServer", "Restart Language Server", Editor, RestartServer, [], [], [];
     "editor.goToSymbol", "Go to Symbol in File…", Editor, GoToSymbol, ["cmd-shift-o"], ["ctrl-shift-o"], ["ctrl-shift-o"];
 

@@ -6,13 +6,12 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{Entity, Modifiers, Pixels, Point, TestAppContext, VisualTestContext, point, px};
-use overterm_lsp::Location;
 use serde_json::{Value, json};
 
 use super::completing::put;
 use super::serving::{Bench, until};
 use super::{of_text, select, shown};
-use crate::{EditorEvent, EditorPane, Options, VimMemory};
+use crate::{EditorEvent, EditorPane, Options, Target, VimMemory};
 
 fn hovered(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Option<String> {
     cx.run_until_parked();
@@ -24,23 +23,26 @@ fn signature(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Option<St
     pane.read_with(cx, |pane, _| pane.signature())
 }
 
-fn said(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Option<String> {
+pub(super) fn said(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Option<String> {
     cx.run_until_parked();
     pane.read_with(cx, |pane, _| pane.said.as_ref().map(ToString::to_string))
 }
 
-fn rows(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Option<Vec<String>> {
+pub(super) fn rows(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Option<Vec<String>> {
     cx.run_until_parked();
     pane.read_with(cx, |pane, _| pane.picker.as_ref().map(|picker| picker.texts()))
 }
 
-fn gone_to(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Rc<RefCell<Vec<Location>>> {
+pub(super) fn gone_to(
+    pane: &Entity<EditorPane>,
+    cx: &mut VisualTestContext,
+) -> Rc<RefCell<Vec<Target>>> {
     let gone = Rc::new(RefCell::new(Vec::new()));
     let kept = gone.clone();
     cx.update(|_, cx| {
         let told = cx.subscribe(pane, move |_, event: &EditorEvent, _| {
-            if let EditorEvent::GoTo(location) = event {
-                kept.borrow_mut().push(location.clone());
+            if let EditorEvent::GoTo(target) = event {
+                kept.borrow_mut().push(target.clone());
             }
         });
         told.detach();
@@ -234,8 +236,8 @@ fn into_another_file(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("f12");
     until("told to go there", cx, |_| gone.borrow().len() == 1);
     assert_eq!(shown(&pane, cx), "|one()\n");
-    let location = gone.borrow()[0].clone();
-    assert_eq!(location.path.canonicalize().unwrap(), other.canonicalize().unwrap());
+    let target = gone.borrow()[0].clone();
+    assert_eq!(target.file().canonicalize().unwrap(), other.canonicalize().unwrap());
 
     cx.simulate_keystrokes("shift-f12");
     until("a list", cx, |cx| rows(&pane, cx).is_some());
@@ -259,7 +261,7 @@ fn into_another_file(cx: &mut TestAppContext) {
         cx.new(|cx| {
             let look = crate::Look::default();
             let mut pane = EditorPane::open(other, &platform, Options::default(), look, window, cx);
-            pane.go_to(&location, cx);
+            pane.go_to(&target, cx);
             pane
         })
     });
