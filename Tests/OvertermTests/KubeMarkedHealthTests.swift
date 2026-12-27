@@ -98,7 +98,11 @@ final class KubeMarkedHealthTests: XCTestCase {
         var deleting = KubeMarkWire()
         deleting.deleting = true
         XCTAssertEqual(verdict(.deployment, ["Ready": "2/2", "Up-to-date": "2", "Available": "2"], marks: deleting)?.sentence, "pending deletion")
-        XCTAssertNil(verdict(.deployment, [:]), "no cells, no word")
+        for kind in [KubeMarkedKind.deployment, .statefulSet, .daemonSet] {
+            let silent = verdict(kind, [:])
+            XCTAssertNil(silent?.status, "no cells, no word")
+            XCTAssertEqual(silent?.unread, true, "but its object is to be read")
+        }
     }
 
     func testStatefulSetsAndDaemonSetsAreNeverDegraded() {
@@ -325,6 +329,16 @@ final class KubeMarkedHealthTests: XCTestCase {
         let health = app([member(.other(group: "", kind: "ServiceAccount"), "acme-sa", nil)]).health
         XCTAssertEqual(health.status, .healthy, "Argo CD starts an app's health from Healthy")
         XCTAssertTrue(health.notes.contains("no member here has a health check; Argo CD shows such an app Healthy"))
+    }
+
+    /// Of a Deployment whose cells say nothing, nothing is known: that it
+    /// has a rule must not be lost, or its app would read Healthy.
+    func testAnAppWhoseOnlyWorkloadsCellsSayNothingIsNotReady() {
+        let health = app([member(.deployment, "acme-api", verdict(.deployment, [:]))]).health
+        XCTAssertEqual(health.status, .unknown)
+        XCTAssertEqual(health.why, "not read yet")
+        XCTAssertTrue(health.fromRows)
+        XCTAssertFalse(health.notes.contains { $0.contains("no member here has a health check") })
     }
 
     func testHooksAndIgnoredMembersAreNotCounted() {

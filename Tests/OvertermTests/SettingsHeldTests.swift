@@ -78,6 +78,8 @@ final class SettingsHeldTests: XCTestCase {
                 "agents.coordination", "agents.worktreeFileNames",
                 // MCP-G13: a file or a review opened for the person.
                 "agents.openInFront",
+                // A second agent proposed: a card, New Task filled in.
+                "agents.startTasks",
                 // TF-N2: which scanner binaries a Lint runs.
                 "terraform.tflintPath", "terraform.trivyPath", "terraform.checkovPath",
                 // GIT-N9: git's and GitHub's reads.

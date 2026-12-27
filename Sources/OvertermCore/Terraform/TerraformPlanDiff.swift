@@ -38,8 +38,7 @@ package struct TerraformPlanDiff: Equatable, Sendable {
         /// Replace, delete or forget in the newer plan where the older didn't.
         package var isRiskier: Bool {
             guard let newer else { return false }
-            let risky: Set<TerraformPlan.Action> = [.replace, .delete, .forget]
-            return risky.contains(newer) && !(older.map(risky.contains) ?? false)
+            return newer.isRisky && older?.isRisky != true
         }
     }
 

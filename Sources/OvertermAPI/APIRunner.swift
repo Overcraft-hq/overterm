@@ -257,7 +257,7 @@ package final class APIRunner: ObservableObject {
 
     /// The command that runs the same thing under bru, from the collection's folder.
     package static func bruCommand(for items: [APIItem], in collection: BrunoCollection, environment: String?) -> String {
-        func quote(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        func quote(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "'\\''", options: .literal) + "'" }
         let rootPath = collection.root.standardizedFileURL.path
         let targets = items.map { item -> String in
             let path = item.url.standardizedFileURL.path

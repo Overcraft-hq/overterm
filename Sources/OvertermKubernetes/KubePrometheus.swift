@@ -312,7 +312,7 @@ package enum KubeRateWindow {
 package enum KubePromQL {
     /// A PromQL string literal's inside: `\` and `"` escaped (a name can't hold them; still).
     package static func literal(_ text: String) -> String {
-        text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"").replacingOccurrences(of: "\n", with: "\\n")
+        text.replacingOccurrences(of: "\\", with: "\\\\", options: .literal).replacingOccurrences(of: "\"", with: "\\\"", options: .literal).replacingOccurrences(of: "\n", with: "\\n")
     }
 
     package static func matchers(_ pairs: [(String, String)]) -> String {

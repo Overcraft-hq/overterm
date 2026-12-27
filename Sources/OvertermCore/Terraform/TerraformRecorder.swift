@@ -148,7 +148,7 @@ package struct TerraformRecorder: Sendable {
 
     /// A word in single quotes, as a shell reads it back.
     package static func quoted(_ word: String) -> String {
-        "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        "'" + word.replacingOccurrences(of: "'", with: "'\\''", options: .literal) + "'"
     }
 
     private static func nulSeparated(_ data: Data) -> [String] {

@@ -71,7 +71,7 @@ package struct NoteAddition: Equatable {
     /// A YAML double-quoted string: one line, `\` and `"` escaped.
     package static func quoted(_ value: String) -> String {
         let line = String(value.map { $0.isNewline || $0 == "\t" ? " " : $0 }).filter { !($0.asciiValue.map { $0 < 0x20 } ?? false) }
-        return "\"" + line.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+        return "\"" + line.replacingOccurrences(of: "\\", with: "\\\\", options: .literal).replacingOccurrences(of: "\"", with: "\\\"", options: .literal) + "\""
     }
 
     /// The body's first lines, as the question shows them.

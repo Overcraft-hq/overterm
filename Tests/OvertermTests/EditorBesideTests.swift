@@ -406,6 +406,30 @@ final class EditorBesideTests: XCTestCase {
         XCTAssertTrue(Self.buttons(in: try XCTUnwrap(without.contentViewController?.view)).isEmpty)
     }
 
+    /// A window that is key whatever the Mac's focus: a popover opened in one is given the keyboard.
+    private final class KeyWindow: NSWindow {
+        override var isKeyWindow: Bool { true }
+        override var canBecomeKey: Bool { true }
+    }
+
+    func testAHoverLeavesTheKeyboardInTheText() throws {
+        _ = NSApplication.shared
+        let editor = EditorViewController(
+            theme: ChromeTheme(background: .black, foreground: .white), background: .black, foreground: .white, opener: ExternalOpener())
+        let window = KeyWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        window.contentView = editor.view
+        window.orderBack(nil)
+        defer { window.close() }
+        editor.focus()
+        XCTAssertTrue(window.firstResponder === editor.textView)
+        editor.tell("No table's name at the caret.", at: 0)
+        defer { editor.closeHover() }
+        XCTAssertEqual(editor.hover?.isShown, true, "given the keyboard back, it stays up")
+        XCTAssertTrue(window.firstResponder === editor.textView, "\(String(describing: window.firstResponder))")
+    }
+
     private static func buttons(in view: NSView) -> [NSButton] {
         (view as? NSButton).map { [$0] } ?? view.subviews.flatMap { buttons(in: $0) }
     }

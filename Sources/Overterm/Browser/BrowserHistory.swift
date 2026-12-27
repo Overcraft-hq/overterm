@@ -103,7 +103,7 @@ package enum BrowserHistory {
 
     /// The FTS5 query for `words`: each a prefix, all of them.
     package static func ftsQuery(_ words: [String]) -> String? {
-        let parts = words.flatMap(tokens).map { "\"\($0.replacingOccurrences(of: "\"", with: ""))\"*" }
+        let parts = words.flatMap(tokens).map { "\"\($0.replacingOccurrences(of: "\"", with: "", options: .literal))\"*" }
         return parts.isEmpty ? nil : parts.joined(separator: " AND ")
     }
 

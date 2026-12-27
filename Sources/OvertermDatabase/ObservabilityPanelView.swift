@@ -47,7 +47,7 @@ package final class ObservabilityCatalog: ObservableObject {
 extension DatabaseSession {
     /// What a query on one value looks like in each language.
     package nonisolated static func selector(_ kind: DatabaseKind, name: String, value: String) -> String {
-        let quoted = "\"" + value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+        let quoted = "\"" + value.replacingOccurrences(of: "\\", with: "\\\\", options: .literal).replacingOccurrences(of: "\"", with: "\\\"", options: .literal) + "\""
         switch kind {
         case .loki: return "{\(name)=\(quoted)}"
         case .tempo:

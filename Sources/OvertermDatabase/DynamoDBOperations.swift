@@ -251,7 +251,7 @@ package enum DynamoEdits {
     }
 
     /// `'it''s'` — PartiQL's string.
-    package static func literalString(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "''") + "'" }
+    package static func literalString(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "''", options: .literal) + "'" }
 
     private static let numberPattern = #"^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$"#
 

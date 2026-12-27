@@ -121,7 +121,7 @@ final class UpdatesTests: XCTestCase {
 
     @MainActor
     func testTheChipUntilPutAwayAndAboutsVersions() throws {
-        let suite = "overterm.tests.whatsNew.\(UUID().uuidString)"
+        let suite = throwawaySuite()
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let checker = UpdateChecker()
@@ -150,7 +150,7 @@ final class UpdatesTests: XCTestCase {
     /// next launch (`.same`), About still listing the versions skipped.
     @MainActor
     func testTheChipWaitsThroughTheNextLaunch() throws {
-        let suite = "overterm.tests.whatsNewFrom.\(UUID().uuidString)"
+        let suite = throwawaySuite()
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let checker = UpdateChecker()

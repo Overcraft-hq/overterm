@@ -67,6 +67,8 @@ extension E2ERunner {
         func size(_ share: CGFloat) -> BrowserInspectorSize {
             var depth = (total * share).rounded()
             if abs(depth - docked.depth) < 20 { depth += 40 }
+            // A low window's share may be less than WebKit allows.
+            if docked.axis == .height { depth = max(depth, BrowserInspectorPlace.inspectorHeight) }
             return BrowserInspectorSize(axis: docked.axis, depth: depth)
         }
         let wantedA = docked.axis == .height ? size(0.45) : size(0.5)
@@ -203,8 +205,14 @@ extension E2ERunner {
         // ⌥⌘I in a terminal pane: Ghostty's binding, as before Overterm had
         // a browser — its answer is that the terminal inspector isn't part
         // of Overterm (`GhosttyDefaultKeys`) — never the page's inspector.
+        // In a low window the presses above took the column wide, over the
+        // terminal: a pane nobody sees is sent no key.
+        if browser.isZoomed {
+            app.setZoomed(nil)
+            _ = await columnsSettled()
+        }
         let pane = tab.terminal
-        window.makeFirstResponder(pane)
+        check("the terminal pane takes the keyboard", window.makeFirstResponder(pane) && !pane.isHiddenOrHasHiddenAncestor)
         let blocks = app.blocks(of: pane)
         by = pressKey("i", keyCode: 34, [.command, .option])
         check(

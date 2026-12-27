@@ -1773,6 +1773,22 @@ pub static SPECS: &[Spec] = &[
         allowed_items: None,
     },
     Spec {
+        key: "agents.startTasks",
+        section: Section::Agents,
+        group: "Tools",
+        title: "Agents can propose a new task",
+        help: Some(
+            "Through MCP: task_start proposes a second agent on a new worktree — a branch, where it starts, which agent and what it is to do. It starts nothing: a card names the tab and agent asking and shows the text as its own words, and Open New Task… opens the sheet filled in, where you change what you like and press Create. The agent can't choose the permission mode, arguments, setup or isolation; a sandboxed one's task starts sandboxed too. An agent started this way can't propose another; one proposal waits a pane, three such tasks at most are open, and one you decline isn't asked again. The two agents have no way to reach each other.",
+        ),
+        kind: Kind::Toggle,
+        default: Some("false"),
+        ghostty: None,
+        requires: None,
+        held: true,
+        help_command: None,
+        allowed_items: None,
+    },
+    Spec {
         key: "agents.alwaysAllowedTools",
         section: Section::Agents,
         group: "Tools",

@@ -169,7 +169,7 @@ package enum GitFailure: Equatable, Sendable {
         let plain = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_./:@=+,%"))
         if !word.isEmpty, word.unicodeScalars.allSatisfy(plain.contains) { return word }
         if ShellWord.hasControl(word) { return ShellWord.ansiC(word) }
-        return "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        return "'" + word.replacingOccurrences(of: "'", with: "'\\''", options: .literal) + "'"
     }
 
     /// What a force push with a lease runs: the lease on the remote's branch as this checkout last saw it.

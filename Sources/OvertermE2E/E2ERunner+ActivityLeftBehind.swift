@@ -39,7 +39,7 @@ extension E2ERunner {
         guard let agentTab = app.store.selected else { return check("a tab for the stand-in agent", false) }
         check("the agent's tab's shell is up", await eventually(15) { agentTab.terminal.shellReported })
         let serverFile = out("left-behind-server")
-        agentTab.terminal.insertText("(exec -a claude /bin/sh -c '\(detached(serverFile).replacingOccurrences(of: "'", with: "'\\''")) ; /bin/sleep 6')")
+        agentTab.terminal.insertText("(exec -a claude /bin/sh -c '\(detached(serverFile).replacingOccurrences(of: "'", with: "'\\''", options: .literal)) ; /bin/sleep 6')")
         agentTab.terminal.pressReturn()
         let started = await eventually(15) { own(serverFile) != nil }
         let server = own(serverFile)

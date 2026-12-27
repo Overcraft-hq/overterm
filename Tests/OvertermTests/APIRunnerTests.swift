@@ -300,4 +300,22 @@ final class APIRunnerTests: XCTestCase {
         XCTAssertTrue(junit.contains(#"<skipped message="not run"/>"#), junit)
         XCTAssertFalse(junit.contains("s3cr3t-value"))
     }
+
+    /// A secret whose own letters a report escapes is masked before they are.
+    func testASecretIsMaskedHoweverItIsWritten() {
+        let secret = #"p|s<1>&'"x"#
+        var failed = result(401, tests: [false])
+        failed.tests[0].error = "sent \(secret)"
+        failed.error = "refused \(secret)"
+        let run = APIRunReport.Run(
+            title: "Users", environment: nil,
+            entries: [APIRunner.Entry(url: dir.appendingPathComponent("a.bru"), name: "as \(secret)", method: "GET", folder: "", state: .done, result: failed)],
+            duration: 1, note: nil)
+        for report in [APIRunReport.markdown(run, secrets: [secret]), APIRunReport.junit(run, secrets: [secret])] {
+            XCTAssertTrue(report.contains("‹secret›"), report)
+            XCTAssertFalse(report.contains("s<1") || report.contains("s&lt;1"), report)
+        }
+        XCTAssertEqual(APIMCP.redact(#"{"token":"p|s<1>&'\"x"}"#, [secret]), #"{"token":"‹secret›"}"#, "in the server's JSON")
+        XCTAssertEqual(APIMCP.redact("abcd\u{301}", ["abcd"]), "‹secret›\u{301}")
+    }
 }

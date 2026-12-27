@@ -84,7 +84,7 @@ final class BrowserUXTests: XCTestCase {
         XCTAssertNil(BrowserZoom.site(of: URL(string: "about:blank")))
         XCTAssertEqual(BrowserZoom.percent(1.25), "125%")
 
-        let name = "BrowserUXTests-\(UUID().uuidString)"
+        let name = throwawaySuite()
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         XCTAssertEqual(BrowserZoom.zoom(for: "localhost", in: defaults), 1)

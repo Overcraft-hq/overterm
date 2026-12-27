@@ -24,7 +24,6 @@ package struct TerraformSensitiveValues: Sendable {
     private let longest: Int
     /// The values long enough to hunt for, by length, longest first.
     private let groups: [Group]
-    private let redaction = Array(TerraformPlan.redaction.utf8)
 
     private struct Group: Sendable {
         var length: Int
@@ -42,7 +41,7 @@ package struct TerraformSensitiveValues: Sendable {
         exact = values
         longest = values.map(\.utf8.count).max() ?? 0
         var byLength: [Int: [UInt64: [[UInt8]]]] = [:]
-        for value in values where value.utf8.count >= TerraformPlan.minimumSecret {
+        for value in Set(values.filter { $0.utf8.count >= TerraformPlan.minimumSecret }.flatMap(Self.forms)) {
             let bytes = Array(value.utf8)
             byLength[bytes.count, default: [:]][Self.hash(bytes[...]), default: []].append(bytes)
         }
@@ -58,6 +57,30 @@ package struct TerraformSensitiveValues: Sendable {
 
     package var isEmpty: Bool { exact.isEmpty }
 
+    /// `value` as it stands in a text, and in a JSON text: `jsonencode`
+    /// writes `<`, `>` and `&` as their code points, others don't; both a
+    /// quote and a line's end behind a backslash.
+    package static func forms(of value: String) -> Set<String> {
+        guard value.utf8.contains(where: { $0 < 0x20 || $0 >= 0x80 || [0x22, 0x5C, 0x3C, 0x3E, 0x26].contains($0) }) else { return [value] }
+        func quoted(html: Bool) -> String {
+            var out = String.UnicodeScalarView()
+            for scalar in value.unicodeScalars {
+                switch scalar {
+                case "\"": out.append(contentsOf: "\\\"".unicodeScalars)
+                case "\\": out.append(contentsOf: "\\\\".unicodeScalars)
+                case "\n": out.append(contentsOf: "\\n".unicodeScalars)
+                case "\r": out.append(contentsOf: "\\r".unicodeScalars)
+                case "\t": out.append(contentsOf: "\\t".unicodeScalars)
+                case "<" where html, ">" where html, "&" where html, "\u{2028}" where html, "\u{2029}" where html, "\0"..<" ":
+                    out.append(contentsOf: String(format: "\\u%04x", scalar.value).unicodeScalars)
+                default: out.append(scalar)
+                }
+            }
+            return String(out)
+        }
+        return [value, quoted(html: true), quoted(html: false)]
+    }
+
     /// Whether `leaf` is one of the values, or holds one.
     package func isSecret(_ leaf: String) -> Bool {
         guard !exact.isEmpty else { return false }
@@ -71,26 +94,40 @@ package struct TerraformSensitiveValues: Sendable {
         return Self.bytes(of: text) { bytes in groups.contains { !matches(of: $0, in: bytes, first: true).isEmpty } }
     }
 
-    /// `text` with each value it holds replaced by ••••••, the longest
-    /// first where two overlap.
+    /// `text` with each value it holds replaced by ••••••, those that
+    /// overlap by one.
     package func redact(_ text: String) -> String {
         guard !groups.isEmpty else { return text }
         return Self.bytes(of: text) { bytes -> String in
             var found: [(start: Int, length: Int)] = []
             for group in groups { found += matches(of: group, in: bytes, first: false).map { ($0, group.length) } }
             guard !found.isEmpty else { return text }
-            found.sort { $0.start != $1.start ? $0.start < $1.start : $0.length > $1.length }
-            var out: [UInt8] = []
-            out.reserveCapacity(bytes.count)
-            var at = 0
-            for match in found where match.start >= at {
-                out.append(contentsOf: bytes[at..<match.start])
-                out.append(contentsOf: redaction)
-                at = match.start + match.length
-            }
-            out.append(contentsOf: bytes[at...])
-            return String(decoding: out, as: UTF8.self)
+            return String(decoding: Self.masked(bytes, found), as: UTF8.self)
         }
+    }
+
+    /// `bytes` with what was `found` in it replaced: matches that overlap are
+    /// one, so nothing is left of the second.
+    static func masked(_ bytes: some RandomAccessCollection<UInt8>, _ found: [(start: Int, length: Int)]) -> [UInt8] {
+        var places: [Range<Int>] = []
+        for match in found.sorted(by: { $0.start < $1.start }) {
+            let end = match.start + match.length
+            if let last = places.last, match.start < last.upperBound {
+                places[places.count - 1] = last.lowerBound..<max(last.upperBound, end)
+            } else {
+                places.append(match.start..<end)
+            }
+        }
+        var out: [UInt8] = []
+        out.reserveCapacity(bytes.count)
+        var at = 0
+        for place in places {
+            out.append(contentsOf: bytes.dropFirst(at).prefix(place.lowerBound - at))
+            out.append(contentsOf: TerraformPlan.redaction.utf8)
+            at = place.upperBound
+        }
+        out.append(contentsOf: bytes.dropFirst(at))
+        return out
     }
 
     /// Where `group`'s values start in `bytes` (the first only, with `first`).
@@ -220,7 +257,7 @@ package struct TerraformHashedValues: Codable, Equatable, Sendable {
         func digest(_ bytes: [UInt8]) -> Data { Self.digest(bytes[...], salt: salt) }
         exact = Set(values.map { digest(Array($0.utf8)) })
         var byLength: [Int: Set<Data>] = [:]
-        for value in values where value.utf8.count >= TerraformPlan.minimumSecret {
+        for value in values.filter({ $0.utf8.count >= TerraformPlan.minimumSecret }).flatMap(TerraformSensitiveValues.forms) {
             byLength[value.utf8.count, default: []].insert(digest(Array(value.utf8)))
         }
         let kept = byLength.keys.sorted(by: >).prefix(Self.maxLengths)
@@ -247,25 +284,12 @@ package struct TerraformHashedValues: Codable, Equatable, Sendable {
             guard let digests = byLength[length] else { continue }
             var start = 0
             while start + length <= bytes.count {
-                if digests.contains(Self.digest(bytes[start..<(start + length)], salt: salt)) {
-                    found.append((start, length))
-                    start += length
-                } else {
-                    start += 1
-                }
+                if digests.contains(Self.digest(bytes[start..<(start + length)], salt: salt)) { found.append((start, length)) }
+                start += 1
             }
         }
         let cut = all.count > bytes.count
         guard !found.isEmpty || cut else { return text }
-        found.sort { $0.start != $1.start ? $0.start < $1.start : $0.length > $1.length }
-        var out: [UInt8] = []
-        var at = 0
-        for match in found where match.start >= at {
-            out.append(contentsOf: bytes[at..<match.start])
-            out.append(contentsOf: Array(TerraformPlan.redaction.utf8))
-            at = match.start + match.length
-        }
-        out.append(contentsOf: bytes[at...])
-        return String(decoding: out, as: UTF8.self) + (cut ? " (cut: too long to check)" : "")
+        return String(decoding: TerraformSensitiveValues.masked(bytes, found), as: UTF8.self) + (cut ? " (cut: too long to check)" : "")
     }
 }

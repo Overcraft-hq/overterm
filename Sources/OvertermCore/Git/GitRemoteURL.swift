@@ -121,9 +121,12 @@ package struct GitRemoteURL: Hashable, Sendable, CustomStringConvertible {
     /// or `#` (RFC 3986), so the authority ends at the first of them, and
     /// it is cut at its last `@` — a password with an `@` written raw goes
     /// too. The scp form (`git@host:org/repo`) names a user, never a
-    /// secret, and stays as written; so does anything without `://`.
+    /// secret, and stays as written; so does anything without `://`. With
+    /// something in front of its scheme (a space is enough: a cluster's field
+    /// holds what anybody typed) it is read as text that names a URL.
     package static func withoutUserinfo(_ url: String) -> String {
-        guard let separator = url.range(of: "://"), isScheme(url[..<separator.lowerBound]) else { return url }
+        guard let separator = url.range(of: "://") else { return url }
+        guard isScheme(url[..<separator.lowerBound].drop(while: \.isWhitespace)) else { return stripUserinfo(inText: url) }
         let rest = url[separator.upperBound...]
         let authority = rest.prefix { !"/?#".contains($0) }
         guard let at = authority.lastIndex(of: "@") else { return url }

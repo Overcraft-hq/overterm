@@ -151,6 +151,9 @@ final class EditCommandsTests: XCTestCase {
             ("😀 {|}", "😀 {\n    |\n}", nil),
             ("x {|\r\ny", "x {\r\n    |\r\ny", nil),
             ("a|\nb|", "a\n|\nb\n|", nil),
+            // Two among the same blanks: only the first takes them.
+            ("a|  | b", "a\n|\n|b", nil),
+            ("a« » « » b", "a\n|\n|b", nil),
         ]
         for (before, after, language) in cases { check(before, after, newline(language)) }
         check("\tif x {|}", "\tif x {\n\t\t|\n\t}", newline(nil, .tabs))
@@ -370,6 +373,67 @@ final class EditCommandsTests: XCTestCase {
         check("a|\r\nb", "a| b", join)
         check("x|\n}\ny|\nz", "x| }\ny| z", join)
         check("şey|\n😀", "şey| 😀", join)
+        // A line of blanks goes with the line before it, an empty one too.
+        check("«a\n   \nb»", "«a b»", join)
+        check("«a\n\nb»", "«a b»", join)
+    }
+
+    /// Selected with its ending, a moved line may have another one after it,
+    /// or none: the selection never ends past the text.
+    func testMovedLinesStaySelectedWithTheirEnding() {
+        let down: Command = { EditCommands.moveLines(.down, in: $0, selections: $1) }
+        let up: Command = { EditCommands.moveLines(.up, in: $0, selections: $1) }
+        check("«a\n»b", "b\n«a»", down)
+        check("«a\n»b\r\nc", "b\n«a\r\n»c", down)
+        check("a\r\n«b\n»c", "«b\r\n»a\nc", up)
+    }
+
+    /// Whatever the text and the carets, the changes keep apart and in order
+    /// and the selections stay inside the new text.
+    func testCommandsKeepTheirPromisesOnRandomTexts() {
+        var random = SplitMix(seed: 7)
+        let pieces = ["a", "b", " ", "  ", "\t", "\n", "\n", "\r\n", "{", "}", "(", ")", "\"", "😀", "ş"]
+        let style = IndentStyle.spaces(4)
+        let commands: [(String, Command)] = [
+            ("newline", { EditCommands.newline(in: $0, selections: $1, style: style) }),
+            ("line below", { EditCommands.insertLineBelow(in: $0, selections: $1, style: style) }),
+            ("line above", { EditCommands.insertLineAbove(in: $0, selections: $1) }),
+            ("backspace", { EditCommands.deleteBackward(in: $0, selections: $1) }),
+            ("comment", { EditCommands.toggleLineComment(in: $0, selections: $1, style: .line("// ")) }),
+            ("indent", { EditCommands.indent(in: $0, selections: $1, style: style) }),
+            ("outdent", { EditCommands.outdent(in: $0, selections: $1, style: style) }),
+            ("tab", { EditCommands.insertTab(in: $0, selections: $1, style: style) }),
+            ("move up", { EditCommands.moveLines(.up, in: $0, selections: $1) }),
+            ("move down", { EditCommands.moveLines(.down, in: $0, selections: $1) }),
+            ("copy up", { EditCommands.duplicateLines(.up, in: $0, selections: $1) }),
+            ("copy down", { EditCommands.duplicateLines(.down, in: $0, selections: $1) }),
+            ("delete", { EditCommands.deleteLines(in: $0, selections: $1) }),
+            ("join", { EditCommands.joinLines(in: $0, selections: $1) }),
+            ("type (", { EditCommands.typeCharacter("(", in: $0, selections: $1) }),
+        ]
+        var broken: [String: String] = [:]
+        for _ in 0..<4_000 {
+            let text = (0..<Int.random(in: 0...12, using: &random)).map { _ in pieces.randomElement(using: &random)! }.joined()
+            let places = Array(text.indices) + [text.endIndex]
+            let selections = EditCommands.merged(
+                (0..<Int.random(in: 1...3, using: &random)).map { _ in
+                    let ends = [places.randomElement(using: &random)!, places.randomElement(using: &random)!].sorted()
+                    return NSRange(ends[0]..<ends[1], in: text)
+                })
+            for (name, command) in commands where broken[name] == nil {
+                guard let edit = command(text as NSString, selections) else { continue }
+                var end = 0
+                var ok = true
+                for change in edit.changes {
+                    ok = ok && change.range.location >= end && change.range.upperBound <= text.utf16.count
+                    end = change.range.upperBound
+                }
+                let length = ok ? edit.applied(to: text).utf16.count : 0
+                ok = ok && edit.selections.allSatisfy { $0.location >= 0 && $0.upperBound <= length }
+                if !ok { broken[name] = "\(text.debugDescription) \(selections) → \(edit)" }
+            }
+        }
+        XCTAssertEqual(broken, [:])
     }
 
     // MARK: Occurrences
@@ -483,5 +547,17 @@ final class EditCommandsTests: XCTestCase {
         }
         print("EditCommands on 4 MB: \(elapsed)")
         XCTAssertLessThan(elapsed, .milliseconds(500))
+    }
+}
+
+/// The same numbers every run.
+private struct SplitMix: RandomNumberGenerator {
+    var seed: UInt64
+    mutating func next() -> UInt64 {
+        seed &+= 0x9E37_79B9_7F4A_7C15
+        var z = seed
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
     }
 }
