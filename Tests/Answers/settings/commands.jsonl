@@ -1,0 +1,306 @@
+{"answer":{"browser":false,"editor":false,"ghostty":"open_config","group":"Overterm","key":"cmd+,","menu":true,"title":"Settings"},"input":{"id":"app.settings"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Overterm","key":null,"menu":true,"title":"View Latest Changelog"},"input":{"id":"app.changelog"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Overterm","key":null,"menu":true,"title":"About Overterm"},"input":{"id":"app.about"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Overterm","key":null,"menu":true,"title":"Check for Updates…"},"input":{"id":"app.checkForUpdates"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Overterm","key":null,"menu":true,"title":"Overterm on GitHub"},"input":{"id":"help.github"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Overterm","key":null,"menu":true,"title":"Keys Here"},"input":{"id":"help.keysHere"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Overterm","key":null,"menu":true,"title":"Keyboard Shortcuts"},"input":{"id":"help.shortcuts"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Overterm","key":null,"menu":true,"title":"What's New"},"input":{"id":"help.whatsNew"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Overterm","key":null,"menu":true,"title":"Getting Started"},"input":{"id":"help.gettingStarted"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Overterm","key":null,"menu":true,"title":"Reset Tips"},"input":{"id":"help.resetTips"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Overterm","key":null,"menu":true,"title":"Check Setup"},"input":{"id":"help.setup"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Overterm","key":null,"menu":true,"title":"Secure Keyboard Entry"},"input":{"id":"app.secureKeyboardEntry"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Overterm","key":"cmd+h","menu":true,"title":"Hide Overterm"},"input":{"id":"app.hide"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Overterm","key":"alt+cmd+h","menu":true,"title":"Hide Others"},"input":{"id":"app.hideOthers"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Overterm","key":null,"menu":true,"title":"Quit When Agents Finish"},"input":{"id":"app.quitWhenAgentsFinish"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"quit","group":"Overterm","key":"cmd+q","menu":true,"title":"Quit Overterm"},"input":{"id":"app.quit"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"new_tab","group":"Tabs","key":"cmd+t","menu":true,"title":"New Tab"},"input":{"id":"tabs.new"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":"alt+cmd+c","menu":true,"title":"New Claude Tab"},"input":{"id":"tabs.newClaude"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":"alt+cmd+x","menu":true,"title":"New Codex Tab"},"input":{"id":"tabs.newCodex"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":"alt+cmd+o","menu":true,"title":"New opencode Tab"},"input":{"id":"tabs.newOpencode"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":null,"menu":true,"title":"New pi Tab"},"input":{"id":"tabs.newPi"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":null,"menu":true,"title":"New Gemini Tab"},"input":{"id":"tabs.newGemini"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":"shift+cmd+n","menu":true,"title":"New Task…"},"input":{"id":"tasks.new"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":null,"menu":true,"title":"Open Folder…"},"input":{"id":"file.openFolder"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":null,"menu":true,"title":"Save Tabs as Layout…"},"input":{"id":"layouts.save"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":null,"menu":true,"title":"Open Layout…"},"input":{"id":"layouts.open"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":null,"menu":true,"title":"Remember This Checkout's Working Set"},"input":{"id":"workingSet.remember"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":null,"menu":true,"title":"Restore This Checkout's Working Set…"},"input":{"id":"workingSet.restore"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":null,"menu":true,"title":"Pin / Unpin Tab"},"input":{"id":"tabs.pin"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":null,"menu":true,"title":"Copy Link to Tab"},"input":{"id":"tabs.copyLink"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":null,"menu":true,"title":"Suspend / Resume Tab"},"input":{"id":"tabs.suspend"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":null,"menu":true,"title":"Mute / Unmute Tab"},"input":{"id":"tabs.mute"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":null,"menu":true,"title":"Mark Tab as Unread"},"input":{"id":"tabs.markUnread"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":null,"menu":true,"title":"Move Tab to New Window"},"input":{"id":"tabs.moveToNewWindow"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":null,"menu":true,"title":"Clean Up Merged Worktrees…"},"input":{"id":"worktrees.cleanUp"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"close_surface","group":"Tabs","key":"cmd+w","menu":true,"title":"Close (the pane, or the tab)"},"input":{"id":"tabs.close"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":"shift+cmd+t","menu":true,"title":"Reopen Closed Tab"},"input":{"id":"tabs.reopenClosed"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"next_tab","group":"Tabs","key":"shift+cmd+]","menu":true,"title":"Show Next Tab"},"input":{"id":"tabs.next"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"previous_tab","group":"Tabs","key":"shift+cmd+[","menu":true,"title":"Show Previous Tab"},"input":{"id":"tabs.previous"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":"ctrl+cmd+[","menu":true,"title":"Back to the Last Tab or Pane"},"input":{"id":"tabs.back"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":"ctrl+cmd+]","menu":true,"title":"Forward to the Next Tab or Pane"},"input":{"id":"tabs.forward"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":"ctrl+cmd+i","menu":true,"title":"Tab Info"},"input":{"id":"tabs.info"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":"cmd+i","menu":true,"title":"Inbox"},"input":{"id":"inbox.show"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":"alt+cmd+down","menu":true,"title":"Next Failure or Tab That Needs You"},"input":{"id":"tabs.nextAttention"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":"shift+cmd+e","menu":true,"title":"Tab Peek"},"input":{"id":"tabs.peek"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Tabs","key":"shift+cmd+a","menu":true,"title":"Agent Overview"},"input":{"id":"agents.overview"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Window","key":"shift+ctrl+cmd+p","menu":true,"title":"Presentation Mode"},"input":{"id":"view.presentation"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Window","key":"ctrl+alt+cmd+1","menu":true,"title":"Focus the Sidebar"},"input":{"id":"columns.sidebar"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Window","key":"ctrl+alt+cmd+2","menu":true,"title":"Focus the Terminal"},"input":{"id":"columns.terminal"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Window","key":"ctrl+alt+cmd+3","menu":true,"title":"Focus the Editor"},"input":{"id":"columns.editor"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Window","key":"ctrl+alt+cmd+4","menu":true,"title":"Focus the Right Pane"},"input":{"id":"columns.right"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Window","key":"ctrl+alt+cmd+5","menu":true,"title":"Focus the Inbox"},"input":{"id":"columns.inbox"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Window","key":"f6","menu":true,"title":"Next Column"},"input":{"id":"columns.next"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Window","key":"shift+f6","menu":true,"title":"Previous Column"},"input":{"id":"columns.previous"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Groups","key":"ctrl+cmd+n","menu":true,"title":"Group Selected Tabs"},"input":{"id":"groups.new"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Groups","key":"ctrl+cmd+g","menu":true,"title":"Group Switcher"},"input":{"id":"groups.switcher"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Groups","key":"ctrl+cmd+f","menu":true,"title":"Focus on This Group"},"input":{"id":"groups.focus"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Groups","key":"ctrl+cmd+s","menu":true,"title":"Stash Group"},"input":{"id":"groups.stash"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Groups","key":"ctrl+cmd+b","menu":true,"title":"Broadcast Input to Group…"},"input":{"id":"groups.broadcast"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Groups","key":null,"menu":true,"title":"Move Group to New Window"},"input":{"id":"groups.moveToNewWindow"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Groups","key":"ctrl+cmd+1","menu":true,"title":"Go to Group 1"},"input":{"id":"groups.goto1"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Groups","key":"ctrl+cmd+2","menu":true,"title":"Go to Group 2"},"input":{"id":"groups.goto2"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Groups","key":"ctrl+cmd+3","menu":true,"title":"Go to Group 3"},"input":{"id":"groups.goto3"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Groups","key":"ctrl+cmd+4","menu":true,"title":"Go to Group 4"},"input":{"id":"groups.goto4"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Groups","key":"ctrl+cmd+5","menu":true,"title":"Go to Group 5"},"input":{"id":"groups.goto5"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Groups","key":"ctrl+cmd+6","menu":true,"title":"Go to Group 6"},"input":{"id":"groups.goto6"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Groups","key":"ctrl+cmd+7","menu":true,"title":"Go to Group 7"},"input":{"id":"groups.goto7"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Groups","key":"ctrl+cmd+8","menu":true,"title":"Go to Group 8"},"input":{"id":"groups.goto8"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Groups","key":"ctrl+cmd+9","menu":true,"title":"Go to Group 9"},"input":{"id":"groups.goto9"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"new_split:right","group":"Panes","key":"cmd+d","menu":true,"title":"Split Right"},"input":{"id":"splits.right"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"new_split:down","group":"Panes","key":"shift+cmd+d","menu":true,"title":"Split Down"},"input":{"id":"splits.down"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panes","key":null,"menu":true,"title":"Split Best Fit"},"input":{"id":"splits.bestFit"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"goto_split:next","group":"Panes","key":"cmd+]","menu":true,"title":"Next Pane"},"input":{"id":"splits.next"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"goto_split:previous","group":"Panes","key":"cmd+[","menu":true,"title":"Previous Pane"},"input":{"id":"splits.previous"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"toggle_split_zoom","group":"Panes","key":"shift+cmd+enter","menu":true,"title":"Zoom Pane"},"input":{"id":"splits.zoom"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"equalize_splits","group":"Panes","key":"ctrl+cmd+=","menu":true,"title":"Equalize Panes"},"input":{"id":"splits.equalize"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panes","key":null,"menu":true,"title":"Swap with Next Pane"},"input":{"id":"splits.swap"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panes","key":null,"menu":true,"title":"Rotate Split"},"input":{"id":"splits.rotate"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panes","key":null,"menu":true,"title":"Move Pane to New Tab"},"input":{"id":"splits.moveToNewTab"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panes","key":null,"menu":true,"title":"Rename Pane"},"input":{"id":"splits.rename"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panes","key":null,"menu":true,"title":"Lock Pane Input"},"input":{"id":"splits.lockInput"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panes","key":null,"menu":true,"title":"Open This Pane's Server"},"input":{"id":"splits.openPort"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panes","key":"ctrl+cmd+m","menu":true,"title":"Mirror Keys"},"input":{"id":"splits.mirrorKeys"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"goto_split:left","group":"Panes","key":null,"menu":false,"title":"Pane to the Left"},"input":{"id":"splits.left"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"goto_split:right","group":"Panes","key":null,"menu":false,"title":"Pane to the Right"},"input":{"id":"splits.rightPane"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"goto_split:up","group":"Panes","key":null,"menu":false,"title":"Pane Above"},"input":{"id":"splits.up"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"goto_split:down","group":"Panes","key":null,"menu":false,"title":"Pane Below"},"input":{"id":"splits.below"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"cmd+k","menu":true,"title":"Command Palette"},"input":{"id":"palette.show"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"cmd+b","menu":true,"title":"Toggle Sidebar"},"input":{"id":"sidebar.toggle"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"alt+cmd+g","menu":true,"title":"Overgit"},"input":{"id":"overgit.show"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Git","key":"ctrl+alt+cmd+f","menu":true,"title":"Fetch"},"input":{"id":"git.fetch"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Git","key":"ctrl+alt+cmd+p","menu":true,"title":"Pull"},"input":{"id":"git.pull"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Git","key":"shift+ctrl+alt+cmd+p","menu":true,"title":"Pull with Rebase"},"input":{"id":"git.pullRebase"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Git","key":"ctrl+alt+cmd+u","menu":true,"title":"Push"},"input":{"id":"git.push"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Git","key":"ctrl+alt+cmd+c","menu":true,"title":"Commit…"},"input":{"id":"git.commit"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Git","key":"ctrl+alt+cmd+s","menu":true,"title":"Stash Changes…"},"input":{"id":"git.stash"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Git","key":"ctrl+alt+cmd+b","menu":true,"title":"New Branch…"},"input":{"id":"git.newBranch"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Git","key":null,"menu":true,"title":"Check Out Branch…"},"input":{"id":"git.checkOut"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Git","key":"ctrl+alt+cmd+i","menu":true,"title":"Pull Requests (Every Repository)"},"input":{"id":"pullRequests.inbox"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"alt+cmd+r","menu":true,"title":"API Client"},"input":{"id":"api.show"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"alt+cmd+n","menu":true,"title":"Notes"},"input":{"id":"notes.show"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"alt+cmd+b","menu":true,"title":"Database"},"input":{"id":"database.show"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Go to Table…"},"input":{"id":"database.goToTable"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Files"},"input":{"id":"files.show"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Sessions"},"input":{"id":"sessions.show"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Snippets"},"input":{"id":"snippets.show"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Tab List"},"input":{"id":"tabs.list"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Simulator"},"input":{"id":"simulator.toggle"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Docker Panel"},"input":{"id":"docker.panel"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Kubernetes Panel"},"input":{"id":"kubernetes.panel"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Pull Request"},"input":{"id":"pullRequest.show"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"alt+cmd+p","menu":true,"title":"Docker"},"input":{"id":"docker.page"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"ctrl+cmd+p","menu":true,"title":"Docker Switcher"},"input":{"id":"docker.switch"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Compose Up (the checkout's stack)"},"input":{"id":"docker.composeUp"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Compose Down… (the checkout's stack)"},"input":{"id":"docker.composeDown"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Compose Restart (the checkout's stack)"},"input":{"id":"docker.composeRestart"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Compose Watch (the checkout's stack)"},"input":{"id":"docker.composeWatch"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"alt+cmd+j","menu":true,"title":"Kubernetes"},"input":{"id":"kubernetes.page"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"ctrl+cmd+j","menu":true,"title":"Kubernetes Switcher"},"input":{"id":"kubernetes.switch"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Terminal in Kubernetes Context…"},"input":{"id":"kubernetes.terminal"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Export List as CSV…"},"input":{"id":"kubernetes.exportCSV"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"alt+cmd+a","menu":true,"title":"Activity"},"input":{"id":"activity.page"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"alt+cmd+v","menu":true,"title":"Disk"},"input":{"id":"disk.page"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"ctrl+cmd+a","menu":true,"title":"Activity Switcher"},"input":{"id":"activity.switch"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Activity: Listening"},"input":{"id":"activity.listening"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Free a Port…"},"input":{"id":"activity.freePort"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"alt+cmd+e","menu":true,"title":"Terraform"},"input":{"id":"terraform.show"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"ctrl+cmd+e","menu":true,"title":"Terraform Switcher"},"input":{"id":"terraform.switch"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Terminal in Terraform Root…"},"input":{"id":"terraform.terminal"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Plan Terraform Root"},"input":{"id":"terraform.plan"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Copy Terraform Plan Summary"},"input":{"id":"terraform.copySummary"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Terraform: Every Checkout's Roots"},"input":{"id":"terraform.page"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"alt+cmd+t","menu":true,"title":"Today’s Note"},"input":{"id":"notes.daily"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"alt+cmd+k","menu":true,"title":"Graph View"},"input":{"id":"notes.graph"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Previous Daily Note"},"input":{"id":"notes.previousDaily"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Next Daily Note"},"input":{"id":"notes.nextDaily"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"New Note…"},"input":{"id":"notes.new"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Note for This Branch"},"input":{"id":"notes.branchNote"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Last Command’s Output to Today’s Note"},"input":{"id":"notes.outputToDaily"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Ask an Agent About This Note…"},"input":{"id":"notes.askAgent"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Live Preview"},"input":{"id":"notes.livePreview"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Quick Note…"},"input":{"id":"notes.quickNote"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Undo Overterm’s Last Note Change…"},"input":{"id":"notes.revertLastChange"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"This Note’s Git History"},"input":{"id":"notes.gitHistory"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Review Note for This Pull Request"},"input":{"id":"notes.reviewNote"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Post Review Note as a Comment…"},"input":{"id":"notes.postReviewNote"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Draw This Compose Stack"},"input":{"id":"notes.drawCompose"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Draw This Terraform Plan"},"input":{"id":"notes.drawPlan"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Draw This Kubernetes Tree"},"input":{"id":"notes.drawKubeTree"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Copy Drawing as PNG"},"input":{"id":"notes.copyDrawingPNG"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Copy Drawing as SVG"},"input":{"id":"notes.copyDrawingSVG"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Export Drawing…"},"input":{"id":"notes.exportDrawing"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Print Note…"},"input":{"id":"notes.print"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Export Note as PDF…"},"input":{"id":"notes.exportPDF"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"alt+cmd+d","menu":true,"title":"Changes"},"input":{"id":"changes.toggle"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"shift+cmd+r","menu":true,"title":"Review Branch"},"input":{"id":"review.branch"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Create Pull Request…"},"input":{"id":"pullRequest.create"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"User Agent: Default (Automatically Chosen)"},"input":{"id":"browser.userAgent.default"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"User Agent: Safari — macOS"},"input":{"id":"browser.userAgent.safariMac"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"User Agent: Safari — iOS — iPhone"},"input":{"id":"browser.userAgent.safariIPhone"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"User Agent: Safari — iPadOS — iPad"},"input":{"id":"browser.userAgent.safariIPad"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"User Agent: Microsoft Edge — macOS"},"input":{"id":"browser.userAgent.edgeMac"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"User Agent: Microsoft Edge — Windows"},"input":{"id":"browser.userAgent.edgeWindows"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"User Agent: Google Chrome — macOS"},"input":{"id":"browser.userAgent.chromeMac"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"User Agent: Google Chrome — Windows"},"input":{"id":"browser.userAgent.chromeWindows"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"User Agent: Firefox — macOS"},"input":{"id":"browser.userAgent.firefoxMac"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"User Agent: Firefox — Windows"},"input":{"id":"browser.userAgent.firefoxWindows"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"User Agent: Other…"},"input":{"id":"browser.userAgentOther"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Device Mode"},"input":{"id":"browser.deviceMode"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Page Appearance: Follow Overterm"},"input":{"id":"browser.appearance.auto"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Page Appearance: Light"},"input":{"id":"browser.appearance.light"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Page Appearance: Dark"},"input":{"id":"browser.appearance.dark"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Capture All Sizes for an Agent"},"input":{"id":"browser.captureSizes"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Pick an Element for an Agent"},"input":{"id":"browser.pickElement"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Disable JavaScript"},"input":{"id":"browser.disableJavaScript"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Disable Images"},"input":{"id":"browser.disableImages"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Empty Caches…"},"input":{"id":"browser.emptyCaches"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Save Page as Web Archive…"},"input":{"id":"browser.saveWebArchive"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Save Page as PDF…"},"input":{"id":"browser.savePDF"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Print Page…"},"input":{"id":"browser.print"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Open in Safari"},"input":{"id":"browser.openInSafari"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Open in Safari Technology Preview"},"input":{"id":"browser.openInTechnologyPreview"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Open in Simulator"},"input":{"id":"browser.openInSimulator"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"shift+cmd+b","menu":true,"title":"Browser Beside the Terminal"},"input":{"id":"browser.toggle"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"alt+cmd+l","menu":true,"title":"Browser Full Size"},"input":{"id":"browser.page"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Browser Panel"},"input":{"id":"browser.panel"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"cmd+y","menu":true,"title":"Browser History"},"input":{"id":"browser.history"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":null,"menu":true,"title":"Lock or Unlock the Page for Agents"},"input":{"id":"browser.movePage"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"shift+alt+cmd+n","menu":true,"title":"New Private Page"},"input":{"id":"browser.privatePage"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"ctrl+cmd+l","menu":true,"title":"Focus the Browser's Address"},"input":{"id":"browser.focusAddress"}}
+{"answer":{"browser":true,"editor":false,"ghostty":null,"group":"Panels","key":"alt+cmd+i","menu":true,"title":"Show Web Inspector"},"input":{"id":"browser.inspector"}}
+{"answer":{"browser":true,"editor":false,"ghostty":null,"group":"Panels","key":"alt+cmd+c","menu":true,"title":"Show JavaScript Console"},"input":{"id":"browser.console"}}
+{"answer":{"browser":true,"editor":false,"ghostty":null,"group":"Panels","key":"shift+cmd+c","menu":true,"title":"Start Element Selection"},"input":{"id":"browser.selectElement"}}
+{"answer":{"browser":true,"editor":false,"ghostty":null,"group":"Panels","key":"alt+cmd+u","menu":true,"title":"Show Page Source"},"input":{"id":"browser.pageSource"}}
+{"answer":{"browser":true,"editor":false,"ghostty":null,"group":"Panels","key":"shift+alt+cmd+t","menu":true,"title":"Start Timeline Recording"},"input":{"id":"browser.timeline"}}
+{"answer":{"browser":true,"editor":false,"ghostty":null,"group":"Panels","key":"cmd+.","menu":false,"title":"Stop the Agent or the Page's Load"},"input":{"id":"browser.stop"}}
+{"answer":{"browser":true,"editor":false,"ghostty":null,"group":"Panels","key":"cmd+t","menu":false,"title":"New Page"},"input":{"id":"browser.newPage"}}
+{"answer":{"browser":true,"editor":false,"ghostty":null,"group":"Panels","key":"cmd+w","menu":false,"title":"Close Page"},"input":{"id":"browser.closePage"}}
+{"answer":{"browser":true,"editor":false,"ghostty":null,"group":"Panels","key":"shift+cmd+t","menu":false,"title":"Reopen Closed Page"},"input":{"id":"browser.reopenPage"}}
+{"answer":{"browser":true,"editor":false,"ghostty":null,"group":"Panels","key":"cmd+l","menu":false,"title":"Open Location"},"input":{"id":"browser.openLocation"}}
+{"answer":{"browser":true,"editor":false,"ghostty":null,"group":"Panels","key":"cmd+r","menu":false,"title":"Reload Page"},"input":{"id":"browser.reload"}}
+{"answer":{"browser":true,"editor":false,"ghostty":null,"group":"Panels","key":"shift+cmd+r","menu":false,"title":"Reload Page from Origin"},"input":{"id":"browser.reloadFromOrigin"}}
+{"answer":{"browser":true,"editor":false,"ghostty":null,"group":"Panels","key":"cmd+[","menu":false,"title":"Back"},"input":{"id":"browser.back"}}
+{"answer":{"browser":true,"editor":false,"ghostty":null,"group":"Panels","key":"cmd+]","menu":false,"title":"Forward"},"input":{"id":"browser.forward"}}
+{"answer":{"browser":true,"editor":false,"ghostty":null,"group":"Panels","key":"cmd+p","menu":false,"title":"Print the Page"},"input":{"id":"browser.printKey"}}
+{"answer":{"browser":true,"editor":false,"ghostty":null,"group":"Panels","key":"cmd+d","menu":false,"title":"Save the Address"},"input":{"id":"browser.saveAddress"}}
+{"answer":{"browser":true,"editor":false,"ghostty":null,"group":"Panels","key":"cmd+f","menu":false,"title":"Find in Page"},"input":{"id":"browser.find"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Panels","key":"alt+cmd+u","menu":true,"title":"Usage"},"input":{"id":"usage.show"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"start_search","group":"Panels","key":null,"menu":false,"title":"Search Terminal & Files, in the Terminal"},"input":{"id":"search.terminal"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"undo","group":"Editing","key":"cmd+z","menu":true,"title":"Undo"},"input":{"id":"edit.undo"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"redo","group":"Editing","key":"shift+cmd+z","menu":true,"title":"Redo"},"input":{"id":"edit.redo"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Editing","key":"cmd+x","menu":true,"title":"Cut"},"input":{"id":"edit.cut"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"copy_to_clipboard","group":"Editing","key":"cmd+c","menu":true,"title":"Copy"},"input":{"id":"edit.copy"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"paste_from_clipboard","group":"Editing","key":"cmd+v","menu":true,"title":"Paste"},"input":{"id":"edit.paste"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"select_all","group":"Editing","key":"cmd+a","menu":true,"title":"Select All"},"input":{"id":"edit.selectAll"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Editing","key":null,"menu":true,"title":"Clipboard History"},"input":{"id":"clipboard.history"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Editing","key":"cmd+l","menu":true,"title":"Ask an Agent About the Selection"},"input":{"id":"agents.askSelection"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Editing","key":null,"menu":true,"title":"Queue a Prompt for This Agent…"},"input":{"id":"agents.queuePrompt"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Editing","key":"cmd+f","menu":true,"title":"Find in the Editor"},"input":{"id":"edit.find"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Editing","key":"alt+cmd+f","menu":true,"title":"Search Terminal & Files"},"input":{"id":"search.files"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Editing","key":"cmd+s","menu":true,"title":"Save (the editor)"},"input":{"id":"file.save"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Editing","key":"alt+cmd+s","menu":true,"title":"Save All (the editor)"},"input":{"id":"file.saveAll"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Editing","key":null,"menu":true,"title":"Save As… (the editor)"},"input":{"id":"file.saveAs"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"clear_screen","group":"Terminal","key":"shift+cmd+k","menu":false,"title":"Clear the Screen"},"input":{"id":"terminal.clear"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"increase_font_size:1","group":"Terminal","key":null,"menu":false,"title":"Bigger Text"},"input":{"id":"terminal.fontBigger"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"decrease_font_size:1","group":"Terminal","key":null,"menu":false,"title":"Smaller Text"},"input":{"id":"terminal.fontSmaller"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"reset_font_size","group":"Terminal","key":null,"menu":false,"title":"Text Size Back"},"input":{"id":"terminal.fontReset"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"jump_to_prompt:-1","group":"Terminal","key":"cmd+up","menu":false,"title":"Previous Prompt"},"input":{"id":"terminal.promptPrevious"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"jump_to_prompt:1","group":"Terminal","key":"cmd+down","menu":false,"title":"Next Prompt"},"input":{"id":"terminal.promptNext"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Terminal","key":"shift+cmd+c","menu":true,"title":"Copy the Last Command's Output"},"input":{"id":"terminal.copyOutput"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Terminal","key":"cmd+r","menu":true,"title":"Run the Last Command Again"},"input":{"id":"terminal.rerun"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Terminal","key":"shift+cmd+h","menu":true,"title":"Commands Run in This Pane…"},"input":{"id":"terminal.commands"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Terminal","key":null,"menu":true,"title":"Open Output in Editor"},"input":{"id":"terminal.openOutput"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Terminal","key":null,"menu":true,"title":"Save Output As…"},"input":{"id":"terminal.saveOutput"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"scroll_to_top","group":"Terminal","key":null,"menu":false,"title":"Scroll to the Top"},"input":{"id":"terminal.scrollTop"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"scroll_to_bottom","group":"Terminal","key":null,"menu":false,"title":"Scroll to the Bottom"},"input":{"id":"terminal.scrollBottom"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"new_window","group":"Window","key":"cmd+n","menu":true,"title":"New Window"},"input":{"id":"window.new"}}
+{"answer":{"browser":false,"editor":false,"ghostty":"close_window","group":"Window","key":"shift+cmd+w","menu":true,"title":"Close Window"},"input":{"id":"window.close"}}
+{"answer":{"browser":false,"editor":false,"ghostty":null,"group":"Window","key":"cmd+m","menu":true,"title":"Minimize"},"input":{"id":"window.minimize"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"cmd+p","menu":false,"title":"Go to File…"},"input":{"id":"editor.goToFile"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"ctrl+g","menu":false,"title":"Go to Line…"},"input":{"id":"editor.goToLine"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"shift+cmd+o","menu":false,"title":"Go to Symbol in File…"},"input":{"id":"editor.goToSymbol"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"f12","menu":false,"title":"Go to Definition"},"input":{"id":"editor.goToDefinition"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"shift+f12","menu":false,"title":"Find All References"},"input":{"id":"editor.findReferences"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"ctrl+-","menu":false,"title":"Go Back"},"input":{"id":"editor.goBack"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"ctrl+shift+-","menu":false,"title":"Go Forward"},"input":{"id":"editor.goForward"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"f8","menu":false,"title":"Next Problem"},"input":{"id":"editor.nextProblem"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"shift+f8","menu":false,"title":"Previous Problem"},"input":{"id":"editor.previousProblem"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"shift+cmd+m","menu":false,"title":"Problems in Open Files"},"input":{"id":"editor.problems"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Ask an Agent to Fix Problems…"},"input":{"id":"editor.fixProblems"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"alt+f8","menu":false,"title":"Next Conflict"},"input":{"id":"editor.nextConflict"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"shift+alt+f8","menu":false,"title":"Previous Conflict"},"input":{"id":"editor.previousConflict"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Accept Ours"},"input":{"id":"editor.acceptOurs"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Accept Theirs"},"input":{"id":"editor.acceptTheirs"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Accept Both"},"input":{"id":"editor.acceptBoth"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Mark Resolved"},"input":{"id":"editor.markResolved"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Toggle Three-Pane Conflict View"},"input":{"id":"editor.conflictPanes"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"alt+f1","menu":false,"title":"Show Hover"},"input":{"id":"editor.showHover"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"ctrl+space","menu":false,"title":"Show Completions"},"input":{"id":"editor.complete"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Show Parameter Hints"},"input":{"id":"editor.parameterHints"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"shift+alt+f","menu":false,"title":"Format Document"},"input":{"id":"editor.format"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"cmd+/","menu":false,"title":"Toggle Line Comment"},"input":{"id":"editor.toggleComment"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"alt+up","menu":false,"title":"Move Line Up"},"input":{"id":"editor.moveLineUp"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"alt+down","menu":false,"title":"Move Line Down"},"input":{"id":"editor.moveLineDown"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"shift+alt+up","menu":false,"title":"Duplicate Line Up"},"input":{"id":"editor.duplicateLineUp"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"shift+alt+down","menu":false,"title":"Duplicate Line Down"},"input":{"id":"editor.duplicateLineDown"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"shift+cmd+k","menu":false,"title":"Delete Line"},"input":{"id":"editor.deleteLine"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"cmd+enter","menu":false,"title":"Insert Line Below"},"input":{"id":"editor.insertLineBelow"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"shift+cmd+enter","menu":false,"title":"Insert Line Above"},"input":{"id":"editor.insertLineAbove"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"cmd+d","menu":false,"title":"Add Next Match to Selection"},"input":{"id":"editor.selectNext"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"shift+cmd+l","menu":false,"title":"Select All Matches"},"input":{"id":"editor.selectAll"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"ctrl+j","menu":false,"title":"Join Lines"},"input":{"id":"editor.joinLines"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"cmd+]","menu":false,"title":"Indent"},"input":{"id":"editor.indent"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"cmd+[","menu":false,"title":"Outdent"},"input":{"id":"editor.outdent"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"alt+z","menu":false,"title":"Toggle Soft Wrap"},"input":{"id":"editor.toggleSoftWrap"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"alt+cmd+[","menu":false,"title":"Fold"},"input":{"id":"editor.fold"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"alt+cmd+]","menu":false,"title":"Unfold"},"input":{"id":"editor.unfold"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Fold All"},"input":{"id":"editor.foldAll"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Unfold All"},"input":{"id":"editor.unfoldAll"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Fold Level 1"},"input":{"id":"editor.foldLevel1"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Fold Level 2"},"input":{"id":"editor.foldLevel2"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Fold Level 3"},"input":{"id":"editor.foldLevel3"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"shift+escape","menu":false,"title":"Zoom Editor"},"input":{"id":"editor.toggleZoom"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"shift+cmd+v","menu":false,"title":"Toggle Markdown Preview"},"input":{"id":"editor.markdownPreview"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Bold (Markdown)"},"input":{"id":"editor.markdownBold"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Italic (Markdown)"},"input":{"id":"editor.markdownItalic"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Toggle Task (Markdown)"},"input":{"id":"editor.markdownToggleTask"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Toggle Inline Diff"},"input":{"id":"editor.inlineDiff"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Next Change"},"input":{"id":"editor.nextChange"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Previous Change"},"input":{"id":"editor.previousChange"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Revert Hunk"},"input":{"id":"editor.revertHunk"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Copy Link for Notes"},"input":{"id":"editor.copyNoteLink"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Notes Mentioning This File"},"input":{"id":"editor.notesMentioning"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Validate Terraform"},"input":{"id":"terraform.validate"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Run All Statements"},"input":{"id":"database.runAll"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Next Result Tab"},"input":{"id":"database.nextResult"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Previous Result Tab"},"input":{"id":"database.previousResult"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Focus Results"},"input":{"id":"database.focusResults"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Filter Result's Rows"},"input":{"id":"database.filterRows"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Result's Columns"},"input":{"id":"database.columns"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Show or Hide Row as a Record"},"input":{"id":"database.record"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":null,"menu":false,"title":"Go to the Statement's Error"},"input":{"id":"database.goToError"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"cmd+w","menu":false,"title":"Close File"},"input":{"id":"editor.closeFile"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"alt+cmd+right","menu":false,"title":"Next File"},"input":{"id":"editor.nextFile"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"alt+cmd+left","menu":false,"title":"Previous File"},"input":{"id":"editor.previousFile"}}
+{"answer":{"browser":false,"editor":true,"ghostty":null,"group":"Editor","key":"ctrl+`","menu":false,"title":"Recent File (Last Used Order)"},"input":{"id":"editor.recentFile"}}

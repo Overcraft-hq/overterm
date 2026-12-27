@@ -8,6 +8,7 @@
 
 pub mod edit;
 pub mod held;
+pub mod keybindings;
 pub mod keys;
 pub mod read;
 pub mod schema;
