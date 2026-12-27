@@ -25,6 +25,7 @@ pub mod backend;
 pub mod card;
 pub mod carried;
 pub mod cause;
+mod chosen;
 pub mod closing;
 pub mod command;
 pub mod compare;

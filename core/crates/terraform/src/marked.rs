@@ -27,6 +27,7 @@ use regex::{Regex, RegexBuilder};
 use same_file::Handle;
 
 use crate::backend::{Backend, Identity, Settings, Workspaces};
+use crate::disk::is_nothing;
 use crate::disk::{Root, WRITTEN_DOWN};
 use crate::said::escaped;
 
@@ -609,10 +610,6 @@ fn plain(path: &str) -> String {
 /// Which folder a path leads to: two paths with the same one are one folder. `None` where
 /// there is none.
 fn folder(path: &Path) -> io::Result<Option<Handle>> {
-    let is_none = |error: &io::Error| {
-        use io::ErrorKind::{InvalidFilename, InvalidInput, NotADirectory, NotFound};
-        matches!(error.kind(), NotFound | NotADirectory | InvalidInput | InvalidFilename)
-    };
     // Looked at before it is opened: a pipe would wait for somebody to write.
     let found = match path.metadata() {
         Ok(about) if !about.is_dir() => return Ok(None),
@@ -621,7 +618,7 @@ fn folder(path: &Path) -> io::Result<Option<Handle>> {
     };
     match found {
         Ok(folder) => Ok(Some(folder)),
-        Err(error) if is_none(&error) => Ok(None),
+        Err(error) if is_nothing(&error) => Ok(None),
         Err(error) => Err(error),
     }
 }

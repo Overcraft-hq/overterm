@@ -920,3 +920,9 @@ impl Checkout {
         })
     }
 }
+
+/// Whether it says that nothing is there by that path, or no folder.
+pub(crate) fn is_nothing(error: &std::io::Error) -> bool {
+    use ErrorKind::{InvalidFilename, InvalidInput, NotADirectory, NotFound};
+    matches!(error.kind(), NotFound | NotADirectory | InvalidInput | InvalidFilename)
+}
