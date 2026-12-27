@@ -298,7 +298,7 @@ impl Changed {
     }
 
     /// This without the cell at `at`.
-    pub(crate) fn without(self, at: usize) -> Self {
+    pub fn without(self, at: usize) -> Self {
         if at < 63 { Self(self.0 & !(1 << at)) } else { self }
     }
 
