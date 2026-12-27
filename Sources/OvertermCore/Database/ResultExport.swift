@@ -97,12 +97,19 @@ package enum ResultExport {
     ) -> String {
         switch format {
         case .tsv:
-            let lines = rows.map { $0.map { ($0 ?? "").replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " ") } }
+            // Any line break is one space: a `\r` alone starts a row in a spreadsheet too.
+            func field(_ value: String?) -> String {
+                guard let value, value.utf8.contains(where: { "\t\n\r".utf8.contains($0) }) else { return value ?? "" }
+                return String(value.map { $0 == "\t" || $0.isNewline ? " " : $0 })
+            }
+            let lines = rows.map { $0.map(field) }
             return ((header ? [columns] : []) + lines).map { $0.joined(separator: "\t") }.joined(separator: "\n")
         case .csv:
             func field(_ value: String?) -> String {
                 guard let value else { return "" }
-                return value.contains(where: { ",\"\n\r".contains($0) }) ? "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : value
+                // By byte: a `\r\n` is one Character, equal to neither.
+                guard value.utf8.contains(where: { ",\"\n\r".utf8.contains($0) }) else { return value }
+                return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
             }
             return ((header ? [columns.map(field)] : []) + rows.map { $0.map(field) }).map { $0.joined(separator: ",") }.joined(separator: "\n")
                 + "\n"

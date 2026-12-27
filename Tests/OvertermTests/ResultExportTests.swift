@@ -36,6 +36,13 @@ final class ResultExportTests: XCTestCase {
             "a leading zero is text")
     }
 
+    /// Windows' line break is one Character: neither a `\r` nor a `\n` to a comparison by Character.
+    func testAWindowsLineBreakStaysInItsCell() {
+        XCTAssertEqual(ResultExport.text(.csv, columns: ["note"], rows: [["a\r\n=1"], ["b"]]), "note\n\"a\r\n=1\"\nb\n")
+        XCTAssertEqual(ResultExport.text(.tsv, columns: ["note"], rows: [["a\r\n=1\t2"], ["b\rc"], [nil]]), "note\na =1 2\nb c\n")
+        XCTAssertEqual(ListExport.csv(columns: ["note"], rows: [["\r\n=1"]]), "note\n\"'\r\n=1\"\n", "nor a formula")
+    }
+
     func testSortingTakesNumbersAsNumbersAndNullsLast() {
         XCTAssertEqual(ResultExport.sorted(rows, by: 0, ascending: true).map { $0[0] }, ["1", "2", "10"])
         XCTAssertEqual(ResultExport.sorted(rows, by: 0, ascending: false).map { $0[0] }, ["10", "2", "1"])
