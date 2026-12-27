@@ -1,0 +1,1 @@
+{"input":{"folder":"/tmp/Some Folder","piece":"folder"},"rust":["file:///tmp/Some%20Folder/","Some Folder"],"why":"Foundation ends a file URL with a slash only for a folder it finds on disk; Rust's roots are always folders, so theirs always has one."}

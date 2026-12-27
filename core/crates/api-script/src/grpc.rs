@@ -174,11 +174,13 @@ impl Reply {
         status_name(self.status)
     }
 
-    /// The status from the trailers — or from the headers, trailers-only.
-    fn finish(&mut self, fields: &[(String, String)]) {
+    /// The status from the trailers — or from the headers, trailers-only:
+    /// `grpc-status` as written (anything else is UNKNOWN), `grpc-message`
+    /// percent-decoded.
+    pub fn finish(&mut self, fields: &[(String, String)]) {
         let field = |name: &str| fields.iter().find(|(it, _)| it == name).map(|(_, v)| v.as_str());
         self.trailers = fields.to_vec();
-        self.status = field("grpc-status").and_then(|it| it.trim().parse().ok()).unwrap_or(2);
+        self.status = field("grpc-status").and_then(|it| it.parse().ok()).unwrap_or(2);
         let message = field("grpc-message").unwrap_or_default();
         self.status_message = percent_decode(message).unwrap_or_default();
     }
