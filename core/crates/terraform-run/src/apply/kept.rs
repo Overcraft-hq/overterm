@@ -733,6 +733,39 @@ mod tests {
         assert_eq!(are_there(), [false; 4]);
     }
 
+    /// What was printed has every secret of a state in it.
+    #[test]
+    fn what_was_said_to_be_saved_is_kept_for_a_week() {
+        let desk = tempfile::tempdir().unwrap();
+        let platform = Platform::isolated_in(App::OVERTERM, desk.path()).unwrap();
+        let folders = platform.folders();
+        let kept = Kept::make(folders).unwrap();
+        fs::write(kept.out(), "acme-hunter2").unwrap();
+        kept.keep_for_a_while();
+        let said = kept.beside(WAS_SAID);
+        kept.remove();
+        for (age, is_there) in [(KEPT / 2, true), (KEPT + STRAY, false)] {
+            let at = SystemTime::now() - age;
+            File::options().write(true).open(&said).unwrap().set_modified(at).unwrap();
+            take_over(folders, &[]);
+            assert_eq!(said.exists(), is_there, "{age:?}");
+        }
+    }
+
+    /// The disk may have room for the half of it.
+    #[cfg(unix)]
+    #[test]
+    fn a_piece_of_what_was_printed_doesnt_stay() {
+        let desk = tempfile::tempdir().unwrap();
+        let platform = Platform::isolated_in(App::OVERTERM, desk.path()).unwrap();
+        let kept = Kept::make(platform.folders()).unwrap();
+        // It opens, and can't be read.
+        fs::create_dir(kept.out()).unwrap();
+        kept.put_aside().unwrap_err();
+        let folder = platform.folders().path(Folder::Support).join(APPLIES);
+        assert_eq!(names(&folder).unwrap(), [""; 0]);
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_folder_that_others_get_into_isnt_read() {

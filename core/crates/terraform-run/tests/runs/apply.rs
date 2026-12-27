@@ -977,6 +977,7 @@ fn a_launcher_that_was_killed_leaves_terraform_followed_and_its_end_unknown() {
     assert_eq!(now.progress.rows[0].state, State::Done);
     let end = now.end.unwrap();
     assert_eq!(end.how, ApplyHow::NotKnown(Unsaid::NotWrittenDown));
+    assert_eq!(end.unsaved, None, "its last words come after the state is saved");
     assert!(end.left_behind.unwrap().contains("may still be locked"));
     assert!(!office.has_a_copy(), "whoever sees the end deletes it");
 }
@@ -1336,15 +1337,18 @@ fn a_file_is_nobodys_where_two_were_in_the_folder() {
 /// missing.
 #[test]
 fn an_end_that_nobody_knows_may_be_one_of_an_unsaved_state() {
-    let office = Office::new();
-    office.waits(&format!("{DONE}\n"), "0");
-    let run = office.applied();
-    office.desk.waits("apply");
-    office.kill_launcher();
-    office.go();
-    assert_eq!(how(&run), ApplyHow::NotKnown(Unsaid::NotWrittenDown));
-    let (unsaved, _) = is_unsaved(&office, &run);
-    assert_eq!(unsaved, Unsaved::NotKnown(None));
+    // It says why it fails, and what it says of the state would come after.
+    for said in [format!("{DONE}\n"), error("No room")] {
+        let office = Office::new();
+        office.waits(&said, "0");
+        let run = office.applied();
+        office.desk.waits("apply");
+        office.kill_launcher();
+        office.go();
+        assert_eq!(how(&run), ApplyHow::NotKnown(Unsaid::NotWrittenDown));
+        let (unsaved, _) = is_unsaved(&office, &run);
+        assert_eq!(unsaved, Unsaved::NotKnown(None), "{said}");
+    }
 }
 
 #[test]
