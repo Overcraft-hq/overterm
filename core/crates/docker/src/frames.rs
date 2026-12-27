@@ -33,6 +33,24 @@ pub struct LogChunk {
     pub text: String,
 }
 
+impl LogChunk {
+    /// Its lines, read (`LogLine.lines(of:…)`): split on any newline, each
+    /// with its time and level; stdin's read as stdout's.
+    pub fn lines(
+        &self,
+        timestamps: bool,
+        source: Option<&str>,
+        container: Option<&str>,
+    ) -> Vec<overterm_logs::LogLine> {
+        let stream = if self.stream.is_stderr() {
+            overterm_logs::Stream::Stderr
+        } else {
+            overterm_logs::Stream::Stdout
+        };
+        overterm_logs::lines_of(&self.text, stream, timestamps, source, container)
+    }
+}
+
 /// Docker's log stream for a container without a TTY: frames of an 8-byte
 /// header — the stream (0, 1, 2), three zeros, the length big-endian — then
 /// that many bytes. A container with a TTY sends its bytes plain. A frame cut

@@ -4600,11 +4600,17 @@ dependencies = [
 name = "overterm-docker"
 version = "0.0.0"
 dependencies = [
+ "futures",
  "overterm-answers",
+ "overterm-command-line",
+ "overterm-logs",
  "overterm-masking",
+ "overterm-net",
  "regex",
  "serde",
  "serde_json",
+ "sha2",
+ "tempfile",
  "unicode-segmentation",
 ]
 

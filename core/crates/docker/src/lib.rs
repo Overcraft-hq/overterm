@@ -8,11 +8,16 @@
 //! answers in `Tests/Answers/docker` hold both to it (docs/rust-answers.md).
 
 pub mod bytes;
+pub mod commands;
 pub mod compose;
+pub mod endpoint;
+pub mod engine;
+pub mod fake;
 pub mod filter;
 pub mod frames;
 pub mod image_reference;
 pub mod models;
 pub mod platform;
+pub mod runtime;
 pub mod stats;
 pub mod testcontainers;
