@@ -1,7 +1,7 @@
 //! The find bar's second row, and looking in a part of the text only.
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
-use overterm_text::Query;
+use overterm_text::{Query, Selection};
 
 use super::finding::{count, settle};
 use super::{of_text, select, shown, take_all_back};
@@ -171,9 +171,59 @@ fn in_what_was_selected(cx: &mut TestAppContext) {
     assert_eq!(text(&pane, cx), "a\nbb\nbb bb\na\n");
     // It went with the text: what was put in at its end is in it.
     let scope = pane.read_with(cx, |pane, _| pane.search.as_ref().unwrap().scope.clone());
-    assert_eq!(scope, Some(2..10));
+    assert_eq!(scope, [2..10]);
     toggle_scope(&pane, cx);
     assert!(count(&pane, cx).ends_with("/2"));
+}
+
+fn scope(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Vec<Selection> {
+    pane.read_with(cx, |pane, _| pane.search.as_ref().unwrap().scope.clone())
+}
+
+/// Several places at once, and nothing between them.
+#[gpui::test]
+fn in_all_that_was_selected(cx: &mut TestAppContext) {
+    let (pane, cx) = of_text("aa\na a\na\naaa\na\n", Options::default(), cx);
+    // The last is the active one; one is only a caret.
+    select(&pane, &[8..12, 0..1, 3..6, 7..7], cx);
+    replace(&pane, "a", "b", cx);
+    assert_eq!(count(&pane, cx), "6/9");
+    toggle_scope(&pane, cx);
+    assert_eq!(scope(&pane, cx), [0..1, 3..6, 8..12]);
+    assert_eq!(
+        (count(&pane, cx), shown(&pane, cx)),
+        ("1/6".into(), "«a»a\na a\na\naaa\na\n".into())
+    );
+    // From one into the next, and round the first.
+    cx.simulate_keystrokes("f3");
+    assert_eq!(shown(&pane, cx), "aa\n«a» a\na\naaa\na\n");
+    for _ in 0..2 {
+        cx.simulate_keystrokes("shift-f3");
+    }
+    assert_eq!(shown(&pane, cx), "aa\na a\na\naa«a»\na\n");
+
+    // All that is selected in them is what was found: that isn't looked in.
+    pane.update(cx, |pane, cx| pane.select(&[0..1, 3..4, 5..6], cx));
+    toggle_scope(&pane, cx);
+    assert_eq!(count(&pane, cx), "8/9");
+    toggle_scope(&pane, cx);
+    assert_eq!(scope(&pane, cx), [0..1, 3..6, 8..12]);
+
+    // In one step, and they go along with the text.
+    cx.simulate_keystrokes(ALL);
+    cx.run_until_parked();
+    assert_eq!(text(&pane, cx), "ba\nb b\na\nbbb\na\n");
+    assert_eq!(said(&pane, cx).as_deref(), Some("Replaced 6 matches"));
+    select(&pane, &[0..0], cx);
+    pane.update_in(cx, |pane, window, cx| pane.type_text(None, "a\na", window, cx));
+    settle(cx);
+    assert_eq!(scope(&pane, cx), [0..4, 6..9, 11..15]);
+    assert!(count(&pane, cx).ends_with("/2"), "{}", count(&pane, cx));
+    // With what was between two of them gone, they are one.
+    pane.update(cx, |pane, cx| pane.select(&[4..6], cx));
+    pane.update_in(cx, |pane, window, cx| pane.type_text(None, "", window, cx));
+    settle(cx);
+    assert_eq!(scope(&pane, cx), [0..7, 9..13]);
 }
 
 #[gpui::test]
@@ -182,7 +232,7 @@ fn nothing_selected_to_look_in(cx: &mut TestAppContext) {
     replace(&pane, "a", "b", cx);
     toggle_scope(&pane, cx);
     assert_eq!(said(&pane, cx).as_deref(), Some("Select what to look in first"));
-    pane.read_with(cx, |pane, _| assert!(pane.search.as_ref().unwrap().scope.is_none()));
+    pane.read_with(cx, |pane, _| assert!(pane.search.as_ref().unwrap().scope.is_empty()));
 }
 
 /// Before all are found something is typed: nothing is done to another text.

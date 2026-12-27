@@ -901,8 +901,7 @@ the interface; it is one type, `EditorPane`.
     only a caret between two. The foot has the mode, the keys that wait for
     more, and the `:` and `/` line. `Options::relative_line_numbers` counts the
     lines from the caret's.
-  - `za`, `zc`, `zo`, `zM` and `zR` fold by indentation (`folding.rs`), as the
-    Swift app does; going into a fold opens it.
+  - `za`, `zc`, `zo`, `zM` and `zR` fold as the editor's own keys do.
   - **A key that may read all of a long text** (1 MB and more) is pressed on
     another thread, on a copy that costs nothing. If it isn't done in 50 ms the
     pane says so, Esc stops it, and what is pressed meanwhile waits its turn.
@@ -991,16 +990,17 @@ the interface; it is one type, `EditorPane`.
   something else is selected; Replace All (⌥⌘Return, Ctrl-Alt-Return) is one
   undo step. In a regular expression `$1`, `${name}`, `\n` and `\t` mean what
   they say, a new line being the file's own kind. "Sel" looks only in what is
-  selected, or in the lines that were when the bar was opened, and goes along
-  with the edits. All of them are looked for beside the interface; when the
-  text was edited meanwhile, or the bar closed, nothing is replaced. More than
-  5,000 are given to the text as 5,000 larger changes. The bar has its last
-  query and replacement again when it is opened with nothing selected, and goes
-  nowhere until it is asked to. A match that lies under the bar is scrolled out
-  from under it (`room.rs`), as any place one goes to while the bar is there.
-  For the first lines the text has some empty rows over its first one until the
-  bar closes, which nobody sees who doesn't scroll there: what is on the screen
-  stays where it is when the bar comes and goes.
+  selected, in all of it when there are several places, or in what was when the
+  bar was opened, and goes along with the edits. All of them are looked for
+  beside the interface; when the text was edited meanwhile, or the bar closed,
+  nothing is replaced. More than 5,000 are given to the text as 5,000 larger
+  changes. The bar has its last query and replacement again when it is opened
+  with nothing selected, and goes nowhere until it is asked to. A match that
+  lies under the bar is scrolled out from under it (`room.rs`), as any place one
+  goes to while the bar is there. For the first lines the text has some empty
+  rows over its first one until the bar closes, which nobody sees who doesn't
+  scroll there: what is on the screen stays where it is when the bar comes and
+  goes.
 - **The marks beside the lines** (`marks.rs`, `Options::git_marks`) say which
   were added or changed since the last commit, and where some were taken away.
   Alt-F5 and Shift-Alt-F5 go from one to the next, and the foot says what it
@@ -1013,8 +1013,41 @@ the interface; it is one type, `EditorPane`.
   takes the marks away. Behind another tab nothing is asked nor compared. The
   lines are compared (`Fingerprint`, in the core) beside the interface 300 ms
   after the last key; until then the marks go along with the edits. What a line
-  ends with is no change. Clicking a mark does nothing yet: showing what was
-  there is the inline diff's.
+  ends with is no change.
+- **A press on a mark** (`change.rs`), or Show Old Lines at the caret, shows what
+  the lines were under what they are, in rows the text keeps free for them; those
+  of lines that are gone are where these were. A press again, Esc or × closes
+  them, and going to the next change with one open opens that one.
+  - Revert puts them back, as does Revert Hunk at the caret. It is one edit, taken
+    back by one undo; nothing is saved, and git is only read. The change is looked
+    for again in the text as it is, beside the interface, and when something is
+    typed meanwhile nothing is done.
+  - The commit's text is fetched when the first one is opened and let go when the
+    last is closed. A commit that has the file otherwise closes it.
+  - Up to 200 of the lines are shown, twelve rows at a time, in one colour. What
+    is put back and what Copy takes is all of them, with the line endings that the
+    text has (Copy: that the commit has).
+  - Unlike the Swift app it doesn't ask before it reverts, for the old lines are
+    seen, and by the command it takes only the change at the caret, never the next.
+- **Folding** (`folds.rs`) hides the lines under one that are further in than it
+  (`folding.rs`); the line after them, a closing bracket's say, stays. ⌥⌘[ and
+  ⌥⌘] fold and open what the caret is in, as in the Swift app; elsewhere they are
+  Ctrl-K and then Ctrl-[ or Ctrl-], for Ctrl-Shift-[ and ] are the window's, and
+  Ctrl-K Ctrl-L does one or the other. Ctrl-K with Ctrl-0, Ctrl-J and Ctrl-1 to 3
+  fold all, open all and fold what is so deep, but for what the caret is in. On a
+  Mac those have no keys and are in the menu, under Folding. With the pointer
+  beside the text there is an arrow at each line that can be folded, and always at
+  one that is. A press on it, or on the "⋯" after the line, folds or opens.
+  - The pane keeps what is folded, and has the view show it after each edit. The
+    view alone would open a fold when something is typed on its first line, and
+    leave one where it was when lines come in over it. A fold goes with its lines
+    and is gone when one of those it hides was changed, by whoever.
+  - Whoever goes to a place in one opens it: a match, a definition, a problem, a
+    change, back and forward. The arrow keys go over it. A caret in what is folded
+    goes to the line that stays.
+  - Of the outer ones no more than 4,000 are folded, and over 200,000 lines not
+    all at once. By indentation alone: runs of comments and `#region`, which the
+    Swift app folds by its grammars or asks the server for, aren't folded.
 - **Back and forward** (`history.rs`: Ctrl-minus and Ctrl-Shift-minus on a Mac,
   Alt with ← and → elsewhere, a mouse's side buttons) go to where one was before
   a definition, a reference, a symbol, a problem or another file. The app's
@@ -1028,13 +1061,14 @@ the interface; it is one type, `EditorPane`.
   along with the edits until then, and the caret's is looked up when it has
   rested for 60 ms: a key costs the same with it, in 7.9 MB with 12,900 symbols
   too.
-- **A right click**, Shift-F10 or the Menu key opens a menu (`menu.rs`) with what
-  can be done at the caret, which goes there first unless what is selected was
-  clicked. Its commands are those of `keys.rs`, by their names, with the keys
-  they have; what can't be done, for want of a language server say, is grey.
-  GPUI has no system menus, so it is drawn, and does what one does: arrows,
-  Return, a command's first letter, Esc. A line has only Cut, Copy, Paste and
-  Select All, and the fields over the text have none.
+- **A right click**, Shift-F10 or the Menu key opens a menu (`menu.rs`) with
+  what can be done at the caret, which goes there first unless what is selected
+  was clicked. Its commands are those of `keys.rs`, by their names, with the
+  keys they have; what can't be done, for want of a language server say, is
+  grey. GPUI has no system menus, so it is drawn, and does what one does:
+  arrows, Return, a command's first letter, Esc, and a list of its own beside
+  Folding, which stays while the pointer goes over other rows to it. A line has
+  only Cut, Copy, Paste and Select All, and the fields over the text have none.
 - **Go to File** (`files.rs`: ⌘P, or Ctrl-P) finds a file of the checkout by
   some letters of its name or its path, `name:12:4` at a line of it. `git
   ls-files` says which there are, each time, without those that are ignored and
@@ -1055,13 +1089,13 @@ the interface; it is one type, `EditorPane`.
 has them, by their names in the Swift app's `settings.json`: `languageServers`
 and `formatOnSave` too.
 
-What it doesn't do: show a change's old lines or take one back, compare the two
-sides of a conflict, fold without Vim's keys, list the blocks of a Terraform
-file, a middle click's paste on Linux, a file that isn't there yet, or letting
-assistive programs change the text (they read it, and type as a keyboard does).
-A line over 10,000 bytes has no colours, and a text with one is never wrapped:
-at 5 MB in one line a key took 160 ms wrapped. Several carets work as the view
-has them (Option- or Alt-click, one above or below, the next occurrence).
+What it doesn't do: compare the two sides of a conflict, fold runs of comments
+and `#region`, list the blocks of a Terraform file, a middle click's paste on
+Linux, a file that isn't there yet, or letting assistive programs change the
+text (they read it, and type as a keyboard does). A line over 10,000 bytes has
+no colours, and a text with one is never wrapped: at 5 MB in one line a key took
+160 ms wrapped. Several carets work as the view has them (Option- or Alt-click,
+one above or below, the next occurrence).
 
 On an M1 Max in release, milliseconds of the interface's thread, half of them
 below the first number and all below the second:
@@ -1100,6 +1134,27 @@ of it), without Vim's keys and with them, without a language server and with
 the tests' one, and the app's `diagnose`
 (`OVERTERM_DIAGNOSE_ONLY=editor`) in a real window.
 
+#### Rules for whoever works on it
+
+- A command is a row in `keys.rs`: its name, its keys on each system, where it
+  works. The name is the one the Swift app has for it, which is in people's
+  `keybindings.json`; one that `core/crates/settings` doesn't have stands in
+  that file's test by name. One that takes the keyboard from the text is in
+  `LEAVE_THE_TEXT` too (`tests.rs`), or the random tests go on in another field.
+- An edit goes through `EditorPane::edit`, and what has to know of every edit is
+  told in `followed`. Nobody writes to the view.
+- Whoever takes the person elsewhere calls `leave_place` first, and goes there
+  with `go`, which opens what is folded over it. Whoever scrolls the view goes
+  through `scroll_to` or `aim_at_caret`.
+- What is folded is changed only in `folds.rs`, never in the view.
+- What costs something is done for what is on the screen: a flag is set and
+  `see`, which runs after a frame, does it. Behind another tab nothing runs.
+- What only `measure` or `pictures` asks for has their gate,
+  `#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]`, or Windows
+  finds it unused.
+- A test waits for what the pane has heard, not for what a server has said. Six
+  of the editor's test programs at once use up Linux's inotify instances.
+
 #### Pictures without a screen
 
 GPUI draws a window nobody has to see, on macOS (Metal) and on Linux (Vulkan,
@@ -1135,12 +1190,15 @@ Wayland.
 | After a click with ⌘ (Ctrl) held into another file: back and forward by the keys and by the mouse's side buttons | The tab one came from is in front with the caret where it was, and the other one again |
 | ⇧⌘M (Ctrl-Shift-M) with two files open in two tabs, one with a mistake; Return on it | Both files' problems are there, the errors first; the other tab comes to the front, at the place |
 | The caret through a file's functions, by the arrows held down and by clicks; the window made narrow | The line over the text follows when the caret rests, without a flicker; what it loses is its beginning |
-| A right click on a word, on something selected, and near the window's corner; there arrows, a letter, Return, Esc, a click elsewhere; the Menu key on Windows and Linux; with VoiceOver on | The menu is whole in the window; it does what a system's menu does, and the text has the keyboard afterwards; each command is said as it is chosen |
+| ⌥⌘[ (Ctrl-K Ctrl-[) a few times in a function, then type at the end of the line that stays; Enter some lines over it; ⌥⌘] (Ctrl-K Ctrl-]) | It folds what is around the caret, then what is around that; it stays folded, and goes down with its line; it opens |
+| The pointer beside the text, a press on an arrow, on the "⋯", and a search for something folded | Arrows come and go with the pointer; the press folds and opens without the text being selected; the match is seen |
+| A right click on a word, on something selected, and near the window's corner; the pointer on Folding, and slantwise into its list; there arrows, a letter, Return, Esc, a click elsewhere; the Menu key on Windows and Linux; with VoiceOver on | The menu is whole in the window; it does what a system's menu does, and the text has the keyboard afterwards; each command is said as it is chosen |
 | ⌘P (Ctrl-P) in a big repository, some letters at once and Return right after; again, and Return alone | The list is there at once and the files soon after; it goes to what was typed; it goes back to the file before |
 | VoiceOver (Mac), Orca (Linux) | It says the file's name and that it is a text; reads by letter, word and line as the caret moves, and what is selected; in the find bar the count |
 | ⌥⇧⌘F (Ctrl-H) with three lines selected, "Sel", a word, Tab, another; Return a few times, then All; Esc and undo | Only those lines are tinted and searched; Return goes from one to the next; All is one undo step; with VoiceOver each field and button has its name, and the count is said |
 | ⌘F with the caret in the first line, for something at the right end of the first lines; Return and Shift-Return through them; ⌥⇧⌘F; Esc | No match is ever under the bar, nor under its second row; nothing jumps when the bar comes or goes |
 | A file of a repository changed here and there, then `git commit` in a terminal; Alt-F5 a few times before it | Green, yellow and red beside the numbers, as `git diff` has it; the foot says each one; the commit takes them away without a click |
+| There, a press on a mark of each colour; the wheel over many old lines and over few; Revert, undo, Copy; Esc; the same with lines wrapped, and in the last lines of the window | The old lines are under the new ones and nothing else jumps; many scroll by themselves, few with the text; one undo brings the change back; `git status` says what it said |
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |
 | Close the window, and quit, with something unsaved | It asks: save, don't save, cancel |
@@ -1931,8 +1989,9 @@ should see that
 
 `core/crates/usage` (`overterm-usage`) reads what Claude Code and Codex write
 down themselves, with no interface: every reply with its time, model, tokens,
-session and folder, and the limits that they were last told of. It asks no
-network and writes nothing. `cargo doc -p overterm-usage --open` has all of it.
+session and folder, the limits that they were last told of, and what a session is
+doing now. It asks no network and writes nothing. `cargo doc -p overterm-usage
+--open` has all of it.
 
 - **A log is read from its end** (`scan`), until eight replies in a row are older
   than what is asked for: one line with a wrong clock doesn't end it. What was
@@ -1974,6 +2033,21 @@ network and writes nothing. `cargo doc -p overterm-usage --open` has all of it.
   writes into: it counts as the one of half an hour, which is what it gets when it
   doesn't ask. Not counted are the prices for batch, flex, fast and regional
   processing, searches, and what a subscription includes.
+- **What a session is doing** (`doing`) stands at the end of its log: the last
+  request and reply, the tool that was called since and whether it still runs, a
+  question that nobody has answered, and what was sent to the model last. A log is
+  read from its end until all of that is found, 8 MB at most, and then only where
+  it grew: it is asked for every two seconds. Of what Claude Code and Codex write
+  as the person, only what a person asked is a request. The words lose what can't
+  be seen in them (`plain`) and then every credential (`overterm-masking`), in this
+  order: a mark of no width inside one would hide it. Not in a log are the size of
+  Claude's context and an agent's asking whether a tool may run.
+- **A budget and a limit are said once** (`notices`): a budget for a day of all
+  agents and one for a session over seven days, when what is known to have been
+  spent reaches it; a window of a limit, when it is used to a given percentage and
+  hasn't begun anew. Only sessions that go on today are news. Two ends of a window
+  that are ten minutes apart or less are one: the services say it a little
+  differently each time. What is done about it is the app's.
 
 | | |
 |---|---|
@@ -1996,6 +2070,7 @@ with ext4, from the system's memory:
 | A day again | 3 ms | 4 ms |
 | Their sums, and all four cuts of them, once 30 days are read | 1.3 ms, 2.6 ms | |
 | Codex's limits | 1 ms | 1 ms |
+| What one session does, when all of its 5.5 MB have to be looked at; and when it has grown | 8 ms, 0.05 ms | |
 | A log of 5 GB, nearly all of it one line; and when it has grown | 0.6 s, 0.2 ms | 0.45 s, 0.1 ms |
 
 It held 5 MB then and took 17 MB at most on the way; with the 5 GB, 34 MB.

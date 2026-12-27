@@ -46,6 +46,11 @@ fn within(path: &str, folder: &str) -> Option<usize> {
     (is_in && ignores_case == is_windows(path)).then(|| parts(folder).count())
 }
 
+/// Whether `path` is `folder` or in it.
+pub(crate) fn is_in(path: &str, folder: &str) -> bool {
+    within(path, folder).is_some()
+}
+
 /// The deepest of `roots` that `folder` is or is in, else itself: an agent that
 /// was started in a checkout's `src` belongs to the checkout.
 pub(crate) fn root<'a>(folder: &'a str, roots: &'a [String]) -> &'a str {

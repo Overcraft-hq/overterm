@@ -46,12 +46,12 @@ fn it_is_about_what_was_clicked(cx: &mut TestAppContext) {
     right_click(two, cx);
     assert_eq!(shown(&pane, cx), "fn one() {}\nfn t|wo() {}\n");
     let keys = if cfg!(target_os = "macos") {
-        ["F12", "⇧F12", "⇧⌘O", "F2", "⌥⇧F", "⌘/", "⌘X", "⌘C", "⌘V", "⌘A"]
+        ["F12", "⇧F12", "⇧⌘O", "F2", "⌥⇧F", "⌘/", "›", "", "", "⌘X", "⌘C", "⌘V", "⌘A"]
     } else {
         let format = if cfg!(windows) { "Alt+Shift+F" } else { "Ctrl+Shift+I" };
         let (symbol, comment) = ("Ctrl+Shift+O", "Ctrl+/");
         let [cut, copy, paste, all] = ["Ctrl+X", "Ctrl+C", "Ctrl+V", "Ctrl+A"];
-        ["F12", "Shift+F12", symbol, "F2", format, comment, cut, copy, paste, all]
+        ["F12", "Shift+F12", symbol, "F2", format, comment, "›", "", "", cut, copy, paste, all]
     };
     let titles = [
         ("Go to Definition", false),
@@ -60,6 +60,9 @@ fn it_is_about_what_was_clicked(cx: &mut TestAppContext) {
         ("Rename Symbol…", false),
         ("Format Document", false),
         ("Toggle Line Comment", true),
+        ("Folding", true),
+        ("Show Old Lines", false),
+        ("Revert Hunk", false),
         ("Cut", false),
         ("Copy", false),
         ("Paste", true),
@@ -89,7 +92,15 @@ fn what_is_selected_stays(cx: &mut TestAppContext) {
     assert_eq!(shown(&pane, cx), "fn «one»() {}\nfn two() {}\n");
     assert_eq!(
         can(&pane, cx),
-        ["Go to Symbol in File…", "Toggle Line Comment", "Cut", "Copy", "Paste", "Select All"]
+        [
+            "Go to Symbol in File…",
+            "Toggle Line Comment",
+            "Folding",
+            "Cut",
+            "Copy",
+            "Paste",
+            "Select All"
+        ]
     );
     // By its letter, and another time to the next one with it.
     cx.simulate_keystrokes("c c enter");
@@ -149,7 +160,7 @@ fn by_the_keyboard(cx: &mut TestAppContext) {
     select(&pane, &[3..6], cx);
     cx.simulate_keystrokes("shift-f10");
     // The first that can be done is chosen; nothing that writes can be.
-    assert_eq!(can(&pane, cx), [">Go to Symbol in File…", "Copy", "Select All"]);
+    assert_eq!(can(&pane, cx), [">Go to Symbol in File…", "Folding", "Copy", "Select All"]);
     cx.simulate_keystrokes("s enter");
     assert_eq!(shown(&pane, cx), "«fn one() {}\nfn two() {}\n»");
 }
@@ -163,7 +174,7 @@ fn with_vim(cx: &mut TestAppContext) {
     let one = at(&pane, 3, cx);
     right_click(one, cx);
     cx.simulate_keystrokes("x d d j p");
-    assert_eq!(can(&pane, cx)[2], ">Paste");
+    assert_eq!(can(&pane, cx)[3], ">Paste");
     cx.simulate_keystrokes("enter");
     assert_eq!(shown(&pane, cx).replace('|', ""), "fn pone() {}\nfn two() {}\n");
     cx.simulate_keystrokes("d d");

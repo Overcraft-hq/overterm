@@ -133,3 +133,27 @@ fn a_key_with_nothing_to_do_is_still_the_windows(cx: &mut TestAppContext) {
     stage.cx.simulate_keystrokes(command::<ReopenTab>().own_key().unwrap());
     assert_ne!(written(&mut stage), before);
 }
+
+/// By the names that the Swift app gave them, which people's
+/// `keybindings.json` have. The words are its menus', and in these its page of
+/// keys says them otherwise.
+#[test]
+fn the_settings_have_our_commands() {
+    let mut other = Vec::new();
+    for one in commands::all() {
+        let known = overterm_settings::keybindings::command(one.id).map(|it| it.title);
+        if known != Some(one.title) {
+            other.push((one.id, one.title, known));
+        }
+    }
+    let expected = [
+        ("file.saveAll", "Save All", Some("Save All (the editor)")),
+        ("tabs.close", "Close", Some("Close (the pane, or the tab)")),
+        ("splits.rename", "Rename Pane…", Some("Rename Pane")),
+        // A file has a tab here, and is what is in front then.
+        ("columns.terminal", "Focus the Tab", Some("Focus the Terminal")),
+        // The system's own.
+        ("window.zoom", "Zoom", None),
+    ];
+    assert_eq!(other, expected);
+}

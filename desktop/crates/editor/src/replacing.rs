@@ -51,13 +51,13 @@ impl Made {
     pub fn of(
         query: &Query,
         text: &Rope,
-        within: Selection,
+        parts: &[Selection],
         with: &str,
         cancel: &Cancel,
     ) -> Result<Self, Option<&'static str>> {
         let finder = Finder::new(query).map_err(|_| None)?.ok_or(None)?;
         let finder = finder.with_new_line(LineEnding::for_new_lines(text));
-        let all = finder.replace_all(text, within, with, cancel);
+        let all = finder.replace_in(text, parts, with, cancel);
         let all = all.ok_or(Some("That would be more text than there is room for"))?;
         let fewer = (all.len() > AT_ONCE).then(|| joined(&all, text, AT_ONCE));
         Ok(Self { all, fewer })
@@ -189,7 +189,7 @@ impl EditorPane {
         let Some(search) = self.search.as_mut().filter(|_| can_edit) else {
             return cx.propagate();
         };
-        let within = search.scope.clone().unwrap_or(0..text.len());
+        let parts = search.parts(&text);
         let query = search.query.clone();
         let Some(replacing) = &mut search.replacing else { return cx.propagate() };
         if replacing.working.is_some() || query.text.is_empty() {
@@ -200,7 +200,7 @@ impl EditorPane {
         let cancelled = cancel.clone();
         let made = cx
             .background_executor()
-            .spawn(async move { Made::of(&query, &text, within, &with, &cancelled) });
+            .spawn(async move { Made::of(&query, &text, &parts, &with, &cancelled) });
         let task = cx.spawn_in(window, async move |pane, cx| {
             let made = made.await;
             let _ = pane.update_in(cx, |pane, window, cx| pane.made(version, made, window, cx));

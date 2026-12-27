@@ -41,13 +41,13 @@ pub fn bind_keys(theirs: &Keybinds, cx: &mut App) {
         command.and_then(|it| it.keys().first()).map(|it| (*it).to_owned())
     };
     let shown: [(Box<dyn gpui::Action>, &str, Option<Action>); 7] = [
-        (Box::new(edit::Undo), "editor.undo", None),
-        (Box::new(edit::Redo), "editor.redo", None),
-        (Box::new(edit::Cut), "editor.cut", None),
-        (Box::new(edit::Copy), "editor.copy", Some(Action::Copy(CopyFormat::Mixed))),
-        (Box::new(edit::Paste), "editor.paste", Some(Action::Paste)),
-        (Box::new(edit::SelectAll), "editor.selectEverything", Some(Action::SelectAll)),
-        (Box::new(edit::Find), "editor.find", Some(Action::StartSearch)),
+        (Box::new(edit::Undo), "edit.undo", None),
+        (Box::new(edit::Redo), "edit.redo", None),
+        (Box::new(edit::Cut), "edit.cut", None),
+        (Box::new(edit::Copy), "edit.copy", Some(Action::Copy(CopyFormat::Mixed))),
+        (Box::new(edit::Paste), "edit.paste", Some(Action::Paste)),
+        (Box::new(edit::SelectAll), "edit.selectAll", Some(Action::SelectAll)),
+        (Box::new(edit::Find), "edit.find", Some(Action::StartSearch)),
     ];
     // A terminal's is the one the person chose; a file's is there without one.
     let shown = shown.into_iter().filter_map(|(action, id, ghostty)| {

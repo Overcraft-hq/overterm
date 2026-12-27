@@ -4,9 +4,11 @@
 
 pub mod claude;
 pub mod codex;
+pub mod doing;
 mod json;
 mod lines;
 mod moment;
+pub mod notices;
 mod place;
 pub mod places;
 mod plain;

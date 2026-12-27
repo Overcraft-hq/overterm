@@ -4543,6 +4543,7 @@ dependencies = [
  "overterm-fonts",
  "overterm-lsp",
  "overterm-platform",
+ "overterm-settings",
  "overterm-syntax",
  "overterm-text",
  "overterm-vim",
@@ -4906,6 +4907,7 @@ version = "0.0.0"
 dependencies = [
  "jiff 1.1.1",
  "memchr",
+ "overterm-masking",
  "proptest",
  "regex",
  "serde",
@@ -4939,6 +4941,7 @@ dependencies = [
  "overterm-fonts",
  "overterm-layout",
  "overterm-platform",
+ "overterm-settings",
  "overterm-terminal",
  "overterm-terraform",
 ]

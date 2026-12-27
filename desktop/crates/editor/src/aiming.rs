@@ -70,6 +70,13 @@ impl EditorPane {
         })
     }
 
+    /// Where a place is on the screen, for whoever changes how high the text
+    /// over it is.
+    pub(crate) fn aim_beside(&self, at: usize, cx: &App) -> Option<Aim> {
+        let past = -self.view.read(cx).scroll_y_f64() - self.height_above(at, cx)?.0;
+        Some(Aim { at, past: Some(past), rows: 0, is_last: false })
+    }
+
     /// Tells the view once more, now that it knows more.
     pub(crate) fn aim_again(&mut self, aim: Aim, cx: &mut Context<Self>) {
         match aim.past {

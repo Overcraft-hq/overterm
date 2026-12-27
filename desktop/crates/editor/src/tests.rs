@@ -3,6 +3,7 @@
 #![allow(clippy::single_range_in_vec_init, reason = "one selection is a list of one range")]
 
 mod aiming;
+mod changes;
 mod completing;
 mod disk;
 // The language servers' tests have it as a program; here it is this one,
@@ -11,6 +12,7 @@ mod disk;
 mod fake;
 mod filling;
 mod finding;
+mod folding;
 mod following;
 mod going;
 mod marks;

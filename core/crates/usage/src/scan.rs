@@ -131,19 +131,24 @@ impl Reply {
 /// it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Stamp {
-    size: u64,
+    pub size: u64,
     modified: Option<SystemTime>,
     /// Another file may have taken its place. Not known on Windows.
     number: u64,
 }
 
 impl Stamp {
-    fn of(data: &Metadata) -> Self {
+    pub fn of(data: &Metadata) -> Self {
         #[cfg(unix)]
         let number = std::os::unix::fs::MetadataExt::ino(data);
         #[cfg(not(unix))]
         let number = 0;
         Self { size: data.len(), modified: data.modified().ok(), number }
+    }
+
+    /// When it was last written to, in seconds since 1970.
+    pub fn modified(&self) -> Option<u32> {
+        self.modified.and_then(crate::moment::of_disk).map(crate::moment::seconds)
     }
 }
 
@@ -168,7 +173,7 @@ impl Listed {
 
     /// When it was last written to, in seconds since 1970.
     pub fn modified(&self) -> Option<u32> {
-        self.stamp.modified.and_then(crate::moment::of_disk).map(crate::moment::seconds)
+        self.stamp.modified()
     }
 
     /// Whether there may be something in it that was written since then. The
@@ -513,7 +518,7 @@ fn is_same(file: &mut File, known: &Known, size: u64) -> io::Result<bool> {
     Ok(known.covered <= size && mark(file, known.covered)? == known.mark)
 }
 
-fn mark(file: &mut File, before: u64) -> io::Result<u64> {
+pub(crate) fn mark(file: &mut File, before: u64) -> io::Result<u64> {
     let mut bytes = Vec::new();
     lines::read_at(file, before.saturating_sub(MARK)..before, &mut bytes)?;
     Ok(id(bytes))

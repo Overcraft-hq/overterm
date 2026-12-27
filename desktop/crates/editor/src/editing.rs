@@ -83,6 +83,7 @@ impl EditorPane {
         }
         self.seen = self.places(cx);
         self.whole_word = false;
+        self.folds_follow(splices, cx);
         self.vim_follows(splices, cx);
         if !splices.is_empty() {
             self.mind_long_lines(splices, window, cx);
@@ -100,7 +101,7 @@ impl EditorPane {
             self.go_on();
             self.hover_goes();
             self.search_followed(splices, cx);
-            self.marks_follow(splices);
+            self.marks_follow(splices, cx);
             cx.emit(EditorEvent::Changed);
         }
         self.tell_unsaved(cx);
@@ -219,6 +220,9 @@ impl EditorPane {
             // What can be copied, a menu says.
             let selects = |all: &[Place]| all.iter().any(|(one, _)| !one.is_empty());
             let is_told = selects(&places) != selects(&self.seen);
+            if self.reveal(&places, cx) {
+                self.aim_at_caret(cx);
+            }
             self.seen = places;
             self.whole_word = false;
             self.document.buffer_mut().end_step();
@@ -527,7 +531,7 @@ impl EditorPane {
         let places = self.places(cx);
         if places.len() > 1 {
             self.view.update(cx, |view, cx| view.set_selections(vec![places[0].clone()], cx));
-        } else if !self.close_find(window, cx) {
+        } else if !self.close_change(cx) && !self.close_find(window, cx) {
             // Whoever this is a part of may have something to close.
             cx.propagate();
         }

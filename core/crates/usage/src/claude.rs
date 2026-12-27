@@ -233,7 +233,7 @@ struct Message {
 }
 
 #[derive(Deserialize, Default)]
-struct Usage {
+pub(crate) struct Usage {
     #[serde(default)]
     input_tokens: Number,
     #[serde(default)]
@@ -256,7 +256,7 @@ struct Creation {
 
 impl Usage {
     /// What was read from a cache is not in the input here.
-    fn tokens(&self) -> Tokens {
+    pub(crate) fn tokens(&self) -> Tokens {
         let hour = self.cache_creation.ephemeral_1h_input_tokens.count();
         let minutes = self.cache_creation.ephemeral_5m_input_tokens.count();
         // Older transcripts have only the sum. It counts as the cheaper one.
