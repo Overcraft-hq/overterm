@@ -19,6 +19,9 @@ version is tagged `v<version>`.
 - API client: a secret with a quote, an & or a | in it is masked in a run's report and in a server's JSON too; a header's name with a quote in it is read as Bruno writes it
 - Kubernetes: the warning on a kubectl's context follows a `kubectx` made while the kubeconfig was being read
 - Export: Copy as INSERT quotes a table's or a column's name that isn't a plain word, where a CSV file's header went in as it was
+- Terraform: a plan with a part Overterm can't read, or with an action it doesn't know, never reads as one without changes; imports by identity are counted, and what forces a replace is found in a module with `count` too
+- Terraform: more of what is secret is masked in a plan and a state — what only the state before it marks, a value inside a JSON text, a Kubernetes Secret in a manifest, and names such as `ssh_private_key`
+- Kubernetes: an Argo CD app read from its marks isn't Healthy when nothing could be told of its only workload
 
 ## 2.0.3 — 2026-12-26
 

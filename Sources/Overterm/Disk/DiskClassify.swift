@@ -77,8 +77,14 @@ package enum DiskClassify {
             guard path.utf8.contains(where: { $0 >= 0x80 }) else { return [":(literal,icase)" + path] }
             var pattern = ""
             for character in path {
-                let isPlain = character.utf8.count == 1
-                pattern += !isPlain ? "*" : "*?[\\".contains(character) ? "\\\(character)" : String(character)
+                if character.utf8.count == 1 {
+                    pattern += "*?[\\".contains(character) ? "\\\(character)" : String(character)
+                } else {
+                    // `i̇` is `İ` in small: the letter goes with its mark. An
+                    // accent after a `/` makes one letter with it, and takes
+                    // nothing of the path with it.
+                    pattern += character.unicodeScalars.contains("/") ? "*/*" : "*"
+                }
             }
             // A submodule is listed as the folder itself.
             return [":(glob,icase)" + pattern, ":(glob,icase)" + pattern + "/**"]
@@ -151,6 +157,9 @@ package enum DiskClassify {
                 candidate.rule, tracksInside: tracks.contains(candidate.relative), ignored: ignored.contains(candidate.relative))
             classes.comesBack[candidate.path] = candidate.rule.comesBack
         }
+        // What git tracks under other capitals is the checkout's too, with
+        // all that is in it that isn't ignored.
+        classes.tracked.formUnion(tracks.map { top + "/" + $0 })
         return classes
     }
 

@@ -811,8 +811,9 @@ package final class KubeMarkedAppsSession: ObservableObject {
         }
     }
 
-    /// What is in progress asked again every 60 s, what is Degraded every
-    /// 5 min; M3 and every M1 kind not followed read again every 5 min.
+    /// What is in progress asked again every 60 s, what is Degraded or
+    /// paused every 5 min — a Rollout is promoted without a new generation;
+    /// M3 and every M1 kind not followed read again every 5 min.
     package func tick() {
         guard state != .idle, let client else { return }
         let now = clock()
@@ -820,7 +821,7 @@ package final class KubeMarkedAppsSession: ObservableObject {
             let every: TimeInterval
             switch settled.status {
             case .progressing, .unknown: every = KubeMarkedRefetch.inProgressEvery
-            case .degraded: every = KubeMarkedRefetch.degradedEvery
+            case .degraded, .suspended: every = KubeMarkedRefetch.degradedEvery
             default: continue
             }
             guard now.timeIntervalSince(settled.at) >= every, isReadWorkload(id) else { continue }

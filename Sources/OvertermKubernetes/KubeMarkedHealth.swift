@@ -227,6 +227,10 @@ package enum KubeMarkedHealth {
         return verdict
     }
 
+    /// A workload whose cells say nothing of it: its object is to be read.
+    /// Left out, its app would be one without a health check — Ready.
+    private static let rowUnread = Verdict(status: nil, sentence: "its row doesn't say how it is", unread: true)
+
     private static func cells(_ kind: KubeMarkedKind, _ row: KubeRow, columns: [KubeColumn], marks: KubeMarkWire?) -> Verdict? {
         if marks?.deleting == true { return Verdict(status: .progressing, sentence: "pending deletion") }
         func cell(_ name: String) -> String? { row.cell(name, in: columns)?.text.trimmingCharacters(in: .whitespaces) }
@@ -239,7 +243,7 @@ package enum KubeMarkedHealth {
             return Verdict(status: nil, sentence: "its phase isn't read yet", unread: true)
         case .deployment:
             // A Deployment's Ready is `ready/spec`.
-            guard let ready = fraction(cell("Ready")) else { return nil }
+            guard let ready = fraction(cell("Ready")) else { return rowUnread }
             let desired = ready.of
             let readyCount = ready.count
             let updated = number("Up-to-date") ?? desired
@@ -250,11 +254,11 @@ package enum KubeMarkedHealth {
             if readyCount < desired { return Verdict(status: .progressing, sentence: "\(readyCount)/\(desired) ready", fromRow: true) }
             return Verdict(status: .healthy, sentence: "\(readyCount)/\(desired) ready", fromRow: true)
         case .statefulSet:
-            guard let ready = fraction(cell("Ready")) else { return nil }
+            guard let ready = fraction(cell("Ready")) else { return rowUnread }
             if ready.count < ready.of { return Verdict(status: .progressing, sentence: "\(ready.count)/\(ready.of) ready", fromRow: true) }
             return Verdict(status: .healthy, sentence: ready.of == 0 ? "scaled to 0" : "\(ready.count)/\(ready.of) ready", fromRow: true, scaledToZero: ready.of == 0)
         case .daemonSet:
-            guard let desired = number("Desired") else { return nil }
+            guard let desired = number("Desired") else { return rowUnread }
             let updated = number("Up-to-date") ?? desired
             let available = number("Available") ?? desired
             if updated < desired { return Verdict(status: .progressing, sentence: "\(updated)/\(desired) updated", fromRow: true) }
@@ -451,7 +455,7 @@ package enum KubeMarkedHealth {
     /// an old one — is Healthy; fewer ready than desired, Progressing.
     package static func replicaSet(_ row: KubeRow, columns: [KubeColumn]) -> Verdict? {
         func number(_ name: String) -> Int? { row.cell(name, in: columns).flatMap { Int($0.text.trimmingCharacters(in: .whitespaces)) } }
-        guard let desired = number("Desired") else { return nil }
+        guard let desired = number("Desired") else { return rowUnread }
         let ready = number("Ready") ?? 0
         if desired == 0 { return Verdict(status: .healthy, sentence: "scaled to 0", fromRow: true, scaledToZero: true) }
         if ready < desired { return Verdict(status: .progressing, sentence: "\(ready)/\(desired) ready", fromRow: true) }

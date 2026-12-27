@@ -123,6 +123,16 @@ final class AgentSQLTests: XCTestCase {
         }
     }
 
+    /// Each bracket was followed to its end, and there are as many as an
+    /// agent writes: 50,000 took more than a billion steps.
+    func testManyBracketsAreReadOnce() {
+        let started = ContinuousClock.now
+        XCTAssertTrue(SQLText.agentReads("SELECT " + String(repeating: "[", count: 200_000) + "1]"))
+        XCTAssertTrue(SQLText.agentReads("SELECT [[1, 2], [3]], a[1]"))
+        XCTAssertFalse(SQLText.readsAlike("SELECT [[1], [']]"))
+        XCTAssertLessThan(ContinuousClock.now - started, .seconds(5))
+    }
+
     func testAnAgentsPragmaOnlyLooksUp() {
         for read in ["PRAGMA table_info(users)", "PRAGMA main.index_list('users')", "PRAGMA user_version", "PRAGMA foreign_key_check;", "pragma journal_mode"] {
             XCTAssertTrue(SQLText.agentReads(read), read)
@@ -130,6 +140,7 @@ final class AgentSQLTests: XCTestCase {
         for write in [
             "PRAGMA user_version = 5", "PRAGMA user_version(5)", "PRAGMA main.journal_mode=off", "PRAGMA writable_schema = 1", "PRAGMA optimize",
             "PRAGMA wal_checkpoint(TRUNCATE)", "PRAGMA/**/user_version/**/=/**/5", "PRAGMA \"main\".user_version = 5",
+            "PRAGMA main.\"user_version\" = 5", "PRAGMA main.\"user_version\"(5)", "PRAGMA main.[user_version] = 5", "PRAGMA main.`user_version` = 5",
         ] {
             XCTAssertFalse(SQLText.agentReads(write), write)
         }

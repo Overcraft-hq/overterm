@@ -405,16 +405,24 @@ package struct BruPair: Equatable, Hashable, Sendable {
     }
 
     /// `"a: \"b\""` and what follows it: a quoted key may hold a colon, and
-    /// a quote behind a backslash, as Bruno writes one (`BruExample.quoteKey`).
+    /// a quote behind a backslash, as Bruno writes one (`BruExample.quoteKey`)
+    /// — or end in a backslash, which Bruno leaves as it is.
     private static func quotedKey(_ text: Substring) -> (key: String, rest: Substring)? {
+        guard text.unicodeScalars.first == "\"" else { return nil }
+        return [true, false].lazy.compactMap { quotedKey(text, escapes: $0) }.first
+    }
+
+    private static func quotedKey(_ text: Substring, escapes: Bool) -> (key: String, rest: Substring)? {
         let scalars = text.unicodeScalars
-        guard scalars.first == "\"" else { return nil }
         var key = String.UnicodeScalarView()
         var at = scalars.index(after: scalars.startIndex)
         while at < scalars.endIndex {
             let next = scalars.index(after: at)
-            if scalars[at] == "\"" { return (String(key), Substring(scalars[next...])) }
-            let isEscape = scalars[at] == "\\" && next < scalars.endIndex && scalars[next] == "\""
+            if scalars[at] == "\"" {
+                let rest = Substring(scalars[next...])
+                return rest.drop { $0 == " " || $0 == "\t" }.unicodeScalars.first == ":" ? (String(key), rest) : nil
+            }
+            let isEscape = escapes && scalars[at] == "\\" && next < scalars.endIndex && scalars[next] == "\""
             key.append(isEscape ? "\"" : scalars[at])
             at = isEscape ? scalars.index(after: next) : next
         }
