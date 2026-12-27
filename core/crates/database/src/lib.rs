@@ -15,6 +15,7 @@ pub mod error_place;
 pub mod export;
 pub mod format;
 mod json;
+pub mod kafka_wire;
 pub mod mongo;
 pub mod number;
 pub mod observability;

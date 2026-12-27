@@ -1,0 +1,104 @@
+{"answer":"error -2","input":{"code":-2}}
+{"answer":"an error the broker didn't name","input":{"code":-1}}
+{"answer":"error 0","input":{"code":0}}
+{"answer":"OFFSET_OUT_OF_RANGE","input":{"code":1}}
+{"answer":"CORRUPT_MESSAGE","input":{"code":2}}
+{"answer":"UNKNOWN_TOPIC_OR_PARTITION — no such topic","input":{"code":3}}
+{"answer":"error 4","input":{"code":4}}
+{"answer":"LEADER_NOT_AVAILABLE","input":{"code":5}}
+{"answer":"NOT_LEADER_OR_FOLLOWER","input":{"code":6}}
+{"answer":"REQUEST_TIMED_OUT","input":{"code":7}}
+{"answer":"error 8","input":{"code":8}}
+{"answer":"error 9","input":{"code":9}}
+{"answer":"MESSAGE_TOO_LARGE","input":{"code":10}}
+{"answer":"error 11","input":{"code":11}}
+{"answer":"OFFSET_METADATA_TOO_LARGE","input":{"code":12}}
+{"answer":"error 13","input":{"code":13}}
+{"answer":"COORDINATOR_LOAD_IN_PROGRESS","input":{"code":14}}
+{"answer":"COORDINATOR_NOT_AVAILABLE","input":{"code":15}}
+{"answer":"NOT_COORDINATOR","input":{"code":16}}
+{"answer":"INVALID_TOPIC_EXCEPTION","input":{"code":17}}
+{"answer":"error 18","input":{"code":18}}
+{"answer":"NOT_ENOUGH_REPLICAS","input":{"code":19}}
+{"answer":"error 20","input":{"code":20}}
+{"answer":"error 21","input":{"code":21}}
+{"answer":"ILLEGAL_GENERATION","input":{"code":22}}
+{"answer":"error 23","input":{"code":23}}
+{"answer":"error 24","input":{"code":24}}
+{"answer":"UNKNOWN_MEMBER_ID","input":{"code":25}}
+{"answer":"error 26","input":{"code":26}}
+{"answer":"REBALANCE_IN_PROGRESS — a consumer is joining the group","input":{"code":27}}
+{"answer":"INVALID_COMMIT_OFFSET_SIZE","input":{"code":28}}
+{"answer":"TOPIC_AUTHORIZATION_FAILED — this user may not read or write the topic","input":{"code":29}}
+{"answer":"GROUP_AUTHORIZATION_FAILED — this user may not describe the group","input":{"code":30}}
+{"answer":"CLUSTER_AUTHORIZATION_FAILED","input":{"code":31}}
+{"answer":"error 32","input":{"code":32}}
+{"answer":"UNSUPPORTED_SASL_MECHANISM","input":{"code":33}}
+{"answer":"ILLEGAL_SASL_STATE","input":{"code":34}}
+{"answer":"UNSUPPORTED_VERSION","input":{"code":35}}
+{"answer":"TOPIC_ALREADY_EXISTS — a topic of that name is there","input":{"code":36}}
+{"answer":"INVALID_PARTITIONS","input":{"code":37}}
+{"answer":"INVALID_REPLICATION_FACTOR — more replicas than brokers?","input":{"code":38}}
+{"answer":"error 39","input":{"code":39}}
+{"answer":"INVALID_CONFIG","input":{"code":40}}
+{"answer":"NOT_CONTROLLER","input":{"code":41}}
+{"answer":"INVALID_REQUEST","input":{"code":42}}
+{"answer":"error 43","input":{"code":43}}
+{"answer":"POLICY_VIOLATION — the cluster's create-topic policy refused it","input":{"code":44}}
+{"answer":"error 45","input":{"code":45}}
+{"answer":"error 46","input":{"code":46}}
+{"answer":"error 47","input":{"code":47}}
+{"answer":"error 48","input":{"code":48}}
+{"answer":"error 49","input":{"code":49}}
+{"answer":"error 50","input":{"code":50}}
+{"answer":"error 51","input":{"code":51}}
+{"answer":"error 52","input":{"code":52}}
+{"answer":"error 53","input":{"code":53}}
+{"answer":"error 54","input":{"code":54}}
+{"answer":"error 55","input":{"code":55}}
+{"answer":"error 56","input":{"code":56}}
+{"answer":"error 57","input":{"code":57}}
+{"answer":"SASL_AUTHENTICATION_FAILED","input":{"code":58}}
+{"answer":"error 59","input":{"code":59}}
+{"answer":"error 60","input":{"code":60}}
+{"answer":"error 61","input":{"code":61}}
+{"answer":"error 62","input":{"code":62}}
+{"answer":"error 63","input":{"code":63}}
+{"answer":"error 64","input":{"code":64}}
+{"answer":"error 65","input":{"code":65}}
+{"answer":"error 66","input":{"code":66}}
+{"answer":"error 67","input":{"code":67}}
+{"answer":"NON_EMPTY_GROUP — a consumer is in the group","input":{"code":68}}
+{"answer":"GROUP_ID_NOT_FOUND","input":{"code":69}}
+{"answer":"error 70","input":{"code":70}}
+{"answer":"error 71","input":{"code":71}}
+{"answer":"error 72","input":{"code":72}}
+{"answer":"TOPIC_DELETION_DISABLED — the cluster has delete.topic.enable off","input":{"code":73}}
+{"answer":"error 74","input":{"code":74}}
+{"answer":"error 75","input":{"code":75}}
+{"answer":"error 76","input":{"code":76}}
+{"answer":"error 77","input":{"code":77}}
+{"answer":"error 78","input":{"code":78}}
+{"answer":"error 79","input":{"code":79}}
+{"answer":"error 80","input":{"code":80}}
+{"answer":"error 81","input":{"code":81}}
+{"answer":"error 82","input":{"code":82}}
+{"answer":"error 83","input":{"code":83}}
+{"answer":"error 84","input":{"code":84}}
+{"answer":"error 85","input":{"code":85}}
+{"answer":"error 86","input":{"code":86}}
+{"answer":"INVALID_RECORD","input":{"code":87}}
+{"answer":"error 88","input":{"code":88}}
+{"answer":"error 89","input":{"code":89}}
+{"answer":"error 90","input":{"code":90}}
+{"answer":"error 91","input":{"code":91}}
+{"answer":"error 92","input":{"code":92}}
+{"answer":"error 93","input":{"code":93}}
+{"answer":"error 94","input":{"code":94}}
+{"answer":"error 95","input":{"code":95}}
+{"answer":"error 96","input":{"code":96}}
+{"answer":"error 97","input":{"code":97}}
+{"answer":"error 98","input":{"code":98}}
+{"answer":"error 99","input":{"code":99}}
+{"answer":"UNKNOWN_TOPIC_ID — the topic's id changed (deleted and made again?)","input":{"code":100}}
+{"answer":"error 101","input":{"code":101}}
