@@ -1057,6 +1057,7 @@ below the first number and all below the second:
 | A key and its frame | 0.6, 2.7 | 1.1, 1.6 | 3.2, 4.3 |
 | The same in Vim's insert mode | 1.0, 2.1 | 1.3, 2.2 | 3.1, 4.5 |
 | The same with a language server | 0.8, 1.4 | 1.3, 2.0 | — |
+| The same with 2,000 marks beside the lines | — | 2.0, 7.6 | — |
 | A letter with 1,500 completions, and with 10,000 | 1.6; 6.3 | 2.2; 7.3 | — |
 | Vim's `j`, `w`, `x`, `dd`, `u`, `.`, `^D`, and a frame | 1.4, 6.0 | 1.6, 2.7 | 4.1, 11 |
 | Scrolled three lines, a frame | 0.7, 0.9 | 0.7, 0.9 | 0.1, 0.2 |
@@ -1069,6 +1070,7 @@ below the first number and all below the second:
 | The same on the other thread | 5600; 2000 | 600; 270 | — |
 | Replace All of 535,000 `e`; taken back | — | 30; 25 | — |
 | The same on the other thread | — | 80 | — |
+| Its lines compared with the last commit's, on the other thread | — | 82 | — |
 
 In the app's own window nothing held it over 12 ms: not a file of 50 MB coming
 in, nor keys, scrolling and finding in it. The beginning of one is there 80 ms
