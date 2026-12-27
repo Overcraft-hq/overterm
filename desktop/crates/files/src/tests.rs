@@ -3,6 +3,7 @@
 
 mod disk;
 mod follow;
+mod measure;
 mod panel;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod pictures;
