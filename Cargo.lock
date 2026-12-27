@@ -5037,8 +5037,6 @@ dependencies = [
  "overterm-masking",
  "overterm-net",
  "overterm-platform",
- "p12-keystore",
- "pkcs8",
  "rustls",
  "serde_json",
  "sha1",
@@ -5236,10 +5234,12 @@ dependencies = [
  "overterm-database",
  "overterm-database-tls",
  "overterm-net",
+ "rustls",
  "ruzstd",
  "serde_json",
  "snap",
  "tokio",
+ "tokio-rustls",
  "zeroize",
 ]
 
@@ -5315,6 +5315,8 @@ dependencies = [
 name = "overterm-database-tls"
 version = "0.0.0"
 dependencies = [
+ "p12-keystore",
+ "pkcs8",
  "rustls",
  "rustls-platform-verifier",
  "tokio",

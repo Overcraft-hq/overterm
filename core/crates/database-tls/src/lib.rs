@@ -2,7 +2,10 @@
 //! connection's TLS mode trusts — any certificate (encrypted, not checked,
 //! as libpq's Require and Swift's `certificateVerification = .none`), the
 //! system's certificates, or a private CA's bundle — the identity a client
-//! presents when the server asks for one (mTLS), and the handshake.
+//! presents when the server asks for one (mTLS) and the loader that reads
+//! it (`identity`), and the handshake.
+
+pub mod identity;
 
 use std::sync::Arc;
 

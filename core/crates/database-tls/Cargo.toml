@@ -1,6 +1,6 @@
 [package]
 name = "overterm-database-tls"
-description = "TLS for the database drivers' own sockets: any certificate (libpq's Require), the system's, or a private CA's bundle, with rustls"
+description = "TLS for the database drivers' own sockets: any certificate (libpq's Require), the system's, or a private CA's bundle, and a client's certificate read from PEM or PKCS#12, with rustls"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,6 +10,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+p12-keystore = "0.4"
+pkcs8 = { version = "0.11", features = ["encryption", "pem"] }
 rustls = { workspace = true, features = ["ring", "std", "tls12"] }
 rustls-platform-verifier.workspace = true
 tokio = { workspace = true, features = ["net"] }
