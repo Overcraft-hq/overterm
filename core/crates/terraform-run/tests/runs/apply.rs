@@ -1120,6 +1120,32 @@ fn one_behind_a_script_is_applied_once_it_says_so() {
     }
 }
 
+/// It ends while no app is there, and the next one finds only the script's exit code.
+#[test]
+fn one_behind_a_script_that_ended_unseen_is_applied_too() {
+    for exit in ["0", "1"] {
+        let (office, run) = leaves_behind("terraform-1.17.1", exit);
+        let kept = office.names().into_iter().map(|name| {
+            let path = office.kept().join(&name);
+            let text = fs::read(&path).unwrap();
+            (name, text)
+        });
+        let kept: Vec<_> = kept.collect();
+        office.desk.says("behind.go", "");
+        ended(&run);
+        // As it was when terraform still ran.
+        for name in office.names() {
+            fs::remove_file(office.kept().join(name)).unwrap();
+        }
+        kept.into_iter()
+            .for_each(|(name, text)| fs::write(office.kept().join(name), text).unwrap());
+        office.leaves();
+        let (_session, found) = office.found();
+        let end = ended(&found[0]).end.unwrap();
+        assert_eq!((end.how, end.unsaved), (ApplyHow::Applied, None), "{exit}");
+    }
+}
+
 /// On Windows nobody can, and that is said before anybody presses.
 #[test]
 fn one_behind_a_script_is_stopped_where_it_can_be() {
