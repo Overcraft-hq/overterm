@@ -22,7 +22,7 @@ fails until Rust answers the same — so a fix in Swift is not forgotten in Rust
 | `git` | `GitStatus`, `UnifiedDiff`, `Worktree`, `CommitLog`, `Refs`, `Stashes`, `GitRemoteURL`, `GraphLayout` | `overterm-git` (and `masking`'s two address files, exactly) | `status-porcelain`, `name-status`, `numstat`, `unified-diff`, `hunk-starts`, `worktrees`, `commit-log`, `decorations`, `branches`, `track`, `tags`, `remotes`, `stashes`, `remote-address`, `graph` |
 | `http` | `HTTPResponse` | `overterm-net` | `header`, `error-message` |
 | `cli` | `OvertermCLI` (against a bridge of the test's own) | `overterm-cli` | `runs` |
-| `api` | `BruFile` | `overterm-api` | `bru-read`, `bru-edit` |
+| `api` | `BruFile`, its request extension | `overterm-api` | `bru-read`, `bru-edit`, `bru-request`, `bru-request-edit`, `bru-new` |
 | `settings` | `SettingsJSON`, `SettingsSchema`, `SettingValue`, `Settings`, `KeyCombo`, `KeyCommands`, `Keybindings` | `overterm-settings` | `read`, `edit-in-place`, `schema`, `problems`, `values`, `key-combo`, `store`, `visible-text`, `commands`, `key-sequence`, `keybindings` |
 
 ## Adding an area

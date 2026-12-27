@@ -3,3 +3,4 @@
 //! it. Its parts answer as the Swift app's do (`Tests/Answers/api`).
 
 pub mod bru;
+pub mod request;

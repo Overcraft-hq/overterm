@@ -1,0 +1,5 @@
+{"answer":"meta {\n  name: List\n  type: http\n  seq: 1\n}\n\nget {\n  url: {{baseUrl}}/users\n  body: none\n  auth: inherit\n}\n\nsettings {\n  encodeUrl: true\n}\n","input":{"made":"request get"}}
+{"answer":"meta {\n  name: Make\n  type: http\n  seq: 2\n}\n\npost {\n  url: \n  body: none\n  auth: inherit\n}\n\nsettings {\n  encodeUrl: true\n}\n","input":{"made":"request POST"}}
+{"answer":"meta {\n  name: G\n  type: graphql\n  seq: 3\n}\n\npost {\n  url: \n  body: graphql\n  auth: inherit\n}\n\nbody:graphql {\n  query {\n    \n  }\n}\n\nsettings {\n  encodeUrl: true\n}\n","input":{"made":"graphql"}}
+{"answer":"meta {\n  name: R\n  type: grpc\n  seq: 4\n}\n\ngrpc {\n  url: \n  body: grpc\n  auth: inherit\n  methodType: unary\n}\n\nbody:grpc {\n  name: message 1\n  content: '''\n    {}\n  '''\n}\n","input":{"made":"grpc"}}
+{"answer":"meta {\n  name: W\n  type: ws\n  seq: 5\n}\n\nws {\n  url: \n  body: ws\n  auth: inherit\n}\n\nbody:ws {\n  name: message 1\n  type: json\n  selected: true\n  content: '''\n    {}\n  '''\n}\n\nsettings {\n  encodeUrl: true\n  timeout: 0\n}\n","input":{"made":"ws"}}
