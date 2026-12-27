@@ -11,8 +11,10 @@ use overterm_field::here;
 use overterm_layout::{PaneId, Placement, Tab, TabId, close_words, ending_words, hidden_words};
 
 use crate::commands::{PinTab, ReopenTab, command};
+use crate::losses::{Closes, Going, may_lose};
 use crate::menu::{Entry, MenuItem};
 use crate::pane::{Item, Runs};
+use crate::quitting::{quit_when_done, quits_when_done, read_agents};
 use crate::workspace::Workspace;
 
 /// A tab as a question names it.
@@ -250,6 +252,18 @@ impl Workspace {
                 runs.clear();
             }
         }
+        let ids: Vec<TabId> = asked.iter().map(|it| it.id).collect();
+        let going = this.read_with(cx, |this, cx| {
+            let terminals = if is_last { this.all_terminals() } else { this.terminals_of(&ids) };
+            Going { closes: if is_last { last_or_not(cx) } else { Closes::Tab }, terminals }
+        });
+        let (tabs, window) = (this.clone(), cx.window_handle());
+        let again = move |cx: &mut App| {
+            let _ = window.update(cx, |_, window, cx| {
+                tabs.update(cx, |this, cx| this.close_tabs(ids.clone(), window, cx))
+            });
+        };
+        may_lose(going.ok()?, None, again, cx).await?;
         let going = may_go(&asked, cx).await;
         Some((going, runs))
     }
@@ -394,9 +408,18 @@ impl Workspace {
         let Some(pane) = self.panes.get(&id).filter(|_| !self.asking) else { return };
         let runs = pane.terminal().map(|it| self.host.runs(it, cx));
         let item = pane.item().cloned();
+        let title = self.tabs.of_pane(id).map(|it| it.title().to_owned()).unwrap_or_default();
+        let terminal = pane.terminal().map(|it| (it.clone(), title));
+        let (this, handle) = (cx.weak_entity(), window.window_handle());
+        let again = move |cx: &mut App| {
+            let _ = handle.update(cx, |_, window, cx| {
+                this.update(cx, |this, cx| this.close_pane(id, window, cx))
+            });
+        };
         self.asking = true;
         let closing = cx.spawn_in(window, async move |this, cx| {
-            if ask_for_pane(runs, item, cx).await.is_some() {
+            let going = Going { closes: Closes::Pane, terminals: terminal.into_iter().collect() };
+            if ask_for_pane(runs, item, going, again, cx).await.is_some() {
                 here::update(&this, cx, |this, window, cx| this.pane_ended(id, window, cx));
             }
             let _ = this.update(cx, |this, _| this.asking = false);
@@ -473,17 +496,22 @@ impl Workspace {
         self.settle(window, cx);
     }
 
-    /// Closes the window, having asked.
+    /// Closes the window, having asked. The app ends with its last one, which can wait for
+    /// the agents too.
     pub fn close_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.asking {
             return;
         }
         self.asking = true;
         let closing = cx.spawn_in(window, async move |this, cx| {
-            if Self::ask_for_window(&this, cx).await == Some(true) {
+            let answer = Self::ask_for_window(&this, cx).await;
+            if answer == Some(Answer::Closes) {
                 here::update(&this, cx, |this, window, cx| this.go(window, cx));
             }
             let _ = this.update(cx, |this, _| this.asking = false);
+            if answer == Some(Answer::Waits) {
+                let _ = cx.update(|_, cx| cx.defer(quit_when_done));
+            }
         });
         closing.detach();
     }
@@ -491,7 +519,7 @@ impl Workspace {
     async fn ask_for_window(
         this: &gpui::WeakEntity<Self>,
         cx: &mut AsyncWindowContext,
-    ) -> Option<bool> {
+    ) -> Option<Answer> {
         let (mut asked, mut ending, wishes) = this
             .update(cx, |this, cx| {
                 let ids: Vec<TabId> = this.tabs.iter().map(|it| it.id).collect();
@@ -500,22 +528,58 @@ impl Workspace {
             .ok()?;
         let runs = busy(&mut asked, cx).await;
         let ends = ends(&mut ending, cx).await;
+        // One that waits already isn't offered to.
+        let closes = cx.update(|_, cx| (last_or_not(cx), quits_when_done(cx))).ok()?;
+        let turns = match closes {
+            (Closes::App, false) => read_agents(cx).await.question(0),
+            _ => None,
+        };
         let count = asked.len();
         let shells = asked.iter().filter(|it| it.has_terminal).count();
         let asks = shells > 0 && (wishes.asks_always || !runs.is_empty());
-        if asks || ends.is_some() {
+        if asks || ends.is_some() || turns.is_some() {
             let question = match count {
                 1 => "Close the window?".to_owned(),
                 _ => format!("Close the window and its {count} tabs?"),
             };
             // Files alone have no shell that could be idle.
             let still = (shells > 0).then(|| warning(shells, &named(&asked, &runs), None, ""));
-            let detail = still.into_iter().chain(ends).collect::<Vec<_>>();
-            let answers = ["Close Window".into(), "Cancel".into()];
-            ask(&question, &detail.join("\n\n"), &answers, cx).await?;
+            let waits = turns.is_some().then(|| "Quit When Agents Finish".to_owned());
+            let is_offered = waits.is_some();
+            let detail = turns.into_iter().chain(still).chain(ends).collect::<Vec<_>>();
+            let answers = waits.into_iter().chain(["Close Window".into(), "Cancel".into()]);
+            let answers: Vec<String> = answers.collect();
+            let answer = ask(&question, &detail.join("\n\n"), &answers, cx).await?;
+            if is_offered && answer == 0 {
+                return Some(Answer::Waits);
+            }
         }
-        Some(may_go(&asked, cx).await.len() == count)
+        let going = this.read_with(cx, |this, cx| Going {
+            closes: last_or_not(cx),
+            terminals: this.all_terminals(),
+        });
+        let (closed, window) = (this.clone(), cx.window_handle());
+        let again = move |cx: &mut App| {
+            let _ = window.update(cx, |_, window, cx| {
+                closed.update(cx, |this, cx| this.close_window(window, cx))
+            });
+        };
+        may_lose(going.ok()?, None, again, cx).await?;
+        (may_go(&asked, cx).await.len() == count).then_some(Answer::Closes)
     }
+}
+
+/// What the person wants of a window that he closes.
+#[derive(PartialEq)]
+enum Answer {
+    Closes,
+    /// The app is to end once the agents have finished, and the window stays until then.
+    Waits,
+}
+
+/// What a window's close is: the app ends with its last.
+fn last_or_not(cx: &App) -> Closes {
+    if cx.windows().len() > 1 { Closes::Window } else { Closes::App }
 }
 
 /// What there is to say of the tabs that were closed a moment ago, where
@@ -531,6 +595,8 @@ pub(crate) async fn ends(ending: &mut [Asked], cx: &AsyncWindowContext) -> Optio
 async fn ask_for_pane(
     runs: Option<Runs>,
     item: Option<Rc<dyn Item>>,
+    going: Going,
+    again: impl Fn(&mut App) + 'static,
     cx: &mut AsyncWindowContext,
 ) -> Option<()> {
     let busy = match runs {
@@ -541,6 +607,7 @@ async fn ask_for_pane(
         let detail = "Something is still running in it. Closing kills it.";
         ask("Close this pane?", detail, &["Close Pane".into(), "Cancel".into()], cx).await?;
     }
+    may_lose(going, None, again, cx).await?;
     let Some(item) = item else { return Some(()) };
     let may = cx.update(|window, cx| item.may_close(window, cx)).ok()?;
     may.await.then_some(())

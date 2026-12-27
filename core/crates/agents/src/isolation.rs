@@ -156,7 +156,7 @@ pub fn offered(agent: Agent) -> Result<(), &'static str> {
 
 /// Whether somebody saw there, once, that a credential and another worktree are refused
 /// to its commands. Until then nothing says that an agent is isolated. Codex's are held
-/// by `tests/isolation.rs`, which asks the real one on GitHub.
+/// by `tests/isolation.rs`, which asks the real one wherever `OVERTERM_CODEX` names it.
 fn was_seen(agent: Agent, system: System) -> bool {
     matches!((agent, system), (Agent::Codex, System::Mac | System::Linux))
 }

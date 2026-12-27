@@ -16,6 +16,7 @@
 //!   open, and those of the whole checkout: it isn't started either until then.
 
 pub mod known;
+mod losses;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -38,6 +39,7 @@ use overterm_terraform_run::{Asked, Files, NotFound, Runs, Terraform};
 use overterm_text::Rope;
 
 use crate::settings::{Changed, Settings};
+pub use losses::register as asks_before_a_close;
 
 /// What the repository brings of the programs there. It waits for git.
 fn carried(

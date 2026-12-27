@@ -13,6 +13,7 @@ use overterm_layout::TabId;
 
 use crate::attending::{Read, asks};
 use crate::closing::{ask, busy, ends, may_go, named, warning, windows};
+use crate::losses::{self, may_lose};
 use crate::menu::Entry;
 use crate::pane::Pane;
 use crate::wanted::{go_to_tab, known};
@@ -44,7 +45,7 @@ pub fn quits_when_done(cx: &App) -> bool {
 /// What the person wants, once he was asked all there is to ask.
 enum Quits {
     Now,
-    /// What was unsaved then he was asked about.
+    /// What was unsaved then, or would have been lost, he was asked about.
     WhenDone(Answered),
 }
 
@@ -67,8 +68,10 @@ pub fn quit_when_done(cx: &mut App) {
         if read_agents(cx).await.work.is_empty() {
             return asked(windows, front, cx).await;
         }
+        let mut open = lost(front, None, cx).await?;
         files(windows, None, cx).await?;
-        Some(Quits::WhenDone(Answered { open: unsaved(windows, cx) }))
+        open.extend(unsaved(windows, cx));
+        Some(Quits::WhenDone(Answered { open }))
     });
 }
 
@@ -165,11 +168,10 @@ async fn asked(
             waits &= answer == 0;
         }
     }
+    let mut open = lost(front, None, cx).await?;
     files(windows, None, cx).await?;
-    Some(match waits {
-        true => Quits::WhenDone(Answered { open: unsaved(windows, cx) }),
-        false => Quits::Now,
-    })
+    open.extend(unsaved(windows, cx));
+    Some(if waits { Quits::WhenDone(Answered { open }) } else { Quits::Now })
 }
 
 /// The person quits while it waits.
@@ -184,8 +186,21 @@ async fn now(
     let answers = ["Quit Now".into(), "Cancel".into()];
     ask("Quit now?", &said, &answers, &mut inside).await?;
     let answered = cx.update(|cx| waiting(cx).map(|it| it.wait.answered.clone()));
+    lost(front, answered.as_ref(), cx).await?;
     files(windows, answered.as_ref(), cx).await?;
     Some(Quits::Now)
+}
+
+/// What would be lost with the app is asked about, but for what the person was asked about
+/// before. All that there is of it; `None`: the app is to stay.
+async fn lost(
+    front: WindowHandle<Workspace>,
+    answered: Option<&Answered>,
+    cx: &mut AsyncApp,
+) -> Option<BTreeMap<String, u64>> {
+    let inside = front.update(cx, |_, window, cx| window.to_async(cx));
+    let going = cx.update(|cx| losses::all(cx));
+    may_lose(going, answered, quit, &mut inside.ok()?).await
 }
 
 /// Each file with something unsaved asks for itself, but those that the person was asked
@@ -276,14 +291,23 @@ fn look(agents: Agents<TabId>, cx: &mut App) -> bool {
 }
 
 /// All were quiet for long enough. A file that was changed since the person was asked is
-/// asked about: if it is to stay open, so is the app, and nobody waits any more.
+/// asked about, and what else would be lost that wasn't there then: if the app is to stay
+/// for it, nobody waits any more.
 fn ends_now(cx: &mut App) {
     let answered = waiting(cx).map(|it| it.wait.answered.clone());
     let all = windows(cx);
+    let front = cx.active_window().and_then(|it| it.downcast::<Workspace>());
+    let front = front.or(all.first().copied());
     // Not from here: this is the wait's own task.
     let ends = cx.spawn(async move |cx| {
         set_asking(&all, true, cx);
-        let may = files(&all, answered.as_ref(), cx).await;
+        let may = async {
+            if let Some(front) = front {
+                lost(front, answered.as_ref(), cx).await?;
+            }
+            files(&all, answered.as_ref(), cx).await
+        };
+        let may = may.await;
         set_asking(&all, false, cx);
         cx.update(|cx| if may.is_some() { ends_app(cx) } else { stay(cx) });
     });
@@ -323,7 +347,7 @@ fn redraw(cx: &mut App) {
 
 /// What every window's agents do. The screen of one that wants the person is read, off the
 /// interface's thread: whether it asks something or is only done is said nowhere else.
-async fn read_agents(cx: &AsyncApp) -> Agents<TabId> {
+pub(crate) async fn read_agents(cx: &AsyncApp) -> Agents<TabId> {
     let mut all: Vec<Seen> = Vec::new();
     cx.update(|cx| {
         for window in windows(cx) {
