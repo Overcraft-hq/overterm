@@ -26,6 +26,7 @@ version is tagged `v<version>`.
 - Terraform: more commands count as writes, for a pane's mark, an agent's ask and the question at closing — Terragrunt's behind its own words and flags (`run state rm`, `--working-dir envs/prod apply`, `exec -- terraform apply`), `env delete`, `init -migrate-state=true`, and one the shell works out (`terraform $ACTION`); `make TOKEN=… apply` no longer shows the token
 - Terraform: an agent asking to run several lines, `terraform apply` one of them, is marked as asking for a write
 - Terraform: an apply's log hides more of what is secret — a line cut off as terraform was stopped, a value at the end of a long text, and a key that a provisioner prints line by line
+- Terraform: a root's backend is found in a file with Windows line ends or a byte order mark, and an override file's is the one that counts — the root looked local, or on another backend; every `required_version` counts, not the last alone
 
 ## 2.0.3 — 2026-12-26
 

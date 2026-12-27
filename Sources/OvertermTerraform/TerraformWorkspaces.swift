@@ -109,16 +109,16 @@ extension TerraformRunRisks {
         let prefix = rootPath.isEmpty ? "" : rootPath + "/"
         guard let listed = try? await Git.run(["ls-tree", "-z", "--name-only", base, "--", prefix.isEmpty ? "." : prefix], in: checkout) else { return nil }
         let names = listed.split(separator: "\0").map(String.init).filter { ($0 as NSString).deletingLastPathComponent == rootPath }
-        var texts: [String] = []
+        var files: [(name: String, text: String)] = []
         var lock: [TerraformLockFile.Provider]?
         for path in names.prefix(TerraformRootGuess.maxFilesPerFolder) {
             let name = (path as NSString).lastPathComponent
             // OpenTofu's .tofu too, as the panel reads a root (`isConfigFile`).
             guard name.hasSuffix(".tf") || name.hasSuffix(".tofu") || name == ".terraform.lock.hcl" else { continue }
             guard let text = try? await Git.run(["show", "\(base):\(path)"], in: checkout), text.utf8.count <= TerraformRootGuess.maxBytesPerFile else { continue }
-            if name == ".terraform.lock.hcl" { lock = TerraformLockFile.providers(in: text) } else { texts.append(text) }
+            if name == ".terraform.lock.hcl" { lock = TerraformLockFile.providers(in: text) } else { files.append((name, text)) }
         }
-        guard !texts.isEmpty || lock != nil else { return nil }
-        return Base(config: TerraformConfigFacts.read(texts), lockProviders: lock)
+        guard !files.isEmpty || lock != nil else { return nil }
+        return Base(config: TerraformConfigFacts.read(files), lockProviders: lock)
     }
 }

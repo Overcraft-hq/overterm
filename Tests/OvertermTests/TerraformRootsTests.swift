@@ -50,6 +50,54 @@ final class TerraformConfigFactsTests: XCTestCase {
         XCTAssertEqual(facts.requiredVersion, ">= 1.5, < 2.0")
     }
 
+    private static let backend = "terraform {\n  backend \"s3\" {\n    bucket = \"acme\"\n  }\n}\n"
+
+    /// Files as Windows writes them: a heredoc ends at its marker, and a
+    /// byte order mark is no part of the first word.
+    func testWindowsFilesAreReadWhole() {
+        let heredoc = "locals {\n  a = <<EOT\nhi\n  EOT\n}\n" + Self.backend
+        for text in [heredoc, "\u{FEFF}" + Self.backend, "\u{FEFF}" + heredoc] {
+            for text in [text, text.replacingOccurrences(of: "\n", with: "\r\n")] {
+                let facts = TerraformConfigFacts.read([text])
+                XCTAssertEqual(facts.backend, .init(type: "s3", settings: ["bucket": "acme"]), String(reflecting: text))
+            }
+        }
+    }
+
+    /// An override's backend and version stand in place of the others',
+    /// whatever its name sorts before; other files' versions all hold.
+    func testOverridesAreReadLast() {
+        let gcs = "terraform {\n  required_version = \"~> 1.9\"\n  backend \"gcs\" {\n    bucket = \"globex\"\n  }\n}\n"
+        for name in ["a_override.tf", "override.tf", "override.tofu"] {
+            let facts = TerraformConfigFacts.read([
+                (name, gcs), ("main.tf", Self.backend), ("x.tf", "terraform {\n  required_version = \">= 1.5\"\n}\n"),
+                ("y.tf", "terraform {\n  required_version = \"< 1.8\"\n}\n"),
+            ])
+            XCTAssertEqual(facts.backend, .init(type: "gcs", settings: ["bucket": "globex"]), name)
+            XCTAssertEqual(facts.requiredVersion, "~> 1.9", name)
+        }
+        let both = TerraformConfigFacts.read([
+            ("a.tf", "terraform {\n  required_version = \">= 1.5\"\n}\n"), ("b.tf", "terraform {\n  required_version = \"< 1.8\"\n}\n"),
+            ("override.tf", "locals {}\n"),
+        ])
+        XCTAssertEqual(both.requiredVersion, ">= 1.5, < 1.8")
+        XCTAssertEqual(TerraformVersion("1.4.0")?.satisfies(both.requiredVersion ?? ""), false, "the first file's holds too")
+        XCTAssertFalse(TerraformConfigFacts.isOverride("overrides.tf"))
+        XCTAssertFalse(TerraformConfigFacts.isOverride("myoverride.tf"))
+    }
+
+    /// The same from a folder on disk, as the panel reads a root.
+    func testARootsOverrideOnDisk() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-tf-override-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try "terraform {\n  backend \"gcs\" {}\n}\n".write(to: root.appendingPathComponent("backend_override.tf"), atomically: true, encoding: .utf8)
+        try ("\u{FEFF}" + Self.backend).write(to: root.appendingPathComponent("main.tf"), atomically: true, encoding: .utf8)
+        XCTAssertEqual(TerraformRootFacts.read(root: root, checkout: root).config.backend?.type, "gcs")
+        try FileManager.default.removeItem(at: root.appendingPathComponent("backend_override.tf"))
+        XCTAssertEqual(TerraformRootFacts.read(root: root, checkout: root).config.backend?.type, "s3", "past its byte order mark")
+    }
+
     func testProvidersTypesCommandsAndStates() {
         let text = """
             terraform {

@@ -310,15 +310,15 @@ package enum TerraformTestFiles {
         guard config.count <= TerraformRootGuess.maxFilesPerFolder else {
             return .failure(Unread(why: "\(place) has more than \(TerraformRootGuess.maxFilesPerFolder) configuration files: not all read"))
         }
-        var texts: [String] = []
+        var files: [(name: String, text: String)] = []
         for name in config {
             if name.hasSuffix(".json") { return .failure(Unread(why: "\(place)/\(name) is JSON configuration, which Overterm doesn't read: its providers can't be told")) }
             guard let data = TerraformRootFacts.smallFile(folder.appendingPathComponent(name)), let text = String(data: data, encoding: .utf8) else {
                 return .failure(Unread(why: "\(place)/\(name) couldn't be read (past 256 KB, or not a file): its providers can't be told"))
             }
-            texts.append(text)
+            files.append((name, text))
         }
-        return .success(TerraformConfigFacts.read(texts))
+        return .success(TerraformConfigFacts.read(files))
     }
 
     /// `url` with symlinks resolved, when it is inside `checkout`.

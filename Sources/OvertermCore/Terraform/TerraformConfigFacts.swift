@@ -121,10 +121,26 @@ package struct TerraformConfigFacts: Equatable, Sendable {
     /// The provider settings read; anything else in a provider block is not.
     package static let providerKeys: Set<String> = ["profile", "role_arn", "project", "subscription_id", "config_context", "host", "region"]
 
-    package static func read(_ texts: [String]) -> TerraformConfigFacts {
+    package static func read(_ texts: [String]) -> TerraformConfigFacts { read(texts.map { ("", $0) }) }
+
+    /// A folder's files as Terraform reads them: `override.tf` and
+    /// `*_override.tf` after all others, their backend and their version in
+    /// place of the others'.
+    package static func read(_ files: [(name: String, text: String)]) -> TerraformConfigFacts {
         var facts = TerraformConfigFacts()
-        for text in texts { facts.add(text) }
+        for file in files where !isOverride(file.name) { facts.add(file.text) }
+        for file in files where isOverride(file.name) {
+            let before = facts.requiredVersion
+            facts.requiredVersion = nil
+            facts.add(file.text)
+            facts.requiredVersion = facts.requiredVersion ?? before
+        }
         return facts
+    }
+
+    package static func isOverride(_ name: String) -> Bool {
+        let stem = (name as NSString).deletingPathExtension
+        return stem == "override" || stem.hasSuffix("_override")
     }
 
     private static let accountPattern = try! NSRegularExpression(pattern: #"arn:aws[a-z-]*:[a-z0-9-]+:[a-z0-9-]*:(\d{12}):"#)
@@ -195,7 +211,10 @@ package struct TerraformConfigFacts: Equatable, Sendable {
     }
 
     private mutating func readTerraformBlock(_ block: TerraformBlocks.Block, in text: String) {
-        if let version = block.attributes.first(where: { $0.name == "required_version" })?.value { requiredVersion = version }
+        if let version = block.attributes.first(where: { $0.name == "required_version" })?.value {
+            // Each file's holds: Terraform wants them all.
+            requiredVersion = [requiredVersion, version].compactMap { $0 }.joined(separator: ", ")
+        }
         guard let body = TerraformBlocks.body(of: block, in: text) else { return }
         let inner = TerraformBlocks.scan(body.text)
         for nested in inner.blocks {
