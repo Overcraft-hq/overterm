@@ -181,6 +181,17 @@ impl Root {
         }
     }
 
+    /// Every backend that a run here may use: that one, and the one that the files name by
+    /// now, which the next `init` takes.
+    pub fn backends(&self) -> Vec<Backend> {
+        let is_whole = self.config.unread.is_empty();
+        let named = self.config.backend.clone();
+        let named = named.or_else(|| is_whole.then(|| Backend::new("local")));
+        let mut all: Vec<_> = self.written_down.iter().cloned().chain(named).collect();
+        all.dedup();
+        all
+    }
+
     /// Whether the configuration names another backend than `init` wrote down.
     pub fn has_changed_since_init(&self) -> bool {
         let both = self.config.backend.as_ref().zip(self.written_down.as_ref());

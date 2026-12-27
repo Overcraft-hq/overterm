@@ -290,6 +290,46 @@ fn a_state_is_remembered_by_the_mark_that_made_it_production() {
     assert_eq!(learnt(&by_pattern(), &profile), []);
 }
 
+/// The files name another state by now than the one that terraform still reads.
+#[test]
+fn both_states_of_a_root_that_awaits_its_init_count() {
+    let s3 = |key: &str| {
+        let mut backend = Backend::new("s3");
+        backend.settings.extend([("bucket", "acme".to_owned()), ("key", key.to_owned())]);
+        backend
+    };
+    let moves = |from: &str, to: &str| {
+        let mut files = root("");
+        (files.written_down, files.config.backend) = (Some(s3(from)), Some(s3(to)));
+        files
+    };
+    let marked = by_path("envs/net");
+    let mut states = States::default();
+    states.learn(&marked, &about("envs/net", &moves("net", "net")));
+    let known = states.under(&marked);
+    assert_eq!(known.len(), 1);
+    for (from, to, is_one) in [("a", "net", true), ("net", "a", true), ("a", "b", false)] {
+        let files = moves(from, to);
+        let about = About { states: &known, ..about("x", &files) };
+        assert_eq!(marked.mark(&about).is_production, is_one, "{from} to {to}");
+    }
+    // The root's own mark is one for both of them. What one is called is said of that alone.
+    let files = moves("dev", "prod");
+    let by = By::Root("envs/net".into());
+    assert_eq!(
+        learnt(&marked, &about("envs/net", &files)),
+        [("acme/dev".to_owned(), by.clone()), ("acme/prod".to_owned(), by)]
+    );
+    assert_eq!(
+        learnt(&by_pattern(), &about("envs/net", &files)),
+        [("acme/prod".to_owned(), By::Pattern(PATTERN.into()))]
+    );
+    // It named one, and names none: a file in the root's own folder is next.
+    let mut files = moves("net", "net");
+    files.config.backend = None;
+    assert_eq!(learnt(&marked, &about("envs/net", &files)).len(), 2);
+}
+
 #[test]
 fn the_server_of_a_bucket_may_be_named_as_production() {
     let mut files = root(S3);

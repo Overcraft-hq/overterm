@@ -284,7 +284,7 @@ impl Marked {
     }
 
     fn answer_with(&self, root: &About<'_>, by_path: &ByPath<'_>) -> Answer {
-        let own = self.own(root, by_path);
+        let own = self.own(root, by_path, &backends(root));
         if let Some(why) = own.or_else(|| self.reached(root)) {
             return Answer::Marked(why);
         }
@@ -324,10 +324,11 @@ impl Marked {
         found
     }
 
-    /// What makes the root's state production too, by whatever name a root reaches it: not
-    /// the environment's profile, for one `export` would mark every state.
-    fn by(&self, root: &About<'_>, by_path: &ByPath<'_>) -> Option<By> {
-        Some(match self.own(root, by_path)? {
+    /// What makes the state that the root has in `backend` production too, by whatever name
+    /// a root reaches it. What the root's other backend names says nothing of this one, nor
+    /// does the environment's profile, for one `export` would mark every state.
+    fn by(&self, root: &About<'_>, by_path: &ByPath<'_>, backend: &Backend) -> Option<By> {
+        Some(match self.own(root, by_path, std::slice::from_ref(backend))? {
             Why::Set => By::Root(by_path.by?.to_owned()),
             Why::Account(number) => By::Account(number),
             Why::Context(_, name) => By::Context(name),
@@ -339,9 +340,9 @@ impl Marked {
         })
     }
 
-    /// By what is the root's own.
-    fn own(&self, root: &About<'_>, by_path: &ByPath<'_>) -> Option<Why> {
-        self.named(root).or_else(|| by_path.by.map(|_| Why::Set))
+    /// By what is the root's own, with these backends of it.
+    fn own(&self, root: &About<'_>, by_path: &ByPath<'_>, backends: &[Backend]) -> Option<Why> {
+        self.named(root, backends).or_else(|| by_path.by.map(|_| Why::Set))
     }
 
     /// What could name one, and only terraform knows what it says.
@@ -363,7 +364,7 @@ impl Marked {
     }
 
     /// By something that it names.
-    fn named(&self, root: &About<'_>) -> Option<Why> {
+    fn named(&self, root: &About<'_>, backends: &[Backend]) -> Option<Why> {
         let named = |what: &str, name: &str| self.by_name(what, name);
         let path = || {
             let below = root
@@ -375,9 +376,7 @@ impl Marked {
         };
         let why = root.workspace.and_then(|name| named("workspace", name)).or_else(path);
         let Files::Of(files) = root.files else { return why };
-        // Terraform reads what `init` wrote down, and the next `init` what the files say.
-        let backends = || files.written_down.iter().chain(&files.config.backend);
-        why.or_else(|| backends().find_map(|backend| self.of_backend(backend)))
+        why.or_else(|| backends.iter().find_map(|backend| self.of_backend(backend)))
             .or_else(|| {
                 let mut all = files.var_files.iter().chain(root.var_files);
                 all.find_map(|name| named("var file", name))
@@ -389,7 +388,7 @@ impl Marked {
                 })
             })
             .or_else(|| {
-                let roles = backends().filter_map(|backend| backend.setting("role_arn"));
+                let roles = backends.iter().filter_map(|backend| backend.setting("role_arn"));
                 let roles = roles.flat_map(crate::config::accounts);
                 let mut all = files.config.accounts.iter().map(String::as_str).chain(roles);
                 let is_one = |number: &&str| self.accounts.contains(*number);
@@ -426,8 +425,9 @@ impl Marked {
 
     /// By a state that is production already.
     fn reached(&self, root: &About<'_>) -> Option<Why> {
-        let state = state_of(root)?;
-        root.states.contains(&state).then_some(Why::State(state.backend))
+        let states = backends(root).into_iter().filter_map(|it| state_of(root, &it));
+        let mut marked = states.filter(|state| root.states.contains(state));
+        marked.next().map(|state| Why::State(state.backend))
     }
 
     /// What can't be told, where it may be what is marked.
@@ -458,11 +458,14 @@ impl Marked {
 }
 
 impl States {
-    /// Keeps the state of `root` where a mark of his makes it production.
+    /// Keeps the states of `root` that a mark of his makes production.
     pub fn learn(&mut self, marked: &Marked, root: &About<'_>) {
-        let by = marked.by(root, &marked.by_path(root));
-        if let Some((state, by)) = state_of(root).zip(by) {
-            self.keep(state, by);
+        let by_path = marked.by_path(root);
+        for backend in backends(root) {
+            let by = marked.by(root, &by_path, &backend);
+            if let Some((state, by)) = state_of(root, &backend).zip(by) {
+                self.keep(state, by);
+            }
         }
     }
 
@@ -482,10 +485,13 @@ impl States {
     }
 }
 
-/// Which state a root reaches. `None` where nobody can say.
-fn state_of(root: &About<'_>) -> Option<Identity> {
-    let Files::Of(files) = root.files else { return None };
-    files.backend()?.identity(root.workspace?, &root.checkout.join(root.root))
+fn backends(root: &About<'_>) -> Vec<Backend> {
+    if let Files::Of(files) = root.files { files.backends() } else { Vec::new() }
+}
+
+/// Which state a root reaches in one of its backends. `None` where nobody can say.
+fn state_of(root: &About<'_>, backend: &Backend) -> Option<Identity> {
+    backend.identity(root.workspace?, &root.checkout.join(root.root))
 }
 
 impl Set {

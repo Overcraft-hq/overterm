@@ -1997,6 +1997,7 @@ the files say by now), its providers, the var files, `AWS_PROFILE`. Its branch d
   root that isn't marked says so of such a one, so that the person can mark it by its path.
 - **A state stays production under another folder's name** or in another worktree, for as
   long as the mark stands that made it so (`States`), and never by `AWS_PROFILE` alone.
+  Where the files name another backend than `init` wrote down, both states count.
   *The app's:* to keep them from one run to the next.
 - **Workspaces are judged one by one.** Those of a backend elsewhere aren't known unless
   one is selected.
