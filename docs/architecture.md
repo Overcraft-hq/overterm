@@ -3302,7 +3302,10 @@ has read keys for a second; one that never leaves line mode gets a line it
 can hold; nothing is typed where a password is asked. What the person typed
 meanwhile is lost: at the prompt ⌃C clears it, unrun, before the line goes
 in — only at the shell's own prompt, never at a program, which would be
-stopped —, and keys pressed in that moment go in after the line. After a minute
+stopped —, and keys pressed in that moment go in after the line. One thing
+looks like bash's prompt and isn't: a `read -e` in its startup files, which
+sets the terminal the same way with bash alone in front. The line goes in as
+its answer, and a ⌃C, if something was typed, ends the question. After a minute
 without a prompt nothing is typed: the pane's header says so, with Try
 Again. The line is never cut, and never typed without its denials.
 
