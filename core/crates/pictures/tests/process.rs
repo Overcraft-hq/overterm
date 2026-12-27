@@ -1,7 +1,6 @@
 //! Pictures read by the process as the app has them read, and what it is kept
 //! from.
 
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 use image::codecs::gif::{GifEncoder, Repeat};
@@ -322,7 +321,7 @@ fn one_that_moves_plays_as_often_as_it_says() {
 
 /// Another program in the reader's place.
 #[cfg(unix)]
-fn stand_in(folder: &Path, script: &str) -> Reader {
+fn stand_in(folder: &std::path::Path, script: &str) -> Reader {
     use std::os::unix::fs::PermissionsExt;
     let program = folder.join("stand-in");
     std::fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
