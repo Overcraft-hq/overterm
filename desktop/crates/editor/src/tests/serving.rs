@@ -177,8 +177,10 @@ pub(super) fn until(
     }
 }
 
+/// The pane's own word for it, not the server's: what the pane does when it
+/// hears that one runs, it has done then.
 fn status(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) -> Option<Status> {
-    pane.read_with(cx, |pane, _| pane.service.server.as_ref().map(|server| server.status()))
+    pane.read_with(cx, |pane, _| pane.server_status())
 }
 
 /// The words under each problem, as it says them.

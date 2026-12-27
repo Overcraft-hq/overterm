@@ -37,9 +37,7 @@ fn clangd(cx: &mut TestAppContext) {
     bench.write("compile_commands.json", &commands.to_string());
     let text = "#include \"add.h\"\nint main() {\n  /* 🎉 */ return add(1, 2);\n}\n";
     let (pane, cx) = bench.open_only("main.cpp", text, bench.options(), cx);
-    let status = |cx: &mut VisualTestContext| {
-        pane.read_with(cx, |pane, _| pane.service.server.as_ref().map(|server| server.status()))
-    };
+    let status = |cx: &mut VisualTestContext| pane.read_with(cx, |pane, _| pane.server_status());
     until("it is there or isn't", cx, |cx| {
         matches!(status(cx), Some(Status::Running | Status::Missing))
     });

@@ -533,9 +533,7 @@ fn what_is_known_is_seen() {
         }
         stage.settle();
     };
-    until(&mut stage, |pane| {
-        pane.service.server.as_ref().is_some_and(|server| server.status() == Status::Running)
-    });
+    until(&mut stage, |pane| pane.server_status() == Some(Status::Running));
     // The eleventh line, of the 22 there is room for.
     let at = SAMPLE.find("String::new").unwrap();
     stage.update(|pane, _, cx| {
