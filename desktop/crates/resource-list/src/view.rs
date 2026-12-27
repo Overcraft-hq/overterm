@@ -404,7 +404,12 @@ fn press<T: Lists>(
     window.focus(&page.focus().clone(), cx);
     let Some(name) = page.name(at) else { return turn(page, at, cx) };
     let held = event.modifiers();
-    if event.click_count() == 2 && !held.modified() {
+    let look = page.look(at, cx);
+    if look.across.is_some() && look.is_open.is_some() && !held.modified() {
+        // All of a heading is its switch, one that the keys come to as well.
+        choose(page, at, false, window, cx);
+        turn(page, at, cx);
+    } else if event.click_count() == 2 && !held.modified() {
         page.opened(at, window, cx);
     } else if held.secondary(cx) {
         let chosen = &mut page.listing_mut().chosen;

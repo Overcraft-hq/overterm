@@ -47,7 +47,8 @@ pub trait Lists: Render + Sized {
     fn focus(&self) -> &FocusHandle;
 
     fn count(&self) -> usize;
-    /// `None`: a heading, which isn't chosen.
+    /// `None`: a heading, which isn't chosen. One that has a name is, by the keys
+    /// too, and a press on it folds it either way.
     fn name(&self, at: usize) -> Option<Self::Name>;
     fn place(&self, name: &Self::Name) -> Option<usize>;
     fn look(&self, at: usize, cx: &Context<Self>) -> Look;
