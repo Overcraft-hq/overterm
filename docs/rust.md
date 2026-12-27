@@ -1533,6 +1533,18 @@ them in the place of the tab in front.
   and only then the cards are drawn again.
 - A tab that wasn't seen since the app started has no picture: its shell begins
   when it is first shown. A file has its name.
+- **What it costs** (`measure_every_tab_at_once`, release, 1600 by 1000, on a Mac
+  with other work going on), drawn anew only when a tab printed something:
+
+  | Tabs | The first time | Each time after | 99 of 100 |
+  |---|---|---|---|
+  | 6 | 7 ms | 10 ms | 11 ms |
+  | 20 | 26 ms | 29 ms | 42 ms |
+  | 40 | 58 ms | 59 ms | 74 ms |
+
+  With 20 a key may wait for two frames, with 40 for four or five; at ten times a
+  second that is more than half of the interface's time while it is open. A look
+  that finds nothing new takes 0.03 ms with 40.
 - **What an agent asks is answered on its card**, by a press: the lines are
   written out over the picture with the agent's choices (`peek/answers`). Where
   not all of them fit there is no yes, as in the Inbox, and a card too small for
@@ -1654,7 +1666,10 @@ tab, which knows whose word is the most urgent and when it is over (`attending`)
   without its notices. The first thing that it tells by itself ends that. It is
   the program's own screen, wherever the person has scrolled to
   (`TerminalPane::shows`), read on a thread that doesn't draw, and only when
-  something was printed since. No program is started for it and no file read.
+  something was printed since. No program is started for it and no file read. 40
+  such panes, each with a full screen that changed, cost 1.0 ms every 3 seconds
+  (2.7 ms at most in 99 of 100): `measure_quiet_agents`, on a Mac with other work
+  going on.
 
 ### An answer from outside the pane
 
