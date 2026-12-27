@@ -16,12 +16,16 @@
 //! offsets are reset — the plan first, EXECUTE commits it as an admin's
 //! OffsetCommit, never as a member.
 //!
-//! Not here yet, each said when asked: GSSAPI, the Schema Registry's
-//! decoding, and TAIL.
+//! With a Schema Registry ([`schema`]), a Confluent-framed key or value is
+//! shown as its Avro, Protobuf or JSON Schema reads it, and a `schema`
+//! column says how.
+//!
+//! Not here yet, each said when asked: GSSAPI and TAIL.
 
 pub mod compression;
 pub mod identity;
 pub mod oauth;
+pub mod schema;
 
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
@@ -75,6 +79,9 @@ pub struct KafkaConfig {
     /// mTLS's certificate, presented over TLS when the broker asks; none
     /// when the connection names none.
     pub client_identity: Option<identity::ClientIdentity>,
+    /// The connection's Schema Registry, when it names one; shared by
+    /// whatever reads with this config, so its schemas are fetched once.
+    pub registry: Option<Arc<schema::Registry>>,
 }
 
 impl std::fmt::Debug for KafkaConfig {
@@ -885,7 +892,8 @@ impl Session {
         }
         order(&mut messages);
         messages.truncate(count);
-        let mut result = rows(&messages);
+        let mut result = rows(&messages, self.config.registry.as_deref()).await;
+        notes.extend(result.message.take());
         if !notes.is_empty() {
             if result.rows.is_empty() {
                 return Err(DatabaseError::failed(notes.join("\n")));
@@ -1617,12 +1625,19 @@ fn table(columns: &[(&str, &str)], rows: Vec<Vec<Option<String>>>) -> QueryResul
     }
 }
 
-/// PEEK's grid: each message's row, its key and value as text where they
-/// are, else as bytes (`console::kafka::text`).
-pub fn rows(messages: &[Message]) -> QueryResult {
+/// PEEK's grid: each message's row, its key and value read through the
+/// registry when the connection has one (a `schema` column then says how
+/// each was read; what couldn't be, said once in `message`), else as text
+/// where they are, else as bytes (`console::kafka::text`).
+pub async fn rows(messages: &[Message], registry: Option<&schema::Registry>) -> QueryResult {
+    let decoded = match registry {
+        Some(registry) => registry.values(messages).await,
+        None => vec![schema::Values::default(); messages.len()],
+    };
     let rows = messages
         .iter()
-        .map(|m| {
+        .zip(&decoded)
+        .map(|(m, read)| {
             let headers: Vec<String> = m
                 .headers
                 .iter()
@@ -1632,27 +1647,44 @@ pub fn rows(messages: &[Message]) -> QueryResult {
                     format!("{}={value}", h.key)
                 })
                 .collect();
-            vec![
+            let mut row = vec![
                 Some(m.partition.to_string()),
                 Some(m.offset.to_string()),
                 Some(time(m.timestamp)),
-                text::text(m.key.as_deref(), None, 50_000),
-                text::text(m.value.as_deref(), Some(m.value_size), 50_000),
+                read.key.clone().or_else(|| text::text(m.key.as_deref(), None, 50_000)),
+                read.value
+                    .clone()
+                    .or_else(|| text::text(m.value.as_deref(), Some(m.value_size), 50_000)),
                 (!headers.is_empty()).then(|| headers.join(", ")),
-            ]
+            ];
+            if registry.is_some() {
+                row.push(read.said.clone());
+            }
+            row
         })
         .collect();
-    table(
-        &[
-            ("partition", "int"),
-            ("offset", "int"),
-            ("timestamp", "timestamp"),
-            ("key", "bytes"),
-            ("value", "bytes"),
-            ("headers", "string"),
-        ],
-        rows,
-    )
+    let mut columns = vec![
+        ("partition", "int"),
+        ("offset", "int"),
+        ("timestamp", "timestamp"),
+        ("key", "bytes"),
+        ("value", "bytes"),
+        ("headers", "string"),
+    ];
+    if registry.is_some() {
+        columns.push(("schema", "string"));
+    }
+    let mut result = table(&columns, rows);
+    let mut problems: Vec<String> = Vec::new();
+    for problem in decoded.into_iter().filter_map(|it| it.problem) {
+        if !problems.contains(&problem) {
+            problems.push(problem);
+        }
+    }
+    if !problems.is_empty() {
+        result.message = Some(problems.join("\n"));
+    }
+    result
 }
 
 impl Driver for KafkaDriver {
@@ -1816,6 +1848,7 @@ mod tests {
             one_address: false,
             oauth: None,
             client_identity: None,
+            registry: None,
         };
         assert_eq!(config.seeds(), [("a".to_string(), 9093), ("b".into(), 9092)]);
         assert_eq!(

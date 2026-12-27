@@ -24,6 +24,7 @@ ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
 serde_json.workspace = true
 snap = "1"
 tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time"] }
+unicode-segmentation.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
