@@ -3475,6 +3475,9 @@ that the page has no use for itself.
   shows the new readings in the old one (`held`), and lets go at `ends`.
 - **No letter is the list's but `m`,** the row's menu (⇧F10 too). A page that
   has another use for it takes it before it calls `key`.
+- **The detail beside the list** is `with_detail`'s: the list keeps 320 points,
+  the pane has 320 to 640, its edge is dragged, and two presses on it put the
+  width back. `Detail::wanted` is for a page that remembers it.
 
 ## What runs on the computer
 

@@ -18,6 +18,7 @@ use overterm_window::{ChromeTheme, Entry, Icon};
 
 mod chosen;
 mod columns;
+mod detail;
 mod hold;
 mod keys;
 mod side;
@@ -27,6 +28,7 @@ mod view;
 
 pub use chosen::Chosen;
 pub use columns::{Column, Columns, Kept, Sort};
+pub use detail::{Detail, with_detail};
 pub use hold::{Hold, held};
 pub use keys::{key, typed};
 pub use view::list;
@@ -60,6 +62,9 @@ pub trait Lists: Render + Sized {
     fn sorted(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {}
     /// Others are chosen.
     fn chose(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {}
+    /// One press on a row and nothing held with it, after `chose`: for a page
+    /// that shows the row's detail by it. The first of two presses is one too.
+    fn pressed(&mut self, _at: usize, _window: &mut Window, _cx: &mut Context<Self>) {}
     /// Return, or two presses.
     fn opened(&mut self, _at: usize, _window: &mut Window, _cx: &mut Context<Self>) {}
     /// Space.
