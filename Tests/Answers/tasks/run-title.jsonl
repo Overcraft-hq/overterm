@@ -1,0 +1,5 @@
+{"answer":"Run “npm run dev”","input":{"command":"npm run dev"}}
+{"answer":"Run “npm run dev”","input":{"command":"  npm run dev "}}
+{"answer":"Run “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx”","input":{"command":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}
+{"answer":"Run “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…”","input":{"command":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}
+{"answer":"Run “”","input":{"command":""}}

@@ -24,7 +24,7 @@ impl Stage {
     }
 
     /// Who has the keyboard: a panel or a page by its id, else the tab.
-    fn keyboard(&mut self) -> &'static str {
+    pub fn keyboard(&mut self) -> &'static str {
         let root = self.window.clone();
         self.cx.update(|window, cx| {
             let panels = root.read(cx).panels.iter();
@@ -63,7 +63,7 @@ fn a_panel_hears_only_while_it_shows(cx: &mut TestAppContext) {
 #[gpui::test]
 fn keys_show_a_panel_and_put_it_away(cx: &mut TestAppContext) {
     let mut stage = stage(cx, 1);
-    let (two, sidebar) = (keys("alt-cmd-2", "ctrl-shift-2"), keys("cmd-b", "ctrl-shift-b"));
+    let (two, sidebar) = (keys("alt-cmd-2", "ctrl-@"), keys("cmd-b", "ctrl-shift-b"));
     let focus = keys("ctrl-alt-cmd-1", "ctrl-shift-s");
     stage.cx.simulate_keystrokes(two);
     assert_eq!((stage.shown(), stage.keyboard()), (Some("two"), "two"));
@@ -87,7 +87,7 @@ fn keys_show_a_panel_and_put_it_away(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_page_over_the_tabs(cx: &mut TestAppContext) {
     let mut stage = stage(cx, 2);
-    let key = keys("alt-cmd-3", "ctrl-shift-3");
+    let key = keys("alt-cmd-3", "ctrl-#");
     let page = |stage: &mut Stage| stage.read(|it, _| it.page);
     stage.cx.simulate_keystrokes(key);
     assert_eq!((page(&mut stage), stage.keyboard()), (Some("page"), "page"));

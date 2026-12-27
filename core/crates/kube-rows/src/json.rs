@@ -130,7 +130,7 @@ pub fn text(raw: &RawValue) -> Option<Cow<'_, str>> {
 }
 
 /// The next value's text, no longer than `most` bytes.
-pub(crate) fn owned<'de, A: MapAccess<'de>>(
+pub fn owned<'de, A: MapAccess<'de>>(
     object: &mut A,
     most: usize,
 ) -> Result<Option<String>, A::Error> {

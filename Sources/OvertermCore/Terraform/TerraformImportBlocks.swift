@@ -75,8 +75,8 @@ package enum TerraformImportBlocks {
     package static func decode(type: String, object: [String: Any], scrub: (String) -> String) -> Message? {
         guard types.contains(type) else { return nil }
         let body = object[type] as? [String: Any] ?? [:]
-        let list = scrub(String((body["address"] as? String ?? "?").prefix(512)))
-        let resourceType = scrub(String((body["resource_type"] as? String ?? "?").prefix(256)))
+        let list = String(scrub(body["address"] as? String ?? "?").prefix(512))
+        let resourceType = String(scrub(body["resource_type"] as? String ?? "?").prefix(256))
         switch type {
         case "list_start":
             return .start(list: list, type: resourceType)
@@ -93,7 +93,7 @@ package enum TerraformImportBlocks {
         var identity: [String: TerraformValue] = [:]
         let raw = body["identity"] as? [String: Any] ?? [:]
         for (name, value) in raw.prefix(32) {
-            let key = scrub(String(name.prefix(128)))
+            let key = String(scrub(name).prefix(128))
             guard isIdentifier(key) else {
                 refusal = refusal ?? "an identity attribute's name isn't a plain one"
                 continue
@@ -104,12 +104,11 @@ package enum TerraformImportBlocks {
             case let number as NSNumber:
                 identity[key] = .number(number.stringValue)
             case let string as String:
-                let cut = String(string.prefix(1_024))
-                let scrubbed = scrub(cut)
-                identity[key] = .string(scrubbed)
+                let scrubbed = scrub(string)
+                identity[key] = .string(String(scrubbed.prefix(1_024)))
                 // Written as it is or not at all: a value the scrub hides is never put in a file.
-                if scrubbed != cut || string.count > 1_024 { refusal = refusal ?? "its identity holds what looks like a secret" }
-                if quoted(cut) == nil { refusal = refusal ?? "its identity holds characters an HCL string can't" }
+                if scrubbed != string || string.count > 1_024 { refusal = refusal ?? "its identity holds what looks like a secret" }
+                if quoted(string) == nil { refusal = refusal ?? "its identity holds characters an HCL string can't" }
             case is NSNull:
                 continue
             default:
@@ -130,7 +129,7 @@ package enum TerraformImportBlocks {
             }
         }
         return Found(
-            list: list, type: type, displayName: scrub(String((body["display_name"] as? String ?? "").prefix(256))), identity: identity,
+            list: list, type: type, displayName: String(scrub(body["display_name"] as? String ?? "").prefix(256)), identity: identity,
             suggestedName: suggested, config: config, masked: masked, refusal: refusal)
     }
 

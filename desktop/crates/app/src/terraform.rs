@@ -1,0 +1,688 @@
+//! Terraform's files in the editor: `terraform fmt` for their text, asked for or with a
+//! save, and what `terraform validate` has against their folder. Both only read;
+//! nothing here runs an init, which fetches programs.
+//!
+//! - **A save formats only where that changes nothing else**: where the whole checkout
+//!   passes `fmt -check` already. Else the first save of a line would be a diff of the
+//!   file.
+//! - **Validate runs with a save**, where no language server looks at the file, and
+//!   when a person asks. What it found belongs to the texts it read: a pane that was
+//!   edited since shows none of it.
+//! - A folder that isn't initialised is said to be so, once, and isn't asked again
+//!   with each save.
+//! - **Providers that came with the repository aren't started unasked** (`carried`).
+//!   A save is the person's word for those that their own init fetched; for these they
+//!   say it, once for what is there. terraform-ls starts them too, as soon as a file is
+//!   open, and those of the whole checkout: it isn't started either until then.
+
+mod carried;
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::Arc;
+
+use gpui::{App, AppContext as _, AsyncApp, Context, Entity, EntityId, Task, WeakEntity};
+use overterm_editor::{
+    EditorEvent, EditorPane, Found, Helper, Helps, Permission, Servers, Stands, Target, Wants,
+};
+use overterm_platform::Folder;
+use overterm_platform::process::{Environment, Processes};
+use overterm_terminal::Launch;
+use overterm_terraform::diagnostic::{Diagnostic, Severity, Validation};
+use overterm_terraform::disk::{Checkout, root_at};
+use overterm_terraform_run::{Asked, Files, NotFound, Runs, Terraform};
+use overterm_text::Rope;
+
+use crate::settings::{Changed, Settings};
+use carried::{Carried, carried};
+
+const VALIDATE: &str = "terraform validate";
+
+/// Whose text `terraform fmt` has a form for. Not the lock file, which init writes, nor
+/// Terragrunt's.
+fn is_formatted(file: &Path) -> bool {
+    is_validated(file) || name(file).ends_with(".tfmock.hcl")
+}
+
+/// What `terraform validate` speaks of.
+fn is_validated(file: &Path) -> bool {
+    let name = name(file);
+    [".tf", ".tfvars", ".tofu", ".tftest.hcl"].iter().any(|end| name.ends_with(end))
+}
+
+fn name(file: &Path) -> String {
+    file.file_name().unwrap_or_default().to_string_lossy().to_lowercase()
+}
+
+/// A folder's last validate.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+enum Says {
+    #[default]
+    Nothing,
+    Running,
+    Valid,
+    /// So many errors and warnings.
+    Wrong(usize, usize),
+    /// And why.
+    NeedsInit(String),
+    /// The repository brings the providers, and nobody has said yes to these.
+    Carries,
+    Failed(String),
+}
+
+impl Says {
+    /// At the foot.
+    fn stands(&self) -> Stands {
+        let several = |count: usize, one: &str| match count {
+            0 => None,
+            1 => Some(format!("1 {one}")),
+            _ => Some(format!("{count} {one}s")),
+        };
+        let (short, whole) = match self {
+            Self::Nothing => ("Validate".into(), "Validate this folder with terraform".into()),
+            Self::Running => ("Validating…".into(), "terraform validate is running".into()),
+            Self::Valid => ("Valid".into(), "terraform validate finds nothing wrong here".into()),
+            Self::Wrong(errors, warnings) => {
+                let both = [several(*errors, "error"), several(*warnings, "warning")];
+                let both = both.into_iter().flatten().collect::<Vec<_>>().join(", ");
+                let whole = format!("{VALIDATE} of this folder: {both}. Goes to the first");
+                (format!("Folder: {both}"), whole)
+            }
+            Self::NeedsInit(why) => {
+                let whole = format!(
+                    "This folder needs terraform init ({why}). Opens a terminal with that typed"
+                );
+                ("Needs init".into(), whole)
+            }
+            Self::Carries => {
+                let words = "Providers come with the repository: Validate asks first";
+                (words.to_owned(), words.to_owned())
+            }
+            Self::Failed(why) => ("Not validated".into(), format!("{VALIDATE}: {why}")),
+        };
+        Stands { short: short.into(), whole: whole.into() }
+    }
+}
+
+/// What validate found: how it stands, and what it has against each file, by the name
+/// it calls it.
+fn read(validation: Validation) -> (Says, BTreeMap<String, Vec<Diagnostic>>) {
+    if let Some(why) = validation.diagnostics.iter().find(|it| it.asks_for_init()) {
+        return (Says::NeedsInit(why.summary.clone()), BTreeMap::new());
+    }
+    let (errors, warnings) =
+        (validation.count(Severity::Error), validation.count(Severity::Warning));
+    let mut files: BTreeMap<String, Vec<Diagnostic>> = BTreeMap::new();
+    for one in validation.diagnostics {
+        files.entry(one.file.clone().unwrap_or_default()).or_default().push(one);
+    }
+    let says = if errors + warnings == 0 { Says::Valid } else { Says::Wrong(errors, warnings) };
+    (says, files)
+}
+
+#[derive(Default)]
+struct Module {
+    says: Says,
+    /// Against its files, by where they are. Those without a file have an empty path.
+    found: BTreeMap<PathBuf, Vec<Diagnostic>>,
+    /// The texts it reads, by their panes: another was saved while it ran.
+    reads: Vec<(EntityId, u64)>,
+    again: bool,
+    running: Option<Task<()>>,
+    /// They are being asked.
+    asking: bool,
+    /// Where `fmt -check` looks for this folder, once that is known.
+    scope: Option<PathBuf>,
+}
+
+/// Whether all that is in a scope is formatted. None while nobody knows.
+#[derive(Default)]
+struct Scope {
+    passes: Option<bool>,
+    asking: Option<Task<()>>,
+}
+
+/// Whether terraform-ls may start for the files of a folder.
+#[derive(Default)]
+struct Served {
+    /// None while it is looked at for the first time.
+    looked: Option<Option<Carried>>,
+    looking: Option<Task<()>>,
+    /// It was just looked at, and the panes are being told.
+    is_now: bool,
+}
+
+/// What a pane showed when something ran.
+struct Shown {
+    pane: WeakEntity<EditorPane>,
+    file: PathBuf,
+    version: u64,
+}
+
+pub struct Terraforms {
+    runs: Runs,
+    processes: Processes,
+    environment: Environment,
+    home: PathBuf,
+    settings: Entity<Settings>,
+    /// By the folders of the files that are open.
+    served: HashMap<PathBuf, Served>,
+    /// What of a repository's own providers the person let start.
+    agreed: HashSet<String>,
+    modules: HashMap<PathBuf, Module>,
+    scopes: HashMap<PathBuf, Scope>,
+    panes: Vec<WeakEntity<EditorPane>>,
+}
+
+/// What a press at the foot is for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Pressed {
+    Validates,
+    /// A terminal in this folder, with this typed and not run.
+    Type(PathBuf, &'static str),
+    Goes(Target),
+}
+
+impl Terraforms {
+    pub fn new(
+        launch: &Launch,
+        settings: &Entity<Settings>,
+        servers: &Arc<Servers>,
+        cx: &mut App,
+    ) -> Entity<Self> {
+        let platform = &launch.platform;
+        let (processes, environment) = (launch.processes.clone(), platform.environment());
+        let runs = Runs::new(platform, &processes, &environment);
+        let home = platform.folders().path(Folder::Home).to_owned();
+        // terraform-ls runs the one that is run here.
+        servers.set_terraform(program(settings.read(cx)));
+        let servers = servers.clone();
+        cx.subscribe(settings, move |settings, Changed(keys), cx| {
+            if keys.contains("terraform.path") {
+                servers.set_terraform(program(settings.read(cx)));
+            }
+        })
+        .detach();
+        cx.new(|_| Self {
+            runs,
+            processes,
+            environment,
+            home,
+            settings: settings.clone(),
+            served: HashMap::new(),
+            agreed: HashSet::new(),
+            modules: HashMap::new(),
+            scopes: HashMap::new(),
+            panes: Vec::new(),
+        })
+    }
+
+    /// For the options of every pane.
+    pub fn helper(this: &Entity<Self>) -> Helper {
+        Helper(Rc::new(ForEditor(this.downgrade())))
+    }
+
+    /// Hears of a file that was opened.
+    pub fn follow(this: &Entity<Self>, pane: &Entity<EditorPane>, cx: &mut App) {
+        this.update(cx, |it, cx| {
+            it.panes.retain(|it| it.upgrade().is_some());
+            it.panes.push(pane.downgrade());
+            cx.subscribe(pane, Self::hears).detach();
+        });
+    }
+
+    fn hears(&mut self, pane: Entity<EditorPane>, event: &EditorEvent, cx: &mut Context<Self>) {
+        let is_ours = |it: &Self, cx: &App| {
+            let file = pane.read(cx).file().map(Path::to_owned);
+            file.filter(|file| is_validated(file) && it.is_on(cx))
+        };
+        match event {
+            EditorEvent::Opened | EditorEvent::SavedAs(_) => match is_ours(self, cx) {
+                Some(file) => {
+                    self.ask_whether_formatted(&folder(&file), false, cx);
+                    self.tell(&folder(&file), &[], cx);
+                    self.tell_found(&pane, &file, cx);
+                }
+                None => pane.update(cx, |pane, cx| pane.set_stands(None, cx)),
+            },
+            EditorEvent::Saved => {
+                let served = pane.read(cx).is_served();
+                if let Some(file) = is_ours(self, cx).filter(|_| !served) {
+                    self.validate(&folder(&file), None, cx);
+                }
+            }
+            EditorEvent::Validate => {
+                if let Some(file) = is_ours(self, cx) {
+                    self.ask_whether_formatted(&folder(&file), true, cx);
+                    self.validate(&folder(&file), Some(pane.downgrade()), cx);
+                }
+            }
+            EditorEvent::AllowServer => {
+                let Some(file) = pane.read(cx).file().map(Path::to_owned) else { return };
+                let looked = self.served.get(&folder(&file)).and_then(|it| it.looked.clone());
+                if let Some(carried) = looked.flatten() {
+                    self.ask(&folder(&file), carried, false, pane.downgrade(), cx);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn is_on(&self, cx: &App) -> bool {
+        let settings = self.settings.read(cx);
+        settings.value("terraform.enabled").and_then(|it| it.as_bool()) != Some(false)
+    }
+
+    /// What is to be done for a press on how it stands.
+    pub fn press(&self, pane: &EditorPane) -> Pressed {
+        let folder = pane.file().map(folder).unwrap_or_default();
+        let module = self.modules.get(&folder);
+        match module.map(|it| &it.says) {
+            Some(Says::NeedsInit(_)) => Pressed::Type(folder, "terraform init"),
+            Some(Says::Wrong(..)) => match module.and_then(Module::first) {
+                Some((file, line, column)) => {
+                    Pressed::Goes(Target::Line { file, line, column: Some(column) })
+                }
+                None => Pressed::Validates,
+            },
+            _ => Pressed::Validates,
+        }
+    }
+
+    /// Those that are open and in `folder`.
+    fn shown(&self, folder: &Path, cx: &App) -> Vec<Shown> {
+        let of = |pane: &WeakEntity<EditorPane>| {
+            let it = pane.upgrade()?;
+            let it = it.read(cx);
+            let file = it.file().filter(|file| is_validated(file) && file.parent() == Some(folder));
+            let (file, version) = (file?.to_owned(), it.version());
+            Some(Shown { pane: pane.clone(), file, version })
+        };
+        self.panes.iter().filter_map(of).collect()
+    }
+
+    // Validate.
+
+    /// `asked` is the pane where the person asks for it. With a save a folder that needs
+    /// an init isn't looked at again.
+    fn validate(
+        &mut self,
+        folder: &Path,
+        asked: Option<WeakEntity<EditorPane>>,
+        cx: &mut Context<Self>,
+    ) {
+        // What is on the screen by its end may be another text than it reads.
+        let mut shown = self.shown(folder, cx);
+        shown.retain(|it| it.pane.upgrade().is_some_and(|it| !it.read(cx).is_unsaved()));
+        let reads: Vec<_> = shown.iter().map(|it| (it.pane.entity_id(), it.version)).collect();
+        let module = self.modules.entry(folder.to_owned()).or_default();
+        if module.asking || matches!(module.says, Says::NeedsInit(_)) && asked.is_none() {
+            return;
+        }
+        if module.running.is_some() {
+            module.again |= module.reads != reads;
+            return;
+        }
+        (module.says, module.reads) = (Says::Running, reads);
+        let agreed = self.agreed.clone();
+        self.tell(folder, &[], cx);
+        let finds = self.finds(folder, cx);
+        let of = folder.to_owned();
+        let (processes, environment) = (self.processes.clone(), self.environment.clone());
+        let runs = cx.background_executor().spawn(async move {
+            let carried = carried(&of, false, &processes, &environment);
+            let carried = carried.filter(|it| !it.is_among(&agreed));
+            if carried.is_some() {
+                return (Says::Carries, BTreeMap::new(), carried);
+            }
+            let (says, found) = match finds.await {
+                Err(why) => (Says::Failed(why), BTreeMap::new()),
+                Ok(terraform) => match terraform.validate().await {
+                    Ok(validation) => read(validation),
+                    Err(error) => (Says::Failed(error.to_string()), BTreeMap::new()),
+                },
+            };
+            // By the names that the panes have for them, whatever links there are.
+            let whole = |(name, found): (String, _)| match name.is_empty() {
+                true => (PathBuf::new(), found),
+                false => (plain(&of.join(name)), found),
+            };
+            (says, found.into_iter().map(whole).collect::<BTreeMap<_, _>>(), None)
+        });
+        let folder = folder.to_owned();
+        let task = cx.spawn({
+            let folder = folder.clone();
+            async move |this, cx| {
+                let (says, found, carried) = runs.await;
+                let _ = this.update(cx, |it, cx| {
+                    let Some(module) = it.modules.get_mut(&folder) else { return };
+                    (module.says, module.found, module.running) = (says, found, None);
+                    let again = std::mem::take(&mut module.again);
+                    it.tell(&folder, &shown, cx);
+                    match (carried, asked) {
+                        (Some(carried), Some(pane)) => {
+                            // One yes for the server that waits for it, too.
+                            let waits = pane.read_with(cx, |it, _| it.awaits_yes());
+                            let whole =
+                                it.served.get(&folder).filter(|_| matches!(waits, Ok(true)));
+                            let whole = whole.and_then(|it| it.looked.clone()).flatten();
+                            let both = whole.filter(|it| it.files.is_superset(&carried.files));
+                            it.ask(&folder, both.unwrap_or(carried), true, pane, cx);
+                        }
+                        (None, asked) if again => it.validate(&folder, asked, cx),
+                        _ => {}
+                    }
+                });
+            }
+        });
+        if let Some(module) = self.modules.get_mut(&folder) {
+            module.running = Some(task);
+        }
+    }
+
+    /// Asks whether the providers that a repository brought may start: these, and no
+    /// others that are there by then. Validate runs then, if that is what it was for,
+    /// and the servers that waited start.
+    fn ask(
+        &mut self,
+        folder: &Path,
+        carried: Carried,
+        validates: bool,
+        pane: WeakEntity<EditorPane>,
+        cx: &mut Context<Self>,
+    ) {
+        let module = self.modules.entry(folder.to_owned()).or_default();
+        if std::mem::replace(&mut module.asking, true) {
+            return;
+        }
+        let detail = format!(
+            "terraform validate and Terraform’s language server start the providers {}: \
+             programs that no init of yours fetched. They get none of your credentials, but \
+             run as you.",
+            carried.said()
+        );
+        let folder = folder.to_owned();
+        cx.spawn(async move |this, cx| {
+            let question = "Start providers that came with the repository?";
+            let asks = pane.update(cx, |pane, cx| {
+                pane.ask_person(question, &detail, &["Start", "Cancel"], cx)
+            });
+            let is_yes = match asks {
+                Ok(Some(answer)) => answer.await == Ok(0),
+                _ => false,
+            };
+            let waiting = this.update(cx, |it, cx| {
+                it.modules.entry(folder.clone()).or_default().asking = false;
+                if !is_yes {
+                    return Vec::new();
+                }
+                it.agreed.extend(carried.files);
+                if validates {
+                    it.validate(&folder, Some(pane), cx);
+                }
+                it.told_now(None, cx)
+            });
+            Self::tell_servers(&this, waiting.unwrap_or_default(), cx);
+        })
+        .detach();
+    }
+
+    // The language server.
+
+    /// For the servers of every pane. That is asked while a pane is at work, so the
+    /// answer for a Terraform file is what is known by then, and the pane is told when
+    /// more is.
+    pub fn may_start(this: &Entity<Self>) -> impl Fn(&Path, &mut App) -> Permission + 'static {
+        let this = this.downgrade();
+        move |file, cx| {
+            if !Servers::starts_providers(file) {
+                return Permission::Given;
+            }
+            let may = this.update(cx, |it, cx| it.may_serve(file, cx));
+            may.unwrap_or(Permission::Refused)
+        }
+    }
+
+    fn may_serve(&mut self, file: &Path, cx: &mut Context<Self>) -> Permission {
+        let folder = folder(file);
+        let served = self.served.entry(folder.clone()).or_default();
+        let may = match &served.looked {
+            Some(Some(carried)) if !carried.is_among(&self.agreed) => Permission::NotYet,
+            Some(_) => Permission::Given,
+            None => Permission::Looking,
+        };
+        if served.is_now {
+            return may;
+        }
+        // Whatever it was the last time, somebody may have pulled another since.
+        if served.looking.is_none() {
+            let (processes, environment) = (self.processes.clone(), self.environment.clone());
+            let file = file.to_owned();
+            let looks = cx.background_executor().spawn(async move {
+                let root = Servers::starts_providers_in(&file)?;
+                carried(&root, true, &processes, &environment)
+            });
+            served.looking = Some(cx.spawn(async move |this, cx| {
+                let looked = looks.await;
+                let waiting = this.update(cx, |it, cx| {
+                    let served = it.served.entry(folder.clone()).or_default();
+                    (served.looked, served.looking) = (Some(looked), None);
+                    it.told_now(Some(&folder), cx)
+                });
+                Self::tell_servers(&this, waiting.unwrap_or_default(), cx);
+            }));
+        }
+        if may == Permission::Given { Permission::Looking } else { may }
+    }
+
+    /// The panes in `folder`, or in all, that hear now whether their servers may start.
+    fn told_now(&mut self, folder: Option<&Path>, cx: &App) -> Vec<Entity<EditorPane>> {
+        for (of, served) in &mut self.served {
+            served.is_now = served.looked.is_some() && folder.is_none_or(|it| it == of);
+        }
+        let is_one = |it: &Entity<EditorPane>| {
+            let of = it.read(cx).file().and_then(Path::parent);
+            of.is_some_and(|of| self.served.get(of).is_some_and(|it| it.is_now))
+        };
+        self.panes.iter().filter_map(WeakEntity::upgrade).filter(is_one).collect()
+    }
+
+    /// They ask again whether they may, which can't be while this is at work.
+    fn tell_servers(this: &WeakEntity<Self>, panes: Vec<Entity<EditorPane>>, cx: &mut AsyncApp) {
+        for pane in panes {
+            pane.update(cx, |pane, cx| pane.serve(cx));
+        }
+        let _ = this.update(cx, |it, _| it.served.values_mut().for_each(|it| it.is_now = false));
+    }
+
+    /// Tells every open file of the folder how it stands, and those that `shown` has,
+    /// if their text is still the same, what was found in them.
+    fn tell(&self, folder: &Path, shown: &[Shown], cx: &mut Context<Self>) {
+        let module = self.modules.get(folder);
+        let stands = module.map(|it| it.says.stands()).unwrap_or_else(|| Says::Nothing.stands());
+        for Shown { pane, file, version } in self.shown(folder, cx) {
+            let Some(pane) = pane.upgrade() else { continue };
+            let was = shown.iter().find(|it| it.pane.entity_id() == pane.entity_id());
+            let is_same = was.is_some_and(|it| it.version == version && it.file == file);
+            let found = module.filter(|_| is_same).map(|it| it.of(&file, pane.read(cx).text()));
+            pane.update(cx, |pane, cx| {
+                pane.set_stands(Some(stands.clone()), cx);
+                if let Some(found) = found {
+                    pane.set_found(found, cx);
+                }
+            });
+        }
+    }
+
+    /// A file of a folder that was looked at before it was opened: unless somebody wrote
+    /// to it since, which its own save or theirs says.
+    fn tell_found(&self, pane: &Entity<EditorPane>, file: &Path, cx: &mut Context<Self>) {
+        let module = self.modules.get(&folder(file)).filter(|it| it.running.is_none());
+        let Some(module) = module.filter(|it| !it.found.is_empty()) else { return };
+        let found = module.of(file, pane.read(cx).text());
+        pane.update(cx, |pane, cx| pane.set_found(found, cx));
+    }
+
+    // Formatting.
+
+    /// The folder's terraform, looked for beside the interface.
+    fn finds(
+        &self,
+        folder: &Path,
+        cx: &App,
+    ) -> impl Future<Output = Result<Terraform, String>> + Send + use<> {
+        let (runs, home, folder) = (self.runs.clone(), self.home.clone(), folder.to_owned());
+        let program = program(self.settings.read(cx));
+        async move {
+            let is_pinned = root_at(&folder, &home).is_some_and(|it| it.wanted.pin.is_some());
+            let asked = Asked { setting: program.as_deref(), is_pinned };
+            runs.find(&folder, asked).await.map_err(|error: NotFound| error.to_string())
+        }
+    }
+
+    /// Asks once whether all that is around a folder is formatted, and `again` when a
+    /// person formats or validates: they may have done it in a terminal.
+    fn ask_whether_formatted(&mut self, folder: &Path, again: bool, cx: &mut Context<Self>) {
+        let of_saves = self.settings.read(cx).value("terraform.formatOnSave");
+        if of_saves.and_then(|it| it.as_bool()) != Some(true) {
+            return;
+        }
+        let module = self.modules.entry(folder.to_owned()).or_default();
+        let known = module.scope.clone();
+        if let Some(scope) = known.as_ref().and_then(|it| self.scopes.get(it))
+            && (scope.asking.is_some() || scope.passes.is_some() && !again)
+        {
+            return;
+        }
+        let (home, of) = (self.home.clone(), folder.to_owned());
+        let looks = cx.background_executor().spawn(async move {
+            // Never the person's whole home, which may be a repository.
+            let top = of.ancestors().find(|it| it.join(".git").exists()).map(Path::to_owned);
+            top.and_then(|top| Checkout::open(&top, &home))
+        });
+        let (finds, folder) = (self.finds(folder, cx), folder.to_owned());
+        cx.spawn(async move |this, cx| {
+            let checkout = looks.await;
+            let scope = checkout.as_ref().map_or(folder.clone(), |it| it.top().to_owned());
+            let _ = this.update(cx, |it, cx| {
+                it.modules.entry(folder).or_default().scope = Some(scope.clone());
+                let of = it.scopes.entry(scope.clone()).or_default();
+                if of.asking.is_some() || of.passes.is_some() && !again {
+                    return;
+                }
+                let runs = cx.background_executor().spawn(async move {
+                    let terraform = finds.await.ok()?;
+                    let files = checkout.as_ref().map_or(Files::OfTheFolder, Files::Below);
+                    Some(terraform.unformatted(files).await.ok()?.is_empty())
+                });
+                of.asking = Some(cx.spawn(async move |this, cx| {
+                    let passes = runs.await;
+                    let _ = this.update(cx, |it, _| {
+                        it.scopes.insert(scope, Scope { passes, asking: None });
+                    });
+                }));
+            });
+        })
+        .detach();
+    }
+
+    fn format(
+        &mut self,
+        file: &Path,
+        text: &Rope,
+        wants: Wants,
+        cx: &mut Context<Self>,
+    ) -> Option<Task<Result<String, String>>> {
+        if !is_formatted(file) || !self.is_on(cx) {
+            return None;
+        }
+        let folder = folder(file);
+        match wants {
+            Wants::Person => self.ask_whether_formatted(&folder, true, cx),
+            Wants::Save => {
+                let of_saves = self.settings.read(cx).value("terraform.formatOnSave");
+                let scope = self.modules.get(&folder)?.scope.as_ref()?;
+                let passes = self.scopes.get(scope)?.passes == Some(true);
+                if !passes || of_saves.and_then(|it| it.as_bool()) != Some(true) {
+                    return None;
+                }
+            }
+        }
+        let (finds, text) = (self.finds(&folder, cx), text.clone());
+        Some(cx.background_executor().spawn(async move {
+            let formatted = finds.await?.format(&text.to_string()).await;
+            formatted.map_err(|error| error.to_string())
+        }))
+    }
+}
+
+impl Module {
+    fn of(&self, file: &Path, text: &Rope) -> Vec<Found> {
+        let Some(found) = self.found.get(&plain(file)) else { return Vec::new() };
+        let text = text.to_string();
+        let one = |it: &Diagnostic| {
+            Some(Found {
+                place: it.range_in(&text)?,
+                is_error: it.severity == Severity::Error,
+                words: it.said(),
+                program: VALIDATE,
+            })
+        };
+        found.iter().filter_map(one).collect()
+    }
+
+    /// Where the first error stands, or else the first warning.
+    fn first(&self) -> Option<(PathBuf, usize, usize)> {
+        let all = self.found.iter().filter(|it| !it.0.as_os_str().is_empty());
+        let all = all.flat_map(|(file, found)| found.iter().map(move |it| (file, it)));
+        let (file, first) = all.min_by_key(|it| it.1.severity != Severity::Error)?;
+        let start = first.start?;
+        Some((file.clone(), start.line, start.column))
+    }
+}
+
+fn folder(file: &Path) -> PathBuf {
+    file.parent().unwrap_or(file).to_owned()
+}
+
+/// Without the `.` and `..` that validate's names of files elsewhere have.
+fn plain(file: &Path) -> PathBuf {
+    let mut plain = PathBuf::new();
+    for part in file.components() {
+        match part {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => drop(plain.pop()),
+            part => plain.push(part),
+        }
+    }
+    plain
+}
+
+/// The person's setting for which program it is.
+fn program(settings: &Settings) -> Option<PathBuf> {
+    let path = settings.value("terraform.path")?;
+    Some(path.as_str()?.trim()).filter(|it| !it.is_empty()).map(PathBuf::from)
+}
+
+struct ForEditor(WeakEntity<Terraforms>);
+
+impl Helps for ForEditor {
+    fn knows(&self, file: &Path, cx: &App) -> bool {
+        let Some(it) = self.0.upgrade() else { return false };
+        is_validated(file) && it.read(cx).is_on(cx)
+    }
+
+    fn format(
+        &self,
+        file: &Path,
+        text: &Rope,
+        wants: Wants,
+        cx: &mut App,
+    ) -> Option<Task<Result<String, String>>> {
+        self.0.update(cx, |it, cx| it.format(file, text, wants, cx)).ok()?
+    }
+}
+
+#[cfg(test)]
+mod tests;

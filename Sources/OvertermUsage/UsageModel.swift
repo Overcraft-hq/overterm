@@ -70,7 +70,7 @@ package final class UsageModel: ObservableObject {
 
     /// The windows already said nearly used, app-wide: every window's
     /// model reads the same figures, and one notice is enough (AGT-N3).
-    package static var alerted: Set<String> = []
+    package static var alerted: [UsageAlert.Window] = []
     /// Where a notice goes; a scenario's own in a test.
     package static var post: (UsageAlert.Notice) -> Void = { notice in
         AttentionNotifier.notifyUsage(title: notice.title, body: notice.body, identifier: notice.key)
@@ -79,7 +79,7 @@ package final class UsageModel: ObservableObject {
     /// Notifies of the windows past Settings' threshold, once each.
     package static func alert(_ providers: [UsageSnapshot], now: Date = Date()) {
         for notice in UsageAlert.notices(providers, threshold: Settings.shared.usageWarnAt, sent: alerted, now: now) {
-            alerted.insert(notice.key)
+            alerted.append(notice.window)
             post(notice)
         }
     }

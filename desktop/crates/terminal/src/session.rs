@@ -1,6 +1,7 @@
 //! The program of a pane: threads of its own read what it writes and write
 //! what is typed, so that the interface waits for neither.
 
+use crate::integration::is_a_shell;
 use futures::channel::mpsc;
 use ghostty_vt::{Event, SharedTerminal, Size};
 use overterm_platform::process::{Command, Exit, ProcessId, Processes, Pty, PtySize};
@@ -73,11 +74,13 @@ struct Shared {
 struct Seen {
     program: std::path::PathBuf,
     bytes: usize,
+    /// So much was given to it of what was typed, and is on its side by now.
+    typed: usize,
     /// The end of what it wrote.
     last: Vec<u8>,
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -176,9 +179,9 @@ impl Session {
     /// What was started and the end of what it wrote.
     #[cfg(test)]
     pub fn seen(&self) -> String {
-        let Seen { program, bytes, last } = &*lock(&self.shared.seen);
-        let last = last.escape_ascii();
-        format!("{} wrote {bytes} bytes, the last of them: {last}", program.display())
+        let Seen { program, bytes, typed, last } = &*lock(&self.shared.seen);
+        let (program, last) = (program.display(), last.escape_ascii());
+        format!("{program} was given {typed} bytes and wrote {bytes}, the last of them: {last}")
     }
 
     #[cfg(feature = "diagnose")]
@@ -201,6 +204,21 @@ impl Session {
         move || {
             let pty = shared.upgrade().and_then(|shared| lock(&shared.pty).clone());
             pty.is_some_and(|pty| pty.foreground().is_some_and(|front| front != pty.id().pid()))
+        }
+    }
+
+    /// Whether the shell that was started has the terminal itself and is still a shell:
+    /// `exec` puts another program in its place. No where that can't be told. It asks
+    /// the system, on Windows about every process: not on the interface's thread.
+    pub fn is_shells(&self) -> impl Fn() -> bool + Send + use<> {
+        let shared = Arc::downgrade(&self.shared);
+        move || {
+            let pty = shared.upgrade().and_then(|shared| lock(&shared.pty).clone());
+            pty.is_some_and(|pty| {
+                let shell = pty.id();
+                pty.foreground() == Some(shell.pid())
+                    && shell.program().is_some_and(|it| is_a_shell(&it))
+            })
         }
     }
 
@@ -312,6 +330,10 @@ fn write(
         #[cfg(feature = "diagnose")]
         if let Some(shared) = _shared.upgrade() {
             *lock(&shared.wrote) = Some(Instant::now());
+        }
+        #[cfg(test)]
+        if let Some(shared) = _shared.upgrade() {
+            lock(&shared.seen).typed += bytes.len();
         }
     }
 }

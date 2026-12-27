@@ -99,9 +99,9 @@ final class NotesGraphTests: XCTestCase {
 }
 
 extension NotesGraphTests {
-    /// The vault on this Mac, if any, lays out in a moment.
+    /// The vault on this Mac, only when asked for, lays out in a moment.
     func testAVaultOnThisMacLaysOutQuickly() throws {
-        guard let root = ObsidianVaults.known().first else { throw XCTSkip("No Obsidian vault on this Mac") }
+        let root = try NotesVaultTests.vaultOnThisMac()
         let index = NotesIndex.build(NotesVault(root: root))
         let start = Date()
         let graph = NotesGraph.make(from: index)

@@ -1,6 +1,7 @@
 //! The person's Ghostty configuration: read as the app starts, and again when
 //! one of its files changes, the system turns light or dark, or a key asks. The
-//! keyboard's layout has a say in it too.
+//! keyboard's layout has a say in it too, and over all of it lies what they set in
+//! the app itself (`settings`).
 
 use futures::StreamExt as _;
 use futures::channel::mpsc;
@@ -13,12 +14,17 @@ use gpui::{
 };
 use overterm_platform::watch::{Change, Detail, Watch, Watcher};
 use overterm_platform::{Folder, Platform};
+use overterm_settings::schema::spec;
 use overterm_terminal::TerminalSettings;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use crate::settings::{Changed, Keys, KeysChanged, Settings};
+
 pub struct Configuration {
     reader: Reader,
+    /// The keys the person chose in the app itself.
+    keys: Keys,
     loaded: Loaded,
     settings: TerminalSettings,
     appearance: Appearance,
@@ -61,9 +67,10 @@ pub fn places(platform: &Platform) -> Places {
 impl Configuration {
     /// It waits for the disk, for a few small files: the first window needs
     /// what is in them.
-    pub fn open(platform: &Platform, cx: &mut App) -> Entity<Self> {
+    pub fn open(platform: &Platform, own: &Entity<Settings>, cx: &mut App) -> Entity<Self> {
         let all = |binding: &Binding| binding.actions.iter().all(performs);
-        let reader = Reader::new(places(platform), TerminalSettings::keys(), all);
+        let mut reader = Reader::new(places(platform), TerminalSettings::keys(), all);
+        lay_over(&mut reader, own.read(cx));
         let appearance = appearance(cx.window_appearance());
         let loaded = reader.read(appearance);
         tell(&loaded.not_applied);
@@ -75,7 +82,8 @@ impl Configuration {
                 let _ = this.update(cx, |configuration, cx| configuration.types_on(layout, cx));
             });
             let mut configuration = Self {
-                settings: TerminalSettings::of(&loaded.config, &layout, performs),
+                settings: TerminalSettings::default(),
+                keys: own.read(cx).keys().clone(),
                 layout,
                 _layouts: layouts,
                 reader,
@@ -85,8 +93,22 @@ impl Configuration {
                 watched: BTreeSet::new(),
                 watching: None,
             };
+            configuration.settings = configuration.made();
             configuration.follow(cx);
             configuration.watch(cx);
+            cx.subscribe(own, |configuration, own, _: &KeysChanged, cx| {
+                configuration.keys = own.read(cx).keys().clone();
+                configuration.settle(cx);
+            })
+            .detach();
+            cx.subscribe(own, |configuration, own, Changed(keys), cx| {
+                let is_ghosttys = |key: &&str| spec(key).is_some_and(|it| it.ghostty.is_some());
+                if keys.iter().any(is_ghosttys) {
+                    lay_over(&mut configuration.reader, own.read(cx));
+                    configuration.reload(cx);
+                }
+            })
+            .detach();
             configuration
         })
     }
@@ -127,9 +149,15 @@ impl Configuration {
         self.settle(cx);
     }
 
+    fn made(&self) -> TerminalSettings {
+        let mut settings = TerminalSettings::of(&self.loaded.config, &self.layout, performs);
+        self.keys.over(&mut settings.keybinds, performs);
+        settings
+    }
+
     /// Makes the settings again of what was read.
     fn settle(&mut self, cx: &mut Context<Self>) {
-        let settings = TerminalSettings::of(&self.loaded.config, &self.layout, performs);
+        let settings = self.made();
         if settings != self.settings {
             self.settings = settings;
             cx.notify();
@@ -175,36 +203,52 @@ impl Configuration {
             return;
         }
         self.watched.clone_from(&folders);
-        self.watching = Some(cx.spawn(async move |configuration, cx| {
-            let (tell, mut told) = mpsc::unbounded();
-            let start = async move {
-                let mut roots = folders.iter().cloned();
-                let mut watch = Watch::new(roots.next()?, Detail::Folders);
-                for root in roots {
-                    watch = watch.and(root);
-                }
-                // Not what is below them, which may be a great deal.
-                let wanted = folders.clone();
-                let watch = watch.skipping(move |folder| !wanted.contains(folder));
-                Watcher::start(watch, move |changes| {
-                    let ours = changes.iter().any(|change| match change {
-                        Change::In(folder) => folders.contains(folder),
-                        _ => true,
-                    });
-                    if ours {
-                        let _ = tell.unbounded_send(());
-                    }
-                })
-                .ok()
-            };
-            let watcher = cx.background_executor().spawn(start).await;
-            while watcher.is_some() && told.next().await.is_some() {
-                if configuration.update(cx, Self::reload).is_err() {
-                    return;
-                }
-            }
-        }));
+        self.watching = Some(watching(folders, cx, Self::reload));
     }
+}
+
+/// What the person set in the app has the last word.
+fn lay_over(reader: &mut Reader, own: &Settings) {
+    reader.over(own.file(), own.over_ghostty());
+}
+
+/// Has `changed` hear of a change in one of these folders, and not of what
+/// happens below them, for as long as the task is kept. Where folders can't be
+/// watched it hears of nothing.
+pub fn watching<T: 'static>(
+    folders: BTreeSet<PathBuf>,
+    cx: &mut Context<T>,
+    changed: fn(&mut T, &mut Context<T>),
+) -> Task<()> {
+    cx.spawn(async move |it, cx| {
+        let (tell, mut told) = mpsc::unbounded();
+        let start = async move {
+            let mut roots = folders.iter().cloned();
+            let mut watch = Watch::new(roots.next()?, Detail::Folders);
+            for root in roots {
+                watch = watch.and(root);
+            }
+            // Not what is below them, which may be a great deal.
+            let wanted = folders.clone();
+            let watch = watch.skipping(move |folder| !wanted.contains(folder));
+            Watcher::start(watch, move |changes| {
+                let ours = changes.iter().any(|change| match change {
+                    Change::In(folder) => folders.contains(folder),
+                    _ => true,
+                });
+                if ours {
+                    let _ = tell.unbounded_send(());
+                }
+            })
+            .ok()
+        };
+        let watcher = cx.background_executor().spawn(start).await;
+        while watcher.is_some() && told.next().await.is_some() {
+            if it.update(cx, changed).is_err() {
+                return;
+            }
+        }
+    })
 }
 
 fn appearance(appearance: WindowAppearance) -> Appearance {
@@ -242,6 +286,13 @@ mod tests {
     use super::*;
     use gpui::TestAppContext;
     use std::fs;
+
+    fn open(platform: &Platform, cx: &mut TestAppContext) -> Entity<Configuration> {
+        cx.update(|cx| {
+            let own = Settings::open(platform, cx);
+            Configuration::open(platform, &own, cx)
+        })
+    }
 
     /// Where this system has it.
     fn write(platform: &Platform, text: &str) -> PathBuf {
@@ -295,7 +346,7 @@ mod tests {
         cx.executor().allow_parking();
         let platform = Platform::isolated(crate::APP).unwrap();
         write(&platform, "cursor-style = bar\nkeybind = cmd+q=unbind\n");
-        let configuration = cx.update(|cx| Configuration::open(&platform, cx));
+        let configuration = open(&platform, cx);
         configuration.read_with(cx, |configuration, _| {
             assert_eq!(configuration.settings().cursor, ghostty_vt::CursorShape::Bar);
             assert_eq!(configuration.quits(), !cfg!(target_os = "macos"));
@@ -318,7 +369,7 @@ mod tests {
             let keys = configuration.settings().keybinds.iter();
             keys.filter(|binding| binding.actions[0].name() == name).count()
         };
-        let configuration = cx.update(|cx| Configuration::open(&platform, cx));
+        let configuration = open(&platform, cx);
         configuration.read_with(cx, |configuration, _| {
             assert!(configuration.quits());
             assert_eq!(configuration.loaded.not_applied, []);
@@ -346,7 +397,7 @@ mod tests {
         use ghostty_vt::OptionAsAlt;
         cx.executor().allow_parking();
         let platform = Platform::isolated(crate::APP).unwrap();
-        let configuration = cx.update(|cx| Configuration::open(&platform, cx));
+        let configuration = open(&platform, cx);
         let on = |layout: &str, cx: &mut TestAppContext| {
             configuration.update(cx, |configuration, cx| {
                 configuration.types_on(format!("com.apple.keylayout.{layout}"), cx);

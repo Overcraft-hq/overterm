@@ -1,0 +1,19 @@
+[package]
+name = "overterm-kube-metrics"
+description = "What a cluster's pods and nodes use, now and since somebody looks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+overterm-kube-rows = { path = "../kube-rows" }
+serde = { workspace = true, features = ["derive"] }
+# A quantity's own text, and one odd entry of a list left out alone.
+serde_json = { workspace = true, features = ["raw_value"] }
+
+[dev-dependencies]
+proptest.workspace = true

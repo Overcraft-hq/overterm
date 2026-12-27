@@ -200,6 +200,32 @@ final class TerraformValidationTests: XCTestCase {
         XCTAssertEqual(TerraformValidation.range(from: .init(line: 1, column: 1, byte: 0), to: nil, in: "" as NSString), NSRange(location: 0, length: 0))
     }
 
+    /// No end: the whole character at the start, not half of a pair.
+    func testARangeWithoutAnEndIsAWholeCharacter() {
+        let text = "a = 🌍é\r\n" as NSString
+        let emoji = TerraformValidation.range(from: .init(line: 1, column: 5, byte: 0), to: nil, in: text)
+        XCTAssertEqual(text.substring(with: emoji), "🌍")
+        let letter = TerraformValidation.range(from: .init(line: 1, column: 1, byte: 0), to: nil, in: text)
+        XCTAssertEqual(letter, NSRange(location: 0, length: 1))
+    }
+
+    /// One entry that is none takes nothing else away, and a folder that
+    /// isn't valid is never said to be.
+    func testWhatCantBeReadIsSaid() throws {
+        func decode(_ text: String) throws -> TerraformValidation { try TerraformValidation.decode(Data(text.utf8)) }
+        let odd = try decode(#"{"format_version":"1.0","valid":false,"diagnostics":[{"severity":"error","summary":"a"},7]}"#)
+        XCTAssertEqual(odd.diagnostics.map(\.summary), ["a", "1 more of Terraform's diagnostics couldn't be read"])
+        XCTAssertEqual(odd.errors, 2)
+        let warned = try decode(#"{"format_version":"1.0","valid":true,"diagnostics":[null]}"#)
+        XCTAssertEqual([warned.errors, warned.warnings], [0, 1], "valid all the same")
+        for text in [#"{"valid":false}"#, #"{"valid":false,"diagnostics":[]}"#, #"{"valid":false,"diagnostics":{"a":1}}"#] {
+            XCTAssertEqual(try decode(text).errors, 1, text)
+        }
+        XCTAssertThrowsError(try decode(#"{"format_version":"1.0","diagnostics":[]}"#)) {
+            XCTAssertEqual($0 as? TerraformValidation.DecodeError, .noAnswer)
+        }
+    }
+
     func testFirstErrorOfFmt() {
         let stderr = "\nError: Invalid expression\n\n  on <stdin> line 2, in locals:\n   2:  a  =  \n\nExpected the start of an expression.\n"
         XCTAssertEqual(TerraformEditorModel.firstError(stderr), "line 2: Invalid expression")

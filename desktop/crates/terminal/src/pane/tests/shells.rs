@@ -1,6 +1,5 @@
 //! What the shells' own scripts tell the pane, from real shells in empty homes.
 
-use super::protocols::steps;
 use super::told::*;
 use super::*;
 use ghostty_config::{ShellFeatures, ShellIntegration};
@@ -22,7 +21,7 @@ fn a_shell_marks_its_prompts_and_commands(cx: &mut TestAppContext) {
     for (shell, file) in shells() {
         let settings = TerminalSettings::default();
         let (pane, cx) = open_shell_in(Some(shell), &[(file, PROMPT)], settings, cx);
-        let (all, _watching) = steps(&pane, cx);
+        let all = pane.steps();
         until(&pane, cx, |pane| prompts(pane, 1));
         let one = told(&pane, "sleep 0.05; (exit 7)", &all, cx);
         let command = Some("sleep 0.05; (exit 7)".to_owned());
@@ -109,7 +108,7 @@ fn a_bash_with_names_of_its_own_for_folders_is_asked_for_the_usual_ones(cx: &mut
             }
         })
     });
-    let (all, _watching) = steps(&pane, cx);
+    let all = pane.steps();
     until(&pane, cx, |pane| prompts(pane, 1));
     let is = |path: &str| folder.lock().unwrap().as_path() == Path::new(path);
     told(&pane, "mkdir a far none; cd a", &all, cx);
@@ -155,13 +154,18 @@ fn what_the_person_set_up_works_as_before(cx: &mut TestAppContext) {
         let files = if is_zsh { zsh } else { bash };
         let settings = TerminalSettings::default();
         let (pane, cx) = open_shell_in(Some(shell), files, settings, cx);
-        let (all, _watching) = steps(&pane, cx);
+        let all = pane.steps();
         until(&pane, cx, |pane| prompts(pane, 1));
         let one = told(&pane, "sh -c 'exit 5'", &all, cx);
         assert_eq!(ended(&one).map(|(code, _)| code), Some(5), "{shell}: {one:?}");
         until(&pane, cx, |pane| pane.text().contains("\n$ was 5"));
         run(&pane, "echo \"login $LOGIN\"; env | grep -c OVERTERM_", cx);
-        until(&pane, cx, |pane| pane.text().contains("\nlogin read\n0\n"));
+        // macOS's bash says between the two, now and then, that it could not give
+        // a program a group of its own ("child setpgid").
+        until(&pane, cx, |pane| {
+            let text = pane.text();
+            text.contains("\nlogin read\n") && text.contains("\n0\n")
+        });
         if is_zsh {
             run(&pane, "echo \"at ${ZDOTDIR#$HOME}\"", cx);
             until(&pane, cx, |pane| pane.text().contains("\nat /there"));
@@ -191,7 +195,7 @@ fn a_shell_can_be_left_alone(cx: &mut TestAppContext) {
                 ..TerminalSettings::default()
             };
             let (pane, cx) = open_shell_in(Some(shell), &[(file, PROMPT)], settings, cx);
-            let (all, _watching) = steps(&pane, cx);
+            let all = pane.steps();
             until(&pane, cx, |pane| prompts(pane, 1));
             run(&pane, "echo d''one", cx);
             until(&pane, cx, |pane| pane.text().contains("\ndone") && prompts(pane, 2));
@@ -209,7 +213,7 @@ fn the_keyboard_is_the_shells_again_after_a_program_that_died(cx: &mut TestAppCo
     for (shell, file) in shells() {
         let settings = TerminalSettings::default();
         let (pane, cx) = open_shell_in(Some(shell), &[(file, PROMPT)], settings, cx);
-        let (all, _watching) = steps(&pane, cx);
+        let all = pane.steps();
         until(&pane, cx, |pane| prompts(pane, 1));
         told(&pane, "printf '\\033[=31u'", &all, cx);
         run(&pane, "echo it w''orks", cx);
@@ -282,5 +286,35 @@ fn a_click_moves_the_cursor_in_a_real_shell(cx: &mut TestAppContext) {
         click_and_type(&pane, "middle", 3, "7", cx);
         shows("mid7dle", cx);
         assert_eq!(*bells.lock().unwrap(), 0, "{shell}");
+    }
+}
+
+/// What is put in then is the shell's alone.
+#[gpui::test]
+fn a_real_shell_is_free_at_its_empty_prompt_and_only_there(cx: &mut TestAppContext) {
+    for (shell, _) in shells() {
+        let files: &[(&str, &str)] = if shell.ends_with("zsh") {
+            &[(".zshrc", "PS1=$'top\\n$ '; RPS1=right\n")]
+        } else {
+            &[(".profile", "PS1='top\\n$ '\n")]
+        };
+        let (pane, cx) = open_shell_in(Some(shell), files, TerminalSettings::default(), cx);
+        let free = |pane: &TerminalPane| (pane.is_free(), pane.is_shells()());
+        until(&pane, cx, |pane| prompts(pane, 1));
+        until(&pane, cx, |pane| free(pane) == (true, true));
+        pane.update(cx, |pane, cx| pane.type_text("ls", cx));
+        until(&pane, cx, |pane| free(pane) == (false, true));
+        // Taken back with the shell's own key.
+        pane.update(cx, |pane, cx| pane.press(Key::U, Modifiers::CONTROL, cx));
+        until(&pane, cx, |pane| free(pane) == (true, true));
+        // It asks, as an agent or `rm -i` would.
+        run(&pane, "cat", cx);
+        until(&pane, cx, |pane| free(pane) == (false, false));
+        pane.update(cx, |pane, cx| pane.press(Key::D, Modifiers::CONTROL, cx));
+        until(&pane, cx, |pane| free(pane) == (true, true));
+        // Another program in the shell's place, with its number and its marks.
+        run(&pane, "exec sh -c \"printf '\\033]133;A\\007? \\033]133;B\\007'; exec cat\"", cx);
+        let asks = |pane: &TerminalPane| pane.text().trim_end().ends_with("\n?");
+        until(&pane, cx, |pane| asks(pane) && free(pane) == (true, false));
     }
 }

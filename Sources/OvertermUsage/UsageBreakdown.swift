@@ -15,7 +15,7 @@ package struct UsageBreakdown: Equatable, Sendable {
         /// The folder the agent ran in, as its log says; nil when it
         /// doesn't.
         package let folder: String?
-        /// Tokens by hour and model.
+        /// Tokens by hour, and by what prices them.
         package let slices: [UsageSlice.Key: UsageTokens]
 
         package init(provider: UsageSnapshot.Provider, session: String, folder: String?, slices: [UsageSlice.Key: UsageTokens]) {
@@ -33,7 +33,7 @@ package struct UsageBreakdown: Equatable, Sendable {
     }
 
     /// Everything in it, by model: what the card's total says.
-    package var spend: UsageSpend { UsageSpend.of(Self.byModel(entries)) }
+    package var spend: UsageSpend { UsageSpend.of(Self.charges(entries)) }
 
     package var isEmpty: Bool { entries.allSatisfy { $0.slices.values.allSatisfy { $0.total == 0 } } }
 
@@ -48,17 +48,17 @@ package struct UsageBreakdown: Equatable, Sendable {
         package let last: Date?
     }
 
-    /// The tokens by model of some entries, from `start` on.
-    private static func byModel(_ entries: [Entry], from start: Date? = nil, to end: Date? = nil) -> [String: UsageTokens] {
-        var models = [String: UsageTokens]()
+    /// The tokens of some entries by what prices them, from `start` on.
+    private static func charges(_ entries: [Entry], from start: Date? = nil, to end: Date? = nil) -> [UsageCharge: UsageTokens] {
+        var charges = [UsageCharge: UsageTokens]()
         for entry in entries {
             for (key, tokens) in entry.slices {
                 if let start, key.hour < UsageTailScanner.hour(of: start) { continue }
                 if let end, key.hour >= end { continue }
-                models[key.model] = (models[key.model] ?? UsageTokens()) + tokens
+                charges[key.charge] = (charges[key.charge] ?? UsageTokens()) + tokens
             }
         }
-        return models
+        return charges
     }
 
     private static func last(_ entries: [Entry]) -> Date? {
@@ -90,7 +90,7 @@ package struct UsageBreakdown: Equatable, Sendable {
             groups.map { folder, entries in
                 Row(
                     id: "folder:" + folder, title: folder.isEmpty ? "No folder in its log" : (folder as NSString).lastPathComponent,
-                    detail: folder.isEmpty ? nil : Self.tilde(folder, home: home), provider: nil, spend: UsageSpend.of(Self.byModel(entries)),
+                    detail: folder.isEmpty ? nil : Self.tilde(folder, home: home), provider: nil, spend: UsageSpend.of(Self.charges(entries)),
                     last: Self.last(entries))
             })
     }
@@ -106,18 +106,19 @@ package struct UsageBreakdown: Equatable, Sendable {
                 return Row(
                     id: "session:" + id,
                     title: (folder.map { (Self.root(of: $0, in: roots) as NSString).lastPathComponent } ?? "No folder") + " · " + short,
-                    detail: folder.map { Self.tilde($0, home: home) }, provider: first.provider, spend: UsageSpend.of(Self.byModel(entries)),
+                    detail: folder.map { Self.tilde($0, home: home) }, provider: first.provider, spend: UsageSpend.of(Self.charges(entries)),
                     last: Self.last(entries))
             })
     }
 
     /// Spend by model, the most first.
     package func byModel() -> [Row] {
-        Self.ranked(
-            Self.byModel(entries).map { model, tokens in
+        let charges = Self.charges(entries)
+        return Self.ranked(
+            Set(charges.keys.map(\.model)).map { model in
                 Row(
                     id: "model:" + model, title: model.isEmpty ? "No model named" : ModelPricing.shortName(model),
-                    detail: model.isEmpty ? nil : model, provider: nil, spend: UsageSpend.of([model: tokens]),
+                    detail: model.isEmpty ? nil : model, provider: nil, spend: UsageSpend.of(charges.filter { $0.key.model == model }),
                     last: Self.last(entries.filter { $0.slices.keys.contains { $0.model == model } }))
             })
     }
@@ -131,7 +132,7 @@ package struct UsageBreakdown: Equatable, Sendable {
         while day <= now, guardCount < 400 {
             guardCount += 1
             guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
-            days.append(Day(day: day, spend: UsageSpend.of(Self.byModel(entries, from: max(day, start), to: next))))
+            days.append(Day(day: day, spend: UsageSpend.of(Self.charges(entries, from: max(day, start), to: next))))
             day = next
         }
         return days

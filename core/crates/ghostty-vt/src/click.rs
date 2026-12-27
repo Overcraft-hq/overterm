@@ -3,6 +3,8 @@
 //! they had been typed, `click_events` for the click itself. The library reads
 //! those and doesn't hand them on, so they are read here again. How far the
 //! arrows go is counted as Ghostty counts it (`Screen.zig`, promptClickMove).
+//!
+//! And whether anything is typed there, which the same marks tell.
 
 use crate::raw::get;
 use crate::{Point, Terminal, keys};
@@ -108,6 +110,27 @@ impl Terminal {
         };
         let row = at.row.saturating_sub(top);
         Some(format!("\x1b[<0;{};{}M", u32::from(at.col) + 1, u64::from(row) + 1).into_bytes())
+    }
+
+    /// Whether the shell waits at its prompt with nothing typed there. That is by its
+    /// marks alone: a shell that makes none is never said to wait, and one that was left
+    /// without a mark, for another program, still is.
+    pub fn is_at_empty_prompt(&mut self) -> bool {
+        // Typing begins once the whole prompt is there.
+        if !self.state().typing || self.modes().alternate_screen || !self.is_at_prompt() {
+            return false;
+        }
+        let Some(first) = self.prompt_row() else { return false };
+        // Below the cursor too, which may have been moved up in what is typed.
+        let end = u32::try_from(self.scroll_position().total).unwrap_or(u32::MAX);
+        let (cursor, cols) = (self.cursor(), self.columns());
+        let is_there = |at: Point| {
+            // zsh takes back what was typed by blanks over it, where something is shown
+            // at the line's right: one after the cursor is no text.
+            let is_before = (at.row, at.col) < (cursor.row, cursor.col);
+            self.is_typed(at) && (is_before || self.cell(at).is_some_and(|it| !is_blank(it)))
+        };
+        !(first..end).any(|row| (0..cols).any(|col| is_there(Point::new(col, row))))
     }
 
     /// The first row of the prompt the cursor is at.
@@ -224,6 +247,11 @@ impl Terminal {
         }
         kind
     }
+}
+
+/// A cell with nothing to see in it.
+fn is_blank(cell: sys::GhosttyCell) -> bool {
+    matches!(bits(cell, cell::CODEPOINT), 0 | 0x20)
 }
 
 #[cfg(test)]

@@ -17,7 +17,7 @@ use crate::{Kubectls, Limits};
 /// test.
 struct Fast(Instant);
 
-const TIMES: u32 = 8;
+const TIMES: u32 = 4;
 
 impl Clock for Fast {
     fn now(&self) -> Now {

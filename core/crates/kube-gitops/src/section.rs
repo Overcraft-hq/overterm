@@ -405,25 +405,47 @@ fn and_more(first: &str, count: usize) -> String {
 fn by_cells(role: Role, cell: &dyn Fn(&str) -> String, status: &str) -> (State, String) {
     let or = |said: String, instead: &str| if said.is_empty() { instead.into() } else { said };
     const NOTHING: &str = "no status yet";
+    let state = state_by(role, cell);
     if role == Role::Application {
         let (sync, health) = (cell("Sync Status"), cell("Health Status"));
         let words = [&*sync, &*health].into_iter().filter(|word| !word.is_empty());
         let said = message::line(&words.collect::<Vec<_>>().join(", "));
-        let state = match (&*sync, &*health) {
+        return (state, or(said, NOTHING));
+    }
+    let said = message::line(&message::kept(status));
+    let instead = match state {
+        State::Ready => "Ready",
+        State::Failed => "not Ready",
+        State::Progressing => "reconciling",
+        _ => NOTHING,
+    };
+    (state, or(said, instead))
+}
+
+fn state_by(role: Role, cell: &dyn Fn(&str) -> String) -> State {
+    if role == Role::Application {
+        return match (&*cell("Sync Status"), &*cell("Health Status")) {
             (_, "Degraded") => State::Failed,
             ("Synced", "Healthy" | "Suspended") => State::Ready,
             (_, "Progressing" | "Missing") => State::Progressing,
             _ => State::Unknown,
         };
-        return (state, or(said, NOTHING));
     }
-    let said = message::line(&message::kept(status));
     match &*cell("Ready") {
-        "True" => (State::Ready, or(said, "Ready")),
-        "False" => (State::Failed, or(said, "not Ready")),
-        "Unknown" => (State::Progressing, or(said, "reconciling")),
-        _ => (State::Unknown, or(said, NOTHING)),
+        "True" => State::Ready,
+        "False" => State::Failed,
+        "Unknown" => State::Progressing,
+        _ => State::Unknown,
     }
+}
+
+/// How `listed` is, as far as its cells say.
+pub(crate) fn state_by_cells(role: Role, listed: Listed) -> State {
+    let columns = listed.list().columns();
+    state_by(role, &|name| {
+        let at = columns.find(name);
+        at.map_or("", |at| listed.row().cell(at).text).trim().to_owned()
+    })
 }
 
 fn into(object: &Object) -> String {

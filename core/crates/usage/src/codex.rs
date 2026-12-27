@@ -65,7 +65,25 @@ impl Codex {
         let (mut rollouts, compressed) = self.rollouts();
         rollouts.sort_by(|one, other| (one.made, &one.path).cmp(&(other.made, &other.path)));
         self.heads.forget_all_but(rollouts.iter());
+        self.reader.forget_all_but(rollouts.iter());
+        self.read(&rollouts, &compressed, since, now, cancel)
+    }
 
+    /// Every answer of one session, by its log. `None`: there is no such log. As
+    /// with Claude Code's it is read once, and then where it has grown.
+    pub fn session(&mut self, log: &Path, now: Timestamp, cancel: &AtomicBool) -> Option<Spending> {
+        let log = [Listed::at(log.to_owned())?];
+        Some(self.read(&log, &[], Timestamp::UNIX_EPOCH, now, cancel))
+    }
+
+    fn read(
+        &mut self,
+        rollouts: &[Listed],
+        compressed: &[Listed],
+        since: Timestamp,
+        now: Timestamp,
+        cancel: &AtomicBool,
+    ) -> Spending {
         let mut found = Gathering::new(Agent::Codex, since, now);
         let since = moment::seconds(since);
         let left = self.reader.read_all(rollouts.iter(), since, cancel, |file, known| {
@@ -158,6 +176,40 @@ impl Codex {
 /// Where the rollouts are, and how deep: a folder for each year, month and day.
 const FOLDERS: [(&str, usize); 2] = [("sessions", 4), ("archived_sessions", 1)];
 
+/// The rollouts of a home that Codex can go on with: none that the person put away.
+pub(crate) fn conversations(home: &Path) -> Vec<Listed> {
+    let mut found = Vec::new();
+    let (name, depth) = FOLDERS[0];
+    below(&home.join(name), depth, &mut found, &mut Vec::new());
+    found
+}
+
+/// What the person called his sessions: `/rename` writes a line of its own each
+/// time, and the last one holds.
+pub(crate) fn names(index: &Path) -> HashMap<String, String> {
+    #[derive(Deserialize)]
+    struct Named {
+        id: String,
+        thread_name: String,
+    }
+    let mut names = HashMap::new();
+    if let Ok(file) = File::open(index) {
+        // What was read before an error is as good.
+        let _ = lines::forwards(file, 16 << 20, |line| {
+            if let Some(Named { id, thread_name }) = json::object(line) {
+                names.insert(id, thread_name);
+            }
+            ControlFlow::Continue(())
+        });
+    }
+    names
+}
+
+/// Where they are.
+pub(crate) fn names_in(home: &Path) -> PathBuf {
+    home.join("session_index.jsonl")
+}
+
 fn below(folder: &Path, depth: usize, plain: &mut Vec<Listed>, compressed: &mut Vec<Listed>) {
     for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
         let path = entry.path();
@@ -175,13 +227,13 @@ fn below(folder: &Path, depth: usize, plain: &mut Vec<Listed>, compressed: &mut 
 
 /// What a rollout's first line says of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Head {
+pub(crate) struct Head {
     /// The one that a person started: the session of an agent that it started
     /// itself is part of it.
-    session: String,
-    folder: Option<String>,
+    pub session: String,
+    pub folder: Option<String>,
     /// A person started it, and no agent.
-    is_a_persons: bool,
+    pub is_a_persons: bool,
     /// The session that the running total is of: a fork goes on with its
     /// parent's.
     total: String,
@@ -192,7 +244,7 @@ struct Head {
 /// The first line has all that the model was told before anything else.
 const HEAD: u64 = 16 << 20;
 
-fn read_head(path: &Path) -> Head {
+pub(crate) fn read_head(path: &Path) -> Head {
     #[derive(Deserialize)]
     struct First {
         #[serde(default)]
@@ -280,6 +332,12 @@ pub(crate) struct Line<P> {
     #[serde(rename = "type", default)]
     pub kind: String,
     pub payload: P,
+}
+
+impl<P> Line<P> {
+    pub fn at(&self) -> Option<Timestamp> {
+        moment(&self.timestamp)
+    }
 }
 
 #[derive(Deserialize)]
@@ -627,6 +685,26 @@ mod tests {
 
     fn total(spending: &Spending) -> u64 {
         spending.tokens().total()
+    }
+
+    /// For a tab: its session alone, and read once.
+    #[test]
+    fn one_session_by_its_log() {
+        let home = Home::new();
+        let one = [meta(0, "one", None), model(1, "gpt-5.6"), record(2, "a", None, 5)].concat();
+        let one = home.write("one", &one);
+        home.write("two", &[meta(0, "two", None), record(2, "b", None, 50)].concat());
+        let mut codex = home.codex();
+        let log = codex.newest_in("/src/app").unwrap();
+        assert!(log.to_string_lossy().contains("rollout-"));
+        let found = codex.session(&one, now(), &NEVER).unwrap();
+        assert_eq!(by_model(&found), [("gpt-5.6".to_owned(), 5)]);
+        let before = codex.work();
+        assert_eq!(total(&codex.session(&one, now(), &NEVER).unwrap()), 5);
+        assert_eq!(codex.work(), before);
+        home.write("one", &record(9, "c", None, 7));
+        assert_eq!(total(&codex.session(&one, now(), &NEVER).unwrap()), 12);
+        assert!(codex.session(&one.with_file_name("no.jsonl"), now(), &NEVER).is_none());
     }
 
     #[test]

@@ -135,6 +135,83 @@ fn what_terraform_is_asked_to_write_is_not_answered_from_here() {
     }
 }
 
+/// Nobody allows what he wasn't shown.
+#[test]
+fn a_yes_needs_all_of_it_shown() {
+    let command: Vec<String> = (0..20).map(|it| format!("echo {it}")).collect();
+    let long = question(&codex(&command.join("\n    "), 1));
+    let lines = long.about.len();
+    assert!(lines >= 20, "{lines}");
+    // Yes, always and no, by how much of it was in sight.
+    let may = |question: &Question, shown| [1, 2, 3].map(|it| question.may_take(it, shown));
+    assert_eq!(may(&long, 0), [false, false, true]);
+    assert_eq!(may(&long, lines - 1), [false, false, true]);
+    assert_eq!(may(&long, lines), [true, true, true]);
+    assert_eq!([0, 4].map(|it| long.may_take(it, lines)), [false; 2], "it isn't among them");
+    // More may stand above the screen.
+    let mut above = long.clone();
+    above.begins_above = true;
+    assert_eq!(may(&above, usize::MAX), [false, false, true]);
+    let terraform = question(&codex("terraform apply", 1));
+    assert!(terraform.terraform.is_some());
+    assert_eq!(may(&terraform, usize::MAX), [false; 3], "in its pane alone");
+}
+
+/// For who has only a notice of it: the one yes that goes no further, and the one no
+/// that can be nothing else.
+#[test]
+fn the_yes_and_the_no_that_are_certain() {
+    let of = |choices: &[&str]| {
+        let line = |(at, it): (usize, &&str)| {
+            format!("{} {}. {it}\n", if at == 0 { '❯' } else { ' ' }, at + 1)
+        };
+        let choices: String = choices.iter().enumerate().map(line).collect();
+        let question = question(&screen(&format!("Do you want to proceed?\n{choices}")));
+        let number = |it: Option<&overterm_agents::question::Choice>| it.map(|it| it.number);
+        (number(question.allow_once()), number(question.certain_no()))
+    };
+    for (choices, expected) in [
+        (&["Yes", "No"][..], (Some(1), Some(2))),
+        (
+            &["Yes, proceed (y)", "Yes, and don't ask again (p)", "No, and tell Codex (esc)"],
+            (Some(1), Some(3)),
+        ),
+        (
+            &["Allow once", "Allow for this session", "No, suggest changes (esc)"],
+            (Some(1), Some(3)),
+        ),
+        (&["Yes, allow all edits during this session", "Yes", "No (esc)"], (Some(2), Some(3))),
+        // A plan of Claude Code's: each yes says how it goes on.
+        (
+            &["Yes, and auto-accept edits", "Yes, and manually approve edits", "No, keep planning"],
+            (None, Some(3)),
+        ),
+        // More than this once, whatever is in the brackets.
+        (&["Yes (for all files)", "No"], (None, Some(2))),
+        (&["Yes", "Yes, proceed", "No"], (None, Some(3))),
+        // No no among them, or none that is certain.
+        (&["Yes", "Later"], (None, None)),
+        (&["With tests", "No tests"], (None, None)),
+        (&["Yes", "No, go on without it", "No, stop"], (None, None)),
+    ] {
+        assert_eq!(of(choices), expected, "{choices:?}");
+    }
+}
+
+#[test]
+fn what_is_shown_in_other_words_is_said_to_be() {
+    for (command, is_masked) in [
+        ("make deploy", false),
+        ("mysql -pmade-up-pw", true),
+        ("rm \u{202e}txt.a", true),
+        ("echo 'grüße'", false),
+    ] {
+        for now in [codex(command, 1), claude(command)] {
+            assert_eq!(question(&now).is_masked, is_masked, "{command}");
+        }
+    }
+}
+
 #[test]
 fn a_reply_waits_for_its_words() {
     let before = screen("What should it be called?\n\n> ");

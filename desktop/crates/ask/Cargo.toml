@@ -1,0 +1,28 @@
+[package]
+name = "overterm-ask"
+description = "What an agent asks the person, as a card over its pane"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+overterm-bridge = { path = "../../../core/crates/bridge" }
+overterm-field = { path = "../field" }
+overterm-window = { path = "../window" }
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+image = { workspace = true, features = ["png"] }
+overterm-fonts = { path = "../fonts" }
+
+# What draws a picture where there is no screen.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_platform_apple = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gpui_renderer_wgpu = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

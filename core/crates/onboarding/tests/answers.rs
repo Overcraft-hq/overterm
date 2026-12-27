@@ -2,7 +2,7 @@
 //! (`Tests/Answers/onboarding`).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use overterm_answers::{load, text, texts};
@@ -87,7 +87,7 @@ fn a_fresh_install() {
         let contents = input["contents"].as_object().expect("contents");
         json!(fresh_install::ghostty_sets_theme(&files, Path::new(HOME), |path| {
             contents
-                .get(path.to_string_lossy().as_ref())
+                .get(&path.to_string_lossy().replace(MAIN_SEPARATOR, "/"))
                 .and_then(Value::as_str)
                 .map(str::to_string)
         }))

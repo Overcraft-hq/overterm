@@ -453,6 +453,42 @@ fn whose_line_it_is() {
     }
 }
 
+/// All that its commit says, over the foot.
+#[test]
+fn the_whole_message_of_a_commit() {
+    for (look, name) in looks() {
+        let Some((checkout, mut stage)) = changed_sample(look.clone()) else { return };
+        let message = "Greet by name\n\nThe page said “Hello” to everybody, and a person who \
+                       came back couldn’t tell whether it knew them. It takes the name from the \
+                       account now, and says none where there is none.\n\nReviewed by Bob.";
+        checkout.git(&["commit", "--amend", "--quiet", "--message", message]).unwrap();
+        let remote = "git@github.com:acme/shop.git";
+        checkout.git(&["remote", "add", "origin", remote]).unwrap();
+        checkout.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]).unwrap();
+        stage.update(|pane, window, cx| pane.look_at_file(window, cx));
+        let begun = std::time::Instant::now();
+        let goes_on = |stage: &mut Stage, what: &str| {
+            assert!(begun.elapsed() < Duration::from_secs(20), "git never answered: {what}");
+            stage.cx.advance_clock(Duration::from_secs(1));
+            stage.settle();
+        };
+        while stage.update(|pane, _, cx| !pane.has_commit(cx)) {
+            goes_on(&mut stage, "whose it is");
+        }
+        let before = count(&stage.picture("without"), look.raised);
+        stage.update(|pane, window, cx| pane.show_commit(window, cx));
+        let is_told = |pane: &EditorPane| {
+            pane.carded().is_some_and(|(told, page)| told.is_some() && page.is_some())
+        };
+        while !stage.update(|pane, _, _| is_told(pane)) {
+            goes_on(&mut stage, "what it says");
+        }
+        stage.settle();
+        let after = count(&stage.picture(&format!("commit-{name}")), look.raised);
+        assert!(after > before + 100_000, "{after} after {before}");
+    }
+}
+
 /// The old lines of a change under what they are now, and of lines that are
 /// gone where they were.
 #[test]

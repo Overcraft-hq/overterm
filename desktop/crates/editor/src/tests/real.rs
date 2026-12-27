@@ -65,7 +65,7 @@ fn comes(
 
 fn press(command: &str, cx: &mut VisualTestContext) {
     let command = Command::named(command).unwrap();
-    cx.simulate_keystrokes(command.keys()[0]);
+    cx.simulate_keystrokes(command.ours()[0]);
 }
 
 fn text(pane: &Pane, cx: &mut VisualTestContext) -> String {

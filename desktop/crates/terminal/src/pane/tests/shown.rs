@@ -72,7 +72,38 @@ fn a_shell_that_runs_something_says_so(cx: &mut TestAppContext) {
     until(&pane, cx, |pane| pane.text().contains("it ran") && !runs(pane));
     run(&pane, "sleep 100", cx);
     until(&pane, cx, runs);
-    pane.update(cx, |pane, cx| pane.type_text("\x03", cx));
+    // The shell gives the terminal away a moment before what it started is that
+    // program: a ^C just then is the shell's, and ends nothing.
+    for _ in 0..60 {
+        pane.update(cx, |pane, cx| pane.type_text("\x03", cx));
+        let begun = std::time::Instant::now();
+        while pane.update(cx, |pane, _| runs(pane)) && begun.elapsed() < Duration::from_secs(1) {
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        if !pane.update(cx, |pane, _| runs(pane)) {
+            break;
+        }
+    }
     until(&pane, cx, |pane| !runs(pane));
     assert!(!open(&mut cx.cx.clone()).0.update(cx, |pane, _| runs(pane)), "no program at all");
+}
+
+/// What a program shows is what it shows, wherever the person looks.
+#[gpui::test]
+fn what_the_program_shows_while_one_looks_back(cx: &mut TestAppContext) {
+    let (pane, cx) = open(cx);
+    let lines: String = (0..200).map(|it| format!("line {it}\r\n")).collect();
+    feed(&pane, &(lines + "\x1b[2J\x1b[Ha question\r\n\r\n  1. Yes"), cx);
+    let shows = |cx: &mut VisualTestContext| pane.update(cx, |pane, _| pane.shows())();
+    let (text, columns) = shows(cx);
+    let wide = pane.update(cx, |pane, _| pane.grid().cols);
+    assert_eq!((text.as_str(), columns), ("a question\n\n  1. Yes", usize::from(wide)));
+    pane.update(cx, |pane, _| pane.terminal.with(|it| it.scroll(Scroll::Top)));
+    feed(&pane, "\r\n  2. No", cx);
+    assert!(pane.update(cx, |pane, _| pane.text()).starts_with("line 0"), "it was scrolled");
+    assert_eq!(shows(cx).0, "a question\n\n  1. Yes\n  2. No");
+    // A line that the terminal broke is one.
+    feed(&pane, &format!("\x1b[2J\x1b[H{}", "a".repeat(usize::from(wide) + 5)), cx);
+    assert_eq!(shows(cx).0, "a".repeat(usize::from(wide) + 5));
 }

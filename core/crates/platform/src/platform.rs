@@ -5,6 +5,7 @@ use std::sync::{Arc, OnceLock};
 
 use crate::environment;
 use crate::folders::{App, Folder, Folders};
+use crate::openers::Openers;
 use crate::private;
 use crate::process::Environment;
 use crate::secrets::{MemorySecrets, SecretStore, system_secrets};
@@ -33,6 +34,7 @@ struct Inner {
     /// None in an isolated run, and where there is none.
     secure_input: Option<SecureInput>,
     watchers: Watchers,
+    openers: Openers,
     isolated: Option<Isolated>,
 }
 
@@ -89,6 +91,7 @@ impl Platform {
             secrets: OnceLock::new(),
             secure_input: SecureInput::system(),
             watchers: Watchers::default(),
+            openers: Openers::system(),
             isolated: None,
         })))
     }
@@ -117,6 +120,7 @@ impl Platform {
             secrets: OnceLock::new(),
             secure_input: None,
             watchers: Watchers::default(),
+            openers: Openers::made_up(),
             isolated: Some(Isolated { root, own }),
         })))
     }
@@ -161,6 +165,11 @@ impl Platform {
     /// The watchers that whoever follows the same folder shares.
     pub fn watchers(&self) -> &Watchers {
         &self.0.watchers
+    }
+
+    /// The programs that open files, or in an isolated run those that a test installs.
+    pub fn openers(&self) -> &Openers {
+        &self.0.openers
     }
 
     /// The system's trash, or in an isolated run a folder of its own.

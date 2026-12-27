@@ -120,6 +120,14 @@ final class GitRunTests: XCTestCase {
 }
 
 extension GitRunTests {
+    /// The person's own configuration and login are theirs: a test that
+    /// passes with them may not without.
+    @MainActor func testAUnitTestHasNoneOfThePersonsGitOrGitHub() async throws {
+        let read = try await Git.run(["config", "--list", "--show-scope"], in: tmp)
+        XCTAssertFalse(read.contains("global\t") || read.contains("system\t"), "only the repository's")
+        XCTAssertNil(GitHub.executable, "no gh but the one that a test names")
+    }
+
     /// Started from a git hook or `git bisect run`, the app inherits the
     /// parent's repository: every call names its folder, so none of it
     /// reaches git — a scenario's `git init` once set core.bare in

@@ -157,3 +157,28 @@ fn the_wheel_has_the_last_word(cx: &mut TestAppContext) {
     let (row, rows) = caret(&pane, cx);
     assert!(row > rows, "row {row} of the {rows} on the screen");
 }
+
+/// Nor by the find bar, which holds the first lines under it while they are
+/// seen, and marks others with each step.
+#[gpui::test]
+fn the_wheel_goes_on_with_the_find_bar_open(cx: &mut TestAppContext) {
+    let (pane, cx) = of_text(&"let a = 1;\n".repeat(400), Options::default(), cx);
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") { "cmd-f" } else { "ctrl-f" });
+    cx.simulate_input("let");
+    super::finding::settle(cx);
+    settle(&pane, cx);
+    let mut tops = Vec::new();
+    for _ in 0..5 {
+        cx.simulate_event(ScrollEvent {
+            position: point(px(200.), px(200.)),
+            delta: ScrollDelta::Lines(point(0., -20.)),
+            ..Default::default()
+        });
+        settle(&pane, cx);
+        let top = |pane: &crate::EditorPane, cx: &gpui::App| {
+            pane.view.read(cx).visible_row_range().map_or(0, |rows| rows.start)
+        };
+        tops.push(pane.read_with(cx, top));
+    }
+    assert!(tops[0] > 0 && tops.windows(2).all(|two| two[0] < two[1]), "{tops:?}");
+}

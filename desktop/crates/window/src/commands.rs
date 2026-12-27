@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use ghostty_config::{Action, GotoSplit, Keybinds, NewSplit};
 use gpui::{App, Context, Div, SharedString, Window, actions, prelude::*};
 
-use overterm_field::edit;
+use overterm_field::{chosen, edit};
 
 use crate::card::with_key;
 use crate::keys;
@@ -132,13 +132,19 @@ impl Command {
         self.about.map_or(self.title, |it| it[usize::from(is_so)])
     }
 
-    /// The key it has here that isn't Ghostty's.
-    pub(crate) fn own_key(&self) -> Option<&'static str> {
-        self.keys.and_then(|(mac, other)| keys::here(mac, other))
+    /// The keys it has here that aren't Ghostty's: ours, or those the person chose.
+    pub(crate) fn own_keys(&self, cx: &App) -> Vec<String> {
+        let ours = self.keys.and_then(|(mac, other)| keys::here(mac, other));
+        let mut keys = chosen::keys(self.id, ours.as_slice(), cx);
+        // One key of what Ghostty does is among Ghostty's.
+        if self.ghostty().is_some() {
+            keys.retain(|it| it.contains(' '));
+        }
+        keys
     }
 
     /// What of Ghostty's it is.
-    pub(crate) fn ghostty(&self) -> Option<&Action> {
+    pub fn ghostty(&self) -> Option<&Action> {
         match &self.does {
             Does::Ghostty(action) => Some(action),
             Does::Own(..) => None,
@@ -148,8 +154,11 @@ impl Command {
     /// Its key as a person reads it, while it has one.
     pub(crate) fn key(&self, theirs: &Keybinds, cx: &App) -> Option<String> {
         match &self.does {
-            Does::Ghostty(action) => keys::words_of(action, theirs),
-            Does::Own(..) => keys::words_of_own(self.own_key()?, &*self.action(), cx),
+            Does::Ghostty(action) => {
+                let two = || keys::words_of_own(self.own_keys(cx).first()?, &*self.action(), cx);
+                keys::words_of(action, theirs).or_else(two)
+            }
+            Does::Own(..) => keys::words_of_own(self.own_keys(cx).first()?, &*self.action(), cx),
         }
     }
 
@@ -183,6 +192,11 @@ pub(crate) fn command_of(action: &dyn gpui::Action) -> Option<&'static Command> 
 
 pub(crate) fn all() -> &'static [Command] {
     &ALL
+}
+
+/// The one that is called so in the file of a person's keys.
+pub fn named(id: &str) -> Option<&'static Command> {
+    ALL.iter().find(|it| it.id == id)
 }
 
 fn ghostty<A: gpui::Action + Default>(
@@ -251,9 +265,9 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
             "tabs.markUnread",
             "Mark Tab as Unread",
             |it, _, _| it.tabs.selected().is_some_and(|it| !it.activity.needs_attention()),
-            |it, window, cx| {
+            |it, _, cx| {
                 if let Some(id) = it.tabs.selected_id() {
-                    it.change(id, |tab| tab.activity.mark_unread(), window, cx);
+                    it.mark_unread(id, cx);
                 }
             },
         )
@@ -409,15 +423,15 @@ static ALL: LazyLock<Vec<Command>> = LazyLock::new(|| {
         own::<NextColumn>(
             "columns.next",
             "Next Column",
-            |it, _, _| it.shown_panel().is_some(),
-            Workspace::step_column,
+            |it, _, _| it.has_columns(),
+            |it, window, cx| it.step_column(1, window, cx),
         )
         .on("f6", None),
         own::<PreviousColumn>(
             "columns.previous",
             "Previous Column",
-            |it, _, _| it.shown_panel().is_some(),
-            Workspace::step_column,
+            |it, _, _| it.has_columns(),
+            |it, window, cx| it.step_column(-1, window, cx),
         )
         .on("shift-f6", None),
         own::<Minimize>(

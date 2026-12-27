@@ -3,14 +3,14 @@
 //! `APIDiscoveryAnswerTests`).
 
 use std::fs;
-use std::path::Path;
+use std::path::{MAIN_SEPARATOR, Path};
 
 use overterm_answers::load;
 use overterm_api::discovery::{self, SPEC_PATHS, Source};
 use serde_json::{Value, json};
 
 fn relative(path: &Path, root: &Path) -> String {
-    path.strip_prefix(root).unwrap().display().to_string()
+    path.strip_prefix(root).unwrap().to_string_lossy().replace(MAIN_SEPARATOR, "/")
 }
 
 #[test]

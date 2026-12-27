@@ -1,0 +1,189 @@
+//! The files: `settings.json` and `keybindings.json`, which the person writes, and
+//! beside them what they last confirmed of the security settings.
+
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeSet;
+use std::fs::{self, File};
+use std::io::{self, Read as _, Write as _};
+use std::path::{Path, PathBuf};
+
+use overterm_platform::{Folder, Platform};
+use overterm_settings::read;
+use overterm_settings::store::Files;
+use overterm_settings::value::Value;
+
+use super::keys::Keys;
+use super::words::Fault;
+use crate::kept::write;
+
+pub(super) const FILE: &str = "settings.json";
+pub(super) const KEYS: &str = "keybindings.json";
+const CONFIRMED: &str = "settings-confirmed.json";
+/// Switches that only this app has. The list of settings is made from the Swift app's,
+/// and has no place for them yet: the settings page can't show them.
+pub(super) const OWN: [&str; 1] = [overterm_notify::SAYS_WHAT];
+/// A larger one is no settings file.
+const LARGEST: u64 = 4 << 20;
+
+pub(super) struct Disk {
+    platform: Platform,
+    folder: PathBuf,
+    /// As it was read last: what holds when it can't be read any more.
+    last: RefCell<Option<String>>,
+    /// Why it couldn't be, the last time.
+    fault: RefCell<Option<Fault>>,
+    /// It was read and made sense once, or something confirmed is kept.
+    is_known: Cell<bool>,
+    /// The keys as they last made sense.
+    keys: RefCell<Keys>,
+    /// Those of [`OWN`] that the file sets, as it last made sense.
+    own: RefCell<Vec<(&'static str, Value)>>,
+}
+
+impl Disk {
+    /// The app's own folder, which an isolated run has its own of.
+    pub fn new(platform: &Platform) -> Self {
+        let folder = platform.folders().path(Folder::Settings).to_owned();
+        let (last, fault, is_known, keys, own) = Default::default();
+        Self { platform: platform.clone(), folder, last, fault, is_known, keys, own }
+    }
+
+    pub fn file(&self) -> PathBuf {
+        self.folder.join(FILE)
+    }
+
+    pub fn fault(&self) -> Option<Fault> {
+        self.fault.borrow().clone()
+    }
+
+    /// The keys the person chose, and what is wrong with their file.
+    pub fn keys(&self) -> (Keys, Option<Fault>) {
+        let fault = match text(&self.folder.join(KEYS)) {
+            Ok(text) => {
+                let (keys, fault) = Keys::read(text.as_deref().unwrap_or(""));
+                if let Some(keys) = keys {
+                    self.keys.replace(keys);
+                }
+                fault
+            }
+            Err(why) => Some(Fault::unread(&why)),
+        };
+        (self.keys.borrow().clone(), fault)
+    }
+
+    /// What the file sets of [`OWN`], and what is wrong with that.
+    pub fn own(&self) -> (Vec<(&'static str, Value)>, Vec<String>) {
+        let text = self.last.borrow();
+        let mut wrong = Vec::new();
+        if let Ok(object) = read::object(text.as_deref().unwrap_or("")) {
+            let set = OWN.iter().filter_map(|key| {
+                let value = Value::from_json(object.get(*key)?);
+                let value = value.filter(|it| it.as_bool().is_some());
+                if value.is_none() {
+                    wrong.push(format!("\"{key}\" must be true or false; its default applies."));
+                }
+                Some((*key, value?))
+            });
+            let set = set.collect();
+            self.own.replace(set);
+        }
+        (self.own.borrow().clone(), wrong)
+    }
+
+    pub fn is_known(&self) -> bool {
+        self.is_known.get()
+    }
+
+    /// Where a change to the files is heard of: their folder, and those of what they
+    /// are links to, as with a person's dotfiles. Made, to be listened to.
+    pub fn folders(&self) -> BTreeSet<PathBuf> {
+        let _ = self.platform.folders().make(Folder::Settings);
+        let real = [FILE, KEYS].into_iter().filter_map(|name| {
+            let file = self.folder.join(name).canonicalize().ok()?;
+            Some(file.parent()?.to_owned())
+        });
+        let home = self.platform.folders().path(Folder::Home).canonicalize().ok();
+        // Never home itself nor what it is in: everything happens there.
+        let is_home = |it: &PathBuf| home.as_ref().is_some_and(|home| home.starts_with(it));
+        let own = self.folder.canonicalize().ok();
+        own.into_iter().chain(real.filter(|it| !is_home(it))).collect()
+    }
+
+    /// The whole of it or nothing. A link stays one, and who may read the file
+    /// stays who could.
+    fn write(&self, name: &str, text: &str) -> io::Result<()> {
+        self.platform.folders().make(Folder::Settings)?;
+        let file = self.folder.join(name);
+        let file = file.canonicalize().unwrap_or(file);
+        let may = fs::metadata(&file).ok().map(|it| it.permissions());
+        write(&file, |new| {
+            new.write_all(text.as_bytes())?;
+            may.map_or(Ok(()), |may| new.set_permissions(may))
+        })
+    }
+}
+
+/// None where there is none.
+fn text(file: &Path) -> Result<Option<String>, String> {
+    let failed = |error: io::Error| match error.kind() {
+        io::ErrorKind::NotFound => Ok(None),
+        _ => Err(format!("it can't be read: {error}")),
+    };
+    // Before it is opened: a pipe would be waited for.
+    match fs::metadata(file) {
+        Ok(it) if !it.is_file() => return Err("it is no file".into()),
+        Ok(it) if it.len() > LARGEST => return Err("it is larger than 4 MB".into()),
+        Ok(_) => {}
+        Err(error) => return failed(error),
+    }
+    let mut bytes = Vec::new();
+    match File::open(file).and_then(|file| file.take(LARGEST).read_to_end(&mut bytes)) {
+        Ok(_) => String::from_utf8(bytes).map(Some).map_err(|_| "it isn't UTF-8".into()),
+        Err(error) => failed(error),
+    }
+}
+
+impl Files for Disk {
+    fn settings(&self) -> Option<String> {
+        match text(&self.file()) {
+            Ok(text) => {
+                self.fault.take();
+                if read::object(text.as_deref().unwrap_or("")).is_ok() {
+                    self.is_known.set(true);
+                }
+                self.last.replace(text);
+            }
+            Err(why) => {
+                self.fault.replace(Some(Fault::unread(&why)));
+            }
+        }
+        self.last.borrow().clone()
+    }
+
+    fn write_settings(&mut self, text: &str) -> bool {
+        let written = self.write(FILE, text);
+        if let Err(error) = &written {
+            self.fault.replace(Some(Fault::unwritten(&error.to_string())));
+        }
+        written.is_ok()
+    }
+
+    fn confirmed(&self) -> Option<String> {
+        let text = text(&self.folder.join(CONFIRMED)).ok().flatten()?;
+        if read::object(&text).is_ok() {
+            self.is_known.set(true);
+        }
+        Some(text)
+    }
+
+    fn write_confirmed(&mut self, text: &str) {
+        // Of a file that couldn't be read nothing is confirmed. Written down it
+        // would say, the next time, that nothing had been marked.
+        if !self.is_known() {
+            return;
+        }
+        if let Err(error) = self.write(CONFIRMED, text) {
+            eprintln!("overterm: {CONFIRMED} couldn't be written: {error}");
+        }
+    }
+}

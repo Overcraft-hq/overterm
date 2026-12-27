@@ -2,7 +2,7 @@
 //! (`Tests/Answers/api/grpc-plan.jsonl`, `APIGRPCPlanAnswerTests`).
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
 use overterm_answers::{load, text};
 use overterm_api::bru::BruFile;
@@ -56,16 +56,17 @@ const HOME: &str = "/home-of-the-test";
 
 fn shown(path: Option<&PathBuf>, root: &Path) -> Value {
     let Some(path) = path else { return Value::Null };
+    let slashed = |it: &Path| it.to_string_lossy().replace(MAIN_SEPARATOR, "/");
     if let Ok(rest) = path.strip_prefix(root) {
-        return json!(format!("<root>/{}", rest.display()));
+        return json!(format!("<root>/{}", slashed(rest)));
     }
     if let Ok(rest) = path.strip_prefix(root.parent().unwrap()) {
-        return json!(format!("<above>/{}", rest.display()));
+        return json!(format!("<above>/{}", slashed(rest)));
     }
     if let Ok(rest) = path.strip_prefix(HOME) {
-        return json!(format!("<home>/{}", rest.display()));
+        return json!(format!("<home>/{}", slashed(rest)));
     }
-    json!(path.display().to_string())
+    json!(slashed(path))
 }
 
 #[test]

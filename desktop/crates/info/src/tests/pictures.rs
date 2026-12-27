@@ -10,9 +10,10 @@ use gpui::{
     prelude::*, px, size,
 };
 use overterm_activity::context::TabId;
+use overterm_activity::made::Program;
 use overterm_activity::sampler::Sampler;
 
-use super::{computer, seen, theme};
+use super::{HOME, Home, computer, logs, reply, seen, theme};
 use crate::{Readings, TabInfo};
 
 #[cfg(target_os = "macos")]
@@ -55,10 +56,17 @@ fn a_tab_in_two_panes() {
             overterm_fonts::register(|fonts| cx.text_system().add_fonts(fonts)).unwrap();
         });
         let (computer, context) = computer();
+        // Claude works in the second pane.
+        let folder = format!("{HOME}/work/shop");
+        computer.add(Program::new(1_201, 1_200, "claude").on(4).folder(&folder).memory(410 << 20));
+        let home = Home::new();
+        let replies: String = (0..37).map(|it| reply(&format!("m{it}"), 820)).collect();
+        home.write(".claude/projects/-home-ann-work-shop/a1.jsonl", &replies);
         let readings = cx.update(|cx| Readings::made(cx, |wake| Sampler::made(&computer, wake)));
-        let opened = cx.open_window(size(px(480.), px(420.)), |_, cx| {
+        let opened = cx.open_window(size(px(480.), px(540.)), |_, cx| {
             readings.read(cx).sampler().set_context(context);
-            let view = cx.new(|cx| TabInfo::new(TabId(7), &readings, move |_| seen(dark), cx));
+            let view = cx
+                .new(|cx| TabInfo::new(TabId(7), &readings, logs(&home), move |_| seen(dark), cx));
             cx.new(|_| Ground(view, dark))
         });
         let window = opened.unwrap();
@@ -67,7 +75,11 @@ fn a_tab_in_two_panes() {
         let view = window.root(&mut cx).unwrap();
         let has_rate = |cx: &mut HeadlessAppContext| {
             let view = cx.update(|cx| view.read(cx).0.clone());
-            cx.update(|cx| view.read(cx).runs().is_some_and(|it| it.cpu.is_some_and(|it| it > 0.)))
+            cx.update(|cx| {
+                let it = view.read(cx);
+                let has_rate = it.runs().is_some_and(|it| it.cpu.is_some_and(|it| it > 0.));
+                has_rate && it.sessions().is_some()
+            })
         };
         while !has_rate(&mut cx) {
             assert!(begun.elapsed() < Duration::from_secs(20), "no rate");

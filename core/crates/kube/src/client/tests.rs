@@ -257,7 +257,7 @@ fn an_answer_with_more_than_there_can_be_isnt_asked_for_again() {
     let Err(why) = answer else { panic!() };
     assert_eq!(why, Unanswered::TooLong { most: 64 << 20 });
     assert_eq!(why.said("shop"), "The answer is longer than 64 MB, so it isn't read.");
-    assert!(matches!(why.heard("x"), Heard::Stopped("x")));
+    assert!(matches!(why.heard("x"), Heard::TooLong("x")));
     let answer = futures::executor::block_on(client.get(ask("/version"))).unwrap();
     assert_eq!(answer.code, 200);
 }

@@ -1,0 +1,137 @@
+//! What of all windows is told where none of them is looked at. It reads every
+//! window, so it is for the app and never for a window that is being drawn
+//! (`overterm_field::here`).
+
+use gpui::{App, Context, Entity, Hsla, WindowHandle};
+use overterm_agents::attention::{Attention, Source};
+use overterm_agents::card::Agent;
+use overterm_layout::{Mark, PaneId, TabId, Wanted, wanted_first};
+use overterm_terminal::TerminalPane;
+
+use crate::closing::windows;
+use crate::pane::Pane;
+use crate::theme::color;
+use crate::workspace::Workspace;
+
+/// How the agents are, a tab each.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Agents {
+    pub working: usize,
+    /// They want the person.
+    pub waiting: usize,
+}
+
+/// The tabs that want the person, the first to go to first, and the agents. A
+/// muted tab isn't told of.
+pub fn wanted(cx: &App) -> (Vec<Wanted>, Agents) {
+    let windows = windows(cx);
+    let (mut all, mut agents) = (Vec::new(), Agents::default());
+    for (at, window) in windows.iter().enumerate() {
+        let Ok(it) = window.read(cx) else { continue };
+        for tab in it.tabs.iter() {
+            let mut panes = tab.panes.leaves().into_iter().filter_map(|id| it.panes.get(&id));
+            let agent = panes.find_map(Pane::agent);
+            let mark = tab.activity.mark();
+            if agent.is_some() {
+                agents.working += usize::from(tab.activity.is_working());
+                agents.waiting += usize::from(mark == Mark::Waiting);
+            }
+            if mark == Mark::None || tab.muted {
+                continue;
+            }
+            all.push(Wanted {
+                tab: tab.id,
+                title: tab.title().to_owned(),
+                mark,
+                note: tab.activity.note().map(str::to_owned),
+                since: tab.activity.waiting_since(),
+                agent: agent.map(|it| it.name()),
+                window: (windows.len() > 1).then_some(at + 1),
+            });
+        }
+    }
+    wanted_first(&mut all);
+    (all, agents)
+}
+
+/// A tab that has something to say, for a list of all that waits.
+#[derive(Clone)]
+pub struct Waits {
+    pub tab: TabId,
+    /// The one of its panes that says it.
+    pub pane: PaneId,
+    pub title: String,
+    pub attention: Attention,
+    /// That runs in this pane, as those who read its screen call it.
+    pub agent: Option<Agent>,
+    pub terminal: Option<Entity<TerminalPane>>,
+    pub group: Option<(String, Hsla)>,
+    /// Which window it is in, from 1, where there are several.
+    pub window: Option<usize>,
+}
+
+/// All of them, in the order of the windows and their tabs. A muted one too: who
+/// looks at the list asks for it.
+pub fn waits(cx: &App) -> Vec<Waits> {
+    const STANDING: [Source; 3] = [Source::Tool, Source::Terraform, Source::Checks];
+    let windows = windows(cx);
+    let mut all = Vec::new();
+    for (at, window) in windows.iter().enumerate() {
+        let Ok(it) = window.read(cx) else { continue };
+        for tab in it.tabs.iter() {
+            let Some(attention) = it.attention(tab.id) else { continue };
+            let stands = STANDING.iter().any(|from| attention.standing(*from).is_some());
+            if !attention.needs_you() && !stands {
+                continue;
+            }
+            let pane = tab.told_by();
+            let about = it.panes.get(&pane);
+            let group = tab.group().and_then(|id| it.tabs.group(id));
+            all.push(Waits {
+                tab: tab.id,
+                pane,
+                title: tab.title().to_owned(),
+                attention: attention.clone(),
+                agent: about.and_then(Pane::agent).map(known),
+                terminal: about.and_then(|it| it.terminal().cloned()),
+                group: group.map(|it| (it.name.clone(), color(it.color.rgb()))),
+                window: (windows.len() > 1).then_some(at + 1),
+            });
+        }
+    }
+    all
+}
+
+fn known(agent: overterm_layout::Agent) -> Agent {
+    use overterm_layout::Agent as Known;
+    match agent {
+        Known::Claude => Agent::Claude,
+        Known::Codex => Agent::Codex,
+        Known::Opencode => Agent::Opencode,
+        Known::Pi => Agent::Pi,
+        Known::Gemini => Agent::Gemini,
+    }
+}
+
+impl Workspace {
+    /// What the tab says is let go of, as if the person had looked at it.
+    pub fn let_go(&mut self, tab: TabId, cx: &mut Context<Self>) {
+        self.look_at(tab, cx);
+    }
+}
+
+/// To a tab in whichever window it is, with the app in front. If it wants the person,
+/// to the one of its panes that does.
+pub fn go_to_tab(tab: TabId, cx: &mut App) {
+    cx.activate(true);
+    let has = |it: &WindowHandle<Workspace>| it.read(cx).is_ok_and(|it| it.tabs.get(tab).is_some());
+    let Some(window) = windows(cx).into_iter().find(has) else { return };
+    let _ = window.update(cx, |workspace, window, cx| {
+        window.activate_window();
+        let wants = workspace.tabs.get(tab).filter(|it| it.activity.needs_attention());
+        match wants.map(|it| it.told_by()) {
+            Some(pane) => workspace.go_to_pane(pane, window, cx),
+            None => workspace.go_to(tab, window, cx),
+        }
+    });
+}

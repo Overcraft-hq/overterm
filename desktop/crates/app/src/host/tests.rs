@@ -5,10 +5,12 @@ use overterm_lsp::{Encoding, Location, Position, Range};
 
 use super::*;
 
+#[cfg(unix)]
+mod answers;
 mod closing;
 #[cfg(unix)]
 mod info;
-mod moving;
+pub(crate) mod moving;
 
 /// A window with a file in it, of an app that knows nothing of the person's.
 fn open(file: PathBuf, cx: &mut TestAppContext) -> WindowHandle<Workspace> {
@@ -285,7 +287,7 @@ fn back_is_in_another_tab(cx: &mut TestAppContext) {
     };
     let press = |window: WindowHandle<Workspace>, is_back: bool, cx: &mut TestAppContext| {
         let command = if is_back { "editor.goBack" } else { "editor.goForward" };
-        let key = Command::named(command).unwrap().keys()[0];
+        let key = Command::named(command).unwrap().ours()[0];
         VisualTestContext::from_window(window.into(), cx).simulate_keystrokes(key);
         cx.run_until_parked();
     };

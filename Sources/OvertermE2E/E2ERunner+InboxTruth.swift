@@ -7,13 +7,7 @@ import AppKit
 extension E2ERunner {
     func inboxTruthChecks(agent: Tab, shell: Tab) async {
         // The question back on the agent's screen, the tab waiting.
-        agent.terminal.insertText("clear; cat \(out("prompt.txt").path)")
-        agent.terminal.pressReturn()
-        // The screen holds the answer before it until `clear` runs: wait for the question alone.
-        _ = await eventually(10) {
-            let text = agent.terminal.visibleText ?? ""
-            return text.contains("3. No, and tell") && !text.contains("Log the raw body")
-        }
+        await printAgain(out("prompt.txt"), in: agent.terminal)
         agent.activity.seen()
         agent.activity.handle(.notification(title: "Claude", body: "needs your permission"), visible: false)
         // The card is read off the screen: read again until it offers the Deny ⌫ types.
@@ -38,13 +32,7 @@ extension E2ERunner {
                 with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: app.window?.windowNumber ?? 0, context: nil,
                 characters: "\u{7f}", charactersIgnoringModifiers: "\u{7f}", isARepeat: false, keyCode: 51)
         else { return check("the Inbox's host takes keys", false) }
-        host.keyDown(with: delete)
-        check(
-            "⌫ types the Deny the card shows",
-            await eventually(8) {
-                let text = agent.terminal.visibleText ?? ""
-                return text.contains("command not found: 3") || text.contains("no such entry in dir stack")
-            }, String((agent.terminal.visibleText ?? "").suffix(80)).debugDescription)
+        await digitArrives("3", in: agent.terminal, "⌫ presses the Deny the card shows") { host.keyDown(with: delete) }
 
         // A failed command's entry, let go of from the list (AGT-U6).
         shell.activity.handle(.commandFinished(exitCode: 1, seconds: 30), visible: false)

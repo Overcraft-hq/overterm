@@ -183,7 +183,7 @@ private struct TabPeekCard: View {
                 Button {
                     onAnswer(choice)
                 } label: {
-                    Text(verbatim: "\(choice.key) \(choice.label)")
+                    Text(verbatim: "\(choice.key) \(choice.shown)")
                         .font(.system(size: ChromeMetrics.text(10), weight: choice.isDefault ? .semibold : .regular))
                         .lineLimit(1)
                         .padding(.horizontal, 6)
@@ -192,7 +192,7 @@ private struct TabPeekCard: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(theme.text)
-                .help(choice.label)
+                .help(choice.shown)
             }
             Spacer(minLength: 0)
         }

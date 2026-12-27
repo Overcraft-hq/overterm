@@ -1,0 +1,96 @@
+use crate::machine::Version;
+use overterm_platform::App;
+
+/// The icon's file, without its ending.
+pub const ICON: &str = "AppIcon";
+
+/// What macOS says to a person when a program in a terminal wants one of these.
+/// Without a reason here it refuses without asking: what a program in a tab asks
+/// for is asked in the app's name.
+const WANTS: [(&str, &str); 4] = [
+    ("NSMicrophoneUsageDescription", "use your microphone"),
+    ("NSCameraUsageDescription", "use your camera"),
+    ("NSSpeechRecognitionUsageDescription", "use speech recognition"),
+    ("NSAudioCaptureUsageDescription", "access your system's audio"),
+];
+
+/// `<name> <version> (<commit>)`, as the app says it: the version and the commit.
+pub fn read<'a>(says: &'a str, name: &str) -> Option<(&'a str, &'a str)> {
+    let (number, commit) = says.strip_prefix(name)?.strip_prefix(' ')?.split_once(" (")?;
+    let is_number = |it: &str| !it.is_empty() && it.bytes().all(|it| it.is_ascii_digit());
+    let is_version = number.split('.').count() == 3 && number.split('.').all(is_number);
+    let commit = commit.strip_suffix(')')?;
+    (is_version && !commit.is_empty()).then_some((number, commit))
+}
+
+fn escaped(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
+pub fn text(
+    app: &App,
+    program: &str,
+    number: &str,
+    build: &str,
+    commit: &str,
+    smallest: Version,
+) -> String {
+    let smallest = smallest.to_string();
+    let words = [
+        ("CFBundleName", app.name),
+        ("CFBundleDisplayName", app.name),
+        ("CFBundleIdentifier", app.id),
+        ("CFBundleExecutable", program),
+        ("CFBundlePackageType", "APPL"),
+        ("CFBundleInfoDictionaryVersion", "6.0"),
+        ("CFBundleShortVersionString", number),
+        ("CFBundleVersion", build),
+        ("CFBundleIconFile", ICON),
+        ("LSMinimumSystemVersion", &smallest),
+        // As the shipped app has it: which commit a report is about.
+        ("OvertermCommit", commit),
+    ];
+    let words = words.map(|(key, value)| (key, value.to_owned()));
+    let wants = WANTS.map(|(key, what)| {
+        (key, format!("A program running within {} would like to {what}.", app.name))
+    });
+    let entry = |(key, value): (&str, String)| {
+        format!("    <key>{key}</key>\n    <string>{}</string>\n", escaped(&value))
+    };
+    let entries: String = words.into_iter().chain(wants).map(entry).collect();
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+         <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \
+         \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
+         <plist version=\"1.0\">\n<dict>\n{entries}    \
+         <key>NSHighResolutionCapable</key>\n    <true/>\n</dict>\n</plist>\n"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_app_says_its_version_and_its_commit() {
+        assert_eq!(read("Overterm 2.0.4 (a5c642dbe)", "Overterm"), Some(("2.0.4", "a5c642dbe")));
+        for odd in ["", "Overterm", "Overterm 2.0 (a)", "Overterm 2.0.x (a)", "Other 2.0.4 (a)"] {
+            assert_eq!(read(odd, "Overterm"), None, "{odd}");
+        }
+        assert_eq!(read("Overterm 2.0.4 ()", "Overterm"), None);
+    }
+
+    /// Whatever claims a file, a link or a service takes it from the app that
+    /// people have, as soon as macOS has seen the bundle.
+    #[test]
+    fn it_claims_nothing() {
+        let said = text(&App::PREVIEW, "app", "1.2.3", "45", "a&b", Version(15, 4, 0));
+        for claim in ["URLTypes", "DocumentTypes", "NSServices", "UTExported", "LoginItem"] {
+            assert!(!said.contains(claim), "{claim}");
+        }
+        assert!(
+            said.contains("<string>a&amp;b</string>") && said.contains("<string>15.4</string>")
+        );
+        assert!(said.contains(App::PREVIEW.id) && App::PREVIEW.id != App::OVERTERM.id);
+    }
+}

@@ -4,6 +4,7 @@
 // A release on Windows opens no console beside its window.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod agents;
 mod appearance;
 mod checkouts;
 mod config;
@@ -11,25 +12,37 @@ mod config;
 mod diagnose;
 mod document;
 mod editing;
+#[cfg(target_os = "macos")]
+mod glance;
 mod host;
 mod kept;
 mod menu_bar;
+mod notices;
+mod openers;
 mod panes;
+mod runnables;
 mod session;
+mod settings;
+mod taking;
+mod terraform;
 
 use config::Configuration;
 use editing::Editing;
-use gpui::{App, Entity, KeyBinding, actions};
+use ghostty_config::Keybinds;
+use gpui::{App, Entity, actions};
 use host::First;
 use overterm_editor::Servers;
+use overterm_field::chosen;
 use overterm_platform::Platform;
 use overterm_platform::process::{Processes, warden};
 use overterm_terminal::Launch;
 use overterm_window::Where;
 use overterm_window::commands::NewWindow;
+use settings::{KeysChanged, Settings};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
+use taking::{FromOverterm, Taking};
 
 actions!(overterm, [Quit]);
 
@@ -39,19 +52,25 @@ const GOODBYE: Duration = Duration::from_millis(150);
 
 const NAME: &str = "Overterm";
 
-/// Names of its own while it isn't finished: beside the app people have now, it
-/// writes nothing into that one's folders or keychain items.
-const APP: overterm_platform::App = overterm_platform::App {
-    id: "io.github.overcraft-hq.overterm.preview",
-    name: "Overterm Preview",
-    folder: "overterm-preview",
-};
+const APP: overterm_platform::App = overterm_platform::App::PREVIEW;
 
 fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut App) {
-    let configuration = Configuration::open(&launch.platform, cx);
+    // The first: what it takes is read from here on.
+    let taking = Taking::at_start(&launch.platform);
+    let settings = Settings::open(&launch.platform, cx);
+    let configuration = Configuration::open(&launch.platform, &settings, cx);
     appearance::thicken(configuration.read(cx).thickens(), launch.platform.is_isolated());
-    bind_keys(&configuration, cx);
-    cx.observe(&configuration, |configuration, cx| bind_keys(&configuration, cx)).detach();
+    bind_keys(&settings, &configuration, cx);
+    let own = settings.clone();
+    cx.observe(&configuration, move |configuration, cx| bind_keys(&own, &configuration, cx))
+        .detach();
+    let of = configuration.clone();
+    cx.subscribe(&settings, move |settings, _: &KeysChanged, cx| {
+        bind_keys(&settings, &of, cx);
+        // Menus and tips say what a key is.
+        cx.refresh_windows();
+    })
+    .detach();
     // The app ends with its last window, on every system.
     cx.on_window_closed(|cx, _| {
         if cx.windows().is_empty() {
@@ -59,7 +78,7 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
         }
     })
     .detach();
-    let editing = Editing::new(launch, configuration, servers, cx);
+    let editing = Editing::new(launch, settings, configuration, servers, cx);
     // With no window in front there is still a menu to ask for one.
     let another = editing.clone();
     cx.on_action(move |_: &NewWindow, cx| {
@@ -69,14 +88,24 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
         let place = last.map(Where::Beside).unwrap_or_default();
         host::open_window(another.clone(), First::Terminal(None), &place, cx).detach();
     });
+    let (own, of) = (taking.clone(), editing.clone());
+    // The window it is asked in can't be reached until that is done.
+    cx.on_action(move |_: &FromOverterm, cx| {
+        let (taking, editing) = (own.clone(), of.clone());
+        cx.defer(move |cx| taking.show(&editing, cx));
+    });
     let (session, panes) = (editing.session.clone(), editing.panes.clone());
+    let (told, agents) = (editing.told.clone(), editing.agents.clone());
     cx.on_app_quit(move |cx| {
         session.update(cx, |session, cx| session.quits(cx));
         panes.update(cx, |panes, _| panes.resume_all());
+        agents.update(cx, |agents, _| agents.quits());
+        // The last: it waits a moment for the system.
+        told.update(cx, |told, cx| told.quits(cx));
         std::future::ready(())
     })
     .detach();
-    let left = editing.session.update(cx, |session, _| session.left());
+    let left = editing.session.update(cx, |session, cx| session.left(cx));
     let mut windows: Vec<_> = left.into_iter().map(host::again).collect();
     // The file is for the window in front, where that has others already.
     let file = match (file, windows.is_empty()) {
@@ -100,6 +129,7 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
         cx.update(|cx| cx.activate(true));
         let _ = front.update(cx, |workspace, window, cx| {
             window.activate_window();
+            taking.tell(&editing, window, cx);
             if let Some(file) = file {
                 workspace.open_file(&file, window, cx);
             }
@@ -111,7 +141,9 @@ fn open(launch: Launch, servers: &Arc<Servers>, file: Option<PathBuf>, cx: &mut 
 /// The keys of the app's parts, and the one that is the app's wherever the
 /// keyboard is, unless the person's configuration has it do something else.
 /// Ghostty's are among a pane's settings. A Mac's menus show them.
-fn bind_keys(configuration: &Entity<Configuration>, cx: &mut App) {
+fn bind_keys(settings: &Entity<Settings>, configuration: &Entity<Configuration>, cx: &mut App) {
+    let said: Vec<_> = settings.read(cx).keys().said().collect();
+    chosen::choose(said, cx);
     let configuration = configuration.read(cx);
     let quits = configuration.quits();
     let keybinds = configuration.settings().keybinds.clone();
@@ -120,11 +152,11 @@ fn bind_keys(configuration: &Entity<Configuration>, cx: &mut App) {
     overterm_window::bind_keys(&keybinds, &host::PANELS, cx);
     overterm_editor::bind_keys(cx);
     overterm_preview::bind_keys(cx);
-    let context = Some(document::CONTEXT);
-    cx.bind_keys([KeyBinding::new(document::SWITCH, document::SwitchView, context)]);
-    if quits {
+    document::bind_keys(cx);
+    if quits || chosen::is_chosen("app.quit", cx) {
         let key = if cfg!(target_os = "macos") { "cmd-q" } else { "ctrl-shift-q" };
-        cx.bind_keys([KeyBinding::new(key, Quit, None)]);
+        // Ghostty has it on that key as well: it is the same.
+        cx.bind_keys(menu_bar::own("app.quit", key, Quit, &Keybinds::new(), cx));
     }
     // Each line is given its key as the bar is made.
     if cfg!(target_os = "macos") {
@@ -136,6 +168,11 @@ fn main() {
     // First: this program is started again as the one that ends its children
     // if it is killed.
     warden::run_if_asked();
+    // For who packs it, too: nothing is opened or read for that.
+    if std::env::args_os().nth(1).is_some_and(|it| it == "--version") {
+        println!("{}", menu_bar::version());
+        return;
+    }
     #[cfg(feature = "diagnose")]
     diagnose::started();
     let started =

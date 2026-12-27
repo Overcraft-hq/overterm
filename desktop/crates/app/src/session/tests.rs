@@ -2,14 +2,14 @@ use std::fs;
 
 use gpui::{TestAppContext, WindowHandle};
 use overterm_editor::Servers;
-use overterm_layout::SavedTab;
+use overterm_layout::{FilePlace, SavedTab};
 use overterm_terminal::Launch;
 use tempfile::TempDir;
 
 use super::*;
 use crate::APP;
 use crate::editing::Editing;
-use crate::host::{First, workspace};
+use crate::host::{First, document_of, workspace};
 
 fn platform(root: &TempDir) -> Platform {
     Platform::isolated_in(APP, root.path()).unwrap()
@@ -47,7 +47,7 @@ fn session(texts: &[&str]) -> Session {
 }
 
 fn due(pane: PaneId, text: Option<&'static str>) -> Due {
-    Due { pane, prints: 1, read: Box::new(move || text.map(Into::into)) }
+    Due { pane, prints: 1, lines: 2000, read: Box::new(move || text.map(Into::into)) }
 }
 
 fn begun(root: &TempDir) -> (Mutex<Disk>, Left) {
@@ -202,7 +202,8 @@ fn app(root: &TempDir, cx: &mut TestAppContext) -> Editing {
     let mut editing = cx.update(Editing::isolated);
     editing.launch.platform = platform(root);
     editing.launch.shell = Some("/bin/sh".into());
-    editing.session = cx.update(|cx| Keeper::open(&editing.launch.platform, cx));
+    editing.settings = cx.update(|cx| Settings::open(&editing.launch.platform, cx));
+    editing.session = cx.update(|cx| Keeper::open(&editing.launch.platform, &editing.settings, cx));
     editing
 }
 
@@ -213,7 +214,7 @@ fn open(editing: &Editing, first: First, cx: &mut TestAppContext) -> WindowHandl
 }
 
 fn reopened(editing: &Editing, cx: &mut TestAppContext) -> Vec<WindowHandle<Workspace>> {
-    let left = cx.update(|cx| editing.session.update(cx, |it, _| it.left()));
+    let left = cx.update(|cx| editing.session.update(cx, |it, cx| it.left(cx)));
     left.into_iter().map(|it| open(editing, First::Session(Box::new(it)), cx)).collect()
 }
 
@@ -254,7 +255,7 @@ fn windows_and_their_files_come_back(cx: &mut TestAppContext) {
     let windows = reopened(&editing, cx);
     assert_eq!(titles(windows[0], cx), ["a.txt", "c.txt"]);
     assert_eq!(titles(windows[1], cx), ["b.txt"]);
-    assert!(cx.update(|cx| editing.session.update(cx, |it, _| it.left())).is_empty(), "once");
+    assert!(cx.update(|cx| editing.session.update(cx, |it, cx| it.left(cx))).is_empty(), "once");
 
     // One of two closed is gone; the last keeps what it has.
     let close = |window: WindowHandle<Workspace>, cx: &mut TestAppContext| {
@@ -268,6 +269,68 @@ fn windows_and_their_files_come_back(cx: &mut TestAppContext) {
     close(first, cx);
     pass(SOON, cx);
     assert_eq!(read(&root).tabs.len(), 2);
+}
+
+/// The caret, what is selected and what is on the screen: in a tab that was looked
+/// at again and in one that wasn't.
+#[gpui::test]
+fn files_come_back_where_they_were(cx: &mut TestAppContext) {
+    let (root, files) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let paths = ["a.txt", "b.txt"].map(|name| {
+        let path = files.path().join(name);
+        let text: String = (1..=500).map(|at| format!("line {at}\n")).collect();
+        fs::write(&path, text).unwrap();
+        path
+    });
+    let place = |window: WindowHandle<Workspace>, at: usize, cx: &mut TestAppContext| {
+        let of = |it: &mut Workspace, cx: &mut Context<Workspace>| {
+            let id = it.tabs().iter().nth(at).unwrap().focused;
+            it.items().find(|it| it.0 == id).unwrap().1.place(cx)
+        };
+        window.update(cx, |it, _, cx| of(it, cx)).unwrap()
+    };
+    let editing = app(&root, cx);
+    let window = open(&editing, First::File(paths[0].clone()), cx);
+    window.update(cx, |it, window, cx| drop(it.open_file(&paths[1], window, cx))).unwrap();
+    let begun = Instant::now();
+    while place(window, 1, cx).is_none() {
+        assert!(begun.elapsed().as_secs() < 20);
+        cx.run_until_parked();
+    }
+    let was = |line| FilePlace { from: [line, 2], to: [line, 4], top: line - 3 };
+    for (at, line) in [(0, 200), (1, 300)] {
+        let goes = |it: &mut Workspace, window: &mut gpui::Window, cx: &mut Context<Workspace>| {
+            let id = it.tabs().iter().nth(at).unwrap().focused;
+            let item = it.items().find(|it| it.0 == id).unwrap().1.clone();
+            item.go_back_to(was(line), window, cx);
+        };
+        window.update(cx, goes).unwrap();
+    }
+    cx.run_until_parked();
+    // Nobody tells of it: twice a minute it is looked at.
+    pass(PASS, cx);
+    pass(SOON, cx);
+    let kept = read(&root);
+    assert_eq!([kept.tabs[0].place, kept.tabs[1].place], [Some(was(200)), Some(was(300))]);
+
+    let editing = app(&killed(&root), cx);
+    let window = reopened(&editing, cx)[0];
+    // Before it is read, too, and before anybody looks at the tab.
+    assert_eq!(place(window, 0, cx), Some(was(200)));
+    let is_read = |it: &mut Workspace, cx: &mut Context<Workspace>| {
+        it.items().all(|(_, it)| {
+            let document = document_of(it).unwrap();
+            let editor = document.read(cx).editor().cloned();
+            editor.is_some_and(|it| !it.read(cx).is_reading())
+        })
+    };
+    let begun = Instant::now();
+    while !window.update(cx, |it, _, cx| is_read(it, cx)).unwrap() {
+        assert!(begun.elapsed().as_secs() < 20);
+        cx.run_until_parked();
+    }
+    cx.run_until_parked();
+    assert_eq!([place(window, 0, cx), place(window, 1, cx)], [Some(was(200)), Some(was(300))]);
 }
 
 /// Each at its own place, the one in full screen there too.
@@ -293,7 +356,7 @@ async fn windows_come_back_where_they_were(cx: &mut TestAppContext) {
     pass(SOON, cx);
 
     let editing = app(&killed(&root), cx);
-    let left = cx.update(|cx| editing.session.update(cx, |it, _| it.left()));
+    let left = cx.update(|cx| editing.session.update(cx, |it, cx| it.left(cx)));
     let mut again = Vec::new();
     for (first, place) in left.into_iter().map(crate::host::again) {
         let opened = cx.update(|cx| crate::host::open_window(editing.clone(), first, &place, cx));
@@ -369,7 +432,7 @@ fn what_was_printed_comes_back(cx: &mut TestAppContext) {
     };
     let shown = |window: WindowHandle<Workspace>, cx: &mut TestAppContext| {
         let printed =
-            window.update(cx, |it, _, cx| it.front_terminal().unwrap().read(cx).printed(LINES));
+            window.update(cx, |it, _, cx| it.front_terminal().unwrap().read(cx).printed(2000));
         printed.unwrap()().unwrap()
     };
     feed(window, "\r\nthe first\r\n", cx);
@@ -399,7 +462,8 @@ fn what_was_printed_comes_back(cx: &mut TestAppContext) {
     let editing = app(&root, cx);
     let again = reopened(&editing, cx)[0];
     let text = shown(again, cx);
-    assert!(text.contains("the second") && text.contains("restored from the last session"));
+    let is_whole = text.contains("the second") && text.contains("restored from the last session");
+    assert!(is_whole, "{text:?}");
 }
 
 /// `terraform output` says a password as it is, and no rule tells one from any
@@ -484,4 +548,60 @@ fn measure_twenty_shells(cx: &mut TestAppContext) {
     let begun = std::time::Instant::now();
     assert_eq!(titles(reopened(&editing, cx)[0], cx).len(), 20);
     took("opening them", begun);
+}
+
+#[cfg(unix)]
+fn set(editing: &Editing, text: &str, cx: &mut TestAppContext) {
+    fs::write(editing.settings.read_with(cx, |it, _| it.file().to_owned()), text).unwrap();
+    editing.settings.update(cx, Settings::reload);
+    let begun = Instant::now();
+    let is_taken = |it: &Settings| it.value("general.scrollbackLines").unwrap().json() == "300";
+    while !editing.settings.read_with(cx, |it, _| is_taken(it)) {
+        assert!(begun.elapsed().as_secs() < 20);
+        cx.run_until_parked();
+    }
+}
+
+/// A person who doesn't want what was printed kept has it nowhere, the next time
+/// nor now.
+#[cfg(unix)]
+#[gpui::test]
+fn what_nobody_wants_kept_is_not(cx: &mut TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let editing = app(&root, cx);
+    let window = open(&editing, First::Terminal(None), cx);
+    let feed = |text: &str, cx: &mut TestAppContext| {
+        let fed = window.update(cx, |it, window, cx| {
+            let pane = it.front_terminal().unwrap().clone();
+            pane.update(cx, |pane, cx| pane.feed(text.as_bytes(), window, cx));
+        });
+        fed.unwrap();
+        cx.run_until_parked();
+    };
+    feed(&"a line\r\n".repeat(1000), cx);
+    set(&editing, r#"{ "general.scrollbackLines": 300 }"#, cx);
+    pass(PASS, cx);
+    pass(SOON, cx);
+    let [name] = &texts(&root)[..] else { panic!("{:?}", texts(&root)) };
+    let text = fs::read_to_string(folder(&root).join(TEXTS).join(name)).unwrap();
+    assert!((290..=300).contains(&text.lines().count()), "{}", text.lines().count());
+
+    let off = r#"{ "general.scrollbackLines": 300, "general.restoreScrollback": false }"#;
+    fs::write(editing.settings.read_with(cx, |it, _| it.file().to_owned()), off).unwrap();
+    editing.settings.update(cx, Settings::reload);
+    let begun = Instant::now();
+    while !texts(&root).is_empty() {
+        assert!(begun.elapsed().as_secs() < 20, "they are there still");
+        pass(SOON, cx);
+    }
+    feed("more\r\n", cx);
+    quit(editing, cx);
+    assert_eq!(texts(&root), [""; 0]);
+    assert_eq!((read(&root).tabs.len(), read(&root).tabs[0].scrollback.clone()), (1, None));
+
+    // Nor the tabs, when those aren't wanted.
+    let file = platform(&root).folders().path(Folder::Settings).join("settings.json");
+    fs::write(file, r#"{ "general.restoreTabs": false }"#).unwrap();
+    let editing = app(&root, cx);
+    assert!(reopened(&editing, cx).is_empty());
 }

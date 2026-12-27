@@ -46,16 +46,40 @@ pub fn find(pane: &TerminalPane, text: &str) -> Option<(u16, u16)> {
     let rows: Vec<&str> = screen.lines().collect();
     let row = rows.iter().rposition(|line| line.contains(text))?;
     let before = &rows[row][..rows[row].rfind(text)?];
-    let wide = |char: char| if ('\u{1100}'..'\u{ffff}').contains(&char) { 2 } else { 1 };
     Some((before.chars().map(wide).sum(), row as u16))
 }
 
+/// How many cells it takes, of those that the tests write.
+fn wide(char: char) -> u16 {
+    if ('\u{1100}'..'\u{ffff}').contains(&char) { 2 } else { 1 }
+}
+
+/// What stands left of the cursor.
+fn before_the_cursor(pane: &TerminalPane) -> Option<char> {
+    let frame = pane.terminal.frame();
+    let (col, row) = frame.cursor.at?;
+    let screen = frame.text();
+    let mut cells = 0;
+    let before = screen.lines().nth(row.into())?.chars().take_while(|char| {
+        cells += wide(*char);
+        cells <= col
+    });
+    before.last()
+}
+
 /// Clicks some cells after a text's beginning, then types there: where the
-/// shell has its cursor is seen from that.
+/// shell has its cursor is seen from that. A click is as far as it is from the
+/// cursor, and that is elsewhere while the shell draws its line anew: it goes on
+/// once the cursor is behind what was typed, with nothing more on its way.
 pub fn click_and_type(pane: &Pane, on: &str, after: u16, typed: &str, cx: &mut VisualTestContext) {
     until(pane, cx, |pane| find(pane, on).is_some());
     let (col, row) = pane.update(cx, |pane, _| find(pane, on)).unwrap();
     let at = cell(pane, col + after, row, cx);
     cx.simulate_click(at, gpui::Modifiers::none());
     pane.update(cx, |pane, cx| pane.type_text(typed, cx));
+    let looked = std::cell::Cell::new(0);
+    until(pane, cx, |pane| {
+        let is_at_rest = looked.replace(pane.prints()) == pane.prints();
+        is_at_rest && before_the_cursor(pane) == typed.chars().last()
+    });
 }

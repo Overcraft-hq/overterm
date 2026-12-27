@@ -215,7 +215,10 @@ pub fn bru_command(items: &[(&Path, bool)], root: &Path, environment: Option<&st
             if path == root {
                 return None;
             }
-            path.strip_prefix(&format!("{root}/")).map(quote)
+            let inside = Path::new(&path).strip_prefix(&root).ok()?;
+            // With slashes on Windows too: the same command everywhere.
+            let names: Vec<_> = inside.iter().map(|it| it.to_string_lossy()).collect();
+            Some(quote(&names.join("/")))
         })
         .collect();
     let mut command = "bru run".to_owned();

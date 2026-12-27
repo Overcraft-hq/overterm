@@ -5,6 +5,7 @@ use std::any::Any;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
 use ghostty_config::Action;
 use gpui::{
@@ -15,22 +16,31 @@ use gpui::{
 use overterm_editor::{EditorEvent, Target};
 use overterm_field::here;
 use overterm_files::{FILES, Files};
+use overterm_inbox::{INBOX, Inbox};
 use overterm_info::{Seen, TabInfo};
-use overterm_layout::{Opening, Session, Sidebar, TabId};
+use overterm_layout::{Aside, FilePlace, Opening, Session, Sidebar, TabId};
 use overterm_platform::Folder;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{
-    About, Host, Item, Panel, TAB_LIST, TabList, Takes, TellCheckout, Where, Workspace,
+    About, Host, Item, Panel, Says, TAB_LIST, TabList, Takes, TellCheckout, Where, Wishes,
+    Workspace,
 };
 
 use crate::NAME;
 use crate::config::Configuration;
 use crate::document::Document;
 use crate::editing::Editing;
+use crate::notices::Told;
 use crate::panes::Panes;
+use crate::settings::{Changed, Settings};
+use crate::terraform::Pressed;
 
-/// What a window's sidebar has, before there is a window: their keys.
-pub const PANELS: [&About; 2] = [&FILES, &TAB_LIST];
+/// A new shell is waited for so many of these: five seconds.
+const PATIENCE: usize = 100;
+const MOMENT: Duration = Duration::from_millis(50);
+
+/// What a window has beside its tabs, before there is a window: their keys.
+pub static PANELS: [&About; 3] = [&FILES, &TAB_LIST, &INBOX];
 
 impl Host for Editing {
     fn terminal(
@@ -42,11 +52,22 @@ impl Host for Editing {
         let settings = self.configuration.read(cx).settings().clone();
         let tag = self.panes.update(cx, |it, _| it.name());
         let variables = tag.as_deref().map(|tag| self.panes.read(cx).variables(tag));
-        let variables = variables.unwrap_or_default();
+        let mut variables = variables.unwrap_or_default();
+        if let Some(tag) = &tag {
+            variables.extend(self.agents.update(cx, |it, _| it.enter(tag)));
+        }
         let launch = overterm_terminal::Launch { directory, variables, ..self.launch.clone() };
-        let pane = TerminalPane::open(launch, settings, window, cx)
-            .map_err(|error| format!("The terminal could not be opened: {error}."))?;
+        let pane = match TerminalPane::open(launch, settings, window, cx) {
+            Ok(pane) => pane,
+            Err(error) => {
+                if let Some(tag) = &tag {
+                    self.agents.update(cx, |it, _| it.leave(tag));
+                }
+                return Err(format!("The terminal could not be opened: {error}."));
+            }
+        };
         if let Some(tag) = tag {
+            self.agents.update(cx, |it, cx| it.runs(&pane, tag.clone(), cx));
             self.panes.update(cx, |it, cx| it.enter(&pane, tag, cx));
         }
         Ok(pane)
@@ -62,6 +83,28 @@ impl Host for Editing {
         Some(self.launch.platform.folders().path(Folder::Home).to_owned())
     }
 
+    fn opener(&self, _: &App) -> Option<SharedString> {
+        self.kept.opener().map(|it| it.1.into())
+    }
+
+    fn open_elsewhere(
+        &self,
+        file: &Path,
+        asks: bool,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) {
+        crate::openers::open(self, file, asks, window, cx);
+    }
+
+    fn offer_runnables(&self, file: &Path, window: &mut Window, cx: &mut Context<Workspace>) {
+        crate::runnables::offer(self, file, window, cx);
+    }
+
+    fn wishes(&self, cx: &App) -> Wishes {
+        self.settings.read(cx).wishes()
+    }
+
     fn tell_checkout(&self, directory: PathBuf, tell: TellCheckout, cx: &App) -> Task<()> {
         match self.checkouts.clone() {
             Some(it) => cx.background_executor().spawn(it.tell(directory, tell)),
@@ -71,7 +114,11 @@ impl Host for Editing {
 
     fn panels(&self, _: &mut Window, cx: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
         let files = Files::new(self.launch.platform.clone(), cx);
-        vec![Rc::new(files), Rc::new(TabList::new(cx))]
+        vec![Rc::new(files), Rc::new(TabList::new(cx)), Rc::new(Inbox::new(cx))]
+    }
+
+    fn says_of(&self, terminal: &Entity<TerminalPane>, cx: &App) -> Says {
+        self.agents.read(cx).says_of(terminal)
     }
 
     fn can_suspend(&self) -> bool {
@@ -115,7 +162,8 @@ impl Host for Editing {
         cx.defer(move |cx| panes.update(cx, Panes::tell));
         let id = overterm_activity::context::TabId(tab.number());
         let readings = self.panes.read(cx).readings().clone();
-        Some(cx.new(|cx| TabInfo::new(id, &readings, seen, cx)).into())
+        let logs = self.logs.clone();
+        Some(cx.new(|cx| TabInfo::new(id, &readings, logs, seen, cx)).into())
     }
 
     fn menus(&self) -> Vec<gpui::Menu> {
@@ -129,8 +177,17 @@ impl Host for Editing {
 
     fn keep_sidebar(&self, sidebar: &Sidebar, cx: &mut App) {
         if self.kept.keep_sidebar(sidebar) {
-            let kept = self.kept.clone();
-            cx.background_executor().spawn(async move { kept.write() }).detach();
+            self.write_kept(cx);
+        }
+    }
+
+    fn aside(&self, _: &App) -> Aside {
+        self.kept.aside()
+    }
+
+    fn keep_aside(&self, aside: &Aside, cx: &mut App) {
+        if self.kept.keep_aside(aside) {
+            self.write_kept(cx);
         }
     }
 
@@ -184,6 +241,28 @@ fn listen(
             let (target, here) = (target.clone(), window.window_handle().downcast());
             cx.defer(move |cx| go_to(&target, here, cx));
         }
+        EditorEvent::OpenElsewhere { asks } => {
+            let file = document.read(cx).file().to_owned();
+            workspace.open_elsewhere(&file, *asks, window, cx);
+        }
+        EditorEvent::OfferRunnables => {
+            let file = document.read(cx).file().to_owned();
+            workspace.offer_runnables(&file, window, cx);
+        }
+        EditorEvent::Link(address) => cx.open_url(address),
+        EditorEvent::HelperPressed => match document.read(cx).press(cx) {
+            Some(Pressed::Goes(target)) => {
+                let here = window.window_handle().downcast();
+                cx.defer(move |cx| go_to(&target, here, cx));
+            }
+            Some(Pressed::Type(folder, line)) => type_in(workspace, folder, line, window, cx),
+            Some(Pressed::Validates) => {
+                if let Some(editor) = document.read(cx).editor().cloned() {
+                    editor.update(cx, |editor, cx| editor.validate(window, cx));
+                }
+            }
+            None => {}
+        },
         // A tab shows nothing of these. Each is named, so that the next
         // one isn't left out unseen.
         EditorEvent::Opened
@@ -193,8 +272,35 @@ fn listen(
         | EditorEvent::Saved
         | EditorEvent::Conflicts(_)
         | EditorEvent::Resolved
+        | EditorEvent::Validate
+        | EditorEvent::AllowServer
         | EditorEvent::Entered { .. } => {}
     })
+}
+
+/// A line in a new terminal, for the person to run.
+pub fn type_in(
+    workspace: &mut Workspace,
+    folder: PathBuf,
+    line: impl AsRef<str> + 'static,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let after = workspace.tabs().selected_id();
+    workspace.open_terminal(Some(folder), Opening::Here, after, window, cx);
+    let Some(terminal) = workspace.front_terminal().map(Entity::downgrade) else { return };
+    // Once its shell has said something: typed before, it is on the screen twice.
+    cx.spawn(async move |_, cx| {
+        for _ in 0..PATIENCE {
+            let is_there = terminal.read_with(cx, |it, _| it.prints() > 0);
+            if !matches!(is_there, Ok(false)) {
+                break;
+            }
+            cx.background_executor().timer(MOMENT).await;
+        }
+        let _ = terminal.update(cx, |it, cx| it.type_text(line.as_ref(), cx));
+    })
+    .detach();
 }
 
 /// A file in a tab.
@@ -244,6 +350,14 @@ impl Item for OpenFile {
 
     fn typing_places(&self, cx: &App) -> Vec<Bounds<Pixels>> {
         self.document.read(cx).typing_places(cx)
+    }
+
+    fn place(&self, cx: &App) -> Option<FilePlace> {
+        self.document.read(cx).place(cx)
+    }
+
+    fn go_back_to(&self, place: FilePlace, window: &mut Window, cx: &mut App) {
+        self.document.update(cx, |document, cx| document.go_back_to(place, window, cx));
     }
 
     fn stays(&self, cx: &App) -> Option<&'static str> {
@@ -305,6 +419,10 @@ pub fn workspace(
     // app's last.
     let this = cx.entity();
     editing.session.update(cx, |session, cx| session.follow(&this, cx));
+    Told::follow(&editing.told, &this, window, cx);
+    editing.agents.update(cx, |agents, cx| agents.follow(&this, cx));
+    #[cfg(target_os = "macos")]
+    editing.glance.update(cx, |glance, cx| glance.follow(&this, cx));
     match first {
         First::Terminal(directory) => {
             workspace.open_terminal(directory, Opening::Here, None, window, cx);
@@ -314,8 +432,9 @@ pub fn workspace(
         }
         First::Session(session) => {
             let left = editing.session.clone();
-            let recalled =
-                |pane, name: &str, cx: &mut App| left.update(cx, |left, _| left.recall(pane, name));
+            let recalled = |pane, name: &str, cx: &mut App| {
+                left.update(cx, |left, cx| left.recall(pane, name, cx))
+            };
             workspace.restore(&session, recalled, window, cx);
         }
         First::Taken(takes) => {
@@ -327,6 +446,20 @@ pub fn workspace(
         workspace.apply(&settings, window, cx);
     })
     .detach();
+    here::subscribe(
+        &editing.settings,
+        window,
+        cx,
+        |workspace, settings, _: &Changed, window, cx| {
+            let documents: Vec<_> =
+                workspace.items().filter_map(|(_, it)| document_of(it)).collect();
+            for document in documents {
+                document.update(cx, |document, cx| document.prefer(settings, window, cx));
+            }
+        },
+    )
+    .detach();
+    Settings::speak_in(&editing.settings, window, cx);
     let configuration = configuration.clone();
     cx.observe_window_appearance(window, move |_, window, cx| {
         let appearance = window.appearance();
@@ -368,7 +501,7 @@ pub fn open_window(
 
 /// A place in another file, or that file: in the tab that has it, whichever
 /// window that is in, or in one of its own beside the one that asks.
-fn go_to(target: &Target, here: Option<WindowHandle<Workspace>>, cx: &mut App) {
+pub fn go_to(target: &Target, here: Option<WindowHandle<Workspace>>, cx: &mut App) {
     // A server may know the file by another name than the person gave.
     let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
     let file = real(target.file());
@@ -407,4 +540,4 @@ pub fn is_open_elsewhere(file: &Path, asks: EntityId, cx: &App) -> bool {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -11,7 +11,7 @@ use overterm_terminal::TerminalPane;
 use crate::pane::{Content, Pane};
 use crate::workspace::Workspace;
 
-/// How many of a pane's lines come back with it.
+/// How many of a pane's lines come back with it, where nobody says.
 pub const LINES: usize = 2000;
 
 const REOPENED: &str = "reopened: the text only, nothing that ran in it came back";
@@ -46,6 +46,7 @@ impl Workspace {
         SavedPane {
             directory: pane.directory.clone(),
             file: pane.item().map(|it| it.file(cx)),
+            place: pane.item().and_then(|it| it.place(cx)),
             scrollback,
             name: pane.name.clone(),
         }
@@ -60,10 +61,11 @@ impl Workspace {
 
     /// A tab that goes, with what its shells printed.
     pub(crate) fn closed(&self, tab: &Tab, after: Option<TabId>, cx: &App) -> Closed {
+        let lines = self.host.wishes(cx).lines;
         let text = |id: PaneId| {
             let pane = self.panes.get(&id).filter(|it| it.keeps_text())?;
-            let text = pane.terminal()?.read(cx).printed(LINES)()?;
-            Some(trimmed(&text, LINES)).filter(|it| !it.is_empty())
+            let text = pane.terminal()?.read(cx).printed(lines)()?;
+            Some(trimmed(&text, lines)).filter(|it| !it.is_empty())
         };
         let saved = SavedTab::of(tab, &|id| self.saved(id, text(id), cx));
         Closed { tab: saved, after, group: tab.group() }
@@ -118,6 +120,9 @@ impl Workspace {
         let id = match file {
             Some(file) => {
                 let item = self.host.clone().file(&file, window, cx);
+                if let Some(place) = saved.place {
+                    item.go_back_to(place, window, cx);
+                }
                 let folder = file.parent().map(Path::to_owned);
                 self.add_pane(Content::Item(item), folder, window, cx)
             }
