@@ -3,7 +3,8 @@
 //! `GraphLayout`; Overgit's `CommitShow`, `LineBlame`, `CommitSearch`,
 //! `BranchLog`, `GitInProgress`, `BranchTracking`, `OvergitRewrite`,
 //! `BranchTree`; `DiffPatch`, `WorktreeStatus`, `GitFailure`, `PushRemote`,
-//! `ContainerWorktrees`; a merge's conflicts), and the person's own `git`,
+//! `ContainerWorktrees`, `OvergitHistoryEdit`, `OvergitUndo`, `ReflogEntry`;
+//! a merge's conflicts), and the person's own `git`,
 //! run ([`program`]). Git keeps its credentials; a remote's address is never
 //! shown with any.
 //! `Tests/Answers/git` holds every reader to Swift's answers
@@ -18,6 +19,7 @@ pub mod diff;
 pub mod diff_patch;
 pub mod failure;
 pub mod graph;
+pub mod history;
 pub mod log;
 pub mod order;
 pub mod program;
