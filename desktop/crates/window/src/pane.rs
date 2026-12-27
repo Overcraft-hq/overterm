@@ -9,10 +9,11 @@ use std::time::Duration;
 use ghostty_config::Action;
 use gpui::{AnyView, App, Context, Entity, FocusHandle, Focusable as _, SharedString};
 use gpui::{Subscription, Task, Window};
-use overterm_layout::{Agent, Kind, Program, Tile};
+use overterm_layout::{Agent, Kind, PanePlace, PaneTitle, Program, Sidebar, Tile};
+use overterm_platform::is_this_machine;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 
-use crate::Workspace;
+use crate::{Panel, Workspace};
 
 /// How long a command runs before the tab shows what it is: `ls` is over
 /// sooner, and a mark that comes and goes with each is only noise.
@@ -55,6 +56,26 @@ pub trait Host: 'static {
 
     fn file(&self, file: &Path, window: &mut Window, cx: &mut Context<Workspace>) -> Rc<dyn Item>;
 
+    /// The person's own folder, called `~` where one is named.
+    fn home(&self) -> Option<PathBuf> {
+        None
+    }
+
+    /// The panels of a new window, in the rail's order, and the pages.
+    fn panels(&self, _: &mut Window, _: &mut Context<Workspace>) -> Vec<Rc<dyn Panel>> {
+        Vec::new()
+    }
+
+    /// The sidebar as it was left, in whichever window that was last.
+    fn sidebar(&self, _: &App) -> Sidebar {
+        Sidebar::default()
+    }
+
+    fn keep_sidebar(&self, _: &Sidebar, _: &mut App) {}
+
+    /// A window is about to go, with the tabs it still has.
+    fn window_goes(&self, _: &Workspace, _: &mut Context<Workspace>) {}
+
     /// Of what a key asks, what is the whole app's: another window, quitting,
     /// reading the configuration again. `asked` is the window it was asked in,
     /// which can't be reached through the app meanwhile.
@@ -84,16 +105,32 @@ impl Running {
 
 pub(crate) struct Pane {
     pub content: Content,
+    /// Around all that is in it: a search bar's keyboard is the pane's too.
+    pub focus: FocusHandle,
+    /// The name a person gave it, over whatever runs there.
+    pub name: Option<String>,
     /// As its program last set it.
     pub title: String,
     pub directory: Option<PathBuf>,
     pub running: Option<Running>,
-    pub _listening: Option<Subscription>,
+    /// Terraform showed what it keeps secret here. A bare value can't be told
+    /// for one, so nothing of this pane is kept.
+    has_secrets: bool,
+    pub _listening: Vec<Subscription>,
 }
 
 impl Pane {
-    pub fn new(content: Content, directory: Option<PathBuf>) -> Self {
-        Self { content, title: String::new(), directory, running: None, _listening: None }
+    pub fn new(content: Content, directory: Option<PathBuf>, cx: &App) -> Self {
+        Self {
+            content,
+            focus: cx.focus_handle(),
+            name: None,
+            title: String::new(),
+            directory,
+            running: None,
+            has_secrets: false,
+            _listening: Vec::new(),
+        }
     }
 
     pub fn terminal(&self) -> Option<&Entity<TerminalPane>> {
@@ -110,12 +147,28 @@ impl Pane {
         }
     }
 
-    pub fn focus_handle(&self, cx: &App) -> Option<FocusHandle> {
+    /// What in it takes the keys.
+    pub fn focus_handle(&self, cx: &App) -> FocusHandle {
         match &self.content {
-            Content::Terminal(pane) => Some(pane.focus_handle(cx)),
-            Content::Item(item) => Some(item.focus_handle(cx)),
-            Content::Failure(_) => None,
+            Content::Terminal(pane) => pane.focus_handle(cx),
+            Content::Item(item) => item.focus_handle(cx),
+            Content::Failure(_) => self.focus.clone(),
         }
+    }
+
+    /// A command that begins here, as the shell or its title says it. True when
+    /// from now on the pane's text is kept nowhere.
+    pub fn begins(&mut self, line: &str) -> bool {
+        let shows = !self.has_secrets
+            && overterm_terraform::command::commands(line).iter().any(|it| it.prints_secrets());
+        self.has_secrets |= shows;
+        shows
+    }
+
+    /// Whether what was printed in it may come back with it. An agent keeps
+    /// what was said to it itself, and it isn't for another file.
+    pub fn keeps_text(&self) -> bool {
+        self.agent().is_none() && !self.has_secrets
     }
 
     fn command(&self) -> Option<&str> {
@@ -136,21 +189,20 @@ impl Pane {
         Tile::of(agent, Program::of(command), Kind::of(agent, command, false))
     }
 
-    /// What its bar says: what it is, and the folder it is in.
-    pub fn words(&self, cx: &App) -> (SharedString, SharedString) {
-        let folder = |path: Option<&Path>| -> SharedString {
-            let name = path.and_then(|it| it.file_name().or(Some(it.as_os_str())));
-            name.map(|it| it.to_string_lossy().into_owned()).unwrap_or_default().into()
-        };
+    /// What its bar says: what it is, and the folder it is in. `name` is one
+    /// given to it by hand.
+    pub fn words(&self, name: Option<&str>, home: Option<&Path>, cx: &App) -> PaneTitle {
         if let Some(item) = self.item() {
-            return (item.name(cx), folder(item.file(cx).parent()));
+            let file = item.file(cx);
+            let folder = file.parent().and_then(|it| it.file_name());
+            return PaneTitle {
+                name: name.map_or_else(|| item.name(cx).to_string(), Into::into),
+                folder: folder.map(|it| it.to_string_lossy().into_owned()),
+            };
         }
-        let place = folder(self.directory.as_deref());
-        let title = overterm_layout::shortened(&self.title);
-        if title.is_empty() || title == place.as_ref() {
-            let name = if place.is_empty() { "Terminal".into() } else { place };
-            return (name, SharedString::default());
-        }
-        (title.to_owned().into(), place)
+        let program = self.terminal().and_then(|it| it.read(cx).program());
+        let shell = program.unwrap_or("Terminal");
+        let place = PanePlace { directory: self.directory.as_deref(), home, shell };
+        PaneTitle::new(name, &self.title, place, is_this_machine)
     }
 }

@@ -344,7 +344,7 @@ impl Field {
 }
 
 impl Render for Field {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (laid, painted) = (cx.entity(), cx.entity());
         div()
             .id("field")
@@ -364,7 +364,9 @@ impl Render for Field {
                     },
                     move |bounds, (), window, cx| paint(&painted, bounds, window, cx),
                 )
-                .size_full(),
+                .size_full()
+                // What it is in may have no height but this one's.
+                .min_h(window.line_height()),
             )
     }
 }
@@ -461,6 +463,8 @@ impl EntityInputHandler for Field {
 
 #[cfg(test)]
 mod tests {
+    use gpui::{AvailableSpace, size};
+
     use super::*;
 
     fn line(text: &str) -> Line {
@@ -524,5 +528,22 @@ mod tests {
         // In the middle of a pair: after it.
         assert_eq!(bytes("a😀b", 2), 5);
         assert_eq!(line("abc").range(&Range { start: 2, end: 1 }), 2..2);
+    }
+
+    /// In a row that has no height of its own there is a line's room for it.
+    #[gpui::test]
+    fn it_is_as_high_as_its_line(cx: &mut gpui::TestAppContext) {
+        let cx = cx.add_empty_window();
+        let field = cx.update(|_, cx| cx.new(|cx| Field::new("Name", cx)));
+        let row = field.clone();
+        cx.draw(
+            Point::default(),
+            size(px(200.), px(100.)).map(AvailableSpace::Definite),
+            |_, _| {
+                div().flex().items_center().line_height(px(16.)).child(div().w(px(90.)).child(row))
+            },
+        );
+        let drawn = |field: &Field, _: &App| field.drawn.as_ref().unwrap().1.size;
+        assert_eq!(field.read_with(cx, drawn), size(px(90.), px(16.)));
     }
 }

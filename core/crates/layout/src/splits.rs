@@ -171,6 +171,20 @@ impl<P: Copy + PartialEq> SplitTree<P> {
         }
     }
 
+    /// The pane that gets the room of another when it goes: of those in the
+    /// other half of its split, the nearest as they are read.
+    pub fn beside(&self, pane: P) -> Option<P> {
+        let Self::Split { first, second, .. } = self else { return None };
+        let own = |it: &Self| matches!(it, Self::Leaf(leaf) if *leaf == pane);
+        if own(first) {
+            second.leaves().first().copied()
+        } else if own(second) {
+            first.leaves().last().copied()
+        } else {
+            first.beside(pane).or_else(|| second.beside(pane))
+        }
+    }
+
     /// Every split sized so that the panes along it are alike.
     #[must_use]
     pub fn equalized(self) -> Self {

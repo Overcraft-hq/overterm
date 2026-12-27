@@ -32,6 +32,11 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
+| `core/crates/command-line` | a command line read as a shell splits it, never run: its commands, and the program behind `sudo` and the like |
+| `core/crates/layout` | what a window holds and by which rules: tabs, their order and islands, panes, the sidebar |
+| `desktop/crates/window` | the app's window: the strip in the title bar, the sidebar, panes, menus, keys |
+| `desktop/crates/files` | the sidebar's files: a checkout as a tree, kept as the disk has it |
+| `desktop/crates/field` | one line to type in |
 | `desktop/crates/fonts` | the fonts inside the app, those Ghostty has inside it |
 | `core/crates/platform` | the one crate that knows its system: programs, terminals, watching, secrets, the trash, folders |
 | `core/crates/reader` | a file from anywhere, read by a program that closes itself off first: both halves of that |
@@ -1196,6 +1201,226 @@ Wayland.
 | Trackpad over a long file, and sideways over a long line | It follows the finger; no blank part appears |
 | Change the file in another editor, with and without something unsaved here | It comes in quietly and what is seen stays in place; or a bar asks |
 | Close the window, and quit, with something unsaved | It asks: save, don't save, cancel |
+
+## The window
+
+`overterm-layout` has the rules: which tab is where, which is selected, what a
+press or a drag does to that, what a tab says of itself. `overterm-window`
+draws them and turns presses and keys into calls; it knows nothing of the app
+but what its `Host` gives it. `app` is the host. A picture of the parts is at
+the head of each crate's `lib.rs`.
+
+- **The chrome's colours are made of the terminal's two**, ground and text, as
+  in the Swift app (`theme`). Nothing else in the window names a colour of its
+  own, but those that mean something: works, waits, failed.
+- **A window's bar is the strip.** On a Mac the system's three buttons lie in
+  it. On Linux and Windows the window draws its own, where that system has
+  them, and says what each place is (`WindowControlArea`): the system does the
+  moving, the snapping, the menu and the edges. On X11 without a compositor
+  the system's own title bar stays, above the strip.
+- **What the bar's empty space does is said by the space itself**, not by what
+  lies over it: it moves the window, and a double click does what the system
+  has for one. A tab does neither.
+- **Closing always asks**: a tab, several, a window, the app. Only a shell that
+  ends by itself closes silently, unless it ended at once: then the pane stays,
+  with what it said.
+- **A panel says itself what it is** (`About`: its name, icon, key, whether it
+  stands beside the tabs or over them), and the host lists them (`PANELS`).
+  The rail, the keys and the menu come of that. A new one adds itself there.
+- **A panel off the screen reads nothing.** `set_shown` tells it, `look_at`
+  what is in front. It asks the window for things with `window.defer`: what it
+  asks may come back to it.
+- What the person did to the sidebar is in `window.json`, among the app's own
+  files.
+
+### Groups
+
+A group is an island in the strip: its chip, its tabs and a + of its own on a
+ground of its colour. What is one, which tabs are in it and where it lies is
+`overterm-layout`'s; `groups` in `overterm-window` is what a press or a key does
+with it, `island` how it looks.
+
+- **Which group a new tab joins is `Tabs::placement`, and nothing else
+  decides**: a tab opened from one of the group's joins it, any other stays
+  loose. If the group was the whole strip nobody can know; the tab is loose
+  then, and a question under the chip asks where it belongs, once for that
+  group. The question never has the keyboard.
+- **What stands under a chip** (`Under`) is a group's settings or that question.
+  It goes with its group, with a press beside it and with Esc.
+- **The tab in front is drawn, whenever any is.** Folding a group, stashing it
+  or looking at another alone moves the selection to one that is; going to a tab
+  (`Workspace::go_to`, the one way) opens its group or brings it back.
+- **A focused group holds the others' news**: done and failed wait until the
+  focus is left, a question comes through. The bar over the terminal counts what
+  waits.
+- **Typing into all of a group's tabs** goes by a bar with a field, not by the
+  keyboard mirrored: a line is sent to each with Return, as pasted text and the
+  key. Files and the tabs that ask something are left out, and the bar says so.
+- The list of tabs is a panel (`TAB_LIST`), after Files. It reads the window
+  only while it is on screen. It has every tab, those of a folded group too.
+
+Still to be built of the groups: a group moved to a new window (and a tab), a
+terminal theme of its own, the keyboard mirrored to all its tabs, and what the
+list of tabs says in the Swift app of a branch, its pull request and its ports.
+
+### A tab's panes
+
+How they share the room is `SplitTree` in `overterm-layout`: a tree of splits,
+each with the part its first half has. `splits` in `overterm-window` is what is
+done with them and how they are drawn.
+
+- **A tab is about one of its panes**, the one that has the keyboard: its title,
+  its folder and its icon are that one's, and so is where a new tab opens. It
+  changes with the keyboard (`pane_focused`), by whatever way that moved.
+- **The mark on a tab is of any of them.** The bar of the pane that raised it
+  says it too (`Tab::told_by`).
+- **Closing a pane asks only when something runs in it**, or a file in it isn't
+  saved. The tab's last pane is the tab, which always asks. A shell that ends
+  takes its pane with it, and the keyboard goes to the one that gets its room.
+- **A pane moved to a tab of its own keeps what runs in it.** The tab is placed
+  as any other new one.
+- One that is alone for a while (zoomed) is the only one drawn. Going to
+  another shows them all again.
+- The panes are placed as they are drawn, from the tree and the room there is
+  then. Nothing keeps a pane's size.
+
+Still to be built of the panes: one that takes no input, keys mirrored to all of
+them, a tab dropped into a split, and the ports a pane's program listens on.
+
+### What comes back
+
+The windows with their tabs, groups and splits, their folders, names and
+colours, the files, and what was printed in the shells. `session` in
+`overterm-layout` is the file's form, the Swift app's `session.json`: what it
+has that isn't here yet is passed over, and a pane that is a file is ours.
+`session` in `overterm-window` makes one of a window and a window of one.
+`session` in the app keeps it, in the app's own folder.
+
+- **It is written as things change**, a second after, and what was printed twice
+  a minute, only the panes that printed since. A run that was killed comes back
+  as it was a moment ago, and says under each text how old that is. Quitting
+  writes everything once more.
+- **What was printed is a pane's last 2,000 lines**, with their colours and with
+  what looks like a credential masked (`scrub_printed`). Not an agent's, which
+  keeps its own; and of a program that has the whole screen, what was there
+  before it. Nothing that ran is started again: the text is there, and a new
+  shell in the same folder under it.
+- **A pane in which Terraform showed what it keeps secret is kept nowhere**
+  (`output`, `show`, `console`, `state show`, `state pull`; `Pane::begins`):
+  a password alone on a line looks like any word. A copy there is goes within a
+  second. Known by the command the shell names, itself or as its title, so not
+  in a shell that names none, nor when a script runs Terraform; the Swift app
+  sees that among the processes. What `kubectl get secret` prints is only
+  masked, there as here: `password: …` is, a value under another name isn't.
+- **The shells start as they are looked at**, each at its pane's first drawing,
+  so twenty tabs are one shell at first.
+- **One app has the file.** A second beside it opens a terminal and keeps
+  nothing (`session.lock`). A file that can't be read is set aside, never
+  written over.
+- A window closed while others are open is gone, with its tabs. The last one
+  keeps them, as quitting does. A group can be left out (Restore on Launch).
+- A tab closed a while ago opens again the same way, with its panes and texts,
+  which are only in memory.
+
+Still to be built: the window's place and size, a file's caret, the agents'
+conversations taken up again, and the text of a pane in which a script ran
+Terraform left out.
+
+Once the app reads its settings, these are the session's; until then it is as
+with their defaults, and nothing turns it off:
+
+- `general.restoreTabs`: off, nothing of the file is opened, and no text is
+  kept. The Swift app goes on writing the tabs then.
+- `general.restoreScrollback`: off, no text is kept, and those there are go.
+- `general.scrollbackLines`: how many of a pane's last lines are, a closed tab's
+  too (`LINES`, 2,000 until then).
+
+`general.newTabDirectory`, `general.confirmClose` and `general.closeGrace` are
+the tabs'.
+
+### The files beside it (`overterm-files`)
+
+The tree is of the checkout that the tab in front is in; outside of one, of the
+tab's folder. It is read folder by folder, those that are open, never on the
+interface's thread, and what changes comes by the platform's watcher: on macOS
+and Windows the one that follows the whole checkout for everybody, on Linux one
+of the open folders only. Of a person's own folder only the open folders are
+followed everywhere. Git's marks have their place in a row (`Entry`) and aren't
+there yet; nor are dragging, Duplicate, Quick Look and Open With.
+
+### Keys
+
+Ghostty's are Ghostty's on each system, and the person's configuration changes
+them there. The window's own give way to whatever that puts on the same key.
+
+**On Linux and Windows every key of the window's own has Ctrl and Shift.** An
+ordinary program in a terminal is never sent such a letter, so nothing is taken
+from a shell, from Emacs or from Vim. Not used, and why:
+
+- Ctrl and a letter alone: they are the programs' (`^B` is tmux's, `^R` the
+  shell's).
+- Ctrl and Alt: it is AltGr on Windows, which writes `€`, `₺`, `@` and `\` on
+  many keyboards; and Emacs' `C-M-…`.
+- Alt and a letter: the shell's and Emacs' Meta.
+- The Windows key, or Super: the desktop's.
+- Ctrl+Shift+U (a character by its number, IBus) and Ctrl+Shift with a digit
+  (another keyboard layout, on Windows).
+
+There are more panels and group commands on a Mac than letters are left. They
+have **two leading keys**, and after them the letter that the Mac has with ⌥⌘
+and ⌃⌘: Ctrl+Shift+X for a panel or a page, Ctrl+Shift+G for the groups. After
+the first of two, a line at the foot of the window says what may follow. Esc
+takes it back; any other key goes to the program, the first one before it.
+
+| | Mac | Linux, Windows | |
+|---|---|---|---|
+| New tab | ⌘T | Ctrl+Shift+T | Ghostty's |
+| Close the pane, or the tab | ⌘W | Ctrl+Shift+W | Ghostty's; it closes the tab there |
+| Next, previous tab | ⇧⌘], ⇧⌘[ | Ctrl+Tab, Ctrl+Shift+Tab; Ctrl+Page Down, Ctrl+Page Up | Ghostty's |
+| Tab 1 to 8, the last | ⌘1 … ⌘9 | Alt+1 … Alt+9 | Ghostty's |
+| Move the tab | — | Ctrl+Shift+Page Up, Page Down | Ghostty's |
+| Open the closed tab again | ⇧⌘T | Ctrl+Shift+R | ours |
+| Back, forward over tabs | ⌃⌘[, ⌃⌘] | Ctrl+Shift+[, Ctrl+Shift+] | ours |
+| The next that needs you | ⌥⌘↓ | Ctrl+Shift+Y | ours |
+| New group of the marked tabs | ⌃⌘N | Ctrl+Shift+G, N | ours; ⌘ or Ctrl and a click marks one |
+| Group switcher | ⌃⌘G | Ctrl+Shift+G, G | ours |
+| This group alone; stash it; type in all its tabs | ⌃⌘F, ⌃⌘S, ⌃⌘B | Ctrl+Shift+G, then F, S, B | ours |
+| Group 1 to 9, as they lie in the strip | ⌃⌘1 … ⌃⌘9 | Ctrl+Shift+G, then 1 … 9 | ours |
+| Split right, down | ⌘D, ⇧⌘D | Ctrl+Shift+O, Ctrl+Shift+E | Ghostty's |
+| Next, previous pane | ⌘], ⌘[ | Ctrl+Super+], Ctrl+Super+[ | Ghostty's |
+| The pane beside it | ⌥⌘ and an arrow | Ctrl+Alt and an arrow | Ghostty's |
+| The pane alone, and back | ⇧⌘↩ | Ctrl+Shift+Enter | Ghostty's |
+| A pane's size | ⌃⌘ and an arrow; ⌃⌘= all the same | Ctrl+Shift+Super and an arrow | Ghostty's |
+| New window | ⌘N | Ctrl+Shift+N | Ghostty's |
+| Close the window | ⇧⌘W | Alt+F4 | Ghostty's |
+| Quit | ⌘Q | Ctrl+Shift+Q | Ghostty's |
+| Sidebar shown, hidden | ⌘B | Ctrl+Shift+B | ours |
+| The keyboard to the sidebar, and back | ⌃⌥⌘1, ⌃⌥⌘2 | Ctrl+Shift+S, and the same again | ours |
+| Next, previous column | F6, ⇧F6 | — | programs have F6 there |
+| Files: open, close or go in and out of a folder | →, ← | the same | ours |
+| Files: its path into the terminal | ⌥↩ | Alt+Enter | ours |
+| Files: another name | F2 | F2 | ours |
+| Files: to the trash | ⌘⌫ | Delete | ours |
+| Files: the row's menu | M | M | ours |
+
+What is still to be built, and where it will be:
+
+| | Mac | Linux, Windows | |
+|---|---|---|---|
+| Command palette | ⌘K | Ctrl+Shift+P | Ghostty's |
+| Settings | ⌘, | Ctrl+, | Ghostty's |
+| Overgit, API client, notes, database | ⌥⌘G, R, N, B | Ctrl+Shift+X, then G, R, N, B | ours |
+| Docker, Kubernetes, Terraform | ⌥⌘P, J, E | Ctrl+Shift+X, then P, J, E | ours |
+| Activity, disk, usage, changes | ⌥⌘A, V, U, D | Ctrl+Shift+X, then A, V, U, D | ours |
+| Tab Info, inbox | ⌃⌘I, ⌘I | Ctrl+Shift+X, then T, I | ours |
+| Ask an agent about the selection | ⌘L | Ctrl+Shift+D | ours; L selects all matches in a file |
+| The commands run in this pane | ⇧⌘H | Ctrl+Shift+H | ours |
+| Clear the screen | ⇧⌘K | Ctrl+Shift+K | ours, in a terminal; in a file it deletes the line |
+
+Left free: Ctrl+Shift with Z, but for the editor, which has Redo there. None of
+these is a key of the editor's, which is nearer to the keyboard and would have
+it. With Shift the systems tell of the other sign on a key: Ctrl+Shift+[ is
+`ctrl-{`, and on Linux it needs a keyboard that has one there.
 
 ## The notes
 

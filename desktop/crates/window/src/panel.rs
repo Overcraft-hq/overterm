@@ -1,0 +1,56 @@
+//! What stands beside the tabs, or over them: a panel of the sidebar, or a
+//! page. Each says itself what it is, and the rail, the keys and the words over
+//! them follow: a new one is added to what the app's [`Host`](crate::Host)
+//! makes, and nowhere else.
+
+use std::path::PathBuf;
+
+use gpui::{AnyView, App, FocusHandle, Window};
+
+use crate::icons::Icon;
+use crate::theme::ChromeTheme;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stands {
+    /// In the sidebar, one of them at a time.
+    Beside,
+    /// Over what the tabs show, the whole of it. Its button is at the rail's
+    /// foot, and a tab that is chosen puts it away.
+    Over,
+}
+
+/// What it is, whether there is one yet or not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct About {
+    /// Its name in what is remembered: never another one later.
+    pub id: &'static str,
+    pub name: &'static str,
+    pub icon: Icon,
+    /// The key that shows it, on a Mac and elsewhere, as GPUI writes one.
+    pub key: Option<(&'static str, &'static str)>,
+    pub stands: Stands,
+}
+
+/// What the person has in front, for a panel to be about.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Front {
+    /// Where the tab is.
+    pub directory: Option<PathBuf>,
+    /// What it shows, when that is a file.
+    pub file: Option<PathBuf>,
+}
+
+/// Each of these is called while the window is at work: none of them may reach
+/// back into it at once.
+pub trait Panel: 'static {
+    fn about(&self) -> &'static About;
+    fn view(&self) -> AnyView;
+    /// What has the keyboard when the panel does.
+    fn focus_handle(&self, cx: &App) -> FocusHandle;
+    /// On screen or not. One that isn't reads nothing, and follows nothing.
+    fn set_shown(&self, shown: bool, window: &mut Window, cx: &mut App);
+    /// Another tab came to the front, or went elsewhere. Said only to a panel
+    /// on screen, and before it is told that it is.
+    fn look_at(&self, front: &Front, window: &mut Window, cx: &mut App);
+    fn apply(&self, theme: &ChromeTheme, cx: &mut App);
+}
