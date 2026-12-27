@@ -8,6 +8,7 @@
 //! | `panel` | the three together, while the panel is on screen |
 //! | `verbs` | the menu, and what is done to a file |
 //! | `moves` | a file beside itself once more |
+//! | `drag` | a row dragged: into another folder, onto a terminal, to another program |
 //! | `view` | the rows drawn, the pointer and the keys |
 //!
 //! Nothing is read on the interface's thread, and nothing at all while the
@@ -16,6 +17,7 @@
 //! often, the longer reading it takes.
 
 mod disk;
+mod drag;
 mod follow;
 mod moves;
 mod panel;

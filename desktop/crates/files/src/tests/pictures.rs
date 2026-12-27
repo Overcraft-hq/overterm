@@ -6,7 +6,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui::{AppContext as _, Entity, HeadlessAppContext, Rgba, Window, px, size};
+use gpui::{
+    AppContext as _, Entity, HeadlessAppContext, Modifiers, MouseButton, MouseDownEvent,
+    MouseMoveEvent, PlatformInput, Rgba, Window, point, px, size,
+};
 use overterm_platform::Platform;
 use overterm_terminal::TerminalSettings;
 use overterm_window::Workspace;
@@ -116,18 +119,12 @@ fn picture(dark: bool) {
         });
     }
     let picture = cx.capture_screenshot(opened.into()).unwrap();
-    if let Some(kept) = std::env::var_os("OVERTERM_PICTURES") {
-        std::fs::create_dir_all(&kept).unwrap();
-        let mut bytes = std::io::Cursor::new(Vec::new());
-        picture.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
-        let name = if dark { "files-dark.png" } else { "files-light.png" };
-        std::fs::write(Path::new(&kept).join(name), bytes.into_inner()).unwrap();
-    }
+    keep(&picture, "files", dark);
 
     // The name being typed has the accent's edge around it; a link to nowhere
     // is said in orange.
     let theme = cx.update(|cx| files.read(cx).theme);
-    let has = |color: gpui::Hsla| {
+    let has = |picture: &image::RgbaImage, color: gpui::Hsla| {
         let color = Rgba::from(color);
         let wanted = [color.r, color.g, color.b].map(|part| (part * 255.0).round() as i32);
         let is_it = |point: &image::Rgba<u8>| {
@@ -136,9 +133,60 @@ fn picture(dark: bool) {
         };
         picture.pixels().filter(|it| is_it(it)).count()
     };
-    assert!(has(theme.accent) > 100, "no place for the name");
+    assert!(has(&picture, theme.accent) > 100, "no place for the name");
     #[cfg(unix)]
-    assert!(has(theme.orange_text) > 10, "nothing says that the link leads nowhere");
+    assert!(has(&picture, theme.orange_text) > 10, "nothing says that the link leads nowhere");
+
+    // The last row dragged over the first, a folder's, while something is copied.
+    update(&mut cx, &mut |window, cx| {
+        files.update(cx, |it, cx| {
+            (it.naming, it.failed) = (None, None);
+            it.show_copying(&top, cx);
+        });
+        window.refresh();
+    });
+    cx.advance_clock(Duration::from_millis(500));
+    cx.run_until_parked();
+    let (list, rows) = cx.update(|cx| {
+        let files = files.read(cx);
+        (files.scroll.0.borrow().base_handle.bounds(), files.tree.rows().len())
+    });
+    let place = |row: usize| list.origin + point(px(70.), px(26. * row as f32 + 13.));
+    let (from, to) = (place(rows - 1), place(0) + point(px(30.), px(4.)));
+    let (button, modifiers) = (MouseButton::Left, Modifiers::default());
+    let pressed_button = Some(button);
+    for event in [
+        PlatformInput::MouseDown(MouseDownEvent {
+            button,
+            position: from,
+            click_count: 1,
+            ..Default::default()
+        }),
+        PlatformInput::MouseMove(MouseMoveEvent {
+            position: from - point(px(0.), px(9.)),
+            pressed_button,
+            modifiers,
+        }),
+        PlatformInput::MouseMove(MouseMoveEvent { position: to, pressed_button, modifiers }),
+    ] {
+        update(&mut cx, &mut |window, cx| {
+            window.dispatch_event(event.clone(), cx);
+            window.draw(cx).clear(cx);
+        });
+    }
+    let dragged = cx.capture_screenshot(opened.into()).unwrap();
+    keep(&dragged, "files-dragged", dark);
+    // The chip that goes with the pointer.
+    assert!(has(&dragged, theme.menu) > 1000, "nothing goes with the pointer");
+}
+
+fn keep(picture: &image::RgbaImage, name: &str, dark: bool) {
+    let Some(kept) = std::env::var_os("OVERTERM_PICTURES") else { return };
+    std::fs::create_dir_all(&kept).unwrap();
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    picture.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+    let name = format!("{name}-{}.png", if dark { "dark" } else { "light" });
+    std::fs::write(Path::new(&kept).join(name), bytes.into_inner()).unwrap();
 }
 
 #[test]

@@ -21,7 +21,7 @@ ghostty-config = { path = "../../../core/crates/ghostty-config" }
 gpui = { workspace = true, features = ["test-support"] }
 image = { workspace = true, features = ["png"] }
 overterm-fonts = { path = "../fonts" }
-overterm-terminal = { path = "../terminal" }
+overterm-terminal = { path = "../terminal", features = ["test-support"] }
 proptest.workspace = true
 tempfile.workspace = true
 

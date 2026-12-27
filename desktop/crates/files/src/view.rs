@@ -5,8 +5,9 @@ use std::sync::atomic::Ordering::Relaxed;
 
 use gpui::accesskit::Role;
 use gpui::{
-    AnyElement, ClickEvent, Context, FontWeight, Hsla, KeyDownEvent, MouseButton, MouseDownEvent,
-    Pixels, Render, SharedString, Stateful, Window, div, prelude::*, px, uniform_list,
+    AnyElement, ClickEvent, Context, ExternalPaths, FontWeight, Hsla, KeyDownEvent, MouseButton,
+    MouseDownEvent, Pixels, Render, SharedString, Stateful, Window, div, prelude::*, px,
+    uniform_list,
 };
 use gpui_base::Scrollbar;
 use overterm_window::{Icon, button, icon, panel_header, tip};
@@ -18,6 +19,8 @@ use crate::verbs::What;
 
 const ROW: Pixels = px(26.0);
 const INDENT: f32 = 14.0;
+/// How much of the accent is behind what something can be dropped on.
+const TAKING: f32 = 0.25;
 
 impl Row {
     /// What is said of it to who can't see it.
@@ -181,11 +184,11 @@ impl FilesPanel {
         let failure = self.tree.failure_of(row);
         let (pressed, menu) = (row.clone(), row.clone());
         let full: SharedString = path.to_string_lossy().into_owned().into();
-        let hovered = theme.row_hovered;
-        let name = match &self.naming {
-            Some(naming) if naming.what == (What::Rename { path }) => {
-                self.field(naming.field.clone().into_any_element())
-            }
+        let (hovered, taking) = (theme.row_hovered, theme.accent.opacity(TAKING));
+        let what = What::Rename { path: path.clone() };
+        let naming = self.naming.as_ref().filter(|it| it.what == what);
+        let name = match naming {
+            Some(naming) => self.field(naming.field.clone().into_any_element()),
             _ => div()
                 .min_w_0()
                 .text_ellipsis_middle()
@@ -218,6 +221,9 @@ impl FilesPanel {
             .when(is_selected, |it| it.bg(theme.row_selected))
             .when(!is_selected, |it| {
                 it.group_hover("row", move |style: gpui::StyleRefinement| style.bg(hovered))
+            })
+            .when(entry.is_folder, |it| {
+                it.group_drag_over::<ExternalPaths>("row", move |style| style.bg(taking))
             });
         let chevron = if row.is_open { Icon::DOWN } else { Icon::MORE };
         let folded = div()
@@ -225,8 +231,11 @@ impl FilesPanel {
             .w(px(10.0))
             .when(entry.is_folder, |it| it.child(icon(chevron, px(10.0), color)));
         let kind = if entry.is_folder { Icon::FOLDER } else { Icon::FILE };
-        self.line(full.clone(), row.depth)
-            .group("row")
+        let line = self.line(full.clone(), row.depth);
+        // A name being typed is selected with the pointer.
+        let line = if naming.is_none() { self.can_be_dragged(line, row, cx) } else { line };
+        let line = if entry.is_folder { self.takes_drops(line, path, cx) } else { line };
+        line.group("row")
             .role(Role::TreeItem)
             .aria_label(row.words(failure))
             .aria_selected(is_selected)
@@ -304,8 +313,14 @@ impl FilesPanel {
                 cx.notify();
             }),
         );
-        panel_header(name.unwrap_or_else(|| "Files".into()), says, theme)
-            .when(root.is_some(), |it| it.child(refresh).child(close))
+        let header = panel_header(name.unwrap_or_else(|| "Files".into()), says, theme);
+        let Some(root) = root else { return header };
+        let taking = theme.accent.opacity(TAKING);
+        // It has no row of its own to drop something on.
+        self.takes_drops(header, root.to_owned(), cx)
+            .drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(taking))
+            .child(refresh)
+            .child(close)
     }
 
     /// What didn't work, or isn't so, below the rows.
@@ -425,6 +440,7 @@ impl Render for FilesPanel {
             .track_focus(&self.focus)
             .key_context("Files")
             .on_key_down(cx.listener(Self::key))
+            .on_drag_move(Self::drag_moved)
             .child(self.header(cx))
             .child(list)
             .children(self.copies(cx))

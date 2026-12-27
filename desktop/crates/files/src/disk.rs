@@ -215,6 +215,48 @@ pub fn duplicate(path: &Path, stop: &AtomicBool) -> Result<PathBuf, String> {
     Err("There are too many copies of it.".into())
 }
 
+/// Why something didn't come into another folder.
+#[derive(Debug, PartialEq, Eq)]
+pub enum NotPut {
+    /// Something else is there; it could be here.
+    Taken {
+        free: PathBuf,
+    },
+    Said(String),
+}
+
+/// Moves something, or copies it until `copies` says to stop.
+pub fn put(path: &Path, to: &Path, copies: Option<&AtomicBool>) -> Result<(), NotPut> {
+    let put = match copies {
+        Some(stop) => transfer::copy_to(path, to, stop),
+        None => transfer::move_to(path, to),
+    };
+    put.map_err(|error| match error {
+        TransferError::Taken => {
+            let is_folder = path.symlink_metadata().is_ok_and(|it| it.is_dir());
+            let names = other_names(path.file_name().unwrap_or_default(), is_folder);
+            let free = names.map(|it| to.with_file_name(it)).find(|it| !is_something(it));
+            free.map_or_else(|| NotPut::Said(is_there(to)), |free| NotPut::Taken { free })
+        }
+        error => NotPut::Said(why(error, to)),
+    })
+}
+
+fn is_something(path: &Path) -> bool {
+    path.symlink_metadata().is_ok()
+}
+
+/// Why something may not go into a folder of the tree, by where both are.
+pub fn refusal(path: &Path, folder: &Path, root: Option<&Path>) -> Option<&'static str> {
+    let is_in = |path: &Path| root.is_some_and(|root| path.starts_with(root));
+    if root == Some(path) || !is_in(path) || !is_in(folder) {
+        return Some("Only a file of this checkout can be moved or copied here, and only into it.");
+    }
+    folder.starts_with(path).then_some(INTO_ITSELF)
+}
+
+const INTO_ITSELF: &str = "A folder can't go into itself.";
+
 /// `a copy.txt`, `a copy 2.txt`… of `a.txt`, and of `a copy.txt` too.
 fn other_names(name: &OsStr, is_folder: bool) -> impl Iterator<Item = OsString> {
     let path = Path::new(name);
@@ -251,7 +293,10 @@ pub fn real(path: &Path) -> Result<PathBuf, String> {
 fn why(error: TransferError, to: &Path) -> String {
     match error {
         TransferError::Taken => is_there(to),
-        TransferError::IntoItself => "A folder can't go into itself.".into(),
+        TransferError::IntoItself => INTO_ITSELF.into(),
+        TransferError::Failed(error) if error.kind() == io::ErrorKind::CrossesDevices => {
+            "That folder is on another disk: it can be copied there, not moved.".into()
+        }
         TransferError::Failed(error) => reason(&error),
         TransferError::Partly(error) => {
             format!("“{}” isn't whole: {}", name_of(to), reason(&error))

@@ -2,6 +2,7 @@
 //! platform is an isolated one.
 
 mod disk;
+mod drag;
 mod follow;
 mod measure;
 mod panel;

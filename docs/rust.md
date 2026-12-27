@@ -2034,13 +2034,21 @@ interface's thread, and what changes comes by the platform's watcher: on macOS
 and Windows the one that follows the whole checkout for everybody, on Linux one
 of the open folders only. Of a person's own folder only the open folders are
 followed everywhere. Git's marks have their place in a row (`Entry`) and aren't
-there yet; nor are dragging and Quick Look.
+there yet; nor is Quick Look.
 
 What is renamed, moved or copied takes nothing's place: the system is asked to do
 it only where there is nothing (`overterm_platform::transfer`), not asked first
 whether there is. A copy is a clone where the disk can (APFS), keeps links as
 links, says that it goes on after 0.4 s and can be stopped; what was copied until
 then stays, and the panel says that it isn't whole. Nothing of it deletes.
+
+A row is dragged as what another program drops (`ExternalPaths`), so a terminal
+takes it as it takes the Finder's. On a folder's row, or on the header for the
+checkout itself, it moves there; with ⌥ held, elsewhere Ctrl, it is copied. Past
+the window's edge GPUI hands it to the system, on a Mac and in Wayland; on X11
+and Windows it can't, and the row stays in the window. The system doesn't say
+which keys are held then, so what comes back into the tree, or from another
+window, is asked about: Move or Copy.
 
 ### What it costs
 
@@ -2273,6 +2281,7 @@ Mac by hand.
 | `sleep 5; printf '\a'` in two tabs of two windows, then another app in front; the tray in the menu bar; its menu, left open for ten seconds; a line of it; the app's picture in the Dock, held; a line there | The tray with a 2, light on a dark bar and dark on a light one; CPU, memory and the disk within a second, changing while it is open; each line goes to its tab, also in the other window and with the app hidden; the tray is gone with the last of them |
 | `settings.json` open in an editor of another app: `"editor.tabSize": 8`, saved, with a file open here; then half of a line, saved; then `"terraform.productionPattern": "prod"`, saved | The open file has the other width at once, its caret where it was; the corner says the line that is wrong, and Open goes there; it asks about the pattern and waits, and after Take Back the line is gone from the file |
 | Open With… on a `.rs` and on a picture, in the files' panel and in the editor; Other… on a Mac; then "Open in" that one; the program removed, and once more; on GNOME, KDE and Windows | The editors first and the system's own marked; the file opens there and Overterm stays; removed, it asks again; quitting Overterm leaves the program |
+| A row of the files' panel dragged onto a terminal, a folder, the header, with ⌥ or Ctrl; into the Finder, Nautilus and Dolphin (Wayland), and back; a large folder copied and stopped; a file clicked twice | Its path typed; moved, or copied with the pointer's plus; another program has a copy of it; back in the tree it asks; Stop leaves what was copied and says so; the second click opens it in the other program |
 | Run… on a file in a folder of a workspace, in the files' panel and in the editor; a letter; Return on one, and Return again in the terminal; on Windows too | The nearest `package.json` first, with the program that its lock file means; the letter goes to the next that begins so; the line stands at a prompt in that folder and runs with the second Return |
 | Run… with a terminal beside the file, at its prompt in the file's folder; again with a letter typed there; again with an agent in it, and with one that was begun by `exec`; on Windows in PowerShell, cmd and Git's bash | Into that terminal the first time; into a new tab the other times, and the terminal beside it is as it was |
 | Claude Code in two tabs, each asked to run something that needs a yes; ⌘I; read, Return; ⌫ on the other; then one whose command is longer than twelve lines; and one answered in its tab with the Inbox open | Each answer arrives once, and the agent does what was chosen; the long one takes no Return before all of it was read; the card of the one answered elsewhere goes within two seconds; the keyboard is the tab's after the last |

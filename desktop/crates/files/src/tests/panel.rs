@@ -138,15 +138,15 @@ impl Host for Scripted {
 }
 
 /// A window with a terminal in a folder with these files in it.
-struct Stage {
-    cx: VisualTestContext,
+pub struct Stage {
+    pub cx: VisualTestContext,
     window: Entity<Workspace>,
     files: Entity<FilesPanel>,
     host: Rc<Scripted>,
-    folder: tempfile::TempDir,
+    pub folder: tempfile::TempDir,
 }
 
-fn stage(cx: &mut TestAppContext, names: &[&str]) -> Stage {
+pub fn stage(cx: &mut TestAppContext, names: &[&str]) -> Stage {
     // The disk and its watcher answer when they do.
     cx.executor().allow_parking();
     cx.update(gpui_base::init);
@@ -185,8 +185,14 @@ pub fn put(top: &Path, name: &str) {
     }
 }
 
+/// The file in front has something in it that isn't on the disk.
+pub fn leave_unsaved(window: &Workspace) {
+    let item = window.front_item().unwrap();
+    item.as_any().downcast_ref::<Note>().unwrap().unsaved.set(true);
+}
+
 impl Stage {
-    fn window<R>(
+    pub fn window<R>(
         &mut self,
         does: impl FnOnce(&mut Workspace, &mut Window, &mut Context<Workspace>) -> R,
     ) -> R {
@@ -196,7 +202,7 @@ impl Stage {
         done
     }
 
-    fn files<R>(
+    pub fn files<R>(
         &mut self,
         does: impl FnOnce(&mut FilesPanel, &mut Window, &mut Context<FilesPanel>) -> R,
     ) -> R {
@@ -206,7 +212,7 @@ impl Stage {
         done
     }
 
-    fn rows(&mut self) -> Vec<String> {
+    pub fn rows(&mut self) -> Vec<String> {
         self.files(|it, _, _| {
             let rows = it.tree.rows().iter();
             rows.map(|it| format!("{}{}", " ".repeat(it.depth), it.entry().name)).collect()
@@ -214,7 +220,7 @@ impl Stage {
     }
 
     #[track_caller]
-    fn until(&mut self, what: &str, mut is_so: impl FnMut(&mut Self) -> bool) {
+    pub fn until(&mut self, what: &str, mut is_so: impl FnMut(&mut Self) -> bool) {
         for _ in 0..2000 {
             self.cx.run_until_parked();
             if is_so(self) {
@@ -229,7 +235,7 @@ impl Stage {
     }
 
     #[track_caller]
-    fn until_rows(&mut self, rows: &[&str]) {
+    pub fn until_rows(&mut self, rows: &[&str]) {
         self.until(&format!("{rows:?}"), |it| it.rows() == rows);
     }
 
@@ -242,13 +248,13 @@ impl Stage {
     }
 
     /// The middle of a row.
-    fn place_of(&mut self, row: usize) -> Point<Pixels> {
+    pub fn place_of(&mut self, row: usize) -> Point<Pixels> {
         let list = self.files(|it, _, _| it.scroll.0.borrow().base_handle.bounds());
         list.origin + point(px(60.), px(26. * row as f32 + 13.))
     }
 
     /// One press of several: the count is the system's.
-    fn click(&mut self, row: usize, count: usize) {
+    pub fn click(&mut self, row: usize, count: usize) {
         let (position, button) = (self.place_of(row), MouseButton::Left);
         self.cx.simulate_event(MouseDownEvent {
             position,
@@ -265,7 +271,7 @@ impl Stage {
         self.cx.run_until_parked();
     }
 
-    fn tabs(&mut self) -> Vec<String> {
+    pub fn tabs(&mut self) -> Vec<String> {
         self.window(|it, _, _| it.tabs().iter().map(|it| it.title().to_owned()).collect())
     }
 

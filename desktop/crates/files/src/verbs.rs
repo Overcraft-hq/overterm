@@ -305,10 +305,8 @@ impl FilesPanel {
             What::Rename { path } => self.open_files(path, cx),
             What::New { .. } => Vec::new(),
         };
-        if let Some(unsaved) = open.iter().find(|it| it.is_unsaved) {
-            let name = unsaved.file.file_name().unwrap_or_default().to_string_lossy();
-            self.failed = Some(format!("“{name}” has unsaved changes: save them first."));
-            return cx.notify();
+        if self.has_unsaved(&open, cx) {
+            return;
         }
         if let Some(naming) = &mut self.naming {
             naming.is_busy = true;
@@ -329,7 +327,16 @@ impl FilesPanel {
         .detach();
     }
 
-    fn open_files(&self, at: &Path, cx: &App) -> Vec<OpenFile> {
+    /// Whether one of them would be written under the name that it no longer has; said.
+    pub fn has_unsaved(&mut self, open: &[OpenFile], cx: &mut Context<Self>) -> bool {
+        let Some(unsaved) = open.iter().find(|it| it.is_unsaved) else { return false };
+        let name = disk::name_of(&unsaved.file);
+        self.failed = Some(format!("“{name}” has unsaved changes: save them first."));
+        cx.notify();
+        true
+    }
+
+    pub fn open_files(&self, at: &Path, cx: &App) -> Vec<OpenFile> {
         self.window.upgrade().map(|it| it.read(cx).open_files(at, cx)).unwrap_or_default()
     }
 

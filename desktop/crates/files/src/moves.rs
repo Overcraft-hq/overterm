@@ -45,7 +45,7 @@ impl FilesPanel {
     }
 
     /// Has the disk copy something. None when the panel is gone.
-    fn copying<R: Send + 'static>(
+    pub fn copying<R: Send + 'static>(
         &mut self,
         path: &Path,
         cx: &mut Context<Self>,

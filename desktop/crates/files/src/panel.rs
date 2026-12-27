@@ -104,6 +104,8 @@ pub(crate) struct FilesPanel {
     pub failed: Option<String>,
     pub naming: Option<Naming>,
     pub copying: Vec<Copying>,
+    /// The row that is being dragged, while the pointer is in the window.
+    pub dragged: Option<PathBuf>,
     /// How often folders were read, and for how many a change was drawn.
     #[cfg(test)]
     pub reads: usize,
@@ -135,6 +137,7 @@ impl FilesPanel {
             failed: None,
             naming: None,
             copying: Vec::new(),
+            dragged: None,
             #[cfg(test)]
             reads: 0,
             #[cfg(test)]
