@@ -2,8 +2,10 @@
 //! drawn without one can't show.
 
 use std::fmt::Write as _;
+use std::path::PathBuf;
 
 use gpui::{AsyncApp, WindowHandle, WindowKind, WindowOptions, prelude::*};
+use overterm_platform::Folder;
 use overterm_window::Workspace;
 
 use super::{Diagnosis, Result, pause};
@@ -24,6 +26,7 @@ impl Diagnosis {
     pub(super) async fn open_window(
         &self,
         size: (f32, f32),
+        first: First,
         cx: &mut AsyncApp,
     ) -> Result<WindowHandle<Workspace>> {
         let options = Self::options(size, WindowKind::Normal, cx);
@@ -31,7 +34,7 @@ impl Diagnosis {
         let opened = cx.update(|cx| {
             let configuration = Configuration::open(&launch.platform, cx);
             crate::bind_keys(&configuration, cx);
-            let editing = Editing::new(launch, configuration, &servers);
+            let editing = Editing::new(launch, configuration, &servers, cx);
             let own = window_options(cx);
             let options = WindowOptions {
                 titlebar: own.titlebar,
@@ -41,14 +44,16 @@ impl Diagnosis {
             };
             cx.open_window(options, move |window, cx| {
                 crate::appearance::true_colors(window);
-                cx.new(|cx| workspace(&editing, First::Terminal(None), window, cx))
+                cx.new(|cx| workspace(&editing, first, window, cx))
             })
         });
         opened.await.map_err(|error| error.to_string())
     }
 
     pub(super) async fn window(&self, cx: &mut AsyncApp) -> Result<()> {
-        let window = self.open_window((1100., 640.), cx).await?;
+        let checkout = self.checkout().map_err(|error| error.to_string())?;
+        let first = First::Terminal(Some(checkout.clone()));
+        let window = self.open_window((1100., 640.), first, cx).await?;
         let update = |cx: &mut AsyncApp, tabs: &[&'static [u8]]| {
             let tabs = tabs.to_vec();
             window
@@ -67,6 +72,13 @@ impl Diagnosis {
         update(cx, &SAID)?;
         pause(cx, 1500).await;
         self.window_picture(window, "window", cx).await?;
+        window
+            .update(cx, |workspace, window, cx| {
+                workspace.open_file(&checkout.join("src/main.rs"), window, cx);
+            })
+            .map_err(|error| error.to_string())?;
+        pause(cx, 1500).await;
+        self.window_picture(window, "window-file", cx).await?;
         let mut report = String::new();
         let lights = window
             .update(cx, |_, window, _| crate::appearance::lights(window))
@@ -78,6 +90,25 @@ impl Diagnosis {
         self.write("window.txt", &report)?;
         let _ = window.update(cx, |_, window, _| window.remove_window());
         Ok(())
+    }
+
+    /// A folder of someone's work, in this run's own home.
+    fn checkout(&self) -> std::io::Result<PathBuf> {
+        let top = self.launch.platform.folders().path(Folder::Home).join("work/shop");
+        for (file, text) in [
+            (".git/HEAD", "ref: refs/heads/main\n"),
+            ("Cargo.toml", "[package]\nname = \"shop\"\n"),
+            ("README.md", "# Shop\n"),
+            ("docs/guide.md", "# How to sell\n"),
+            ("src/cart/mod.rs", "pub struct Cart;\n"),
+            ("src/main.rs", "mod cart;\n\nfn main() {\n    println!(\"open\");\n}\n"),
+            ("tests/cart.rs", "#[test]\nfn it_is_empty() {}\n"),
+        ] {
+            let file = top.join(file);
+            std::fs::create_dir_all(file.parent().unwrap_or(&top))?;
+            std::fs::write(file, text)?;
+        }
+        Ok(top)
     }
 
     pub(super) async fn window_picture(

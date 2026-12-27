@@ -3,6 +3,9 @@
 //! first lines could not be scrolled that far, so while the bar is there the
 //! text has some rows with nothing in them over its first line. They are over
 //! the screen's top when the bar comes: what is seen stays where it is.
+//!
+//! A change's old lines (`change.rs`) are in such rows too, and the view asks
+//! one for all of them.
 
 use std::cell::Cell;
 use std::ops::Range;
@@ -22,18 +25,28 @@ pub(crate) struct Room {
     /// Where the bar was drawn last.
     bar: Cell<Option<Bounds<Pixels>>>,
     /// How many rows there are over the first line.
-    rows: usize,
+    pub rows: usize,
 }
 
-struct Rows(usize);
+/// In this order where two are over the first line.
+struct Rows(Vec<Spacer>);
 
 impl SpacerProvider for Rows {
     fn spacers(&self, lines: Range<usize>, _: &App) -> Vec<Spacer> {
-        lines.contains(&0).then(|| Spacer::above(0, self.0)).into_iter().collect()
+        self.0.iter().filter(|one| lines.contains(&one.line())).cloned().collect()
     }
 }
 
 impl EditorPane {
+    /// Tells the view of the rows that are to be free by now.
+    pub(crate) fn set_spacers(&self, cx: &mut Context<Self>) {
+        let rows = self.room.rows;
+        let over = (rows > 0).then(|| Spacer::above(0, rows));
+        let all: Vec<_> = over.into_iter().chain(self.change_spacer()).collect();
+        let provider = (!all.is_empty()).then(|| Rc::new(Rows(all)) as Rc<dyn SpacerProvider>);
+        self.view.update(cx, |view, cx| view.set_spacer_provider(provider, cx));
+    }
+
     /// Has it known where the bar is; a part of it that isn't seen.
     pub(crate) fn bar_place(&self, cx: &Context<Self>) -> AnyElement {
         let pane = cx.entity();
@@ -70,11 +83,8 @@ impl EditorPane {
         let above = (by - self.view.read(cx).scroll_y_f64()).max(0.);
         self.room.rows = rows;
         self.vim_scrolls(above);
-        self.view.update(cx, |view, cx| {
-            let provider = (rows > 0).then(|| Rc::new(Rows(rows)) as Rc<dyn SpacerProvider>);
-            view.set_spacer_provider(provider, cx);
-            view.set_scroll_y_f64(-above, cx);
-        });
+        self.set_spacers(cx);
+        self.view.update(cx, |view, cx| view.set_scroll_y_f64(-above, cx));
         self.aim.set(aim);
         if is_at_match {
             self.aim_at_caret(cx);

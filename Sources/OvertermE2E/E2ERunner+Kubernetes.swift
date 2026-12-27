@@ -300,6 +300,8 @@ extension E2ERunner {
         page.closeCommand()
         page.giveListTheKeyboard()
         await kubernetesPart("kubernetesContextSettings") { await kubernetesContextSettings(model, page) }
+        // Its favourites are put back in the file; the model reads that a moment later, and the picker would list them first.
+        check("the context's settings are as they were", await eventually(10) { model.selected?.settings.favouriteNamespaces == [] })
         await kubernetesPart("namespaceAndContextPickers") { await namespaceAndContextPickers(model, page) }
         await kubernetesPart("severalNamespaces") { await severalNamespaces(model, page, fake) }
         await kubernetesPart("kubernetesKinds") { await kubernetesKinds(model, page, fake) }

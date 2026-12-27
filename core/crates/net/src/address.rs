@@ -1,0 +1,39 @@
+//! Where a server is.
+
+use std::fmt;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+/// Says where a socket is, asked at every connection: Docker's context may
+/// move it while the app runs.
+pub type Finder = Arc<dyn Fn() -> std::io::Result<PathBuf> + Send + Sync>;
+
+/// A server's place.
+#[derive(Clone)]
+pub enum Address {
+    /// Plain TCP.
+    Tcp { host: String, port: u16 },
+    /// TLS over TCP, the system's certificates trusted.
+    Tls { host: String, port: u16 },
+    /// A unix socket's path.
+    Unix(PathBuf),
+    /// A unix socket found when connecting.
+    Found(Finder),
+}
+
+impl fmt::Debug for Address {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.to_string())
+    }
+}
+
+impl fmt::Display for Address {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Address::Tcp { host, port } => write!(f, "{host}:{port}"),
+            Address::Tls { host, port } => write!(f, "https://{host}:{port}"),
+            Address::Unix(path) => write!(f, "{}", path.display()),
+            Address::Found(_) => f.write_str("the socket found when connecting"),
+        }
+    }
+}

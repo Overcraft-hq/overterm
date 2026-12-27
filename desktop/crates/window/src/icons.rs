@@ -41,6 +41,49 @@ macro_rules! solid {
 pub struct Icon(&'static str);
 
 impl Icon {
+    // The sidebar, and what its panels have in common.
+    pub const FILES: Self = Self(line!(
+        "<path d='M8 7V4.5A1.5 1.5 0 0 1 9.5 3H15l4.5 4.5v8A1.5 1.5 0 0 1 18 17h-2'/><path d='M15 3v4.5h4.5'/><path d='M4.5 8.5A1.5 1.5 0 0 1 6 7h5.5l4.5 4.5v8a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5z'/>"
+    ));
+    pub const SIDEBAR: Self = Self(line!(
+        "<rect x='3' y='5' width='18' height='14' rx='2.5'/><path d='M9 5v14M5.5 8.5h1M5.5 11.5h1'/>"
+    ));
+    pub const FOLDER: Self = Self(line!(
+        "<path d='M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2.5h9A1.5 1.5 0 0 1 21 10v7.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z'/>"
+    ));
+    pub const FILE: Self = Self(line!(
+        "<path d='M6 4.5A1.5 1.5 0 0 1 7.5 3H14l4.5 4.5v12A1.5 1.5 0 0 1 17 21H7.5A1.5 1.5 0 0 1 6 19.5z'/><path d='M14 3v4.5h4.5'/>"
+    ));
+    pub const REFRESH: Self =
+        Self(line!("<path d='M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9M19.5 4.5V9H15'/>"));
+    /// Every folder closed.
+    pub const COLLAPSE: Self = Self(line!(
+        "<path d='M4 12h16M12 3v5.5M9.5 6.2L12 8.7l2.5-2.5M12 21v-5.5M9.5 17.8L12 15.3l2.5 2.5'/>"
+    ));
+
+    // The islands, and the list of what is in them.
+    pub const LIST: Self =
+        Self(line!("<path d='M9 6h11M9 12h11M9 18h11M4 6h.1M4 12h.1M4 18h.1'/>"));
+    pub const FOCUS: Self = Self(line!(
+        "<circle cx='12' cy='12' r='6.5'/><path d='M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5'/>"
+    ));
+    /// One that is heard by all.
+    pub const BROADCAST: Self = Self(line!(
+        "<circle cx='12' cy='12' r='1.6'/><path d='M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9.2 9.2 0 0 0 0 13M18.5 5.5a9.2 9.2 0 0 1 0 13'/>"
+    ));
+    pub const SEARCH: Self =
+        Self(line!("<circle cx='10.5' cy='10.5' r='6.5'/><path d='M15.5 15.5l5 5'/>"));
+
+    // A pane's bar.
+    pub const SPLIT_RIGHT: Self =
+        Self(line!("<rect x='3' y='5' width='18' height='14' rx='2.5'/><path d='M12 5v14'/>"));
+    pub const SPLIT_DOWN: Self =
+        Self(line!("<rect x='3' y='5' width='18' height='14' rx='2.5'/><path d='M3 12h18'/>"));
+    pub const ZOOM: Self =
+        Self(line!("<path d='M13.5 10.5L20 4M14.5 4H20v5.5M10.5 13.5L4 20M9.5 20H4v-5.5'/>"));
+    pub const UNZOOM: Self =
+        Self(line!("<path d='M20 4l-6.5 6.5M19 10.5h-5.5V5M4 20l6.5-6.5M5 13.5h5.5V19'/>"));
+
     pub const PLUS: Self = Self(line!("<path d='M12 4.5v15M4.5 12h15'/>"));
     pub const CLOSE: Self = Self(line!(bold "<path d='M6 6l12 12M18 6L6 18'/>"));
     pub const CHECK: Self = Self(line!(bold "<path d='M5 12.5l4.5 4.5L19 7.5'/>"));
@@ -187,6 +230,14 @@ mod tests {
         ];
         let renderer = gpui::SvgRenderer::new(std::sync::Arc::new(()));
         for icon in symbols.map(Icon::from).into_iter().chain([
+            Icon::LIST,
+            Icon::FOCUS,
+            Icon::BROADCAST,
+            Icon::SEARCH,
+            Icon::SPLIT_RIGHT,
+            Icon::SPLIT_DOWN,
+            Icon::ZOOM,
+            Icon::UNZOOM,
             Icon::PLUS,
             Icon::CLOSE,
             Icon::CHECK,

@@ -5,38 +5,76 @@ use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
 use ghostty_config::{Action, CloseTab};
 use ghostty_vt::{CommandMark, CommandStep, Event as Said, Progress, StatusState};
 use gpui::{
-    App, ClipboardItem, Context, DismissEvent, Entity, FocusHandle, Focusable, IntoElement,
-    KeyDownEvent, Pixels, Point, Render, Subscription, Task, Window, div, prelude::*,
+    AnyElement, App, ClipboardItem, Context, DismissEvent, Entity, FocusHandle, Focusable,
+    IntoElement, KeyDownEvent, Pixels, Point, Render, Subscription, Task, Window, div, prelude::*,
 };
 use overterm_field::{Field, FieldColors, FieldEvent};
 use overterm_layout::{
-    Event, History, Listening, Opening, PaneId, Place, Placement, Recent, Tab, TabId, Tabs, Tile,
+    Event, GroupId, History, Listening, Opening, PaneId, Place, Placement, Recent, Sidebar, Tab,
+    TabId, Tabs, Tile,
 };
 use overterm_platform::is_this_machine;
 use overterm_terminal::{PaneEvent, TerminalPane, TerminalSettings};
 
+use crate::bars::Broadcast;
 use crate::card::{GAP, card};
-use crate::closing::Closed;
-use crate::keys::{CONTEXT, GoBack, GoForward, NextAttention, ReopenTab};
+use crate::checkout::{Checkout, Followed};
+use crate::groups::Under;
+use crate::keys::{
+    self, CONTEXT, FocusFront, FocusSidebar, GoBack, GoForward, NextAttention, NextColumn,
+    PreviousColumn, ReopenTab, ShowPanel, ToggleSidebar,
+};
 use crate::menu::{Entry, Menu};
 use crate::pane::{Content, Host, Item, Pane, Running, SETTLED};
+use crate::panel::{Front, Panel};
+use crate::session::Closed;
+use crate::splits::{Area, Held};
 use crate::strip::{Places, Strip};
+use crate::switcher::Switcher;
 use crate::theme::ChromeTheme;
 use crate::title_bar;
 
-/// A name being typed over a tab's own.
+/// What a name is typed over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Named {
+    Tab(TabId),
+    Group(GroupId),
+    Pane(PaneId),
+}
+
+impl From<TabId> for Named {
+    fn from(id: TabId) -> Self {
+        Self::Tab(id)
+    }
+}
+
+impl From<GroupId> for Named {
+    fn from(id: GroupId) -> Self {
+        Self::Group(id)
+    }
+}
+
+impl From<PaneId> for Named {
+    fn from(id: PaneId) -> Self {
+        Self::Pane(id)
+    }
+}
+
+/// A name being typed over one's own.
 pub(crate) struct Renaming {
-    pub tab: TabId,
+    pub what: Named,
     pub field: Entity<Field>,
     _listening: [Subscription; 2],
 }
 
 pub struct Workspace {
     pub(crate) host: Rc<dyn Host>,
+    pub(crate) home: Option<PathBuf>,
     pub(crate) settings: TerminalSettings,
     pub(crate) theme: ChromeTheme,
     pub(crate) tabs: Tabs,
@@ -44,19 +82,43 @@ pub struct Workspace {
     /// Those that ended, to be opened again.
     pub(crate) recent: Recent<Closed>,
     history: History,
-    /// The selected tab as the window last showed it.
-    front: Option<TabId>,
-    strip: Entity<Strip>,
+    /// The selected tab as the window last showed it, and the pane of it that
+    /// had the keyboard.
+    front: Option<Place>,
+    pub(crate) panels: Vec<Rc<dyn Panel>>,
+    pub(crate) sidebar: Sidebar,
+    /// The page over what the tabs show.
+    pub(crate) page: Option<&'static str>,
+    /// What each panel on screen was last told is in front.
+    pub(crate) told: HashMap<&'static str, Front>,
+    /// While the sidebar's edge is held: the pointer's place, less the width.
+    pub(crate) resizing: Option<f32>,
+    /// Where the panes of the tab in front are drawn.
+    pub(crate) area: Area,
+    /// The line between two of them that is held.
+    pub(crate) held: Option<Held>,
+    pub(crate) strip: Entity<Strip>,
     /// Where it drew the tabs.
     pub(crate) places: Places,
+    /// What was last heard of the tabs that were in front.
+    pub(crate) checkouts: HashMap<TabId, Checkout>,
+    pub(crate) followed: Option<Followed>,
     menu: Option<(Entity<Menu>, Subscription)>,
     pub(crate) renaming: Option<Renaming>,
+    /// What stands under an island's chip.
+    pub(crate) under: Option<Under>,
+    /// One line for every tab of an island, while it is typed.
+    pub(crate) broadcast: Option<Broadcast>,
+    pub(crate) switcher: Option<(Entity<Switcher>, Subscription)>,
+    /// The first of two keys was pressed, and the second is being thought of.
+    leading: Option<Task<()>>,
+    pub(crate) is_leading: bool,
     /// A question about closing stands: a second one isn't asked over it.
     pub(crate) asking: bool,
     /// While closed tabs run on.
     pub(crate) grace: Option<Task<()>>,
     /// Of an isolated run: the person's is not touched.
-    clipboard: Option<Option<String>>,
+    pub(crate) clipboard: Option<Option<String>>,
     /// The keyboard's when nothing in the window has it, so that its keys work.
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -79,6 +141,11 @@ pub fn performs(action: &Action) -> bool {
             | Action::LastTab
             | Action::GotoTab(_)
             | Action::MoveTab(_)
+            | Action::NewSplit(_)
+            | Action::GotoSplit(_)
+            | Action::ResizeSplit(_)
+            | Action::EqualizeSplits
+            | Action::ToggleSplitZoom
             | Action::PromptTabTitle
             | Action::SetTabTitle(_)
             | Action::CloseSurface
@@ -121,8 +188,18 @@ impl Workspace {
             }),
             // What had the keyboard is gone from the window.
             cx.on_focus_lost(window, |this, window, cx| this.focus_front(window, cx)),
+            cx.observe_pending_input(window, Self::lead),
         ];
-        Self {
+        let panels = host.panels(window, cx);
+        let mut this = Self {
+            home: host.home(),
+            sidebar: host.sidebar(cx),
+            page: None,
+            told: HashMap::new(),
+            resizing: None,
+            area: Area::default(),
+            held: None,
+            panels,
             host,
             theme: ChromeTheme::of_terminal(&settings),
             settings,
@@ -133,14 +210,26 @@ impl Workspace {
             front: None,
             strip,
             places,
+            checkouts: HashMap::new(),
+            followed: None,
             menu: None,
             renaming: None,
+            under: None,
+            broadcast: None,
+            switcher: None,
+            leading: None,
+            is_leading: false,
             asking: false,
             grace: None,
             clipboard: isolated.then_some(None),
             focus,
             _subscriptions: subscriptions,
+        };
+        for panel in &this.panels {
+            panel.apply(&this.theme, cx);
         }
+        this.tell_panels(window, cx);
+        this
     }
 
     /// The person's configuration is another.
@@ -161,6 +250,9 @@ impl Workspace {
         }
         self.settings = settings.clone();
         self.theme = ChromeTheme::of_terminal(settings);
+        for panel in &self.panels {
+            panel.apply(&self.theme, cx);
+        }
         cx.notify();
     }
 
@@ -230,12 +322,35 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> TabId {
+        let placement = self.tabs.placement(opening, after, directory.as_deref());
+        self.place_terminal(directory, placement, after, window, cx)
+    }
+
+    /// The same where it is known which island it joins, if any.
+    pub(crate) fn place_terminal(
+        &mut self,
+        directory: Option<PathBuf>,
+        placement: Placement,
+        after: Option<TabId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> TabId {
+        let pane = self.new_pane(directory.clone(), window, cx);
+        self.add_tab(Tab::new(pane, directory), placement, after, window, cx)
+    }
+
+    /// A pane with a terminal in it, in no tab yet.
+    pub(crate) fn new_pane(
+        &mut self,
+        directory: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> PaneId {
         let content = match self.host.terminal(directory.clone(), window, cx) {
             Ok(terminal) => Content::Terminal(terminal),
             Err(error) => Content::Failure(error.into()),
         };
-        let pane = self.add_pane(content, directory.clone(), window, cx);
-        self.add_tab(Tab::new(pane, directory), opening, after, window, cx)
+        self.add_pane(content, directory, window, cx)
     }
 
     /// The file in a tab, the one that has it already if one does.
@@ -245,15 +360,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Rc<dyn Item> {
-        // By another name too: a link, or as another program has it.
-        let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
-        let wanted = real(file);
-        let open = self.items().find(|(_, item)| real(&item.file(cx)) == wanted);
-        if let Some((pane, item)) = open.map(|(pane, item)| (pane, item.clone())) {
+        if let Some((pane, item)) = self.pane_with(file, cx) {
             if let Some(tab) = self.tabs.of_pane(pane).map(|it| it.id) {
                 self.tabs.bring_back(tab);
-                self.tabs.reveal(tab);
-                self.settle(window, cx);
+                self.go_to_pane(pane, window, cx);
             }
             return item;
         }
@@ -263,11 +373,21 @@ impl Workspace {
         let mut tab = Tab::new(pane, folder);
         tab.shell_title = item.name(cx).to_string();
         let after = self.tabs.selected_id();
-        self.add_tab(tab, Opening::Here, after, window, cx);
+        let placement = self.tabs.placement(Opening::Here, after, tab.directory.as_deref());
+        self.add_tab(tab, placement, after, window, cx);
         item
     }
 
-    fn add_pane(
+    /// The pane that has a file, by another name too: a link, or as another
+    /// program has it.
+    pub(crate) fn pane_with(&self, file: &Path, cx: &App) -> Option<(PaneId, Rc<dyn Item>)> {
+        let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+        let wanted = real(file);
+        let open = self.items().find(|(_, item)| real(&item.file(cx)) == wanted);
+        open.map(|(pane, item)| (pane, item.clone()))
+    }
+
+    pub(crate) fn add_pane(
         &mut self,
         content: Content,
         directory: Option<PathBuf>,
@@ -275,7 +395,11 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> PaneId {
         let id = PaneId::new();
-        let mut pane = Pane::new(content, directory);
+        let mut pane = Pane::new(content, directory, cx);
+        let followed = cx.on_focus_in(&pane.focus, window, move |this, window, cx| {
+            this.pane_focused(id, window, cx);
+        });
+        pane._listening.push(followed);
         if let Some(terminal) = pane.terminal() {
             let this = cx.weak_entity();
             terminal.update(cx, |terminal, _| {
@@ -286,74 +410,119 @@ impl Workspace {
             let listening = cx.subscribe_in(terminal, window, move |this, _, event, window, cx| {
                 this.said(id, event, window, cx);
             });
-            pane._listening = Some(listening);
+            pane._listening.push(listening);
         }
         self.panes.insert(id, pane);
         id
     }
 
-    /// Every new tab comes this way, whoever opened it: which island it joins
-    /// is the rule's to say.
+    /// Every new tab comes this way, whoever opened it.
     pub(crate) fn add_tab(
         &mut self,
         tab: Tab,
-        opening: Opening,
+        placement: Placement,
         after: Option<TabId>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> TabId {
         let id = tab.id;
-        let joining = match self.tabs.placement(opening, after, tab.directory.as_deref()) {
+        let joining = match placement {
             Placement::Join(group) => Some(group),
             Placement::Loose | Placement::Ask(..) => None,
         };
         self.tabs.insert(tab, after, joining);
+        if let Placement::Ask(group) = placement {
+            self.under = Some(Under::Belongs { group, tab: id });
+        }
         self.settle(window, cx);
         id
     }
 
     // Selecting.
 
-    pub fn select(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
-        self.tabs.select(id);
+    /// To a tab wherever it is: its island opened, or back from the shelf.
+    pub fn go_to(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
+        self.switcher = None;
+        self.tabs.reveal(id);
+        // Also when it was the selected one, behind a page.
+        self.set_page(None, window, cx);
         self.settle(window, cx);
     }
 
     /// After every change to the tabs: the panes of the one selected are
-    /// shown and the others not, and a tab that comes to the front gets the
-    /// keyboard. Not one that was there: that ended a rename as it began.
+    /// shown and the others not, and a tab or a pane that comes to the front
+    /// gets the keyboard. Not one that was there: that ended a rename as it
+    /// began.
     pub(crate) fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.settle_groups(window, cx);
         let front = self.tabs.selected();
-        let is_shown = |pane: PaneId| {
-            front.is_some_and(|it| it.zoomed.map_or(it.panes.contains(pane), |it| it == pane))
-        };
+        let before = self.front.map(|it| it.tab);
+        if front.is_some_and(|it| before != Some(it.id)) {
+            self.page = None;
+        }
+        let shown = front.filter(|_| self.page.is_none()).map(Tab::shown).unwrap_or_default();
         for (id, pane) in &self.panes {
             if let Some(terminal) = pane.terminal() {
-                let shown = is_shown(*id);
+                let shown = shown.contains(id);
                 terminal.update(cx, |terminal, cx| terminal.set_shown(shown, window, cx));
             }
         }
         if let Some(tab) = front {
             let place = Place { tab: tab.id, pane: tab.focused };
             window.set_window_title(tab.title());
-            if self.front.replace(place.tab) != Some(place.tab) {
+            if self.front.replace(place) != Some(place) {
                 self.history.visit(place);
+                self.retitle(place.pane, window, cx);
                 self.see(cx);
                 self.focus_front(window, cx);
             }
         }
+        if let Some(Named::Pane(id)) = self.renaming.as_ref().map(|it| it.what)
+            && !self.panes.contains_key(&id)
+        {
+            self.renaming = None;
+        }
+        self.tell_panels(window, cx);
+        self.follow_checkout(cx);
         cx.notify();
     }
 
-    fn focus_front(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// The keyboard to what the window shows: the tab in front, or the page
+    /// over it.
+    pub fn focus_front(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(page) = self.shown_page() {
+            return window.focus(&page.focus_handle(cx), cx);
+        }
         let pane = self.front().and_then(|it| self.panes.get(&it));
-        let focus = pane.and_then(|it| it.focus_handle(cx));
+        let focus = pane.map(|it| it.focus_handle(cx));
         window.focus(&focus.unwrap_or_else(|| self.focus.clone()), cx);
+    }
+
+    /// The keyboard is in a pane, by a press in it say: its tab is about it
+    /// from now on.
+    pub(crate) fn pane_focused(
+        &mut self,
+        pane: PaneId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let other = self.tabs.of_pane(pane).filter(|it| it.focused != pane).map(|it| it.id);
+        let Some(tab) = other.and_then(|it| self.tabs.get_mut(it)) else { return };
+        tab.go_to(pane);
+        let place = Place { tab: tab.id, pane };
+        if self.tabs.selected_id() == Some(place.tab) {
+            // Not brought there: it may be in the pane's search bar.
+            self.front = Some(place);
+            self.history.visit(place);
+        }
+        self.retitle(pane, window, cx);
+        self.settle(window, cx);
     }
 
     /// You look at the tab in front: it has nothing to tell you any more.
     fn see(&mut self, cx: &mut Context<Self>) {
-        if let Some(tab) = self.tabs.selected_id().and_then(|it| self.tabs.get_mut(it))
+        if self.page.is_none()
+            && let Some(tab) = self.tabs.selected_id().and_then(|it| self.tabs.get_mut(it))
             && tab.activity.needs_attention()
         {
             tab.activity.seen();
@@ -370,11 +539,7 @@ impl Workspace {
             })
         };
         let Some(place) = self.history.step(by, open) else { return };
-        if let Some(tab) = self.tabs.get_mut(place.tab) {
-            tab.focused = place.pane;
-        }
-        self.tabs.reveal(place.tab);
-        self.settle(window, cx);
+        self.go_to_pane(place.pane, window, cx);
     }
 
     /// The tab that has waited for you longest, then one that has other news.
@@ -388,8 +553,8 @@ impl Workspace {
     /// The tabs that want you: what waits before what is only over, and of
     /// those that wait the first to have asked.
     pub(crate) fn wanting(&self) -> Vec<TabId> {
-        let wants = self.tabs.iter().filter(|it| it.activity.needs_attention());
-        let mut wants: Vec<&Tab> = wants.collect();
+        let wants = |it: &&Tab| it.activity.needs_attention() && !self.tabs.is_held(it);
+        let mut wants: Vec<&Tab> = self.tabs.iter().filter(wants).collect();
         let order = |it: &&Tab| (Reverse(it.activity.mark()), it.activity.waiting_since());
         wants.sort_by_key(order);
         wants.into_iter().map(|it| it.id).collect()
@@ -402,12 +567,18 @@ impl Workspace {
             PaneEvent::Title(title) => {
                 if let Some(pane) = self.panes.get_mut(&id) {
                     pane.title.clone_from(title);
+                    // Many shells name what they run this way only.
+                    if pane.begins(title) {
+                        cx.notify();
+                    }
                 }
                 self.retitle(id, window, cx);
             }
             PaneEvent::Bell => self.tell(id, Event::Bell, window, cx),
             PaneEvent::Closed => self.pane_ended(id, window, cx),
+            PaneEvent::Menu(at) => self.pane_menu(id, *at, window, cx),
             PaneEvent::Asked(action) => {
+                self.pane_focused(id, window, cx);
                 self.perform(action, window, cx);
             }
             PaneEvent::Said(said) => self.program_said(id, said, window, cx),
@@ -430,7 +601,9 @@ impl Workspace {
                     && is_this_machine(host)
                     && let Some(pane) = self.panes.get_mut(&id)
                 {
-                    pane.directory = Some(directory.path.clone());
+                    // Shells on Windows tell it with either separator. Explorer
+                    // knows only one, and so does much a path is pasted into.
+                    pane.directory = Some(directory.path.components().collect());
                     self.retitle(id, window, cx);
                 }
                 return;
@@ -493,6 +666,9 @@ impl Workspace {
                     });
                 });
                 pane.running = Some(Running::new(line.clone(), settling));
+                if pane.begins(line) {
+                    cx.notify();
+                }
             }
             CommandStep::End { exit_code, ran } => {
                 if pane.running.take().is_some_and(|it| it.settled) {
@@ -500,6 +676,9 @@ impl Workspace {
                 }
                 let (exit_code, ran) = (*exit_code, ran.unwrap_or_default());
                 self.tell(id, Event::CommandEnded { exit_code, ran }, window, cx);
+                if let Some(tab) = self.tabs.of_pane(id).map(|it| it.id) {
+                    self.may_have_made_a_checkout(tab, cx);
+                }
             }
             _ => {}
         }
@@ -508,12 +687,14 @@ impl Workspace {
     /// Something that may put a mark on the pane's tab.
     fn tell(&mut self, pane: PaneId, event: Event, window: &Window, cx: &mut Context<Self>) {
         let Some(id) = self.tabs.of_pane(pane).map(|it| it.id) else { return };
-        let visible = window.is_window_active() && self.tabs.selected_id() == Some(id);
+        let is_front = self.page.is_none() && self.tabs.selected_id() == Some(id);
+        let visible = is_front && window.is_window_active();
         let now = cx.background_executor().now();
         if let Some(tab) = self.tabs.live_mut(id) {
             let before = tab.activity.clone();
             tab.activity.handle(event, Listening::new(visible), now);
             if tab.activity != before {
+                tab.said_by = Some(pane);
                 cx.notify();
             }
         }
@@ -559,16 +740,43 @@ impl Workspace {
 
     // What the keys ask.
 
+    /// A key that begins two was pressed, or its second.
+    fn lead(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // For who knows both this is over before it is seen.
+        const THOUGHT: Duration = Duration::from_millis(500);
+        self.leading = window.has_pending_keystrokes().then(|| {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(THOUGHT).await;
+                let _ = this.update(cx, |this, cx| {
+                    this.is_leading = true;
+                    cx.notify();
+                });
+            })
+        });
+        if self.leading.is_none() && std::mem::take(&mut self.is_leading) {
+            cx.notify();
+        }
+    }
+
     /// Whether there is anything to do an action to: a key bound with
     /// `performable` is the program's when there isn't.
     pub fn can(&self, action: &Action) -> bool {
         match action {
-            Action::PreviousTab | Action::NextTab | Action::LastTab => self.tabs.can_step(),
+            Action::PreviousTab | Action::NextTab | Action::LastTab => {
+                self.page.is_some() || self.tabs.can_step()
+            }
             Action::GotoTab(number) => {
                 let index = usize::try_from(*number).unwrap_or(usize::MAX).saturating_sub(1);
-                index < self.tabs.drawn().len() && self.tabs.can_step()
+                index < self.tabs.drawn().len() && (self.page.is_some() || self.tabs.can_step())
             }
             Action::MoveTab(_) => self.tabs.len() > 1,
+            Action::NewSplit(_) => self.page.is_none() && !self.tabs.is_empty(),
+            Action::GotoSplit(_)
+            | Action::ResizeSplit(_)
+            | Action::EqualizeSplits
+            | Action::ToggleSplitZoom => {
+                self.page.is_none() && self.tabs.selected().is_some_and(Tab::is_split)
+            }
             Action::CloseTab(CloseTab::This) | Action::CloseSurface => !self.tabs.is_empty(),
             action => performs(action),
         }
@@ -581,6 +789,11 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        use Action::{GotoTab, LastTab, NextTab, PreviousTab};
+        // To a tab, even to the one behind the page.
+        if matches!(action, GotoTab(_) | LastTab | NextTab | PreviousTab) {
+            self.set_page(None, window, cx);
+        }
         match action {
             Action::NewTab => {
                 self.new_tab(window, cx);
@@ -609,7 +822,21 @@ impl Workspace {
                     tab.custom_title = overterm_layout::custom_title(title, &tab.shell_title);
                 }
             }
-            Action::CloseSurface | Action::CloseTab(CloseTab::This) => {
+            Action::NewSplit(_)
+            | Action::GotoSplit(_)
+            | Action::ResizeSplit(_)
+            | Action::EqualizeSplits
+            | Action::ToggleSplitZoom => {
+                self.split_action(action, window, cx);
+                return true;
+            }
+            Action::CloseSurface => {
+                if let Some(front) = self.front() {
+                    self.close_pane(front, window, cx);
+                }
+                return true;
+            }
+            Action::CloseTab(CloseTab::This) => {
                 self.close_selected(window, cx);
                 return true;
             }
@@ -651,35 +878,68 @@ impl Workspace {
         }
     }
 
-    // A tab's name.
+    // A tab's name, an island's, a pane's.
 
-    pub fn begin_rename(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn begin_rename(
+        &mut self,
+        what: impl Into<Named>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let what = what.into();
         self.end_rename(true, window, cx);
-        self.select(id, window, cx);
-        let Some(title) = self.tabs.get(id).map(|it| it.title().to_owned()) else { return };
+        let title = match what {
+            Named::Tab(id) => {
+                self.go_to(id, window, cx);
+                self.tabs.get(id).map(|it| it.title().to_owned())
+            }
+            Named::Group(id) => {
+                self.show_chip(id, window, cx);
+                self.tabs.group(id).map(|it| it.name.clone())
+            }
+            Named::Pane(id) => {
+                self.go_to_pane(id, window, cx);
+                self.panes.get(&id).map(|it| it.name.clone().unwrap_or_default())
+            }
+        };
+        let Some(title) = title else { return };
+        let hint = if matches!(what, Named::Pane(_)) { "Empty says what runs here" } else { "" };
         let field = cx.new(|cx| {
-            let mut field = Field::new("", cx);
+            let mut field = Field::new(hint, cx);
             field.set_text(&title, cx);
             field.select_all(cx);
             field
         });
         self.color_field(&field, cx);
+        if let Named::Group(id) = what {
+            self.color_name(id, &field, cx);
+        }
         let focus = field.focus_handle(cx);
         let listening = [
             cx.subscribe_in(&field, window, |this, field, event, window, cx| match event {
-                FieldEvent::Entered(_) => this.end_rename(true, window, cx),
-                FieldEvent::Escaped => this.end_rename(false, window, cx),
+                FieldEvent::Entered(_) | FieldEvent::Escaped => {
+                    // With it goes what else is asked of a new island.
+                    this.under = None;
+                    let keep = matches!(event, FieldEvent::Entered(_));
+                    this.end_rename(keep, window, cx);
+                }
                 event => this.field_said(field, event, cx),
             }),
             // Whatever takes the keyboard from it keeps what was typed.
             cx.on_blur(&focus, window, |this, window, cx| this.end_rename(true, window, cx)),
         ];
         window.focus(&focus, cx);
-        self.renaming = Some(Renaming { tab: id, field, _listening: listening });
+        self.renaming = Some(Renaming { what, field, _listening: listening });
         cx.notify();
     }
 
-    pub(crate) fn color_field(&self, field: &Entity<Field>, cx: &mut Context<Self>) {
+    /// The field over a name, while there is one.
+    pub(crate) fn name_of(&self, what: impl Into<Named>) -> Option<&Entity<Field>> {
+        let what = what.into();
+        self.renaming.as_ref().filter(|it| it.what == what).map(|it| &it.field)
+    }
+
+    pub fn color_field(&self, field: &Entity<Field>, cx: &mut Context<Self>) {
         let theme = self.theme;
         field.update(cx, |field, _| {
             let selection = theme.accent.opacity(0.4);
@@ -687,18 +947,22 @@ impl Workspace {
         });
     }
 
+    pub fn copy(&mut self, text: String, cx: &mut Context<Self>) {
+        match &mut self.clipboard {
+            Some(own) => *own = Some(text),
+            None => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+        }
+    }
+
     /// A field's clipboard, which it leaves to whoever has it.
-    pub(crate) fn field_said(
+    pub fn field_said(
         &mut self,
         field: &Entity<Field>,
         event: &FieldEvent,
         cx: &mut Context<Self>,
     ) {
         match event {
-            FieldEvent::Copied(text) => match &mut self.clipboard {
-                Some(own) => *own = Some(text.clone()),
-                None => cx.write_to_clipboard(ClipboardItem::new_string(text.clone())),
-            },
+            FieldEvent::Copied(text) => self.copy(text.clone(), cx),
             FieldEvent::Pasted => {
                 let text = match &self.clipboard {
                     Some(own) => own.clone(),
@@ -713,10 +977,25 @@ impl Workspace {
     }
 
     pub(crate) fn end_rename(&mut self, keep: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Renaming { tab, field, .. }) = self.renaming.take() else { return };
-        if keep && let Some(tab) = self.tabs.get_mut(tab) {
-            let typed = field.read(cx).text().to_owned();
-            tab.custom_title = overterm_layout::custom_title(&typed, &tab.shell_title);
+        let Some(Renaming { what, field, .. }) = self.renaming.take() else { return };
+        let typed = field.read(cx).text().trim().to_owned();
+        match what {
+            _ if !keep => {}
+            Named::Tab(id) => {
+                if let Some(tab) = self.tabs.get_mut(id) {
+                    tab.custom_title = overterm_layout::custom_title(&typed, &tab.shell_title);
+                }
+            }
+            Named::Group(id) => {
+                if let Some(group) = self.tabs.group_mut(id).filter(|_| !typed.is_empty()) {
+                    group.name = typed;
+                }
+            }
+            Named::Pane(id) => {
+                if let Some(pane) = self.panes.get_mut(&id) {
+                    pane.name = Some(typed).filter(|it| !it.is_empty());
+                }
+            }
         }
         if field.focus_handle(cx).is_focused(window) {
             self.focus_front(window, cx);
@@ -726,7 +1005,7 @@ impl Workspace {
 
     // Menus.
 
-    pub(crate) fn open_menu(
+    pub fn open_menu(
         &mut self,
         entries: Vec<Entry>,
         at: Point<Pixels>,
@@ -734,6 +1013,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.end_rename(true, window, cx);
+        self.under = None;
         let theme = self.theme;
         let before = window.focused(cx);
         let menu = cx.new(|cx| Menu::new(entries, at, theme, window, cx));
@@ -759,62 +1039,58 @@ impl Workspace {
 
     // Drawing.
 
-    /// The bar over a pane: what it is, and where.
-    fn bar(&self, pane: &Pane, cx: &App) -> impl IntoElement + use<> {
+    /// What may follow the key that was pressed.
+    fn leads(&self, window: &Window) -> Option<impl IntoElement + use<>> {
+        let first = window.pending_input().filter(|_| self.is_leading)?.keystrokes().first()?;
         let theme = &self.theme;
-        let (name, folder) = pane.words(cx);
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(gpui::px(8.0))
-            .h(BAR)
-            .px(gpui::px(12.0))
-            .bg(theme.card)
-            .border_b_1()
-            .border_color(theme.border)
-            .child(
-                div()
-                    .truncate()
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(theme.text)
-                    .child(name),
-            )
-            .child(div().flex_none().text_color(theme.text3).child(folder))
+        let mut lines = keys::after(first);
+        // Nine that say one thing.
+        let is_number = |line: &(String, &str)| line.0.parse::<usize>().is_ok();
+        if lines.iter().any(is_number) {
+            lines.retain(|it| !is_number(it));
+            lines.push(("1 … 9".into(), "Go to Group"));
+        }
+        let lines = lines.into_iter().map(|(key, does)| {
+            let key = div().w(gpui::px(40.0)).text_color(theme.accent_text).child(key);
+            div().flex().h(gpui::px(20.0)).items_center().child(key).child(does)
+        });
+        let card = div()
+            .debug_selector(|| "leads".into())
+            .p(gpui::px(12.0))
+            .rounded(gpui::px(10.0))
+            .bg(theme.menu)
+            .border_1()
+            .border_color(theme.menu_edge)
+            .text_color(theme.text)
+            .children(lines);
+        let place = div().absolute().right(GAP * 2.0).bottom(GAP * 2.0).child(card);
+        Some(gpui::deferred(place).with_priority(2))
     }
 
-    fn body(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+    fn body(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        let place = |card: gpui::Div| card.flex_1().min_w_0().h_full().into_any_element();
+        if let Some(page) = self.shown_page() {
+            let whole = gpui::StyleRefinement::default().size_full();
+            return Some(place(card(&self.theme, self.theme.card, page.view().cached(whole))));
+        }
         let tab = self.tabs.selected()?;
-        let pane = self.panes.get(&tab.focused)?;
-        let content = match &pane.content {
-            Content::Terminal(terminal) => {
-                let whole = gpui::StyleRefinement::default().size_full();
-                terminal.clone().cached(whole).into_any_element()
-            }
-            Content::Item(item) => item.view().into_any_element(),
-            Content::Failure(words) => div()
-                .p(gpui::px(16.0))
-                .text_color(self.theme.text2)
-                .child(words.clone())
-                .into_any_element(),
-        };
         let column = div()
             .size_full()
             .flex()
             .flex_col()
-            .child(self.bar(pane, cx))
-            .child(div().flex_1().min_h_0().child(content));
-        Some(card(&self.theme, self.theme.term, column).flex_1().min_w_0().h_full())
+            .child(div().flex_1().min_h_0().child(self.panes(tab, cx)))
+            .children(self.focus_bar(cx))
+            .children(self.broadcast_bar(cx));
+        Some(place(card(&self.theme, self.theme.term, column)))
     }
 }
-
-/// The bar of a pane is this high.
-const BAR: Pixels = gpui::px(38.0);
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
-        let body = div().flex().flex_1().min_h_0().p(GAP).gap(GAP).children(self.body(cx));
+        let column = self.column(window, cx);
+        let body = div().flex().flex_1().min_h_0().p(GAP).gap(GAP);
+        let body = body.children(column).children(self.body(cx));
         let strip = self
             .strip
             .clone()
@@ -822,6 +1098,7 @@ impl Render for Workspace {
         let content = div()
             .key_context(CONTEXT)
             .track_focus(&self.focus)
+            .capture_key_down(cx.listener(Self::key_first))
             .on_key_down(cx.listener(Self::key))
             .on_action(cx.listener(|this, _: &ReopenTab, window, cx| this.reopen(window, cx)))
             .on_action(cx.listener(|this, _: &GoBack, window, cx| this.step(-1, window, cx)))
@@ -829,6 +1106,23 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &NextAttention, window, cx| {
                 this.next_attention(window, cx);
             }))
+            .on_action(cx.listener(|this, _: &ToggleSidebar, window, cx| {
+                this.toggle_sidebar(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &FocusSidebar, window, cx| {
+                this.focus_sidebar(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &FocusFront, window, cx| {
+                this.focus_front(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &NextColumn, window, cx| this.step_column(window, cx)))
+            .on_action(cx.listener(|this, _: &PreviousColumn, window, cx| {
+                this.step_column(window, cx);
+            }))
+            .on_action(cx.listener(|this, show: &ShowPanel, window, cx| {
+                this.show_panel(show.0, window, cx);
+            }))
+            .map(|it| Self::group_keys(it, cx))
             .size_full()
             .flex()
             .flex_col()
@@ -837,6 +1131,10 @@ impl Render for Workspace {
             .text_color(theme.text)
             .child(strip)
             .child(body)
+            .children(self.edge_held(cx))
+            .children(self.line_held(cx))
+            .children(self.leads(window))
+            .children(self.switcher.as_ref().map(|it| it.0.clone()))
             .children(self.menu.as_ref().map(|it| it.0.clone()));
         title_bar::framed(content, &theme, window)
     }

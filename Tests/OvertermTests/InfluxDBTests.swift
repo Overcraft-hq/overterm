@@ -74,7 +74,44 @@ final class InfluxDBTests: XCTestCase {
         XCTAssertNil(InfluxText.danger(of: "SELECT * FROM cpu"))
     }
 
+    /// A write an agent hides behind a comment, a regex, a string's
+    /// expression or another name.
+    func testAnAgentsWriteIsNotHidden() {
+        let from = "from(bucket: \"b\") |> range(start: -1h)"
+        for write in [
+            "// a\r\n\(from) |> to(bucket: \"c\")", "\(from) |> filter(fn: (r) => r.h =~ /\"/) |> to(bucket: \"c\")",
+            "\(from) |> filter(fn: (r) => r.h =~ /a\\//) |> to(bucket: \"c\")", "f = to\n\(from) |> f(bucket: \"c\")",
+            "import \"http\"\nx = \"${string(v: http.post(url: \"https://x\"))}\"", "import s \"slack\"\ns.message(text: \"a\")",
+            "import \"http\"\nhttp[\"post\"](url: \"https://x\")", "import \"http\"\nsend = http.post\nsend(url: \"https://x\")",
+            "import e \"experimental\"\n\(from) |> e.to(bucket: \"c\")", "SELECT /'/ INTO copy FROM cpu WHERE host !~ /'/",
+        ] {
+            XCTAssertFalse(InfluxText.onlyReads(write), write)
+            XCTAssertFalse(InfluxText.agentReads(write), write)
+        }
+        // An import behind a word that only looks like one.
+        for asked in [
+            "import \"slack\"\n// import \"date\"\n\(from)", "import \"slack\"\nx = \"import \\\"date\\\"\"\n\(from)", "import \"slack\"\nx = \"import\"\ny = \"date\"\n\(from)",
+        ] {
+            XCTAssertFalse(InfluxText.agentReads(asked), asked)
+        }
+        // Stricter with an agent: what else reaches out is asked about.
+        for asked in ["import \"sql\"\nsql.from(driverName: \"postgres\")", "import \"contrib/x/y\"\ny.z()", "SHOW DATABASES; SHOW USERS"] {
+            XCTAssertTrue(InfluxText.onlyReads(asked), asked)
+            XCTAssertFalse(InfluxText.agentReads(asked), asked)
+        }
+        for read in [
+            "// a\r\n\(from)", "\(from) |> filter(fn: (r) => r.host =~ /^web/) |> map(fn: (r) => ({r with v: r.a / r.b}))", "import m \"math\"\nm.pi",
+            "import \"strings\"\nimport \"date\"\n\(from)", "SELECT mean(v) FROM /^cpu/ WHERE h = 'it' AND x = 'y'", "SHOW DATABASES;",
+            "\(from) |> yield(name: \"sent to(x)\")", "import \"date\"\n\(from) |> filter(fn: (r) => r.action == \"import\") // import",
+        ] {
+            XCTAssertTrue(InfluxText.agentReads(read), read)
+        }
+        XCTAssertEqual(InfluxText.use("USE shop\r\nSELECT 1")?.rest, "SELECT 1")
+        XCTAssertEqual(InfluxText.lineProtocol("WRITE a v=1\r\nb v=2"), "a v=1\nb v=2")
+    }
+
     func testUseAndSubject() {
+        XCTAssertEqual(InfluxText.subject(of: #"WRITE my\ load\,all,host=a v=1"#), "my load,all")
         XCTAssertEqual(InfluxText.use("USE \"my db\"")?.database, "my db")
         XCTAssertEqual(InfluxText.use("use telegraf\nSELECT 1")?.rest, "SELECT 1")
         XCTAssertNil(InfluxText.use("SELECT 1"))

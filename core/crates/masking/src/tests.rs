@@ -70,8 +70,9 @@ fn a_credential_is_known_by_the_name_before_it() {
             "export API_TOKEN: •••••• db.pass=••••••&api_key=••••••",
         ),
         ("token: \tabc-fake\nnext: 1", "token: \t••••••\nnext: 1"),
-        // JSON that is quoted in a text.
-        (r#"bad: {\"token\":\"hunter22\"}"#, r#"bad: {\"token\":\"••••••""#),
+        // JSON that is quoted in a text: the value alone, what follows kept.
+        (r#"bad: {\"token\":\"hunter22\"}"#, r#"bad: {\"token\":\"••••••\"}"#),
+        (r#"{\"password\":\"p@ss w0"#, r#"{\"password\":\"••••••"#),
         (
             "https://b.example/o?X-Amz-Signature=0a1b2c&X-Amz-Security-Token=x%2Fy",
             "https://b.example/o?X-Amz-Signature=••••••&X-Amz-Security-Token=••••••",

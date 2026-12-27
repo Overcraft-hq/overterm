@@ -20,7 +20,7 @@ enum Sandbox {
             (allow process-info* (target self))
             """
         if let folder {
-            let quoted = folder.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+            let quoted = folder.replacingOccurrences(of: "\\", with: "\\\\", options: .literal).replacingOccurrences(of: "\"", with: "\\\"", options: .literal)
             profile += "\n(allow file-read* (subpath \"\(quoted)\"))\n(allow file-read-metadata)"
             // ModelIO reads USD in a service of its own, which macOS keeps to
             // the files it is handed.

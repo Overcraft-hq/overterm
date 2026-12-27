@@ -185,8 +185,7 @@ final class ReviewModelTests: XCTestCase {
     override func setUp() async throws {
         repo = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-review-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
-        defaults = UserDefaults(suiteName: "overterm-review-tests")
-        defaults.removePersistentDomain(forName: "overterm-review-tests")
+        defaults = UserDefaults(suiteName: throwawaySuite())
         try await git(["init", "-q", "-b", "main"])
         try write("a.txt", "one\ntwo\nthree\n")
         try write("b.txt", "keep\n")
@@ -202,7 +201,6 @@ final class ReviewModelTests: XCTestCase {
 
     override func tearDown() async throws {
         try? FileManager.default.removeItem(at: repo)
-        defaults.removePersistentDomain(forName: "overterm-review-tests")
     }
 
     private func git(_ arguments: [String]) async throws {

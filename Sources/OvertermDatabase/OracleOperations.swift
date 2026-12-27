@@ -685,21 +685,21 @@ package struct OracleUserStatements: UserStatementMaking {
     package static func name(_ typed: String, _ what: String = "A name") throws -> String {
         let name = typed.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { throw refusal("\(what), please.") }
-        guard !name.contains("\0"), !name.contains("\"") else { throw refusal("\(what) can't hold a \" or a NUL in Oracle.") }
+        guard !name.contains("\0"), !name.unicodeScalars.contains("\"") else { throw refusal("\(what) can't hold a \" or a NUL in Oracle.") }
         let plain = name.range(of: #"^[A-Za-z][A-Za-z0-9_$#]*$"#, options: .regularExpression) != nil
         return plain ? name.uppercased() : name
     }
 
     /// A catalog's name, quoted as it is.
     private func quoted(_ name: String) throws -> String {
-        guard !name.contains("\"") else { throw Self.refusal("An Oracle name can't hold a \".") }
+        guard !name.unicodeScalars.contains("\"") else { throw Self.refusal("An Oracle name can't hold a \".") }
         return SQLDialect.oracle.identifier(try checked(name))
     }
 
     /// Oracle's password is a quoted identifier: anything but `"`.
     private static func password(_ password: String) throws -> String {
         guard !password.isEmpty else { throw refusal("A password, please.") }
-        guard !password.contains("\""), !password.contains("\0") else { throw refusal("An Oracle password can't hold a \".") }
+        guard !password.unicodeScalars.contains("\""), !password.contains("\0") else { throw refusal("An Oracle password can't hold a \".") }
         return "\"" + password + "\""
     }
 

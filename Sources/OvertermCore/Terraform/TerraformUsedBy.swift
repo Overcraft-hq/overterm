@@ -62,7 +62,7 @@ package enum TerraformUsedBy {
     /// The configuration address of a resource instance: its index left
     /// out (`aws_subnet.a["x"]` → `aws_subnet.a`), its modules' indexes too.
     package static func configAddress(_ address: String) -> String {
-        address.replacingOccurrences(of: #"\[[^\]]*\]"#, with: "", options: .regularExpression)
+        TerraformPlanText.configAddress(address)
     }
 
     /// The module part of a configuration address: `module.a.module.b` of

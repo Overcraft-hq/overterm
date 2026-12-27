@@ -14,18 +14,22 @@ use gpui::{
     ScrollHandle, SharedString, Stateful, Subscription, WeakEntity, Window, black, canvas, div,
     prelude::*, px,
 };
-use overterm_layout::{Frames, Mark, Piece, Span, Tab, TabId, Tabs, grace_words};
+use overterm_layout::{Frames, GroupId, Mark, Piece, Span, Tab, TabId, Tabs, grace_words};
 
 use crate::card::{TEXT, button, tip, with_key};
 use crate::icons::{Icon, icon};
+use crate::island;
 use crate::keys::{self, NextAttention, ReopenTab};
 use crate::theme::{ChromeTheme, color, status};
 use crate::tile;
 use crate::title_bar::{self, End, Space};
 use crate::workspace::Workspace;
 
-const TAB: Pixels = px(36.0);
-const RADIUS: Pixels = px(11.0);
+/// A tab's height and its corners', and those of one inside an island, which
+/// is as high as a tab with this much around what is in it.
+const TAB: (Pixels, Pixels) = (px(36.0), px(11.0));
+pub(crate) const INSET: Pixels = px(3.0);
+pub(crate) const NESTED: (Pixels, Pixels) = (px(30.0), px(8.0));
 /// As wide as its name, between these.
 const NARROWEST: Pixels = px(72.0);
 const WIDEST: Pixels = px(220.0);
@@ -33,53 +37,89 @@ const PINNED: Pixels = px(38.0);
 /// A press that moves less than this is a click.
 const STILL: f64 = 4.0;
 
-/// Where the strip drew its tabs, for whoever drags one, and for what opens
-/// under one.
+/// What of the strip is meant: pressed, dragged, given a name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Part {
+    Tab(TabId),
+    /// An island, by its chip.
+    Group(GroupId),
+}
+
+impl From<TabId> for Part {
+    fn from(id: TabId) -> Self {
+        Self::Tab(id)
+    }
+}
+
+impl From<GroupId> for Part {
+    fn from(id: GroupId) -> Self {
+        Self::Group(id)
+    }
+}
+
+/// Where the strip drew its tabs and its islands' chips, for whoever drags
+/// one, and for what opens under one.
 #[derive(Clone, Default)]
-pub(crate) struct Places(Rc<RefCell<HashMap<TabId, Bounds<Pixels>>>>);
+pub(crate) struct Places(Rc<RefCell<HashMap<Part, Bounds<Pixels>>>>);
 
 impl Places {
-    pub fn get(&self, id: TabId) -> Option<Bounds<Pixels>> {
-        self.0.borrow().get(&id).copied()
+    pub fn get(&self, part: impl Into<Part>) -> Option<Bounds<Pixels>> {
+        self.0.borrow().get(&part.into()).copied()
     }
 
-    /// Forgets those that are gone.
+    /// Forgets those that aren't drawn any more: a tab of an island that was
+    /// collapsed is nowhere, not where it last was.
     fn keep(&self, tabs: &Tabs) {
-        self.0.borrow_mut().retain(|id, _| tabs.index(*id).is_some());
+        let drawn = tabs.drawn();
+        let strip = tabs.focused_strip();
+        self.0.borrow_mut().retain(|part, _| match part {
+            Part::Tab(id) => drawn.contains(id),
+            Part::Group(id) => {
+                strip.iter().any(|it| matches!(it, Piece::Group(group, _) if group == id))
+            }
+        });
     }
 
     /// As the rules of dragging take them.
     fn frames(&self) -> Frames {
-        let span = |it: &Bounds<Pixels>| Span::new(it.left().into(), it.right().into());
-        let tabs = self.0.borrow().iter().map(|(id, it)| (*id, span(it))).collect();
-        Frames { tabs, ..Frames::default() }
+        let mut frames = Frames::default();
+        for (part, it) in &*self.0.borrow() {
+            let span = Span::new(it.left().into(), it.right().into());
+            match part {
+                Part::Tab(id) => frames.tabs.insert(*id, span).map(|_| ()),
+                Part::Group(id) => frames.chips.insert(*id, span).map(|_| ()),
+            };
+        }
+        frames
     }
 
     /// Notes where the element it is put into is drawn.
-    fn note(&self, id: TabId) -> impl IntoElement + use<> {
+    pub fn note(&self, part: Part) -> impl IntoElement + use<> {
         let places = self.0.clone();
         let note = move |bounds, _: &mut Window, _: &mut App| {
-            places.borrow_mut().insert(id, bounds);
+            places.borrow_mut().insert(part, bounds);
         };
         canvas(note, |_, (), _, _| {}).absolute().top_0().left_0().size_full()
     }
 }
 
-/// A tab under a button held down.
+/// A tab or an island under a button held down.
 struct Press {
-    tab: TabId,
+    part: Part,
     from: Point<Pixels>,
-    /// How far into the tab it was taken hold of.
+    /// How far into it it was taken hold of.
     held: Pixels,
     /// Where the pointer is, once it moved enough to be a drag.
     at: Option<Pixels>,
+    /// The island a dragged tab is over.
+    over: Option<GroupId>,
     /// The second press of two.
     twice: bool,
 }
 
 pub(crate) struct Strip {
     workspace: WeakEntity<Workspace>,
-    places: Places,
+    pub(crate) places: Places,
     scroll: ScrollHandle,
     /// The tab last selected, to be scrolled to when it is another.
     shown: Option<TabId>,
@@ -113,15 +153,19 @@ impl Strip {
         }
     }
 
-    fn tell(&self, cx: &mut App, tell: impl FnOnce(&mut Workspace, &mut Context<Workspace>)) {
+    pub(crate) fn tell(
+        &self,
+        cx: &mut App,
+        tell: impl FnOnce(&mut Workspace, &mut Context<Workspace>),
+    ) {
         let _ = self.workspace.update(cx, tell);
     }
 
     // The pointer.
 
-    fn pressed(
+    pub(crate) fn pressed(
         &mut self,
-        tab: TabId,
+        part: Part,
         event: &MouseDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -130,18 +174,18 @@ impl Strip {
         let held = event.modifiers;
         // As every Mac app has it, and before a mark: ⌃⌘ is a menu too.
         if cfg!(target_os = "macos") && held.control {
-            return self.tell(cx, |it, cx| it.tab_menu(tab, event.position, window, cx));
+            return self.tell(cx, |it, cx| it.part_menu(part, event.position, window, cx));
         }
-        if held.secondary(cx) {
+        if let (Part::Tab(tab), true) = (part, held.secondary(cx)) {
             return self.tell(cx, |it, cx| {
                 it.tabs.toggle_mark(tab);
                 cx.notify();
             });
         }
         let from = event.position;
-        let start = self.places.get(tab).map_or(from.x, |it| it.left());
+        let start = self.places.get(part).map_or(from.x, |it| it.left());
         let twice = event.click_count == 2;
-        self.press = Some(Press { tab, from, held: from.x - start, at: None, twice });
+        self.press = Some(Press { part, from, held: from.x - start, at: None, over: None, twice });
         cx.notify();
     }
 
@@ -154,22 +198,29 @@ impl Strip {
             self.press = None;
             return cx.notify();
         }
-        let (tab, at) = (press.tab, event.position.x);
+        let (part, at) = (press.part, event.position.x);
         if press.at.is_none() && (event.position - press.from).magnitude() < STILL {
             return;
         }
         let begins = press.at.replace(at).is_none();
         let frames = self.places.frames();
+        let mut over = None;
         self.tell(cx, |it, cx| {
-            if begins {
-                it.select(tab, window, cx);
+            if let (true, Part::Tab(tab)) = (begins, part) {
+                it.go_to(tab, window, cx);
             }
-            let before = it.tabs.index(tab);
-            it.tabs.drag_move(tab, at.into(), &frames);
-            if it.tabs.index(tab) != before {
+            let before = it.tabs.strip();
+            match part {
+                Part::Tab(tab) => over = it.tabs.drag_tab(tab, at.into(), &frames),
+                Part::Group(group) => it.tabs.drag_group(group, at.into(), &frames),
+            }
+            if it.tabs.strip() != before {
                 cx.notify();
             }
         });
+        if let Some(press) = &mut self.press {
+            press.over = over;
+        }
         cx.notify();
     }
 
@@ -178,15 +229,24 @@ impl Strip {
         let Some(press) = self.press.take() else { return };
         cx.stop_propagation();
         cx.notify();
-        let (tab, at) = (press.tab, event.position.x);
+        let at = event.position.x;
         let frames = self.places.frames();
-        self.tell(cx, |it, cx| match press.at {
-            Some(_) => {
+        self.tell(cx, |it, cx| match (press.part, press.at) {
+            (Part::Tab(tab), Some(_)) => {
                 it.tabs.drop_tab(tab, at.into(), &frames);
                 it.settle(window, cx);
             }
-            None if press.twice => it.begin_rename(tab, window, cx),
-            None => it.select(tab, window, cx),
+            (Part::Group(_), Some(_)) => it.settle(window, cx),
+            (Part::Tab(tab), None) if !press.twice => it.go_to(tab, window, cx),
+            // The first press of two folded an island or opened it: the second
+            // puts it back.
+            (Part::Group(group), None) => {
+                it.fold(group, window, cx);
+                if press.twice {
+                    it.begin_rename(group, window, cx);
+                }
+            }
+            (Part::Tab(tab), None) => it.begin_rename(tab, window, cx),
         });
     }
 
@@ -212,6 +272,12 @@ impl Strip {
         )
         .absolute()
         .size_0()
+    }
+
+    /// The part of the bar the tabs are seen in.
+    #[cfg(test)]
+    pub fn seen(&self) -> Bounds<Pixels> {
+        self.scroll.bounds()
     }
 
     /// Scrolls to the selected tab when it is another than before.
@@ -242,21 +308,36 @@ impl Strip {
 
     // Drawing.
 
-    fn tab(&self, id: TabId, it: &Workspace, cx: &Context<Self>) -> Option<AnyElement> {
+    /// Whether it follows the pointer: its place stays empty meanwhile.
+    pub(crate) fn is_dragged(&self, part: impl Into<Part>) -> bool {
+        let part = part.into();
+        self.press.as_ref().is_some_and(|it| it.part == part && it.at.is_some())
+    }
+
+    /// Whether a tab that is dragged would be in this island if let go now.
+    pub(crate) fn takes(&self, group: GroupId) -> bool {
+        self.press.as_ref().is_some_and(|it| it.over == Some(group))
+    }
+
+    pub(crate) fn tab(&self, id: TabId, it: &Workspace, cx: &Context<Self>) -> Option<AnyElement> {
         let tab = it.tabs.get(id)?;
-        let dragged = self.press.as_ref().is_some_and(|it| it.tab == id && it.at.is_some());
-        let renaming = it.renaming.as_ref().filter(|it| it.tab == id);
+        let dragged = self.is_dragged(id);
+        let renaming = it.name_of(id);
         let card = Card::of(tab, it, cx);
         let theme = card.theme;
+        // A pinned one is an icon: its name is asked under it.
+        let (inside, under) = if card.pinned { (None, renaming) } else { (renaming, None) };
         let element = card
-            .draw(renaming.map(|it| it.field.clone().into_any_element()))
-            .child(self.places.note(id))
+            .draw(inside.map(|it| it.clone().into_any_element()))
+            .child(self.places.note(id.into()))
             // Its place stays empty while its likeness follows the pointer.
             .when(dragged, |it| it.opacity(0.0))
             .when(renaming.is_none(), |element| {
                 element.tooltip(tip(card.says(), &theme)).on_mouse_down(
                     MouseButton::Left,
-                    cx.listener(move |this, event, window, cx| this.pressed(id, event, window, cx)),
+                    cx.listener(move |this, event, window, cx| {
+                        this.pressed(id.into(), event, window, cx);
+                    }),
                 )
             })
             .on_mouse_down(
@@ -277,19 +358,28 @@ impl Strip {
                 .relative()
                 .px(px(2.0))
                 .child(element.children(close))
+                .children(under.map(|it| self.naming(it, &theme, cx)))
                 .into_any_element(),
         )
     }
 
-    /// The dragged tab's likeness, where the pointer has it.
+    /// The likeness of what is dragged, where the pointer has it.
     fn ghost(&self, it: &Workspace, cx: &App) -> Option<impl IntoElement + use<>> {
         let press = self.press.as_ref()?;
-        let (at, place) = (press.at?, self.places.get(press.tab)?);
-        let card = Card::of(it.tabs.get(press.tab)?, it, cx);
+        let at = press.at?;
         let shadow = BoxShadow::new(px(0.), px(2.), black().opacity(0.25)).blur_radius(px(6.));
-        let likeness = card.draw(None).w(place.size.width).shadow(vec![shadow]);
-        let left = at - press.held;
-        Some(div().absolute().left(left).top((title_bar::HEIGHT - TAB) / 2.0).child(likeness))
+        let (likeness, height, inset) = match press.part {
+            Part::Tab(id) => {
+                let place = self.places.get(id)?;
+                let card = Card::of(it.tabs.get(id)?, it, cx);
+                let (height, _) = card.measures();
+                (card.draw(None).w(place.size.width), height, px(0.0))
+            }
+            Part::Group(id) => (island::likeness(id, it, cx)?, TAB.0, INSET),
+        };
+        let left = at - press.held - inset;
+        let top = (title_bar::HEIGHT - height) / 2.0;
+        Some(div().absolute().left(left).top(top).child(likeness.shadow(vec![shadow])))
     }
 
     fn new_tab(&self, it: &Workspace, cx: &Context<Self>) -> impl IntoElement + use<> {
@@ -314,7 +404,9 @@ impl Strip {
     /// Tabs that want you, counted: those scrolled out of the strip say
     /// nothing at all by themselves.
     fn attention(&self, it: &Workspace, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
-        let count = |mark| it.tabs.iter().filter(|it| it.activity.mark() == mark).count();
+        // What is held until focus is left says nothing here either.
+        let news = || it.tabs.iter().filter(|tab| !it.tabs.is_held(tab));
+        let count = |mark| news().filter(|it| it.activity.mark() == mark).count();
         let kinds =
             [(Mark::Waiting, "waiting"), (Mark::Failed, "failed"), (Mark::Done, "finished")];
         let said = kinds.map(|(mark, word)| (count(mark), word)).into_iter();
@@ -380,13 +472,18 @@ fn chip(
 }
 
 /// A tab as it is drawn, taken from the window's.
-struct Card {
+pub(crate) struct Card {
     id: TabId,
     theme: ChromeTheme,
+    /// What it lies on, when it isn't raised: the strip, or its island.
+    ground: Hsla,
+    nested: bool,
     title: SharedString,
     /// What it asks, shown in the title's place.
     question: Option<SharedString>,
     folder: Option<SharedString>,
+    /// Said by the selected one alone.
+    branch: Option<SharedString>,
     state: &'static str,
     tiles: Vec<overterm_layout::Tile>,
     activity: overterm_layout::Activity,
@@ -399,21 +496,27 @@ struct Card {
 }
 
 impl Card {
-    fn of(tab: &Tab, it: &Workspace, cx: &App) -> Self {
+    pub fn of(tab: &Tab, it: &Workspace, cx: &App) -> Self {
         let mut panes = tab.panes.leaves().into_iter().filter_map(|id| it.panes.get(&id));
+        let ground = tab.group().and_then(|group| island::ground(group, it));
+        let selected = it.tabs.selected_id() == Some(tab.id);
+        let branch = it.branch(tab).filter(|_| selected);
         Self {
             id: tab.id,
             theme: it.theme,
+            ground: ground.unwrap_or(it.theme.card),
+            nested: tab.group().is_some(),
             title: tab.title().to_owned().into(),
             question: tab.activity.question().map(Into::into),
             folder: tab.directory.as_ref().map(|it| it.display().to_string().into()),
+            branch: branch.map(|it| it.to_owned().into()),
             state: tab.activity.words(),
             tiles: it.tiles(tab),
             activity: tab.activity.clone(),
             color: tab.color.map(|it| color(it.rgb())),
             pinned: tab.is_pinned(),
             muted: tab.muted,
-            selected: it.tabs.selected_id() == Some(tab.id),
+            selected,
             marked: it.tabs.is_marked(tab.id),
             unsaved: panes.any(|it| it.item().is_some_and(|it| it.is_unsaved(cx))),
         }
@@ -424,21 +527,27 @@ impl Card {
     }
 
     /// Over the tab: its whole name, where it is, how it is.
-    fn says(&self) -> SharedString {
+    pub fn says(&self) -> SharedString {
         let state = (self.state != "Idle").then_some(self.state);
         let note = self.activity.note().or(state);
         let muted = self.muted.then_some("Muted");
-        let lines = [Some(self.title.as_ref()), note, muted, self.folder.as_deref()];
+        let (folder, branch) = (self.folder.as_deref(), self.branch.as_deref());
+        let lines = [Some(self.title.as_ref()), note, muted, folder, branch];
         lines.into_iter().flatten().collect::<Vec<_>>().join("\n").into()
     }
 
-    fn draw(&self, field: Option<AnyElement>) -> Stateful<Div> {
+    fn measures(&self) -> (Pixels, Pixels) {
+        if self.nested { NESTED } else { TAB }
+    }
+
+    pub fn draw(&self, field: Option<AnyElement>) -> Stateful<Div> {
         let theme = self.theme;
         let group = self.group();
-        let ground = if self.selected { theme.tab } else { theme.card };
+        let ground = if self.selected { theme.tab } else { self.ground };
+        let (height, radius) = self.measures();
         let raised = BoxShadow::new(px(0.), px(1.), theme.tab_shadow).blur_radius(px(1.5));
         let edge = |color, width| {
-            let edge = div().absolute().top_0().left_0().size_full().rounded(RADIUS);
+            let edge = div().absolute().top_0().left_0().size_full().rounded(radius);
             edge.border_color(color).border(width)
         };
         div()
@@ -451,8 +560,8 @@ impl Card {
             .occlude()
             .flex()
             .items_center()
-            .h(TAB)
-            .rounded(RADIUS)
+            .h(height)
+            .rounded(radius)
             .text_size(TEXT)
             .when(self.selected, |it| it.bg(theme.tab).shadow(vec![raised]))
             .when(!self.selected, |it| {
@@ -477,6 +586,20 @@ impl Card {
                         None => self.name(),
                     })
                     .when(self.muted, |it| it.child(icon(Icon::MUTED, px(11.0), theme.text3)))
+                    .children(self.branch.clone().map(|branch| {
+                        // Short of room, it gives way before the name does.
+                        div()
+                            .flex_initial()
+                            .flex_shrink(1000.0)
+                            .min_w_0()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis_start()
+                            .font_family(overterm_fonts::TEXT)
+                            .text_size(px(11.0))
+                            .text_color(theme.text3)
+                            .child(branch)
+                    }))
                     // The ×'s room, which is drawn over it.
                     .child(div().flex_none().size(px(16.0))),
             })
@@ -575,11 +698,11 @@ impl Render for Strip {
         let it = workspace.read(cx);
         self.places.keep(&it.tabs);
         let theme = it.theme;
-        let tabs = it.tabs.focused_strip().into_iter().flat_map(|piece| match piece {
-            Piece::Loose(tab) => vec![tab],
-            Piece::Group(_, tabs) => tabs,
+        let pieces = it.tabs.focused_strip().into_iter().filter_map(|piece| match piece {
+            Piece::Loose(tab) => self.tab(tab, it, cx),
+            Piece::Group(group, tabs) => self.island(group, &tabs, it, cx),
         });
-        let tabs: Vec<AnyElement> = tabs.filter_map(|id| self.tab(id, it, cx)).collect();
+        let pieces: Vec<AnyElement> = pieces.collect();
         let row = div()
             .id("tabs")
             .role(Role::TabList)
@@ -590,7 +713,7 @@ impl Render for Strip {
             .h_full()
             .overflow_x_scroll()
             .track_scroll(&self.scroll)
-            .children(tabs);
+            .children(pieces);
         let buttons = |end| {
             let this = self.workspace.clone();
             let close = move |window: &mut Window, cx: &mut App| {

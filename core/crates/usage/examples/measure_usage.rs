@@ -18,11 +18,15 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
+use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
+use overterm_usage::Agent;
 use overterm_usage::claude::Claude;
 use overterm_usage::codex::Codex;
+use overterm_usage::doing::Sessions;
 use overterm_usage::places::Places;
 use overterm_usage::spending::Spending;
+use overterm_usage::totals::{Period, Totals};
 use serde_json::json;
 
 struct Counted;
@@ -217,12 +221,17 @@ fn read(home: &Path) {
     let mut readers = Readers::new(home);
     readers.measure("30 days, the first time", 30);
     readers.measure("30 days, nothing written since", 30);
+    totals(&mut readers);
     let grown = longest(&home.join(".claude/projects"));
-    let mut file = OpenOptions::new().append(true).open(grown).expect("a log");
+    let mut sessions = Sessions::default();
+    doing(&mut sessions, &grown, "the first time");
+    let mut file = OpenOptions::new().append(true).open(&grown).expect("a log");
     for turn in 1_000_000..1_000_003 {
         file.write_all(claude(1, turn, Timestamp::now(), "a few words").as_bytes())
             .expect("written");
     }
+    doing(&mut sessions, &grown, "grown by nine lines");
+    doing(&mut sessions, &grown, "nothing written since");
     readers.measure("30 days, one has grown by nine lines", 30);
     readers.measure("a day, after the 30", 1);
     let started = Instant::now();
@@ -231,6 +240,38 @@ fn read(home: &Path) {
     let started = Instant::now();
     readers.codex.quotas(Timestamp::now(), &NEVER);
     println!("Codex's limits, again: {:.1?}", started.elapsed());
+}
+
+/// Nothing was asked in it and nothing said, so all of it is looked at.
+fn doing(sessions: &mut Sessions, log: &Path, what: &str) {
+    let before = sessions.bytes();
+    let started = Instant::now();
+    sessions.doing(Agent::Claude, log, &NEVER).expect("a log");
+    let (took, read) = (started.elapsed(), sessions.bytes() - before);
+    println!("what one session does, {what}: {took:.1?}, {} read", megabytes(read as usize));
+}
+
+/// What the pane shows of 30 days, with a checkout for each project.
+fn totals(readers: &mut Readers) {
+    let (now, zone) = (Timestamp::now(), TimeZone::system());
+    let found = readers.since(30);
+    let held = HELD.load(Ordering::Relaxed);
+    let started = Instant::now();
+    let totals = Totals::of(&found, Period::Month.start(now, &zone), now, &zone);
+    let took = started.elapsed();
+    let kept = HELD.load(Ordering::Relaxed) - held;
+    println!("added up: {took:.1?}, {} held", megabytes(kept));
+    let roots: Vec<String> = (0..40).map(|n| format!("/src/{n}")).collect();
+    let started = Instant::now();
+    let days = totals.by_day().len();
+    let rows = [totals.by_project(&roots), totals.by_session(&roots), totals.by_model()];
+    let took = started.elapsed();
+    let [projects, sessions, models] = rows.map(|rows| rows.len());
+    println!(
+        "all four cuts: {took:.1?}, {days} days, {projects} projects, {sessions} sessions, {models} models"
+    );
+    let sum = totals.sum();
+    println!("{} tokens, {}", sum.words(), sum.estimate().words().unwrap_or_default());
 }
 
 /// Another system would write the 5 GB.

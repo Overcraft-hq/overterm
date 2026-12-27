@@ -30,6 +30,8 @@ pub struct MenuItem {
     dot: Option<Hsla>,
     checked: bool,
     disabled: bool,
+    /// Shortened in the middle: both of its ends say something.
+    is_path: bool,
     does: Does,
 }
 
@@ -46,9 +48,15 @@ impl MenuItem {
         Self::of(label, Does::Open(entries))
     }
 
+    /// What the lines after it are about, not one to choose.
+    pub fn path(path: impl Into<SharedString>) -> Self {
+        Self { is_path: true, ..Self::new(path, |_, _| {}).enabled(false) }
+    }
+
     fn of(label: impl Into<SharedString>, does: Does) -> Self {
         let label = label.into();
-        Self { label, key: None, dot: None, checked: false, disabled: false, does }
+        let (checked, disabled, is_path) = (false, false, false);
+        Self { label, key: None, dot: None, checked, disabled, is_path, does }
     }
 
     /// The key that does the same.
@@ -257,6 +265,7 @@ impl Menu {
             None => icon(Icon::CHECK, px(10.0), if item.checked { text } else { text.opacity(0.) }),
         };
         let opens = matches!(item.does, Does::Open(_));
+        let label = div().flex_1().min_w_0().overflow_hidden().child(item.label.clone());
         div()
             .id(("line", index))
             .role(Role::MenuItem)
@@ -271,7 +280,10 @@ impl Menu {
             .text_color(text)
             .when(chosen, |line| line.bg(theme.accent))
             .child(div().flex().justify_center().w(px(10.0)).child(mark))
-            .child(div().flex_1().truncate().child(item.label.clone()))
+            .child(match item.is_path {
+                true => label.whitespace_nowrap().text_ellipsis_middle(),
+                false => label.truncate(),
+            })
             .children(item.key.clone().map(|key| div().pl(px(16.0)).text_color(dim).child(key)))
             .when(opens, |line| line.child(icon(Icon::MORE, px(8.0), dim)))
             .on_mouse_move(cx.listener(move |menu, _, _, cx| menu.point(level, index, cx)))

@@ -1,13 +1,29 @@
 //! What an agent's logs say was used, reply by reply.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
 
 use crate::moment;
-use crate::scan::Reply as Stored;
+use crate::scan::{Listed, Reply as Stored};
 use crate::tokens::Tokens;
+
+/// Whose logs they are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Agent {
+    Claude,
+    Codex,
+}
+
+impl Agent {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Claude => "Claude",
+            Self::Codex => "Codex",
+        }
+    }
+}
 
 /// A file that an agent writes a session into.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,8 +47,9 @@ pub struct Reply<'a> {
 }
 
 /// All the replies since a time, each of them once.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Spending {
+    pub agent: Agent,
     logs: Vec<Log>,
     models: Vec<String>,
     /// And the place of its log.
@@ -41,14 +58,43 @@ pub struct Spending {
 }
 
 /// Why there may be more than was found.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Missing {
     /// It was told to stop.
     pub is_cancelled: bool,
-    /// Logs that couldn't be read.
-    pub unreadable: usize,
-    /// Codex's logs that it has compressed. It does so only when it is told to.
-    pub compressed: usize,
+    pub logs: Vec<Unread>,
+}
+
+/// A log that may have more than is known of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unread {
+    pub(crate) file: Listed,
+    pub why: Why,
+    /// Whose it is, when its name says it.
+    pub session: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Why {
+    Unreadable,
+    /// Codex does so with its older ones, when it is told to.
+    Compressed,
+}
+
+impl Unread {
+    pub fn path(&self) -> &Path {
+        &self.file.path
+    }
+}
+
+impl Missing {
+    pub fn is_empty(&self) -> bool {
+        !self.is_cancelled && self.logs.is_empty()
+    }
+
+    pub fn count(&self, why: Why) -> usize {
+        self.logs.iter().filter(|log| log.why == why).count()
+    }
 }
 
 impl Spending {
@@ -59,6 +105,15 @@ impl Spending {
             tokens: reply.tokens(),
             log: &self.logs[*log as usize],
         })
+    }
+
+    pub(crate) fn logs(&self) -> &[Log] {
+        &self.logs
+    }
+
+    /// The replies, each with the place of its log.
+    pub(crate) fn numbered(&self) -> impl Iterator<Item = (u32, Reply<'_>)> {
+        self.replies.iter().map(|(_, log)| *log).zip(self.replies())
     }
 
     pub fn tokens(&self) -> Tokens {
@@ -77,9 +132,12 @@ pub(crate) struct Gathering {
 }
 
 impl Gathering {
-    pub fn new(since: Timestamp, now: Timestamp) -> Self {
+    pub fn new(agent: Agent, since: Timestamp, now: Timestamp) -> Self {
         let (since, now) = (moment::seconds(since), moment::seconds(now));
-        Self { since, now, found: Spending::default(), places: HashMap::new() }
+        let missing = Missing::default();
+        let (logs, models, replies) = (Vec::new(), Vec::new(), Vec::new());
+        let found = Spending { agent, logs, models, replies, missing };
+        Self { since, now, found, places: HashMap::new() }
     }
 
     /// The replies of the next log. Of one that is in two the first keeps it.

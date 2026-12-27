@@ -170,6 +170,29 @@ fn what_is_skipped_is_not_told() {
     assert!(!seen.all.iter().any(skipped), "{:#?}", seen.all);
 }
 
+/// As whoever shows the folder it is in has to know.
+#[test]
+fn a_folder_that_is_skipped_is_told_of_as_it_comes_and_goes() {
+    let desk = Desk::new();
+    let modules = desk.folder("node_modules");
+    let mut seen = watch(Watch::new(&desk.root, Detail::Files).skipping(|_| true));
+    fs::rename(&modules, desk.root.join("modules")).unwrap();
+    for name in ["node_modules", "modules"] {
+        seen.until_item(&desk.root.join(name), name, |item| item.renamed);
+    }
+    let new = desk.folder("new");
+    seen.until_item(&new, "created", |item| item.created);
+    fs::write(new.join("skipped"), "").unwrap();
+    fs::remove_dir_all(&new).unwrap();
+    seen.until_item(&new, "removed", |item| item.removed);
+    assert!(
+        !seen
+            .all
+            .iter()
+            .any(|change| matches!(change, Change::Item(item) if item.path.ends_with("skipped")))
+    );
+}
+
 #[test]
 fn several_roots_and_one_inside_another() {
     let desk = Desk::new();

@@ -32,6 +32,20 @@ extension E2ERunner {
     /// The canvas's own pixels, out of the window's picture: how many of its
     /// middle's differ from its corner's ground.
     private func drawnShare() -> Double {
+        share { at, ground in
+            abs(at.redComponent - ground.redComponent) + abs(at.greenComponent - ground.greenComponent) + abs(at.blueComponent - ground.blueComponent) > 0.12
+        }
+    }
+
+    /// How much of the middle is the pegs' base, green on top and blue at its
+    /// sides where the pegs are red. Drawn again first: of a window behind
+    /// others, the picture macOS gives can be the frame before.
+    private func baseShare() -> Double {
+        canvas?.needsDisplay = true
+        return share { at, _ in max(at.greenComponent, at.blueComponent) - at.redComponent > 0.15 }
+    }
+
+    private func share(_ counts: (NSColor, NSColor) -> Bool) -> Double {
         guard let canvas, let image = app.windowImage(), window.frame.width > 0 else { return 0 }
         let rep = NSBitmapImageRep(cgImage: image)
         let scale = CGFloat(image.width) / window.frame.width
@@ -45,7 +59,7 @@ extension E2ERunner {
             for y in stride(from: 0.3, through: 0.7, by: 0.02) {
                 guard let at = color(x, y) else { continue }
                 all += 1
-                if abs(at.redComponent - ground.redComponent) + abs(at.greenComponent - ground.greenComponent) + abs(at.blueComponent - ground.blueComponent) > 0.12 { differ += 1 }
+                if counts(at, ground) { differ += 1 }
             }
         }
         return all > 0 ? Double(differ) / Double(all) : 0
@@ -160,9 +174,10 @@ extension E2ERunner {
         canvas.press("e")
         check("E takes its edges away", !preview.showsEdges)
         canvas.press("e")
+        check("the base is in the picture", await eventually(5) { self.baseShare() > 0.1 }, "\(baseShare()) of the view")
         preview.setPart(0, shown: false)
         check("a part hidden is out of the count", preview.status.contains("2 of 3 bodies shown"), preview.status)
-        check("and out of the picture", await eventually(3) { self.drawnShare() < 0.2 })
+        check("and out of the picture", await eventually(5) { self.baseShare() < 0.01 }, "\(baseShare()) of the view")
         await modelPicture("light-part-hidden")
         preview.hidden = []
         let spoken = canvas.accessibilityLabel() ?? ""

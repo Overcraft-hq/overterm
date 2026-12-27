@@ -127,7 +127,7 @@ package enum TerminalDrop {
         let core = path.count > 1 && last == "/" ? path.dropLast() : Substring(path)
         let endsInWord = core.last.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") } ?? false
         if endsInWord, first != "\"", !path.contains(where: isSpace) { return "@" + path }
-        guard !path.contains("\"") else { return nil }
+        guard !path.unicodeScalars.contains("\"") else { return nil }
         return "@\"" + path + "\""
     }
 

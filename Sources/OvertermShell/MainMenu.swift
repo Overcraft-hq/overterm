@@ -116,6 +116,7 @@ package enum MainMenu {
         command(
             editMenu, "Commands Run in This Pane…", #selector(TerminalWindowController.showPaneCommands(_:)),
             "terminal.commands")
+        command(editMenu, "Copy Mode", #selector(TerminalWindowController.toggleCopyMode(_:)), "terminal.copyMode")
         command(editMenu, "Open Output in Editor", #selector(TerminalWindowController.openPaneOutput(_:)), "terminal.openOutput")
         command(editMenu, "Save Output As…", #selector(TerminalWindowController.savePaneOutput(_:)), "terminal.saveOutput")
         editItem.submenu = editMenu
@@ -218,6 +219,7 @@ package enum MainMenu {
 
         let columns = submenu(viewMenu, "Columns")
         command(columns, "Focus the Sidebar", #selector(TerminalWindowController.focusSidebarColumn(_:)), "columns.sidebar")
+        command(columns, "Focus the File Tree", #selector(TerminalWindowController.focusFileTree(_:)), "files.focus")
         command(columns, "Focus the Terminal", #selector(TerminalWindowController.focusTerminalColumn(_:)), "columns.terminal")
         command(columns, "Focus the Editor", #selector(TerminalWindowController.focusEditorColumn(_:)), "columns.editor")
         command(columns, "Focus the Right Pane", #selector(TerminalWindowController.focusRightColumn(_:)), "columns.right")

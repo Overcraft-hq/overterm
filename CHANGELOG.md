@@ -6,6 +6,31 @@ version ([SemVer](https://semver.org)): a commit that changes the app bumps it
 `Scripts/bump-version.sh`, which adds the line here. The commit that brings a
 version is tagged `v<version>`.
 
+## 2.0.4 — 2026-12-26
+
+- Editor: Join Lines over an empty line or one of blanks, Return over two selections among the same blanks, and ⌥↑/⌥↓ on a line selected with its ending could garble the text or the selection
+- Kubernetes: a custom resource with a column of its own called Namespace opened, and could delete, an object of the same name in the namespace that column names
+- Kubernetes: a Flux source's URL typed with a space in front, or shown inside an object, kept its password on screen
+- Export: a cell with a Windows line break is quoted in CSV and is one line in TSV — its second line became a row of its own, which a spreadsheet could run as a formula
+- Shell and SQL: a file's name, a cell or a table's name with a quote followed by a combining accent wasn't quoted whole in what Overterm types or copies — the rest of it could be read as a command of its own
+- Security: an agent's statement counted as a read by one database's rules while another ran a write in it (behind a comment, a quote or a backslash) is asked about now, in every kind of database
+- Disk: a folder Git tracks under other capitals (`Dist`, now `dist` on disk) was taken for build output and offered for the Trash
+- Credentials in what is shown and in what an agent reads: a password inside JSON that a message quotes, or in a text cut before its end, is masked too; so is what a sign-in plugin printed
+- API client: a secret with a quote, an & or a | in it is masked in a run's report and in a server's JSON too; a header's name with a quote in it is read as Bruno writes it
+- Kubernetes: the warning on a kubectl's context follows a `kubectx` made while the kubeconfig was being read
+- Export: Copy as INSERT quotes a table's or a column's name that isn't a plain word, where a CSV file's header went in as it was
+- Terraform: a plan with a part Overterm can't read, or with an action it doesn't know, never reads as one without changes; imports by identity are counted, and what forces a replace is found in a module with `count` too
+- Terraform: more of what is secret is masked in a plan and a state — what only the state before it marks, a value inside a JSON text, a Kubernetes Secret in a manifest, and names such as `ssh_private_key`
+- Kubernetes: an Argo CD app read from its marks isn't Healthy when nothing could be told of its only workload
+
+## 2.0.3 — 2026-12-26
+
+- Editor: a hover opened with a key, or by Go to the Statement's Error, leaves the keyboard in the text — it took it, and what was typed next went nowhere
+- Files and Notes by keyboard: Space is Quick Look, as in Finder, and the arrows go on under it; ⌥↩ types the path into the terminal (Space did); Focus the File Tree in ⌘K and View ▸ Columns
+- Terminal: copy mode (⇧⌘X, Edit ▸ Copy Mode) — move over a pane's screen and scrollback with vim's keys or the arrows, select by character, word or line, search, copy with y and leave with Esc, while the output goes on and no key reaches the shell
+- Agents: an agent can propose a second one on a new worktree — a card shows its words, New Task opens filled in, and only your Create starts it; off by default (Settings ▸ Agents)
+- Browser: in a low window, an open Web Inspector comes back smaller when its page is shown again, where it used to close; an agent whose call waits while its page is locked is told so.
+
 ## 2.0.2 — 2026-12-24
 
 - App: about 100 MB smaller installed, and a smaller download — the release leaves out the names of its functions, which running never reads; they are kept beside each release for reading crash reports

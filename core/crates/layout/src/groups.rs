@@ -7,6 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use crate::activity::{Activity, Mark};
 use crate::color::TabColor;
 use crate::ids::{GroupId, TabId};
 use crate::placement::{Opening, Placement, placement};
@@ -27,6 +28,8 @@ pub struct Group {
     /// Whether a tab opened from one of its tabs joins it. None: nobody has
     /// said, since it was never the whole strip.
     pub takes_new_tabs: Option<bool>,
+    /// Whether its tabs are opened again when the app starts.
+    pub restores: bool,
 }
 
 impl Group {
@@ -39,6 +42,7 @@ impl Group {
             stashed: None,
             folder: None,
             takes_new_tabs: None,
+            restores: true,
         }
     }
 
@@ -332,6 +336,34 @@ impl Tabs {
 
     pub fn stashed(&self) -> impl Iterator<Item = &Group> {
         self.groups.iter().filter(|it| it.is_stashed())
+    }
+
+    /// "4 tabs · 1 waiting · 1 working".
+    pub fn group_words(&self, id: GroupId) -> String {
+        let tabs: Vec<&Activity> = self.in_group(id).map(|it| &it.activity).collect();
+        let count = |of: &dyn Fn(&Activity) -> bool| tabs.iter().filter(|it| of(it)).count();
+        let said = [
+            (count(&|it| it.mark() == Mark::Waiting), "waiting"),
+            (count(&Activity::is_working), "working"),
+            (count(&|it| it.mark() == Mark::Failed), "failed"),
+        ];
+        let mut parts =
+            vec![format!("{} tab{}", tabs.len(), if tabs.len() == 1 { "" } else { "s" })];
+        parts.extend(
+            said.iter().filter(|it| it.0 > 0).map(|(count, word)| format!("{count} {word}")),
+        );
+        if parts.len() == 1 && !tabs.is_empty() {
+            parts.push("all idle".into());
+        }
+        parts.join(" · ")
+    }
+
+    /// Whether a tab's news waits until focus is left: it is outside the
+    /// focused island, and doesn't wait for you. What does always comes
+    /// through — a question costs more by standing than by interrupting.
+    pub fn is_held(&self, tab: &Tab) -> bool {
+        self.focused.is_some_and(|it| tab.group != Some(it))
+            && matches!(tab.activity.mark(), Mark::Failed | Mark::Done)
     }
 
     pub fn focused_group(&self) -> Option<&Group> {

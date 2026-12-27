@@ -287,7 +287,8 @@ package actor S3Client: StorageClient {
     package nonisolated func path(bucket: String, key: String) -> String { "s3://\(bucket)/\(key)" }
 
     package static func escape(_ text: String) -> String {
-        text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+        text.replacingOccurrences(of: "&", with: "&amp;", options: .literal).replacingOccurrences(of: "<", with: "&lt;", options: .literal).replacingOccurrences(
+            of: ">", with: "&gt;", options: .literal)
     }
 
     package static func sha256(of file: URL) throws -> String {

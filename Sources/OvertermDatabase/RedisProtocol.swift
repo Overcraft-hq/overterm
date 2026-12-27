@@ -100,9 +100,9 @@ package enum RedisProtocol {
 
     /// A key as a command line writes it: bare when it can be.
     package static func quoted(_ key: String) -> String {
-        let plain = !key.isEmpty && key.allSatisfy { !$0.isWhitespace && $0 != "\"" && $0 != "'" && $0 != "\\" }
+        let plain = !key.isEmpty && key.unicodeScalars.allSatisfy { !$0.properties.isWhitespace && $0 != "\"" && $0 != "'" && $0 != "\\" }
         if plain { return key }
-        return "\"" + key.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+        return "\"" + key.replacingOccurrences(of: "\\", with: "\\\\", options: .literal).replacingOccurrences(of: "\"", with: "\\\"", options: .literal) + "\""
     }
 }
 

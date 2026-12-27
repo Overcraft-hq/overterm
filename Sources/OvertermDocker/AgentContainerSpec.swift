@@ -424,7 +424,7 @@ package struct AgentContainerSpec: Equatable, Sendable {
         for name in names where isVariableName(name) { words += ["-e", name] }
         words.append(quote(container))
         let inner = [script?.trimmingCharacters(in: .whitespacesAndNewlines), "bash -l", "true"].compactMap { $0 }.filter { !$0.isEmpty }
-        words += ["bash", "-lc", "'" + inner.joined(separator: "; ").replacingOccurrences(of: "'", with: #"'\''"#) + "'"]
+        words += ["bash", "-lc", "'" + inner.joined(separator: "; ").replacingOccurrences(of: "'", with: #"'\''"#, options: .literal) + "'"]
         return DockerCommands.prefix(for: endpoint) + words.joined(separator: " ") + " && exit"
     }
 
@@ -497,14 +497,14 @@ package struct AgentContainerSpec: Equatable, Sendable {
     /// A `--mount` field as the CLI's CSV reader takes it: quoted when it
     /// holds a comma or a quote.
     private static func csvField(_ field: String) -> String {
-        guard field.contains(",") || field.contains("\"") else { return field }
-        return "\"" + field.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+        guard field.unicodeScalars.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" || $0 == "\r" }) else { return field }
+        return "\"" + field.replacingOccurrences(of: "\"", with: "\"\"", options: .literal) + "\""
     }
 
     /// For zsh: `DockerCommands.quote`, and a word starting `=` quoted too
     /// (zsh would expand it to a command's path).
     package static func quote(_ word: String) -> String {
-        word.hasPrefix("=") ? "'" + word.replacingOccurrences(of: "'", with: #"'\''"#) + "'" : DockerCommands.quote(word)
+        word.hasPrefix("=") ? "'" + word.replacingOccurrences(of: "'", with: #"'\''"#, options: .literal) + "'" : DockerCommands.quote(word)
     }
 
     /// `4g`, `512m`, else bytes.

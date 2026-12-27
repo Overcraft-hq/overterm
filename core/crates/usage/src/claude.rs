@@ -16,10 +16,11 @@ use serde_json::{Map, Value};
 
 use crate::json::{self, Number, or_default};
 use crate::moment::{self, moment};
+use crate::place;
 use crate::places::ClaudeFolder;
 use crate::quota::{Meter, Quota, Taken};
 use crate::scan::{By, Format, Heads, Kind, Listed, Reader, Said, Spent, Stamp, Work, id};
-use crate::spending::{Gathering, Log, Spending};
+use crate::spending::{Agent, Gathering, Log, Missing, Spending, Unread, Why};
 use crate::tokens::Tokens;
 
 /// Claude Code's folders, and what is known of them.
@@ -53,10 +54,10 @@ impl Claude {
         let whose: HashMap<&Path, &Whose> =
             transcripts.iter().map(|(file, whose)| (file.path.as_path(), whose)).collect();
 
-        let mut found = Gathering::new(since, now);
+        let mut found = Gathering::new(Agent::Claude, since, now);
         let files = transcripts.iter().map(|(file, _)| file);
         let since = moment::seconds(since);
-        let missing = self.reader.read_all(files, since, cancel, |file, known| {
+        let left = self.reader.read_all(files, since, cancel, |file, known| {
             if known.replies().iter().all(|reply| reply.at < since) {
                 return;
             }
@@ -69,7 +70,16 @@ impl Claude {
                 Log { session, folder: head.folder.clone(), path: file.path.clone() }
             });
         });
-        found.done(self.reader.models(), missing)
+        let unread = |file: &&Listed| Unread {
+            file: (*file).clone(),
+            why: Why::Unreadable,
+            session: match whose[file.path.as_path()] {
+                Whose::Session(name) => Some(name.clone()),
+                Whose::ItSays(_) => None,
+            },
+        };
+        let logs = left.unreadable.iter().map(unread).collect();
+        found.done(self.reader.models(), Missing { is_cancelled: left.is_cancelled, logs })
     }
 
     /// What is left, one for each account: the person's own first. Of one that
@@ -189,7 +199,7 @@ fn read_head(path: &Path) -> Head {
     let _ = crate::lines::forwards(file, HEAD, |line| {
         if memmem::find(line, br#""cwd""#).is_some()
             && let Some(head) = json::object::<Head>(line)
-            && head.folder.as_ref().is_some_and(|folder| !folder.is_empty())
+            && head.folder.as_deref().is_some_and(place::is_whole)
         {
             found = head;
             return ControlFlow::Break(());
@@ -223,7 +233,7 @@ struct Message {
 }
 
 #[derive(Deserialize, Default)]
-struct Usage {
+pub(crate) struct Usage {
     #[serde(default)]
     input_tokens: Number,
     #[serde(default)]
@@ -246,7 +256,7 @@ struct Creation {
 
 impl Usage {
     /// What was read from a cache is not in the input here.
-    fn tokens(&self) -> Tokens {
+    pub(crate) fn tokens(&self) -> Tokens {
         let hour = self.cache_creation.ephemeral_1h_input_tokens.count();
         let minutes = self.cache_creation.ephemeral_5m_input_tokens.count();
         // Older transcripts have only the sum. It counts as the cheaper one.
@@ -420,7 +430,6 @@ mod tests {
 
     use super::*;
     use crate::places::Places;
-    use crate::spending::Missing;
 
     static NEVER: AtomicBool = AtomicBool::new(false);
 
@@ -675,7 +684,10 @@ mod tests {
         }
         let mut claude = home.claude();
         let found = today(&mut claude);
-        assert_eq!((found.tokens().total(), found.missing.unreadable), (2, 1));
+        assert_eq!(found.tokens().total(), 2);
+        let [unread] = found.missing.logs.as_slice() else { panic!("{:?}", found.missing) };
+        assert_eq!((unread.path(), unread.why), (path.as_path(), Why::Unreadable));
+        assert_eq!(unread.session.as_deref(), Some("one"));
         let stopped = AtomicBool::new(true);
         let home = Home::new();
         home.write(".claude/projects/-p/two.jsonl", &reply("b", "2026-10-15T09:00:00Z", 2, 0));

@@ -1,2 +1,0 @@
-{"input":{"url":"1https://user:pw@host/x"},"rust":"1https://host/x","why":"Rust cuts the userinfo whatever stands before :// (masking::url::without_userinfo); Swift only after a valid scheme. Rust hides more, never less."}
-{"input":{"url":"://user@host"},"rust":"://host","why":"Rust cuts the userinfo whatever stands before :// (masking::url::without_userinfo); Swift only after a valid scheme. Rust hides more, never less."}

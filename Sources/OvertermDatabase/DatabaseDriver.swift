@@ -129,7 +129,7 @@ package enum DatabaseDrivers {
     }
 
     /// A name inside SQL — `'it''s'` — for the catalog's queries.
-    package static func literal(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "''") + "'" }
+    package static func literal(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "''", options: .literal) + "'" }
 }
 
 /// A connection that isn't a database (a bucket store): it says so.

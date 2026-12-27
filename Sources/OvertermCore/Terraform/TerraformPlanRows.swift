@@ -37,7 +37,7 @@ package enum TerraformPlanRows {
         package func matches(_ change: TerraformPlan.ResourceChange) -> Bool {
             switch self {
             case .replace: change.action == .replace
-            case .delete: change.action == .delete || change.action == .forget
+            case .delete: change.action == .delete || change.action == .forget || change.action == .unknown
             case .update: change.action == .update
             case .create: change.action == .create
             case .drift: false
@@ -250,7 +250,7 @@ package enum TerraformPlanRows {
         for change in risky {
             rows.append(
                 TerraformPlanRow(
-                    id: "risky.\(change.address)", section: .risky, symbol: symbol(change.action), address: change.address, what: words(change),
+                    id: "risky.\(change.address)" + (change.deposed.map { ".deposed.\($0)" } ?? ""), section: .risky, symbol: symbol(change.action), address: change.address, what: words(change),
                     members: [change]))
         }
         if chips.isEmpty || chips.contains(.delete) || chips.contains(.replace) {
@@ -307,10 +307,11 @@ package enum TerraformPlanRows {
 
     package static func rank(_ change: TerraformPlan.ResourceChange) -> Int {
         switch change.action {
-        case .replace: 0
-        case .delete: 1
-        case .forget: 2
-        default: 3
+        case .unknown: 0
+        case .replace: 1
+        case .delete: 2
+        case .forget: 3
+        default: 4
         }
     }
 
@@ -323,16 +324,24 @@ package enum TerraformPlanRows {
         case .forget: "⊘"
         case .read: "≡"
         case .noop: "·"
+        case .unknown: "?"
         }
+    }
+
+    package static func replaceWords(_ change: TerraformPlan.ResourceChange) -> String {
+        if change.forgetsOld { return "replace (create, the old one kept in the cloud, out of state)" }
+        return change.createsFirst ? "replace (create, then delete)" : "replace (delete, then create)"
     }
 
     /// `replace (delete, then create) · can't change in place`.
     package static func words(_ change: TerraformPlan.ResourceChange) -> String {
         var what: String
         switch change.action {
-        case .replace: what = change.createsFirst ? "replace (create, then delete)" : "replace (delete, then create)"
-        case .delete: what = "delete"
+        case .replace: what = replaceWords(change)
+        case .delete: what = change.deposed == nil ? "delete" : "delete its deposed object"
         case .forget: what = "forget: kept in the cloud, out of state"
+        case .unknown:
+            what = "an action Overterm doesn't know (" + TerraformPlanText.escaped(TerraformPlanText.cut(change.actions.joined(separator: ", "), to: 60)) + ")"
         default: what = change.action.rawValue
         }
         if let reason = change.reason { what += " · " + (TerraformPlanText.reasonWords[reason] ?? reason) }

@@ -79,6 +79,7 @@ extension TerminalView {
     /// Stops `targets` (this pane's set, parents first) and covers the pane.
     package func suspend(_ targets: [ActivitySignalTarget]) {
         guard !isSuspended, surface != nil else { return }
+        leaveCopyMode()
         suspended = TabSuspension.stop(targets)
         let cover = SuspendedCover(frame: bounds)
         cover.autoresizingMask = [.width, .height]

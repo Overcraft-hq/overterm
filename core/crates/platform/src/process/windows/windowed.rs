@@ -29,6 +29,9 @@ use crate::win32::{raw, wait_for};
 /// How long the ended may take to be gone.
 const GONE: Duration = Duration::from_secs(1);
 
+/// How long until a job is asked again that didn't name all it has.
+const AGAIN: Duration = Duration::from_millis(2);
+
 /// What a program's file says of one made for windows.
 const WINDOWS: u16 = 2;
 
@@ -69,32 +72,69 @@ fn subsystem(program: &Path) -> io::Result<u16> {
     Ok(u16::from_le_bytes(word))
 }
 
-/// Those in `job` that end with its terminal; `None` when all do, since no
-/// windowed program is among them.
-pub(super) fn others(job: &Job) -> Option<Vec<OwnedHandle>> {
-    let all = job.processes().into_iter().filter_map(One::of);
-    // A number may be another's since it was read.
-    let all: Vec<One> = all.filter(|one| one.is_in(job)).collect();
-    if !all.iter().any(|one| one.is_windowed) {
-        return None;
+/// What is in a terminal's job as the terminal closes.
+pub(super) struct Left {
+    /// Those that end with it.
+    others: Vec<OwnedHandle>,
+    has_windows: bool,
+    /// Otherwise a window may be there that isn't seen now, and one of the
+    /// others may be its helper.
+    is_whole: bool,
+}
+
+#[derive(Debug, PartialEq)]
+enum Next {
+    LookAgain,
+    /// Whatever is in the job, seen or not.
+    EndAll,
+    /// Those that end, one by one.
+    EndOthers,
+}
+
+impl Left {
+    pub(super) fn of(job: &Job) -> Self {
+        let listed = job.listed();
+        let all = listed.pids.into_iter().filter_map(One::of);
+        // A number may be another's since it was read.
+        let all: Vec<One> = all.filter(|one| one.is_in(job)).collect();
+        let has_windows = all.iter().any(|one| one.is_windowed);
+        // It takes most of the time, and with windows alone, or none, nobody
+        // asks.
+        let above = LazyCell::new(|| {
+            everyone().into_iter().map(|one| (one.pid, one.parent)).collect::<HashMap<u32, u32>>()
+        });
+        let parent = |one: &One| {
+            let pid = above.get(&one.pid)?;
+            // One younger than its child has the number of the real one.
+            all.iter().find(|other| other.pid == *pid && other.start <= one.start)
+        };
+        let stays = |one: &One| {
+            has_windows
+                && std::iter::successors(Some(one), |one| parent(one))
+                    .take(all.len())
+                    .any(|one| one.is_windowed)
+        };
+        let stay: Vec<bool> = all.iter().map(stays).collect();
+        let others = all.into_iter().zip(stay).filter(|(_, stays)| !stays);
+        let others = others.map(|(one, _)| one.process).collect();
+        Self { others, has_windows, is_whole: listed.is_whole }
     }
-    // It takes most of the time, and with windows alone nobody asks.
-    let above = LazyCell::new(|| {
-        everyone().into_iter().map(|one| (one.pid, one.parent)).collect::<HashMap<u32, u32>>()
-    });
-    let parent = |one: &One| {
-        let pid = above.get(&one.pid)?;
-        // One younger than its child has the number of the real one.
-        all.iter().find(|other| other.pid == *pid && other.start <= one.start)
-    };
-    let stays = |one: &One| {
-        std::iter::successors(Some(one), |one| parent(one))
-            .take(all.len())
-            .any(|one| one.is_windowed)
-    };
-    let stay: Vec<bool> = all.iter().map(stays).collect();
-    let others = all.into_iter().zip(stay).filter(|(_, stays)| !stays);
-    Some(others.map(|(one, _)| one.process).collect())
+
+    /// Whether what stays is all there is.
+    pub(super) fn is_windows_alone(&self) -> bool {
+        self.is_whole && self.has_windows && self.others.is_empty()
+    }
+
+    /// Nobody seen isn't nobody there: all are ended at once only where no
+    /// window can be among them, however late it is.
+    fn next(&self, is_late: bool) -> Next {
+        match (self.is_whole, self.has_windows) {
+            (true, false) => Next::EndAll,
+            (true, true) => Next::EndOthers,
+            (false, _) if is_late => Next::EndOthers,
+            (false, _) => Next::LookAgain,
+        }
+    }
 }
 
 /// Ends what is in `job` but for those that stay, which are then in it for
@@ -102,22 +142,50 @@ pub(super) fn others(job: &Job) -> Option<Vec<OwnedHandle>> {
 pub(super) fn end_others(job: &Job) -> io::Result<()> {
     let deadline = Instant::now() + GONE;
     // Again and again: one of them may have started another meanwhile.
-    while let Some(others) = others(job) {
-        job.let_go()?;
-        if others.is_empty() {
+    loop {
+        let left = Left::of(job);
+        let is_late = Instant::now() > deadline;
+        match left.next(is_late) {
+            Next::LookAgain => {
+                std::thread::sleep(AGAIN);
+                continue;
+            }
+            Next::EndAll => return job.terminate(),
+            Next::EndOthers => job.let_go()?,
+        }
+        if left.others.is_empty() {
             return Ok(());
         }
-        if Instant::now() > deadline {
-            return Err(io::ErrorKind::TimedOut.into());
-        }
-        for process in &others {
+        for process in &left.others {
             // SAFETY: the handle is open, with the right to do this. One that
             // is ending already refuses.
             let _ = unsafe { TerminateProcess(raw(process), KILLED) };
         }
-        for process in &others {
+        for process in &left.others {
             wait_for(&[raw(process)], Some(deadline.saturating_duration_since(Instant::now())));
         }
+        if is_late {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
     }
-    job.terminate()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_that_may_be_there_is_not_ended_with_the_rest() {
+        for (is_whole, has_windows, is_late, next) in [
+            (true, false, false, Next::EndAll),
+            (true, true, false, Next::EndOthers),
+            (false, false, false, Next::LookAgain),
+            (false, true, false, Next::LookAgain),
+            (false, false, true, Next::EndOthers),
+            (false, true, true, Next::EndOthers),
+        ] {
+            let left = Left { others: Vec::new(), has_windows, is_whole };
+            assert_eq!(left.next(is_late), next, "{is_whole} {has_windows} {is_late}");
+        }
+    }
 }

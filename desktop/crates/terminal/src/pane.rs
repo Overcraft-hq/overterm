@@ -33,8 +33,8 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 actions!(terminal, [Copy, Paste, SelectAll, Find]);
@@ -76,6 +76,8 @@ pub enum PaneEvent {
     Bell,
     /// The program is gone, and the pane may go.
     Closed,
+    /// The pointer's other button, where the program has no use for it.
+    Menu(gpui::Point<Pixels>),
     /// What a key of the person's asks for, and the pane can't do itself.
     Asked(Action),
     /// Anything else it said: its folder, notifications, progress, commands.
@@ -116,6 +118,8 @@ pub struct TerminalPane {
     clipboards: Clipboards,
     /// Until the first frame says how large the pane is.
     launch: Option<Launch>,
+    /// What was printed here before, until the program starts under it.
+    recalled: Option<String>,
     /// The session's, until it has one.
     wake: Option<mpsc::Sender<()>>,
     session: Option<Session>,
@@ -134,6 +138,8 @@ pub struct TerminalPane {
     wanted: Size,
     resizing: Option<Task<()>>,
     title: String,
+    /// What it was started with, once it is.
+    program: Arc<OnceLock<String>>,
     modes: Modes,
     pointer: PointerShape,
     focused: bool,
@@ -173,7 +179,7 @@ pub struct TerminalPane {
     stats: PaneStats,
     _subscriptions: Vec<Subscription>,
     _listening: Task<()>,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     written: std::cell::RefCell<Vec<u8>>,
     #[cfg(test)]
     asks: Option<Asks>,
@@ -251,6 +257,7 @@ impl TerminalPane {
             clipboards: Clipboards::new(private),
             _platform: launch.as_ref().map(|launch| launch.platform.clone()),
             launch,
+            recalled: None,
             wake,
             session: None,
             frame: Arc::clone(&frame),
@@ -262,6 +269,7 @@ impl TerminalPane {
             wanted: Size::default(),
             resizing: None,
             title: String::new(),
+            program: Arc::default(),
             modes: Modes::default(),
             pointer: PointerShape::Text,
             focused: false,
@@ -291,7 +299,7 @@ impl TerminalPane {
             stats: PaneStats::default(),
             _subscriptions: subscriptions,
             _listening: listening,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             written: std::cell::RefCell::default(),
             #[cfg(test)]
             asks: None,
@@ -335,8 +343,60 @@ impl TerminalPane {
         self.woken(window, cx);
     }
 
+    /// What was printed in a pane that was, over what the program will print,
+    /// and a line that says so. Before the program starts: it knows nothing of
+    /// that.
+    pub fn recall(
+        &mut self,
+        text: String,
+        note: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // Its colours end with it.
+        let text =
+            format!("{}\x1b[0m\r\n\x1b[2m── {note} ──\x1b[0m\r\n", text.replace('\n', "\r\n"));
+        if self.launch.is_some() {
+            self.recalled = Some(text);
+        } else {
+            self.feed(text.as_bytes(), window, cx);
+        }
+    }
+
+    /// The last lines that were printed, and their colours. It is asked for
+    /// elsewhere than on the interface's thread: the screen is held meanwhile.
+    /// None while a program has the whole of it for itself, as an editor does.
+    pub fn printed(&self, lines: usize) -> impl FnOnce() -> Option<String> + Send + use<> {
+        let (recalled, terminal) = (self.recalled.clone(), self.terminal.clone());
+        move || {
+            let read = |terminal: &mut Terminal| {
+                if terminal.modes().alternate_screen {
+                    return None;
+                }
+                let Some(mut all) = terminal.all() else { return Some(String::new()) };
+                let most = u32::try_from(lines).unwrap_or(u32::MAX);
+                let first = (all.end.row + 1).saturating_sub(most);
+                if all.start.row < first {
+                    all.start = ghostty_vt::Point::new(0, first);
+                }
+                Some(terminal.text(&all, TextFormat::Styled))
+            };
+            recalled.or_else(|| terminal.with(read))
+        }
+    }
+
+    /// Another number than before when something was printed since.
+    pub fn prints(&self) -> u64 {
+        self.terminal.fed()
+    }
+
     pub fn title(&self) -> &str {
         &self.title
+    }
+
+    /// What it was started with, by name: `zsh`. None before that.
+    pub fn program(&self) -> Option<&str> {
+        self.program.get().map(String::as_str)
     }
 
     pub fn stats(&self) -> PaneStats {
@@ -597,7 +657,7 @@ impl TerminalPane {
     // MARK: What the person types
 
     fn write(&self, bytes: Vec<u8>) {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         self.written.borrow_mut().extend(&bytes);
         if let Some(session) = &self.session {
             session.write(bytes);
@@ -639,6 +699,20 @@ impl TerminalPane {
         let press = KeyPress { text, ..KeyPress::default() };
         let bytes = self.terminal.with(|terminal| terminal.encode_key(&press));
         self.typed(bytes, cx);
+    }
+
+    /// A line put in from inside the app: whole, where the program takes a
+    /// paste so. An agent reads letters and a Return that come at once as a
+    /// text of two lines.
+    pub fn paste_text(&mut self, line: &str, cx: &mut Context<Self>) {
+        let bytes = self.terminal.with(|terminal| terminal.paste(line, true));
+        self.typed(bytes.unwrap_or_default(), cx);
+    }
+
+    /// What was typed into it, for the tests of what types.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn written(&self) -> Vec<u8> {
+        self.written.borrow().clone()
     }
 
     /// A key pressed from inside the app.
@@ -954,6 +1028,7 @@ impl TerminalPane {
             MouseButton::Middle if cfg!(target_os = "linux") => {
                 self.paste_from(Clipboard::Primary, window, cx);
             }
+            MouseButton::Right => cx.emit(PaneEvent::Menu(event.position)),
             _ => {}
         }
     }
@@ -1305,6 +1380,28 @@ impl TerminalPane {
         }
     }
 
+    /// What starts the program, once what was printed before is on the screen.
+    fn over<R, S: FnOnce() -> R>(
+        &self,
+        recalled: Option<String>,
+        start: S,
+    ) -> impl FnOnce() -> R + use<R, S> {
+        let (terminal, rows) = (self.terminal.clone(), usize::from(self.size.rows));
+        move || {
+            if let Some(mut text) = recalled {
+                if cfg!(windows) {
+                    // ConPTY takes the screen for an empty one, and draws its
+                    // own over it: the text goes above it whole.
+                    text += &"\r\n".repeat(rows);
+                    text += "\x1b[H";
+                }
+                // Nobody is there yet to be told what it says.
+                terminal.feed(text.as_bytes());
+            }
+            start()
+        }
+    }
+
     /// The pane is `bounds` large: starts the program the first time, and
     /// tells it of every change after, though not of each on the way.
     fn fit(&mut self, bounds: Bounds<Pixels>, metrics: &Metrics, cx: &mut Context<Self>) {
@@ -1326,10 +1423,19 @@ impl TerminalPane {
                 let first = !started.swap(true, Ordering::Relaxed);
                 let initial = self.settings.initial_command.as_ref().filter(|_| first);
                 let asked = initial.or(self.settings.command.as_ref()).cloned();
+                let program = self.program.clone();
                 let command = move || {
-                    shell::login_shell(&platform, shell, asked.as_ref(), directory, integration)
+                    let asked = asked.as_ref();
+                    let command =
+                        shell::login_shell(&platform, shell, asked, directory, integration)?;
+                    if let Some(name) = command.program().file_stem() {
+                        let _ = program.set(name.to_string_lossy().into_owned());
+                    }
+                    Ok(command)
                 };
                 let terminal = self.terminal.clone();
+                let recalled = self.recalled.take();
+                let command = self.over(recalled, command);
                 self.session = Some(Session::start(terminal, processes, self.size, command, wake));
             }
         }

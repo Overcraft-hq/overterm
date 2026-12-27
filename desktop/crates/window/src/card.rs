@@ -53,7 +53,7 @@ pub(crate) fn card(theme: &ChromeTheme, ground: Hsla, content: impl IntoElement)
 }
 
 /// A picture to press, `size` square; it says what it does over itself.
-pub(crate) fn button(
+pub fn button(
     id: impl Into<ElementId>,
     picture: impl Into<Icon>,
     size: Pixels,
@@ -104,7 +104,7 @@ impl Render for Tip {
     }
 }
 
-pub(crate) fn tip(
+pub fn tip(
     says: impl Into<SharedString>,
     theme: &ChromeTheme,
 ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {

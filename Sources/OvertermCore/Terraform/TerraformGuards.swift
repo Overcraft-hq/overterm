@@ -170,8 +170,8 @@ package enum TerraformGuards {
     package static func hclString(_ text: String) -> String {
         let escaped =
             text
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\\", with: "\\\\", options: .literal)
+            .replacingOccurrences(of: "\"", with: "\\\"", options: .literal)
             .replacingOccurrences(of: "\n", with: "\\n")
             .replacingOccurrences(of: "${", with: "$${")
             .replacingOccurrences(of: "%{", with: "%%{")

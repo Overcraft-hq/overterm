@@ -4,14 +4,21 @@
 
 pub mod claude;
 pub mod codex;
+pub mod doing;
 mod json;
 mod lines;
 mod moment;
+pub mod notices;
+mod place;
 pub mod places;
+mod plain;
+pub mod prices;
 pub mod quota;
 mod scan;
 pub mod spending;
-mod tokens;
+pub mod tokens;
+pub mod totals;
 
 pub use scan::Work;
+pub use spending::Agent;
 pub use tokens::Tokens;

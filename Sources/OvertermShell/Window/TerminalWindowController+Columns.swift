@@ -110,6 +110,13 @@ extension TerminalWindowController {
     // MARK: The commands
 
     @objc package func focusSidebarColumn(_ sender: Any?) { focusColumn(.sidebar) }
+    /// The Files panel shown if it isn't — the sidebar opened for it — and the keyboard to its tree.
+    @objc package func focusFileTree(_ sender: Any?) {
+        showSidebarPanel(.files)
+        guard focusColumn(.sidebar) else { return }
+        // A row to stand on, so Space and ⌥↩ have one from the start.
+        if tree.selectedRow == nil { tree.moveSelection(by: 1) }
+    }
     @objc package func focusTerminalColumn(_ sender: Any?) { focusColumn(.terminal) }
     @objc package func focusEditorColumn(_ sender: Any?) { focusColumn(.editor) }
     @objc package func focusRightColumn(_ sender: Any?) { focusColumn(.right) }
@@ -121,8 +128,8 @@ extension TerminalWindowController {
 
     /// A key while the sidebar has the keyboard: ↑↓ (k j) move, → (l)
     /// opens, ← (h) closes, ↩ opens what is picked, Esc gives the keyboard
-    /// back to the terminal. Files (`FileTreeKey`: Space types the path in,
-    /// F2 renames, ⌘⌫ moves to the Trash after asking), Overgit (its
+    /// back to the terminal. Files (`FileTreeKey`: Space is Quick Look, ⌥↩
+    /// types the path in, F2 renames, ⌘⌫ moves to the Trash after asking), Overgit (its
     /// worktrees too), Sessions (⇧↩ a new tab), Snippets (↩ types it in,
     /// `r` runs, `e` edits, ⌫ deletes after asking), Notes (Files' keys,
     /// NOTE-U3), the API client's tree
@@ -140,7 +147,7 @@ extension TerminalWindowController {
         if sidebarPanel.panel == .api, let key = APITreeKey(keyCode: event.keyCode, modifiers: event.modifierFlags) {
             return apiTreeKey(key)
         }
-        // The Notes tree takes Files' own keys (NOTE-U3): Space, F2, ⌘⌫.
+        // The Notes tree takes Files' own keys (NOTE-U3): Space, ⌥↩, F2, ⌘⌫.
         if sidebarPanel.panel == .notes, let key = FileTreeKey(keyCode: event.keyCode, modifiers: event.modifierFlags) {
             return notesTreeKey(key)
         }
@@ -260,7 +267,8 @@ extension TerminalWindowController {
     }
 
     /// Files' own keys (EDIT-U1) on the row picked, as its menu does them:
-    /// the path typed into the terminal, Rename…, Move to Trash… (asked).
+    /// Quick Look, the path typed into the terminal, Rename…, Move to
+    /// Trash… (asked).
     /// Nothing picked is a beep.
     @discardableResult
     package func fileTreeKey(_ key: FileTreeKey) -> Bool {
@@ -270,6 +278,7 @@ extension TerminalWindowController {
         }
         let url = row.entry.url
         switch key {
+        case .quickLook: quickLook.toggle(from: self)
         case .insertPath: insertPath(url)
         case .rename: renameItem(url)
         case .trash: trashItem(url)
@@ -336,6 +345,7 @@ extension TerminalWindowController {
     /// What the Files panel asks the window to do: its rows' clicks and menus.
     package var fileTreeActions: FileTreeActions {
         FileTreeActions(
+            quickLook: { [weak self] in self?.showQuickLook($0) },
             insertPath: { [weak self] in self?.insertPath($0) },
             openInEditor: { [weak self] in self?.openInEditor($0) },
             openExternally: { [weak self] in self?.openExternally($0) },
@@ -534,7 +544,9 @@ extension TerminalWindowController {
 /// The Files panel's keys beyond `SidebarKey`'s arrows and Return
 /// (EDIT-U1), read before the other panels' — ⌘⌫ carries a modifier.
 package enum FileTreeKey: Equatable {
-    /// Space: the path typed into the terminal.
+    /// Space: the row in Quick Look, as Finder's; again puts it away.
+    case quickLook
+    /// ⌥↩: the path typed into the terminal, as ⌘F's file rows take it.
     case insertPath
     /// F2: Rename….
     case rename
@@ -545,6 +557,8 @@ package enum FileTreeKey: Equatable {
     package init?(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) {
         let held = modifiers.intersection([.command, .control, .option, .shift])
         if held.isEmpty, keyCode == 49 {
+            self = .quickLook
+        } else if held == .option, keyCode == 36 || keyCode == 76 {
             self = .insertPath
         } else if held.isEmpty, keyCode == 120 {
             self = .rename

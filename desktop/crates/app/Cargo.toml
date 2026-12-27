@@ -29,13 +29,20 @@ gpui.workspace = true
 # needs no Metal toolchain (a download of its own since Xcode 26).
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders", "wayland", "x11"] }
 image = { workspace = true, features = ["png"], optional = true }
+jiff.workspace = true
 overterm-editor = { path = "../editor" }
+overterm-files = { path = "../files" }
 overterm-fonts = { path = "../fonts" }
+overterm-git = { path = "../../../core/crates/git" }
 overterm-layout = { path = "../../../core/crates/layout" }
+overterm-masking = { path = "../../../core/crates/masking" }
 overterm-platform = { path = "../../../core/crates/platform" }
 overterm-preview = { path = "../preview" }
 overterm-terminal = { path = "../terminal" }
 overterm-window = { path = "../window" }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+tempfile.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # What a window's colours mean, and how thick letters are: GPUI has no say.
@@ -51,10 +58,10 @@ raw-window-handle = "0.6"
 windows = { workspace = true, features = ["Win32_System_ProcessStatus", "Win32_System_Threading"], optional = true }
 
 [dev-dependencies]
+futures = { workspace = true, features = ["executor"] }
 ghostty-vt = { path = "../../../core/crates/ghostty-vt" }
 gpui = { workspace = true, features = ["test-support"] }
 overterm-lsp = { path = "../../../core/crates/lsp" }
-tempfile.workspace = true
 
 [lints]
 workspace = true

@@ -30,11 +30,13 @@ use serde_json::Value;
 use crate::json::{self, Number, or_default};
 use crate::lines::{self, Sizes};
 use crate::moment::{self, moment};
+use crate::place;
+use crate::plain::plain;
 use crate::quota::{Meter, Quota, Taken};
 use crate::scan::{
     By, Format, Heads, Kind, Known, Listed, Reader, Reply, Said, Spent, Stamp, Work, id,
 };
-use crate::spending::{Gathering, Log, Missing, Spending};
+use crate::spending::{Agent, Gathering, Log, Missing, Spending, Unread, Why};
 use crate::tokens::Tokens;
 
 /// Codex's folders, and what is known of them.
@@ -64,9 +66,9 @@ impl Codex {
         rollouts.sort_by(|one, other| (one.made, &one.path).cmp(&(other.made, &other.path)));
         self.heads.forget_all_but(rollouts.iter());
 
-        let mut found = Gathering::new(since, now);
+        let mut found = Gathering::new(Agent::Codex, since, now);
         let since = moment::seconds(since);
-        let missing = self.reader.read_all(rollouts.iter(), since, cancel, |file, known| {
+        let left = self.reader.read_all(rollouts.iter(), since, cancel, |file, known| {
             if known.replies().iter().all(|reply| reply.at < since) {
                 return;
             }
@@ -77,8 +79,13 @@ impl Codex {
                 path: file.path.clone(),
             });
         });
-        let compressed = compressed.iter().filter(|file| file.may_reach(since)).count();
-        found.done(self.reader.models(), Missing { compressed, ..missing })
+        // One of an agent that another started has a name of its own: which
+        // session it belongs to only its first line says.
+        let unread = |why, file: &Listed| Unread { file: file.clone(), why, session: None };
+        let unreadable = left.unreadable.into_iter().map(|file| unread(Why::Unreadable, file));
+        let compressed = compressed.iter().filter(|file| file.may_reach(since));
+        let logs = unreadable.chain(compressed.map(|file| unread(Why::Compressed, file))).collect();
+        found.done(self.reader.models(), Missing { is_cancelled: left.is_cancelled, logs })
     }
 
     /// What is left: Codex's own limits first, and then those that only some
@@ -114,6 +121,19 @@ impl Codex {
         self.heard.retain(|path, _| there.contains(path.as_path()));
         let own = newest.remove(OWN);
         own.into_iter().chain(newest.into_values()).map(Heard::quota).collect()
+    }
+
+    /// The log of the session that was last at work in `folder`, for a pane that
+    /// Codex runs in. Two of them in one folder can't be told apart.
+    pub fn newest_in(&mut self, folder: &str) -> Option<PathBuf> {
+        let (mut rollouts, _) = self.rollouts();
+        rollouts.sort_by_key(|file| std::cmp::Reverse(file.modified()));
+        let folder = place::key(folder);
+        let is_there = |file: &&Listed| {
+            let head = self.heads.of(file);
+            head.is_a_persons && head.folder.as_ref().is_some_and(|it| place::key(it) == folder)
+        };
+        rollouts.iter().take(RECENT).find(is_there).map(|file| file.path.clone())
     }
 
     pub fn work(&self) -> Work {
@@ -160,6 +180,8 @@ struct Head {
     /// itself is part of it.
     session: String,
     folder: Option<String>,
+    /// A person started it, and no agent.
+    is_a_persons: bool,
     /// The session that the running total is of: a fork goes on with its
     /// parent's.
     total: String,
@@ -201,9 +223,11 @@ fn read_head(path: &Path) -> Head {
     let text = |value: &Value| value.as_str().filter(|it| !it.is_empty()).map(str::to_owned);
     let own = text(&meta.id).unwrap_or_else(|| session_in(path));
     let parent = text(&meta.forked_from_id);
+    let session = text(&meta.session_id).unwrap_or_else(|| own.clone());
     Head {
-        session: text(&meta.session_id).unwrap_or_else(|| own.clone()),
-        folder: text(&meta.cwd),
+        is_a_persons: session == own,
+        session,
+        folder: text(&meta.cwd).filter(|folder| place::is_whole(folder)),
         forked: parent.as_ref().and_then(|_| moment(&timestamp)).map(moment::seconds),
         total: parent.unwrap_or(own),
     }
@@ -250,12 +274,12 @@ fn own(known: &Known, head: &Head) -> Vec<Reply> {
 enum Rollout {}
 
 #[derive(Deserialize)]
-struct Line<P> {
+pub(crate) struct Line<P> {
     #[serde(default)]
     timestamp: String,
     #[serde(rename = "type", default)]
-    kind: String,
-    payload: P,
+    pub kind: String,
+    pub payload: P,
 }
 
 #[derive(Deserialize)]
@@ -281,7 +305,7 @@ struct Info {
 }
 
 #[derive(Deserialize, Default)]
-struct Usage {
+pub(crate) struct Usage {
     #[serde(default)]
     input_tokens: Number,
     #[serde(default)]
@@ -293,7 +317,7 @@ struct Usage {
     #[serde(default)]
     reasoning_output_tokens: Number,
     #[serde(default)]
-    total_tokens: Number,
+    pub total_tokens: Number,
 }
 
 impl Usage {
@@ -368,6 +392,9 @@ impl Format for Rollout {
     }
 }
 
+/// A pane's session is one of so many that were written to last.
+const RECENT: usize = 64;
+
 /// The limits that everybody has.
 const OWN: &str = "codex";
 /// So many files are looked at for them, the newest first.
@@ -392,7 +419,8 @@ struct Heard {
 
 impl Heard {
     fn quota(self) -> Quota {
-        let name = (self.id != OWN).then_some(self.name.unwrap_or(self.id));
+        let name = (self.id != OWN).then(|| self.name.unwrap_or(self.id));
+        let name = name.map(|name| plain(&name).into_owned());
         Quota { name, plan: self.plan, taken: self.taken, meters: self.meters }
     }
 }
@@ -467,7 +495,7 @@ fn limits(line: &[u8], written: Option<Timestamp>, now: Timestamp) -> Option<Hea
         })
         .collect();
     windows.sort_by_key(|(minutes, _)| *minutes);
-    let text = |name: &str| limits[name].as_str().map(str::to_owned);
+    let text = |name: &str| limits[name].as_str().filter(|it| !it.is_empty()).map(str::to_owned);
     let heard = Heard {
         id: text("limit_id").unwrap_or_else(|| OWN.to_owned()),
         name: text("limit_name"),
@@ -750,7 +778,7 @@ mod tests {
         let name = "sessions/2026/10/15/rollout-2026-10-15T09-00-00";
         home.put(&format!("{name}-b.jsonl.zst"), "(");
         home.put(&format!("{name}-a.jsonl.zst"), "(");
-        assert_eq!(today(&mut home.codex()).missing.compressed, 1);
+        assert_eq!(today(&mut home.codex()).missing.count(Why::Compressed), 1);
     }
 
     fn limited(seconds: i64, limits: Value) -> String {
@@ -833,6 +861,14 @@ mod tests {
         // Whichever was said last.
         home.write("a", &limited(20, own));
         is_both();
+
+        // One without a name is everybody's, and a name hides nothing.
+        let home = Home::new();
+        let nameless = json!({"limit_id": "", "limit_name": "", "primary": window(10.0, 300)});
+        let other = json!({"limit_id": "spa\u{202e}rk", "primary": window(80.0, 300)});
+        home.write("a", &(limited(0, nameless) + &limited(10, other)));
+        let names: Vec<_> = quotas(&home).into_iter().map(|quota| quota.name).collect();
+        assert_eq!(names, [None, Some("spark".to_owned())]);
     }
 
     #[test]

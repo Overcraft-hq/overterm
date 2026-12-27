@@ -217,7 +217,7 @@ package struct BruExample: Equatable, Sendable {
     /// a quote, a brace or a space.
     package static func quoteKey(_ key: String) -> String {
         guard key.contains(where: { ":\"{} ".contains($0) }) else { return key }
-        return "\"" + key.replacingOccurrences(of: "\"", with: "\\\"") + "\""
+        return "\"" + key.replacingOccurrences(of: "\"", with: "\\\"", options: .literal) + "\""
     }
 
     private static func indented(_ text: String, _ count: Int) -> String {

@@ -33,6 +33,15 @@ final class GitRemoteURLTests: XCTestCase {
         XCTAssertEqual(GitRemoteURL.withoutUserinfo("https://git.acme.example:8443/x?ref=a#b"), "https://git.acme.example:8443/x?ref=a#b", "the port stays")
     }
 
+    /// A field of a cluster's object holds what anybody typed.
+    func testSomethingInFrontOfAURLDoesntKeepItsUserinfo() {
+        XCTAssertEqual(GitRemoteURL.withoutUserinfo(" https://bot:tok@git.acme.example/x"), " https://git.acme.example/x")
+        XCTAssertEqual(GitRemoteURL.withoutUserinfo("\n\thttps://bot:t ok@git.acme.example/x"), "\n\thttps://git.acme.example/x")
+        XCTAssertEqual(GitRemoteURL.withoutUserinfo("\u{FEFF}https://bot:tok@git.acme.example/x"), "\u{FEFF}https://git.acme.example/x")
+        XCTAssertEqual(GitRemoteURL.withoutUserinfo("url: https://bot:tok@git.acme.example/x"), "url: https://git.acme.example/x")
+        XCTAssertEqual(GitRemoteURL.withoutUserinfo("not a url://x@y"), "not a url://y", "as any text that names one")
+    }
+
     func testWhatHoldsNoCredentialIsLeftAsWritten() {
         XCTAssertEqual(
             GitRemoteURL.withoutUserinfo("http://api.acme.example:8080/users/jane@example.com"), "http://api.acme.example:8080/users/jane@example.com",
@@ -40,7 +49,10 @@ final class GitRemoteURLTests: XCTestCase {
         XCTAssertEqual(GitRemoteURL.withoutUserinfo("https://git.acme.example/x?by=jane@example.com"), "https://git.acme.example/x?by=jane@example.com")
         XCTAssertEqual(GitRemoteURL.withoutUserinfo("git@git.acme.example:acme/shop.git"), "git@git.acme.example:acme/shop.git", "scp form: a user, no secret")
         XCTAssertEqual(GitRemoteURL.withoutUserinfo("jane@example.com"), "jane@example.com")
-        XCTAssertEqual(GitRemoteURL.withoutUserinfo("not a url://x@y"), "not a url://x@y", "no scheme before ://")
+        // No scheme before `://`: read as a text, then its first authority cut
+        // all the same — one address is what this is given (masking's rule).
+        XCTAssertEqual(GitRemoteURL.withoutUserinfo("1://x@y"), "1://y", "no scheme before ://")
+        XCTAssertEqual(GitRemoteURL.stripUserinfo(inText: "1://x@y"), "1://x@y", "as a text, no scheme: no address")
         XCTAssertEqual(GitRemoteURL.withoutUserinfo(""), "")
     }
 

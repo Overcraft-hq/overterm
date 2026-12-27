@@ -29,7 +29,7 @@ package struct SiblingFiles: Sendable {
     /// What `name` is on disk, when it may be read.
     package func path(_ name: String) throws(Refusal) -> String {
         guard let folder else { throw .missing }
-        let name = name.replacingOccurrences(of: "\\", with: "/")
+        let name = name.replacingOccurrences(of: "\\", with: "/", options: .literal)
         let parts = name.split(separator: "/", omittingEmptySubsequences: true)
         guard !name.hasPrefix("/"), !name.hasPrefix("~"), !parts.isEmpty, !parts.contains(".."), !name.contains("\0"), !name.contains("://") else { throw .outside }
         guard let resolved = Self.real(folder + "/" + parts.joined(separator: "/")) else { throw .missing }

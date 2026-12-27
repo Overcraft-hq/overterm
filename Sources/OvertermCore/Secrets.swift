@@ -927,35 +927,45 @@ extension Secrets {
 extension Secrets {
     package static let credentialMask = "••••••"
 
-    /// What a credential in free text looks like, and what it becomes.
-    /// The key-value pattern covers a kubeconfig's fields as YAML or JSON
-    /// writes them (`token: …`, `"client-key-data": "…"`), an auth
-    /// provider's `config` (`id-token`, `refresh-token`, `access-token`,
-    /// `client-secret`), and env-style names with a prefix (`DB_PASSWORD=`,
-    /// `GITHUB_TOKEN:`, `db.pass=`) — the prefix ends in `_`, `-` or `.`, so
-    /// `bypass=` is no password. Only spaces and tabs around the `:` or `=`:
-    /// in YAML a key on its own line (`secret:` over `secretName: …`) is a
-    /// block, and the next line's key no value. Tokens by their vendor's
-    /// prefix (GitHub's, Slack's, GitLab's, Stripe's) keep the prefix.
-    package static let credentialPatterns: [(String, String)] = [
-        // A PEM block's body, its armour kept.
-        (#"(-----BEGIN [A-Z0-9 ]*(?:PRIVATE KEY|CERTIFICATE)-----)[\s\S]*?(-----END [A-Z0-9 ]*(?:PRIVATE KEY|CERTIFICATE)-----)"#, "$1 \(credentialMask) $2"),
-        (#"(?i)(\bbearer[ \t]+)[A-Za-z0-9\-._~+/]+=*"#, "$1\(credentialMask)"),
-        (#"(?i)(\bauthorization["']?[ \t]*[:=][ \t]*["']?basic[ \t]+)[A-Za-z0-9+/]+=*"#, "$1\(credentialMask)"),
-        (#"\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]+"#, credentialMask),
-        (#"\b(?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA)[A-Z0-9]{16}\b"#, credentialMask),
-        (#"(?<![A-Za-z0-9])(gh[pousr]_|github_pat_|xox[abeprs]-|glpat-|[rs]k_(?:live|test)_)[A-Za-z0-9_-]{8,}"#, "$1\(credentialMask)"),
-        // A quoted value whole — `password: "correct horse battery"`, JSON's
-        // `"password":"p@ss w0rd"` — escapes in it included: the bare form
-        // below stops at the first space and left the rest.
-        (#"(?i)("# + credentialKey + #"["']?[ \t]*[:=][ \t]*)"(?:[^"\\\n]|\\.)*""#, "$1\"\(credentialMask)\""),
-        (#"(?i)("# + credentialKey + #"["']?[ \t]*[:=][ \t]*)'(?:[^'\\\n]|''|\\.)*'"#, "$1'\(credentialMask)'"),
-        (#"(?i)("# + credentialKey + #"["']?[ \t]*[:=][ \t]*["']?)[^\s"',;&]+"#, "$1\(credentialMask)"),
-    ]
-
-    /// A credential field's name, as `credentialPatterns` finds it before its value.
-    private static let credentialKey =
-        #"(?<![A-Za-z0-9_.-])(?:[A-Za-z0-9_.-]*[_.-])?(?:client-key-data|client-certificate-data|certificate-authority-data|idp-certificate-authority-data|token|id-token|refresh-token|access[_-]?token|client[_-]?secret|api[_-]?key|apikey|secret|secret[_-]?key|private[_-]?key|aws_secret_access_key|aws_session_token|password|passwd|passphrase|pass|pwd)"#
+    /// What a credential in free text looks like, and what it becomes: one
+    /// rule for both apps, the Rust app's `masking` crate holding the same
+    /// patterns in the same order (`Tests/Answers/masking/scrub.jsonl`).
+    ///
+    /// A PEM block's body to its end, or to the text's where it was cut; a
+    /// bearer or basic credential; what a sign-in's page sends back
+    /// (`?code=`, `&sig=`); a JWT, its parts however many; an AWS access key;
+    /// a vendor's token by its prefix, the prefix kept. Then a value by the
+    /// field's name before it, as a kubeconfig, a plugin, an environment or
+    /// an address's query spell them: a name may have others before it
+    /// (`DB_PASSWORD`, `idToken`, `X-Amz-Signature`) but not grown together
+    /// with it (`bypass`); only spaces and tabs around the `:` or `=` — in
+    /// YAML the next line's key is no value. JSON quoted in a text,
+    /// `{\"password\":\"p@ss w0rd\"}`, has its value end at a quote with as
+    /// many backslashes as its key's, or at the line's end. A quoted value
+    /// is masked whole, to its last quote or, where that is missing, to the
+    /// end of its line.
+    package static let credentialPatterns: [(String, String)] = {
+        let name =
+            #"(?:[a-z0-9_.-]*[_.-])?(?:(?:client|id|refresh|access|session|auth|bearer|security)?[_-]?token|client[_-]?key(?:[_-]data)?|(?:idp-)?certificate-authority-data|client-certificate-data|(?:client|app|api)?[_-]?secret(?:[_-]?(?:access[_-]?)?key)?|api[_-]?key|access[_-]?key|private[_-]?key|password|passwd|passphrase|pass|pwd|signature)"#
+        let field = #"(?i)((?:^|[^a-z0-9_.-])"# + name + #"["']?[ \t]*[:=][ \t]*"#
+        let armour = "[A-Z0-9 ]*(?:PRIVATE KEY|CERTIFICATE)(?: BLOCK)?-----"
+        return [
+            (#"(?s)(-----BEGIN "# + armour + #").*?(-----END "# + armour + #"|\z)"#, "$1 \(credentialMask) $2"),
+            (#"(?i)(\bbearer[ \t]+)[a-z0-9._~+/-]+=*"#, "$1\(credentialMask)"),
+            (#"(?i)(\bauthorization\\*["']?[ \t]*[:=][ \t]*\\*["']?basic[ \t]+)[a-z0-9+/]+=*"#, "$1\(credentialMask)"),
+            (#"(?i)([?&](?:code|sig)=)[^\s"'&#]+"#, "$1\(credentialMask)"),
+            (#"\beyJ[A-Za-z0-9_-]{6,}(?:\.[A-Za-z0-9_-]*)*"#, credentialMask),
+            (#"\b(?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA)[A-Z0-9]{16}\b"#, credentialMask),
+            (#"(^|[^A-Za-z0-9])(gh[pousr]_|github_pat_|xox[abeprs]-|glpat-|[rs]k_(?:live|test)_|ya29\.)[A-Za-z0-9._-]{8,}"#, "$1$2\(credentialMask)"),
+            (
+                #"(?i)((?:^|[^a-z0-9_.-])"# + name + #"(\\+)["'][ \t]*[:=][ \t]*)(?:(\2")[^\n]*?(?:(?<!\\)(?:\2\2\\\\)*(\2")|(?m:$))|[^\s"',;&\\}\]]+)"#,
+                "$1$3\(credentialMask)$4"
+            ),
+            (field + #")"(?:[^"\\\n]|\\.)*"?"#, "$1\"\(credentialMask)\""),
+            (field + #")'(?:[^'\\\n]|''|\\.)*'?"#, "$1'\(credentialMask)'"),
+            (field + #"["']?)[^\s"',;&]+"#, "$1\(credentialMask)"),
+        ]
+    }()
 
     /// `text` with every credential `credentialPatterns` finds masked, then
     /// every base64-looking blob.
@@ -981,12 +991,13 @@ extension Secrets {
     private static let credentialRegexes: [NSRegularExpression?] = credentialPatterns.map { try? NSRegularExpression(pattern: $0.0) }
 
     /// What each of `credentialPatterns` can't match without, in any case:
-    /// one of these words — and, for the three of a key and its value, `:`
-    /// or `=`. Lowercase ASCII.
+    /// one of these words — and, for the four of a field and its value, `:`
+    /// or `=`, for the first of them a backslash too. Lowercase ASCII.
     private static let credentialNeedles: [[[UInt8]]] = [
-        ["-----begin"], ["bearer"], ["authorization"], ["eyj"], ["akia", "asia", "agpa", "aida", "aroa", "anpa"],
-        ["gh", "github_pat_", "xox", "glpat-", "k_live_", "k_test_"],
-        ["token", "secret", "key", "pass", "pwd", "data"], ["token", "secret", "key", "pass", "pwd", "data"], ["token", "secret", "key", "pass", "pwd", "data"],
+        ["-----begin"], ["bearer"], ["authorization"], ["code=", "sig="], ["eyj"], ["akia", "asia", "agpa", "aida", "aroa", "anpa"],
+        ["gh", "github_pat_", "xox", "glpat-", "k_live_", "k_test_", "ya29."],
+        ["token", "secret", "key", "pass", "pwd", "data", "signature"], ["token", "secret", "key", "pass", "pwd", "data", "signature"],
+        ["token", "secret", "key", "pass", "pwd", "data", "signature"], ["token", "secret", "key", "pass", "pwd", "data", "signature"],
     ].map { $0.map { Array($0.utf8) } }
 
     /// Whether pattern `index` could match the text whose ASCII-lowercased
@@ -999,29 +1010,93 @@ extension Secrets {
             }
         }
         guard found else { return false }
-        return index < 6 || lowered.contains(0x3A) || lowered.contains(0x3D)
+        if index == 7, !lowered.contains(0x5C) { return false }
+        return index < 7 || lowered.contains(0x3A) || lowered.contains(0x3D)
     }
 
     /// The shortest run taken for a blob: 32 characters of base64 is 24
     /// bytes, a key's or a token's length; shorter runs are words.
     package static let blobLength = 32
 
-    private static let blobPattern = try? NSRegularExpression(pattern: #"(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/_-]{\#(blobLength),}={0,2}(?![A-Za-z0-9+/=_-])"#)
-
-    /// Runs of base64 (standard or URL-safe: `-` and `_` too) that look
-    /// like encoded bytes — a Secret's value, a key, a Fernet key, a
-    /// `token_urlsafe` — masked. A run counts when it has upper- and lowercase
-    /// letters and a digit: a git SHA, an image digest and a uid are
-    /// lowercase hex (and a uid has dashes), a Kubernetes name is lowercase,
-    /// a word has no digits. A path (`/var/lib/…`, a slash in front, or
-    /// `//`) isn't one.
+    /// Runs of base64 (standard or URL-safe: `-` and `_` too) that look like
+    /// made-up bytes — a Secret's value, a key, a Fernet key — masked, any
+    /// `=` padding with them: long enough to be a key, with upper- and
+    /// lowercase letters and a digit (a git SHA, a digest and a uid have no
+    /// capitals), not a path (a slash in front, or `//`), and not made of
+    /// words a person writes (`StatefulSet`, `Shop1`, what a cluster puts
+    /// after a name, `7d9f8c`). The Rust app's rule (`masking`'s
+    /// `without_blobs`), read a byte at a time as it does.
     package static func maskBase64Blobs(in text: String) -> String {
-        guard text.utf8.count >= blobLength, hasBase64Run(text), let blobPattern else { return text }
-        let string = text as NSString
-        let matches = blobPattern.matches(in: text, range: NSRange(location: 0, length: string.length))
-        // Put back in one pass: a heredoc of base64 lines is thousands of blobs.
-        let blobs = matches.filter { looksLikeBlob(string.substring(with: $0.range)) }.map { (range: $0.range, text: credentialMask) }
-        return blobs.isEmpty ? text : replacing(blobs, in: string)
+        guard text.utf8.count >= blobLength, hasBase64Run(text) else { return text }
+        let bytes = Array(text.utf8)
+        var out: [UInt8] = []
+        var taken = 0
+        var at = 0
+        while at < bytes.count {
+            let start = at
+            while at < bytes.count, inBlob(bytes[at]) { at += 1 }
+            var end = at
+            while end < bytes.count, bytes[end] == 0x3D { end += 1 }
+            if isBlob(bytes[start..<at]) {
+                out += bytes[taken..<start]
+                out += Array(credentialMask.utf8)
+                taken = end
+            }
+            at = max(end, start + 1)
+        }
+        guard taken > 0 else { return text }
+        out += bytes[taken...]
+        return String(decoding: out, as: UTF8.self)
+    }
+
+    private static func inBlob(_ byte: UInt8) -> Bool {
+        switch byte {
+        case 0x30...0x39, 0x41...0x5A, 0x61...0x7A, 0x2B, 0x2F, 0x5F, 0x2D: true
+        default: false
+        }
+    }
+
+    /// Whether `run` is long enough to be a key, and mixed as only made-up
+    /// bytes are.
+    private static func isBlob(_ run: ArraySlice<UInt8>) -> Bool {
+        guard run.count >= blobLength, run.first != 0x2F else { return false }
+        var upper = false
+        var lower = false
+        var digit = false
+        var previous: UInt8 = 0
+        for byte in run {
+            if byte == 0x2F, previous == 0x2F { return false }
+            previous = byte
+            switch byte {
+            case 0x41...0x5A: upper = true
+            case 0x61...0x7A: lower = true
+            case 0x30...0x39: digit = true
+            default: break
+            }
+        }
+        guard upper, lower, digit else { return false }
+        // Its pieces between what isn't a letter or a digit: all words, no key.
+        let pieces = run.split(omittingEmptySubsequences: false) { !isAlphanumeric($0) }
+        return !pieces.allSatisfy(isWord)
+    }
+
+    private static func isAlphanumeric(_ byte: UInt8) -> Bool {
+        (0x30...0x39).contains(byte) || (0x41...0x5A).contains(byte) || (0x61...0x7A).contains(byte)
+    }
+
+    /// Whether a person may have written it: `web2`, `Shop1`, `HTTP2`,
+    /// `StatefulSet`, or what a cluster puts after a name, `7d9f8c`. Each
+    /// capital in it starts a word of two lowercase letters at least.
+    private static func isWord(_ piece: ArraySlice<UInt8>) -> Bool {
+        guard piece.contains(where: { (0x61...0x7A).contains($0) }) else { return true }
+        var rest = piece
+        while true {
+            rest = rest.drop { !(0x41...0x5A).contains($0) }
+            guard !rest.isEmpty else { return true }
+            let lowercase = { (byte: UInt8) in (0x61...0x7A).contains(byte) }
+            guard rest.count >= 3, lowercase(rest[rest.startIndex + 1]), lowercase(rest[rest.startIndex + 2]) else { return false }
+            rest = rest.dropFirst()
+        }
     }
 
     /// Whether `text` has a run of `blobLength` base64 characters with an
@@ -1061,19 +1136,8 @@ extension Secrets {
         return Array(text.utf8).withUnsafeBufferPointer(search)
     }
 
+    /// Whether `run` looks like made-up bytes, as `maskBase64Blobs` judges a run.
     package static func looksLikeBlob(_ run: String) -> Bool {
-        guard run.count >= blobLength, !run.hasPrefix("/"), !run.contains("//") else { return false }
-        var upper = false
-        var lower = false
-        var digit = false
-        for character in run.unicodeScalars {
-            switch character.value {
-            case 0x41...0x5A: upper = true
-            case 0x61...0x7A: lower = true
-            case 0x30...0x39: digit = true
-            default: break
-            }
-        }
-        return upper && lower && digit
+        isBlob(ArraySlice(run.utf8))
     }
 }
