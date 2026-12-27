@@ -35,6 +35,7 @@ pub mod drift;
 mod hcl;
 pub mod hidden;
 mod json;
+pub mod list;
 pub mod lock;
 pub mod marked;
 pub mod names;
