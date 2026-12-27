@@ -360,6 +360,8 @@ impl ApplyRun {
                 None => is_over = true,
             }
         }
+        // Whoever hears of the end may delete it.
+        drop(file);
         // Before the state is free: whoever gets the turn next is to know of it.
         self.0.session.wrote(&self.0.place, Some(self.0.state.clone()));
         drop(ears);
