@@ -1,6 +1,7 @@
 //! What the panel asks the disk, and does to it. All of it blocks, and none of
 //! it is called on the interface's thread.
 
+use std::borrow::Cow;
 use std::cmp::{Ordering, Reverse};
 use std::ffi::OsString;
 use std::fs::{self, DirEntry};
@@ -148,11 +149,15 @@ pub struct Made {
 pub fn create(folder: &Path, name: &str, is_folder: bool) -> Result<Made, String> {
     let is_folder = is_folder || name.ends_with(is_slash);
     let path = folder.join(checked(name, true)?);
-    let failed = |error: io::Error| match error.kind() {
-        io::ErrorKind::AlreadyExists => is_there(&path),
-        // Windows' word for a folder where a file is to be.
-        io::ErrorKind::PermissionDenied if path.symlink_metadata().is_ok() => is_there(&path),
-        _ => reason(&error),
+    // By what is there and not by the error, which each system has its own of.
+    let failed = |error: io::Error| {
+        let below = path.ancestors().skip(1).take_while(|it| *it != folder);
+        let mut in_the_way = below.filter(|it| it.symlink_metadata().is_ok() && !it.is_dir());
+        match in_the_way.next() {
+            Some(file) => format!("“{}” isn't a folder.", name_of(file)),
+            None if path.symlink_metadata().is_ok() => is_there(&path),
+            None => reason(&error),
+        }
     };
     if let Some(above) = path.parent() {
         fs::create_dir_all(above).map_err(failed)?;
@@ -200,9 +205,12 @@ fn is_slash(char: char) -> bool {
     std::path::is_separator(char)
 }
 
+fn name_of(path: &Path) -> Cow<'_, str> {
+    path.file_name().unwrap_or(path.as_os_str()).to_string_lossy()
+}
+
 fn is_there(path: &Path) -> String {
-    let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
-    format!("“{name}” is already there.")
+    format!("“{}” is already there.", name_of(path))
 }
 
 /// An error in the system's words, without its number.
