@@ -2133,6 +2133,7 @@ it.
 | Menu | Line | Key | When | Linux, Windows, besides ≡ |
 |---|---|---|---|---|
 | Overterm | About Overterm | | always | — |
+| | From Overterm… (What a person has already) | | always | — |
 | | Hide Overterm; Hide Others | ⌘H; ⌥⌘H | always | the window's button; the system's |
 | | Quit Overterm | ⌘Q G | always | Ctrl+Shift+Q |
 | File | New Window; New Tab | ⌘N G; ⌘T G | always, with no window too; in a window | the same keys with Ctrl+Shift, the strip's + and its menu |
@@ -4100,7 +4101,8 @@ into the file, if it did.
 ## The Mac's bundle
 
 `make rust-app` builds the app in release and puts "Overterm Preview.app" into
-this checkout; open it there, or drag it where you like. `overterm-bundle`
+this checkout; open it there, or drag it where you like. `INTO=<folder>` puts it
+elsewhere, beside one that somebody is trying. `overterm-bundle`
 (`desktop/packaging/macos`) makes it.
 
 - **It touches nothing of the shipped app's.** Its names are `App::PREVIEW` in

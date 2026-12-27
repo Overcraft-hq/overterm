@@ -149,7 +149,7 @@ rust-run:
 rust-app: rust rust-licenses
 	$(WITH_TOOLS) cargo build --package overterm-cli --bins $(if $(filter debug,$(CONFIG)),,--release)
 	SIGN_IDENTITY="$(strip $(SIGN_IDENTITY))" $(WITH_TOOLS) cargo run --quiet --locked --package overterm-bundle -- \
-		"$(or $(CARGO_TARGET_DIR),target)/$(if $(filter debug,$(CONFIG)),debug,release)" .
+		"$(or $(CARGO_TARGET_DIR),target)/$(if $(filter debug,$(CONFIG)),debug,release)" "$(or $(INTO),.)"
 
 ## rust-test: every Rust crate's tests
 rust-test:
