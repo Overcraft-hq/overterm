@@ -7,10 +7,11 @@ use std::rc::Rc;
 
 use ghostty_config::Action;
 use gpui::{
-    AnyView, App, AppContext as _, AsyncApp, Bounds, Context, Entity, FocusHandle, Focusable as _,
-    SharedString, Task, Window, WindowBounds, WindowHandle, WindowOptions, px, size,
+    AnyView, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Context, Entity, FocusHandle,
+    Focusable as _, SharedString, Task, Window, WindowBounds, WindowHandle, WindowOptions, px,
+    size,
 };
-use overterm_editor::{EditorEvent, Location};
+use overterm_editor::{EditorEvent, Target};
 use overterm_layout::Opening;
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_window::{Host, Item, Workspace};
@@ -47,11 +48,18 @@ impl Host for Editing {
                 workspace.close_tabs(tab.into_iter().collect(), window, cx);
             }
             EditorEvent::CloseAll { .. } => cx.defer(overterm_window::quit),
-            EditorEvent::GoTo(location) => {
-                let (location, here) = (location.clone(), window.window_handle().downcast());
-                cx.defer(move |cx| go_to(&location, here, cx));
+            EditorEvent::GoTo(target) => {
+                let (target, here) = (target.clone(), window.window_handle().downcast());
+                cx.defer(move |cx| go_to(&target, here, cx));
             }
-            _ => {}
+            // A tab shows nothing of these. Each is named, so that the next
+            // one isn't left out unseen.
+            EditorEvent::Opened
+            | EditorEvent::NotOpened
+            | EditorEvent::Changed
+            | EditorEvent::Selected
+            | EditorEvent::Saved
+            | EditorEvent::Entered { .. } => {}
         })
         .detach();
         Rc::new(OpenFile(document))
@@ -186,25 +194,26 @@ pub fn open_window(editing: Editing, first: First, cx: &mut App) -> Task<bool> {
     })
 }
 
-/// A place in another file: in the tab that has it, whichever window that is
-/// in, or in one of its own beside the one that asks.
-fn go_to(location: &Location, here: Option<WindowHandle<Workspace>>, cx: &mut App) {
+/// A place in another file, or that file: in the tab that has it, whichever
+/// window that is in, or in one of its own beside the one that asks.
+fn go_to(target: &Target, here: Option<WindowHandle<Workspace>>, cx: &mut App) {
     // A server may know the file by another name than the person gave.
     let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
-    let file = real(&location.path);
+    let file = real(target.file());
     let windows = overterm_window::windows(cx);
     let has = |it: &WindowHandle<Workspace>| {
         it.read(cx).is_ok_and(|it| it.items().any(|(_, it)| real(&it.file(cx)) == file))
     };
-    let there = here.filter(has).or_else(|| windows.into_iter().find(has));
-    let Some(window) = there.or(here) else { return };
+    let there = here.filter(has).or_else(|| windows.iter().copied().find(has));
+    // The window that asked may be gone by now.
+    let Some(window) = there.or(here).or(windows.first().copied()) else { return };
     let _ = window.update(cx, |workspace, window, cx| {
-        if there != here {
+        if Some(window.window_handle()) != here.map(AnyWindowHandle::from) {
             window.activate_window();
         }
-        let item = workspace.open_file(&location.path, window, cx);
+        let item = workspace.open_file(target.file(), window, cx);
         if let Some(document) = document_of(&item) {
-            document.update(cx, |document, cx| document.go_to(location, window, cx));
+            document.update(cx, |document, cx| document.go_to(target, window, cx));
         }
     });
 }

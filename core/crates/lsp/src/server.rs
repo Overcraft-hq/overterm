@@ -117,11 +117,14 @@ pub(crate) struct State {
     pub(crate) is_gone: bool,
     /// Why it has to be ended.
     pub(crate) fault: Option<String>,
+    /// It is to end and to start again.
+    pub(crate) is_to_restart: bool,
     idle_since: Option<Instant>,
     pub(crate) watched: Arc<Watched>,
     /// How often `watched` changed in this run.
     pub(crate) watched_count: u64,
     pub(crate) name: Option<String>,
+    /// Why the last one that died did.
     why: String,
     log: VecDeque<String>,
 }
@@ -184,6 +187,7 @@ impl Server {
                 has_said_all: false,
                 is_gone: false,
                 fault: None,
+                is_to_restart: false,
                 idle_since: None,
                 watched: Arc::default(),
                 watched_count: 0,
@@ -351,12 +355,34 @@ impl Server {
     pub(crate) fn status(&self) -> Status {
         let state = self.state();
         match state.stage {
+            Stage::Ending if state.is_to_restart => Status::Starting,
             Stage::Off | Stage::Ending => Status::Off,
             Stage::Starting => Status::Starting,
             Stage::Running => Status::Running,
             Stage::Missing => Status::Missing,
             Stage::Failed => Status::Failed(state.why.clone()),
         }
+    }
+
+    pub(crate) fn last_end(&self) -> Option<String> {
+        Some(self.state().why.clone()).filter(|why| !why.is_empty())
+    }
+
+    /// Ends it, if it runs, and starts another, also where none was to start
+    /// any more. What is asked meanwhile waits for that one.
+    pub(crate) fn restart(self: &Arc<Self>) {
+        self.host.forgive(self.spec.id);
+        let mut state = self.state();
+        if state.is_running() {
+            state.is_to_restart = true;
+        } else {
+            state.stage = Stage::Off;
+            self.start(&mut state);
+        }
+        let wakes = all_wakes(&mut state);
+        drop(state);
+        self.notify();
+        wakes.iter().for_each(|wake| wake());
     }
 
     pub(crate) fn log(&self) -> Vec<String> {
@@ -381,8 +407,9 @@ impl Server {
         if state.stage != Stage::Off || state.texts.is_empty() || self.host.is_over() {
             return;
         }
-        if self.host.is_given_up(self.spec) {
+        if let Some(why) = self.host.given_up(self.spec) {
             state.stage = Stage::Failed;
+            state.why = why;
             return;
         }
         state.stage = Stage::Starting;
@@ -394,6 +421,7 @@ impl Server {
         state.has_said_all = false;
         state.greeting = None;
         state.fault = None;
+        state.is_to_restart = false;
         state.watched_count = 0;
         state.idle_since = None;
         let run = state.run;
@@ -503,7 +531,7 @@ impl Server {
         is_running: impl Fn() -> bool,
     ) -> Option<End> {
         let limits = &self.host.limits;
-        if self.host.is_over() {
+        if self.host.is_over() || state.is_to_restart {
             return Some(End::Quiet);
         }
         if let Some(why) = state.fault.take() {
@@ -538,18 +566,18 @@ impl Server {
             End::Missing => Stage::Missing,
             End::Quiet => Stage::Off,
             End::Died(why) => {
-                self.host.count_death(self.spec, ran);
+                self.host.count_death(self.spec, ran, &why);
                 fault = Fault::Ended(why.clone());
                 state.why = why;
-                match self.host.is_given_up(self.spec) {
-                    true => Stage::Failed,
-                    false => Stage::Off,
+                match self.host.given_up(self.spec) {
+                    Some(_) => Stage::Failed,
+                    None => Stage::Off,
                 }
             }
         };
-        // A text was opened while the last run was told to end: what waits
-        // waits for the next.
-        if state.stage == Stage::Off && fault == Fault::NoServer {
+        // A text was opened while the last run was told to end, or another is
+        // wanted: what waits waits for the next.
+        if state.stage == Stage::Off && (fault == Fault::NoServer || state.is_to_restart) {
             self.start(&mut state);
         }
         let lost = match state.stage {

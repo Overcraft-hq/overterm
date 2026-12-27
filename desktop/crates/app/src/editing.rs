@@ -7,7 +7,7 @@ use std::sync::Arc;
 #[cfg(test)]
 use gpui::App;
 use gpui::Entity;
-use overterm_editor::{Options, Servers, Serving, VimMemory};
+use overterm_editor::{Files, Options, Servers, Serving, VimMemory};
 use overterm_terminal::Launch;
 
 use crate::config::Configuration;
@@ -31,7 +31,8 @@ fn named(file: OsString) -> Option<PathBuf> {
 pub struct Editing {
     pub launch: Launch,
     pub configuration: Entity<Configuration>,
-    /// Vim's memory and the servers in it are the same for all of them.
+    /// Vim's memory, the servers, the checkouts' files and where the person
+    /// was, all in it, are the same for all of them.
     pub options: Options,
 }
 
@@ -42,7 +43,10 @@ impl Editing {
         servers: &Arc<Servers>,
     ) -> Self {
         let asked = std::env::var("OVERTERM_EDITOR").unwrap_or_default();
-        Self { launch, configuration, options: options(&asked, servers) }
+        let environment = launch.platform.environment();
+        let files = Files::new(&launch.platform, &launch.processes, environment);
+        let options = Options { files: Some(files), ..options(&asked, servers) };
+        Self { launch, configuration, options }
     }
 
     /// Nothing of the person's, and no server but one a test sets.
@@ -69,6 +73,7 @@ fn options(asked: &str, servers: &Arc<Servers>) -> Options {
     };
     Options {
         vim: is_on("vimMode", false).then(VimMemory::default),
+        breadcrumb: true,
         relative_line_numbers: is_on("relativeLineNumbers", false),
         servers: is_on("languageServers", true).then(|| Serving::new(servers.clone())),
         completions: is_on("completions", true),

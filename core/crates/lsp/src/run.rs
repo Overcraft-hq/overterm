@@ -106,7 +106,7 @@ impl Server {
         let limit = Instant::now() + self.host.limits.start;
         let mut state = self.state();
         loop {
-            if self.host.is_over() {
+            if self.host.is_over() || state.is_to_restart {
                 return Err(End::Quiet);
             }
             match state.greeting.take() {

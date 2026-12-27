@@ -311,3 +311,43 @@ fn measure_servers() {
         }
     }
 }
+
+/// The same keys without the line over the text and with it, and what it does
+/// when the caret rests.
+#[test]
+#[ignore = "run by hand, with a large file"]
+fn measure_breadcrumb() {
+    for breadcrumb in [false, true] {
+        let (mut stage, _file) = opened(Options { breadcrumb, ..Options::default() });
+        println!("{} A BREADCRUMB", if breadcrumb { "WITH" } else { "WITHOUT" });
+        stage.update(|pane, _, cx| {
+            let middle = position::line_start(pane.text(), position::lines(pane.text()) / 2);
+            pane.select(&[middle..middle], cx);
+        });
+        stage.settle();
+        let is_known = |pane: &EditorPane| pane.breadcrumb.count() > 0;
+        while breadcrumb && !stage.update(|pane, _, _| is_known(pane)) {
+            stage.cx.background_executor().advance_clock(Duration::from_millis(100));
+            stage.cx.run_until_parked();
+        }
+        println!("{} symbols", stage.update(|pane, _, _| pane.breadcrumb.count()));
+        Times::of(100, || {
+            press("right", &mut stage);
+            stage.frame_only();
+        })
+        .say("an arrow and its frame");
+        Times::of(100, || {
+            stage.update(|pane, _, cx| pane.look_around_caret(cx));
+        })
+        .say("the caret rests");
+        once("a letter, and the caret rests", || {
+            press("x", &mut stage);
+            stage.update(|pane, _, cx| pane.look_around_caret(cx));
+        });
+        Times::of(100, || {
+            press("x", &mut stage);
+            stage.frame_only();
+        })
+        .say("a letter typed and its frame");
+    }
+}

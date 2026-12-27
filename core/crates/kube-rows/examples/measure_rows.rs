@@ -1,4 +1,5 @@
-//! How long a list of 10,000 pods with 12 columns takes, and what it weighs:
+//! How long a list of 10,000 pods with 12 columns takes, and what it weighs, and
+//! the same of what a cluster with 1,000 kinds serves:
 //! `cargo run --release -p overterm-kube-rows --example measure_rows`
 #![allow(unsafe_code, reason = "memory is counted by the allocator, whose interface is unsafe")]
 
@@ -15,7 +16,9 @@ use overterm_kube_rows::scope::Scope;
 use overterm_kube_rows::shown::ColumnId;
 use overterm_kube_rows::table::Reader;
 use overterm_kube_rows::view::{Drawn, Sort, View};
+use overterm_kube_rows::walk::{Read, Walk};
 use overterm_kube_rows::watch::Decoder;
+use overterm_kube_rows::wire::{Heard, Now, Step};
 
 struct Counted;
 
@@ -141,6 +144,50 @@ fn changes(pods: impl Iterator<Item = usize>, status: &str) -> String {
     text
 }
 
+/// 1,000 kinds in 100 groups, all of it in one answer.
+fn serves() -> String {
+    const VERBS: &str =
+        r#"["delete","deletecollection","get","list","patch","create","update","watch"]"#;
+    let mut text = r#"{"kind":"APIGroupDiscoveryList","apiVersion":"apidiscovery.k8s.io/v2","metadata":{},"items":["#.to_owned();
+    for group in 0..100 {
+        let comma = if group == 0 { "" } else { "," };
+        let _ = write!(
+            text,
+            r#"{comma}{{"metadata":{{"name":"team{group}.acme.example"}},"versions":[{{"version":"v1","freshness":"Current","resources":["#
+        );
+        for kind in 0..10 {
+            let of = format!(
+                r#""responseKind":{{"group":"team{group}.acme.example","version":"v1","kind":"Kind{kind}"}}"#
+            );
+            let comma = if kind == 0 { "" } else { "," };
+            let _ = write!(
+                text,
+                r#"{comma}{{"resource":"kind{kind}s",{of},"scope":"Namespaced","singularResource":"kind{kind}","verbs":{VERBS},"shortNames":["k{kind}"],"categories":["all","acme"],"subresources":[{{"subresource":"status",{of},"verbs":["get","patch","update"]}},{{"subresource":"scale",{of},"verbs":["get","patch","update"]}}]}}"#
+            );
+        }
+        text += "]}]}";
+    }
+    text + "]}"
+}
+
+/// What is made of it, once each request is answered.
+fn walk(groups: &str) -> Read {
+    let (mut walk, now) = (Walk::new(7), Now { since: Duration::ZERO, clock: NOW });
+    while let Some(Step::Ask { request, ask, .. }) = walk.next(now) {
+        let body = match &*ask.path {
+            "/version" => r#"{"major":"1","minor":"34","gitVersion":"v1.34.2"}"#,
+            "/api" => r#"{"kind":"APIGroupDiscoveryList","items":[]}"#,
+            _ => groups,
+        };
+        walk.heard(
+            request,
+            Heard::Answer { code: 200, retry_after: None, body: body.as_bytes() },
+            now,
+        );
+    }
+    walk.outcome().expect("it is over").expect("it was answered")
+}
+
 fn main() {
     let mb = |bytes: usize| bytes as f64 / 1e6;
     let held = || HELD.load(Ordering::Relaxed);
@@ -218,4 +265,16 @@ fn main() {
     view.refresh(list.rows().expect("listed"), NOW);
     println!("held once all rows are gone: {:.3} MB less", mb(full - held()));
     println!("still held: {:.3} MB", mb(held().saturating_sub(before)));
+
+    let groups = serves();
+    println!("\nServed: 1,000 kinds, {:.2} MB of JSON", mb(groups.len()));
+    let before = held();
+    MOST.store(before, Ordering::Relaxed);
+    let read = timed("read", || walk(&groups));
+    assert_eq!(read.discovery.kinds().len(), 1_000);
+    let most = MOST.load(Ordering::Relaxed) - before;
+    println!("held: {:.2} MB, at most {:.2} MB", mb(held() - before), mb(most));
+    timed("a kind found by its name, the last of them", || {
+        read.discovery.find("kind9s.team99.acme.example").expect("it is there").kind.clone()
+    });
 }

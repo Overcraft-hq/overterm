@@ -260,6 +260,10 @@ impl Since {
         }
     }
 
+    pub fn count(&self) -> usize {
+        self.0.iter().map(Vec::len).sum()
+    }
+
     /// A place of the text as it was, in the text as it is; what was put in
     /// right after it is in it now.
     pub fn carry(&self, place: &Selection) -> Selection {

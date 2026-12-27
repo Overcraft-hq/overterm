@@ -1,6 +1,6 @@
 use gpui::{AnyWindowHandle, TestAppContext, VisualTestContext};
 use overterm_editor::{EditorPane, VimMemory};
-use overterm_lsp::{Encoding, Position, Range};
+use overterm_lsp::{Encoding, Location, Position, Range};
 
 use super::*;
 
@@ -10,7 +10,12 @@ fn open(file: PathBuf, cx: &mut TestAppContext) -> WindowHandle<Workspace> {
     cx.executor().allow_parking();
     cx.update(overterm_editor::init);
     let editing = cx.update(Editing::isolated);
-    let window = cx.add_window(|window, cx| workspace(&editing, First::File(file), window, cx));
+    open_of(&editing, file, cx)
+}
+
+/// One of an app that has others.
+fn open_of(editing: &Editing, file: PathBuf, cx: &mut TestAppContext) -> WindowHandle<Workspace> {
+    let window = cx.add_window(|window, cx| workspace(editing, First::File(file), window, cx));
     cx.run_until_parked();
     window
 }
@@ -72,10 +77,10 @@ fn vim_closes_the_tab(cx: &mut TestAppContext) {
     assert_eq!(cx.windows().len(), 0);
 }
 
-fn place(path: &Path, line: u32, characters: std::ops::Range<u32>) -> Location {
+fn place(path: &Path, line: u32, characters: std::ops::Range<u32>) -> Target {
     let at = |character| Position { line, character };
     let range = Range { start: at(characters.start), end: at(characters.end) };
-    Location { path: path.into(), range, encoding: Encoding::default() }
+    Target::Location(Location { path: path.into(), range, encoding: Encoding::default() })
 }
 
 /// A file is in one tab, whoever goes there.
@@ -112,6 +117,83 @@ fn a_place_in_another_file_has_its_tab(cx: &mut TestAppContext) {
     assert_eq!((tabs(second, cx).len(), tabs(window, cx).len()), (1, 2));
     let selected = new.read_with(cx, |editor, cx| editor.selections(cx));
     assert_eq!(selected.first(), Some(&(0..1)));
+}
+
+/// Back is where one was, over tabs: also over windows, and when the tab has
+/// been closed since.
+#[gpui::test]
+fn back_is_in_another_tab(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let files = ["a.rs", "b.rs"].map(|name| folder.path().join(name));
+    files.iter().for_each(|file| std::fs::write(file, "one\ntwo\n").unwrap());
+    cx.executor().allow_parking();
+    cx.update(overterm_editor::init);
+    let editing = cx.update(Editing::isolated);
+    let window = open_of(&editing, files[0].clone(), cx);
+    let from = editor(window, cx);
+    is_read(&from, cx);
+    let title =
+        |cx: &mut TestAppContext| VisualTestContext::from_window(window.into(), cx).window_title();
+    // As the editor does it for each of its ways to another file.
+    let go = |from: &Entity<EditorPane>, file: &Path, cx: &mut TestAppContext| {
+        from.update(cx, |editor, cx| {
+            editor.select(std::slice::from_ref(&(4..7)), cx);
+            editor.leave_place(cx);
+            cx.emit(EditorEvent::GoTo(Target::Place { file: file.into(), place: 0..3 }));
+        });
+        cx.run_until_parked();
+    };
+    let press = |window: WindowHandle<Workspace>, is_back: bool, cx: &mut TestAppContext| {
+        let command = if is_back { "editor.goBack" } else { "editor.goForward" };
+        let key = overterm_editor::Command::named(command).unwrap().keys()[0];
+        VisualTestContext::from_window(window.into(), cx).simulate_keystrokes(key);
+        cx.run_until_parked();
+    };
+    let is_at = |file: &str, place, cx: &mut TestAppContext| {
+        assert_eq!(title(cx).as_deref(), Some(file));
+        let editor = editor(window, cx);
+        is_read(&editor, cx);
+        let selected = editor.read_with(cx, |editor, cx| editor.selections(cx));
+        assert_eq!(selected.first(), Some(&place));
+        let has_keyboard =
+            window.update(cx, |_, window, cx| editor.focus_handle(cx).is_focused(window));
+        assert!(has_keyboard.unwrap());
+        editor
+    };
+    go(&from, &files[1], cx);
+    let other = is_at("b.rs", 0..3, cx);
+    press(window, true, cx);
+    assert_eq!(is_at("a.rs", 4..4, cx), from);
+    press(window, false, cx);
+    assert_eq!(is_at("b.rs", 0..0, cx), other);
+    assert_eq!(tabs(window, cx), ["a.rs", "b.rs"]);
+
+    window
+        .update(cx, |it, window, cx| {
+            let first = it.tabs().iter().next().unwrap().id;
+            it.close_tabs(vec![first], window, cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    assert_eq!(tabs(window, cx), ["b.rs"]);
+    press(window, true, cx);
+    assert_ne!(is_at("a.rs", 4..4, cx), from);
+    assert_eq!(tabs(window, cx), ["b.rs", "a.rs"]);
+
+    // From another window, to the one that has the file.
+    let third = folder.path().join("c.rs");
+    std::fs::write(&third, "one\n").unwrap();
+    let second = open_of(&editing, third.clone(), cx);
+    let new = editor(second, cx);
+    is_read(&new, cx);
+    second.update(cx, |_, window, _| window.activate_window()).unwrap();
+    go(&editor(window, cx), &third, cx);
+    assert_eq!(cx.update(|cx| cx.active_window()), Some(second.into()));
+    assert_eq!((tabs(window, cx).len(), tabs(second, cx).len()), (2, 1));
+    press(second, true, cx);
+    assert_eq!(cx.update(|cx| cx.active_window()), Some(window.into()));
+    is_at("a.rs", 4..4, cx);
+    assert_eq!((tabs(window, cx).len(), tabs(second, cx).len()), (2, 1));
 }
 
 /// A tab that shows a file's preview turns to its text for a place in it, and
@@ -166,8 +248,19 @@ fn a_place_in_a_previewed_file_is_in_its_text(cx: &mut TestAppContext) {
     is_there(&there, 42, cx);
     assert!(there.read_with(cx, |editor, _| editor.is_unsaved()));
 
+    // The file and no place in it: as it is, or as it would open.
+    let to_file = |path: &Path, cx: &mut TestAppContext| {
+        from.update(cx, |_, cx| cx.emit(EditorEvent::GoTo(Target::File(path.into()))));
+        cx.run_until_parked();
+    };
+    VisualTestContext::from_window(window.into(), cx).dispatch_action(crate::document::SwitchView);
+    to_file(&folder.path().join("a.rs"), cx);
+    assert_eq!(front(window, cx).read_with(cx, |it, _| it.name()), "a.rs");
+    to_file(&drawing, cx);
+    assert!(!shown(cx).0);
+
     // One that opened in its preview, and one that isn't open yet.
-    show(&model, cx);
+    to_file(&model, cx);
     let (is_text, none) = shown(cx);
     assert!(!is_text && none.is_none());
     go(&model, cx);

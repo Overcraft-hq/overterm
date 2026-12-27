@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use gpui::{
     App, Bounds, ContentMask, Context, Entity, Hsla, Pixels, Point, SharedString, UnderlineStyle,
-    Window, fill, point, px, size,
+    WeakEntity, Window, fill, point, px, size,
 };
 use gpui_base::input::EditorState;
 use overterm_lsp::{Diagnostic, Severity};
@@ -16,9 +16,35 @@ use crate::keys;
 use crate::look::Look;
 use crate::pane::EditorPane;
 use crate::picker::{Goes, Order, Row};
+use crate::places::Target;
 
 /// The most that are underlined at once: a screen has no room for more.
 const MARKED: usize = 1_000;
+/// The most that are in a list; the rest are counted.
+const LISTED: usize = 2_000;
+
+/// Whose problems a list has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ProblemsOf {
+    File,
+    OpenFiles,
+}
+
+impl ProblemsOf {
+    pub fn other(self) -> Self {
+        match self {
+            Self::File => Self::OpenFiles,
+            Self::OpenFiles => Self::File,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::File => "This File",
+            Self::OpenFiles => "All Open Files",
+        }
+    }
+}
 
 pub(crate) fn color(severity: Severity, look: &Look) -> Hsla {
     match severity {
@@ -43,19 +69,46 @@ pub(crate) fn on_a_line(message: &str) -> String {
     message.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// "2 errors, 1 warning"; where there is neither, what there is.
-fn count(problems: &[Diagnostic]) -> Option<String> {
-    let of = |severity| problems.iter().filter(|one| one.severity == severity).count();
-    let words = |count: usize, one: &str| match count {
+/// "1 error", "2 errors", and nothing for none.
+fn several(count: usize, one: &str) -> Option<String> {
+    match count {
         0 => None,
         1 => Some(format!("1 {one}")),
         _ => Some(format!("{count} {one}s")),
-    };
+    }
+}
+
+/// "2 errors, 1 warning"; where there is neither, what there is.
+fn count(problems: &[Diagnostic]) -> Option<String> {
+    let of = |severity| problems.iter().filter(|one| one.severity == severity).count();
     let (errors, warnings) = (of(Severity::Error), of(Severity::Warning));
     let some: Vec<_> =
-        [words(errors, "error"), words(warnings, "warning")].into_iter().flatten().collect();
+        [several(errors, "error"), several(warnings, "warning")].into_iter().flatten().collect();
     let rest = problems.len() - errors - warnings;
-    if some.is_empty() { words(rest, "note") } else { Some(some.join(", ")) }
+    if some.is_empty() { several(rest, "note") } else { Some(some.join(", ")) }
+}
+
+/// A problem in a list: `before` and its line and column, and who says it.
+fn row(problem: &Diagnostic, text: &Rope, before: &str, goes: Goes) -> Row {
+    let start = position::clamp(text, problem.range.start);
+    let line = position::line(text, start);
+    let column =
+        position::chars(text, start) - position::chars(text, position::line_start(text, line));
+    let source = problem.source.as_ref().map(|source| format!(" · {}", on_a_line(source)));
+    let place = format!("{before}{}:{}{}", line + 1, column + 1, source.unwrap_or_default());
+    let severity = problem.severity;
+    Row {
+        badge: name(severity).into(),
+        color: match severity {
+            Severity::Error => |look| look.error,
+            Severity::Warning => |look| look.caution,
+            Severity::Information => |look| look.note,
+            Severity::Hint => |look| look.dim,
+        },
+        text: on_a_line(&problem.message).into(),
+        detail: place.into(),
+        goes,
+    }
 }
 
 /// The part of `text` a problem is drawn under: a letter where it is about a
@@ -91,6 +144,7 @@ impl EditorPane {
             places.iter().rfind(|&&at| at < caret).or(places.last())
         };
         if let Some(&place) = place {
+            self.leave_place(cx);
             self.go(vec![(place..place, false)], cx);
             // What it is, said there; once it is known that the caret went.
             self.looked_at(cx);
@@ -116,33 +170,136 @@ impl EditorPane {
         self.go_to_problem(false, cx);
     }
 
-    /// All of them, as a list to go to one from.
-    pub(crate) fn list_problems(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let text = self.text();
-        let mut problems: Vec<_> = self.service.problems.iter().collect();
-        problems.sort_by_key(|one| (one.range.start, one.severity));
-        let rows = problems.into_iter().map(|one| {
-            let line = position::line(text, one.range.start);
-            let column = one.range.start - position::line_start(text, line);
-            let column = text.slice(one.range.start - column..one.range.start).chars().count();
-            let place = format!("Line {}:{}", line + 1, column + 1);
-            let source = one.source.as_ref().map(|source| format!(" · {source}"));
-            let severity = one.severity;
-            Row {
-                badge: name(severity).into(),
-                color: match severity {
-                    Severity::Error => |look| look.error,
-                    Severity::Warning => |look| look.caution,
-                    Severity::Information => |look| look.note,
-                    Severity::Hint => |look| look.dim,
-                },
-                text: on_a_line(&one.message).into(),
-                detail: (place + &source.unwrap_or_default()).into(),
-                goes: Goes::Here(one.range.start..one.range.start),
+    /// This file's, or those of every file that is open, as a list to go to
+    /// one from.
+    pub(crate) fn list_problems(
+        &mut self,
+        of: ProblemsOf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let title = match of {
+            ProblemsOf::File => format!("Problems in {}", self.name()),
+            ProblemsOf::OpenFiles => "Problems in the open files".to_owned(),
+        };
+        let (rows, summary) = self.problem_rows(of, cx);
+        self.choose_from(title, "No problem is known", Order::Problems(of), rows, window, cx);
+        if let Some(picker) = &mut self.picker {
+            picker.summary = summary;
+        }
+    }
+
+    /// The other list, for the same words.
+    pub(crate) fn list_other_problems(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(picker) = &self.picker else { return };
+        let Order::Problems(of) = picker.order else { return };
+        let typed = picker.typed(cx);
+        self.list_problems(of.other(), window, cx);
+        if let Some(picker) = &mut self.picker {
+            picker.type_in(&typed, self.document.buffer().text(), window, cx);
+        }
+    }
+
+    /// A server said something new of a file: lists of problems say it too,
+    /// in whichever pane they are open.
+    pub(crate) fn tell_lists(cx: &mut Context<Self>) {
+        let panes = Self::known(cx);
+        cx.defer(move |cx| {
+            for pane in panes.iter().filter_map(WeakEntity::upgrade) {
+                pane.update(cx, |pane, cx| {
+                    let Some(picker) = &pane.picker else { return };
+                    let Order::Problems(of) = picker.order else { return };
+                    let (rows, summary) = pane.problem_rows(of, cx);
+                    if let Some(picker) = &mut pane.picker {
+                        picker.renew(rows, pane.document.buffer().text(), cx);
+                        picker.summary = summary;
+                        cx.notify();
+                    }
+                });
             }
         });
-        let rows = rows.collect();
-        self.choose_from("Problems", "No problem is known", Order::AsGiven, rows, window, cx);
+    }
+
+    /// The rows, and how many of what they are. This file's go by its text; of
+    /// several the ones with the worst come first, and in each the worst.
+    fn problem_rows(&self, of: ProblemsOf, cx: &Context<Self>) -> (Vec<Row>, String) {
+        let others = match of {
+            ProblemsOf::File => Vec::new(),
+            ProblemsOf::OpenFiles => self.others(cx),
+        };
+        let panes = std::iter::once(self).chain(others);
+        let mut files: Vec<_> = panes
+            .filter_map(|pane| {
+                let worst = pane.service.problems.iter().map(|one| one.severity).min()?;
+                Some((worst, self.path_of(pane), pane))
+            })
+            .collect();
+        files.sort_by(|one, other| (one.0, &one.1).cmp(&(other.0, &other.1)));
+        let mut listed = Vec::new();
+        for (file, (_, _, pane)) in files.iter().enumerate() {
+            let mut problems: Vec<_> = pane.service.problems.iter().collect();
+            match of {
+                ProblemsOf::File => problems.sort_by_key(|one| (one.range.start, one.severity)),
+                ProblemsOf::OpenFiles => {
+                    problems.sort_by_key(|one| (one.severity, one.range.start));
+                }
+            }
+            listed.extend(problems.into_iter().enumerate().map(|(at, one)| ((file, at), one)));
+        }
+        let left_out = listed.len().saturating_sub(LISTED);
+        if left_out > 0 {
+            // The least that is wrong is left out, wherever it is.
+            listed.sort_by_key(|(_, one)| one.severity);
+            listed.truncate(LISTED);
+            listed.sort_by_key(|(place, _)| *place);
+        }
+
+        let of_severity =
+            |severity| listed.iter().filter(|(_, one)| one.severity == severity).count();
+        let (errors, warnings) = (of_severity(Severity::Error), of_severity(Severity::Warning));
+        let notes = listed.len() - errors - warnings;
+        let counts = [(errors, "error"), (warnings, "warning"), (notes, "note")];
+        let counts = counts.into_iter().filter_map(|(count, one)| several(count, one));
+        let mut summary = counts.collect::<Vec<_>>().join(", ");
+        if of == ProblemsOf::OpenFiles
+            && let Some(files) = several(files.len(), "file")
+        {
+            summary = format!("{summary} in {files}");
+        }
+        if left_out > 0 {
+            summary = format!("{summary} · {left_out} more not listed");
+        }
+        let row = |((file, _), one): ((usize, usize), &Diagnostic)| {
+            let (_, path, pane) = &files[file];
+            let place = one.range.start..one.range.start;
+            match of {
+                ProblemsOf::File => row(one, pane.text(), "Line ", Goes::Here(place)),
+                ProblemsOf::OpenFiles => {
+                    let goes = match pane.file() {
+                        Some(file) if !std::ptr::eq(*pane, self) => {
+                            Goes::There(Target::Place { file: file.to_owned(), place })
+                        }
+                        _ => Goes::Here(place),
+                    };
+                    row(one, pane.text(), &format!("{path}:"), goes)
+                }
+            }
+        };
+        (listed.into_iter().map(row).collect(), summary)
+    }
+
+    /// As a list names a pane's file here: from its checkout's top, and with
+    /// the checkout's name when that is another than this one's.
+    fn path_of(&self, pane: &Self) -> String {
+        let path = match pane.place_in_checkout() {
+            Some((top, path)) if self.top.as_ref() == Some(&top) => path,
+            Some((top, path)) => {
+                let name = top.file_name().unwrap_or(top.as_os_str());
+                format!("{}/{path}", name.to_string_lossy())
+            }
+            None => pane.file().map_or(String::new(), |file| file.display().to_string()),
+        };
+        on_a_line(&path)
     }
 
     /// Over the text and the numbers, as they were just drawn.

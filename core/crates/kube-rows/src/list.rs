@@ -6,7 +6,7 @@
 //! list doesn't grow under the eyes that begin to read it; one that refuses is
 //! left out and said; one whose server is busy leaves its rows as they were,
 //! and the list says it is not all current. Who asks the server, and when it
-//! asks again, is not here.
+//! asks again, is [`Follow`](crate::follow::Follow).
 
 use std::sync::Arc;
 
@@ -53,6 +53,10 @@ impl List {
         };
         let parts = scope.reads(&kind).into_iter().map(part).collect();
         Self { scope, rows: Rows::within(kind, limits), parts, shown: false }
+    }
+
+    pub fn kind(&self) -> &Kind {
+        self.rows.kind()
     }
 
     pub fn scope(&self) -> &Scope {
@@ -173,6 +177,11 @@ impl List {
             self.listed(part);
         }
         failed.map_or(Ok(()), Err)
+    }
+
+    /// `part`'s watch goes on: its rows are current again.
+    pub fn go_on(&mut self, part: usize) {
+        self.parts[part].busy = None;
     }
 
     /// `part`'s server is busy or failing: its rows stay, and it is asked again.
