@@ -251,12 +251,12 @@ impl EditorPane {
             cx.background_executor().spawn(async move { follow(&folder, &watchers, told) });
         self.marks.following = Some(cx.spawn(async move |pane, cx| {
             let _following = started.await;
-            while changes.next().await.is_some() {
+            // Once when it has begun, for what came before.
+            while pane.update(cx, |pane, cx| pane.asks_for_marks(cx)).is_ok()
+                && changes.next().await.is_some()
+            {
                 cx.background_executor().timer(TOGETHER).await;
                 while changes.try_recv().is_ok() {}
-                if pane.update(cx, |pane, cx| pane.asks_for_marks(cx)).is_err() {
-                    return;
-                }
             }
         }));
     }

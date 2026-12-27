@@ -36,7 +36,8 @@ fn idle(pane: &Entity<EditorPane>, cx: &mut VisualTestContext) {
     until("git has answered and the lines are compared", cx, |cx| {
         // Nobody types any more.
         cx.executor().advance_clock(std::time::Duration::from_secs(1));
-        pane.read_with(cx, |pane, _| pane.marks.is_settled())
+        // Asked a second time, git's folder is followed.
+        pane.read_with(cx, |pane, _| pane.marks.is_settled() && pane.marks.asked > 1)
     });
 }
 
@@ -69,7 +70,7 @@ fn lines_added_changed_and_gone(cx: &mut TestAppContext) {
     idle(&pane, cx);
     assert_eq!(marks(&pane, cx), "+0..2 ~3..4 -5(2)");
     // None of it was git's to say.
-    assert_eq!(asked(&pane, cx), 1);
+    assert_eq!(asked(&pane, cx), 2);
 }
 
 #[gpui::test]
@@ -80,14 +81,6 @@ fn a_commit_takes_them_away(cx: &mut TestAppContext) {
     let (pane, cx) = checkout.open(NAME, checkout.options(), cx);
     idle(&pane, cx);
     assert_eq!(marks(&pane, cx), "~1..2");
-    let is_followed = |cx: &mut VisualTestContext| {
-        let folder = checkout.file(".git").canonicalize().unwrap();
-        // On Windows by the checkout's top, as the file itself is.
-        let top = if cfg!(windows) { folder.parent().unwrap().to_owned() } else { folder };
-        cx.run_until_parked();
-        checkout.platform.watchers().roots().contains(&top)
-    };
-    until("git's folder is followed", cx, is_followed);
     commit(&checkout);
     until("the commit was heard of", cx, |cx| {
         cx.executor().advance_clock(std::time::Duration::from_secs(1));
@@ -107,7 +100,7 @@ fn nothing_is_done_while_it_isnt_seen(cx: &mut TestAppContext) {
     let Some(checkout) = committed(BEFORE) else { return };
     let (pane, cx) = checkout.open(NAME, checkout.options(), cx);
     idle(&pane, cx);
-    assert_eq!((marks(&pane, cx), asked(&pane, cx)), (String::new(), 1));
+    assert_eq!((marks(&pane, cx), asked(&pane, cx)), (String::new(), 2));
     let root = cx.update(|window, cx| {
         let root = window.root::<super::Shown>().flatten().unwrap();
         window.replace_root(cx, |_, _| gpui::Empty);
@@ -121,13 +114,13 @@ fn nothing_is_done_while_it_isnt_seen(cx: &mut TestAppContext) {
     });
     cx.executor().advance_clock(std::time::Duration::from_secs(10));
     cx.run_until_parked();
-    assert_eq!((marks(&pane, cx), asked(&pane, cx)), (String::new(), 1));
+    assert_eq!((marks(&pane, cx), asked(&pane, cx)), (String::new(), 2));
     assert!(!pane.read_with(cx, |pane, _| pane.marks.is_settled()));
     cx.update(|window, cx| {
         window.replace_root(cx, |_, cx| super::Shown(root.read(cx).0.clone()));
     });
     idle(&pane, cx);
-    assert_eq!((marks(&pane, cx), asked(&pane, cx)), ("+0..1".into(), 2));
+    assert_eq!((marks(&pane, cx), asked(&pane, cx)), ("+0..1".into(), 3));
 }
 
 const NEXT: &str = "alt-f5";
@@ -176,6 +169,7 @@ fn where_there_is_nothing_to_compare_with(cx: &mut TestAppContext) {
     assert_eq!((marks(&pane, cx), words(&pane, cx)), (String::new(), none.into()));
     let open = |name: &str, options: Options, cx: &mut VisualTestContext| {
         let (file, platform) = (checkout.file(name), checkout.platform.clone());
+        let has_marks = options.git_marks;
         let pane = cx.update(|window, cx| {
             let look = crate::Look::default();
             let pane = cx.new(|cx| EditorPane::open(file, &platform, options, look, window, cx));
@@ -185,7 +179,9 @@ fn where_there_is_nothing_to_compare_with(cx: &mut TestAppContext) {
             pane
         });
         until("it is read", cx, |cx| pane.read_with(cx, |pane, _| !pane.is_reading()));
-        idle(&pane, cx);
+        if has_marks {
+            idle(&pane, cx);
+        }
         pane
     };
     let pane = open("large", checkout.options(), cx);
