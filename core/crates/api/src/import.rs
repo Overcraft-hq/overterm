@@ -649,7 +649,11 @@ fn write_compact(out: &mut String, value: &Json) {
     }
 }
 
-/// A JSON document whose top is an object, as the importers read one.
+/// A document whose top is an object, as the importers read one: JSON,
+/// else YAML.
 pub fn parse_document(text: &str) -> Option<Json> {
-    parse_json(text).filter(Json::is_object)
+    match parse_json(text) {
+        Some(json) => Some(json).filter(Json::is_object),
+        None => crate::yaml::parse(text).filter(Json::is_object),
+    }
 }
