@@ -4522,6 +4522,7 @@ dependencies = [
  "image",
  "overterm-fonts",
  "overterm-model3d",
+ "overterm-pages",
  "overterm-pictures",
  "overterm-platform",
  "overterm-reader",
@@ -4529,6 +4530,7 @@ dependencies = [
  "overterm-text",
  "rayon",
  "tempfile",
+ "unicode-segmentation",
 ]
 
 [[package]]

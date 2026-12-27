@@ -1,4 +1,4 @@
-//! Files as something else than text: 3D models, pictures, tables. The app asks
+//! Files as something else than text: 3D models, pictures, tables, PDF. The app asks
 //! [`Preview::of`] which of them a file is, and opens a [`PreviewPane`] for
 //! it as it opens the editor's pane for text.
 
@@ -7,6 +7,7 @@ mod keys;
 mod kind;
 mod look;
 pub mod model;
+mod pages;
 mod pane;
 pub mod picture;
 mod pointer;
