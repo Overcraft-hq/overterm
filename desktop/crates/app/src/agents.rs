@@ -6,6 +6,8 @@
 //! was written down here ([`Known`]) when the windows were last looked at. What it has
 //! to say comes the other way, as a word that there is something new.
 
+mod roots;
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -24,9 +26,11 @@ use overterm_layout::PaneId;
 use overterm_platform::process::ProcessId;
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::{PaneEvent, TerminalPane};
+use overterm_terraform::marked::States;
 use overterm_window::{ChromeTheme, Says, Workspace, window_of, windows};
 
 use crate::settings::{Changed, Settings};
+use roots::Marked;
 
 /// The panes' config files, a folder for each run of the app: two may run at once.
 const CONFIGS: &str = "agents";
@@ -36,13 +40,19 @@ struct Known {
     panes: Mutex<HashMap<Arc<str>, Pane>>,
     set: Mutex<Set>,
     changed: UnboundedSender<()>,
+    /// The states that a mark has made production, for as long as the app runs.
+    states: Mutex<States>,
+    home: PathBuf,
 }
 
 /// What the person set about agents.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 struct Set {
     coordination: bool,
     always_allowed: Vec<String>,
+    /// Their terraform, where it isn't the first on the path.
+    terraform: Option<PathBuf>,
+    marked: Arc<Marked>,
 }
 
 impl Set {
@@ -55,15 +65,18 @@ impl Set {
             always_allowed: allowed
                 .and_then(|it| it.as_list().map(<[_]>::to_vec))
                 .unwrap_or_default(),
+            terraform: crate::terraform::program(settings),
+            marked: Arc::new(Marked::of(settings.marks())),
         }
     }
 }
 
-/// One by its name: who works in it, and what that one says it does.
+/// One by its name: who works in it and where, and what that one says it does.
 #[derive(Default)]
 struct Pane {
     who: Who,
     line: Option<Line>,
+    directory: Option<PathBuf>,
 }
 
 impl Known {
@@ -73,6 +86,10 @@ impl Known {
 
     fn set(&self) -> MutexGuard<'_, Set> {
         self.set.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn states(&self) -> MutexGuard<'_, States> {
+        self.states.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn tell(&self) {
@@ -148,7 +165,13 @@ impl Agents {
     pub fn new(platform: &Platform, settings: &Entity<Settings>, cx: &mut App) -> Entity<Self> {
         let (changed, mut changes) = unbounded();
         let set = Mutex::new(Set::of(settings.read(cx)));
-        let known = Arc::new(Known { panes: Mutex::default(), set, changed });
+        let known = Arc::new(Known {
+            panes: Mutex::default(),
+            set,
+            changed,
+            states: Mutex::default(),
+            home: platform.folders().path(Folder::Home).to_owned(),
+        });
         let folder = own_folder(platform).map_err(|error| error.to_string());
         let bridge = folder.clone().and_then(|folder| {
             let options = Options { folder, version: env!("CARGO_PKG_VERSION").to_owned() };
@@ -202,7 +225,7 @@ impl Agents {
         };
         // Somebody is there from the first call on.
         let who = Who { tab: "Terminal".into(), ..Who::default() };
-        self.known.panes().insert(tag.clone(), Pane { who, line: None });
+        self.known.panes().insert(tag.clone(), Pane { who, ..Pane::default() });
         match bridge.enter(tag, PaneOptions::default()) {
             Ok(given) => given.iter().map(|(name, it)| (name.to_owned(), it.to_owned())).collect(),
             Err(error) => {
@@ -296,12 +319,14 @@ impl Agents {
                 let runs = called.iter().find(|(it, _)| it == terminal).map(|it| it.1.as_str());
                 let agent = Agent::ALL.iter().map(|it| it.name()).find(|it| Some(*it) == runs);
                 let folder = tab.directory.as_ref().and_then(|it| it.file_name());
+                let directory = workspace.folder_of(terminal).map(ToOwned::to_owned);
                 if let Some(pane) = self.known.panes().get_mut(tag) {
                     pane.who = Who {
                         tab: overterm_masking::scrub(tab.title()).into_owned(),
                         checkout: folder.map(|it| it.to_string_lossy().into_owned()),
                         agent: agent.map(str::to_owned),
                     };
+                    pane.directory = directory;
                 }
                 if let Some(pane) = workspace.pane_of(terminal) {
                     places.insert(tag.clone(), (pane, theme));

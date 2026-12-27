@@ -662,7 +662,7 @@ fn plain(file: &Path) -> PathBuf {
 }
 
 /// The person's setting for which program it is.
-fn program(settings: &Settings) -> Option<PathBuf> {
+pub fn program(settings: &Settings) -> Option<PathBuf> {
     let path = settings.value("terraform.path")?;
     Some(path.as_str()?.trim()).filter(|it| !it.is_empty()).map(PathBuf::from)
 }

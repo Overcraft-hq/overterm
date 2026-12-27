@@ -262,7 +262,6 @@ impl Settings {
     }
 
     /// The four that say what is production.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the agents' tools, which aren't here yet"))]
     pub fn marks(&self) -> Marks {
         if !self.now.is_known || self.now.odd_mark.is_some() {
             return Marks::NotRead;
