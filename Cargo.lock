@@ -4368,6 +4368,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-answers"
+version = "0.0.0"
+dependencies = [
+ "overterm-command-line",
+ "overterm-masking",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "overterm-app"
 version = "0.0.0"
 dependencies = [
@@ -4636,6 +4646,15 @@ version = "0.0.0"
 dependencies = [
  "overterm-platform",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "overterm-settings"
+version = "0.0.0"
+dependencies = [
+ "overterm-answers",
+ "regex",
+ "serde_json",
 ]
 
 [[package]]

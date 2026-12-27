@@ -1,0 +1,15 @@
+{"answer":{"count":1,"text":"token •••••• here"},"input":{"text":"token ghp_abcdefghijklmnopqrstuvwxyz0123456789 here"}}
+{"answer":{"count":1,"text":"••••••"},"input":{"text":"sk-ant-api03-abcdefghijklmnopqrstuvwxyz"}}
+{"answer":{"count":0,"text":"sk-payments-worker-deployment-blue-green"},"input":{"text":"sk-payments-worker-deployment-blue-green"}}
+{"answer":{"count":1,"text":"key •••••• end"},"input":{"text":"key AKIAIOSFODNN7EXAMPLE end"}}
+{"answer":{"count":1,"text":"••••••"},"input":{"text":"xoxb-1234567890-abcdefghij"}}
+{"answer":{"count":1,"text":"••••••"},"input":{"text":"glpat-abcdefghijklmnopqrst"}}
+{"answer":{"count":1,"text":"••••••"},"input":{"text":"eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJhY21lIn0.c2lnbmF0dXJlLXZhbHVl"}}
+{"answer":{"count":2,"text":"a=••••••\nb=••••••"},"input":{"text":"a=ghp_abcdefghijklmnopqrstuvwxyz0123456789\nb=AKIAIOSFODNN7EXAMPLE"}}
+{"answer":{"count":1,"text":"-----BEGIN RSA PRIVATE KEY----- •••••• -----END RSA PRIVATE KEY-----"},"input":{"text":"-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY-----"}}
+{"answer":{"count":1,"text":"-----BEGIN PRIVATE KEY----- ••••••"},"input":{"text":"-----BEGIN PRIVATE KEY-----\nbm90LWEta2V5"}}
+{"answer":{"count":0,"text":"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----"},"input":{"text":"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----"}}
+{"answer":{"count":1,"text":"\u001b[31m••••••\u001b[0m"},"input":{"text":"\u001b[31mghp_abcdefghijklmnopqrstuvwxyz0123456789\u001b[0m"}}
+{"answer":{"count":0,"text":"xghp_abcdefghijklmnopqrstuvwxyz0123456789"},"input":{"text":"xghp_abcdefghijklmnopqrstuvwxyz0123456789"}}
+{"answer":{"count":0,"text":"the answer was hunter22"},"input":{"text":"the answer was hunter22"}}
+{"answer":{"count":0,"text":""},"input":{"text":""}}

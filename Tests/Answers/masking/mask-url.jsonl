@@ -1,0 +1,15 @@
+{"answer":{"every":"https://user:••••••@github.com/acme/web.git","one":"https://user:••••••@github.com/acme/web.git"},"input":{"text":"https://user:token@github.com/acme/web.git"}}
+{"answer":{"every":"https://token@github.com/acme/web.git","one":"https://token@github.com/acme/web.git"},"input":{"text":"https://token@github.com/acme/web.git"}}
+{"answer":{"every":"https://user:••••••@ss word@github.com/acme/web","one":"https://user:••••••@ss word@github.com/acme/web"},"input":{"text":"https://user:p@ss word@github.com/acme/web"}}
+{"answer":{"every":"ssh://git@github.com/acme/web.git","one":"ssh://git@github.com/acme/web.git"},"input":{"text":"ssh://git@github.com/acme/web.git"}}
+{"answer":{"every":"git@github.com:acme/web.git","one":"git@github.com:acme/web.git"},"input":{"text":"git@github.com:acme/web.git"}}
+{"answer":{"every":"https://github.com/acme/web","one":"https://github.com/acme/web"},"input":{"text":"https://github.com/acme/web"}}
+{"answer":{"every":"http://api:8080/users/jane@example.com","one":"http://api:8080/users/jane@example.com"},"input":{"text":"http://api:8080/users/jane@example.com"}}
+{"answer":{"every":"https://host/x?u=a@b","one":"https://host/x?u=a@b"},"input":{"text":"https://host/x?u=a@b"}}
+{"answer":{"every":"postgres://app:••••••@db.acme.test:5432/app","one":"postgres://app:••••••@db.acme.test:5432/app"},"input":{"text":"postgres://app:secret@db.acme.test:5432/app"}}
+{"answer":{"every":"redis://:••••••@cache.acme.test:6379/0","one":"redis://:••••••@cache.acme.test:6379/0"},"input":{"text":"redis://:secret@cache.acme.test:6379/0"}}
+{"answer":{"every":"1https://user:••••••@host/x","one":"1https://user:••••••@host/x"},"input":{"text":"1https://user:pw@host/x"}}
+{"answer":{"every":"://user@host","one":"://user@host"},"input":{"text":"://user@host"}}
+{"answer":{"every":"","one":""},"input":{"text":""}}
+{"answer":{"every":"connect postgres://app:••••••@db1/app then mysql://root:••••••@db2:3306/x","one":"connect postgres://app:••••••@db1/app then mysql://root:other@db2:3306/x"},"input":{"text":"connect postgres://app:secret@db1/app then mysql://root:other@db2:3306/x"}}
+{"answer":{"every":"GET http://api:8080/users/jane@example.com","one":"GET http://api:8080/users/jane@example.com"},"input":{"text":"GET http://api:8080/users/jane@example.com"}}
