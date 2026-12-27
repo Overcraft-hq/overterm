@@ -162,6 +162,18 @@ jobs:
       - name: Clippy, warnings refused
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
+      # The real one, so that a test sees what its sandbox refuses: no account, and no
+      # server is asked (docs/rust.md, An agent that is isolated). Ubuntu lets nobody
+      # make namespaces until it is told to.
+      - name: Install Codex
+        if: runner.os != 'Windows'
+        run: |
+          npm install --ignore-scripts --prefix "$RUNNER_TEMP/codex" @openai/codex@0.174.0
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          echo "OVERTERM_CODEX=$RUNNER_TEMP/codex/node_modules/.bin/codex" >> "$GITHUB_ENV"
+
       # Windows closes a program off only with a container's profile in the
       # registry of whoever runs the tests, so they do it where this says that
       # they may (docs/rust.md, 3D files). The second lets a test on Windows ask

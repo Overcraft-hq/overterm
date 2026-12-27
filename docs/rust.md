@@ -3576,6 +3576,31 @@ agent's turn ended, before Overterm typed to one, and before another was put bac
 file, then 0.3 s with nothing changed, 0.5 s for a turn of twelve files, for the
 question and for the restore each; the store took 3 MB.
 
+## An agent that is isolated
+
+`overterm_agents::isolation` turns on the sandbox that an agent's own program has, for
+one start (`Start::isolated`). Its commands then write in their checkout and in what git
+needs, and read neither the person's credentials nor another task's worktree.
+
+- **It is held, or it isn't started.** Where it can't be held, nobody starts it but the
+  person (`NotStarted::NotIsolated`), also when a session comes back. Start Anyway
+  (`Asked::anyway`) is for one start. The pane says "Not isolated" for as long as that
+  agent lives (`Started::isolation`), and the agent is told once (`Isolation::told`).
+- **Nothing says "isolated" that wasn't seen** (`was_seen`). Codex on macOS and Linux
+  is tried by `tests/isolation.rs` with the real program: a made-up key, another
+  worktree, git's hooks and config are refused, and the same commands work without it.
+  GitHub installs one for that; elsewhere `OVERTERM_CODEX` says where one is, or the test
+  skips. Claude Code's settings are made (`isolation::claude`) and not given to anybody
+  until somebody saw them hold. On Windows neither was seen.
+- **opencode and pi have no sandbox**, and Gemini CLI's wasn't tried: `offered` says why.
+- **A mode of Codex's that only reads stays its own.** It is the stricter one for
+  writing and reads everything, which the pane says too.
+- **What the person writes for an agent decides before Overterm** (`own_sandbox`). A
+  flag of his that picks a sandbox or a profile makes it "not isolated", since what
+  holds then isn't known.
+- **Linux** may lack bubblewrap, socat or the right to make namespaces (`linux_lacks`,
+  pure: who asks has looked).
+
 ## The agents' bridge
 
 `core/crates/bridge` (`overterm-bridge`) is the server by which an agent in a pane

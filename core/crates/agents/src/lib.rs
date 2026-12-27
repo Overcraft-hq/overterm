@@ -19,7 +19,8 @@
 //! - [`watch`]: the agents that say nothing, which are read and which have gone quiet.
 //! - [`start::Start`]: how an agent is started, and which conversation it goes on
 //!   with; [`denials`], the commands that it is refused, and the [`guards`] that say
-//!   which.
+//!   which. [`isolation`]: the sandbox that holds its commands, and what is said where
+//!   there is none.
 //!
 //! What an agent shows somebody else may have written: a page that it read, a
 //! file's name, a command with a password in it. What leaves this crate to be
@@ -35,6 +36,7 @@ pub mod denials;
 pub mod guards;
 pub mod hooks;
 pub mod inbox;
+pub mod isolation;
 pub mod logs;
 pub mod question;
 pub mod queue;
