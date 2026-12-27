@@ -1664,11 +1664,13 @@ of. It only reads: nothing in it can change anything in a cluster.
   one that wants a terminal, for a proxy has none.
 - **The tests run the `kubectl` that is installed**, with a kubeconfig of their own
   that names a server of their own, and are passed over where there is none.
-- **On Windows none is started yet**, but by the tests. `kubectl` makes a socket
-  there, and it can be waited for as TCP's are (tokio has no unix sockets on
-  Windows). Who else could connect isn't known: the rights on the socket's file
-  should say, and in a first try they didn't. `who_may_connect_to_a_socket` asks,
-  and reports, where `OVERTERM_TEST_OTHER_USERS` is set on GitHub's machines.
+- **On Windows it is a unix socket too.** `kubectl` makes one there, and whoever may
+  write to its file may connect, and nobody else but an administrator, who can read
+  the person's kubeconfig as well. The folder's own rights decide nothing, but the
+  file takes them over as it is made. `proxy/tests/rights.rs` holds Windows to that,
+  as another user too, where `OVERTERM_TEST_OTHER_USERS` is set on GitHub's machines.
+  Until the file's rights can be looked at before the first request, and
+  `overterm-net` can connect to one, only the tests start a proxy there.
 
 ## What Argo CD and Flux deploy
 

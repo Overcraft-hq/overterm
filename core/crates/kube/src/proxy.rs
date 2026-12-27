@@ -34,8 +34,10 @@ impl Proxy {
         context: &Context,
         cancel: &Cancel,
     ) -> Result<Self, Problem> {
-        // Who else on the computer could connect isn't known there yet
-        // (`tests/rights.rs`), and whoever can is this person to the cluster.
+        // Not there yet. Whoever may write to the socket's file is this person to
+        // the cluster (`tests/rights.rs`), so that is to be looked at before the
+        // first request, and `overterm-platform` can't say it of a file yet. Nor
+        // can `overterm-net` connect to one there.
         if cfg!(all(windows, not(test))) {
             return Err(Problem::NotStarted(Some(Why::NotAllowed)));
         }
