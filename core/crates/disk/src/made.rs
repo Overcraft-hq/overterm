@@ -142,6 +142,18 @@ impl Files for Disk {
         self.look(path)
     }
 
+    fn real(&self, path: &Path) -> io::Result<PathBuf> {
+        self.find(path).map(|_| path.to_owned())
+    }
+
+    fn is_mount(&self, path: &Path) -> bool {
+        self.find(path).is_ok_and(|node| node.is_mount)
+    }
+
+    fn is_package(&self, _: &Path) -> bool {
+        false
+    }
+
     fn reader(&self) -> Box<dyn Reader + '_> {
         Box::new(self)
     }

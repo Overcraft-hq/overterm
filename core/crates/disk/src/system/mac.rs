@@ -13,7 +13,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
 use objc2_foundation::{
-    NSArray, NSDictionary, NSNumber, NSString, NSURL, NSURLResourceKey,
+    NSArray, NSDictionary, NSNumber, NSString, NSURL, NSURLIsPackageKey, NSURLResourceKey,
     NSURLVolumeAvailableCapacityForImportantUsageKey,
     NSURLVolumeAvailableCapacityForOpportunisticUsageKey, NSURLVolumeAvailableCapacityKey,
     NSURLVolumeLocalizedNameKey, NSURLVolumeTotalCapacityKey,
@@ -78,6 +78,20 @@ impl Drop for Reader {
     fn drop(&mut self) {
         setiopolicy_np(FETCHING, THREAD, self.before);
     }
+}
+
+/// What is mounted has a disk of its own here.
+pub fn is_mount(_: &Path) -> bool {
+    false
+}
+
+pub fn is_package(folder: &Path) -> bool {
+    let Some(url) = NSURL::from_directory_path(folder) else { return false };
+    let mut value = None;
+    // SAFETY: the value of this key is a number, as is checked.
+    let asked = unsafe { url.getResourceValue_forKey_error(&mut value, NSURLIsPackageKey) };
+    let number = value.and_then(|value| value.downcast::<NSNumber>().ok());
+    asked.is_ok() && number.is_some_and(|number| number.as_bool())
 }
 
 fn wants(common: u32, folder: u32, file: u32, more: u32) -> libc::attrlist {

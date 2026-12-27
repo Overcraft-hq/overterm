@@ -7,9 +7,11 @@
 
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "Windows' calls")]
-mod calls;
+pub mod calls;
 #[cfg_attr(not(windows), allow(dead_code, reason = "tested on every system"))]
 mod listing;
 
 #[cfg(windows)]
-pub use self::calls::{Reader, look, volume};
+pub use self::calls::{Reader, is_mount, look, volume};
+#[cfg(windows)]
+pub use self::listing::plain;

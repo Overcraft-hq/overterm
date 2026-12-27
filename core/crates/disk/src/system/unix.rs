@@ -1,8 +1,9 @@
 //! What macOS and Linux have in common.
 
 use std::io;
-use std::os::unix::fs::MetadataExt;
 use std::path::Path;
+
+use rustix::fs::{AtFlags, FileType, Stat};
 
 use super::{Kind, Look, Trouble};
 use crate::tree::Identity;
@@ -11,28 +12,36 @@ use crate::tree::Identity;
 pub const BLOCK: u64 = 512;
 
 pub fn look(path: &Path, follow: bool) -> io::Result<Look> {
-    let found = if follow { path.metadata()? } else { path.symlink_metadata()? };
-    let kind = found.file_type();
-    let kind = match () {
-        () if kind.is_dir() => Kind::Folder,
-        () if kind.is_file() => Kind::File,
-        () if kind.is_symlink() => Kind::Link,
-        () => Kind::Other,
+    let flags = if follow { AtFlags::empty() } else { AtFlags::SYMLINK_NOFOLLOW };
+    Ok(look_of(&rustix::fs::statat(rustix::fs::CWD, path, flags)?))
+}
+
+#[allow(
+    clippy::unnecessary_cast,
+    clippy::useless_conversion,
+    reason = "the numbers have other types on other systems"
+)]
+pub fn look_of(found: &Stat) -> Look {
+    let kind = match FileType::from_raw_mode(found.st_mode) {
+        FileType::Directory => Kind::Folder,
+        FileType::RegularFile => Kind::File,
+        FileType::Symlink => Kind::Link,
+        _ => Kind::Other,
     };
     #[cfg(target_os = "macos")]
-    let is_in_the_cloud =
-        std::os::macos::fs::MetadataExt::st_flags(&found) & super::mac::DATALESS != 0;
+    let is_in_the_cloud = found.st_flags & super::mac::DATALESS != 0;
     #[cfg(not(target_os = "macos"))]
     let is_in_the_cloud = false;
-    Ok(Look {
+    Look {
         kind,
-        identity: Identity::new(found.dev(), found.ino().into()),
-        size: found.blocks() * BLOCK,
+        // Without its sign on macOS, as the standard library says it.
+        identity: Identity::new(found.st_dev as u64, u64::from(found.st_ino).into()),
+        size: u64::try_from(found.st_blocks).unwrap_or(0) * BLOCK,
         // A folder's are the folders in it.
-        names: Some(if kind == Kind::Folder { 1 } else { found.nlink() }),
-        changed: found.mtime(),
+        names: Some(if kind == Kind::Folder { 1 } else { found.st_nlink.into() }),
+        changed: found.st_mtime as i64,
         is_in_the_cloud,
-    })
+    }
 }
 
 /// A folder that isn't one any more was replaced since it was listed.

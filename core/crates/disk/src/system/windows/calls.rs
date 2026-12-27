@@ -9,7 +9,7 @@ use std::ops::ControlFlow;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::AsRawHandle;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use windows::Wdk::Storage::FileSystem::RtlSetThreadPlaceholderCompatibilityMode;
 use windows::Win32::Foundation::{
@@ -18,10 +18,11 @@ use windows::Win32::Foundation::{
 use windows::Win32::Storage::FileSystem::{
     BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_NO_RECALL,
     FILE_FLAG_OPEN_REPARSE_POINT, FILE_INFO_BY_HANDLE_CLASS, FILE_LIST_DIRECTORY,
-    FILE_READ_ATTRIBUTES, FileAttributeTagInfo, FileBasicInfo, FileIdBothDirectoryInfo,
-    FileIdExtdDirectoryInfo, FileIdInfo, FileStandardInfo, GetDiskFreeSpaceExW,
-    GetFileInformationByHandle, GetFileInformationByHandleEx, GetVolumeInformationByHandleW,
-    GetVolumeInformationW, GetVolumePathNameW,
+    FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, FileAttributeTagInfo, FileBasicInfo,
+    FileIdBothDirectoryInfo, FileIdExtdDirectoryInfo, FileIdInfo, FileStandardInfo,
+    GETFINALPATHNAMEBYHANDLE_FLAGS, GetDiskFreeSpaceExW, GetFileInformationByHandle,
+    GetFileInformationByHandleEx, GetFinalPathNameByHandleW, GetVolumeInformationByHandleW,
+    GetVolumeInformationW, GetVolumePathNameW, MOVE_FILE_FLAGS, MoveFileExW,
 };
 use windows::core::PCWSTR;
 
@@ -78,24 +79,73 @@ fn identity(file: &File) -> io::Result<Identity> {
 }
 
 pub fn look(path: &Path, follow: bool) -> io::Result<Look> {
-    let file = open(path, 0, follow)?;
+    look_at(&open(path, 0, follow)?)
+}
+
+pub fn look_at(file: &File) -> io::Result<Look> {
     let (mut basic, mut standard, mut tag) = ([0_u64; 5], [0_u64; 3], [0_u64; 1]);
-    ask(&file, FileBasicInfo, &mut basic)?;
-    ask(&file, FileStandardInfo, &mut standard)?;
+    ask(file, FileBasicInfo, &mut basic)?;
+    ask(file, FileStandardInfo, &mut standard)?;
     let attributes = halves(basic[4])[0];
     if attributes & listing::REPARSE != 0 {
-        ask(&file, FileAttributeTagInfo, &mut tag)?;
+        ask(file, FileAttributeTagInfo, &mut tag)?;
     }
     let kind = listing::kind(attributes, halves(tag[0])[1]);
     let is_file = kind == Kind::File;
     Ok(Look {
         kind,
-        identity: identity(&file)?,
+        identity: identity(file)?,
         size: if is_file { standard[0] } else { 0 },
         names: Some(if is_file { halves(standard[2])[0].into() } else { 1 }),
         changed: listing::seconds(basic[2].cast_signed()),
         is_in_the_cloud: listing::is_in_the_cloud(attributes),
     })
+}
+
+/// Opens a folder so that it stays where it is for as long as it is open, and
+/// those above it: nobody else may delete or rename it.
+pub fn hold(path: &Path) -> io::Result<File> {
+    let flags = FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT;
+    OpenOptions::new()
+        // Opened for its attributes alone, it would hold nobody off.
+        .access_mode(FILE_READ_ATTRIBUTES.0 | FILE_LIST_DIRECTORY.0)
+        .share_mode(FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0)
+        .custom_flags(flags.0)
+        .open(path)
+}
+
+/// Where an open file is, with no link on the way.
+pub fn path_of(file: &File) -> io::Result<PathBuf> {
+    let mut room = vec![0; 1 << 15];
+    // SAFETY: the file is open, and the room as long as it is.
+    let length = unsafe {
+        GetFinalPathNameByHandleW(handle(file), &mut room, GETFINALPATHNAMEBYHANDLE_FLAGS(0))
+    };
+    match room.get(..length as usize) {
+        Some(units) if length > 0 => Ok(listing::plain(Path::new(&OsString::from_wide(units)))),
+        _ => Err(io::Error::last_os_error()),
+    }
+}
+
+/// Whether it is a folder to Windows: a junction is, too.
+pub fn is_folder(path: &Path) -> io::Result<bool> {
+    let mut basic = [0; 5];
+    ask(&open(path, 0, false)?, FileBasicInfo, &mut basic)?;
+    Ok(halves(basic[4])[0] & listing::FOLDER != 0)
+}
+
+/// Another name for `from`, on the same disk and only where there is nothing.
+pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+    let (from, to) = (wide(from), wide(to));
+    let flags = MOVE_FILE_FLAGS(0);
+    // SAFETY: two texts with their ends.
+    unsafe { MoveFileExW(PCWSTR(from.as_ptr()), PCWSTR(to.as_ptr()), flags) }?;
+    Ok(())
+}
+
+/// A disk that is mounted in a folder shows as a link there.
+pub fn is_mount(_: &Path) -> bool {
+    false
 }
 
 /// Reads folders without fetching what is in the cloud.
@@ -112,6 +162,13 @@ pub struct Reader {
 }
 
 impl Reader {
+    /// For a folder of this disk that isn't listed from its top.
+    pub fn on(volume: u64) -> Self {
+        let reader = Self::new();
+        reader.volume.set(volume);
+        reader
+    }
+
     pub fn new() -> Self {
         /// `PHCM_EXPOSE_PLACEHOLDERS`: as they are, not as if they were here.
         const AS_THEY_ARE: i8 = 2;

@@ -1,6 +1,7 @@
 //! What Windows writes of a folder's entries, read out of its bytes.
 
 use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 
 use crate::system::{Entry, Kind, Look};
 use crate::tree::Identity;
@@ -15,7 +16,7 @@ pub enum Shape {
 }
 
 /// Attributes and tags, as `winnt.h` numbers them.
-const FOLDER: u32 = 0x10;
+pub const FOLDER: u32 = 0x10;
 const DEVICE: u32 = 0x40;
 pub const REPARSE: u32 = 0x400;
 const OFFLINE: u32 = 0x1000;
@@ -100,11 +101,33 @@ pub fn holds_linked_files(folder: &std::path::Path) -> bool {
     folder.iter().any(|name| THEIRS.iter().any(|one| name.eq_ignore_ascii_case(one)))
 }
 
+/// `path` as programs write it, without the `\\?\` that Windows answers with.
+pub fn plain(path: &Path) -> PathBuf {
+    let Some(text) = path.to_str() else { return path.to_owned() };
+    if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{share}").into();
+    }
+    let rest = text.strip_prefix(r"\\?\").filter(|rest| rest.as_bytes().get(1) == Some(&b':'));
+    rest.map_or_else(|| path.to_owned(), PathBuf::from)
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
 
     use super::*;
+
+    #[test]
+    fn a_path_is_written_as_programs_do() {
+        for (given, expected) in [
+            (r"\\?\C:\a b\c", r"C:\a b\c"),
+            (r"\\?\UNC\server\share\x", r"\\server\share\x"),
+            (r"\\?\Volume{1}\x", r"\\?\Volume{1}\x"),
+            (r"C:\x", r"C:\x"),
+        ] {
+            assert_eq!(plain(Path::new(given)), Path::new(expected));
+        }
+    }
 
     const TIME: i64 = 134_000_000_000_000_000;
 

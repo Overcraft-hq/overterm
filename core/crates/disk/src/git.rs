@@ -168,18 +168,17 @@ impl Git for Program {
 
 #[cfg(test)]
 pub mod tests {
-    use overterm_platform::App;
-    use overterm_platform::Platform;
     use overterm_platform::process::warden::Guard;
+    use overterm_platform::{App, Folder, Platform};
 
     use super::*;
 
-    /// A repository of its own in a temporary folder.
+    /// A repository of its own: `code/shop` in a home folder that was made for
+    /// the test.
     pub struct Repository {
-        pub folder: tempfile::TempDir,
+        pub platform: Platform,
+        path: PathBuf,
         git: Program,
-        /// Its home is made for the test.
-        _platform: Platform,
     }
 
     impl Repository {
@@ -188,7 +187,9 @@ pub mod tests {
             let platform = Platform::isolated(APP).unwrap();
             let processes = Processes::new(Guard::Nobody).unwrap();
             let git = Program::new(&processes, &platform.environment()).expect("git is installed");
-            let one = Self { folder: tempfile::tempdir().unwrap(), git, _platform: platform };
+            let path = platform.folders().path(Folder::Home).join("code/shop");
+            std::fs::create_dir_all(&path).unwrap();
+            let one = Self { platform, path, git };
             one.git(&["init", "--quiet"]);
             for file in files {
                 one.write(file);
@@ -215,7 +216,7 @@ pub mod tests {
         }
 
         pub fn path(&self) -> &Path {
-            self.folder.path()
+            &self.path
         }
 
         pub fn asked(&self) -> &Program {

@@ -86,6 +86,17 @@ fn ask(folder: BorrowedFd, name: &std::ffi::CStr) -> Result<Statx, Errno> {
     rustix::fs::statx(folder, name, flags, wants)
 }
 
+/// A part of the same disk may be mounted there, which has the same number.
+pub fn is_mount(path: &Path) -> bool {
+    is_mount_in(rustix::fs::CWD, path.as_os_str())
+}
+
+pub fn is_mount_in(folder: BorrowedFd<'_>, name: &OsStr) -> bool {
+    let flags = AtFlags::SYMLINK_NOFOLLOW | AtFlags::NO_AUTOMOUNT;
+    let found = rustix::fs::statx(folder, name, flags, StatxFlags::empty());
+    found.is_ok_and(|found| found.stx_attributes.contains(StatxAttributes::MOUNT_ROOT))
+}
+
 impl super::Reader for Reader {
     fn list(
         &self,
@@ -182,7 +193,7 @@ fn shared_bytes(file: &Path) -> Option<u64> {
         if count == 0 {
             return Some(shared);
         }
-        for part in map[HEAD..].chunks_exact(PART).take(count) {
+        for part in map[HEAD..].as_chunks::<PART>().0.iter().take(count) {
             let (at, length, flags) = (part[0], part[2], first_half(part[5]));
             if flags & SHARED != 0 {
                 shared = shared.saturating_add(length);

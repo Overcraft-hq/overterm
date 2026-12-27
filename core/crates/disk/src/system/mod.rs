@@ -14,11 +14,12 @@
 use std::ffi::OsString;
 use std::io;
 use std::ops::ControlFlow;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::space::Volume;
 use crate::tree::Identity;
 
+pub(crate) mod held;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
@@ -52,11 +53,37 @@ impl Os {
         Self::Linux
     };
 
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Mac => "macOS",
+            Self::Linux => "Linux",
+            Self::Windows => "Windows",
+        }
+    }
+
     /// What the person calls the place that deleted things go to.
     pub fn trash(self) -> &'static str {
         match self {
             Self::Mac | Self::Linux => "Trash",
             Self::Windows => "Recycle Bin",
+        }
+    }
+
+    /// The program that shows a folder's files.
+    pub fn files(self) -> &'static str {
+        match self {
+            Self::Mac => "Finder",
+            Self::Linux => "your file manager",
+            Self::Windows => "Explorer",
+        }
+    }
+
+    /// The verb that opens it.
+    pub fn reveal(self) -> &'static str {
+        match self {
+            Self::Mac => "Reveal in Finder",
+            Self::Linux => "Show in File Manager",
+            Self::Windows => "Show in Explorer",
         }
     }
 }
@@ -148,6 +175,16 @@ pub trait Files: Send + Sync {
     /// What a path leads to.
     fn look_through(&self, path: &Path) -> io::Result<Look>;
 
+    /// The same place with every link on the way resolved.
+    fn real(&self, path: &Path) -> io::Result<PathBuf>;
+
+    /// A part of the same disk is mounted at the path. Another disk is known by
+    /// its number.
+    fn is_mount(&self, path: &Path) -> bool;
+
+    /// The Finder shows the folder as one thing.
+    fn is_package(&self, folder: &Path) -> bool;
+
     fn reader(&self) -> Box<dyn Reader + '_>;
 
     /// The disk that `path` is on and the room there is. Reads no file.
@@ -165,6 +202,27 @@ impl Files for Computer {
 
     fn look_through(&self, path: &Path) -> io::Result<Look> {
         here::look(path, true)
+    }
+
+    fn real(&self, path: &Path) -> io::Result<PathBuf> {
+        let real = path.canonicalize()?;
+        #[cfg(windows)]
+        let real = windows::plain(&real);
+        Ok(real)
+    }
+
+    fn is_mount(&self, path: &Path) -> bool {
+        here::is_mount(path)
+    }
+
+    fn is_package(&self, folder: &Path) -> bool {
+        #[cfg(target_os = "macos")]
+        return mac::is_package(folder);
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = folder;
+            false
+        }
     }
 
     fn reader(&self) -> Box<dyn Reader + '_> {
