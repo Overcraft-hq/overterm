@@ -30,6 +30,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `core/crates/activity` | what runs on the computer: whose it is, what it uses, its ports, what was left behind, how it is stopped |
 | `core/crates/disk` | what the disk holds: what a folder is and whose, what removing it frees, what may go and what is asked first |
 | `core/crates/usage` | what the agents used and what is left, from the files that Claude Code and Codex write themselves |
+| `core/crates/bridge` | the server by which agents reach the app's tools, and the one place where a person is asked for a yes |
 | `desktop/crates/terminal` | a terminal pane: a program's screen drawn, and keys, mouse, clipboard and drops given to it |
 | `desktop/crates/editor` | the editor people see, over the text and its syntax: a file, or a text others embed |
 | `desktop/crates/preview` | a file shown other than as text: 3D models, pictures, tables, PDF |
@@ -2186,6 +2187,67 @@ with ext4, from the system's memory:
 It held 5 MB then and took 17 MB at most on the way; with the 5 GB, 34 MB.
 `cargo run --release -p overterm-usage --example measure_usage` says them again,
 `… long` the last row. Neither it nor a test opens anybody's own logs.
+
+## The agents' bridge
+
+`core/crates/bridge` (`overterm-bridge`) is the server by which an agent in a pane
+reaches the app: the Model Context Protocol over HTTP on 127.0.0.1. It has no tool
+of its own, and no interface. `cargo doc -p overterm-bridge --open` has all of it.
+
+**A feature gives its tools from its own crate** (`Feature`), and how a tool is
+made says what it does to the world:
+
+| Made with | For | A person |
+|---|---|---|
+| `Tool::reads`, `reads_outside` | what changes nothing | isn't asked, unless the tool does (`Call::ask`): stored passwords, a request's body |
+| `Tool::changes`, `destroys`, `acts_outside` | what does | is asked: such a tool gives a `Plan`, and what it does runs after the yes |
+| `Tool::shows` | what only the app shows: the tab in front | isn't asked. Six tools may be made so (`UNASKED`), any other is refused at the start |
+
+A plan asks its own question (`Plan::ask`), the one of its tool, where a yes may
+stand for the session or for always (`Plan::act`), or says that this call changes
+nothing (`Plan::only_reads`: a SELECT). `Yes` is made by the bridge alone, so the
+code that writes can demand one. `Trial` calls a feature's tools in its own tests,
+the way an agent's call goes. A tool's words are held against Swift's by its
+feature: `Tool::described` and `Tests/Answers/bridge/tools.jsonl`.
+
+- **A key for each pane** opens that pane's address and no other. It is 32 bytes of
+  the system's, compared in the same time whatever is wrong with it, and is told to
+  the pane's environment alone (`OVERTERM_MCP_TOKEN`): the config file names the
+  variable. Without random bytes there is no key, and the pane starts without the
+  bridge. It is gone with its pane.
+- **A page in a browser gets nowhere**: a request is refused by where it comes from
+  (`Origin`) and by the name it was sent to (`Host`), before its key is looked at.
+  A container's pane has one more name for this computer.
+- **What is read has a size and a time** (`Limits`): the head, a message (16 MB), a
+  hook (1 MB), the pause between two pieces, the time in which an answer is taken.
+  A place for a new connection is held only until its request was read. A pane runs
+  32 calls at once, all of them 256.
+- **A call has a thread of its own** and may block. The connections have one, on a
+  runtime that is the bridge's: the window's thread never waits for it, and it
+  doesn't keep the app from quitting.
+- **A call is given up** by its agent (`notifications/cancelled`), its pane's end or
+  the app's: `Call::cancel`, `on_cancel`, `wait`. It gets no answer then. A client
+  that only goes away leaves its call to run, as the protocol wants it: what was
+  begun is ended. Of two calls with one id and no session neither is given up.
+- **A person is asked in one place** (`Bridge::questions`, `answer`), named with
+  the tab and the agent, all characters in sight. A question goes when its call,
+  its tab or its pane does, and after ten minutes; a name that isn't the one asked
+  for leaves it open. While a tool's question is open its pane's next calls of that
+  tool wait for the same answer.
+- **Every text an agent reads is masked** on its one way out, errors too. The log of
+  what was called (`Bridge::calls`) is in memory, without secrets, 50 a pane.
+- **An agent hears that its tools changed** on its session's stream, once for each
+  new list, if it has read another. `Bridge::update` after a setting changed does
+  it; `Bridge::behind` says whose agent hasn't read the new one.
+- **The app hands in a `Host`**: who works in a pane, what is always allowed, what
+  becomes of a hook. It is called on the bridge's threads, so it answers from what
+  the app keeps, never by waiting for the window.
+
+Not as Swift has it: Swift looks at neither `Host` nor `Origin`, has no time in
+which a request must come, answers with any version it is asked for, and doesn't
+hear that a call is given up. Spoken are 2025-06-18 and 2025-11-25. A client that
+asks for an older one is told 2025-11-25; of 2026-07-28, which has no sessions, a
+client reads that it isn't spoken (400) and begins as before.
 
 ## 3D files (`overterm-model3d`)
 
