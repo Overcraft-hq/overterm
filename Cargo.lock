@@ -1604,6 +1604,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "fallible-iterator"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4443176a9f2c162692bd3d352d745ef9413eec5782a80d8fd6f8a1ac692a07f7"
+
+[[package]]
 name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4593,6 +4599,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "overterm-database-postgres"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "fallible-iterator",
+ "futures",
+ "overterm-database",
+ "postgres-protocol",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
 name = "overterm-database-sqlite"
 version = "0.0.0"
 dependencies = [
@@ -5487,6 +5506,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "postgres-protocol"
+version = "0.6.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "66fa7b6325c7a79f4910bff926c57c858fd5fcd64ce0d8e8da19ab0719466ce0"
+dependencies = [
+ "base64 0.23.1",
+ "byteorder",
+ "bytes",
+ "fallible-iterator",
+ "hmac",
+ "md-5",
+ "memchr",
+ "rand 0.10.5",
+ "sha2",
+ "stringprep",
+]
+
+[[package]]
 name = "potential_utf"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5688,6 +5725,7 @@ version = "0.10.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3c39e495a89562f371647a166266ac5e2e5e1734a9961edbf41222eab2697d7"
 dependencies = [
+ "chacha20",
  "getrandom 0.4.4",
  "rand_core 0.10.1",
 ]
@@ -6650,6 +6688,17 @@ dependencies = [
  "phf_shared 0.11.3",
  "proc-macro2",
  "quote",
+]
+
+[[package]]
+name = "stringprep"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7b4df3d392d81bd458a8a621b8bffbd2302a12ffe288a9d931670948749463b1"
+dependencies = [
+ "unicode-bidi",
+ "unicode-normalization",
+ "unicode-properties",
 ]
 
 [[package]]
