@@ -1084,6 +1084,27 @@ impl Workspace {
 
     // Menus.
 
+    /// What the menu that is open says, line by line.
+    pub fn menu_labels(&self, cx: &App) -> Option<Vec<String>> {
+        Some(self.menu.as_ref()?.0.read(cx).labels())
+    }
+
+    /// The program that a file was opened with last.
+    pub fn opener(&self, cx: &App) -> Option<gpui::SharedString> {
+        self.host.opener(cx)
+    }
+
+    /// Opens a file in that program, or asks in which.
+    pub fn open_elsewhere(
+        &mut self,
+        file: &Path,
+        asks: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.host.clone().open_elsewhere(file, asks, window, cx);
+    }
+
     pub fn open_menu(
         &mut self,
         entries: Vec<Entry>,

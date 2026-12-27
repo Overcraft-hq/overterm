@@ -1620,6 +1620,24 @@ button for each answer and an × to put it aside, and stands until one is
 pressed: no time takes it away, and a notice lies beside it. Like a notice it
 never has the keyboard.
 
+### A file in another program
+
+"Open With…" on a file, in the files' panel and in the editor's menu, lists the
+programs that open it: editors of code first, then the system's choice, then the
+others by name, and on a Mac "Other…". The one that is chosen is the one from then on
+(`window.json`), and both menus have "Open in Zed" for it. Which there are is
+`overterm-platform`'s (`openers`):
+
+- **macOS**: Launch Services, by its own functions and not AppKit's, which every
+  program that reads a file would load with this crate; `open` starts it.
+- **Linux**: the desktop entries, `mimeapps.list` and the shared MIME database, read
+  here, so that every desktop is the same. A name that nobody knows (`Makefile`) is a
+  text. One that runs in a terminal isn't offered. No shell reads the line that starts
+  it, and it isn't ended with the app.
+- **Windows** asks itself, with its own "Open with", and remembers itself.
+
+An isolated run knows only what a test installs, and starts nothing.
+
 ### Whose window it is
 
 **A window reads nothing of another's while it is drawn, and what can't be taken
@@ -2028,6 +2046,7 @@ Mac by hand.
 | The pointer on a tab, then along the others, down into the card, off the strip; typing while it is there | The card comes under each, never in the way of a press; typing takes it away and arrives |
 | Take hold of a tab that isn't in front and drag it down over the panes, slowly; let go at an edge; again, and Esc | The five places are drawn over the pane under the pointer, and the tab follows it. It becomes a pane there; with Esc nothing changes, and the program hears of no Esc |
 | `settings.json` open in an editor of another app: `"editor.tabSize": 8`, saved, with a file open here; then half of a line, saved; then `"terraform.productionPattern": "prod"`, saved | The open file has the other width at once, its caret where it was; the corner says the line that is wrong, and Open goes there; it asks about the pattern and waits, and after Take Back the line is gone from the file |
+| Open With… on a `.rs` and on a picture, in the files' panel and in the editor; Other… on a Mac; then "Open in" that one; the program removed, and once more; on GNOME, KDE and Windows | The editors first and the system's own marked; the file opens there and Overterm stays; removed, it asks again; quitting Overterm leaves the program |
 | VoiceOver on, and a notice comes in the corner | It is read, and the keyboard stays where it was. GPUI has no word for a region that speaks by itself: if it isn't read, that is why |
 
 

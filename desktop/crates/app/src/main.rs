@@ -14,6 +14,7 @@ mod editing;
 mod host;
 mod kept;
 mod menu_bar;
+mod openers;
 mod panes;
 mod session;
 mod settings;

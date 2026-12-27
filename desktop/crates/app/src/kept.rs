@@ -1,5 +1,5 @@
-//! How the person left the app's windows, in a file of its own: the sidebar,
-//! so far. A file that can't be read, or says what can't be, is as none: it is
+//! How the person left the app's windows, in a file of its own: the sidebar, and the
+//! program that files were opened with last. A file that can't be read, or says what can't be, is as none: it is
 //! only how things looked.
 
 use std::fs::File;
@@ -17,6 +17,14 @@ const FILE: &str = "window.json";
 #[serde(default, rename_all = "camelCase")]
 struct Words {
     sidebar: Column,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    opener: Option<Opener>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+struct Opener {
+    id: String,
+    name: String,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -77,6 +85,20 @@ impl Kept {
         let mut words = lock(&self.words);
         let is_new = words.sidebar != column;
         words.sidebar = column;
+        is_new
+    }
+
+    /// The program that files were opened with last: its id and its name.
+    pub fn opener(&self) -> Option<(String, String)> {
+        lock(&self.words).opener.clone().map(|it| (it.id, it.name))
+    }
+
+    /// True when it has to be written.
+    pub fn keep_opener(&self, id: &str, name: &str) -> bool {
+        let opener = Some(Opener { id: id.to_owned(), name: name.to_owned() });
+        let mut words = lock(&self.words);
+        let is_new = words.opener != opener;
+        words.opener = opener;
         is_new
     }
 

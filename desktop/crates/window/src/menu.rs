@@ -338,7 +338,8 @@ impl Menu {
         self.level(self.path.len() - 1).iter().filter_map(key).collect()
     }
 
-    #[cfg(test)]
+    /// What the innermost one that is open says: a line between two as `-`, and what
+    /// can't be done in brackets.
     pub fn labels(&self) -> Vec<String> {
         let said = |entry: &Entry| match entry {
             Entry::Line => "-".into(),

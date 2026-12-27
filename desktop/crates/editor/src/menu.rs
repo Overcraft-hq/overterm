@@ -37,6 +37,8 @@ type Does = (&'static str, Can);
 
 enum Item {
     Does(&'static str, Can),
+    /// "Open in" the program that files were opened in last, if there was one.
+    OpensIn(&'static str),
     /// A list of its own beside this one.
     Opens(&'static str, &'static [Does]),
 }
@@ -79,7 +81,11 @@ const ALL: &[&[Item]] = &[
         Item::Does("editor.revertHunk", |pane, cx| pane.can_edit() && pane.is_at_change(cx)),
         Item::Does("editor.showCommit", EditorPane::has_commit),
     ],
-    &[Item::Does("file.saveAs", |pane, _| pane.can_go_elsewhere())],
+    &[
+        Item::Does("file.saveAs", |pane, _| pane.can_go_elsewhere()),
+        Item::OpensIn("editor.openElsewhere"),
+        Item::Does("editor.openWith", |pane, _| pane.is_of_a_file()),
+    ],
     TEXTS,
 ];
 
@@ -89,7 +95,7 @@ enum Then {
 }
 
 struct Row {
-    title: &'static str,
+    title: SharedString,
     then: Then,
     key: SharedString,
     can: bool,
@@ -240,8 +246,16 @@ impl EditorPane {
             for (index, item) in all.iter().enumerate() {
                 let row = match item {
                     Item::Does(id, can) => self.command_row(id, *can, window, cx),
+                    Item::OpensIn(id) => {
+                        let name = self.options.opener.name(cx).filter(|_| self.is_of_a_file());
+                        name.and_then(|name| {
+                            let row = self.command_row(id, |_, _| true, window, cx)?;
+                            Some(Row { title: format!("Open in {name}").into(), ..row })
+                        })
+                    }
                     Item::Opens(title, all) => {
                         let (then, key) = (Then::Open(all), SharedString::default());
+                        let title = SharedString::from(*title);
                         Some(Row { title, then, key, can: true, is_first: false })
                     }
                 };
@@ -274,7 +288,7 @@ impl EditorPane {
         let bound = window.bindings_for_action_in(&*command.action(), &text);
         let key = command.main_of(&bound, cx).map(|one| keys::shown(one.keystrokes()));
         Some(Row {
-            title: command.title,
+            title: command.title.into(),
             then: Then::Do(command),
             key: key.unwrap_or_default().into(),
             can: can(self, cx),
@@ -452,7 +466,7 @@ impl EditorPane {
         let list = self
             .menu_list(&beside.list, true, window, cx)
             .role(Role::Menu)
-            .aria_label(menu.list.rows[beside.of].title)
+            .aria_label(menu.list.rows[beside.of].title.clone())
             .child(whole_place(move |bounds| drawn.set(Some(bounds))));
         // Its first row beside the one that opened it, which has the border
         // over it too.
@@ -493,8 +507,8 @@ impl EditorPane {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let (menu, look) = (self.menu.as_ref(), &self.look);
-        let title = row.title;
-        let label = if row.can { title.into() } else { format!("{title}, unavailable") };
+        let title = row.title.clone();
+        let label = if row.can { title.clone() } else { format!("{title}, unavailable").into() };
         let line = div().flex_none().h(px(1.)).my(px(4.)).bg(look.border);
         let opens = matches!(row.then, Then::Open(_));
         let opener = menu.filter(|_| opens).map(|menu| {
@@ -504,7 +518,7 @@ impl EditorPane {
         let shown = div()
             .id(index)
             .role(Role::MenuItem)
-            .aria_label(SharedString::from(label))
+            .aria_label(label)
             .when(!row.key.is_empty(), |one| one.aria_keyshortcuts(row.key.clone()))
             .when(is_chosen, |one| one.aria_active_descendant().bg(look.selection))
             .relative()
@@ -587,7 +601,7 @@ mod tests {
     fn every_name_is_a_command() {
         for item in ALL.iter().copied().flatten() {
             let ids = match item {
-                Item::Does(id, _) => vec![*id],
+                Item::Does(id, _) | Item::OpensIn(id) => vec![*id],
                 Item::Opens(_, all) => all.iter().map(|(id, _)| *id).collect(),
             };
             for id in ids {

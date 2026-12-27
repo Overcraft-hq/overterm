@@ -69,6 +69,20 @@ impl Host for Editing {
         Some(self.launch.platform.folders().path(Folder::Home).to_owned())
     }
 
+    fn opener(&self, _: &App) -> Option<SharedString> {
+        self.kept.opener().map(|it| it.1.into())
+    }
+
+    fn open_elsewhere(
+        &self,
+        file: &Path,
+        asks: bool,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) {
+        crate::openers::open(self, file, asks, window, cx);
+    }
+
     fn wishes(&self, cx: &App) -> Wishes {
         self.settings.read(cx).wishes()
     }
@@ -194,6 +208,10 @@ fn listen(
         EditorEvent::GoTo(target) => {
             let (target, here) = (target.clone(), window.window_handle().downcast());
             cx.defer(move |cx| go_to(&target, here, cx));
+        }
+        EditorEvent::OpenElsewhere { asks } => {
+            let file = document.read(cx).file().to_owned();
+            workspace.open_elsewhere(&file, *asks, window, cx);
         }
         EditorEvent::Link(address) => cx.open_url(address),
         EditorEvent::HelperPressed => match document.read(cx).press(cx) {

@@ -69,7 +69,7 @@ mod signs;
 mod tests;
 mod vim;
 
-pub use elsewhere::Others;
+pub use elsewhere::{Opener, Others};
 pub use files::Files;
 pub use helping::{Found, Helper, Helps, Stands, Wants};
 pub use history::History;

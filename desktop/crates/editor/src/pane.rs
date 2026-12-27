@@ -28,7 +28,7 @@ use crate::colors::{Colors, LONG_LINE};
 use crate::commit_card::Card;
 use crate::completion::Completing;
 use crate::disk::Disk;
-use crate::elsewhere::Others;
+use crate::elsewhere::{Opener, Others};
 use crate::files::Files;
 use crate::filling::{Filling, Going, PIECE};
 use crate::folds::Folds;
@@ -108,6 +108,8 @@ pub struct Options {
     pub git_marks: bool,
     /// Whether a file is open in another pane, for Save As.
     pub others: Others,
+    /// Another program that opens files, for the menu to name.
+    pub opener: Opener,
     /// What is selected can be pasted with the middle button, on Linux. Not from
     /// an app that is to touch nothing of the person's.
     pub shares_selection: bool,
@@ -141,6 +143,7 @@ impl Default for Options {
             files: None,
             git_marks: true,
             others: Others::default(),
+            opener: Opener::default(),
             shares_selection: true,
             servers: None,
             helper: None,
@@ -170,6 +173,11 @@ pub enum EditorEvent {
     /// So many of a merge's conflicts are left in the text: another number
     /// than before.
     Conflicts(usize),
+    /// The file is to be opened in another program: the last one, or with `asks` the one
+    /// that the person chooses.
+    OpenElsewhere {
+        asks: bool,
+    },
     /// A page to show, by its address.
     Link(SharedString),
     /// None is left, the text is saved, and the person says it is what they
@@ -733,6 +741,11 @@ impl EditorPane {
         selections.iter().map(place).collect()
     }
 
+    /// A text that is a file, and not one that others embed.
+    pub(crate) fn is_of_a_file(&self) -> bool {
+        self.is_here() && self.document.file().is_some()
+    }
+
     /// There is a text, and not something else in its place.
     pub(crate) fn is_here(&self) -> bool {
         matches!(self.stage, Stage::Ready)
@@ -1019,6 +1032,14 @@ impl Render for EditorPane {
             .when(self.can_go_elsewhere(), |pane| {
                 pane.on_action(cx.listener(|pane, _: &keys::SaveAs, window, cx| {
                     pane.save_as(window, cx).detach();
+                }))
+            })
+            .when(self.is_of_a_file(), |pane| {
+                pane.on_action(cx.listener(|_, _: &keys::OpenElsewhere, _, cx| {
+                    cx.emit(EditorEvent::OpenElsewhere { asks: false });
+                }))
+                .on_action(cx.listener(|_, _: &keys::OpenWith, _, cx| {
+                    cx.emit(EditorEvent::OpenElsewhere { asks: true });
                 }))
             })
             .when(self.can_make_file(), |pane| {

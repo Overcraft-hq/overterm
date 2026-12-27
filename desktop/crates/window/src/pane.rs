@@ -171,6 +171,15 @@ pub trait Host: 'static {
     /// `takes` is put into it as it opens.
     fn open_with(&self, takes: Takes, beside: &Workspace, cx: &mut App);
 
+    /// The program that a file was opened with last, by its name.
+    fn opener(&self, _: &App) -> Option<SharedString> {
+        None
+    }
+
+    /// Opens a file in that one, or in another that the person chooses: with `asks`, or
+    /// where there was none.
+    fn open_elsewhere(&self, _: &Path, _asks: bool, _: &mut Window, _: &mut Context<Workspace>) {}
+
     /// Shows a file or a folder where the system shows files.
     fn reveal(&self, path: &Path, cx: &mut App) {
         cx.reveal_path(path);

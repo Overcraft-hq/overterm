@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use gpui::{
-    App, Context, Entity, Focusable as _, Pixels, Point, PromptLevel, Subscription, Window,
-    prelude::*,
+    App, Context, Entity, Focusable as _, Pixels, Point, PromptLevel, SharedString, Subscription,
+    Window, prelude::*,
 };
 use overterm_field::{Field, FieldColors, FieldEvent, here};
 use overterm_layout::Opening;
@@ -80,12 +80,13 @@ impl FilesPanel {
     fn entries(&self, row: Option<&Row>, cx: &Context<Self>) -> Vec<Entry> {
         let Some(folder) = self.folder_of(row) else { return Vec::new() };
         let this = cx.weak_entity();
-        let line = move |label: &'static str, does: Does| {
+        let named = move |label: SharedString, does: Does| {
             let this = this.clone();
             MenuItem::new(label, move |window: &mut Window, cx: &mut App| {
                 let _ = this.update(cx, |this, cx| does(this, window, cx));
             })
         };
+        let line = |label: &'static str, does: Does| named(label.into(), does);
         let new = |is_folder| {
             let what = What::New { folder: folder.clone(), is_folder };
             Box::new(move |it: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
@@ -102,6 +103,20 @@ impl FilesPanel {
             let path = row.path();
             let open = line("Open", Box::new(move |it, window, cx| it.open(&path, window, cx)));
             entries.push(open.key(Some(key("↩", "Enter").into())).into());
+            let last = self.window.upgrade().and_then(|it| it.read(cx).opener(cx));
+            let elsewhere = |asks: bool| -> Does {
+                let path = row.path();
+                Box::new(move |it, window, cx| {
+                    let path = path.clone();
+                    it.ask(window, cx, move |it, window, cx| {
+                        it.open_elsewhere(&path, asks, window, cx);
+                    });
+                })
+            };
+            if let Some(last) = last {
+                entries.push(named(format!("Open in {last}").into(), elsewhere(false)).into());
+            }
+            entries.push(line("Open With…", elsewhere(true)).into());
         }
         let (typed, there) = (path.clone(), folder.clone());
         let has_terminal =

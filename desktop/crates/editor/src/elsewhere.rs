@@ -11,7 +11,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use futures::channel::oneshot;
-use gpui::{App, AsyncApp, AsyncWindowContext, Context, EntityId, PromptLevel, Task, Window};
+use gpui::{
+    App, AsyncApp, AsyncWindowContext, Context, EntityId, PromptLevel, SharedString, Task, Window,
+};
 use overterm_syntax::Language;
 use overterm_text::{IndentStyle, SaveError};
 
@@ -42,6 +44,35 @@ impl Default for Others {
 impl fmt::Debug for Others {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("Others")
+    }
+}
+
+type Named = Rc<dyn Fn(&App) -> Option<SharedString>>;
+
+/// The program that files were opened in last, by its name. The owner of the panes
+/// knows it, and opens them.
+#[derive(Clone)]
+pub struct Opener(Named);
+
+impl Opener {
+    pub fn new(name: impl Fn(&App) -> Option<SharedString> + 'static) -> Self {
+        Self(Rc::new(name))
+    }
+
+    pub(crate) fn name(&self, cx: &App) -> Option<SharedString> {
+        (self.0)(cx)
+    }
+}
+
+impl Default for Opener {
+    fn default() -> Self {
+        Self::new(|_| None)
+    }
+}
+
+impl fmt::Debug for Opener {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Opener")
     }
 }
 

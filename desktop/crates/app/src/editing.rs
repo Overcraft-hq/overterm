@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui::{App, Entity};
-use overterm_editor::{Files, Options, Others, Servers, Serving, VimMemory};
+use overterm_editor::{Files, Opener, Options, Others, Servers, Serving, VimMemory};
 use overterm_terminal::Launch;
 
 use crate::checkouts::Checkouts;
@@ -62,9 +62,9 @@ impl Editing {
         let files = Files::new(&launch.platform, &launch.processes, environment);
         let shares_selection = !launch.platform.is_isolated();
         let terraforms = Terraforms::new(&launch, &settings, servers, cx);
-        let options =
-            Options { files: Some(files), shares_selection, ..options(servers, &terraforms) };
         let kept = Kept::open(&launch.platform);
+        let options = options(servers, &terraforms, &kept);
+        let options = Options { files: Some(files), shares_selection, ..options };
         let session = Keeper::open(&launch.platform, &settings, cx);
         let panes = Panes::new(&launch.platform, cx);
         let (checkouts, memory) = (Some(checkouts), VimMemory::default());
@@ -100,7 +100,7 @@ impl Editing {
         let panes = Panes::new(&launch.platform, cx);
         let servers = Arc::new(servers);
         let terraforms = Terraforms::new(&launch, &settings, &servers, cx);
-        let options = options(&servers, &terraforms);
+        let options = options(&servers, &terraforms, &kept);
         let memory = VimMemory::default();
         let checkouts = None;
         Self {
@@ -119,13 +119,15 @@ impl Editing {
 }
 
 /// What is the app's of them. The rest is as the person has it, by the settings.
-fn options(servers: &Arc<Servers>, terraforms: &Entity<Terraforms>) -> Options {
+fn options(servers: &Arc<Servers>, terraforms: &Entity<Terraforms>, kept: &Kept) -> Options {
+    let kept = kept.clone();
     let serving = Serving::new(servers.clone()).asking(Terraforms::may_start(terraforms));
     Options {
         breadcrumb: true,
         servers: Some(serving),
         helper: Some(Terraforms::helper(terraforms)),
         others: Others::new(|file, asks, cx| crate::host::is_open_elsewhere(file, asks, cx)),
+        opener: Opener::new(move |_| kept.opener().map(|it| it.1.into())),
         ..Options::default()
     }
 }
