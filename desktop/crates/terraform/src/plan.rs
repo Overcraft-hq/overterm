@@ -846,6 +846,11 @@ pub(crate) struct Of {
 
 impl Of {
     /// Of what else was asked for here.
+    /// Of one whose files nobody has kept.
+    pub fn at(place: Place) -> Self {
+        Self { place, overview: None, files: Vec::new() }
+    }
+
     pub fn wanted(place: Place, by: &Wanted) -> Self {
         Self { place, overview: Some(by.overview.clone()), files: by.files.clone() }
     }

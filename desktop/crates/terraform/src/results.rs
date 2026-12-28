@@ -198,7 +198,10 @@ impl PlanView {
         let how = if run.is_mocked() { "mocked" } else { "with real providers" };
         let buttons = match &now.end {
             None => vec![self.stop_drawn(cx)],
-            Some(_) => vec![self.does("Again", false, again, cx)],
+            Some(_) => {
+                let why = self.why_button(cx).into_iter();
+                why.chain([self.does("Again", false, again, cx)]).collect()
+            }
         };
         let says = format!("{what} · {how} · begun {age}");
         let mut all = vec![self.title(run.place().name(), says, buttons).into_any_element()];

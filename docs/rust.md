@@ -3293,12 +3293,16 @@ thread that draws, and shown.
 - **Copy Summary** is a plan for a pull request's comment (`terraform::agent::summary`): the
   counts, what goes with why, and what was changed outside Terraform. Whoever can read the
   comment reads it, so it is masked as for an agent.
-- **Ask Why** hands a plan, an init or a validate that has failed to an agent
+- **Ask Why** hands a plan, an init, a validate, tests or an apply that has failed to an agent
   (`terraform::agent::failure`): the root, whether it is or may be production, terraform's
   version, the locked providers, who has the lock, what is wrong and the last lines, each
   word masked once more. The person chooses whom in a menu, where the same words can be copied
   and read first: an agent at work in that checkout in this window, or a new one in a tab of
   its own. Nothing is typed to one that asks something (`Workspace::reply_with_lines`).
+  Of an apply only an explanation is asked for, and never a second one: the question says that
+  a part may have been applied, with what was done, what failed and what never began by
+  address, and where nobody knows how it ended it says just that. Its words are its own output
+  through the plan's mask, not the plan's.
 - **All that was run since the app was started** is a list (`Session::logged`), from a button
   over the place at the right: plans, inits, tests, applies and locks taken away, of every
   window and for agents too, with who asked and how it ended. It is in memory alone, with no

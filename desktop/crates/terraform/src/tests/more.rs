@@ -217,3 +217,107 @@ fn a_part_is_asked_about_where_the_repository_brings_a_provider(cx: &mut TestApp
     planned(&mut stage);
     assert_eq!(scope(&mut stage), Scope::Replacing(vec!["acme_disk.a".into()]));
 }
+
+/// One of the plan's is done, one fails, and a provisioner says what is sensitive in the plan.
+pub fn applies_badly(desk: &super::support::Desk) {
+    let line = |value: serde_json::Value| format!("{value}\n");
+    let hook = |kind: &str, address: &str, action: &str| {
+        line(serde_json::json!({ "type": kind, "hook": {
+            "resource": { "addr": address }, "action": action, "elapsed_seconds": 1 } }))
+    };
+    let said = [
+        hook("apply_start", "acme_disk.a", "update"),
+        hook("apply_complete", "acme_disk.a", "update"),
+        hook("apply_start", "acme_host.web", "delete"),
+        hook("apply_errored", "acme_host.web", "delete"),
+        format!("the disk opens with {SECRET}\n"),
+        line(serde_json::json!({ "type": "diagnostic", "diagnostic": { "severity": "error",
+            "summary": "deleting the host: it is in use", "detail": format!("key {SECRET}"),
+            "address": "acme_host.web" } })),
+    ];
+    desk.says("apply.stdout", &said.concat());
+    desk.says("apply.exit", "1");
+}
+
+/// What an agent would be told of an apply that ended so.
+fn told_of_an_apply(cx: &mut TestAppContext, change: fn(&super::support::Desk)) -> Option<String> {
+    let mut stage = ready(cx, Marked::default(), change)?;
+    stage.click("plan");
+    super::runs::planned(&mut stage);
+    stage.click("apply");
+    super::runs::asked(&mut stage);
+    stage.click("say yes");
+    stage.until("it has ended", |it| {
+        it.plans(|it, _, _| matches!(&it.shows, Shows::Apply(run) if run.is_over()))
+    });
+    stage.click("why");
+    stage.until("whom is asked", |it| !menu(it).is_empty());
+    choose(&mut stage, "Copy the Question");
+    let text = copied(&mut stage);
+    assert!(!text.contains(SECRET), "{text}");
+    Some(text)
+}
+
+#[gpui::test]
+fn of_an_apply_that_failed_an_agent_only_explains(cx: &mut TestAppContext) {
+    let Some(text) = told_of_an_apply(cx, applies_badly) else { return };
+    for words in [
+        "terraform apply has failed in envs/dev. A part of it may have been applied.",
+        "don't apply anything again",
+        "Failed: acme_host.web.",
+        "Done: acme_disk.a.",
+        "deleting the host: it is in use",
+        "The last lines it wrote:",
+        "the disk opens with",
+    ] {
+        assert!(text.contains(words), "{words}: {text}");
+    }
+    assert!(!text.contains("You may edit"), "{text}");
+}
+
+#[gpui::test]
+fn an_end_that_nobody_knows_is_said_to_be_that(cx: &mut TestAppContext) {
+    let crashes = |desk: &super::support::Desk| {
+        desk.says("apply.stdout", "");
+        desk.says("apply.exit", "7");
+    };
+    let Some(text) = told_of_an_apply(cx, crashes) else { return };
+    assert!(text.starts_with("How a terraform apply in envs/dev ended isn't known"), "{text}");
+    assert!(text.contains("Not begun: ") && !text.contains("failed"), "{text}");
+}
+
+#[gpui::test]
+fn an_apply_that_went_well_has_nobody_to_ask(cx: &mut TestAppContext) {
+    let Some(mut stage) = ready(cx, Marked::default(), |_| {}) else { return };
+    stage.click("plan");
+    super::runs::planned(&mut stage);
+    stage.click("apply");
+    super::runs::asked(&mut stage);
+    stage.click("say yes");
+    stage.until("it has ended", |it| {
+        it.plans(|it, _, _| matches!(&it.shows, Shows::Apply(run) if run.is_over()))
+    });
+    assert!(stage.is_drawn("done") && !stage.is_drawn("why"));
+}
+
+#[gpui::test]
+fn tests_that_failed_go_there_with_their_runs(cx: &mut TestAppContext) {
+    let fails = |desk: &super::support::Desk| {
+        desk.has("envs/dev/tests/net.tftest.hcl", super::jobs::MOCKED);
+        desk.says("test.stdout", super::jobs::TESTED);
+        desk.says("test.exit", "1");
+    };
+    let Some(mut stage) = ready(cx, Marked::default(), fails) else { return };
+    let roots = stage.roots.clone();
+    stage.cx.update(|w, cx| roots.update(cx, |it, cx| it.run(Job::Test(None), w, cx)));
+    stage.until("it is tested", |it| {
+        it.plans(|it, _, _| matches!(&it.shows, Shows::Test(run, _) if run.is_over()))
+    });
+    stage.click("why");
+    stage.until("whom is asked", |it| !menu(it).is_empty());
+    choose(&mut stage, "Copy the Question");
+    let text = copied(&mut stage);
+    assert!(text.starts_with("terraform test fails in envs/dev."), "{text}");
+    assert!(text.contains("Runs that failed: plans in tests/net.tftest.hcl."), "{text}");
+    assert!(text.contains("Error: Test assertion failed (tests/net.tftest.hcl:2:3)"), "{text}");
+}

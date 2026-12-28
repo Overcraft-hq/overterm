@@ -411,7 +411,9 @@ impl PlanView {
                     .on_click(cx.listener(|this, _, _, cx| this.done(cx)))
             }
         };
-        let title = self.title(place.name(), says, vec![buttons.into_any_element()]);
+        let why = self.why_button(cx).into_iter();
+        let buttons = why.chain([buttons.into_any_element()]).collect();
+        let title = self.title(place.name(), says, buttons);
         let mut all = vec![title.into_any_element()];
         match &now.end {
             Some(end) => all.extend(self.ended(end)),

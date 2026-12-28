@@ -248,6 +248,42 @@ fn picture(dark: bool, wide: bool) {
         &|cx| matches!(&plans.read(cx).shows, Shows::Compared(it) if it.said.is_some()),
     );
     shoot(&mut cx, "compared");
+    super::more::applies_badly(&desk);
+    plan(&mut cx);
+    cx.update_window(window.into(), |_, window, cx| {
+        plans.update(cx, |it, cx| it.apply(window, cx));
+    })
+    .unwrap();
+    asks(&mut cx);
+    cx.update_window(window.into(), |_, window, cx| {
+        for letter in "envs/dev".chars() {
+            let key = gpui::Keystroke {
+                key: letter.to_string(),
+                key_char: Some(letter.to_string()),
+                ..Default::default()
+            };
+            window.dispatch_keystroke(key, cx);
+        }
+    })
+    .unwrap();
+    yes(&mut cx);
+    let over = |cx: &gpui::App| match &plans.read(cx).shows {
+        Shows::Apply(run) => run.is_over(),
+        _ => false,
+    };
+    until(&mut cx, "an apply", &over);
+    shoot(&mut cx, "apply-failed");
+    cx.update_window(window.into(), |_, window, cx| {
+        let at = gpui::point(px(if wide { 1_050.0 } else { 600.0 }), px(170.0));
+        plans.update(cx, |it, cx| it.ask_why(at, window, cx));
+    })
+    .unwrap();
+    until(&mut cx, "whom to ask", &|cx| workspace.read(cx).menu_labels(cx).is_some());
+    shoot(&mut cx, "why");
+    cx.update_window(window.into(), |_, window, cx| {
+        window.dispatch_keystroke(gpui::Keystroke::parse("escape").unwrap(), cx);
+    })
+    .unwrap();
     super::unlocking::is_locked(&desk);
     plan(&mut cx);
     shoot(&mut cx, "locked");
@@ -285,6 +321,11 @@ fn it_looks_right_in_the_dark() {
 #[test]
 fn it_has_room_in_a_narrow_window() {
     picture(true, false);
+}
+
+#[test]
+fn and_in_both_at_once() {
+    picture(false, false);
 }
 
 #[test]
