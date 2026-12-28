@@ -336,6 +336,24 @@ final class KubeContextSettingsDraftTests: XCTestCase {
             [KubeSavedChart(title: "Requests", query: #"sum(rate(a{namespace="$ns",pod=~"$pod"}[$w]))"#, unit: .perSecond)], text())
     }
 
+    /// The entry refused, agents aren't given their leave to write either:
+    /// the sheet says that nothing was written.
+    func testAgentsGetNoLeaveWhereTheEntryIsRefused() throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let written = #"{ "kubernetes.contexts": { "acme-prod": { "class": null }, "fake-dev": {} } }"#
+        try written.write(to: url, atomically: true, encoding: .utf8)
+        let settings = Settings(url: url, watch: false)
+        let dev = context("fake-dev", KubeContextSettings(), false)
+        let page = page(settings, [dev])
+        page.openContextSettings(dev)
+        page.contextSettingsDraft?.defaultNamespace = "shop"
+        page.contextSettingsDraft?.agentWrites = true
+        page.saveContextSettings()
+        XCTAssertTrue(page.contextSettingsDraft?.problem?.contains("Nothing was written") == true, page.contextSettingsDraft?.problem ?? "saved")
+        XCTAssertEqual(text(), written)
+        XCTAssertEqual(settings.value("kubernetes.agentWrites")?.list ?? [], [])
+    }
+
     /// Production made remote or local: asked in red, the name typed, and
     /// only then written.
     func testMakingProductionLessStrictNeedsItsNameTyped() throws {

@@ -558,6 +558,54 @@ final class TerraformTestRunTests: XCTestCase {
         XCTAssertEqual(asked.count, 1)
     }
 
+    /// An answer may come minutes later: what was marked, or can't be read,
+    /// or was made plan-only meanwhile holds, whoever asked.
+    func testWhatWasMarkedWhileTheQuestionStoodHolds() async throws {
+        try realProviderRoot()
+        let lock = "provider \"registry.terraform.io/hashicorp/aws\" {\n  version = \"5.80.0\"\n  hashes = [\"h1:acme\"]\n}\n"
+        try lock.write(to: checkout.appendingPathComponent("envs/dev/.terraform.lock.hcl"), atomically: true, encoding: .utf8)
+        for arguments in [["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "all"]] {
+            _ = try await Git.run(arguments, in: checkout)
+        }
+        let recorder = try recorder()
+        let before = Settings.shared.fileText
+        defer { Settings.shared.save(text: before) }
+        var started: TerraformTestRun?
+        func begin(agent: String?, writableNow: Bool = true, meanwhile: String) async -> String? {
+            Settings.shared.save(text: "{\n}\n")
+            let outcome = await TerraformTestRun.begin(
+                card: card(.remote), checkout: checkout, file: nil, agent: agent, writable: true, settingPath: "", binary: recorder.wrapper,
+                results: TerraformTestResults(), registry: TerraformRunRegistry(), writableNow: { _ in writableNow },
+                ask: { _ in
+                    Settings.shared.save(text: meanwhile)
+                    return true
+                }, show: { _ in })
+            switch outcome {
+            case .failure(let refused): return refused.message
+            case .success(let run):
+                started = run
+                return nil
+            }
+        }
+        let production = #"{ "terraform.roots": { "envs/dev": { "class": "production" } } }"#
+        for agent in ["Claude Code in “acme”", nil] {
+            let risen = await begin(agent: agent, meanwhile: production)
+            XCTAssertTrue(risen?.contains("is production now") == true, risen ?? "it ran")
+        }
+        let unread = await begin(agent: "Claude Code in “acme”", meanwhile: #"{ "terraform.productionPattern": "(prod" }"#)
+        XCTAssertTrue(unread?.contains("isn't run") == true, unread ?? "it ran")
+        let planOnly = await begin(agent: nil, writableNow: false, meanwhile: "{\n}\n")
+        XCTAssertTrue(planOnly?.contains("creates real infrastructure") == true, planOnly ?? "it ran")
+        XCTAssertTrue(recorder.calls().isEmpty)
+        let same = await begin(agent: nil, meanwhile: "{\n}\n")
+        XCTAssertNil(same, "nothing changed: it runs")
+        // …and does run: its terraform test is started, not only allowed.
+        let run = try XCTUnwrap(started)
+        for _ in 0..<200 where run.isGoing { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertFalse(run.isGoing)
+        XCTAssertEqual(recorder.calls().map(\.arguments), [TerraformCommands.test()!])
+    }
+
     /// The owner's decision makes roots writable by default for a person;
     /// an agent's real-provider test keeps the rule agents had: a remote
     /// root only where its terraform.roots entry sets writable true.

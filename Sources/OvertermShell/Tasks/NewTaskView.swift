@@ -19,6 +19,8 @@ package struct NewTaskRequest {
     package var startStack: Bool = false
     /// The context to pin the tab to.
     package var kubeContext: String?
+    /// Where that context stood in this sheet's offer.
+    package var kubeOrigin: [URL?]?
     /// What the agent is to do.
     package var task: String = ""
     /// The repository's setup.
@@ -742,8 +744,8 @@ package struct NewTaskView: View {
                     branch: branch, base: from, agent: taskAgent, arguments: trying || agent == nil ? "" : TaskPreset.argumentsLine(arguments),
                     permissionMode: trying || agent == nil ? nil : permissionMode,
                     isolation: requestedIsolation, containerNetwork: containerNetwork,
-                    startStack: !trying && startStack, kubeContext: pin, task: text, setup: setup, layout: trying ? nil : picked, preset: preset,
-                    agents: trying ? tried : [], cloneDependencies: !trying && cloneDependencies))
+                    startStack: !trying && startStack, kubeContext: pin, kubeOrigin: offer?.choices.first { $0.context == pin }?.origin, task: text,
+                    setup: setup, layout: trying ? nil : picked, preset: preset, agents: trying ? tried : [], cloneDependencies: !trying && cloneDependencies))
             working = false
         }
     }

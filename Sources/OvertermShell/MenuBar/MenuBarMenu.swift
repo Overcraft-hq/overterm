@@ -20,6 +20,28 @@ package struct MenuBarMenu: Equatable, Sendable {
         case settings
     }
 
+    /// A figure's bar under its line: how full, and how worried to look.
+    package struct Meter: Equatable, Sendable {
+        package enum Level: String, Sendable { case normal, warning, critical }
+
+        /// 0…1.
+        package var fraction: Double
+        package var level: Level
+
+        package init(fraction: Double, level: Level = .normal) {
+            self.fraction = min(max(fraction.isFinite ? fraction : 0, 0), 1)
+            self.level = level
+        }
+
+        /// The level a share is at: warning from `warning`, critical from `critical`.
+        package static func level(of fraction: Double, warning: Double, critical: Double) -> Level {
+            fraction >= critical ? .critical : fraction >= warning ? .warning : .normal
+        }
+
+        /// "62 percent": what VoiceOver says of the bar.
+        package var spoken: String { String(format: "%d percent", Int((fraction * 100).rounded())) }
+    }
+
     package struct Row: Equatable, Sendable {
         /// Stable while the menu is open: a row whose id stays is updated
         /// in place.
@@ -28,16 +50,33 @@ package struct MenuBarMenu: Equatable, Sendable {
         /// The smaller line under it.
         package var detail: String?
         package var symbol: String?
-        /// Nil: a line that only says something.
+        /// Nil: a line that only says something — drawn in the label's
+        /// colours, never a disabled item's faint grey, and picks nothing.
         package var action: Action?
+        /// A bar under the line, for a figure that has a whole.
+        package var meter: Meter?
+        /// A count beside an action (the Inbox's).
+        package var badge: Int?
+        /// The smaller line is a warning (memory's pressure, a low volume):
+        /// said in its bar's colour.
+        package var detailWarns = false
 
-        package init(id: String, title: String, detail: String? = nil, symbol: String? = nil, action: Action? = nil) {
+        package init(
+            id: String, title: String, detail: String? = nil, symbol: String? = nil, action: Action? = nil, meter: Meter? = nil, badge: Int? = nil,
+            detailWarns: Bool = false
+        ) {
             self.id = id
             self.title = title
             self.detail = detail
             self.symbol = symbol
             self.action = action
+            self.meter = meter
+            self.badge = badge
+            self.detailWarns = detailWarns
         }
+
+        /// What VoiceOver says of an information line: its words, then its bar's.
+        package var spoken: String { ([title, detail, meter?.spoken].compactMap { $0 }).joined(separator: ", ") }
     }
 
     package struct Section: Equatable, Sendable {
@@ -88,12 +127,15 @@ package struct MenuBarMenu: Equatable, Sendable {
         package var isHome: Bool
         /// Under `disk.lowSpaceGB`.
         package var low: Bool
+        /// Its size, when known: the bar shows how full it is.
+        package var total: Int64?
 
-        package init(name: String, free: Int64, isHome: Bool, low: Bool) {
+        package init(name: String, free: Int64, isHome: Bool, low: Bool, total: Int64? = nil) {
             self.name = name
             self.free = free
             self.isHome = isHome
             self.low = low
+            self.total = total
         }
     }
 
@@ -133,7 +175,7 @@ package struct MenuBarMenu: Equatable, Sendable {
     static func needsYou(_ input: Input, now: Date) -> Section {
         var rows: [Row] = []
         if input.waiting.isEmpty {
-            rows.append(Row(id: "needs.none", title: "Nothing needs you"))
+            rows.append(Row(id: "needs.none", title: "Nothing needs you", symbol: "checkmark.circle"))
         }
         for tab in input.waiting.prefix(waitingShown) {
             rows.append(
@@ -141,9 +183,12 @@ package struct MenuBarMenu: Equatable, Sendable {
         }
         let more = input.waiting.count - waitingShown
         if more > 0 {
-            rows.append(Row(id: "needs.more", title: String(format: "%d more in the Inbox", more), action: .inbox))
+            rows.append(Row(id: "needs.more", title: String(format: "%d more in the Inbox", more), symbol: "ellipsis.circle", action: .inbox))
         }
-        rows.append(Row(id: "needs.inbox", title: "Open Inbox", symbol: "tray", action: .inbox))
+        rows.append(
+            Row(
+                id: "needs.inbox", title: "Open Inbox", symbol: input.waiting.isEmpty ? "tray" : "tray.full", action: .inbox,
+                badge: input.waiting.isEmpty ? nil : input.waiting.count))
         let title = input.waiting.isEmpty ? "Needs You" : "Needs You — " + input.summary
         return Section(title: title, rows: rows)
     }
@@ -175,20 +220,23 @@ package struct MenuBarMenu: Equatable, Sendable {
     static func thisMac(_ input: Input) -> Section {
         var rows: [Row] = []
         let cpu = input.cpu.map { String(format: "CPU %d%%", Int((min(max($0, 0), 1) * 100).rounded())) } ?? "CPU —"
-        rows.append(Row(id: "mac.cpu", title: cpu, symbol: "cpu"))
+        rows.append(Row(id: "mac.cpu", title: cpu, symbol: "cpu", meter: input.cpu.map(cpuMeter)))
         var memory = "Memory —"
         if let used = input.memoryUsed {
             memory = "Memory " + MenuBarStatus.compact(Int64(clamping: used), binary: true) + " used"
             if let total = input.memoryTotal { memory += " of " + MenuBarStatus.compact(Int64(clamping: total), binary: true) }
         }
-        rows.append(Row(id: "mac.memory", title: memory, detail: input.pressure.map { "Memory pressure: " + $0 }, symbol: "memorychip"))
+        rows.append(
+            Row(
+                id: "mac.memory", title: memory, detail: input.pressure.map { "Memory pressure: " + $0 }, symbol: "memorychip",
+                meter: memoryMeter(used: input.memoryUsed, total: input.memoryTotal, pressure: input.pressure), detailWarns: input.pressure != nil))
         // The home's volume always; another only while it is low.
         for volume in input.volumes where volume.isHome || volume.low {
             rows.append(
                 Row(
                     id: "mac.volume." + volume.name, title: volume.name + ": " + MenuBarStatus.compact(volume.free, binary: false) + " available",
-                    detail: volume.low ? "Low — the Disk page shows what could go" : nil, symbol: volume.low ? "exclamationmark.triangle" : "internaldrive"
-                ))
+                    detail: volume.low ? "Low — the Disk page shows what could go" : nil, symbol: volume.low ? "exclamationmark.triangle" : "internaldrive",
+                    meter: diskMeter(volume), detailWarns: volume.low))
         }
         if input.volumes.isEmpty { rows.append(Row(id: "mac.volume", title: "Disk —", symbol: "internaldrive")) }
         if let listening = input.listening, listening > 0 {
@@ -200,9 +248,36 @@ package struct MenuBarMenu: Equatable, Sendable {
         if let forwards = input.forwards, forwards > 0 {
             rows.append(Row(id: "mac.forwards", title: forwards == 1 ? "1 Kubernetes forward" : String(format: "%d Kubernetes forwards", forwards), symbol: "arrow.left.arrow.right"))
         }
-        rows.append(Row(id: "mac.activity", title: "Open Activity", action: .activity))
-        rows.append(Row(id: "mac.disk", title: "Open Disk", action: .disk))
+        rows.append(Row(id: "mac.activity", title: "Open Activity", symbol: "waveform.path.ecg", action: .activity))
+        rows.append(Row(id: "mac.disk", title: "Open Disk", symbol: "chart.pie", action: .disk))
         return Section(title: "This Mac", rows: rows)
+    }
+
+    /// The CPU's bar: orange from 70%, red from 90%.
+    static func cpuMeter(_ cpu: Double) -> Meter {
+        let share = min(max(cpu, 0), 1)
+        return Meter(fraction: share, level: Meter.level(of: share, warning: 0.7, critical: 0.9))
+    }
+
+    /// Memory's bar: how much is used of all of it, coloured by macOS's
+    /// pressure — not by the share, which a Mac keeps high on purpose.
+    static func memoryMeter(used: UInt64?, total: UInt64?, pressure: String?) -> Meter? {
+        guard let used, let total, total > 0 else { return nil }
+        let level: Meter.Level = pressure == "critical" ? .critical : pressure == "warning" ? .warning : .normal
+        return Meter(fraction: Double(used) / Double(total), level: level)
+    }
+
+    /// A volume's bar: how full it is; red while under `disk.lowSpaceGB`.
+    static func diskMeter(_ volume: Volume) -> Meter? {
+        guard let total = volume.total, total > 0 else { return nil }
+        let full = 1 - Double(min(max(volume.free, 0), total)) / Double(total)
+        return Meter(fraction: full, level: volume.low ? .critical : .normal)
+    }
+
+    /// A quota's bar: orange from 75%, red from 90%.
+    static func usageMeter(_ percent: Double) -> Meter {
+        let share = min(max(percent / 100, 0), 1)
+        return Meter(fraction: share, level: Meter.level(of: share, warning: 0.75, critical: 0.9))
     }
 
     static func agents(_ input: Input, now: Date) -> Section {
@@ -216,9 +291,12 @@ package struct MenuBarMenu: Equatable, Sendable {
         let spent = input.usage.compactMap(\.spentToday).filter { $0 > 0 }
         if !spent.isEmpty {
             let total = spent.reduce(0, +)
-            rows.append(Row(id: "agents.spend", title: String(format: "Today ≈ $%.2f", total), detail: "An estimate at list API prices — not your bill"))
+            rows.append(
+                Row(
+                    id: "agents.spend", title: String(format: "Today ≈ $%.2f", total), detail: "An estimate at list API prices — not your bill",
+                    symbol: "dollarsign.circle"))
         }
-        rows.append(Row(id: "agents.usage", title: "Open Usage", action: .usage))
+        rows.append(Row(id: "agents.usage", title: "Open Usage", symbol: "chart.bar", action: .usage))
         return Section(title: "Agents", rows: rows)
     }
 
@@ -233,7 +311,7 @@ package struct MenuBarMenu: Equatable, Sendable {
         }
         let title = String(format: "%@ — %@ %d%% used", usage.provider, meter, Int(used.rounded()))
         let detail = [age, usage.resets.isEmpty ? nil : usage.resets].compactMap { $0 }.joined(separator: " · ")
-        return Row(id: id, title: title, detail: detail.isEmpty ? nil : detail, symbol: "gauge.with.needle")
+        return Row(id: id, title: title, detail: detail.isEmpty ? nil : detail, symbol: "gauge.with.needle", meter: usageMeter(used))
     }
 
     static func clipboard(_ input: Input) -> Section {
@@ -242,22 +320,22 @@ package struct MenuBarMenu: Equatable, Sendable {
                 title: "Clipboard History",
                 rows: [
                     Row(id: "clip.state", title: "On", symbol: "doc.on.clipboard"),
-                    Row(id: "clip.open", title: "Open Clipboard History", action: .clipboardHistory),
+                    Row(id: "clip.open", title: "Open Clipboard History", symbol: "list.clipboard", action: .clipboardHistory),
                 ])
         }
         return Section(
             title: "Clipboard History",
             rows: [
                 Row(id: "clip.state", title: "Off", symbol: "doc.on.clipboard"),
-                Row(id: "clip.turnOn", title: "Turn On…", action: .clipboardSettings),
+                Row(id: "clip.turnOn", title: "Turn On…", symbol: "switch.2", action: .clipboardSettings),
             ])
     }
 
     static let footer = Section(
         title: nil,
         rows: [
-            Row(id: "footer.window", title: "New Window", action: .newWindow),
-            Row(id: "footer.settings", title: "Settings…", action: .settings),
+            Row(id: "footer.window", title: "New Window", symbol: "macwindow.badge.plus", action: .newWindow),
+            Row(id: "footer.settings", title: "Settings…", symbol: "gearshape", action: .settings),
         ])
 
     /// Every row's id, in order: whether an open menu can be updated in place.

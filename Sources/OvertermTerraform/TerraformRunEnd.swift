@@ -36,6 +36,8 @@ package struct TerraformRunEnd: Equatable, Sendable {
         switch phase {
         case .applied(TerraformApplyRun.stillLocked): TerraformRunEnd(text: "Apply of \(root) @\(workspace) done, its state may still be locked", failed: false)
         case .applied: TerraformRunEnd(text: "Apply of \(root) @\(workspace) done", failed: false)
+        case .failed(let said) where said.hasPrefix(TerraformApplyRun.notKnown):
+            TerraformRunEnd(text: "Apply of \(root) @\(workspace) ended, not known how", failed: true)
         case .failed: TerraformRunEnd(text: "Apply of \(root) @\(workspace) failed", failed: true)
         case .stopped: TerraformRunEnd(text: "Apply of \(root) @\(workspace) stopped", failed: true)
         case .running, .stopping: nil

@@ -243,11 +243,23 @@ package final class MenuBarItem: NSObject, NSMenuDelegate {
         }
     }
 
+    /// An action is a plain item; a line that only says something is a
+    /// view of its own (`MenuBarRowView`) — a disabled item would do
+    /// nothing too, but macOS draws it in a grey the menu all but hides.
     private func fill(_ item: NSMenuItem, with row: MenuBarMenu.Row) {
         if item.title != row.title { item.title = row.title }
+        item.isEnabled = true
+        guard row.action != nil else {
+            let view = item.view as? MenuBarRowView ?? MenuBarRowView()
+            view.show(row)
+            if item.view !== view { item.view = view }
+            return
+        }
         if item.subtitle != row.detail { item.subtitle = row.detail }
         item.image = row.symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
-        item.isEnabled = row.action != nil
+        if item.badge?.itemCount != row.badge ?? 0 || (item.badge == nil) != (row.badge == nil) {
+            item.badge = row.badge.map { NSMenuItemBadge(count: $0) }
+        }
     }
 
     /// What the menu says now, from the models as they stand.
@@ -281,7 +293,7 @@ package final class MenuBarItem: NSObject, NSMenuDelegate {
         input.volumes = guarded.readings.map { reading in
             MenuBarMenu.Volume(
                 name: reading.name ?? (reading.key == "home" ? "Your disk" : "Another volume"), free: reading.space.free,
-                isHome: reading.key == "home", low: guarded.level(of: reading) != .ok)
+                isHome: reading.key == "home", low: guarded.level(of: reading) != .ok, total: reading.space.total)
         }
         input.working = tabs.count(where: { Self.isWorkingAgent($0) })
         input.waitingAgents = tabs.count(where: { $0.activity.mark == .waiting && $0.askableAgent != nil })

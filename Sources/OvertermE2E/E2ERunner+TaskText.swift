@@ -40,6 +40,21 @@ extension E2ERunner {
         // The stand-in goes with its tab.
         app.closeTabsWithoutAsking([tab])
         await taskTextAtAQuestionChecks(node: node, in: folder)
+        await askAgentInANewTabChecks(node: node, in: folder)
+    }
+
+    /// Ask Agent's new tab: its question goes to the agent, not to the shell
+    /// that is only starting, where the agent's line cleared it.
+    private func askAgentInANewTabChecks(node: String, in folder: URL) async {
+        let got = scratch.appendingPathComponent("ask-text")
+        let line = "(exec -a claude \(node) 'stty raw -echo; printf \"> \"; cat > \(got.path)')"
+        guard let tab = app.newTab(in: folder, environment: [:], kubePin: nil, running: line) else { return check("a tab for the question", false) }
+        let question = "Bu hata neden oluyor?"
+        let outcome = await app.typeOnceUp(AgentText(scrubbing: question), intoAgent: tab, timeout: 30)
+        check("Ask Agent's question is typed into its new tab", outcome == .sent, "\(outcome)")
+        func read() -> String { (try? String(contentsOf: got, encoding: .utf8)) ?? "" }
+        check("once its agent is up, and not sent", await eventually(5) { read().contains(question) } && !read().hasSuffix("\r"), read().debugDescription)
+        app.closeTabsWithoutAsking([tab])
     }
 
     /// An agent slow to draw that asks first whether the folder is trusted:

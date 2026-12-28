@@ -58,13 +58,16 @@ extension KubernetesPageModel {
         case .failure(let refused):
             contextSettingsDraft?.problem = refused.reason
         case .success(let (contexts, agentWrites)):
-            settingsStore.set(contextsKey, contexts, by: .kubernetesContexts)
-            if agentWrites != names { settingsStore.set(agentWritesKey, .list(agentWrites), by: .kubernetesContexts) }
-            // A file that doesn't parse is the user's to fix: Settings writes nothing then.
-            guard settingsStore.fileValue(contextsKey) == contexts, settingsStore.fileValue(agentWritesKey)?.list ?? [] == agentWrites else {
+            // Agents' leave to write only with the entry it belongs to: that
+            // refused, nothing is written.
+            guard settingsStore.set(contextsKey, contexts, by: .kubernetesContexts) else {
                 contextSettingsDraft?.problem =
                     settingsStore.marksNotRead[contextsKey].map { "\($0). Nothing was written: mend it in Settings ▸ Kubernetes, in settings.json, first." }
-                    ?? "settings.json doesn't parse, so nothing was written: fix it in Settings ▸ Kubernetes first."
+                    ?? "settings.json couldn't be written, so nothing was changed."
+                return
+            }
+            guard agentWrites == names || settingsStore.set(agentWritesKey, .list(agentWrites), by: .kubernetesContexts) else {
+                contextSettingsDraft?.problem = "The context's settings were saved, but what agents may write there wasn't: settings.json couldn't be written."
                 return
             }
             closeContextSettings()

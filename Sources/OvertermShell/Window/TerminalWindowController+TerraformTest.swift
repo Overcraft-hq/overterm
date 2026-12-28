@@ -43,11 +43,16 @@ extension TerminalWindowController {
     /// there). A failure whose message is empty was declined.
     @discardableResult
     package func startTerraformTest(_ card: TerraformRootCard, checkout: URL, file: String?, agent: String?) async -> Result<TerraformTestRun, TerraformReadFailure> {
-        let entry = Settings.shared.value("terraform.roots")?.entries.flatMap { TerraformRootSettings.entry(for: card.path, in: $0) }
-        let writable = TerraformTestRun.writable(rootClass: card.rootClass, setting: entry?["writable"]?.bool, agent: agent != nil)
+        let writable = { (rootClass: TerraformClass) -> Bool in
+            // Every spelling of the root's key: one set to plan only is plan only.
+            let entries = Settings.shared.value("terraform.roots")?.entries ?? [:]
+            let said = TerraformRootSettings.equivalentKeys(for: card.path, among: entries.keys).compactMap { entries[$0]?["writable"]?.bool }
+            let setting: Bool? = said.isEmpty ? nil : !said.contains(false)
+            return TerraformTestRun.writable(rootClass: rootClass, setting: setting, agent: agent != nil)
+        }
         return await TerraformTestRun.begin(
-            card: card, checkout: checkout, file: file, agent: agent, writable: writable,
-            settingPath: Settings.shared.terraformPath,
+            card: card, checkout: checkout, file: file, agent: agent, writable: writable(card.rootClass),
+            settingPath: Settings.shared.terraformPath, writableNow: writable,
             ask: { [weak self] question in await self?.askTerraformTest(question, card: card, agent: agent != nil) ?? false },
             show: { [weak self] run in self?.showTerraformTest(run) })
     }

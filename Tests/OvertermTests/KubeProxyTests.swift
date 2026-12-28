@@ -366,6 +366,33 @@ final class KubeProxyTests: XCTestCase {
         }
     }
 
+    /// A context's cluster and user may stand in other files than it does:
+    /// one of those broken by now, a third file's of the same name would
+    /// take their place, which is another cluster with other rights.
+    func testAContextWhoseClusterWentElsewhereStartsNothing() throws {
+        func servers(_ port: Int) -> String {
+            "clusters:\n- name: c\n  cluster: {server: 'http://127.0.0.1:\(port)'}\nusers:\n- name: u\n  user: {username: a\(port)}\n"
+        }
+        let own = try write(servers(1), to: "own.yaml")
+        let context = try write("contexts:\n- name: fake-dev\n  context: {cluster: c, user: u}\n", to: "context.yaml")
+        let other = try write(servers(2), to: "other.yaml")
+        let files = [own, context, other]
+        let picked = try XCTUnwrap(KubeContextList.load(files: files, settings: [:], guarded: true, home: base).context(named: "fake-dev"))
+        XCTAssertEqual(picked.server, "http://127.0.0.1:1")
+        let kubectl = try standIn()
+        let made = planner(kubeconfigs: files, kubectl: kubectl)
+        let configuration = KubeProxies.Configuration(kubectlPath: kubectl.path)
+        XCTAssertNoThrow(try awaitResult { try await made.plan(picked, configuration: configuration, serverMinor: nil) })
+        XCTAssertNil(KubeContextList.moved(picked, in: files, guarded: true, home: base))
+        _ = try write("clusters: [unclosed\n", to: "own.yaml")
+        XCTAssertThrowsError(try awaitResult { try await made.plan(picked, configuration: configuration, serverMinor: nil) }) {
+            XCTAssertEqual($0 as? KubeProxyProblem, .noKubeconfig)
+        }
+        let given = KubeContextList.forKubectl(files, guarded: true, home: base)
+        XCTAssertEqual(given.map(\.lastPathComponent), ["context.yaml", "other.yaml"])
+        XCTAssertNotNil(KubeContextList.moved(picked, in: given, guarded: true, home: base), "nor a terminal pinned to it")
+    }
+
     // MARK: Started
 
     /// The stand-in kubectl writes what it was given and makes the socket:

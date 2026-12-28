@@ -1603,7 +1603,14 @@ quota with its age — a rolled-over one says so, never a percentage —,
 today's estimate; Open Usage), the clipboard history (on: Open Clipboard
 History; off: Turn On… opens Settings ▸ Clipboard — the held setting is
 never changed from the menu), New Window and Settings…. Its words are
-`MenuBarStatus` and `MenuBarMenu`, pure (`MenuBarStatusTests`).
+`MenuBarStatus` and `MenuBarMenu`, pure (`MenuBarStatusTests`): each row
+with its symbol, a line that only says something with its bar
+(`MenuBarMenu.Meter` — CPU, memory coloured by macOS's pressure, a
+volume's fill, a quota) and what VoiceOver says of it (`Row.spoken`), the
+Inbox's count a badge. An action is a plain `NSMenuItem`; a line that
+only says something is a `MenuBarRowView` in the label's colours, picking
+nothing — never a disabled item, whose grey the translucent menu all but
+hid.
 
 It reads nothing of its own. The census's meters are a level of their own
 (`ActivityLevel.meters`: the system's counters, no process beyond the
@@ -2252,7 +2259,8 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   shell's line on the screen and its question may be about to come. While
   the agent asks something (`AgentPrompt.question`, `showsDialog`) nothing
   is typed and no time runs out; one that asks between the text and its
-  Return gets no Return.
+  Return gets no Return. Ask Agent's new tab waits the same way
+  (`typeOnceUp`), and its question isn't sent.
 - New Task's presets (GIT-N10: `TaskPreset`, `TaskPresetStore`): named
   per repository — From, the agent and arguments added after Settings ▸
   Agents' (`agentCommand(arguments:)`), the files copied, the setup
@@ -3332,7 +3340,9 @@ looks like bash's prompt and isn't: a `read -e` in its startup files, which
 sets the terminal the same way with bash alone in front. The line goes in as
 its answer, and a ⌃C, if something was typed, ends the question. After a minute
 without a prompt nothing is typed: the pane's header says so, with Try
-Again. The line is never cut, and never typed without its denials.
+Again, before which ⌃C clears what was left on the line. An agent's line is
+made again then (`typeFirstLineAgain(in:)`): what is denied it goes by the
+marks of now. The line is never cut, and never typed without its denials.
 
 **Recognised** (`Agent.of(processName:)`, `Agent.of(arguments:)`, pure) by
 process name — `claude`, `codex` (its npm wrapper execs the native binary),

@@ -401,6 +401,7 @@ package final class TerminalView: NSView {
     /// bracketed paste on, a newline inside the pasted text is literal.
     package func pressReturn() {
         guard !refusesInput(.typed), let surface else { return }
+        if untyped?.gaveUp == true { untyped?.noteKey(0x24) }
         Self.press(surface, keycode: 0x24, mods: GHOSTTY_MODS_NONE, codepoint: 0x0D)  // kVK_Return
     }
 
@@ -931,7 +932,7 @@ package final class TerminalView: NSView {
     /// A key went in before the pane's first line did, a modifier's own aside.
     private func noteTyped(_ ev: ghostty_input_key_s) {
         guard untyped != nil, ev.action != GHOSTTY_ACTION_RELEASE, !(0x36...0x3F).contains(ev.keycode) else { return }
-        untyped?.typed = true
+        untyped?.noteKey(ev.keycode)
     }
 
     /// A key another pane was given, under Mirror Keys: refused while

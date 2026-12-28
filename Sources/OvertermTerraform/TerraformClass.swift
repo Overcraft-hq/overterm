@@ -72,10 +72,35 @@ package struct TerraformRootSettings: Equatable, Sendable {
         key(for: path, among: roots.keys).flatMap { roots[$0] }
     }
 
+    /// `path`'s settings when more than one key names its folder
+    /// (`envs/prod/` and `envs/dev/../prod`): the strongest guard of them
+    /// all — production if any says so, plan only if any is — so a second
+    /// spelling never loosens what the first one set. Pure.
+    package static func entry(for path: String, in roots: [String: TerraformRootSettings]) -> TerraformRootSettings? {
+        let keys = equivalentKeys(for: path, among: roots.keys)
+        let entries = keys.compactMap { roots[$0] }
+        guard var merged = entries.first else { return nil }
+        let classes = entries.compactMap(\.rootClass)
+        merged.rootClass = classes.contains(.production) ? .production : classes.first
+        merged.writable = entries.allSatisfy(\.writable)
+        merged.displayName = entries.lazy.compactMap(\.displayName).first
+        return merged
+    }
+
+    /// Every key of `keys` that names `path`'s folder, the one written just
+    /// so first, then the others sorted: the same folder said another way,
+    /// or in other letters (`key`).
+    package static func equivalentKeys(for path: String, among keys: some Collection<String>) -> [String] {
+        let plain = plain(path)
+        let others = keys.sorted().filter { $0 != path && Self.plain($0).caseInsensitiveCompare(plain) == .orderedSame }
+        return (keys.contains(path) ? [path] : []) + others.filter { Self.plain($0) == plain } + others.filter { Self.plain($0) != plain }
+    }
+
     /// Which of `keys` is `path`'s: the one written just so, else the same
-    /// folder said another way — `./envs/prod`, `envs/prod/`, "." for the
-    /// top, whose path is "" —, else in other letters: `Envs/Prod` is one
-    /// folder with `envs/prod` on a Mac's disk.
+    /// folder said another way — `./envs/prod`, `envs/prod/`,
+    /// `envs/dev/../prod`, "." for the top, whose path is "" —, else in
+    /// other letters: `Envs/Prod` is one folder with `envs/prod` on a
+    /// Mac's disk.
     package static func key(for path: String, among keys: some Collection<String>) -> String? {
         if keys.contains(path) { return path }
         let plain = plain(path)
@@ -84,7 +109,11 @@ package struct TerraformRootSettings: Equatable, Sendable {
     }
 
     private static func plain(_ path: String) -> String {
-        path.trimmingCharacters(in: .whitespaces).split(separator: "/").filter { $0 != "." }.joined(separator: "/")
+        var parts: [Substring] = []
+        for part in path.trimmingCharacters(in: .whitespaces).split(separator: "/") where part != "." {
+            if part == "..", let last = parts.last, last != ".." { parts.removeLast() } else { parts.append(part) }
+        }
+        return parts.joined(separator: "/")
     }
 }
 
