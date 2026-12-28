@@ -1,0 +1,22 @@
+{"answer":5433,"input":{"command":["postgres","-p","5433"],"kind":"postgres"}}
+{"answer":5434,"input":{"command":["postgres","--port=5434"],"kind":"postgres"}}
+{"answer":5435,"input":{"command":["postgres","-c","port=5435"],"kind":"postgres"}}
+{"answer":5436,"input":{"command":["postgres","-cport=5436"],"kind":"postgres"}}
+{"answer":6000,"input":{"command":["sh","-c","exec postgres -p 6000 -c max_connections=10"],"kind":"postgres"}}
+{"answer":null,"input":{"command":["postgres","-p"],"kind":"postgres"}}
+{"answer":null,"input":{"command":["postgres","-p","70000"],"kind":"postgres"}}
+{"answer":5437,"input":{"command":["postgres","-p","x","-p","5437"],"kind":"postgres"}}
+{"answer":null,"input":{"command":["postgres","-c","port="],"kind":"postgres"}}
+{"answer":3307,"input":{"command":["mysqld","-P","3307"],"kind":"mysql"}}
+{"answer":3308,"input":{"command":["mysqld","--port=3308"],"kind":"mysql"}}
+{"answer":3309,"input":{"command":["mariadbd","--port","3309"],"kind":"mariadb"}}
+{"answer":6380,"input":{"command":["redis-server","--port","6380"],"kind":"redis"}}
+{"answer":27018,"input":{"command":["mongod","--port=27018"],"kind":"mongodb"}}
+{"answer":9091,"input":{"command":["prometheus","--web.listen-address=0.0.0.0:9091"],"kind":"prometheus"}}
+{"answer":9100,"input":{"command":["minio","server","/data","--address",":9100"],"kind":"s3"}}
+{"answer":9101,"input":{"command":["minio","server","--address=:+9101"],"kind":"s3"}}
+{"answer":null,"input":{"command":["clickhouse","--port","9000"],"kind":"clickhouse"}}
+{"answer":null,"input":{"command":[],"kind":"postgres"}}
+{"answer":5438,"input":{"command":["postgres\t-p\n5438"],"kind":"postgres"}}
+{"answer":6381,"input":{"command":["redis-server","--port","6381","--port","nope"],"kind":"redis"}}
+{"answer":null,"input":{"command":["postgres","-p","-5"],"kind":"postgres"}}

@@ -5493,6 +5493,7 @@ dependencies = [
  "jiff 1.1.1",
  "overterm-answers",
  "overterm-command-line",
+ "overterm-database",
  "overterm-logs",
  "overterm-masking",
  "overterm-net",

@@ -80,7 +80,8 @@ pub struct RestartPolicy {
     pub maximum_retry_count: Option<i64>,
 }
 
-/// Inspect's `HostConfig`, as far as the settings read it.
+/// Inspect's `HostConfig`, as far as the settings — and a database's
+/// connection, by its network — read it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct HostConfig {
     #[serde(rename = "Memory", default)]
@@ -97,6 +98,9 @@ pub struct HostConfig {
     pub restart_policy: Option<RestartPolicy>,
     #[serde(rename = "AutoRemove", default)]
     pub auto_remove: Option<bool>,
+    /// `host`, `none`, `container:<id>`, a network's name.
+    #[serde(rename = "NetworkMode", default)]
+    pub network_mode: Option<String>,
 }
 
 /// What inspect says a container has now.
