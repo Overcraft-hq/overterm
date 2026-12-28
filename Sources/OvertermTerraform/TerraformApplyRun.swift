@@ -24,6 +24,10 @@ package struct TerraformApplyMarker: Codable, Equatable, Sendable {
     package var at: Date
     /// The program's name: `terraform`, `tofu`. None in an older marker.
     package var tool: String?
+    /// Where its state is (`TerraformUnsavedState.Place`): the backend's
+    /// type, and a local one's file. None in an older marker.
+    package var backend: String?
+    package var stateFile: String?
 
     /// Now, to the second: what the marker keeps survives its JSON whole.
     package static var now: Date { Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down)) }
@@ -616,6 +620,12 @@ package final class TerraformApplyRun: ObservableObject, Identifiable {
         TerraformApplyGroupRegistry.shared.remove(ObjectIdentifier(self))
     }
 
+    /// Terraform's own words. It lets go of the lock last, with the state
+    /// saved: whatever fails before that has an error of its own.
+    package static let notReleased = "Error releasing the state lock"
+    package static let stillLocked =
+        "Applied, and the state is saved. Terraform couldn't release the state's lock: plan again — if it is still held, that plan names it, and it can be cleared there."
+
     /// The end: the exit code and an `apply` summary decide (spike 24).
     package func ended(status: Int32?, stderr: String) {
         guard isGoing else { return }
@@ -641,9 +651,19 @@ package final class TerraformApplyRun: ObservableObject, Identifiable {
         if status == 0, let summary {
             phase = .applied("Apply complete — \(summary.add) added, \(summary.change) changed, \(summary.remove) destroyed.")
         } else if let unsaved {
-            phase = .failed(unsaved.sentence(applied: done, tool: marker.tool ?? "terraform", workspace: marker.workspace))
+            let place = TerraformUnsavedState.Place(hasWorkspaces: marker.backend != "http", stateFile: marker.stateFile)
+            phase = .failed(unsaved.sentence(applied: done, tool: marker.tool ?? "terraform", workspace: marker.workspace, place: place))
+        } else if status == 1, done > 0, done == rows.count,
+            diagnostics.filter({ $0.severity == .error }).map(\.summary) == [Self.notReleased]
+        {
+            phase = .applied(Self.stillLocked)
         } else if interrupts > 0 {
             phase = .stopped("Stopped: state saved, \(done) applied; running resources may be left tainted.")
+        } else if status == 0, failed == 0, !diagnostics.contains(where: { $0.severity == .error }) {
+            // A log cut short by a full disk, or a script around terraform:
+            // no failure is known of, nor that all of it was applied.
+            phase = .failed(
+                "Not known how the apply ended: it exited with 0, but its log has no summary. \(done) applied by what the log has. Plan again to see the state.")
         } else if let status {
             let first = diagnostics.first { $0.severity == .error }?.summary
             phase = .failed(
@@ -745,9 +765,11 @@ package final class TerraformApplyRun: ObservableObject, Identifiable {
         let environment = record.environment
         let descriptor = record.file.descriptor
         let mask = record.mask
+        let place = TerraformUnsavedState.Place(card.facts.backend, workspace: record.workspace, root: root)
         let base = TerraformApplyMarker(
             pid: 0, started: 0, executable: TerraformApplyLaunch.shell, checkout: checkout.standardizedFileURL.path, root: card.path, name: card.name,
-            workspace: record.workspace, rootClass: card.rootClass.rawValue, identity: identity?.description, at: TerraformApplyMarker.now, tool: binary.lastPathComponent)
+            workspace: record.workspace, rootClass: card.rootClass.rawValue, identity: identity?.description, at: TerraformApplyMarker.now, tool: binary.lastPathComponent,
+            backend: card.facts.backend.type, stateFile: place.stateFile)
         let spawned = await TerraformPanelModel.blocking { () -> Result<(URL, TerraformApplyMarker), TerraformReadFailure> in
             do {
                 let folder = try TerraformRunFolder.makeRun()
@@ -786,13 +808,24 @@ package final class TerraformApplyRun: ObservableObject, Identifiable {
         }
     }
 
+    /// What a detached apply holds. 2.0.6 and older wrote an S3-like
+    /// store's state without the store: the root says which it is.
+    package static func key(of marker: TerraformApplyMarker) -> String {
+        let root = URL(fileURLWithPath: marker.checkout).appendingPathComponent(marker.root)
+        guard let identity = marker.identity else { return root.standardizedFileURL.path }
+        guard marker.backend == nil || marker.backend == "s3",
+            let now = TerraformStateIdentity.of(backend: TerraformRootFacts.readIdentity(root: root).backend, workspace: marker.workspace, root: root),
+            now.ofAnyStore.description == identity
+        else { return identity }
+        return now.description
+    }
+
     /// An apply found running after Overterm last quit (or its record lost):
     /// followed again from its files' start.
     package static func reattach(folder: URL, marker: TerraformApplyMarker) -> TerraformApplyRun {
-        let key = marker.identity ?? URL(fileURLWithPath: marker.checkout).appendingPathComponent(marker.root).standardizedFileURL.path
         // Masked as before the crash: the plan's values, as its folder keeps them.
         let run = TerraformApplyRun(
-            marker: marker, folder: folder, plan: nil, identity: nil, key: key, reattached: true, child: nil, mask: TerraformValueMask.read(folder))
+            marker: marker, folder: folder, plan: nil, identity: nil, key: key(of: marker), reattached: true, child: nil, mask: TerraformValueMask.read(folder))
         run.log.append(
             "An apply in \(marker.name) has been running since \(TerraformPlanRun.clock(marker.at)), started before Overterm last quit: followed again.")
         run.follow()

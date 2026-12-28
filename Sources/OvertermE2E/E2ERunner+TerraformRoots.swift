@@ -107,6 +107,27 @@ extension E2ERunner {
             "with no credential and no call home",
             versions.first.map { TerraformGuards.credentials(in: Dictionary(uniqueKeysWithValues: $0.names.map { ($0, "") })).isEmpty } == true
                 && versions.first?.values["CHECKPOINT_DISABLE"] == "1", "\(versions.first?.names ?? [])")
+        // A mark nobody understands: said on the panel, agents held back,
+        // no root called production by it.
+        if let root = app.window?.contentView {
+            let kept = Settings.shared.fileText
+            let said = "terraform.panel.marksNotRead"
+            check("with nothing marked the panel says nothing of marks", Self.accessibilityElement(said, in: root) == nil)
+            Settings.shared.save(text: "{ \"terraform.productionPattern\": \"(prod\" }\n")
+            check(
+                "a pattern that is none is said on the panel",
+                await eventually(5) { Self.accessibilityElement(said, in: root)?.text.contains("isn't a regular expression") == true },
+                "\(Settings.shared.marksNotRead)")
+            check(
+                "and Claude Code starts with Terraform's writes denied",
+                TerraformAgentGuard.carriesRules(app.agentCommand(.claude, in: checkout).command))
+            check("no root is production by it", !panel.roots.contains(where: \.isProduction))
+            Settings.shared.save(text: kept)
+            check("mended, the panel says nothing", await eventually(5) { Self.accessibilityElement(said, in: root) == nil })
+            check(
+                "and nothing is guarded",
+                await eventually(10) { !TerraformAgentGuard.carriesRules(self.app.agentCommand(.claude, in: checkout).command) })
+        }
         // Marked once the version is in: the mark reads the roots again.
         Settings.shared.set("terraform.roots", Self.prodRootMarked)
         defer { Settings.shared.set("terraform.roots", nil) }

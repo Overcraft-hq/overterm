@@ -41,7 +41,7 @@ package struct TerraformValidateLineView: View {
     private var color: Color {
         switch folder.state {
         case .problems(let errors, _) where errors > 0: TerraformPanelView.production
-        case .problems, .needsInit, .failed, .noTerraform: theme.orangeText
+        case .problems, .needsInit, .carried, .failed, .noTerraform: theme.orangeText
         default: theme.text2
         }
     }

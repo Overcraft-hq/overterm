@@ -195,6 +195,8 @@ package enum TerraformAgentGuard {
 ///   unknown again. Each launch it answers also starts a read again, so a
 ///   production root merged into a worktree the panel never shows reaches
 ///   the next launch.
+/// - **A mark not understood** (`TerraformClassSettings.notRead`) isn't
+///   "nothing marked": no checkout is known to have none meanwhile.
 /// - **Unknown** — never read, read and capped, not listable — is guarded,
 ///   and read off the main thread (`decide`, once at a time a checkout).
 /// No walk, no file read on the main thread. New Task awaits `decide`.
@@ -228,7 +230,8 @@ package final class TerraformAgentGuards {
             let marked = paths.contains { TerraformRootSettings.entry(for: $0, in: current.roots)?.rootClass == .production }
             return settings == current || marked ? true : nil
         case .noProduction(let settings, let identities):
-            guard settings == current, identities == TerraformRootStore.shared.productionIdentities else { return nil }
+            // A complete read says nothing of a mark that wasn't understood.
+            guard current.notRead.isEmpty, settings == current, identities == TerraformRootStore.shared.productionIdentities else { return nil }
             return false
         case nil: return nil
         }

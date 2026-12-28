@@ -218,13 +218,16 @@ package enum AgentSandbox {
 
     // MARK: Claude Code
 
-    /// The `sandbox` block of Claude Code's settings for `profile`: on,
+    /// The `sandbox` block of Claude Code's settings for `profile`: on, or
+    /// Claude Code doesn't start (`failIfUnavailable`: without it, and by
+    /// default, its commands run outside a sandbox that couldn't start, or
+    /// that failed later in the session, under a chip that says "sandbox"),
     /// local ports as Y6 says, `.git/info` and the other worktrees denied
     /// writes, the credentials and the other worktrees denied reads, and
     /// the bridge's token kept out of its commands' environment (Y7).
     package static func claudeSandbox(_ profile: Profile) -> [String: Any] {
         var sandbox: [String: Any] = [
-            "enabled": true, "network": ["allowLocalBinding": profile.loopback],
+            "enabled": true, "failIfUnavailable": true, "network": ["allowLocalBinding": profile.loopback],
             "credentials": ["envVars": strippedVariables.map { ["name": $0, "mode": "deny"] }],
         ]
         var filesystem: [String: Any] = [:]

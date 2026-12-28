@@ -133,7 +133,7 @@ extension TerminalWindowController {
         classing: TerraformPlanRun.Classing? = nil, inputs: (varFiles: [String], profile: String?, workspace: String, terragruntTree: Bool)? = nil
     ) async -> TerraformApplyFacts {
         let settingPath = await MainActor.run { Settings.shared.terraformPath }
-        return await TerraformPanelModel.blocking { () -> TerraformApplyFacts in
+        var read = await TerraformPanelModel.blocking { () -> TerraformApplyFacts in
             var facts = given
             let root = card.folder
             facts.descriptorSHA = TerraformPlanFile.sha256(of: record.file.descriptor, size: record.file.size)
@@ -167,6 +167,9 @@ extension TerminalWindowController {
             }
             return facts
         }
+        let settings = TerraformEnvironment.settingsFile(in: read.environmentNow ?? [:])
+        read.carriedNow = await TerraformCarriedProviders.shared.notAgreed(card.folder, .run(settings: settings))?.sentence
+        return read
     }
 
     /// An apply ended: its state written (every other plan of it stale at

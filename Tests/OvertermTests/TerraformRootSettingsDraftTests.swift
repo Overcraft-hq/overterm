@@ -26,6 +26,7 @@ final class TerraformRootSettingsDraftTests: XCTestCase {
         // The top folder's key is ".", unless the file names it "".
         XCTAssertEqual(TerraformRootSettingsDraft.key(for: "", in: nil), ".")
         XCTAssertEqual(TerraformRootSettingsDraft.key(for: "", in: .entries(["": [:]])), "")
+        XCTAssertEqual(TerraformRootSettingsDraft.key(for: "envs/dev", in: .entries(["./envs/dev": [:]])), "./envs/dev", "the entry the file has, not a second one")
     }
 
     /// The top root saved under "." by its form is read there by every

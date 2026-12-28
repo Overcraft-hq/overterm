@@ -278,6 +278,21 @@ final class TerraformApplyCheckTests: XCTestCase {
         let said = try XCTUnwrap(refusal(unsaved))
         XCTAssertTrue(said.contains("lineage 0b1c-acme, serial 7, 12 resources"), said)
         for misleading in ["dev", "workspace select", "state push"] { XCTAssertFalse(said.contains(misleading), said) }
+        // The disk that had no room for the one had none for the other.
+        let place = TerraformUnsavedState.Place(.init(type: "local"), workspace: "default", root: URL(fileURLWithPath: "/acme"))
+        let about = TerraformUnsavedState.About(lineage: "0b1c-acme", serial: 7, resources: 12)
+        for state in [TerraformUnsavedState.file(about, isOurs: true), .printed(URL(fileURLWithPath: "/kept.log")), .notFound(piece: true)] {
+            let said = state.sentence(applied: 1, tool: "tofu", workspace: "default", place: place)
+            XCTAssertTrue(said.contains("If tofu can't read the state that is there, /acme/terraform.tfstate was cut short too"), said)
+        }
+        // `workspace select default` ends with "workspaces not supported" there.
+        let http = TerraformUnsavedState.Place(.init(type: "http"), workspace: "default", root: URL(fileURLWithPath: "/acme"))
+        let pushed = TerraformUnsavedState.file(about, isOurs: true).sentence(applied: 1, tool: "terraform", workspace: "default", place: http)
+        XCTAssertTrue(pushed.contains("run \u{201C}terraform state push errored.tfstate"), pushed)
+        for state in [TerraformUnsavedState.file(about, isOurs: true), .printed(URL(fileURLWithPath: "/kept.log")), .notFound(piece: false)] {
+            let said = state.sentence(applied: 1, tool: "terraform", workspace: "default", place: http)
+            for misleading in ["workspace", "aside"] { XCTAssertFalse(said.contains(misleading), said) }
+        }
         unsaved.unsavedState = .notFound(piece: true)
         XCTAssertTrue(refusal(unsaved)?.contains("don't push it") == true)
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("overterm-tf-unsaved-\(UUID().uuidString)", isDirectory: true)
@@ -650,6 +665,42 @@ final class TerraformApplyRunTests: XCTestCase {
         XCTAssertEqual(result?.failed.count, 1)
         XCTAssertTrue(result?.failed.first?.hasPrefix("terraform_data.acme: ") == true, "\(result?.failed ?? [])")
         XCTAssertTrue(result?.outcome.hasPrefix("1 failed") == true, result?.outcome ?? "")
+    }
+
+    /// Exit 0 without the summary (a log cut short): nothing failed that
+    /// anybody knows of, and it isn't said to be complete either.
+    @MainActor func testAnApplyWithoutItsSummaryIsNotSaidToHaveFailed() {
+        func ended(_ status: Int32, _ lines: [String]) -> String {
+            let marker = TerraformApplyMarker(
+                pid: 0, started: 0, executable: TerraformApplyLaunch.shell, checkout: "/acme", root: "envs/dev", name: "envs/dev", workspace: "default",
+                rootClass: "local", identity: nil, at: TerraformApplyMarker.now)
+            let apply = TerraformApplyRun(
+                marker: marker, folder: URL(fileURLWithPath: "/nonexistent"), plan: nil, identity: nil, key: "acme", reattached: false, child: nil)
+            apply.absorb(lines.map { TerraformUIMessage.decode($0) })
+            apply.ended(status: status, stderr: "")
+            switch apply.phase {
+            case .applied(let said), .failed(let said), .stopped(let said): return said
+            default: return ""
+            }
+        }
+        let one = [
+            #"{"type":"apply_start","hook":{"resource":{"addr":"terraform_data.a"},"action":"create"}}"#,
+            #"{"type":"apply_complete","hook":{"resource":{"addr":"terraform_data.a"},"action":"create","elapsed_seconds":1}}"#,
+        ]
+        let summary = #"{"type":"change_summary","changes":{"add":1,"change":0,"remove":0,"operation":"apply"}}"#
+        let error = #"{"type":"diagnostic","diagnostic":{"severity":"error","summary":"quota exceeded","detail":""}}"#
+        XCTAssertEqual(ended(0, one + [summary]), "Apply complete — 1 added, 0 changed, 0 destroyed.")
+        XCTAssertEqual(
+            ended(0, one),
+            "Not known how the apply ended: it exited with 0, but its log has no summary. 1 applied by what the log has. Plan again to see the state.")
+        XCTAssertEqual(ended(1, one), "The apply failed (exit 1) — 1 applied.")
+        // It lets go of the lock last: with that error alone, all of it was applied.
+        let locked = error.replacingOccurrences(of: "quota exceeded", with: "Error releasing the state lock")
+        XCTAssertEqual(ended(1, one + [locked]), TerraformApplyRun.stillLocked)
+        XCTAssertTrue(ended(1, one + [error, locked]).hasPrefix("The apply failed (exit 1)"))
+        XCTAssertTrue(ended(1, Array(one.prefix(1)) + [locked]).hasPrefix("The apply failed (exit 1)"), "its log is cut")
+        XCTAssertTrue(ended(1, one + [locked.replacingOccurrences(of: "releasing", with: "acquiring")]).hasPrefix("The apply failed (exit 1)"))
+        XCTAssertEqual(ended(0, one + [error]), "The apply failed (exit 0) — 1 applied: quota exceeded", "an error it named is one")
     }
 
     /// An apply that couldn't save its state never says "state saved" —

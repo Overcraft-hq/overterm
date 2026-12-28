@@ -9,13 +9,17 @@ extension TerminalWindowController {
         /// The agent never came up, the tab went, or it stood at a
         /// Terraform ask: nothing typed, the text offered to copy.
         case notSent(String)
+        /// The agent asked something just as the text was typed: Return,
+        /// which would answer it, wasn't pressed.
+        case typedOnly
     }
 
     /// Waits for `tab`'s agent (`TaskPromptWait`): the census says it is
     /// the focused pane's foreground process, its screen stops changing.
     /// Then the text, as a paste, and Return on its own — a paste's last
-    /// newline is literal, never a Return. Not into a tab at a Terraform
-    /// ask (3.3): the text would land in the agent's permission prompt.
+    /// newline is literal, never a Return. Not while the agent asks
+    /// something, and not into a tab at a Terraform ask (3.3): the text
+    /// would land in the agent's prompt.
     @discardableResult
     package func sendTaskText(
         _ text: String, to tab: Tab, branch: String, timeout: TimeInterval = TaskPromptWait.timeout, now: () -> Date = Date.init
@@ -26,18 +30,20 @@ extension TerminalWindowController {
             guard store.tabs.contains(where: { $0 === tab }), tab.terminals.contains(where: { $0 === pane }) else {
                 return taskTextNotSent(text, branch: branch, why: "Its tab was closed before its agent started.")
             }
-            let running: Bool
+            let (running, readsKeys): (Bool, Bool)
             if let login = SurfaceProcesses.shared.loginPID(of: pane) {
-                let tag = pane.processTag
-                running = await withCheckedContinuation { continuation in
+                let (tag, terminal) = (pane.processTag, pane.terminalName)
+                (running, readsKeys) = await withCheckedContinuation { continuation in
                     DispatchQueue.global(qos: .utility).async {
-                        continuation.resume(returning: Self.foregroundAgent(login: login, tag: tag, inspector: ProcessInspector()) != nil)
+                        let running = Self.foregroundAgent(login: login, tag: tag, inspector: ProcessInspector()) != nil
+                        let mode = running ? terminal.flatMap(TerminalView.mode) : nil
+                        continuation.resume(returning: (running, mode == .keys || mode == .editing))
                     }
                 }
             } else {
-                running = false
+                (running, readsKeys) = (false, false)
             }
-            switch wait.step(now: now(), agentRunning: running, screen: pane.visibleText) {
+            switch wait.step(now: now(), agentRunning: running, readsKeys: readsKeys, screen: pane.visibleText) {
             case .wait:
                 try? await Task.sleep(for: .seconds(TaskPromptWait.interval))
             case .giveUp:
@@ -50,6 +56,9 @@ extension TerminalWindowController {
                 // The paste settles before Return: an agent reading a paste
                 // takes a Return in the same burst as part of it.
                 try? await Task.sleep(for: .milliseconds(300))
+                guard pane.visibleText.map({ TaskPromptWait.asks($0, typed: text) }) != true, !terraformAsking(tab) else {
+                    return taskTextNotSent(text, branch: branch, why: "Its agent asked something just as the task was typed.", typed: true)
+                }
                 pane.pressReturn()
                 return .sent
             }
@@ -57,13 +66,13 @@ extension TerminalWindowController {
     }
 
     /// Said once, the text offered to copy: it isn't lost.
-    private func taskTextNotSent(_ text: String, branch: String, why: String) -> TaskTextOutcome {
-        let outcome = TaskTextOutcome.notSent(why)
+    private func taskTextNotSent(_ text: String, branch: String, why: String, typed: Bool = false) -> TaskTextOutcome {
+        let outcome = typed ? TaskTextOutcome.typedOnly : .notSent(why)
         if let taskTextRecorder { taskTextRecorder(outcome); return outcome }
         guard let window else { return outcome }
         let alert = NSAlert()
         alert.messageText = "The task for \(branch) wasn't sent"
-        alert.informativeText = why + " Nothing was typed into the tab."
+        alert.informativeText = why + (typed ? " Return wasn't pressed: look in its tab." : " Nothing was typed into the tab.")
         alert.addButton(withTitle: "Copy the Task")
         alert.addButton(withTitle: "OK")
         alert.beginSheetModal(for: window) { response in

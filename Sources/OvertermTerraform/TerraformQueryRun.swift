@@ -185,13 +185,14 @@ package final class TerraformQueryRun: ObservableObject, Identifiable {
 
     /// The question asked before every query: what runs, with what, and
     /// that nothing is written until the press.
-    package static func question(_ prepared: Prepared, card: TerraformRootCard, varFiles: [String]) -> TerraformPlanGate.Question {
+    package static func question(_ prepared: Prepared, card: TerraformRootCard, varFiles: [String], carried: String? = nil) -> TerraformPlanGate.Question {
         var lines = [
             "terraform query runs the list blocks of \(prepared.files.joined(separator: ", ")) with your credentials (AWS_PROFILE and the rest of your environment): the providers list what the account has.",
             "A read: it changes nothing in the cloud, takes no lock and touches no state. What it finds is listed here; nothing is written until you tick some and press Write import Blocks.",
         ]
         if !varFiles.isEmpty { lines.append("Var files: " + varFiles.joined(separator: ", ")) }
         if card.isProduction { lines.append("\(card.name) is production.") }
+        if let carried { lines.append(carried) }
         return TerraformPlanGate.Question(
             title: "Query \(card.name)'s cloud for resources to import?", detail: lines.joined(separator: "\n"), button: "Query", production: card.isProduction)
     }
@@ -215,7 +216,12 @@ package final class TerraformQueryRun: ObservableObject, Identifiable {
         defer { runs.starting.remove(key) }
         let prepared = await prepare(card: card, settingPath: settingPath)
         if let why = refusal(prepared, card: card) { return .failure(TerraformReadFailure(message: why)) }
-        guard await ask(question(prepared, card: card, varFiles: varFiles)) else { return .failure(TerraformReadFailure(message: "")) }
+        let providers = TerraformCarriedProviders.shared
+        let carried = await providers.read(card.folder, .run(settings: prepared.base.flatMap(TerraformEnvironment.settingsFile(in:))))
+        guard await ask(question(prepared, card: card, varFiles: varFiles, carried: carried?.sentence)) else {
+            return .failure(TerraformReadFailure(message: ""))
+        }
+        if let carried { providers.agree(carried) }
         let run = TerraformQueryRun(checkout: checkout, card: card)
         runs.add(run)
         show(run)
@@ -238,6 +244,10 @@ package final class TerraformQueryRun: ObservableObject, Identifiable {
         let root = card.folder
         // The person's credentials, as a plan's: the providers list the account.
         let environment = TerraformEnvironment.build(base: base, purpose: .run(workspace: nil, pluginCache: nil), root: root, scratch: scratch)
+        if let why = await TerraformCarriedProviders.shared.refusal(card.name, root, .run(settings: TerraformEnvironment.settingsFile(in: environment))) {
+            return refuse(why)
+        }
+        guard !stopping else { return end(.stopped) }
         phase = .running
         append(["terraform query -json -no-color" + varFiles.map { " -var-file=" + $0 }.joined()])
         let outcome = await Self.stream(binary, arguments, in: root, environment: environment, run: self)

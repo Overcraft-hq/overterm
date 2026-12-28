@@ -35,6 +35,7 @@ extension TerminalWindowController {
         } else {
             read = TerraformStateRead(checkout: checkout, card: card)
             TerraformStateReads.shared.add(read)
+            read.window = window
             read.begin(settingPath: Settings.shared.terraformPath)
         }
         presentTerraformState(read)
@@ -91,6 +92,7 @@ extension TerminalWindowController {
         if let going = apply.verify, going.isGoing { return }
         let read = TerraformStateRead(checkout: root.checkout, card: root.card)
         TerraformStateReads.shared.add(read)
+        read.window = window
         read.begin(settingPath: Settings.shared.terraformPath)
         apply.verify = read
     }

@@ -98,14 +98,35 @@ package final class TerraformRootStore {
     /// Remembers what marks made production; written at once when one is
     /// new. Never evicted while its mark stands: a bound that dropped the
     /// oldest would lower a marked state (5.1, 5.13 rule 12). One whose
-    /// mark is gone is dropped when something new is written.
+    /// mark is gone is dropped when something new is written. An S3-like
+    /// store's that says no store (2.0.6 and older) holds for each store
+    /// with that bucket and key, until the same mark is read with one: that
+    /// takes its place. 2.0.6 reads the file, but knows an own store's
+    /// state again only once it has read the marked root itself.
     package func rememberProduction(_ identities: [TerraformMarkedIdentity], under settings: TerraformClassSettings) {
         var current = load()
         let kept = current.markedIdentities ?? []
         var known = Set(kept)
-        let added = identities.filter { known.insert($0).inserted }
-        guard !added.isEmpty else { return }
-        current.markedIdentities = (kept + added).filter { $0.mark.stands(in: settings) }
+        var all = kept
+        for new in identities where !known.contains(new) {
+            let any = new.identity.ofAnyStore
+            if new.identity.backend == "s3" {
+                if new.identity.server == nil {
+                    // A worktree without an init yet says less than what is known by this mark.
+                    if all.contains(where: { $0.mark == new.mark && $0.identity.server != nil && $0.identity.ofAnyStore == any }) { continue }
+                } else {
+                    all.removeAll {
+                        $0.mark == new.mark && $0.identity.server == nil && $0.identity.product == any.product && $0.identity.backend == any.backend
+                            && ($0.identity.location == any.location || $0.identity.location == new.identity.location)
+                    }
+                }
+            }
+            all.append(new)
+            known.insert(new)
+        }
+        guard all != kept else { return }
+        // One not understood just now is no mark taken off.
+        current.markedIdentities = all.filter { !settings.notRead.isEmpty || $0.mark.stands(in: settings) }
         save(current)
     }
 

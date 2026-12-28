@@ -341,6 +341,31 @@ final class KubeProxyTests: XCTestCase {
         XCTAssertNoThrow(try awaitResult { try await planner.plan(missing, configuration: configuration, serverMinor: nil) })
     }
 
+    /// A broken file among the kubeconfigs: the context of a good one works.
+    /// Where the context's own is broken, nothing starts — another file's
+    /// context of that name, or ~/.kube/config's, is another cluster.
+    func testABrokenKubeconfigIsntHandedToKubectl() throws {
+        let good = try write("contexts:\n- name: fake-dev\n  context: {cluster: c, user: u}\n", to: "good.yaml")
+        let broken = try write("contexts: [unclosed\n", to: "broken.yaml")
+        let kubectl = try standIn()
+        let configuration = KubeProxies.Configuration(kubectlPath: kubectl.path)
+        func plan(_ files: [URL], of file: URL?, guarded: Bool = true) throws -> KubeProxySpec {
+            var planner = planner(kubeconfigs: files, kubectl: kubectl)
+            planner.guarded = guarded
+            let context = KubeContext(
+                name: "fake-dev", cluster: "c", server: "http://127.0.0.1:1", namespace: nil, user: "u", auth: KubeAuth.none, file: file,
+                contextClass: KubeTestMarks.kind("fake-dev"), settings: KubeContextSettings())
+            let made = planner
+            return try awaitResult { try await made.plan(context, configuration: configuration, serverMinor: nil) }
+        }
+        XCTAssertEqual(try plan([broken, good], of: good).environment["KUBECONFIG"], good.path)
+        for (files, file) in [([broken, good], broken), ([broken], nil)] as [([URL], URL?)] {
+            for guarded in [true, false] {
+                XCTAssertThrowsError(try plan(files, of: file, guarded: guarded)) { XCTAssertEqual($0 as? KubeProxyProblem, .noKubeconfig) }
+            }
+        }
+    }
+
     // MARK: Started
 
     /// The stand-in kubectl writes what it was given and makes the socket:

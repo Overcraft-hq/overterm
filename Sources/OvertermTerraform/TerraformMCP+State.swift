@@ -16,7 +16,7 @@ import Foundation
 /// credentials (5.10). So a remote state is the person's to open (State in
 /// the panel), and tools answer from that read. The agent's own read is
 /// `state list`, then `show -json` only where the root's providers may
-/// start (`providersRefusal`: `show` starts them for their schemas), in
+/// start (`providers`: `show` starts them for their schemas), in
 /// the stripped environment (`Purpose.agentRead`), the workspace checked
 /// to exist first. Nothing is written, nothing locked.
 extension TerraformMCP {
@@ -40,6 +40,7 @@ extension TerraformMCP {
             if card.isProduction {
                 return "\(card.name) is production: tf_state_show is off there. tf_state_list and tf_outputs read it; its objects are the person's to look at, in Overterm's Terraform panel (State)."
             }
+            if let notRead = TerraformClassSettings.current.notReadRefusal { return "\(card.name): \(notRead), where tf_state_show is off." }
         }
         let root = "\(card.name) · workspace \(card.workspace) · \(card.backendSummary) · \(card.rootClass.title.uppercased())"
         let read: AgentState
@@ -79,11 +80,14 @@ extension TerraformMCP {
             TerraformStateRead.agentLocalRefusal(backend: backend, workspace: workspace, root: folder, checkout: checkout)
         }
         if let outside { return .failure(StateRefusal(outside)) }
-        if values, let why = await providersRefusal(root: card.folder, checkout: checkout) {
+        switch values ? await providers(root: card.folder, checkout: checkout) : .mayStart {
+        case .mayStart: break
+        case .needsInit(let why):
             return .failure(
                 StateRefusal(
                     "reading its state's values starts its providers, and \(why). Ask the person to open State in Overterm's Terraform panel — tf_ tools then answer from what they read — or to run terraform init there."
                 ))
+        case .notAgreed: return .failure(StateRefusal("reading its state's values starts its providers, and \(notAgreed)"))
         }
         let read = TerraformStateRead(checkout: checkout, card: card, reader: .agent, values: values)
         reads.add(read)

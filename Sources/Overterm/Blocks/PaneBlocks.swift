@@ -121,6 +121,10 @@ package final class PaneBlocks: ObservableObject {
         if bridgeHint != hint { bridgeHint = hint }
     }
 
+    /// The line this pane was opened with and never typed: no prompt came
+    /// (`FirstLine`). Said in the header with Try Again.
+    @Published package var untypedLine: String?
+
     /// The agent this pane was to start and didn't (`AgentRefusal`): said in
     /// the header with Try Again, until it is started.
     @Published package var refusedStart: RefusedStart?

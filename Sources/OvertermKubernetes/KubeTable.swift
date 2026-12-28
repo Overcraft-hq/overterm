@@ -165,10 +165,27 @@ package struct KubeRow: Equatable, Sendable, Identifiable {
     /// tells a context's GitOps section that marks are there to read
     /// (`KubernetesModel.marksSeen`, gitops.md 14.2.1).
     package var argoMarked = false
+    /// Its `resourceVersion` and `generation`, from the embedded metadata —
+    /// only of the kinds the GitOps section follows, and where the rows
+    /// carry it: what tells whether an object read whole is the one the
+    /// row says (`KubeGitOpsRefetch`).
+    package var version: KubeRowVersion? = nil
 
     package func cell(_ column: String, in columns: [KubeColumn]) -> KubeCell? {
         guard let index = KubeColumn.index(of: column, in: columns), index < cells.count else { return nil }
         return cells[index]
+    }
+}
+
+package struct KubeRowVersion: Equatable, Sendable {
+    package var resource: String
+    /// Another one with each change of its `spec`, where the kind keeps its
+    /// status apart: Flux's do, an Application doesn't.
+    package var generation: Int?
+
+    package init(resource: String, generation: Int? = nil) {
+        self.resource = resource
+        self.generation = generation
     }
 }
 
@@ -305,7 +322,12 @@ package enum KubeTableReader {
         let labels = (metadata?["labels"] as? [String: Any] ?? [:]).compactMapValues { $0 as? String }.filter { $0.key.hasPrefix(KubeApplications.prefix) }
         let conditions = KubeRowCondition.read((object?["status"] as? [String: Any])?["conditions"])
         var row = KubeRow(id: KubeRowID(namespace: rowNamespace, name: name), cells: cells, created: created, labels: labels, conditions: conditions)
-        if let metadata { row.argoMarked = argoMarked(metadata) }
+        if let metadata {
+            row.argoMarked = argoMarked(metadata)
+            if let kind, KubeGitOpsSummary.followed.contains(.init(group: kind.group, resource: kind.resource)) {
+                row.version = (metadata["resourceVersion"] as? String).map { .init(resource: $0, generation: (metadata["generation"] as? NSNumber)?.intValue) }
+            }
+        }
         if owners || marks {
             guard let kind else { preconditionFailure("a row's marks are read only against the kind listed") }
             let identity = KubeTrackingID.Identity(group: kind.group, kind: kind.kind, namespace: kind.namespaced ? rowNamespace : nil, name: name)

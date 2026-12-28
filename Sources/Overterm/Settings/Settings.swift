@@ -66,7 +66,19 @@ package final class Settings: ObservableObject {
     /// (`confirmedURL`), so a change made while Overterm isn't running —
     /// or left unanswered at quit — is held at the next launch.
     private var taken: [String: SettingValue] = [:]
-    private var recordedTaken: [String: SettingValue]?
+    private var recorded: String?
+    /// Of `taken`, the marks of production nobody can understand
+    /// (`SettingsMarks`), as JSON: what a `SettingValue` can't hold too.
+    /// On disk beside it. Settled only by the person: the mark set in the
+    /// app, or a Keep.
+    private var takenUnclear: [String: String] = [:]
+    /// The file couldn't be read at launch, and no earlier word of the
+    /// person's is kept: it may hold a mark.
+    private var neverRead = false
+    /// Why each mark of production that wasn't understood wasn't, by key,
+    /// in words — "not read", which is never "nothing marked": what holds
+    /// agents back on production does so while this isn't empty.
+    @Published package private(set) var marksNotRead: [String: String] = [:]
 
     /// The security settings' values last confirmed, beside settings.json
     /// in the support folder (an isolated run's own): no secret, only what
@@ -126,7 +138,7 @@ package final class Settings: ObservableObject {
     }
 
     /// Whether the file sets it (Settings shows a reset for those).
-    package func isSet(_ key: String) -> Bool { values[key] != nil }
+    package func isSet(_ key: String) -> Bool { values[key] != nil || takenUnclear[key] != nil }
 
     package func bool(_ key: String) -> Bool { value(key)?.bool ?? false }
     package func string(_ key: String) -> String { value(key)?.string ?? "" }
@@ -164,15 +176,13 @@ package final class Settings: ObservableObject {
         // this write must not carry it in as the app's own.
         reloadIfChanged()
         let stored = value == spec.defaultValue ? nil : value
-        guard values[key] != stored || held[key] != nil else { return true }
+        guard values[key] != stored || held[key] != nil || takenUnclear[key] != nil else { return true }
         // A file that doesn't parse is the user's to fix, not ours to lose.
         guard problemsParsing == false else { return false }
+        // One entry's edit writes them all: not over one it can't carry.
+        guard stored?.entries == nil || !losesUnclear(key) else { return false }
         let current = (try? String(contentsOf: url, encoding: .utf8)) ?? "{\n}\n"
-        var all = values
-        all[key] = stored
-        // In place when the file's layout allows, else rewritten whole.
-        let text = SettingsJSON.setting(current, key: key, json: stored?.json, members: stored?.members) ?? SettingsJSON.text(of: all)
-        guard write(text) else { return false }
+        guard let text = SettingsJSON.edited(current, key: key, json: stored?.json, members: stored?.members), write(text) else { return false }
         apply(text, trusting: .keys([key], by: writer))
         return true
     }
@@ -191,11 +201,9 @@ package final class Settings: ObservableObject {
         guard problemsParsing == false else { return false }
         let current = (try? String(contentsOf: url, encoding: .utf8)) ?? "{\n}\n"
         var text: String? = current
-        for key in known.sorted() { text = text.flatMap { SettingsJSON.setting($0, key: key, json: nil) } }
-        var all = values
-        for key in known { all[key] = nil }
-        let written = text ?? SettingsJSON.text(of: all)
-        guard written != current || known.contains(where: { held[$0] != nil }) else { return true }
+        for key in known.sorted() { text = text.flatMap { SettingsJSON.edited($0, key: key, json: nil) } }
+        guard let written = text else { return false }
+        guard written != current || known.contains(where: { held[$0] != nil || takenUnclear[$0] != nil }) else { return true }
         guard write(written) else { return false }
         apply(written, trusting: .keys(Set(known), by: writer))
         return true
@@ -215,7 +223,7 @@ package final class Settings: ObservableObject {
         reloadIfChanged()
         let before = try? SettingsJSON.object(from: knownText ?? "")
         guard write(text) else { return false }
-        apply(text, trusting: .savedText(before: before.map { Self.written($0) }))
+        apply(text, trusting: .savedText(before: before.map { Self.raw($0) }))
         return true
     }
 
@@ -234,37 +242,46 @@ package final class Settings: ObservableObject {
         for (key, change) in shown {
             next[key] = change.proposed
             taken[key] = change.written
+            takenUnclear[key] = change.unclearWritten
         }
         held = [:]
+        neverRead = false
+        let marks = marksNotRead
+        sayMarks()
+        let told = SettingsMarks.keys.filter { marks[$0] != marksNotRead[$0] }
         record()
         let now = Date()
         remember(
             shown.values.sorted { $0.key < $1.key }.map {
                 SecuritySettingEvent.make(key: $0.key, kind: .kept, via: nil, from: $0.current, to: $0.proposed, at: now)
             })
-        let changed = Set(shown.keys).filter { next[$0] != values[$0] }
+        let changed = Set(shown.keys).filter { next[$0] != values[$0] }.union(told)
         values = next
         if !changed.isEmpty { changes.send(changed) }
     }
 
     /// Revert: the values before written back into the file, in place,
     /// as `set` writes. Nothing while the file doesn't parse (the page
-    /// says so); the values before stay in effect meanwhile.
+    /// says so); the values before stay in effect meanwhile. The file
+    /// written is read as anyone's: what isn't as before in it is held on,
+    /// never called trusted.
     package func revert(_ shown: [String: HeldSetting]) {
         reloadIfChanged()
         guard !shown.isEmpty, shown == held, !problemsParsing else { return }
         var text: String? = fileText
         for change in shown.values.sorted(by: { $0.key < $1.key }) {
-            text = text.flatMap { SettingsJSON.setting($0, key: change.key, json: change.before?.json, members: change.before?.members) }
+            text = text.flatMap {
+                if let unclear = change.unclearBefore { return SettingsJSON.edited($0, key: change.key, json: unclear) }
+                return SettingsJSON.edited($0, key: change.key, json: change.before?.json, members: change.before?.members)
+            }
         }
-        let written = text ?? SettingsJSON.text(of: values)
-        guard write(written) else { return }
+        guard let written = text, write(written) else { return }
+        apply(written, trusting: .outside)
         let now = Date()
         remember(
-            shown.values.sorted { $0.key < $1.key }.map {
+            shown.values.filter { held[$0.key] == nil }.sorted { $0.key < $1.key }.map {
                 SecuritySettingEvent.make(key: $0.key, kind: .reverted, via: nil, from: $0.proposed, to: $0.current, at: now)
             })
-        apply(written, trusting: .keys(Set(shown.keys), by: nil))
     }
 
     /// `events` added to the history, said to the list on screen. A write
@@ -297,13 +314,25 @@ package final class Settings: ObservableObject {
     private func load() {
         let text = try? String(contentsOf: url, encoding: .utf8)
         knownText = text
-        guard let record = Self.readRecord(confirmedURL) else { return apply(text ?? "", trusting: .all) }
-        taken = record
-        recordedTaken = record
-        for key in SettingsSchema.heldKeys {
-            values[key] = record[key].flatMap { Self.fit(key, $0) }
+        let record = Self.readRecord(confirmedURL)
+        if text == nil, FileManager.default.fileExists(atPath: url.path) {
+            problemsParsing = true
+            fileProblems = ["settings.json can't be read, so none of it applies until it can."]
         }
-        apply(text ?? "", trusting: .outside)
+        guard let record else {
+            if !problemsParsing { apply(text ?? "", trusting: .all) }
+            neverRead = problemsParsing
+            sayMarks()
+            return
+        }
+        taken = record.taken
+        takenUnclear = record.unclear
+        recorded = recordText
+        for key in SettingsSchema.heldKeys {
+            values[key] = taken[key].flatMap { Self.fit(key, $0) }
+        }
+        sayMarks()
+        if !problemsParsing { apply(text ?? "", trusting: .outside) }
     }
 
     /// The security settings' raw values in a parsed file; absent: unset.
@@ -313,6 +342,48 @@ package final class Settings: ObservableObject {
         return found
     }
 
+    /// The same, as JSON, whatever they hold.
+    private static func raw(_ object: [String: Any]) -> [String: String] {
+        var found: [String: String] = [:]
+        for key in SettingsSchema.heldKeys { found[key] = object[key].map(raw) }
+        return found
+    }
+
+    private static func raw(_ value: Any) -> String { SettingsJSON.canonical(value) ?? "null" }
+
+    /// Whether the mark in effect holds something a `SettingValue` can't:
+    /// an edit of one entry, made from that, would drop it unseen.
+    private func losesUnclear(_ key: String) -> Bool {
+        guard let unclear = takenUnclear[key] else { return false }
+        guard let object = try? SettingsJSON.object(from: "{\"value\": \(unclear)}"), let value = object["value"].flatMap({ SettingValue(json: $0) }),
+            let kept = try? SettingsJSON.object(from: "{\"value\": \(value.json)}")["value"]
+        else { return true }
+        return Self.raw(kept) != unclear
+    }
+
+    /// `marksNotRead` and `problems`, from what was taken last and what the
+    /// file says. A mark nobody understands written where there was none is
+    /// not read either while it is held: nothing before it to go by.
+    private func sayMarks() {
+        var said: [String: String] = [:]
+        for key in SettingsMarks.keys {
+            if neverRead { said[key] = "settings.json couldn't be read" }
+            let before = takenUnclear[key]
+            guard let unclear = before ?? (taken[key] == nil ? held[key]?.unclearWritten : nil) else { continue }
+            let value = try? SettingsJSON.object(from: "{\"value\": \(unclear)}")["value"]
+            said[key] = SettingsMarks.fault(key, value) ?? "“\(key)” has a value Overterm can't use"
+        }
+        if marksNotRead != said { marksNotRead = said }
+        let words = Set(said.values).sorted()
+        // Said once: with what follows from it.
+        let own = fileProblems.filter { line in !said.keys.contains { line.hasPrefix("\"\($0)\" ") && !line.hasPrefix("\"\($0)\" ›") } }
+        let all = own + words.map { "\($0). \(SettingsMarks.consequence)" }
+        if problems != all { problems = all }
+    }
+
+    /// The file's own problems; `problems` adds the marks not read.
+    private var fileProblems: [String] = []
+
     /// A raw value as `apply` takes it, nil when the setting can't use it.
     private static func fit(_ key: String, _ value: SettingValue) -> SettingValue? {
         guard let spec = SettingsSchema.byKey[key] else { return nil }
@@ -321,18 +392,36 @@ package final class Settings: ObservableObject {
         return spec.fitted(fitted).value
     }
 
-    private static func readRecord(_ url: URL) -> [String: SettingValue]? {
+    private static func readRecord(_ url: URL) -> (taken: [String: SettingValue], unclear: [String: String])? {
         guard let text = try? String(contentsOf: url, encoding: .utf8), let object = try? SettingsJSON.object(from: text) else { return nil }
-        return written(object)
+        var unclear = (object[unclearKey] as? [String: String] ?? [:]).filter { SettingsMarks.keys.contains($0.key) }
+        // One an earlier version took, and said nothing of.
+        for key in SettingsMarks.keys where unclear[key] == nil && SettingsMarks.fault(key, object[key]) != nil {
+            unclear[key] = object[key].map(raw)
+        }
+        return (written(object), unclear)
+    }
+
+    /// The record's own key: each mark not understood, as JSON in a string.
+    private static let unclearKey = "marks.notUnderstood"
+
+    private var recordText: String {
+        var text = SettingsJSON.text(of: taken)
+        if !takenUnclear.isEmpty {
+            let fields = takenUnclear.keys.sorted().map { SettingValue.string($0).json + ": " + SettingValue.string(takenUnclear[$0]!).json }
+            text = SettingsJSON.edited(text, key: Self.unclearKey, json: "{" + fields.joined(separator: ", ") + "}") ?? text
+        }
+        return text
     }
 
     /// `taken` written down when it changed: what the next launch holds
     /// the file against.
     private func record() {
-        guard recordedTaken != taken else { return }
+        let text = recordText
+        guard recorded != text else { return }
         try? FileManager.default.createDirectory(at: confirmedURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? SettingsJSON.text(of: taken).write(to: confirmedURL, atomically: true, encoding: .utf8)
-        recordedTaken = taken
+        try? text.write(to: confirmedURL, atomically: true, encoding: .utf8)
+        recorded = text
     }
 
     private func reloadIfChanged() {
@@ -347,19 +436,18 @@ package final class Settings: ObservableObject {
         /// The file at launch.
         case all
         /// The app's own edit of these keys (`set`, Revert); the others
-        /// as the file has them. `by`: who, for the history — nil for
-        /// Revert, which keeps its own event.
-        case keys(Set<String>, by: SettingsWriter?)
+        /// as the file has them. `by`: who, for the history.
+        case keys(Set<String>, by: SettingsWriter)
         /// The JSON view's Save: a security setting is its own only where
         /// the text changes it from the file before (nil: that file didn't
         /// parse, so nothing is) — the rest held as an outside edit.
-        case savedText(before: [String: SettingValue]?)
+        case savedText(before: [String: String]?)
         /// The file changed by someone else: every change held.
         case outside
     }
 
     /// Who a trusted change came from, for the history; nil: none to keep
-    /// (the file at launch, Revert's own write).
+    /// (the file at launch, Revert's own write, which keeps its own event).
     private static func writer(of trust: Trust) -> SettingsWriter? {
         switch trust {
         case .keys(_, let writer): writer
@@ -376,7 +464,8 @@ package final class Settings: ObservableObject {
             object = try SettingsJSON.object(from: text)
         } catch {
             problemsParsing = true
-            problems = ["settings.json doesn't parse, so none of it applies until it does: \(error.message)"]
+            fileProblems = ["settings.json doesn't parse, so none of it applies until it does: \(error.message)"]
+            sayMarks()
             return
         }
         problemsParsing = false
@@ -395,14 +484,15 @@ package final class Settings: ObservableObject {
             let fitted: SettingValue =
                 if case .number = spec.kind, case .int(let int) = value { .double(Double(int)) } else { value }
             if let problem = spec.problem(with: fitted) {
-                found.append("\"\(key)\" \(problem); its default applies.")
+                // Of a mark, what follows is said below.
+                found.append("\"\(key)\" \(problem)" + (SettingsMarks.keys.contains(key) ? "." : "; its default applies."))
                 continue
             }
             let (kept, fieldProblems) = spec.fitted(fitted)
             found += fieldProblems
             parsed[key] = kept
         }
-        problems = found
+        fileProblems = found
         var next = parsed
         var nextHeld: [String: HeldSetting] = [:]
         var events: [SecuritySettingEvent] = []
@@ -413,11 +503,16 @@ package final class Settings: ObservableObject {
                 switch trust {
                 case .all: true
                 case .keys(let keys, _): keys.contains(key)
-                case .savedText(let before): before.map { $0[key] != written } ?? false
+                case .savedText(let before): before.map { $0[key] != object[key].map(Self.raw) } ?? false
                 case .outside: false
                 }
-            if trusted || parsed[key] == values[key] {
+            let unclear = SettingsMarks.fault(key, object[key]) == nil ? nil : object[key].map(Self.raw)
+            // A mark not understood is the same only as it was written: what
+            // applies of it is nothing, and so is what applies of none.
+            let isSame = unclear == takenUnclear[key] && (unclear != nil || parsed[key] == values[key])
+            if trusted || isSame {
                 taken[key] = written
+                takenUnclear[key] = unclear
                 // The app's own change of a security setting, in the history.
                 let fallback = SettingsSchema.byKey[key]?.defaultValue
                 if trusted, (parsed[key] ?? fallback) != (values[key] ?? fallback), let writer = Self.writer(of: trust) {
@@ -426,12 +521,20 @@ package final class Settings: ObservableObject {
                 continue
             }
             next[key] = values[key]
-            nextHeld[key] = HeldSetting(key: key, current: values[key], proposed: parsed[key], before: taken[key], written: written)
+            nextHeld[key] = HeldSetting(
+                key: key, current: values[key], proposed: parsed[key], before: taken[key], written: written, unclearBefore: takenUnclear[key],
+                unclearWritten: unclear, rawWritten: object[key].map(Self.raw))
         }
         if held != nextHeld { held = nextHeld }
+        // Nothing of the person's before it: not before each mark is answered.
+        if SettingsMarks.keys.allSatisfy({ nextHeld[$0] == nil }) { neverRead = false }
+        let marks = marksNotRead
+        sayMarks()
+        // What goes by the marks looks again, their values the same or not.
+        let told = Set(SettingsMarks.keys.filter { marks[$0] != marksNotRead[$0] })
         record()
         remember(events)
-        let changed = Set(next.keys).union(values.keys).filter { next[$0] != values[$0] }
+        let changed = Set(next.keys).union(values.keys).filter { next[$0] != values[$0] }.union(told)
         guard !changed.isEmpty else { return }
         values = next
         changes.send(changed)

@@ -101,6 +101,7 @@ package final class E2ERunner {
         "model3D": { await $0.model3DScenario() },
         "mcpApprovals": { await $0.mcpApprovalsScenario() },
         "agentTask": { await $0.agentTaskScenario() },
+        "firstLine": { await $0.firstLineScenario() },
         "overview": { await $0.overviewScenario() },
         "peek": { await $0.peekScenario() },
         "peekFilter": { await $0.peekFilterScenario() },

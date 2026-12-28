@@ -151,6 +151,13 @@ final class AgentPolicyTests: XCTestCase {
         // Nothing marked: the name decides nothing, and unread files are not production.
         XCTAssertEqual(KubePaneWarning.reachesProduction(pin: nil, lost: false, ambient: list, settings: [:]), false)
         XCTAssertEqual(KubePaneWarning.reachesProduction(pin: nil, lost: false, ambient: nil, settings: [:]), false)
+        // A context's class nobody could understand: it may be the one reached.
+        for (pin, ambient) in [(nil, nil), (nil, list), (nil, devCurrent), (nil, KubeContextList()), (pin, nil), (pin, list)] as [(KubeTerminalPin?, KubeContextList?)] {
+            for settings in [[:], marked] {
+                XCTAssertEqual(KubePaneWarning.reachesProduction(pin: pin, lost: false, ambient: ambient, settings: settings, notRead: true), true)
+            }
+        }
+        XCTAssertEqual(KubePaneWarning.reachesProduction(pin: nil, lost: true, ambient: list, settings: marked, notRead: true), false, "a lost pin reaches nothing")
         // A dev-named context made production.
         XCTAssertEqual(
             KubePaneWarning.reachesProduction(

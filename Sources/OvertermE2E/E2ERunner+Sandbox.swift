@@ -52,7 +52,7 @@ extension E2ERunner {
         let text = (try? String(contentsOf: URL(fileURLWithPath: settings), encoding: .utf8)) ?? ""
         let json = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:]
         let sandbox = json["sandbox"] as? [String: Any] ?? [:]
-        check("it turns the sandbox on", sandbox["enabled"] as? Bool == true, text)
+        check("it turns the sandbox on, or nothing runs", sandbox["enabled"] as? Bool == true && sandbox["failIfUnavailable"] as? Bool == true, text)
         let denied = ((sandbox["filesystem"] as? [String: Any])?["denyWrite"] as? [String]) ?? []
         check("it denies .git/info", denied.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path } == [info], "\(denied)")
         check("it opens loopback, as the chip says", (sandbox["network"] as? [String: Any])?["allowLocalBinding"] as? Bool == true, text)

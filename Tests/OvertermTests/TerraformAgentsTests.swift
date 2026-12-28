@@ -616,6 +616,30 @@ final class TerraformMCPTests: XCTestCase {
         XCTAssertFalse([TerraformPlanMode.destroy, .targets(["acme_x.a"]), .replace(["acme_x.a"])].contains(where: \.agentMayRun))
     }
 
+    /// A mark nobody understands: what is production isn't known, so the
+    /// tools hold back on every root, whatever its class reads as.
+    func testAMarkNotUnderstoodHoldsTheToolsBack() async throws {
+        var asked: [String] = []
+        TerraformMCP.startPlan = { card, checkout, _, mode in
+            asked.append(card.path)
+            return .success(TerraformPlanRun(kind: .plan, checkout: checkout, card: card, agent: "claude", mode: mode))
+        }
+        defer { TerraformMCP.startPlan = nil }
+        Settings.shared.set("terraform.roots", .entries(["envs/prod": ["class": .string("prodution")]]))
+        let roots = text(try await TerraformMCP.call("tf_roots", [:], pane: "acme-pane"))
+        XCTAssertTrue(roots.contains("can't tell what is production"), roots)
+        for root in ["envs/dev", "envs/prod"] {
+            for (tool, more) in [("tf_plan", [:]), ("tf_drift", [:]), ("tf_state_show", ["address": "acme_x.a"])] {
+                let said = text(try await TerraformMCP.call(tool, ["root": root].merging(more) { $1 }, pane: "acme-pane"))
+                XCTAssertTrue(said.contains("can't tell what is production") && said.contains("envs/prod"), "\(tool) \(root): \(said)")
+            }
+        }
+        XCTAssertTrue(asked.isEmpty)
+        Settings.shared.set("terraform.roots", .entries(["envs/prod": ["class": .string("production")]]))
+        _ = try await TerraformMCP.call("tf_plan", ["root": "envs/dev"], pane: "acme-pane")
+        XCTAssertEqual(asked, ["envs/dev"], "mended")
+    }
+
     /// A finished drift check, as tf_run_status says it: what it found,
     /// masked, and that accepting it is the person's.
     func testADriftChecksStatusIsMaskedAndTheAcceptIsThePersons() async throws {

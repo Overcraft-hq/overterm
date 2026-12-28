@@ -177,11 +177,11 @@ final class KubeGitOpsMatchTests: XCTestCase {
         let sure = KubeGitOpsOwner(tool: .argoCD, name: "acme-shop", namespace: nil, mark: .trackingID)
         let helm = KubeGitOpsOwner(tool: .argoCD, name: "acme-web", namespace: nil, mark: .appInstance)
         let found = KubeGitOpsMatch.found(
-            owned: [(sure, [web], .absent), (helm, [web], .absent)], objects: [:], workloads: [(web, [])], checkout: checkout, context: "kind-fake")
+            owned: [(sure, [web], .absent), (helm, [web], .absent)], objects: [:], workloads: [(web, [])], namespace: "shop", checkout: checkout, context: "kind-fake")
         XCTAssertEqual(found.count, 1)
         XCTAssertEqual(found.first?.whys, [.notInCluster("managed by Argo CD Application acme-shop (not in kind-fake)")])
         // Refused or failed: nothing said of the cluster — the problem line says it.
-        let refused = KubeGitOpsMatch.found(owned: [(sure, [web], .unreadable)], objects: [:], workloads: [(web, [])], checkout: checkout, context: "kind-fake")
+        let refused = KubeGitOpsMatch.found(owned: [(sure, [web], .unreadable)], objects: [:], workloads: [(web, [])], namespace: "shop", checkout: checkout, context: "kind-fake")
         XCTAssertEqual(refused, [])
     }
 
@@ -193,7 +193,7 @@ final class KubeGitOpsMatchTests: XCTestCase {
         let cron = object("Kustomization", "acme-cron", namespace: "flux-system", spec: ["path": "./apps/cron", "sourceRef": ["kind": "GitRepository", "name": "acme-fleet"]])
         let owner = KubeGitOpsOwner(tool: .fluxKustomize, name: "acme-apps", namespace: "flux-system", mark: .fluxLabels)
         let found = KubeGitOpsMatch.found(
-            owned: [(owner, [web], .present)], objects: objects([source, ks, cron]), workloads: [(web, [])], checkout: checkout, context: "kind-fake")
+            owned: [(owner, [web], .present)], objects: objects([source, ks, cron]), workloads: [(web, [])], namespace: "shop", checkout: checkout, context: "kind-fake")
         XCTAssertEqual(found.map(\.key.description), ["Kustomization flux-system/acme-apps", "Kustomization flux-system/acme-cron"])
         XCTAssertEqual(found[0].whys, [.owns([web]), .repoAndPath("deploy/fake-dev", source: nil)])
         XCTAssertEqual(found[0].tracks, "tracks main; this branch is fix/orders")
@@ -205,10 +205,23 @@ final class KubeGitOpsMatchTests: XCTestCase {
         let app = object(
             "Application", "acme-other", namespace: "argocd", spec: ["source": ["repoURL": "https://git.acme.example/acme/fleet", "path": "x"]],
             status: ["summary": ["images": ["ghcr.io/acme/shop-api:a77b0d1"]]])
-        XCTAssertEqual(KubeGitOpsMatch.sameImage(app, workloads: [(web, ["ghcr.io/acme/shop-api:a77b0d1"])]), [web])
-        XCTAssertEqual(KubeGitOpsMatch.sameImage(app, workloads: [(web, ["ghcr.io/acme/shop-api:other"])]), [])
-        let found = KubeGitOpsMatch.found(owned: [], objects: objects([app]), workloads: [(web, ["ghcr.io/acme/shop-api:a77b0d1"])], checkout: checkout, context: "c")
+        XCTAssertEqual(KubeGitOpsMatch.sameImage(app, workloads: [(web, ["ghcr.io/acme/shop-api:a77b0d1"])], namespace: "shop"), [web])
+        XCTAssertEqual(KubeGitOpsMatch.sameImage(app, workloads: [(web, ["ghcr.io/acme/shop-api:other"])], namespace: "shop"), [])
+        let found = KubeGitOpsMatch.found(owned: [], objects: objects([app]), workloads: [(web, ["ghcr.io/acme/shop-api:a77b0d1"])], namespace: "shop", checkout: checkout, context: "c")
         XCTAssertEqual(found.first?.whys.first?.said, "probably deploys shop-api (same image)")
+        // The same image in another namespace, or in another cluster, is somebody else's.
+        for (destination, resources, isHere) in [
+            (["namespace": "shop"], [], true), (["namespace": "other"], [], false), (["namespace": "shop", "name": "acme-prod"], [], false),
+            (["namespace": "other"], [["kind": "Deployment", "namespace": "shop", "name": "shop-api"]], true),
+            (["namespace": "shop"], [["kind": "Deployment", "namespace": "other", "name": "shop-api"]], false),
+        ] as [([String: Any], [[String: Any]], Bool)] {
+            let app = object(
+                "Application", "acme-other", namespace: "argocd",
+                spec: ["source": ["repoURL": "https://git.acme.example/acme/fleet", "path": "x"], "destination": destination],
+                status: ["summary": ["images": ["ghcr.io/acme/shop-api:a77b0d1"]], "resources": resources])
+            let found = KubeGitOpsMatch.sameImage(app, workloads: [(web, ["ghcr.io/acme/shop-api:a77b0d1"])], namespace: "shop")
+            XCTAssertEqual(found, isHere ? [web] : [], "\(destination) \(resources)")
+        }
         let managed = [KubeGitOpsWire.ManagedEntry(group: "apps", kind: "Deployment", namespace: "shop", name: "shop-api")]
         XCTAssertTrue(KubeGitOpsMatch.manages(managed, web, namespace: "shop"))
         XCTAssertFalse(KubeGitOpsMatch.manages(managed, web, namespace: "other"))
@@ -729,11 +742,14 @@ extension KubeGitOpsMatchTests {
         try write("apiVersion: v1\nkind: ConfigMap\nmetadata: {{ include \"acme.metadata\" . }}\n", "charts/acme/templates/configmap.yaml")
         try write("{{ toYaml .Values.extraObjects }}\n", "charts/acme/templates/extra.yaml")
         try write("not: [valid", "broken.yaml")
+        // A workflow's own braces are no template's, whether the grammar reads it or not.
+        try write("name: Build ${{ github.ref }}\non: push\n", ".github/workflows/build.yml")
+        try write("run-name: ${{ x }}\njobs: [unclosed\n", ".github/workflows/broken.yml")
         let read = KubeCheckoutManifests.read(
             root,
             paths: [
                 "rendered/payments.yaml", "rendered/quoted.yaml", "charts/acme/templates/deployment.yaml", "charts/acme/templates/configmap.yaml",
-                "charts/acme/templates/extra.yaml", "broken.yaml",
+                "charts/acme/templates/extra.yaml", "broken.yaml", ".github/workflows/build.yml", ".github/workflows/broken.yml",
             ])
         XCTAssertEqual(
             read.identities,
@@ -744,8 +760,8 @@ extension KubeGitOpsMatchTests {
             ])
         XCTAssertEqual(read.documents, 3)
         XCTAssertEqual(read.templates, 4, "the templated Service's file, and the chart's three templates")
-        XCTAssertEqual(read.unreadable, 1, "broken YAML, no template in it")
-        XCTAssertEqual(read.read, 6)
+        XCTAssertEqual(read.unreadable, 2, "broken YAML, no template in it")
+        XCTAssertEqual(read.read, 8)
     }
 
     /// The bounds: a file over 256 KB isn't read; 32 MB in all, then the rest said.

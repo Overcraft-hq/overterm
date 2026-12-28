@@ -216,6 +216,95 @@ final class KubeconfigTests: XCTestCase {
         XCTAssertEqual("\(users["oidc-dev"]!)", "exec: kubectl oidc-login")
     }
 
+    /// A credential is as long as YAML lets it be: its first line blanked
+    /// alone left the rest behind, and a file that no longer parsed.
+    func testACredentialIsBlankedToItsEnd() throws {
+        let users = """
+            users:
+            - name: folded
+              user:
+                token: "s3cret-one
+                  s3cret-two \\" s3cret-three"  # said s3cret-not
+                username: admin
+            - name: single
+              user: {password: 's3cret, it''s} s3cret', username: admin}
+            - name: under
+              user:
+                token:
+                  s3cret-under
+                tokenFile: /run/token
+            - name: plain
+              user:
+                password: s3cret-a
+
+                  s3cret-b
+                username: admin
+            - name: block
+              user:
+                client-key-data: |
+                  s3cretkey
+
+                  s3cretkey
+                client-certificate-data: Q0VSVA==
+            - {name: flow, user: {token: s3cret-flow}}
+            - {name: flows, user: {"token":"s3cret-flow", "username": "a"}}
+            contexts:
+            - name: a
+              context: {cluster: c, user: folded}
+            """
+        for text in [users, users.replacingOccurrences(of: "\n", with: "\r\n")] {
+            let redacted = Kubeconfig.redacted(text)
+            XCTAssertEqual(redacted.components(separatedBy: "s3cret").count, 2, "only the comment's word is left: \(redacted)")
+            let config = try XCTUnwrap(Kubeconfig.parse(text), redacted)
+            XCTAssertEqual(
+                config.users.map(\.auth), [.token, .basic, .token, .basic, .clientCertificate, .token, .token], "each kind still reads")
+            XCTAssertEqual(config.users.map(\.name), ["folded", "single", "under", "plain", "block", "flow", "flows"])
+            XCTAssertEqual(config.contexts.map(\.user), ["folded"])
+        }
+        let json = "{\n  \"users\": [{\"name\": \"u\", \"user\": {\n    \"token\": \"s3cret\",\n    \"password\": null,\n    \"username\": \"a\"\n  }}]\n}\n"
+        XCTAssertFalse(Kubeconfig.redacted(json).contains("s3cret"))
+        XCTAssertEqual(Kubeconfig.parse(json)?.users.map(\.auth), [.token], "a line's comma stays")
+        for text in ["", "token:", "token: \"never closed", "token: \"a\\", "- token: x\n", "token:\n\n"] {
+            _ = Kubeconfig.redacted(text)
+        }
+        XCTAssertEqual(Kubeconfig.redacted("token:\nother: 1\n"), "token:\nother: 1\n", "there is none")
+        XCTAssertEqual(Kubeconfig.redacted("args: [\"--token\", token]\ntokens: 3\n"), "args: [\"--token\", token]\ntokens: 3\n")
+    }
+
+    /// `./bin/login` is beside the kubeconfig, as kubectl has it; a bare name is on the PATH.
+    func testAPluginsRelativePathIsFromItsFile() throws {
+        func command(_ written: String, file: URL?) throws -> String? {
+            let text = "users:\n- name: u\n  user:\n    exec: {command: \(written), args: [get-token]}\n"
+            guard case .exec(let exec)? = try XCTUnwrap(Kubeconfig.parse(text, file: file)).users.first?.auth else { return nil }
+            return exec.command
+        }
+        let file = URL(fileURLWithPath: "/acme/kube/config.yaml")
+        for (written, whole) in [
+            ("./bin/login", "/acme/kube/bin/login"), ("bin/login", "/acme/kube/bin/login"), ("../login", "/acme/login"), ("/opt/login", "/opt/login"),
+            ("aws", "aws"),
+        ] {
+            XCTAssertEqual(try command(written, file: file), whole)
+        }
+        XCTAssertEqual(try command("bin/login", file: nil), "bin/login")
+    }
+
+    /// With one file in its KUBECONFIG that it can't read, kubectl reads none.
+    func testKubectlIsGivenWhatItCanRead() throws {
+        let good = try write("contexts:\n- name: a\n  context: {cluster: c, user: u}\n", to: "good.yaml")
+        let broken = try write("contexts: [unclosed\n", to: "broken.yaml")
+        let another = try write("apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: web}\n", to: "deployment.yaml")
+        let words = try write("How to use these files\n", to: "README")
+        let empty = try write("", to: "empty.yaml")
+        let missing = dir.appendingPathComponent("missing.yaml")
+        let files = [broken, good, another, words, empty, missing]
+        XCTAssertEqual(KubeContextList.forKubectl(files, guarded: true, home: home), [good, empty, missing])
+        XCTAssertEqual(KubeContextList.load(files: files, settings: [:], guarded: true, home: home).problems.count, 3)
+        let own = home.appendingPathComponent(".kube/config")
+        XCTAssertEqual(KubeContextList.forKubectl([own], guarded: true, home: home), [own], "not opened: the next check refuses it")
+        for kind in ["Config", "\"\""] { XCTAssertNotNil(Kubeconfig.parse("kind: \(kind)\ncontexts: []\n")) }
+        XCTAssertNil(Kubeconfig.parse("kind: List\n"))
+    }
+
     func testJSONAndEmptyFilesRead() throws {
         let json =
             #"{"apiVersion":"v1","kind":"Config","current-context":"a","clusters":[{"name":"c","cluster":{"server":"http://127.0.0.1:1"}}],"contexts":[{"name":"a","context":{"cluster":"c","user":"u","namespace":"ns"}}],"users":[{"name":"u","user":{"token":"secret-token"}}]}"#

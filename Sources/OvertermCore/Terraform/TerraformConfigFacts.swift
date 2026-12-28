@@ -15,18 +15,18 @@ package struct TerraformConfigFacts: Equatable, Sendable {
     /// `secret_key`, `token`, `*_pem` are never decoded. Never
     /// `Secrets.isSecret` here: its match on `KEY` would hide the S3 `key`.
     package static let backendKeys: Set<String> = [
-        "bucket", "key", "prefix", "region", "profile", "role_arn", "organization", "address", "path", "workspace_dir", "workspace_key_prefix",
+        "bucket", "key", "prefix", "region", "profile", "role_arn", "organization", "address", "endpoint", "path", "workspace_dir", "workspace_key_prefix",
         "use_lockfile", "dynamodb_table", "storage_account_name", "container_name", "secret_suffix", "hostname", "namespace", "schema_name",
         "config_context",
     ]
 
     /// A backend key's value as it is kept: an `address` (http's, and any
-    /// URL) loses its userinfo, query and fragment at decode —
+    /// URL) or an `endpoint` (S3's, another store's than AWS') loses its userinfo, query and fragment at decode —
     /// `https://ci:glpat-…@gitlab.example/…/state/prod?token=…` is kept as
     /// `https://gitlab.example/…/state/prod` (4.11: host and path; 5.6
     /// rule 11: a credential is never decoded). Nil drops the key.
     package static func kept(_ key: String, _ value: String) -> String? {
-        guard key == "address" else { return value }
+        guard key == "address" || key == "endpoint" else { return value }
         return addressWithoutCredentials(value)
     }
 
@@ -48,6 +48,23 @@ package struct TerraformConfigFacts: Equatable, Sendable {
         let kept = scheme + host + path
         return kept.isEmpty ? nil : kept
     }
+
+    /// S3's own of `endpoints = { s3 = "…" }`, what `endpoint` is called
+    /// since Terraform 1.6: the one the state is behind. `text`: from that
+    /// attribute on, or anything around it. Literal only.
+    private static func endpoint(in text: String) -> String? {
+        let range = NSRange(text.startIndex..., in: text)
+        guard let object = endpointsPattern.firstMatch(in: text, range: range).flatMap({ Range($0.range(at: 1), in: text) }) else { return nil }
+        let body = String(text[object])
+        guard let match = endpointPattern.firstMatch(in: body, range: NSRange(body.startIndex..., in: body)), let value = Range(match.range(at: 1), in: body)
+        else { return nil }
+        return kept("endpoint", String(body[value]))
+    }
+
+    private static let endpointsPattern = try! NSRegularExpression(pattern: #"\bendpoints\s*=\s*\{([^{}]*)\}"#)
+    /// At the start of a line or after another one: never in a comment.
+    private static let endpointPattern = try! NSRegularExpression(
+        pattern: ##"^(?!\s*//)[^#\n]*?(?<![\w/])"?s3"?\s*[=:]\s*"([^"$%]*)""##, options: .anchorsMatchLines)
 
     package struct Backend: Equatable, Sendable {
         /// `s3`, `gcs`, `local`, `http`, `cloud` (a `cloud {}` block), `remote`…
@@ -207,6 +224,7 @@ package struct TerraformConfigFacts: Equatable, Sendable {
                             else { continue }
                             state.settings[key] = kept
                         }
+                        if state.backend == "s3", let endpoint = Self.endpoint(in: body) { state.settings["endpoint"] = endpoint }
                     }
                     remoteStates.append(state)
                 }
@@ -239,6 +257,9 @@ package struct TerraformConfigFacts: Equatable, Sendable {
                 var backend = Backend(type: type)
                 for attribute in nested.attributes where Self.backendKeys.contains(attribute.name) {
                     if let value = attribute.value.flatMap({ Self.kept(attribute.name, $0) }) { backend.settings[attribute.name] = value }
+                }
+                if type == "s3", let own = TerraformBlocks.body(of: nested, in: body.text)?.text, let endpoint = Self.endpoint(in: own) {
+                    backend.settings["endpoint"] = endpoint
                 }
                 self.backend = backend
             case "cloud":
@@ -336,6 +357,8 @@ package enum TerraformInitRecord {
             default: break
             }
         }
+        let endpoints = config["endpoints"] as? [String: Any] ?? (config["endpoints"] as? [[String: Any]])?.first
+        if type == "s3", let endpoint = endpoints?["s3"] as? String, !endpoint.isEmpty { result.settings["endpoint"] = TerraformConfigFacts.kept("endpoint", endpoint) }
         if let workspaces = config["workspaces"] as? [String: Any] {
             result.workspaceName = (workspaces["name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             result.workspacePrefix = (workspaces["prefix"] as? String).flatMap { $0.isEmpty ? nil : $0 }

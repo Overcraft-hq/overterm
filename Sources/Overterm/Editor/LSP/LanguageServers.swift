@@ -198,6 +198,8 @@ package final class LanguageServers {
             case .starting, .running:
                 return server
             case .dead, .idle, .stopped:
+                // Asked first: one that has to wait hasn't failed again.
+                guard Self.mayStart(spec, root: root) else { return nil }
                 guard fail(spec) else {
                     servers[key] = nil
                     return nil
@@ -213,7 +215,7 @@ package final class LanguageServers {
                 }
             }
         }
-        guard let command = command(for: spec) else { return nil }
+        guard let command = command(for: spec), Self.mayStart(spec, root: root) else { return nil }
         Self.prepareLaunch(spec)
         let server = LanguageServer(
             name: spec.id, command: command, root: root, initializationOptions: Self.launchOptions(spec, terraformPath: Self.terraformPath(spec)),
@@ -262,6 +264,17 @@ package final class LanguageServers {
         return terraformKnownPathStorage
     }
 
+    /// Whether a spec's server may start for `root` now. terraform-ls runs
+    /// the providers that are there, which can have come with the repository:
+    /// Terraform's to say (`TerraformCarriedProviders`), which posts
+    /// `languageServersMayStart` when its answer has changed.
+    private static func mayStart(_ spec: Spec, root: URL) -> Bool {
+        guard spec.id == "terraform" else { return true }
+        FeatureHooks.ensure()
+        return terraformMayStartStorage?(root) ?? true
+    }
+    package nonisolated(unsafe) static var terraformMayStartStorage: (@MainActor (URL) -> Bool)?
+
     /// The spec's `initializationOptions`, with `terraform.path` for
     /// terraform-ls when there is one: without it, the server finds
     /// terraform on its own PATH, which needn't be the one Overterm chose.
@@ -293,6 +306,15 @@ package final class LanguageServers {
         let command = discovery.command(for: spec)
         commands[spec.id] = command
         return command
+    }
+
+    /// Ends a spec's server at a root at once, with no word to it: what it
+    /// would do next is what it is stopped for. `languageServerStopped` tells
+    /// the editors, for whom it is as if there had been none.
+    package func stop(_ id: String, root: URL) {
+        guard let server = servers.removeValue(forKey: "\(id)\u{0}\(root.path)") else { return }
+        server.end()
+        NotificationCenter.default.post(name: .languageServerStopped, object: server)
     }
 
     /// Ends every server (shutdown, exit, killed after 2 s), all at once.

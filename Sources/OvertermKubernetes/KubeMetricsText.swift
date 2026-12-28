@@ -104,7 +104,7 @@ package enum KubeMetricsText {
         } else if usage.count == 1, let figures = figures(usage[0].points) {
             lines.append("\(label): " + said(figures, unit: data.unit, references: references, now: now, timeZone: timeZone))
         } else {
-            if data.stacked, let total = figures(KubeChartSummary.totals(data)) {
+            if let total = KubeChartSummary.totals(data).flatMap(figures) {
                 lines.append("\(label), total: " + said(total, unit: data.unit, references: references, now: now, timeZone: timeZone))
             }
             // The largest last first: what an agent asks about.

@@ -164,24 +164,48 @@ package struct KubeContextList: Equatable, Sendable {
                 problems.append("\(file.path) is the user's own kubeconfig; an isolated run never reads it.")
                 continue
             }
-            guard FileManager.default.fileExists(atPath: file.path) else { continue }
-            guard let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= maxFileSize,
-                let data = try? Data(contentsOf: file)
-            else {
-                problems.append("\(file.path) couldn't be read.")
-                continue
+            switch Self.read(file) {
+            case .missing: continue
+            case .unreadable: problems.append("\(file.path) couldn't be read.")
+            case .another: problems.append("\(file.path) isn't a kubeconfig Overterm can read.")
+            case .kubeconfig(let config):
+                configs.append(config)
+                read.append(file)
             }
-            guard let config = Kubeconfig.parse(String(decoding: data, as: UTF8.self), file: file) else {
-                problems.append("\(file.path) isn't a kubeconfig Overterm can read.")
-                continue
-            }
-            configs.append(config)
-            read.append(file)
         }
         var list = resolve(configs, settings: settings)
         list.files = read
         list.problems = problems
         return list
+    }
+
+    private enum Read {
+        case missing, unreadable, another
+        case kubeconfig(Kubeconfig)
+    }
+
+    private static func read(_ file: URL) -> Read {
+        guard FileManager.default.fileExists(atPath: file.path) else { return .missing }
+        guard let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= maxFileSize,
+            let data = try? Data(contentsOf: file)
+        else { return .unreadable }
+        return Kubeconfig.parse(String(decoding: data, as: UTF8.self), file: file).map(Read.kubeconfig) ?? .another
+    }
+
+    /// Those of `files` that kubectl is given: with one in its `KUBECONFIG`
+    /// that is broken, or no kubeconfig at all, it reads none of them. A
+    /// missing one it passes over. Guarded, one under `~/.kube` isn't
+    /// opened: it is left for the check that refuses it. Blocking.
+    package static func forKubectl(
+        _ files: [URL], guarded: Bool, home: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> [URL] {
+        files.filter { file in
+            if guarded, KubeconfigSources.isUsersOwn(file, home: home) { return true }
+            return switch read(file) {
+            case .missing, .kubeconfig: true
+            case .unreadable, .another: false
+            }
+        }
     }
 
     /// The contexts this run may see: `AppEnvironment.kubeconfigs`' files,

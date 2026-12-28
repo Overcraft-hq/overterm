@@ -65,12 +65,26 @@ package struct TerraformRootSettings: Equatable, Sendable {
         (value?.entries ?? [:]).mapValues(TerraformRootSettings.init(fields:))
     }
 
-    /// `path`'s entry in `roots`: under its path as written, else — for the
-    /// top folder, whose path is "" — under ".", the key the root's form
-    /// saves it by. Every reader of an entry goes through here, so a top
-    /// root's plan-only or name is seen whichever key holds it. Pure.
+    /// `path`'s entry in `roots`, whichever way its key is written (`key`).
+    /// Every reader of an entry goes through here, so a root's class,
+    /// plan-only or name isn't lost with a spelling. Pure.
     package static func entry<Value>(for path: String, in roots: [String: Value]) -> Value? {
-        roots[path] ?? (path.isEmpty ? roots["."] : nil)
+        key(for: path, among: roots.keys).flatMap { roots[$0] }
+    }
+
+    /// Which of `keys` is `path`'s: the one written just so, else the same
+    /// folder said another way — `./envs/prod`, `envs/prod/`, "." for the
+    /// top, whose path is "" —, else in other letters: `Envs/Prod` is one
+    /// folder with `envs/prod` on a Mac's disk.
+    package static func key(for path: String, among keys: some Collection<String>) -> String? {
+        if keys.contains(path) { return path }
+        let plain = plain(path)
+        let others = keys.sorted()
+        return others.first { Self.plain($0) == plain } ?? others.first { Self.plain($0).caseInsensitiveCompare(plain) == .orderedSame }
+    }
+
+    private static func plain(_ path: String) -> String {
+        path.trimmingCharacters(in: .whitespaces).split(separator: "/").filter { $0 != "." }.joined(separator: "/")
     }
 }
 
@@ -133,8 +147,8 @@ package enum TerraformClassifier {
         if matches(path, pattern) { return ("path \(signals.path)", named) }
         for backend in signals.backends {
             for key in [
-                "bucket", "key", "prefix", "workspace_key_prefix", "organization", "hostname", "address", "container_name", "storage_account_name",
-                "profile", "role_arn", "secret_suffix", "namespace", "config_context", "path",
+                "bucket", "key", "prefix", "workspace_key_prefix", "organization", "hostname", "address", "endpoint", "container_name",
+                "storage_account_name", "profile", "role_arn", "secret_suffix", "namespace", "config_context", "path",
             ] {
                 if let value = backend.settings[key], matches(value, pattern) { return ("backend \(key) \(value)", named) }
             }
@@ -171,6 +185,14 @@ package enum TerraformClassifier {
         let parts = arn.split(separator: ":", omittingEmptySubsequences: false)
         guard parts.count >= 5, parts[4].count == 12, parts[4].allSatisfy(\.isNumber) else { return nil }
         return String(parts[4])
+    }
+
+    /// An account's twelve digits, however a person writes them down:
+    /// `1234-5678-9012` is how AWS' own pages show one. What isn't an
+    /// account's number is kept as it is, and matches none.
+    package static func account(_ text: String) -> String {
+        let digits = text.filter { $0 != "-" && !$0.isWhitespace }
+        return digits.count == 12 && digits.allSatisfy { $0.isASCII && $0.isNumber } ? digits : text
     }
 
     /// The providers a local root may use: (namespace, type) on either registry.
@@ -253,7 +275,7 @@ package enum TerraformClassifier {
 
     package static func classify(
         _ signals: TerraformSignals, backend: TerraformConfigFacts.Backend, lockProviders: [TerraformLockFile.Provider]?,
-        identity: TerraformStateIdentity?, productionIdentities: Set<TerraformStateIdentity>, set: TerraformClass?,
+        identities: [TerraformStateIdentity], productionIdentities: Set<TerraformStateIdentity>, set: TerraformClass?,
         pattern: NSRegularExpression?, accounts: Set<String>, kubeContexts: [String: KubeContextClass] = [:]
     ) -> Verdict {
         if let signal = productionSignal(signals, pattern: pattern, accounts: accounts, kubeContexts: kubeContexts) {
@@ -262,7 +284,7 @@ package enum TerraformClassifier {
         if set == .production {
             return Verdict(rootClass: .production, reason: "set by hand in terraform.roots", mark: TerraformMark(.root, signals.path))
         }
-        if let identity, productionIdentities.contains(identity) {
+        if let identity = identities.first(where: { $0.isAmong(productionIdentities) }) {
             return Verdict(rootClass: .production, reason: "its state is one you marked production in another root or worktree (\(identity.backend))")
         }
         let whyNot = notLocal(config: signals.config, backend: backend, lockProviders: lockProviders, rootPath: signals.path)

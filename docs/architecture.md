@@ -858,8 +858,10 @@ Ghostty's `open_config` (its ⌘,) opens it too.
 default, and for Ghostty's options the option it writes. The page's rows
 are made from that list, and so are validation and search. The file is
 JSON5 (comments, trailing commas); the page edits it in place
-(`SettingsJSON.setting`: the key's own line, so comments and order stay),
-rewriting it whole only when it isn't laid out one key per line. A
+(`SettingsJSON.edited`: the key's own line, `setting`, else the member
+itself wherever it stands, so comments and order stay), looks whether the
+text then says what it should, and only else writes the parsed file whole —
+its comments lost, unknown keys kept. A
 `DirectoryWatcher` applies a hand edit at once. A file that doesn't parse
 is never written over: the last good settings stay, the page says why.
 A value that doesn't fit its setting is listed and its default applies;
@@ -901,7 +903,22 @@ banner holds (`HeldBannerSummary`), the banner offers Review instead of
 Keep, a popover with every line whose Keep turns on once each has been on
 screen (`HeldReviewProgress`). Keep takes the shown values (a file changed
 again since is shown again first); Revert writes the values before back in
-place, comments kept.
+place, comments kept, and reads the file as anyone's: what still isn't as
+before stays held.
+
+**Marks not understood** (`SettingsMarks`, `Settings.marksNotRead`). A mark
+of production nobody can understand — a pattern that is none, an account
+that isn't twelve digits, a misspelt class or field, a value of the wrong
+type, in `terraform.productionPattern`, `productionAccounts`, `roots` or
+`kubernetes.contexts` — counts for nothing in `values`, so it is "not read",
+never "nothing marked": the agents' Terraform and policy guards stay on,
+`tf_plan`, `tf_drift`, `tf_state_show`, a `tf_test` with real providers and
+the `k8s_` writes refuse, and the page and the Terraform panel say which
+mark and why. No root or context is called production by it. It is kept as
+the file had it (`marks.notUnderstood` in settings-confirmed.json), so one
+taken out or changed outside is held as well, though its fitted value is
+the same; only the person settles it, in the app or by Keep. A file that
+can't be read at a first launch counts the same.
 
 **Security settings history** (SET-N3). Every change to a held key is kept
 in `settings-history.jsonl` beside settings.json (`Settings.history`, a
@@ -1943,8 +1960,11 @@ the readers it uses are in `Sources/Overterm/Git/`.
 repository's worktrees and folders below them. Claude flattens paths into
 folder names (every non-alphanumeric is `-`), so a folder is a candidate by
 prefix and kept only if the transcript's `cwd` is really inside a worktree —
-`repo-other` is not `repo`. Only the newest 60 are read, 128 KB of each end
-(`ClaudeActivity`). `SessionsModel.running` pairs tabs' Claude processes with
+`repo-other` is not `repo`. The `cwd` is the one it began in, from the
+transcript's beginning (`started`): the agent goes into other folders, and
+`--resume` finds a conversation only from the first. Only the newest 60 are
+read, 128 KB of each end (`ClaudeActivity`; more, up to 8 MB, where that is
+all one tool's answer). `SessionsModel.running` pairs tabs' Claude processes with
 sessions: the id its `--resume` or `-r` names (`PaneAgent.resumes`, taken
 off the raw argv inside the census's read, `ProcessArguments.resumes` — a
 valid id only; the masked command can lose it, `--fork-session -r <id>`
@@ -1962,7 +1982,9 @@ archived, under the checkout in the SQL itself (by prefix, never `LIKE`) so
 other repositories' newer sessions can't push them out; "New session - …"
 is opencode's placeholder, so such a row shows what was typed last (the
 newest user message's own text, not opencode's `synthetic` parts), and one
-with neither is left out, as Claude's empty transcripts are. A tab's
+with neither is left out, as Claude's empty transcripts are. opencode 2
+keeps them in `session_v2` and `session_message` and leaves the old tables
+as they were, so those are read where they are there. A tab's
 opencode (its folder waited for as Claude's is) is the session its
 `--session`/`-s` names (`ProcessArguments.opencodeSession`), else the newest
 of its sessions in its folder; a click opens
@@ -2223,6 +2245,14 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   upstream as last fetched (`TaskFields.behind`: one `for-each-ref`, one
   `rev-list --count`), with Fetch (its remote alone, only when pressed)
   and Use <upstream>; nothing is fetched to find out.
+- New Task's text (GIT-G11: `TaskPromptWait`, pure; `sendTaskText`) is typed
+  into its agent once the agent is in front, its terminal reads keys
+  (`TerminalView.mode(ofTerminal:)`) and its screen has stayed as it is for
+  1.5 s; 10 s while it doesn't read keys, for one slow to begin has only the
+  shell's line on the screen and its question may be about to come. While
+  the agent asks something (`AgentPrompt.question`, `showsDialog`) nothing
+  is typed and no time runs out; one that asks between the text and its
+  Return gets no Return.
 - New Task's presets (GIT-N10: `TaskPreset`, `TaskPresetStore`): named
   per repository — From, the agent and arguments added after Settings ▸
   Agents' (`agentCommand(arguments:)`), the files copied, the setup
@@ -3268,7 +3298,7 @@ reads a clipboard image on ⌃V (`ImagePaste`; not opencode, unestablished),
 and its launch's handoffs (`AgentLaunch`). The menus (File, the arrow by +,
 Overgit's worktree menu), ⌘K, New Task's picker and Settings list
 `Agent.allCases`. An agent starts by typing its command into a fresh login
-shell (`initial_input`), so quitting it leaves a shell. Restore types
+shell (Panes' first lines, below), so quitting it leaves a shell. Restore types
 what `AgentRestore.beginnings` (pure) finds for each pane, counted over
 every window's panes before any starts (`SessionState.agentBeginnings`): no
 two go on with one conversation. Its own by its id where that is known
@@ -3281,6 +3311,28 @@ agent's own list, for the person to pick (`chooseCommand`: `claude
 they start, so the first goes on and the others begin anew. A pane that
 asks, or whose agent wasn't started, comes back with its scheduled prompts
 paused.
+
+**Panes' first lines** (`FirstLine`, pure; `TerminalView.typeOnceReady`):
+whatever a pane is opened to run — `initialInput`: an agent, a task's setup,
+a container's shell — is typed once its shell waits for a line, never as it
+starts. A terminal nobody reads keys from yet is in line mode, where macOS
+holds 1,024 bytes and drops the rest with the Return, so a longer line never
+ran; Claude Code's with Terraform's writes denied is over 4,000. Every 50 ms
+the pane is looked at: the shell has reported its folder (Ghostty's
+integration, so its startup files are done), the cursor is at its prompt,
+and the pty has left line mode (`tcgetattr`). macOS's bash says nothing of
+itself: it is at its prompt when the pty is as its line editing sets it and
+bash is alone in front. Another shell that says nothing is typed to once it
+has read keys for a second; one that never leaves line mode gets a line it
+can hold; nothing is typed where a password is asked. What the person typed
+meanwhile is lost: at the prompt ⌃C clears it, unrun, before the line goes
+in — only at the shell's own prompt, never at a program, which would be
+stopped —, and keys pressed in that moment go in after the line. One thing
+looks like bash's prompt and isn't: a `read -e` in its startup files, which
+sets the terminal the same way with bash alone in front. The line goes in as
+its answer, and a ⌃C, if something was typed, ends the question. After a minute
+without a prompt nothing is typed: the pane's header says so, with Try
+Again. The line is never cut, and never typed without its denials.
 
 **Recognised** (`Agent.of(processName:)`, `Agent.of(arguments:)`, pure) by
 process name — `claude`, `codex` (its npm wrapper execs the native binary),
@@ -3515,7 +3567,8 @@ agent's kubectl reaches one — `KubePaneWarning.reachesProduction`: the
 tab's pin (New Task's, a restored or saved-layout pane's), else with
 Kubernetes on the plain kubectl's files' current context
 (`KubeAmbientContexts`), classed as the page classes it. With no context
-marked production it is never applied; with one, files not read yet count
+marked production it is never applied, unless a context's class couldn't
+be understood (Marks not understood): then always; with one, files not read yet count
 as production (the safe side, as Terraform's guard) and are read for the
 next launch, and New Task waits for them (`readOnce`). `agentCommand`
 adds `AgentPolicy.denials` to the same `AgentDenials` — the Gemini file is
@@ -3555,7 +3608,10 @@ gitdir's `commondir`; no git run), whether it is a macOS project
 `agents.sandboxLoopback` (held when edited outside) — and
 `AgentLaunchFiles.facts` writes one `--settings` file in the hooks file's
 place: the hooks' settings with a `sandbox` block beside them —
-`enabled`, `filesystem.denyWrite` of `.git/info` (Claude already refuses
+`enabled`, `failIfUnavailable` (a sandbox that can't start, or fails later in
+the session, would otherwise leave the commands without one while the chip
+says "sandbox"; so Claude Code doesn't start, or refuses them),
+`filesystem.denyWrite` of `.git/info` (Claude already refuses
 `config` and `hooks`, Spike H1; Y4) and `network.allowLocalBinding` (Y6).
 It is named by its content's hash (`claude-sandbox-<hash>.json`, 0600, in
 `AppEnvironment.supportDirectory`'s `agents/`), so two checkouts' never
@@ -15142,8 +15198,7 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
     person's own words (the owner's decision, 2.0.2) — a root's class in
     `terraform.roots` (Root Settings… on its card), a pattern of theirs in
     `terraform.productionPattern` (empty by default, and empty matches
-    nothing; one that doesn't compile matches nothing and is a settings
-    problem), an account in `terraform.productionAccounts`, or a Kubernetes
+    nothing; one that doesn't compile is a mark not understood, below), an account in `terraform.productionAccounts`, or a Kubernetes
     backend's or provider's literal `config_context` that is marked
     production in `kubernetes.contexts`. The pattern is matched against the
     workspace, the root's path (a Terragrunt tree's top folder is
@@ -15162,7 +15217,10 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
     forgotten. Production by `AWS_PROFILE` alone follows whoever exported
     it, so it is shown (the panel's note) and never kept. What an earlier
     version remembered (`productionIdentities`) was guessed from names, so
-    it is not read and goes at the next save. A root set remote by hand is
+    it is not read and goes at the next save. Of an S3-like store's state
+    2.0.6 and older wrote no store down: such a one holds for every store
+    with that bucket and key, until its mark is read again with one
+    (`TerraformStateIdentity.server`, `isAmong`). A root set remote by hand is
     remote; then local by the strict
     rule (a local backend inside the checkout, no provisioner,
     `local_command`, `external` or `http`, no other state read, only
@@ -15172,7 +15230,9 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
     `productionPattern`, `productionAccounts`, `terraform.path` and
     `terraform.enabled` (off, the pane header goes) are held when edited
     outside the page (`heldWhenEditedOutside`).
-    `TerraformClassSettings.current` is the snapshot the readers get.
+    `TerraformClassSettings.current` is the snapshot the readers get; its
+    `notRead` holds agents back while a mark isn't understood (Settings,
+    Marks not understood).
   - **The binary and the pill** (4.2): `TerraformCLI.binary(forRoot:)` —
     guarded, `OVERTERM_TERRAFORM`'s; else `terraform.path`, else `mise which
     terraform` in the root where a version file asks, else the search —
@@ -15354,9 +15414,11 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
     terraform's to open; the root is resolved again before and after the
     run, its answer dropped if it moved. `show -json` starts the root's
     providers for their schemas, so it runs only where validate would
-    (`providersRefusal`: the lock file committed and unchanged from HEAD,
-    no provider missing from it, every module installed) — never a binary
-    an agent put in `.terraform/providers` with a lock file to match. The
+    (`providers`: the lock file committed and unchanged from HEAD,
+    no provider missing from it, every module installed — `lockRefusal` —,
+    and a yes of the person's to providers that came with the repository) —
+    never a binary an agent put in `.terraform/providers` with a lock file
+    to match. The
     bridge serves whenever any agent tool is on, Terraform's alone
     included (`BrowserBridge.wanted(in:)`). Every tool runs in `TerraformEnvironment
     .Purpose.agentRead` (no credential, a scratch HOME): they run outside
@@ -15420,6 +15482,30 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   `terraform.path` the terraform Overterm runs, as far as it is known
   without waiting (`TerraformCLI.knownBinary`; `warm` asks the login
   shell when a Terraform file opens — `launchOptions`).
+  - **Providers that came with the repository** (`TerraformCarried`). A
+    provider is a program, and a repository can bring one with a lock file
+    to match. What git tracks counts, wherever it is found: under the root's
+    `.terraform`; behind any link in it, link after link (an init leaves one
+    to a provider it took from a folder: a committed `terraform.d/plugins`,
+    a `filesystem_mirror` inside the checkout); in the root's
+    `terraform.d/plugins` once there was an init, which takes them from
+    there; and, for the runs that get the person's variables, the file that
+    `TF_CLI_CONFIG_FILE` or `TERRAFORM_CONFIG` names, which can name any
+    program (`dev_overrides`). `Scope` says what is to start them. What git
+    or the disk can't answer is asked about (`isUnsure`), never passed over.
+    A yes is one for whatever starts them and for that content alone — path,
+    git's entry, size and time of each file (`TerraformCarriedProviders`,
+    memory only) —, asked by Plan, Init, Test, Query, State, Validate, and
+    for an agent by `tf_plan`, `tf_drift`, `tf_test`, `tf_validate`,
+    `tf_plan_summary` of a saved plan and the state's values. The first four
+    name them in every question they ask. Each run looks again just before
+    it starts and is refused when the content is another by then
+    (`refusal`); an apply is, too (`TerraformApplyFacts.carriedNow`).
+    terraform-ls waits for a yes, and one that runs is ended when such a
+    file comes or changes (`settle`, over a `DirectoryWatcher` of the
+    checkout and git's index), until the person says yes at Validate. Not
+    seen: a packed provider of a `filesystem_mirror` in the checkout, of
+    which an init leaves a copy and no link.
   - **Runs** (`TerraformRun.short`): a `ProcessGroup` child, cwd the
     folder (never `-chdir`), stdin from a pipe written off the thread
     (`F_SETNOSIGPIPE`), output bounded (1 MB, stderr 64 KB), 30 s then
@@ -15988,7 +16074,7 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   backend's only (initialising any other uses what its init record holds,
   `-backend-config` credentials in clear, spike 4: refused, the person
   asked to open State — `agentReadRefusal`), in `agentRead`, and `show
-  -json` only where `providersRefusal` lets the root's providers start.
+  -json` only where `providers` lets the root's start.
   A read is kept by its task (`begin`): the card's State, its menu's and
   Read Again show a read of the same root still going instead of
   starting another, and one that gives way in the slot, or whose slot is
@@ -16060,7 +16146,8 @@ stage 2e, force unlock, and stage 2f, a review's Terraform section.
   Agents' `tf_test` (`TerraformMCP+Test`): its `file` resolved inside
   the checkout; a mocked test at once — the providers (root, modules,
   the tests' mocks) start for their schemas, so only where
-  `providersRefusal` lets them unless the builtin alone is named —, a real one asked in the
+  `lockRefusal` lets them unless the builtin alone is named, and asked
+  about where they came with the repository —, a real one asked in the
   window every call and never on production; the answer waits for the
   run (`testWait`), or says it still runs. Scenario `terraform`'s
   `terraformDriftAndTestB2d`: a test file's runs listed with one failure

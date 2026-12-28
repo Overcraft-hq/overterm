@@ -377,7 +377,7 @@ final class KubeMetricsSpanTests: XCTestCase {
         XCTAssertEqual(cpu.usage.map(\.id), ["cpu"], "the peak isn't usage")
         XCTAssertEqual(cpu.peaks.map(\.id), ["peak"])
         XCTAssertEqual(cpu.legendSeries.map(\.id), ["cpu", "peak"], "a legend item to hide it")
-        XCTAssertEqual(KubeChartSummary.totals(cpu).last?.value ?? 0, 0.1, accuracy: 1e-9, "never summed into the usage")
+        XCTAssertEqual(KubeChartSummary.totals(cpu)?.last?.value ?? 0, 0.1, accuracy: 1e-9, "never summed into the usage")
         let plot = KubePlot(cpu, size: CGSize(width: 400, height: 140))
         XCTAssertEqual(plot.peaks.map(\.id), ["peak"])
         XCTAssertEqual(plot.lines.count, 1)
@@ -389,7 +389,7 @@ final class KubeMetricsSpanTests: XCTestCase {
         let memory = app.charts[1].data
         XCTAssertEqual(memory.usage.map(\.id), ["memory", "rss"])
         XCTAssertEqual(memory.hiddenByDefault, ["rss"], "RSS off by default")
-        XCTAssertEqual(KubeChartSummary.totals(memory).last?.value, 100 * 1_048_576, "the working set alone")
+        XCTAssertEqual(KubeChartSummary.totals(memory)?.last?.value, 100 * 1_048_576, "the working set alone")
         XCTAssertTrue(built.pod[0].data.peaks.isEmpty, "the pod's stacked CPU has none")
         XCTAssertTrue(built.sections.first { $0.container == "sidecar" }?.charts[0].data.peaks.isEmpty == true)
     }

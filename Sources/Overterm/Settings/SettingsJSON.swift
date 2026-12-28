@@ -80,7 +80,9 @@ package enum SettingsJSON {
     /// it (moved above) —; an entry gone takes its comments with it, and
     /// those before the closing bracket stay there. Without `members` such
     /// a value becomes `json`'s one line. Nil when the text isn't laid out
-    /// so (a one-line object, say): the caller rewrites the whole file instead.
+    /// so (a one-line object, say), also when a key to be taken out is in
+    /// the file but on no line of its own. The callers go through `edited`,
+    /// which sees to those and looks whether the edit did what it should.
     package static func setting(_ text: String, key: String, json: String?, members: [(name: String, json: String)]? = nil) -> String? {
         var lines = text.components(separatedBy: "\n")
         let quotedKey = "\"" + key.replacingOccurrences(of: "\"", with: "\\\"", options: .literal) + "\""
@@ -115,7 +117,8 @@ package enum SettingsJSON {
             }
             return lines.joined(separator: "\n")
         }
-        guard let json else { return text }
+        // Not at the start of a line; it may still be there, behind another.
+        guard let json else { return (try? object(from: text))?[key] == nil ? text : nil }
         // A new entry, before the last closing brace.
         guard let closing = lines.lastIndex(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("}") }) else { return nil }
         // The entry before it gets a comma, if it has none.
@@ -137,8 +140,7 @@ package enum SettingsJSON {
         return lines.joined(separator: "\n")
     }
 
-    /// A whole file holding `values`, sorted — for a new file, or when the
-    /// text can't be edited in place.
+    /// A whole file holding `values`, sorted — for a new file.
     package static func text(of values: [String: SettingValue]) -> String {
         guard !values.isEmpty else { return "{\n}\n" }
         let lines = values.keys.sorted().map { "  \"\($0)\": \(values[$0]!.json)" }

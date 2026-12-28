@@ -587,7 +587,7 @@ package final class KubeGitOpsSession: ObservableObject {
         let rows = live[kind.fullName]
         for (key, object) in store.objects where object.resource == kind.fullName { store.objects[key] = nil }
         for var object in paged.objects {
-            if let row = rows?[object.ref], let columns = rows?.columns { object.cells = KubeGitOpsSection.cellsKey(row, columns: columns) }
+            if let row = rows?[object.ref], let columns = rows?.columns { hold(&object, against: row, kind: kind, columns: columns) }
             store.objects[object.key] = object
         }
         // Where Applications live: where the rail lists them too (gitops.md 4.4).
@@ -597,6 +597,17 @@ package final class KubeGitOpsSession: ObservableObject {
         self.store = store
         rank()
         publish()
+        if !refetch.isEmpty { scheduleFlush(now: false) }
+    }
+
+    /// An object just read beside its row: the cells it is compared with
+    /// from now on, and asked for again where the row is already past it.
+    private func hold(_ object: inout KubeGitOpsObject, against row: KubeRow, kind: KubeResourceKind, columns: [KubeColumn]) {
+        object.cells = KubeGitOpsSection.cellsKey(row, columns: columns)
+        object.isMatched = KubeGitOpsRefetch.version(of: row, against: object) == .same
+        if let priority = KubeGitOpsRefetch.reason(added: false, listing: true, resource: kind.fullName, row: row, columns: columns, summary: object) {
+            refetch.ask(object.key, priority)
+        }
     }
 
     private static func joined(_ names: [String]) -> String {
@@ -724,17 +735,14 @@ package final class KubeGitOpsSession: ObservableObject {
     private func note(_ row: KubeRow, kind: KubeResourceKind, columns: [KubeColumn], added: Bool, listing: Bool) {
         let key = KubeGitOpsObject.Key(kind: kind.kind, namespace: row.id.namespace, name: row.id.name)
         let summary = store?.objects[key]
-        if let summary, summary.cells.isEmpty {
-            store?.objects[key]?.cells = KubeGitOpsSection.cellsKey(row, columns: columns)
+        if var summary, summary.cells.isEmpty || KubeGitOpsRefetch.version(of: row, against: summary) == .same {
+            hold(&summary, against: row, kind: kind, columns: columns)
+            store?.objects[key] = summary
             return
         }
         // A row listed with no summary waits for the summaries (or was cut): no GET.
         if summary == nil, listing || summarising { return }
-        if listing, summary != nil {
-            if summary!.cells != KubeGitOpsSection.cellsKey(row, columns: columns) { refetch.ask(key, summary!.state.isProblem ? .problem : .other) }
-            return
-        }
-        if let priority = KubeGitOpsRefetch.reason(added: added, resource: kind.fullName, row: row, columns: columns, summary: summary) {
+        if let priority = KubeGitOpsRefetch.reason(added: added, listing: listing, resource: kind.fullName, row: row, columns: columns, summary: summary) {
             refetch.ask(key, priority)
         }
     }
@@ -987,7 +995,7 @@ package final class KubeGitOpsSession: ObservableObject {
     private func got(_ key: KubeGitOpsObject.Key, kind: KubeResourceKind, _ result: Result<KubeGitOpsObject?, Error>) {
         switch result {
         case .success(var object?):
-            if let rows = live[kind.fullName], let row = rows[object.ref] { object.cells = KubeGitOpsSection.cellsKey(row, columns: rows.columns) }
+            if let rows = live[kind.fullName], let row = rows[object.ref] { hold(&object, against: row, kind: kind, columns: rows.columns) }
             store?.objects[key] = object
             unreadable.remove(key)
         case .success(nil):

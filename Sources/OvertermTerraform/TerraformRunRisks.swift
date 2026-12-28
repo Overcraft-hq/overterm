@@ -116,10 +116,13 @@ package enum TerraformPlanGate {
     /// person didn't write by its nature, so always asked, on every class,
     /// with every risk (5.5). `drift`: an agent's `tf_drift` (TF-G11),
     /// asked in its own words, behind the same rules as its `tf_plan`.
+    /// `carried`: what of the repository's own it may start
+    /// (`TerraformCarried.sentence`), named whenever it asks; `carriedIsNew`:
+    /// nobody said yes to that content, so it asks for that alone.
     package static func question(
         root: String, workspace: String, rootClass: TerraformClass, profile: String?, firstOnProduction: Bool, authoredByPerson: Bool?,
         newRisks: [TerraformRunRisk], allRisks: [TerraformRunRisk], agent: String? = nil, reviewing: String? = nil, unreadModules: Int = 0,
-        drift: Bool = false
+        drift: Bool = false, carried: String? = nil, carriedIsNew: Bool = false
     ) -> Question? {
         var reasons: [String] = []
         let notTheirs = authoredByPerson != true || reviewing != nil
@@ -147,6 +150,7 @@ package enum TerraformPlanGate {
                     ? "Whose code this is can't be told (no git user.email, or git couldn't say): a plan runs it with your credentials."
                     : "Commits on this branch aren't yours: a plan runs their code with your credentials.")
         }
+        if let carried { reasons.append(carried) }
         let risks = notTheirs || agent != nil ? allRisks : newRisks
         if !risks.isEmpty {
             reasons.append("What its code runs or reaches:\n" + risks.prefix(20).map { "• " + $0.said }.joined(separator: "\n"))
@@ -158,7 +162,7 @@ package enum TerraformPlanGate {
         } else if reviewing != nil, risks.isEmpty {
             reasons.append("Nothing in its root's code runs a command, fetches a URL or reads another state.")
         }
-        guard agent != nil || firstOnProduction || notTheirs || !newRisks.isEmpty else { return nil }
+        guard agent != nil || firstOnProduction || notTheirs || !newRisks.isEmpty || carriedIsNew else { return nil }
         return Question(
             title: agent != nil ? (drift ? "Let the agent check \(root)'s drift?" : "Let the agent plan \(root)?") : reviewing.map { "Plan \(root) of \($0)?" } ?? "Plan \(root)?",
             detail: reasons.joined(separator: "\n\n"), button: agent != nil && drift ? "Check Drift" : "Plan",

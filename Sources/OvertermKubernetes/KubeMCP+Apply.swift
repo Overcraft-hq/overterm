@@ -14,7 +14,7 @@ import Foundation
 extension KubeMCP {
     package static func apply(_ call: Call, _ target: Target, kubernetes: KubernetesModel, pane: String? = nil) async throws -> String {
         let context = target.context
-        if let refused = KubeAgentWrites.refused(context, agentWrites: kubernetes.agentWrites) {
+        if let refused = KubeAgentWrites.refused(context, agentWrites: kubernetes.agentWrites, notRead: kubernetes.contextsNotRead) {
             throw BrowserMCP.ToolError.result(message: "k8s_apply isn't offered on \(context.name): \(refused) Tell the user what to change instead.")
         }
         if let refused = KubeApplyCheck.refused(context, agent: true) { throw BrowserMCP.ToolError.result(message: refused) }
@@ -103,7 +103,7 @@ extension KubeMCP {
         // applyOnProduction changed, or the kubeconfig pointing it elsewhere
         // while it asked stop it here.
         guard let list = await kubernetes.contextsForAgents(), let now = list.context(named: context.name), KubernetesModel.sameAccess(context, now),
-            KubeAgentWrites.refused(now, agentWrites: kubernetes.agentWrites) == nil, KubeApplyCheck.refused(now, agent: true) == nil
+            KubeAgentWrites.refused(now, agentWrites: kubernetes.agentWrites, notRead: kubernetes.contextsNotRead) == nil, KubeApplyCheck.refused(now, agent: true) == nil
         else {
             throw BrowserMCP.ToolError.result(message: "\(context.name) changed while it was asked (its writes, its settings or agents' access): nothing was changed.")
         }

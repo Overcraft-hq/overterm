@@ -29,6 +29,20 @@ final class GoneFolderTests: XCTestCase {
         XCTAssertFalse(isGone("/home/file/shop"), "nobody knows what the file stands for")
         XCTAssertFalse(GoneFolder.isGone("/Volumes/ot-\(UUID().uuidString)/r"), "macOS's own")
         XCTAssertFalse(GoneFolder.isGone(""), "no path")
+        // A stick by the name of the one the checkout was on: nobody knows whether it is that one.
+        let stick = { (folder: String) in !folder.hasPrefix(volumes + "/Work") }
+        func isGoneBesideAStick(_ path: String) -> Bool { GoneFolder.isGone(root.path + path, volumes: volumes, isOwn: stick) }
+        XCTAssertFalse(isGoneBesideAStick("/Volumes/Work/r/shop-wt"))
+        XCTAssertFalse(isGoneBesideAStick("/Volumes/Work/q/x"))
+        XCTAssertTrue(isGoneBesideAStick("/home/r/shop"))
+    }
+
+    func testOnlyTheMacsOwnDisksStay() {
+        XCTAssertTrue(GoneFolder.isOnOwnDisk("/"))
+        XCTAssertTrue(GoneFolder.isOnOwnDisk("/Users"), "the data volume")
+        XCTAssertTrue(GoneFolder.isOnOwnDisk("/Volumes"), "the folder, not what is in it")
+        XCTAssertFalse(GoneFolder.isOnOwnDisk("/dev"), "no disk")
+        XCTAssertFalse(GoneFolder.isOnOwnDisk("/ot-\(UUID().uuidString)"))
     }
 
     @MainActor

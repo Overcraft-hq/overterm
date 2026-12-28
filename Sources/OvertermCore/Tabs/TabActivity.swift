@@ -63,9 +63,25 @@ package struct TabActivity: Equatable {
                 waitingSince = nil
             } else if oldValue != .waiting {
                 waitingSince = Date()
+                // Set before the words and whose they are, everywhere: these are still the failure's.
+                if oldValue == .failed {
+                    beneath = Failure(
+                        note: note, fromCluster: fromCluster, fromCI: fromCI, diskNote: note == diskNote ? diskNote : nil,
+                        pageNote: note == pageNote ? pageNote : nil)
+                }
             }
         }
     }
+    /// A failure that nobody has looked at yet, under a question's mark: the
+    /// mark is the failure's again once the question is answered (`answered`).
+    private struct Failure: Equatable {
+        var note: String?
+        var fromCluster: Bool
+        var fromCI: Bool
+        var diskNote: String?
+        var pageNote: String?
+    }
+    private var beneath: Failure?
     /// Since when the tab waits for you (`.waiting`): what Activity's "idle
     /// but burning" counts from (docs/design/activity/analysis.md, 6.11).
     package private(set) var waitingSince: Date?
@@ -180,7 +196,7 @@ package struct TabActivity: Equatable {
         // resumed. Not where Overterm or Terraform waits for the word: an
         // agent that called a tool works until the tool has answered, and
         // the write it asked for waits all the while.
-        if case .progress(true, _, _) = event, mark == .waiting, !fromMCP, !fromTerraform { mark = .none }
+        if case .progress(true, _, _) = event, mark == .waiting, !fromMCP, !fromTerraform { answered() }
         guard raised != .none, !visible, raised > mark else { return false }
         mark = raised
         note = text
@@ -237,7 +253,7 @@ package struct TabActivity: Equatable {
     @discardableResult
     package mutating func terraformAnswered() -> Bool {
         guard fromTerraform, mark == .waiting else { return false }
-        cleared()
+        answered()
         return true
     }
 
@@ -263,7 +279,7 @@ package struct TabActivity: Equatable {
     @discardableResult
     package mutating func agentAnswered() -> Bool {
         guard fromScreen, mark == .waiting else { return false }
-        cleared()
+        answered()
         return true
     }
 
@@ -393,6 +409,7 @@ package struct TabActivity: Equatable {
     /// marked the tab since.
     @discardableResult
     package mutating func clusterRecovered() -> Bool {
+        if beneath?.fromCluster == true { beneath = nil }
         guard fromCluster, mark == .failed else { return false }
         cleared()
         return true
@@ -419,6 +436,7 @@ package struct TabActivity: Equatable {
     /// marked the tab since.
     @discardableResult
     package mutating func ciRecovered() -> Bool {
+        if beneath?.fromCI == true { beneath = nil }
         guard fromCI, mark == .failed else { return false }
         cleared()
         return true
@@ -447,7 +465,7 @@ package struct TabActivity: Equatable {
     @discardableResult
     package mutating func mcpAnswered(_ text: String) -> Bool {
         guard fromMCP, mark == .waiting, note == text else { return false }
-        cleared()
+        answered()
         return true
     }
 
@@ -492,6 +510,7 @@ package struct TabActivity: Equatable {
     /// else has marked the tab since.
     @discardableResult
     package mutating func diskRecovered() -> Bool {
+        if beneath?.diskNote != nil { beneath = nil }
         guard fromDisk else {
             diskNote = nil
             return false
@@ -535,7 +554,7 @@ package struct TabActivity: Equatable {
     @discardableResult
     package mutating func hookAnswered() -> Bool {
         guard fromHook else { return false }
-        cleared()
+        answered()
         return true
     }
 
@@ -572,9 +591,24 @@ package struct TabActivity: Equatable {
         if mark == .waiting, let since = before.waitingSince { waitingSince = since }
     }
 
+    /// The question behind the mark is answered: the mark goes, or is the
+    /// failure's that nobody has looked at since.
+    private mutating func answered() {
+        let failure = beneath
+        cleared()
+        guard let failure else { return }
+        mark = .failed
+        note = failure.note
+        fromCluster = failure.fromCluster
+        fromCI = failure.fromCI
+        diskNote = failure.diskNote
+        pageNote = failure.pageNote
+    }
+
     /// The mark goes: looked at, or what raised it is over.
     private mutating func cleared() {
         lastSeen = nil
+        beneath = nil
         hookNote = nil
         diskNote = nil
         pageNote = nil

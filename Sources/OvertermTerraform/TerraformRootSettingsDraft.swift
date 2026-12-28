@@ -47,11 +47,11 @@ package struct TerraformRootSettingsDraft: Equatable, Sendable, Identifiable {
 
     package var id: String { key }
 
-    /// The key a root's entry has in `roots`: its path as written there,
-    /// else "." for the top folder (the card's path "").
+    /// The key a root's entry has in `roots`, as it is written there; for
+    /// one that has none, its path, or "." for the top folder (the card's
+    /// path "").
     package static func key(for path: String, in roots: SettingValue?) -> String {
-        if !path.isEmpty || roots?.entries?[path] != nil { return path }
-        return "."
+        TerraformRootSettings.key(for: path, among: (roots?.entries ?? [:]).keys) ?? (path.isEmpty ? "." : path)
     }
 
     /// The draft of `card` as `roots` (`terraform.roots`, as the file has it) holds it now.

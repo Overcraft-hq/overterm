@@ -177,9 +177,16 @@ package enum KubeGitOpsMatch {
         }
     }
 
-    /// No marks: the Applications whose images are a bound workload's.
-    package static func sameImage(_ application: KubeGitOpsObject, workloads: [(ref: KubeWorkloadRef, images: [String])]) -> [KubeWorkloadRef] {
-        guard application.role == .application, !application.images.isEmpty else { return [] }
+    /// No marks: the Applications whose images are a bound workload's — one
+    /// that says it deploys to other namespaces, or to another cluster, runs
+    /// the same image there.
+    package static func sameImage(
+        _ application: KubeGitOpsObject, workloads: [(ref: KubeWorkloadRef, images: [String])], namespace: String
+    ) -> [KubeWorkloadRef] {
+        guard application.role == .application, !application.images.isEmpty, application.destination?.inCluster != false else { return [] }
+        let own = application.destination?.namespace.map { [$0] } ?? []
+        let namespaces = application.managedNamespaces.isEmpty ? Set(own) : application.managedNamespaces
+        guard namespaces.isEmpty || namespaces.contains(namespace) else { return [] }
         let images = Set(application.images)
         return workloads.filter { !$0.images.isEmpty && $0.images.contains(where: images.contains) }.map(\.ref)
     }
@@ -303,9 +310,10 @@ package enum KubeGitOpsMatch {
     /// what it owns, and what its GET said (absent: said "not in this
     /// cluster" for a sure mark, dropped for Helm's label; unreadable:
     /// nothing said here — the problem line says it couldn't be read).
+    /// `namespace`: the bound one, which the workloads are in.
     package static func found(
         owned: [(owner: KubeGitOpsOwner, workloads: [KubeWorkloadRef], read: OwnerRead)], objects: [KubeGitOpsObject.Key: KubeGitOpsObject],
-        workloads: [(ref: KubeWorkloadRef, images: [String])], checkout: Checkout, context: String
+        workloads: [(ref: KubeWorkloadRef, images: [String])], namespace: String, checkout: Checkout, context: String
     ) -> [Found] {
         var order: [KubeGitOpsObject.Key] = []
         var whys: [KubeGitOpsObject.Key: [Why]] = [:]
@@ -330,7 +338,7 @@ package enum KubeGitOpsMatch {
         // No marks at all on a workload: an Application with its image.
         let unmarked = workloads.filter { workload in !owned.contains { $0.workloads.contains(workload.ref) } }
         for object in main where object.role == .application {
-            let same = sameImage(object, workloads: unmarked)
+            let same = sameImage(object, workloads: unmarked, namespace: namespace)
             if !same.isEmpty { add(object.key, .sameImage(same)) }
         }
         return order.map { key in

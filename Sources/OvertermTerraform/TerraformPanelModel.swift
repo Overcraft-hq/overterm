@@ -344,7 +344,7 @@ package final class TerraformPanelModel: ObservableObject {
             TerraformAgentGuards.shared.record(
                 checkout, roots: result.roots, complete: !listing.capped, settings: settings, identities: identities)
             // Every production workspace's identity a mark on the root's own names
-            // say — never the shell's AWS_PROFILE alone (`identityToRemember`).
+            // say — never the shell's AWS_PROFILE alone (`identitiesToRemember`).
             TerraformRootStore.shared.rememberProduction(result.roots.flatMap(\.rememberedIdentities))
             await self.askVersions(settingPath: settingPath)
         }

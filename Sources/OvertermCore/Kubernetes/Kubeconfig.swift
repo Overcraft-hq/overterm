@@ -7,9 +7,7 @@ import Foundation
 /// Overterm only has to say which context is which. So the credential
 /// fields — `client-key-data`, `token`, `password`, an auth provider's
 /// tokens and secret — are blanked in the text before it is parsed
-/// (`redacted`; a key on a line of its own, as kubectl writes them — one
-/// inside a one-line `{…}` is dropped with the parser's copy), and only the
-/// fields below ever leave the parser. A user's
+/// (`redacted`), and only the fields below ever leave the parser. A user's
 /// auth is its kind; an `exec` plugin's arguments are kept to be shown
 /// (an `aws sso login --profile` to offer), never to be logged
 /// (`KubeExec.description` names the command alone).
@@ -42,12 +40,15 @@ package struct Kubeconfig: Equatable, Sendable {
     package var currentContext: String?
 
     /// The file's text read; nil when it isn't YAML (or JSON) holding a
-    /// mapping. Sections it lacks are empty, as kubectl reads them.
+    /// mapping, or says it is of another kind (`kind: Deployment`): kubectl
+    /// refuses one of those too, and with it every other file it was given.
+    /// Sections it lacks are empty, as kubectl reads them.
     package static func parse(_ text: String, file: URL? = nil) -> Kubeconfig? {
         guard let root = YAMLReader.parse(redacted(text)) as? [String: Any] else {
             // An empty file is an empty kubeconfig, as kubectl has it.
             return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Kubeconfig() : nil
         }
+        if let kind = root["kind"] as? String, !kind.isEmpty, kind != "Config" { return nil }
         var config = Kubeconfig()
         config.currentContext = (root["current-context"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         for item in root["clusters"] as? [Any] ?? [] {
@@ -57,7 +58,7 @@ package struct Kubeconfig: Equatable, Sendable {
         }
         for item in root["users"] as? [Any] ?? [] {
             guard let item = item as? [String: Any], let name = item["name"] as? String else { continue }
-            config.users.append(User(name: name, auth: KubeAuth(user: item["user"] as? [String: Any] ?? [:]), file: file))
+            config.users.append(User(name: name, auth: KubeAuth(user: item["user"] as? [String: Any] ?? [:], folder: file?.deletingLastPathComponent()), file: file))
         }
         for item in root["contexts"] as? [Any] ?? [] {
             guard let item = item as? [String: Any], let name = item["name"] as? String else { continue }
@@ -94,18 +95,70 @@ package struct Kubeconfig: Equatable, Sendable {
         "client-key-data", "token", "password", "id-token", "refresh-token", "access-token", "client-secret",
     ]
 
-    /// `text` with every credential key's value on its line replaced by
-    /// `""` — the key is kept, so the kind of auth still reads. A block
-    /// scalar (`token: |`) is left for the parser, which drops it with the
-    /// rest of what isn't read.
+    /// `text` with every credential key's value replaced by `""` — the key
+    /// is kept, so the kind of auth still reads. The whole value: one in
+    /// quotes to its end, over several lines too; another with the lines
+    /// that go on with it, under its key or as a block (`token: |`); in a
+    /// one-line `{…}` up to the next comma or brace.
     package static func redacted(_ text: String) -> String {
         let keys = credentialKeys.map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|")
-        // key: value — the key on its own, or after a sequence's "- "; a
-        // quoted key too. Not a block scalar's header (| or >).
-        let pattern = #"(?m)^([ \t]*(?:-[ \t]+)?["']?(?:"# + keys + #")["']?[ \t]*:)[ \t]*(?![|>])(?=\S)[^\r\n]*$"#
+        // The key at a line's start, after a sequence's "- " too, or in a {…}; a quoted one too.
+        let pattern = #"(?:(?m:^)([ \t]*(?:-[ \t]+)*)|[{,][ \t]*)(["']?)(?:"# + keys + #")\2[ \t]*:[ \t]*"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return text }
-        let range = NSRange(text.startIndex..., in: text)
-        return regex.stringByReplacingMatches(in: text, range: range, withTemplate: "$1 \"\"")
+        let units = Array(text.utf16)
+        var out: [UInt16] = []
+        var from = 0
+        while let key = regex.firstMatch(in: text, range: NSRange(location: from, length: units.count - from)) {
+            let value = key.range.upperBound
+            // Nil in a {…}, whose lines have no indentation that says anything.
+            let column = key.range(at: 1).location == NSNotFound ? nil : key.range(at: 1).length
+            let end = credentialEnd(units, from: value, column: column)
+            out += units[from..<value]
+            if end > value { out += Array(#" """#.utf16) }
+            from = max(end, value)
+        }
+        return String(decoding: out + units[from...], as: UTF16.self)
+    }
+
+    /// Where the value that begins at `start` ends; `start` when there is none.
+    private static func credentialEnd(_ units: [UInt16], from start: Int, column: Int?) -> Int {
+        func unit(_ character: Unicode.Scalar) -> UInt16 { UInt16(character.value) }
+        let (lineFeed, carriageReturn, space) = (unit("\n"), unit("\r"), unit(" "))
+        func lineEnd(_ at: Int) -> Int { units[at...].firstIndex { $0 == lineFeed || $0 == carriageReturn } ?? units.count }
+        let line = lineEnd(start)
+        if start < line, units[start] == unit("\"") || units[start] == unit("'") {
+            let quote = units[start]
+            var at = start + 1
+            while at < units.count {
+                if quote == unit("\""), units[at] == unit("\\") {
+                    at += 2
+                } else if units[at] != quote {
+                    at += 1
+                } else if quote == unit("'"), at + 1 < units.count, units[at + 1] == quote {
+                    at += 2
+                } else {
+                    return at + 1
+                }
+            }
+            return line
+        }
+        guard let column else { return units[start..<line].firstIndex { [unit(","), unit("}"), unit("]")].contains($0) } ?? line }
+        // A JSON file's `null,` keeps its comma, and is no secret.
+        if ["null", "null,"].contains(String(decoding: units[start..<line], as: UTF16.self).trimmingCharacters(in: .whitespaces)) { return start }
+        // The lines under it that are further in than the key go on with it.
+        var end = line
+        var next = line
+        while next < units.count {
+            if units[next] == carriageReturn, next + 1 < units.count, units[next + 1] == lineFeed { next += 1 }
+            let begin = next + 1
+            next = begin < units.count ? lineEnd(begin) : units.count
+            guard begin < next else { continue }
+            let text = units[begin..<next].firstIndex { $0 != space } ?? next
+            if text == next { continue }
+            guard text - begin > column else { break }
+            end = next
+        }
+        return end
     }
 }
 
@@ -124,9 +177,13 @@ package enum KubeAuth: Equatable, Sendable, CustomStringConvertible, CustomDebug
     /// Nothing the file says: an anonymous user, or one kubectl can't sign in.
     case none
 
-    package init(user: [String: Any]) {
+    /// `folder`: the kubeconfig's, which a plugin's relative path is from.
+    package init(user: [String: Any], folder: URL? = nil) {
         if let exec = user["exec"] as? [String: Any], let command = exec["command"] as? String, !command.isEmpty {
-            self = .exec(KubeExec(exec: exec, command: command))
+            // As kubectl has it: `./bin/login` is beside the file, `login` on the PATH.
+            let isRelative = command.contains("/") && !command.hasPrefix("/")
+            let path = isRelative ? folder?.appendingPathComponent(command).standardizedFileURL.path : nil
+            self = .exec(KubeExec(exec: exec, command: path ?? command))
         } else if let provider = user["auth-provider"] as? [String: Any] {
             self = .authProvider(provider["name"] as? String ?? "")
         } else if user["token"] != nil || user["tokenFile"] != nil {
@@ -159,7 +216,8 @@ package enum KubeAuth: Equatable, Sendable, CustomStringConvertible, CustomDebug
 
 /// A user's credential plugin, as the kubeconfig names it.
 package struct KubeExec: Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
-    /// As written: `aws`, `/opt/homebrew/bin/aws`, `kubectl`.
+    /// `aws`, `/opt/homebrew/bin/aws`, `kubectl`; a path written relative
+    /// to the kubeconfig is whole here.
     package let command: String
     /// Shown where the user asks to see them, never logged: an argument
     /// can name an account, a role, a profile.

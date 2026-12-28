@@ -324,6 +324,19 @@ extension E2ERunner {
             pinned.policy == .denied(AgentPolicyProfile.allCases) && AgentPolicy.carries(.productionClusterWrites, pinned.command), pinned.command)
         let dev = KubeTerminalPin(context: "kind-dev", cluster: "kind-dev", user: "dev", namespace: nil, displayName: "kind-dev", isProduction: false)
         check("a tab pinned to a dev context doesn't", app.agentCommand(.claude, in: scratch, kubePin: dev).policy == .denied(always))
+        // A class with letters missing: which context is production isn't known.
+        let kept = Settings.shared.fileText
+        Settings.shared.save(text: "{ \"kubernetes.contexts\": { \"acme-prod\": { \"class\": \"prod\" } } }\n")
+        for (name, pin) in [("a plain tab", nil), ("a tab pinned to a dev context", dev)] as [(String, KubeTerminalPin?)] {
+            let start = app.agentCommand(.claude, in: scratch, kubePin: pin)
+            check(
+                "a context's class not understood: \(name) denies kubectl's and helm's writes",
+                start.policy == .denied(AgentPolicyProfile.allCases) && AgentPolicy.carries(.productionClusterWrites, start.command), start.command)
+        }
+        Settings.shared.save(text: kept)
+        check(
+            "mended, it denies none of them", app.agentCommand(.claude, in: scratch, kubePin: dev).policy == .denied(always),
+            "\(Settings.shared.marksNotRead)")
         let opencode = app.agentCommand(.opencode, in: scratch).command
         check("opencode's deny force-push", opencode.contains("\"git push --force*\":\"deny\""), opencode)
         let codex = app.agentCommand(.codex, in: scratch)

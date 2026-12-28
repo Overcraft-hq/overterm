@@ -80,7 +80,7 @@ package enum KubeProxyProblem: Error, Equatable, Sendable, LocalizedError {
         case .unreachable: "The cluster can't be reached (VPN?)."
         case .transport(let detail): detail
         case .noKubectl: "No kubectl found. Install it, or set Settings ▸ Kubernetes ▸ kubectl."
-        case .noKubeconfig: "No kubeconfig this run may read."
+        case .noKubeconfig: "No kubeconfig that can be read."
         case .socket(let detail): detail
         case .noSlot(let max): "\(max) contexts are connected and busy; close one, or allow more in Settings ▸ Kubernetes."
         case .proxyFailed(let detail): detail

@@ -7,6 +7,10 @@ extension Notification.Name {
     /// A buffer's problems changed, whoever set them — a server, Terraform's
     /// validate, a manifest's check: an open problems list lists them again.
     package static let editorProblemsChanged = Notification.Name("OvertermEditorProblemsChanged")
+    /// A language server that was kept from starting may start now.
+    package static let languageServersMayStart = Notification.Name("OvertermLanguageServersMayStart")
+    /// A language server, the object, was stopped and is none any more.
+    package static let languageServerStopped = Notification.Name("OvertermLanguageServerStopped")
 }
 
 extension EditorViewController {
@@ -58,6 +62,31 @@ extension EditorViewController {
         NotificationCenter.default.addObserver(forName: .editorProblemsChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.problemsListNeedsRefresh() }
         }
+        NotificationCenter.default.addObserver(forName: .languageServersMayStart, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                for buffer in self.buffers where !buffer.serverOpen { self.openOnServer(buffer) }
+            }
+        }
+        NotificationCenter.default.addObserver(forName: .languageServerStopped, object: nil, queue: .main) { [weak self] notice in
+            nonisolated(unsafe) let stopped = notice.object as? LanguageServer
+            MainActor.assumeIsolated { self?.serverStopped(stopped) }
+        }
+    }
+
+    /// What it said of the files is gone with it; another one is told of them anew.
+    private func serverStopped(_ server: LanguageServer?) {
+        guard let server else { return }
+        for buffer in buffers where buffer.server === server {
+            buffer.server = nil
+            buffer.serverOpen = false
+            buffer.diagnostics = []
+        }
+        if let buffer = active {
+            textView.diagnostics = buffer.diagnostics
+            updateProblemLines()
+        }
+        updateStatus()
     }
 
     private func receive(_ diagnostics: [LSP.Diagnostic], for url: URL) {

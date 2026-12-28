@@ -373,6 +373,52 @@ final class E2ETests: XCTestCase {
         try run("terraformAgents", env: ["OVERTERM_TERRAFORM": try Self.installedTerraform()])
     }
 
+    /// The first line of a new tab runs whole, 9,000 characters of it, in a
+    /// shell that takes a second to start; so do New Claude Tab, New Task
+    /// and a restored session where a Terraform root is marked production.
+    func testFirstLine() throws { try firstLine(shell: "/bin/zsh") }
+
+    /// And in macOS's own bash, which has no shell integration to say that
+    /// it is at its prompt.
+    func testFirstLineInBash() throws { try firstLine(shell: "/bin/bash") }
+
+    private func firstLine(shell: String) throws {
+        let files = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+            .appendingPathComponent("overterm-shell-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: files) }
+        for folder in ["bin", "got"] {
+            try FileManager.default.createDirectory(at: files.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+        // Writes down where it was started and what it was given, each with a zero after it.
+        let stand = """
+            #!/bin/bash
+            f='\(files.path)/got/'"$$-$RANDOM"
+            printf '%s\\0' "$PWD" "$@" > "$f.part" && /bin/mv "$f.part" "$f"
+
+            """
+        for name in ["claude", "opencode", "said"] {
+            let file = files.appendingPathComponent("bin/\(name)")
+            try stand.write(to: file, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+        }
+        // A program that reads keys for longer than it takes to believe that a shell says nothing
+        // of itself (5 s), and writes down a ⌃C.
+        let runs = """
+            #!/bin/bash
+            trap 'echo stopped > "\(files.path)/stopped"; exit' INT
+            /bin/stty -icanon -echo -icrnl; /bin/sleep 7; /bin/stty sane; echo ran > '\(files.path)/ran'
+
+            """
+        try runs.write(to: files.appendingPathComponent("bin/runs"), atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: files.appendingPathComponent("bin/runs").path)
+        let asks = "[[ -n $E2E_ASKS ]] && read -s 'answer?Passphrase: '\n[[ -n $E2E_RUNS ]] && '\(files.path)/bin/runs'\n"
+        try (asks + "[[ -n $E2E_FAST ]] || sleep 1\nPATH='\(files.path)/bin':/usr/bin:/bin\n").write(to: files.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
+        // TERM_PROGRAM: libghostty takes $SHELL only where a terminal seems to have started it.
+        var env = ["SHELL": shell, "TERM_PROGRAM": "Overterm", "OVERTERM_E2E_SHELL_FILES": files.path]
+        if shell.hasSuffix("zsh") { env["ZDOTDIR"] = files.path }
+        try run("firstLine", env: env)
+    }
+
     /// The plan in the right slot (stage 1d): Overterm's plan of a
     /// checkout's roots read as data, the sentinel never in it, a missing
     /// workspace refused, a lock on the fake backend named, a worktree's

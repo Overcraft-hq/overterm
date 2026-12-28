@@ -18,6 +18,12 @@ package struct HeldSetting: Equatable, Sendable {
     package let before: SettingValue?
     /// The file's own value now, not fitted; nil: not set, or not a value.
     package let written: SettingValue?
+    /// A mark of production as it stood before, when nobody could
+    /// understand it (`SettingsMarks`), as JSON; and as it stands now.
+    package var unclearBefore: String? = nil
+    package var unclearWritten: String? = nil
+    /// The file's own value now, whatever it is, as JSON; nil: not set.
+    package var rawWritten: String? = nil
 
     /// One thing the change does, in words.
     package struct Line: Equatable, Sendable {
@@ -33,7 +39,14 @@ package struct HeldSetting: Equatable, Sendable {
     @MainActor package var lines: [Line] {
         let fallback = SettingsSchema.byKey[key]?.defaultValue
         var found = Self.change(from: current ?? fallback, to: proposed ?? fallback)
-        if written != nil && proposed == nil {
+        if let unclearBefore {
+            if current == proposed { found = [] }
+            let now = rawWritten.map { "is now \($0)" } ?? "is gone"
+            found.insert(Line(text: "\(unclearBefore), which marked something Overterm couldn't tell, \(now)", widens: true), at: 0)
+        } else if let unclearWritten {
+            if current == proposed { found = [] }
+            found.insert(Line(text: "the file's value can't be used: \(unclearWritten)", widens: true), at: 0)
+        } else if written != nil && proposed == nil {
             found.insert(Line(text: "the file's value can't be used, so its default", widens: true), at: 0)
         }
         return found.map { Line(text: VisibleText.displayed("\(key): " + $0.text), widens: $0.widens) }

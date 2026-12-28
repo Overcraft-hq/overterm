@@ -229,6 +229,47 @@ final class TerraformConfigFactsTests: XCTestCase {
 final class TerraformStateIdentityTests: XCTestCase {
     private let root = URL(fileURLWithPath: "/work/acme-infra/envs/dev")
 
+    /// Every server of its own has buckets of its own, `endpoint` before
+    /// Terraform 1.6 and `endpoints` since; Amazon's have one name each,
+    /// whichever of its addresses is asked.
+    func testAStoreThatIsNotAmazonsIsItsOwn() throws {
+        func backend(_ lines: String) throws -> TerraformConfigFacts.Backend {
+            let text = "terraform {\n  backend \"s3\" {\n    bucket = \"tf\"\n    key = \"net\"\n\(lines)\n  }\n}\n"
+            return try XCTUnwrap(TerraformConfigFacts.read([text]).backend)
+        }
+        func state(_ lines: String) throws -> String? {
+            TerraformStateIdentity.of(backend: try backend(lines), workspace: "default", root: root)?.location
+        }
+        for (lines, location) in [
+            ("", "tf/net"), ("region = \"eu-west-1\"", "tf/net"),
+            ("endpoint = \"https://minio.acme.test:9000/\"", "minio.acme.test:9000/tf/net"),
+            ("endpoints = { s3 = \"https://minio.acme.test:9000\" }", "minio.acme.test:9000/tf/net"),
+            ("endpoints = {\n  # s3 = \"https://old.acme.test\"\n  sts = \"https://sts.acme.test\"\n  \"s3\" : \"http://u:p@minio.globex.test:80\"\n}", "minio.globex.test/tf/net"),
+            ("endpoints = { sts = \"https://sts.acme.test\" }", "tf/net"),
+            ("endpoints = { s3 = \"https://s3.eu-west-1.amazonaws.com\" }", "tf/net"),
+        ] {
+            XCTAssertEqual(try state(lines), location, lines)
+        }
+        // As an init writes it down: what isn't set is null, and some versions have a list with one in it.
+        for endpoints in [#"{"dynamodb": null, "s3": "https://minio.acme.test:9000"}"#, #"[{"s3": "https://minio.acme.test:9000"}]"#] {
+            let json = #"{"backend": {"type": "s3", "config": {"bucket": "tf", "key": "net", "endpoint": null, "endpoints": \#(endpoints)}}}"#
+            let record = TerraformInitRecord.backend(from: Data(json.utf8))
+            XCTAssertEqual(record?.settings["endpoint"], "https://minio.acme.test:9000")
+            XCTAssertFalse(TerraformStateIdentity.changedSinceInit(config: try backend("endpoints = { s3 = \"https://minio.acme.test:9000\" }"), record: record))
+        }
+        let other = """
+            data "terraform_remote_state" "net" {
+              backend = "s3"
+              config = {
+                bucket    = "tf"
+                key       = "net"
+                endpoints = { s3 = "https://minio.acme.test" }
+              }
+            }
+            """
+        XCTAssertEqual(TerraformConfigFacts.read([other]).remoteStates.first?.settings["endpoint"], "https://minio.acme.test")
+    }
+
     private func backend(_ type: String, _ settings: [String: String]) -> TerraformConfigFacts.Backend {
         TerraformConfigFacts.Backend(type: type, settings: settings)
     }
@@ -297,7 +338,7 @@ final class TerraformClassifierTests: XCTestCase {
             workspace: workspace, path: path, backends: [backend], varFiles: varFiles, awsProfile: profile, config: config, terragruntTree: terragrunt)
         let identity = TerraformStateIdentity.of(backend: backend, workspace: workspace, root: folder)
         return TerraformClassifier.classify(
-            signals, backend: backend, lockProviders: lock, identity: identity, productionIdentities: seen, set: set, pattern: unmarked ? nil : pattern, accounts: accounts
+            signals, backend: backend, lockProviders: lock, identities: [identity].compactMap { $0 }, productionIdentities: seen, set: set, pattern: unmarked ? nil : pattern, accounts: accounts
         ).rootClass
     }
 
@@ -323,6 +364,7 @@ final class TerraformClassifierTests: XCTestCase {
         }
         XCTAssertEqual(classify(backend: .init(type: "s3", settings: ["bucket": "acme-tfstate-production", "key": "a"])), .production)
         XCTAssertEqual(classify(backend: .init(type: "gcs", settings: ["bucket": "globex-live"])), .production)
+        XCTAssertEqual(classify(backend: .init(type: "s3", settings: ["bucket": "tf", "key": "a", "endpoint": "https://minio.prod.acme.example"])), .production)
         XCTAssertEqual(classify(workspace: "production"), .production)
         XCTAssertEqual(classify(varFiles: ["prod.tfvars"]), .production)
         XCTAssertEqual(classify(profile: "acme-prod-admin"), .production, "AWS_PROFILE's name")
@@ -396,6 +438,13 @@ final class TerraformClassifierTests: XCTestCase {
         XCTAssertNotNil(spec?.problem(with: .string("(")), "said on the page, not dropped in silence")
     }
 
+    func testAnAccountIsItsDigits() {
+        XCTAssertEqual(TerraformClassifier.account("1234-5678-9012"), "123456789012", "as AWS' own pages write one")
+        XCTAssertEqual(TerraformClassifier.account("1234 5678 9012"), "123456789012")
+        XCTAssertEqual(TerraformClassifier.account("123456789012"), "123456789012")
+        XCTAssertEqual(TerraformClassifier.account("acme-prod"), "acme-prod", "no account: it matches none, as before")
+    }
+
     func testInside() {
         XCTAssertTrue(TerraformClassifier.isInside("../net/terraform.tfstate", rootPath: "envs/dev"))
         XCTAssertTrue(TerraformClassifier.isInside("../../x.tfstate", rootPath: "envs/dev"))
@@ -408,6 +457,14 @@ final class TerraformClassifierTests: XCTestCase {
         let settings = TerraformRootSettings.all(from: .entries(["envs/p": ["class": .string("production"), "displayName": .string("Acme prod")]]))
         XCTAssertEqual(settings["envs/p"], TerraformRootSettings(rootClass: .production, displayName: "Acme prod"))
         XCTAssertNil(TerraformRootSettings(fields: ["class": .string("bogus")]).rootClass)
+        // A root's path as people write it: a mark isn't lost with a spelling.
+        for key in ["./envs/p", "envs/p/", " envs/p", "Envs/P", "envs//p"] {
+            XCTAssertEqual(TerraformRootSettings.entry(for: "envs/p", in: [key: 1]), 1, key)
+        }
+        XCTAssertEqual(TerraformRootSettings.entry(for: "", in: ["./": 1]), 1)
+        XCTAssertEqual(TerraformRootSettings.entry(for: "envs/p", in: ["Envs/P": 1, "./envs/p": 2, "envs/p": 3]), 3, "the one written just so first")
+        XCTAssertEqual(TerraformRootSettings.entry(for: "envs/p", in: ["Envs/P": 1, "./envs/p": 2]), 2)
+        for key in ["envs", "envs/p2", "p", "../envs/p", "", "."] { XCTAssertNil(TerraformRootSettings.entry(for: "envs/p", in: [key: 1]), key) }
         var exec = TerraformConfigFacts()
         exec.hasProvisioner = true
         XCTAssertEqual(classify(config: exec, set: .local), .remote, "local by hand is not a class the rule gave")
@@ -874,6 +931,155 @@ final class TerraformDiffNoiseTests: XCTestCase {
     }
 }
 
+/// What 2.0.6 and older wrote down of an S3-like store's state: its bucket
+/// and key, and not which store.
+@MainActor final class TerraformOlderMarksTests: XCTestCase {
+    private let checkout = URL(fileURLWithPath: "/work/acme-infra")
+    private let one = "http://one.acme.test:9000"
+    private let two = "http://two.acme.test:9000"
+    private let settings = TerraformClassSettings(roots: ["envs/net": TerraformRootSettings(rootClass: .production)])
+    private var url = FileManager.default.temporaryDirectory
+
+    override func setUp() async throws {
+        url = FileManager.default.temporaryDirectory.appendingPathComponent("acme-roots-\(UUID().uuidString).json")
+        try #"{"markedIdentities":[{"identity":{"backend":"s3","location":"tf/net","product":"terraform"},"mark":{"kind":"root","value":"envs/net"}}],"pluginCache":true}"#
+            .write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    override func tearDown() async throws { try? FileManager.default.removeItem(at: url) }
+
+    /// `record`: after an init; the files alone say it before one.
+    private func card(_ path: String, _ endpoint: String?, key: String = "net", record: Bool = true) -> TerraformRootCard {
+        var backend = TerraformConfigFacts.Backend(type: "s3", settings: ["bucket": "tf", "key": key])
+        backend.settings["endpoint"] = endpoint
+        var facts = TerraformRootFacts()
+        if record { facts.initRecord = backend } else { facts.config.backend = backend }
+        return make(path, facts)
+    }
+
+    private func make(_ path: String, _ facts: TerraformRootFacts) -> TerraformRootCard {
+        TerraformRootCard.make(
+            folder: TerraformRootFolder(path: path, kind: .root, files: ["main.tf"]), at: checkout.appendingPathComponent(path), facts: facts, awsProfile: nil,
+            terragruntTree: false, settings: settings, productionIdentities: TerraformRootStore(url: url).productionIdentities(under: settings))
+    }
+
+    private func read(_ card: TerraformRootCard) { TerraformRootStore(url: url).rememberProduction(card.rememberedIdentities, under: settings) }
+
+    /// It can't say which of them it means: it holds for each.
+    func testAnOlderMarkHoldsForEveryStore() {
+        for endpoint in [one, two, nil, "https://s3.eu-west-1.amazonaws.com"] {
+            for record in [true, false] { XCTAssertTrue(card("scratch/net", endpoint, record: record).isProduction, "\(endpoint ?? "none") \(record)") }
+        }
+        XCTAssertFalse(card("scratch/net", one, key: "other").isProduction)
+    }
+
+    /// The marked root is read again: its store it is, and no other.
+    func testOnceTheMarkedRootIsReadTheOtherStoreIsLetGo() throws {
+        read(card("scratch/net", two))
+        XCTAssertTrue(card("scratch/net", two).isProduction, "that one isn't the marked root")
+        read(card("envs/net", one))
+        XCTAssertTrue(card("scratch/net", one).isProduction)
+        XCTAssertTrue(card("scratch/net", one + "/", record: false).isProduction)
+        XCTAssertFalse(card("scratch/net", two).isProduction)
+        XCTAssertFalse(card("scratch/net", nil).isProduction, "Amazon's")
+        XCTAssertEqual(try marks().count, 1, "in the older one's place")
+        XCTAssertTrue(TerraformRootStore(url: url).pluginCache == true)
+        // A root that no init has said the store of may be on any.
+        XCTAssertTrue(card("scratch/net", nil, record: false).isProduction)
+        // Nor does reading the marked one so make it unknown again.
+        read(card("envs/net", nil, record: false))
+        XCTAssertFalse(card("scratch/net", two).isProduction)
+    }
+
+    func testAnOlderMarkOfAmazonsIsToldApartToo() {
+        read(card("envs/net", nil, record: false))
+        XCTAssertTrue(card("scratch/net", one).isProduction, "an init may be given another store")
+        read(card("envs/net", nil))
+        XCTAssertTrue(card("scratch/net", nil).isProduction)
+        XCTAssertFalse(card("scratch/net", one).isProduction)
+    }
+
+    /// Another root's mark on the same bucket and key isn't settled by this one's.
+    func testAnotherMarkStays() throws {
+        let file = try String(contentsOf: url, encoding: .utf8)
+        try file.replacingOccurrences(of: "envs/net", with: "envs/eu").write(to: url, atomically: true, encoding: .utf8)
+        var settings = settings
+        settings.roots["envs/eu"] = TerraformRootSettings(rootClass: .production)
+        TerraformRootStore(url: url).rememberProduction(card("envs/net", one).rememberedIdentities, under: settings)
+        XCTAssertEqual(try marks().count, 2)
+        let known = TerraformRootStore(url: url).productionIdentities(under: settings)
+        let other = TerraformRootCard.make(
+            folder: TerraformRootFolder(path: "scratch/net", kind: .root, files: ["main.tf"]), at: checkout.appendingPathComponent("scratch/net"),
+            facts: card("scratch/net", two).facts, awsProfile: nil, terragruntTree: false, settings: settings, productionIdentities: known)
+        XCTAssertTrue(other.isProduction)
+    }
+
+    /// The store was given to `init` alone: the files, without it, are no other backend.
+    func testAStoreGivenToInitAloneIsRememberedOnce() {
+        var facts = card("envs/net", one).facts
+        facts.config.backend = TerraformConfigFacts.Backend(type: "s3", settings: ["bucket": "tf", "key": "net"])
+        read(make("envs/net", facts))
+        XCTAssertTrue(card("scratch/net", one).isProduction)
+        XCTAssertFalse(card("scratch/net", two).isProduction)
+        XCTAssertFalse(card("scratch/net", nil).isProduction)
+    }
+
+    /// 2.0.6 reads the file, and keeps of it what it knows when it writes.
+    func testAFileThatWentThroughAnOlderVersionStillHolds() throws {
+        struct Older: Codable {
+            struct Marked: Codable {
+                struct Identity: Codable { var product, backend, location: String }
+                var identity: Identity
+                var mark: TerraformMark
+            }
+            var markedIdentities: [Marked]?
+            var varFiles: [String: [String]]?
+            var pluginCache: Bool?
+        }
+        read(card("envs/net", one))
+        let older = try JSONDecoder().decode(Older.self, from: Data(contentsOf: url))
+        XCTAssertEqual(older.pluginCache, true)
+        try JSONEncoder().encode(older).write(to: url)
+        XCTAssertTrue(card("scratch/net", one).isProduction)
+        read(card("envs/net", one))
+        XCTAssertTrue(card("scratch/net", one).isProduction)
+        XCTAssertEqual(try marks().count, 1)
+    }
+
+    /// Reading the same roots again writes nothing.
+    func testWhatIsKnownIsNotWrittenAgain() throws {
+        read(card("envs/net", one))
+        let before = try FileManager.default.attributesOfItem(atPath: url.path)[.systemFileNumber] as? Int
+        for record in [true, false] { read(card("envs/net", record ? one : nil, record: record)) }
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: url.path)[.systemFileNumber] as? Int, before)
+    }
+
+    private func marks() throws -> [Any] {
+        let file = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
+        return file?["markedIdentities"] as? [Any] ?? []
+    }
+
+    /// An apply that 2.0.6 left running holds its state for the runs of this version.
+    func testAnApplyOfAnOlderVersionHoldsItsState() throws {
+        let top = FileManager.default.temporaryDirectory.appendingPathComponent("acme-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: top) }
+        let root = top.appendingPathComponent("envs/net")
+        try FileManager.default.createDirectory(at: root.appendingPathComponent(".terraform"), withIntermediateDirectories: true)
+        try #"{"backend":{"type":"s3","config":{"bucket":"tf","key":"net","endpoints":{"s3":"http://one.acme.test:9000"}}}}"#
+            .write(to: root.appendingPathComponent(".terraform/terraform.tfstate"), atomically: true, encoding: .utf8)
+        func key(_ identity: String?) -> String {
+            TerraformApplyRun.key(
+                of: TerraformApplyMarker(
+                    pid: 1, started: 1, executable: "/bin/bash", checkout: top.path, root: "envs/net", name: "net", workspace: "default", rootClass: "remote",
+                    identity: identity, at: TerraformApplyMarker.now))
+        }
+        XCTAssertEqual(key("terraform s3 tf/net"), "terraform s3 one.acme.test:9000/tf/net")
+        XCTAssertEqual(key("terraform s3 one.acme.test:9000/tf/net"), "terraform s3 one.acme.test:9000/tf/net")
+        XCTAssertEqual(key("terraform s3 tf/other"), "terraform s3 tf/other", "the root has moved on")
+        XCTAssertEqual(key(nil), root.standardizedFileURL.path)
+    }
+}
+
 /// The review of stage 1b: the run's own files as signals, Kubernetes'
 /// contexts, credentials in an address, what is remembered as production,
 /// which files matter, the nearest root, the walk outside git.
@@ -915,7 +1121,7 @@ final class TerraformRootsReviewTests: XCTestCase {
         let byVarFile = header(["terraform", "-chdir=infra/net", "plan", "-var-file=prod.tfvars"])
         XCTAssertTrue(byVarFile.isProduction)
         XCTAssertEqual(byVarFile.reason, "var file prod.tfvars")
-        XCTAssertNotNil(byVarFile.rememberIdentity, "the run's file is the state's: kept")
+        XCTAssertEqual(byVarFile.rememberIdentities.count, 1, "the run's file is the state's: kept")
         let byBackendConfig = header(["terraform", "-chdir=infra/net", "init", "-backend-config=backend/prod.s3.tfbackend"])
         XCTAssertTrue(byBackendConfig.isProduction, byBackendConfig.reason)
     }
@@ -978,7 +1184,7 @@ final class TerraformRootsReviewTests: XCTestCase {
         {
             let signals = TerraformSignals(workspace: "default", path: "infra/k8s", backends: [backend], config: config)
             return TerraformClassifier.classify(
-                signals, backend: backend, lockProviders: [], identity: nil, productionIdentities: [], set: nil, pattern: TerraformClassifier.pattern(TerraformTestMarks.pattern),
+                signals, backend: backend, lockProviders: [], identities: [], productionIdentities: [], set: nil, pattern: TerraformClassifier.pattern(TerraformTestMarks.pattern),
                 accounts: [], kubeContexts: kube
             ).rootClass
         }
@@ -1021,8 +1227,32 @@ final class TerraformRootsReviewTests: XCTestCase {
             tool: "terraform", operation: "apply", isWrite: true, folder: url, checkout: checkout, facts: TerraformRootFacts(), workspaceVariable: nil,
             dataDirVariable: nil, awsProfile: "acme-prod-admin", probably: false, settings: TerraformTestMarks.settings, identities: [])
         XCTAssertTrue(header.isProduction)
-        XCTAssertNil(header.rememberIdentity)
+        XCTAssertEqual(header.rememberIdentities, [])
         XCTAssertTrue(TerraformInheritedEnvironment(["AWS_PROFILE": "acme-prod-admin"]).notes.first?.contains("AWS_PROFILE=acme-prod-admin") == true)
+    }
+
+    /// The backend was changed in the files and `init` hasn't run since:
+    /// both are asked about, and each state is kept for what it is.
+    func testABackendChangedSinceInitIsAskedAboutToo() {
+        let s3 = { (bucket: String) in TerraformConfigFacts.Backend(type: "s3", settings: ["bucket": bucket, "key": "net.tfstate"]) }
+        var facts = TerraformRootFacts()
+        facts.initRecord = s3("acme-dev")
+        facts.config.backend = s3("acme-main")
+        let url = checkout.appendingPathComponent("infra/net")
+        func card(_ settings: TerraformClassSettings, seen: Set<TerraformStateIdentity> = []) -> TerraformRootCard {
+            TerraformRootCard.make(
+                folder: TerraformRootFolder(path: "infra/net", kind: .root, files: ["main.tf"]), at: url, facts: facts, awsProfile: nil, terragruntTree: false,
+                settings: settings, productionIdentities: seen)
+        }
+        let main = TerraformStateIdentity.of(backend: s3("acme-main"), workspace: "default", root: url)!
+        XCTAssertFalse(card(.init()).isProduction)
+        XCTAssertTrue(card(.init(), seen: [main]).isProduction, "the state it will write after init is one marked elsewhere")
+        // The new bucket is named by the person's pattern: its state is kept, the one left behind isn't.
+        let byBucket = card(.init(pattern: "acme-main"))
+        XCTAssertTrue(byBucket.isProduction)
+        XCTAssertEqual(byBucket.rememberedIdentities.map(\.identity.location), ["acme-main/net.tfstate"])
+        // Its own path is marked: both are its states.
+        XCTAssertEqual(card(.init(pattern: "infra/net")).rememberedIdentities.map(\.identity.location).sorted(), ["acme-dev/net.tfstate", "acme-main/net.tfstate"])
     }
 
     /// Every production workspace of a root is kept, not only the selected one.

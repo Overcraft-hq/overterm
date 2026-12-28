@@ -82,7 +82,7 @@ package struct TerraformApplyView: View {
                             : "Stopping now — data loss may occur · \(apply.progressText(now: now))", theme.orangeText)
                     stop
                 case .applied(let said):
-                    status(said, theme.accentText)
+                    status(said, said == TerraformApplyRun.stillLocked ? theme.orangeText : theme.accentText)
                 case .failed(let said):
                     status(said, red)
                 case .stopped(let said):

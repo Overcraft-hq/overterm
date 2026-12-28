@@ -167,7 +167,7 @@ extension TerminalWindowController {
             NSSound.beep()
             return alert("Nothing to validate", "\(card.name) has no .tf, .tf.json or .tofu file Overterm can read.")
         }
-        folder.validate(manual: true)
+        folder.validate(manual: true) { [weak self] in await TerraformCarriedProviders.shared.ask($0, over: self?.window) }
         terraformPanel.objectWillChange.send()
     }
 

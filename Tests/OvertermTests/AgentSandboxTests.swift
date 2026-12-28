@@ -16,6 +16,7 @@ final class AgentSandboxTests: XCTestCase {
         let text = AgentSandbox.claudeSettings(hooks: nil, profile: .init(gitInfo: "/r/repo/.git/info", loopback: true))
         let sandbox = object(text)["sandbox"] as? [String: Any] ?? [:]
         XCTAssertEqual(sandbox["enabled"] as? Bool, true)
+        XCTAssertEqual(sandbox["failIfUnavailable"] as? Bool, true, "the chip says sandbox: never a command without one because it couldn't start")
         XCTAssertEqual((sandbox["filesystem"] as? [String: Any])?["denyWrite"] as? [String], ["/r/repo/.git/info"])
         XCTAssertEqual((sandbox["network"] as? [String: Any])?["allowLocalBinding"] as? Bool, true)
         // The unsandboxed retry is left to the CLI and the user's own settings (Y11).

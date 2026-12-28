@@ -46,6 +46,9 @@ package struct TerraformApplyFacts: Sendable {
     package var lockSHANow: String?
     /// That file names no provider: builtin ones only, like no file at all.
     package var lockPinsNothingNow = false
+    /// What it would start of the repository's own, where nobody said yes to
+    /// it as it is now (`TerraformCarried.sentence`).
+    package var carriedNow: String?
     /// Why the plan on screen isn't what applying would do: written since,
     /// its files changed, older than 30 minutes (`TerraformPlanRun.staleReason`).
     package var staleReason: String?
@@ -168,6 +171,9 @@ package enum TerraformApplyCheck {
         // 2. Same plan: the descriptor still holds what was hashed.
         guard let sha = facts.descriptorSHA, sha == facts.recordSHA else {
             return .refused("The plan file isn't the one shown (its hash changed): plan again.")
+        }
+        if let carried = facts.carriedNow {
+            return .refused("What \(facts.rootName) would start isn't what you said yes to: plan again. \(carried)")
         }
         // 3. Same place: binary, version, workspace, data dir, environment, lock file.
         guard let binary = facts.binaryNow, binary == facts.recordBinary else {

@@ -464,6 +464,7 @@ extension E2ERunner {
         await terraformProviderUpgradeChecks()
         await terraformMovedBlockChecks(checkout: checkout, binary: binary, environment: environment, tab: mainTab, root: root)
         await terraformImportBlockChecks(checkout: checkout, tab: mainTab, root: root)
+        await terraformCarriedChecks()
     }
 
     /// TF-G11: an agent's tf_drift — tf_plan's guards, `-refresh-only`
