@@ -4506,7 +4506,7 @@ package final class TerminalWindowController: NSWindowController, NSWindowDelega
         if store.showingOverlay != nil, !staying { hideOverlay(focus: false) }
         // A new tab is typed into only once it is open, and only that one:
         // the PATH's warning may stand first, and its Cancel opens none.
-        let typeInto: (Tab) -> Void = { [weak self] tab in _ = self?.type(prompt, intoAgent: tab) }
+        let typeInto: (Tab) -> Void = { [weak self] tab in Task { await self?.typeOnceUp(prompt, intoAgent: tab) } }
         if let chosen {
             guard let target = store.tabs.first(where: { $0.id == chosen }) else { return }
             switch delivery {

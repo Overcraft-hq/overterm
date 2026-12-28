@@ -2252,7 +2252,8 @@ Everything GitHub goes through the user's own `gh` (`Sources/Overterm/GitHub/`;
   shell's line on the screen and its question may be about to come. While
   the agent asks something (`AgentPrompt.question`, `showsDialog`) nothing
   is typed and no time runs out; one that asks between the text and its
-  Return gets no Return.
+  Return gets no Return. Ask Agent's new tab waits the same way
+  (`typeOnceUp`), and its question isn't sent.
 - New Task's presets (GIT-N10: `TaskPreset`, `TaskPresetStore`): named
   per repository — From, the agent and arguments added after Settings ▸
   Agents' (`agentCommand(arguments:)`), the files copied, the setup
