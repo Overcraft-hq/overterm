@@ -1,0 +1,324 @@
+{"answer":"loose","input":{"anchor":"none","bound":"none","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"loose","input":{"anchor":"none","bound":"none","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"loose","input":{"anchor":"none","bound":"none","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"loose","input":{"anchor":"none","bound":"none","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"loose","input":{"anchor":"none","bound":"none","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"loose","input":{"anchor":"none","bound":"none","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"loose","input":{"anchor":"none","bound":"a","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"loose","input":{"anchor":"none","bound":"a","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"loose","input":{"anchor":"none","bound":"a","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"loose","input":{"anchor":"none","bound":"a","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"loose","input":{"anchor":"none","bound":"a","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"loose","input":{"anchor":"none","bound":"a","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"loose","input":{"anchor":"none","bound":"b","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"loose","input":{"anchor":"none","bound":"b","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"loose","input":{"anchor":"none","bound":"b","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"loose","input":{"anchor":"none","bound":"b","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"loose","input":{"anchor":"none","bound":"b","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"loose","input":{"anchor":"none","bound":"b","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"none","bound":"none","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"none","bound":"none","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"none","bound":"none","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"none","bound":"none","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"none","bound":"none","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"none","bound":"none","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"none","bound":"a","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"none","bound":"a","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"none","bound":"a","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"none","bound":"a","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"none","bound":"a","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"none","bound":"a","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"none","bound":"b","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"none","bound":"b","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"none","bound":"b","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"none","bound":"b","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"none","bound":"b","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"none","bound":"b","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"none","bound":"none","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"none","bound":"none","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"none","bound":"none","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"none","bound":"none","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"none","bound":"none","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"none","bound":"none","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"none","bound":"a","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"none","bound":"a","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"none","bound":"a","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"none","bound":"a","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"none","bound":"a","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"none","bound":"a","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"none","bound":"b","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"none","bound":"b","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"none","bound":"b","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"none","bound":"b","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"none","bound":"b","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"none","bound":"b","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"ask a","input":{"anchor":"a","bound":"none","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"loose","input":{"anchor":"a","bound":"none","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"a","bound":"none","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"a","bound":"none","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"loose","input":{"anchor":"a","bound":"none","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"loose","input":{"anchor":"a","bound":"none","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"ask a","input":{"anchor":"a","bound":"a","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"loose","input":{"anchor":"a","bound":"a","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"a","bound":"a","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"a","bound":"a","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"loose","input":{"anchor":"a","bound":"a","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"loose","input":{"anchor":"a","bound":"a","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"ask a","input":{"anchor":"a","bound":"b","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"loose","input":{"anchor":"a","bound":"b","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"a","bound":"b","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"a","bound":"b","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"loose","input":{"anchor":"a","bound":"b","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"loose","input":{"anchor":"a","bound":"b","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"a","bound":"none","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"a","bound":"none","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"a","bound":"none","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"a","bound":"none","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"a","bound":"none","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"a","bound":"none","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"a","bound":"a","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"a","bound":"a","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"a","bound":"a","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"a","bound":"a","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"a","bound":"a","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"a","bound":"a","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"a","bound":"b","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"a","bound":"b","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"a","bound":"b","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"a","bound":"b","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"a","bound":"b","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"a","bound":"b","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"a","bound":"none","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"a","bound":"none","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"a","bound":"none","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"a","bound":"none","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"a","bound":"none","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"a","bound":"none","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"a","bound":"a","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"a","bound":"a","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"a","bound":"a","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"a","bound":"a","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"a","bound":"a","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"a","bound":"a","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"a","bound":"b","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"a","bound":"b","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"a","bound":"b","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"a","bound":"b","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"a","bound":"b","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"a","bound":"b","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"ask b","input":{"anchor":"b","bound":"none","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"loose","input":{"anchor":"b","bound":"none","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"b","bound":"none","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"b","bound":"none","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"loose","input":{"anchor":"b","bound":"none","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"loose","input":{"anchor":"b","bound":"none","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"ask b","input":{"anchor":"b","bound":"a","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"loose","input":{"anchor":"b","bound":"a","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"b","bound":"a","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"b","bound":"a","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"loose","input":{"anchor":"b","bound":"a","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"loose","input":{"anchor":"b","bound":"a","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"ask b","input":{"anchor":"b","bound":"b","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"loose","input":{"anchor":"b","bound":"b","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"b","bound":"b","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"b","bound":"b","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"loose","input":{"anchor":"b","bound":"b","focused":"none","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"loose","input":{"anchor":"b","bound":"b","focused":"none","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"b","bound":"none","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"b","bound":"none","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"b","bound":"none","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"b","bound":"none","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"b","bound":"none","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"b","bound":"none","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"b","bound":"a","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"b","bound":"a","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"b","bound":"a","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"b","bound":"a","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"b","bound":"a","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"b","bound":"a","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"b","bound":"b","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"b","bound":"b","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"b","bound":"b","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"b","bound":"b","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"b","bound":"b","focused":"a","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"b","bound":"b","focused":"a","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"b","bound":"none","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"b","bound":"none","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"b","bound":"none","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"b","bound":"none","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"b","bound":"none","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"b","bound":"none","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"b","bound":"a","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"b","bound":"a","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"b","bound":"a","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"b","bound":"a","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"b","bound":"a","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"b","bound":"a","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"b","bound":"b","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"b","bound":"b","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"b","bound":"b","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"b","bound":"b","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"b","bound":"b","focused":"b","hasTabOutside":false,"opening":"here","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"b","bound":"b","focused":"b","hasTabOutside":true,"opening":"here","takesNewTabs":false}}
+{"answer":"loose","input":{"anchor":"none","bound":"none","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"loose","input":{"anchor":"none","bound":"none","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"loose","input":{"anchor":"none","bound":"none","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"loose","input":{"anchor":"none","bound":"none","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"loose","input":{"anchor":"none","bound":"none","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"loose","input":{"anchor":"none","bound":"none","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"none","bound":"a","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"none","bound":"a","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"none","bound":"a","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"none","bound":"a","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"none","bound":"a","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"none","bound":"a","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"none","bound":"b","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"none","bound":"b","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"none","bound":"b","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"none","bound":"b","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"none","bound":"b","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"none","bound":"b","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"none","bound":"none","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"none","bound":"none","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"none","bound":"none","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"none","bound":"none","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"none","bound":"none","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"none","bound":"none","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"none","bound":"a","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"none","bound":"a","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"none","bound":"a","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"none","bound":"a","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"none","bound":"a","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"none","bound":"a","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"none","bound":"b","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"none","bound":"b","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"none","bound":"b","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"none","bound":"b","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"none","bound":"b","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"none","bound":"b","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"none","bound":"none","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"none","bound":"none","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"none","bound":"none","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"none","bound":"none","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"none","bound":"none","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"none","bound":"none","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"none","bound":"a","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"none","bound":"a","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"none","bound":"a","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"none","bound":"a","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"none","bound":"a","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"none","bound":"a","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"none","bound":"b","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"none","bound":"b","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"none","bound":"b","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"none","bound":"b","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"none","bound":"b","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"none","bound":"b","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"ask a","input":{"anchor":"a","bound":"none","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"loose","input":{"anchor":"a","bound":"none","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"a","bound":"none","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"a","bound":"none","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"loose","input":{"anchor":"a","bound":"none","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"loose","input":{"anchor":"a","bound":"none","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"a","bound":"a","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"a","bound":"a","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"a","bound":"a","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"a","bound":"a","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"loose","input":{"anchor":"a","bound":"a","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"loose","input":{"anchor":"a","bound":"a","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"a","bound":"b","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"a","bound":"b","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"a","bound":"b","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"a","bound":"b","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"a","bound":"b","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"a","bound":"b","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"a","bound":"none","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"a","bound":"none","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"a","bound":"none","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"a","bound":"none","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"a","bound":"none","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"a","bound":"none","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"a","bound":"a","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"a","bound":"a","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"a","bound":"a","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"a","bound":"a","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"a","bound":"a","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"a","bound":"a","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"a","bound":"b","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"a","bound":"b","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"a","bound":"b","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"a","bound":"b","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"a","bound":"b","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"a","bound":"b","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"a","bound":"none","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"a","bound":"none","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"a","bound":"none","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"a","bound":"none","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"a","bound":"none","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"a","bound":"none","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"a","bound":"a","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"a","bound":"a","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"a","bound":"a","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"a","bound":"a","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"a","bound":"a","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"a","bound":"a","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"a","bound":"b","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"a","bound":"b","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"a","bound":"b","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"a","bound":"b","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"a","bound":"b","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"a","bound":"b","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"ask b","input":{"anchor":"b","bound":"none","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"loose","input":{"anchor":"b","bound":"none","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"b","bound":"none","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"b","bound":"none","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"loose","input":{"anchor":"b","bound":"none","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"loose","input":{"anchor":"b","bound":"none","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"b","bound":"a","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"b","bound":"a","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"b","bound":"a","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"b","bound":"a","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"b","bound":"a","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"b","bound":"a","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"b","bound":"b","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"b","bound":"b","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"b","bound":"b","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"b","bound":"b","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"loose","input":{"anchor":"b","bound":"b","focused":"none","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"loose","input":{"anchor":"b","bound":"b","focused":"none","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"b","bound":"none","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"b","bound":"none","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"b","bound":"none","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"b","bound":"none","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"b","bound":"none","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"b","bound":"none","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"b","bound":"a","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"b","bound":"a","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"b","bound":"a","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"b","bound":"a","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"b","bound":"a","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"b","bound":"a","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"b","bound":"b","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"b","bound":"b","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join a","input":{"anchor":"b","bound":"b","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"b","bound":"b","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"join a","input":{"anchor":"b","bound":"b","focused":"a","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"join a","input":{"anchor":"b","bound":"b","focused":"a","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"b","bound":"none","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"b","bound":"none","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"b","bound":"none","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"b","bound":"none","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"b","bound":"none","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"b","bound":"none","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"b","bound":"a","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"b","bound":"a","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"b","bound":"a","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"b","bound":"a","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"b","bound":"a","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"b","bound":"a","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"b","bound":"b","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"b","bound":"b","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":null}}
+{"answer":"join b","input":{"anchor":"b","bound":"b","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"b","bound":"b","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":true}}
+{"answer":"join b","input":{"anchor":"b","bound":"b","focused":"b","hasTabOutside":false,"opening":"folder","takesNewTabs":false}}
+{"answer":"join b","input":{"anchor":"b","bound":"b","focused":"b","hasTabOutside":true,"opening":"folder","takesNewTabs":false}}
