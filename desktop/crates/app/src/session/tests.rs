@@ -640,7 +640,8 @@ fn writer_that_is_killed() {
     let Some(root) = std::env::var_os(WRITER) else { return };
     let platform = Platform::isolated_in(APP, Path::new(&root)).unwrap();
     let (mut disk, _) = Disk::open(&platform);
-    for number in 0.. {
+    // Until it is killed: a run left alone stops after a minute or so.
+    for number in 0..10_000 {
         disk.write(round(number));
     }
 }

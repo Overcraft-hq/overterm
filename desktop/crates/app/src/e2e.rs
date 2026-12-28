@@ -61,7 +61,7 @@ impl Headless {
     /// front; else the one the system says is; else, when it went, the last.
     fn follow_front(&mut self) {
         let windows = self.cx.update(|cx| overterm_window::windows(cx));
-        let came = windows.iter().copied().filter(|it| !self.known.contains(it)).last();
+        let came = windows.iter().copied().rfind(|it| !self.known.contains(it));
         let active = self.cx.update(|cx| cx.active_window());
         let active =
             active.and_then(|it| windows.iter().copied().find(|w| AnyWindowHandle::from(*w) == it));
