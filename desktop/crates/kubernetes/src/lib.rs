@@ -20,7 +20,7 @@ mod remembered;
 mod view;
 
 pub use clusters::{Clusters, Opener, Options};
-pub use panel::{KUBERNETES, Kubernetes, Types};
+pub use panel::{Finds, KUBERNETES, Known, Kubernetes, Types, show_cluster};
 
 #[cfg(test)]
 mod tests;

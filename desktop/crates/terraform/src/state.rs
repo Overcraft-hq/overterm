@@ -11,6 +11,7 @@ use gpui::{
     AnyElement, Context, FontWeight, SharedString, Window, div, prelude::*, px, uniform_list,
 };
 use overterm_terraform::disk::Root;
+use overterm_terraform::opens::{Opens, opens};
 use overterm_terraform::said::escaped;
 use overterm_terraform::state::{Resource, grouped};
 use overterm_terraform_run::Terraform as Program;
@@ -86,6 +87,7 @@ pub(crate) enum StateLine {
         name: String,
         value: String,
         is_masked: bool,
+        opens: Vec<Opens>,
     },
     Object {
         address: String,
@@ -110,6 +112,7 @@ pub(crate) fn lines(contents: &Contents, filter: &str, open: &BTreeSet<String>) 
         lines.push(StateLine::Output {
             name: name(&one.name),
             is_masked: value.is_none(),
+            opens: opens(one),
             value: value.unwrap_or_else(|| "sensitive".to_owned()),
         });
     }
@@ -212,6 +215,36 @@ impl PlanView {
         all
     }
 
+    /// To where an output leads.
+    fn leads(&self, output: &str, opens: &Opens, cx: &Context<Self>) -> AnyElement {
+        let theme = &self.theme;
+        let (words, says) = match opens {
+            Opens::Web(address) => ("Open", format!("Open {} in a browser", escaped(address))),
+            Opens::Cluster(cluster) => {
+                let service = cluster.service.name();
+                ("Kubernetes", format!("Show this {service} cluster on the Kubernetes page"))
+            }
+        };
+        let (opens, id) = (opens.clone(), format!("{words} {output}"));
+        let (selector, hovered) = (id.clone(), theme.row_hovered);
+        small(theme)
+            .id(SharedString::from(id))
+            .debug_selector(move || selector.clone())
+            .role(Role::Link)
+            .aria_label(says.clone())
+            .tab_index(0)
+            .flex_none()
+            .px(px(5.0))
+            .rounded(px(4.0))
+            .text_color(theme.accent_text)
+            .cursor_pointer()
+            .hover(move |style| style.bg(hovered))
+            .tooltip(tip(says, theme))
+            .child(words)
+            .on_click(cx.listener(move |this, _, window, cx| this.go_to(&opens, window, cx)))
+            .into_any_element()
+    }
+
     fn state_rows(
         &mut self,
         range: std::ops::Range<usize>,
@@ -219,13 +252,13 @@ impl PlanView {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let theme = self.theme;
-        let row = || div().h(px(HIGH)).px(px(12.0)).flex().items_center().gap(px(8.0));
+        let row = || div().w_full().h(px(HIGH)).px(px(12.0)).flex().items_center().gap(px(8.0));
         let line = |line: &StateLine| match line {
             StateLine::Title(words) => {
                 let words = small(&theme).font_weight(FontWeight::SEMIBOLD).child(words.clone());
                 row().items_end().child(words).into_any_element()
             }
-            StateLine::Output { name, value, is_masked } => row()
+            StateLine::Output { name, value, is_masked, opens } => row()
                 .child(div().flex_none().max_w(px(200.0)).truncate().child(name.clone()))
                 .child(
                     small(&theme)
@@ -235,6 +268,7 @@ impl PlanView {
                         .when(!is_masked, |it| it.font(plain()).text_color(theme.text2))
                         .child(value.clone()),
                 )
+                .children(opens.iter().map(|it| self.leads(name, it, cx)))
                 .into_any_element(),
             StateLine::Object { address, says, is_open } => {
                 let (hovered, pressed) = (theme.row_hovered, address.clone());

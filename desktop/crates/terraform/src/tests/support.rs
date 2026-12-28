@@ -16,6 +16,7 @@ use overterm_platform::process::warden::Guard;
 use overterm_platform::{Folder, Platform};
 use overterm_terminal::{TerminalPane, TerminalSettings};
 use overterm_terraform::marked::{Marked, Set};
+use overterm_terraform::opens::Opens;
 use overterm_terraform::running::Running;
 use overterm_terraform_run::Runs;
 use overterm_terraform_run::session::Session;
@@ -98,6 +99,7 @@ pub type Typed = Rc<RefCell<Vec<(PathBuf, String)>>>;
 pub struct Asked {
     pub opened: Rc<RefCell<Vec<(PathBuf, usize)>>>,
     pub told: Rc<RefCell<Vec<String>>>,
+    pub led: Rc<RefCell<Vec<Opens>>>,
 }
 
 impl Around for Asked {
@@ -110,6 +112,10 @@ impl Around for Asked {
         _: &mut Context<Workspace>,
     ) {
         self.opened.borrow_mut().push((file.to_owned(), line));
+    }
+
+    fn go_to(&self, _: &mut Workspace, opens: &Opens, _: &mut Window, _: &mut Context<Workspace>) {
+        self.led.borrow_mut().push(opens.clone());
     }
 
     fn whom(&self, _: &Workspace, _: &Path, _: &mut Context<Workspace>) -> Task<Vec<Whom>> {

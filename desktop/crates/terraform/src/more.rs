@@ -12,6 +12,7 @@ use overterm_field::here;
 use overterm_terraform::agent::{self, Doing, Fate, Titled};
 use overterm_terraform::diagnostic::Diagnostic;
 use overterm_terraform::lock::Lock;
+use overterm_terraform::opens::Opens;
 use overterm_terraform::plan::Action;
 use overterm_terraform::rows::{Id, Row, Section, rows};
 use overterm_terraform::stream::Status;
@@ -212,6 +213,13 @@ impl PlanView {
         let (workspace, around) = (self.window.clone(), self.around.clone());
         window.defer(cx, move |window, cx| {
             let _ = workspace.update(cx, |it, cx| around.open_at(it, &file, line, window, cx));
+        });
+    }
+
+    pub fn go_to(&self, opens: &Opens, window: &mut Window, cx: &mut Context<Self>) {
+        let (workspace, around, opens) = (self.window.clone(), self.around.clone(), opens.clone());
+        window.defer(cx, move |window, cx| {
+            let _ = workspace.update(cx, |it, cx| around.go_to(it, &opens, window, cx));
         });
     }
 

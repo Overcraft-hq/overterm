@@ -4,6 +4,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use gpui::{App, Context, SharedString, Task, Window};
+use overterm_terraform::opens::Opens;
 use overterm_window::Workspace;
 
 pub trait Around {
@@ -13,6 +14,16 @@ pub trait Around {
         workspace: &mut Workspace,
         file: &Path,
         line: usize,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    );
+
+    /// To what an output of a state leads. A database's host has no page here yet, and an
+    /// address no browser of the app's own: that is said here once there is.
+    fn go_to(
+        &self,
+        workspace: &mut Workspace,
+        opens: &Opens,
         window: &mut Window,
         cx: &mut Context<Workspace>,
     );

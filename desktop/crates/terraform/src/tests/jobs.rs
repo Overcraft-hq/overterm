@@ -3,6 +3,7 @@
 use gpui::TestAppContext;
 use overterm_platform::Folder;
 use overterm_terraform::marked::Marked;
+use overterm_terraform::opens::Opens;
 use overterm_terraform_run::session::How;
 
 use super::runs::{asked, asks, planned, ready};
@@ -304,7 +305,10 @@ fn another_workspace_is_chosen(cx: &mut TestAppContext) {
 }
 
 const STATE: &str = r#"{"format_version":"1.0","values":{
-    "outputs":{"password":{"sensitive":true,"type":"string","value":"acme-hunter2"},
+    "outputs":{"cluster":{"sensitive":false,"type":"string",
+            "value":"arn:aws:eks:eu-west-1:000000000000:cluster/acme-dev"},
+        "hook":{"sensitive":true,"type":"string","value":"https://acme.test/acme-hunter2"},
+        "password":{"sensitive":true,"type":"string","value":"acme-hunter2"},
         "url":{"sensitive":false,"type":"string","value":"https://acme.test"}},
     "root_module":{"resources":[{"address":"acme_disk.a","mode":"managed","type":"acme_disk",
         "name":"a","provider_name":"acme","sensitive_values":{"key":true},"tainted":true,
@@ -355,6 +359,21 @@ fn a_state_is_shown_without_its_secrets(cx: &mut TestAppContext) {
     stage.until("it says so", |it| {
         it.plans(|it, _, _| matches!(&it.shows, Shows::State(read, _) if read.is_old()))
     });
+}
+
+#[gpui::test]
+fn an_output_leads_to_what_it_names(cx: &mut TestAppContext) {
+    let Some(mut stage) = ready(cx, production("envs/dev"), has_state) else { return };
+    press(&mut stage, Job::State);
+    let said = state(&mut stage);
+    assert_eq!(said.matches("Web(").count(), 1, "of a sensitive one nothing: {said}");
+    assert!(!said.contains(SECRET), "{said}");
+    stage.click("Open url");
+    stage.click("Kubernetes cluster");
+    let led = stage.asked.led.borrow().clone();
+    let [Opens::Web(address), Opens::Cluster(cluster)] = &led[..] else { panic!("{led:?}") };
+    assert_eq!(address, "https://acme.test");
+    assert_eq!(cluster.name.as_deref(), Some("acme-dev"));
 }
 
 /// Its addresses need none of them.

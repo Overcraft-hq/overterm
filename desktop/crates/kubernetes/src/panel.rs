@@ -20,6 +20,33 @@ pub static KUBERNETES: About = About {
 /// Types a line into a new terminal, for the person to run.
 pub type Types = Rc<dyn Fn(&mut Workspace, String, &mut Window, &mut Context<Workspace>)>;
 
+/// A context there is, for who looks for the one of a cluster it knows otherwise.
+pub struct Known {
+    pub name: String,
+    /// The cluster's own name, and its address where a file has it.
+    pub cluster: String,
+    pub server: Option<String>,
+}
+
+/// Which of them is the one, by its name.
+pub type Finds = Box<dyn Fn(&[Known]) -> Option<String>>;
+
+/// Shows the page on the context that is found, once the contexts are read. Where none is,
+/// `missing` is said, and one that is added goes on being looked for until the person picks
+/// another or leaves the page.
+pub fn show_cluster(
+    workspace: &mut Workspace,
+    finds: Finds,
+    missing: String,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let view = workspace.show_page(KUBERNETES.id, window, cx);
+    if let Some(page) = view.and_then(|it| it.downcast::<Page>().ok()) {
+        page.update(cx, |it, cx| it.seek(finds, missing, cx));
+    }
+}
+
 pub struct Kubernetes(pub(crate) Entity<Page>);
 
 impl Kubernetes {

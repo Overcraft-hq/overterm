@@ -42,6 +42,7 @@ pub mod list;
 pub mod lock;
 pub mod marked;
 pub mod names;
+pub mod opens;
 pub mod plan;
 mod read;
 pub mod risks;

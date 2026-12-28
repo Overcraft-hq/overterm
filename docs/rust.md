@@ -3349,6 +3349,12 @@ thread that draws, and shown.
   called there: another version, a module that isn't the registry's or has no exact version,
   and it says why and leaves it for Init…. Never a root of HCP Terraform's. A plan there needs
   an Init first. `terraform.newWorktreeInit` turns it off.
+- **An output of a state leads to what it names** (`terraform::opens`), where it isn't sensitive:
+  an address of the web's opens in the system's browser, a cluster of EKS, GKE or AKS on the
+  Kubernetes page, on the context with its address, else with its name. Where no context is,
+  the page says the command that adds one, which is never run from here, and goes there once it
+  was. *Later:* the app's own browser, a database's form and a variable of the API client, once
+  they are here: `Around::go_to` is the place.
 - **Every checkout's roots** (`EveryRoot`) is a page over the window: the roots of all
   checkouts that a tab of any window is in, 16 of them, with what the app knows of each: its
   mark, where its state is, whose state it shares, and the last plan or apply. It reads as it

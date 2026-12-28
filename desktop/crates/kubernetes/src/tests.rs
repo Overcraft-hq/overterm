@@ -565,3 +565,46 @@ fn where_no_cluster_can_be_reached_none_is_tried(cx: &mut TestAppContext) {
     assert!(stage.doors.lock().unwrap().opened.is_empty() && stage.fake.asked().is_empty());
     assert_eq!(stage.clusters.read_with(&stage.cx, |it, _| it.contexts.iter().count()), 3);
 }
+
+/// Asks for the context whose cluster is at that address, as another page does.
+fn seeks(stage: &mut Stage, server: &'static str) {
+    let finds: crate::Finds = Box::new(move |all| {
+        all.iter().rfind(|it| it.server.as_deref() == Some(server)).map(|it| it.name.clone())
+    });
+    let missing = "No context is of this cluster.".to_owned();
+    let window = stage.window;
+    window
+        .update(&mut stage.cx, |it, window, cx| {
+            crate::show_cluster(it, finds, missing, window, cx);
+        })
+        .unwrap();
+    if !stage.clusters.read_with(&stage.cx, |it, _| it.is_read) {
+        assert_eq!(stage.says(), "", "nobody knows yet");
+    }
+    stage.cx.run_until_parked();
+}
+
+#[gpui::test]
+fn a_cluster_is_looked_for_once_the_contexts_are_read(cx: &mut TestAppContext) {
+    let mut stage = Stage::new(cx);
+    seeks(&mut stage, "https://shop.acme.example");
+    let looks =
+        |it: &mut Stage| it.update(|it, _, _| it.looks.as_ref().map(|it| it.context.name.clone()));
+    stage.until("it is there", |it| looks(it).is_some());
+    assert_eq!(looks(&mut stage).as_deref(), Some("kind-shop"));
+    // The page stays, and what it shows, where there is none.
+    seeks(&mut stage, "https://other.acme.example");
+    assert_eq!(stage.says(), "No context is of this cluster.");
+    assert_eq!(looks(&mut stage).as_deref(), Some("kind-shop"));
+    // It is gone to once it was added.
+    let more = CONFIG.replace("contexts:", "contexts:\n- {name: new, context: {cluster: other}}");
+    let more = more.replace(
+        "clusters:",
+        "clusters:\n- {name: other, cluster: {server: 'https://other.acme.example'}}",
+    );
+    let home = stage.clusters.read_with(&stage.cx, |it, _| {
+        it.platform().folders().path(Folder::Home).join(".kube/config")
+    });
+    std::fs::write(home, more).unwrap();
+    stage.until("it is there", |it| looks(it).as_deref() == Some("new"));
+}
