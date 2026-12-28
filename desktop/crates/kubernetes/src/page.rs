@@ -134,6 +134,8 @@ pub struct Page {
     /// The context that was picked in this window.
     wanted: Option<String>,
     pub looks: Option<Looks>,
+    /// What the page looks at, or looked at until its name came to lead elsewhere.
+    followed: Option<Context>,
     /// By its full name, for not every cluster serves it in one version.
     pub kind: String,
     pub shows: Shows,
@@ -220,6 +222,7 @@ impl Page {
             is_held: false,
             wanted: None,
             looks: None,
+            followed: None,
             kind: FIRST.into(),
             shows: Shows::List,
             open: HashSet::from([Section::Workloads]),
@@ -344,6 +347,18 @@ impl Page {
             return;
         }
         cx.notify();
+        if let Some(why) = self.moved(cx).map(Context::moved) {
+            // Under a name that is another's now, or in a context nobody picked, it would show
+            // another cluster for the same.
+            if self.looks.is_some() {
+                self.over = None;
+                self.says = Some(why);
+            }
+            self.leave_numbers(cx);
+            self.looks = None;
+            self.empty();
+            return;
+        }
         let clusters = self.clusters.read(cx);
         let (last, pinned) = (clusters.remembered.context(), &clusters.options().pinned);
         let context = clusters.contexts.first(self.wanted.as_deref(), last, pinned).cloned();
@@ -361,10 +376,19 @@ impl Page {
                     && looks.context.name == context.name
                     && looks.context.is_same_way(&context) =>
             {
+                self.followed = Some(context.clone());
                 looks.context = context;
             }
             _ => self.look_at(context, cx),
         }
+    }
+
+    /// The context it looked at, where that isn't the same any more: a person picks again.
+    pub fn moved(&self, cx: &gpui::App) -> Option<&Context> {
+        let clusters = self.clusters.read(cx);
+        let was = self.followed.as_ref().filter(|_| clusters.is_read)?;
+        let now = clusters.contexts.get(&was.name);
+        now.is_none_or(|now| !now.is_same_way(was)).then_some(was)
     }
 
     fn look_at(&mut self, context: Context, cx: &mut Cx<Self>) {
@@ -384,6 +408,7 @@ impl Page {
         if self.looks.is_some() {
             self.says = None;
         }
+        self.followed = Some(context.clone());
         self.looks = Some(Looks {
             context,
             client,
@@ -775,6 +800,7 @@ impl Page {
             return;
         }
         self.wanted = Some(name.to_owned());
+        self.followed = None;
         self.clusters.update(cx, |it, cx| it.remember(|kept| kept.set_context(name), cx));
         self.sync(cx);
         if let Some(looks) = &self.looks {

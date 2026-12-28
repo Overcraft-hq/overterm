@@ -713,17 +713,56 @@ fn a_context_is_shown_as_it_was_set() {
 
 #[test]
 fn the_same_name_for_another_cluster_is_noticed() {
+    let run = Run::new();
+    // Always the same file, so that what is in it is what differs.
     let of = |server: &str, user: &str| {
-        Run::new().read(&format!(
+        run.read(&format!(
             "clusters: [{{name: c, cluster: {{server: '{server}'}}}}]\n\
              contexts: [{{name: a, context: {{cluster: c, user: u}}}}]\nusers: [{{name: u, user: {user}}}]\n"
         ))
     };
     let before = of("https://a", "{token: ghp_fake}");
     let is_same = |now: Contexts| now.get("a").unwrap().is_same_way(before.get("a").unwrap());
+    // The user of that file has a new token.
     assert!(is_same(of("https://a", "{token: ghp_other}")));
     assert!(!is_same(of("https://b", "{token: ghp_fake}")));
     assert!(!is_same(of("https://a", "{exec: {command: aws}}")));
+}
+
+/// `kubectl` leaves out a file that isn't there, and the next one's of that name counts.
+#[test]
+fn a_part_that_is_from_another_file_makes_it_another() {
+    let context = "contexts: [{name: a, context: {cluster: c, user: u}}]\n";
+    let cluster = "clusters: [{name: c, cluster: {server: 'https://a'}}]\n";
+    let user = "users: [{name: u, user: {token: ghp_fake}}]\n";
+    // The same to the letter but for the token, which nobody keeps.
+    let others = format!("{context}{cluster}users: [{{name: u, user: {{token: ghp_other}}}}]\n");
+    for (part, is_broken) in
+        [(context, false), (cluster, false), (user, false), (cluster, true), (user, true)]
+    {
+        let run = Run::new();
+        let own = run.write("own", part);
+        let rest = [context, cluster, user].into_iter().filter(|it| *it != part);
+        let rest = run.write("rest", &rest.collect::<String>());
+        let others = run.write("others", &others);
+        let mut files = run.files(&[&own, &rest, &others], &[]);
+        let before = read_now(&mut files).contexts;
+        let before = before.get("a").unwrap();
+        let again = read_now(&mut files).contexts;
+        assert!(again.get("a").unwrap().is_same_way(before));
+        if is_broken {
+            run.write("own", "{ a: [");
+        } else {
+            fs::remove_file(&own).unwrap();
+        }
+        // One that is gone may come back at once: some programs write that way.
+        read_now(&mut files);
+        let later = now() + Duration::from_secs(2);
+        let now = files.read(&BTreeMap::new(), later).contexts;
+        let now = now.get("a").unwrap();
+        assert_eq!((&now.server, &now.auth), (&before.server, &before.auth));
+        assert!(!now.is_same_way(before), "{part}");
+    }
 }
 
 #[test]

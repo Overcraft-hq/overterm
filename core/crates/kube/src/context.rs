@@ -24,6 +24,9 @@ pub struct Context {
     pub namespace: Option<String>,
     /// The file that names it.
     pub file: PathBuf,
+    /// Those its cluster and its user are from, which needn't be its own.
+    cluster_file: Option<PathBuf>,
+    user_file: Option<PathBuf>,
     pub settings: ContextSettings,
     /// All that were read with it, which is what `kubectl` is to read.
     files: Arc<[PathBuf]>,
@@ -70,6 +73,15 @@ impl Context {
         self.class() == Class::Production
     }
 
+    /// Why nobody goes on with a context of this name that doesn't lead where it did.
+    pub fn moved(&self) -> String {
+        format!(
+            "The kubeconfig files changed: {} isn't the cluster and user you picked any more, or \
+             one of its files can't be read.",
+            self.name
+        )
+    }
+
     /// Whether anything may be changed there. Nothing but its settings says no.
     pub fn is_writable(&self) -> bool {
         self.settings.writable != Some(false)
@@ -93,9 +105,15 @@ impl Context {
 
     /// Whether it leads where `other` does, as the same user. One that doesn't is
     /// another cluster under an old name: nothing that was read there holds here.
+    ///
+    /// All of it has to be from the files it was from. With one of them gone, or not to be
+    /// read, the next file's cluster or user of that name takes its place, and what is known
+    /// of a user is only how they sign in: two tokens look the same.
     pub fn is_same_way(&self, other: &Self) -> bool {
         (&self.server, &self.cluster, &self.user, &self.auth)
             == (&other.server, &other.cluster, &other.user, &other.auth)
+            && (&self.file, &self.cluster_file, &self.user_file)
+                == (&other.file, &other.cluster_file, &other.user_file)
     }
 }
 
@@ -108,12 +126,12 @@ impl Contexts {
     ) -> Self {
         let mut clusters = HashMap::new();
         let mut users = HashMap::new();
-        for (_, file) in files {
+        for (path, file) in files {
             for (name, server) in &file.clusters {
-                clusters.entry(name).or_insert(server);
+                clusters.entry(name).or_insert((path, server));
             }
             for (name, auth) in &file.users {
-                users.entry(name).or_insert(auth);
+                users.entry(name).or_insert((path, auth));
             }
         }
         // One that names nothing may be no kubeconfig at all, and a single file it
@@ -127,14 +145,18 @@ impl Contexts {
                 if !names.insert(name) {
                     continue;
                 }
+                let cluster = clusters.get(&entry.cluster).copied();
+                let user = users.get(&entry.user).copied();
                 contexts.push(Context {
                     name: name.clone(),
                     cluster: entry.cluster.clone(),
-                    server: clusters.get(&entry.cluster).copied().cloned().flatten(),
+                    server: cluster.and_then(|(_, server)| server.clone()),
                     user: entry.user.clone(),
-                    auth: users.get(&entry.user).copied().cloned(),
+                    auth: user.map(|(_, auth)| auth.clone()),
                     namespace: entry.namespace.clone(),
                     file: path.clone(),
+                    cluster_file: cluster.map(|(path, _)| path.clone()),
+                    user_file: user.map(|(path, _)| path.clone()),
                     settings: settings.get(name).cloned().unwrap_or_default(),
                     files: read.clone(),
                 });
@@ -153,6 +175,13 @@ impl Contexts {
 
     pub fn get(&self, name: &str) -> Option<&Context> {
         self.contexts.iter().find(|context| context.name == name)
+    }
+
+    /// The one a question was asked about `then`, if a yes to it still holds: it leads where it
+    /// did, and is marked as it was. The one look that is taken after every such question.
+    pub fn as_asked(&self, then: &Context) -> Option<&Context> {
+        let of = |it: &Context| (it.class(), it.is_writable());
+        self.get(&then.name).filter(|now| now.is_same_way(then) && of(now) == of(then))
     }
 
     /// The one `kubectl` uses when it is told none. Overterm never changes it, and
