@@ -57,6 +57,8 @@ pub(crate) fn command_of(about: &About) -> String {
         // Beside the terminal, as the shipped app names it; full size is `browser.page`.
         _ if about.id == "browser" => "browser.toggle".into(),
         _ if about.id == "browser-page" => "browser.page".into(),
+        // The shipped app's name for the changes at the right.
+        _ if about.id == "changes" => "changes.toggle".into(),
         // The rail's, as the shipped app names it; the page is `docker.page`.
         _ if about.id == "docker-panel" => "docker.panel".into(),
         // The app's own, as the shipped app names it.

@@ -36,6 +36,7 @@ overterm-agents = { path = "../../../core/crates/agents" }
 overterm-ask = { path = "../ask" }
 overterm-ask-agent = { path = "../ask-agent" }
 overterm-bridge = { path = "../../../core/crates/bridge" }
+overterm-changes = { path = "../changes" }
 overterm-checkpoints-view = { path = "../checkpoints-view" }
 overterm-checkpoints = { path = "../../../core/crates/checkpoints" }
 overterm-command-line = { path = "../../../core/crates/command-line" }

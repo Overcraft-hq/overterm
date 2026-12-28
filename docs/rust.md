@@ -93,6 +93,7 @@ branch `rust` — pull requests go there — and reaches `main` once.
 | `desktop/crates/chart-view` | a chart over time, drawn: one for every page that has any |
 | `desktop/crates/kubernetes` | the Kubernetes page: contexts, every kind of a cluster as a list, one object beside it; it only reads |
 | `desktop/crates/terraform` | Terraform in the window: a checkout's roots in the sidebar, a plan and its apply at the right |
+| `desktop/crates/changes` | what changed in the checkout of the tab in front, at the right of the window (⌥⌘D): Uncommitted or since the branch left its base, each file's diff, a file, a hunk or picked lines staged, taken back or thrown away, a commit; read only while it shows |
 | `desktop/crates/checkpoints-view` | an agent's checkpoints of a checkout: what changed since one, why, and the way back |
 | `desktop/crates/inbox` | all that waits for the person in one list, and answered there |
 | `desktop/crates/menu-bar` | the item in a Mac's menu bar and its menu |
@@ -2618,6 +2619,41 @@ keyboard what to show, so there is one responder for all windows, set behind eac
 that asks. The framework is loaded at the first Space, not with the app. The panel
 calls the window back at once, so it is only spoken to between two updates of
 GPUI's.
+
+### The changes beside it (`overterm-changes`)
+
+What changed in the checkout of the tab in front is a view at the right (`CHANGES`,
+⌥⌘D, `changes.toggle` as the shipped app names it; Ctrl+Shift+X, D elsewhere). Its
+parts are Swift's `DiffModel` and its pane.
+
+- **Two lists**: Uncommitted — staged, unstaged and untracked against HEAD (the empty
+  tree before the first commit) — and Branch, everything since the branch left its
+  base, committed or not, against their merge base: origin/HEAD, else the main
+  worktree's branch, else the first of origin/main, origin/master, main, master that
+  isn't the branch itself. On the base, or with nothing to compare with, it says why.
+- **Read only while it shows**, and every git run is the git runner's
+  (`overterm_platform::process::Runner`, 8 wide): awaited, never a thread of an
+  executor's blocked. What changes is heard by the platform's watcher — the whole
+  checkout on macOS and Windows, shared with whoever follows it, and a worktree's git
+  folders outside it; on Linux, where that is a watch for every folder, only git's own
+  folders, and the files read every 5 s. A burst is read once 0.4 s after it stops,
+  2 s after it began at most.
+- **The list is rows of one height** (a file's head, its lines, a word of why there
+  are none), so only those in sight are drawn: a file of 10,000 lines rewritten scrolls
+  as one of ten. A card holds 20,000 lines at most and 400 letters of a line; its
+  patches keep all of them. More than 8 files and the cards start folded.
+- **Staged there**: a file (its button, or `s`), Stage All and Unstage All, a hunk, or
+  the lines picked in it — a press on a changed line's numbers, ⇧ for a range in the
+  same hunk, ⌘C copies them. A hunk's patch goes to `git apply` on its input, never
+  through a file. Discard is asked first and done only in the checkout it was asked in;
+  what HEAD doesn't have goes to the Trash.
+- **The commit**: Commit… opens the message (a checkout's own, kept while the app
+  runs); Return commits what is staged, or with nothing staged and no Amend everything;
+  Amend starts from the last message.
+
+Still to come: why each file changed (the agents' reasons, By Reason and Draft, which
+`overterm-git`'s `reasons` and `draft` already read), the commits of the branch listed,
+Push, conflicts, syntax colours in a diff, and the ± counts on its button.
 
 ### What it costs
 
