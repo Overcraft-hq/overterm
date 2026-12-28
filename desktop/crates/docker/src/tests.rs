@@ -29,6 +29,8 @@ use crate::{DOCKER, Docker, DockerPanel, Typed};
 mod compose;
 #[cfg(unix)]
 mod registry;
+#[cfg(unix)]
+mod sections;
 mod verbs;
 
 pub struct Fake {

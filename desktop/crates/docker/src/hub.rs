@@ -154,6 +154,8 @@ pub struct Docker {
     pub(crate) ports_folder: Option<PathBuf>,
     /// `docker compose version --short`, once it answered.
     pub compose_version: Option<String>,
+    /// A test's Apple `container`, in place of any the computer has.
+    pub apple_stand_in: Option<(PathBuf, Processes)>,
 }
 
 impl Docker {
@@ -213,6 +215,7 @@ impl Docker {
             ports: None,
             ports_folder: None,
             compose_version: None,
+            apple_stand_in: None,
         }
     }
 

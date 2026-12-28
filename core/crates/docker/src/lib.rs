@@ -38,6 +38,7 @@ pub mod image_updates;
 pub mod inspect;
 pub mod logs;
 pub mod model;
+pub mod model_runner;
 pub mod models;
 pub mod platform;
 pub mod port_store;

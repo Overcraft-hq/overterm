@@ -36,6 +36,7 @@ mod panel;
 mod registry;
 mod rows;
 mod scout;
+mod sections;
 mod terminal;
 #[cfg(test)]
 mod tests;

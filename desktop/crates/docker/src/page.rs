@@ -100,6 +100,8 @@ pub struct DockerPage {
     /// What Compose said when it couldn't read them.
     pub plan_problem: Option<String>,
     pub plan_task: Option<gpui::Task<()>>,
+    /// What the page reads itself: builds, models, Apple's containers.
+    pub extra: crate::sections::Extra,
     /// A sheet asking for words: settings, a new name.
     pub asked: Option<crate::change::Asked>,
     /// The keyboard back on the list at the next frame: a sheet went.
@@ -170,6 +172,7 @@ impl DockerPage {
             planned: None,
             plan_problem: None,
             plan_task: None,
+            extra: crate::sections::Extra::default(),
             asked: None,
             wants_focus: false,
             _hears,
@@ -205,7 +208,8 @@ impl DockerPage {
     }
 
     /// What the app's Docker is asked for by this page now.
-    fn wants(&self, cx: &mut Context<Self>) {
+    fn wants(&mut self, cx: &mut Context<Self>) {
+        self.read_section(cx);
         let (own, shown, section) = (cx.entity_id(), self.is_shown, self.section);
         self.hub.update(cx, |it, cx| {
             it.show(own, shown, cx);
@@ -241,6 +245,9 @@ impl DockerPage {
             usages: hub.usages.clone(),
             remote_host: hub.snapshot.published_host.clone(),
             planned: self.planned.clone(),
+            builds: self.extra.builds.clone(),
+            models: self.extra.models.clone(),
+            apple: self.extra.apple.clone(),
         };
         let section = self.section;
         let part = &self.parts[section as usize];
@@ -275,6 +282,9 @@ impl DockerPage {
             Name::Image(_) => Some(Section::Images),
             Name::Volume(_) => Some(Section::Volumes),
             Name::Network(_) => Some(Section::Networks),
+            Name::Build(_) => Some(Section::Builds),
+            Name::Model(_) => Some(Section::Models),
+            Name::Apple(_) => Some(Section::Apple),
         }
     }
 
@@ -289,6 +299,11 @@ impl DockerPage {
             Name::Image(id) => snapshot.images.iter().any(|it| it.id == *id),
             Name::Volume(name) => snapshot.volumes.iter().any(|it| it.name == *name),
             Name::Network(id) => snapshot.networks.iter().any(|it| it.id == *id),
+            Name::Build(reference) => self.extra.builds.iter().any(|it| it.r#ref == *reference),
+            Name::Model(id) => {
+                self.extra.models.iter().flat_map(|it| &it.models).any(|it| it.id == *id)
+            }
+            Name::Apple(id) => self.extra.apple.iter().any(|it| it.id == *id),
         }
     }
 
@@ -365,6 +380,7 @@ impl DockerPage {
         }
         self.opened = Some(name);
         self.follow_logs(cx);
+        self.follow_build(cx);
         if self.tab == Tab::Inspect {
             self.read_inspect(cx);
         }
@@ -379,6 +395,7 @@ impl DockerPage {
             return false;
         }
         self.logs.stop(cx);
+        self.follow_build(cx);
         cx.notify();
         true
     }

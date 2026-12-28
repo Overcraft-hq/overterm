@@ -12,12 +12,12 @@
 use std::collections::HashSet;
 
 use gpui::{App, AppContext as _, Context, KeyDownEvent, SharedString, Window};
-use overterm_docker::commands;
 use overterm_docker::compose::ComposeProject;
 use overterm_docker::engine::{ContainerAction, DockerError};
 use overterm_docker::image_updates::UpdateState;
 use overterm_docker::model::Resource;
 use overterm_docker::models::{ContainerState, ContainerSummary, ImageSummary};
+use overterm_docker::{apple, commands};
 use overterm_resource_list::typed;
 use overterm_window::{Confirmation, Entry, MenuItem};
 
@@ -89,6 +89,13 @@ pub enum Does {
     PullUpdates(Vec<ImageSummary>),
     /// The tag pulled again, in a tab.
     PullAgain(String),
+    /// A line typed into a tab as it is: a build's log, a model's chat, an
+    /// Apple container's shell.
+    Typed(String),
+    /// Apple's `container <verb> <id>`, run now.
+    Apple(&'static str, String),
+    /// Removed, asked first.
+    AppleRemove(String),
 }
 
 /// One thing that can be done to the selection.
@@ -254,6 +261,9 @@ impl DockerPage {
         if let Some(lead) = images.first() {
             verbs.extend(self.image_verbs(lead, &images, cx));
         }
+        if let [row] = rows.as_slice() {
+            verbs.extend(self.read_verbs(row, cx));
+        }
         let made = self.made(cx);
         let names: Vec<String> = rows.iter().map(|it| it.text(Col::Name, &made)).collect();
         let ids: Vec<String> = rows.iter().filter_map(id_of).collect();
@@ -312,6 +322,55 @@ impl DockerPage {
         verbs
     }
 
+    /// A build's, a model's, an Apple container's.
+    fn read_verbs(&self, row: &Row, cx: &Context<Self>) -> Vec<Verb> {
+        let endpoint = self.hub.read(cx).snapshot.endpoint.clone();
+        let prefix = commands::prefix(endpoint.as_ref());
+        match row {
+            Row::Build(build) => {
+                let line = commands::build_log(build, endpoint.as_ref());
+                vec![verb("Follow Log in a Tab", Some("t"), Does::Typed(line))]
+            }
+            Row::Model { model, .. } => {
+                let line =
+                    format!("{prefix}docker model run {}", commands::quote(&model.reference()));
+                let mut verbs = vec![verb("Run in a Tab", None, Does::Typed(line))];
+                if let Some((inside, here)) = self.model_endpoints() {
+                    verbs.push(
+                        verb("Copy Endpoint", None, Does::Copy(here.unwrap_or(inside))).apart(),
+                    );
+                }
+                verbs
+            }
+            Row::Apple(container) => {
+                let Some(tool) = self.apple_tool(cx) else { return Vec::new() };
+                let tool = tool.to_string_lossy().into_owned();
+                let id = container.id.clone();
+                let is_up = container.state.is_up();
+                let (title, word) = if is_up { ("Stop", "stop") } else { ("Start", "start") };
+                let not_running = (!is_up).then_some(NOT_RUNNING);
+                vec![
+                    verb(title, Some("s"), Does::Apple(word, id.clone())),
+                    verb("Kill…", None, Does::Apple("kill", id.clone())).refused(not_running),
+                    verb(
+                        "Shell in a Tab",
+                        Some("e"),
+                        Does::Typed(apple::commands::shell(&tool, &id)),
+                    )
+                    .refused(not_running)
+                    .apart(),
+                    verb(
+                        "Follow Logs in a Tab",
+                        Some("t"),
+                        Does::Typed(apple::commands::follow_logs(&tool, &id)),
+                    ),
+                    verb("Remove…", Some("⌫"), Does::AppleRemove(id)).apart(),
+                ]
+            }
+            _ => Vec::new(),
+        }
+    }
+
     /// An image's: its registry's update, Check for Updates, Docker Scout.
     fn image_verbs(&self, image: &ImageSummary, targets: &[ImageSummary], cx: &App) -> Vec<Verb> {
         let hub = self.hub.read(cx);
@@ -354,7 +413,7 @@ impl DockerPage {
         let mut refusal = None;
         for row in rows {
             let why = match row {
-                Row::Group(_) => continue,
+                Row::Group(_) | Row::Build(_) | Row::Model { .. } | Row::Apple(_) => continue,
                 Row::Container { .. } => None,
                 Row::Image { image, .. } => {
                     let in_use = snapshot.containers.iter().any(|it| {
@@ -476,6 +535,10 @@ impl DockerPage {
             Does::StopChecking => self.hub.update(cx, |it, cx| it.cancel_check(cx)),
             Does::PullUpdates(images) => self.pull_updates(&images, window, cx),
             Does::PullAgain(name) => self.pull_again(&name, window, cx),
+            Does::Typed(line) => self.type_line(Typed { line, folder: None }, window, cx),
+            Does::Apple("kill", id) => self.ask_apple("kill", id, window, cx),
+            Does::Apple(word, id) => self.apple_act(word, id, cx),
+            Does::AppleRemove(id) => self.ask_apple("delete", id, window, cx),
         }
         cx.notify();
     }
@@ -613,7 +676,7 @@ impl DockerPage {
                 if count == 1 { format!("Remove the network “{named}”?") } else { format!("Remove {count} networks?") },
                 "Nothing is on them. Compose makes its own again at the next up.".to_owned(),
             ),
-            Row::Group(_) => return,
+            Row::Group(_) | Row::Build(_) | Row::Model { .. } | Row::Apple(_) => return,
         };
         let asks = Confirmation {
             title: title.into(),
@@ -644,7 +707,7 @@ impl DockerPage {
                 Row::Image { image, .. } => Job::Image(image.id.clone(), used.contains(&image.id)),
                 Row::Volume { volume, .. } => Job::Volume(volume.name.clone()),
                 Row::Network { network, .. } => Job::Network(network.id.clone()),
-                Row::Group(_) => continue,
+                Row::Group(_) | Row::Build(_) | Row::Model { .. } | Row::Apple(_) => continue,
             };
             kinds.push(job.resource());
             jobs.push((name, job, said));
@@ -799,5 +862,8 @@ fn id_of(row: &Row) -> Option<String> {
         Row::Image { image, .. } => Some(image.id.clone()),
         Row::Volume { volume, .. } => Some(volume.name.clone()),
         Row::Network { network, .. } => Some(network.id.clone()),
+        Row::Build(build) => Some(build.short_ref()),
+        Row::Model { model, .. } => Some(model.id.clone()),
+        Row::Apple(container) => Some(container.id.clone()),
     }
 }

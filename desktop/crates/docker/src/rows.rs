@@ -5,10 +5,13 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
 use jiff::Timestamp;
+use overterm_docker::apple;
+use overterm_docker::builds::BuildRecord;
 use overterm_docker::bytes;
 use overterm_docker::compose::{ComposeProject, ProjectStatus};
 use overterm_docker::filter::{DockerKey, Filter};
 use overterm_docker::model::{Resource, Snapshot};
+use overterm_docker::model_runner::{self, RunnerModel};
 use overterm_docker::models::{
     ContainerState, ContainerSummary, ImageSummary, NetworkSummary, VolumeSummary,
 };
@@ -23,11 +26,29 @@ pub enum Section {
     Images,
     Volumes,
     Networks,
+    /// buildx's history.
+    Builds,
+    /// Docker Model Runner's models.
+    Models,
+    /// Apple's `container`: listed only while its tool is there.
+    Apple,
 }
 
 impl Section {
-    pub const ALL: [Section; 4] =
-        [Section::Containers, Section::Images, Section::Volumes, Section::Networks];
+    pub const ALL: [Section; 7] = [
+        Section::Containers,
+        Section::Images,
+        Section::Volumes,
+        Section::Networks,
+        Section::Builds,
+        Section::Models,
+        Section::Apple,
+    ];
+
+    /// What the engine's model lists; the rest the page reads itself.
+    pub fn is_engines(self) -> bool {
+        matches!(self, Section::Containers | Section::Images | Section::Volumes | Section::Networks)
+    }
 
     pub fn title(self) -> &'static str {
         match self {
@@ -35,13 +56,16 @@ impl Section {
             Section::Images => "Images",
             Section::Volumes => "Volumes",
             Section::Networks => "Networks",
+            Section::Builds => "Builds",
+            Section::Models => "Models",
+            Section::Apple => "Apple Containers",
         }
     }
 
     /// What the model reads for it besides the containers.
     pub fn resource(self) -> Option<Resource> {
         match self {
-            Section::Containers => None,
+            Section::Containers | Section::Builds | Section::Models | Section::Apple => None,
             Section::Images => Some(Resource::Images),
             Section::Volumes => Some(Resource::Volumes),
             Section::Networks => Some(Resource::Networks),
@@ -55,6 +79,9 @@ impl Section {
             Section::Images => ("image", "images"),
             Section::Volumes => ("volume", "volumes"),
             Section::Networks => ("network", "networks"),
+            Section::Builds => ("build", "builds"),
+            Section::Models => ("model", "models"),
+            Section::Apple => ("container", "containers"),
         };
         format!("{count} {}", if count == 1 { one } else { many })
     }
@@ -76,6 +103,10 @@ pub enum Col {
     Driver,
     Scope,
     Members,
+    Duration,
+    Steps,
+    Params,
+    Address,
 }
 
 pub fn columns(section: Section) -> Vec<Column<Col>> {
@@ -109,6 +140,27 @@ pub fn columns(section: Section) -> Vec<Column<Col>> {
             Column::new(Col::Scope, "Scope", 80.0),
             Column::new(Col::Members, "Containers", 100.0).number(),
         ],
+        Section::Builds => vec![
+            Column::new(Col::Name, "Name", 260.0).least(120.0),
+            Column::new(Col::State, "Status", 110.0),
+            Column::new(Col::Steps, "Steps", 110.0),
+            Column::new(Col::Duration, "Duration", 90.0).number(),
+            Column::new(Col::Created, "Started", 150.0),
+        ],
+        Section::Models => vec![
+            Column::new(Col::Name, "Name", 240.0).least(120.0),
+            Column::new(Col::State, "State", 90.0),
+            Column::new(Col::Params, "Model", 240.0),
+            Column::new(Col::Id, "ID", 110.0),
+            Column::new(Col::Created, "Created", 110.0),
+        ],
+        Section::Apple => vec![
+            Column::new(Col::Name, "Name", 220.0).least(120.0),
+            Column::new(Col::State, "State", 90.0),
+            Column::new(Col::Image, "Image", 220.0),
+            Column::new(Col::Address, "Address", 130.0),
+            Column::new(Col::Ports, "Ports", 140.0).unsorted(),
+        ],
     }
 }
 
@@ -121,6 +173,10 @@ pub enum Name {
     Image(String),
     Volume(String),
     Network(String),
+    /// A build, by its ref.
+    Build(String),
+    Model(String),
+    Apple(String),
 }
 
 /// How a row's dot is.
@@ -179,6 +235,9 @@ pub enum Row {
     Image { image: ImageSummary, users: usize },
     Volume { volume: VolumeSummary, users: usize },
     Network { network: NetworkSummary, members: usize },
+    Build(BuildRecord),
+    Model { model: RunnerModel, loaded: bool },
+    Apple(apple::Container),
 }
 
 impl Row {
@@ -189,6 +248,9 @@ impl Row {
             Row::Image { image, .. } => Name::Image(image.id.clone()),
             Row::Volume { volume, .. } => Name::Volume(volume.name.clone()),
             Row::Network { network, .. } => Name::Network(network.id.clone()),
+            Row::Build(build) => Name::Build(build.r#ref.clone()),
+            Row::Model { model, .. } => Name::Model(model.id.clone()),
+            Row::Apple(container) => Name::Apple(container.id.clone()),
         }
     }
 
@@ -231,6 +293,39 @@ impl Row {
                 Col::Members => counted(*members),
                 _ => String::new(),
             },
+            Row::Build(build) => match column {
+                Col::Name => build.name.clone(),
+                Col::State => build.status.clone(),
+                Col::Steps => format!(
+                    "{} of {} · {} cached",
+                    build.completed_steps, build.total_steps, build.cached_steps
+                ),
+                Col::Duration => {
+                    build.duration().map(BuildRecord::duration_text).unwrap_or_default()
+                }
+                Col::Created => {
+                    build.created_at.chars().take(19).collect::<String>().replace('T', " ")
+                }
+                _ => String::new(),
+            },
+            Row::Model { model, loaded } => match column {
+                Col::Name => model.name(),
+                Col::State => if *loaded { "loaded" } else { "on disk" }.into(),
+                Col::Params => model.summary(),
+                Col::Id => model.short_id(),
+                Col::Created => date(model.created),
+                _ => String::new(),
+            },
+            Row::Apple(container) => match column {
+                Col::Name => container.id.clone(),
+                Col::State => container.state.word().into(),
+                Col::Image => apple::short_reference(&container.image),
+                Col::Address => container.address().unwrap_or_default().to_owned(),
+                Col::Ports => {
+                    container.ports.iter().map(apple::Port::label).collect::<Vec<_>>().join(", ")
+                }
+                _ => String::new(),
+            },
         }
     }
 
@@ -257,6 +352,13 @@ impl Row {
             Row::Volume { volume, users } => format!("{}, volume, used by {users}", volume.name),
             Row::Network { network, members } => {
                 format!("{}, network, {members} containers", network.name)
+            }
+            Row::Build(build) => format!("{}, build, {}", build.name, build.status),
+            Row::Model { model, loaded } => {
+                format!("{}, model, {}", model.name(), if *loaded { "loaded" } else { "on disk" })
+            }
+            Row::Apple(container) => {
+                format!("{}, Apple container, {}", container.id, container.state.word())
             }
         }
     }
@@ -315,6 +417,10 @@ pub struct Made {
     pub remote_host: Option<String>,
     /// The checkout's stack before it runs.
     pub planned: Option<ComposeProject>,
+    /// What the page itself reads: builds, models, Apple's containers.
+    pub builds: Vec<BuildRecord>,
+    pub models: Option<model_runner::Contents>,
+    pub apple: Vec<apple::Container>,
 }
 
 impl Made {
@@ -338,6 +444,34 @@ pub fn make(
         Section::Images => images(snapshot, &filter),
         Section::Volumes => volumes(snapshot, &filter),
         Section::Networks => networks(snapshot, &filter),
+        Section::Builds => made
+            .builds
+            .iter()
+            .filter(|it| words_match(&filter, &[&it.name, &it.status]))
+            .cloned()
+            .map(Row::Build)
+            .collect(),
+        Section::Models => made
+            .models
+            .iter()
+            .flat_map(|it| {
+                it.models.iter().map(|model| Row::Model {
+                    model: model.clone(),
+                    loaded: it.running.iter().any(|running| running.runs(model)),
+                })
+            })
+            .filter(|it| match it {
+                Row::Model { model, .. } => words_match(&filter, &[&model.name(), &model.id]),
+                _ => true,
+            })
+            .collect(),
+        Section::Apple => made
+            .apple
+            .iter()
+            .filter(|it| words_match(&filter, &[&it.id, &it.image]))
+            .cloned()
+            .map(Row::Apple)
+            .collect(),
     };
     if section != Section::Containers
         && let Some(sort) = sort
@@ -496,6 +630,8 @@ fn number(row: &Row, column: Col, made: &Made) -> Option<f64> {
         (Row::Volume { volume, .. }, Col::Size) => volume_size(volume).map(|it| it as f64),
         (Row::Image { users, .. } | Row::Volume { users, .. }, Col::Used) => Some(*users as f64),
         (Row::Network { members, .. }, Col::Members) => Some(*members as f64),
+        (Row::Build(build), Col::Duration) => build.duration(),
+        (Row::Model { model, .. }, Col::Created) => Some(model.created as f64),
         _ => None,
     }
 }
@@ -524,4 +660,11 @@ fn container_order(
 ) -> Ordering {
     let row = |it: &ContainerSummary| Row::Container { container: it.clone(), in_group: true };
     order(&row(a), &row(b), sort, made)
+}
+
+/// Whether every term is in what is given — a negated one when it isn't:
+/// the sections the page reads itself have no keys of their own.
+fn words_match(filter: &Filter<DockerKey>, said: &[&str]) -> bool {
+    let haystack = said.join(" ").to_lowercase();
+    filter.matches_any(|term| haystack.contains(&term.value))
 }
