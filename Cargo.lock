@@ -5061,6 +5061,7 @@ dependencies = [
  "overterm-settings",
  "proptest",
  "saphyr-parser",
+ "serde_json",
  "socket2",
  "zeroize",
 ]

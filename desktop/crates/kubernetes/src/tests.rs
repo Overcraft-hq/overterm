@@ -26,6 +26,7 @@ use overterm_window::{Host, Item, Panel, Runs, Takes, Workspace};
 
 use crate::catalog::{Catalog, Section};
 use crate::page::{Over, Page};
+use crate::panel::Typed;
 use crate::picker::Of;
 use crate::{Clusters, KUBERNETES, Kubernetes, Options, clusters};
 
@@ -43,6 +44,7 @@ mod reach;
 mod runs;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod scale;
+mod switcher;
 
 /// The small cluster, with what a page wants besides.
 pub fn shop() -> Api {
@@ -151,7 +153,7 @@ impl Way for Door {
 struct Scripted {
     clusters: Entity<Clusters>,
     page: RefCell<Option<Entity<Page>>>,
-    typed: Rc<RefCell<Vec<String>>>,
+    typed: Rc<RefCell<Vec<Typed>>>,
 }
 
 impl Host for Scripted {

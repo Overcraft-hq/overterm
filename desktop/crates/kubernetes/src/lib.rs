@@ -20,10 +20,12 @@ mod panel;
 mod picker;
 mod quick;
 mod remembered;
+mod switcher;
+mod terminal;
 mod view;
 
 pub use clusters::{Clusters, Opener, Options};
-pub use panel::{KUBERNETES, Kubernetes, Types};
+pub use panel::{KUBERNETES, Kubernetes, Typed, Types};
 
 #[cfg(test)]
 mod tests;

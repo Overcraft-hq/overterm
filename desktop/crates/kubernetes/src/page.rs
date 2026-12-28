@@ -52,6 +52,7 @@ use crate::kubectl;
 use crate::numbers::{Numbers, Wanted};
 use crate::panel::Types;
 use crate::picker::{Choice, Known, Of, Picker};
+use crate::remembered;
 
 /// What the page begins with.
 const FIRST: &str = "pods";
@@ -118,6 +119,8 @@ pub struct Page {
     pub theme: ChromeTheme,
     pub focus: FocusHandle,
     pub is_shown: bool,
+    /// The switcher lies over the window and looks at the cluster by this page.
+    is_held: bool,
     /// The context that was picked in this window.
     wanted: Option<String>,
     pub looks: Option<Looks>,
@@ -155,7 +158,7 @@ pub struct Page {
     pub pane: Detail,
     tells: mpsc::UnboundedSender<()>,
     _told: Task<()>,
-    _hears: [Subscription; 4],
+    _hears: [Subscription; 5],
     /// Ages go on while nothing changes.
     ages: Option<Task<()>>,
 }
@@ -192,6 +195,7 @@ impl Page {
         .detach();
         let _hears = [
             cx.observe(&clusters, |this, _, cx| this.sync(cx)),
+            cx.observe_self(|this, cx| remembered::keep_detail(&this.pane, cx)),
             here::subscribe(&finds, window, cx, Self::finds_said),
             here::subscribe(&filters, window, cx, Self::filter_said),
             here::subscribe(&log_filters, window, cx, Self::log_filter_said),
@@ -203,6 +207,7 @@ impl Page {
             theme: ChromeTheme::default(),
             focus: cx.focus_handle(),
             is_shown: false,
+            is_held: false,
             wanted: None,
             looks: None,
             kind: FIRST.into(),
@@ -226,7 +231,7 @@ impl Page {
             wanted_log: None,
             touched: cx.background_executor().now(),
             own: window.window_handle(),
-            pane: Detail::default(),
+            pane: remembered::detail(cx),
             tells,
             _told,
             _hears,
@@ -238,25 +243,22 @@ impl Page {
         if self.is_shown == is_shown {
             return;
         }
+        let was_looked_at = self.is_looked_at();
         self.is_shown = is_shown;
-        let own = cx.entity_id();
-        self.clusters.update(cx, |it, cx| it.show(own, is_shown, cx));
+        self.looked_at(was_looked_at, cx);
         if !is_shown {
             (self.over, self.ages) = (None, None);
             if let Some(looks) = &mut self.looks {
-                looks.names = None;
+                if !self.is_held {
+                    looks.names = None;
+                }
                 looks.helm.rest();
-                looks.look(false);
                 if let Some(glance) = &looks.glance {
                     glance.update(cx, |it, cx| it.look(false, cx));
                 }
             }
             self.look_again(cx);
             return;
-        }
-        self.sync(cx);
-        if let Some(looks) = &self.looks {
-            looks.look(true);
         }
         self.shown_apart(cx);
         self.look_again(cx);
@@ -269,6 +271,43 @@ impl Page {
                 }
             }
         }));
+    }
+
+    /// Whether anybody looks at the cluster by this page.
+    fn is_looked_at(&self) -> bool {
+        self.is_shown || self.is_held
+    }
+
+    /// Begins to follow what it is on, or leaves off, where that is another than before.
+    fn looked_at(&mut self, was: bool, cx: &mut Cx<Self>) {
+        let (own, is) = (cx.entity_id(), self.is_looked_at());
+        if is == was {
+            return;
+        }
+        self.clusters.update(cx, |it, cx| it.show(own, is, cx));
+        self.sync(cx);
+        if let Some(looks) = &self.looks {
+            looks.look(is);
+        }
+    }
+
+    /// The switcher shows what this page would, whether the page is on screen or not: its
+    /// contexts, its namespaces, and the rows of the kind it is on.
+    pub fn hold(&mut self, is_held: bool, cx: &mut Cx<Self>) {
+        if self.is_held == is_held {
+            return;
+        }
+        let was_looked_at = self.is_looked_at();
+        self.is_held = is_held;
+        self.looked_at(was_looked_at, cx);
+        if is_held {
+            self.want_names(cx);
+            self.heard(cx);
+        } else if self.over.is_none()
+            && let Some(looks) = &mut self.looks
+        {
+            looks.names = None;
+        }
     }
 
     /// A filter by age has others from one second to the next.
@@ -287,7 +326,7 @@ impl Page {
 
     /// Goes by the contexts and the settings as they are now.
     fn sync(&mut self, cx: &mut Cx<Self>) {
-        if !self.is_shown {
+        if !self.is_looked_at() {
             return;
         }
         cx.notify();
@@ -328,7 +367,9 @@ impl Page {
         let numbers = self.clusters.update(cx, |it, cx| it.numbers(&context, &client, cx));
         let _numbers = cx.observe(&numbers, |this, _, cx| this.numbers_heard(cx));
         self.over = None;
-        self.says = None;
+        if self.looks.is_some() {
+            self.says = None;
+        }
         self.looks = Some(Looks {
             context,
             client,
@@ -386,7 +427,8 @@ impl Page {
 
     /// Something came from the cluster.
     fn heard(&mut self, cx: &mut Cx<Self>) {
-        let Some(looks) = self.looks.as_mut().filter(|_| self.is_shown) else { return };
+        let is_looked_at = self.is_looked_at();
+        let Some(looks) = self.looks.as_mut().filter(|_| is_looked_at) else { return };
         let is_new = looks.client.cluster().read(|cluster| {
             let is_new = cluster.news();
             if is_new {
@@ -424,13 +466,17 @@ impl Page {
             }
             cx.notify();
         }
+        if self.is_held {
+            // Not before it is known that there are any.
+            self.want_names(cx);
+        }
         self.heard_helm(cx);
         self.learn_names(cx);
         let news = self.follow().map(|it| it.read(Follow::news)).unwrap_or_default();
         if news == News::Rows {
             self.refresh(cx);
         }
-        if news != News::Nothing || self.over.is_some() {
+        if news != News::Nothing || self.over.is_some() || self.is_held {
             cx.notify();
         }
         self.heard_detail(cx);
@@ -455,6 +501,7 @@ impl Page {
     /// What shows in the lists' place, by what is known now.
     fn shown_apart(&mut self, cx: &mut Cx<Self>) {
         match self.shows {
+            _ if !self.is_shown => {}
             Shows::List => {}
             Shows::Overview => self.glance(cx),
             Shows::Helm => self.read_helm(cx),
@@ -483,7 +530,7 @@ impl Page {
     fn follows(&mut self, cx: &mut Cx<Self>) {
         let tell = self.tell();
         let selectors = self.selectors.clone();
-        self.layout = self.clusters.read(cx).remembered.layout(&self.kind);
+        self.layout = remembered::layout(&self.kind, cx);
         self.empty();
         let kind = self.offered().map(|it| it.kind().clone());
         let Some(looks) = &mut self.looks else { return };
@@ -583,7 +630,7 @@ impl Page {
         })
     }
 
-    fn picks_namespaces(&self, had: Option<Picker>) -> Option<Picker> {
+    pub fn picks_namespaces(&self, had: Option<Picker>) -> Option<Picker> {
         let (listed, is_whole, note) = self.names();
         let looks = self.looks.as_ref()?;
         let known = Known {
@@ -714,7 +761,7 @@ impl Page {
     pub fn set_layout(&mut self, layout: Layout, cx: &mut Cx<Self>) {
         self.layout = layout.clone();
         let kind = self.kind.clone();
-        self.clusters.update(cx, |it, cx| it.remember(|kept| kept.set_layout(&kind, layout), cx));
+        remembered::keep_layout(&kind, layout, cx);
         self.view.set_sort(self.layout.sort());
         self.refresh(cx);
         self.lay_out();

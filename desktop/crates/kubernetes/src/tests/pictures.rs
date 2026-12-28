@@ -36,7 +36,7 @@ fn theme(is_dark: bool) -> overterm_window::ChromeTheme {
 /// A page that is drawn as it would be in a window, with nothing else in it.
 struct Drawn {
     cx: HeadlessAppContext,
-    window: gpui::WindowHandle<Page>,
+    window: gpui::AnyWindowHandle,
     page: Entity<Page>,
     _fake: Fake,
 }
@@ -75,7 +75,7 @@ impl Drawn {
             theirs.replace(Some(made.clone()));
             made
         });
-        let window = opened.unwrap();
+        let window = opened.unwrap().into();
         let page = page.borrow().clone().unwrap();
         let mut drawn = Self { cx, window, page, _fake: fake };
         drawn.until(|it, cx| it.clusters.read(cx).is_read);
@@ -87,7 +87,7 @@ impl Drawn {
     fn update(&mut self, change: impl FnOnce(&mut Page, &mut Window, &mut Context<Page>)) {
         let page = self.page.clone();
         self.cx
-            .update_window(self.window.into(), |_, window, cx| {
+            .update_window(self.window, |_, window, cx| {
                 page.update(cx, |it, cx| change(it, window, cx));
             })
             .unwrap();
@@ -110,7 +110,7 @@ impl Drawn {
     fn keep(mut self, name: &str) {
         for _ in 0..8 {
             self.cx
-                .update_window(self.window.into(), |_, window, cx| {
+                .update_window(self.window, |_, window, cx| {
                     window.refresh();
                     window.draw(cx).clear(cx);
                 })
@@ -119,7 +119,7 @@ impl Drawn {
             std::thread::sleep(Duration::from_millis(20));
             self.cx.background_executor().advance_clock(Duration::from_millis(100));
         }
-        let picture = self.cx.capture_screenshot(self.window.into()).unwrap();
+        let picture = self.cx.capture_screenshot(self.window).unwrap();
         if let Some(folder) = std::env::var_os("OVERTERM_PICTURES") {
             std::fs::create_dir_all(&folder).unwrap();
             picture.save(Path::new(&folder).join(format!("{name}.png"))).unwrap();
@@ -361,6 +361,20 @@ fn the_reach() {
     });
     drawn.until(|it, _| it.opened_detail().unwrap().kept.read(|it| it.reach().is_some()));
     drawn.keep("reach-dark");
+}
+
+#[test]
+fn the_switcher() {
+    let Some(mut drawn) = Drawn::new(true, "fake-dev") else { return };
+    drawn.update(|it, _, cx| it.hold(true, cx));
+    drawn.until(|it, _| it.names().0.len() == 3);
+    let page = drawn.page.clone();
+    let opened = drawn.cx.open_window(size(px(1_000.), px(560.)), move |window, cx| {
+        let nobody = gpui::WeakEntity::new_invalid();
+        cx.new(|cx| crate::switcher::Switcher::new(page, nobody, theme(true), false, window, cx))
+    });
+    drawn.window = opened.unwrap().into();
+    drawn.keep("contexts-dark");
 }
 
 #[test]

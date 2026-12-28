@@ -2235,6 +2235,7 @@ takes it back; any other key goes to the program, the first one before it.
 | Files: the row's menu | M | M | ours |
 | Activity | ⌥⌘A | Ctrl+Shift+X, then A | ours; the page's own keys are under `?` |
 | Its switcher: a port or a busy process, to show, open or free | ⌃⌘A | Ctrl+Shift+G, then A | ours |
+| Kubernetes’ switcher: a context, a namespace, a kind, a row, or a terminal in a context | ⌃⌘J | Ctrl+Shift+G, then J | ours |
 
 What is still to be built, and where it will be:
 
@@ -2317,7 +2318,7 @@ it.
 | | Inbox | ⌘I | always | Ctrl+Shift+X, then I; the tray at the strip's end |
 | | Tasks; Compare Agents | ⇧⌘A | always | Ctrl+Shift+X, then Shift+A; the rail |
 | | Activity; Activity Switcher; Activity: Listening; Free a Port…; Tell Me When a Port Listens…; Open a Port When It Listens…; Tell Me When a Port Is Free… | ⌥⌘A; ⌃⌘A | always | Ctrl+Shift+X, then A; Ctrl+Shift+G, then A; the rail's foot |
-| | Kubernetes | ⌥⌘J | always | Ctrl+Shift+X, then J; the rail |
+| | Kubernetes; Kubernetes Switcher; Terminal in Kubernetes Context…; Export List as CSV… | ⌥⌘J; ⌃⌘J | always | Ctrl+Shift+X, then J; Ctrl+Shift+G, then J; the rail |
 | | Terraform; Terraform Plan | ⌥⌘E | always | Ctrl+Shift+X, then E; the rail |
 | Groups | Go to Group 1 … 9 | ⌃⌘1 … ⌃⌘9 | there is one at that place | Ctrl+Shift+G, 1 … 9 |
 | | Group Selected Tabs; Group Switcher; Focus on This Group; Stash Group; Broadcast Input to Group… | ⌃⌘N; ⌃⌘G; ⌃⌘F; ⌃⌘S; ⌃⌘B | a tab is there; a group; the tab is in one | Ctrl+Shift+G, then N, G, F, S, B |
@@ -2986,8 +2987,19 @@ cluster, kind and namespaces it looks at.
   its context and namespace, quoted for a shell.
 - **On Windows it says why it can't connect yet**: the way there is a socket that `net`
   doesn't open there.
-- **What it remembers** is which context, which namespaces of each, and each kind's columns
-  and sort (`remembered`): names and no more.
+- **Its switcher lies over any tab** (`switcher`) and looks at the cluster by the page, which
+  is held for as long (`Page::hold`): the contexts, the namespaces' names and the rows of the
+  kind it is on, and nothing else of it. What is picked opens the page, which goes on with
+  what was read.
+- **A terminal goes to a context by a file with names in it** (`overterm_kube::pin`): context,
+  cluster, user, namespace. It comes first in that terminal's `KUBECONFIG`, before the
+  person's own files, where the server and the credentials stay. The variable is set in the
+  words of the shell after it has read its own files, which may set one too. For production
+  it asks first. Nothing says of the tab that it is pinned, so one that is opened again after
+  a start is a plain one.
+- **What it remembers** is which context and which namespaces of each, in a file of its own,
+  and each kind's columns and sort and the detail's width, which the window keeps as every
+  page's (`remembered`): names and no more.
 
 The tests go to the stand-in server (`overterm-kube-fake`) through a kubeconfig of their own.
 

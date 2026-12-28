@@ -18,12 +18,13 @@ use gpui::{
 use overterm_activity::agent::Agent;
 use overterm_activity_page::{ACTIVITY, Activity, Link};
 use overterm_agents::start::Conversation;
+use overterm_command_line::typed::Shell;
 use overterm_editor::{EditorEvent, Target};
 use overterm_field::here;
 use overterm_files::{FILES, Files};
 use overterm_inbox::{INBOX, Inbox};
 use overterm_info::{Seen, Shown, TabInfo};
-use overterm_kubernetes::{KUBERNETES, Kubernetes};
+use overterm_kubernetes::{KUBERNETES, Kubernetes, Typed};
 use overterm_layout::{Aside, FilePlace, Opening, PaneId, SavedAgent, Session, Sidebar, TabId};
 use overterm_platform::Folder;
 use overterm_tasks_view::{BOARD, COMPARISON};
@@ -157,9 +158,14 @@ impl Host for Editing {
         let shown = Rc::new(crate::tasks::Shown(self.clone()));
         let (board, comparison) = overterm_tasks_view::panels(shown, cx);
         let home = self.launch.platform.folders().path(Folder::Home).to_owned();
-        let types: overterm_kubernetes::Types = Rc::new(move |workspace, line, window, cx| {
-            type_in(workspace, home.clone(), line, false, window, cx);
-        });
+        let types: overterm_kubernetes::Types =
+            Rc::new(move |workspace, typed, window, cx| match typed {
+                Typed::Line(line) => type_in(workspace, home.clone(), line, false, window, cx),
+                Typed::Kubeconfig { value, folder } => {
+                    let folder = folder.unwrap_or_else(|| home.clone());
+                    set_in(workspace, folder, "KUBECONFIG", value, window, cx);
+                }
+            });
         let kubernetes = Kubernetes::new(self.clusters.clone(), types, window, cx);
         let plans = Plans::new(&self.terraform, cx);
         let types = Rc::new(
@@ -407,6 +413,64 @@ pub fn type_in(
         });
     })
     .detach();
+}
+
+/// A new terminal with a variable set in it, in the words of its own shell and once that has
+/// read the person's files, which may set the same one.
+fn set_in(
+    workspace: &mut Workspace,
+    folder: PathBuf,
+    name: &'static str,
+    value: String,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let after = workspace.tabs().selected_id();
+    workspace.open_terminal(Some(folder), Opening::Here, after, window, cx);
+    let Some(terminal) = workspace.front_terminal().map(Entity::downgrade) else { return };
+    cx.spawn_in(window, async move |this, cx| {
+        let begun = Instant::now();
+        let shell = loop {
+            let shell =
+                terminal.read_with(cx, |it, _| it.root().and(it.program()).map(str::to_owned));
+            match shell {
+                Err(_) => return,
+                Ok(Some(shell)) => break Some(shell),
+                Ok(None) if begun.elapsed() > PATIENCE => break None,
+                Ok(None) => cx.background_executor().timer(MOMENT).await,
+            }
+        };
+        let line = match &shell {
+            Some(shell) => variable(shell, name, &value)
+                .ok_or_else(|| format!("Overterm doesn’t know how {shell} is told")),
+            None => Err("no shell started in it".to_owned()),
+        };
+        let set = match line {
+            Ok(line) => types(&terminal, &line, true, cx).await,
+            Err(why) => Some(Err(why)),
+        };
+        let Some(Err(why)) = set else { return };
+        here::update(&this, cx, |workspace, window, cx| {
+            let words = format!("{name} wasn’t set in the new terminal: {why}");
+            let corner = Corner { title: "Terminal".into(), words: words.into(), open: None };
+            workspace.show_corner(corner, |_, _, _| (), window, cx);
+        });
+    })
+    .detach();
+}
+
+/// The line that sets a variable for all that `shell` starts after it. None: nobody here
+/// knows how, or it has no way to write the value.
+fn variable(shell: &str, name: &str, value: &str) -> Option<String> {
+    let words = |words: &[&str]| words.iter().map(|it| (*it).to_owned()).collect::<Vec<_>>();
+    let shell = Shell::named(shell)?;
+    match shell {
+        Shell::Posix => shell.line(&[], "export", &words(&[&format!("{name}={value}")])),
+        Shell::Fish => shell.line(&[], "set", &words(&["-gx", name, value])),
+        Shell::PowerShell { .. } => {
+            Some(shell.line(&[(name, value)], "", &[])?.trim_end_matches([' ', ';']).to_owned())
+        }
+    }
 }
 
 /// Types it, and Return where it `runs`, or says why not. What is told is whether the shell

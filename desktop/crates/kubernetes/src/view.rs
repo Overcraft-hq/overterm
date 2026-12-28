@@ -20,6 +20,7 @@ use crate::catalog::{Offered, Section};
 use crate::clusters::wall;
 use crate::keys::NO_WRITES;
 use crate::page::{Page, Shows};
+use crate::panel::Typed;
 use crate::picker::{Of, class_said, class_title};
 
 const SIDE: f32 = 230.0;
@@ -566,9 +567,11 @@ impl Page {
     }
 
     /// The list as it is shown, into a file that the person names.
-    fn export(&mut self, cx: &mut Context<Self>) {
-        let Some(looks) = &self.looks else { return };
-        let Some(list) = &looks.list else { return };
+    pub fn export(&mut self, cx: &mut Context<Self>) {
+        let Some((looks, list)) = self.looks.as_ref().and_then(|it| Some((it, it.list.as_ref()?)))
+        else {
+            return self.say("There is nothing to export yet.", cx);
+        };
         let hidden = &self.layout.hidden;
         let shown = self.columns.iter().filter(|it| !hidden.contains(&it.id.to_string()));
         let shown: Vec<_> = shown.cloned().collect();
@@ -727,7 +730,8 @@ impl Page {
                 let window_of = this.window.clone();
                 // The tab that comes puts the page away: not while it is at work.
                 window.defer(cx, move |window, cx| {
-                    let _ = window_of.update(cx, |it, cx| types(it, command, window, cx));
+                    let _ =
+                        window_of.update(cx, |it, cx| types(it, Typed::Line(command), window, cx));
                 });
             },
         ))
