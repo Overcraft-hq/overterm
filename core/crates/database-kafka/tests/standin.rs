@@ -1475,8 +1475,11 @@ mod gss {
 mod gss {
     use super::Broker;
 
+    /// Nothing to keep: no GSS-API here.
     #[derive(Default)]
-    pub struct State;
+    pub struct State {
+        _none: (),
+    }
 
     pub fn round(_: &Broker, _: &mut State, _: &[u8]) -> (bool, Vec<u8>) {
         (false, Vec::new())
