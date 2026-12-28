@@ -15,6 +15,7 @@
 pub mod edit;
 pub mod monitor;
 mod rsa;
+pub mod users;
 pub mod wire;
 
 use std::future::Future;

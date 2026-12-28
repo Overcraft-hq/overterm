@@ -39,3 +39,4 @@ pub mod store;
 pub mod transactions;
 pub mod tunnel;
 mod units;
+pub mod users;

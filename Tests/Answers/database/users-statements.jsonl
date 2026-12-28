@@ -1,0 +1,385 @@
+{"answer":[{"shown":"CREATE ROLE \"ann\" WITH LOGIN PASSWORD '••••••••'","sql":"CREATE ROLE \"ann\" WITH LOGIN PASSWORD 'SCRAM-SHA-256$4096:AAECAwQFBgcICQoLDA0ODw==$Qqqaak7v+vm4ZqVf2F8NsFEqiZyVf/smNqRnyOknpjg=:0Vwh9Xj0TmtT83kUJlHAq6I05/Efbd3udDi30epYiYg='"}],"input":{"create":"plain","dialect":"postgres"}}
+{"answer":{"refused":"A password, please — or a role that doesn't log in."},"input":{"create":"no-password","dialect":"postgres"}}
+{"answer":[{"shown":"CREATE ROLE \"readers\" WITH NOLOGIN","sql":"CREATE ROLE \"readers\" WITH NOLOGIN"}],"input":{"create":"group","dialect":"postgres"}}
+{"answer":[{"shown":"CREATE ROLE \"Ünïcode \"\"x\"\"\" WITH LOGIN SUPERUSER CREATEDB CREATEROLE VALID UNTIL '2027-01-31' PASSWORD '••••••••'","sql":"CREATE ROLE \"Ünïcode \"\"x\"\"\" WITH LOGIN SUPERUSER CREATEDB CREATEROLE VALID UNTIL '2027-01-31' PASSWORD 'SCRAM-SHA-256$4096:AAECAwQFBgcICQoLDA0ODw==$/+/xiTXWijvjyex06B8kxUjCZdCtudNzfDnlyB7tUM0=:qh+yZrIQOKn205UCfQoaZJsWbNM7ErDR9h6Hd7ZlOkc='"}],"input":{"create":"everything","dialect":"postgres"}}
+{"answer":{"refused":"Valid until is a date: 2027-01-31."},"input":{"create":"bad-date","dialect":"postgres"}}
+{"answer":[{"shown":"CREATE ROLE \"ann\" WITH LOGIN VALID UNTIL '2028-02-29' PASSWORD '••••••••'","sql":"CREATE ROLE \"ann\" WITH LOGIN VALID UNTIL '2028-02-29' PASSWORD 'SCRAM-SHA-256$4096:AAECAwQFBgcICQoLDA0ODw==$RtYBh2Oyj8ESRV9oAR634YQZanLBRIiHbXSGkJu18V4=:1zPBlHz4tsL1b6XGG5pGcOtBkXG/odw8rkRSgQ8DwCs='"}],"input":{"create":"leap","dialect":"postgres"}}
+{"answer":[{"shown":"CREATE ROLE \"ann\" WITH LOGIN VALID UNTIL '2027-1-5' PASSWORD '••••••••'","sql":"CREATE ROLE \"ann\" WITH LOGIN VALID UNTIL '2027-1-5' PASSWORD 'SCRAM-SHA-256$4096:AAECAwQFBgcICQoLDA0ODw==$RtYBh2Oyj8ESRV9oAR634YQZanLBRIiHbXSGkJu18V4=:1zPBlHz4tsL1b6XGG5pGcOtBkXG/odw8rkRSgQ8DwCs='"}],"input":{"create":"short-date","dialect":"postgres"}}
+{"answer":{"refused":"A name, please."},"input":{"create":"blank","dialect":"postgres"}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"create":"nul","dialect":"postgres"}}
+{"answer":[{"shown":"CREATE ROLE \"ann\" WITH LOGIN PASSWORD '••••••••'","sql":"CREATE ROLE \"ann\" WITH LOGIN PASSWORD 'SCRAM-SHA-256$4096:AAECAwQFBgcICQoLDA0ODw==$4f4JxGete8DNR3uppSPS37d2CdZziK5qdr+pmL7p1T8=:Rh9YjA/gORf+eWalNsXOt8e/x1vOfy9xThaAc7mSF2c='"}],"input":{"create":"host","dialect":"postgres"}}
+{"answer":{"refused":"Valid until is a date: 2027-01-31."},"input":{"create":"zero-year","dialect":"postgres"}}
+{"answer":{"refused":"Valid until is a date: 2027-01-31."},"input":{"create":"month-13","dialect":"postgres"}}
+{"answer":{"refused":"Valid until is a date: 2027-01-31."},"input":{"create":"words","dialect":"postgres"}}
+{"answer":[{"shown":"CREATE ROLE \"ann\" WITH LOGIN VALID UNTIL '99999-01-01' PASSWORD '••••••••'","sql":"CREATE ROLE \"ann\" WITH LOGIN VALID UNTIL '99999-01-01' PASSWORD 'SCRAM-SHA-256$4096:AAECAwQFBgcICQoLDA0ODw==$RtYBh2Oyj8ESRV9oAR634YQZanLBRIiHbXSGkJu18V4=:1zPBlHz4tsL1b6XGG5pGcOtBkXG/odw8rkRSgQ8DwCs='"}],"input":{"create":"long-year","dialect":"postgres"}}
+{"answer":"\"ann\"","input":{"account":"ann","dialect":"postgres"}}
+{"answer":{"shown":"ALTER ROLE \"ann\" PASSWORD '••••••••'","sql":"ALTER ROLE \"ann\" PASSWORD 'SCRAM-SHA-256$4096:AAECAwQFBgcICQoLDA0ODw==$aHileHEQ65PRGi3NUwgFd2k8v/uKG7udhZWOBNnfm+c=:c5r/1SXtwwa6SHxGLv2ftPcgOds80JE/5OF6mHCHWgE='"},"input":{"dialect":"postgres","password":"ann","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"dialect":"postgres","password":"ann","to":""}}
+{"answer":{"shown":"DROP ROLE \"ann\"","sql":"DROP ROLE \"ann\""},"input":{"dialect":"postgres","drop":"ann"}}
+{"answer":{"shown":"GRANT \"ann\" TO \"reader\"","sql":"GRANT \"ann\" TO \"reader\""},"input":{"dialect":"postgres","grant-role":"ann"}}
+{"answer":{"shown":"REVOKE \"ann\" FROM \"reader\"","sql":"REVOKE \"ann\" FROM \"reader\""},"input":{"dialect":"postgres","revoke-role":"ann"}}
+{"answer":"\" \t\"","input":{"account":"blank","dialect":"postgres"}}
+{"answer":{"refused":"A name, please."},"input":{"dialect":"postgres","password":"blank","to":"n3w'"}}
+{"answer":{"refused":"A name, please."},"input":{"dialect":"postgres","password":"blank","to":""}}
+{"answer":{"refused":"A name, please."},"input":{"dialect":"postgres","drop":"blank"}}
+{"answer":{"refused":"A role, please."},"input":{"dialect":"postgres","grant-role":"blank"}}
+{"answer":{"refused":"A role, please."},"input":{"dialect":"postgres","revoke-role":"blank"}}
+{"answer":"\"bob\"","input":{"account":"nohost","dialect":"postgres"}}
+{"answer":{"shown":"ALTER ROLE \"bob\" PASSWORD '••••••••'","sql":"ALTER ROLE \"bob\" PASSWORD 'SCRAM-SHA-256$4096:AAECAwQFBgcICQoLDA0ODw==$aHileHEQ65PRGi3NUwgFd2k8v/uKG7udhZWOBNnfm+c=:c5r/1SXtwwa6SHxGLv2ftPcgOds80JE/5OF6mHCHWgE='"},"input":{"dialect":"postgres","password":"nohost","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"dialect":"postgres","password":"nohost","to":""}}
+{"answer":{"shown":"DROP ROLE \"bob\"","sql":"DROP ROLE \"bob\""},"input":{"dialect":"postgres","drop":"nohost"}}
+{"answer":{"shown":"GRANT \"bob\" TO \"reader\"","sql":"GRANT \"bob\" TO \"reader\""},"input":{"dialect":"postgres","grant-role":"nohost"}}
+{"answer":{"shown":"REVOKE \"bob\" FROM \"reader\"","sql":"REVOKE \"bob\" FROM \"reader\""},"input":{"dialect":"postgres","revoke-role":"nohost"}}
+{"answer":"\"a\u0000b\"","input":{"account":"nul","dialect":"postgres"}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"dialect":"postgres","password":"nul","to":"n3w'"}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"dialect":"postgres","password":"nul","to":""}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"dialect":"postgres","drop":"nul"}}
+{"answer":{"refused":"A role can't hold a NUL character."},"input":{"dialect":"postgres","grant-role":"nul"}}
+{"answer":{"refused":"A role can't hold a NUL character."},"input":{"dialect":"postgres","revoke-role":"nul"}}
+{"answer":"\"o'brien\"","input":{"account":"o'brien","dialect":"postgres"}}
+{"answer":{"shown":"ALTER ROLE \"o'brien\" PASSWORD '••••••••'","sql":"ALTER ROLE \"o'brien\" PASSWORD 'SCRAM-SHA-256$4096:AAECAwQFBgcICQoLDA0ODw==$aHileHEQ65PRGi3NUwgFd2k8v/uKG7udhZWOBNnfm+c=:c5r/1SXtwwa6SHxGLv2ftPcgOds80JE/5OF6mHCHWgE='"},"input":{"dialect":"postgres","password":"o'brien","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"dialect":"postgres","password":"o'brien","to":""}}
+{"answer":{"shown":"DROP ROLE \"o'brien\"","sql":"DROP ROLE \"o'brien\""},"input":{"dialect":"postgres","drop":"o'brien"}}
+{"answer":{"shown":"GRANT \"o'brien\" TO \"reader\"","sql":"GRANT \"o'brien\" TO \"reader\""},"input":{"dialect":"postgres","grant-role":"o'brien"}}
+{"answer":{"shown":"REVOKE \"o'brien\" FROM \"reader\"","sql":"REVOKE \"o'brien\" FROM \"reader\""},"input":{"dialect":"postgres","revoke-role":"o'brien"}}
+{"answer":"\"quoted\"\"name\"","input":{"account":"quoted\"name","dialect":"postgres"}}
+{"answer":{"shown":"ALTER ROLE \"quoted\"\"name\" PASSWORD '••••••••'","sql":"ALTER ROLE \"quoted\"\"name\" PASSWORD 'SCRAM-SHA-256$4096:AAECAwQFBgcICQoLDA0ODw==$aHileHEQ65PRGi3NUwgFd2k8v/uKG7udhZWOBNnfm+c=:c5r/1SXtwwa6SHxGLv2ftPcgOds80JE/5OF6mHCHWgE='"},"input":{"dialect":"postgres","password":"quoted\"name","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"dialect":"postgres","password":"quoted\"name","to":""}}
+{"answer":{"shown":"DROP ROLE \"quoted\"\"name\"","sql":"DROP ROLE \"quoted\"\"name\""},"input":{"dialect":"postgres","drop":"quoted\"name"}}
+{"answer":{"shown":"GRANT \"quoted\"\"name\" TO \"reader\"","sql":"GRANT \"quoted\"\"name\" TO \"reader\""},"input":{"dialect":"postgres","grant-role":"quoted\"name"}}
+{"answer":{"shown":"REVOKE \"quoted\"\"name\" FROM \"reader\"","sql":"REVOKE \"quoted\"\"name\" FROM \"reader\""},"input":{"dialect":"postgres","revoke-role":"quoted\"name"}}
+{"answer":"\"reader\"","input":{"account":"reader","dialect":"postgres"}}
+{"answer":{"shown":"ALTER ROLE \"reader\" PASSWORD '••••••••'","sql":"ALTER ROLE \"reader\" PASSWORD 'SCRAM-SHA-256$4096:AAECAwQFBgcICQoLDA0ODw==$aHileHEQ65PRGi3NUwgFd2k8v/uKG7udhZWOBNnfm+c=:c5r/1SXtwwa6SHxGLv2ftPcgOds80JE/5OF6mHCHWgE='"},"input":{"dialect":"postgres","password":"reader","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"dialect":"postgres","password":"reader","to":""}}
+{"answer":{"shown":"DROP ROLE \"reader\"","sql":"DROP ROLE \"reader\""},"input":{"dialect":"postgres","drop":"reader"}}
+{"answer":{"shown":"GRANT \"reader\" TO \"reader\"","sql":"GRANT \"reader\" TO \"reader\""},"input":{"dialect":"postgres","grant-role":"reader"}}
+{"answer":{"shown":"REVOKE \"reader\" FROM \"reader\"","sql":"REVOKE \"reader\" FROM \"reader\""},"input":{"dialect":"postgres","revoke-role":"reader"}}
+{"answer":{"shown":"GRANT SELECT ON TABLE \"shop\".\"or`ders\" TO \"o'brien\"","sql":"GRANT SELECT ON TABLE \"shop\".\"or`ders\" TO \"o'brien\""},"input":{"dialect":"postgres","grant":["SELECT"],"on":"table","option":false}}
+{"answer":{"shown":"REVOKE SELECT ON TABLE \"shop\".\"or`ders\" FROM \"o'brien\"","sql":"REVOKE SELECT ON TABLE \"shop\".\"or`ders\" FROM \"o'brien\""},"input":{"dialect":"postgres","on":"table","revoke":["SELECT"]}}
+{"answer":{"shown":"GRANT SELECT, INSERT ON TABLE \"shop\".\"or`ders\" TO \"o'brien\" WITH GRANT OPTION","sql":"GRANT SELECT, INSERT ON TABLE \"shop\".\"or`ders\" TO \"o'brien\" WITH GRANT OPTION"},"input":{"dialect":"postgres","grant":["SELECT","INSERT"],"on":"table","option":true}}
+{"answer":{"refused":"ALL PRIVILEGES isn't a privilege on table shop.or`ders."},"input":{"dialect":"postgres","grant":["SELECT","ALL PRIVILEGES"],"on":"table","option":false}}
+{"answer":{"refused":"ALL PRIVILEGES isn't a privilege on table shop.or`ders."},"input":{"dialect":"postgres","on":"table","revoke":["SELECT","ALL PRIVILEGES"]}}
+{"answer":{"refused":"SELECT isn't a privilege on schema public."},"input":{"dialect":"postgres","grant":["ALL","SELECT"],"on":"schema","option":false}}
+{"answer":{"refused":"SELECT isn't a privilege on schema public."},"input":{"dialect":"postgres","on":"schema","revoke":["ALL","SELECT"]}}
+{"answer":{"shown":"GRANT USAGE ON SCHEMA \"public\" TO \"o'brien\" WITH GRANT OPTION","sql":"GRANT USAGE ON SCHEMA \"public\" TO \"o'brien\" WITH GRANT OPTION"},"input":{"dialect":"postgres","grant":["USAGE"],"on":"schema","option":true}}
+{"answer":{"shown":"GRANT CONNECT ON DATABASE \"shop\" TO \"o'brien\"","sql":"GRANT CONNECT ON DATABASE \"shop\" TO \"o'brien\""},"input":{"dialect":"postgres","grant":["CONNECT"],"on":"database","option":false}}
+{"answer":{"shown":"REVOKE CONNECT ON DATABASE \"shop\" FROM \"o'brien\"","sql":"REVOKE CONNECT ON DATABASE \"shop\" FROM \"o'brien\""},"input":{"dialect":"postgres","on":"database","revoke":["CONNECT"]}}
+{"answer":{"refused":"CREATE USER isn't a privilege on server (*.*)."},"input":{"dialect":"postgres","grant":["CREATE USER"],"on":"server","option":false}}
+{"answer":{"refused":"CREATE USER isn't a privilege on server (*.*)."},"input":{"dialect":"postgres","on":"server","revoke":["CREATE USER"]}}
+{"answer":{"refused":"Pick a privilege."},"input":{"dialect":"postgres","grant":[],"on":"database","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"dialect":"postgres","on":"database","revoke":[]}}
+{"answer":{"refused":"DROP TABLE x; -- isn't a privilege on table shop.or`ders."},"input":{"dialect":"postgres","grant":["DROP TABLE x; --"],"on":"table","option":false}}
+{"answer":{"refused":"DROP TABLE x; -- isn't a privilege on table shop.or`ders."},"input":{"dialect":"postgres","on":"table","revoke":["DROP TABLE x; --"]}}
+{"answer":{"shown":"GRANT SELECT ON TABLE \"t\" TO \"o'brien\"","sql":"GRANT SELECT ON TABLE \"t\" TO \"o'brien\""},"input":{"dialect":"postgres","grant":["SELECT"],"on":"bare-table","option":false}}
+{"answer":{"shown":"REVOKE SELECT ON TABLE \"t\" FROM \"o'brien\"","sql":"REVOKE SELECT ON TABLE \"t\" FROM \"o'brien\""},"input":{"dialect":"postgres","on":"bare-table","revoke":["SELECT"]}}
+{"answer":{"refused":"A database, please."},"input":{"dialect":"postgres","grant":["CREATE"],"on":"empty-database","option":false}}
+{"answer":{"refused":"A database, please."},"input":{"dialect":"postgres","on":"empty-database","revoke":["CREATE"]}}
+{"answer":{"refused":"SELECT isn't a privilege on vhost /."},"input":{"dialect":"postgres","grant":["SELECT"],"on":"named","option":false}}
+{"answer":{"refused":"SELECT isn't a privilege on vhost /."},"input":{"dialect":"postgres","on":"named","revoke":["SELECT"]}}
+{"answer":{"refused":"A table, please."},"input":{"dialect":"postgres","grant":["SELECT"],"on":"empty-table","option":false}}
+{"answer":{"refused":"A table, please."},"input":{"dialect":"postgres","on":"empty-table","revoke":["SELECT"]}}
+{"answer":{"shown":"GRANT TRUNCATE ON ALL TABLES IN SCHEMA \"sales\" TO \"o'brien\"","sql":"GRANT TRUNCATE ON ALL TABLES IN SCHEMA \"sales\" TO \"o'brien\""},"input":{"dialect":"postgres","grant":["TRUNCATE"],"on":"all-tables","option":false}}
+{"answer":{"shown":"REVOKE TRUNCATE ON ALL TABLES IN SCHEMA \"sales\" FROM \"o'brien\"","sql":"REVOKE TRUNCATE ON ALL TABLES IN SCHEMA \"sales\" FROM \"o'brien\""},"input":{"dialect":"postgres","on":"all-tables","revoke":["TRUNCATE"]}}
+{"answer":{"refused":"EVENT isn't a privilege on database shop."},"input":{"dialect":"postgres","grant":["EVENT"],"on":"database","option":false}}
+{"answer":{"refused":"EVENT isn't a privilege on database shop."},"input":{"dialect":"postgres","on":"database","revoke":["EVENT"]}}
+{"answer":["ALL","SELECT","INSERT","UPDATE","DELETE","TRUNCATE","REFERENCES","TRIGGER"],"input":{"dialect":"postgres","privileges":"all-tables"}}
+{"answer":["ALL","SELECT","INSERT","UPDATE","DELETE","TRUNCATE","REFERENCES","TRIGGER"],"input":{"dialect":"postgres","privileges":"bare-table"}}
+{"answer":["ALL","CONNECT","CREATE","TEMPORARY"],"input":{"dialect":"postgres","privileges":"database"}}
+{"answer":["ALL","CONNECT","CREATE","TEMPORARY"],"input":{"dialect":"postgres","privileges":"empty-database"}}
+{"answer":["ALL","SELECT","INSERT","UPDATE","DELETE","TRUNCATE","REFERENCES","TRIGGER"],"input":{"dialect":"postgres","privileges":"empty-table"}}
+{"answer":[],"input":{"dialect":"postgres","privileges":"named"}}
+{"answer":["ALL","USAGE","CREATE"],"input":{"dialect":"postgres","privileges":"schema"}}
+{"answer":[],"input":{"dialect":"postgres","privileges":"server"}}
+{"answer":["ALL","SELECT","INSERT","UPDATE","DELETE","TRUNCATE","REFERENCES","TRIGGER"],"input":{"dialect":"postgres","privileges":"table"}}
+{"answer":["Database","Schema","All tables in schema","Table"],"input":{"dialect":"postgres","target-kinds":true}}
+{"answer":[{"shown":"CREATE USER \"ann\" PASSWORD '••••••••'","sql":"CREATE USER \"ann\" PASSWORD 'md54cb38d51a7cc40642204854ebcfe372e'"}],"input":{"create":"plain","dialect":"redshift"}}
+{"answer":{"refused":"A password, please."},"input":{"create":"no-password","dialect":"redshift"}}
+{"answer":{"refused":"A password, please."},"input":{"create":"group","dialect":"redshift"}}
+{"answer":[{"shown":"CREATE USER \"Ünïcode \"\"x\"\"\" PASSWORD '••••••••' CREATEUSER CREATEDB VALID UNTIL '2027-01-31'","sql":"CREATE USER \"Ünïcode \"\"x\"\"\" PASSWORD 'md5e49ef5b66c82b6058c365a23f708750c' CREATEUSER CREATEDB VALID UNTIL '2027-01-31'"}],"input":{"create":"everything","dialect":"redshift"}}
+{"answer":{"refused":"Valid until is a date: 2027-01-31."},"input":{"create":"bad-date","dialect":"redshift"}}
+{"answer":[{"shown":"CREATE USER \"ann\" PASSWORD '••••••••' VALID UNTIL '2028-02-29'","sql":"CREATE USER \"ann\" PASSWORD 'md5665c48c27f384482aa7849b1f87437c1' VALID UNTIL '2028-02-29'"}],"input":{"create":"leap","dialect":"redshift"}}
+{"answer":[{"shown":"CREATE USER \"ann\" PASSWORD '••••••••' VALID UNTIL '2027-1-5'","sql":"CREATE USER \"ann\" PASSWORD 'md5665c48c27f384482aa7849b1f87437c1' VALID UNTIL '2027-1-5'"}],"input":{"create":"short-date","dialect":"redshift"}}
+{"answer":{"refused":"A name, please."},"input":{"create":"blank","dialect":"redshift"}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"create":"nul","dialect":"redshift"}}
+{"answer":[{"shown":"CREATE USER \"ann\" PASSWORD '••••••••'","sql":"CREATE USER \"ann\" PASSWORD 'md58fe96c0c1c7a41065aff4fd96b94af9c'"}],"input":{"create":"host","dialect":"redshift"}}
+{"answer":{"refused":"Valid until is a date: 2027-01-31."},"input":{"create":"zero-year","dialect":"redshift"}}
+{"answer":{"refused":"Valid until is a date: 2027-01-31."},"input":{"create":"month-13","dialect":"redshift"}}
+{"answer":{"refused":"Valid until is a date: 2027-01-31."},"input":{"create":"words","dialect":"redshift"}}
+{"answer":[{"shown":"CREATE USER \"ann\" PASSWORD '••••••••' VALID UNTIL '99999-01-01'","sql":"CREATE USER \"ann\" PASSWORD 'md5665c48c27f384482aa7849b1f87437c1' VALID UNTIL '99999-01-01'"}],"input":{"create":"long-year","dialect":"redshift"}}
+{"answer":"\"ann\"","input":{"account":"ann","dialect":"redshift"}}
+{"answer":{"shown":"ALTER USER \"ann\" PASSWORD '••••••••'","sql":"ALTER USER \"ann\" PASSWORD 'md53dcce1c22c218faf52c8e7f2018f28c5'"},"input":{"dialect":"redshift","password":"ann","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"dialect":"redshift","password":"ann","to":""}}
+{"answer":{"shown":"DROP USER \"ann\"","sql":"DROP USER \"ann\""},"input":{"dialect":"redshift","drop":"ann"}}
+{"answer":{"shown":"ALTER GROUP \"ann\" ADD USER \"reader\"","sql":"ALTER GROUP \"ann\" ADD USER \"reader\""},"input":{"dialect":"redshift","grant-role":"ann"}}
+{"answer":{"shown":"ALTER GROUP \"ann\" DROP USER \"reader\"","sql":"ALTER GROUP \"ann\" DROP USER \"reader\""},"input":{"dialect":"redshift","revoke-role":"ann"}}
+{"answer":"\" \t\"","input":{"account":"blank","dialect":"redshift"}}
+{"answer":{"refused":"A name, please."},"input":{"dialect":"redshift","password":"blank","to":"n3w'"}}
+{"answer":{"refused":"A name, please."},"input":{"dialect":"redshift","password":"blank","to":""}}
+{"answer":{"refused":"A name, please."},"input":{"dialect":"redshift","drop":"blank"}}
+{"answer":{"refused":"A role, please."},"input":{"dialect":"redshift","grant-role":"blank"}}
+{"answer":{"refused":"A role, please."},"input":{"dialect":"redshift","revoke-role":"blank"}}
+{"answer":"\"bob\"","input":{"account":"nohost","dialect":"redshift"}}
+{"answer":{"shown":"ALTER USER \"bob\" PASSWORD '••••••••'","sql":"ALTER USER \"bob\" PASSWORD 'md5e2e9e79038e3fb4fcb0167641421284b'"},"input":{"dialect":"redshift","password":"nohost","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"dialect":"redshift","password":"nohost","to":""}}
+{"answer":{"shown":"DROP USER \"bob\"","sql":"DROP USER \"bob\""},"input":{"dialect":"redshift","drop":"nohost"}}
+{"answer":{"shown":"ALTER GROUP \"bob\" ADD USER \"reader\"","sql":"ALTER GROUP \"bob\" ADD USER \"reader\""},"input":{"dialect":"redshift","grant-role":"nohost"}}
+{"answer":{"shown":"ALTER GROUP \"bob\" DROP USER \"reader\"","sql":"ALTER GROUP \"bob\" DROP USER \"reader\""},"input":{"dialect":"redshift","revoke-role":"nohost"}}
+{"answer":"\"a\u0000b\"","input":{"account":"nul","dialect":"redshift"}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"dialect":"redshift","password":"nul","to":"n3w'"}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"dialect":"redshift","password":"nul","to":""}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"dialect":"redshift","drop":"nul"}}
+{"answer":{"refused":"A role can't hold a NUL character."},"input":{"dialect":"redshift","grant-role":"nul"}}
+{"answer":{"refused":"A role can't hold a NUL character."},"input":{"dialect":"redshift","revoke-role":"nul"}}
+{"answer":"\"o'brien\"","input":{"account":"o'brien","dialect":"redshift"}}
+{"answer":{"shown":"ALTER USER \"o'brien\" PASSWORD '••••••••'","sql":"ALTER USER \"o'brien\" PASSWORD 'md536d65da9b7df883bc84d060ca0a8bdb4'"},"input":{"dialect":"redshift","password":"o'brien","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"dialect":"redshift","password":"o'brien","to":""}}
+{"answer":{"shown":"DROP USER \"o'brien\"","sql":"DROP USER \"o'brien\""},"input":{"dialect":"redshift","drop":"o'brien"}}
+{"answer":{"shown":"ALTER GROUP \"o'brien\" ADD USER \"reader\"","sql":"ALTER GROUP \"o'brien\" ADD USER \"reader\""},"input":{"dialect":"redshift","grant-role":"o'brien"}}
+{"answer":{"shown":"ALTER GROUP \"o'brien\" DROP USER \"reader\"","sql":"ALTER GROUP \"o'brien\" DROP USER \"reader\""},"input":{"dialect":"redshift","revoke-role":"o'brien"}}
+{"answer":"\"quoted\"\"name\"","input":{"account":"quoted\"name","dialect":"redshift"}}
+{"answer":{"shown":"ALTER USER \"quoted\"\"name\" PASSWORD '••••••••'","sql":"ALTER USER \"quoted\"\"name\" PASSWORD 'md56ee2e7777f7a309f713fed409ed8b6ad'"},"input":{"dialect":"redshift","password":"quoted\"name","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"dialect":"redshift","password":"quoted\"name","to":""}}
+{"answer":{"shown":"DROP USER \"quoted\"\"name\"","sql":"DROP USER \"quoted\"\"name\""},"input":{"dialect":"redshift","drop":"quoted\"name"}}
+{"answer":{"shown":"ALTER GROUP \"quoted\"\"name\" ADD USER \"reader\"","sql":"ALTER GROUP \"quoted\"\"name\" ADD USER \"reader\""},"input":{"dialect":"redshift","grant-role":"quoted\"name"}}
+{"answer":{"shown":"ALTER GROUP \"quoted\"\"name\" DROP USER \"reader\"","sql":"ALTER GROUP \"quoted\"\"name\" DROP USER \"reader\""},"input":{"dialect":"redshift","revoke-role":"quoted\"name"}}
+{"answer":"\"reader\"","input":{"account":"reader","dialect":"redshift"}}
+{"answer":{"shown":"ALTER USER \"reader\" PASSWORD '••••••••'","sql":"ALTER USER \"reader\" PASSWORD 'md5c7b08c2a343b697663ab5419683a624e'"},"input":{"dialect":"redshift","password":"reader","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"dialect":"redshift","password":"reader","to":""}}
+{"answer":{"shown":"DROP GROUP \"reader\"","sql":"DROP GROUP \"reader\""},"input":{"dialect":"redshift","drop":"reader"}}
+{"answer":{"shown":"ALTER GROUP \"reader\" ADD USER \"reader\"","sql":"ALTER GROUP \"reader\" ADD USER \"reader\""},"input":{"dialect":"redshift","grant-role":"reader"}}
+{"answer":{"shown":"ALTER GROUP \"reader\" DROP USER \"reader\"","sql":"ALTER GROUP \"reader\" DROP USER \"reader\""},"input":{"dialect":"redshift","revoke-role":"reader"}}
+{"answer":{"shown":"GRANT SELECT ON TABLE \"shop\".\"or`ders\" TO \"o'brien\"","sql":"GRANT SELECT ON TABLE \"shop\".\"or`ders\" TO \"o'brien\""},"input":{"dialect":"redshift","grant":["SELECT"],"on":"table","option":false}}
+{"answer":{"shown":"REVOKE SELECT ON TABLE \"shop\".\"or`ders\" FROM \"o'brien\"","sql":"REVOKE SELECT ON TABLE \"shop\".\"or`ders\" FROM \"o'brien\""},"input":{"dialect":"redshift","on":"table","revoke":["SELECT"]}}
+{"answer":{"shown":"GRANT SELECT, INSERT ON TABLE \"shop\".\"or`ders\" TO \"o'brien\" WITH GRANT OPTION","sql":"GRANT SELECT, INSERT ON TABLE \"shop\".\"or`ders\" TO \"o'brien\" WITH GRANT OPTION"},"input":{"dialect":"redshift","grant":["SELECT","INSERT"],"on":"table","option":true}}
+{"answer":{"refused":"ALL PRIVILEGES isn't a privilege on table shop.or`ders."},"input":{"dialect":"redshift","grant":["SELECT","ALL PRIVILEGES"],"on":"table","option":false}}
+{"answer":{"refused":"ALL PRIVILEGES isn't a privilege on table shop.or`ders."},"input":{"dialect":"redshift","on":"table","revoke":["SELECT","ALL PRIVILEGES"]}}
+{"answer":{"refused":"SELECT isn't a privilege on schema public."},"input":{"dialect":"redshift","grant":["ALL","SELECT"],"on":"schema","option":false}}
+{"answer":{"refused":"SELECT isn't a privilege on schema public."},"input":{"dialect":"redshift","on":"schema","revoke":["ALL","SELECT"]}}
+{"answer":{"shown":"GRANT USAGE ON SCHEMA \"public\" TO \"o'brien\" WITH GRANT OPTION","sql":"GRANT USAGE ON SCHEMA \"public\" TO \"o'brien\" WITH GRANT OPTION"},"input":{"dialect":"redshift","grant":["USAGE"],"on":"schema","option":true}}
+{"answer":{"refused":"CONNECT isn't a privilege on database shop."},"input":{"dialect":"redshift","grant":["CONNECT"],"on":"database","option":false}}
+{"answer":{"refused":"CONNECT isn't a privilege on database shop."},"input":{"dialect":"redshift","on":"database","revoke":["CONNECT"]}}
+{"answer":{"refused":"CREATE USER isn't a privilege on server (*.*)."},"input":{"dialect":"redshift","grant":["CREATE USER"],"on":"server","option":false}}
+{"answer":{"refused":"CREATE USER isn't a privilege on server (*.*)."},"input":{"dialect":"redshift","on":"server","revoke":["CREATE USER"]}}
+{"answer":{"refused":"Pick a privilege."},"input":{"dialect":"redshift","grant":[],"on":"database","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"dialect":"redshift","on":"database","revoke":[]}}
+{"answer":{"refused":"DROP TABLE x; -- isn't a privilege on table shop.or`ders."},"input":{"dialect":"redshift","grant":["DROP TABLE x; --"],"on":"table","option":false}}
+{"answer":{"refused":"DROP TABLE x; -- isn't a privilege on table shop.or`ders."},"input":{"dialect":"redshift","on":"table","revoke":["DROP TABLE x; --"]}}
+{"answer":{"shown":"GRANT SELECT ON TABLE \"t\" TO \"o'brien\"","sql":"GRANT SELECT ON TABLE \"t\" TO \"o'brien\""},"input":{"dialect":"redshift","grant":["SELECT"],"on":"bare-table","option":false}}
+{"answer":{"shown":"REVOKE SELECT ON TABLE \"t\" FROM \"o'brien\"","sql":"REVOKE SELECT ON TABLE \"t\" FROM \"o'brien\""},"input":{"dialect":"redshift","on":"bare-table","revoke":["SELECT"]}}
+{"answer":{"refused":"A database, please."},"input":{"dialect":"redshift","grant":["CREATE"],"on":"empty-database","option":false}}
+{"answer":{"refused":"A database, please."},"input":{"dialect":"redshift","on":"empty-database","revoke":["CREATE"]}}
+{"answer":{"refused":"SELECT isn't a privilege on vhost /."},"input":{"dialect":"redshift","grant":["SELECT"],"on":"named","option":false}}
+{"answer":{"refused":"SELECT isn't a privilege on vhost /."},"input":{"dialect":"redshift","on":"named","revoke":["SELECT"]}}
+{"answer":{"refused":"A table, please."},"input":{"dialect":"redshift","grant":["SELECT"],"on":"empty-table","option":false}}
+{"answer":{"refused":"A table, please."},"input":{"dialect":"redshift","on":"empty-table","revoke":["SELECT"]}}
+{"answer":{"refused":"TRUNCATE isn't a privilege on all tables in sales."},"input":{"dialect":"redshift","grant":["TRUNCATE"],"on":"all-tables","option":false}}
+{"answer":{"refused":"TRUNCATE isn't a privilege on all tables in sales."},"input":{"dialect":"redshift","on":"all-tables","revoke":["TRUNCATE"]}}
+{"answer":{"refused":"EVENT isn't a privilege on database shop."},"input":{"dialect":"redshift","grant":["EVENT"],"on":"database","option":false}}
+{"answer":{"refused":"EVENT isn't a privilege on database shop."},"input":{"dialect":"redshift","on":"database","revoke":["EVENT"]}}
+{"answer":["ALL","SELECT","INSERT","UPDATE","DELETE","REFERENCES"],"input":{"dialect":"redshift","privileges":"all-tables"}}
+{"answer":["ALL","SELECT","INSERT","UPDATE","DELETE","REFERENCES"],"input":{"dialect":"redshift","privileges":"bare-table"}}
+{"answer":["ALL","CREATE","TEMPORARY"],"input":{"dialect":"redshift","privileges":"database"}}
+{"answer":["ALL","CREATE","TEMPORARY"],"input":{"dialect":"redshift","privileges":"empty-database"}}
+{"answer":["ALL","SELECT","INSERT","UPDATE","DELETE","REFERENCES"],"input":{"dialect":"redshift","privileges":"empty-table"}}
+{"answer":[],"input":{"dialect":"redshift","privileges":"named"}}
+{"answer":["ALL","USAGE","CREATE"],"input":{"dialect":"redshift","privileges":"schema"}}
+{"answer":[],"input":{"dialect":"redshift","privileges":"server"}}
+{"answer":["ALL","SELECT","INSERT","UPDATE","DELETE","REFERENCES"],"input":{"dialect":"redshift","privileges":"table"}}
+{"answer":["Database","Schema","All tables in schema","Table"],"input":{"dialect":"redshift","target-kinds":true}}
+{"answer":[{"shown":"CREATE USER 'ann'@'%' IDENTIFIED BY '••••••••'","sql":"CREATE USER 'ann'@'%' IDENTIFIED BY 's3cret'''"}],"input":{"create":"plain","dialect":"mysql"}}
+{"answer":{"refused":"A password, please."},"input":{"create":"no-password","dialect":"mysql"}}
+{"answer":{"refused":"A password, please."},"input":{"create":"group","dialect":"mysql"}}
+{"answer":[{"shown":"CREATE USER 'Ünïcode \"x\"'@'%' IDENTIFIED BY '••••••••'","sql":"CREATE USER 'Ünïcode \"x\"'@'%' IDENTIFIED BY 'p ä ss'"}],"input":{"create":"everything","dialect":"mysql"}}
+{"answer":[{"shown":"CREATE USER 'ann'@'%' IDENTIFIED BY '••••••••'","sql":"CREATE USER 'ann'@'%' IDENTIFIED BY 'x'"}],"input":{"create":"bad-date","dialect":"mysql"}}
+{"answer":[{"shown":"CREATE USER 'ann'@'%' IDENTIFIED BY '••••••••'","sql":"CREATE USER 'ann'@'%' IDENTIFIED BY 'x'"}],"input":{"create":"leap","dialect":"mysql"}}
+{"answer":[{"shown":"CREATE USER 'ann'@'%' IDENTIFIED BY '••••••••'","sql":"CREATE USER 'ann'@'%' IDENTIFIED BY 'x'"}],"input":{"create":"short-date","dialect":"mysql"}}
+{"answer":{"refused":"A name, please."},"input":{"create":"blank","dialect":"mysql"}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"create":"nul","dialect":"mysql"}}
+{"answer":[{"shown":"CREATE USER 'ann'@'localhost' IDENTIFIED BY '••••••••'","sql":"CREATE USER 'ann'@'localhost' IDENTIFIED BY 'x\\\\y'"}],"input":{"create":"host","dialect":"mysql"}}
+{"answer":[{"shown":"CREATE USER 'ann'@'%' IDENTIFIED BY '••••••••'","sql":"CREATE USER 'ann'@'%' IDENTIFIED BY 'x'"}],"input":{"create":"zero-year","dialect":"mysql"}}
+{"answer":[{"shown":"CREATE USER 'ann'@'%' IDENTIFIED BY '••••••••'","sql":"CREATE USER 'ann'@'%' IDENTIFIED BY 'x'"}],"input":{"create":"month-13","dialect":"mysql"}}
+{"answer":[{"shown":"CREATE USER 'ann'@'%' IDENTIFIED BY '••••••••'","sql":"CREATE USER 'ann'@'%' IDENTIFIED BY 'x'"}],"input":{"create":"words","dialect":"mysql"}}
+{"answer":[{"shown":"CREATE USER 'ann'@'%' IDENTIFIED BY '••••••••'","sql":"CREATE USER 'ann'@'%' IDENTIFIED BY 'x'"}],"input":{"create":"long-year","dialect":"mysql"}}
+{"answer":"'ann'@'%'","input":{"account":"ann","dialect":"mysql"}}
+{"answer":{"shown":"ALTER USER 'ann'@'%' IDENTIFIED BY '••••••••'","sql":"ALTER USER 'ann'@'%' IDENTIFIED BY 'n3w'''"},"input":{"dialect":"mysql","password":"ann","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"dialect":"mysql","password":"ann","to":""}}
+{"answer":{"shown":"DROP USER 'ann'@'%'","sql":"DROP USER 'ann'@'%'"},"input":{"dialect":"mysql","drop":"ann"}}
+{"answer":{"shown":"GRANT 'ann'@'%' TO 'reader'@'%'","sql":"GRANT 'ann'@'%' TO 'reader'@'%'"},"input":{"dialect":"mysql","grant-role":"ann"}}
+{"answer":{"shown":"REVOKE 'ann'@'%' FROM 'reader'@'%'","sql":"REVOKE 'ann'@'%' FROM 'reader'@'%'"},"input":{"dialect":"mysql","revoke-role":"ann"}}
+{"answer":"' \t'@'%'","input":{"account":"blank","dialect":"mysql"}}
+{"answer":{"refused":"A name, please."},"input":{"dialect":"mysql","password":"blank","to":"n3w'"}}
+{"answer":{"refused":"A name, please."},"input":{"dialect":"mysql","password":"blank","to":""}}
+{"answer":{"refused":"A name, please."},"input":{"dialect":"mysql","drop":"blank"}}
+{"answer":{"refused":"A role, please."},"input":{"dialect":"mysql","grant-role":"blank"}}
+{"answer":{"refused":"A role, please."},"input":{"dialect":"mysql","revoke-role":"blank"}}
+{"answer":"'bob'@'%'","input":{"account":"nohost","dialect":"mysql"}}
+{"answer":{"shown":"ALTER USER 'bob'@'%' IDENTIFIED BY '••••••••'","sql":"ALTER USER 'bob'@'%' IDENTIFIED BY 'n3w'''"},"input":{"dialect":"mysql","password":"nohost","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"dialect":"mysql","password":"nohost","to":""}}
+{"answer":{"shown":"DROP USER 'bob'@'%'","sql":"DROP USER 'bob'@'%'"},"input":{"dialect":"mysql","drop":"nohost"}}
+{"answer":{"shown":"GRANT 'bob'@'%' TO 'reader'@'%'","sql":"GRANT 'bob'@'%' TO 'reader'@'%'"},"input":{"dialect":"mysql","grant-role":"nohost"}}
+{"answer":{"shown":"REVOKE 'bob'@'%' FROM 'reader'@'%'","sql":"REVOKE 'bob'@'%' FROM 'reader'@'%'"},"input":{"dialect":"mysql","revoke-role":"nohost"}}
+{"answer":"'a\u0000b'@'%'","input":{"account":"nul","dialect":"mysql"}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"dialect":"mysql","password":"nul","to":"n3w'"}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"dialect":"mysql","password":"nul","to":""}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"dialect":"mysql","drop":"nul"}}
+{"answer":{"refused":"A role can't hold a NUL character."},"input":{"dialect":"mysql","grant-role":"nul"}}
+{"answer":{"refused":"A role can't hold a NUL character."},"input":{"dialect":"mysql","revoke-role":"nul"}}
+{"answer":"'o''brien'@'10.0.%'","input":{"account":"o'brien","dialect":"mysql"}}
+{"answer":{"shown":"ALTER USER 'o''brien'@'10.0.%' IDENTIFIED BY '••••••••'","sql":"ALTER USER 'o''brien'@'10.0.%' IDENTIFIED BY 'n3w'''"},"input":{"dialect":"mysql","password":"o'brien","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"dialect":"mysql","password":"o'brien","to":""}}
+{"answer":{"shown":"DROP USER 'o''brien'@'10.0.%'","sql":"DROP USER 'o''brien'@'10.0.%'"},"input":{"dialect":"mysql","drop":"o'brien"}}
+{"answer":{"shown":"GRANT 'o''brien'@'10.0.%' TO 'reader'@'%'","sql":"GRANT 'o''brien'@'10.0.%' TO 'reader'@'%'"},"input":{"dialect":"mysql","grant-role":"o'brien"}}
+{"answer":{"shown":"REVOKE 'o''brien'@'10.0.%' FROM 'reader'@'%'","sql":"REVOKE 'o''brien'@'10.0.%' FROM 'reader'@'%'"},"input":{"dialect":"mysql","revoke-role":"o'brien"}}
+{"answer":"'quoted\"name'@'%'","input":{"account":"quoted\"name","dialect":"mysql"}}
+{"answer":{"shown":"ALTER USER 'quoted\"name'@'%' IDENTIFIED BY '••••••••'","sql":"ALTER USER 'quoted\"name'@'%' IDENTIFIED BY 'n3w'''"},"input":{"dialect":"mysql","password":"quoted\"name","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"dialect":"mysql","password":"quoted\"name","to":""}}
+{"answer":{"shown":"DROP USER 'quoted\"name'@'%'","sql":"DROP USER 'quoted\"name'@'%'"},"input":{"dialect":"mysql","drop":"quoted\"name"}}
+{"answer":{"shown":"GRANT 'quoted\"name'@'%' TO 'reader'@'%'","sql":"GRANT 'quoted\"name'@'%' TO 'reader'@'%'"},"input":{"dialect":"mysql","grant-role":"quoted\"name"}}
+{"answer":{"shown":"REVOKE 'quoted\"name'@'%' FROM 'reader'@'%'","sql":"REVOKE 'quoted\"name'@'%' FROM 'reader'@'%'"},"input":{"dialect":"mysql","revoke-role":"quoted\"name"}}
+{"answer":"'reader'@'%'","input":{"account":"reader","dialect":"mysql"}}
+{"answer":{"shown":"ALTER USER 'reader'@'%' IDENTIFIED BY '••••••••'","sql":"ALTER USER 'reader'@'%' IDENTIFIED BY 'n3w'''"},"input":{"dialect":"mysql","password":"reader","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"dialect":"mysql","password":"reader","to":""}}
+{"answer":{"shown":"DROP ROLE 'reader'@'%'","sql":"DROP ROLE 'reader'@'%'"},"input":{"dialect":"mysql","drop":"reader"}}
+{"answer":{"shown":"GRANT 'reader'@'%' TO 'reader'@'%'","sql":"GRANT 'reader'@'%' TO 'reader'@'%'"},"input":{"dialect":"mysql","grant-role":"reader"}}
+{"answer":{"shown":"REVOKE 'reader'@'%' FROM 'reader'@'%'","sql":"REVOKE 'reader'@'%' FROM 'reader'@'%'"},"input":{"dialect":"mysql","revoke-role":"reader"}}
+{"answer":{"shown":"GRANT SELECT ON `shop`.`or``ders` TO 'o''brien'@'10.0.%'","sql":"GRANT SELECT ON `shop`.`or``ders` TO 'o''brien'@'10.0.%'"},"input":{"dialect":"mysql","grant":["SELECT"],"on":"table","option":false}}
+{"answer":{"shown":"REVOKE SELECT ON `shop`.`or``ders` FROM 'o''brien'@'10.0.%'","sql":"REVOKE SELECT ON `shop`.`or``ders` FROM 'o''brien'@'10.0.%'"},"input":{"dialect":"mysql","on":"table","revoke":["SELECT"]}}
+{"answer":{"shown":"GRANT SELECT, INSERT ON `shop`.`or``ders` TO 'o''brien'@'10.0.%' WITH GRANT OPTION","sql":"GRANT SELECT, INSERT ON `shop`.`or``ders` TO 'o''brien'@'10.0.%' WITH GRANT OPTION"},"input":{"dialect":"mysql","grant":["SELECT","INSERT"],"on":"table","option":true}}
+{"answer":{"shown":"GRANT ALL PRIVILEGES ON `shop`.`or``ders` TO 'o''brien'@'10.0.%'","sql":"GRANT ALL PRIVILEGES ON `shop`.`or``ders` TO 'o''brien'@'10.0.%'"},"input":{"dialect":"mysql","grant":["SELECT","ALL PRIVILEGES"],"on":"table","option":false}}
+{"answer":{"shown":"REVOKE ALL PRIVILEGES ON `shop`.`or``ders` FROM 'o''brien'@'10.0.%'","sql":"REVOKE ALL PRIVILEGES ON `shop`.`or``ders` FROM 'o''brien'@'10.0.%'"},"input":{"dialect":"mysql","on":"table","revoke":["SELECT","ALL PRIVILEGES"]}}
+{"answer":{"refused":"ALL isn't a privilege on schema public."},"input":{"dialect":"mysql","grant":["ALL","SELECT"],"on":"schema","option":false}}
+{"answer":{"refused":"ALL isn't a privilege on schema public."},"input":{"dialect":"mysql","on":"schema","revoke":["ALL","SELECT"]}}
+{"answer":{"refused":"USAGE isn't a privilege on schema public."},"input":{"dialect":"mysql","grant":["USAGE"],"on":"schema","option":true}}
+{"answer":{"refused":"CONNECT isn't a privilege on database shop."},"input":{"dialect":"mysql","grant":["CONNECT"],"on":"database","option":false}}
+{"answer":{"refused":"CONNECT isn't a privilege on database shop."},"input":{"dialect":"mysql","on":"database","revoke":["CONNECT"]}}
+{"answer":{"shown":"GRANT CREATE USER ON *.* TO 'o''brien'@'10.0.%'","sql":"GRANT CREATE USER ON *.* TO 'o''brien'@'10.0.%'"},"input":{"dialect":"mysql","grant":["CREATE USER"],"on":"server","option":false}}
+{"answer":{"shown":"REVOKE CREATE USER ON *.* FROM 'o''brien'@'10.0.%'","sql":"REVOKE CREATE USER ON *.* FROM 'o''brien'@'10.0.%'"},"input":{"dialect":"mysql","on":"server","revoke":["CREATE USER"]}}
+{"answer":{"refused":"Pick a privilege."},"input":{"dialect":"mysql","grant":[],"on":"database","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"dialect":"mysql","on":"database","revoke":[]}}
+{"answer":{"refused":"DROP TABLE x; -- isn't a privilege on table shop.or`ders."},"input":{"dialect":"mysql","grant":["DROP TABLE x; --"],"on":"table","option":false}}
+{"answer":{"refused":"DROP TABLE x; -- isn't a privilege on table shop.or`ders."},"input":{"dialect":"mysql","on":"table","revoke":["DROP TABLE x; --"]}}
+{"answer":{"shown":"GRANT SELECT ON `t` TO 'o''brien'@'10.0.%'","sql":"GRANT SELECT ON `t` TO 'o''brien'@'10.0.%'"},"input":{"dialect":"mysql","grant":["SELECT"],"on":"bare-table","option":false}}
+{"answer":{"shown":"REVOKE SELECT ON `t` FROM 'o''brien'@'10.0.%'","sql":"REVOKE SELECT ON `t` FROM 'o''brien'@'10.0.%'"},"input":{"dialect":"mysql","on":"bare-table","revoke":["SELECT"]}}
+{"answer":{"refused":"A database, please."},"input":{"dialect":"mysql","grant":["CREATE"],"on":"empty-database","option":false}}
+{"answer":{"refused":"A database, please."},"input":{"dialect":"mysql","on":"empty-database","revoke":["CREATE"]}}
+{"answer":{"refused":"SELECT isn't a privilege on vhost /."},"input":{"dialect":"mysql","grant":["SELECT"],"on":"named","option":false}}
+{"answer":{"refused":"SELECT isn't a privilege on vhost /."},"input":{"dialect":"mysql","on":"named","revoke":["SELECT"]}}
+{"answer":{"refused":"A table, please."},"input":{"dialect":"mysql","grant":["SELECT"],"on":"empty-table","option":false}}
+{"answer":{"refused":"A table, please."},"input":{"dialect":"mysql","on":"empty-table","revoke":["SELECT"]}}
+{"answer":{"refused":"TRUNCATE isn't a privilege on all tables in sales."},"input":{"dialect":"mysql","grant":["TRUNCATE"],"on":"all-tables","option":false}}
+{"answer":{"refused":"TRUNCATE isn't a privilege on all tables in sales."},"input":{"dialect":"mysql","on":"all-tables","revoke":["TRUNCATE"]}}
+{"answer":{"shown":"GRANT EVENT ON `shop`.* TO 'o''brien'@'10.0.%'","sql":"GRANT EVENT ON `shop`.* TO 'o''brien'@'10.0.%'"},"input":{"dialect":"mysql","grant":["EVENT"],"on":"database","option":false}}
+{"answer":{"shown":"REVOKE EVENT ON `shop`.* FROM 'o''brien'@'10.0.%'","sql":"REVOKE EVENT ON `shop`.* FROM 'o''brien'@'10.0.%'"},"input":{"dialect":"mysql","on":"database","revoke":["EVENT"]}}
+{"answer":[],"input":{"dialect":"mysql","privileges":"all-tables"}}
+{"answer":["ALL PRIVILEGES","SELECT","INSERT","UPDATE","DELETE","CREATE","DROP","ALTER","INDEX","REFERENCES","TRIGGER","CREATE VIEW","SHOW VIEW"],"input":{"dialect":"mysql","privileges":"bare-table"}}
+{"answer":["ALL PRIVILEGES","SELECT","INSERT","UPDATE","DELETE","CREATE","DROP","ALTER","INDEX","REFERENCES","TRIGGER","CREATE VIEW","SHOW VIEW","EXECUTE","CREATE ROUTINE","ALTER ROUTINE","EVENT","LOCK TABLES","CREATE TEMPORARY TABLES"],"input":{"dialect":"mysql","privileges":"database"}}
+{"answer":["ALL PRIVILEGES","SELECT","INSERT","UPDATE","DELETE","CREATE","DROP","ALTER","INDEX","REFERENCES","TRIGGER","CREATE VIEW","SHOW VIEW","EXECUTE","CREATE ROUTINE","ALTER ROUTINE","EVENT","LOCK TABLES","CREATE TEMPORARY TABLES"],"input":{"dialect":"mysql","privileges":"empty-database"}}
+{"answer":["ALL PRIVILEGES","SELECT","INSERT","UPDATE","DELETE","CREATE","DROP","ALTER","INDEX","REFERENCES","TRIGGER","CREATE VIEW","SHOW VIEW"],"input":{"dialect":"mysql","privileges":"empty-table"}}
+{"answer":[],"input":{"dialect":"mysql","privileges":"named"}}
+{"answer":[],"input":{"dialect":"mysql","privileges":"schema"}}
+{"answer":["ALL PRIVILEGES","SELECT","INSERT","UPDATE","DELETE","CREATE","DROP","ALTER","INDEX","REFERENCES","TRIGGER","CREATE VIEW","SHOW VIEW","CREATE USER","PROCESS","RELOAD","SHOW DATABASES","REPLICATION CLIENT","REPLICATION SLAVE","EXECUTE","CREATE ROUTINE","ALTER ROUTINE","EVENT","LOCK TABLES","CREATE TEMPORARY TABLES"],"input":{"dialect":"mysql","privileges":"server"}}
+{"answer":["ALL PRIVILEGES","SELECT","INSERT","UPDATE","DELETE","CREATE","DROP","ALTER","INDEX","REFERENCES","TRIGGER","CREATE VIEW","SHOW VIEW"],"input":{"dialect":"mysql","privileges":"table"}}
+{"answer":["Server","Database","Table"],"input":{"dialect":"mysql","target-kinds":true}}
+{"answer":[{"shown":"CREATE USER 'ann'@'%' IDENTIFIED BY '••••••••'","sql":"CREATE USER 'ann'@'%' IDENTIFIED BY 's3cret'''"}],"input":{"create":"plain","dialect":"mariadb"}}
+{"answer":{"refused":"A password, please."},"input":{"create":"no-password","dialect":"mariadb"}}
+{"answer":{"refused":"A password, please."},"input":{"create":"group","dialect":"mariadb"}}
+{"answer":[{"shown":"CREATE USER 'Ünïcode \"x\"'@'%' IDENTIFIED BY '••••••••'","sql":"CREATE USER 'Ünïcode \"x\"'@'%' IDENTIFIED BY 'p ä ss'"}],"input":{"create":"everything","dialect":"mariadb"}}
+{"answer":[{"shown":"CREATE USER 'ann'@'%' IDENTIFIED BY '••••••••'","sql":"CREATE USER 'ann'@'%' IDENTIFIED BY 'x'"}],"input":{"create":"bad-date","dialect":"mariadb"}}
+{"answer":[{"shown":"CREATE USER 'ann'@'%' IDENTIFIED BY '••••••••'","sql":"CREATE USER 'ann'@'%' IDENTIFIED BY 'x'"}],"input":{"create":"leap","dialect":"mariadb"}}
+{"answer":[{"shown":"CREATE USER 'ann'@'%' IDENTIFIED BY '••••••••'","sql":"CREATE USER 'ann'@'%' IDENTIFIED BY 'x'"}],"input":{"create":"short-date","dialect":"mariadb"}}
+{"answer":{"refused":"A name, please."},"input":{"create":"blank","dialect":"mariadb"}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"create":"nul","dialect":"mariadb"}}
+{"answer":[{"shown":"CREATE USER 'ann'@'localhost' IDENTIFIED BY '••••••••'","sql":"CREATE USER 'ann'@'localhost' IDENTIFIED BY 'x\\\\y'"}],"input":{"create":"host","dialect":"mariadb"}}
+{"answer":[{"shown":"CREATE USER 'ann'@'%' IDENTIFIED BY '••••••••'","sql":"CREATE USER 'ann'@'%' IDENTIFIED BY 'x'"}],"input":{"create":"zero-year","dialect":"mariadb"}}
+{"answer":[{"shown":"CREATE USER 'ann'@'%' IDENTIFIED BY '••••••••'","sql":"CREATE USER 'ann'@'%' IDENTIFIED BY 'x'"}],"input":{"create":"month-13","dialect":"mariadb"}}
+{"answer":[{"shown":"CREATE USER 'ann'@'%' IDENTIFIED BY '••••••••'","sql":"CREATE USER 'ann'@'%' IDENTIFIED BY 'x'"}],"input":{"create":"words","dialect":"mariadb"}}
+{"answer":[{"shown":"CREATE USER 'ann'@'%' IDENTIFIED BY '••••••••'","sql":"CREATE USER 'ann'@'%' IDENTIFIED BY 'x'"}],"input":{"create":"long-year","dialect":"mariadb"}}
+{"answer":"'ann'@'%'","input":{"account":"ann","dialect":"mariadb"}}
+{"answer":{"shown":"ALTER USER 'ann'@'%' IDENTIFIED BY '••••••••'","sql":"ALTER USER 'ann'@'%' IDENTIFIED BY 'n3w'''"},"input":{"dialect":"mariadb","password":"ann","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"dialect":"mariadb","password":"ann","to":""}}
+{"answer":{"shown":"DROP USER 'ann'@'%'","sql":"DROP USER 'ann'@'%'"},"input":{"dialect":"mariadb","drop":"ann"}}
+{"answer":{"shown":"GRANT 'ann'@'%' TO `reader`","sql":"GRANT 'ann'@'%' TO `reader`"},"input":{"dialect":"mariadb","grant-role":"ann"}}
+{"answer":{"shown":"REVOKE 'ann'@'%' FROM `reader`","sql":"REVOKE 'ann'@'%' FROM `reader`"},"input":{"dialect":"mariadb","revoke-role":"ann"}}
+{"answer":"' \t'@'%'","input":{"account":"blank","dialect":"mariadb"}}
+{"answer":{"refused":"A name, please."},"input":{"dialect":"mariadb","password":"blank","to":"n3w'"}}
+{"answer":{"refused":"A name, please."},"input":{"dialect":"mariadb","password":"blank","to":""}}
+{"answer":{"refused":"A name, please."},"input":{"dialect":"mariadb","drop":"blank"}}
+{"answer":{"refused":"A role, please."},"input":{"dialect":"mariadb","grant-role":"blank"}}
+{"answer":{"refused":"A role, please."},"input":{"dialect":"mariadb","revoke-role":"blank"}}
+{"answer":"'bob'@'%'","input":{"account":"nohost","dialect":"mariadb"}}
+{"answer":{"shown":"ALTER USER 'bob'@'%' IDENTIFIED BY '••••••••'","sql":"ALTER USER 'bob'@'%' IDENTIFIED BY 'n3w'''"},"input":{"dialect":"mariadb","password":"nohost","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"dialect":"mariadb","password":"nohost","to":""}}
+{"answer":{"shown":"DROP USER 'bob'@'%'","sql":"DROP USER 'bob'@'%'"},"input":{"dialect":"mariadb","drop":"nohost"}}
+{"answer":{"shown":"GRANT 'bob'@'%' TO `reader`","sql":"GRANT 'bob'@'%' TO `reader`"},"input":{"dialect":"mariadb","grant-role":"nohost"}}
+{"answer":{"shown":"REVOKE 'bob'@'%' FROM `reader`","sql":"REVOKE 'bob'@'%' FROM `reader`"},"input":{"dialect":"mariadb","revoke-role":"nohost"}}
+{"answer":"'a\u0000b'@'%'","input":{"account":"nul","dialect":"mariadb"}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"dialect":"mariadb","password":"nul","to":"n3w'"}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"dialect":"mariadb","password":"nul","to":""}}
+{"answer":{"refused":"A name can't hold a NUL character."},"input":{"dialect":"mariadb","drop":"nul"}}
+{"answer":{"refused":"A role can't hold a NUL character."},"input":{"dialect":"mariadb","grant-role":"nul"}}
+{"answer":{"refused":"A role can't hold a NUL character."},"input":{"dialect":"mariadb","revoke-role":"nul"}}
+{"answer":"'o''brien'@'10.0.%'","input":{"account":"o'brien","dialect":"mariadb"}}
+{"answer":{"shown":"ALTER USER 'o''brien'@'10.0.%' IDENTIFIED BY '••••••••'","sql":"ALTER USER 'o''brien'@'10.0.%' IDENTIFIED BY 'n3w'''"},"input":{"dialect":"mariadb","password":"o'brien","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"dialect":"mariadb","password":"o'brien","to":""}}
+{"answer":{"shown":"DROP USER 'o''brien'@'10.0.%'","sql":"DROP USER 'o''brien'@'10.0.%'"},"input":{"dialect":"mariadb","drop":"o'brien"}}
+{"answer":{"shown":"GRANT 'o''brien'@'10.0.%' TO `reader`","sql":"GRANT 'o''brien'@'10.0.%' TO `reader`"},"input":{"dialect":"mariadb","grant-role":"o'brien"}}
+{"answer":{"shown":"REVOKE 'o''brien'@'10.0.%' FROM `reader`","sql":"REVOKE 'o''brien'@'10.0.%' FROM `reader`"},"input":{"dialect":"mariadb","revoke-role":"o'brien"}}
+{"answer":"'quoted\"name'@'%'","input":{"account":"quoted\"name","dialect":"mariadb"}}
+{"answer":{"shown":"ALTER USER 'quoted\"name'@'%' IDENTIFIED BY '••••••••'","sql":"ALTER USER 'quoted\"name'@'%' IDENTIFIED BY 'n3w'''"},"input":{"dialect":"mariadb","password":"quoted\"name","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"dialect":"mariadb","password":"quoted\"name","to":""}}
+{"answer":{"shown":"DROP USER 'quoted\"name'@'%'","sql":"DROP USER 'quoted\"name'@'%'"},"input":{"dialect":"mariadb","drop":"quoted\"name"}}
+{"answer":{"shown":"GRANT 'quoted\"name'@'%' TO `reader`","sql":"GRANT 'quoted\"name'@'%' TO `reader`"},"input":{"dialect":"mariadb","grant-role":"quoted\"name"}}
+{"answer":{"shown":"REVOKE 'quoted\"name'@'%' FROM `reader`","sql":"REVOKE 'quoted\"name'@'%' FROM `reader`"},"input":{"dialect":"mariadb","revoke-role":"quoted\"name"}}
+{"answer":"`reader`","input":{"account":"reader","dialect":"mariadb"}}
+{"answer":{"shown":"ALTER USER `reader` IDENTIFIED BY '••••••••'","sql":"ALTER USER `reader` IDENTIFIED BY 'n3w'''"},"input":{"dialect":"mariadb","password":"reader","to":"n3w'"}}
+{"answer":{"refused":"A password, please."},"input":{"dialect":"mariadb","password":"reader","to":""}}
+{"answer":{"shown":"DROP ROLE `reader`","sql":"DROP ROLE `reader`"},"input":{"dialect":"mariadb","drop":"reader"}}
+{"answer":{"shown":"GRANT `reader` TO `reader`","sql":"GRANT `reader` TO `reader`"},"input":{"dialect":"mariadb","grant-role":"reader"}}
+{"answer":{"shown":"REVOKE `reader` FROM `reader`","sql":"REVOKE `reader` FROM `reader`"},"input":{"dialect":"mariadb","revoke-role":"reader"}}
+{"answer":{"shown":"GRANT SELECT ON `shop`.`or``ders` TO 'o''brien'@'10.0.%'","sql":"GRANT SELECT ON `shop`.`or``ders` TO 'o''brien'@'10.0.%'"},"input":{"dialect":"mariadb","grant":["SELECT"],"on":"table","option":false}}
+{"answer":{"shown":"REVOKE SELECT ON `shop`.`or``ders` FROM 'o''brien'@'10.0.%'","sql":"REVOKE SELECT ON `shop`.`or``ders` FROM 'o''brien'@'10.0.%'"},"input":{"dialect":"mariadb","on":"table","revoke":["SELECT"]}}
+{"answer":{"shown":"GRANT SELECT, INSERT ON `shop`.`or``ders` TO 'o''brien'@'10.0.%' WITH GRANT OPTION","sql":"GRANT SELECT, INSERT ON `shop`.`or``ders` TO 'o''brien'@'10.0.%' WITH GRANT OPTION"},"input":{"dialect":"mariadb","grant":["SELECT","INSERT"],"on":"table","option":true}}
+{"answer":{"shown":"GRANT ALL PRIVILEGES ON `shop`.`or``ders` TO 'o''brien'@'10.0.%'","sql":"GRANT ALL PRIVILEGES ON `shop`.`or``ders` TO 'o''brien'@'10.0.%'"},"input":{"dialect":"mariadb","grant":["SELECT","ALL PRIVILEGES"],"on":"table","option":false}}
+{"answer":{"shown":"REVOKE ALL PRIVILEGES ON `shop`.`or``ders` FROM 'o''brien'@'10.0.%'","sql":"REVOKE ALL PRIVILEGES ON `shop`.`or``ders` FROM 'o''brien'@'10.0.%'"},"input":{"dialect":"mariadb","on":"table","revoke":["SELECT","ALL PRIVILEGES"]}}
+{"answer":{"refused":"ALL isn't a privilege on schema public."},"input":{"dialect":"mariadb","grant":["ALL","SELECT"],"on":"schema","option":false}}
+{"answer":{"refused":"ALL isn't a privilege on schema public."},"input":{"dialect":"mariadb","on":"schema","revoke":["ALL","SELECT"]}}
+{"answer":{"refused":"USAGE isn't a privilege on schema public."},"input":{"dialect":"mariadb","grant":["USAGE"],"on":"schema","option":true}}
+{"answer":{"refused":"CONNECT isn't a privilege on database shop."},"input":{"dialect":"mariadb","grant":["CONNECT"],"on":"database","option":false}}
+{"answer":{"refused":"CONNECT isn't a privilege on database shop."},"input":{"dialect":"mariadb","on":"database","revoke":["CONNECT"]}}
+{"answer":{"shown":"GRANT CREATE USER ON *.* TO 'o''brien'@'10.0.%'","sql":"GRANT CREATE USER ON *.* TO 'o''brien'@'10.0.%'"},"input":{"dialect":"mariadb","grant":["CREATE USER"],"on":"server","option":false}}
+{"answer":{"shown":"REVOKE CREATE USER ON *.* FROM 'o''brien'@'10.0.%'","sql":"REVOKE CREATE USER ON *.* FROM 'o''brien'@'10.0.%'"},"input":{"dialect":"mariadb","on":"server","revoke":["CREATE USER"]}}
+{"answer":{"refused":"Pick a privilege."},"input":{"dialect":"mariadb","grant":[],"on":"database","option":false}}
+{"answer":{"refused":"Pick a privilege."},"input":{"dialect":"mariadb","on":"database","revoke":[]}}
+{"answer":{"refused":"DROP TABLE x; -- isn't a privilege on table shop.or`ders."},"input":{"dialect":"mariadb","grant":["DROP TABLE x; --"],"on":"table","option":false}}
+{"answer":{"refused":"DROP TABLE x; -- isn't a privilege on table shop.or`ders."},"input":{"dialect":"mariadb","on":"table","revoke":["DROP TABLE x; --"]}}
+{"answer":{"shown":"GRANT SELECT ON `t` TO 'o''brien'@'10.0.%'","sql":"GRANT SELECT ON `t` TO 'o''brien'@'10.0.%'"},"input":{"dialect":"mariadb","grant":["SELECT"],"on":"bare-table","option":false}}
+{"answer":{"shown":"REVOKE SELECT ON `t` FROM 'o''brien'@'10.0.%'","sql":"REVOKE SELECT ON `t` FROM 'o''brien'@'10.0.%'"},"input":{"dialect":"mariadb","on":"bare-table","revoke":["SELECT"]}}
+{"answer":{"refused":"A database, please."},"input":{"dialect":"mariadb","grant":["CREATE"],"on":"empty-database","option":false}}
+{"answer":{"refused":"A database, please."},"input":{"dialect":"mariadb","on":"empty-database","revoke":["CREATE"]}}
+{"answer":{"refused":"SELECT isn't a privilege on vhost /."},"input":{"dialect":"mariadb","grant":["SELECT"],"on":"named","option":false}}
+{"answer":{"refused":"SELECT isn't a privilege on vhost /."},"input":{"dialect":"mariadb","on":"named","revoke":["SELECT"]}}
+{"answer":{"refused":"A table, please."},"input":{"dialect":"mariadb","grant":["SELECT"],"on":"empty-table","option":false}}
+{"answer":{"refused":"A table, please."},"input":{"dialect":"mariadb","on":"empty-table","revoke":["SELECT"]}}
+{"answer":{"refused":"TRUNCATE isn't a privilege on all tables in sales."},"input":{"dialect":"mariadb","grant":["TRUNCATE"],"on":"all-tables","option":false}}
+{"answer":{"refused":"TRUNCATE isn't a privilege on all tables in sales."},"input":{"dialect":"mariadb","on":"all-tables","revoke":["TRUNCATE"]}}
+{"answer":{"shown":"GRANT EVENT ON `shop`.* TO 'o''brien'@'10.0.%'","sql":"GRANT EVENT ON `shop`.* TO 'o''brien'@'10.0.%'"},"input":{"dialect":"mariadb","grant":["EVENT"],"on":"database","option":false}}
+{"answer":{"shown":"REVOKE EVENT ON `shop`.* FROM 'o''brien'@'10.0.%'","sql":"REVOKE EVENT ON `shop`.* FROM 'o''brien'@'10.0.%'"},"input":{"dialect":"mariadb","on":"database","revoke":["EVENT"]}}
+{"answer":[],"input":{"dialect":"mariadb","privileges":"all-tables"}}
+{"answer":["ALL PRIVILEGES","SELECT","INSERT","UPDATE","DELETE","CREATE","DROP","ALTER","INDEX","REFERENCES","TRIGGER","CREATE VIEW","SHOW VIEW"],"input":{"dialect":"mariadb","privileges":"bare-table"}}
+{"answer":["ALL PRIVILEGES","SELECT","INSERT","UPDATE","DELETE","CREATE","DROP","ALTER","INDEX","REFERENCES","TRIGGER","CREATE VIEW","SHOW VIEW","EXECUTE","CREATE ROUTINE","ALTER ROUTINE","EVENT","LOCK TABLES","CREATE TEMPORARY TABLES"],"input":{"dialect":"mariadb","privileges":"database"}}
+{"answer":["ALL PRIVILEGES","SELECT","INSERT","UPDATE","DELETE","CREATE","DROP","ALTER","INDEX","REFERENCES","TRIGGER","CREATE VIEW","SHOW VIEW","EXECUTE","CREATE ROUTINE","ALTER ROUTINE","EVENT","LOCK TABLES","CREATE TEMPORARY TABLES"],"input":{"dialect":"mariadb","privileges":"empty-database"}}
+{"answer":["ALL PRIVILEGES","SELECT","INSERT","UPDATE","DELETE","CREATE","DROP","ALTER","INDEX","REFERENCES","TRIGGER","CREATE VIEW","SHOW VIEW"],"input":{"dialect":"mariadb","privileges":"empty-table"}}
+{"answer":[],"input":{"dialect":"mariadb","privileges":"named"}}
+{"answer":[],"input":{"dialect":"mariadb","privileges":"schema"}}
+{"answer":["ALL PRIVILEGES","SELECT","INSERT","UPDATE","DELETE","CREATE","DROP","ALTER","INDEX","REFERENCES","TRIGGER","CREATE VIEW","SHOW VIEW","CREATE USER","PROCESS","RELOAD","SHOW DATABASES","REPLICATION CLIENT","REPLICATION SLAVE","EXECUTE","CREATE ROUTINE","ALTER ROUTINE","EVENT","LOCK TABLES","CREATE TEMPORARY TABLES"],"input":{"dialect":"mariadb","privileges":"server"}}
+{"answer":["ALL PRIVILEGES","SELECT","INSERT","UPDATE","DELETE","CREATE","DROP","ALTER","INDEX","REFERENCES","TRIGGER","CREATE VIEW","SHOW VIEW"],"input":{"dialect":"mariadb","privileges":"table"}}
+{"answer":["Server","Database","Table"],"input":{"dialect":"mariadb","target-kinds":true}}
+{"answer":"All tables in sales","input":{"title":"all-tables"}}
+{"answer":"Table t","input":{"title":"bare-table"}}
+{"answer":"Database shop","input":{"title":"database"}}
+{"answer":"Database  ","input":{"title":"empty-database"}}
+{"answer":"Table s.","input":{"title":"empty-table"}}
+{"answer":"Vhost /","input":{"title":"named"}}
+{"answer":"Schema public","input":{"title":"schema"}}
+{"answer":"Server (*.*)","input":{"title":"server"}}
+{"answer":"Table shop.or`ders","input":{"title":"table"}}
