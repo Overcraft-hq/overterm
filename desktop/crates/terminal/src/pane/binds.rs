@@ -1,6 +1,7 @@
 //! What the person's keys do, and settings that change while the pane is open.
 
 use super::{PaneEvent, TerminalPane};
+use crate::behind;
 use crate::keys::Stroke;
 use crate::settings::{POINT, TerminalSettings};
 use ghostty_config::{
@@ -334,6 +335,9 @@ impl TerminalPane {
             }
             terminal.set_option_as_alt(now.option_as_alt);
         });
+        if now.behind != before.behind {
+            self.behind = now.behind.as_ref().map(|it| behind::ask(it, cx));
+        }
         if now.plain_links != before.plain_links {
             self.link = None;
         }

@@ -55,6 +55,7 @@ mod closing;
 pub mod commands;
 mod confirming;
 mod corner;
+mod described;
 mod dropping;
 mod files;
 mod free;
@@ -115,7 +116,7 @@ pub use losses::{
 };
 pub use menu::{Entry, MenuItem};
 pub use moving::Takes;
-pub use pane::{Host, Item, Moment, REVEAL, Runs, Says, Shade, Wishes, Word, WordIs};
+pub use pane::{Bell, Host, Item, Moment, REVEAL, Runs, Says, Shade, Wishes, Word, WordIs};
 pub use panel::{About, Front, Panel, PanelCommand, Stands};
 pub use place::{Where, options};
 pub use popover::{push, tick};

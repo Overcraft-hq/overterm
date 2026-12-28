@@ -178,11 +178,20 @@ fn what_is_set_holds_and_the_rest_is_by_default(cx: &mut TestAppContext) {
     assert_eq!(wishes(&bench, cx), Wishes { lines: 500, ..Wishes::default() });
     let others = r#"{
         "general.confirmClose": "whenRunning", "general.closeGrace": 0,
-        "general.newTabDirectory": "home"
+        "general.newTabDirectory": "home", "notifications.longCommandSeconds": 60,
+        "appearance.unfocusedPaneDim": 0.5, "terminal.bell": "sound"
     }"#;
     let others = Bench::new(others, cx);
     let grace = Duration::ZERO;
-    let wanted = Wishes { asks_always: false, grace, lines: 2000, opens_at_home: true };
+    let wanted = Wishes {
+        asks_always: false,
+        grace,
+        lines: 2000,
+        opens_at_home: true,
+        bell: Bell { marks: false, sounds: true },
+        long_command: Duration::from_secs(60),
+        dim: 0.5,
+    };
     assert_eq!(wishes(&others, cx), wanted);
     let without = Bench::new(r#"{ "general.restoreTabs": false }"#, cx);
     let restores = without.settings.read_with(cx, |it, _| it.restores());
@@ -855,4 +864,35 @@ fn the_keys_one_chose_are_the_ones_to_press(cx: &mut TestAppContext) {
     assert_eq!(text(cx), "two\nthree\nfour\n");
     press(ours, cx);
     assert_eq!(text(cx), "three\nfour\n");
+}
+
+#[gpui::test]
+fn less_moves_where_the_person_or_the_system_says_so(cx: &mut TestAppContext) {
+    let says = [("system", [false, false, true]), ("reduced", [true; 3]), ("full", [false; 3])];
+    for (word, wanted) in says {
+        let bench = Bench::new(&format!(r#"{{ "accessibility.motion": "{word}" }}"#), cx);
+        let of = |system| bench.settings.read_with(cx, |it, _| it.reduces_motion(system));
+        assert_eq!([None, Some(false), Some(true)].map(of), wanted, "{word}");
+    }
+}
+
+/// Paler than Ghostty has one, and over all of the pane.
+#[gpui::test]
+fn a_picture_behind_the_text_is_as_the_settings_say(cx: &mut TestAppContext) {
+    let lines = |file: &str, cx: &mut TestAppContext| {
+        let bench = Bench::new(file, cx);
+        let lines = bench.settings.read_with(cx, |it, _| it.over_ghostty());
+        let lines = lines.into_iter().map(|(name, value)| format!("{name} = {value}"));
+        lines.collect::<Vec<_>>()
+    };
+    let of = "background-image";
+    let sea = r#"{ "appearance.backgroundImage": "/sea.png" }"#;
+    let wanted =
+        [format!("{of} = /sea.png"), format!("{of}-opacity = 0.25"), format!("{of}-fit = cover")];
+    assert_eq!(lines(sea, cx), wanted);
+    let own = r#"{ "appearance.backgroundImage": "/sea.png",
+        "appearance.backgroundImageOpacity": 0.6, "appearance.backgroundImageFit": "none" }"#;
+    let wanted =
+        [format!("{of} = /sea.png"), format!("{of}-opacity = 0.6"), format!("{of}-fit = none")];
+    assert_eq!(lines(own, cx), wanted);
 }

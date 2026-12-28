@@ -23,7 +23,9 @@ use crate::tabs::{Tab, Tabs};
 #[serde(default, rename_all = "camelCase")]
 pub struct Session {
     pub tabs: Vec<SavedTab>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// One that is no place (Swift writes what it was given, -1 too) is
+    /// none: it never cost the rest of the file.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "place")]
     pub selected_index: Option<usize>,
     /// The islands as the strip has them, the stashed ones after; a tab names
     /// its own by the place in this list.
@@ -82,6 +84,15 @@ pub struct SavedTab {
     pub pane_prompts: Option<Vec<Option<Value>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group: Option<usize>,
+    /// Before each pane had its own: the agent of the tab, which its first
+    /// pane resumes. Written again as it was read; a window never sets it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+}
+
+fn place<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<usize>, D::Error> {
+    let number = Option::<i64>::deserialize(from)?;
+    Ok(number.and_then(|it| usize::try_from(it).ok()))
 }
 
 /// An agent that ran in a pane.
@@ -283,6 +294,7 @@ impl SavedTab {
             pane_agents: agents.iter().any(Option::is_some).then_some(agents),
             pane_prompts: prompts.iter().any(Option::is_some).then_some(prompts),
             group: None,
+            agent: None,
         }
     }
 
@@ -290,7 +302,7 @@ impl SavedTab {
     /// read.
     pub fn open(&self, mut made: impl FnMut(SavedPane) -> PaneId) -> Tab {
         let mut names = self.pane_names.iter().flatten().cloned();
-        let mut agents = self.pane_agents.iter().flatten().cloned();
+        let mut agents = self.pane_agents().into_iter();
         let mut prompts = self.pane_prompts.iter().flatten().cloned();
         let mut made = |pane: SavedPane| {
             let (name, agent) = (names.next().flatten(), agents.next().flatten());
@@ -323,6 +335,18 @@ impl SavedTab {
         }
     }
 
+    /// What each pane resumes. A file from before panes had their own: the
+    /// tab's agent, in its first pane alone, its folder's last conversation.
+    fn pane_agents(&self) -> Vec<Option<SavedAgent>> {
+        match (&self.pane_agents, &self.agent) {
+            (Some(agents), _) => agents.clone(),
+            (None, Some(agent)) => {
+                vec![Some(SavedAgent { agent: agent.clone(), ..SavedAgent::default() })]
+            }
+            (None, None) => Vec::new(),
+        }
+    }
+
     /// Its agents, each with the folder of its pane.
     fn agents_mut(&mut self) -> impl Iterator<Item = (Option<PathBuf>, &mut SavedAgent)> {
         let mut folders = Vec::new();
@@ -331,6 +355,9 @@ impl SavedTab {
             None => folders.push(self.working_directory.as_deref()),
         }
         let folders: Vec<_> = folders.into_iter().map(|it| it.map(Path::to_owned)).collect();
+        if self.pane_agents.is_none() && self.agent.is_some() {
+            self.pane_agents = Some(self.pane_agents());
+        }
         let agents = folders.into_iter().zip(self.pane_agents.iter_mut().flatten());
         agents.filter_map(|(folder, agent)| Some((folder, agent.as_mut()?)))
     }
@@ -423,10 +450,11 @@ impl Session {
         tabs.flat_map(SavedTab::agents_mut)
     }
 
-    /// The names of the texts that any window's panes have.
+    /// The names of the texts that any window's panes have. A window's own
+    /// windows aren't any: they are never opened.
     pub fn scrollbacks(&self) -> Vec<&str> {
-        let own = self.tabs.iter().flat_map(SavedTab::scrollbacks);
-        own.chain(self.other_windows.iter().flat_map(Self::scrollbacks)).collect()
+        let windows = std::iter::once(self).chain(&self.other_windows);
+        windows.flat_map(|it| it.tabs.iter().flat_map(SavedTab::scrollbacks)).collect()
     }
 }
 

@@ -749,7 +749,9 @@ crate; its `lib.rs` says which module does what. What holds it together:
   echoes nothing, looked for five times a second while the pane has the
   keyboard. It shuts every other app's shortcuts out, so it is held by a value
   whose drop ends it, and an isolated run has none. `macos-auto-secure-input =
-  false` turns it off, at once.
+  false` turns it off, at once. With `terminal.secureKeyboardEntry`, which is the
+  line in the app's menu, it is on whatever runs, for as long as a terminal has
+  the keyboard. A lock in the pane's bar says that it is on, by either.
 - **Kitty's keyboard is told of releases too** (`pane::tests::protocols` has
   every flag). A Mac tells no app that a key was let go of while ⌘ is held, so
   the pane says it as ⌘ goes. Flags a program left behind go with a reset, or
@@ -1196,6 +1198,8 @@ prompt unless it says otherwise.
 | Trackpad, slowly, over a long scrollback; then in `less` and `vim` | The text follows the finger by the pixel and stays where it is let go of, with no jump of a line; a flick runs out smoothly. In the programs whole lines, none lost in a slow move |
 | Drop a file named `a b'ş.txt` from the file manager, then two at once | The paths, quoted for the shell, with a space between; nothing is run. `ls` with them finds the files |
 | Mac: `sudo -k true`, and look at the password prompt; then change to another app and back; then Ctrl-C | Secure Keyboard Entry is on only while the prompt waits and this app is in front (`ioreg -l -w 0 \| grep SecureInput` has its process's number); after it, other apps' shortcuts work again. Nothing of it on Linux |
+| `"appearance.backgroundImage"` with a photograph's full path in `settings.json`; `…ImageFit` as `contain`, `stretch`, `none`; `vim`; Tab Peek; then the line taken away | The picture under the text of every terminal, pale, at once; no upside-down photograph; `vim` with a theme covers it with its own ground; small in Tab Peek too; gone again |
+| Mac: Secure Keyboard Entry in the app's menu; a second pane; a file's tab; another app; the menu again | A lock in the bar of the terminal that has the keyboard and in no other; none while a file or another app has it; the line has a tick, also after a new start |
 | Copy, paste, and on Linux select and middle click, to and from another app | The same text, `ş` and emoji too; a paste of two lines asks first where the shell doesn't take pastes whole |
 | Click in a command that is typed, on a wide character, past the end | The cursor goes there |
 | Windows, in PowerShell and in `cmd`: the letters and dead keys above, AltGr, the arrows, Esc alone, Shift+Enter, Ctrl+C at a `ping -t`, a paste of two lines, a narrower window; then close the tab with the `ping` running | Each does what it does in Windows Terminal, and no `PING.EXE` is left |
@@ -2380,10 +2384,33 @@ the app depends on it.
   the others are among what wasn't applied. A theme is one by its name, not a
   file by its path, whose lines could name a program to start; the corner says so
   to a person whose file has a path.
+- **A picture behind the text** (`appearance.backgroundImage` and Ghostty's
+  `background-image`; `behind` in the terminal): one for all panes, on the pane's own
+  ground and under what a program draws. It is read beside the interface, a side
+  over 4,096 pixels made smaller. A picture from the settings is a quarter as strong
+  and covers the pane until the person says otherwise, one from Ghostty's files is as
+  Ghostty has it. The file is read once: written again it shows at the next start.
+  `background-image-position` and `-repeat` aren't there.
+- **`appearance.backgroundOpacity` and `backgroundBlur` do nothing yet.** GPUI can make
+  a window see-through, but the window's ground, the cards and the terminal lie over
+  one another as full colours, and the cards' round corners are the ground's colour
+  drawn over them. Letters lose their subpixels in such a window too.
 - **How tabs open and close** (`Host::wishes`): `general.confirmClose` with
   `whenRunning` closes unasked what nobody would miss. Whatever runs is asked
   about still, and so are closed tabs that run out their time and would end with
   the window.
+- **What a tab has to tell** (`Host::wishes` too, asked as it happens):
+  `terminal.bell` marks the tab nobody looks at, sounds in the one in front by
+  the system's own sound, or both; a muted tab makes none.
+  `notifications.longCommandSeconds` is from when a command's end is news, and
+  `appearance.unfocusedPaneDim` how dark the panes without the keyboard are.
+- **What moves by itself** (`accessibility.motion`): with `system` the Mac's Reduce
+  Motion and Windows' Animation effects are asked (`Platform::reduces_motion`), at
+  the start and as a window comes to the front; every Linux desktop keeps it in a
+  place of its own, which isn't read. GPUI's animations go by
+  `cx.reduce_motion()`, and a moving picture in the preview stands until the
+  person starts it. A new animation asks it too. The caret's blinking is a setting
+  of its own.
 - **A test and an isolated run have a file of their own**, in their own folder.
 
 **The keys** are in `keybindings.json` beside it, as in the Swift app: `{ "key":
@@ -2488,11 +2515,13 @@ Nothing in `overterm-window` changes for it. Besides that there are:
   it has that already.
 - `Workspace::close_aside`: for the view's own ×.
 
-**A terminal beside it has 80 columns at least**, in its own letters. In a
-narrower window the view gets narrower first, down to 340 points; where that
-isn't enough it lies over the terminal, which keeps its size. **A page is never
-covered**: it gets narrower itself, down to 440 points beside a view, and where
-there is no room for both the one that was opened last closes the other. Each view is as
+**It lies over nothing.** In a narrower window the view gets narrower first, down
+to 340 points, so that a terminal beside it keeps 80 columns in its own letters;
+after that the terminal gets narrower, down to 440 points, as a page does. Where
+there is no room for both, what was opened last closes the other: a view closes
+the page, and beside a terminal the sidebar's panel, whose rail stays; a page or
+a panel closes the view. Dragging the window's edge closes nothing: what is there
+shares what is left. Each view is as
 wide as the person dragged it, a double click on its edge undoes that, and both
 the widths and what stood there are kept (`kept` in `app`). The notice in the
 corner lies beside it.
@@ -2750,6 +2779,7 @@ it.
 |---|---|---|---|---|
 | Overterm | About Overterm | | always | — |
 | | From Overterm… (What a person has already) | | always | — |
+| | Secure Keyboard Entry, with a tick | | always | nothing of the kind there |
 | | Hide Overterm; Hide Others | ⌘H; ⌥⌘H | always | the window's button; the system's |
 | | Quit When Agents Finish | | always | the strip's chip while it waits |
 | | Quit Overterm | ⌘Q G | always | Ctrl+Shift+Q |
@@ -6208,8 +6238,23 @@ window and over a real one, the app one fresh isolated run a scenario:
 - `settle(most)`: the app run until it has nothing left to do.
 - `platform()`: the isolated run it is.
 
-Until the window gives it, the runner is tried against a stand-in
-(`tests/runner.rs`), and `app::smoke` is the shape a scenario takes.
+**Without a screen it is the app's own** (`desktop/crates/app/src/e2e.rs`): each
+scenario gets a fresh `TestAppContext`, an isolated `Editing` and its first
+window, bash where there is one (its integration says the folder). `cargo test
+-p overterm-app e2e::` runs `app` and `window`; `OVERTERM_E2E=window::splits`
+(or an area, or `*`) picks others. The window describes itself
+(`Workspace::describe`, `overterm-window`'s `described.rs`): ids are the code's
+numbers while the window lives (`tab.<n>`, `island.<n>`, `pane.<n>`), a panel's
+by its id (`panel.<id>`, `icon.<id>` its icon in the rail, `aside.<id>`,
+`page.<id>`), `menu.<label>` a line of the open menu, `answer.<n>` a button of
+what the window asks inline, and `prompt.<label>` a button of what the system
+asks (the test window's prompt). `tab.<n>.close`, `.menu` and `.mark` are its ×,
+a right press and a ⌘-press. Every window is a root, the front one `[front]`:
+the driver takes a new window as the front one, as the system does, and
+advances the app's clock with the real one while it settles, so that what
+waits a second (the session's write) waits one. A real window's driver, and
+with it the scenarios that say `.window()`, is still to come; the runner's
+stand-in (`tests/runner.rs`) stays.
 
 ## CI
 

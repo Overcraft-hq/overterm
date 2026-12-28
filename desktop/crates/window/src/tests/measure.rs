@@ -179,3 +179,70 @@ fn measure_every_tab_at_once() {
         say("a look that finds nothing new", looks.collect());
     }
 }
+
+/// Issue-tracker#160's "20 tabs and 4 splits, smooth": twenty tabs, the one in
+/// front split in four, each pane with a screen of a build; what a frame costs
+/// the interface's thread when one pane prints, when all four do, when the
+/// window is drawn anew, when a tab is switched to and back, and when the
+/// panes are evened out. A frame at 60 Hz has 16.7 ms.
+#[test]
+#[ignore = "run by hand, in release"]
+fn measure_twenty_tabs_and_four_splits() {
+    use ghostty_config::{Action, NewSplit};
+    let Some(mut shot) = Shot::new((1600.0, 1000.0), true) else { return };
+    let ids: Vec<TabId> = (0..20).map(|_| shot.tab("$ ")).collect();
+    let front = *ids.last().unwrap();
+    for split in [NewSplit::Right, NewSplit::Down, NewSplit::Down] {
+        let done = shot.update(|it, window, cx| it.perform(&Action::NewSplit(split), window, cx));
+        assert!(done, "split");
+    }
+    let terminals: Vec<_> = shot.update(|it, _, _| {
+        let leaves = it.tabs.get(front).unwrap().panes.leaves();
+        leaves.iter().filter_map(|pane| it.panes[pane].terminal().cloned()).collect::<Vec<_>>()
+    });
+    assert_eq!(terminals.len(), 4, "four panes");
+    let feed = |shot: &mut Shot, pane: usize, round: usize| {
+        let terminal = terminals[pane].clone();
+        let text = screenful(round);
+        shot.update(|_, window, cx| {
+            terminal.update(cx, |it, cx| it.feed(text.as_bytes(), window, cx));
+        });
+    };
+    (0..4).for_each(|pane| feed(&mut shot, pane, 0));
+    shot.draw();
+    println!("20 tabs, the one in front split in 4");
+    let one = (0..ROUNDS).map(|round| {
+        let begun = Instant::now();
+        feed(&mut shot, round % 4, round);
+        begun.elapsed()
+    });
+    say("a screenful in one pane, read and drawn", one.collect());
+    let all = (0..ROUNDS).map(|round| {
+        let begun = Instant::now();
+        (0..4).for_each(|pane| feed(&mut shot, pane, round));
+        begun.elapsed()
+    });
+    say("a screenful in each of the four, read and drawn", all.collect());
+    let whole = (0..ROUNDS).map(|_| {
+        let begun = Instant::now();
+        shot.draw();
+        begun.elapsed()
+    });
+    say("the whole window drawn anew", whole.collect());
+    let switch = (0..ROUNDS).map(|round| {
+        let to = if round % 2 == 0 { ids[round % 19] } else { front };
+        let begun = Instant::now();
+        shot.update(|it, window, cx| it.go_to(to, window, cx));
+        shot.draw();
+        begun.elapsed()
+    });
+    say("to another tab and drawn", switch.collect());
+    shot.update(|it, window, cx| it.go_to(front, window, cx));
+    let even = (0..ROUNDS).map(|_| {
+        let begun = Instant::now();
+        shot.update(|it, window, cx| it.perform(&Action::EqualizeSplits, window, cx));
+        shot.draw();
+        begun.elapsed()
+    });
+    say("the panes evened out and drawn", even.collect());
+}

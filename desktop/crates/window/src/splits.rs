@@ -25,7 +25,7 @@ use crate::commands::{
     AskSelection, Close, EqualizePanes, MovePaneOut, QueuePrompt, RenamePane, RotateSplit,
     SplitBestFit, SplitDown, SplitRight, SwapPanes, ZoomPane,
 };
-use crate::icons::Icon;
+use crate::icons::{Icon, icon};
 use crate::keys;
 use crate::menu::Entry;
 use crate::pane::{Content, Pane, Shade, Word, WordIs};
@@ -34,8 +34,6 @@ use crate::workspace::Workspace;
 
 /// The bar of a pane is this high.
 pub(crate) const BAR: Pixels = px(38.0);
-/// The terminal's ground over a pane without the keyboard: this much of it.
-pub(crate) const DIM: f32 = 0.35;
 /// How far from its line, on either side, a divider is held.
 const GRAB: f32 = 4.0;
 
@@ -442,7 +440,7 @@ impl Workspace {
         let dim = (tab.zoomed.is_none() && tab.focused != id).then(|| {
             let over = div().absolute().top_0().left_0().size_full();
             over.debug_selector(move || format!("dim {}", id.number()))
-                .bg(self.theme.term.opacity(DIM))
+                .bg(self.theme.term.opacity(self.host.wishes(cx).dim))
         });
         let drawn = div()
             .debug_selector(move || format!("pane {}", id.number()))
@@ -520,6 +518,7 @@ impl Workspace {
             this.pane_menu(id, event.position, window, cx);
         });
         let said = pane.terminal().map(|it| self.said_in_bar(it, cx));
+        let is_guarded = pane.terminal().is_some_and(|it| it.read(cx).is_guarded());
         div()
             .id(("bar", id.number()))
             .debug_selector(move || format!("bar {}", id.number()))
@@ -546,6 +545,14 @@ impl Workspace {
                 // Where there is no room they give way, never the buttons.
                 let said = div().children(said).flex().items_center().gap(px(6.0));
                 said.min_w_0().overflow_hidden()
+            }))
+            .children(is_guarded.then(|| {
+                let says = "Secure Keyboard Entry is on: no other app can read what you type here";
+                let lock = div().id("guarded").debug_selector(|| "guarded".into()).flex_none();
+                lock.role(Role::Image)
+                    .aria_label(says)
+                    .child(icon(Icon::LOCK, px(12.0), theme.text2))
+                    .tooltip(tip(says, theme))
             }))
             .children(self.stands(tab, id))
             .child(self.bar_buttons(tab, id, cx).map(|it| match has_keyboard {

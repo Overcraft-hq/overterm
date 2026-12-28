@@ -222,6 +222,8 @@ pub(crate) struct Scripted {
     /// What wants a window of its own.
     pub takes: RefCell<Vec<Takes>>,
     pub wishes: Cell<Wishes>,
+    /// How often a bell was heard.
+    pub rung: Cell<usize>,
     /// What was to go to an agent.
     pub briefs: RefCell<Vec<overterm_agents::brief::Brief>>,
 }
@@ -251,6 +253,7 @@ impl Scripted {
             info: RefCell::default(),
             takes: RefCell::default(),
             wishes: Cell::default(),
+            rung: Cell::default(),
             briefs: RefCell::default(),
         }
     }
@@ -317,6 +320,10 @@ impl Host for Scripted {
 
     fn wishes(&self, _: &App) -> Wishes {
         self.wishes.get()
+    }
+
+    fn rings(&self, _: &Window) {
+        self.rung.set(self.rung.get() + 1);
     }
 
     fn tell_checkout(&self, directory: PathBuf, tell: TellCheckout, _: &App) -> Task<()> {

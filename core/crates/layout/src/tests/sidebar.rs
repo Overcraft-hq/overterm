@@ -44,6 +44,21 @@ fn a_panels_key_shows_it_and_puts_it_away_only_from_inside() {
 }
 
 #[test]
+fn one_put_away_for_another_comes_back_by_its_icon() {
+    let mut sidebar = Sidebar::default();
+    for _ in 0..2 {
+        sidebar.put_away(&PANELS);
+        assert!(sidebar.is_open && sidebar.is_put_away);
+    }
+    press(&mut sidebar, &[("files", Some("files"))]);
+    // Hidden whole, it isn't in anyone's way, and comes back with its panel.
+    sidebar.toggle();
+    sidebar.put_away(&PANELS);
+    sidebar.toggle();
+    assert_eq!(sidebar.shown(&PANELS), Some("files"));
+}
+
+#[test]
 fn hidden_whole_it_comes_back_as_it_was() {
     let mut sidebar = Sidebar::default();
     press(&mut sidebar, &[("git", Some("git"))]);

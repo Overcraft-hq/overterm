@@ -618,3 +618,85 @@ fn what_nobody_wants_kept_is_not(cx: &mut TestAppContext) {
     let editing = app(&root, cx);
     assert!(reopened(&editing, cx).is_empty());
 }
+
+/// Where the writer below is to write, which makes it one.
+const WRITER: &str = "OVERTERM_TEST_SESSION_WRITER";
+
+/// A session of a few hundred kilobytes, so that a kill falls inside a write
+/// more often than between two; every tab says which round it is of.
+fn round(round: usize) -> Session {
+    let tab = |tab: usize| SavedTab {
+        working_directory: Some(PathBuf::from(format!("/work/round-{round}/tab-{tab}"))),
+        custom_title: Some(format!("{round} {}", "x".repeat(200))),
+        ..SavedTab::default()
+    };
+    Session { tabs: (0..1000).map(tab).collect(), ..Session::default() }
+}
+
+/// Not a test of its own: the run that `a_session_written_when_killed_is_whole`
+/// starts and kills, writing one session after another.
+#[test]
+fn writer_that_is_killed() {
+    let Some(root) = std::env::var_os(WRITER) else { return };
+    let platform = Platform::isolated_in(APP, Path::new(&root)).unwrap();
+    let (mut disk, _) = Disk::open(&platform);
+    // Until it is killed: a run left alone stops after a minute or so.
+    for number in 0..10_000 {
+        disk.write(round(number));
+    }
+}
+
+/// The app killed while it writes (a forced quit, the machine going down):
+/// the next run finds the session the last write left whole, or the one before
+/// it — never part of one, never set aside as unreadable.
+#[test]
+fn a_session_written_when_killed_is_whole() {
+    let root = tempfile::tempdir().unwrap();
+    let me = std::env::current_exe().unwrap();
+    let mut seen = HashSet::new();
+    for kill in 0..20u64 {
+        let mut writer = std::process::Command::new(&me)
+            .args(["--exact", "session::tests::writer_that_is_killed", "--test-threads=1"])
+            .env(WRITER, root.path())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(150 + kill * 23 % 170));
+        writer.kill().unwrap();
+        writer.wait().unwrap();
+        let file = folder(&root).join(FILE);
+        let Ok(text) = fs::read(&file) else { continue };
+        let session: Session = serde_json::from_slice(&text)
+            .unwrap_or_else(|error| panic!("kill {kill}: a torn session.json: {error}"));
+        let first = session.tabs[0].custom_title.clone().unwrap();
+        let number: usize = first.split(' ').next().unwrap().parse().unwrap();
+        assert_eq!(session, round(number), "kill {kill}: one round, whole");
+        seen.insert(number);
+    }
+    assert!(seen.len() > 1, "the writer wrote: {seen:?}");
+    let names: Vec<String> = fs::read_dir(folder(&root))
+        .unwrap()
+        .map(|it| it.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert!(!names.iter().any(|it| it.contains("unreadable")), "{names:?}");
+    // What it was writing when it was killed is left, until it is old.
+    let left: Vec<PathBuf> = names
+        .iter()
+        .filter(|it| it.starts_with(crate::kept::WRITING))
+        .map(|it| folder(&root).join(it))
+        .collect();
+    println!(
+        "20 kills: {} sessions found whole, {} writes left unfinished",
+        seen.len(),
+        left.len()
+    );
+    let long_ago = SystemTime::now() - ABANDONED - Duration::from_secs(1);
+    for file in &left {
+        File::options().write(true).open(file).unwrap().set_modified(long_ago).unwrap();
+    }
+    let (disk, left_session) = begun(&root);
+    assert!(!left_session.session.tabs.is_empty());
+    assert!(left.iter().all(|it| !it.exists()), "{left:?}");
+    drop(disk);
+}

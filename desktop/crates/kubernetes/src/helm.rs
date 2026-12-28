@@ -23,6 +23,7 @@ use overterm_kube_detail::helm::reads::{Found, Reads};
 use overterm_kube_detail::helm::{Record, Release};
 use overterm_kube_rows::scope::Scope;
 use overterm_kube_rows::time;
+use overterm_resource_list::head;
 use overterm_window::{ChromeTheme, Icon, button, color, icon, push, status, tip};
 
 use crate::clusters::wall;
@@ -263,22 +264,11 @@ impl Page {
         );
         let again = push("Refresh", false, theme)
             .on_click(cx.listener(|this, _, _, cx| this.read_helm_again(cx)));
-        let left = div().flex_1().min_w_0().flex().items_center().gap(px(10.0));
+        let left = div().min_w_0().flex().items_center().gap(px(10.0));
         let left = left.child(title.child("Helm")).child(small.child(words));
-        Some(
-            div()
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(8.0))
-                .h(px(56.0))
-                .px(px(16.0))
-                .child(left)
-                .child(self.scope_chip(&looks.scope, cx))
-                .child(again)
-                .child(copy)
-                .child(self.help_chip(cx)),
-        )
+        let scope = self.scope_chip(&looks.scope, cx).into_any_element();
+        let controls = [scope, again.into_any_element(), copy.into_any_element()];
+        Some(head(left, controls, self.help_chip(cx)))
     }
 
     /// The person may not list them: how to read them all the same.

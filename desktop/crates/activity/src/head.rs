@@ -112,27 +112,19 @@ impl ActivityPage {
             }),
         );
         let title = div().flex_none().text_size(px(20.0)).font_weight(FontWeight::SEMIBOLD);
-        // The first to give way in a narrow window.
+        // The first to give way.
         let counts = counts.map(|it| div().truncate().text_color(theme.text2).child(it));
-        div()
-            .flex_none()
-            .h(px(56.0))
-            .pl(px(20.0))
-            .pr(px(12.0))
-            .flex()
-            .items_center()
-            .gap(px(6.0))
-            .child(title.child("Activity"))
-            .child(div().flex_1().min_w_0().pl(px(4.0)).children(counts))
-            .children(scope)
-            .children(connections)
-            .children(grouping)
-            .children(tree)
-            .child(everyone)
-            .child(self.filter_box())
-            .child(self.filters_button(cx))
-            .child(pause)
-            .child(keys)
+        let left = div().flex().items_center().gap(px(10.0)).min_w_0();
+        let left = left.child(title.child("Activity")).children(counts);
+        let mut controls: Vec<AnyElement> = Vec::new();
+        controls.extend(scope.map(IntoElement::into_any_element));
+        controls.extend(connections.map(IntoElement::into_any_element));
+        controls.extend(grouping.map(IntoElement::into_any_element));
+        controls.extend(tree.map(IntoElement::into_any_element));
+        let filter = self.filter_box().into_any_element();
+        let filters = self.filters_button(cx).into_any_element();
+        controls.extend([everyone.into_any_element(), filter, filters, pause.into_any_element()]);
+        parts::head(left, controls, keys)
     }
 
     fn filter_box(&self) -> impl IntoElement + use<> {

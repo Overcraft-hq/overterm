@@ -397,7 +397,6 @@ impl Menu {
     }
 
     /// Chooses the line of this name, as Return on it does.
-    #[cfg(test)]
     pub fn press(&mut self, label: &str, window: &mut Window, cx: &mut Context<Self>) {
         let level = self.path.len() - 1;
         let is_it = |it: &Entry| matches!(it, Entry::Item(it) if it.label == label);

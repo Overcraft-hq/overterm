@@ -30,10 +30,10 @@ use overterm_editor::{Options, Target, VimMemory, Wraps};
 use overterm_field::here;
 use overterm_platform::Platform;
 use overterm_settings::held::banner_lines;
-use overterm_settings::schema::SPECS;
+use overterm_settings::schema::{SPECS, spec};
 use overterm_settings::store::Store;
 use overterm_settings::value::Value;
-use overterm_window::{Corner, Question, Wishes, Workspace};
+use overterm_window::{Bell, Corner, Question, Wishes, Workspace};
 
 use disk::{Disk, OWN};
 pub use keys::Keys;
@@ -175,7 +175,6 @@ impl Settings {
     }
 
     /// The person sets one in the app. None: back to its default.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the settings page, which isn't here yet"))]
     pub fn set(&mut self, key: &'static str, value: Option<Value>, cx: &mut Context<Self>) {
         self.does(cx, move |store| {
             if store.set(key, value) {
@@ -326,7 +325,27 @@ impl Settings {
             grace: Duration::from_secs(self.number("general.closeGrace") as u64),
             lines: self.lines(),
             opens_at_home: self.word("general.newTabDirectory") == "home",
+            bell: self.bell(),
+            long_command: Duration::from_secs(
+                self.number("notifications.longCommandSeconds") as u64
+            ),
+            dim: self.number("appearance.unfocusedPaneDim") as f32,
         }
+    }
+
+    /// Whether less is to move, where the system says `system` of it.
+    pub fn reduces_motion(&self, system: Option<bool>) -> bool {
+        match &*self.word("accessibility.motion") {
+            "reduced" => true,
+            "full" => false,
+            _ => system == Some(true),
+        }
+    }
+
+    fn bell(&self) -> Bell {
+        let does = self.word("terminal.bell");
+        let is = |it: &str| does == it || does == "both";
+        Bell { marks: is("mark"), sounds: is("sound") }
     }
 
     pub fn activity(&self) -> overterm_activity_page::Wishes {
@@ -380,6 +399,16 @@ impl Settings {
             let own = ghostty(name, &value).into_iter();
             // The theme is the two settings' together.
             lines.extend(own.filter(|(name, _)| name != "theme"));
+        }
+        // By itself a picture is as strong and lies as it says here, not as it would in
+        // Ghostty: whole, and letters are hard to read on it.
+        if !self.word("appearance.backgroundImage").is_empty() {
+            for key in ["appearance.backgroundImageOpacity", "appearance.backgroundImageFit"] {
+                let own = spec(key).and_then(|it| it.ghostty).zip(self.value(key));
+                if let Some((name, value)) = own.filter(|_| !self.now.set.contains(key)) {
+                    lines.extend(ghostty(name, &value));
+                }
+            }
         }
         lines
     }

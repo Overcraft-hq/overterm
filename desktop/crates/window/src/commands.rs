@@ -182,6 +182,20 @@ impl Command {
         }
     }
 
+    /// Done as its menu item does it, or why it can't be now.
+    pub fn perform(
+        &self,
+        it: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) -> Result<(), String> {
+        if !self.can(it, window, cx) {
+            return Err(format!("{} can't be done now", self.title));
+        }
+        self.run(it, window, cx);
+        Ok(())
+    }
+
     fn can(&self, it: &Workspace, window: &Window, cx: &App) -> bool {
         match &self.does {
             Does::Ghostty(action) => it.can(action),

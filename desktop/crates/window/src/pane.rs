@@ -133,7 +133,7 @@ pub enum Moment {
 }
 
 /// What a person sets about tabs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Wishes {
     /// Closing asks when nothing runs, too.
     pub asks_always: bool,
@@ -144,11 +144,37 @@ pub struct Wishes {
     /// A new tab is in the person's own folder, and not in that of the tab
     /// beside it.
     pub opens_at_home: bool,
+    /// What a program's bell does.
+    pub bell: Bell,
+    /// How long a command has run for its end to be news.
+    pub long_command: Duration,
+    /// How much of the ground lies over a pane without the keyboard: 0 to 1.
+    pub dim: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bell {
+    /// The tab waits for the person, where they don't look at it.
+    pub marks: bool,
+    /// Where they do, it is heard.
+    pub sounds: bool,
+}
+
+impl Bell {
+    pub const BOTH: Self = Self { marks: true, sounds: true };
 }
 
 impl Default for Wishes {
     fn default() -> Self {
-        Self { asks_always: true, grace: GRACE, lines: LINES, opens_at_home: false }
+        Self {
+            asks_always: true,
+            grace: GRACE,
+            lines: LINES,
+            opens_at_home: false,
+            bell: Bell::BOTH,
+            long_command: overterm_layout::Listening::LONG_COMMAND,
+            dim: 0.35,
+        }
     }
 }
 
@@ -231,6 +257,11 @@ pub trait Host: 'static {
     /// How the person wants tabs to open and close.
     fn wishes(&self, _: &App) -> Wishes {
         Wishes::default()
+    }
+
+    /// The system's own sound for a bell.
+    fn rings(&self, window: &Window) {
+        window.play_system_bell();
     }
 
     /// What a tab's menu has besides, after Tab Info.

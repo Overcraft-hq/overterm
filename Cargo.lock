@@ -5119,6 +5119,7 @@ dependencies = [
  "overterm-command-line",
  "overterm-disk",
  "overterm-disk-page",
+ "overterm-e2e",
  "overterm-editor",
  "overterm-field",
  "overterm-files",
@@ -5611,6 +5612,7 @@ version = "0.0.0"
 dependencies = [
  "overterm-platform",
  "overterm-settings",
+ "serde_json",
 ]
 
 [[package]]
@@ -5952,6 +5954,7 @@ dependencies = [
 name = "overterm-layout"
 version = "0.0.0"
 dependencies = [
+ "overterm-answers",
  "overterm-command-line",
  "proptest",
  "serde",
@@ -6155,6 +6158,7 @@ dependencies = [
  "core-foundation",
  "dispatch2",
  "libc",
+ "objc2-app-kit 0.3.2",
  "objc2-core-foundation",
  "objc2-core-services",
  "objc2-foundation 0.3.2",
@@ -6566,6 +6570,7 @@ dependencies = [
  "gpui_renderer_wgpu",
  "image",
  "overterm-agents",
+ "overterm-e2e",
  "overterm-field",
  "overterm-fonts",
  "overterm-layout",
