@@ -1,0 +1,7 @@
+# Boa's own small crates, published from a later commit of its repository.
+url = "https://github.com/boa-dev/boa"
+commit = "ad8739f5e0b51d20faf7a2cce98afa5c40121438"
+
+[crates]
+small_btree = "0.1"
+tag_ptr = "0.1"
