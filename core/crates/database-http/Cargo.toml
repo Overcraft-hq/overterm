@@ -22,6 +22,8 @@ ring.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 getrandom.workspace = true
+# A password's length as Swift counts it: characters a person sees.
+unicode-segmentation.workspace = true
 jiff.workspace = true
 zeroize.workspace = true
 
