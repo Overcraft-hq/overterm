@@ -96,6 +96,11 @@ impl Stage {
         self.cx.update(|_, cx| column.read(cx).address().read(cx).text().to_owned())
     }
 
+    fn column_held(&mut self, tab: overterm_layout::TabId) -> Vec<bool> {
+        let column = self.column();
+        self.cx.update(|_, cx| column.read(cx).held(tab))
+    }
+
     fn keys(&mut self, keys: &str) {
         self.cx.simulate_keystrokes(keys);
         self.cx.run_until_parked();
@@ -166,4 +171,55 @@ fn a_link_from_outside_goes_where_the_rule_says(cx: &mut TestAppContext) {
     let (pages, active) = stage.in_sight();
     assert_eq!(pages, ["http://localhost:3000/users", "https://docs.test/a"]);
     assert_eq!(active, 0);
+}
+
+#[gpui::test]
+fn an_agents_call_holds_its_pages_and_lets_go_after_the_tail(cx: &mut TestAppContext) {
+    use std::sync::Arc;
+
+    use futures::channel::oneshot;
+    use overterm_browser::agent_hosts::{GUARD_TAIL, Stopped};
+    use overterm_webview::Event;
+
+    use crate::agents::{Allows, Ask, Reply};
+
+    let mut stage = Stage::new(cx);
+    let column = stage.column();
+    let tab = stage.window.update(&mut stage.cx, |it, _, _| it.tabs().selected_id()).unwrap();
+    let tab = tab.unwrap();
+    let ask = |stage: &mut Stage, ask: Ask| {
+        let (answer, answered) = oneshot::channel();
+        let column = column.clone();
+        stage.cx.update(|window, cx| {
+            column.update(cx, |it, cx| it.agent(tab, ask, answer, window, cx))
+        });
+        stage.cx.run_until_parked();
+        futures::executor::block_on(answered).unwrap()
+    };
+    assert_eq!(ask(&mut stage, Ask::Load("http://localhost:3000/".into())), Ok(Reply::Done));
+    assert_eq!(stage.column_held(tab), [false], "nothing between calls");
+
+    let allows = Allows(Arc::new(|it: &str| it.starts_with("http://localhost")));
+    assert_eq!(ask(&mut stage, Ask::Hold(allows)), Ok(Reply::Done));
+    assert_eq!(stage.column_held(tab), [true]);
+    // A page that opens one while held: the popup is held too.
+    let opens = Event::Opens("https://popup.test/".into());
+    stage.cx.update(|window, cx| column.update(cx, |it, cx| it.tell(tab, 0, opens, window, cx)));
+    assert_eq!(stage.column_held(tab), [true, true]);
+    let stopped = Event::Stopped { address: "https://else.test/".into(), method: "GET".into() };
+    stage.cx.update(|window, cx| column.update(cx, |it, cx| it.tell(tab, 1, stopped, window, cx)));
+    // The popup shows: what it stopped is the call's, once.
+    let Ok(Reply::Stopped(Some(Stopped { address, .. }))) = ask(&mut stage, Ask::TakeStopped)
+    else {
+        panic!("the stopped navigation");
+    };
+    assert_eq!(address, "https://else.test/");
+    assert_eq!(ask(&mut stage, Ask::TakeStopped), Ok(Reply::Stopped(None)));
+
+    // Released with its tail: held until it is over.
+    assert_eq!(ask(&mut stage, Ask::Release(GUARD_TAIL)), Ok(Reply::Done));
+    assert_eq!(stage.column_held(tab), [true, true]);
+    stage.cx.executor().advance_clock(GUARD_TAIL);
+    stage.cx.run_until_parked();
+    assert_eq!(stage.column_held(tab), [false, false]);
 }

@@ -12,12 +12,13 @@ use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, FocusHandle, Focusable as _, IntoElement,
     Render, SharedString, Subscription, Task, WeakEntity, Window, canvas, div, prelude::*, px,
 };
+use overterm_browser::agent_hosts::{NavigationGuard, Stopped};
 use overterm_browser::links::url_from_typed;
 use overterm_field::{Field, FieldColors, FieldEvent};
 use overterm_layout::TabId;
-use overterm_webview::{Config, Event, Place, State, Store, WebView, World};
+use overterm_webview::{Config, Event, Guard, Place, State, Store, WebView, World};
 
-use crate::agents::{Ask, PageNow, Reply};
+use crate::agents::{Allows, Ask, PageNow, Reply};
 use overterm_window::{ChromeTheme, Icon, Workspace, button, plain};
 
 use crate::keys::{
@@ -45,6 +46,14 @@ struct Shown {
     _heard: Task<()>,
 }
 
+/// A tab's guard while its agent's calls run: what it holds, and what the
+/// pages it holds may go to.
+#[derive(Default)]
+struct Guarding {
+    state: NavigationGuard,
+    allows: Option<Allows>,
+}
+
 pub(crate) struct Column {
     pub(crate) workspace: WeakEntity<Workspace>,
     pub(crate) wishes: Rc<dyn Fn(&App) -> Wishes>,
@@ -55,6 +64,8 @@ pub(crate) struct Column {
     tabs: HashMap<TabId, Pages>,
     /// The tab whose pages show.
     front: Option<TabId>,
+    /// Each tab's guard on its pages' own navigations, while an agent acts.
+    guards: HashMap<TabId, Guarding>,
     views: HashMap<u64, Shown>,
     next: u64,
     pub(crate) is_shown: bool,
@@ -103,6 +114,7 @@ impl Column {
             address,
             tabs: HashMap::new(),
             front: None,
+            guards: HashMap::new(),
             views: HashMap::new(),
             next: 1,
             is_shown: false,
@@ -161,6 +173,7 @@ impl Column {
         let gone: Vec<TabId> =
             self.tabs.keys().copied().filter(|it| tabs.get(*it).is_none()).collect();
         for tab in gone {
+            self.guards.remove(&tab);
             if let Some(pages) = self.tabs.remove(&tab) {
                 pages.ids().for_each(|id| drop(self.views.remove(&id)));
             }
@@ -198,12 +211,32 @@ impl Column {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.then_as(tab, then, true, window, cx);
+    }
+
+    /// `personal`: the load is the person's (or an agent's checked one),
+    /// which no guard holds; else the page's own, as a popup's is.
+    fn then_as(
+        &mut self,
+        tab: Option<TabId>,
+        then: Then,
+        personal: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.make_views_of(tab, window, cx);
+        if let Some(tab) = tab {
+            self.sync_guards(tab);
+        }
         if let Then::Load(id, address) = then {
             match self.views.get_mut(&id) {
                 Some(Shown { view: Some(view), failed, .. }) => {
                     *failed = None;
-                    view.load(&address);
+                    if personal {
+                        view.load(&address);
+                    } else {
+                        view.load_as_page(&address);
+                    }
                 }
                 _ if !WebView::is_supported() => cx.open_url(&address),
                 _ => {}
@@ -238,9 +271,45 @@ impl Column {
         }
     }
 
+    /// The tab whose pages have this one.
+    fn tab_of(&self, id: u64) -> Option<TabId> {
+        self.tabs.iter().find(|(_, it)| it.ids().any(|it| it == id)).map(|it| *it.0)
+    }
+
+    /// Each page of `tab` held to what its guard allows, or let go.
+    fn sync_guards(&self, tab: TabId) {
+        let Some(pages) = self.tabs.get(&tab) else { return };
+        let guarding = self.guards.get(&tab);
+        for id in pages.ids() {
+            let Some(view) = self.views.get(&id).and_then(|it| it.view.as_ref()) else { continue };
+            let allows = guarding
+                .filter(|it| it.state.holds(id))
+                .and_then(|it| it.allows.clone())
+                .map(|Allows(allows)| -> Guard { Rc::new(move |address: &str| allows(address)) });
+            view.guard(allows);
+        }
+    }
+
+    /// One hold of `tab`'s guard ends.
+    fn release(&mut self, tab: TabId) {
+        if let Some(guarding) = self.guards.get_mut(&tab) {
+            guarding.state.release();
+            if !guarding.state.is_holding() {
+                guarding.allows = None;
+            }
+        }
+        self.sync_guards(tab);
+    }
+
     fn told(&mut self, id: u64, event: Event, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             Event::Changed => {}
+            Event::Stopped { address, method } => {
+                if let Some(tab) = self.tab_of(id) {
+                    let stopped = Stopped { address, method, page: id };
+                    self.guards.entry(tab).or_default().state.stopped(stopped);
+                }
+            }
             Event::Failed { address, error } => {
                 if let Some(shown) = self.views.get_mut(&id) {
                     shown.failed = Some(if address.is_empty() {
@@ -251,12 +320,13 @@ impl Column {
                 }
             }
             Event::Opens(address) => {
-                let tab =
-                    self.tabs.iter().find(|(_, it)| it.ids().any(|it| it == id)).map(|it| *it.0);
-                if let Some(tab) = tab {
+                if let Some(tab) = self.tab_of(id) {
                     let new = self.next_id();
                     let then = self.tabs.entry(tab).or_default().open(new, &address);
-                    self.then_in(Some(tab), then, window, cx);
+                    // A popup made while a call runs is held as its opener;
+                    // its load is the page's own, never the person's.
+                    self.guards.entry(tab).or_default().state.opened(new);
+                    self.then_as(Some(tab), then, false, window, cx);
                 }
             }
         }
@@ -376,6 +446,9 @@ impl Column {
             Ask::Load(address) => {
                 let id = self.next_id();
                 let then = self.tabs.entry(tab).or_default().load(id, &address);
+                // The page it loads in is held, a new one too: a redirect
+                // from its first load is stopped and asked.
+                self.agent_page(tab);
                 self.then_in(Some(tab), then, window, cx);
                 Ok(Reply::Done)
             }
@@ -386,8 +459,47 @@ impl Column {
                     .entry(tab)
                     .or_default()
                     .open(id, address.as_deref().unwrap_or_default());
+                self.agent_page(tab);
                 self.then_in(Some(tab), then, window, cx);
                 Ok(Reply::Done)
+            }
+            Ask::Hold(allows) => {
+                let guarding = self.guards.entry(tab).or_default();
+                guarding.state.hold(active);
+                guarding.allows = Some(allows);
+                self.sync_guards(tab);
+                Ok(Reply::Done)
+            }
+            Ask::Release(after) => {
+                if after.is_zero() {
+                    self.release(tab);
+                } else {
+                    cx.spawn_in(window, async move |this, cx| {
+                        cx.background_executor().timer(after).await;
+                        let _ = this.update(cx, |this, _| this.release(tab));
+                    })
+                    .detach();
+                }
+                Ok(Reply::Done)
+            }
+            Ask::TakeStopped => {
+                let stopped = self.guards.get_mut(&tab).and_then(|it| it.state.take(active));
+                Ok(Reply::Stopped(stopped))
+            }
+            Ask::Follow(stopped) => {
+                let page = self
+                    .tabs
+                    .get(&tab)
+                    .and_then(|pages| pages.ids().find(|it| *it == stopped.page).or(active));
+                let view = page.and_then(|it| self.views.get(&it)).and_then(|it| it.view.clone());
+                match view {
+                    Some(view) => {
+                        // Not the person's load: what it does next is held as the step's was.
+                        view.load_as_page(&stopped.address);
+                        Ok(Reply::Done)
+                    }
+                    None => no_page(),
+                }
             }
             Ask::Select(at) | Ask::Close(at)
                 if self.tabs.get(&tab).is_none_or(|it| at >= it.list().len()) =>
@@ -406,6 +518,9 @@ impl Column {
                 let id = self.tabs.get(&tab).and_then(|it| it.list().get(at)).map(|it| it.id);
                 if let Some(gone) = id.and_then(|id| self.tabs.get_mut(&tab)?.close(id)) {
                     self.views.remove(&gone);
+                    if let Some(guarding) = self.guards.get_mut(&tab) {
+                        guarding.state.forget(gone);
+                    }
                 }
                 self.then_in(Some(tab), Then::Nothing, window, cx);
                 Ok(Reply::Done)
@@ -438,12 +553,45 @@ impl Column {
         let _ = answer.send(reply);
     }
 
+    /// The page an agent's step just made or loaded in `tab`: held while a
+    /// call runs.
+    fn agent_page(&mut self, tab: TabId) {
+        let active = self.tabs.get(&tab).and_then(|it| it.active()).map(|it| it.id);
+        if let Some(id) = active {
+            self.guards.entry(tab).or_default().state.opened(id);
+        }
+    }
+
     /// The addresses of the pages that show, and which of them is in sight.
     #[cfg(test)]
     pub(crate) fn in_sight(&self) -> (Vec<String>, usize) {
         let pages = self.pages();
         let addresses = pages.map(|it| it.list().iter().map(|it| it.address.clone()).collect());
         (addresses.unwrap_or_default(), pages.map_or(0, Pages::active_index))
+    }
+
+    /// Which of `tab`'s pages its guard holds, in order.
+    #[cfg(test)]
+    pub(crate) fn held(&self, tab: TabId) -> Vec<bool> {
+        let guarding = self.guards.get(&tab);
+        let pages = self.tabs.get(&tab).map(|it| it.ids().collect::<Vec<_>>()).unwrap_or_default();
+        pages.into_iter().map(|id| guarding.is_some_and(|it| it.state.holds(id))).collect()
+    }
+
+    /// What a page of `tab` tells, as its view would.
+    #[cfg(test)]
+    pub(crate) fn tell(
+        &mut self,
+        tab: TabId,
+        at: usize,
+        event: Event,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let id = self.tabs.get(&tab).and_then(|it| it.list().get(at)).map(|it| it.id);
+        if let Some(id) = id {
+            self.told(id, event, window, cx);
+        }
     }
 
     #[cfg(test)]
@@ -470,6 +618,9 @@ impl Column {
     fn close(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(gone) = self.pages_mut().and_then(|it| it.close(id)) {
             self.views.remove(&gone);
+            if let Some(guarding) = self.front.and_then(|it| self.guards.get_mut(&it)) {
+                guarding.state.forget(gone);
+            }
         }
         self.then(Then::Nothing, window, cx);
     }

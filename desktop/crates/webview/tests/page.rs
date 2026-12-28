@@ -15,6 +15,7 @@ mod mac {
     use std::io::{Read as _, Write as _};
     use std::net::TcpListener;
     use std::ptr::NonNull;
+    use std::rc::Rc;
     use std::time::{Duration, Instant};
 
     use futures::channel::mpsc;
@@ -78,6 +79,74 @@ mod mac {
             got.is_some()
         });
         got.expect("an answer")
+    }
+
+    /// What the page did since last asked.
+    fn heard(told: &mut mpsc::UnboundedReceiver<Event>) -> Vec<Event> {
+        let mut all = Vec::new();
+        while let Ok(event) = told.try_recv() {
+            all.push(event);
+        }
+        all
+    }
+
+    fn stopped(told: &mut mpsc::UnboundedReceiver<Event>, what: &str) -> (String, String) {
+        let mut got = None;
+        pump_until(what, || {
+            for event in heard(told) {
+                assert!(!matches!(event, Event::Failed { .. }), "a stopped load isn't a failure");
+                if let Event::Stopped { address, method } = event {
+                    got = Some((address, method));
+                }
+            }
+            got.is_some()
+        });
+        got.expect("stopped")
+    }
+
+    /// While a guard is on, the page's own navigations to another host are
+    /// stopped before they leave; the person's load and its own host go.
+    fn guarded(page: &WebView, told: &mut mpsc::UnboundedReceiver<Event>, address: &str) {
+        let port = address.trim_end_matches('/').rsplit(':').next().expect("a port").to_owned();
+        let other = format!("http://localhost:{port}/");
+        let mine = address.to_owned();
+        page.guard(Some(Rc::new(move |it: &str| it.starts_with(&mine))));
+        heard(told);
+
+        let _ = wait("a script", page.evaluate(&format!("location.href = '{other}elsewhere'")));
+        let (to, method) = stopped(told, "a link to another host stopped");
+        assert_eq!((to.as_str(), method.as_str()), (format!("{other}elsewhere").as_str(), "GET"));
+        pump_until("the page still where it was", || !page.state().is_loading);
+        assert_eq!(page.state().address, address, "never where it was stopped");
+
+        let form = format!(
+            "const f = document.createElement('form'); f.method = 'post'; f.action = '{other}form'; document.body.appendChild(f); f.submit()"
+        );
+        let _ = wait("a form", page.evaluate(&form));
+        let (to, method) = stopped(told, "a form's post stopped");
+        assert_eq!((to.as_str(), method.as_str()), (format!("{other}form").as_str(), "POST"));
+
+        // Its own host goes.
+        let _ = wait("a script", page.evaluate("location.href = '/own'"));
+        pump_until("its own host", || page.state().address == format!("{address}own"));
+
+        // The person's load is never held, though it is another host.
+        page.load(&other);
+        pump_until("the person's load", || {
+            let state = page.state();
+            state.address == other && !state.is_loading
+        });
+        assert!(heard(told).iter().all(|it| !matches!(it, Event::Stopped { .. })));
+
+        // Let go: the page goes where it likes.
+        page.guard(None);
+        page.load(address);
+        pump_until("back", || page.state().address == address && !page.state().is_loading);
+        let _ = wait("a script", page.evaluate(&format!("location.href = '{other}free'")));
+        pump_until("unguarded", || page.state().address == format!("{other}free"));
+        page.load(address);
+        pump_until("back again", || page.state().address == address && !page.state().is_loading);
+        heard(told);
     }
 
     pub fn run() {
@@ -153,6 +222,8 @@ mod mac {
 
         let png = wait("a picture", page.snapshot()).expect("a picture");
         assert!(png.starts_with(b"\x89PNG"), "not a PNG");
+
+        guarded(&page, &mut told, &address);
 
         page.load("http://127.0.0.1:1/");
         let mut failed = false;
