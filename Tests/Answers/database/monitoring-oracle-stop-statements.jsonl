@@ -1,0 +1,13 @@
+{"answer":{"cancel":"ALTER SYSTEM CANCEL SQL '123,4567'","kill":"ALTER SYSTEM KILL SESSION '123,4567' IMMEDIATE","session":true},"input":"123,4567"}
+{"answer":{"cancel":"ALTER SYSTEM CANCEL SQL '1,1'","kill":"ALTER SYSTEM KILL SESSION '1,1' IMMEDIATE","session":true},"input":"1,1"}
+{"answer":{"cancel":"ALTER SYSTEM CANCEL SQL '1234567890,1234567890'","kill":"ALTER SYSTEM KILL SESSION '1234567890,1234567890' IMMEDIATE","session":true},"input":"1234567890,1234567890"}
+{"answer":{"cancel":null,"kill":null,"session":false},"input":"12345678901,1"}
+{"answer":{"cancel":null,"kill":null,"session":false},"input":"12"}
+{"answer":{"cancel":null,"kill":null,"session":false},"input":"12,"}
+{"answer":{"cancel":null,"kill":null,"session":false},"input":",3"}
+{"answer":{"cancel":null,"kill":null,"session":false},"input":"12, 3"}
+{"answer":{"cancel":null,"kill":null,"session":false},"input":"1,2,3"}
+{"answer":{"cancel":null,"kill":null,"session":false},"input":"a,b"}
+{"answer":{"cancel":null,"kill":null,"session":false},"input":"12;DROP,1"}
+{"answer":{"cancel":null,"kill":null,"session":false},"input":"１２,3"}
+{"answer":{"cancel":null,"kill":null,"session":false},"input":""}
