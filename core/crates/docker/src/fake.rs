@@ -48,6 +48,24 @@ pub struct FakeContainer {
     pub image_id: String,
     /// The volumes it mounts, by name, as the list's `Mounts` says them.
     pub mounts: Vec<String>,
+    /// What a one-shot stats read says it uses: percent of one CPU, and
+    /// bytes of memory. Its counters go on by as much at every read.
+    pub usage: (f64, i64),
+    pub stats: StatsAnswer,
+    /// Its CPU counter and the system's, as far as they have gone.
+    cpu_counters: (i64, i64),
+}
+
+/// How a container's stats are answered.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StatsAnswer {
+    #[default]
+    Read,
+    /// An error, at once.
+    Failing,
+    /// Nothing, for as long as it stays so (at most 30 seconds): a shim
+    /// that stopped answering.
+    Never,
 }
 
 /// An image the fake engine has.
@@ -88,7 +106,25 @@ impl FakeContainer {
             created: 1_700_000_000,
             image_id: "sha256:0000".to_owned(),
             mounts: Vec::new(),
+            usage: (10.0, 64 << 20),
+            stats: StatsAnswer::Read,
+            cpu_counters: (0, 0),
         }
+    }
+
+    /// A one-shot read: no `precpu_stats`, its counters on by a second of
+    /// one CPU's system time.
+    fn one_shot(&mut self) -> Value {
+        const SECOND: i64 = 1_000_000_000;
+        let (cpu, system) = self.cpu_counters;
+        self.cpu_counters = (cpu + (self.usage.0 / 100.0 * SECOND as f64) as i64, system + SECOND);
+        let (cpu, system) = self.cpu_counters;
+        json!({
+            "read": "2026-01-01T00:00:00Z",
+            "cpu_stats": {"cpu_usage": {"total_usage": cpu}, "system_cpu_usage": system, "online_cpus": 1},
+            "memory_stats": {"usage": self.usage.1, "limit": 8_i64 << 30},
+            "pids_stats": {"current": 3}
+        })
     }
 
     /// One of a compose project's services, made in `folder`.
@@ -280,6 +316,20 @@ impl FakeEngine {
         }
     }
 
+    /// What its one-shot stats say it uses from now on.
+    pub fn set_usage(&self, id: &str, cpu_percent: f64, memory: i64) {
+        if let Some(container) = lock(&self.state).containers.iter_mut().find(|it| it.id == id) {
+            container.usage = (cpu_percent, memory);
+        }
+    }
+
+    /// How its stats are answered from now on.
+    pub fn set_stats_answer(&self, id: &str, answer: StatsAnswer) {
+        if let Some(container) = lock(&self.state).containers.iter_mut().find(|it| it.id == id) {
+            container.stats = answer;
+        }
+    }
+
     /// One more image, `pull` said.
     pub fn add_image(&self, image: FakeImage) {
         let mut state = lock(&self.state);
@@ -375,6 +425,8 @@ struct Answer {
     pieces: Vec<Vec<u8>>,
     /// Lines sent chunked as they come, after the pieces, until it closes.
     feed: Option<Receiver<String>>,
+    /// Not answered while this container's stats say never.
+    hangs: Option<String>,
 }
 
 impl Answer {
@@ -384,11 +436,12 @@ impl Answer {
             headers: vec![("Content-Type".to_owned(), "application/json".to_owned())],
             pieces: vec![value.to_string().into_bytes()],
             feed: None,
+            hangs: None,
         }
     }
 
     fn empty(status: u16) -> Answer {
-        Answer { status, headers: Vec::new(), pieces: Vec::new(), feed: None }
+        Answer { status, headers: Vec::new(), pieces: Vec::new(), feed: None, hangs: None }
     }
 
     fn error(status: u16, message: &str) -> Answer {
@@ -401,6 +454,7 @@ impl Answer {
             headers: vec![("Content-Type".to_owned(), content.to_owned())],
             pieces,
             feed: None,
+            hangs: None,
         }
     }
 }
@@ -443,6 +497,18 @@ fn serve<S: Read + Write>(connection: S, state: &Mutex<State>) {
         thread::sleep(delay);
     }
     let answer = route(&method, &path, &body, state);
+    if let Some(id) = &answer.hangs {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let hangs = || {
+            let state = lock(state);
+            state.containers.iter().any(|it| it.id == *id && it.stats == StatsAnswer::Never)
+        };
+        while Instant::now() < deadline && hangs() {
+            thread::sleep(Duration::from_millis(20));
+        }
+        // Closed without a word.
+        return;
+    }
     let mut out = reader.into_inner();
     let reason = match answer.status {
         200 => "OK",
@@ -525,6 +591,7 @@ fn route(method: &str, full: &str, body: &[u8], state: &Mutex<State>) -> Answer 
             headers: vec![("API-Version".to_owned(), version)],
             pieces: vec![b"OK".to_vec()],
             feed: None,
+            hangs: None,
         };
     }
     // `/v1.44/containers/json` → `containers/json`.
@@ -625,6 +692,7 @@ fn route(method: &str, full: &str, body: &[u8], state: &Mutex<State>) -> Answer 
                 headers: vec![("Content-Type".to_owned(), "application/json".to_owned())],
                 pieces: Vec::new(),
                 feed: Some(receiver),
+                hangs: None,
             }
         }
         ("GET", ["events"]) => Answer::stream(
@@ -669,6 +737,16 @@ fn route(method: &str, full: &str, body: &[u8], state: &Mutex<State>) -> Answer 
                         cut.push(Vec::new());
                     }
                     Answer::stream(cut, "application/vnd.docker.multiplexed-stream")
+                }
+                ("GET", "stats") if query_value(query, "stream") == Some("false") => {
+                    match container.stats {
+                        StatsAnswer::Read => Answer::json(200, &container.one_shot()),
+                        StatsAnswer::Failing => Answer::error(500, "the shim didn't answer"),
+                        StatsAnswer::Never => Answer {
+                            hangs: Some(container.id.clone()),
+                            ..Answer::json(200, &container.one_shot())
+                        },
+                    }
                 }
                 ("GET", "stats") => {
                     let sample = |total: i64, system: i64| {

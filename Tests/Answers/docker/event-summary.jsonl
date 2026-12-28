@@ -1,0 +1,31 @@
+{"answer":"Started","input":{"action":"start","attributes":{"com.docker.compose.project":"shop","com.docker.compose.service":"web","name":"shop-web-1","SECRET_TOKEN":"x"}}}
+{"answer":"Died — exit 137","input":{"action":"die","attributes":{"com.docker.compose.project":"shop","exitCode":"137"}}}
+{"answer":"Died — exit 0","input":{"action":"die","attributes":{"exitCode":"0"}}}
+{"answer":"Died","input":{"action":"die","attributes":null}}
+{"answer":"Sent a signal — 9","input":{"action":"kill","attributes":{"signal":"9"}}}
+{"answer":"Sent a signal","input":{"action":"kill","attributes":{}}}
+{"answer":"Renamed from old","input":{"action":"rename","attributes":{"name":"new","oldName":"/old"}}}
+{"answer":"Renamed from plain","input":{"action":"rename","attributes":{"oldName":"plain"}}}
+{"answer":"Renamed","input":{"action":"rename","attributes":null}}
+{"answer":"Health: healthy","input":{"action":"health_status: healthy","attributes":null}}
+{"answer":"Health: unhealthy","input":{"action":"health_status: unhealthy","attributes":{"com.docker.compose.project":"shop"}}}
+{"answer":"Health: changed","input":{"action":"health_status:","attributes":null}}
+{"answer":"Health: changed","input":{"action":"health_status","attributes":null}}
+{"answer":"Health: starting","input":{"action":"health_status:  starting ","attributes":null}}
+{"answer":"Health: a: b","input":{"action":"health_status: a: b","attributes":null}}
+{"answer":"Health: ","input":{"action":"health_status: ","attributes":null}}
+{"answer":"Health: changed","input":{"action":":health_status","attributes":null}}
+{"answer":"Created","input":{"action":"create","attributes":null}}
+{"answer":"Restarted","input":{"action":"restart","attributes":null}}
+{"answer":"Stopped","input":{"action":"stop","attributes":null}}
+{"answer":"Paused","input":{"action":"pause","attributes":null}}
+{"answer":"Unpaused","input":{"action":"unpause","attributes":null}}
+{"answer":"Removed","input":{"action":"destroy","attributes":null}}
+{"answer":"Settings changed","input":{"action":"update","attributes":null}}
+{"answer":"Ran out of memory","input":{"action":"oom","attributes":null}}
+{"answer":"Exec_start","input":{"action":"exec_start: sh -c true","attributes":null}}
+{"answer":"Attach","input":{"action":"attach","attributes":null}}
+{"answer":"Élan","input":{"action":"élan","attributes":null}}
+{"answer":"SSeta","input":{"action":"ßeta","attributes":null}}
+{"answer":"","input":{"action":"","attributes":null}}
+{"answer":"Started","input":{"action":" start ","attributes":null}}
